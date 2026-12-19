@@ -111,16 +111,16 @@ Print them, slip them on, and correct the table where one is tight or loose. **U
 
 The cuff then joins the [proposal queue](frontend.md#proposals), drawn in dashed blue round the arm before anything is built. It needs two complete readings. From a part document it goes into a new assembly that holds a copy of the measurements. It arrives as two parts, each accepted or turned down on its own:
 
-- **The shell**, a stiff PETG trough: a loft through rounded bands at both ends, at the readings between and no more than about 50 mm apart on most arms, open along the top, with vent holes in its sides and floor and a slot for each strap end.
+- **The shell**, a stiff PETG trough: a loft through rounded bands at both ends, at readings between and no more than about 50 mm apart on most arms, open along the top, with vent holes in its sides and floor and a slot for each strap end.
 - **The liner**, soft TPU that fills the gap between the arm and the shell, printed standing on its end so it can be washed. **Foam** instead is a part to cut by hand, with nothing to print. A cuff is always padded: there is no choice of none.
 
 Both **flare** out by 2 mm over the last 24 mm at each end, and their end edges are rounded, by up to 3 mm, as the edges of the opening are.
 
 Accepted, they are ordinary parts (sketches, planes, a loft, cuts, patterns and fillets) to open, edit and export like any other. Because of the rounded ends a full cuff takes some seconds to build.
 
-The inside is the arm's oval pushed out by the gap, each section drawn as four arcs that join at the diagonals, just wide enough to go round the arm as measured there. Between the flared ends it follows the measured surface to within about 1 mm on an arm that tapers evenly, so it can stand off the arm by up to that much more or less than the gap. Where readings jump up and down it can be further off between them. It never reaches past the first or last reading.
+The inside is the arm's oval pushed out by the gap, each section drawn as four arcs that join at the diagonals, just wide enough to go round the arm as measured there. It is checked against the measured surface all along its length, between readings as well as at them, and is widened where it would come inside. On an arm that tapers evenly it stands off by the gap and no more than about 1 mm over it, besides the flare. Where readings jump up and down it can be up to 6 mm over, and the proposal's reasons say how much. Where it would be further off than that, no cuff is drawn and the app says the readings change too sharply. It never reaches past the first or last reading.
 
-A cuff has at most eight sections. A reading less than 29 mm from an end of the cuff, or one more than the sections can take, gets none of its own. The sections either side of it are widened where needed, so the cuff is never drawn inside the arm as measured at a reading, but it may stand further off there. The proposal's reasons, and the cuff's numbers once it is accepted, say which readings these are.
+A cuff has at most eight sections. A reading less than 29 mm from an end of the cuff, or one more than the sections can take, gets none of its own. Nor may one close to others: sections crowded together make the blend swing away from the arm further on, so the most crowded readings give theirs up until it keeps close. The cuff is widened where needed, so it is never drawn inside the arm as measured there, but it may stand further off. The proposal's reasons, and the cuff's numbers once it is accepted, say which readings these are.
 
 | Number | Starts as | Means |
 | --- | --- | --- |

@@ -6,8 +6,8 @@ import { newAssembly, resolvePart, type AroundArm, type AssemblyDocument, type B
 import { removeInstance } from '../precision/mates';
 import { acceptProposals, editProposal, rejectProposal } from '../precision/proposals';
 import { loadSketchSolver } from '../precision/sketchSolver';
-import { AXIS_HEIGHT_MM } from './armShape';
-import { CUFF_DEFAULTS, RELIEF_MM, cuffLayout, cuffPlan, cuffRecord, isCuffEdited, pendingCuffOutdated, placedCuff, proposeCuff, reliefNotes, startingSettings, updateCuff, type CuffSettings } from './cuff';
+import { armShape, AXIS_HEIGHT_MM, ovalPoint } from './armShape';
+import { CUFF_DEFAULTS, RELIEF_MM, bandAlong, cuffLayout, cuffPlan, cuffRecord, isCuffEdited, pendingCuffOutdated, placedCuff, proposeCuff, reliefNotes, startingSettings, updateCuff, type CuffSettings } from './cuff';
 import { withReference } from './reference';
 import { wornIn } from './worn';
 import { startKernel, measured, reading, arm, piece, built, proposals, accept, accepted, parts, change, settingsOf } from './cuffTestSupport';
@@ -148,6 +148,40 @@ describe('a forearm cuff', () => {
     for (const { distanceMm } of many.readings) {
       expect(close.stations.some(station => station.atMm === distanceMm)).toBe(!noted.includes(` ${distanceMm} mm`));
     }
+  });
+
+  const crowded: [string, BodyReading[], number][] = [
+    ['three near the wrist', [reading('a', 15, 170, 58), reading('b', 45, 176, 60), reading('c', 60, 186, 64), reading('d', 195, 280, 88)], 1],
+    ['a steady rise', [reading('a', 15, 170, 58), reading('b', 45, 174, 59), reading('c', 60, 186, 64), reading('d', 180, 270, 85)], 1],
+    ['one more beside the usual five', [...measured.readings, reading('f', 66, 206, 71)], 3],
+    ['two 5 mm apart', [reading('a', 15, 170, 58), reading('b', 45, 172, 60), reading('c', 50, 180, 64), reading('d', 195, 280, 88)], 3],
+    ['three over a small bump', [reading('a', 15, 176, 62), reading('b', 50, 190, 65), reading('c', 60, 205, 71), reading('d', 70, 196, 67), reading('e', 195, 280, 88)], 3],
+    ['the usual five', measured.readings, 1],
+  ];
+  it.each(crowded)('keeps to the arm all along it, between readings as well as at them: %s', (_name, readings, mostMm) => {
+    const shape = armShape(readings)!, band = bandAlong(shape, shape.fromMm, shape.toMm);
+    for (let atMm = shape.fromMm; atMm <= shape.toMm; atMm += 0.5) {
+      const arm = shape.sectionAt(atMm)!, { oval, flareMm } = band.at(atMm);
+      const off = Array.from({ length: 72 }, (_, k) => k * Math.PI / 36).map(direction => {
+        const out = ([u, v]: readonly [number, number]) => u * Math.cos(direction) + v * Math.sin(direction);
+        return out(ovalPoint(oval, direction, flareMm)) - out(ovalPoint(arm, direction));
+      });
+      expect([atMm, Math.min(...off)]).toEqual([atMm, expect.toSatisfy((least: number) => least >= 0)]);
+      // The flare is 2 mm at the ends. The cuff's own oval is up to 1 mm outside the arm's between joins.
+      expect([atMm, Math.max(...off)]).toEqual([atMm, expect.toSatisfy((most: number) => most <= mostMm + 1 + 2)]);
+    }
+    const notes = cuffLayout({ ...measured, readings }, CUFF_DEFAULTS).notes.join();
+    for (const { distanceMm } of readings.filter(item => item.distanceMm! > shape.fromMm && item.distanceMm! < shape.toMm)) {
+      expect(band.sections.some(section => section.atMm === distanceMm)).toBe(!notes.includes(` ${distanceMm} mm`));
+    }
+  });
+
+  it('refuses readings no cuff can follow, and says how far off it stands where they change sharply', () => {
+    const jump = [reading('a', 15, 170, 58), reading('b', 90, 172, 59), reading('c', 100, 230, 76), reading('d', 195, 235, 78)];
+    expect(() => cuffLayout({ ...measured, readings: jump }, CUFF_DEFAULTS)).toThrow(/change too sharply along the arm/);
+    const reasons = (readings: BodyReading[]) => proposals(proposeCuff(withReference(newAssembly('Arm'), { ...measured, readings })))[0]!.rationale.join();
+    expect(reasons(crowded[4]![1])).toMatch(/up to [23](\.\d)? mm more where the readings change sharply/);
+    expect(reasons(measured.readings)).not.toContain('change sharply');
   });
 
   it('keeps a 22 mm relief whose edges cannot all be rounded, and says to smooth them by hand', () => {

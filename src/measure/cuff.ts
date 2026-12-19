@@ -16,7 +16,7 @@ import {
 import type { Vec3 } from '../precision/model';
 import type { GivenValues, Recipe } from '../precision/recipes';
 import { frameUv, pointsFrame } from '../precision/planes';
-import { arcFacing, armShape, AXIS_HEIGHT_MM, directionAround, ovalAround, ovalPoint, type Arc, type ArmShape, type Oval } from './armShape';
+import { arcFacing, armShape, AXIS_HEIGHT_MM, directionAround, ovalAround, ovalPoint, smoothThrough, type Arc, type ArmShape, type Oval } from './armShape';
 import { drawnAs, madeAs } from './handEdits';
 import { pointKindNames } from './reference';
 
@@ -63,8 +63,16 @@ const NEAR_END_MM = 5;
 /** Through this many sections or fewer the kernel's blend is the one curve that passes through them
  * all, so `bandAlong` knows where it goes. Through more it swings out between them. */
 const MOST_SECTIONS = 8;
-/** More than `bandAlong` is out by against the kernel's blend on any arm that does not zigzag. */
+/** The band is drawn at least this far outside the arm: more than `bandAlong` is out by against the
+ * kernel's blend wherever the band stays within MOST_STRAY_MM of the arm. */
 const BLEND_ERROR_MM = 0.1;
+/** A band that stands off the arm by no more than this beyond the gap and the flare keeps close to it.
+ * One that cannot be kept within the second is not drawn. */
+const CLOSE_MM = 1;
+const MOST_STRAY_MM = 6;
+/** Places the band is checked at between two sections, and times the sections are widened to suit. */
+const CHECKS = 16;
+const PASSES = 10;
 /** Wall left between a vent or slot and the ends of the cuff, the opening or each other. */
 const END_WEB_MM = 8;
 const SLOT_HEIGHT_MM = 4;
@@ -258,6 +266,8 @@ export interface CuffLayout {
   reliefs: Relief[];
   /** What became of each marked point, in the table's order. */
   fates: PointFate[];
+  /** The furthest the cuff stands off the arm beyond the gap and the flare. */
+  strayMm: number;
   notes: string[];
 }
 
@@ -391,7 +401,7 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
   const stations = band.sections.map(section => ({ ...section, edge: openingDirection(section.oval, settings, section.flareMm) }));
   if (band.unused.length) {
     const [are, each] = band.unused.length === 1 ? ['reading', 'it'] : ['readings', 'each of them'];
-    notes.push(`No section of its own for the ${are} at ${band.unused.map(mm).join(' and ')}: too near an end of the cuff, or more readings than the blend can follow. The sections beside ${each} are widened where needed, so the cuff is not drawn inside ${each} but may stand further off the arm there.`);
+    notes.push(`No section of its own for the ${are} at ${band.unused.map(mm).join(' and ')}: too near an end of the cuff, or too close to other readings for the blend to follow. The cuff is widened where needed, so it is not drawn inside the arm at ${each} but may stand further off there.`);
   }
   const liftMm = tidy(Math.max(...stations.map(item => item.oval.halfDepth + item.flareMm)) + gapMm + wallMm);
   const length = toMm - fromMm;
@@ -489,7 +499,7 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
     }
   }
   if (wallMm < 2) notes.push(`A wall under ${mm(2)} may crack when dropped or flex too much. Nothing here checks that.`);
-  return { fromMm, toMm, stations, liftMm, straps, side, bottom, reliefs, fates, notes };
+  return { fromMm, toMm, stations, liftMm, straps, side, bottom, reliefs, fates, strayMm: band.strayMm, notes };
 }
 
 /** The usual two straps, or one where two would not fit or would cost a relief that one keeps. */
@@ -537,22 +547,15 @@ function flareAt(atMm: number, fromMm: number, toMm: number): number {
   return near >= FLARE_LENGTH_MM ? 0 : FLARE_MM * (1 - Math.max(0, near) / FLARE_LENGTH_MM) ** 2;
 }
 
-/** Where the sections are: the ends and where their flare starts, the readings between, and enough
- * more that no two are far apart, up to MOST_SECTIONS. */
-function sectionsAlong(shape: ArmShape, fromMm: number, toMm: number): number[] {
-  const inner = fromMm + FLARE_LENGTH_MM, outer = toMm - FLARE_LENGTH_MM;
-  const marks = [inner, ...shape.readings.map(reading => reading.distanceMm).filter(at => at > inner + NEAR_END_MM && at < outer - NEAR_END_MM), outer];
-  // With too many, the readings closest between two others go first.
-  while (marks.length > MOST_SECTIONS - 2) {
-    const room = marks.slice(2).map((next, i) => next - marks[i]!);
-    marks.splice(room.indexOf(Math.min(...room)) + 1, 1);
-  }
+/** Where the sections are: the ends and where their flare starts, the marks between, and enough more
+ * that no two are far apart, up to MOST_SECTIONS. */
+function sectionsAlong(marks: readonly number[], fromMm: number, toMm: number): number[] {
   for (let step = STATION_MM; ; step *= 1.1) {
     const along = marks.slice(1).flatMap((next, i) => {
       const start = marks[i]!, count = Math.ceil((next - start) / step);
       return Array.from({ length: count }, (_, k) => start + (next - start) * k / count);
     });
-    if (along.length + 3 <= MOST_SECTIONS) return [fromMm, ...along, outer, toMm].map(tidy);
+    if (along.length + 3 <= MOST_SECTIONS) return [fromMm, ...along, marks.at(-1)!, toMm].map(tidy);
   }
 }
 
@@ -561,54 +564,105 @@ interface Section { atMm: number; flareMm: number; oval: Oval }
 interface Band {
   sections: Section[];
   at: (atMm: number) => Omit<Section, 'atMm'>;
+  /** The furthest it stands off the arm beyond its flare. */
+  strayMm: number;
   /** The readings inside the cuff with no section of their own. */
   unused: number[];
 }
 
-/** The sections of the cuff, and the band between them. Each goes round the arm as measured there. A
- * reading with no section of its own widens the two beside it until the band goes round it too. */
-function bandAlong(shape: ArmShape, fromMm: number, toMm: number): Band {
-  const along = sectionsAlong(shape, fromMm, toMm), flares = along.map(atMm => tidy(flareAt(atMm, fromMm, toMm)));
+/** The sections of the cuff, and the band between them. The band is checked against the arm all along
+ * the cuff. Where sections crowded together make it swing away further on, the reading with the least
+ * room between its neighbours gives up its section, until the band keeps close to the arm. Where it
+ * never does, the closest is taken. */
+export function bandAlong(shape: ArmShape, fromMm: number, toMm: number): Band {
   const round = (atMm: number) => ovalRound(shape.sectionAt(Math.min(shape.toMm, Math.max(shape.fromMm, atMm)))!);
-  const ovals = along.map(round), widths = ovals.map(oval => oval.halfWidth), depths = ovals.map(oval => oval.halfDepth);
+  const places = Array.from({ length: Math.ceil(toMm - fromMm) + 1 }, (_, i) => Math.min(toMm, fromMm + i));
+  const ovals = places.map(round);
+  const arm: Arm = { round, sizes: [smoothThrough(places, ovals.map(oval => oval.halfWidth)), smoothThrough(places, ovals.map(oval => oval.halfDepth))] };
+  const inner = fromMm + FLARE_LENGTH_MM, outer = toMm - FLARE_LENGTH_MM;
+  const marks = [inner, ...shape.readings.map(reading => reading.distanceMm).filter(at => at > inner + NEAR_END_MM && at < outer - NEAR_END_MM), outer];
+  let best: ReturnType<typeof bandThrough> | undefined;
+  for (;;) {
+    if (marks.length <= MOST_SECTIONS - 2) {
+      const band = bandThrough(sectionsAlong(marks, fromMm, toMm), arm, fromMm, toMm);
+      if (!best || band.strayMm < best.strayMm) best = band;
+      if (band.strayMm <= CLOSE_MM) break;
+    }
+    if (marks.length === 2) break;
+    const room = marks.slice(2).map((next, i) => next - marks[i]!);
+    marks.splice(room.indexOf(Math.min(...room)) + 1, 1);
+  }
+  if (!best || best.strayMm > MOST_STRAY_MM) {
+    throw Error('The readings change too sharply along the arm for a cuff to follow them. Check the table, or start and end the cuff where the arm is more even.');
+  }
+  const { sections, at, strayMm } = best;
+  const unused = shape.readings.map(reading => reading.distanceMm)
+    .filter(distanceMm => distanceMm > fromMm && distanceMm < toMm && !sections.some(section => Math.abs(section.atMm - distanceMm) < 1e-3));
+  return { sections, at, strayMm, unused };
+}
 
+/** The cuff's oval round the arm at a distance, and its half width and half depth. */
+interface Arm { round: (atMm: number) => Oval; sizes: [(atMm: number) => number, (atMm: number) => number] }
+
+/** The band through sections at these places, each widened until the band is nowhere inside the arm,
+ * and the furthest it then stands off the arm beyond its flare. */
+function bandThrough(along: readonly number[], arm: Arm, fromMm: number, toMm: number): Omit<Band, 'unused'> {
+  const flares = along.map(atMm => tidy(flareAt(atMm, fromMm, toMm)));
+  const ovals = along.map(arm.round), widths = ovals.map(oval => oval.halfWidth), depths = ovals.map(oval => oval.halfDepth);
   const blend = (values: readonly number[], share: readonly number[]) => values.reduce((sum, value, i) => sum + value * share[i]!, 0);
-  /** How much of each section is in the band at a distance along the arm. The kernel's one curve
-   * through them all is drawn against the way its points go from section to section. */
-  const shares = (atMm: number): number[] => {
-    const way = along.map(() => 0);
+  /** How far along the kernel's one curve each section is: by the way its points go between them. */
+  const ways = (): number[] => {
+    const way = [0];
     for (let i = 1; i < along.length; i++) {
-      const [x, u, v] = [along, widths, depths].map(values => values[i]! - values[i - 1]!) as [number, number, number], flare = flares[i]! - flares[i - 1]!;
-      way[i] = way[i - 1]! + Math.sqrt(x ** 2 + ((u + flare) ** 2 + (v + flare) ** 2) / 2);
+      const [x, u, v, flare] = [along, widths, depths, flares].map(values => values[i]! - values[i - 1]!) as [number, number, number, number];
+      way.push(way[i - 1]! + Math.sqrt(x ** 2 + ((u + flare) ** 2 + (v + flare) ** 2) / 2));
     }
-    const at = (place: number) => way.map((own, i) => way.reduce((share, other, j) => j === i ? share : share * (place - other) / (own - other), 1));
-    const next = Math.max(1, along.findIndex(own => own >= atMm || own === along.at(-1)));
-    let low = way[next - 1]!, high = way[next]!;
-    for (let i = 0; i < 40; i++) {
-      const middle = (low + high) / 2;
-      if (blend(along, at(middle)) < atMm) low = middle;
-      else high = middle;
-    }
-    return at(high);
+    return way;
+  };
+  /** How much of each section is in the band at a place on that curve. */
+  const sharesAt = (way: readonly number[], place: number) =>
+    way.map((own, i) => way.reduce((share, other, j) => j === i ? share : share * (place - other) / (own - other), 1));
+  /** The band all along the curve: where each place is, and how far out it is past the arm. */
+  const walk = () => {
+    const way = ways();
+    return way.slice(1).flatMap((next, i) => Array.from({ length: CHECKS }, (_, k) => {
+      const share = sharesAt(way, way[i]! + (next - way[i]!) * (k + 1) / CHECKS), atMm = blend(along, share), flare = blend(flares, share);
+      return { share, next: i + 1, atMm, off: [widths, depths].map((sizes, axis) => blend(sizes, share) + flare - arm.sizes[axis]!(atMm)) as [number, number] };
+    }));
   };
 
-  const unused = shape.readings.map(reading => reading.distanceMm).filter(at => at > fromMm && at < toMm && !along.some(own => Math.abs(own - at) < 1e-3));
-  const wanted = unused.map(atMm => ({ atMm, next: along.findIndex(own => own > atMm), oval: round(atMm) }));
-  /** How far inside a reading the band is, across and up. */
-  const short = ({ atMm, oval }: typeof wanted[number], share = shares(atMm)) => [[widths, oval.halfWidth], [depths, oval.halfDepth]]
-    .map(([sizes, least]) => Math.max(0, least as number + BLEND_ERROR_MM - blend(sizes as number[], share) - blend(flares, share))) as [number, number];
-  const widen = (sections: readonly number[], [across, up]: readonly [number, number]) => sections.forEach(i => { widths[i]! += across; depths[i]! += up; });
-  for (let pass = 0; pass < 10; pass++) for (const reading of wanted) {
-    const share = shares(reading.atMm), both = share[reading.next - 1]! + share[reading.next]!, [across, up] = short(reading, share);
-    widen([reading.next - 1, reading.next], [across / both, up / both]);
+  const widen = (i: number, [across, up]: readonly [number, number]) => { widths[i]! += across; depths[i]! += up; };
+  const inside = (off: number) => Math.max(0, BLEND_ERROR_MM - off);
+  for (let pass = 0; pass < PASSES; pass++) {
+    // Each section by the most that any place beside it asks of it.
+    const asked = along.map((): [number, number] => [0, 0]);
+    for (const { share, next, off } of walk()) {
+      const [before, after] = [share[next - 1]!, share[next]!], all = before ** 2 + after ** 2;
+      off.forEach((value, axis) => [[next - 1, before], [next, after]].forEach(([i, own]) => {
+        asked[i!]![axis] = Math.max(asked[i!]![axis]!, inside(value) * own! / all);
+      }));
+    }
+    asked.forEach((most, i) => widen(i, most));
   }
-  // Widening one pair can narrow the band at another reading. Widening all alike cannot.
-  const rest = wanted.map(reading => short(reading));
-  widen([...along.keys()], [Math.max(0, ...rest.map(([across]) => across)), Math.max(0, ...rest.map(([, up]) => up))]);
+  // Widening one section can narrow the band elsewhere. Widening all alike cannot.
+  const most = [0, 1].map(axis => Math.max(...walk().map(({ off }) => inside(off[axis]!)))) as [number, number];
+  along.forEach((_, i) => widen(i, most));
+
+  const way = ways(), all = walk();
+  // A curve that doubles back along the arm has no one size at a distance.
+  const forward = all.every(({ atMm }, i) => atMm > (i ? all[i - 1]!.atMm : fromMm));
   return {
-    unused, sections: along.map((atMm, i) => ({ atMm, flareMm: flares[i]!, oval: bandOval(widths[i]!, depths[i]!) })),
+    strayMm: forward ? Math.max(...all.flatMap(({ atMm, off }) => off.map(value => value - flareAt(atMm, fromMm, toMm)))) : Infinity,
+    sections: along.map((atMm, i) => ({ atMm, flareMm: flares[i]!, oval: bandOval(widths[i]!, depths[i]!) })),
     at: atMm => {
-      const share = shares(Math.min(along.at(-1)!, Math.max(along[0]!, atMm)));
+      const held = Math.min(along.at(-1)!, Math.max(along[0]!, atMm)), next = Math.max(1, along.findIndex(own => own >= held));
+      let low = way[next - 1]!, high = way[next]!;
+      for (let i = 0; i < 40; i++) {
+        const middle = (low + high) / 2;
+        if (blend(along, sharesAt(way, middle)) < held) low = middle;
+        else high = middle;
+      }
+      const share = sharesAt(way, high);
       return { flareMm: blend(flares, share), oval: bandOval(blend(widths, share), blend(depths, share)) };
     },
   };
@@ -750,7 +804,7 @@ function shellRationale(settings: CuffSettings, layout: CuffLayout): string[] {
   };
   return [
     `Covers ${mm(layout.fromMm)} to ${mm(layout.toMm)} above the wrist crease, inside the measured readings. Nothing is guessed past them.`,
-    `The shell stands about ${mm(settings.gapMm)} off the measured skin and is ${mm(settings.wallMm)} thick. It is open along the top over ${settings.openingPercent}% of the arm’s width, so a stiff hand can get in and out.`,
+    `The shell stands about ${mm(settings.gapMm)} off the measured skin${layout.strayMm > CLOSE_MM ? `, and up to ${mm(layout.strayMm)} more where the readings change sharply,` : ''} and is ${mm(settings.wallMm)} thick. It is open along the top over ${settings.openingPercent}% of the arm’s width, so a stiff hand can get in and out.`,
     `Both ends flare out by ${mm(FLARE_MM)} over the last ${mm(FLARE_LENGTH_MM)}, and their edges are rounded.`,
     ...layout.straps.length ? [`${layout.straps.length} ${layout.straps.length === 1 ? 'strap' : 'straps'}: cut hook-and-loop strap ${mm(settings.strapWidthMm)} wide, about ${layout.straps.map(strap => mm(strap.lengthMm)).join(' and ')} long. They should release before they dig in.`] : ['No strap slots, so nothing holds it on the arm.'],
     vents ? `${vents} vents of ${mm(settings.ventMm)}, clear of the ends, the opening and the strap slots.` : 'No vents.',
