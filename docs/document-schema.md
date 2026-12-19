@@ -134,11 +134,11 @@ Proposals do not depend on how a request was captured. The recipes in `src/preci
 
 An assembly's optional `layout` (version `2.31`) is the machine as drawn before, or beside, its parts; [layout.md](layout.md) says how it is used. It holds three lists, and an assembly without one is unchanged.
 
-- `points`: each has a `name` and a position `atMm`. `fixed` holds it to the ground. `joint` makes it a joint, `turns` or `slides` with a unit `axis`. `on` names a link the point rides on, and is only for a point that ends no link.
-- `standIns`: each has a `name` and a `shape`, either a `link` (`from` and `to`, two different points, with `widthMm` and `thicknessMm`) or a `box` (`atId`, the point at its middle, with `sizeMm`). `massKg` states its weight, and `partId` names the part turned from it.
+- `points`: each has a `name` and a position `atMm`. `fixed` holds it to the ground. `joint` makes it a joint, `turns` or `slides` with a unit `axis`.
+- `standIns`: each has a `name` and a `shape`, either a `link` (`from` and `to`, two different points, with `widthMm` and `thicknessMm`) or a `box` (`atId`, the point at its middle, with `sizeMm`). `massKg` states its weight, `partId` names the part turned from it, and `nodeId` names the group in `nodes` it stands for. Neither has to exist: a stand-in whose part or group has gone stands on its own.
 - `cables`: each has a `name`, the points it runs `via` in order (at least two, none twice in a row) and its `tensionN`.
 
-Every reference must resolve, and ids are unique across the layout. A component placed on the layout records it in `metadata.layoutMount`, as `{pointId}` or `{standInId, body}`, and a mate the layout made carries `metadata.layoutJoint`. A part turned from a link records what it was fitted to in `metadata.layoutLink`.
+Every point a shape or cable names must exist, and ids are unique across the layout. A component placed on the layout records it in `metadata.layoutMount`, as `{pointId, drawn}` or `{standInId, drawn}`, where `drawn` is its position and rotation in the drawing, whatever its joints have been dragged to, and a mate the layout made carries `metadata.layoutJoint`. The part node of a stand-in with a group carries `metadata.layoutStandIn`. A part turned from a link records what it was fitted to in `metadata.layoutLink`.
 
 ## Mates
 

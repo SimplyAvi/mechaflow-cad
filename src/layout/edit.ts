@@ -2,12 +2,13 @@
  * stands on the layout moved along and its joints mated, so one change is one Undo step. */
 import { Vector3 } from 'three';
 import { editDocument } from '../precision/documentFile';
-import { identity, type AssemblyDocument, type Layout, type LayoutPoint, type StandIn } from '../precision/documents';
+import { identity, type AssemblyDocument, type Layout, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
+import { renameNode } from '../precision/systemTree';
 import {
-  AXES, beyondOf, DEFAULT_BOX_MM, DEFAULT_THICKNESS_MM, DEFAULT_WIDTH_MM, EMPTY_LAYOUT, isLink, layoutOf, linksAt, pointOf, standInOf, tidyVec,
+  AXES, DEFAULT_BOX_MM, DEFAULT_THICKNESS_MM, DEFAULT_WIDTH_MM, EMPTY_LAYOUT, isLink, layoutOf, linksAt, otherEnd, pointOf, standInOf, tidyVec,
 } from './geometry';
-import { follow, syncJoints } from './mounts';
+import { parentEnds, settleLayout } from './mounts';
 
 export function changeLayout(assembly: AssemblyDocument, change: (layout: Layout, draft: AssemblyDocument) => void): AssemblyDocument {
   return editDocument(assembly, draft => {
@@ -15,8 +16,7 @@ export function changeLayout(assembly: AssemblyDocument, change: (layout: Layout
     change(layout, draft);
     if (layout.points.length || layout.standIns.length || layout.cables.length) draft.layout = layout;
     else delete draft.layout;
-    follow(draft, before, layout);
-    syncJoints(draft, layout);
+    settleLayout(draft, assembly);
   });
 }
 
@@ -41,9 +41,9 @@ function makeJoint(layout: Layout, point: LayoutPoint, axis: Vec3, kind: 'turns'
 /** Where one end of a new link goes: a point of the layout, or a new one at a position. */
 export type End = { pointId: string } | { atMm: Vec3 };
 
-/** Draw a link. The point it starts from turns about `axis` when it is new or ends a single link,
- * so a chain drawn end to end has its joints where its links meet. The first point of a layout is
- * fixed to the ground. */
+/** Draw a link, either way along a chain. A joint turning about `axis` goes where it meets the end of
+ * another link, and at its end nearer the ground when nothing is there yet. The first point of a
+ * layout is fixed to the ground. */
 export function addLink(assembly: AssemblyDocument, from: End, to: End, axis: Vec3 = AXES.Y): { assembly: AssemblyDocument; standInId: string; toId: string } {
   const standInId = identity();
   let toId = '';
@@ -56,13 +56,17 @@ export function addLink(assembly: AssemblyDocument, from: End, to: End, axis: Ve
     };
     const start = at(from), finish = at(to);
     if (start.id === finish.id || new Vector3(...start.atMm).distanceTo(new Vector3(...finish.atMm)) < 1) throw Error('A link needs two points that are apart.');
-    const meeting = linksAt(layout, start.id);
-    if (!start.joint && (!meeting.length || (meeting.length === 1 && meeting[0]!.shape.to === start.id))) makeJoint(layout, start, axis);
-    for (const point of [start, finish]) delete point.on;
+    const parents = parentEnds(layout), meeting = [start, finish].map(point => linksAt(layout, point.id));
     toId = finish.id;
     layout.standIns.push({
       id: standInId, name: nextName(layout.standIns, 'Link'),
       shape: { kind: 'link', from: start.id, to: finish.id, widthMm: DEFAULT_WIDTH_MM, thicknessMm: DEFAULT_THICKNESS_MM },
+    });
+    const nearId = parentEnds(layout).get(standInId) ?? start.id;
+    [start, finish].forEach((point, i) => {
+      const links = meeting[i]!;
+      const endsHere = links.length === 1 && (parents.get(links[0]!.id) ?? links[0]!.shape.from) !== point.id;
+      if (!point.joint && (endsHere || (!links.length && point.id === nearId))) makeJoint(layout, point, axis);
     });
   });
   return { assembly: next, standInId, toId };
@@ -91,7 +95,7 @@ export function addCable(assembly: AssemblyDocument, via: string[], tensionN = D
   return { assembly: next, cableId };
 }
 
-/** A point on its own: a frame anchor, or one riding a link. */
+/** A point on its own, such as a frame anchor. */
 export function addPoint(assembly: AssemblyDocument, atMm: Vec3, more: Partial<LayoutPoint> = {}): { assembly: AssemblyDocument; pointId: string } {
   let pointId = '';
   const next = changeLayout(assembly, layout => { pointId = newPoint(layout, atMm, more).id; });
@@ -106,7 +110,7 @@ export function movePoint(assembly: AssemblyDocument, pointId: string, atMm: Vec
   });
 }
 
-export interface PointPatch { name?: string; fixed?: boolean; joint?: LayoutPoint['joint'] | null; on?: string | null }
+export interface PointPatch { name?: string; fixed?: boolean; joint?: LayoutPoint['joint'] | null }
 export function updatePoint(assembly: AssemblyDocument, pointId: string, patch: PointPatch): AssemblyDocument {
   return changeLayout(assembly, layout => {
     const point = pointOf(layout, pointId);
@@ -120,19 +124,29 @@ export function updatePoint(assembly: AssemblyDocument, pointId: string, patch: 
       if (patch.joint) makeJoint(layout, point, patch.joint.axis, patch.joint.kind);
       else delete point.joint;
     }
-    if (patch.on !== undefined) {
-      if (patch.on) point.on = patch.on;
-      else delete point.on;
-    }
   });
 }
 
-export interface StandInPatch { name?: string; widthMm?: number; thicknessMm?: number; sizeMm?: Vec3; massKg?: number | null; partId?: string | null }
+/** The groups of the system tree that no stand-in is drawn for yet. */
+export const undrawnGroups = (assembly: AssemblyDocument): SystemNode[] =>
+  assembly.nodes.filter(node => node.kind === 'subassembly' && !layoutOf(assembly).standIns.some(item => item.nodeId === node.id));
+
+export interface StandInPatch { name?: string; widthMm?: number; thicknessMm?: number; sizeMm?: Vec3; massKg?: number | null; nodeId?: string | null }
 export function updateStandIn(assembly: AssemblyDocument, standInId: string, patch: StandInPatch): AssemblyDocument {
-  return changeLayout(assembly, layout => {
+  return changeLayout(assembly, (layout, draft) => {
     const item = standInOf(layout, standInId);
     if (!item) throw Error('That stand-in is no longer in the layout.');
-    if (patch.name !== undefined) item.name = patch.name;
+    if (patch.nodeId === null) delete item.nodeId;
+    else if (patch.nodeId !== undefined) {
+      const group = draft.nodes.find(node => node.id === patch.nodeId && node.kind === 'subassembly');
+      if (!group) throw Error('That group is no longer in the plan.');
+      item.nodeId = group.id;
+      item.name = group.name;
+    }
+    if (patch.name !== undefined) {
+      item.name = patch.name;
+      if (item.nodeId) renameNode(draft, item.nodeId, patch.name);
+    }
     if (isLink(item)) {
       if (patch.widthMm !== undefined) item.shape.widthMm = patch.widthMm;
       if (patch.thicknessMm !== undefined) item.shape.thicknessMm = patch.thicknessMm;
@@ -141,28 +155,24 @@ export function updateStandIn(assembly: AssemblyDocument, standInId: string, pat
       if (patch.massKg === null) delete item.massKg;
       else item.massKg = patch.massKg;
     }
-    if (patch.partId !== undefined) {
-      if (patch.partId === null) delete item.partId;
-      else item.partId = patch.partId;
-    }
   });
 }
 
-/** Lengthen or shorten a link about its first point. Everything its far end carries moves with it. */
+/** Lengthen or shorten a link about its end nearer the ground. Everything its other end carries moves
+ * with it, unless that is held from elsewhere too: then only the end moves. */
 export function setLinkLength(assembly: AssemblyDocument, standInId: string, lengthMm: number): AssemblyDocument {
   if (!(lengthMm >= 1 && lengthMm <= 50000)) throw Error('A link is between 1 mm and 50 m long.');
   return changeLayout(assembly, layout => {
     const item = standInOf(layout, standInId);
     if (!item || !isLink(item)) throw Error('That link is no longer in the layout.');
-    const from = pointOf(layout, item.shape.from)!, to = pointOf(layout, item.shape.to)!;
-    const along = new Vector3(...to.atMm).sub(new Vector3(...from.atMm));
+    const held = pointOf(layout, parentEnds(layout).get(item.id) ?? item.shape.from)!, end = pointOf(layout, otherEnd(item, held.id))!;
+    if (end.fixed) throw Error(`Both ends of ${item.name} are fixed to the ground. Free one of them to change its length.`);
+    const along = new Vector3(...end.atMm).sub(new Vector3(...held.atMm));
     const by = along.clone().normalize().multiplyScalar(lengthMm - along.length());
-    const carried = beyondOf(layout, to.id);
-    const moving = new Set([to.id, ...carried.ok ? carried.points : []]);
-    // Riders keep their distance from the link's start, unless their link moves as a whole.
-    for (const point of layout.points) if (point.on && carried.ok && carried.links.has(point.on)) moving.add(point.id);
-    moving.delete(from.id);
-    for (const point of layout.points) if (moving.has(point.id) && !(point.fixed && point.id !== to.id)) point.atMm = tidyVec(new Vector3(...point.atMm).add(by));
+    const carried = new Set([end.id]);
+    for (const at of carried) for (const link of linksAt(layout, at)) if (link !== item) carried.add(otherEnd(link, at));
+    const loose = !layout.points.some(point => carried.has(point.id) && (point.fixed || point === held));
+    for (const point of layout.points) if (point === end || (loose && carried.has(point.id))) point.atMm = tidyVec(new Vector3(...point.atMm).add(by));
   });
 }
 
@@ -179,8 +189,6 @@ function clear(layout: Layout, standInIds: ReadonlySet<string>, pointIds: Readon
     for (const id of item.shape.kind === 'link' ? [item.shape.from, item.shape.to] : [item.shape.atId]) if (!used(id) && !anchored(id)) gone.add(id);
   }
   layout.points = layout.points.filter(point => !gone.has(point.id));
-  const links = new Set(layout.standIns.filter(isLink).map(item => item.id));
-  for (const point of layout.points) if (point.on && !links.has(point.on)) delete point.on;
   layout.cables = layout.cables.map(cable => ({ ...cable, via: cable.via.filter((id, i, all) => !gone.has(id) && id !== all[i - 1]) }))
     .filter(cable => cable.via.length >= 2);
   // With nothing drawn and nothing run between them, loose points say nothing.

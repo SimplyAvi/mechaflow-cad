@@ -5,17 +5,18 @@ import type { StatedNeed } from '../checks/types';
 import { insertItem } from '../library/part';
 import type { LibraryView } from '../library/view';
 import { type AssemblyDocument, type CadDocument, type PartDocument } from '../precision/documents';
-import { removeInstance } from '../precision/mates';
 import type { Vec3 } from '../precision/model';
 import type { Rebuilt } from '../precision/partSolid';
 import type { Documents } from '../precision/useDocuments';
 import type { Units } from '../units/units';
 import { addBox, addCable, addLink, movePoint, removeCable, removePoint, removeStandIn, type End } from './edit';
 import { boxFrame, isBox, isLink, layoutOf, linkLengthMm, pointOf, positionOf, standInOf } from './geometry';
-import { jointLoads, motorAt, type JointLoad } from './loads';
+import { jointLoads, setGearRatio, type JointLoad } from './loads';
 import type { LayoutView, LayoutViewLabel } from './LayoutScene';
 import { mountOn } from './mounts';
 import { followParts, turnIntoPart } from './parts';
+
+const NO_POINTS: string[] = [];
 
 export type LayoutTool = 'select' | 'link' | 'box' | 'cable';
 export const toolHints: Record<LayoutTool, string> = {
@@ -54,9 +55,9 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
   const id = assembly?.id ?? null;
   const [tool, setTool] = useState<LayoutTool>('select');
   /** The point the link being drawn goes on from, or a new one not yet drawn. */
-  const [from, setFrom] = useState<End | null>(null);
-  const [via, setVia] = useState<string[]>([]);
-  const [selected, setSelection] = useState<string | null>(null);
+  const [lastFrom, setFrom] = useState<End | null>(null);
+  const [lastVia, setVia] = useState<string[]>([]);
+  const [lastSelected, setSelection] = useState<string | null>(null);
   const setSelected = (next: string | null) => {
     setSelection(next);
     if (next) onSelect();
@@ -76,6 +77,11 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
 
   const layout = shown ? layoutOf(shown) : null;
   const drawn = Boolean(shown?.layout);
+  // Undo or Delete can take away what the drawing goes on from or what is selected.
+  const hasPoint = (pointId: string) => Boolean(layout && pointOf(layout, pointId));
+  const from = lastFrom && 'pointId' in lastFrom && !hasPoint(lastFrom.pointId) ? null : lastFrom;
+  const via = lastVia.every(hasPoint) ? lastVia : NO_POINTS;
+  const selected = lastSelected && layout && (hasPoint(lastSelected) || standInOf(layout, lastSelected) || layout.cables.some(cable => cable.id === lastSelected)) ? lastSelected : null;
   const loads = useMemo(() => shown?.layout ? jointLoads(shown, { needs, rebuilt, library, safetyFactor }) : [], [shown, needs, rebuilt, library, safetyFactor]);
 
   const view = useMemo((): LayoutView | null => {
@@ -96,7 +102,7 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
       if (!point) continue;
       labels.push({
         id: load.pointId, at: point.atMm, text: load.why ? `${load.name}: not worked out` : `${load.name} · ${jointFigure(load, units)}`,
-        tone: load.verdict ? load.verdict.passes ? 'pass' : 'fail' : 'name',
+        tone: load.state === 'pass' || load.state === 'fail' ? load.state : 'name',
       });
     }
     // The shape the pointer is about to draw.
@@ -188,11 +194,10 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
 
   /** Mount a library motor on a joint, in place of the one there. */
   const mountMotor = (pointId: string, itemId: string, name: string, gearRatio = 1) => change(current => {
-    const old = motorAt(current, pointId, library);
-    const cleared = old ? removeInstance(current, old.instance.id) : current;
-    const added = insertItem(cleared, itemId);
-    const instance = added.instances.at(-1)!;
-    return mountOn(added, instance.id, pointId, true, gearRatio);
+    const added = insertItem(current, itemId);
+    const { id: motorId } = added.instances.at(-1)!;
+    const mounted = mountOn(added, motorId, pointId, true);
+    return gearRatio > 1 ? setGearRatio(mounted, motorId, gearRatio) : mounted;
   }, 'Mount motor', `Mounted ${name}${gearRatio > 1 ? ` with a ${gearRatio}:1 reduction` : ''}.`);
 
   const turnInto = (standInId: string) => attempt(() => {

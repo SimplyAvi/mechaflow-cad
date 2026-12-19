@@ -3398,14 +3398,6 @@
         "joint": {
           "$ref": "#/$defs/LayoutJoint",
           "default": null
-        },
-        "on": {
-          "default": null,
-          "maxLength": 4096,
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "On",
-          "type": "string"
         }
       },
       "required": [
@@ -6693,6 +6685,14 @@
           "minLength": 1,
           "pattern": "\\S",
           "title": "Partid",
+          "type": "string"
+        },
+        "nodeId": {
+          "default": null,
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Nodeid",
           "type": "string"
         }
       },

@@ -150,7 +150,7 @@ export function usePlacement(documents: Documents, { attempt, withFitNote, onPla
     const rest = !left ? '' : last ? ` The other ${left} ${left === 1 ? 'was' : 'were'} not inserted.` : ' Click to place the next one.';
     documents.apply(next, label, `${message(assembly)}${mated && choice && snapped ? ` ${withFitNote(snapped, jointMade(pose, mated, choice))}` : ''}${where}${which}${rest}`);
     if (!held.source.keepsSelection) onPlaced(instanceId);
-    setState(left && !last ? { ...held, key: identity(), done: held.done + 1, positionMm: aim.positionMm, snap: null } : null);
+    setState(left && !last ? { ...held, key: identity(), done: held.done + 1, positionMm: aim.positionMm, snap: null, mount: undefined } : null);
   });
 
   return {

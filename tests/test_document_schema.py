@@ -775,3 +775,18 @@ def test_a_brief_may_record_requirements_with_nothing_said_and_an_earlier_docume
     assert saved["schema_version"] == DOCUMENT_SCHEMA_VERSION
     with pytest.raises(ValueError):
         read_document(patched(saved, {"document.brief.statement": "   "}))
+
+
+def test_an_assembly_may_hold_a_layout_whose_points_links_and_cables_agree() -> None:
+    saved = load("laid-out.mfassembly.json")
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+    for changes in (
+        {"document.layout.standIns.0.shape.to": "p1"},
+        {"document.layout.standIns.1.shape.atId": "gone"},
+        {"document.layout.cables.0.via": ["p3", "p3"]},
+        {"document.layout.points.0.joint.axis": [0, 2, 0]},
+        {"document.layout.points.2.on": "s1"},
+    ):
+        with pytest.raises(ValueError):
+            read_document(patched(saved, changes))

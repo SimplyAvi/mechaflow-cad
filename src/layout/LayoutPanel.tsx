@@ -3,15 +3,15 @@
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import { useId, type KeyboardEvent, type ReactNode } from 'react';
 import { verdictText } from '../library/motorTorque';
-import type { AssemblyDocument, LayoutPoint, StandIn } from '../precision/documents';
+import type { AssemblyDocument, LayoutPoint, StandIn, SystemNode } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import type { Quantity, Units } from '../units/units';
 import {
-  addLink, addPoint, movePoint, removeCable, reorderStandIn, setLinkLength, updateCable, updatePoint, updateStandIn,
+  addLink, addPoint, movePoint, removeCable, reorderStandIn, setLinkLength, undrawnGroups, updateCable, updatePoint, updateStandIn,
 } from './edit';
-import { AXES, axisName, isLink, linkLengthMm, linksAt, pointOf, positionOf, type AxisName } from './geometry';
-import type { JointLoad } from './loads';
-import { bodyOf, setGearRatio } from './mounts';
+import { AXES, axisName, isLink, linkLengthMm, pointOf, positionOf, type AxisName } from './geometry';
+import { setGearRatio, type JointLoad } from './loads';
+import { bodyOf } from './mounts';
 import { jointFigure, toolHints, torqueLabel, type LayoutSession, type LayoutTool } from './useLayout';
 import './layout.css';
 
@@ -85,8 +85,11 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
   const load = point ? loads.find(item => item.pointId === point.id) : undefined;
   const nameOf = (id: string) => pointOf(layout, id)?.name ?? 'a point';
 
-  /** A link from the selected point, or from where the drawing ends, for those not clicking in the view. */
-  const addFromHere = () => change(current => {
+  const groups = undrawnGroups(assembly);
+
+  /** A link from the selected point, or from where the drawing ends, for those not clicking in the view.
+   * Drawn for a group of the plan, it stands for that group. */
+  const addFromHere = (group?: SystemNode) => change(current => {
     const drawn = current.layout;
     const links = drawn?.standIns.filter(isLink) ?? [];
     const last = links.at(-1);
@@ -95,8 +98,8 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
     const reached = base[0] + 200;
     const made = addLink(current, fromId ? { pointId: fromId } : { atMm: base }, { atMm: [reached, base[1], base[2]] });
     session.select(made.standInId);
-    return made.assembly;
-  }, 'Draw link', 'Added a link. Set its length and ends here.');
+    return group ? updateStandIn(made.assembly, made.standInId, { nodeId: group.id }) : made.assembly;
+  }, group ? `Draw ${group.name}` : 'Draw link', `Added a link${group ? ` for ${group.name}` : ''}. Set its length and ends here.`);
 
   const tools: [LayoutTool, string][] = [['select', 'Select'], ['link', 'Link'], ['box', 'Envelope'], ['cable', 'Cable']];
 
@@ -116,7 +119,7 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
         <button type="button" disabled={session.via.length < 2} onClick={() => session.finishCable()}>Finish cable</button>
       </div>}
       <div className="layout-actions">
-        <button type="button" disabled={locked} onClick={addFromHere}>{layout.standIns.length ? `Add link from ${point?.name ?? 'the end'}` : 'Add a first link'}</button>
+        <button type="button" disabled={locked} onClick={() => addFromHere()}>{layout.standIns.length ? `Add link from ${point?.name ?? 'the end'}` : 'Add a first link'}</button>
         <button type="button" disabled={locked} onClick={() => change(current => {
           const made = addPoint(current, point ? [point.atMm[0], point.atMm[1], point.atMm[2] + 100] : [0, 0, 200], { fixed: true });
           session.select(made.pointId);
@@ -161,12 +164,6 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
         <label className="layout-check"><input type="checkbox" checked={Boolean(point.fixed)} disabled={locked}
           onChange={event => change(current => updatePoint(current, point.id, { fixed: event.target.checked }), event.target.checked ? 'Fix point' : 'Free point',
             event.target.checked ? `${point.name} is fixed to the ground.` : `${point.name} is free of the ground.`)} />Fixed to the ground</label>
-        {linksAt(layout, point.id).length === 0 && layout.standIns.some(isLink) && <label className="layout-field is-wide"><span>Rides on</span>
-          <select value={point.on ?? ''} disabled={locked} onChange={event => change(current => updatePoint(current, point.id, { on: event.target.value || null }), 'Attach point', 'Changed what the point rides on.')}>
-            <option value="">{point.fixed ? 'The frame' : 'Nothing'}</option>
-            {layout.standIns.filter(isLink).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>}
       </Selected>}
 
       {standIn && <StandInDetail item={standIn} assembly={assembly} session={session} units={units} locked={locked} onOpenPart={onOpenPart} />}
@@ -195,6 +192,15 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
             <button type="button" className="layout-icon" aria-label={`Move ${item.name} down`} disabled={locked || i === layout.standIns.length - 1} onClick={() => change(current => reorderStandIn(current, item.id, 1), 'Reorder', `Moved ${item.name} down.`)}><ChevronDown aria-hidden="true" /></button>
           </li>)}
         </ul>
+        {groups.length > 0 && <>
+          <p className="layout-note">Groups of the part plan not drawn yet:</p>
+          <ul className="layout-motors" aria-label="Groups not drawn yet">
+            {groups.map(group => <li key={group.id}>
+              <span>{group.name}</span>
+              <button type="button" disabled={locked} aria-label={`Draw ${group.name}`} onClick={() => addFromHere(group)}>Draw</button>
+            </li>)}
+          </ul>
+        </>}
       </section>
 
       {layout.cables.length > 0 && <section aria-label="Cables">
@@ -224,17 +230,22 @@ function Selected({ title, removeLabel, locked, onRemove, children }: { title: s
 
 function JointState({ load }: { load: JointLoad }) {
   if (load.why || load.kind === 'slides') return null;
-  if (!load.item) return <span className="layout-tag">No motor</span>;
-  if (!load.verdict) return <span className="layout-tag">Not rated</span>;
-  return <span className={`layout-tag ${load.verdict.passes ? 'is-pass' : 'is-fail'}`}>{load.verdict.passes ? 'Motor holds' : 'Motor short'}</span>;
+  if (!load.motor) return <span className="layout-tag">No motor</span>;
+  if (!load.state) return <span className="layout-tag">Not rated</span>;
+  if (load.state === 'not-checked') return <span className="layout-tag">Not checked</span>;
+  return <span className={`layout-tag ${load.state === 'pass' ? 'is-pass' : 'is-fail'}`}>{load.state === 'pass' ? 'Motor holds' : 'Motor short'}</span>;
 }
 
 function JointDetail({ load, units, locked, onMount, onRatio, onBrowse }: {
   load: JointLoad; units: Units; locked: boolean; onMount: (itemId: string, name: string, ratio: number) => void; onRatio: (ratio: number) => void; onBrowse: () => void;
 }) {
   if (load.why) return <p className="layout-note is-warning">{load.why}</p>;
+  const leftOut = load.missing.length > 0 && <p className="layout-note is-warning">Left out, no mass yet: {load.missing.join(', ')}. The total is only a floor.</p>;
   if (load.kind === 'slides') {
-    return <p className="layout-note">Holding it takes {jointFigure(load, units)} along its axis. A screw or rack's motor torque is not worked out here.</p>;
+    return <>
+      <p className="layout-note">Holding it takes {jointFigure(load, units)} along its axis. A screw or rack's motor torque is not worked out here.</p>
+      {leftOut}
+    </>;
   }
   const need = load.need!;
   return <div className="layout-joint">
@@ -246,16 +257,16 @@ function JointDetail({ load, units, locked, onMount, onRatio, onBrowse }: {
       <div><dt>Speeding up</dt><dd>{torqueLabel(units, need.accelerationNm)}</dd></div>
       <div><dt>Reach, stretched out</dt><dd>{units.text('length', load.reachMm)}</dd></div>
     </dl>
-    {need.missing.length > 0 && <p className="layout-note is-warning">Left out, no mass yet: {need.missing.join(', ')}. The total is only a floor.</p>}
+    {leftOut}
     {load.motor && <label className="layout-field is-wide">
       <span>Gear ratio on {load.name} (:1)</span>
       <input key={load.gearRatio} inputMode="decimal" autoComplete="off" defaultValue={String(load.gearRatio)} disabled={locked}
         onBlur={event => applyRatio(event.currentTarget, load.gearRatio, onRatio)}
         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); applyRatio(event.currentTarget, load.gearRatio, onRatio); } }} />
     </label>}
-    {load.verdict && <p className={`layout-note ${load.verdict.passes ? '' : 'is-warning'}`}>{load.item!.name}: {verdictText(load.verdict, need, units)}</p>}
-    {!load.verdict?.passes && <>
-      <p className="layout-note">{load.candidates.length ? 'Motors that would carry it:' : 'No library motor carries it, even geared. Shorten the reach, lighten what hangs beyond, or add a counterweight or cable.'}</p>
+    {load.verdict && <p className={`layout-note ${load.state === 'pass' ? '' : 'is-warning'}`}>{load.item!.name}: {load.state === 'not-checked' && 'holds so far, not counting what has no mass. '}{verdictText(load.verdict, need, units)}</p>}
+    {load.state !== 'pass' && <>
+      <p className="layout-note">{load.candidates.length ? load.missing.length ? 'Motors that would carry what is weighed so far:' : 'Motors that would carry it:' : 'No library motor carries it, even geared. Shorten the reach, lighten what hangs beyond, or add a counterweight or cable.'}</p>
       <ul className="layout-motors">
         {load.candidates.slice(0, 3).map(found => <li key={found.item.itemId}>
           <span>{found.item.name}{found.ratio > 1 ? `, ${found.ratio}:1` : ''}</span>
@@ -280,9 +291,17 @@ function StandInDetail({ item, assembly, session, units, locked, onOpenPart }: {
   const { change } = session;
   const layout = session.layout!;
   const placed = bodyOf(assembly, item.id);
+  const group = assembly.nodes.find(node => node.id === item.nodeId), free = undrawnGroups(assembly);
   const rename = (name: string) => change(current => updateStandIn(current, item.id, { name }), 'Rename stand-in', `Renamed to ${name}.`);
   return <Selected title={item.name} removeLabel={`Delete ${item.name}`} locked={locked} onRemove={session.remove}>
     <Name label="Name" value={item.name} disabled={locked} onApply={rename} />
+    {(group || free.length > 0) && <label className="layout-field is-wide"><span>Group in the part plan</span>
+      <select value={group?.id ?? ''} disabled={locked} onChange={event => change(current => updateStandIn(current, item.id, { nodeId: event.target.value || null }), 'Set group',
+        event.target.value ? `${item.name} stands for ${free.find(node => node.id === event.target.value)?.name ?? item.name}.` : `${item.name} stands for no group.`)}>
+        <option value="">None</option>
+        {[...group ? [group] : [], ...free].map(node => <option key={node.id} value={node.id}>{node.name}</option>)}
+      </select>
+    </label>}
     <div className="layout-fields">
       {isLink(item) ? <>
         <Figure label="Length" quantity="length" value={linkLengthMm(layout, item)} units={units} disabled={locked}

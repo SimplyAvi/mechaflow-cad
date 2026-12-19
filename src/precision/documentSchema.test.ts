@@ -12,6 +12,7 @@ import invalidReferenceCases from '../../tests/fixtures/documents/invalid-refere
 import modeled from '../../tests/fixtures/documents/modeled.mfpart.json';
 import full from '../../tests/fixtures/documents/full.mfassembly.json';
 import wired from '../../tests/fixtures/documents/wired.mfassembly.json';
+import laidOut from '../../tests/fixtures/documents/laid-out.mfassembly.json';
 import gripper from '../../tests/fixtures/documents/gripper.mfassembly.json';
 import invalidGripperCases from '../../tests/fixtures/documents/invalid-gripper-cases.json';
 import seedDocuments from '../../tests/fixtures/documents/seed-project.documents.json';
@@ -422,6 +423,17 @@ describe('earlier saved documents', () => {
     const twice = JSON.parse(JSON.stringify(wired));
     twice.document.unusedPins.push({ ...twice.document.unusedPins[0] });
     expect(() => openDocument(twice)).toThrow();
+  });
+
+  it('keeps a layout and refuses one whose points, links and cables do not agree', () => {
+    expect(openDocument(JSON.parse(JSON.stringify(laidOut)))).toEqual(laidOut);
+    for (const set of [
+      { 'document.layout.standIns.0.shape.to': 'p1' },
+      { 'document.layout.standIns.1.shape.atId': 'gone' },
+      { 'document.layout.cables.0.via': ['p3', 'p3'] },
+      { 'document.layout.points.0.joint.axis': [0, 2, 0] },
+      { 'document.layout.points.2.on': 's1' },
+    ]) expect(() => openDocument(patched(laidOut, set))).toThrow();
   });
 
   it('keeps the pinion coupling of a slider and the grasp point, opens a 2.23 document without them, and refuses what cannot be', () => {

@@ -275,16 +275,12 @@ function layout({ points, standIns, cables }: Layout): void {
   const pointIds = unique(points);
   unique(standIns);
   unique(cables);
-  const links = new Set<string>(), ends = new Set<string>();
-  for (const { id, shape } of standIns) {
+  for (const { shape } of standIns) {
     if (shape.kind === 'link') {
       if (shape.from === shape.to || !pointIds.has(shape.from) || !pointIds.has(shape.to)) fail('A link joins two different points of the layout.');
-      links.add(id);
-      ends.add(shape.from).add(shape.to);
     } else if (!pointIds.has(shape.atId)) fail('An envelope stands on a point of the layout.');
   }
   for (const point of points) {
-    if (point.on !== undefined && (!links.has(point.on) || ends.has(point.id))) fail('A point rides a link it is not an end of.');
     if (point.joint && Math.abs(Math.hypot(...point.joint.axis) - 1) > 1e-6) fail('A joint axis is a unit vector.');
   }
   for (const cable of cables) {

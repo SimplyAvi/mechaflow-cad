@@ -3,10 +3,10 @@
  * parts that are not designed yet and with tension cables taken into it. See docs/layout.md. */
 import { Quaternion, Vector3 } from 'three';
 import type { StatedNeed } from '../checks/types';
-import { itemFor, type LibraryView } from '../library/view';
 import type { LibraryItem } from '../library/catalog';
+import { itemFor, type LibraryView } from '../library/view';
 import {
-  candidates, DEFAULT_GEAR_EFFICIENCY, judge, kilograms, metres, motorDriveOf, stated, swingOf,
+  candidates, DEFAULT_GEAR_EFFICIENCY, judge, kilograms, metres, motorDriveOf, setMotorDrive, stated, swingOf,
   type Candidate, type TorqueNeed, type Verdict,
 } from '../library/motorTorque';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutPoint } from '../precision/documents';
@@ -15,9 +15,9 @@ import type { Rebuilt } from '../precision/partSolid';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { componentBounds } from '../precision/useAssembly';
 import {
-  beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, linkLengthMm, pointOf, positionOf, stretchedReachMm,
+  beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, linkLengthMm, positionOf, stretchedReachMm,
 } from './geometry';
-import { LAYOUT_JOINT, mountedAt, mountOf } from './mounts';
+import { asDrawn, carriersOf, isMotor, LAYOUT_JOINT, mountedAt, mountOf } from './mounts';
 import { STAND_IN_MATERIAL } from './parts';
 
 export interface LoadContext {
@@ -45,13 +45,17 @@ export interface JointLoad {
   reachMm: number;
   /** Stand-ins weighed from their size, as if solid PLA. */
   estimated: string[];
+  /** What is carried but has no mass yet, so the figures are only a floor. */
+  missing: string[];
   /** The motor mounted on the joint, what the library says it is, and how it measures up. */
   motor: AssemblyInstance | null;
   item: LibraryItem | null;
   /** The reduction the mounted motor drives through; 1 is direct. */
   gearRatio: number;
   verdict: Verdict | null;
-  /** Library motors that would carry it, when none is mounted or the mounted one does not. */
+  /** Whether the mounted motor holds: not checked while it holds only what has been weighed, null where there is none to judge. */
+  state: 'pass' | 'fail' | 'not-checked' | null;
+  /** Library motors that would carry it, unless the mounted one is known to. */
   candidates: Candidate[];
 }
 
@@ -60,31 +64,27 @@ interface Carried {
   masses: Mass[]; missing: string[]; estimated: string[]; motors: string[];
   /** The farthest points of what is carried, for the lever of a payload. */
   reach: Vector3[];
-  links: ReadonlySet<string>;
   holds: (pointId: string) => boolean;
 }
 
-/** Everything that moves with a joint. */
-function carriedBy(assembly: AssemblyDocument, layout: Layout, links: ReadonlySet<string>, points: ReadonlySet<string>, context: LoadContext): Carried {
+/** The components mounted on a joint that it moves: all but the motors, which drive it. */
+const movedAt = (assembly: AssemblyDocument, pointId: string) => mountedAt(assembly, pointId).filter(item => !isMotor(assembly, item));
+
+/** Everything that moves with a joint, in an assembly that stands as it is drawn. */
+function carriedBy(assembly: AssemblyDocument, layout: Layout, pointId: string, links: ReadonlySet<string>, points: ReadonlySet<string>, context: LoadContext): Carried {
   const { rebuilt, library } = context;
-  const holds = (id: string) => points.has(id) || links.has(pointOf(layout, id)?.on ?? '');
-  const out: Carried = { masses: [], missing: [], estimated: [], motors: [], reach: [...points].map(id => positionOf(layout, id)), links, holds };
-  const carriedIds = new Set<string>();
+  const holds = (id: string) => points.has(id);
+  const out: Carried = { masses: [], missing: [], estimated: [], motors: [], reach: [...points].map(id => positionOf(layout, id)), holds };
+  const moved = new Set(movedAt(assembly, pointId).map(item => item.id));
   for (const instance of assembly.instances) {
     const mount = mountOf(instance);
     if (mount && (mount.pointId !== undefined ? holds(mount.pointId) : links.has(mount.standInId) || layout.standIns.some(item => item.id === mount.standInId && isBox(item) && holds(item.shape.atId)))) {
-      carriedIds.add(instance.id);
+      moved.add(instance.id);
     }
   }
   // Parts mated by hand to something carried are carried too.
-  for (const id of carriedIds) {
-    for (const mate of assembly.mates) {
-      if (mate.metadata[LAYOUT_JOINT] !== undefined) continue;
-      const other = mate.ends[0].instanceId === id ? mate.ends[1].instanceId : mate.ends[1].instanceId === id ? mate.ends[0].instanceId : null;
-      const instance = other ? assembly.instances.find(item => item.id === other) : undefined;
-      if (instance && !mountOf(instance)) carriedIds.add(instance.id);
-    }
-  }
+  const carriers = carriersOf(assembly);
+  const carriedIds = assembly.instances.filter(item => moved.has(carriers.get(item.id) ?? '')).map(item => item.id);
   const weighed = new Set<string>();
   for (const id of carriedIds) {
     const instance = assembly.instances.find(item => item.id === id)!;
@@ -95,10 +95,10 @@ function carriedBy(assembly: AssemblyDocument, layout: Layout, links: ReadonlySe
     const mount = mountOf(instance);
     if (kg === null) {
       // A stand-in's own figure still speaks for a part that has none.
-      if (!mount?.body) out.missing.push(instance.name);
+      if (mount?.standInId === undefined) out.missing.push(instance.name);
       continue;
     }
-    if (mount?.body) weighed.add(mount.standInId!);
+    if (mount?.standInId !== undefined) weighed.add(mount.standInId);
     if (itemFor(part, library)?.category === 'motor') out.motors.push(instance.name);
     out.masses.push({ name: instance.name, kg, at: partCenter(part, instance, rebuilt) });
   }
@@ -211,38 +211,50 @@ function sliding(layout: Layout, point: LayoutPoint, carried: Carried, context: 
 }
 
 /** The motor mounted on a point, which drives it when the point is a joint. */
-export function motorAt(assembly: AssemblyDocument, pointId: string, library: LibraryView): { instance: AssemblyInstance; item: LibraryItem } | null {
-  for (const instance of mountedAt(assembly, pointId)) {
-    const item = itemFor(resolvePart(assembly, instance.reference), library);
-    if (item?.category === 'motor') return { instance, item };
-  }
-  return null;
+function motorAt(assembly: AssemblyDocument, pointId: string, library: LibraryView): { instance: AssemblyInstance; item: LibraryItem | null } | null {
+  const instance = mountedAt(assembly, pointId).find(item => isMotor(assembly, item));
+  return instance ? { instance, item: itemFor(resolvePart(assembly, instance.reference), library) ?? null } : null;
+}
+
+/** Set the reduction a mounted motor drives through, in its own drive record. */
+export function setGearRatio(assembly: AssemblyDocument, instanceId: string, gearRatio: number): AssemblyDocument {
+  if (!(gearRatio >= 1 && gearRatio <= 10000)) throw Error('A gear ratio is from 1 to 10,000: output turns once for that many motor turns.');
+  const instance = assembly.instances.find(item => item.id === instanceId);
+  const pointId = instance && mountOf(instance)?.pointId;
+  if (!instance || pointId === undefined) throw Error('That motor is no longer on a joint.');
+  // Until parts meet at the joint there is no mate to name.
+  const { mateId, efficiency, checked } = motorDriveOf(instance)
+    ?? { mateId: assembly.mates.find(mate => mate.metadata[LAYOUT_JOINT] === pointId && mate.kind === 'revolute')?.id ?? '', efficiency: DEFAULT_GEAR_EFFICIENCY, checked: null };
+  return setMotorDrive(assembly, instanceId, { mateId, gearRatio, efficiency, checked });
 }
 
 /** Every joint of the layout with what it has to give. */
-export function jointLoads(assembly: AssemblyDocument, context: LoadContext): JointLoad[] {
-  const layout = layoutOf(assembly);
+export function jointLoads(current: AssemblyDocument, context: LoadContext): JointLoad[] {
+  const assembly = asDrawn(current), layout = layoutOf(assembly);
   return layout.points.flatMap(point => {
     if (!point.joint) return [];
     const mounted = motorAt(assembly, point.id, context.library);
     const load: JointLoad = {
       pointId: point.id, name: point.name, kind: point.joint.kind, why: null, need: null, forceN: null, cableNm: 0, cables: [],
-      reachMm: 0, estimated: [], motor: mounted?.instance ?? null, item: mounted?.item ?? null, gearRatio: 1, verdict: null, candidates: [],
+      reachMm: 0, estimated: [], missing: [], motor: mounted?.instance ?? null, item: mounted?.item ?? null, gearRatio: 1, verdict: null, state: null, candidates: [],
     };
     const beyond = beyondOf(layout, point.id);
     if (!beyond.ok) return [{ ...load, why: beyond.why }];
-    if (!beyond.links.size) return [{ ...load, why: `No link hangs from ${point.name} yet, so nothing turns about it.` }];
-    const carried = carriedBy(assembly, layout, beyond.links, beyond.points, context);
+    if (!beyond.links.size && !movedAt(assembly, point.id).length) return [{ ...load, why: `Nothing hangs from ${point.name} yet, so nothing ${point.joint.kind === 'turns' ? 'turns about' : 'slides on'} it.` }];
+    const carried = carriedBy(assembly, layout, point.id, beyond.links, beyond.points, context);
     load.reachMm = stretchedReachMm(layout, point.id, beyond.links);
     load.estimated = carried.estimated;
+    load.missing = carried.missing;
     if (point.joint.kind === 'slides') return [{ ...load, ...sliding(layout, point, carried, context) }];
     Object.assign(load, turning(assembly, layout, point, carried, context));
     const drive = mounted && motorDriveOf(mounted.instance);
     const efficiency = drive?.efficiency ?? DEFAULT_GEAR_EFFICIENCY;
     const factor = Math.max(mounted?.instance.demand?.safetyFactor ?? 0, context.safetyFactor);
-    load.gearRatio = (mounted && mountOf(mounted.instance)?.gearRatio) ?? drive?.gearRatio ?? 1;
-    if (mounted) load.verdict = judge(load.need!, mounted.item, { gearRatio: load.gearRatio, efficiency }, factor);
-    if (!load.verdict?.passes) load.candidates = candidates(load.need!, efficiency, factor);
+    load.gearRatio = drive?.gearRatio ?? 1;
+    if (mounted?.item) load.verdict = judge(load.need!, mounted.item, { gearRatio: load.gearRatio, efficiency }, factor);
+    // A total with parts left out is only a floor, so it cannot say the motor holds.
+    if (load.verdict) load.state = !load.verdict.passes ? 'fail' : carried.missing.length ? 'not-checked' : 'pass';
+    if (load.state !== 'pass') load.candidates = candidates(load.need!, efficiency, factor);
     return [load];
   });
 }

@@ -90,6 +90,18 @@ describe('the layout panel', () => {
     expect(within(standIns()).getByRole('button', { name: /^Link 1/ })).toBeVisible();
   });
 
+  it('lets go of what Undo takes away, so nothing is deleted that is not there', async () => {
+    await layOut();
+    press('Add a first link');
+    press(/^Add link from/);
+    undo();
+    const rows = () => within(within(panel()).getByRole('region', { name: 'Stand-ins' })).getAllByRole('listitem');
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(rows()).toHaveLength(1);
+    expect(document.body).not.toHaveTextContent('Deleted the cable');
+  });
+
   it('mounts a suggested motor on a joint and judges it', async () => {
     await layOut();
     press('Add a first link');

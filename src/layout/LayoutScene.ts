@@ -34,6 +34,12 @@ export interface LayoutView {
   preview: Vec3[] | null;
 }
 
+/** The twelve edges of an envelope as it is drawn. */
+function boxEdges({ center, size }: LayoutView['boxes'][number]): [Vec3, Vec3][] {
+  const corner = (i: number) => center.map((value, axis) => value + (i & (1 << axis) ? size[axis]! : -size[axis]!) / 2) as unknown as Vec3;
+  return ([[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]] as const).map(([a, b]) => [corner(a), corner(b)]);
+}
+
 interface Point2 { x: number; y: number }
 /** How close on screen, in pixels, the pointer must come to take hold of a point, or a line. */
 export const POINT_PIXELS = 14;
@@ -116,12 +122,7 @@ export class LayoutLayer {
       return;
     }
     for (const link of view.links) this.line([link.from, link.to], link.id === view.selected ? CHOSEN : INK, link.id === view.selected ? 5 : 3.5);
-    for (const box of view.boxes) {
-      const [x, y, z] = box.size, corner = (i: number): Vec3 => [box.center[0] + (i & 1 ? x : -x) / 2, box.center[1] + (i & 2 ? y : -y) / 2, box.center[2] + (i & 4 ? z : -z) / 2];
-      for (const [a, b] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]] as const) {
-        this.line([corner(a), corner(b)], box.id === view.selected ? CHOSEN : '#5b6b7d', 1.5);
-      }
-    }
+    for (const box of view.boxes) for (const edge of boxEdges(box)) this.line(edge, box.id === view.selected ? CHOSEN : '#5b6b7d', 1.5);
     for (const cable of view.cables) this.line(cable.via, cable.id === view.selected ? CHOSEN : CABLE, 2);
     if (view.preview && view.preview.length > 1) this.line(view.preview, JOINT, 2, true);
     this.markers = view.points.map(point => marker(point, point.id === view.selected));
@@ -216,6 +217,7 @@ export class LayoutLayer {
       const distance = segmentDistance(at, this.screen(a, camera), this.screen(b, camera));
       if (distance <= near) { near = distance; best = id; }
     };
+    for (const box of this.view?.boxes ?? []) for (const [a, b] of boxEdges(box)) test(box.id, a, b);
     for (const link of this.view?.links ?? []) test(link.id, link.from, link.to);
     for (const cable of this.view?.cables ?? []) cable.via.slice(1).forEach((to, i) => test(cable.id, cable.via[i]!, to));
     return best;

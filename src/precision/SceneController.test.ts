@@ -424,6 +424,20 @@ describe('scene controller', () => {
     w.scene.dispose();
   });
 
+  it('picks an envelope by an edge of its box', () => {
+    const w = workspace(), onLayoutClick = vi.fn();
+    Object.assign(w.events, { onLayoutClick });
+    w.scene.setLayout({
+      points: [{ id: 'a', at: [0, 0, 100], axis: null, slides: false, fixed: true }],
+      links: [], boxes: [{ id: 'bay', center: [0, 0, 100], size: [80, 60, 40] }], cables: [], labels: [], selected: null, preview: null,
+    }, { editable: true, drawing: false, through: null });
+    w.flush();
+    // The middle of the top edge at +X.
+    w.click(w.screen([40, 0, 120]));
+    expect(onLayoutClick).toHaveBeenLastCalledWith(expect.objectContaining({ pointId: null, lineId: 'bay' }));
+    w.scene.dispose();
+  });
+
   it('says which part is under the pointer once, and none off the parts', () => {
     const w = workspace(), onHover = vi.fn();
     Object.assign(w.events, { onHover });

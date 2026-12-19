@@ -9,17 +9,21 @@ A layout is a machine drawn before its parts are: links as lines, joints as poin
 | Tool | What a click does |
 | --- | --- |
 | Select | Picks a point, link, envelope or cable. |
-| Link | Starts a link, then ends it; further clicks carry the chain on. Where links meet end to end a turning joint is placed. The first point of a drawing is fixed to the ground. |
+| Link | Starts a link, then ends it; further clicks carry the chain on. Where links meet end to end a turning joint is placed, whichever way they are drawn. The first point of a drawing is fixed to the ground. |
 | Envelope | Stands a box, for a motor bay, a battery, a payload or anything else that takes up room. |
 | Cable | Picks the points a cable runs through, in order. Enter or **Finish cable** ends it; the middle points are its pulleys. |
 
 With any tool a point is dragged to reshape the machine, and the reach and torques follow while it moves. Escape steps back one thing: the drawing in progress, then the tool, then the selection.
 
-The panel does the same by keyboard: **Add a link**, **Add anchor point**, and fields for every point's name, position, joint (rigid, or turning or sliding on X, Y or Z) and fixing, every stand-in's size and mass, and every cable's tension. The stand-ins list is the plan of the machine and can be reordered.
+The panel does the same by keyboard: **Add a link**, **Add anchor point**, and fields for every point's name, position, joint (rigid, or turning or sliding on X, Y or Z) and fixing, every stand-in's size and mass, and every cable's tension. A link's length changes about its end nearer the ground. The stand-ins list is the plan of the machine and can be reordered.
+
+In a design with a [part tree](document-schema.md#system-tree), its groups are listed there too until they are drawn. **Draw** adds a link that stands for the group and takes its name, and **Group in the part plan** gives a group to a stand-in already drawn. Renaming either renames both, and a part turned from the stand-in is planned in that group, so there is one plan.
 
 ## Motors and parts
 
-- A motor dragged from **Standard parts** onto a joint mounts there, its shaft along the joint's axis. **Mount** beside a suggested motor in the panel does the same. Any other part dropped on a joint attaches there. Mounted parts move with their joint and are mated to what hangs from it.
+- A motor dragged from **Standard parts** onto a joint mounts there, its shaft along the joint's axis. **Mount** beside a suggested motor in the panel does the same. A joint has one motor, so another takes its place.
+- Any other part dropped on a joint is moved by it and counts in its load. It is mated to the motor there or to the link that leads to the joint, and is held where it is drawn while there is neither. Motors and envelopes standing on a joint stay on its ground side.
+- Mounted parts move with their point. Dragging a joint to test it moves the parts and not the drawing: the figures are still for the machine as drawn, and the joint stays where it was dragged when the drawing changes. A layout mate that is deleted stays off, and a part that is anchored or unanchored by hand stays so.
 - **Turn into part** starts a part from a stand-in: its outline as a dimensioned sketch, extruded to its thickness, printed PLA until another material is chosen. The part is linked to the stand-in. Lengthening a link moves the far end of the part's outline by the same amount and leaves the rest of the part as it was drawn; if that edit cannot be rebuilt, the part is left alone.
 - A part updates where it is placed as it is edited. Library parts stay at the revision recorded when they were placed.
 
@@ -31,9 +35,9 @@ The panel gives each turning joint the torque it must hold, and each sliding joi
 - A cable pulls with its stated tension over frictionless pulleys. It is taken as drawn and with the load held level on the drawn side, and the worse of the two is used, so it can lower or raise a joint's torque.
 - The payload, cycle time and reach come from the design's requirements. The payload is held at the farthest point carried, or at a longer stated reach for the base joint.
 
-A joint is not worked out, and says why, when nothing connects it to a fixed point, when it is held from both sides, or when no link hangs from it.
+A joint is not worked out, and says why, when nothing connects it to a fixed point, when it is held from both sides, or when nothing hangs from it.
 
-A mounted motor is judged at its gear ratio (1:1 when dragged in, the suggested ratio when mounted from the list, and editable beside the joint) against the project's required safety factor. Where none is mounted, or it falls short, the panel lists library motors that would carry the joint. These figures are the layout's own: the motor check in the Checks panel still works from the joint a motor is told it drives.
+A mounted motor is judged at its gear ratio (1:1 when dragged in, the suggested ratio when mounted from the list, and editable beside the joint; it is the same ratio as under **What it drives** in Standard parts) against the project's required safety factor. While something it carries has no mass it is **Not checked**, since the total is only a floor. Where none is mounted, or it is not known to hold, the panel lists library motors that would carry the joint. These figures are the layout's own: the motor check in the Checks panel still works from the joint a motor is told it drives.
 
 ## Not done here
 

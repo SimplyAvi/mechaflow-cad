@@ -1817,8 +1817,6 @@ class LayoutPoint(DocumentModel):
     # Held by the ground or the machine's frame.
     fixed: bool = Field(default=None)
     joint: LayoutJoint = Field(default=None)
-    # The link this point rides on, such as a cable anchor part way along it.
-    on: Text = Field(default=None)
 
 
 class LayoutLink(DocumentModel):
@@ -1847,6 +1845,8 @@ class StandIn(DocumentModel):
     mass_kg: Annotated[float, Field(ge=0, le=100000, allow_inf_nan=False)] = Field(default=None)
     # The part designed for it, once one has been started.
     part_id: Text = Field(default=None)
+    # The group of the system tree it stands for, which its part is planned under.
+    node_id: Text = Field(default=None)
 
 
 class LayoutCable(DocumentModel):
@@ -1870,20 +1870,14 @@ class Layout(DocumentModel):
         point_ids = _unique(self.points, "layout point")
         _unique(self.stand_ins, "stand-in")
         _unique(self.cables, "cable")
-        links: set[str] = set()
-        ends: set[str] = set()
         for stand_in in self.stand_ins:
             shape = stand_in.shape
             if isinstance(shape, LayoutLink):
                 if shape.from_ == shape.to or not {shape.from_, shape.to} <= point_ids:
                     raise ValueError("a link joins two different points of the layout")
-                links.add(stand_in.id)
-                ends |= {shape.from_, shape.to}
             elif shape.at_id not in point_ids:
                 raise ValueError("an envelope stands on a point of the layout")
         for point in self.points:
-            if point.on is not None and (point.on not in links or point.id in ends):
-                raise ValueError("a point rides a link it is not an end of")
             if point.joint is not None and abs(math.hypot(*point.joint.axis) - 1) > 1e-6:
                 raise ValueError("a joint axis is a unit vector")
         for cable in self.cables:

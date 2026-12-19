@@ -6,11 +6,12 @@ import {
   canonicalJson, identity, insertPart, newPart, referenceTo, sameReference, type AssemblyDocument, type PartDocument, type SketchFeature,
 } from '../precision/documents';
 import { materialOptions } from '../precision/massProperties';
+import { matrixPose } from '../precision/mates';
 import { followPart } from '../precision/nodeParts';
 import { extrudeSketch } from '../precision/partAuthoring';
 import { pruneWiring } from '../precision/wiring';
 import { isLink, layoutOf, linkLengthMm, standInFrame, standInOf, type Box as BoxStandIn, type Link } from './geometry';
-import { bodyOf, MOUNT, poseOf, syncJoints, type Mount } from './mounts';
+import { bodyOf, MOUNT, settleLayout, type Mount } from './mounts';
 
 /** Stand-ins are taken to be printed in PLA until a part says otherwise. */
 export const STAND_IN_MATERIAL = materialOptions.find(item => item.materialId === 'mat-pla-generic')!;
@@ -81,10 +82,11 @@ export function turnIntoPart(assembly: AssemblyDocument, standInId: string): { a
   const instance = inserted.instances[inserted.instances.length - 1]!;
   const next = editDocument({ ...inserted, revision: assembly.revision, versionId: assembly.versionId }, draft => {
     const placed = draft.instances.find(other => other.id === instance.id)!;
-    Object.assign(placed, poseOf(pose));
-    placed.metadata[MOUNT] = { standInId, body: true } satisfies Mount;
+    const drawn = matrixPose(pose);
+    Object.assign(placed, drawn);
+    placed.metadata[MOUNT] = { standInId, drawn } satisfies Mount;
     standInOf(draft.layout!, standInId)!.partId = part.id;
-    syncJoints(draft, draft.layout!);
+    settleLayout(draft, assembly);
   });
   return { assembly: next, part, instanceId: instance.id };
 }

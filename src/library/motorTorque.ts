@@ -366,7 +366,7 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
   const item = itemFor(resolvePart(assembly, instance.reference), context.library);
   if (!item || item.category !== 'motor') return say('not-checked', ['This is not a library motor.']);
   const drive = motorDriveOf(instance);
-  if (!drive) {
+  if (!drive?.mateId) {
     return say('not-checked', ['It does not say which joint it drives, so the torque it has to give is not worked out.'], {
       fix: 'Open Standard parts, Check, choose the joint the motor drives, and check it.',
     });

@@ -540,8 +540,6 @@ export interface LayoutPoint {
   /** Held by the ground or the machine's frame. */
   fixed?: boolean;
   joint?: LayoutJoint;
-  /** The link this point rides on, such as a cable anchor part way along it. */
-  on?: string;
 }
 /** A link between two points, or an envelope standing centred on one. */
 export type LayoutShape =
@@ -554,6 +552,8 @@ export interface StandIn {
   massKg?: number;
   /** The part designed for it, once one has been started. */
   partId?: string;
+  /** The group of the system tree it stands for, which its part is planned under. */
+  nodeId?: string;
 }
 /** A tensioned cable from its first point, over the pulleys between, to its last. */
 export interface LayoutCable { id: string; name: string; via: string[]; tensionN: number }
