@@ -2,7 +2,7 @@ import { lengthFromMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import { ORIGIN, type SketchAxis, type SketchConstraint, type SketchDimension, type SketchEntity, type SketchFeature } from './documents';
 import { measureDimension, withDimension, dimensionValue } from './sketchConstraints';
-import { elementNames, entityEnds, entityOf, entityPoints, joinedPoints, pointUv, radiusOf, samples } from './sketchGeometry';
+import { elementNames, entityEnds, entityOf, entityPoints, joinedPoints, pointUv, samples } from './sketchGeometry';
 import type { PlaneFrame, SketchPlane } from './model';
 import type { UV } from './profile';
 import { dimensionOrigin, frame, placementOf, withPlacement, type RelationMark } from './sketchLabels';
@@ -94,7 +94,7 @@ function candidates(sketch: SketchFeature, from: MeasureFrom): Suggestion[][] {
 
   // Positions, across and up.
   for (const point of usedPoints(sketch)) {
-    const at = pointUv(sketch, point);
+    const at = pointUv(sketch, point), owner = ownerOf(sketch, point);
     for (const [aspect, axis] of [['across', 'u'], ['up', 'v']] as const) {
       const i = axis === 'u' ? 0 : 1;
       const key = `${aspect}:${point}`;
@@ -115,7 +115,7 @@ function candidates(sketch: SketchFeature, from: MeasureFrom): Suggestion[][] {
         const add: Suggestion['add'] = Math.abs(gap) < FLAT_MM
           ? relation(key, axis === 'u' ? 'vertical' : 'horizontal', [reference.point, point])
           : { dimension: distance(key, axis, gap > 0 ? [reference.point, point] : [point, reference.point], Math.abs(gap)) };
-        return { key, owner: ownerOf(sketch, point), aspect, add, point, from: reference.from, subjects: [point] };
+        return { key, owner, aspect, add, point, from: reference.from, subjects: [owner, point] };
       }));
     }
   }
@@ -180,22 +180,24 @@ export function ghostPlacements(sketch: SketchFeature, suggestions: Suggestion[]
   }));
 }
 
-/** An arrow at everything that can still move or grow: across, up, both or its size. */
+/** An arrow at everything that can still move, grow or turn: across, up, both, its size or its angle. */
 export function freedomMarks(plane: SketchPlane | PlaneFrame, sketch: SketchFeature, loose: ReadonlyMap<string, Loose[]>): RelationMark[] {
   const used = new Set(usedPoints(sketch));
   return [...loose].flatMap(([id, free]): RelationMark[] => {
-    const circle = entityOf(sketch, id);
-    if (!circle && !used.has(id)) return [];
-    let at: UV;
-    if (circle) {
-      // On the rim, up and to the left, away from where a diameter is written.
-      const center = pointUv(sketch, (circle as Extract<SketchEntity, { kind: 'circle' }>).center);
-      const out = radiusOf(sketch, circle) * Math.SQRT1_2;
-      at = [center[0] - out, center[1] + out];
-    } else at = pointUv(sketch, id);
-    const kind = free[0] === 'size' ? 'free-size' : free.length > 1 ? 'free-both' : free[0] === 'across' ? 'free-across' : 'free-up';
-    return [{ id: `free:${id}`, kind, at: planePoint(plane, at[0], at[1]).toArray() }];
+    const entity = entityOf(sketch, id);
+    if (!entity && !used.has(id)) return [];
+    const mark = (kind: RelationMark['kind'], at: UV): RelationMark => ({ id: `${kind}:${id}`, kind, at: planePoint(plane, at[0], at[1]).toArray() });
+    if (!entity) return [mark(free.length > 1 ? 'free-both' : free[0] === 'across' ? 'free-across' : 'free-up', pointUv(sketch, id))];
+    return free.map(way => way === 'angle' ? mark('free-angle', along(sketch, entity, 2 / 3)) : mark('free-size', along(sketch, entity, entity.kind === 'circle' ? 3 / 8 : 1 / 3)));
   });
+}
+
+/** Part of the way along a curve: a circle's 3/8 is up and to the left, away from where a diameter is written. */
+function along(sketch: SketchFeature, entity: SketchEntity, share: number): UV {
+  const path = samples(sketch, entity);
+  if (entity.kind !== 'line') return path[Math.round(share * (path.length - 1))];
+  const [a, b] = path;
+  return [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share];
 }
 
 /** An edge by where it lies, when it is the outermost, else by its name. */

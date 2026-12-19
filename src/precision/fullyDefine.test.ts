@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ORIGIN, type SketchFeature } from './documents';
-import { ghostPlacements, suggestDefinition, suggestionText, withSuggestion, type MeasureFrom, type Suggestion } from './fullyDefine';
+import { freedomMarks, ghostPlacements, suggestDefinition, suggestionText, withSuggestion, type MeasureFrom, type Suggestion } from './fullyDefine';
 import { addPoint, newDraft, newSketch, type Draft, type DrawTool } from './sketchDraft';
 import { satisfied } from './sketchConstraints';
 import type { UV } from './profile';
@@ -33,6 +33,66 @@ describe('what would finish a sketch', () => {
     const circle = sketch.entities.find(entity => entity.kind === 'circle')!;
     expect(loose.get(circle.id)).toEqual(['size']);
     for (const point of sketch.points) expect(loose.get(point.id)).toEqual(['across', 'up']);
+  });
+
+  const marks = (sketch: SketchFeature) => freedomMarks('XY', sketch, solver.analyze(sketch).loose).map(({ kind, at }) => [kind, at.map(value => Math.round(value * 10) / 10 + 0)]);
+
+  it('marks only the angle of a line held at one end and in length, and only the size of one held in angle', () => {
+    const slanted = draw(['line', [0, 0], [30, 60]]);
+    const sized: SketchFeature = {
+      ...slanted,
+      dimensions: [{ id: 'length', kind: 'distance', start: slanted.points[0].id, end: slanted.points[1].id, valueMm: Math.hypot(30, 60) }],
+    };
+    expect(solver.analyze(sized).dof).toBe(1);
+    expect(marks(sized)).toEqual([['free-angle', [20, 40, 0]]]);
+
+    const level = draw(['line', [0, 0], [60, 0]]);
+    const flat: SketchFeature = { ...level, dimensions: [{ id: 'length', kind: 'distance', start: level.points[0].id, end: level.points[1].id, valueMm: 60 }] };
+    expect(marks(flat)).toEqual([['free-angle', [40, 0, 0]]]);
+
+    const corner = draw(['line', [0, 0], [60, 0]], ['line', [0, 0], [30, 30]]);
+    const [base, arm] = corner.entities;
+    const angled: SketchFeature = {
+      ...corner,
+      constraints: [...corner.constraints, { id: 'level', kind: 'horizontal', refs: [base.id] }],
+      dimensions: [
+        { id: 'base', kind: 'distance', start: corner.points[0].id, end: corner.points[1].id, valueMm: 60 },
+        { id: 'angle', kind: 'angle', a: base.id, b: arm.id, flipA: false, flipB: false, sign: 1, valueDeg: 45 },
+      ],
+    };
+    expect(solver.analyze(angled).dof).toBe(1);
+    expect(marks(angled)).toEqual([['free-size', [10, 10, 0]]]);
+  });
+
+  it('marks the size of an arc whose radius is free, and the angle of one that can only turn', () => {
+    const drawn = draw(['arc', [30, 0], [0, 30], [30 * Math.SQRT1_2, 30 * Math.SQRT1_2]]);
+    const arc = drawn.entities[0] as Extract<SketchFeature['entities'][number], { kind: 'arc' }>;
+    const centered: SketchFeature = { ...drawn, constraints: [{ id: 'center', kind: 'coincident', refs: [arc.center, ORIGIN] }] };
+    const growing: SketchFeature = {
+      ...centered,
+      constraints: [...centered.constraints, { id: 'start', kind: 'horizontal', refs: [arc.start, ORIGIN] }, { id: 'end', kind: 'vertical', refs: [arc.end, ORIGIN] }],
+    };
+    expect(solver.analyze(growing).dof).toBe(1);
+    expect(marks(growing).map(([kind]) => kind)).toEqual(['free-size']);
+
+    const turning: SketchFeature = { ...centered, dimensions: [{ id: 'size', kind: 'diameter', entityId: arc.id, valueMm: 60 }] };
+    expect(solver.analyze(turning).dof).toBe(2);
+    expect(marks(turning).map(([kind]) => kind)).toEqual(['free-angle']);
+  });
+
+  it('keeps the arrow of a circle that can slide, whatever its size does', () => {
+    const drawn = draw(['line', [0, 0], [60, 60]], ['circle', [20, 20], [25, 20]]);
+    const [line, circle] = drawn.entities as [Extract<SketchFeature['entities'][number], { kind: 'line' }>, Extract<SketchFeature['entities'][number], { kind: 'circle' }>];
+    const sliding: SketchFeature = {
+      ...drawn,
+      constraints: [...drawn.constraints, { id: 'on', kind: 'coincident', refs: [circle.center, line.id] }],
+      dimensions: [
+        { id: 'u', kind: 'distance', start: ORIGIN, end: line.end, valueMm: 60, axis: 'u' },
+        { id: 'v', kind: 'distance', start: ORIGIN, end: line.end, valueMm: 60, axis: 'v' },
+      ],
+    };
+    expect(solver.analyze(sliding).dof).toBe(2);
+    expect(marks(sliding).map(([kind]) => kind).sort()).toEqual(['free-both', 'free-size']);
   });
 
   it('offers a width, a height and a place for a rectangle, at what was drawn', () => {

@@ -23,13 +23,15 @@ export interface SketchAnalysis {
   elements: Map<string, DefinitionState>;
   /** Circles whose radius the constraints already fix. */
   sized: ReadonlySet<string>;
-  /** What can still change of each point (across, up) and circle (size) not fully pinned, by id. */
-  loose: Map<string, Loose[]>;
+  /** What can still change of each point (across, up) and curve (size, angle) not fully pinned, by id.
+   * A point that only follows the size or angle of its curve is left to that curve.
+   * Worked out when first asked for. */
+  readonly loose: ReadonlyMap<string, Loose[]>;
   /** Why the constraints could not be applied, when they could not. */
   problem?: string;
 }
 
-export type Loose = 'across' | 'up' | 'size';
+export type Loose = 'across' | 'up' | 'size' | 'angle';
 
 /** Where a drag is pulling: points to where the pointer would put them, or a circle's radius. */
 export interface Pull {
@@ -189,17 +191,32 @@ function collapsed(sketch: SketchFeature): string | undefined {
 const tagged = (sketch: SketchFeature, item: Item, join: (id: string) => string): SketchPrimitive[] =>
   translate(sketch, item, join).map((primitive, index) => ({ ...primitive, id: `${CONSTRAINT}${index}:${item.id}` } as SketchPrimitive));
 
+/** What holds a curve's size, and what holds the way it points. */
+function curveValues(sketch: SketchFeature, entity: SketchEntity): [Loose, Untagged][] {
+  const turned = (from: string, to: string): [Loose, Untagged] => {
+    const a = pointUv(sketch, from), b = pointUv(sketch, to);
+    return ['angle', { type: 'p2p_angle', p1_id: from, p2_id: to, angle: Math.atan2(b[1] - a[1], b[0] - a[0]) }];
+  };
+  if (entity.kind === 'circle') return [['size', { type: 'circle_radius', c_id: entity.id, radius: entity.radius }]];
+  if (entity.kind === 'arc') {
+    return [['size', { type: 'arc_radius', a_id: entity.id, radius: radiusOf(sketch, entity) }], turned(entity.center, entity.start), turned(entity.center, entity.end)];
+  }
+  const a = pointUv(sketch, entity.start), b = pointUv(sketch, entity.end);
+  return [['size', { type: 'p2p_distance', p1_id: entity.start, p2_id: entity.end, distance: Math.hypot(b[0] - a[0], b[1] - a[1]) }], turned(entity.start, entity.end)];
+}
+
 /** Which points and radii the constraints pin down. A coordinate is determined when
  * stating it again removes no freedom. */
 function determined(gcs: GcsWrapper, sketch: SketchFeature, skip: ReadonlySet<string>, dof: number) {
-  const points = new Set<string>([ORIGIN]), radii = new Set<string>(), loose = new Map<string, Loose[]>();
+  const points = new Set<string>([ORIGIN]), radii = new Set<string>();
   if (dof === 0) {
     sketch.points.forEach(point => points.add(point.id));
     sketch.entities.forEach(entity => radii.add(entity.id));
-    return { points, radii, loose };
+    return { points, radii, loose: () => new Map<string, Loose[]>() };
   }
   const list = primitives(sketch, skip);
-  const pinned = (extra: Untagged) => run(gcs, [...list, { ...extra, id: PROBE } as SketchPrimitive]).dof === dof;
+  const left = (...extra: Untagged[]) => run(gcs, [...list, ...extra.map((item, i) => ({ ...item, id: `${PROBE}:${i}` } as SketchPrimitive))]).dof;
+  const pinned = (extra: Untagged) => left(extra) === dof;
   // Points nothing refers to are free; skip the work of proving it.
   const touched = new Set<string>();
   for (const item of [...sketch.constraints, ...sketch.dimensions]) {
@@ -210,18 +227,38 @@ function determined(gcs: GcsWrapper, sketch: SketchFeature, skip: ReadonlySet<st
     }
   }
   for (const entity of sketch.entities) if (entity.kind === 'arc') entityPoints(entity).forEach(id => touched.add(id));
-  for (const { id, uv } of sketch.points) {
-    const free: Loose[] = [];
-    if (!touched.has(id) || !pinned({ type: 'coordinate_x', p_id: id, x: uv[0] })) free.push('across');
-    if (!touched.has(id) || !pinned({ type: 'coordinate_y', p_id: id, y: uv[1] })) free.push('up');
-    if (free.length) loose.set(id, free);
-    else points.add(id);
+  const moves = new Map<string, Loose[]>();
+  const placeOf = ({ id, uv }: SketchFeature['points'][number]): Untagged[] => [{ type: 'coordinate_x', p_id: id, x: uv[0] }, { type: 'coordinate_y', p_id: id, y: uv[1] }];
+  for (const point of sketch.points) {
+    const place = placeOf(point);
+    const free = (['across', 'up'] as const).filter((_, i) => !touched.has(point.id) || !pinned(place[i]));
+    if (free.length) moves.set(point.id, free);
+    else points.add(point.id);
   }
   for (const entity of sketch.entities) {
-    if (entity.kind !== 'circle') continue;
-    if (pinned({ type: 'circle_radius', c_id: entity.id, radius: entity.radius })) radii.add(entity.id);
-    else loose.set(entity.id, ['size']);
+    if (entity.kind === 'circle' && pinned({ type: 'circle_radius', c_id: entity.id, radius: entity.radius })) radii.add(entity.id);
   }
+  const loose = () => {
+    const found = new Map(moves), values = new Map<string, Untagged[]>();
+    for (const entity of sketch.entities) {
+      const ends = entityPoints(entity);
+      if (entity.kind === 'circle' ? radii.has(entity.id) : ends.every(id => points.has(id))) continue;
+      // A line with an end nothing refers to is free to grow and turn.
+      const proven = entity.kind === 'circle' || (entity.kind === 'line' && !ends.every(id => touched.has(id)));
+      const free = curveValues(sketch, entity).filter(([, value]) => proven || !pinned(value));
+      if (free.length) found.set(entity.id, [...new Set(free.map(([way]) => way))]);
+      values.set(entity.id, free.map(([, value]) => value));
+    }
+    for (const point of sketch.points) {
+      if (!moves.has(point.id) || !touched.has(point.id)) continue;
+      const place = placeOf(point);
+      if (left(...place) !== dof - 1) continue;
+      const follows = sketch.entities.some(entity => entityPoints(entity).includes(point.id)
+        && values.get(entity.id)?.some(value => left(value, ...place) === left(value)));
+      if (follows) found.delete(point.id);
+    }
+    return found;
+  };
   return { points, radii, loose };
 }
 
@@ -254,7 +291,7 @@ function analyzeWith(gcs: GcsWrapper, input: SketchFeature): SketchAnalysis {
   const skip = new Set([...conflicting, ...redundant]);
   // Freedom left among the constraints that agree.
   const dof = over ? run(gcs, primitives(sketch, skip)).dof : result!.dof;
-  const { points, radii, loose } = problem ? { points: new Set([ORIGIN]), radii: new Set<string>(), loose: new Map<string, Loose[]>() } : determined(gcs, sketch, skip, dof);
+  const { points, radii, loose } = problem ? { points: new Set([ORIGIN]), radii: new Set<string>(), loose: () => new Map<string, Loose[]>() } : determined(gcs, sketch, skip, dof);
 
   const elements = new Map<string, DefinitionState>();
   for (const { id } of sketch.points) elements.set(id, points.has(id) ? 'full' : 'under');
@@ -273,8 +310,10 @@ function analyzeWith(gcs: GcsWrapper, input: SketchFeature): SketchAnalysis {
   }
 
   const empty = !sketch.entities.length && !sketch.points.length;
+  let found: ReadonlyMap<string, Loose[]> | undefined;
   return {
-    sketch, conflicting, redundant, elements, sized: radii, loose, problem,
+    sketch, conflicting, redundant, elements, sized: radii, problem,
+    get loose() { return found ??= loose(); },
     state: over ? 'over' : !empty && dof === 0 ? 'full' : 'under',
     dof: Math.max(0, dof),
   };

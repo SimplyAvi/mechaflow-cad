@@ -33,7 +33,7 @@ export interface SketchLabel {
 
 /** What a mark on the drawing says: a relation the geometry holds, or, while Fully define
  * is open, which way it can still go. */
-export type MarkKind = ConstraintKind | 'on-edge' | 'free-across' | 'free-up' | 'free-both' | 'free-size';
+export type MarkKind = ConstraintKind | 'on-edge' | 'free-across' | 'free-up' | 'free-both' | 'free-size' | 'free-angle';
 /** A small mark beside the geometry it is about. */
 export interface RelationMark { id: string; kind: MarkKind; at: Vec3 }
 

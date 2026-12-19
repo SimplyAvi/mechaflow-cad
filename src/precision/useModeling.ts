@@ -1169,7 +1169,10 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     if (!move) return;
     const { draft: restored } = move.state;
     setSession({ ...session!, draft: restored, history: move.stack });
-    if (restored.pending.length) setTool(move.state.tool);
+    if (restored.pending.length) {
+      setTool(move.state.tool);
+      defining.close();
+    }
     setPicked(current => current.filter(id => elementKind(restored.sketch, id)));
     setPanel(null);
     setTarget(null);

@@ -28,6 +28,7 @@ const GLYPHS: Record<MarkKind, string> = {
   'free-up': 'M8 2V14M5.5 4.5L8 2L10.5 4.5M5.5 11.5L8 14L10.5 11.5',
   'free-both': 'M2 8H14M8 2V14M4 6L2 8L4 10M12 6L14 8L12 10M6 4L8 2L10 4M6 12L8 14L10 12',
   'free-size': 'M4 12L12 4M7.5 4H12V8.5M4 7.5V12H8.5',
+  'free-angle': 'M2 10A7 7 0 0 1 14 10M5.3 8.8L2 10L1.4 6.5M10.7 8.8L14 10L14.6 6.5',
 };
 
 const shape = (className: string, d = ''): SVGPathElement => {

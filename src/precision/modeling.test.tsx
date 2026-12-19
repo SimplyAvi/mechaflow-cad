@@ -882,6 +882,17 @@ describe('fully defining a sketch when asked', () => {
     fireEvent.pointerLeave(item);
     expect(lit()).toEqual([]);
 
+    // A position lights the circle it places, and picking the circle finds all of its rows.
+    fireEvent.pointerEnter(rowButton('Keep as drawn', /Position across/).closest('li')!);
+    expect(sketchShown().selection).toEqual(expect.arrayContaining([circle.id]));
+    expect(lit()).toEqual(['20 mm']);
+    fireEvent.pointerLeave(rowButton('Keep as drawn', /Position across/).closest('li')!);
+    const marked = () => [...panel()!.querySelectorAll('.define-row.is-active p')].map(row => row.textContent);
+    expect(marked()).toEqual([]);
+    pick('Circle 1');
+    expect(marked()).toEqual(['Position across: 20 mm from the origin', 'Position up: 15 mm from the origin', 'Size: Ø 8 mm']);
+    pick('Circle 1');
+
     // Clicking a dashed value goes to its row.
     act(() => events().onLabel(ghosts().find(label => label.text === 'Ø 8 mm')!.id));
     expect(document.activeElement).toBe(rowButton('Keep as drawn', /Size: Ø 8 mm/));
@@ -919,6 +930,26 @@ describe('fully defining a sketch when asked', () => {
     // It is the command's alone: coming back to the sketch opens nothing.
     ribbonTab('Sketch');
     command('Edit sketch');
+    expect(panel()).not.toBeInTheDocument();
+  });
+
+  it('closes when undo or redo puts a drawing tool back in hand', async () => {
+    await rectangle();
+    command('Circle');
+    at(20, 15);
+    at(24, 15);
+    command('Fully define');
+    fireEvent.click(undoButton());
+    expect(sketchShown().pending).toMatchObject({ tool: 'circle', anchors: [[20, 15]] });
+    expect(panel()).not.toBeInTheDocument();
+    expect(ghosts()).toEqual([]);
+
+    // Back past the center, then forward to it again.
+    fireEvent.click(undoButton());
+    command('Fully define');
+    expect(panel()).toBeInTheDocument();
+    fireEvent.click(commands().getByRole('button', { name: 'Redo' }));
+    expect(sketchShown().pending).toMatchObject({ tool: 'circle', anchors: [[20, 15]] });
     expect(panel()).not.toBeInTheDocument();
   });
 
