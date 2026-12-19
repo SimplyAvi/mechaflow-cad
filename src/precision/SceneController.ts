@@ -2,7 +2,7 @@ import {
   AmbientLight, Box3, Matrix4, Plane, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, EdgesGeometry, Float32BufferAttribute,
   GridHelper, Group, HemisphereLight, Line, LineBasicMaterial, LineDashedMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   OrthographicCamera, PCFShadowMap, PlaneGeometry, Quaternion, Raycaster, Scene, ShadowMaterial, SphereGeometry,
-  Vector2, Vector3, WebGLRenderer,
+  TOUCH, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { KernelSolid, KernelThread } from '../kernel/types';
@@ -28,11 +28,11 @@ import { LabelLayer } from './LabelLayer';
 import { StudyMarkLayer } from './StudyMarkLayer';
 import type { StudyMark } from '../solver/studyMarks';
 import type { SketchLabel } from './sketchLabels';
-import { SketchScene, type SketchPresentation } from './SketchScene';
+import { PICK_PIXELS, SketchScene, type SketchPresentation } from './SketchScene';
 import { outlineOf, placeTarget, snapAt, targetAt, targetKey, targetOfTriangle, targetsOfMesh, type Candidate, type EdgeTarget, type LocalTarget, type Target } from './snap';
 import { threadLines } from './threads';
 import { solidTopology } from './topology';
-import { TopologyScene, type Highlight } from './TopologyScene';
+import { TopologyScene, type Highlight, type PickKind } from './TopologyScene';
 import { buildOverlay, type Overlay, type ResultView } from '../solver/overlay';
 
 /** What a click or a bracket key selects. */
@@ -150,6 +150,16 @@ export interface SceneEvents {
   onRevolveAngle?: (degrees: number) => void;
   onRevolveAxis?: (entityId: string) => void;
   onLabel?: (id: string) => void;
+  /** A dimension's value is being dragged to `uv` on the sketch plane; `done` when let go,
+   * null when abandoned. */
+  onLabelMove?: (id: string, uv: [number, number] | null, done: boolean) => void;
+  /** Sketch geometry under a pointer that went down with the Select tool. Returns whether
+   * the pointer is on something a drag would act on, so the camera holds still. */
+  onSketchDragStart?: (uv: [number, number], tolerance: number) => boolean;
+  /** Whether the geometry under the pointer can be dragged. Reads only. */
+  onSketchDragHover?: (uv: [number, number], tolerance: number) => boolean;
+  onSketchDrag?: (uv: [number, number]) => void;
+  onSketchDragEnd?: (commit: boolean) => void;
   onPickFace?: (face: FaceReference, point: Vec3) => void;
   onPickEdge?: (edge: EdgeReference) => void;
   /** The result value under the pointer, in canvas pixels, or null off the solved part. */
@@ -226,11 +236,19 @@ export class SceneController {
   private filter: SelectionFilter = 'body';
   private highlight: Mesh | Line2 | null = null;
   private topology = new TopologyScene();
-  private picking: 'face' | 'edge' | null = null;
+  private picking: PickKind | null = null;
+  /** Whether the exact solid whose faces and edges are picked has been built. */
+  private pickReady = false;
+  /** The last click made before it was, taken once it is. */
+  private earlyPick: { ray: Raycaster; millimetresPerPixel: number } | null = null;
   private pointerStart: { x: number; y: number } | null = null;
+  /** A press on the sketch plane that may become a drag: drawing a shape, or moving geometry. */
+  private stroke: { pointerId: number; kind: 'draw' | 'move'; start: Point; from: [number, number]; active: boolean } | null = null;
+  /** HTML held over points of the model. */
+  private pins = new Map<HTMLElement, { at: Vec3; offset: [number, number] }>();
   private layout: LayoutLayer;
   private layoutMode: LayoutMode = { editable: false, drawing: false, through: null };
-  private drag: ({ id: string; start: Point; active: boolean; mounts?: string[] } & (
+  private drag: ({ pointerId: number; id: string; start: Point; active: boolean; mounts?: string[] } & (
     { kind: 'joint'; move: (to: Point) => JointValues } | { kind: 'free'; move: (to: Point, snap: boolean) => FreeMove }
     | { kind: 'layout'; through: Vector3 }
   )) | null = null;
@@ -335,7 +353,13 @@ export class SceneController {
     canvas.addEventListener('blur', this.blur);
     canvas.addEventListener('webglcontextlost', this.contextLost);
     this.dimensions = new ProjectedDimensions(canvas, this.invalidate);
-    this.labels = new LabelLayer(canvas, id => this.events.onLabel?.(id));
+    this.labels = new LabelLayer(canvas, {
+      onActivate: id => this.events.onLabel?.(id),
+      onMove: (id, at, done) => {
+        const uv = at && this.sketch.planeHit(this.ray(at));
+        this.events.onLabelMove?.(id, this.sketch.mode === 'draw' ? uv : null, done);
+      },
+    });
     this.glyphs = new MotionGlyphLayer(canvas);
     this.markLayer = new StudyMarkLayer(canvas.parentElement!);
     this.layout = new LayoutLayer(canvas);
@@ -405,6 +429,7 @@ export class SceneController {
     this.renderer.render(this.scene, this.camera);
     this.labels.update(this.camera, this.width, this.height);
     this.revolve.update(this.camera, this.width, this.height);
+    for (const [element, pin] of this.pins) this.placePin(element, pin);
     // The motion chips go down first, off the layout's points, and the layout's names keep out from under them.
     this.layout.place(this.camera, this.glyphs.update(this.centerOnScreen, this.layout.markerBoxes(this.camera)));
     this.reportGrabPoint();
@@ -428,6 +453,50 @@ export class SceneController {
     const point = center && { x: (center.x + 1) * this.width / 2, y: (1 - center.y) * this.height / 2 };
     if (point && this.hitAt(point) === this.selected) this.canvas.dataset.grabPoint = `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
     else delete this.canvas.dataset.grabPoint;
+  }
+
+  private placePin(element: HTMLElement, { at, offset }: { at: Vec3; offset: [number, number] }): void {
+    const { x, y } = this.project(at);
+    // Inside the view, whatever the camera shows, so a field being typed in is never lost.
+    const within = (value: number, size: number, room: number) => Math.max(4, Math.min(value, room - size - 4));
+    const { offsetWidth: width, offsetHeight: height } = element;
+    let left = x + offset[0], top = y + offset[1];
+    // A box set to the right of its point must not end up over it: the other side of it, or else under it.
+    if (offset[0] > 0 && left + width > this.width - 4) {
+      left = x - offset[0] - width;
+      if (left < 4) top = y + offset[0];
+    }
+    element.style.transform = `translate(${within(left, width, this.width)}px, ${within(top, height, this.height)}px)`;
+  }
+
+  /** Keep an element beside a point of the model as the view moves; returns its release. */
+  pin(element: HTMLElement, at: Vec3, offset: [number, number] = [0, 0]): () => void {
+    this.pins.set(element, { at, offset });
+    this.camera.updateMatrixWorld(true);
+    this.placePin(element, { at, offset });
+    this.invalidate();
+    return () => { this.pins.delete(element); };
+  }
+
+  /** Where a point of the model is on the canvas, in pixels. */
+  project(at: Vec3): Point {
+    const p = new Vector3(...at).project(this.camera);
+    return { x: (p.x + 1) * this.width / 2, y: (1 - p.y) * this.height / 2 };
+  }
+
+  /** Where the view under a canvas point meets a plane of the model, or null edge on. */
+  onPlane(point: Point, origin: Vec3, normal: Vec3): Vec3 | null {
+    const ray = this.ray(point);
+    ray.ray.origin.addScaledVector(ray.ray.direction, -1e5);
+    const plane = new Plane().setFromNormalAndCoplanarPoint(new Vector3(...normal), new Vector3(...origin));
+    const hit = ray.ray.intersectPlane(plane, new Vector3());
+    return hit && hit.toArray();
+  }
+
+  /** Where the pointer last would have placed a point while drawing. */
+  get sketchPointer(): [number, number] | null {
+    const at = this.sketch.pointer;
+    return at && [at[0], at[1]];
   }
 
   private ray(point: Point): Raycaster {
@@ -807,13 +876,28 @@ export class SceneController {
     return { pointId: null, lineId: this.layout.lineAt(point, this.camera), atMm: this.layoutSpot(point, through) };
   }
 
-  setPicking(picking: 'face' | 'edge' | null, highlight: Highlight): void {
+  /** Make clicks choose faces or edges of the exact solid, and mark the chosen ones.
+   * Until that solid is `ready`, a click is kept rather than lost or taken as a selection. */
+  setPicking(picking: PickKind | null, highlight: Highlight, ready: boolean): void {
+    if (picking !== this.picking) this.earlyPick = null;
     this.picking = picking;
+    this.pickReady = ready;
     const built = this.parts.filter(item => !item.proposed);
     const part = built.length === 1 && built[0].feature.kind === 'mesh' ? built[0] : null;
     this.topology.show(part?.feature.kind === 'mesh' ? part.feature.solid : null, highlight);
     this.topology.setResolution(this.width, this.height);
     this.setSelected(this.selected);
+    const early = this.earlyPick;
+    if (!early || !ready) return;
+    this.earlyPick = null;
+    this.solids.updateMatrixWorld(true);
+    this.pickTopology(early.ray, early.millimetresPerPixel);
+  }
+
+  private pickTopology(ray: Raycaster, millimetresPerPixel: number): void {
+    const pick = this.picking && this.topology.pick(ray, this.pickable()[0] ?? null, this.picking, millimetresPerPixel);
+    if (pick?.kind === 'face') this.events.onPickFace?.(pick.face, pick.point);
+    if (pick?.kind === 'edge') this.events.onPickEdge?.(pick.edge);
   }
 
   setFilter(filter: SelectionFilter): void {
@@ -898,11 +982,18 @@ export class SceneController {
 
   setSketch(presentation: SketchPresentation): void {
     this.sketch.show(presentation);
-    this.sketch.hover(null);
+    this.labels.setRelations(presentation.relations);
+    // A drag in progress draws its own preview on the next move.
+    if (!this.stroke?.active) this.showPointer(null);
     // The pointer only draws when something is being placed.
     this.sketchPlacing = presentation.mode === 'pick-plane' || Boolean(presentation.pending);
-    this.canvas.style.cursor = this.idleCursor();
+    if (!this.stroke?.active) this.canvas.style.cursor = this.idleCursor();
     this.invalidate();
+  }
+
+  private showPointer(point: Point | null): void {
+    const { preview, cursor } = this.sketch.hover(point && this.ray(point), this.mmPerPixel());
+    this.labels.setPointer(preview, cursor);
   }
 
   /** The motion role chip on each component, or none. */
@@ -1030,11 +1121,61 @@ export class SceneController {
   private pointerDown = (event: PointerEvent) => {
     this.canvas.focus({ preventScroll: true });
     this.rightDown = event.button === 2 ? { x: event.clientX, y: event.clientY } : null;
-    this.pointerStart = event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.metaKey ? { x: event.clientX, y: event.clientY } : null;
+    // Two fingers down are a gesture, and neither of them clicks.
+    // A press that drags on the sketch still counts as a click if it goes nowhere.
+    this.pointerStart = !this.joinsFinger(event) && event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.metaKey ? { x: event.clientX, y: event.clientY } : null;
   };
 
+  /** Whether a finger goes down while another is: only the first of them is the primary one. */
+  private joinsFinger(event: PointerEvent): boolean {
+    return event.pointerType === 'touch' && !event.isPrimary;
+  }
+
+  /** Whether a press or drag belongs to another pointer than this event's. */
+  private othersGesture(event: PointerEvent): boolean {
+    const gesture = this.stroke ?? this.drag;
+    return gesture !== null && gesture.pointerId !== event.pointerId;
+  }
+
+  /** Take a press from the camera. The camera goes on counting a finger until it drags, so
+   * that a second one can still make a pinch of the two. */
+  private claim(event: PointerEvent): void {
+    if (event.pointerType === 'touch') this.controls.touches.ONE = null;
+    else this.controls.enabled = false;
+    this.canvas.setPointerCapture?.(event.pointerId);
+    window.addEventListener('keydown', this.abandonKey, true);
+  }
+
+  private unclaim(): void {
+    this.controls.enabled = true;
+    this.controls.touches.ONE = TOUCH.ROTATE;
+    window.removeEventListener('keydown', this.abandonKey, true);
+  }
+
+  /** A press while sketching: with a drawing tool a drag draws, and with Select it moves
+   * free geometry. Alt-drag, or a drag over nothing, is left to the camera. */
+  private press(event: PointerEvent): void {
+    if (event.altKey) return;
+    const start = this.local(event), from = this.sketch.planeHit(this.ray(start));
+    if (!from) return;
+    const { tool } = this.sketch;
+    const draws = tool === 'line' || tool === 'rectangle' || tool === 'circle' || tool === 'arc' || tool === 'centerline' || tool === 'polygon';
+    if (!draws && !this.events.onSketchDragStart?.(from, PICK_PIXELS * this.mmPerPixel())) return;
+    this.stroke = { pointerId: event.pointerId, kind: draws ? 'draw' : 'move', start, from, active: false };
+    this.claim(event);
+  }
+
   private grab = (event: PointerEvent) => {
-    if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
+    if (this.othersGesture(event)) {
+      // A drag under way goes on; a press that has not moved yet gives both fingers to the camera.
+      if (!(this.stroke ?? this.drag)!.active) {
+        this.endDrag(false);
+        this.endStroke(false);
+      }
+      return;
+    }
+    if (this.joinsFinger(event) || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
+    if (this.sketch.mode === 'draw') { this.press(event); return; }
     // An exploded view is a presentation, so its parts are not where the joints are.
     if (this.sketch.mode !== 'view' || this.explosion !== 0 || this.matePick || this.pinning || this.placing) return;
     const start = this.local(event);
@@ -1042,10 +1183,8 @@ export class SceneController {
     const held = this.layoutMode.editable ? this.layout.pointAt(start, this.camera) : null;
     // The first end of a link not drawn yet is not a point of the layout.
     if (held && held.id !== 'drawing') {
-      this.drag = { kind: 'layout', id: held.id, start, active: false, through: new Vector3(...held.at) };
-      this.controls.enabled = false;
-      this.canvas.setPointerCapture?.(event.pointerId);
-      window.addEventListener('keydown', this.abandonKey, true);
+      this.drag = { pointerId: event.pointerId, kind: 'layout', id: held.id, start, active: false, through: new Vector3(...held.at) };
+      this.claim(event);
       return;
     }
     if (this.layoutMode.editable && this.layoutMode.drawing) return;
@@ -1053,11 +1192,9 @@ export class SceneController {
     const found = id ? this.events.onDragStart?.(id, this.layout.showsJoints) : null;
     if (!id || !found) return;
     this.drag = 'free' in found
-      ? { kind: 'free', id, start, active: false, mounts: found.mounts, move: this.carry(id, start, found.carried) }
-      : { kind: 'joint', id, start, active: false, mounts: found.mounts, move: jointDrag(found, this.camera, { width: this.width, height: this.height }, start) };
-    this.controls.enabled = false;
-    this.canvas.setPointerCapture?.(event.pointerId);
-    window.addEventListener('keydown', this.abandonKey, true);
+      ? { pointerId: event.pointerId, kind: 'free', id, start, active: false, mounts: found.mounts, move: this.carry(id, start, found.carried) }
+      : { pointerId: event.pointerId, kind: 'joint', id, start, active: false, mounts: found.mounts, move: jointDrag(found, this.camera, { width: this.width, height: this.height }, start) };
+    this.claim(event);
   };
 
   private localTargets(mesh: Mesh): LocalTarget[] {
@@ -1303,8 +1440,45 @@ export class SceneController {
 
   private blur = () => this.setHovered(null);
 
+  /** Returns whether a press on the sketch had become a drag. */
+  private endStroke(commit: boolean, point: Point | null = null): boolean {
+    const stroke = this.stroke;
+    if (!stroke) return false;
+    this.stroke = null;
+    this.unclaim();
+    if (stroke.kind === 'move') {
+      this.canvas.style.cursor = '';
+      this.events.onSketchDragEnd?.(commit && stroke.active);
+    } else if (stroke.active && commit && point) {
+      const to = this.sketch.planeHit(this.ray(point));
+      if (to) this.events.onSketchPoint?.(to, PICK_PIXELS * this.mmPerPixel());
+    }
+    return stroke.active;
+  }
+
+  private stroking(point: Point): void {
+    const stroke = this.stroke!;
+    if (!stroke.active) {
+      if (Math.hypot(point.x - stroke.start.x, point.y - stroke.start.y) <= 5) return;
+      stroke.active = true;
+      this.controls.enabled = false;
+      // Dragging out a new shape places its first point; one already started keeps it.
+      if (stroke.kind === 'draw' && !this.sketch.anchored) this.events.onSketchPoint?.(stroke.from, PICK_PIXELS * this.mmPerPixel());
+    }
+    if (stroke.kind === 'draw') {
+      this.showPointer(point);
+      this.invalidate();
+      return;
+    }
+    this.canvas.style.cursor = 'grabbing';
+    const to = this.sketch.planeHit(this.ray(point));
+    if (to) this.events.onSketchDrag?.(to);
+  }
+
   private pointerMove = (event: PointerEvent) => {
+    if (this.othersGesture(event)) return;
     const point = this.local(event);
+    if (this.stroke) { this.stroking(point); return; }
     if (!this.drag) {
       if (event.buttons) { this.events.onProbe?.(null); return; }
       // Holding Alt places without snapping, as it does for a drag.
@@ -1341,7 +1515,11 @@ export class SceneController {
       }
       // While drawing, the pointer previews the shape being placed.
       if (this.sketch.mode === 'draw') {
-        this.sketch.hover(this.ray(point));
+        this.showPointer(point);
+        if (this.sketch.tool === 'select') {
+          const at = this.sketch.planeHit(this.ray(point));
+          this.canvas.style.cursor = at && this.events.onSketchDragHover?.(at, PICK_PIXELS * this.mmPerPixel()) ? 'grab' : '';
+        }
         this.invalidate();
       }
       if (this.sketch.mode !== 'view') return;
@@ -1352,6 +1530,7 @@ export class SceneController {
     }
     if (!this.drag.active && Math.hypot(point.x - this.drag.start.x, point.y - this.drag.start.y) <= 5) return;
     this.drag.active = true;
+    this.controls.enabled = false;
     this.canvas.style.cursor = 'grabbing';
     if (this.drag.kind === 'layout') {
       this.events.onLayoutDrag?.(this.drag.id, this.layoutSpot(point, this.drag.through));
@@ -1378,8 +1557,7 @@ export class SceneController {
     const drag = this.drag;
     if (!drag) return false;
     this.drag = null;
-    this.controls.enabled = true;
-    window.removeEventListener('keydown', this.abandonKey, true);
+    this.unclaim();
     this.showSnap(null);
     if (drag.active) {
       this.canvas.style.cursor = this.idleCursor();
@@ -1397,6 +1575,7 @@ export class SceneController {
     event.stopPropagation();
     this.pointerStart = null;
     this.endDrag(false);
+    this.endStroke(false);
   };
 
   private pointerLeave = () => {
@@ -1411,15 +1590,19 @@ export class SceneController {
     }
   };
 
-  private pointerCancel = () => {
+  private pointerCancel = (event: PointerEvent) => {
+    if (this.othersGesture(event)) return;
     this.pointerStart = null;
     this.endDrag(false);
+    this.endStroke(false);
   };
 
   private pointerUp = (event: PointerEvent) => {
+    if (this.othersGesture(event)) return;
     const start = this.pointerStart;
     this.pointerStart = null;
     if (this.endDrag(true, this.local(event))) return;
+    if (this.endStroke(true, this.local(event))) return;
     // A drag is navigation, not a pick.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
     const point = this.local(event), ray = this.ray(point);
@@ -1460,9 +1643,8 @@ export class SceneController {
     }
     if (this.picking) {
       const millimetresPerPixel = (this.camera.top - this.camera.bottom) / this.camera.zoom / this.height;
-      const pick = this.topology.pick(ray, this.pickable()[0] ?? null, this.picking, millimetresPerPixel);
-      if (pick?.kind === 'face') this.events.onPickFace?.(pick.face, pick.point);
-      if (pick?.kind === 'edge') this.events.onPickEdge?.(pick.edge);
+      if (this.pickReady) this.pickTopology(ray, millimetresPerPixel);
+      else this.earlyPick = { ray, millimetresPerPixel };
       return;
     }
     if (this.filter === 'edge') {
@@ -1602,6 +1784,7 @@ export class SceneController {
     this.layout.dispose();
     this.controls.dispose();
     this.endDrag(false);
+    this.endStroke(false);
     this.canvas.removeEventListener('pointerdown', this.grab, true);
     this.canvas.removeEventListener('pointerdown', this.pointerDown);
     this.canvas.removeEventListener('pointermove', this.pointerMove);

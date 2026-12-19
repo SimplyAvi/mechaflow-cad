@@ -55,6 +55,8 @@ export interface KernelEdge {
   points: Float32Array;
   midpoint: Vec3;
   lengthMm: number;
+  /** Direction into material for each adjacent planar face. */
+  materialSides?: { face: FaceReference; inward: Vec3 }[];
 }
 export interface KernelSolid {
   positions: Float32Array;
@@ -75,6 +77,8 @@ export interface KernelEvaluation {
   failure: { featureId: string; message: string } | null;
   /** Where each plane feature and each sketch on a face sits, by its id. */
   planes: Record<string, PlaneFrame>;
+  /** Where each hole dimensioned from an edge was built on its face, by its id. */
+  holes: Record<string, [number, number]>;
   /** The solid as exact BREP text, only when asked for, for a solver to mesh. */
   brep?: string;
   /** The solid as STEP, only when asked for, for a shop's quote packet. */

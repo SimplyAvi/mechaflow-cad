@@ -2150,11 +2150,24 @@ export const modelLink = async (context: StepContext, { name, size: [length, wid
   await saveDocumentNamed(context, name);
 };
 
+/** The U/V form is the exact path, folded away until it is asked for. */
+export const openCoordinates = async (page: StepContext['page']): Promise<void> => {
+  const toggle = page.getByRole('button', { name: 'Enter coordinates' });
+  await toggle.waitFor();
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+};
+
+/** A new hole's position and size fields are folded away under Exact values. */
+export const openExactValues = async (page: StepContext['page']): Promise<void> => {
+  await page.getByText('Exact values', { exact: true }).click();
+};
+
 /** Sketch a rectangle on XY in the open part and extrude it. */
 export const extrudeBlock = async ({ page }: StepContext, [length, width, depth]: LinkSpec['size']): Promise<void> => {
   await documentCommand(page, 'New sketch').click();
   await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
   for (const [u, v] of [[0, 0], [length, 0], [length, width], [0, width]]) {
+    await openCoordinates(page);
     await page.getByRole('textbox', { name: /Point U/ }).fill(String(u));
     await page.getByRole('textbox', { name: /Point V/ }).fill(String(v));
     await page.getByRole('button', { name: 'Add point' }).click();
@@ -2758,6 +2771,7 @@ export const featureHistory = (id: string, part: string): Step => ({
     await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
     const points: Array<[number, number]> = [[0, 0], [80, 0], [80, 30], [0, 30]];
     for (const [u, v] of points) {
+      await openCoordinates(page);
       await page.getByRole('textbox', { name: /Point U/ }).fill(String(u));
       await page.getByRole('textbox', { name: /Point V/ }).fill(String(v));
       await page.getByRole('button', { name: 'Add point' }).click();
@@ -2777,6 +2791,66 @@ export const featureHistory = (id: string, part: string): Step => ({
   },
 });
 
+/** Draw with the pointer and no numbers, dimension with the tool, drag what is left free, pull the depth. */
+export const drawFreely = (id: string): Step => ({
+  id: `${id}.draw-freely`,
+  title: 'Draw by dragging with no number fields, dimension with a tool, drag free geometry and pull the depth on the model',
+  run: async (context) => {
+    const { page, expect } = context;
+    const sketch = await beginSketch(context, 'Rectangle');
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    // The view turns to face the plane, and points are read through where it ends up.
+    await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
+    await page.waitForTimeout(600);
+    const box = (await viewport.boundingBox())!;
+    const at = (x: number, y: number): [number, number] => [box.x + box.width * x, box.y + box.height * y];
+    const drag = async (from: [number, number], to: [number, number]) => {
+      await page.mouse.move(...from);
+      await page.mouse.down();
+      await page.mouse.move(...to, { steps: 8 });
+      await page.mouse.up();
+    };
+    await drag(at(0.32, 0.25), at(0.56, 0.55));
+    await expect(page.getByRole('textbox', { name: /Point U/ })).toHaveCount(0);
+    await expect(sketch.state).toContainText('Under-defined · 4 sizes or positions left');
+    await expect(sketch.elements.getByRole('button', { name: /^Remove Horizontal/ })).toHaveCount(2);
+
+    await page.getByRole('button', { name: 'Dimension', exact: true }).click();
+    await expect(page.getByText('Dimension: Esc to stop')).toBeVisible();
+    await page.mouse.click(...at(0.44, 0.55));
+    await page.mouse.click(...at(0.44, 0.66));
+    const value = page.getByRole('textbox', { name: /^Distance/ });
+    await expect(value).toBeFocused();
+    const drawn = await value.inputValue();
+    await value.press('Enter');
+    const held = sketch.elements.getByRole('button', { name: new RegExp(`^Remove Distance ${drawn} mm`) });
+    await expect(held).toBeVisible();
+    await expect(sketch.state).toContainText('Under-defined · 3 sizes or positions left');
+
+    await page.getByRole('button', { name: 'Select', exact: true }).click();
+    await drag(at(0.56, 0.25), at(0.62, 0.18));
+    await expect(page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: 'Undo' })).toHaveAccessibleDescription(/Undo Drag/);
+    // The dimension held while the rest of the shape moved.
+    await expect(held).toBeVisible();
+
+    await page.getByRole('button', { name: 'Finish sketch' }).first().click();
+    await page.getByRole('button', { name: 'Extrude' }).first().click();
+    const depth = page.getByRole('textbox', { name: /Extrusion depth/ });
+    const before = await depth.inputValue();
+    const handle = page.getByRole('slider', { name: 'Depth handle' });
+    // Framing the preview moves the view once.
+    await page.waitForTimeout(600);
+    const grip = (await handle.boundingBox())!;
+    const middle: [number, number] = [grip.x + grip.width / 2, grip.y + grip.height / 2];
+    await drag(middle, [middle[0], middle[1] - 60]);
+    await expect(depth).not.toHaveValue(before);
+    await page.getByRole('button', { name: 'Create extrusion' }).click();
+    await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(/Volume\s*[\d,.]+ mm³/);
+
+    await leaveForCockpit(context);
+  },
+});
+
 /** A new sketch on XY in the new workspace, with one drawing tool chosen. */
 const beginSketch = async (context: StepContext, tool: 'Rectangle' | 'Circle') => {
   const { page, expect } = context;
@@ -2793,6 +2867,7 @@ const beginSketch = async (context: StepContext, tool: 'Rectangle' | 'Circle') =
     state: page.getByRole('region', { name: 'Sketch', exact: true }).getByRole('status'),
     entity: (name: string, definition: string) => expect(elements.getByRole('button', { name: new RegExp(`^${name} ?, ?${definition}$`) })).toBeVisible(),
     addPoint: async (u: number, v: number) => {
+      await openCoordinates(page);
       await page.getByRole('textbox', { name: /Point U/ }).fill(String(u));
       await page.getByRole('textbox', { name: /Point V/ }).fill(String(v));
       await page.getByRole('button', { name: 'Add point' }).click();
@@ -2820,10 +2895,10 @@ export const sketchConstraints = (id: string): Step => ({
     const sketch = await beginSketch(context, 'Rectangle');
     await sketch.addPoint(0, 0);
     await sketch.addPoint(60, 20);
-    await expect(sketch.state).toContainText('Under-defined · 2 degrees of freedom');
+    await expect(sketch.state).toContainText('Under-defined · 2 sizes or positions left');
 
     await sketch.dimension('Line 1', /Distance/, 80);
-    await expect(sketch.state).toContainText('Under-defined · 1 degree of freedom');
+    await expect(sketch.state).toContainText('Under-defined · 1 size or position left');
     await sketch.entity('Line 1', 'fully defined');
     await sketch.entity('Line 2', 'under-defined');
     await sketch.dimension('Line 2', /Distance/, 30);
@@ -2857,7 +2932,7 @@ export const sketchCircle = (id: string): Step => ({
     // A center on the origin is held there, so only the radius is left free.
     await sketch.addPoint(0, 0);
     await sketch.addPoint(10, 0);
-    await expect(sketch.state).toContainText('Under-defined · 1 degree of freedom');
+    await expect(sketch.state).toContainText('Under-defined · 1 size or position left');
     await sketch.entity('Circle 1', 'under-defined');
     await sketch.dimension('Circle 1', /Diameter/, 25);
     await expect(sketch.state).toContainText('Fully defined');
@@ -2890,7 +2965,7 @@ const blockByKeyboard = async (context: StepContext): Promise<void> => {
   await page.keyboard.press('Enter');
 
   const u = page.getByRole('textbox', { name: /Point U/ });
-  for (let stop = 0; stop < 3; stop++) await page.keyboard.press('Tab');
+  await page.keyboard.press('u');
   await expect(u).toBeFocused();
   for (const [first, second] of [[0, 0], [40, 0], [40, 20], [0, 20]]) {
     await page.keyboard.press('ControlOrMeta+a');
@@ -2982,6 +3057,7 @@ export const undoRedo = (id: string): Step => ({
     // And a shape drawn with a tool, one placed point at a time.
     await page.keyboard.press('r');
     for (const [first, second] of [[50, 30], [70, 40]]) {
+      await openCoordinates(page);
       await page.getByRole('textbox', { name: /Point U/ }).fill(String(first));
       await page.getByRole('textbox', { name: /Point V/ }).fill(String(second));
       await page.getByRole('button', { name: 'Add point' }).press('Enter');
@@ -3761,6 +3837,7 @@ export const kernelFeatures = (id: string, part: string): Step => ({
     await openWorkspace(context);
     const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
     const point = async (u: number, v: number) => {
+      await openCoordinates(page);
       await page.getByRole('textbox', { name: /Point U/ }).fill(String(u));
       await page.getByRole('textbox', { name: /Point V/ }).fill(String(v));
       await button('Add point').click();
@@ -3796,6 +3873,7 @@ export const kernelFeatures = (id: string, part: string): Step => ({
 
     await button('Hole').click();
     await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+    await openExactValues(page);
     await page.getByRole('textbox', { name: /Center X/ }).fill('60');
     await page.getByRole('textbox', { name: /Center Y/ }).fill('15');
     await page.getByRole('textbox', { name: /Diameter/ }).fill('10');
@@ -3844,6 +3922,7 @@ export const bossAndRevolve = (id: string, part: string): Step => ({
     await openWorkspace(context);
     const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
     const point = async (u: number, v: number) => {
+      await openCoordinates(page);
       await page.getByRole('textbox', { name: /Point U/ }).fill(String(u));
       await page.getByRole('textbox', { name: /Point V/ }).fill(String(v));
       await button('Add point').click();
@@ -4076,6 +4155,7 @@ const mateParts = async (
 const drillHole = async ({ page, expect }: StepContext, [x, y]: [number, number], diameter: number, nth: number): Promise<void> => {
   await documentCommand(page, 'Hole').click();
   await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+  await openExactValues(page);
   await page.getByRole('textbox', { name: /Center X/ }).fill(String(x));
   await page.getByRole('textbox', { name: /Center Y/ }).fill(String(y));
   await page.getByRole('textbox', { name: /Diameter/ }).fill(String(diameter));
@@ -4290,6 +4370,7 @@ export const electronicsPlate = (id: string, sentence: string, kind: RegExp): St
     for (const [made, [x, y]] of [[10, 10], [250, 10], [10, 140], [250, 140]].entries()) {
       await documentCommand(page, 'Hole').click();
       await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+      await openExactValues(page);
       await page.getByRole('textbox', { name: /Center X/ }).fill(String(x));
       await page.getByRole('textbox', { name: /Center Y/ }).fill(String(y));
       await page.getByRole('textbox', { name: /Diameter/ }).fill('3.4');
@@ -4600,6 +4681,7 @@ export const partDrawing = (id: string, part: string): Step => ({
     await page.getByRole('combobox', { name: 'Manufacturing process' }).selectOption({ label: 'CNC milling' });
     await documentCommand(page, 'Hole').click();
     await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+    await openExactValues(page);
     await page.getByRole('textbox', { name: /Center X/ }).fill('20');
     await page.getByRole('textbox', { name: /Center Y/ }).fill('12');
     await page.getByRole('textbox', { name: /Diameter/ }).fill('8');

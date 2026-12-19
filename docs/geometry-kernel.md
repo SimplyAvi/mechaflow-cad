@@ -23,7 +23,7 @@ Creating, editing and removing a feature are each one step on the workspace's un
 
 Circles inside a sketch's outline are holes in its extrusion or cut, as in the display mesh, and each hole's wall is named after its circle.
 
-A feature is checked by the kernel before it is added to the document. It must produce one valid solid, a cut, hole or copy must remove material, a fillet or chamfer must change the volume, and a thread must fit the hole or shaft it is on. If a later edit breaks a feature, the rebuild stops there: the tree marks it, says why, and shows the solid as it was before that feature.
+A feature is checked by the kernel before it is added to the document. It must produce one valid solid, a cut, hole or copy must remove material, a fillet or chamfer must change the volume, and a thread must fit the hole or shaft it is on. A hole dimensioned from one edge is rebuilt off that edge, and from two where both distances are met (`metadata.holePosition` records one edge by itself, or a list of two), and the place it was built is written back to the part's recorded hole position, as part of the same undo step, so fastener and joint checks read it there; saving waits for that. It fails if an edge is gone, or if the two have become parallel. If a later edit breaks a feature, the rebuild stops there: the tree marks it, says why, and shows the solid as it was before that feature.
 
 ## Bosses, revolves and sketches on faces
 

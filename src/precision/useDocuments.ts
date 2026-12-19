@@ -229,6 +229,11 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       setNotice(message);
       return file.document;
     },
+    /** Record what rebuilding the active document worked out. It completes the last edit
+     * rather than being one, so it is no undo step and says nothing. */
+    settle(next: CadDocument) {
+      if (active) replace({ ...active, file: fileWith(active, next) });
+    },
     /** Bring open documents up to what another change says they are, such as a part fitted to the
      * layout it was started from. No Undo step is made: undoing that change brings them back. */
     sync(edits: CadDocument[]) {

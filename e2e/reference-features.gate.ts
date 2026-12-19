@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { startBackend } from './gate/backend';
 import { workspacePath } from './gate/environment';
+import { openCoordinates, openExactValues } from './journeys/shared';
 
 const commands = (page: Page) => page.getByRole('toolbar', { name: 'CAD commands' });
 const command = (page: Page, name: string) => commands(page).getByRole('button', { name, exact: true }).click();
@@ -13,6 +14,7 @@ async function choose(page: Page, label: string, text: string) {
   await select.selectOption((await option.getAttribute('value'))!);
 }
 async function point(page: Page, u: number, v: number) {
+  await openCoordinates(page);
   await page.getByLabel('Point U (mm)').fill(String(u));
   await page.getByLabel('Point V (mm)').fill(String(v));
   await page.getByRole('button', { name: 'Add point' }).click();
@@ -39,6 +41,7 @@ test('a plane, a polygon pocket, a pattern and a thread are built, saved and reo
 
     await command(page, 'Hole');
     await choose(page, 'Start face', 'Top face');
+    await openExactValues(page);
     await page.getByLabel('Center X (mm)').fill('12');
     await page.getByLabel('Center Y (mm)').fill('12');
     await page.getByRole('textbox', { name: 'Diameter (mm)', exact: true }).fill('4.2');
@@ -113,6 +116,7 @@ test('a hole is made for a standard screw, its shear follows the size, and a scr
 
     await command(page, 'Hole');
     await choose(page, 'Start face', 'Top face');
+    await openExactValues(page);
     const diameter = page.getByRole('textbox', { name: 'Diameter (mm)', exact: true });
     const size = page.getByRole('combobox', { name: 'Screw size', exact: true });
     await size.selectOption('M5');
@@ -178,6 +182,7 @@ test('joined holes made for different screws are noted, and the matching size is
       await page.getByRole('button', { name: 'Create extrusion' }).click();
       await command(page, 'Hole');
       await choose(page, 'Start face', 'Top face');
+      await openExactValues(page);
       await page.getByRole('combobox', { name: 'Screw size', exact: true }).selectOption(size);
       await page.getByRole('combobox', { name: 'Hole type', exact: true }).selectOption(made);
       await page.getByRole('button', { name: 'Create hole' }).click();
@@ -242,6 +247,7 @@ test('a clevis pin joins two plates, says whether it shears, changes size in one
       await page.getByRole('button', { name: 'Create extrusion' }).click();
       await command(page, 'Hole');
       await choose(page, 'Start face', 'Top face');
+      await openExactValues(page);
       await page.getByRole('combobox', { name: 'Hole type', exact: true }).selectOption('pin');
       await page.getByRole('combobox', { name: 'Pin', exact: true }).selectOption('clevis');
       await page.getByRole('combobox', { name: 'Pin size', exact: true }).selectOption('6');

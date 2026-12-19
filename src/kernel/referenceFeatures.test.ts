@@ -1,7 +1,7 @@
 // @vitest-environment node
 /* Planes, mirrors, patterns, polygons and threads against the real OpenCascade build. */
 import { OcctKernel } from 'occt-wasm';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import referenced from '../../tests/fixtures/documents/referenced.mfpart.json';
 import { holesOf } from '../library/fasteners';
 import { openDocument, saveDocument } from '../precision/documentFile';
@@ -151,6 +151,31 @@ describe('mirrors and patterns', () => {
     expect(new Set(solid.faces.map(face => faceKey(face.ref))).size).toBe(solid.faces.length);
     expect(walls(solid).map(face => face.ref.face)).toContain('wall@1.hole');
     expect(reopened(made)).toEqual(made);
+  });
+
+  it('tells the material side of every pocket edge, with work in proportion to the edges', () => {
+    const base = plate();
+    const sketched = finishSketch(base, drawn(datum(base, 'XY'), [[2, 2], [4, 4]], 'rectangle').sketch);
+    const pocket = add(sketched, 'cut', { sketchId: sketched.features.at(-1)!.id, depthMm: null }, 'pocket');
+    const measure = (count: number) => {
+      const made = pattern(pocket, { kind: 'linear', along: 'x', spacingMm: 4, count, second: { along: 'y', spacingMm: 4, count: 4 } }, ['pocket']);
+      const reads = vi.spyOn(kernel, 'getSubShapes');
+      const solid = solidOf(made);
+      const edgeHandles = reads.mock.results.reduce((sum, result, i) => sum + (reads.mock.calls[i][1] === 'edge' ? (result.value as unknown[]).length : 0), 0);
+      reads.mockRestore();
+      return { solid, edgeHandles };
+    };
+    const few = measure(2), many = measure(8);
+    const face = faceAlong(many.solid, [0, 0, 1]);
+    const rims = many.solid.edges.filter(({ midpoint: [x, y, z] }) => Math.abs(z - 10) < 1e-6 && x > 1 && x < 79 && y > 1 && y < 39);
+    expect(rims).toHaveLength(8 * 4 * 4);
+    for (const { midpoint: [x, y], materialSides } of rims) {
+      // Pockets are 2 wide, centred 4 apart from (3, 3): the material is away from the nearest centre.
+      const away = [x, y].map(value => value - (Math.round((value - 3) / 4) * 4 + 3));
+      const inward = materialSides!.find(item => faceKey(item.face) === faceKey(face.ref))!.inward;
+      expect(inward).toEqual([expect.closeTo(away[0], 6), expect.closeTo(away[1], 6), expect.closeTo(0, 6)]);
+    }
+    expect(many.edgeHandles / few.edgeHandles).toBeLessThan(many.solid.edges.length / few.solid.edges.length * 1.5);
   });
 
   it('runs along an edge of the solid', () => {
