@@ -5,7 +5,7 @@ import { useContext, useMemo } from 'react';
 import { faceKey } from '../kernel/references';
 import { judgeKey, judgeRing, partYield } from '../library/shaftCheck';
 import {
-  bearingLengthMm, keyName, keyProblem, keySeat, keySteelIds, keySteels, keyStandardNames, keyStandards, keyYieldMpa, ringName, ringProblem, ringSize,
+  bearingLengthMm, keyName, keyProblem, keySeat, keySteelIds, keySteels, keyStandardNames, keyStandards, keyYieldMpa, ringName, ringProblem, ringSize, ringStandardFor,
 } from '../library/shaftStandards';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import { useUnits } from '../units/UnitsContext';
@@ -20,9 +20,10 @@ import { lengthText, type Modeling } from './useModeling';
 
 type KeywayDraft = Extract<FeatureDraft, { kind: 'keyway' }>;
 type GrooveDraft = Extract<FeatureDraft, { kind: 'ring-groove' }>;
+type CouplingDraft = Extract<FeatureDraft, { kind: 'coupling-seat' }>;
 
 /** The round surfaces of the part, chosen from a list. */
-function SurfaceChoice({ modeling, draft, label, outside }: { modeling: Modeling; draft: KeywayDraft | GrooveDraft; label: string; outside?: boolean }) {
+export function SurfaceChoice({ modeling, draft, label, outside }: { modeling: Modeling; draft: KeywayDraft | GrooveDraft | CouplingDraft; label: string; outside?: boolean }) {
   const { units, editor, part, topology, setPreview } = modeling;
   const faces = useFaces(modeling);
   const surfaces = useMemo(() => topology && part ? roundSurfaces(topology, part) : [], [topology, part]);
@@ -45,7 +46,7 @@ function SurfaceChoice({ modeling, draft, label, outside }: { modeling: Modeling
 }
 
 /** The chosen surface and where it is from the chosen end, or undefined. */
-function useSurface(modeling: Modeling, draft: KeywayDraft | GrooveDraft) {
+export function useSurface(modeling: Modeling, draft: KeywayDraft | GrooveDraft | CouplingDraft) {
   const { part, topology } = modeling;
   return useMemo(() => {
     const surface = topology && part && draft.face ? roundSurfaces(topology, part).find(item => item.key === faceKey(draft.face!)) : undefined;
@@ -53,7 +54,7 @@ function useSurface(modeling: Modeling, draft: KeywayDraft | GrooveDraft) {
   }, [topology, part, draft.face, draft.fromFarEnd]);
 }
 
-function EndChoice({ modeling, draft }: { modeling: Modeling; draft: KeywayDraft | GrooveDraft }) {
+export function EndChoice({ modeling, draft }: { modeling: Modeling; draft: KeywayDraft | GrooveDraft | CouplingDraft }) {
   return <label className="panel-check"><input type="checkbox" checked={draft.fromFarEnd} onChange={event => modeling.editor.change({ fromFarEnd: event.target.checked })} />Start from the other end</label>;
 }
 
@@ -137,8 +138,9 @@ export function GrooveFields({ modeling, draft }: { modeling: Modeling; draft: G
   const factor = useContext(SafetyFactorContext);
   const surface = useSurface(modeling, draft);
   const diameterMm = surface ? surface.cylinder.radiusMm * 2 : undefined;
-  const ring = diameterMm === undefined ? undefined : ringSize(diameterMm);
-  const problem = diameterMm === undefined ? null : ringProblem(diameterMm);
+  const bore = surface ? surface.cylinder.internal : draft.bore, standard = ringStandardFor(bore);
+  const ring = diameterMm === undefined ? undefined : ringSize(diameterMm, standard);
+  const problem = diameterMm === undefined ? null : ringProblem(diameterMm, standard);
   const atMm = draftGrooveAt(draft, units);
   const size = (mm: number) => `${lengthText(mm, units)} ${units}`;
   const own = part ? partYield(part) : undefined;
@@ -148,12 +150,12 @@ export function GrooveFields({ modeling, draft }: { modeling: Modeling; draft: G
     if (next.strengthMpa === undefined) delete next.strengthMpa;
     editor.change({ ringCheck: next });
   };
-  const result = ring && surface && atMm >= 0 ? judgeRing({ units: shown, factor, diameterMm: surface.cylinder.radiusMm * 2, material: surface.material, atMm, check: check ?? undefined, own }) : undefined;
+  const result = ring && surface && atMm >= 0 ? judgeRing({ units: shown, factor, diameterMm: surface.cylinder.radiusMm * 2, material: surface.material, atMm, check: check ?? undefined, own, standard }) : undefined;
 
   return <>
-    <SurfaceChoice modeling={modeling} draft={draft} label="Shaft" outside />
+    <SurfaceChoice modeling={modeling} draft={draft} label="Shaft or bore" />
     {problem && <p className="panel-problem">{problem}</p>}
-    {ring && <p className="panel-note">{ringName(ring.diameterMm)}: groove ⌀ {size(ring.grooveDiameterMm)}, {size(ring.grooveWidthMm)} wide.</p>}
+    {ring && <p className="panel-note">{ringName(ring.diameterMm, standard)}: groove ⌀ {size(ring.grooveDiameterMm)}, {size(ring.grooveWidthMm)} wide.</p>}
     <Field label={`From the end (${units})`} value={draft.at} onChange={at => editor.change({ at })} />
     <EndChoice modeling={modeling} draft={draft} />
     <Asked question="Will the ring hold?" open={Boolean(check?.axialN)}>
@@ -164,7 +166,7 @@ export function GrooveFields({ modeling, draft }: { modeling: Modeling; draft: G
           <option value="chamfered">A chamfered or rounded edge</option>
         </select>
       </label>
-      <Stated label="Shaft yield strength" quantity="stress" value={check?.strengthMpa} placeholder={own ? `${shown.value('stress', own.mpa)} from material` : 'no material'} onChange={strengthMpa => keep({ strengthMpa })} />
+      <Stated label={`${bore ? 'Part' : 'Shaft'} yield strength`} quantity="stress" value={check?.strengthMpa} placeholder={own ? `${shown.value('stress', own.mpa)} from material` : 'no material'} onChange={strengthMpa => keep({ strengthMpa })} />
     </Asked>
     {result ? <Verdict result={result} /> : ring && <p className="panel-note">State a load to check the ring and its groove.</p>}
   </>;

@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import { CheckMark, type CheckMarkData } from '../checks/CheckMark';
 import { jointText } from './AssemblyPanels';
-import { isModifier, isStandardPart, isBoss, resolvePart, type AssemblyInstance, type PartDocument } from './documents';
+import { isModifier, isStandardPart, isBoss, resolvePart, type AssemblyInstance, type FastenerReference, type PartDocument } from './documents';
+import { springSeriesInfo } from '../library/fittingStandards';
 import { isFastenerPart } from '../library/fasteners';
 import { NewerRevision } from './NewerRevision';
 import { stateNames } from './SketchBrowser';
@@ -83,6 +84,18 @@ function Row({ glyph, label, detail, note, onPeek, selected, onSelect, onOpen, v
 const roleState = (role: ComponentMotion['role']) =>
   role ? roleStates[role] : 'Not solved';
 const studyClass = (status: string) => `is-${status.toLowerCase().replaceAll(' ', '-')}`;
+
+/** The short of what a standard part feature is made of, beside a name that says its size. */
+function fastenerDetail(standard: FastenerReference): string {
+  switch (standard.component) {
+    case 'screw': return standard.grade === 'tapping' ? 'hardened' : standard.grade;
+    case 'pin': return standard.grade === 'St' ? 'steel' : standard.grade;
+    case 'insert': return 'brass';
+    case 'rivet': return `class ${standard.strengthClass}`;
+    case 'spring': return springSeriesInfo[standard.series].color;
+    case 'coupling': return `${standard.spider} spider`;
+  }
+}
 
 /** A part's features, listed under the component that holds it. */
 function ComponentFeatures({ part, units, label }: { part: PartDocument; units: AuthoringUnit; label: string }) {
@@ -225,7 +238,7 @@ export function FeatureTree({ modeling, loading, busy, solved, checks }: {
         }
         if (feature.kind === 'fastener') {
           return <li key={feature.id}>
-            <Row glyph="solid" label={feature.name} detail={feature.standard.grade === 'tapping' ? 'hardened' : feature.standard.grade === 'St' ? 'steel' : feature.standard.grade}
+            <Row glyph="solid" label={feature.name} detail={fastenerDetail(feature.standard)}
               locked={locked} selected={is('feature', feature.id)}
               onSelect={() => modeling.select({ kind: 'feature', id: feature.id })} onOpen={() => modeling.openFeature('fastener', feature.id)}
               visible={visibility!.body} subject="solid"

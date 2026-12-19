@@ -6,14 +6,15 @@
  * history carries that name through later features. An edge is named by the two
  * faces it separates. See docs/geometry-kernel.md. */
 import type { EvolutionData, OcctKernel, ShapeHandle } from 'occt-wasm';
-import { isBoss, isScrewHole, type BearingSeatFeature, type EdgeReference, type FaceReference, type KeywayFeature, type LoftFeature, type PartFeature, type PinReference, type PlaneBase, type PlanePoint, type RingGrooveFeature, type ScrewReference, type SealGrooveFeature, type SketchFeature, type ThreadFeature } from '../precision/documents';
+import { isBoss, isScrewHole, type BearingSeatFeature, type CouplingSeatFeature, type EdgeReference, type FaceReference, type FittingReference, type KeywayFeature, type LoftFeature, type PartFeature, type PinReference, type PlaneBase, type PlanePoint, type RingGrooveFeature, type ScrewReference, type SealGrooveFeature, type SketchFeature, type ThreadFeature } from '../precision/documents';
 import { bearingProblem, bearingSeatSize, journalRun, SHOULDER_COLLAR_MM, type BearingSeatSize } from '../library/bearingSeats';
-import { keyProblem, keySeat, ringProblem, ringSize } from '../library/shaftStandards';
+import { keyProblem, keySeat, ringProblem, ringSize, ringStandardFor } from '../library/shaftStandards';
+import { couplingHub, fittingProblem, spiderGrades } from '../library/fittingStandards';
 import { joinCylinders, materialAlong, shaftFrame, shaftPoint, type ShaftFrame } from '../precision/shaftSeat';
 import { centerlineMm, grooveOf, grooveProblem, MIN_WALL_MM } from '../library/seals';
 import { sectionCorners, type PlaneFrame, type Vec3 } from '../precision/model';
 import { pinDims } from '../library/pinStandards';
-import { followsStandard, overallLength, referenceProblem, screwDims, screwTypes, seatDims, seatProblem, threadInfo, type SeatDims } from '../library/standards';
+import { followsStandard, overallLength, referenceGeometry, referenceProblem, screwDims, screwTypes, seatDims, seatProblem, threadInfo, type SeatDims } from '../library/standards';
 import { checkCopies, edgeDirection, patternTransforms, type PatternReferences, type Transform } from '../precision/patterns';
 import { datumFrames, framePoint, normalFrame, offsetFrame, planeKeyOf, pointsFrame } from '../precision/planes';
 import { closedProfile, type ProfileOutline } from '../precision/profile';
@@ -673,11 +674,7 @@ function cutShaftSeat(kernel: OcctKernel, build: Build, solid: Named, feature: E
   const { shoulderAt, stepAt, collared, fits } = journalRun(size, diameterMm, feature.atMm, frame.lengthMm);
   if (stepAt > frame.lengthMm + 1e-6) throw new FeatureError(`The seat takes ${mm(stepAt)} mm of a surface that is ${mm(frame.lengthMm)} mm long. Use a longer shaft, or bring the bearing nearer the end.`);
   if (!fits) throw new FeatureError(`The seat takes all ${mm(frame.lengthMm)} mm of this surface, so no shoulder is left to stop the bearing. Use a longer shaft, or bring the bearing nearer the end.`);
-  // The bearing slides on from this end, so nothing past it may be wider than the bearing's bore, but for a
-  // chamfer or a rounded edge, which the seat cuts away.
-  const beside = radius + 0.05, passes = journal + 0.01, clear = Math.max(size.outerMm / 2, radius + 1), far = -diagonal(kernel, solid.shape) - END_TREATMENT_MM;
-  const path = tube(kernel, frame.start, frame.along, [[passes, far], [clear, far], [clear, 0], [beside, 0], [beside, -END_TREATMENT_MM], [passes, -END_TREATMENT_MM]]);
-  if (kernel.getVolume(kernel.common(solid.shape, path)) > 1e-3) {
+  if (!slidesOn(kernel, solid, frame, radius, journal, size.outerMm / 2)) {
     throw new FeatureError('The shaft goes on past this end, so the bearing cannot slide onto it. Start from the other end.');
   }
   const outer = radius + 0.1, from = -END_TREATMENT_MM - 0.5, collar = size.shaftShoulderMaxMm / 2;
@@ -696,6 +693,45 @@ function cutShaftSeat(kernel: OcctKernel, build: Build, solid: Named, feature: E
     seat: { featureId: feature.id, diameterMm: mm(diameterMm), material: [{ fromMm: feature.atMm, toMm: shoulderAt }], internal: false },
     face: feature.face, floor: 'shoulder', rings,
   });
+  return next;
+}
+
+/** Whether a part with a bore of `boreRadius`, this wide outside, can be slid onto a shaft from the end of its
+ * frame: nothing past that end is wider than the bore, but for a chamfer or a rounded edge, which the seat cuts away. */
+function slidesOn(kernel: OcctKernel, solid: Named, frame: ShaftFrame, radiusMm: number, boreRadius: number, outerRadius: number): boolean {
+  const beside = radiusMm + 0.05, passes = boreRadius + 0.01, clear = Math.max(outerRadius, radiusMm + 1), far = -diagonal(kernel, solid.shape) - END_TREATMENT_MM;
+  const path = tube(kernel, frame.start, frame.along, [[passes, far], [clear, far], [clear, 0], [beside, 0], [beside, -END_TREATMENT_MM], [passes, -END_TREATMENT_MM]]);
+  return !(kernel.getVolume(kernel.common(solid.shape, path)) > 1e-3);
+}
+
+/* Coupling seats */
+
+/** The end of a shaft turned to a coupling's bore, over the depth it goes into the hub. A shaft already that
+ * size is left as it is, and only checked for room. */
+function cutCouplingSeat(kernel: OcctKernel, build: Build, solid: Named, feature: CouplingSeatFeature): Named {
+  const { sizeMm, boreMm } = feature.standard;
+  const problem = fittingProblem({ component: 'coupling', sizeMm, boreMm, matingBoreMm: boreMm, spider: spiderGrades[0] });
+  if (problem) throw new FeatureError(problem);
+  const { hubMm } = couplingHub(sizeMm)!;
+  const cylinder = joinCylinders(roundPieces(kernel, solid, feature.face));
+  if (cylinder.internal) throw new FeatureError('A coupling goes on the end of a round shaft, and this surface is a bore.');
+  const radius = cylinder.radiusMm, diameterMm = radius * 2, journal = boreMm / 2;
+  if (diameterMm < boreMm - 0.01) throw new FeatureError(`This shaft is ${mm(diameterMm)} mm, thinner than the coupling's ${boreMm} mm bore, so the hub would not grip it. Use a ${boreMm} mm shaft, or choose a smaller bore.`);
+  const frame = shaftFrame(cylinder, feature.fromFarEnd);
+  if (hubMm > frame.lengthMm + 1e-6) throw new FeatureError(`The shaft goes ${hubMm} mm into the hub, and this surface is ${mm(frame.lengthMm)} mm long. Use a longer shaft end.`);
+  if (!slidesOn(kernel, solid, frame, radius, journal, sizeMm / 2)) throw new FeatureError('The shaft goes on past this end, so the coupling cannot slide onto it. Start from the other end.');
+  let next = solid;
+  if (diameterMm > boreMm + 0.01) {
+    const outer = radius + 0.1, from = -END_TREATMENT_MM - 0.5;
+    const tool = turnedTool(kernel, feature.id, frame.start, frame.along, [[journal, from], [outer, from], [outer, hubMm], [journal, hubMm]], {
+      flat: down => Math.abs(down - hubMm) < 1e-6 ? 'shoulder' : 'start',
+      round: found => found !== undefined && Math.abs(found - journal) < 1e-6 ? 'journal' : 'outer',
+    });
+    next = removeMaterial(kernel, build, solid, tool, feature.id, 'The seat misses the solid.');
+    const gripped: SeatRing = { origin: shaftPoint(frame, hubMm / 2, 0, 0), along: frame.along, innerMm: boreMm - SKIN_MM, outerMm: boreMm, lengthMm: 1 };
+    if (!standsOn(kernel, next, gripped)) throw new FeatureError(`The hole in this shaft is too wide for the coupling's ${boreMm} mm bore, so nothing is left for the hub to grip. Use a smaller hole, or a larger bore.`);
+  }
+  build.seats.push({ seat: { featureId: feature.id, diameterMm: boreMm, material: [{ fromMm: 0, toMm: hubMm }], internal: false }, face: feature.face, floor: 'shoulder' });
   return next;
 }
 
@@ -883,19 +919,61 @@ function cutKeyway(kernel: OcctKernel, build: Build, solid: Named, feature: Keyw
 
 function cutGroove(kernel: OcctKernel, build: Build, solid: Named, feature: RingGrooveFeature): Named {
   const pieces = roundPieces(kernel, solid, feature.face), cylinder = joinCylinders(pieces);
-  if (cylinder.internal) throw new FeatureError('This ring groove goes round a shaft. Rings for bores are not in the table.');
+  const { internal } = cylinder, standard = ringStandardFor(internal);
+  if (feature.standard.standard !== standard) {
+    throw new FeatureError(internal ? 'This groove was sized for a ring round a shaft, and its surface is now a bore. Pick the bore again to size a DIN 472 ring.'
+      : 'This groove was sized for a ring in a bore, and its surface is now a shaft. Pick the shaft again to size a DIN 471 ring.');
+  }
   const diameterMm = cylinder.radiusMm * 2;
-  const ring = ringSize(diameterMm);
-  if (!ring) throw new FeatureError(ringProblem(diameterMm)!);
+  const ring = ringSize(diameterMm, standard);
+  if (!ring) throw new FeatureError(ringProblem(diameterMm, standard)!);
   const frame = shaftFrame(cylinder, feature.fromFarEnd);
   const from = feature.atMm, to = from + ring.grooveWidthMm;
   if (to > frame.lengthMm + 1e-6) throw new FeatureError(`The groove ends ${mm(to)} mm along a surface that is ${mm(frame.lengthMm)} mm long. Move it toward the end.`);
   const centre = xyz(shaftPoint(frame, from, 0, 0));
   const circle = (radius: number) => kernel.makeCircleEdge(centre, xyz(frame.along), radius);
-  const tool = sweptLoop(kernel, [circle(cylinder.radiusMm + 0.1), circle(ring.grooveDiameterMm / 2)], ['outer', 'floor'], add([0, 0, 0], frame.along, ring.grooveWidthMm), feature.id, 1);
+  // A bore's groove opens inward, so its floor is the outer circle.
+  const [edges, ids] = internal ? [[circle(ring.grooveDiameterMm / 2), circle(cylinder.radiusMm - 0.1)], ['floor', 'inner']]
+    : [[circle(cylinder.radiusMm + 0.1), circle(ring.grooveDiameterMm / 2)], ['outer', 'floor']];
+  const tool = sweptLoop(kernel, edges, ids, add([0, 0, 0], frame.along, ring.grooveWidthMm), feature.id, 1);
+  if (internal) {
+    const beyond: SeatRing = { origin: shaftPoint(frame, from, 0, 0), along: frame.along, innerMm: ring.grooveDiameterMm, outerMm: ring.grooveDiameterMm + SKIN_MM, lengthMm: ring.grooveWidthMm };
+    if (unbroken(kernel, solid, beyond) < ring.grooveWidthMm - 1e-6) {
+      throw new FeatureError(`The wall round this bore is too thin for the groove, which is cut out to ${mm(ring.grooveDiameterMm)} mm. Use a thicker wall or a smaller bore.`);
+    }
+  }
   const next = removeMaterial(kernel, build, solid, tool, feature.id, 'The groove misses the solid.');
-  build.seats.push({ seat: { featureId: feature.id, diameterMm: mm(diameterMm), material: materialAlong(frame, pieces), internal: false }, face: feature.face, floor: 'floor' });
+  build.seats.push({ seat: { featureId: feature.id, diameterMm: mm(diameterMm), material: materialAlong(frame, pieces), internal }, face: feature.face, floor: 'floor' });
   return next;
+}
+
+/** An insert, rivet, die spring or coupling, turned from its envelope's profile: a spring is drawn as the tube
+ * it fills, and a coupling as its two hubs and the spider between, without its jaws or screws. */
+function fittingSolid(kernel: OcctKernel, featureId: string, reference: FittingReference): Named {
+  const geometry = referenceGeometry(reference);
+  if (geometry.kind !== 'stack') throw new FeatureError('This part has no solid.');
+  const { sections, baseMm } = geometry;
+  const up: Vec3 = [0, 0, 1], origin: Vec3 = [0, 0, baseMm];
+  const lengthMm = sections.reduce((sum, section) => sum + section.lengthMm, 0);
+  // The outline runs out along the bottom, up the outside, in along the top and down the bores.
+  const outside: [number, number][] = [], inside: [number, number][] = [];
+  let at = 0;
+  for (const { sizeMm, boreMm, lengthMm: run } of sections) {
+    outside.push([sizeMm / 2, at], [sizeMm / 2, at + run]);
+    inside.push([(boreMm ?? 0) / 2, at], [(boreMm ?? 0) / 2, at + run]);
+    at += run;
+  }
+  const outline = [...outside, ...inside.reverse()].filter((point, i, all) => {
+    const [r, z] = point, [beforeR, beforeZ] = all[(i + all.length - 1) % all.length];
+    return Math.abs(r - beforeR) > 1e-9 || Math.abs(z - beforeZ) > 1e-9;
+  });
+  const widest = Math.max(...sections.map(section => section.sizeMm)) / 2;
+  const [top, bottom] = reference.component === 'rivet' ? ['head-top', 'tip'] : ['top', 'bottom'];
+  return turnedTool(kernel, featureId, origin, up, outline, {
+    flat: down => Math.abs(down) < 1e-6 ? bottom : Math.abs(down - lengthMm) < 1e-6 ? top : reference.component === 'rivet' ? 'under-head' : 'step',
+    round: radius => radius === undefined ? 'outer' : reference.component === 'rivet' ? Math.abs(radius - reference.diameterMm / 2) < 1e-6 ? 'shank' : 'head'
+      : Math.abs(radius - widest) < 1e-6 ? 'outer' : reference.component === 'insert' ? 'thread' : 'bore',
+  });
 }
 
 /** A standard screw or pin. A screw has its shank running down -Z from under the head, the head above, and its
@@ -904,7 +982,8 @@ function fastenerSolid(kernel: OcctKernel, feature: Fastener): Named {
   const problem = referenceProblem(feature.standard);
   if (problem) throw new FeatureError(problem);
   const { standard } = feature;
-  if (!isScrewReference(standard)) return pinSolid(kernel, feature.id, standard);
+  if (standard.component === 'pin') return pinSolid(kernel, feature.id, standard);
+  if (standard.component !== 'screw') return fittingSolid(kernel, feature.id, standard);
   const { diameterMm, headMm, headHeightMm, socketMm } = screwDims(standard);
   const { lengthMm, type } = standard, head = screwTypes[type].head;
   // A countersunk screw's length is overall, so its head is within it and nothing is above its origin.
@@ -997,6 +1076,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
     return feature.seat === 'bore' ? cutBoreSeat(kernel, build, solid, feature, size) : cutShaftSeat(kernel, build, solid, feature, size);
   }
   if (feature.kind === 'ring-groove') return cutGroove(kernel, build, solid, feature);
+  if (feature.kind === 'coupling-seat') return cutCouplingSeat(kernel, build, solid, feature);
   if (feature.kind === 'seal-groove') return cutSealGroove(kernel, build, feature, solid);
   if (feature.kind === 'pattern') {
     // A copied pattern brings what it copies, so a tool reached twice is used once.
@@ -1243,7 +1323,7 @@ function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named, frames: B
   const base = part.features.find(isBoss);
   const sketch = base?.kind === 'extrude' ? part.features.find((feature): feature is SketchFeature => feature.id === base.sketchId) : undefined;
   const frame = sketch ? frames.get(planeKeyOf(sketch)) : undefined;
-  const cuts = new Set(part.features.flatMap(feature => feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'pattern' || feature.kind === 'keyway' || feature.kind === 'seal-groove' || feature.kind === 'bearing-seat' ? [feature.id] : []));
+  const cuts = new Set(part.features.flatMap(feature => feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'pattern' || feature.kind === 'keyway' || feature.kind === 'seal-groove' || feature.kind === 'bearing-seat' || feature.kind === 'coupling-seat' ? [feature.id] : []));
   return drawingGeometry(kernel, solid.shape, solid.names, frame ? extrusionNormal(frame.n) : null, cuts);
 }
 

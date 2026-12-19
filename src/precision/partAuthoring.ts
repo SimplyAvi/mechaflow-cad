@@ -1,7 +1,8 @@
 import type { KernelEvaluation } from '../kernel/types';
 import { editDocument } from './documentFile';
 import { materialOptions } from './massProperties';
-import { ORIGIN, featureRefs, identity, isModifier, isBoss, newPart, sketchesUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type PinReference, type ScrewReference, type SketchFeature, type BossFeature, type LoftFeature } from './documents';
+import { ORIGIN, featureRefs, identity, isModifier, isBoss, newPart, sketchesUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type FastenerReference, type FittingReference, type PinReference, type ScrewReference, type SketchFeature, type BossFeature, type LoftFeature } from './documents';
+import { newFitting } from '../library/fittingStandards';
 import { referenceName } from '../library/standards';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
@@ -122,7 +123,7 @@ export function setExtrusionDepth(part: PartDocument, featureId: string, depthMm
 }
 
 type AuthoredKind = ModifierFeature['kind'] | BossFeature['kind'] | 'plane' | 'fastener';
-const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', loft: 'Loft', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern', fastener: 'Screw', keyway: 'Keyway', 'ring-groove': 'Ring groove', 'seal-groove': 'Seal groove', 'bearing-seat': 'Bearing seat' };
+const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', loft: 'Loft', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern', fastener: 'Screw', keyway: 'Keyway', 'ring-groove': 'Ring groove', 'seal-groove': 'Seal groove', 'bearing-seat': 'Bearing seat', 'coupling-seat': 'Shaft end' };
 export const patternNames: Record<PatternLayout['kind'], string> = { linear: 'Linear pattern', circular: 'Circular pattern', mirror: 'Mirror' };
 
 /** "Hole 2": numbered past the highest one so far, so a removed name is not reused. The
@@ -135,14 +136,15 @@ export function featureName(part: PartDocument, kind: AuthoredKind | PatternLayo
   return kind === 'extrude' && next === 1 ? label : `${label} ${next}`;
 }
 
-/** The screw the New screw command starts with, and the pin New pin does. Its feature panel opens to change it. */
+/** The screw the New screw command starts with, the pin New pin does and the part New fitting does. Its feature panel opens to change it. */
 export const firstScrew: ScrewReference = { component: 'screw', type: 'socket-head', thread: 'M5x0.8', lengthMm: 16, grade: '8.8' };
 export const firstPin: PinReference = { component: 'pin', type: 'dowel-hardened', diameterMm: 6, lengthMm: 20, grade: 'hardened' };
+export const firstFitting: FittingReference = newFitting('insert');
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** A standard screw or pin as a part of its own: one feature, sized by its standard. */
-export function newFastenerPart(standard: ScrewReference | PinReference): PartDocument {
+/** A standard part modeled as a part of its own: one feature, sized by its standard. */
+export function newFastenerPart(standard: FastenerReference): PartDocument {
   const name = capitalized(referenceName(standard)), featureId = identity();
   return editDocument(newPart(name), draft => {
     draft.features = [{ id: featureId, kind: 'fastener', name, standard: { ...standard }, metadata: {} }];

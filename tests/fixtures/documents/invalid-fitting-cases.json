@@ -1,0 +1,13 @@
+[
+  {"name": "an insert with no length", "set": {"/document/parts/0/features/3/standard/lengthMm": 0}},
+  {"name": "a rivet of a strength class that is not listed", "set": {"/document/parts/0/features/4/standard/strengthClass": "M"}},
+  {"name": "a spring of a series that is not listed", "set": {"/document/parts/0/features/5/standard/series": "super"}},
+  {"name": "a negative force on a spring", "set": {"/document/parts/0/features/5/standard/check/axialN": -1}},
+  {"name": "a shear load stated on an insert", "set": {"/document/parts/0/features/3/standard/check": {"shearN": 10}}},
+  {"name": "a ring of a standard that is not listed", "set": {"/document/parts/0/features/6/standard/standard": "din6799"}},
+  {"name": "a shaft end turned for something that is not a coupling", "set": {"/document/parts/0/features/7/standard/component": "bearing"}},
+  {"name": "a shaft end that holds a size of its own", "set": {"/document/parts/0/features/7/depthMm": 18}},
+  {"name": "a shaft end on a face no earlier feature makes", "set": {"/document/parts/0/features/7/face/featureId": "fitted-absent"}},
+  {"name": "a spider grade that is not listed", "set": {"/document/parts/4/features/0/standard/spider": "80A"}},
+  {"name": "a coupling with no mating bore", "set": {"/document/parts/4/features/0/standard/matingBoreMm": 0}}
+]

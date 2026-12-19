@@ -32,6 +32,8 @@ interface Round {
   hole: boolean;
   /** The bearing this face belongs to, when it is one. */
   bearing?: string;
+  /** A coupling's bore, which clamps the shaft in it. */
+  clamps?: boolean;
   /** The thread it carries, as a designation. */
   threaded?: string;
   /** The screw or pin the hole is made for. */
@@ -159,12 +161,13 @@ function takesBearing(part: PartDocument, rebuilt: Rebuilt | undefined, featureI
   });
 }
 
-/** The round faces at one end of a mate, or none for a screw, nut, washer or pin, which their joint checks cover. */
+/** The round faces at one end of a mate, or none for hardware placed in its holes, which its own checks cover: an
+ * insert in particular is meant to be wider than the hole it is pressed into. */
 function endRounds(assembly: AssemblyDocument, mate: Mate, end: number, view: LibraryView, rebuilt: Rebuilt | undefined): Round[] {
   const { instanceId } = mate.ends[end];
   const instance = assembly.instances.find(item => item.id === instanceId)!;
   const part = resolvePart(assembly, instance.reference), item = itemFor(part, view);
-  if (item && ['screw', 'washer', 'nut', 'pin'].includes(item.category)) return [];
+  if (item && ['screw', 'washer', 'nut', 'pin', 'insert', 'rivet', 'spring'].includes(item.category)) return [];
   const matrix = frameMatrix(mateFrames(assembly, mate)[end]);
   const origin = new Vector3().setFromMatrixColumn(matrix, 3), axis = new Vector3().setFromMatrixColumn(matrix, 2).normalize();
   // A counterbore or countersink is part of its hole: the bore is what takes the screw.
@@ -179,7 +182,7 @@ function endRounds(assembly: AssemblyDocument, mate: Mate, end: number, view: Li
   return roundsOf(part, rebuilt).filter(face => onAxis(new Vector3(...face.center), new Vector3(...face.axis).normalize(), origin, axis) && !inSeat(face)).map((face): Round => {
     const base = { instanceId, partName: instance.name, diameterMm: Math.round(face.radiusMm * 2000) / 1000, hole: face.hole,
       apartMm: at ? Math.max(0, Math.abs(at.clone().sub(new Vector3(...face.center)).dot(axis)) - face.lengthMm / 2) : 0 };
-    if (item) return { ...base, ...item.category === 'bearing' && { bearing: item.designation } };
+    if (item) return { ...base, ...item.category === 'bearing' && { bearing: item.designation }, ...item.category === 'coupling' && face.hole && { clamps: true } };
     if (seat && at && seat.hole === face.hole && Math.abs(seat.diameterMm - face.radiusMm * 2) <= SAME_MM && gapTo(seat, new Vector3(...face.center), face.lengthMm) < -ALONG_MM) return { ...base, seat: { ...seat, apartMm: apartFrom(seat, at), takes: wanted => takesBearing(part, rebuilt, seat.featureId, wanted) } };
     const own = face.hole ? refOf(part, rebuilt, face) : undefined;
     const standard = own?.standard && followsStandard(base.diameterMm, own.standard) ? own.standard : undefined;
@@ -247,6 +250,8 @@ function shaftSuits(hole: Round, shaft: Round, mate: Mate): boolean {
   const gap = hole.diameterMm - shaft.diameterMm;
   if (shaft.bearing) return gap >= -SEAT.under && gap <= SEAT.over;
   if (hole.bearing) return gap >= -SHAFT.over && gap <= SHAFT.under;
+  // A clamping hub closes on a shaft of its own bore and on no other.
+  if (hole.clamps) return Math.abs(gap) <= SAME_MM;
   if (hole.threaded) return Math.abs(shaft.diameterMm - (threadInfo(hole.threaded)?.diameterMm ?? hole.diameterMm)) <= 0.1;
   if (gap < -SAME_MM) return false;
   // Held still on a face, a much wider hole is only room for the shaft to pass through.
@@ -324,6 +329,9 @@ function judge(first: Round, second: Round, mate: Mate): { text: string; offers:
     return { text: `${size(hole)} bore in ${hole.partName} for the ${shaft.bearing} bearing with a ${size(shaft)} outside: ${gap < 0 ? 'it will not go in' : 'it will not be held'}.`, offers: offer(hole, shaft) };
   }
   if (hole.bearing) return { text: `${size(shaft)} shaft of ${shaft.partName} ${gap < 0 ? 'does not go into' : 'is loose in'} the ${size(hole)} bore of the ${hole.bearing} bearing.`, offers: [] };
+  if (hole.clamps) {
+    return { text: `${size(shaft)} shaft of ${shaft.partName} and the ${size(hole)} bore of ${hole.partName}: ${gap < 0 ? 'it will not go in' : 'the hub cannot clamp it'}. Choose the coupling’s bore to match, or turn the shaft end to the bore.`, offers: [] };
+  }
   if (hole.threaded) return { text: `${size(shaft)} shaft of ${shaft.partName} does not thread into the ${holeName(hole)} in ${hole.partName}.`, offers: [] };
   return { text: `${size(shaft)} shaft of ${shaft.partName} ${gap < 0 ? 'does not go into' : 'is loose in'} the ${size(hole)} hole in ${hole.partName}.`, offers: offer(hole, shaft) };
 }

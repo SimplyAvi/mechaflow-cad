@@ -4,7 +4,7 @@
  * screws are in. See docs/shafts.md. */
 import data from '../../data/standard-components.seed.json';
 import type { Span } from '../kernel/types';
-import type { KeyReference, KeySteel, KeyStandard } from '../precision/documents';
+import type { KeyReference, KeySteel, KeyStandard, RingReference } from '../precision/documents';
 
 const INCH_MM = 25.4;
 /** What a shaft's standard parts are, in the bill of materials and when buying them. */
@@ -26,7 +26,7 @@ export const keyStandards = Object.keys(keyStandardNames) as KeyStandard[];
 /** Every length the standard makes keys in; none where they are cut from stock. */
 export const keyLengthsMm = (standard: KeyStandard): number[] => standard === 'din6885' ? metric.lengthsMm : [];
 export const keySourceId = (standard: KeyStandard): string => data.shaftKeys[standard].sourceId;
-export const ringSourceId = data.retainingRings.din471.sourceId;
+
 export const shearYield = data.shearYield;
 
 /** A shaft or bore as messages write it: `20 mm`. */
@@ -109,7 +109,7 @@ export function keyName(reference: Pick<KeyReference, 'standard' | 'form' | 'len
   return `${section}, ${keyStandardNames[reference.standard]} form ${reference.form}`;
 }
 
-/** A DIN 471 ring and its groove on a shaft of one diameter. Loads are the standard's, with no safety factor. */
+/** A ring and its groove on a shaft (DIN 471) or in a bore (DIN 472) of one diameter. Loads are the standard's, with no safety factor. */
 export interface RingSize {
   diameterMm: number;
   ringThicknessMm: number;
@@ -124,24 +124,33 @@ export interface RingSize {
   chamferMm: number;
   ringLoadChamferedN: number;
 }
+/** DIN 471 rings go round a shaft, DIN 472 rings into a bore. */
+export type RingStandard = RingReference['standard'];
+export const ringStandardNames: Record<RingStandard, string> = { din471: data.retainingRings.din471.standard, din472: data.retainingRings.din472.standard };
+export const ringStandardFor = (internal: boolean): RingStandard => internal ? 'din472' : 'din471';
+export const ringSourceIdOf = (standard: RingStandard): string => data.retainingRings[standard].sourceId;
 export const grooveYieldMpa = data.retainingRings.din471.grooveYieldMpa;
-const rings: RingSize[] = Object.entries(data.retainingRings.din471.sizes as Record<string, number[]>)
+const ringsOf = (standard: RingStandard): RingSize[] => Object.entries(data.retainingRings[standard].sizes as unknown as Record<string, number[]>)
   .map(([diameter, [ringThicknessMm, grooveDiameterMm, grooveWidthMm, edgeMarginMm, grooveLoadKn, ringLoadKn, chamferMm, chamferedKn]]) => ({
     diameterMm: Number(diameter), ringThicknessMm, grooveDiameterMm, grooveWidthMm, edgeMarginMm,
     grooveLoadN: round(grooveLoadKn * 1000, 1), ringLoadN: round(ringLoadKn * 1000, 1), chamferMm, ringLoadChamferedN: round(chamferedKn * 1000, 1),
   })).sort((a, b) => a.diameterMm - b.diameterMm);
-export const ringDiametersMm = rings.map(ring => ring.diameterMm);
-export const ringMarginsMm = rings.map(ring => ring.edgeMarginMm);
-export const ringSize = (diameterMm: number): RingSize | undefined => rings.find(ring => Math.abs(ring.diameterMm - diameterMm) <= SAME_MM);
+const rings: Record<RingStandard, RingSize[]> = { din471: ringsOf('din471'), din472: ringsOf('din472') };
+const diametersOf = (standard: RingStandard): number[] => rings[standard].map(ring => ring.diameterMm);
+/** The shaft diameters DIN 471 has a ring for. */
+export const ringDiametersMm = diametersOf('din471');
+export const ringMarginsMm = [...rings.din471, ...rings.din472].map(ring => ring.edgeMarginMm);
+export const ringSize = (diameterMm: number, standard: RingStandard = 'din471'): RingSize | undefined =>
+  rings[standard].find(ring => Math.abs(ring.diameterMm - diameterMm) <= SAME_MM);
 /** Why the standard has no ring here. */
-export function ringProblem(diameterMm: number): string | null {
-  if (ringSize(diameterMm)) return null;
-  const below = ringDiametersMm.filter(size => size < diameterMm).at(-1), above = ringDiametersMm.find(size => size > diameterMm);
+export function ringProblem(diameterMm: number, standard: RingStandard = 'din471'): string | null {
+  if (ringSize(diameterMm, standard)) return null;
+  const sizes = diametersOf(standard), below = sizes.filter(size => size < diameterMm).at(-1), above = sizes.find(size => size > diameterMm);
   const near = [below, above].filter(size => size !== undefined).map(size => `${size} mm`).join(' and ');
-  return `DIN 471 has no ring for a ${across(diameterMm)} shaft in this table. The nearest ${near.includes(' and ') ? 'sizes are' : 'size is'} ${near}.`;
+  return `${ringStandardNames[standard]} has no ring for a ${across(diameterMm)} ${standard === 'din472' ? 'bore' : 'shaft'} in this table. The nearest ${near.includes(' and ') ? 'sizes are' : 'size is'} ${near}.`;
 }
-/** "DIN 471 - 20 × 1.2 retaining ring", as the standard writes it: shaft diameter by ring thickness. */
-export const ringName = (diameterMm: number): string => {
-  const ring = ringSize(diameterMm);
-  return ring ? `DIN 471 - ${ring.diameterMm} × ${ring.ringThicknessMm} retaining ring` : 'DIN 471 retaining ring';
+/** "DIN 471 - 20 × 1.2 retaining ring", as the standard writes it: shaft or bore diameter by ring thickness. */
+export const ringName = (diameterMm: number, standard: RingStandard = 'din471'): string => {
+  const ring = ringSize(diameterMm, standard), name = ringStandardNames[standard];
+  return ring ? `${name} - ${ring.diameterMm} × ${ring.ringThicknessMm} retaining ring` : `${name} retaining ring`;
 };

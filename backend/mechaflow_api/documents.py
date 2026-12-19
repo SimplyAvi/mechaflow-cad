@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.42"
+DOCUMENT_SCHEMA_VERSION = "2.43"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -576,13 +576,102 @@ class PinHoleStandard(DocumentModel):
     check: PinShearCheck = Field(default=None)
 
 
+class InsertReference(DocumentModel):
+    """A heat-set threaded insert by the thread it gives and its length (2.43). Its sizes and hole come from the
+    maker's table in the frontend."""
+
+    component: Literal["insert"]
+    thread: Text
+    length_mm: Length
+
+
+class RivetReference(DocumentModel):
+    """An ISO 15977 open end blind rivet with a protruding head, AlA/St (2.43)."""
+
+    component: Literal["rivet"]
+    diameter_mm: Length
+    length_mm: Length
+    strength_class: Literal["L", "H"]
+
+
+SpringSeries = Literal["light", "medium", "heavy", "extra-heavy"]
+SpiderGrade = Literal["92Y", "98R"]
+
+
+class SpringReference(DocumentModel):
+    """An ISO 10243 die spring by its load series, the hole it sits in and its free length (2.43)."""
+
+    component: Literal["spring"]
+    series: SpringSeries
+    hole_mm: Length
+    length_mm: Length
+
+
+class CouplingReference(DocumentModel):
+    """A jaw coupling (2.43): two hubs of one outside diameter, their two bores and the spider between them."""
+
+    component: Literal["coupling"]
+    size_mm: Length
+    bore_mm: Length
+    mating_bore_mm: Length
+    spider: SpiderGrade
+
+
+class InsertCheck(DocumentModel):
+    """The load that would pull an insert out, stated on its hole, and optionally the yield strength of the part."""
+
+    axial_n: float = Field(ge=0, le=1e9)
+    strength_mpa: Annotated[float, Field(gt=0, le=1e5)] = Field(default=None)
+
+
+class RivetCheck(DocumentModel):
+    """The load across a rivet that the designer states for a hole."""
+
+    shear_n: float = Field(ge=0, le=1e9)
+
+
+class SpringCheck(DocumentModel):
+    """The force on a spring that the designer states for a hole."""
+
+    axial_n: float = Field(ge=0, le=1e9)
+
+
+class InsertHoleStandard(DocumentModel):
+    """The threaded insert a hole is made for (2.43)."""
+
+    component: Literal["insert"]
+    thread: Text
+    length_mm: Length
+    check: InsertCheck = Field(default=None)
+
+
+class RivetHoleStandard(DocumentModel):
+    """The blind rivet a hole is made for (2.43). A null length is whatever grips what the rivet joins."""
+
+    component: Literal["rivet"]
+    diameter_mm: Length
+    length_mm: Length | None
+    strength_class: Literal["L", "H"]
+    check: RivetCheck = Field(default=None)
+
+
+class SpringHoleStandard(DocumentModel):
+    """The die spring a pocket is made for (2.43)."""
+
+    component: Literal["spring"]
+    series: SpringSeries
+    hole_mm: Length
+    length_mm: Length
+    check: SpringCheck = Field(default=None)
+
+
 class FastenerFeature(DocumentModel):
-    """The solid of a standard screw or pin modelled as its own part (2.30; pins 2.39)."""
+    """The solid of a standard part modelled as its own part (2.30; pins 2.39; fittings 2.43)."""
 
     id: Text
     kind: Literal["fastener"]
     name: Text
-    standard: ScrewReference | PinReference
+    standard: ScrewReference | PinReference | InsertReference | RivetReference | SpringReference | CouplingReference
     metadata: Metadata
 
 
@@ -596,7 +685,7 @@ class HoleFeature(DocumentModel):
     at: Vec2
     diameter_mm: Length
     depth_mm: Length | None
-    standard: HoleStandard | PinHoleStandard = Field(default=None)
+    standard: HoleStandard | PinHoleStandard | InsertHoleStandard | RivetHoleStandard | SpringHoleStandard = Field(default=None)
     metadata: Metadata
 
 
@@ -715,10 +804,11 @@ class KeywayFeature(DocumentModel):
 
 
 class RingReference(DocumentModel):
-    """A standard retaining ring, sized by the diameter of the shaft its groove is cut in."""
+    """A standard retaining ring, sized by the diameter its groove is cut in: DIN 471 round a shaft, DIN 472
+    (2.43) in a bore."""
 
     component: Literal["retaining-ring"]
-    standard: Literal["din471"]
+    standard: Literal["din471", "din472"]
 
 
 class RingCheck(DocumentModel):
@@ -878,10 +968,29 @@ class BearingSeatFeature(DocumentModel):
         return self
 
 
+class CouplingSeatReference(DocumentModel):
+    component: Literal["coupling"]
+    size_mm: Length
+    bore_mm: Length
+
+
+class CouplingSeatFeature(DocumentModel):
+    """The end of a round shaft turned to take one hub of a jaw coupling (2.43)."""
+
+    id: Text
+    kind: Literal["coupling-seat"]
+    name: Text
+    face: FaceReference
+    standard: CouplingSeatReference
+    from_far_end: bool = Field(default=None)
+    metadata: Metadata
+
+
 ModifierFeature = (
     CutFeature | HoleFeature | FilletFeature | ChamferFeature | PatternFeature | ThreadFeature | KeywayFeature | RingGrooveFeature
     | SealGrooveFeature
     | BearingSeatFeature
+    | CouplingSeatFeature
 )
 
 
@@ -1621,7 +1730,7 @@ def _feature_faces(feature: Any) -> list[FaceReference]:
     def of(base: Any) -> list[FaceReference]:
         return [base.face] if isinstance(base, FacePlaneBase) else []
 
-    if isinstance(feature, HoleFeature | ThreadFeature | KeywayFeature | RingGrooveFeature | SealGrooveFeature | BearingSeatFeature):
+    if isinstance(feature, HoleFeature | ThreadFeature | KeywayFeature | RingGrooveFeature | SealGrooveFeature | BearingSeatFeature | CouplingSeatFeature):
         return [feature.face]
     if isinstance(feature, FilletFeature | ChamferFeature):
         return [face for edge in feature.edges for face in edge.faces]
@@ -1791,7 +1900,7 @@ class PartDocument(DocumentModel):
             elif isinstance(feature, ExtrudeFeature | RevolveFeature | LoftFeature):
                 # The first one makes the solid, and each later one adds to it.
                 if isinstance(solid, ImportedPrimitiveFeature | FastenerFeature):
-                    raise ValueError("an imported primitive or a standard screw or pin cannot be added to")
+                    raise ValueError("an imported primitive or a standard part cannot be added to")
                 solid = solid or feature
             else:
                 if not isinstance(solid, ExtrudeFeature | RevolveFeature | LoftFeature):
@@ -2436,7 +2545,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.42"] = Field(alias="schema_version")
+    schema_version: Literal["2.43"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2569,8 +2678,9 @@ def upgrade_document(data: Any) -> Any:
     stack primitive, 2.35 the keyway and ring groove features, 2.36 the loft feature, and 2.37 the optional
     ``measuredReference`` of a part or assembly. Version 2.38 added the O-ring and gasket groove feature. Version
     2.39 added dowel and clevis pins beside screws and a pin's stated shear strength, 2.40 a distance dimension's
-    optional ``axis``, 2.41 a reading's optional ``photo`` values, and 2.42 the bearing seat feature. Every change is
-    deterministic, so a part and the copy pinned inside an assembly stay identical.
+    optional ``axis``, 2.41 a reading's optional ``photo`` values, 2.42 the bearing seat feature, and 2.43 threaded
+    inserts, blind rivets, die springs and jaw couplings, DIN 472 rings in bores and the coupling shaft end. Every
+    change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

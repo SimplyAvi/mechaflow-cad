@@ -1,6 +1,6 @@
 # Shafts: keyways and retaining ring grooves
 
-A shaft is an ordinary part. **New shaft** (in the document bar) makes a 20 mm low-carbon steel shaft, 100 mm long, lying along X: a circle sketch with a diameter dimension and an extrusion, both changed like any other. A keyway and a ring groove go on any round shaft, however it was modeled, and a keyway also goes along any round bore.
+A shaft is an ordinary part. **New shaft** (in the document bar) makes a 20 mm low-carbon steel shaft, 100 mm long, lying along X: a circle sketch with a diameter dimension and an extrusion, both changed like any other. A keyway and a ring groove go on any round shaft, however it was modeled, and along any round bore.
 
 Both features store a reference to a standard part and where it sits, never its sizes. The sizes are read from the cited tables in [`data/standard-components.seed.json`](../data/standard-components.seed.json) by the diameter of the shaft or bore as it is built, so changing the diameter changes the key, the keyseat, the ring and the groove with it. Where the standard has nothing for a diameter, the feature says so and is not built.
 
@@ -9,6 +9,7 @@ Both features store a reference to a standard part and where it sits, never its 
 | DIN 6885 parallel keys, for diameters over 6 mm up to 110 mm: section, keyseat depths in shaft and hub, lengths | [Fasten.it](https://fasten.it/en/norms/norm/din_6885-1) (the 1968 edition, since withdrawn; its sizes agree with current charts) |
 | ASME B17.1 square keys, for diameters over 5/16 in up to 4-1/2 in | [Noramark](https://www.noramark.com/resources/charts/keyway-dimensions/) |
 | DIN 471 external retaining rings, 3 mm to 100 mm: ring, groove, edge margin and load capacities | [AMES](https://amesweb.info/Fasteners/Retaining-Ring/Circlips-External-Shafts-Metric.aspx) |
+| DIN 472 internal retaining rings for bores, from 8 mm: the same figures | [AMES](https://amesweb.info/Fasteners/Retaining-Ring/Circlips-Internal-Bores-Metric.aspx) |
 | Cold drawn key steel, yield strength by thickness | [Roymech, EN 10277-2](https://roymech.org/Useful_Tables/Matter/Steel_Data/Steel-10277.html) |
 | Shear yield as 0.577 of tensile yield | [von Mises yield criterion](https://en.wikipedia.org/wiki/Von_Mises_yield_criterion) |
 
@@ -23,7 +24,7 @@ A surface that a groove has split in two is still picked and measured as one.
 
 ## Retaining ring groove
 
-For shafts only. Choose the shaft: the DIN 471 ring for its diameter gives the groove's diameter and width, and the distance from the end starts at the least the standard allows. The diameter must be one the table lists (within 0.01 mm).
+Choose the shaft or bore: a shaft takes the DIN 471 ring for its diameter and a bore the DIN 472 one. The ring gives the groove's diameter and width, and the distance from the end starts at the least its standard allows. The diameter must be one the table lists (within 0.01 mm). A bore's groove is cut out into the wall, and is refused where the wall is too thin to stay whole round it.
 
 ## Will it hold?
 
@@ -37,7 +38,7 @@ Each panel asks, when wanted, for the load, and says **Pass** or **Fail** with t
 
 The key's yield strength is the chosen key steel's for its height, or one you state. The strength of the part the keyway is in is its material's yield strength (across the layers where it is printed), or one you state; with neither, the keyseat is **Not checked**. The other side's strength is only what you state: without it a passing key is marked **Pass - read first**.
 
-**Ring**, under an axial load: the DIN 471 capacity of the ring, against a sharp-edged face or a chamfered one (up to the chamfer listed), and of the groove, which is the published figure at a 200 MPa yield point scaled to the shaft's yield strength. The published capacities hold no safety factor; the project's is applied. A groove closer than the edge margin to either end of its round surface, or to a gap or another groove already in it, **Fails**, with or without a load.
+**Ring**, under an axial load: the DIN 471 or DIN 472 capacity of the ring, against a sharp-edged face or a chamfered one (up to the chamfer listed), and of the groove, which is the published figure at a 200 MPa yield point scaled to the shaft's yield strength. The published capacities hold no safety factor; the project's is applied. A groove closer than the edge margin to either end of its round surface, or to a gap or another groove already in it, **Fails**, with or without a load.
 
 **Not counted:** a hub shorter than the key where the keyway is in the shaft, the shaft's own strength in torsion and bending, the stress raised by a keyseat or groove, fatigue, shock, reversing loads, a key's load-bearing length limit on long keys, and rings on spinning shafts above their rated speed.
 
@@ -47,4 +48,4 @@ An assembly's bill of materials lists one key for each keyway in a placed shaft,
 
 ## Not here
 
-Woodruff and tapered keys, splines, internal rings for bores (DIN 472) and E-clips. A journal for a bearing is a [bearing seat](bearing-seats.md).
+Woodruff and tapered keys, splines and E-clips. A journal for a bearing is a [bearing seat](bearing-seats.md), and the end a jaw coupling goes on is a [coupling end](standard-parts.md#inserts-rivets-springs-and-couplings).

@@ -237,7 +237,8 @@ export const clickHint = (draft: FeatureDraft): string => {
     case 'plane': return draft.mode === 'offset' ? 'Click a flat face to offset from it' : 'Click near a corner to put the plane through it';
     case 'thread': return 'Click a hole or shaft to thread it';
     case 'keyway': return 'Click a shaft or bore to cut the keyway in';
-    case 'ring-groove': return 'Click a shaft to groove it';
+    case 'ring-groove': return 'Click a shaft or bore to groove it';
+    case 'coupling-seat': return 'Click a round shaft for the coupling to go on';
     case 'seal-groove': return 'Click a flat face, shaft or bore for the groove';
     case 'bearing-seat': return 'Click a flat face for a bearing bore, or a shaft for a journal';
     case 'pattern': return draft.aim === 'along' || draft.aim === 'along2' ? 'Click a straight edge to run along'

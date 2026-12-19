@@ -6,7 +6,9 @@ import data from '../../data/standard-parts.seed.json';
 import type { CableConstruction } from '../precision/documents';
 import type { PrimitiveFeature, Vec3 } from '../precision/model';
 import type { Quantity as UnitQuantity } from '../units/units';
+import { fittingItemId, insertLengths, insertThreads } from './fittingStandards';
 import { listedPins, pinTypeIds, pinTypes } from './pinStandards';
+import type { FittingReference } from '../precision/documents';
 import { componentSources, pinItemId, standardItem } from './standards';
 
 export const LIBRARY_ID = data.libraryId;
@@ -74,9 +76,10 @@ export interface Source {
   id: string; issuingBody: string; identifier: string; title: string; url: string; retrievedOn: string; summary: string;
 }
 export type ElectronicsCategory = 'controller' | 'driver' | 'supply' | 'converter' | 'estop' | 'relay' | 'limit-switch' | 'fuse';
-export type Category = 'screw' | 'nut' | 'washer' | 'pin' | 'bearing' | 'cable' | 'motor' | ElectronicsCategory;
+export type Category = 'screw' | 'nut' | 'washer' | 'pin' | 'insert' | 'rivet' | 'spring' | 'coupling' | 'bearing' | 'cable' | 'motor' | ElectronicsCategory;
 export const categoryLabels: Record<Category, string> = {
-  screw: 'Screws', nut: 'Nuts', washer: 'Washers', pin: 'Pins', bearing: 'Bearings', cable: 'Tension cables', motor: 'Motors',
+  screw: 'Screws', nut: 'Nuts', washer: 'Washers', pin: 'Pins', insert: 'Threaded inserts', rivet: 'Blind rivets', spring: 'Die springs', coupling: 'Shaft couplings',
+  bearing: 'Bearings', cable: 'Tension cables', motor: 'Motors',
   controller: 'Controller boards', driver: 'Stepper drivers', supply: 'Power supplies', converter: 'DC-DC converters',
   estop: 'Emergency stops', relay: 'Relays', 'limit-switch': 'Limit switches', fuse: 'Fuses',
 };
@@ -246,6 +249,15 @@ const listedPinItems = (): LibraryItem[] => pinTypeIds.flatMap(type => listedPin
   return standardItem(pinItemId({ component: 'pin', type, diameterMm, lengthMm, grade: pinTypes[type].grades[0] }))!;
 }));
 
+/** The inserts, rivets, springs and couplings the browser lists: every insert, and the common sizes of the rest.
+ * A hole or a part made for one reaches every size in its table. */
+const listedFittingItems = (): LibraryItem[] => [
+  ...insertThreads.flatMap(thread => insertLengths(thread).map((lengthMm): FittingReference => ({ component: 'insert', thread, lengthMm }))),
+  ...([[3, 8], [4, 10], [4, 12], [4.8, 12]] as const).map(([diameterMm, lengthMm]): FittingReference => ({ component: 'rivet', diameterMm, lengthMm, strengthClass: 'L' })),
+  ...([['light', 16, 38], ['medium', 16, 38], ['heavy', 16, 38], ['medium', 20, 51]] as const).map(([series, holeMm, lengthMm]): FittingReference => ({ component: 'spring', series, holeMm, lengthMm })),
+  ...([[19.1, 5, 5], [19.1, 5, 8], [19.1, 8, 8], [25.4, 8, 10]] as const).map(([sizeMm, boreMm, matingBoreMm]): FittingReference => ({ component: 'coupling', sizeMm, boreMm, matingBoreMm, spider: '92Y' })),
+].map(reference => standardItem(fittingItemId(reference))!);
+
 function bearings(): LibraryItem[] {
   return data.bearings.map((bearing): LibraryItem => withSources({
     itemId: bearing.itemId, version: bearing.version, category: 'bearing',
@@ -385,7 +397,7 @@ function electronics(): LibraryItem[] {
   });
 }
 
-export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...listedPinItems(), ...bearings(), ...cables(), ...motors(), ...electronics()];
+export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...listedPinItems(), ...listedFittingItems(), ...bearings(), ...cables(), ...motors(), ...electronics()];
 const byId = new Map(items.map(item => [item.itemId, item]));
 
 /** A hobby servo: a motor with a signal pin. A version that predates the recorded kind is told by its id. */

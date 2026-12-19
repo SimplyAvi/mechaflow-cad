@@ -266,6 +266,11 @@ jobs:
             limit_minutes: 3
             step_minutes: 5
             files: e2e/ratchet.gate.ts e2e/workspace-scroll.gate.ts e2e/reference-features.gate.ts e2e/seal-grooves.gate.ts
+          - journey: fittings
+            name: inserts, couplings, springs and bore rings
+            limit_minutes: 3
+            step_minutes: 5
+            files: e2e/fittings.gate.ts
 
     steps:
       - name: Check out repository

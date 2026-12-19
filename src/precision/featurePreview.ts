@@ -3,7 +3,8 @@ import { edgeKey, faceAxes, faceKey, fromFaceUV } from '../kernel/references';
 import type { KernelFace, KernelSolid } from '../kernel/types';
 import { centerlineMm, grooveOf, grooveProblem } from '../library/seals';
 import { bearingSeatSize } from '../library/bearingSeats';
-import { keySeat, ringSize } from '../library/shaftStandards';
+import { keySeat, ringSize, ringStandardFor } from '../library/shaftStandards';
+import { couplingHub } from '../library/fittingStandards';
 import type { AuthoringUnit } from '../types';
 import { typedLength } from '../units/typedLength';
 import type { PartDocument, PlaneBase, PlanePoint } from './documents';
@@ -173,12 +174,20 @@ export function featurePreview(draft: FeatureDraft, context: PreviewContext, hov
     const shown = surface ? solid!.faces.filter(face => faceKey(surfaceRef(face.ref)) === surface.key).map(face => faceKey(face.ref)) : [];
     return { faces: [...shown, ...hovered.faces], edges: [], loops };
   }
+  if (draft.kind === 'coupling-seat') {
+    const surface = draft.face && solid && roundSurfaces(solid, context.part).find(item => item.key === faceKey(draft.face!));
+    const hub = couplingHub(draft.sizeMm);
+    // How far the hub comes down the shaft.
+    const loops = surface && hub ? [shaftCircle(shaftFrame(surface.cylinder, draft.fromFarEnd), hub.hubMm)] : undefined;
+    const shown = surface ? solid!.faces.filter(face => faceKey(surfaceRef(face.ref)) === surface.key).map(face => faceKey(face.ref)) : [];
+    return { faces: [...shown, ...hovered.faces], edges: [], loops };
+  }
   if (draft.kind === 'keyway' || draft.kind === 'ring-groove') {
     const surface = draft.face && solid && roundSurfaces(solid, context.part).find(item => item.key === faceKey(draft.face!));
     const loops: Vec3[][] = [];
     const at = typedLength(draft.at, units);
     if (surface && draft.kind === 'ring-groove') {
-      const ring = ringSize(surface.cylinder.radiusMm * 2);
+      const ring = ringSize(surface.cylinder.radiusMm * 2, ringStandardFor(surface.cylinder.internal));
       if (ring && at >= 0) {
         const frame = shaftFrame(surface.cylinder, draft.fromFarEnd);
         loops.push(shaftCircle(frame, at), shaftCircle(frame, at + ring.grooveWidthMm));

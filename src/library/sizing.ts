@@ -15,6 +15,7 @@ import type { Rebuilt } from '../precision/partSolid';
 import { componentBounds } from '../precision/useAssembly';
 import { items, type LibraryItem } from './catalog';
 import { canHold, holesOf, pinCanHold, shankReaches } from './fasteners';
+import { fittingOfItemId } from './fittingStandards';
 import { shearLoadings } from './shearPlanes';
 import { acrossPlanes, pinOfItemId, screwOfItemId, type ShearLoading } from './standards';
 import { checkSelection, checkText, DEFAULT_SAFETY_FACTOR, type Check } from './selection';
@@ -33,7 +34,9 @@ type Joint = ScrewJoint;
 type KindJoint = Joint & { kind: LibraryItem['category'] };
 type Edge = [string, string];
 
-const isHardware = (item?: LibraryItem) => item?.category === 'screw' || item?.category === 'nut' || item?.category === 'washer' || item?.category === 'pin';
+const isHardware = (item?: LibraryItem) => ['screw', 'nut', 'washer', 'pin', 'insert', 'rivet', 'spring'].includes(item?.category ?? '');
+/** The parts that hold components together, and whose joint loads are worked out. */
+export type JoiningKind = 'screw' | 'pin' | 'rivet';
 const axisOf = (instance: AssemblyInstance) => new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
 const at = (instance: AssemblyInstance) => new Vector3(...instance.positionMm);
 const parallel = (a: Vector3, b: Vector3) => Math.abs(a.dot(b)) > 1 - 1e-6;
@@ -66,7 +69,7 @@ function hostOf(assembly: AssemblyDocument, instanceId: string, structural: Set<
  * through, and a bought part such as a motor whose unmodeled thread its tip reaches. */
 function membersOf(assembly: AssemblyDocument, screw: Placed & { item: LibraryItem }, structural: Placed[], host: string | undefined, rebuilt?: Rebuilt): string[] {
   const head = at(screw.instance), axis = axisOf(screw.instance), length = screw.item.lengthMm!;
-  const reference = screwOfItemId(screw.item.itemId), pin = pinOfItemId(screw.item.itemId);
+  const reference = screwOfItemId(screw.item.itemId), pin = pinOfItemId(screw.item.itemId), rivet = fittingOfItemId(screw.item.itemId);
   const tip = head.clone().addScaledVector(axis, 0.5 - length);
   const members = new Set(host ? [host] : []);
   for (const { instance, item } of structural) {
@@ -76,6 +79,7 @@ function membersOf(assembly: AssemblyDocument, screw: Placed & { item: LibraryIt
     const passes = holesOf(part, rebuilt).some(hole => {
       if (reference && !canHold(reference, hole)) return false;
       if (pin && !pinCanHold(pin.diameterMm, hole)) return false;
+      if (rivet?.component === 'rivet' && !pinCanHold(rivet.diameterMm, hole)) return false;
       const ends = [new Vector3(...hole.from), new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), hole.lengthMm)]
         .map(point => point.applyMatrix4(matrix));
       if (fromLine(ends[0], head, axis) > LINE_TOLERANCE_MM || fromLine(ends[1], head, axis) > LINE_TOLERANCE_MM) return false;
@@ -313,9 +317,9 @@ export interface FastenerAnalysis { sized: JointAnalysis[]; unsized: Unsized[]; 
  * what hangs beyond it and the payload of the brief. Throws only where nothing can be said at all: no library
  * screws or pins, nothing anchored, or a part still being built. Used by the sizing proposal, the bolt check
  * and the pin check. */
-export function analyzeFasteners(assembly: AssemblyDocument, rebuilt?: Rebuilt, library: LibraryView = sharedView, kind: 'screw' | 'pin' = 'screw'): FastenerAnalysis {
+export function analyzeFasteners(assembly: AssemblyDocument, rebuilt?: Rebuilt, library: LibraryView = sharedView, kind: JoiningKind = 'screw'): FastenerAnalysis {
   const placed: Placed[] = assembly.instances.map(instance => ({ instance, item: itemFor(resolvePart(assembly, instance.reference), library) }));
-  const fasteners = placed.filter((entry): entry is Placed & { item: LibraryItem } => entry.item?.category === 'screw' || entry.item?.category === 'pin');
+  const fasteners = placed.filter((entry): entry is Placed & { item: LibraryItem } => entry.item?.category === 'screw' || entry.item?.category === 'pin' || entry.item?.category === 'rivet');
   if (!fasteners.some(entry => entry.item.category === kind)) throw Error(`There are no library ${kind}s to size. Add fasteners first.`);
   const structural = new Map(placed.filter(entry => !isHardware(entry.item)).map(entry => [entry.instance.id, entry]));
   const ids = new Set(structural.keys());

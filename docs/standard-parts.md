@@ -147,6 +147,38 @@ Dowel and clevis pins are in the same reference as the screws (`pins` in `data/s
 
 The row also fails where the pin and a hole disagree: a hole narrower than the pin (any its shank runs into, also one that was wide enough before the pin grew and that a size change leaves alone), wider than a dowel or more than 0.5 mm over a clevis pin, made for another kind of pin, not reached, or no longer in line with the pin because it or its part was moved; and where a clevis pin is too short for its split pin. Where the holes are another size the pin comes in, the row offers to change the pin to it, and **Standard parts, Check** has a **Pin size** control for any change. Either puts one review in the queue that resizes the pins' own holes in every part they go through, swaps the pins, and so changes the drawing callouts. The change is refused where one of those holes has a [counterbore or countersink](#counterbores-and-countersinks), which a pin hole does not keep: change that hole's type first.
 
+## Inserts, rivets, springs and couplings
+
+These work as screws and pins do: a hole or a part stores only a reference, the sizes come from the cited tables in `data/standard-components.seed.json` (`src/library/fittingStandards.ts`), and changing the reference changes what is cut. All are metric.
+
+| Part | Sizes | Table from | What it sizes | What is judged |
+| --- | --- | --- | --- | --- |
+| Heat-set threaded insert | M2 to M10, CNC Kitchen's (no standard covers heat-set inserts) | [CNC Kitchen's, as 3DJake lists them](https://www.3djake.com/cnc-kitchen/threaded-insert-set-xl) | the hole it is pressed into | pull-out under a stated load |
+| Open end blind rivet, ISO 15977, AlA/St, class L or H | Ø2.4 to Ø6.4, each length with its grip range | [ISO 15977](https://cdn.standards.iteh.ai/samples/29619/49f14fd35d504f5eb7f34d3fa5cff250/ISO-15977-2002.pdf) | the drilled hole | shear |
+| Die spring, ISO 10243, four load series | holes of 10 to 63 mm, free lengths 25 to 305 mm | [Special Springs](https://specialspringsna.com/wp-content/uploads/2021/05/wire_die_springs_iso_us_1.pdf) | the pocket it sits in | deflection under a stated force |
+| Jaw coupling, clamp hubs and a 92 or 98 Shore A spider | Ø15 to Ø41.3 with their bores (no standard covers them; Ruland's MJC) | [Ruland hubs](https://docs.rs-online.com/bdc4/0900766b814b465f.pdf), [spiders](https://media.distrelec.com/Web/Downloads/_t/ds/Ruland_4231898_eng_tds.pdf) | the shaft end it goes on | torque |
+
+The date each was read is under `sources` in the data file.
+
+**The hole.** **Hole type** in the Hole panel offers **For a threaded insert**, **For a blind rivet** and **For a die spring**. The hole takes the size the table gives and follows it. An insert's hole should be at least as deep as the insert, with the wall its maker asks for round it; a spring's pocket needs a floor, so it has a depth.
+
+**As a part.** **New fitting** makes an insert, rivet, spring or coupling as a part of its own. The library also lists a few common sizes of each.
+
+**Placing.** Add fasteners presses an insert into each insert hole, with its mouth at the face, and threads a screw of its thread into it from the parts on the same line, with no nut. A screw of another size does not thread into an insert: Checks says so, and offers no screw change that would disagree with it (change the hole, then add fasteners again). It puts a rivet through the holes on a line with a rivet hole, its head on the face that hole starts on, at the length the hole asks for or the shortest that grips the material. It stands a die spring on the floor of each spring pocket. A coupling is placed by hand, on the turned end of its shaft. Where a hole is later made for another insert, rivet or spring than the one placed there, that part's row **Fails** and says to place it again.
+
+**The shaft end.** **Coupling end** (Features, Remove material) turns the end of a round shaft to a coupling's bore, the depth it goes into the hub, and follows a change of coupling or bore. A shaft already that thick is left as it is; one thinner than the bore is refused. In an assembly, a coupling [joined](#sizes-of-joined-parts) to a shaft of another size is noted: a clamping hub closes on its own bore only.
+
+**Will it hold?** Each placed one has a row in [Checks](checks.md), and so does a load stated on a hole with nothing placed in it. The load is the one stated on the placed part (**Standard parts, Check**), else on its hole; a rivet's is otherwise worked out as a pin's is, and a coupling's is otherwise the rated torque of a motor on its line. A bolted joint into an insert also judges the insert pulling out, in place of the thread stripping.
+
+- **Insert:** pull-out, `0.5 × π × outside diameter × length × 0.577 ×` the part's yield strength (from its material, across the layers where printed, or one you state). This is an estimate: no standard or maker publishes a figure that holds for every material and how well the insert was pressed in.
+- **Rivet:** the ISO 15977 minimum shear load of its size and class, one shear plane.
+- **Spring:** the force against the rate and the most the maker lets it be pressed; past the long-life deflection, or long for its width, it passes with a caution.
+- **Coupling:** the torque against the spider's nominal torque.
+
+**Not counted:** an insert's torque-out, a rivet's tensile load or the material round it, a spring's buckling, fatigue or solid length, a coupling's clamp grip, misalignment, speed or shock.
+
+Retaining rings are [ring grooves](shafts.md#retaining-ring-groove) on a shaft or in a bore.
+
 ## Sizes of joined parts
 
 A [mate](document-schema.md#mates) only lines two axes up. What it joins is also checked for size (`src/library/holeFit.ts`), however it was joined: picked, dropped, [placed over it](frontend.md#placing-a-part) or made in the Mate form.
@@ -157,6 +189,7 @@ A [mate](document-schema.md#mates) only lines two axes up. What it joins is also
 | Shaft or pin in a hole | the shaft goes in, and in a joint that turns or slides it is not loose by more than a tenth of its diameter |
 | Bearing in a bore | the bore is the bearing's outside diameter (from 0.05 mm under to 0.15 mm over) |
 | Shaft in a bearing | the shaft is the bearing's bore (from 0.1 mm under to 0.02 mm over) |
+| Shaft in a coupling | the shaft is the coupling's bore |
 
 When they do not suit, a plain **note** names the mismatch, such as "M4 threaded hole in Base plate and M5 clearance hole in Top plate: these don't take the same bolt", in the message of the join, on the selected mate and as a **Note** row in [Checks](checks.md). Where a hole of your own part can be resized to match, a button puts that one change in the review queue. A note is not a failure: it counts nothing to fix and blocks nothing, because the designer may mean what they drew. Where a placed screw or pin already goes through both parts on the mate's axis, its own row judges the holes instead; one elsewhere in the same parts does not silence the note. Shafts, modeled pins and bearings are read from the round faces on the mate's axis. A hole that names a standard pin takes a plain hole of the same size, and a placed standard pin is judged by its [own row](#pins). A [bearing seat](bearing-seats.md#when-the-bearing-changes) is judged by the bearing it was made for, not by its diameters.
 

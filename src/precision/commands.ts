@@ -7,7 +7,7 @@ import {
 import { analysisProblem } from '../analysis/run';
 import {
   ArcIcon, CenterlineIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon,
-  LayoutLinkIcon, LinearPatternIcon, LoftIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, PinIcon, ScrewIcon, SealGrooveIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, BearingSeatIcon, ShaftIcon, VerticalIcon,
+  LayoutLinkIcon, LinearPatternIcon, LoftIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, PinIcon, ScrewIcon, SealGrooveIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, BearingSeatIcon, ShaftIcon, VerticalIcon, FittingIcon, CouplingEndIcon,
 } from './cadIcons';
 import type { StandardView } from './camera';
 import { isStandardPart, type ConstraintKind } from './documents';
@@ -60,7 +60,7 @@ const constraintIcons: Record<ConstraintKind, LucideIcon> = {
 /** Commands on the open document. With none open they are absent. */
 const onDocument = [
   'save', 'download', 'partTree', 'drawing', 'newSketch', 'editSketch', 'startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon',
-  'extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'bearingSeat', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
+  'extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'bearingSeat', 'couplingSeat', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
   'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit', 'measure',
 ] as const;
 
@@ -234,6 +234,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     newPart: { icon: Box, label: 'New part', reason: locked, run: () => documents.create('part') },
     newScrew: { icon: ScrewIcon, label: 'New screw', hint: 'A standard screw or bolt as a part of its own', reason: locked, run: modeling.newScrew },
     newPin: { icon: PinIcon, label: 'New pin', hint: 'A standard dowel or clevis pin as a part of its own', reason: locked, run: modeling.newPin },
+    newFitting: { icon: FittingIcon, label: 'New fitting', hint: 'A threaded insert, blind rivet, die spring or shaft coupling as a part of its own', reason: locked, run: modeling.newFitting },
     newShaft: { icon: ShaftIcon, label: 'New shaft', hint: 'A round steel shaft as a part of its own, for keyways and ring grooves', reason: locked, run: modeling.newShaft },
     newAssembly: { icon: Boxes, label: 'New assembly', reason: locked, run: () => documents.create('assembly') },
     open: { icon: FolderOpen, label: 'Open…', shortcuts: [{ key: 'o', mod: true }], reason: locked, run: onOpen },
@@ -373,9 +374,10 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     },
     thread: onSolid('Thread', ThreadIcon, 'thread', 'A cosmetic thread on a hole or shaft, recorded with its standard size', () => modeling.openFeature('thread')),
     keyway: onSolid('Keyway', KeywayIcon, 'keyway', 'A seat for a standard parallel key in a shaft or bore, with a key shear check', () => modeling.openFeature('keyway')),
-    ringGroove: onSolid('Ring groove', RingGrooveIcon, 'ring-groove', 'A groove for a standard retaining ring round a shaft, with an axial load check', () => modeling.openFeature('ring-groove')),
+    ringGroove: onSolid('Ring groove', RingGrooveIcon, 'ring-groove', 'A groove for a standard retaining ring round a shaft or in a bore, with an axial load check', () => modeling.openFeature('ring-groove')),
     sealGroove: onSolid('Seal groove', SealGrooveIcon, 'seal-groove', 'An O-ring or gasket groove sized from its standard, on a face, shaft or bore', () => modeling.openFeature('seal-groove')),
     bearingSeat: onSolid('Bearing seat', BearingSeatIcon, 'bearing-seat', 'A seat for a standard ball bearing: a bore with a shoulder, or a journal on a shaft, with a load check', () => modeling.openFeature('bearing-seat')),
+    couplingSeat: onSolid('Coupling end', CouplingEndIcon, 'coupling-seat', 'Turn the end of a round shaft to the bore of a jaw coupling, the depth it goes into the hub', () => modeling.openFeature('coupling-seat')),
     linearPattern: patterned('Linear pattern', LinearPatternIcon, 'linear', 'Copy cuts and holes along one or two directions'),
     circularPattern: patterned('Circular pattern', CircularPatternIcon, 'circular', 'Copy cuts and holes around an axis'),
     mirror: patterned('Mirror', FlipHorizontal2, 'mirror', 'Copy cuts and holes to the other side of a plane or face'),

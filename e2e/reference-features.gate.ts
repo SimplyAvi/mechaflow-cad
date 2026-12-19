@@ -342,7 +342,7 @@ test('a shaft takes a standard keyway and ring groove, checked and kept through 
     await expect(tree(page).getByRole('button', { name: /^Keyway 1/ })).toBeVisible();
 
     await command(page, 'Ring groove');
-    await choose(page, 'Shaft', 'Shaft ⌀ 20 mm');
+    await choose(page, 'Shaft or bore', 'Shaft ⌀ 20 mm');
     await expect(page.getByText(/DIN 471 - 20 × 1\.2 retaining ring: groove ⌀ 19 mm, 1\.3 mm wide/)).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'From the end (mm)' })).toHaveValue('1.5');
     await page.getByRole('checkbox', { name: 'Start from the other end' }).check();

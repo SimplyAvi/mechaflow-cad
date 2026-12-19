@@ -1,17 +1,22 @@
-/* Industry-standard screws, bolts, nuts, washers and pins: what a referenced size means. A hole or a
- * fastener feature stores only the reference (type, thread, length, grade); the dimensions, the
- * hole it wants, its strength and the library part it is all come from the cited table here, so
- * changing the size moves everything with it. A pin reference is read by `pinStandards.ts` and handed
- * on from here, so a hole, a fastener feature and a library part take either. See docs/standard-parts.md. */
+/* Industry-standard screws, bolts, nuts, washers, pins, inserts, rivets, springs and couplings: what a
+ * referenced size means. A hole or a fastener feature stores only the reference (type, thread, length,
+ * grade); the dimensions, the hole it wants, its strength and the library part it is all come from the cited
+ * table here, so changing the size moves everything with it. A pin reference is read by `pinStandards.ts`,
+ * and an insert, rivet, spring or coupling by `fittingStandards.ts`, and handed on from here, so a hole, a
+ * fastener feature and a library part take any of them. See docs/standard-parts.md. */
 import data from '../../data/standard-components.seed.json';
 import seeded from '../../data/standard-parts.seed.json';
-import type { HoleFit, HoleSeat, HoleStandard, PinFit, PinReference, PinType, ScrewGrade, ScrewHoleStandard, ScrewReference, ScrewType, ShearPlane } from '../precision/documents';
+import type { FastenerReference, FittingReference, HoleFit, HoleSeat, HoleStandard, PinFit, PinReference, PinType, ScrewGrade, ScrewHoleStandard, ScrewReference, ScrewType, ShearPlane } from '../precision/documents';
 import { sectionAreaMm2, type PrimitiveFeature, type StackSection } from '../precision/model';
 import { threadSize, threadSizes } from '../precision/threads';
 import type { LibraryItem, Mass, Rating, Source } from './catalog';
 import {
   pinDesignation, pinDims, pinFitsOfType, pinGrades, pinLengths, pinName, pinProblem, pinShearBasis, pinShearMpa, pinShearPerPlaneN, pinShearSourceIds, pinTypes,
 } from './pinStandards';
+import {
+  couplingHub, couplingMaxSpeedRpm, couplingSourceIds, fittingDesignation, fittingHoleMm, fittingItemId, fittingName, fittingOfItemId, fittingProblem,
+  insertSize, insertSourceId, isFittingReference, rivetGrip, rivetSize, rivetSourceId, spiderLabel, spiderRating, springRateTolerance, springSeriesInfo, springSize, springSourceId,
+} from './fittingStandards';
 
 export const componentSources: Source[] = data.sources;
 
@@ -126,13 +131,14 @@ export const screwName = ({ type, thread, lengthMm, grade }: Omit<ScrewReference
 
 type ScrewKey = Pick<ScrewReference, 'type' | 'thread' | 'grade'> & { component?: 'screw'; lengthMm?: number | null };
 type PinKey = Pick<PinReference, 'component' | 'type' | 'diameterMm' | 'grade'>;
-/** A screw or a pin, as a fastener feature names one. */
-export type ComponentReference = ScrewReference | PinReference;
+/** A standard part, as a fastener feature names one. */
+export type ComponentReference = FastenerReference;
 const isPin = <T extends { component?: string }>(reference: T): reference is Extract<T, { component?: 'pin' }> => reference.component === 'pin';
 
-/** Why the table has no such screw or pin, or null when it does. */
-export function referenceProblem(reference: ScrewKey | PinKey): string | null {
+/** Why the table has no such part, or null when it does. */
+export function referenceProblem(reference: ScrewKey | PinKey | FittingReference): string | null {
   if (isPin(reference)) return pinProblem(reference);
+  if (isFittingReference(reference)) return fittingProblem(reference);
   const { type, thread, grade, lengthMm } = reference as ScrewKey;
   if (!types[type]) return 'That kind of screw is not in the table.';
   if (!threadInfo(thread) || !dimsOf(type, thread)) return `There is no ${thread} ${typeName(type)} in the table.`;
@@ -159,11 +165,12 @@ export const otherThread = (thread: string, carried: { designation: string }[] =
 
 type ScrewHole = { component?: 'screw'; type: ScrewType; thread: string; fit: HoleFit };
 type PinHole = { component: 'pin'; type: PinType; diameterMm: number; fit: PinFit };
-/** The diameter of a hole made for this screw or pin, or undefined where the table has none. A pin's hole is
+/** The diameter of a hole made for this part, or undefined where the table has none. A pin's hole is
  * its nominal size, and the fit says which way the tolerance goes. */
-export function holeDiameterMm(standard: ScrewHole | PinHole): number | undefined {
+export function holeDiameterMm(standard: ScrewHole | PinHole | Exclude<HoleStandard, { component?: 'screw' } | { component: 'pin' }>): number | undefined {
   if (standard.component === 'pin') return pinLengths(standard.type, standard.diameterMm).length && pinFitsOfType(standard.type).includes(standard.fit) ? standard.diameterMm : undefined;
-  const { type, thread, fit } = standard;
+  if (standard.component === 'insert' || standard.component === 'rivet' || standard.component === 'spring') return fittingHoleMm(standard);
+  const { type, thread, fit } = standard as ScrewHole;
   const size = threadInfo(thread);
   if (!size || !dimsOf(type, thread)) return undefined;
   if (fit === 'pilot') return round(size.diameterMm * types['self-tapping'].pilotShare!);
@@ -265,9 +272,9 @@ export function stripCapacityN(designation: string, engagementMm: number, shearM
   return 0.5 * Math.PI * (size.diameterMm - 0.64952 * size.pitchMm) * Math.max(0, engagementMm) * shearMpa;
 }
 
-/** What a screw or a pin is called, with its length where one is given. */
-export const referenceName = (reference: (Omit<ScrewReference, 'lengthMm'> | Omit<PinReference, 'lengthMm'>) & { lengthMm: number | null }): string =>
-  isPin(reference) ? pinName(reference) : screwName(reference);
+/** What a standard part is called, with its length where one is given. */
+export const referenceName = (reference: HoleStandard | FastenerReference): string =>
+  reference.component === 'pin' ? pinName(reference) : reference.component === 'screw' ? screwName(reference) : fittingName(reference);
 
 /* Library parts */
 
@@ -297,8 +304,33 @@ export function screwGeometry(reference: ScrewReference): PrimitiveFeature {
 /** Whether a screw's length is measured overall, with nothing of it above its origin. */
 export const overallLength = (type: ScrewType): boolean => ['none', 'countersunk'].includes(types[type].head);
 
-/** The envelope of a screw or a pin: its origin under the head (a headless one at its top), running along -Z. */
+const tube = (sizeMm: number, boreMm: number, lengthMm: number): StackSection => ({ shape: 'circle', sizeMm, boreMm, lengthMm });
+/** The envelope of a part that is neither a screw nor a pin. An insert's origin is at the face it is pressed
+ * in from, a rivet's under its head, both running along -Z; a spring and a coupling stand on theirs, along +Z. */
+function fittingGeometry(reference: FittingReference): PrimitiveFeature {
+  switch (reference.component) {
+    case 'insert': {
+      const { outerMm } = insertSize(reference.thread, reference.lengthMm)!;
+      return { kind: 'stack', baseMm: -reference.lengthMm, sections: [tube(outerMm, Number(reference.thread.slice(1).split('x')[0]), reference.lengthMm)] };
+    }
+    case 'rivet': {
+      const { headMm, headHeightMm } = rivetSize(reference.diameterMm)!;
+      return { kind: 'stack', baseMm: -reference.lengthMm, sections: [circle(reference.diameterMm, reference.lengthMm), circle(headMm, headHeightMm)] };
+    }
+    case 'spring': {
+      const { rodMm } = springSize(reference)!;
+      return { kind: 'stack', baseMm: 0, sections: [tube(reference.holeMm, rodMm, reference.lengthMm)] };
+    }
+    case 'coupling': {
+      const { lengthMm, hubMm } = couplingHub(reference.sizeMm)!;
+      return { kind: 'stack', baseMm: 0, sections: [tube(reference.sizeMm, reference.boreMm, hubMm), circle(reference.sizeMm, round(lengthMm - 2 * hubMm, 4)), tube(reference.sizeMm, reference.matingBoreMm, hubMm)] };
+    }
+  }
+}
+
+/** The envelope of a standard part. A screw or pin has its origin under the head (a headless one at its top), running along -Z. */
 export function referenceGeometry(reference: ComponentReference): PrimitiveFeature {
+  if (isFittingReference(reference)) return fittingGeometry(reference);
   if (!isPin(reference)) return screwGeometry(reference);
   const { diameterMm, head } = pinDims(reference);
   const shank = circle(diameterMm, reference.lengthMm);
@@ -309,9 +341,9 @@ const STEEL = '#9aa7b5';
 const STEEL_G_PER_MM3 = 0.00785;
 /** The source of a mass worked out here from the part's size, because none is published. */
 export const ESTIMATED_MASS_SOURCE = 'mechaflow-estimate';
-const estimatedMass = (volumeMm3: number): Mass => ({
-  g: Math.round(volumeMm3 * STEEL_G_PER_MM3 * 100) / 100, sourceId: ESTIMATED_MASS_SOURCE,
-  note: 'Estimated from its size as solid steel; no published mass is recorded for this one.',
+const estimatedMass = (volumeMm3: number, gPerMm3 = STEEL_G_PER_MM3, as = 'solid steel'): Mass => ({
+  g: Math.round(volumeMm3 * gPerMm3 * 100) / 100, sourceId: ESTIMATED_MASS_SOURCE,
+  note: `Estimated from its size as ${as}; no published mass is recorded for this one.`,
 });
 componentSources.push({
   id: ESTIMATED_MASS_SOURCE, issuingBody: 'MechaFlow', identifier: 'Estimate', title: 'Mass estimated from size',
@@ -428,6 +460,62 @@ function pinItem(reference: PinReference): LibraryItem {
   });
 }
 
+const BRASS = '#c2a14d', ALUMINIUM = '#b9c1c9';
+const SPRING_COLORS: Record<string, string> = { green: '#3f8f57', blue: '#3d6cae', red: '#ad4a40', yellow: '#bf9f34' };
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** An insert, a rivet, a die spring or a coupling as a library part. */
+function fittingItem(reference: FittingReference): LibraryItem {
+  const geometry = fittingGeometry(reference), volume = volumeOf(geometry);
+  const common = {
+    itemId: fittingItemId(reference), version: '1.0.0', category: reference.component, name: capitalized(fittingName(reference)),
+    designation: fittingDesignation(reference), geometry, price: null,
+  };
+  switch (reference.component) {
+    case 'insert': {
+      const size = insertSize(reference.thread, reference.lengthMm)!;
+      return factsWithMass({
+        ...common, thread: threadKey(reference.thread), lengthMm: size.lengthMm, color: BRASS, ratings: [],
+        facts: [['Thread', `${reference.thread}`], ['Length', `${size.lengthMm} mm`], ['Outside', `Ø${size.outerMm} mm over the knurls`], ['Hole', `Ø${size.holeMm} mm`], ['Wall round the hole', `${size.wallMm} mm at least`]],
+        mass: estimatedMass(volume, 0.0085, 'a brass sleeve'), sourceIds: [insertSourceId, ESTIMATED_MASS_SOURCE],
+      });
+    }
+    case 'rivet': {
+      const size = rivetSize(reference.diameterMm)!, grip = rivetGrip(reference.diameterMm, reference.lengthMm)!;
+      const load = (quantity: 'shearN' | 'axialN', limit: number, label: string): Rating => ({
+        quantity, limit, label, sourceId: rivetSourceId, basis: `ISO 15977 least ${label.toLowerCase()} of a class ${reference.strengthClass} AlA/St rivet, tested in one shear plane or one pull.`,
+      });
+      return factsWithMass({
+        ...common, lengthMm: reference.lengthMm, color: ALUMINIUM,
+        facts: [['Diameter', `Ø${size.diameterMm} mm`], ['Nominal length', `${reference.lengthMm} mm`], ['Grip', `${grip.fromMm} to ${grip.toMm} mm`], ['Head', `Ø${size.headMm} × ${size.headHeightMm} mm`], ['Hole', `Ø${size.holeMm} to ${size.holeMaxMm} mm`], ['Blind side', `up to ${reference.lengthMm + size.blindMm} mm before setting`]],
+        ratings: [load('shearN', size.shearN[reference.strengthClass], 'Shear load'), load('axialN', size.tensileN[reference.strengthClass], 'Tensile load')],
+        mass: estimatedMass(volume, 0.0027, 'solid aluminium'), sourceIds: [rivetSourceId, ESTIMATED_MASS_SOURCE],
+      });
+    }
+    case 'spring': {
+      const size = springSize(reference)!, info = springSeriesInfo[reference.series];
+      return factsWithMass({
+        ...common, lengthMm: size.lengthMm, color: SPRING_COLORS[info.color],
+        facts: [['Series', `${info.label}, ${info.color}`], ['Hole', `Ø${size.holeMm} mm`], ['Rod', `Ø${size.rodMm} mm`], ['Free length', `${size.lengthMm} mm`], ['Spring rate', `${size.rateNmm} N/mm, ±${springRateTolerance * 100}%`], ['Longest-life deflection', `${size.longLifeMm} mm`], ['Most deflection', `${size.maxMm} mm`]],
+        ratings: [{ quantity: 'axialN', limit: Math.round(size.rateNmm * size.maxMm), label: 'Largest working force', sourceId: springSourceId, derived: true, basis: `${size.rateNmm} N/mm × ${size.maxMm} mm, the most deflection the series allows.` }],
+        mass: estimatedMass(volume / 2, STEEL_G_PER_MM3, 'a steel coil filling half its tube'), sourceIds: [springSourceId, ESTIMATED_MASS_SOURCE],
+      });
+    }
+    case 'coupling': {
+      const hub = couplingHub(reference.sizeMm)!, rating = spiderRating(reference.spider, reference.sizeMm)!;
+      return factsWithMass({
+        ...common, lengthMm: hub.lengthMm, color: ALUMINIUM,
+        facts: [['Bores', `${reference.boreMm} mm and ${reference.matingBoreMm} mm`], ['Outside', `Ø${reference.sizeMm} mm`], ['Length', `${hub.lengthMm} mm`], ['Shaft depth in each hub', `${hub.hubMm} mm`], ['Spider', spiderLabel(reference.spider)], ['Peak torque', `${rating.peakNm} N·m`], ['Misalignment', `${rating.angularDeg}° angular, ${rating.parallelMm} mm parallel`]],
+        ratings: [
+          { quantity: 'torqueNm', limit: rating.nominalNm, label: 'Nominal torque', sourceId: couplingSourceIds[1], basis: `The maker's nominal torque of a ${reference.spider} spider of this size; the spider limits the coupling.` },
+          { quantity: 'speedRpm', limit: couplingMaxSpeedRpm, label: 'Maximum speed', sourceId: couplingSourceIds[1], basis: 'The maker\'s maximum speed.' },
+        ],
+        mass: estimatedMass(volume, 0.00278, 'aluminium hubs'), sourceIds: [...couplingSourceIds, ESTIMATED_MASS_SOURCE],
+      });
+    }
+  }
+}
+
 /* Identity. The sizes the priced library already holds keep their ids, so nothing is bought twice. */
 
 const seededScrew = ({ type, thread, lengthMm, grade }: ScrewReference): string | undefined => {
@@ -439,8 +527,9 @@ export const screwItemId = (reference: ScrewReference): string =>
   seededScrew(reference) ?? ['screw', reference.type, reference.thread, round(reference.lengthMm, 4), reference.grade].join('~');
 export const pinItemId = ({ type, diameterMm, lengthMm, grade }: PinReference): string =>
   ['pin', type, diameterMm, round(lengthMm, 4), grade].join('~');
-/** The library part a screw or a pin is. */
-export const referenceItemId = (reference: ComponentReference): string => isPin(reference) ? pinItemId(reference) : screwItemId(reference);
+/** The library part a standard part's reference names. */
+export const referenceItemId = (reference: ComponentReference): string =>
+  isFittingReference(reference) ? fittingItemId(reference) : isPin(reference) ? pinItemId(reference) : screwItemId(reference);
 /** The reference a pin's id stands for. */
 export function pinOfItemId(itemId: string): PinReference | undefined {
   const [prefix, type, diameter, length, grade] = itemId.split('~');
@@ -478,11 +567,13 @@ export function standardItem(itemId: string): LibraryItem | undefined {
   const [prefix, designation, variant] = itemId.split('~');
   const reference = prefix === 'screw' ? screwOfItemId(itemId) : undefined;
   const pin = prefix === 'pin' ? pinOfItemId(itemId) : undefined;
+  const fitting = fittingOfItemId(itemId);
   const item = reference ? screwItem(reference)
     : pin ? pinItem(pin)
-      : prefix === 'nut' ? nutItem(designation, variant === 'hex')
-        : prefix === 'washer' ? washerItem(designation) : undefined;
-  if (['screw', 'pin', 'nut', 'washer'].includes(prefix)) made.set(itemId, item);
+      : fitting ? fittingItem(fitting)
+        : prefix === 'nut' ? nutItem(designation, variant === 'hex')
+          : prefix === 'washer' ? washerItem(designation) : undefined;
+  if (['screw', 'pin', 'nut', 'washer', 'insert', 'rivet', 'spring', 'coupling'].includes(prefix)) made.set(itemId, item);
   return item;
 }
 

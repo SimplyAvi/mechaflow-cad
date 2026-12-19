@@ -9,7 +9,7 @@ import { holeCalloutText, threadMade, type NamedThread } from '../drawing/dimens
 import { faceKey, unsplit } from '../kernel/references';
 import { editDocument } from '../precision/documentFile';
 import {
-  canonicalJson, identity, isScrewHole, referenceTo, resolvePart,
+  canonicalJson, identity, isInsertHole, isScrewHole, referenceTo, resolvePart,
   type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type HoleStandard, type PartDocument, type PlaneBase, type Proposal, type Study,
 } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
@@ -264,8 +264,10 @@ function seatMisfits(joint: Joint): Misfit[] {
 export const wantedHole = (thread: string, role: JointHole['role']): number => role === 'tapped' ? holeSize(thread)!.tapMm : holeSize(thread)!.holeMm;
 
 /** Whether a hole of a joint is the size a screw of `thread` needs for what it does there. */
-export const holeTakes = (thread: string, { diameterMm, threads: carried, role }: JointHole): boolean =>
-  holeFor(thread, diameterMm) === role && otherThread(thread, carried) === undefined;
+export const holeTakes = (thread: string, { diameterMm, threads: carried, role, standard }: JointHole): boolean =>
+  // A hole for a threaded insert takes the screws of the insert's thread, at the maker's hole size.
+  standard && isInsertHole(standard) ? role === 'tapped' && threadKey(standard.thread) === thread && Math.abs(diameterMm - holeDiameterMm(standard)!) < 0.01
+    : holeFor(thread, diameterMm) === role && otherThread(thread, carried) === undefined;
 
 /** Why a joint whose remembered holes are not all found is not judged. */
 export const missingHoles = (joint: Joint): string =>
@@ -289,6 +291,16 @@ export function misfits(joint: Joint): Misfit[] {
       list.push({ kind: 'screw', instanceId: hole.instanceId, text: `${hole.partName} has a hole made for a ${thread} ${typeName(wanted.type)} of grade ${wanted.grade}, and ${joint.screw.name} is a ${typeName(screw.type)} of grade ${screw.grade}.` });
     }
     if (holeTakes(thread, hole)) continue;
+    if (hole.standard && isInsertHole(hole.standard)) {
+      const its = `${hole.partName} has a hole for ${/^M[48]/.test(hole.standard.thread) ? 'an' : 'a'} ${hole.standard.thread} threaded insert`;
+      list.push({
+        kind: 'hole', instanceId: hole.instanceId,
+        text: threadKey(hole.standard.thread) !== thread ? `${its}, which ${joint.screw.name} does not thread into: it is ${thread}.`
+          : hole.role !== 'tapped' ? `${its} where ${joint.screw.name} has to pass through.`
+            : `${its} that is Ø${mm(hole.diameterMm)} mm, not the Ø${mm(holeDiameterMm(hole.standard)!)} mm its maker asks for.`,
+      });
+      continue;
+    }
     const other = otherThread(thread, hole.threads);
     if (other) {
       list.push({ kind: 'hole', instanceId: hole.instanceId, text: `${hole.partName} has a hole threaded for ${other}, which ${joint.screw.name} does not thread into: it is ${thread}.` });
@@ -311,7 +323,9 @@ export function misfits(joint: Joint): Misfit[] {
 /** The screw sizes that every misfit hole of the joint would take, when there is one. */
 export function threadsFitting(joint: Joint): string[] {
   const holes = joint.holes.filter(hole => !holeTakes(joint.thread, hole));
-  return threads.filter(thread => thread !== joint.thread && holes.length > 0 && holes.every(hole => holeTakes(thread, hole)));
+  // An insert's thread stays as it is, so another screw size has to agree with every insert in the joint.
+  const inserts = joint.holes.filter(hole => hole.standard && isInsertHole(hole.standard));
+  return threads.filter(thread => thread !== joint.thread && holes.length > 0 && [...holes, ...inserts].every(hole => holeTakes(thread, hole)));
 }
 
 /* Callouts the drawing makes of a part's holes */
@@ -449,6 +463,8 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
   if (unclamped) throw Error(`${unclamped.screw.name} takes its size from the hole it goes into. Change that hole in its part, then add fasteners again.`);
   const torn = twoWays(assembly, joints);
   if (torn) throw Error(torn);
+  const inserted = joints.flatMap(joint => joint.holes).find(hole => hole.standard && isInsertHole(hole.standard) && !holeTakes(thread, hole));
+  if (inserted) throw Error(`${inserted.partName} has a hole for a threaded insert that a ${thread} screw cannot use. Change that hole in its part, then add fasteners again.`);
 
   /* Holes: each part is revised once, however many of its holes change. */
   const revised = new Map<string, { before: PartDocument; after: PartDocument }>();

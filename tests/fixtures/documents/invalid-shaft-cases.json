@@ -6,6 +6,6 @@
   {"name": "a negative torque", "set": {"/document/features/2/check/torqueNm": -1}},
   {"name": "a keyway on a face no earlier feature makes", "set": {"/document/features/2/face/featureId": "groove"}},
   {"name": "a groove before the end of the shaft", "set": {"/document/features/3/atMm": -1}},
-  {"name": "a ring of a standard that is not listed", "set": {"/document/features/3/standard/standard": "din472"}},
+  {"name": "a ring of a standard that is not listed", "set": {"/document/features/3/standard/standard": "din6799"}},
   {"name": "an abutment that is neither sharp nor chamfered", "set": {"/document/features/3/check/abutment": "round"}}
 ]

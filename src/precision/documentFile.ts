@@ -1,4 +1,5 @@
 import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, Layout, MachineProfile, MeasuredReference, PartDocument, PlaneFeature, PortEnd, Proposal, SketchFeature, Study } from './documents';
+import { fittingProblem, spiderGrades } from '../library/fittingStandards';
 import { referenceProblem } from '../library/standards';
 import { sealSize } from '../library/seals';
 import { DOCUMENT_SCHEMA_VERSION, ORIGIN, featureFaces, isModifier, isStandardPart, isBoss, resolvePart, sketchesUsedBy } from './documents';
@@ -166,8 +167,13 @@ function part(doc: PartDocument): void {
     if (featureFaces(f).some(face => !made.has(face.featureId))) fail('A feature refers to a face that no earlier feature makes.');
     if (f.kind === 'plane') { planeFeature(f, planes, priorSketches); planes.add(f.id); continue; }
     if (f.kind === 'fastener') {
-      // A screw's shape is read from the table, so one the table does not list has none.
+      // A standard part's shape is read from its table, so one the table does not list has none.
       const problem = referenceProblem(f.standard);
+      if (problem) fail(problem);
+    }
+    if (f.kind === 'coupling-seat') {
+      const { sizeMm, boreMm } = f.standard;
+      const problem = fittingProblem({ component: 'coupling', sizeMm, boreMm, matingBoreMm: boreMm, spider: spiderGrades[0] });
       if (problem) fail(problem);
     }
     if (f.kind === 'seal-groove') {
@@ -195,11 +201,11 @@ function part(doc: PartDocument): void {
       }
       if (f.kind === 'cut' || f.kind === 'hole' || f.kind === 'pattern') copyable.add(f.id);
     } else if (f.kind === 'imported-primitive' || f.kind === 'fastener') {
-      if (solid) fail('An imported primitive or a standard screw or pin is a part’s only solid.');
+      if (solid) fail('An imported primitive or a standard part is a part’s only solid.');
       solid = f;
     } else {
       // The first one makes the solid, and each later one adds to it.
-      if (solid?.kind === 'imported-primitive' || solid?.kind === 'fastener') fail('An imported primitive or a standard screw or pin cannot be added to.');
+      if (solid?.kind === 'imported-primitive' || solid?.kind === 'fastener') fail('An imported primitive or a standard part cannot be added to.');
       solid ??= f;
     }
     // A cosmetic thread makes no face of its own.
