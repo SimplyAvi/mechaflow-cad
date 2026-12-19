@@ -38,7 +38,7 @@ Each panel asks, when wanted, for the load, and says **Pass** or **Fail** with t
 
 The key's yield strength is the chosen key steel's for its height, or one you state. The strength of the part the keyway is in is its material's yield strength (across the layers where it is printed), or one you state; with neither, the keyseat is **Not checked**. The other side's strength is only what you state: without it a passing key is marked **Pass - read first**.
 
-**Ring**, under an axial load: the DIN 471 or DIN 472 capacity of the ring, against a sharp-edged face or a chamfered one (up to the chamfer listed), and of the groove, which is the published figure at a 200 MPa yield point scaled to the shaft's yield strength. The published capacities hold no safety factor; the project's is applied. A groove closer than the edge margin to either end of its round surface, or to a gap or another groove already in it, **Fails**, with or without a load.
+**Ring**, under an axial load: the DIN 471 or DIN 472 capacity of the ring, against a sharp-edged face or a chamfered one (up to the chamfer listed), and of the groove, which is the published figure at a 200 MPa yield point scaled to the yield strength of the part it is cut in. The published capacities hold no safety factor; the project's is applied. A groove closer than the edge margin to either end of its round surface, or to a gap or another groove already in it, **Fails**, with or without a load.
 
 **Not counted:** a hub shorter than the key where the keyway is in the shaft, the shaft's own strength in torsion and bending, the stress raised by a keyseat or groove, fatigue, shock, reversing loads, a key's load-bearing length limit on long keys, and rings on spinning shafts above their rated speed.
 

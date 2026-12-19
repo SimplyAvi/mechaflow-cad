@@ -1160,7 +1160,7 @@ const NEAR_MM = 0.6;
 function holeProposals(part: PartDocument): Proposal[] {
   const groupId = identity();
   const list = part.features.flatMap(feature => {
-    // A hole made for a standard screw or pin, or threaded for a screw, is already the size it should be.
+    // A hole made for a standard part, or threaded for a screw, is already the size it should be.
     if (feature.kind !== 'hole' || holeStandard(feature) || threadsOn(part, [{ kind: 'hole', featureId: feature.id }]).length || clearanceThread(feature.diameterMm) || tappingThread(feature.diameterMm)) return [];
     const [thread, gap] = Object.entries(holeSizes)
       .map(([name, size]) => [name, Math.abs(size.holeMm - feature.diameterMm)] as const)

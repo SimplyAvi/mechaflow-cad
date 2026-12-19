@@ -1,6 +1,6 @@
 /* Whether a parallel key and a retaining ring take the load stated across them, at the project's required
  * safety factor. A key is judged by its shear and by the pressure on the two keyseats, a ring by the
- * capacities DIN 471 publishes for the ring and for its groove. Everything is judged against yield, or
+ * capacities DIN 471 and DIN 472 publish for the ring and for its groove. Everything is judged against yield, or
  * against the standard's figure. Fatigue, shock and the shaft's own strength in torsion and bending are
  * not counted. See docs/shafts.md. */
 import type { CheckEntry, CheckFigure } from '../checks/types';

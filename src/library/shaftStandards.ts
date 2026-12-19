@@ -1,4 +1,4 @@
-/* Standard parallel keys (DIN 6885, ASME B17.1) and retaining rings for shafts (DIN 471): what a
+/* Standard parallel keys (DIN 6885, ASME B17.1) and retaining rings for shafts (DIN 471) and bores (DIN 472): what a
  * shaft's diameter makes of a referenced key or ring. A feature stores only the reference; the key
  * section, keyseat depths, groove and published load capacities all come from the cited table that the
  * screws are in. See docs/shafts.md. */
