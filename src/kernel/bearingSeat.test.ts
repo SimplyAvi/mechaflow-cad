@@ -272,6 +272,19 @@ describe('the panel', () => {
     expect(made.metadata).toEqual({ note: 'kept' });
   });
 
+  it('takes no wall of a seal groove for a shaft, and reports a groove its journal turns away', () => {
+    const blank = shaft();
+    const sealed = putModifier(blank, {
+      id: 'seal', kind: 'seal-groove', name: 'Seal groove 1', face: surfaceOf(blank), seal: { series: 'metric', crossSectionMm: 2.65, insideDiameterMm: 15 },
+      placement: { on: 'round', offsetMm: 30 }, metadata: {},
+    });
+    expect(picked(sealed, solid => solid.faces.find(face => face.ref.featureId === 'seal' && face.cylinder)!)).toEqual({ problem: 'Click the round surface of the shaft itself.' });
+    // A 608 journal at the end stops 23 mm short of the groove; one that runs 30 mm past its bearing turns it away.
+    const face = surfaceOf(blank);
+    expect(solidOf(journal(sealed, '608', { face })).brokenGrooves).toEqual([]);
+    expect(solidOf(journal(sealed, '608', { face, atMm: 30 })).brokenGrooves).toEqual([{ featureId: 'seal', brokenBy: 'journal' }]);
+  });
+
   it('asks for a face before it can be made', () => {
     expect(() => featureFrom(draftOf('bearing-seat', plate(), undefined, 'mm'), plate(), 'mm', new Map())).toThrow('Click the flat face');
   });
