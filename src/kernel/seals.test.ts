@@ -408,6 +408,50 @@ describe('a drawing of a grooved part', () => {
     }
   });
 
+  const planOf = (part: PartDocument) => planDimensions({ geometry: geometryOf(kernel, part), features: part.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } });
+  const heightsOf = (part: PartDocument) => planOf(part).stations[2].map(item => Number(item.value.toFixed(3)));
+  const small: SealReference = { series: 'metric', crossSectionMm: 2.65, insideDiameterMm: 20 };
+
+  it('keeps a blind hole blind with a groove flush against its floor, rounded or not', () => {
+    const block = extruded('Block', { rectangle: [60, 60] }, 40);
+    const part = add(block, 'hole', { face: topFace(kernel, block), at: [30, 30], diameterMm: 22, depthMm: 20 });
+    const wall = roundOf(solidOf(part), true);
+    // 3.6 wide, so its middle is 1.8 from the hole's floor.
+    const flush = groove(part, wall, small, { on: 'round', offsetMm: 1.8, fromFarEnd: wall.cylinder!.direction[2] < 0 });
+    expect(solidOf(flush).faces.find(face => face.ref.featureId === 'seal' && face.cylinder)!.center[2]).toBeCloseTo(21.8, 6);
+    const rim = (radius: number) => solidOf(flush).edges.filter(edge => edge.ref?.faces.some(face => face.featureId === 'seal')
+      && Math.abs(Math.hypot(edge.points[0] - 30, edge.points[1] - 30) - radius) < 1e-3 && edge.points[2] > 20.1).map(edge => edge.ref!);
+    const floorRim = solidOf(flush).edges.filter(edge => Math.abs(Math.hypot(edge.points[0] - 30, edge.points[1] - 30) - 13) < 1e-3 && Math.abs(edge.points[2] - 20) < 1e-3 && edge.ref).map(edge => edge.ref!);
+    expect([rim(11), rim(13), floorRim].map(edges => edges.length)).toEqual([1, 1, 1]);
+    for (const grooved of [flush, add(flush, 'fillet', { edges: rim(11), radiusMm: 0.2 }), add(flush, 'fillet', { edges: [...rim(11), ...rim(13), ...floorRim], radiusMm: 0.3 })]) {
+      expect(calloutsOf(grooved).filter(text => text.includes('Ø22'))).toEqual(['Ø22 × 20 DEEP']);
+      // The hole's depth and the groove's width are called out, so neither is dimensioned again.
+      expect(heightsOf(grooved)).toEqual([0, 40]);
+      expect(planOf(grooved).findings).toEqual([]);
+    }
+  });
+
+  it('places a groove round a shaft or bore by one wall, and gives its width once', () => {
+    const block = extruded('Block', { rectangle: [60, 60] }, 40);
+    const part = add(block, 'hole', { face: topFace(kernel, block), at: [30, 30], diameterMm: 22, depthMm: null });
+    // 3.6 wide about the middle: walls at 18.2 and 21.8.
+    expect(heightsOf(groove(part, roundOf(solidOf(part), true), small, { on: 'round', offsetMm: 20 }))).toEqual([0, 18.2, 40]);
+    const shaft = disc();
+    // 4.75 wide about 10.
+    expect(heightsOf(groove(shaft, roundOf(solidOf(shaft), false), { series: 'as568', dash: '227' }, { on: 'round', offsetMm: 10 }))).toEqual([0, 7.625, 20]);
+  });
+
+  it('places a groove flush with a shoulder by the shoulder, not by an unrelated hole as deep', () => {
+    const part = boss(disc(), 20, 'end', 15);
+    const land = solidOf(part).faces.find(face => face.cylinder && Math.abs(face.cylinder.radiusMm - 20) < 1e-6)!;
+    const at = (value: PartDocument, offsetMm: number) => groove(value, land, { series: 'as568', dash: '221' }, { on: 'round', offsetMm, fromFarEnd: land.cylinder!.direction[2] < 0 });
+    expect(heightsOf(at(part, 2.375))).toEqual([0, 20, 35]);
+    // A blind hole whose floor is level with the groove's lower wall at 25 does not place it.
+    const top = solidOf(part).faces.find(face => face.normal?.[2] === 1 && Math.abs(face.center[2] - 35) < 1e-6)!;
+    const holed = add(part, 'hole', { face: top.ref, at: [0, 0], diameterMm: 6, depthMm: 10 });
+    expect(heightsOf(at(holed, 7.375))).toEqual([0, 20, 25, 35]);
+  });
+
   it('keeps the diameters of a groove a keyway interrupts', () => {
     const part = disc(), solid = solidOf(part);
     const round = keyway(groove(part, roundOf(solid, false), { series: 'as568', dash: '227' }, { on: 'round', offsetMm: 10 }));
