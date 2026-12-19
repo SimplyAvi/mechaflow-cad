@@ -12,7 +12,7 @@ import { toFaceUV } from '../kernel/references';
 import { kernelPart } from '../kernel/types';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import {
-  isStandardPart, newAssembly, referenceTo, type AssemblyDocument, type CadDocument, type PartDocument, type PinHoleStandard,
+  isStandardPart, newAssembly, referenceTo, type AssemblyDocument, type CadDocument, type PartDocument, type PinHoleStandard, type ScrewHoleStandard,
 } from '../precision/documents';
 import type { SketchPlane, Vec3 } from '../precision/model';
 import { extrudeSketch, firstPin, newFastenerPart, sketchOf } from '../precision/partAuthoring';
@@ -517,6 +517,20 @@ describe('placing a pin in the holes made for it', () => {
     expect(grown.parts.find(part => part.name === 'Tongue')!.features.flatMap(feature => feature.kind === 'hole' ? [feature.diameterMm] : [])).toEqual([7.5]);
     expect(pinRow(loaded(grown, 100))).toMatchObject({ state: 'fail', why: expect.stringContaining('Tongue has a Ø7.5 mm hole, which the Ø8 mm pin will not go through.') });
     expect(pinRow(loaded(acceptAll(proposePinSize(grown, [id], 6, sharedView, rebuilt)), 100))).toMatchObject({ state: 'pass' });
+  });
+
+  it.each<[string, ScrewHoleStandard]>([
+    ['counterbore', { component: 'screw', type: 'socket-head', thread: 'M4x0.7', lengthMm: null, grade: '8.8', fit: 'close', seat: 'counterbore' }],
+    ['countersink', { component: 'screw', type: 'countersunk', thread: 'M4x0.7', lengthMm: null, grade: '10.9', fit: 'close', seat: 'countersink' }],
+  ])('refuses a pin size that would take the %s from a hole the pin goes through', (seat, standard) => {
+    const hinge = clevis({ ...PIN, diameterMm: 4 }), [fork, tongue] = hinge.parts;
+    // ISO 273 gives M4 a Ø4.3 mm close clearance hole.
+    const lever = { ...tongue, features: tongue.features.map(feature => feature.kind === 'hole' ? { ...feature, diameterMm: 4.3, standard } : feature) };
+    expect(evaluate(lever).failure).toBeNull();
+    const assembly = fastened({ ...hinge, parts: [fork, lever] }), [{ id, holes }] = pinsOf(assembly), kept = structuredClone(assembly);
+    expect(holes.filter(hole => !hole.beside).map(hole => hole.partName)).toContain('Tongue');
+    expect(() => proposePinSize(assembly, [id], 5, sharedView, rebuilt)).toThrow(`The hole in Tongue has a ${seat}`);
+    expect(assembly).toEqual(kept);
   });
 
   it('fails a dowel that has grown past the relief its hole starts in', () => {

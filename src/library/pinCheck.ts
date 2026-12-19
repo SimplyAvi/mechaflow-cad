@@ -11,7 +11,7 @@ import type { Vec3 } from '../precision/model';
 import type { Units } from '../units/units';
 import { listed, shearSentence } from './bolts';
 import { itemById, type LibraryItem } from './catalog';
-import { dowelEnd, dowelRuns, holeKey, withHoleDiameter } from './fasteners';
+import { dowelEnd, dowelRuns, holeKey, holeSeat, withHoleDiameter } from './fasteners';
 import { closure, repinned, withReference } from './joints';
 import { libraryPartDocument } from './part';
 import { pinDiameters, pinDims, pinGradeName, pinLengths, pinShearBasis, pinShearMpa, pinShearPerPlaneN, pinTypeName } from './pinStandards';
@@ -209,6 +209,9 @@ export function proposePinSize<T extends CadDocument>(document: T, jointIds: str
     const entry = revised.get(before.versionId) ?? { before, after: before };
     const standard = hole.standard && hole.standard.diameterMm !== diameterMm ? { ...hole.standard, diameterMm, lengthMm: null } : undefined;
     if (!standard && Math.abs(hole.diameterMm - diameterMm) <= SAME_MM) return;
+    const { ref } = hole, feature = ref.kind === 'hole' ? before.features.find(item => item.id === ref.featureId) : undefined;
+    const seat = feature && holeSeat(feature);
+    if (seat) throw Error(`The hole in ${hole.partName} has a ${seat.kind}, which a Ø${mm(diameterMm)} mm pin hole does not keep. Change the hole's type in ${hole.partName} first.`);
     if (standard) entry.after = withReference(entry.after, hole.ref, standard);
     entry.after = withHoleDiameter(entry.after, hole.ref, diameterMm);
     revised.set(before.versionId, entry);
