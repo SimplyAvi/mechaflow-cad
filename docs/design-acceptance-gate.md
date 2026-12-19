@@ -5,7 +5,7 @@ The design acceptance gate builds the app, starts the real FastAPI backend, and 
 - an industrial pick-and-place arm, in two halves (`e2e/journeys/robot-arm.ts`): model, join and check; then wire, print, grip and source
 - a human hand with jointed fingers (`e2e/journeys/human-hand.ts`)
 - a car that has to reach a top speed (`e2e/journeys/vehicle.ts`)
-- a forearm measured with a tape for something worn (`e2e/journeys/forearm.ts`)
+- a forearm measured with a tape, and from photos, for something worn (`e2e/journeys/forearm.ts`)
 
 ## What a green run proves
 

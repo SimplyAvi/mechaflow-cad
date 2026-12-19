@@ -177,12 +177,12 @@ describe('documents shared with the backend', () => {
     expect(() => openDocument(patched(modeled, set as Record<string, unknown>))).toThrow();
   });
 
-  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
+  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
     expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   // Every step since 2.29 adds only optional fields, feature kinds and metadata records, so it changes the number alone.
-  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
+  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
     expect(openDocument({ ...modeled, schema_version: version })).toEqual({ ...modeled, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
@@ -218,6 +218,23 @@ describe('documents shared with the backend', () => {
 
   it('opens a 2.36 part with its loft unchanged as the current version', () => {
     expect(openDocument({ ...lofted, schema_version: '2.36' })).toEqual({ ...lofted, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
+  const reading = { id: 'r1', distanceMm: 60, circumferenceMm: 190, widthMm: 66, method: null };
+  const measured = (extra: object = {}) => ({
+    ...referenced,
+    document: { ...referenced.document, measuredReference: { id: 'm1', kind: 'forearm', arm: 'right', readings: [{ ...reading, ...extra }], points: [], posture: '', takenOn: '', notes: '' } },
+  });
+
+  it('opens a 2.40 measured arm unchanged as the current version, with no photo values', () => {
+    expect(openDocument({ ...measured(), schema_version: '2.40' })).toEqual({ ...measured(), schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
+  it('keeps what photos made of a line, and which of its sizes are theirs', () => {
+    const file = measured({ photo: { distanceMm: 60, circumferenceMm: 182, widthMm: 66, used: ['width'] } });
+    expect(openDocument(file)).toEqual(file);
+    expect(() => openDocument(measured({ photo: { distanceMm: 60, circumferenceMm: 182, widthMm: 66, used: ['depth'] } }))).toThrow();
+    expect(() => openDocument(measured({ photo: { distanceMm: 60, widthMm: 66, used: [] } }))).toThrow();
   });
 
   it.each(invalidLoftCases)('rejects $name', ({ set }) => {

@@ -3,8 +3,10 @@
  * drawn from it as it is typed. */
 import { Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { AroundArm, BodyPoint, BodyPointKind, BodyReading, CadDocument, PartDocument, ReadingMethod } from '../precision/documents';
+import type { AroundArm, BodyPoint, BodyPointKind, CadDocument, PartDocument, ReadingMethod } from '../precision/documents';
 import type { Units } from '../units/units';
+import { PhotoDialog } from './photo/PhotoDialog';
+import { applyPhotos, isFromPhoto, photoNote, typedOver } from './photoValues';
 import { armShape, drawableReadings, pointPlace, readingState, type ArmShape } from './armShape';
 import { aroundNames, methodNames, newPoint, newReading, pointKindNames, SUGGESTED_DISTANCES_MM } from './reference';
 import { placedRings, RING, ringPlan } from './testRings';
@@ -44,6 +46,9 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
   const id = useId();
   // A row taken off screen never says it lost the focus.
   useEffect(() => () => setFocused(null), [setFocused]);
+  const pointerHeld = useHeldPointer();
+  const [photos, setPhotos] = useState(false);
+  const photosButton = useRef<HTMLButtonElement>(null);
   if (!reference) return null;
   const { readings, points } = reference;
   const shape = armShape(readings);
@@ -51,8 +56,12 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
   const length = (mm: number) => units.text('length', mm);
   const unit = units.unit('length');
 
-  const set = (readingId: string, key: keyof Omit<BodyReading, 'id' | 'method'>, value: number | null) =>
-    change(draft => { draft.readings.find(item => item.id === readingId)![key] = value; }, 'Edit reading', `${readingId}.${key}`);
+  const set = (readingId: string, key: 'distanceMm' | 'circumferenceMm' | 'widthMm', value: number | null) =>
+    change(draft => {
+      const reading = draft.readings.find(item => item.id === readingId)!;
+      reading[key] = value;
+      if (key !== 'distanceMm') typedOver(reading, key === 'widthMm' ? 'width' : 'around');
+    }, 'Edit reading', `${readingId}.${key}`);
   const setPoint = (pointId: string, update: (point: BodyPoint) => void, label: string, field?: string) =>
     change(draft => update(draft.points.find(item => item.id === pointId)!), label, field && `${pointId}.${field}`);
   const focusLast = (selector: string) => requestAnimationFrame(() => [...window.document.querySelectorAll<HTMLElement>(selector)].at(-1)?.focus());
@@ -100,15 +109,28 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
           // What is missing is said once the row is left, not while it is being filled.
           const note = found.state === 'invalid' ? found.reason
             : found.state === 'incomplete' && !typing ? `Not drawn yet: needs ${found.missing.join(' and ')}.` : '';
-          const field = (key: 'distanceMm' | 'circumferenceMm' | 'widthMm', label: string, name: 'distance' | 'around' | 'width', placeholder?: string) =>
-            <td>
+          const fromPhotos = !typing ? photoNote(reading, length) : '';
+          const field = (key: 'distanceMm' | 'circumferenceMm' | 'widthMm', label: string, name: 'distance' | 'around' | 'width', placeholder?: string) => {
+            // Where a size came from: the photos, or a tape or calipers in the user's hand.
+            const source = name === 'distance' || reading[key] === null ? null : isFromPhoto(reading, name) ? 'photo' : 'tape';
+            const tag = `${message}-${name}-from`;
+            return <td>
               <Measure label={`${row}, ${label}`} value={reading[key]} units={units} disabled={locked} placeholder={placeholder}
-                invalid={invalid === name} describedBy={note ? message : undefined}
+                invalid={invalid === name} describedBy={[note ? message : '', source ? tag : ''].filter(Boolean).join(' ') || undefined}
                 onType={value => set(reading.id, key, value)} onLeave={endField} />
+              {source && <span id={tag} className="measure-from" data-from={source}>{source}</span>}
             </td>;
+          };
           return <tbody key={reading.id} data-state={found.state} data-focused={typing || undefined}
             onFocus={() => setFocused(reading.id)}
-            onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(null); }}>
+            onBlur={event => {
+              if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+              const leave = () => setFocused(current => current === reading.id ? null : current);
+              // Leaving a row can add a line under it. Added while a button further down is being
+              // pressed, it would move the button from under the pointer and lose the click.
+              if (pointerHeld.current) window.addEventListener('pointerup', () => setTimeout(leave), { once: true });
+              else leave();
+            }}>
             <tr>
               {field('distanceMm', 'distance from wrist', 'distance', index < SUGGESTED_DISTANCES_MM.length ? `e.g. ${units.figure('length', SUGGESTED_DISTANCES_MM[index]!, { digits: 3 })}` : undefined)}
               {field('circumferenceMm', 'around', 'around')}
@@ -123,14 +145,15 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
             <tr>
               <td colSpan={4}>
                 <div className="measure-taken">
-                  <label>Width taken with
+                  {!isFromPhoto(reading, 'width') && <label>Width taken with
                     <select aria-label={`${row}, width taken with`} value={reading.method ?? ''} disabled={locked}
                       onChange={event => change(draft => { draft.readings[index]!.method = (event.target.value || null) as ReadingMethod | null; }, 'Edit reading')}>
                       <option value="">Not said</option>
                       {Object.entries(methodNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
-                  </label>
+                  </label>}
                   {note && <p id={message} className={found.state === 'invalid' ? 'measure-problem' : 'measure-note'}>{note}</p>}
+                  {fromPhotos && <p className="measure-problem measure-retake">{fromPhotos}</p>}
                 </div>
               </td>
             </tr>
@@ -142,6 +165,7 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
           change(draft => { draft.readings.push(newReading()); }, 'Add reading');
           focusLast('.measure-table tbody tr:first-child input[aria-label$="distance from wrist"]');
         }}>Add reading</button>
+        <button ref={photosButton} type="button" disabled={locked} onClick={() => setPhotos(true)}>Measure from photos…</button>
       </div>
       <p className="measure-drawn" role="status">{drawnText(shape, units)}</p>
 
@@ -215,7 +239,27 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
         <button type="button" className="measure-remove" disabled={locked || !document.measuredReference} onClick={onRemove}>Remove measurements</button>
       </section>
     </div>
+    {photos && <PhotoDialog reference={reference} units={units}
+      onFill={values => change(draft => applyPhotos(draft, values), 'Fill from photos')}
+      onClose={() => { setPhotos(false); requestAnimationFrame(() => photosButton.current?.focus()); }} />}
   </aside>;
+}
+
+/** Whether a mouse button or finger is down anywhere. */
+function useHeldPointer() {
+  const held = useRef(false);
+  useEffect(() => {
+    const down = () => { held.current = true; }, up = () => { held.current = false; };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+    };
+  }, []);
+  return held;
 }
 
 /** A length typed into a cell, stored in millimetres as it is typed. What cannot be read stays in

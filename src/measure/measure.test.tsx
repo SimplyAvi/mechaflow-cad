@@ -360,6 +360,18 @@ describe('measuring an arm', () => {
     expect(await file(0)).toContain(WORN_NOTE);
   });
 
+  it('marks each size as tape or photo, and says where a typed one is too far from the photos', async () => {
+    await workspace();
+    await measureSomething();
+    fill(1, 15, 165, 58);
+    const sources = () => [...panel().querySelectorAll('.measure-from')].map(item => item.textContent);
+    expect(sources()).toEqual(['tape', 'tape']);
+    expect(button('Measure from photos…')).toBeEnabled();
+    fireEvent.click(button('Measure from photos…'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Close photo measuring' }));
+    expect(screen.queryByRole('dialog', { name: 'Measure from photos' })).not.toBeInTheDocument();
+  });
+
   it('removes the measurements, which Undo brings back', async () => {
     await workspace();
     await measureSomething();

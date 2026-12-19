@@ -1,7 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Step, StepContext } from '../gate/types';
 import { armPlanSize } from '../video/plan';
+import { dotPlaces, FOREARM, render, seenAt, shots, sizeAt } from '../../src/measure/photo/testScene';
+import { wayRound } from '../../src/measure/photo/fit';
+import { toPng } from '../gate/png';
 import { cockpitPath, workspacePath } from '../gate/environment';
 import {
   addPart, canvas, labelSelectedPart, openAssembly, openAuthoringTools, openCockpit, openMode,
@@ -6148,5 +6151,107 @@ export const powerBudget = (id: string, sentence: string, kind: RegExp): Step =>
     await expect(fuse).toContainText('Pass');
     await saveDocumentNamed(context, design);
     await leaveWorkspace(context);
+  },
+});
+
+export const measurePhotos = (id: string): Step => ({
+  id: `${id}.measure-photos`,
+  title: 'An arm measured from three photos of it on the printed sheet fills the table beside the tape, asks again where the two disagree, and keeps the numbers and nothing of the photos',
+  run: async (context) => {
+    const { page, expect } = context;
+    // Pictures of an arm of known size, each carrying the words a phone would put in: where it was.
+    const place = 'taken at 51.5007 N 0.1246 W';
+    const plan = shots();
+    const files = plan.map((shot, index) => {
+      const path = context.outputPath(`arm-photo-${index + 1}.png`);
+      writeFileSync(path, toPng(render(FOREARM, shot, { seed: 7 + index }), place));
+      return path;
+    });
+    const truth = (atMm: number) => {
+      const { halfWidth, halfDepth } = sizeAt(FOREARM, atMm);
+      return { width: 2 * halfWidth, around: wayRound({ a: halfWidth, b: halfDepth }) };
+    };
+    const elsewhere: string[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (/^https?:$/.test(url.protocol) && !['127.0.0.1', 'localhost'].includes(url.hostname)) elsewhere.push(url.href);
+    });
+
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Measure something' }).click();
+    const panel = page.getByRole('complementary', { name: 'Measure' });
+    const field = (name: string) => panel.getByRole('textbox', { name, exact: true });
+    // One tape reading that is right, and one that is 3 cm out.
+    await field('Reading 1, around').fill(String(Math.round(truth(15).around)));
+    await field('Reading 3, around').fill(String(Math.round(truth(105).around) + 30));
+
+    // A press straight after typing, which the row's note appearing must not move from under the pointer.
+    await panel.getByRole('button', { name: 'Measure from photos…' }).click();
+    const photos = page.getByRole('dialog', { name: 'Measure from photos' });
+    const sheet = page.waitForEvent('download');
+    await photos.getByRole('button', { name: 'Marker sheet, A4' }).click();
+    expect(readFileSync(await (await sheet).path(), 'latin1').startsWith('%PDF-')).toBe(true);
+    const next = photos.getByRole('button', { name: 'Next' });
+    await expect(next).toBeDisabled();
+    await photos.getByRole('textbox').fill('100');
+    await next.click();
+    for (const [index, slot] of ['from above', 'from one side', 'from the other side'].entries()) {
+      await photos.getByLabel(`Photo ${slot}`, { exact: true }).setInputFiles(files[index]!);
+    }
+    await expect(photos.getByText(/of 10 squares read/)).toHaveCount(3);
+    await next.click();
+
+    const frame = photos.getByRole('group', { name: /with its marks/ });
+    for (const shot of plan) {
+      for (const dot of dotPlaces(FOREARM)) {
+        const [u, v] = seenAt(shot, dot);
+        const [left, top, width, height] = (await frame.locator('svg').getAttribute('viewBox'))!.split(' ').map(Number) as [number, number, number, number];
+        const box = (await frame.boundingBox())!;
+        await page.mouse.click(box.x + (u - left) / width * box.width, box.y + (v - top) / height * box.height);
+      }
+    }
+    const edge = photos.getByRole('button', { name: 'Line at 105 mm, first edge' });
+    await edge.focus();
+    const before = Number(await edge.getAttribute('data-v'));
+    await page.keyboard.press('ArrowDown');
+    await expect(edge).toHaveAttribute('data-v', String(before + 1));
+    await page.keyboard.press('ArrowUp');
+    await next.click();
+
+    await expect(photos.getByText('Movement check passed')).toBeVisible();
+    await expect(photos.getByRole('row', { name: /^105 mm/ })).toContainText('Take this reading again');
+    await expect(photos.getByRole('row', { name: /^15 mm/ })).toContainText('Agrees with the tape');
+    await photos.getByRole('button', { name: 'Fill the table' }).click();
+    await expect(photos).toBeHidden();
+
+    for (const [index, atMm] of [15, 60, 105, 150, 195].entries()) {
+      await expect(field(`Reading ${index + 1}, distance from wrist`)).toHaveValue(String(atMm));
+      expect(Math.abs(Number(await field(`Reading ${index + 1}, width`).inputValue()) - truth(atMm).width)).toBeLessThanOrEqual(2);
+    }
+    expect(Math.abs(Number(await field('Reading 2, around').inputValue()) - truth(60).around)).toBeLessThanOrEqual(4);
+    await expect(panel.locator('[data-from="photo"]')).toHaveCount(8);
+    await expect(panel.locator('[data-from="tape"]')).toHaveCount(2);
+    await expect(panel.getByText('Take this reading again.')).toHaveCount(1);
+    await expect(page.getByRole('application', { name: '3D viewport' })).toHaveAttribute('data-measured-sections', '5');
+
+    const name = await page.getByRole('textbox', { name: 'Document name' }).inputValue();
+    await saveDocumentNamed(context, name);
+    await page.reload();
+    await ribbonTab(page, 'Assembly');
+    await documentCommand(page, 'Measure arm').click();
+    await expect(panel.locator('[data-from="photo"]')).toHaveCount(8);
+
+    await documentCommand(page, 'Download').click();
+    const question = page.getByRole('dialog', { name: `Download ${name}` });
+    await question.getByRole('checkbox', { name: 'Include body measurements' }).check();
+    const download = page.waitForEvent('download');
+    await question.getByRole('button', { name: 'Download' }).click();
+    const kept = readFileSync(await (await download).path(), 'utf8');
+    expect(kept).toContain('"used"');
+    expect(kept).not.toContain('51.5007');
+    expect(kept).not.toContain('arm-photo');
+    expect(kept.length).toBeLessThan(20_000);
+    expect(elsewhere).toEqual([]);
   },
 });

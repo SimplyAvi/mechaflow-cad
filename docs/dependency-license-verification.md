@@ -53,3 +53,16 @@ A dependency or design may become a required runtime dependency only when:
 6. Security review confirms it does not require secrets in code or committed config.
 
 If any answer is unclear, keep the candidate optional or mark it `uncertain` in the catalog. Handoff data, demos, and adapter stubs must carry that uncertainty forward instead of translating it into `ready-for-import` language.
+
+## Review records
+
+### `@techstark/opencv-js` (photo measuring)
+
+- Repository: <https://github.com/TechStark/opencv-js>, a WebAssembly build of <https://github.com/opencv/opencv>.
+- Artifact: npm `4.12.0-release.1`, `sha512-LtTaph9v/HqLPXEg3m1xs2h7QJh10pUpuDT0nj8g77lelWnTwwQrehtd+fXElLOdrkqc4Fea6Z/sJBvEJLYPfw==`; OpenCV 4.12.0.
+- Licences: the package and OpenCV are Apache-2.0. The build information inside the WebAssembly lists FlatBuffers (Apache-2.0), Protocol Buffers (BSD-3-Clause) and zlib (zlib); OpenCV's sources also carry FLANN (BSD), SoftFloat (BSD-3-Clause) and FDLIBM notices. Built with non-free algorithms off.
+- Imported: one JavaScript file, loaded only when a photo is measured; the first ten patterns of `DICT_4X4_50` are also printed on the marker sheet.
+- Commercial use, redistribution and modification: allowed, keeping the notices, which ship in `public/licenses/opencv.txt` and are linked from Help. No reciprocal or noncommercial terms.
+- Runs locally, needs no account, key or paid service.
+- Reviewed 2026-12-19 by a MechaFlow CAD coding agent.
+

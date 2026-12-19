@@ -741,6 +741,10 @@
             }
           ],
           "title": "Method"
+        },
+        "photo": {
+          "$ref": "#/$defs/PhotoReading",
+          "default": null
         }
       },
       "required": [
@@ -6113,6 +6117,50 @@
       "title": "PatternRun",
       "type": "object"
     },
+    "PhotoReading": {
+      "additionalProperties": false,
+      "description": "What photos made of one line (2.41). The photos themselves are never kept.",
+      "properties": {
+        "distanceMm": {
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Distancemm",
+          "type": "number"
+        },
+        "circumferenceMm": {
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Circumferencemm",
+          "type": "number"
+        },
+        "widthMm": {
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Widthmm",
+          "type": "number"
+        },
+        "used": {
+          "items": {
+            "enum": [
+              "around",
+              "width"
+            ],
+            "type": "string"
+          },
+          "maxItems": 2,
+          "title": "Used",
+          "type": "array"
+        }
+      },
+      "required": [
+        "distanceMm",
+        "circumferenceMm",
+        "widthMm",
+        "used"
+      ],
+      "title": "PhotoReading",
+      "type": "object"
+    },
     "PinHoleStandard": {
       "additionalProperties": false,
       "description": "The pin a hole is made for (2.39). A null length is whatever suits what the pin joins.",
@@ -8553,7 +8601,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.40",
+      "const": "2.41",
       "title": "Schema Version",
       "type": "string"
     },

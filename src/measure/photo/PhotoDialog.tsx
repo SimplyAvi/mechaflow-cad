@@ -1,0 +1,373 @@
+/* Measuring from photos, in four steps: print the marker sheet, add three photos of the arm on it,
+ * correct the dots and outlines drawn over them, and compare with the tape before the table is
+ * filled. The photos are held only while this is open: closing it discards them. */
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
+import type { MeasuredReference } from '../../precision/documents';
+import { saveFile } from '../../print/saveFile';
+import type { Units } from '../../units/units';
+import { disagreements, isFromPhoto, photoLines, RETAKE_MM, type Line, type PhotoValue } from '../photoValues';
+import { cameraPlace, elevationDegrees, project, type Camera, type Pixel } from './camera';
+import { createWorkerVision, decodePhoto, type Vision } from './client';
+import { DISAGREE_MM, fitLines, placeDots, type Dots, type LineFit } from './fit';
+import { guessEdges, lineAcross } from './outline';
+import { PhotoStage, type Crop, type Handle, type Stroke } from './PhotoStage';
+import { BAR_LIMITS_MM, CHECK_BAR_MM, SHEET_MARKERS } from './layout';
+import { sheetPdf, type Paper } from './sheet';
+import { FEWEST_MARKERS, type FoundMarker, type Photo, type Solved } from './vision';
+import './photo.css';
+
+const SHOTS = [
+  { title: 'From above', short: 'Above', hint: 'Phone flat, straight over the arm.' },
+  { title: 'From one side', short: 'Side 1', hint: 'About halfway between level and straight down.' },
+  { title: 'From the other side', short: 'Side 2', hint: 'The same, from across the table.' },
+] as const;
+const STEPS = ['Print the sheet', 'Add photos', 'Mark the photos', 'Compare and fill'] as const;
+/** How steeply each photo may look down, in degrees. */
+const ABOVE_FROM = 60, SIDE_FROM = 18, SIDE_TO = 68;
+/** A camera whose squares land this far off, as a share of the photo, has not been worked out. */
+const UNFLAT = 0.002;
+
+type Slot =
+  | { state: 'empty' }
+  | { state: 'reading' }
+  | { state: 'bad'; reason: string }
+  | { state: 'ready'; photo: Photo; markers: FoundMarker[] };
+type Pair = [Pixel | null, Pixel | null];
+const NO_DOTS = (): Pair[] => SHOTS.map(() => [null, null]);
+
+interface Props {
+  reference: MeasuredReference;
+  units: Units;
+  onFill: (values: PhotoValue[]) => void;
+  onClose: () => void;
+  /** How photos are read and worked through; a test gives its own. */
+  vision?: () => Vision;
+  decode?: (file: Blob) => Promise<Photo>;
+}
+
+export function PhotoDialog({ reference, units, onFill, onClose, vision = createWorkerVision, decode = decodePhoto }: Props) {
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [step, setStep] = useState(0);
+  const [bar, setBar] = useState('');
+  const [slots, setSlots] = useState<Slot[]>(() => SHOTS.map((): Slot => ({ state: 'empty' })));
+  const [solution, setSolution] = useState<{ of: string; solved?: Solved; problem?: string } | null>(null);
+  const [active, setActive] = useState(0);
+  const [dots, setDots] = useState<Pair[]>(NO_DOTS);
+  /** Edges the user moved; the rest stay as guessed. */
+  const [edited, setEdited] = useState<Readonly<Record<string, Pixel>>>({});
+  const [leaving, setLeaving] = useState(false);
+  const [sheetNote, setSheetNote] = useState('');
+
+  const worker = useRef<Vision | null>(null);
+  const engine = () => worker.current ??= vision();
+  useEffect(() => () => { worker.current?.dispose(); worker.current = null; }, []);
+  useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
+  /** Which choice of file each slot is on, so a slow one does not replace a later one. */
+  const chosen = useRef(SHOTS.map(() => 0));
+
+  const lines = useMemo(() => photoLines(reference), [reference]);
+  const barRead = bar.trim() ? units.parse('length', bar) : null;
+  const barMm = barRead?.ok && barRead.value >= BAR_LIMITS_MM[0] && barRead.value <= BAR_LIMITS_MM[1] ? barRead.value : null;
+  const printed = (barMm ?? CHECK_BAR_MM) / CHECK_BAR_MM;
+
+  const ready = slots.every(slot => slot.state === 'ready') ? slots as Extract<Slot, { state: 'ready' }>[] : null;
+  const [version, setVersion] = useState(0);
+  const wanted = ready && barMm !== null ? `${version}:${barMm}` : '';
+  const solve = useEffectEvent(() => engine().solve(ready!.map(({ photo, markers }) => ({ width: photo.width, height: photo.height, markers })), barMm!));
+  useEffect(() => {
+    if (!wanted) return;
+    solve().then(
+      solved => setSolution({ of: wanted, solved }),
+      (cause: unknown) => setSolution({ of: wanted, problem: cause instanceof Error ? cause.message : 'The photos could not be worked through.' }),
+    );
+  }, [wanted]);
+  const current = solution && solution.of === wanted ? solution : null;
+  const cameras = current?.solved?.cameras ?? null;
+
+  /** What is wrong with where each photo was taken from. */
+  const angles = current?.solved && ready ? judge(current.solved.cameras, current.solved.errorPx, ready.map(slot => slot.photo)) : null;
+  const usable = cameras !== null && angles !== null && angles.every(problem => !problem);
+
+  const addPhoto = async (index: number, file: File | undefined) => {
+    if (!file) return;
+    const choice = ++chosen.current[index]!;
+    const set = (slot: Slot) => { if (chosen.current[index] === choice) setSlots(now => now.map((item, i) => i === index ? slot : item)); };
+    set({ state: 'reading' });
+    setDots(now => now.map((pair, i): Pair => i === index ? [null, null] : pair));
+    setEdited(now => Object.fromEntries(Object.entries(now).filter(([key]) => !key.startsWith(`${index}:`))));
+    try {
+      const photo = await decode(file);
+      const markers = await engine().find(photo);
+      if (chosen.current[index] !== choice) return;
+      set(markers.length >= FEWEST_MARKERS ? { state: 'ready', photo, markers }
+        : { state: 'bad', reason: `Only ${markers.length} of the sheet’s squares can be read. Take it again with more of the sheet in view and no glare on it.` });
+      setVersion(now => now + 1);
+    } catch (cause) {
+      set({ state: 'bad', reason: cause instanceof Error ? cause.message : 'This photo could not be read.' });
+    }
+  };
+
+  const allDots = dots.every(pair => pair[0] && pair[1]);
+  const placed = useMemo(() => usable && allDots ? placeDots(cameras, dots.map(pair => pair[0]!), dots.map(pair => pair[1]!)) : null, [usable, allDots, cameras, dots]);
+  const arm: Dots | null = placed && !('problem' in placed) ? placed : null;
+  const guesses = useMemo(() => arm && ready && cameras ? ready.map(({ photo, markers }, i) => guessEdges(
+    { photo, camera: cameras[i]!, markers, dots: arm, wrist: dots[i]![0]!, elbow: dots[i]![1]!, printed }, lines.map(line => line.distanceMm))) : null,
+  [arm, cameras, ready, lines, dots, printed]);
+  const edge = useCallback((photo: number, line: number, side: number): Pixel | null =>
+    edited[`${photo}:${lines[line]!.id}:${side}`] ?? guesses?.[photo]![line]?.[side] ?? null, [edited, guesses, lines]);
+  const fits = useMemo(() => arm && cameras && guesses ? fitLines(cameras, arm.frame, lines.map((line, k) => ({
+    ...line, edges: SHOTS.map((_, i) => [edge(i, k, 0), edge(i, k, 1)].filter((pixel): pixel is Pixel => pixel !== null)).map(pair => pair.length === 2 ? pair : []),
+  }))) : [], [arm, cameras, guesses, lines, edge]);
+
+  const agreed = fits.filter(fit => fit.missMm <= DISAGREE_MM);
+  const canFill = arm !== null && !arm.moved && agreed.length > 0;
+  const started = slots.some(slot => slot.state !== 'empty');
+  const close = () => { if (started && !leaving) setLeaving(true); else onClose(); };
+
+  const blocked = [
+    barMm === null ? 'Type what the printed bar measures.' : '',
+    !ready ? 'Add all three photos.' : !current ? 'Working out where the phone was…' : current.problem ?? (usable ? '' : 'Take the marked photo again.'),
+    !allDots ? 'Mark both dots in all three photos.' : placed && 'problem' in placed ? placed.problem : '',
+  ][step] ?? '';
+
+  const download = async (paper: Paper) => {
+    try {
+      const said = await saveFile(`mechaflow-marker-sheet-${paper}.pdf`, new TextEncoder().encode(sheetPdf(paper)), 'application/pdf');
+      setSheetNote(said ?? '');
+    } catch (cause) {
+      setSheetNote(cause instanceof Error ? cause.message : 'The sheet could not be saved.');
+    }
+  };
+
+  return <dialog ref={dialog} className="precision-dialog photo-dialog" aria-labelledby={`${id}-title`}
+    onCancel={event => { event.preventDefault(); close(); }} onClose={onClose}>
+    <div className="photo-head">
+      <h2 id={`${id}-title`}>Measure from photos</h2>
+      <ol className="photo-steps" aria-label="Steps">
+        {STEPS.map((name, i) => <li key={name} aria-current={i === step ? 'step' : undefined} data-done={i < step || undefined}><span aria-hidden="true">{i + 1}</span>{name}</li>)}
+      </ol>
+      <button type="button" className="panel-close" aria-label="Close photo measuring" onClick={close}>×</button>
+    </div>
+
+    <div className="photo-body">
+      {step === 0 && <div className="photo-setup">
+        <div>
+          <h3>1. Print the marker sheet</h3>
+          <p>Print it at 100% (actual size), on plain white paper, and lay it flat on a plain table.</p>
+          <div className="photo-row">
+            <button type="button" onClick={() => void download('a4')}>Marker sheet, A4</button>
+            <button type="button" onClick={() => void download('letter')}>Marker sheet, US Letter</button>
+          </div>
+          <p role="status" className="photo-quiet">{sheetNote}</p>
+          <label className="photo-bar">The sheet’s {CHECK_BAR_MM} mm bar, measured with a ruler ({units.unit('length')})
+            <input type="text" inputMode="decimal" autoComplete="off" value={bar} placeholder={units.figure('length', CHECK_BAR_MM, { digits: 3 })}
+              aria-invalid={(bar.trim() !== '' && barMm === null) || undefined} onChange={event => setBar(event.target.value)} />
+          </label>
+          {bar.trim() !== '' && barMm === null && <p className="photo-problem">The bar measures close to {units.text('length', CHECK_BAR_MM)} on a sheet printed at its true size. Print it again.</p>}
+          {barMm !== null && Math.abs(barMm - CHECK_BAR_MM) > 1 && <p className="photo-quiet">The page printed a little off size. The measurements allow for it.</p>}
+        </div>
+        <div>
+          <h3>2. Set up the arm</h3>
+          <ul>
+            <li>Bare arm, palm down, resting relaxed along the middle of the sheet, wrist toward the wrist end.</li>
+            <li>Put a dot with a pen or a small sticker in the middle of the back of the wrist, on the crease.</li>
+            <li>Put a second dot in the middle of the back of the forearm, a hand’s length or more toward the elbow.</li>
+            <li>Take three photos with the same phone at the same zoom, with the whole sheet in view. <strong>The arm must not move between them.</strong></li>
+          </ul>
+          <p className="photo-quiet">To see how close this comes, try it first on a round bottle or can with two dots along its top, and compare with a tape round it.</p>
+          <p className="photo-quiet">The photos stay on this computer, are never saved and are discarded when you close this. Only the numbers are kept; where and when they were taken is never read.</p>
+        </div>
+      </div>}
+
+      {step === 1 && <>
+        <div className="photo-slots">
+          {SHOTS.map((shot, i) => {
+            const slot = slots[i]!, problem = slot.state === 'bad' ? slot.reason : angles?.[i] ?? '';
+            return <section key={shot.title} className="photo-slot" data-state={problem ? 'bad' : slot.state} aria-label={shot.title}>
+              <h3>{shot.title}</h3>
+              <p className="photo-quiet">{shot.hint}</p>
+              <label className="photo-file">
+                <span>{slot.state === 'empty' ? 'Add photo' : 'Replace photo'}</span>
+                <input type="file" accept="image/*" capture="environment" aria-label={`Photo ${shot.title.toLowerCase()}`}
+                  onChange={event => { void addPhoto(i, event.target.files?.[0]); event.target.value = ''; }} />
+              </label>
+              {slot.state === 'ready' && <Thumbnail photo={slot.photo} label={shot.title} />}
+              <p role="status">{slot.state === 'reading' ? 'Finding the sheet…' : slot.state === 'ready' && !problem ? `${slot.markers.length} of ${SHEET_MARKERS.length} squares read` : ''}</p>
+              {problem && <p className="photo-problem">{problem}</p>}
+            </section>;
+          })}
+        </div>
+      </>}
+
+      {step === 2 && ready && cameras && <Marking
+        photos={ready.map(slot => slot.photo)} cameras={cameras} active={active} setActive={setActive} dots={dots} setDots={setDots}
+        lines={lines} arm={arm} problem={placed && 'problem' in placed ? placed.problem : ''} edge={edge} fits={fits} units={units}
+        onEdge={(photo, line, side, at) => setEdited(now => ({ ...now, [`${photo}:${lines[line]!.id}:${side}`]: at }))}
+        onReset={() => setEdited(now => Object.fromEntries(Object.entries(now).filter(([key]) => !key.startsWith(`${active}:`))))} />}
+
+      {step === 3 && <Review reference={reference} lines={lines} fits={fits} arm={arm} units={units} />}
+    </div>
+
+    <div className="photo-foot">
+      {leaving ? <div className="photo-leave" role="alertdialog" aria-label="Discard the photos?">
+        <p>Close and discard the photos? Nothing has been put in the table yet.</p>
+        <button type="button" autoFocus onClick={() => setLeaving(false)}>Keep working</button>
+        <button type="button" onClick={onClose}>Discard and close</button>
+      </div> : <>
+        <p className="photo-quiet" id={`${id}-blocked`} role="status">{blocked}</p>
+        <div className="dialog-actions">
+          {step > 0 && <button type="button" onClick={() => setStep(step - 1)}>Back</button>}
+          {step < 3
+            ? <button type="button" className="primary" disabled={blocked !== ''} aria-describedby={`${id}-blocked`} onClick={() => setStep(step + 1)}>Next</button>
+            : <button type="button" className="primary" disabled={!canFill} onClick={() => {
+              onFill(agreed.map(({ id: line, distanceMm, widthMm, circumferenceMm }) => ({ id: line, distanceMm, widthMm, circumferenceMm })));
+              onClose();
+            }}>Fill the table</button>}
+        </div>
+      </>}
+    </div>
+  </dialog>;
+}
+
+/** What is wrong with each photo's viewpoint, or nothing. */
+function judge(cameras: readonly Camera[], errorPx: readonly number[], photos: readonly Photo[]): string[] {
+  const middle: [number, number, number] = [130, 0, 0];
+  const sides = cameras.slice(1).map(camera => cameraPlace(camera)[1]);
+  return cameras.map((camera, i) => {
+    if (errorPx[i]! > UNFLAT * Math.max(photos[i]!.width, photos[i]!.height)) return 'The squares do not line up. Lay the sheet flat and take it again at the same zoom.';
+    const down = elevationDegrees(camera, middle);
+    if (i === 0) return down < ABOVE_FROM ? 'This was not taken from above. Hold the phone over the arm.' : '';
+    if (down > SIDE_TO) return 'This looks too nearly straight down. Lower the phone toward the side.';
+    if (down < SIDE_FROM) return 'This is too low to the table. Raise the phone a little.';
+    if (i === 2 && sides[0]! * sides[1]! > 0) return 'Both side photos are from the same side. Take this one from across the table.';
+    return '';
+  });
+}
+
+function Thumbnail({ photo, label }: { photo: Photo; label: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const full = document.createElement('canvas');
+    full.width = photo.width;
+    full.height = photo.height;
+    const whole = full.getContext('2d'), small = canvas.current?.getContext('2d');
+    if (!whole || !small) return;
+    whole.putImageData(new ImageData(new Uint8ClampedArray(photo.data), photo.width, photo.height), 0, 0);
+    small.drawImage(full, 0, 0, canvas.current!.width, canvas.current!.height);
+  }, [photo]);
+  return <canvas ref={canvas} className="photo-thumb" width={240} height={Math.round(240 * photo.height / photo.width)} role="img" aria-label={`The photo ${label.toLowerCase()}`} />;
+}
+
+interface MarkingProps {
+  photos: Photo[]; cameras: Camera[]; active: number; setActive: (index: number) => void;
+  dots: Pair[]; setDots: (dots: Pair[]) => void;
+  lines: Line[]; arm: Dots | null; problem: string; units: Units; fits: LineFit[];
+  edge: (photo: number, line: number, side: number) => Pixel | null;
+  onEdge: (photo: number, line: number, side: number, at: Pixel) => void;
+  onReset: () => void;
+}
+
+const DOT_NAMES = ['Wrist dot', 'Elbow-end dot'] as const;
+
+/** The part of a photo with the sheet and what lies on it, so the arm is shown large. */
+function aroundSheet(camera: Camera, photo: Photo): Crop {
+  const corners = [-10, 270].flatMap(x => [-105, 105].flatMap(y => [0, 100].map(z => project(camera, [x, y, z])))).filter((point): point is Pixel => point !== null);
+  const span = (axis: 0 | 1, limit: number): [number, number] => {
+    const values = corners.map(point => point[axis]);
+    const low = Math.max(0, Math.floor(Math.min(...values))), high = Math.min(limit, Math.ceil(Math.max(...values)) + 1);
+    return high - low > limit / 4 ? [low, high - low] : [0, limit];
+  };
+  const [x, width] = span(0, photo.width), [y, height] = span(1, photo.height);
+  return { x, y, width, height };
+}
+
+/** One photo at a time, with its two dots and, once every photo has them, the arm's edges. */
+function Marking({ photos, cameras, active, setActive, dots, setDots, lines, arm, problem, units, fits, edge, onEdge, onReset }: MarkingProps) {
+  const id = useId();
+  const photo = photos[active]!, camera = cameras[active]!, pair = dots[active]!;
+  const missing = !pair[0] ? 0 : !pair[1] ? 1 : null;
+  const crop = useMemo(() => aroundSheet(camera, photo), [camera, photo]);
+  const place = (dot: number, at: Pixel) => {
+    const next = dots.map((item, i): Pair => i === active ? [dot === 0 ? at : item[0], dot === 1 ? at : item[1]] : item);
+    setDots(next);
+    // On to the next photo once this one has both.
+    if (missing !== null && next[active]![0] && next[active]![1]) {
+      const unmarked = next.findIndex(item => !item[0] || !item[1]);
+      if (unmarked >= 0) setActive(unmarked);
+    }
+  };
+
+  const handles: Handle[] = pair.flatMap((at, dot) => at ? [{ key: `dot-${dot}`, label: DOT_NAMES[dot]!, at, kind: 'dot' as const, move: (to: Pixel) => place(dot, to) }] : []);
+  const strokes: Stroke[] = [];
+  if (arm) {
+    lines.forEach((line, k) => {
+      const name = `Line at ${units.text('length', line.distanceMm)}`;
+      strokes.push({ key: `line-${line.id}`, kind: 'guide', points: lineAcross(camera, arm, line.distanceMm) });
+      for (const side of [0, 1]) {
+        const at = edge(active, k, side);
+        if (at) handles.push({ key: `edge-${line.id}-${side}`, label: `${name}, ${side ? 'second' : 'first'} edge`, at, kind: 'edge', tone: k % 5, move: to => onEdge(active, k, side, to) });
+      }
+    });
+    for (const fit of fits) {
+      const points = Array.from({ length: 49 }, (_, i) => {
+        const turn = i * Math.PI / 24;
+        return project(camera, arm.frame.onSheet([fit.distanceMm, fit.oval.y + fit.oval.a * Math.cos(turn), fit.oval.z + fit.oval.b * Math.sin(turn)]));
+      }).filter((point): point is Pixel => point !== null);
+      strokes.push({ key: `oval-${fit.id}`, kind: fit.missMm > DISAGREE_MM ? 'doubt' : 'oval', points });
+    }
+  }
+  const doubted = fits.filter(fit => fit.missMm > DISAGREE_MM);
+
+  return <div className="photo-marking">
+    <div className="photo-tabs" role="group" aria-label="Photo shown">
+      {SHOTS.map((shot, i) => <button key={shot.title} type="button" aria-pressed={i === active} onClick={() => setActive(i)}>
+        {shot.short}{dots[i]![0] && dots[i]![1] ? <span aria-label=", both dots marked"> ✓</span> : null}
+      </button>)}
+    </div>
+    <div className="photo-say">
+      {missing !== null ? <>
+        <p id={`${id}-say`} role="status">Click the {missing === 0 ? 'dot on the wrist crease' : 'second dot, toward the elbow'} in this photo.</p>
+        <button type="button" onClick={() => place(missing, [crop.x + crop.width / 2, crop.y + crop.height / 2])}>Put it in the middle, to move with the arrow keys</button>
+      </> : arm ? <>
+        <p role="status">Drag each mark onto the edge of the arm, or select it and use the arrow keys. The ovals show what the app reads.</p>
+        <button type="button" onClick={onReset}>Guess this photo’s edges again</button>
+      </> : <p role="status">{problem || 'Now mark the dots in the other photos.'}</p>}
+    </div>
+    {arm?.moved && <p className="photo-problem" role="alert">The dots do not meet: the arm moved between photos, or a dot is marked in the wrong place. Check the dots, or take the three photos again.</p>}
+    {!arm?.moved && doubted.length > 0 && <p className="photo-problem">The photos disagree at {doubted.map(fit => units.text('length', fit.distanceMm)).join(', ')}. Check the marks on that line in each photo.</p>}
+    <PhotoStage key={active} photo={photo} crop={crop} label={`${SHOTS[active]!.title}, with its marks`} handles={handles} strokes={strokes}
+      onPick={missing !== null ? at => place(missing, at) : undefined} />
+  </div>;
+}
+
+function Review({ reference, lines, fits, arm, units }: { reference: MeasuredReference; lines: Line[]; fits: LineFit[]; arm: Dots | null; units: Units }) {
+  const length = (mm: number | null) => mm === null ? '–' : units.text('length', mm);
+  return <div className="photo-review">
+    {arm && <p className={arm.moved ? 'photo-problem' : 'photo-good'} role="status">{arm.moved
+      ? 'Movement check: the arm moved between photos, so nothing can be filled. Go back and check the dots, or take the photos again.'
+      : 'Movement check passed: the arm stayed still between photos.'}</p>}
+    <table>
+      <caption>Photos against what is in the table, around and across</caption>
+      <thead><tr><th scope="col">From wrist</th><th scope="col">Photos: around</th><th scope="col">In table: around</th><th scope="col">Photos: width</th><th scope="col">In table: width</th><th scope="col">Result</th></tr></thead>
+      <tbody>
+        {lines.map(line => {
+          const fit = fits.find(item => item.id === line.id), reading = reference.readings.find(item => item.id === line.id)!;
+          const around = fit ? Math.round(fit.circumferenceMm) : null, width = fit ? Math.round(fit.widthMm) : null;
+          const unsure = fit && fit.missMm > DISAGREE_MM;
+          const retake = fit && !unsure ? disagreements({ ...reading, distanceMm: line.distanceMm, photo: { distanceMm: line.distanceMm, circumferenceMm: around!, widthMm: width!, used: reading.photo?.used ?? [] } }) : [];
+          const taped = (reading.circumferenceMm !== null && !isFromPhoto(reading, 'around')) || (reading.widthMm !== null && !isFromPhoto(reading, 'width'));
+          const result = !fit ? 'Not marked in two photos' : unsure ? 'Not filled: the photos disagree' : retake.length ? 'Take this reading again'
+            : taped ? 'Agrees with the tape' : 'No tape reading to check it';
+          return <tr key={line.id} data-flag={retake.length || unsure ? true : undefined}>
+            <th scope="row">{length(line.distanceMm)}</th>
+            <td>{length(around)}</td><td>{length(reading.circumferenceMm)}</td>
+            <td>{length(width)}</td><td>{length(reading.widthMm)}</td>
+            <td>{result}</td>
+          </tr>;
+        })}
+      </tbody>
+    </table>
+    <p className="photo-quiet">A size you typed stays as it is; the photos fill the empty ones and replace earlier photo values. Where the two are more than {units.text('length', RETAKE_MM)} apart, take that reading again. A tape round a few lines is the check that the photos are right.</p>
+  </div>;
+}
