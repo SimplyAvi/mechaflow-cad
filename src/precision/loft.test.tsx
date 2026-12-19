@@ -9,6 +9,7 @@ import { loadSketchSolver } from './sketchSolver';
 import type { SketchPresentation } from './SketchScene';
 import type { PartDocument } from './documents';
 import { DOCUMENT_SCHEMA_VERSION } from './documents';
+import { addPoint, fill } from '../test/workspaceSteps';
 
 const spies = vi.hoisted(() => ({ events: null as unknown, setParts: vi.fn(), setPicking: vi.fn(), setSketch: vi.fn(), setRevolve: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
@@ -43,16 +44,9 @@ const command = (name: string) => fireEvent.click(commands().getByRole('button',
 const region = (name: string | RegExp) => within(screen.getByRole('region', { name }));
 const press = (name: string, inside: string | RegExp) => fireEvent.click(region(inside).getByRole('button', { name }));
 const tree = () => within(screen.getByRole('navigation', { name: 'Feature tree' }));
-const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const status = () => screen.getByRole('contentinfo');
 const shownSolid = () => (spies.setParts.mock.lastCall![0] as { feature: { kind: string; solid?: { volumeMm3: number } }; ghost?: boolean }[])[0];
 const volume = () => shownSolid().feature.solid!.volumeMm3;
-const addPoint = (u: number, v: number) => {
-  if (!screen.queryByLabelText('Point U (mm)')) press('Enter coordinates', 'Sketch');
-  fill('Point U (mm)', String(u));
-  fill('Point V (mm)', String(v));
-  press('Add point', 'Sketch');
-};
 const drawn = () => spies.setSketch.mock.lastCall![0] as SketchPresentation;
 
 async function workspace(createKernel: () => GeometryKernel = inProcessKernel) {
