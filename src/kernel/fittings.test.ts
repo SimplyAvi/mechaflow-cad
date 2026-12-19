@@ -11,6 +11,7 @@ import type { CheckInput } from '../checks/types';
 import { billOfMaterials, bomCsv } from '../library/bom';
 import { holesOf, proposeStandardParts } from '../library/fasteners';
 import { couplingHub, fittingProblem, rivetGrips, springSize } from '../library/fittingStandards';
+import { libraryPartDocument } from '../library/part';
 import { jointsOf, misfits, threadsFitting } from '../library/joints';
 import { holeDiameterMm, referenceProblem } from '../library/standards';
 import { sharedView } from '../library/view';
@@ -468,6 +469,16 @@ describe('load checks', () => {
     // A 19.1 coupling's 92Y spider carries 1 N·m.
     expect(rows(loaded(0.3), 'fitting:')[0]).toMatchObject({ state: 'pass' });
     expect(rows(loaded(2), 'fitting:')[0]).toMatchObject({ state: 'fail' });
+  });
+
+  it('judges a coupling by the strongest motor on its line, whichever was added first', () => {
+    const coupling = newFastenerPart(COUPLING), wrist = libraryPartDocument('motor-pololu-micro-75-1'), base = libraryPartDocument('motor-nema23-23hs22-2804s');
+    const on = [place(wrist, 'wrist', [0, 0, 300]), place(base, 'base', [0, 0, -60])];
+    const judged = (motors: typeof on) => rows({ ...newAssembly('Arm'), parts: [coupling, wrist, base], instances: [place(coupling, 'coupling', [0, 0, 0], true), ...motors] }, 'fitting:coupling')[0];
+    // The maker rates the NEMA 23 at 1.24 N·m and the gearmotor at 0.098; the spider carries 1.
+    for (const motors of [on, [...on].reverse()]) expect(judged(motors)).toMatchObject({ state: 'fail', why: expect.stringContaining(base.name) });
+    expect(judged([on[0]])).toMatchObject({ state: 'pass', why: expect.stringContaining(wrist.name) });
+    expect(judged([on[0], place(base, 'base', [40, 0, -60])])).toMatchObject({ state: 'pass' });
   });
 });
 

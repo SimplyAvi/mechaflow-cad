@@ -188,18 +188,17 @@ function statedOnHoles(held: HeldHole[]): { loadN: number; hostName: string } | 
   }).sort((a, b) => b.loadN - a.loadN)[0];
 }
 
-/** The torque of a motor whose shaft is on the line of a coupling, the most it can put through it. */
+/** The most torque a motor whose shaft is on the line of a coupling can put through it, whichever motor that is. */
 function motorTorque(assembly: AssemblyDocument, coupling: AssemblyInstance, library: LibraryView): { torqueNm: number; name: string } | undefined {
   const axisOf = (instance: AssemblyInstance) => new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
   const axis = axisOf(coupling), at = new Vector3(...coupling.positionMm);
-  for (const instance of assembly.instances) {
+  return assembly.instances.flatMap(instance => {
     const item = itemFor(resolvePart(assembly, instance.reference), library);
-    const torque = item?.category === 'motor' ? item.ratings.find(rating => rating.quantity === 'torqueNm')?.limit : undefined;
-    if (torque === undefined || Math.abs(axisOf(instance).dot(axis)) < 1 - 1e-6) continue;
+    const torqueNm = item?.category === 'motor' ? item.ratings.find(rating => rating.quantity === 'torqueNm')?.limit : undefined;
+    if (torqueNm === undefined || Math.abs(axisOf(instance).dot(axis)) < 1 - 1e-6) return [];
     const offset = new Vector3(...instance.positionMm).sub(at);
-    if (offset.addScaledVector(axis, -offset.dot(axis)).length() <= 0.5) return { torqueNm: torque, name: instance.name };
-  }
-  return undefined;
+    return offset.addScaledVector(axis, -offset.dot(axis)).length() <= 0.5 ? [{ torqueNm, name: instance.name }] : [];
+  }).sort((a, b) => b.torqueNm - a.torqueNm)[0];
 }
 
 /** A row for each placed insert, rivet, spring and coupling, and for each load stated on a hole made for one that
