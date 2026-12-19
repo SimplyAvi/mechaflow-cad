@@ -4,6 +4,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import pytest
+
 SPEC = importlib.util.spec_from_file_location(
     "explain_run", Path(__file__).resolve().parents[1] / "scripts" / "ci" / "explain_run.py"
 )
@@ -182,15 +184,17 @@ def test_summary_page_leads_with_each_jobs_reason():
     assert explain_run.markdown([passed]).startswith("## CI passed")
 
 
-def test_the_summing_gate_job_follows_the_journey_jobs_and_never_blocks_a_retry():
+# The two checks the branch rule requires by name that only sum up other jobs (.github/workflows/ci.yml).
+@pytest.mark.parametrize("name", ["Design acceptance gate", "Frontend, smoke, and captain desktop smoke"])
+def test_a_summing_job_follows_the_jobs_it_sums_up_and_never_blocks_a_retry(name):
     gate = explain_run.explain(
-        {"name": "Design acceptance gate", "conclusion": "failure", "steps": [step("Every design journey passed", "failure", "00:00", "00:01")]},
+        {"name": name, "conclusion": "failure", "steps": [step("Every job passed", "failure", "00:00", "00:01")]},
         [],
         "",
     )
     assert gate.follows_others
     assert "Read that job" in gate.headline
-    # One journey ran out of time and the gate job failed with it: that is still one retry, not a genuine failure.
+    # One job ran out of time and the summing job failed with it: that is still one retry, not a genuine failure.
     retry, notes = explain_run.retry_decision([timed_out("ok"), gate], attempt=1)
     assert retry
     assert 'Python job: Step "Run tests" hit its 8 minute time limit.' in notes

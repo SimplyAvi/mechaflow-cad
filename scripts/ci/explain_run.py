@@ -25,7 +25,7 @@ from datetime import datetime, timedelta
 
 SELF_NAME = "Why the run passed or failed"
 # Jobs that only sum up other jobs: when one fails, a job it summed up is the reason, and may be retryable.
-SUMMARY_JOBS = {"Design acceptance gate"}
+SUMMARY_JOBS = {"Design acceptance gate", "Frontend, smoke, and captain desktop smoke"}
 LOG_TAIL_LINES = 40
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
