@@ -29,4 +29,14 @@ describe('a forearm cuff', { timeout: 60_000 }, () => {
   ] as [string, BodyReading[]][]).flatMap(([name, readings]) => roles.map(role => [role, name, readings] as const)))('builds the %s round %s', (role, _name, readings) => {
     built(piece(role, {}, { ...measured, readings }));
   });
+
+  // With a shorter flare or a deeper rounding, the kernel could not round the ends of each of these.
+  it.each(([
+    ['shell', 'a tapering child’s arm', [reading('a', 10, 110, 38), reading('b', 170, 170, 58)], { gapMm: 6, wallMm: 3 }],
+    ['liner', 'a narrow arm under a thick band', [reading('a', 10, 180, 52), reading('b', 170, 180, 52)], { gapMm: 8, wallMm: 4, openingPercent: 55 }],
+    ['shell', 'an arm that grows fast toward the elbow', [reading('a', 10, 150, 50), reading('b', 170, 300, 100)], { gapMm: 6, wallMm: 3 }],
+    ['liner', 'the widest gap there is', measured.readings, { gapMm: 15, wallMm: 8 }],
+  ] as ['shell' | 'liner', string, BodyReading[], Partial<CuffSettings>][]))('rounds the ends of the %s on %s', (role, _name, readings, settings) => {
+    built(piece(role, { ventMm: 0, straps: 0, ...settings }, { ...measured, readings }));
+  });
 });

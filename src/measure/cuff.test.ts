@@ -2,12 +2,12 @@
 /* Where everything on a cuff goes, its proposal and updating it, through the real proposal commands. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { openDocument, saveDocument } from '../precision/documentFile';
-import { newAssembly, resolvePart, type AroundArm, type AssemblyDocument, type MeasuredReference } from '../precision/documents';
+import { newAssembly, resolvePart, type AroundArm, type AssemblyDocument, type BodyReading, type MeasuredReference } from '../precision/documents';
 import { removeInstance } from '../precision/mates';
 import { acceptProposals, editProposal, rejectProposal } from '../precision/proposals';
 import { loadSketchSolver } from '../precision/sketchSolver';
 import { AXIS_HEIGHT_MM } from './armShape';
-import { CUFF_DEFAULTS, RELIEF_MM, cuffLayout, cuffPlan, cuffRecord, isCuffEdited, pendingCuffOutdated, placedCuff, proposeCuff, reliefNotes, updateCuff, type CuffSettings } from './cuff';
+import { CUFF_DEFAULTS, RELIEF_MM, cuffLayout, cuffPlan, cuffRecord, isCuffEdited, pendingCuffOutdated, placedCuff, proposeCuff, reliefNotes, startingSettings, updateCuff, type CuffSettings } from './cuff';
 import { withReference } from './reference';
 import { wornIn } from './worn';
 import { startKernel, measured, reading, arm, piece, built, proposals, accept, accepted, parts, change, settingsOf } from './cuffTestSupport';
@@ -72,39 +72,70 @@ describe('a forearm cuff', () => {
   });
 
   const little = (distanceMm: number, readings = measured.readings): MeasuredReference => ({ ...measured, readings, points: [bony('Bone', distanceMm, 'little')] });
+  const featureIds = (reference: MeasuredReference, settings: CuffSettings) => piece('shell', settings, reference).features.map(feature => feature.id);
 
-  it('starts with as many straps as a short cuff holds clear of a marked bone', () => {
-    const readings = measured.readings.slice(0, 3);
-    for (const atMm of [25, 30, 40, 50]) for (const around of ['little', 'top-little'] as const) {
-      const reference: MeasuredReference = { ...measured, readings, points: [bony('Bone', atMm, around)] };
-      const [shell] = proposals(proposeCuff(withReference(newAssembly('Arm'), reference)));
-      const straps = Number(shell!.source.parameters.find(item => item.name === 'cuff.straps')!.value);
-      expect(straps).toBeLessThan(2);
-      const layout = cuffLayout(reference, { ...CUFF_DEFAULTS, straps });
-      expect(reliefNotes(reference, layout)[0]).toContain('Relief opening cut over Bone');
-      if (around !== 'little') continue;
-      // Seen from the side, the slot's nearest corner is outside the opening.
-      for (const strap of layout.straps) {
-        const along = Math.max(0, Math.abs(strap.atMm - atMm) - (CUFF_DEFAULTS.strapWidthMm + 2) / 2);
-        expect(Math.hypot(along, strap.bottomMm - layout.reliefs[0]!.heightMm)).toBeGreaterThan(RELIEF_MM / 2 + 1.9);
-      }
+  it('cuts no relief that would reach an end or the opening, and says which, leaving the cuff as it was', () => {
+    const settings = { ...CUFF_DEFAULTS, straps: 0 };
+    const note = (atMm: number) => reliefNotes(little(atMm), cuffLayout(little(atMm), settings))[0];
+    // 11 mm of opening and 8 mm of cuff beside it, from ends at 15 and 195 mm.
+    for (const atMm of [15, 25, 33.9]) expect(note(atMm)).toContain('would reach the wrist end of the cuff, so the cuff is left whole. Pad around that spot or have a clinician check it.');
+    for (const atMm of [176.1, 183, 195]) expect(note(atMm)).toContain('would reach the elbow end of the cuff');
+    for (const atMm of [34.1, 100, 175.9]) expect(note(atMm)).toBe(`Relief opening cut over Bone at ${atMm} mm.`);
+    const child: MeasuredReference = little(70, [reading('a', 10, 120, 42), reading('b', 130, 120, 42)]);
+    expect(reliefNotes(child, cuffLayout(child, settings))[0]).toContain('would reach the edge of the opening along the top');
+    for (const [reference, none] of [[little(25), measured], [little(183), measured], [child, { ...child, points: [] as MeasuredReference['points'] }]] as const) {
+      expect(featureIds(reference, settings)).toEqual(featureIds(none, settings));
     }
   });
 
-  it('cuts no relief through an edge where the straps asked for need the room, and says so', () => {
-    const reference = little(25, measured.readings.slice(0, 3)), layout = cuffLayout(reference, CUFF_DEFAULTS);
-    expect(layout.straps).toHaveLength(2);
-    expect(layout.reliefs).toEqual([]);
-    expect(reliefNotes(reference, layout)[0]).toContain('leaves no room for the strap slots');
+  it.each(([
+    ['readings at 15 and 80 mm', [reading('a', 15, 165, 58), reading('b', 80, 200, 70)], ['thumb', 'little']],
+    ['three readings to 105 mm', measured.readings.slice(0, 3), ['top-thumb', 'top-little', 'little', 'under-thumb']],
+    ['a child’s arm', [reading('a', 10, 120, 42), reading('b', 90, 130, 48)], ['thumb', 'little', 'under-thumb', 'under-little', 'underneath']],
+  ] as [string, BodyReading[], AroundArm[]][]))('never starts a cuff without a strap, wherever one bone is marked: %s', (_name, readings, sides) => {
+    for (const around of sides) for (let atMm = 25; atMm <= 75; atMm += 2.5) {
+      const reference: MeasuredReference = { ...measured, readings, points: [bony('Bone', atMm, around)] };
+      const settings = startingSettings(reference), layout = cuffLayout(reference, settings);
+      expect([around, atMm, layout.straps.length > 0]).toEqual([around, atMm, true]);
+    }
   });
 
-  it('opens a relief out through an edge it would leave under 8 mm to, and says which', () => {
-    const note = (atMm: number) => reliefNotes(little(atMm), cuffLayout(little(atMm), { ...CUFF_DEFAULTS, straps: 0 }))[0];
-    for (const atMm of [15, 25, 27, 33.9]) expect(note(atMm)).toContain('opens out through the wrist end of the cuff');
-    for (const atMm of [176.1, 183, 195]) expect(note(atMm)).toContain('opens out through the elbow end of the cuff');
-    for (const atMm of [34.1, 100, 175.9]) expect(note(atMm)).not.toContain('end of the cuff');
-    const child = [reading('a', 10, 120, 42), reading('b', 130, 120, 42)];
-    expect(reliefNotes(little(70, child), cuffLayout(little(70, child), { ...CUFF_DEFAULTS, straps: 0 }))[0]).toContain('opens out through the edge of the opening');
+  it('starts with one strap where two would cost a relief, and keeps the straps asked for over a relief', () => {
+    const reference = little(45, measured.readings.slice(0, 3));
+    const [shell] = proposals(proposeCuff(withReference(newAssembly('Arm'), reference)));
+    expect(shell!.source.parameters.find(item => item.name === 'cuff.straps')!.value).toBe(1);
+    expect(cuffLayout(reference, { ...CUFF_DEFAULTS, straps: 1 }).reliefs).toHaveLength(1);
+    const two = cuffLayout(reference, CUFF_DEFAULTS);
+    expect([two.straps.length, two.reliefs.length]).toEqual([2, 0]);
+    expect(reliefNotes(reference, two)[0]).toContain('it would leave no room for the strap slots. Use fewer or narrower straps to cut it.');
+  });
+
+  it('keeps one strap over a relief where a short cuff cannot have both', () => {
+    const reference = little(50, [reading('a', 15, 165, 58), reading('b', 80, 200, 70)]);
+    const layout = cuffLayout(reference, startingSettings(reference));
+    expect([layout.straps.length, layout.reliefs.length]).toEqual([1, 0]);
+    expect(reliefNotes(reference, layout)[0]).toContain('it would leave no room for the strap slots');
+  });
+
+  it('calls no place beside a relief that was not cut', () => {
+    const reference: MeasuredReference = { ...measured, readings: measured.readings.slice(0, 3), points: [bony('One', 45, 'little'), bony('Two', 47, 'little')] };
+    const layout = cuffLayout(reference, CUFF_DEFAULTS);
+    expect(layout.reliefs).toEqual([]);
+    expect(layout.fates.map(found => found.fate)).toEqual(['strap', 'strap']);
+  });
+
+  it('says in the reasons how many places got no relief, and why, naming none', () => {
+    const reference: MeasuredReference = { ...measured, points: [bony('Ulna', 25, 'little'), bony('Radius', 100, 'thumb')] };
+    const [shell] = proposals(proposeCuff(withReference(newAssembly('Arm'), reference)));
+    const reasons = shell!.rationale.join('\n');
+    expect(reasons).toContain('1 relief opening of 22 mm, with rounded edges, where the table marks places to keep clear.');
+    expect(reasons).toContain('1 place marked to keep clear gets no relief opening: one there would reach an end of the cuff or the opening. Pad around it or have a clinician check.');
+    expect(reasons).not.toMatch(/Ulna|Radius|bony/i);
+  });
+
+  it('refuses one strap too wide for the cuff in words of one strap', () => {
+    expect(() => cuffLayout(measured, { ...CUFF_DEFAULTS, straps: 1, strapWidthMm: 50, toMm: 75 }))
+      .toThrow('A strap 50 mm wide does not fit on a 60 mm cuff. Use a narrower one.');
   });
 
   it('draws an arm whose end readings are sixteenths of an inch', () => {
@@ -112,14 +143,14 @@ describe('a forearm cuff', () => {
       const reference = { ...little(last), readings: [reading('a', first, 176, 62), reading('b', last, 220, 72)] };
       const layout = cuffLayout(reference, { ...CUFF_DEFAULTS, straps: 0 });
       expect(layout.toMm).toBe(last);
-      expect(reliefNotes(reference, layout)[0]).toContain('Relief opening cut');
+      expect(reliefNotes(reference, layout)[0]).toContain('would reach the elbow end of the cuff');
     }
   });
 
   it('opens in the sketch editor as it was made', async () => {
     const solver = await loadSketchSolver();
-    const opened = { ...measured, points: [bony('End', 25, 'little'), bony('Top', 100, 'top-thumb')] };
-    for (const feature of [...piece('shell').features, ...piece('liner', { straps: 0 }, opened).features]) {
+    const relieved = { ...measured, points: [bony('Side', 60, 'little'), bony('Top', 120, 'top-thumb')] };
+    for (const feature of [...piece('shell').features, ...piece('liner', { straps: 0 }, relieved).features]) {
       if (feature.kind !== 'sketch') continue;
       const solved = solver.analyze(feature);
       expect([solved.conflicting, solved.problem]).toEqual([[], undefined]);
