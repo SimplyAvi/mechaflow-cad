@@ -43,7 +43,7 @@ beforeAll(async () => { kernel = await OcctKernel.init(); });
 
 const solids = new WeakMap<PartDocument, ReturnType<typeof evaluatePart>>();
 const evaluate = (part: PartDocument) => {
-  if (!solids.has(part)) solids.set(part, evaluatePart(kernel, kernelPart(part), { drawing: true }));
+  if (!solids.has(part)) solids.set(part, evaluatePart(kernel, kernelPart(part)));
   return solids.get(part)!;
 };
 const rebuilt: Rebuilt = part => {
@@ -166,7 +166,7 @@ describe('a pin as its own part', () => {
     const dowel = newFastenerPart(firstPin);
     expect(dowel.name).toBe('Ø6 × 20 hardened dowel pin');
     expect(evaluate(dowel).failure).toBeNull();
-    expect(evaluate(dowel).drawing!.bounds).toEqual([[expect.closeTo(-3, 3), expect.closeTo(-3, 3), expect.closeTo(-20, 3)], [expect.closeTo(3, 3), expect.closeTo(3, 3), expect.closeTo(0, 3)]]);
+    expect(evaluatePart(kernel, kernelPart(dowel), { drawing: true }).drawing!.bounds).toEqual([[expect.closeTo(-3, 3), expect.closeTo(-3, 3), expect.closeTo(-20, 3)], [expect.closeTo(3, 3), expect.closeTo(3, 3), expect.closeTo(0, 3)]]);
 
     const pin = newFastenerPart({ component: 'pin', type: 'clevis', diameterMm: 8, lengthMm: 40, grade: 'St' });
     const { solid, failure } = evaluate(pin);
