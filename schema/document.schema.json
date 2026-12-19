@@ -2259,7 +2259,7 @@
     },
     "FastenerFeature": {
       "additionalProperties": false,
-      "description": "The solid of a standard screw modelled as its own part (2.30).",
+      "description": "The solid of a standard screw or pin modelled as its own part (2.30; pins 2.31).",
       "properties": {
         "id": {
           "maxLength": 4096,
@@ -2281,7 +2281,15 @@
           "type": "string"
         },
         "standard": {
-          "$ref": "#/$defs/ScrewReference"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScrewReference"
+            },
+            {
+              "$ref": "#/$defs/PinReference"
+            }
+          ],
+          "title": "Standard"
         },
         "metadata": {
           "additionalProperties": true,
@@ -2894,8 +2902,16 @@
           "title": "Depthmm"
         },
         "standard": {
-          "$ref": "#/$defs/HoleStandard",
-          "default": null
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HoleStandard"
+            },
+            {
+              "$ref": "#/$defs/PinHoleStandard"
+            }
+          ],
+          "default": null,
+          "title": "Standard"
         },
         "metadata": {
           "additionalProperties": true,
@@ -5052,6 +5068,165 @@
       "title": "PatternRun",
       "type": "object"
     },
+    "PinHoleStandard": {
+      "additionalProperties": false,
+      "description": "The pin a hole is made for (2.31). A null length is whatever suits what the pin joins.",
+      "properties": {
+        "component": {
+          "const": "pin",
+          "title": "Component",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "dowel-hardened",
+            "dowel",
+            "clevis"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "diameterMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Diametermm",
+          "type": "number"
+        },
+        "lengthMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lengthmm"
+        },
+        "grade": {
+          "enum": [
+            "hardened",
+            "St",
+            "A1"
+          ],
+          "title": "Grade",
+          "type": "string"
+        },
+        "fit": {
+          "enum": [
+            "press",
+            "slip",
+            "clearance"
+          ],
+          "title": "Fit",
+          "type": "string"
+        },
+        "check": {
+          "$ref": "#/$defs/PinShearCheck",
+          "default": null
+        }
+      },
+      "required": [
+        "component",
+        "type",
+        "diameterMm",
+        "lengthMm",
+        "grade",
+        "fit"
+      ],
+      "title": "PinHoleStandard",
+      "type": "object"
+    },
+    "PinReference": {
+      "additionalProperties": false,
+      "description": "An industry-standard dowel or clevis pin: what it is and its size (2.31). Its dimensions and\nstrength come from the standard's table in the frontend, never from the document.",
+      "properties": {
+        "component": {
+          "const": "pin",
+          "title": "Component",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "dowel-hardened",
+            "dowel",
+            "clevis"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "diameterMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Diametermm",
+          "type": "number"
+        },
+        "lengthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Lengthmm",
+          "type": "number"
+        },
+        "grade": {
+          "enum": [
+            "hardened",
+            "St",
+            "A1"
+          ],
+          "title": "Grade",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "type",
+        "diameterMm",
+        "lengthMm",
+        "grade"
+      ],
+      "title": "PinReference",
+      "type": "object"
+    },
+    "PinShearCheck": {
+      "additionalProperties": false,
+      "description": "The load across a pin that the designer states for a hole (2.31).",
+      "properties": {
+        "shearN": {
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Shearn",
+          "type": "number"
+        },
+        "planes": {
+          "anyOf": [
+            {
+              "maximum": 8,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Planes"
+        },
+        "strengthMpa": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000.0,
+          "title": "Strengthmpa",
+          "type": "number"
+        }
+      },
+      "required": [
+        "shearN",
+        "planes"
+      ],
+      "title": "PinShearCheck",
+      "type": "object"
+    },
     "PlaneFeature": {
       "additionalProperties": false,
       "properties": {
@@ -5828,7 +6003,7 @@
     },
     "ShearPlane": {
       "additionalProperties": false,
-      "description": "How a placed screw is loaded across. A null count is the parts it holds.",
+      "description": "How a placed screw or pin is loaded across. A null count is the parts it holds.",
       "properties": {
         "count": {
           "anyOf": [
@@ -5850,6 +6025,13 @@
           ],
           "title": "Through",
           "type": "string"
+        },
+        "strengthMpa": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000.0,
+          "title": "Strengthmpa",
+          "type": "number"
         }
       },
       "required": [
@@ -6936,7 +7118,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.30",
+      "const": "2.31",
       "title": "Schema Version",
       "type": "string"
     },

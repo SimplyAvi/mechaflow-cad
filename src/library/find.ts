@@ -8,6 +8,7 @@ const everyday: Record<Category, string[]> = {
   screw: ['bolt', 'cap screw', 'allen screw', 'allen bolt', 'allen key', 'hex key', 'hex socket', 'socket head', 'machine screw', 'fastener', 'metric screw', 'threaded'],
   nut: ['hex nut', 'fastener', 'threaded'],
   washer: ['flat washer', 'plain washer', 'fastener', 'spacer ring'],
+  pin: ['dowel', 'dowel pin', 'clevis', 'clevis pin', 'parallel pin', 'locating pin', 'pivot pin', 'hinge pin', 'alignment pin', 'fastener'],
   bearing: ['ball bearing', 'wheel bearing', 'skate bearing', 'radial bearing', 'rotary support', 'axle', 'shaft support', 'shaft'],
   motor: ['shaft', 'output shaft', 'actuator', 'drive'],
   controller: ['microcontroller', 'control board', 'motion controller', 'mcu', 'electronics'],

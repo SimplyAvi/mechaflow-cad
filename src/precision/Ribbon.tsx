@@ -115,7 +115,7 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
   const toFix = commands.checks.badge;
 
   const documentBar = <div key="bar" className="document-bar">
-    {!sketching && barGroup('Document', ['newDesign', 'newPart', 'newAssembly', 'newScrew', 'open', 'save', 'download'])}
+    {!sketching && barGroup('Document', ['newDesign', 'newPart', 'newAssembly', 'newScrew', 'newPin', 'open', 'save', 'download'])}
     {barGroup('Edit', ['undo', 'redo'])}
     {!sketching && <>
       {barGroup('Automate', ['propose', 'proposals', 'partTree'])}

@@ -3,7 +3,7 @@
  * note with the matching size on offer, never a refusal: the designer may mean exactly what they drew. */
 import { Vector3 } from 'three';
 import { editDocument } from '../precision/documentFile';
-import { identity, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type HoleStandard, type Mate, type PartDocument, type Proposal } from '../precision/documents';
+import { identity, isPinHole, isScrewHole, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type HoleStandard, type Mate, type PartDocument, type Proposal } from '../precision/documents';
 import { frameMatrix, mateFrames } from '../precision/mates';
 import { createGeometry } from '../precision/model';
 import { solidFeature, type Rebuilt } from '../precision/partSolid';
@@ -12,6 +12,7 @@ import type { Units } from '../units/units';
 import { holeGroup, holeKey, holesOf, threadsOn, withHoleDiameter, type HoleRef } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
 import { jointsOf, repinned, withReference } from './joints';
+import { pinFitLabels } from './pinStandards';
 import { fitsOfType, followsStandard, holeDiameterMm, isThreadedFit, referenceFor, sizeKey, threadInfo, threadKey, threadsOfType } from './standards';
 import { itemFor, sharedView, type LibraryView } from './view';
 
@@ -28,7 +29,7 @@ interface Round {
   bearing?: string;
   /** The thread it carries, as a designation. */
   threaded?: string;
-  /** The screw the hole is made for. */
+  /** The screw or pin the hole is made for. */
   standard?: HoleStandard;
   /** How the hole is changed, when it is one of the designer's own that can be. */
   ref?: HoleRef;
@@ -86,15 +87,15 @@ function threadOf(part: PartDocument, rebuilt: Rebuilt | undefined, face: RoundT
     && onAxis(new Vector3(...thread.start), new Vector3(...thread.direction).normalize(), center, axis)
     && Math.abs(new Vector3(...thread.start).addScaledVector(new Vector3(...thread.direction), thread.lengthMm / 2).sub(center).dot(axis)) < (thread.lengthMm + face.lengthMm) / 2 - 1e-3);
   const feature = mark && part.features.find(item => item.id === mark.featureId);
-  return feature?.kind === 'thread' ? feature.designation : feature?.kind === 'hole' ? feature.standard?.thread : undefined;
+  return feature?.kind === 'thread' ? feature.designation : feature?.kind === 'hole' && isScrewHole(feature.standard) ? feature.standard.thread : undefined;
 }
 
-/** The round faces at one end of a mate, or none for a screw, nut or washer, which the screw check covers. */
+/** The round faces at one end of a mate, or none for a screw, nut, washer or pin, which their joint checks cover. */
 function endRounds(assembly: AssemblyDocument, mate: Mate, end: number, view: LibraryView, rebuilt: Rebuilt | undefined): Round[] {
   const { instanceId } = mate.ends[end];
   const instance = assembly.instances.find(item => item.id === instanceId)!;
   const part = resolvePart(assembly, instance.reference), item = itemFor(part, view);
-  if (item && ['screw', 'washer', 'nut'].includes(item.category)) return [];
+  if (item && ['screw', 'washer', 'nut', 'pin'].includes(item.category)) return [];
   const matrix = frameMatrix(mateFrames(assembly, mate)[end]);
   const origin = new Vector3().setFromMatrixColumn(matrix, 3), axis = new Vector3().setFromMatrixColumn(matrix, 2).normalize();
   return roundsOf(part, rebuilt).filter(face => onAxis(new Vector3(...face.center), new Vector3(...face.axis).normalize(), origin, axis)).map((face): Round => {
@@ -102,7 +103,7 @@ function endRounds(assembly: AssemblyDocument, mate: Mate, end: number, view: Li
     if (item) return { ...base, ...item.category === 'bearing' && { bearing: item.designation } };
     const own = face.hole ? refOf(part, rebuilt, face) : undefined;
     const standard = own?.standard && followsStandard(base.diameterMm, own.standard) ? own.standard : undefined;
-    const threaded = threadOf(part, rebuilt, face) ?? (standard && isThreadedFit(standard.fit) ? standard.thread : undefined);
+    const threaded = threadOf(part, rebuilt, face) ?? (isScrewHole(standard) && isThreadedFit(standard.fit) ? standard.thread : undefined);
     // A thread the designer added as its own feature would not follow a new diameter, so that hole is not offered.
     const fixed = own !== undefined && threadsOn(part, holeGroup(part, own.ref)).length > 0;
     return { ...base, ...own && !fixed && { ref: own.ref }, ...standard && { standard }, ...threaded && { threaded } };
@@ -115,12 +116,14 @@ type Role = 'clearance' | 'tapped';
 interface Reading { thread: string; role: Role }
 
 /** The screw a hole says it is for. */
-const namedThread = (round: Round): string | undefined => round.threaded ?? round.standard?.thread;
+const namedThread = (round: Round): string | undefined => round.threaded ?? (isScrewHole(round.standard) ? round.standard.thread : undefined);
 /** The screws a hole can serve: what it says it is for, else the screw `other` names where it suits that one,
  * else every size its diameter is a standard hole of. */
 function readings(round: Round, other?: Round): Reading[] {
   if (round.threaded) return [{ thread: round.threaded, role: 'tapped' }];
-  if (round.standard) return [{ thread: round.standard.thread, role: 'clearance' }];
+  if (isScrewHole(round.standard)) return [{ thread: round.standard.thread, role: 'clearance' }];
+  // A pin hole takes its pin and no screw.
+  if (round.standard) return [];
   const asked = other && namedThread(other), role = asked && holeFor(threadKey(asked), round.diameterMm);
   if (asked && role) return [{ thread: asked, role }];
   return threadsOfType('socket-head').flatMap(({ designation }): Reading[] => {
@@ -139,13 +142,16 @@ const article = (word: string) => /^[aeioM8]/.test(word) ? 'an' : 'a';
 /** "M5 clearance hole", "M4 threaded hole", or the diameter. */
 function holeName(round: Round): string {
   if (round.threaded) return `${threadKey(round.threaded)} threaded hole`;
-  if (round.standard) return `${threadKey(round.standard.thread)} clearance hole`;
+  if (isScrewHole(round.standard)) return `${threadKey(round.standard.thread)} clearance hole`;
+  if (round.standard) return `${size(round)} pin hole`;
   const [first] = readings(round);
   return first?.role === 'clearance' ? `${threadKey(first.thread)} clearance hole` : `${size(round)} hole`;
 }
 
 /** Whether one pin, or one screw with what it threads into, suits both holes. */
 function holesSuit(a: Round, b: Round): boolean {
+  // A pin goes through holes of its own size.
+  if ([a, b].some(round => isPinHole(round.standard))) return ![a, b].some(namedThread) && Math.abs(a.diameterMm - b.diameterMm) <= SAME_MM;
   // An opening that is no screw's hole and over twice the other lets something through, such as a motor's
   // boss or a cable, on the same line as the joint: it is not the other half of it.
   const [small, large] = a.diameterMm < b.diameterMm ? [a, b] : [b, a];
@@ -175,11 +181,16 @@ function offer(round: Round, other: Round): HoleOffer[] {
     label: `Make the ${round.partName} hole ${what}`, instanceId: round.instanceId, ref: round.ref!, diameterMm, ...standard && { standard },
   }];
   if (!other.hole) return made(other.diameterMm, `Ø${mm(other.diameterMm)} mm`);
+  if (isPinHole(other.standard)) {
+    // A dowel is held in one part and slides into the other; a clevis pin passes both.
+    const { check: _, ...pin } = other.standard, fit = pin.fit === 'press' ? 'slip' as const : pin.fit;
+    return made(pin.diameterMm, `a pin hole for the same pin (Ø${mm(pin.diameterMm)} mm, ${pinFitLabels[fit].toLowerCase()})`, { ...pin, lengthMm: null, fit });
+  }
   const [wanted] = readings(other, round);
   if (!wanted) return made(other.diameterMm, `Ø${mm(other.diameterMm)} mm`);
   // A screw passes one part and threads into the other, or passes both into a nut.
   const role: Role = wanted.role === 'tapped' ? 'clearance' : round.threaded || readings(round).some(reading => reading.role === 'tapped') ? 'tapped' : 'clearance';
-  const type = other.standard?.type ?? 'socket-head';
+  const screw = isScrewHole(other.standard) ? other.standard : undefined, type = screw?.type ?? 'socket-head';
   const fit = role === 'tapped' ? type === 'self-tapping' ? 'pilot' as const : 'tapped' as const : 'normal' as const;
   const key = threadKey(wanted.thread);
   // A set or a tapping screw has no clearance fit to name, so the hole it passes is a plain diameter.
@@ -190,7 +201,7 @@ function offer(round: Round, other: Round): HoleOffer[] {
   const diameterMm = holeDiameterMm({ type, thread: wanted.thread, fit });
   if (diameterMm === undefined) return [];
   const what = `${article(key)} ${key} ${role === 'tapped' ? 'threaded' : 'clearance'} hole (Ø${mm(diameterMm)} mm)`;
-  const standard: HoleStandard = { ...referenceFor(type, wanted.thread, { grade: other.standard?.grade }), lengthMm: null, fit };
+  const standard: HoleStandard = { ...referenceFor(type, wanted.thread, { grade: screw?.grade }), lengthMm: null, fit };
   return made(diameterMm, what, standard);
 }
 
@@ -265,8 +276,10 @@ export function proposeHoleSize<T extends CadDocument>(document: T, chosen: Hole
   }
   const { ref } = chosen;
   const feature = ref.kind === 'hole' ? before.features.find(item => item.id === ref.featureId) : undefined;
-  const check = feature?.kind === 'hole' ? feature.standard?.check : undefined;
-  let after = chosen.standard ? withReference(before, chosen.ref, { ...chosen.standard, ...check && { check } }) : before;
+  // A load stated for the hole stays with it while it is made for the same kind of part.
+  const held = feature?.kind === 'hole' ? feature.standard : undefined;
+  const check = held && held.component === chosen.standard?.component ? held.check : undefined;
+  let after = chosen.standard ? withReference(before, chosen.ref, { ...chosen.standard, ...check && { check } } as HoleStandard) : before;
   after = { ...withHoleDiameter(after, chosen.ref, chosen.diameterMm), revision: before.revision + 1, versionId: identity() };
   const groupId = identity();
   const changes: AssemblyChange[] = [{ collection: 'parts', before, after }, ...repinned(assembly, before, after)];

@@ -8,9 +8,9 @@ import { solidFeature, sweptExtent, type Extent } from '../precision/partSolid';
 import { profileEntities } from '../precision/sketchGeometry';
 import { editDocument } from '../precision/documentFile';
 import {
-  identity, referenceTo, resolvePart,
+  identity, isPinHole, isScrewHole, referenceTo, resolvePart,
   type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartChange,
-  type FaceReference, type HoleStandard, type Metadata, type PartDocument, type PartFeature, type Proposal, type ScrewReference, type SketchFeature, type ThreadFeature, isStandardPart, isSwept } from '../precision/documents';
+  type FaceReference, type HoleStandard, type Metadata, type PartDocument, type PartFeature, type PinHoleStandard, type Proposal, type ScrewHoleStandard, type ScrewReference, type SketchFeature, type ThreadFeature, isStandardPart, isSwept } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
 import type { Vec3 } from '../precision/model';
 import { framePoint, planeFramesOf, planeKeyOf } from '../precision/planes';
@@ -19,23 +19,24 @@ import { WIRE_PASSAGE } from '../precision/wirePassage';
 import { itemById, items, type LibraryItem } from './catalog';
 import { clearanceThread, holeFor, holeSize, holeSizes, tappingThread } from './holeSizes';
 import { libraryPartDocument } from './part';
+import { pinDesignation, pinDims, pinHoleClass, pinFitText, pinLengths, pinTypeName } from './pinStandards';
 import {
-  designationOfKey, fitLabels, followsHole, followsStandard, isThreadedFit, referenceFor, referenceProblem, lengthsOf, lengthText, nutItemId, screwDims, screwItemId, screwOfItemId, seriesOf, threadKey, washerItemId,
+  designationOfKey, fitLabels, followsHole, followsStandard, isThreadedFit, referenceFor, referenceProblem, lengthsOf, lengthText, nutItemId, pinItemId, pinOfItemId, screwDims, screwItemId, screwOfItemId, seriesOf, threadKey, washerItemId,
 } from './standards';
 import { itemFor } from './view';
 
 export const FASTENER_RECIPE = 'standard-fasteners';
 
-/** What a screw of a fastened joint remembers, on its component's metadata: the washer and nut that go
- * with it and the hole it passes through or threads into in every part the joint holds. The washer and
- * nut name their screw. */
+/** What a screw or pin of a fastened joint remembers, on its component's metadata: the washer and nut that go
+ * with a screw, and the hole it passes through or threads into in every part the joint holds. The washer and
+ * nut name their screw. A pin takes neither. */
 export const JOINT = 'joint';
 export const JOINT_OF = 'jointOf';
 export interface JointMemory { hardware: string[]; holes: { instanceId: string; ref: HoleRef }[] }
 
-/** Whether a part is a screw, nut or washer: one from the standard library, or a standard screw modeled as its own part. */
+/** Whether a part is a screw, nut, washer or pin: one from the standard library, or a standard screw or pin modeled as its own part. */
 export const isFastenerPart = (part: PartDocument): boolean =>
-  ['screw', 'nut', 'washer'].includes(itemFor(part)?.category ?? (part.source.kind === 'library' ? itemById(part.source.itemId)?.category : undefined) ?? '');
+  ['screw', 'nut', 'washer', 'pin'].includes(itemFor(part)?.category ?? (part.source.kind === 'library' ? itemById(part.source.itemId)?.category : undefined) ?? '');
 
 export const HOLE_RECIPE = 'standard-holes';
 
@@ -49,12 +50,12 @@ export const holeKey = (ref: HoleRef): string =>
   ref.kind === 'circle' ? `circle:${ref.sketchId}:${ref.entityId}` : `${ref.kind}:${ref.featureId}${ref.kind === 'hole' && ref.span ? `:${ref.span}` : ''}`;
 
 /** A round hole of one part, in its own coordinates: from `from`, `lengthMm` along `axis`.
- * `standard` is the screw the hole is made for, while the hole is still the size it says. `threads` is where it is
+ * `standard` is the screw or pin the hole is made for, while the hole is still the size it says. `threads` is where it is
  * threaded, measured from `from`, by the thread features on it or the screw it is tapped for. */
 export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; standard?: HoleStandard; threads?: { designation: string; fromMm: number; toMm: number }[] }
 type Wall = Pick<Hole, 'from' | 'axis' | 'lengthMm'> & { faces: string[] };
 
-/** The screw a hole feature is made for, while its diameter still follows it. */
+/** The screw or pin a hole feature is made for, while its diameter still follows it. */
 export const holeStandard = (feature: PartFeature): HoleStandard | undefined =>
   feature.kind === 'hole' && feature.standard && followsStandard(feature.diameterMm, feature.standard) ? feature.standard : undefined;
 
@@ -74,7 +75,7 @@ export const threadsOn = (part: PartDocument, refs: HoleRef[]): ThreadFeature[] 
 /** What one wall of a hole is made for. Thread features say what it is, over a screw it was drilled for, and
  * each runs along all the walls of its face, so one that is cut short may not reach this one. */
 function madeFor(part: PartDocument, wall: Wall, walls: Wall[], standard?: HoleStandard): Pick<Hole, 'standard' | 'threads'> {
-  const own = standard && isThreadedFit(standard.fit) ? { designation: standard.thread, fromMm: 0, toMm: wall.lengthMm } : undefined;
+  const own = isScrewHole(standard) && isThreadedFit(standard.fit) ? { designation: standard.thread, fromMm: 0, toMm: wall.lengthMm } : undefined;
   const features = part.features.filter((item): item is ThreadFeature => item.kind === 'thread' && wall.faces.includes(unsplit(faceKey(item.face))));
   if (!features.length) return { ...standard && { standard }, ...own && { threads: [own] } };
   const along = (point: Vec3) => dot(point, wall.axis) - dot(wall.from, wall.axis);
@@ -484,10 +485,10 @@ function byDiameter(line: Stack): Choice | null {
 
 /** A line with a hole made for a standard screw, or threaded for one: that screw, at its length or one that reaches. */
 function byReference(line: Stack, nameOf: (instanceId: string) => string): Choice | null {
-  const like = line.spans.find(span => span.standard && !followsHole(span.standard.type))?.standard;
+  const like = line.spans.map(span => span.standard).filter(isScrewHole).find(standard => !followsHole(standard.type));
   // A thread feature names the thread and no more: the kind of screw is the one another hole asks for.
-  const asks = ({ standard, threads }: Span): HoleStandard | undefined => {
-    if (standard || !threads) return standard;
+  const asks = ({ standard, threads }: Span): ScrewHoleStandard | undefined => {
+    if (isScrewHole(standard) || !threads) return isScrewHole(standard) ? standard : undefined;
     const made = referenceFor(like?.type ?? 'socket-head', threads[0].designation, like);
     return referenceProblem(made) ? undefined : { ...made, lengthMm: like?.thread === made.thread ? like.lengthMm : null, fit: 'tapped' };
   };
@@ -531,6 +532,47 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
   };
 }
 
+/* Pins in the holes made for them */
+
+/** A pin goes into a hole this much wider than itself and still joins it; anything wider is another feature on the line. */
+export const PIN_PASS_MM = 1;
+/** What goes on one line of pin holes: the pin, where it sits along the line, and the component that keeps it. */
+interface PinChoice {
+  item: LibraryItem; standard: PinHoleStandard; asked: Span; held: Span[];
+  /** How far along the line the pin's origin is: under a clevis pin's head, or a dowel's far end. */
+  at: number; host: string; why: string[];
+}
+
+/** A line with a hole made for a standard pin: that pin, at the length the hole asks for or one that suits
+ * what it joins. A dowel sits inside the holes, over the face where two parts meet. A clevis pin has its
+ * head on the outer face and runs on far enough for its split pin to be clear of the last part. */
+function byPin(line: Stack): PinChoice | string {
+  const asked = line.spans.find(span => isPinHole(span.standard))!;
+  const standard = asked.standard as PinHoleStandard;
+  const { type, diameterMm, grade, lengthMm: stated } = standard;
+  const held = line.spans.filter(span => span.diameterMm <= diameterMm + PIN_PASS_MM).sort((a, b) => a.low - b.low);
+  const low = Math.min(...held.map(span => span.low)), high = Math.max(...held.map(span => span.high));
+  const { head } = pinDims(standard), lengths = pinLengths(type, diameterMm);
+  const grip = high - low, needed = head ? grip + head.splitHoleFromEndMm + head.splitHoleMm / 2 : 0;
+  const suits = (length: number) => head ? length >= needed - 1e-9 : length <= grip + 1e-9;
+  const chosen = stated !== null && suits(stated) ? stated : head ? lengths.find(suits) : lengths.filter(suits).at(-1);
+  if (chosen === undefined) {
+    return `No Ø${diameterMm} ${pinTypeName(type)} is ${head ? `long enough to pass ${tidy(grip)} mm of parts and take its split pin` : `short enough to sit inside ${tidy(grip)} mm of holes`}.`;
+  }
+  const parting = held.find((span, i) => i > 0 && span.instanceId !== held[i - 1].instanceId);
+  const meet = parting ? (parting.low + held[held.indexOf(parting) - 1].high) / 2 : (low + high) / 2;
+  const end = head ? high : Math.min(high - chosen, Math.max(low, meet - chosen / 2)) + chosen;
+  const press = held.find(span => isPinHole(span.standard) && span.standard.fit === 'press');
+  const host = head ? held.reduce((top, span) => span.high > top.high ? span : top) : press ?? held[0];
+  const item = itemById(pinItemId({ component: 'pin', type, diameterMm, lengthMm: chosen, grade }));
+  if (!item) return `The table has no Ø${diameterMm} ${pinTypeName(type)}.`;
+  return {
+    item, standard, asked, held, at: end, host: host.instanceId,
+    why: stated !== null && stated !== chosen
+      ? [`The hole asks for ${stated} mm, which ${head ? 'is too short to take its split pin past the parts' : 'is longer than the holes it sits in'}, so this is ${chosen} mm.`] : [],
+  };
+}
+
 function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Proposal[] {
   // A hole feature is read in full only from the built solid; without it the stack could be missing a wall or a part.
   const unbuilt = assembly.instances.filter(instance => {
@@ -538,7 +580,7 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
     return part.features.some(feature => feature.kind === 'hole') && !solidFeature(part, rebuilt);
   });
   if (unbuilt.length) throw Error(`The holes cannot be read until the parts are built. Not built yet: ${unbuilt.map(item => item.name).join(', ')}. Add fasteners again when the model has settled.`);
-  const taken = assembly.instances.filter(instance => itemFor(resolvePart(assembly, instance.reference))?.category === 'screw').map(instance => {
+  const taken = assembly.instances.filter(instance => ['screw', 'pin'].includes(itemFor(resolvePart(assembly, instance.reference))?.category ?? '')).map(instance => {
     const direction = new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
     const at = new Vector3(...instance.positionMm);
     return { direction: upward(direction), foot: at.clone().addScaledVector(upward(direction), -at.dot(upward(direction))) };
@@ -547,14 +589,35 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
   interface Group { choice: Choice; seats: Seat[]; nutSeats: Seat[]; grips: number[]; why: string[]; holes: JointMemory['holes'][]; lone: number }
   const groups = new Map<string, Group>();
   const unmatched = new Map<number, number>();
-  let fitted = 0;
+  let fitted = 0, pinned = 0;
+  const pinGroups = new Map<string, { choice: PinChoice; seats: Seat[]; holes: JointMemory['holes'][]; why: string[]; lone: number }>();
+  const noPin: string[] = [];
   for (const line of stacks(assembly, rebuilt)) {
+    const filled = taken.some(item => item.direction.dot(line.direction) > 1 - 1e-6 && item.foot.distanceTo(line.foot) <= LINE_TOLERANCE_MM);
+    if (line.spans.some(span => isPinHole(span.standard))) {
+      if (filled) {
+        pinned++;
+        continue;
+      }
+      const choice = byPin(line);
+      if (typeof choice === 'string') {
+        if (!noPin.includes(choice)) noPin.push(choice);
+        continue;
+      }
+      const group = pinGroups.get(choice.item.itemId) ?? { choice, seats: [], holes: [], why: [], lone: 0 };
+      group.seats.push({ point: line.foot.clone().addScaledVector(line.direction, choice.at).toArray() as Vec3, rotationRad: rotationTo(line.direction), host: choice.host });
+      group.holes.push(choice.held.map(span => ({ instanceId: span.instanceId, ref: span.ref })));
+      group.why.push(...choice.why.filter(text => !group.why.includes(text)));
+      if (new Set(choice.held.map(span => span.instanceId)).size === 1) group.lone++;
+      pinGroups.set(choice.item.itemId, group);
+      continue;
+    }
     const choice = line.spans.some(span => span.standard || span.threads) ? byReference(line, nameOf) : byDiameter(line);
     if (!choice && !line.spans.some(span => clearanceThread(span.diameterMm))) {
       for (const span of line.spans) unmatched.set(tidy(span.diameterMm), (unmatched.get(tidy(span.diameterMm)) ?? 0) + 1);
       continue;
     }
-    if (taken.some(item => item.direction.dot(line.direction) > 1 - 1e-6 && item.foot.distanceTo(line.foot) <= LINE_TOLERANCE_MM)) {
+    if (filled) {
       fitted++;
       continue;
     }
@@ -584,10 +647,10 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
   }
 
   const others = [...unmatched].map(([diameter, count]) => `${count} × Ø${diameter}`).join(', ');
-  const skipped = others ? [`Not fastened, no standard clearance size matches: ${others} mm.`] : [];
-  if (!groups.size) {
-    throw Error(fitted ? 'Every standard clearance hole already has a library screw.'
-      : `No standard screw clearance holes (M3 to M8, or a hole made for a standard screw) were found in the custom parts.${others ? ` Holes found: ${others} mm.` : ''}`);
+  const skipped = [...others ? [`Not fastened, no standard clearance size matches: ${others} mm.`] : [], ...noPin];
+  if (!groups.size && !pinGroups.size) {
+    throw Error(noPin.length ? noPin.join(' ') : pinned ? 'Every hole already has its library screw or pin.' : fitted ? 'Every standard clearance hole already has a library screw.'
+      : `No standard screw clearance holes (M3 to M8, or a hole made for a standard screw or pin) were found in the custom parts.${others ? ` Holes found: ${others} mm.` : ''}`);
   }
   const groupId = identity();
   // Proposals build on one another, so later ones number and reuse parts correctly.
@@ -596,7 +659,20 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
     working = { ...working, instances: [...working.instances, ...changes.flatMap(change => change.collection === 'instances' ? [change.after!] : [])] };
     return changes;
   };
-  return [...groups.values()].flatMap(({ choice, seats, nutSeats, grips, why, holes, lone }, i) => {
+  const pins = [...pinGroups.values()].map(({ choice, seats, holes, why, lone }, i) => {
+    const { item, standard, asked } = choice, count = seats.length, id = `${groupId}:pins-${i + 1}`;
+    const reference = pinOfItemId(item.itemId)!, { head } = pinDims(reference);
+    return proposal(id, groupId, `${count} × Ø${reference.diameterMm} × ${reference.lengthMm} ${pinTypeName(reference.type)}${count === 1 ? '' : 's'}`, [
+      `Standard ${pinDesignation(reference)}, the pin the ${pinHoleClass(standard.fit)} hole (Ø${reference.diameterMm} mm) in ${nameOf(asked.instanceId)} is made for.`,
+      `${pinFitText(reference.type, reference.diameterMm, standard.fit)}.`,
+      ...why,
+      ...head ? [`A split pin goes through the Ø${head.splitHoleMm} mm hole ${head.splitHoleFromEndMm} mm from the end, clear of the parts. Split pins are not in the library, so none is placed.`] : [],
+      ...!lone ? [] : [`${lone === count ? count === 1 ? 'This pin is' : 'These pins are' : `${lone} of these ${count} pins are`} in the holes of one part only, so ${lone === 1 ? 'it joins' : 'they join'} nothing in the model. Keep ${lone === 1 ? 'it' : 'them'} to locate something that is not modeled; otherwise reject.`],
+      'Checks says whether the pin shears. State its load in Standard parts, on the placed pin, where the weights of the design do not tell it.',
+      ...i || groups.size ? [] : skipped,
+    ], add(placements(working, item, seats, id, k => ({ [JOINT]: { hardware: [], holes: holes[k] } satisfies JointMemory }))), FASTENER_RECIPE);
+  });
+  return [...pins, ...[...groups.values()].flatMap(({ choice, seats, nutSeats, grips, why, holes, lone }, i) => {
     const { thread, screw, washer, nut, tap } = choice;
     const id = `${groupId}:screws-${i + 1}`, count = seats.length;
     const nutId = `${groupId}:nuts-${i + 1}`;
@@ -630,7 +706,7 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
     return [screws, proposal(nutId, groupId, `${count} × ${thread} nut${plural}`, [
       `Standard ${nut.designation} behind the parts. Reject this if the screw goes into a thread or a part that is not modeled.`,
     ], add(placements(working, nut, nutSeats, nutId, rememberOther)), FASTENER_RECIPE, [id])];
-  });
+  })];
 }
 
 /* Hole sizes for a part */

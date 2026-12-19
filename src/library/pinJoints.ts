@@ -1,0 +1,79 @@
+/* Pin joints: a dowel or clevis pin with the holes it goes through. Like a screwed joint (`joints.ts`), it is
+ * read from what the pin remembers, set when Add fasteners places it, or else from the holes on its line. */
+import { Euler, Vector3 } from 'three';
+import { isPinHole, resolvePart, type AssemblyDocument, type AssemblyInstance, type PinHoleStandard, type PinReference, type PinShearCheck } from '../precision/documents';
+import type { Rebuilt } from '../precision/partSolid';
+import { poseMatrix } from '../precision/mates';
+import type { LibraryItem } from './catalog';
+import { holeKey, holesOf, JOINT, LINE_TOLERANCE_MM, lineSpan, PIN_PASS_MM, shankReaches, stacks, upward, type HoleRef, type JointMemory } from './fasteners';
+import { pinOfItemId } from './standards';
+import { itemFor, sharedView, type LibraryView } from './view';
+
+export interface PinJointHole {
+  /** The component the hole is in, and its name. */
+  instanceId: string;
+  partName: string;
+  ref: HoleRef;
+  diameterMm: number;
+  /** Where it lies along the pin, measured from under the head or a dowel's top end: the pin runs from -length to 0. */
+  low: number;
+  high: number;
+  /** The pin the hole is made for, when it names one. */
+  standard?: PinHoleStandard;
+}
+
+export interface PinJoint {
+  /** The pin's component id, which names the joint. */
+  id: string;
+  pin: AssemblyInstance;
+  item: LibraryItem;
+  reference: PinReference;
+  holes: PinJointHole[];
+  /** The components whose hole the pin remembers but that is not there, or not built yet. */
+  missing: string[];
+}
+
+const zAxis = (instance: AssemblyInstance) => new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
+
+/** Every pin placed in the assembly, with the holes it goes through. */
+export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = sharedView, rebuilt?: Rebuilt): PinJoint[] {
+  const placed = assembly.instances.flatMap(instance => {
+    const item = itemFor(resolvePart(assembly, instance.reference), view);
+    const reference = item?.category === 'pin' ? pinOfItemId(item.itemId) : undefined;
+    return item && reference ? [{ instance, item, reference }] : [];
+  });
+  if (!placed.length) return [];
+  const lines = stacks(assembly, rebuilt);
+  return placed.map(({ instance, item, reference }): PinJoint => {
+    const memory = instance.metadata[JOINT] as Partial<JointMemory> | undefined;
+    const head = new Vector3(...instance.positionMm), axis = upward(zAxis(instance));
+    const above = head.dot(axis), up = zAxis(instance).dot(axis) > 0;
+    const { lengthMm, diameterMm } = reference;
+    const spans: { instanceId: string; ref: HoleRef }[] = Array.isArray(memory?.holes) ? memory.holes
+      : (lines.find(found => found.direction.dot(axis) > 1 - 1e-6 && found.foot.distanceTo(head.clone().addScaledVector(axis, -above)) <= LINE_TOLERANCE_MM)?.spans ?? [])
+        .filter(span => span.diameterMm <= diameterMm + PIN_PASS_MM
+          && (up ? shankReaches(lengthMm, span.low - above, span.high - above) : shankReaches(lengthMm, above - span.high, above - span.low)))
+        .map(({ instanceId, ref }) => ({ instanceId, ref }));
+    const missing = new Set<string>();
+    const holes = spans.flatMap(({ instanceId, ref }): PinJointHole[] => {
+      const owner = assembly.instances.find(candidate => candidate.id === instanceId);
+      const hole = owner && holesOf(resolvePart(assembly, owner.reference), rebuilt).find(candidate => holeKey(candidate.ref) === holeKey(ref));
+      if (owner && !hole) missing.add(owner.name);
+      if (!owner || !hole) return [];
+      const matrix = poseMatrix(owner), along = zAxis(instance);
+      const { low, high } = lineSpan(hole, point => point.applyMatrix4(matrix).sub(head).dot(along));
+      return [{ instanceId, partName: owner.name, ref, diameterMm: hole.diameterMm, low, high, ...isPinHole(hole.standard) && { standard: hole.standard } }];
+    });
+    return { id: instance.id, pin: instance, item, reference, holes, missing: [...missing] };
+  });
+}
+
+/** The holes of a joint the pin goes into. */
+export const pinSpans = (joint: PinJoint): PinJointHole[] => joint.holes.filter(hole => shankReaches(joint.reference.lengthMm, hole.low, hole.high));
+
+/** What the holes of a joint say of the load across its pin: the largest load stated on any of them, and with
+ * it the planes and strength stated there. */
+export function pinHoleCheck(joint: PinJoint): (PinShearCheck & { partName: string }) | undefined {
+  return joint.holes.flatMap(hole => hole.standard?.check ? [{ ...hole.standard.check, partName: hole.partName }] : [])
+    .sort((a, b) => b.shearN - a.shearN)[0];
+}

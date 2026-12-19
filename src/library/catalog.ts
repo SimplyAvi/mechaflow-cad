@@ -5,7 +5,8 @@
 import data from '../../data/standard-parts.seed.json';
 import type { PrimitiveFeature, Vec3 } from '../precision/model';
 import type { Quantity as UnitQuantity } from '../units/units';
-import { componentSources, standardItem } from './standards';
+import { listedPins, pinTypeIds, pinTypes } from './pinStandards';
+import { componentSources, pinItemId, standardItem } from './standards';
 
 export const LIBRARY_ID = data.libraryId;
 export const LIBRARY_TITLE = data.title;
@@ -70,9 +71,9 @@ export interface Source {
   id: string; issuingBody: string; identifier: string; title: string; url: string; retrievedOn: string; summary: string;
 }
 export type ElectronicsCategory = 'controller' | 'driver' | 'supply' | 'converter' | 'estop' | 'relay' | 'limit-switch' | 'fuse';
-export type Category = 'screw' | 'nut' | 'washer' | 'bearing' | 'motor' | ElectronicsCategory;
+export type Category = 'screw' | 'nut' | 'washer' | 'pin' | 'bearing' | 'motor' | ElectronicsCategory;
 export const categoryLabels: Record<Category, string> = {
-  screw: 'Screws', nut: 'Nuts', washer: 'Washers', bearing: 'Bearings', motor: 'Motors',
+  screw: 'Screws', nut: 'Nuts', washer: 'Washers', pin: 'Pins', bearing: 'Bearings', motor: 'Motors',
   controller: 'Controller boards', driver: 'Stepper drivers', supply: 'Power supplies', converter: 'DC-DC converters',
   estop: 'Emergency stops', relay: 'Relays', 'limit-switch': 'Limit switches', fuse: 'Fuses',
 };
@@ -234,6 +235,12 @@ function washers(): LibraryItem[] {
   }, priceSource.sourceId));
 }
 
+/** The pins the browser lists, in each type's first steel; a hole or a pin part reaches every size in the table. */
+const listedPinItems = (): LibraryItem[] => pinTypeIds.flatMap(type => listedPins[type].map(size => {
+  const [diameterMm, lengthMm] = size.split('x').map(Number);
+  return standardItem(pinItemId({ component: 'pin', type, diameterMm, lengthMm, grade: pinTypes[type].grades[0] }))!;
+}));
+
 function bearings(): LibraryItem[] {
   return data.bearings.map((bearing): LibraryItem => withSources({
     itemId: bearing.itemId, version: bearing.version, category: 'bearing',
@@ -356,7 +363,7 @@ function electronics(): LibraryItem[] {
   });
 }
 
-export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...bearings(), ...motors(), ...electronics()];
+export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...listedPinItems(), ...bearings(), ...motors(), ...electronics()];
 const byId = new Map(items.map(item => [item.itemId, item]));
 
 /** A hobby servo: a motor with a signal pin. A version that predates the recorded kind is told by its id. */

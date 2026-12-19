@@ -946,8 +946,8 @@ export const partPictures = (id: string): Step => ({
 
     // Browsing is by picture: each option shows its part, and a list is one press away.
     await expect(parts.getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(options).toHaveCount(79);
-    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(79);
+    await expect(options).toHaveCount(93);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(93);
 
     // Words people use find parts the catalog names differently.
     for (const [words, name] of [

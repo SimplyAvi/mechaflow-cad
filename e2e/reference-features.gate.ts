@@ -216,3 +216,111 @@ test('joined holes made for different screws are noted, and the matching size is
     await stop();
   }
 });
+
+/**
+ * Standard pins in the real app: two plates holed for a clevis pin, the pin placed through them and judged for shear,
+ * its size changed in one review, and a dowel pin modeled as its own part and kept through a reload.
+ */
+test('a clevis pin joins two plates, says whether it shears, changes size in one review, and a pin is its own part', async ({ page }, testInfo) => {
+  const stop = await startBackend(testInfo.outputPath('api-artifacts'));
+  try {
+    page.setDefaultTimeout(20_000);
+    await page.goto(workspacePath);
+    const title = page.getByRole('textbox', { name: 'Document name' });
+    /** A 40 by 30 plate, 5 thick, with a hole through its middle for a 6 mm clevis pin. */
+    const plate = async (name: string) => {
+      await command(page, 'New part');
+      await title.fill(name);
+      await title.press('Enter');
+      await command(page, 'Rectangle');
+      await page.getByRole('button', { name: 'XY', exact: true }).click();
+      await point(page, 0, 0);
+      await point(page, 40, 30);
+      await command(page, 'Finish sketch');
+      await command(page, 'Extrude');
+      await page.getByLabel('Extrusion depth (mm)').fill('5');
+      await page.getByRole('button', { name: 'Create extrusion' }).click();
+      await command(page, 'Hole');
+      await choose(page, 'Start face', 'Top face');
+      await page.getByRole('combobox', { name: 'Hole type', exact: true }).selectOption('pin');
+      await page.getByRole('combobox', { name: 'Pin', exact: true }).selectOption('clevis');
+      await page.getByRole('combobox', { name: 'Pin size', exact: true }).selectOption('6');
+      await expect(page.getByRole('textbox', { name: 'Diameter (mm)', exact: true })).toHaveValue('6');
+      await page.getByRole('button', { name: 'Create hole' }).click();
+      await expect(tree(page).getByRole('button', { name: /^Hole 1/ })).toBeVisible();
+      await command(page, 'Save');
+      await expect(page.getByRole('contentinfo')).toContainText(`Saved ${name}`);
+    };
+    await plate('Base plate');
+    await plate('Top plate');
+
+    await command(page, 'New assembly');
+    for (const name of ['Base plate', 'Top plate']) {
+      await command(page, 'Insert component');
+      await page.getByRole('dialog', { name: 'Insert a component' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+      await page.getByRole('region', { name: /^Placing / }).getByRole('button', { name: 'Place', exact: true }).click();
+    }
+    await command(page, 'Mate');
+    const mate = page.getByRole('region', { name: 'New mate' });
+    await mate.getByRole('combobox', { name: 'Base component' }).selectOption({ label: 'Base plate' });
+    await mate.getByRole('combobox', { name: 'Base point' }).selectOption({ label: '+Z face' });
+    await mate.getByRole('combobox', { name: 'Moving component' }).selectOption({ label: 'Top plate' });
+    await mate.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: '−Z face' });
+    await mate.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: 'Fastened' });
+    await mate.getByRole('button', { name: 'Create mate' }).click();
+
+    await command(page, 'Add fasteners');
+    const placing = page.getByRole('article', { name: /clevis pin/ });
+    await placing.getByRole('button', { name: 'Accept', exact: true }).click();
+    const pin = /Ø6 × \d+ clevis pin, unhardened steel/;
+    await expect(tree(page).getByRole('button', { name: pin }).first()).toBeVisible();
+
+    await tree(page).getByRole('button', { name: pin }).first().click();
+    await command(page, 'Standard parts');
+    const library = page.getByRole('complementary', { name: 'Standard parts' });
+    await library.getByRole('button', { name: 'Check', exact: true }).click();
+    const load = page.getByRole('textbox', { name: /Shear load/ });
+    await load.fill('8000');
+    await load.press('Enter');
+    // The pin's own figures sit under the one load form.
+    await expect(library).toContainText('short by 43%');
+    await expect(load).toHaveCount(1);
+    await page.getByRole('combobox', { name: 'Planes cutting the pin' }).selectOption('2');
+    await expect(library).toContainText('uses 88%');
+    await expect(library).toContainText('Set to 2 shear planes; the joint shows 1.');
+    await expect(load).toHaveCount(1);
+    await page.getByRole('combobox', { name: 'Planes cutting the pin' }).selectOption('');
+    await page.getByRole('combobox', { name: 'Pin size', exact: true }).selectOption('8');
+    await page.getByRole('button', { name: 'Review the change' }).click();
+    await page.getByRole('button', { name: 'Accept', exact: true }).click();
+    await expect(tree(page).getByRole('button', { name: /Ø8 × \d+ clevis pin/ }).first()).toBeVisible();
+    await commands(page).getByRole('tab', { name: /^Analyze/ }).click();
+    await commands(page).getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    await expect(checks).toContainText('Ø8 × 16 clevis pin, unhardened steel (pin joint)');
+    await commands(page).getByRole('button', { name: /^Checks/ }).click();
+
+    await command(page, 'New pin');
+    await page.getByRole('combobox', { name: 'Pin size', exact: true }).selectOption('8');
+    await page.getByRole('combobox', { name: 'Pin length', exact: true }).selectOption('30');
+    await page.getByRole('button', { name: 'Apply' }).click();
+    const made = /Ø8 × 30 hardened dowel pin/;
+    await expect(tree(page).getByRole('button', { name: made })).toBeVisible();
+    await command(page, 'Save');
+    await expect(page.getByRole('contentinfo')).toContainText('Saved Ø8 × 30');
+    // Hold the kernel back, so the reopened pin is seen while it is still being built: building, not hidden.
+    let release = () => {};
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/*.wasm', async route => { await held; await route.continue(); });
+    await page.reload();
+    await page.getByRole('button', { name: 'Open…' }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: /Ø8 × 30/ }).first().click();
+    await expect(tree(page).getByRole('button', { name: made })).toBeVisible();
+    await expect(page.getByText('Building the solid…')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Everything is hidden' })).toHaveCount(0);
+    release();
+    await expect(page.getByText('Building the solid…')).toHaveCount(0);
+  } finally {
+    await stop();
+  }
+});

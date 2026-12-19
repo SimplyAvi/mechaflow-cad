@@ -4,7 +4,7 @@ import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
 import { editDocument, parseDocument, saveDocument } from './documentFile';
 import { canonicalJson, nativeExtension, newAssembly, newPart, type AssemblyDocument, type CadDocument, type DesignBrief, type DocumentFile, type PartDocument } from './documents';
-import { firstScrew, newScrewPart } from './partAuthoring';
+import { firstPin, firstScrew, newFastenerPart } from './partAuthoring';
 import { encode, MAX_FILE_BYTES, ProjectError, type ProjectDirectory } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
 import type { DesktopProjectBridge } from './desktopProjectDirectory';
@@ -275,9 +275,9 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       start(file, true);
       return file.document.id;
     },
-    /** A screw modeled as its own part, from the standard's table. Its size is changed in its feature. */
-    createScrew() {
-      const part = newScrewPart(firstScrew);
+    /** A screw or pin modeled as its own part, from the standard's table. Its size is changed in its feature. */
+    createFastener(component: 'screw' | 'pin') {
+      const part = newFastenerPart(component === 'pin' ? firstPin : firstScrew);
       start(saveDocument(part), true);
       return part;
     },

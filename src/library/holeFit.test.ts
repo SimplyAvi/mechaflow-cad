@@ -10,7 +10,7 @@ import { runChecks } from '../checks/run';
 import type { CheckInput } from '../checks/types';
 import { evaluatePart } from '../kernel/evaluate';
 import { kernelPart } from '../kernel/types';
-import { newAssembly, referenceTo, type AssemblyDocument, type HoleStandard, type PartDocument } from '../precision/documents';
+import { newAssembly, referenceTo, type AssemblyDocument, type ScrewHoleStandard, type PartDocument } from '../precision/documents';
 import { addSnapMate } from '../precision/mates';
 import type { Vec3 } from '../precision/model';
 import type { Rebuilt } from '../precision/partSolid';
@@ -32,12 +32,12 @@ const rebuilt: Rebuilt = part => {
   return solid ? { solid, revision: part.versionId } : null;
 };
 
-const screw = (thread: string, fit: HoleStandard['fit']): HoleStandard => ({ component: 'screw', type: 'socket-head', thread, lengthMm: null, grade: '8.8', fit });
+const screw = (thread: string, fit: ScrewHoleStandard['fit']): ScrewHoleStandard => ({ component: 'screw', type: 'socket-head', thread, lengthMm: null, grade: '8.8', fit });
 
-const tapping: HoleStandard = { component: 'screw', type: 'self-tapping', thread: 'ST4.2', lengthMm: null, grade: 'tapping', fit: 'pilot' };
+const tapping: ScrewHoleStandard = { component: 'screw', type: 'self-tapping', thread: 'ST4.2', lengthMm: null, grade: 'tapping', fit: 'pilot' };
 
 /** A 40 × 40 plate 5 mm thick with one hole through its middle. */
-const plate = (name: string, diameterMm: number, standard?: HoleStandard): PartDocument => {
+const plate = (name: string, diameterMm: number, standard?: ScrewHoleStandard): PartDocument => {
   const blank = extruded(name, { rectangle: [40, 40] }, 5);
   return add(blank, 'hole', { face: topFace(kernel, blank), at: [20, 20], diameterMm, depthMm: null, ...standard && { standard } });
 };
@@ -89,7 +89,7 @@ describe('two holes joined', () => {
   });
 
   it('offers a plain hole over one tapped for a set screw, which has no clearance fit', () => {
-    const set: HoleStandard = { component: 'screw', type: 'set', thread: 'M5x0.8', lengthMm: null, grade: '45H', fit: 'tapped' };
+    const set: ScrewHoleStandard = { component: 'screw', type: 'set', thread: 'M5x0.8', lengthMm: null, grade: '45H', fit: 'tapped' };
     const assembly = joined(plate('Collar', 4.2, set), plate('Top', 4.2));
     const fixed = takeOffer(assembly, 'Review: make the Top hole Ø5.5 mm, for the M5 screw to pass through');
     const hole = fixed.parts.find(part => part.name === 'Top')!.features.at(-1)!;

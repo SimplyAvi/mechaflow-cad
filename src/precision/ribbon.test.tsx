@@ -30,7 +30,7 @@ describe('icon ribbon', () => {
     press('New part');
     const tools = within(commands().getByRole('tabpanel'));
     for (const name of ['Document', 'Edit', 'Automate', 'Parts', 'View']) expect(tools.queryByRole('group', { name })).not.toBeInTheDocument();
-    expect(group('Document').getAllByRole('button').map(item => item.textContent)).toEqual(['New design…', 'New part', 'New assembly', 'New screw', 'Open…', 'Save', 'Download']);
+    expect(group('Document').getAllByRole('button').map(item => item.textContent)).toEqual(['New design…', 'New part', 'New assembly', 'New screw', 'New pin', 'Open…', 'Save', 'Download']);
     const view = within(screen.getByRole('toolbar', { name: 'View' }));
     for (const name of ['Tree', 'References']) {
       expect(view.getByRole('button', { name })).toBeVisible();

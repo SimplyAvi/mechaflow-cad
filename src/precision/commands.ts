@@ -7,7 +7,7 @@ import {
 import { analysisProblem } from '../analysis/run';
 import {
   ArcIcon, CenterlineIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon,
-  LinearPatternIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, ScrewIcon, TangentIcon, ThreadIcon, VerticalIcon,
+  LinearPatternIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, PinIcon, ScrewIcon, TangentIcon, ThreadIcon, VerticalIcon,
 } from './cadIcons';
 import type { StandardView } from './camera';
 import { isStandardPart, type ConstraintKind } from './documents';
@@ -213,6 +213,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     newDesign: { icon: FilePlus, label: 'New design…', reason: locked, run: onNewDesign },
     newPart: { icon: Box, label: 'New part', reason: locked, run: () => documents.create('part') },
     newScrew: { icon: ScrewIcon, label: 'New screw', hint: 'A standard screw or bolt as a part of its own', reason: locked, run: modeling.newScrew },
+    newPin: { icon: PinIcon, label: 'New pin', hint: 'A standard dowel or clevis pin as a part of its own', reason: locked, run: modeling.newPin },
     newAssembly: { icon: Boxes, label: 'New assembly', reason: locked, run: () => documents.create('assembly') },
     open: { icon: FolderOpen, label: 'Open…', shortcuts: [{ key: 'o', mod: true }], reason: locked, run: onOpen },
     save: {

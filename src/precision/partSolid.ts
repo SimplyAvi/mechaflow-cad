@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { KernelSolid } from '../kernel/types';
-import { screwGeometry } from '../library/standards';
+import { referenceGeometry } from '../library/standards';
 import { isModifier, isSwept, type PartDocument, type SweptFeature } from './documents';
 import { createGeometry, type SolidFeature, type Vec3 } from './model';
 import { framePoint, planeFramesOf, planeKeyOf } from './planes';
@@ -31,7 +31,7 @@ export function baseFeature(part: PartDocument): SolidFeature | null {
   if (!part.body) return null;
   const feature = part.features.find(f => f.id === part.body!.featureId);
   if (feature?.kind === 'imported-primitive') return structuredClone(feature.primitive);
-  if (feature?.kind === 'fastener') return screwGeometry(feature.standard);
+  if (feature?.kind === 'fastener') return referenceGeometry(feature.standard);
   if (feature?.kind === 'revolve') return null;
   if (feature?.kind !== 'extrude') throw Error('Missing solid-producing feature. No substitute primitive will be displayed.');
   const sketch = part.features.find(f => f.id === feature.sketchId);

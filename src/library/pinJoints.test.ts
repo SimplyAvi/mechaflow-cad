@@ -1,0 +1,259 @@
+/* Dowel and clevis pins end to end: the sizes and fits of the standards, a hole made for a pin, the pin as a
+ * part of its own, Add fasteners placing it, whether it shears, and changing its size. */
+import { OcctKernel } from 'occt-wasm';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { runChecks } from '../checks/run';
+import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
+import type { CheckInput } from '../checks/types';
+import materials from '../../schema/materials.json';
+import { evaluatePart } from '../kernel/evaluate';
+import { toFaceUV } from '../kernel/references';
+import { kernelPart } from '../kernel/types';
+import { openDocument, saveDocument } from '../precision/documentFile';
+import {
+  isStandardPart, newAssembly, referenceTo, type AssemblyDocument, type CadDocument, type PartDocument, type PinHoleStandard,
+} from '../precision/documents';
+import type { SketchPlane, Vec3 } from '../precision/model';
+import { extrudeSketch, firstPin, newFastenerPart, sketchOf } from '../precision/partAuthoring';
+import type { Rebuilt } from '../precision/partSolid';
+import { acceptProposals, pendingProposals } from '../precision/proposals';
+import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
+import { add } from '../test/drawingParts';
+import { METRIC } from '../units/units';
+import { itemById } from './catalog';
+import { proposeStandardParts } from './fasteners';
+import { holeFitNotes } from './holeFit';
+import { setDemand, setShearPlane } from './part';
+import { proposePinSize } from './pinCheck';
+import { pinJointsOf } from './pinJoints';
+import {
+  pinDesignation, pinDiameters, pinFitLimits, pinFitText, pinLengths, pinShearMpa, pinShearPerPlaneN, pinTypeIds,
+} from './pinStandards';
+import { followsStandard, holeDiameterMm, pinItemId, pinOfItemId, referenceProblem } from './standards';
+import { itemFor, sharedView } from './view';
+
+let kernel: OcctKernel;
+beforeAll(async () => { kernel = await OcctKernel.init(); });
+
+const solids = new WeakMap<PartDocument, ReturnType<typeof evaluatePart>>();
+const evaluate = (part: PartDocument) => {
+  if (!solids.has(part)) solids.set(part, evaluatePart(kernel, kernelPart(part), { drawing: true }));
+  return solids.get(part)!;
+};
+const rebuilt: Rebuilt = part => {
+  const { solid } = evaluate(part);
+  return solid ? { solid, revision: part.versionId } : null;
+};
+
+/** A closed outline drawn on `plane` and extruded. */
+function outline(name: string, plane: SketchPlane, points: [number, number][], depth: number): PartDocument {
+  const part = { ...newFastenerPart(firstPin), name, features: [], body: null } as PartDocument;
+  const draft = points.reduce((value, uv) => addPoint(value, uv, 'line'), newDraft(newSketch(part.datumPlanes.find(item => item.plane === plane)!.id)));
+  const sketched = finishSketch(part, closeLoop(draft).sketch);
+  return extrudeSketch(sketched, sketchOf(sketched)!.id, depth);
+}
+
+const PIN: PinHoleStandard = { component: 'pin', type: 'clevis', diameterMm: 6, lengthMm: null, grade: 'St', fit: 'clearance' };
+const DOWEL: PinHoleStandard = { component: 'pin', type: 'dowel-hardened', diameterMm: 6, lengthMm: null, grade: 'hardened', fit: 'press' };
+
+/** A hole for a pin through the face facing `normal`, at a point in space. */
+function pinHole(part: PartDocument, normal: Vec3, at: Vec3, standard: PinHoleStandard, depthMm: number | null = null): PartDocument {
+  const [face] = evaluate(part).solid!.faces
+    .filter(item => item.normal?.every((value, i) => Math.abs(value - normal[i]) < 1e-9))
+    .sort((a, b) => b.center.reduce((sum, value, i) => sum + value * normal[i], 0) - a.center.reduce((sum, value, i) => sum + value * normal[i], 0));
+  const made = add(part, 'hole', { face: face.ref, at: toFaceUV(at, face.normal!), diameterMm: holeDiameterMm(standard)!, depthMm, standard });
+  expect(evaluate(made).failure).toBeNull();
+  return made;
+}
+
+const place = (part: PartDocument, id: string, grounded = false) =>
+  ({ id, name: part.name, reference: referenceTo(part), positionMm: [0, 0, 0] as Vec3, rotationRad: [0, 0, 0] as Vec3, grounded, metadata: {} });
+
+/** A U-shaped bracket, 20 wide with 4 mm ears, and the tongue between them, both holed for the pin. */
+function clevis(standard: PinHoleStandard = PIN): AssemblyDocument {
+  const fork = outline('Clevis', 'XZ', [[0, 0], [20, 0], [20, 20], [16, 20], [16, 4], [4, 4], [4, 20], [0, 20]], 10);
+  const faces = evaluate(fork).solid!.faces.flatMap(face => face.normal?.[0] === 1 ? [face.center] : []);
+  const [, y] = faces.sort((a, b) => b[0] - a[0])[0];
+  const outer = pinHole(fork, [1, 0, 0], [20, y, 14], standard);
+  const tongue = pinHole(outline('Tongue', 'XZ', [[4, 6], [16, 6], [16, 20], [4, 20]], 10), [1, 0, 0], [16, y, 14], standard);
+  return { ...newAssembly('Hinge'), parts: [outer, tongue], instances: [place(outer, 'fork', true), place(tongue, 'tongue')] };
+}
+
+/** Two 40 × 20 plates 8 mm thick, one on the other, located by a dowel. */
+function doweled(lower: PinHoleStandard = DOWEL, upper: PinHoleStandard = { ...DOWEL, fit: 'slip' }): AssemblyDocument {
+  const plate = (name: string, standard: PinHoleStandard) => pinHole(outline(name, 'XY', [[0, 0], [40, 0], [40, 20], [0, 20]], 8), [0, 0, 1], [10, 10, 8], standard);
+  const [base, top] = [plate('Base', lower), plate('Top', upper)];
+  return { ...newAssembly('Stack'), parts: [base, top], instances: [place(base, 'base', true), { ...place(top, 'top'), positionMm: [0, 0, 8] }] };
+}
+
+const acceptAll = <T extends AssemblyDocument>(document: T): T => acceptProposals(document, pendingProposals(document).map(item => item.id));
+const fastened = (assembly: AssemblyDocument) => acceptAll(proposeStandardParts(assembly, rebuilt));
+const pinsOf = (assembly: AssemblyDocument) => pinJointsOf(assembly, sharedView, rebuilt);
+
+const input = (document: CadDocument, parts: CheckInput['parts'] = []): CheckInput => ({
+  document, units: METRIC, library: sharedView, rebuilt, safetyFactor: requiredSafetyFactor(null), stated: statedNeeds(document, null),
+  facesOf: () => ({ faces: [], known: { keys: new Set() }, solid: null }), solvedRun: () => undefined, parts, partChecks: new Map(), unchosen: 0,
+});
+const rows = (document: CadDocument, prefix: string, parts: CheckInput['parts'] = []) => runChecks(input(document, parts)).checks.filter(item => item.id.startsWith(prefix));
+const pinRow = (assembly: AssemblyDocument) => rows(assembly, 'pin:')[0];
+const loaded = (assembly: AssemblyDocument, shearN: number) => setDemand(assembly, pinsOf(assembly)[0].id, { shearN, safetyFactor: 2 });
+
+describe('standard pin sizes', () => {
+  it('holds the sizes the standards list, with their designations', () => {
+    expect(pinDiameters('dowel-hardened')).toEqual([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20]);
+    expect(pinDiameters('clevis')).toEqual([3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20]);
+    expect(pinLengths('dowel-hardened', 6)).toEqual([14, 16, 20, 22, 24, 26, 28, 30, 32, 35, 40, 45, 50, 55, 60]);
+    expect(pinLengths('dowel', 6)).toContain(18);
+    expect(pinLengths('clevis', 3)).toEqual([6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]);
+    expect(pinDesignation({ component: 'pin', type: 'dowel-hardened', diameterMm: 6, lengthMm: 30, grade: 'hardened' })).toBe('ISO 8734 - 6 × 30 - A - St');
+    expect(pinDesignation({ component: 'pin', type: 'dowel', diameterMm: 5, lengthMm: 24, grade: 'A1' })).toBe('ISO 2338 - 5 m6 × 24 - A1');
+    expect(pinDesignation({ component: 'pin', type: 'clevis', diameterMm: 8, lengthMm: 40, grade: 'St' })).toBe('ISO 2341 - B - 8 × 40 - St');
+  });
+
+  it('gives each fit its ISO 286 limits, and the clearance or interference they leave', () => {
+    expect(pinFitLimits('dowel-hardened', 6, 'press')).toMatchObject({ holeClass: 'H7', pinClass: 'm6', holeUm: [12, 0], pinUm: [12, 4] });
+    expect(pinFitText('dowel-hardened', 6, 'press')).toBe('H7 hole on an m6 pin: from 12 µm of interference to 8 µm of clearance');
+    expect(pinFitText('dowel', 6, 'slip')).toBe('E7 hole on an m6 pin: 8 to 28 µm of clearance');
+    expect(pinFitText('clevis', 6, 'clearance')).toBe('H11 hole on an h11 pin: 0 to 150 µm of clearance');
+  });
+
+  it('shears at its steel’s strength over its cross-section', () => {
+    expect([pinShearMpa('hardened'), pinShearMpa('St'), pinShearMpa('A1')]).toEqual([896, 240, 300]);
+    expect(pinShearPerPlaneN({ diameterMm: 6, grade: 'St' })).toBe(Math.round(240 * Math.PI * 9));
+    expect(pinShearPerPlaneN({ diameterMm: 6, grade: 'hardened' })).toBe(Math.round(896 * Math.PI * 9));
+    expect(pinShearPerPlaneN({ diameterMm: 6, grade: 'St' }, 500)).toBe(Math.round(500 * Math.PI * 9));
+  });
+
+  it('sizes a hole to the pin and follows a change of size', () => {
+    expect(holeDiameterMm(PIN)).toBe(6);
+    expect(holeDiameterMm({ ...PIN, diameterMm: 8 })).toBe(8);
+    expect(followsStandard(6, PIN)).toBe(true);
+    expect(followsStandard(6.5, PIN)).toBe(false);
+    // A clevis pin is not pressed in, and no pin comes in Ø7.
+    expect(holeDiameterMm({ ...PIN, fit: 'press' })).toBeUndefined();
+    expect(holeDiameterMm({ ...PIN, diameterMm: 7 })).toBeUndefined();
+    expect(referenceProblem({ component: 'pin', type: 'clevis', diameterMm: 7, grade: 'St' })).toMatch(/no Ø7 mm clevis pin/);
+    expect(referenceProblem({ component: 'pin', type: 'dowel-hardened', diameterMm: 6, grade: 'A1' })).toMatch(/not listed in a1 stainless/);
+  });
+
+  it('expands every listed reference into a library part with a cited shear rating', () => {
+    for (const type of pinTypeIds) {
+      for (const diameterMm of pinDiameters(type)) {
+        const lengthMm = pinLengths(type, diameterMm)[0], grade = type === 'dowel-hardened' ? 'hardened' : 'St';
+        const reference = { component: 'pin', type, diameterMm, lengthMm, grade } as const;
+        const item = itemById(pinItemId(reference))!;
+        expect(pinOfItemId(item.itemId)).toEqual(reference);
+        expect(item.ratings).toEqual([expect.objectContaining({ quantity: 'shearN', limit: pinShearPerPlaneN(reference), derived: true })]);
+        for (const id of item.sourceIds) expect(sharedView.source(id), id).toBeTruthy();
+      }
+    }
+  });
+});
+
+describe('a pin as its own part', () => {
+  it('builds a dowel and a clevis pin with its head and split pin hole, and keeps them in the file', () => {
+    const dowel = newFastenerPart(firstPin);
+    expect(dowel.name).toBe('Ø6 × 20 hardened dowel pin');
+    expect(evaluate(dowel).failure).toBeNull();
+    expect(evaluate(dowel).drawing!.bounds).toEqual([[expect.closeTo(-3, 3), expect.closeTo(-3, 3), expect.closeTo(-20, 3)], [expect.closeTo(3, 3), expect.closeTo(3, 3), expect.closeTo(0, 3)]]);
+
+    const pin = newFastenerPart({ component: 'pin', type: 'clevis', diameterMm: 8, lengthMm: 40, grade: 'St' });
+    const { solid, failure } = evaluate(pin);
+    expect(failure).toBeNull();
+    expect(new Set(solid!.faces.map(face => face.ref.face.split('#')[0]))).toEqual(new Set(['shank', 'under-head', 'head-top', 'head', 'tip', 'split-hole']));
+    expect(openDocument(JSON.parse(JSON.stringify(saveDocument(pin)))).document).toEqual(pin);
+    expect(itemFor(pin)!.designation).toBe('ISO 2341 - B - 8 × 40 - St');
+  });
+});
+
+describe('placing a pin in the holes made for it', () => {
+  it('puts a clevis pin through both ears with its split pin clear, and judges it across two planes', () => {
+    const assembly = fastened(clevis());
+    const [joint] = pinsOf(assembly);
+    // 20 mm of parts, then 3.2 mm to the split pin hole and half its 1.6 mm: 24 mm is the first length that does.
+    expect(joint.reference).toEqual({ component: 'pin', type: 'clevis', diameterMm: 6, lengthMm: 24, grade: 'St' });
+    expect([...new Set(joint.holes.map(hole => hole.partName))].sort()).toEqual(['Clevis', 'Tongue']);
+    const loadedPin = loaded(assembly, 1000);
+    const capacity = 2 * pinShearPerPlaneN(joint.reference);
+    expect(pinRow(loadedPin)).toMatchObject({ state: 'pass', title: 'Ø6 × 24 clevis pin, unhardened steel (pin joint)' });
+    expect(capacity).toBe(13572);
+    expect(pinRow(loadedPin).why).toContain('The pin will not shear off: 13.6 kN across 2 shear planes against 1,000 N, 14 times the load.');
+    expect(pinRow(loadedPin).figures!.rows[0].share).toBeCloseTo(2000 / capacity, 6);
+    expect(pinRow(loadedPin).source).toMatch(/EN 1993-1-8/);
+    // One judgment of the pin: the standard-part rating row does not repeat it.
+    expect(rows(loadedPin, 'rating:')).toEqual([]);
+    expect(rows(assembly, 'ratings').filter(item => item.why.includes('clevis pin'))).toEqual([]);
+  });
+
+  it('says a pin will shear, and offers the size that carries the load', () => {
+    const assembly = loaded(fastened(clevis()), 8000);
+    const failed = pinRow(assembly);
+    expect(failed).toMatchObject({ state: 'fail' });
+    expect(failed.remedies).toEqual([{ label: 'Review: change the pin to Ø8 mm', action: { kind: 'pin-size', jointIds: [pinsOf(assembly)[0].id], diameterMm: 8 } }]);
+    expect(pinRow(loaded(assembly, 15000)).why).toContain('The pin will shear off');
+  });
+
+  it('takes the planes and strength stated on the placed pin, and warns when more planes than drawn', () => {
+    const assembly = loaded(fastened(clevis()), 8000), [joint] = pinsOf(assembly);
+    const stronger = setShearPlane(assembly, joint.id, { count: null, through: 'shank', strengthMpa: 500 });
+    expect(pinRow(stronger)).toMatchObject({ state: 'pass', source: 'Shear strength as you stated it' });
+    expect(pinRow(setShearPlane(assembly, joint.id, { count: 3, through: 'shank' })).caution).toBe('Set to 3 shear planes; the joint shows 2.');
+    expect(pinRow(setShearPlane(assembly, joint.id, { count: 1, through: 'shank' })).why).toContain('across 1 shear plane against');
+  });
+
+  it('reads the load stated on the hole until one is stated on the pin', () => {
+    const check = { shearN: 500, planes: null };
+    const assembly = fastened(clevis({ ...PIN, check }));
+    expect(pinRow(assembly).why).toContain('The load is the one stated on the hole in');
+    expect(pinRow(loaded(assembly, 700)).why).toContain('The load is the one stated on the pin.');
+    // The placed pin is judged once: its holes have no row of their own.
+    expect(rows(assembly, 'hole-shear:', assembly.parts.filter(part => !isStandardPart(part)).map((part, i) => ({ part, instanceId: assembly.instances[i].id })))).toEqual([]);
+  });
+
+  it('works the load out from the weight the pin holds and the payload', () => {
+    const pla = materials.find(item => item.materialId === 'mat-pla-generic')!;
+    const bare = fastened(clevis());
+    const assembly: AssemblyDocument = {
+      ...bare, parts: bare.parts.map(part => isStandardPart(part) ? part : { ...part, material: { materialId: pla.materialId, name: pla.name } }),
+      brief: { statement: 'A hinge', templateId: null, requirements: [{ id: 'payload', label: 'Payload', value: 2, unit: 'kg', provenance: 'user-stated' }] },
+    };
+    expect(pinRow(assembly)).toMatchObject({ state: 'pass' });
+    expect(pinRow(assembly).why).toContain('the weight of what it holds and the 2 kg payload, taken all as shear');
+    // Nothing anchored: the load cannot be worked out, and the row says what to state.
+    const floating = { ...assembly, instances: assembly.instances.map(instance => ({ ...instance, grounded: false })) };
+    expect(pinRow(floating)).toMatchObject({ state: 'not-checked', fix: 'State the load across this pin in Standard parts, on the pin, or on its hole.' });
+  });
+
+  it('sits a dowel inside the holes across the face where the plates meet', () => {
+    const assembly = fastened(doweled());
+    const [joint] = pinsOf(assembly);
+    expect(joint.reference.lengthMm).toBe(16);
+    expect(joint.pin.positionMm[2]).toBeCloseTo(16, 6);
+    expect(pinRow(loaded(assembly, 100)).why).toContain('across 1 shear plane');
+    expect(pinRow(loaded(assembly, 100)).source).toMatch(/ASME B18.8.2/);
+    expect(() => proposeStandardParts(assembly, rebuilt)).toThrow('Every hole already has its library screw or pin.');
+  });
+
+  it('says when a pin and its holes disagree, and changes the pin and the holes in one review', () => {
+    const assembly = fastened(clevis());
+    const [joint] = pinsOf(assembly);
+    const eight = acceptAll(proposePinSize(assembly, [joint.id], 8, sharedView, rebuilt));
+    const [changed] = pinsOf(eight);
+    expect(changed.reference).toMatchObject({ type: 'clevis', diameterMm: 8, lengthMm: 26 });
+    expect(changed.holes.map(hole => [hole.diameterMm, hole.standard?.diameterMm])).toEqual(changed.holes.map(() => [8, 8]));
+    expect(pinRow(loaded(eight, 100))).toMatchObject({ state: 'pass' });
+
+    // One part's hole made for Ø8 while the pin stays Ø6.
+    const wider = acceptAll(proposePinSize(assembly, [joint.id], 8, sharedView, rebuilt));
+    const mixed: AssemblyDocument = { ...assembly, parts: [...assembly.parts, ...wider.parts.filter(part => part.name === 'Tongue')], instances: assembly.instances.map(instance => instance.id === 'tongue' ? wider.instances.find(item => item.id === 'tongue')! : instance) };
+    expect(pinRow(mixed)).toMatchObject({ state: 'fail' });
+    expect(pinRow(mixed).why).toContain('Tongue has a Ø8 mm hole, loose on a Ø6 mm pin.');
+    expect(pinRow(mixed).remedies).toContainEqual({ label: 'Review: change the pin to Ø8 mm', action: { kind: 'pin-size', jointIds: [joint.id], diameterMm: 8 } });
+  });
+
+  it('leaves a placed pin to its own row, not the note on joined sizes', () => {
+    const assembly = fastened(doweled());
+    expect(holeFitNotes(assembly, sharedView, rebuilt)).toEqual([]);
+    expect(rows(assembly, 'joint:')).toEqual([]);
+  });
+});

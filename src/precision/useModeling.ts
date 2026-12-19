@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AuthoredFeature } from './featureDraft';
+import { pinGrades, pinTypes } from '../library/pinStandards';
 import { standardName } from '../library/standards';
 import { typedLength } from '../units/typedLength';
 import type { GeometryKernel } from '../kernel/client';
@@ -81,8 +82,9 @@ export function featureDetail(feature: AuthoredFeature | SweptFeature, units: Au
   if (feature.kind === 'extrude') return length(feature.depthMm);
   if (feature.kind === 'revolve') return `${feature.angleDeg}°`;
   if (feature.kind === 'fastener') {
-    const { type, thread, grade } = feature.standard;
-    return `${standardName(type, thread)}, ${grade === 'tapping' ? 'hardened' : grade}`;
+    const { standard } = feature;
+    if (standard.component === 'pin') return `${pinTypes[standard.type].standard}, ${pinGrades[standard.grade].label.toLowerCase()}`;
+    return `${standardName(standard.type, standard.thread)}, ${standard.grade === 'tapping' ? 'hardened' : standard.grade}`;
   }
   if (feature.kind === 'plane') return feature.definition.kind === 'offset' ? `Offset ${length(feature.definition.offsetMm)}` : 'Through 3 points';
   if (feature.kind === 'thread') return `${feature.designation}, ${feature.lengthMm === null ? 'full length' : `${length(feature.lengthMm)} long`}`;
@@ -430,7 +432,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   };
 
   /** A standard screw as a new part, with its panel open to size it. */
-  const newScrew = () => editor.openScrew(documents.createScrew());
+  const newScrew = () => editor.openFastener(documents.createFastener('screw'));
+  const newPin = () => editor.openFastener(documents.createFastener('pin'));
   /** The revolve panel turns the waiting sketch, or reopens a revolve already made. */
   const openRevolve = (featureId?: string | null) => {
     if (!part) return;
@@ -884,7 +887,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     /** Build a candidate solid without touching the document, to compare options. */
     evaluate: kernel.check,
     selection, selected, element, select, filter, setFilter, feature,
-    editor, openFeature, newScrew, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
+    editor, openFeature, newScrew, newPin, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
     connector, openConnector, places,
     topology, highlight, setPreview, building, kernelError, failure, retryKernel: kernel.retry,
     session, sketching, draft, tool, chooseTool,

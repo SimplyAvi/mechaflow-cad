@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.30';
+export const DOCUMENT_SCHEMA_VERSION = '2.31';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -51,6 +51,19 @@ export interface ScrewReference {
   lengthMm: number;
   grade: ScrewGrade;
 }
+/** The kinds of pin a design can reference (2.31): an ISO 8734 hardened dowel pin, an ISO 2338 dowel pin and an ISO 2341 clevis pin. */
+export type PinType = 'dowel-hardened' | 'dowel' | 'clevis';
+export type PinGrade = 'hardened' | 'St' | 'A1';
+/** An industry-standard pin: what it is and its size. Its dimensions and strength come from the
+ * standard's table (`library/pinStandards.ts`), never from the document. */
+export interface PinReference {
+  component: 'pin';
+  type: PinType;
+  /** The nominal diameter. */
+  diameterMm: number;
+  lengthMm: number;
+  grade: PinGrade;
+}
 /** How a hole takes its screw: a clearance fit it passes through, or a hole it threads into. */
 export type HoleFit = 'close' | 'normal' | 'loose' | 'tapped' | 'pilot';
 /** The load across a screw that the designer states for a hole, to check the screw in shear. */
@@ -61,18 +74,38 @@ export interface ShearCheck {
   through: 'threads' | 'shank';
 }
 /** The screw a hole is made for. The hole's diameter follows it, and a tapped hole carries its thread. */
-export interface HoleStandard extends Omit<ScrewReference, 'lengthMm'> {
+export interface ScrewHoleStandard extends Omit<ScrewReference, 'lengthMm'> {
   /** Null is whatever length reaches through what the screw holds. */
   lengthMm: number | null;
   fit: HoleFit;
   check?: ShearCheck;
 }
+/** How a hole takes its pin: an H7 hole an m6 dowel is pressed into, an E7 hole it slides into, or an H11 hole a clevis pin turns in. */
+export type PinFit = 'press' | 'slip' | 'clearance';
+/** The load across a pin that the designer states for a hole. */
+export interface PinShearCheck {
+  shearN: number;
+  /** How many planes cut the pin; null counts the walls the hole passes through. */
+  planes: number | null;
+  /** The shear strength of the pin's steel, where the designer has a better figure than the table's. */
+  strengthMpa?: number;
+}
+/** The pin a hole is made for (2.31). The hole's diameter is the pin's nominal one, and its fit sets the tolerance. */
+export interface PinHoleStandard extends Omit<PinReference, 'lengthMm'> {
+  /** Null is whatever length suits what the pin joins. */
+  lengthMm: number | null;
+  fit: PinFit;
+  check?: PinShearCheck;
+}
+export type HoleStandard = ScrewHoleStandard | PinHoleStandard;
+export const isPinHole = (standard: HoleStandard | undefined): standard is PinHoleStandard => standard?.component === 'pin';
+export const isScrewHole = (standard: HoleStandard | undefined): standard is ScrewHoleStandard => standard?.component === 'screw';
 export type PartFeature = SketchFeature
   | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
   | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata }
   | RevolveFeature
   | PlaneFeature
-  | { id: string; kind: 'fastener'; name: string; standard: ScrewReference; metadata: Metadata }
+  | { id: string; kind: 'fastener'; name: string; standard: ScrewReference | PinReference; metadata: Metadata }
   | ModifierFeature;
 export type ExtrudeFeature = Extract<PartFeature, { kind: 'extrude' }>;
 /** A sketch turned about one of its own lines, counter to nothing stored: it sweeps out of the
@@ -421,16 +454,18 @@ export const WIRING_ROLES = [
 ] as const;
 export type WiringRole = typeof WIRING_ROLES[number];
 export interface ShearPlane {
-  /** How many planes cut the screw; null counts the parts it holds. */
+  /** How many planes cut the screw or pin; null counts the parts it holds. */
   count: number | null;
   through: 'threads' | 'shank';
+  /** A pin's shear strength, where the designer has a better figure than the table's (2.31). */
+  strengthMpa?: number;
 }
 export interface AssemblyInstance {
   id: string; name: string; reference: PartReference;
   positionMm: Vec3; rotationRad: Vec3; grounded: boolean; demand?: InstanceDemand; metadata: Metadata;
   /** What this component is in the wiring (2.26). Its plan node's tag applies when it has none of its own. */
   wiringRole?: WiringRole;
-  /** How a screw is loaded across, where that differs from what its joint shows (2.30). */
+  /** How a screw or pin is loaded across, where that differs from what its joint shows (2.30). */
   shearPlane?: ShearPlane;
 }
 /** `static` holds a joint where it is, `driven` is moved by an actuator, `free` moves passively. */

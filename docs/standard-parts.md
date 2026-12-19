@@ -6,7 +6,7 @@ Open the library with **Standard parts** (`P`), in the command bar for a part an
 
 ## The library
 
-`data/standard-parts.seed.json` holds ISO metric screws, nuts and washers (M3 to M8), four deep groove ball bearings, hobby and industrial motors, and the [electronics](#electronics) an arm runs on. `src/library/catalog.ts` expands the fastener size tables into items. `scripts/validate_catalog.py` checks the file.
+`data/standard-parts.seed.json` holds ISO metric screws, nuts and washers (M3 to M8), [dowel and clevis pins](#pins), four deep groove ball bearings, hobby and industrial motors, and the [electronics](#electronics) an arm runs on. `src/library/catalog.ts` expands the fastener size tables into items. `scripts/validate_catalog.py` checks the file.
 
 - Only facts are recorded (sizes, ratings, masses, prices), restated in our own words. No datasheet text or drawing is copied.
 - Every item names its `sources`, each with a URL and the date it was read. The sources also appear in the [reference index](reference-index.md) as built-in `datasheet` entries.
@@ -44,7 +44,7 @@ Every item has a picture and a dimensioned outline, drawn in the browser from th
 
 Search reads the catalog name, designation, category, thread and frame, and also the everyday words in `src/library/find.ts`: a socket head cap screw is also a bolt, an allen screw or a cap screw, a deep groove ball bearing is also a wheel bearing, a NEMA frame motor is also a stepper. The detail lists the words that find the part. Add a word there, not to the seed data, so the pinned version of an item does not change. Plurals are read as singular, and a size with its unit (`5mm` or `5 mm`) finds every part with a thread, bore, shaft or outside of that size.
 
-**Filter by size or need** narrows the list by what the part measures (`src/library/measure.ts`): the diameter of its own hole (bearings, washers, nuts), of its shaft or thread (screws, motors), or its length (a screw's under the head; the thickness, width or body length of the others). Sizes match within 0.5 mm. A need keeps parts whose published rating reaches an amount of torque, speed or axial, radial or shear load. It compares the rating itself, before any safety factor; **Check** applies the safety factor to a stated load.
+**Filter by size or need** narrows the list by what the part measures (`src/library/measure.ts`): the diameter of its own hole (bearings, washers, nuts), of its shaft or thread (screws, pins, motors), or its length (a screw's under the head; the thickness, width or body length of the others). Sizes match within 0.5 mm. A need keeps parts whose published rating reaches an amount of torque, speed or axial, radial or shear load. It compares the rating itself, before any safety factor; **Check** applies the safety factor to a stated load.
 
 Every length the library shows or takes goes through the shared [units module](units.md): `useUnits()` in the panel and drawings, with the helpers in `src/library/measure.ts` (`lengthNumber`, `lengthText`, `lengthFromInput`, `needFromInput`). The outline's figures, its words and caption, and the filter fields are in the project's unit system, a filter accepts a unit typed with the number (`0.25 in`, `5 lbf`), and a size such as `0.2in` finds parts like `5mm` does. Sizes are compared in millimetres whatever is shown. The catalog's own fact lines (for example `Head Ø8.5 × 5 mm`) and ratings are still the metric text from the seed data; the library stays metric, with a US size shown beside it as a later step.
 
@@ -64,7 +64,7 @@ An assembly's mass and center of mass include its standard parts at their publis
 
 **Add fasteners** (on a part, **Standard holes**) queues [proposals](document-schema.md#proposals); nothing changes until they are accepted (`src/library/fasteners.ts`).
 
-- In an assembly, clearance holes of M3 to M8 in custom parts, and holes of any size [made for a screw](#a-hole-made-for-a-screw) or given a **Thread** feature, get screws and washers, plus nuts where nothing is threaded.
+- In an assembly, clearance holes of M3 to M8 in custom parts, and holes of any size [made for a screw](#a-hole-made-for-a-screw) or given a **Thread** feature, get screws and washers, plus nuts where nothing is threaded. A line with a hole [made for a pin](#pins) gets that pin instead.
 - Holes made with the Hole tool are read from the built solid, so while a placed part with one is not built yet nothing is proposed, and the message names the part.
 - Proposed hardware comes with a `fastened` [mate](document-schema.md#mates) to the component it sits on, so it moves with it.
 - A screw whose holes are all in one part joins nothing in the model, and its proposal says so: keep it to bolt that part to something not modeled, otherwise delete those screws after accepting (or reject the proposal when all its screws are such).
@@ -98,6 +98,31 @@ The Hole panel names the screw a hole is for: a **screw** (socket head or button
 
 **New screw** makes a standard screw or bolt as a part of its own, built from the same table, so it can be exported and inserted like any part. Its shape comes from its size alone: nothing is sketched on it, cut from it or added to it, and it has no 2D drawing because it is bought. Placed in an assembly it is listed under Buy and checked like a screw from the library. Its process is never asked for, and its weight is the library's, labelled *Published* or [*Estimated*](weights.md#basis).
 
+## Pins
+
+Dowel and clevis pins are in the same reference as the screws (`pins` in `data/standard-components.seed.json`, `src/library/pinStandards.ts`): metric ISO sizes only.
+
+| Pin | Sizes | Steel | Fits it offers |
+| --- | --- | --- | --- |
+| Hardened dowel pin, ISO 8734 | Ø1 to 20 | hardened | press (H7), sliding (E7) |
+| Dowel pin, ISO 2338 (m6) | Ø1 to 20 | unhardened, or A1 stainless | press (H7), sliding (E7) |
+| Clevis pin with head, ISO 2341 form B (h11) | Ø3 to 20 | unhardened | clearance (H11) |
+
+**In a hole.** **Hole type, For a pin** in the Hole panel names the pin a hole is for: its type, size, length (or left to suit the joint), steel and fit. The hole takes the pin's nominal diameter and follows it when the size changes; the panel gives the tolerance class and the clearance or interference the two tolerances leave (ISO 286-2; up to 3 mm worked out from the IT grades). The model and the drawing carry the nominal size, not the tolerance class.
+
+**As a part.** **New pin** makes a standard pin as a part of its own, as **New screw** does a screw: its type, size, length and steel are its one feature, so it can be exported and inserted like any part. The library also lists a few common sizes of each; every other size in the table is reached this way or through a hole that names it.
+
+**Placing.** Add fasteners puts the pin into a line with a hole made for one. A dowel sits inside the holes, across the face where two parts meet, at the longest length the table has that stays inside them. A clevis pin has its head on the outer face and the shortest length that takes its split pin clear of the last part; split pins are not in the library. The pin remembers its holes, as a screw does.
+
+**Will the pin shear off?** Every placed pin has a row in [Checks](checks.md): **Pass** or **Fail** with the capacity, the load, the number of shear planes and the margin, at the project's required safety factor.
+
+- **Capacity** is the pin's cross-section times its shear strength, for each plane: 896 MPa for a hardened pin (ASME B18.8.2's 130,000 psi minimum single shear for hardened dowel pins, applied to ISO 8734 pins of like hardness), and 0.6 of the tensile strength for the others (400 MPa unhardened steel, 500 MPa A1; EN 1993-1-8's share per plane). The ISO pin standards publish no shear figure, so each is labelled an estimate. A better figure can be typed, on the hole or on the placed pin.
+- **Planes** are one between each part the pin joins and the next, so two through a clevis. A number can be chosen instead; one higher than the joint shows is used and warned about.
+- **Load** is the one stated on the placed pin (**Standard parts, Check**), else the one stated on its hole, else the weight of what comes loose without the joint plus the brief's payload, as for [a sized joint](#sizing-a-joint), taken all as shear. That estimate does not count forces that hold a part against turning, from a link or an actuator, and the row says so.
+- **Not checked:** bending of the pin, crushing or tearing of the holes, the split pin, wear and fatigue.
+
+The row also fails where the pin and a hole disagree: a hole narrower than the pin, wider than a dowel or more than 0.5 mm over a clevis pin, made for another kind of pin, or not reached; and where a clevis pin is too short for its split pin. Where the holes are another size the pin comes in, the row offers to change the pin to it, and **Standard parts, Check** has a **Pin size** control for any change. Either puts one review in the queue that resizes the holes in every part the pins go through, swaps the pins, and so changes the drawing callouts.
+
 ## Sizes of joined parts
 
 A [mate](document-schema.md#mates) only lines two axes up. What it joins is also checked for size (`src/library/holeFit.ts`), however it was joined: picked, dropped, [placed over it](frontend.md#placing-a-part) or made in the Mate form.
@@ -109,7 +134,7 @@ A [mate](document-schema.md#mates) only lines two axes up. What it joins is also
 | Bearing in a bore | the bore is the bearing's outside diameter (from 0.05 mm under to 0.15 mm over) |
 | Shaft in a bearing | the shaft is the bearing's bore (from 0.1 mm under to 0.02 mm over) |
 
-When they do not suit, a plain **note** names the mismatch, such as "M4 threaded hole in Base plate and M5 clearance hole in Top plate: these don't take the same bolt", in the message of the join, on the selected mate and as a **Note** row in [Checks](checks.md). Where a hole of your own part can be resized to match, a button puts that one change in the review queue. A note is not a failure: it counts nothing to fix and blocks nothing, because the designer may mean what they drew. Parts that a placed screw already joins are judged by the screw's own row instead. Pins, shafts and bearings are read from the round faces on the mate's axis; they are not yet standard parts of their own.
+When they do not suit, a plain **note** names the mismatch, such as "M4 threaded hole in Base plate and M5 clearance hole in Top plate: these don't take the same bolt", in the message of the join, on the selected mate and as a **Note** row in [Checks](checks.md). Where a hole of your own part can be resized to match, a button puts that one change in the review queue. A note is not a failure: it counts nothing to fix and blocks nothing, because the designer may mean what they drew. Parts that a placed screw already joins are judged by the screw's own row instead. Shafts, modeled pins and bearings are read from the round faces on the mate's axis. A hole that names a standard pin takes a plain hole of the same size, and a placed standard pin is judged by its [own row](#pins).
 
 ## Sizing a joint
 

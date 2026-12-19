@@ -9,7 +9,7 @@ import { holeCalloutText, threadMade, type NamedThread } from '../drawing/dimens
 import { faceKey, unsplit } from '../kernel/references';
 import { editDocument } from '../precision/documentFile';
 import {
-  canonicalJson, identity, referenceTo, resolvePart,
+  canonicalJson, identity, isScrewHole, referenceTo, resolvePart,
   type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type HoleStandard, type PartDocument, type Proposal, type Study,
 } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
@@ -152,7 +152,7 @@ export function misfits(joint: Joint): Misfit[] {
   const list: Misfit[] = [];
   const screw = screwOfItemId(joint.item.itemId);
   for (const hole of joint.holes) {
-    const wanted = hole.standard;
+    const wanted = isScrewHole(hole.standard) ? hole.standard : undefined;
     // A hole made for a screw of this size still asks for its own kind and grade.
     if (screw && wanted && threadKey(wanted.thread) === thread && (wanted.type !== screw.type || wanted.grade !== screw.grade)) {
       list.push({ kind: 'screw', instanceId: hole.instanceId, text: `${hole.partName} has a hole made for a ${thread} ${typeName(wanted.type)} of grade ${wanted.grade}, and ${joint.screw.name} is a ${typeName(screw.type)} of grade ${screw.grade}.` });
@@ -218,8 +218,10 @@ export function holeCallouts(part: PartDocument, units: AuthoringUnit): string[]
 const pluralOf = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const listed = (names: string[]) => names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
 
+/** A joint as far as its holes go: a screw's or a pin's. */
+type Holed = { id: string; holes: { instanceId: string; ref: HoleRef }[] };
 /** The hole, and those resized with it, as its part's version names them. */
-function keysOf(assembly: AssemblyDocument, hole: JointHole): string[] {
+function keysOf(assembly: AssemblyDocument, hole: Holed['holes'][number]): string[] {
   const part = resolvePart(assembly, assembly.instances.find(item => item.id === hole.instanceId)!.reference);
   return holeGroup(part, hole.ref).map(ref => `${part.versionId}/${holeKey(ref)}`);
 }
@@ -236,9 +238,9 @@ export function twoWays(assembly: AssemblyDocument, joints: Joint[]): string | u
 }
 
 /** The joints that have to change together: any whose hole is the one resized, or tied equal to it. */
-function closure(assembly: AssemblyDocument, all: Joint[], chosen: Joint[]): Joint[] {
+export function closure<T extends Holed>(assembly: AssemblyDocument, all: T[], chosen: T[]): T[] {
   const selected = new Map(chosen.map(joint => [joint.id, joint]));
-  const reach = (joint: Joint) => joint.holes.flatMap(hole => keysOf(assembly, hole));
+  const reach = (joint: T) => joint.holes.flatMap(hole => keysOf(assembly, hole));
   const touched = new Set([...selected.values()].flatMap(reach));
   for (let grown = true; grown;) {
     grown = false;
@@ -287,9 +289,10 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
     for (const found of joint.holes) {
       // A hole made for a screw moves to the new size with it, keeping its fit. The length was the old screw's.
       // One threaded where the screw has to pass becomes a clearance hole, where its screw has that fit.
-      const fit = found.standard && (found.role === 'clearance' && isThreadedFit(found.standard.fit) ? 'normal' : found.standard.fit);
-      const moved = found.standard && fit && fitsOfType(found.standard.type).includes(fit) && (found.standard.thread !== designation || fit !== found.standard.fit)
-        ? { ...found.standard, ...referenceFor(found.standard.type, designation, found.standard), lengthMm: null, fit } : undefined;
+      const held = isScrewHole(found.standard) ? found.standard : undefined;
+      const fit = held && (found.role === 'clearance' && isThreadedFit(held.fit) ? 'normal' : held.fit);
+      const moved = held && fit && fitsOfType(held.type).includes(fit) && (held.thread !== designation || fit !== held.fit)
+        ? { ...held, ...referenceFor(held.type, designation, held), lengthMm: null, fit } : undefined;
       const owner = assembly.instances.find(item => item.id === found.instanceId)!;
       const before = resolvePart(assembly, owner.reference);
       const carried = found.role === 'tapped' ? designation : null;

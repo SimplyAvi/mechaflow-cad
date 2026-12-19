@@ -1,6 +1,6 @@
 import { editDocument } from './documentFile';
-import { featureRefs, identity, isModifier, isSwept, newPart, sketchUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type ScrewReference, type SketchFeature, type SweptFeature } from './documents';
-import { screwName } from '../library/standards';
+import { featureRefs, identity, isModifier, isSwept, newPart, sketchUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type PinReference, type ScrewReference, type SketchFeature, type SweptFeature } from './documents';
+import { referenceName } from '../library/standards';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
 
@@ -95,14 +95,15 @@ export function featureName(part: PartDocument, kind: AuthoredKind | PatternLayo
   return kind === 'extrude' && next === 1 ? label : `${label} ${next}`;
 }
 
-/** The screw the New standard screw command starts with. Its feature panel opens to change it. */
+/** The screw the New screw command starts with, and the pin New pin does. Its feature panel opens to change it. */
 export const firstScrew: ScrewReference = { component: 'screw', type: 'socket-head', thread: 'M5x0.8', lengthMm: 16, grade: '8.8' };
+export const firstPin: PinReference = { component: 'pin', type: 'dowel-hardened', diameterMm: 6, lengthMm: 20, grade: 'hardened' };
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** A standard screw as a part of its own: one feature, sized by its standard. */
-export function newScrewPart(standard: ScrewReference): PartDocument {
-  const name = capitalized(screwName(standard)), featureId = identity();
+/** A standard screw or pin as a part of its own: one feature, sized by its standard. */
+export function newFastenerPart(standard: ScrewReference | PinReference): PartDocument {
+  const name = capitalized(referenceName(standard)), featureId = identity();
   return editDocument(newPart(name), draft => {
     draft.features = [{ id: featureId, kind: 'fastener', name, standard: { ...standard }, metadata: {} }];
     draft.body = { id: identity(), featureId, color: '#8a9099' };
@@ -113,7 +114,7 @@ export function newScrewPart(standard: ScrewReference): PartDocument {
 export function putModifier(part: PartDocument, feature: ModifierFeature | PlaneFeature | Extract<PartFeature, { kind: 'fastener' }>): PartDocument {
   return editDocument(part, draft => {
     const next = structuredClone(feature) as PartFeature;
-    // A screw modeled as its own part is named for its size until the designer names it.
+    // A screw or pin modeled as its own part is named for its size until the designer names it.
     if (next.kind === 'fastener' && draft.features.some(item => item.id === next.id && item.name === draft.name)) draft.name = next.name;
     if (draft.features.some(item => item.id === feature.id)) draft.features = draft.features.map(item => item.id === feature.id ? next : item);
     else draft.features.push(next);

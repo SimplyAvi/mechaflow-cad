@@ -721,18 +721,38 @@ def test_planes_patterns_and_threads_round_trip_and_a_2_26_document_opens_withou
     assert dump_document(read_document(earlier))["schema_version"] == DOCUMENT_SCHEMA_VERSION
 
 
-@pytest.mark.parametrize("version", ["2.27", "2.28", "2.29"])
+@pytest.mark.parametrize("version", ["2.27", "2.28", "2.29", "2.30"])
 def test_an_earlier_document_with_planes_patterns_and_threads_opens_unchanged_as_the_current_version(version: str) -> None:
     saved = load("referenced.mfpart.json")
     opened = dump_document(read_document({**saved, "schema_version": version}))
     assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
-def test_a_2_29_part_with_sketches_on_faces_and_revolves_opens_unchanged_as_2_30() -> None:
+def test_a_2_29_part_with_sketches_on_faces_and_revolves_opens_unchanged() -> None:
     """2.30 adds only optional fields and a feature kind, so the step from 2.29 changes the number alone."""
     saved = load("modeled.mfpart.json")
     opened = dump_document(read_document({**saved, "schema_version": "2.29"}))
-    assert opened == {**saved, "schema_version": "2.30"}
+    assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
+
+
+def test_a_2_30_hole_made_for_a_screw_opens_unchanged_as_2_31() -> None:
+    """2.31 adds only pins beside screws, so the step from 2.30 changes the number alone."""
+    saved = load("featured.mfpart.json")
+    hole = next(feature for feature in saved["document"]["features"] if feature["kind"] == "hole")
+    hole["standard"] = {"component": "screw", "type": "socket-head", "thread": "M5x0.8", "grade": "8.8", "lengthMm": None, "fit": "normal", "check": {"shearN": 250, "planes": 2, "through": "threads"}}
+    opened = dump_document(read_document({**saved, "schema_version": "2.30"}))
+    assert opened == {**saved, "schema_version": "2.31"}
+
+
+def test_a_hole_made_for_a_pin_is_kept_and_an_unknown_pin_is_refused() -> None:
+    saved = load("featured.mfpart.json")
+    hole = next(feature for feature in saved["document"]["features"] if feature["kind"] == "hole")
+    hole["standard"] = {"component": "pin", "type": "clevis", "diameterMm": 6, "grade": "St", "lengthMm": None, "fit": "clearance", "check": {"shearN": 250, "planes": None, "strengthMpa": 300}}
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+    for wrong in ({"type": "taper"}, {"grade": "8.8"}, {"fit": "tapped"}):
+        with pytest.raises(ValueError):
+            read_document({**saved, "document": {**saved["document"], "features": [{**feature, "standard": {**feature["standard"], **wrong}} if feature is hole else feature for feature in saved["document"]["features"]]}})
 
 
 @pytest.mark.parametrize("case", load("invalid-reference-cases.json"), ids=lambda case: case["name"])
@@ -767,7 +787,7 @@ def test_a_brief_may_record_requirements_with_nothing_said_and_an_earlier_docume
     schema_validator().validate(saved)
     assert dump_document(read_document(saved)) == saved
 
-    for version in ("2.27", "2.28", "2.29"):
+    for version in ("2.27", "2.28", "2.29", "2.30"):
         earlier = copy.deepcopy(saved)
         earlier["schema_version"] = version
         assert dump_document(read_document(earlier)) == saved

@@ -84,8 +84,8 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
       setProblem('');
       setChecking(false);
     },
-    /** The panel on a screw part that was just made, before it is the open document. */
-    openScrew(made: PartDocument) {
+    /** The panel on a screw or pin part that was just made, before it is the open document. */
+    openFastener(made: PartDocument) {
       const [feature] = made.features as AuthoredFeature[];
       setOwner(made.id);
       setDraft(draftOf('fastener', made, feature, units));
