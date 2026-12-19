@@ -86,6 +86,12 @@ test('a plane, a polygon pocket, a pattern and a thread are built, saved and reo
     for (const row of [/Linear pattern 1\s*,\s*3 copies/, /Thread 1\s*,\s*M5x0\.8/, /Plane 1\s*,\s*Offset 5 mm/, /^Cut 1/]) {
       await expect(tree(page).getByRole('button', { name: row })).toBeVisible();
     }
+    // The document bar keeps one row with a part open, at common desktop widths and either side of its tighter spacing.
+    for (const width of [1440, 1366, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const rows = await commands(page).locator('.bar-group').evaluateAll(groups => new Set(groups.map(group => Math.round(group.getBoundingClientRect().top))).size);
+      expect(rows, `document bar rows at ${width} px`).toBe(1);
+    }
     // Every command of the part fits on one row of the ribbon at the narrowest desktop width.
     await page.setViewportSize({ width: 1280, height: 800 });
     const tops = await commands(page).locator('.ribbon-group').evaluateAll(groups => new Set(groups.map(group => Math.round(group.getBoundingClientRect().bottom))).size);
