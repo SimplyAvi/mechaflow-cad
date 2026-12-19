@@ -11,7 +11,7 @@ import type { Vec3 } from '../precision/model';
 import type { Units } from '../units/units';
 import { listed, shearSentence } from './bolts';
 import { itemById, type LibraryItem } from './catalog';
-import { dowelEnd, dowelRuns, holeKey, pinOwnHoles, withHoleDiameter } from './fasteners';
+import { dowelEnd, dowelRuns, holeKey, withHoleDiameter } from './fasteners';
 import { closure, repinned, withReference } from './joints';
 import { libraryPartDocument } from './part';
 import { pinDiameters, pinDims, pinGradeName, pinLengths, pinShearBasis, pinShearMpa, pinShearPerPlaneN, pinTypeName } from './pinStandards';
@@ -61,7 +61,7 @@ export function pinMisfits(joint: PinJoint): string[] {
   return list;
 }
 
-const ownHoles = (joint: PinJoint): PinJointHole[] => pinOwnHoles(joint.reference, joint.holes, hole => Boolean(hole.forScrew));
+const ownHoles = (joint: PinJoint): PinJointHole[] => joint.holes.filter(hole => !hole.beside);
 
 /** The sizes this kind of pin comes in that the holes of a joint are drilled to, other than its own. None while a
  * hole is out of line, which no size settles. */

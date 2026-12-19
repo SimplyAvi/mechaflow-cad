@@ -385,6 +385,35 @@ describe('placing a pin in the holes made for it', () => {
     expect(holes(refitted)).toEqual([5, diameterMm]);
   });
 
+  it.each([['narrower', 4], ['slightly wider', 6.5]])('keeps two dowels on one line out of a %s hole between them, whichever parts were added first', (_, diameterMm) => {
+    const blind = pinHole(outline('Middle', 'XY', [[0, 0], [40, 0], [40, 20], [0, 20]], 20), [0, 0, 1], [10, 10, 20], DOWEL, 12);
+    const under = evaluate(blind).solid!.faces.find(face => face.normal?.[2] === -1)!;
+    const middle = add(blind, 'hole', { face: under.ref, at: toFaceUV([10, 10, 0], under.normal!), diameterMm, depthMm: 8 });
+    expect(evaluate(middle).failure).toBeNull();
+    const at = (part: PartDocument, id: string, z: number) => ({ ...place(part, id), positionMm: [0, 0, z] as Vec3 });
+    const [, top] = doweled().parts, [low, next] = doweled().parts;
+    const upper = [place(middle, 'middle', true), at(top, 'top', 20)], lower = [at(low, 'low', -16), at(next, 'next', -8)];
+    const seats = (assembly: AssemblyDocument) => pinsOf(assembly).map(joint => [joint.reference.diameterMm, joint.reference.lengthMm, joint.pin.positionMm[2], joint.holes.map(hole => hole.instanceId).sort()]).sort((a, b) => Number(a[2]) - Number(b[2]));
+    const holes = (assembly: AssemblyDocument) => assembly.parts.find(part => part.name === 'Middle')!.features.flatMap(feature => feature.kind === 'hole' ? [feature.diameterMm] : []);
+    const lowest = (assembly: AssemblyDocument) => pinsOf(assembly).find(joint => joint.holes.some(hole => hole.instanceId === 'low'))!;
+
+    for (const instances of [[...upper, ...lower], [...lower, ...upper]]) {
+      const assembly = fastened({ ...newAssembly('Two dowels'), parts: [middle, top, low, next], instances });
+      expect(seats(assembly)).toEqual([[6, 16, 0, ['low', 'next']], [6, 20, 28, ['middle', 'top']]]);
+      const resized = acceptAll(proposePinSize(assembly, [lowest(assembly).id], 5, sharedView, rebuilt));
+      expect(seats(resized)).toEqual([[5, 16, 0, ['low', 'next']], [6, 20, 28, ['middle', 'top']]]);
+      expect(holes(resized)).toEqual([6, diameterMm]);
+
+      // Put in by hand 4 mm too high, it runs into the hole between: it does not fit, and is refitted without drilling it.
+      const { id } = lowest(assembly);
+      const raised = { ...assembly, instances: assembly.instances.map(item => item.id === id ? { ...item, metadata: {}, positionMm: [item.positionMm[0], item.positionMm[1], 4] as Vec3 } : item) };
+      expect(rows(setDemand(raised, id, { shearN: 100, safetyFactor: 2 }), `pin:${id}`)[0]).toMatchObject({ state: 'fail', why: expect.stringContaining(`Middle has a Ø${diameterMm} mm hole`) });
+      const refitted = acceptAll(proposePinSize(raised, [id], 5, sharedView, rebuilt));
+      expect(seats(refitted)).toEqual(seats(resized));
+      expect(holes(refitted)).toEqual([6, diameterMm]);
+    }
+  });
+
   it('refits a dowel to the stack it sits in once another of its parts has moved away', () => {
     const assembly = fastened(doweled(DOWEL, undefined, [30, 30])), [joint] = pinsOf(assembly);
     expect(joint.reference.lengthMm).toBe(60);

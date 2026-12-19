@@ -556,16 +556,16 @@ export function dowelRuns<T extends Pick<LineHole, 'instanceId' | 'bore' | 'low'
   return runs;
 }
 /** Whether a hole is a screw's: made for one, or threaded. */
-export const isScrews = (hole: Pick<Hole | LineHole, 'standard' | 'threads'>): boolean => isScrewHole(hole.standard) || Boolean(hole.threads);
-/** The holes of a line that are a pin's own, of those it could go through. A clevis pin leaves the screw holes outside
+const isScrews = (hole: Pick<LineHole, 'standard' | 'threads'>): boolean => isScrewHole(hole.standard) || Boolean(hole.threads);
+/** The holes a pin may take as its own, of all those on its line. A clevis pin leaves the screw holes outside
  * the span of the holes made for a pin. A dowel stops where its hole in a part goes on at another size, such as a
  * knock-out hole. */
-export function pinOwnHoles<T extends Pick<LineHole, 'instanceId' | 'low' | 'high' | 'diameterMm' | 'standard'>>(pin: Pick<PinReference, 'type' | 'diameterMm'>, holes: T[], forScrew: (hole: T) => boolean): T[] {
+export function pinOwnHoles<T extends LineHole>(pin: Pick<PinReference, 'type' | 'diameterMm'>, holes: T[]): T[] {
   const made = holes.filter(hole => isPinHole(hole.standard));
   if (!made.length) return holes;
   if (pinDims(pin).head) {
     const low = Math.min(...made.map(hole => hole.low)), high = Math.max(...made.map(hole => hole.high));
-    return holes.filter(hole => !forScrew(hole) || hole.high > low + REACH_MM && hole.low < high - REACH_MM);
+    return holes.filter(hole => !isScrews(hole) || hole.high > low + REACH_MM && hole.low < high - REACH_MM);
   }
   const carriesOn = (hole: T) => dowelRuns(holes.filter(other => other.instanceId === hole.instanceId).map(other => ({ instanceId: other.instanceId, low: other.low, high: other.high, hole: other })))
     .some(run => run.some(item => item.hole === hole) && run.some(item => made.includes(item.hole)));
@@ -602,7 +602,8 @@ function pinRuns(line: Stack): PinRun[] {
   let rest = line.spans;
   for (let asked = rest.find(span => isPinHole(span.standard)); asked; asked = rest.find(span => isPinHole(span.standard))) {
     const named = asked, standard = named.standard as PinHoleStandard;
-    const onLine = pinOwnHoles(standard, rest.filter(span => pinCanHold(standard.diameterMm, span)), isScrews).sort((a, b) => a.low - b.low);
+    const own = pinOwnHoles(standard, pinDims(standard).head ? rest : line.spans);
+    const onLine = own.filter(span => rest.includes(span) && pinCanHold(standard.diameterMm, span)).sort((a, b) => a.low - b.low);
     const held = pinDims(standard).head ? onLine : dowelRuns(onLine).find(run => run.includes(named))!;
     found.push({ asked: named, held });
     rest = rest.filter(span => !held.includes(span));

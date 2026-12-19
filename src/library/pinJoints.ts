@@ -5,7 +5,7 @@ import { isPinHole, resolvePart, type AssemblyDocument, type AssemblyInstance, t
 import type { Rebuilt } from '../precision/partSolid';
 import { poseMatrix } from '../precision/mates';
 import type { LibraryItem } from './catalog';
-import { holeKey, holesOf, isScrews, JOINT, LINE_TOLERANCE_MM, lineSpan, pinCanHold, shankReaches, stacks, upward, type HoleRef, type JointMemory } from './fasteners';
+import { holeKey, holesOf, JOINT, LINE_TOLERANCE_MM, lineSpan, pinCanHold, pinOwnHoles, shankReaches, stacks, upward, type HoleRef, type JointMemory } from './fasteners';
 import { pinOfItemId } from './standards';
 import { itemFor, sharedView, type LibraryView } from './view';
 
@@ -24,8 +24,8 @@ export interface PinJointHole {
   aligned: boolean;
   /** The pin the hole is made for, when it names one. */
   standard?: PinHoleStandard;
-  /** Whether it is made for a screw, or threaded. */
-  forScrew?: boolean;
+  /** Whether it is another feature on the line, such as a knock-out hole, that a change of the pin leaves alone. */
+  beside?: boolean;
 }
 
 export interface PinJoint {
@@ -55,9 +55,10 @@ export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = shar
     const head = new Vector3(...instance.positionMm), axis = upward(zAxis(instance));
     const above = head.dot(axis), up = zAxis(instance).dot(axis) > 0;
     const { lengthMm, diameterMm } = reference;
+    const onLine = lines.find(found => found.direction.dot(axis) > 1 - 1e-6 && found.foot.distanceTo(head.clone().addScaledVector(axis, -above)) <= LINE_TOLERANCE_MM)?.spans ?? [];
+    const own = pinOwnHoles(reference, onLine), beside = new Set(onLine.filter(span => !own.includes(span)).map(span => `${span.instanceId}/${holeKey(span.ref)}`));
     const spans: { instanceId: string; ref: HoleRef }[] = Array.isArray(memory?.holes) ? memory.holes
-      : (lines.find(found => found.direction.dot(axis) > 1 - 1e-6 && found.foot.distanceTo(head.clone().addScaledVector(axis, -above)) <= LINE_TOLERANCE_MM)?.spans ?? [])
-        .filter(span => pinCanHold(diameterMm, span)
+      : onLine.filter(span => pinCanHold(diameterMm, span)
           && (up ? shankReaches(lengthMm, span.low - above, span.high - above) : shankReaches(lengthMm, above - span.high, above - span.low)))
         .map(({ instanceId, ref }) => ({ instanceId, ref }));
     const missing = new Set<string>();
@@ -71,7 +72,7 @@ export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = shar
       const ends = [0, hole.lengthMm].map(mm => new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), mm).applyMatrix4(matrix).sub(head));
       const aligned = Math.abs(ends[1].clone().sub(ends[0]).normalize().dot(along)) > 1 - 1e-6
         && ends.every(end => end.addScaledVector(along, -end.dot(along)).length() <= LINE_TOLERANCE_MM);
-      return [{ instanceId, partName: owner.name, ref, bore: hole.bore, diameterMm: hole.diameterMm, low, high, aligned, ...isPinHole(hole.standard) && { standard: hole.standard }, ...isScrews(hole) && { forScrew: true } }];
+      return [{ instanceId, partName: owner.name, ref, bore: hole.bore, diameterMm: hole.diameterMm, low, high, aligned, ...isPinHole(hole.standard) && { standard: hole.standard }, ...beside.has(`${instanceId}/${holeKey(ref)}`) && { beside: true } }];
     });
     return { id: instance.id, pin: instance, item, reference, holes, missing: [...missing] };
   });
