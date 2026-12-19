@@ -414,6 +414,82 @@ describe('placing a pin in the holes made for it', () => {
     }
   });
 
+  describe('which holes on one line are a dowel\'s own', () => {
+    const rect = (low: number, high: number): [number, number][] => [[0, low], [40, low], [40, high], [0, high]];
+    const block = (name: string, points: [number, number][]) => outline(name, 'XZ', points, 10);
+    /** A hole from the top or the bottom of a block drawn in the XZ plane, 20 mm along it. */
+    const drill = (part: PartDocument, from: 'top' | 'bottom', hole: Record<string, unknown>, depthMm = 20): PartDocument => {
+      const up = from === 'top' ? 1 : -1;
+      const [face] = evaluate(part).solid!.faces.filter(item => item.normal && Math.abs(item.normal[2] - up) < 1e-9).sort((a, b) => up * (b.center[2] - a.center[2]));
+      const { thread, ...values } = hole, made = add(part, 'hole', { face: face.ref, at: toFaceUV([20, face.center[1], face.center[2]], face.normal!), depthMm, ...values });
+      const done = thread ? add(made, 'thread', { face: { featureId: made.features.at(-1)!.id, face: 'wall' }, ...thread }) : made;
+      expect(evaluate(done).failure).toBeNull();
+      return done;
+    };
+    const pin = (diameterMm: number) => ({ diameterMm, standard: { ...DOWEL, diameterMm } });
+    const M5 = { diameterMm: 5.5, standard: { component: 'screw', type: 'socket-head', thread: 'M5x0.8', lengthMm: null, grade: '8.8', fit: 'normal' } };
+    const orders = <T,>(list: T[]): T[][] => list.length < 2 ? [list] : list.flatMap((item, i) => orders(list.filter((_, k) => k !== i)).map(others => [item, ...others]));
+    const pinsIn = (assembly: AssemblyDocument) => pinsOf(assembly).map(joint => `${joint.reference.diameterMm}: ${joint.holes.map(hole => hole.instanceId).sort().join(' ')}`).sort();
+    const screwsIn = (assembly: AssemblyDocument) => jointsOf(assembly, sharedView, rebuilt).map(joint => `${joint.thread}: ${joint.holes.map(hole => hole.instanceId).sort().join(' ')}`).sort();
+
+    /* Two 20 mm thick parts pinned on one line, `low` under `mid`, and one more 20 mm hole: in `mid` or in another part,
+     * touching the pinned holes or 40 mm above them. Where the pins go, and which screw is placed, by the rule in
+     * docs/standard-parts.md. `fails` are the mismatches between parts that the row of the pin has to report. */
+    const pair = '6: low mid';
+    it.each<[string, Record<string, unknown>, number, { same: string[]; sameApart: string[]; other: string[]; otherApart: string[]; screw?: string; fails?: boolean }]>([
+      ['made for a pin of the same size', pin(6), 6, { same: ['6: low mid mid'], sameApart: [pair, '6: mid'], other: ['6: low mid more'], otherApart: [pair, '6: more'] }],
+      ['made for a pin of another size', pin(8), 6, { same: [pair, '8: mid'], sameApart: [pair, '8: mid'], other: ['6: low mid more'], otherApart: [pair, '8: more'], fails: true }],
+      ['made for a screw', M5, 6, { same: [pair], sameApart: [pair], other: [pair], otherApart: [pair], screw: 'M5' }],
+      ['threaded, and drilled at the size of the pin', { diameterMm: 5, thread: { designation: 'M6x1', diameterMm: 6, pitchMm: 1, lengthMm: 20 } }, 5, { same: ['5: low mid'], sameApart: ['5: low mid'], other: ['5: low mid'], otherApart: ['5: low mid'] }],
+      ['plain and narrower', { diameterMm: 4 }, 6, { same: [pair], sameApart: [pair], other: ['6: low mid more'], otherApart: [pair], fails: true }],
+      ['plain and fitting', { diameterMm: 6 }, 6, { same: ['6: low mid mid'], sameApart: [pair], other: ['6: low mid more'], otherApart: [pair] }],
+      ['plain and slightly wider', { diameterMm: 6.5 }, 6, { same: [pair], sameApart: [pair], other: ['6: low mid more'], otherApart: [pair], fails: true }],
+      ['plain and wide', { diameterMm: 9 }, 6, { same: [pair], sameApart: [pair], other: [pair], otherApart: [pair] }],
+    ])('reads a hole %s the same in every component order', (_, hole, diameterMm, { fails, screw, ...expected }) => {
+      const low = drill(block('Low', rect(0, 20)), 'top', pin(diameterMm)), single = drill(block('Mid', rect(20, 40)), 'bottom', pin(diameterMm));
+      const layouts: Record<keyof typeof expected, [string, PartDocument][]> = {
+        same: [['low', low], ['mid', drill(drill(block('Mid', rect(20, 60)), 'bottom', pin(diameterMm)), 'top', hole)]],
+        sameApart: [['low', low], ['mid', drill(drill(block('Mid', [[0, 20], [40, 20], [40, 40], [5, 40], [5, 80], [40, 80], [40, 100], [0, 100]]), 'bottom', pin(diameterMm)), 'top', hole)]],
+        other: [['low', low], ['mid', single], ['more', drill(block('More', rect(40, 60)), 'top', hole)]],
+        otherApart: [['low', low], ['mid', single], ['more', drill(block('More', rect(80, 100)), 'top', hole)]],
+      };
+      for (const layout of Object.keys(expected) as (keyof typeof expected)[]) {
+        for (const order of orders(layouts[layout])) {
+          const told = `${layout}, ${order.map(([id]) => id).join(' ')}`;
+          const assembly = fastened({ ...newAssembly('Line'), parts: order.map(([, part]) => part), instances: order.map(([id, part]) => place(part, id, id === 'low')) });
+          expect(pinsIn(assembly), told).toEqual(expected[layout]);
+          if (screw) expect(screwsIn(assembly), told).toEqual([`${screw}: ${layout.startsWith('same') ? 'mid' : 'more'}`]);
+          for (const { id } of pinsOf(assembly)) {
+            expect(rows(setDemand(assembly, id, { shearN: 100, safetyFactor: 2 }), `pin:${id}`)[0].state, told).toBe(fails && layout === 'other' ? 'fail' : 'pass');
+          }
+        }
+      }
+    });
+
+    it('gives dowel holes of two sizes that meet in one part a dowel each, and resizes one without the other', () => {
+      const under = drill(block('Under', rect(-8, 0)), 'top', pin(6), 8), over = drill(block('Over', rect(20, 28)), 'top', pin(8), 8);
+      const middle = drill(drill(block('Middle', rect(0, 20)), 'top', pin(8), 12), 'bottom', pin(6), 8);
+      const seats = (assembly: AssemblyDocument) => pinsOf(assembly).map(joint => [joint.reference.diameterMm, joint.reference.lengthMm, joint.pin.positionMm[2], joint.holes.map(hole => hole.instanceId).sort()]).sort((a, b) => Number(a[2]) - Number(b[2]));
+      for (const order of orders<[string, PartDocument]>([['under', under], ['middle', middle], ['over', over]])) {
+        const assembly = fastened({ ...newAssembly('Two sizes'), parts: order.map(([, part]) => part), instances: order.map(([id, part]) => place(part, id, id === 'middle')) });
+        expect(seats(assembly)).toEqual([[6, 16, 8, ['middle', 'under']], [8, 20, 28, ['middle', 'over']]]);
+        const small = pinsOf(assembly).find(joint => joint.reference.diameterMm === 6)!;
+        const resized = acceptAll(proposePinSize(assembly, [small.id], 5, sharedView, rebuilt));
+        expect(seats(resized)).toEqual([[5, 16, 8, ['middle', 'under']], [8, 20, 28, ['middle', 'over']]]);
+        expect(resized.parts.find(part => part.name === 'Middle')!.features.flatMap(feature => feature.kind === 'hole' ? [[feature.diameterMm, (feature.standard as PinHoleStandard).diameterMm]] : [])).toEqual([[8, 8], [5, 5]]);
+      }
+    });
+
+    it('does not run a dowel through a thin lip left in a part as its stop', () => {
+      const low = drill(block('Low', rect(-20, 0)), 'top', pin(6)), over = drill(block('Over', rect(20, 40)), 'top', pin(6));
+      const lipped = drill(drill(block('Mid', rect(0, 20)), 'top', pin(6), 19), 'bottom', { diameterMm: 4 }, 1);
+      for (const order of orders<[string, PartDocument]>([['low', low], ['mid', lipped], ['over', over]])) {
+        const assembly = fastened({ ...newAssembly('Lip'), parts: order.map(([, part]) => part), instances: order.map(([id, part]) => place(part, id)) });
+        expect(pinsIn(assembly)).toEqual(['6: low', '6: mid over']);
+      }
+    });
+  });
+
   it('refits a dowel to the stack it sits in once another of its parts has moved away', () => {
     const assembly = fastened(doweled(DOWEL, undefined, [30, 30])), [joint] = pinsOf(assembly);
     expect(joint.reference.lengthMm).toBe(60);

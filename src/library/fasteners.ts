@@ -543,12 +543,13 @@ export const pinCanHold = (diameterMm: number, hole: Pick<Hole, 'diameterMm' | '
 /** The widest space between two holes on a line, in mm, that is play between parts one dowel still crosses. */
 const DOWEL_GAP_MM = 1;
 /** The holes of a line by the stacks they make: a dowel sits inside one, never across the open space to the next.
- * The walls of one bore, such as both ears of a fork, are one stack with whatever is between them. */
-export function dowelRuns<T extends Pick<LineHole, 'instanceId' | 'bore' | 'low' | 'high'>>(holes: T[]): T[][] {
+ * The walls of one bore, such as both ears of a fork, are one stack with whatever is between them. A stack ends at any
+ * of `stops`, however thin. */
+export function dowelRuns<T extends Pick<LineHole, 'instanceId' | 'bore' | 'low' | 'high'>>(holes: T[], stops: T[] = []): T[][] {
   const runs: T[][] = [];
   let end = -Infinity;
   for (const hole of [...holes].sort((a, b) => a.low - b.low)) {
-    if (hole.low - end > DOWEL_GAP_MM) runs.push([]);
+    if (hole.low - end > DOWEL_GAP_MM || stops.some(stop => stop.low >= end - REACH_MM && stop.high <= hole.low + REACH_MM)) runs.push([]);
     runs.at(-1)!.push(hole);
     const walls = holes.filter(other => hole.bore && other.bore === hole.bore && other.instanceId === hole.instanceId);
     end = Math.max(end, hole.high, ...walls.map(wall => wall.high));
@@ -557,19 +558,27 @@ export function dowelRuns<T extends Pick<LineHole, 'instanceId' | 'bore' | 'low'
 }
 /** Whether a hole is a screw's: made for one, or threaded. */
 const isScrews = (hole: Pick<LineHole, 'standard' | 'threads'>): boolean => isScrewHole(hole.standard) || Boolean(hole.threads);
-/** The holes a pin may take as its own, of all those on its line. A clevis pin leaves the screw holes outside
- * the span of the holes made for a pin. A dowel stops where its hole in a part goes on at another size, such as a
- * knock-out hole. */
-export function pinOwnHoles<T extends LineHole>(pin: Pick<PinReference, 'type' | 'diameterMm'>, holes: T[]): T[] {
-  const made = holes.filter(hole => isPinHole(hole.standard));
-  if (!made.length) return holes;
-  if (pinDims(pin).head) {
+/** Whether a hole goes on, through the same part, from the one a dowel of this size sits in, and is not the dowel's:
+ * the dowel takes a hole made for its size, or a plain one of it, and stops where the size or the purpose changes.
+ * A hole made for a pin of another size counts where the part has none that fits, so a mismatch is reported. */
+function leavesDowel<T extends LineHole>(diameterMm: number, hole: T, holes: T[]): boolean {
+  const run = dowelRuns(holes.filter(other => other.instanceId === hole.instanceId).map(other => ({ instanceId: other.instanceId, low: other.low, high: other.high, hole: other })))
+    .map(found => found.map(item => item.hole)).find(found => found.includes(hole))!;
+  const fits = (other: T) => !isScrews(other) && Math.abs(other.diameterMm - diameterMm) <= 1e-3;
+  return !fits(hole) && run.some(other => isPinHole(other.standard)) && (!isPinHole(hole.standard) || run.some(fits));
+}
+/** The holes on a line that are a pin's own, by the stacks they make: one stack for a clevis pin, however far apart
+ * they are, and one for each dowel. Holes made for a screw, or threaded, are left to it outside the span of the holes
+ * made for a pin in the stack. */
+export function pinStacks<T extends LineHole>(pin: Pick<PinReference, 'type' | 'diameterMm'>, holes: T[]): T[][] {
+  const takes = holes.filter(hole => pinCanHold(pin.diameterMm, hole)).sort((a, b) => a.low - b.low);
+  const left = pinDims(pin).head ? [] : holes.filter(hole => leavesDowel(pin.diameterMm, hole, holes));
+  const stacks = pinDims(pin).head ? [takes] : dowelRuns(takes.filter(hole => !left.includes(hole)), left);
+  return stacks.map(stack => {
+    const made = stack.filter(hole => isPinHole(hole.standard));
     const low = Math.min(...made.map(hole => hole.low)), high = Math.max(...made.map(hole => hole.high));
-    return holes.filter(hole => !isScrews(hole) || hole.high > low + REACH_MM && hole.low < high - REACH_MM);
-  }
-  const carriesOn = (hole: T) => dowelRuns(holes.filter(other => other.instanceId === hole.instanceId).map(other => ({ instanceId: other.instanceId, low: other.low, high: other.high, hole: other })))
-    .some(run => run.some(item => item.hole === hole) && run.some(item => made.includes(item.hole)));
-  return holes.filter(hole => made.includes(hole) || Math.abs(hole.diameterMm - pin.diameterMm) <= 1e-3 || !carriesOn(hole));
+    return made.length ? stack.filter(hole => !isScrews(hole) || hole.high > low + REACH_MM && hole.low < high - REACH_MM) : stack;
+  });
 }
 /** Where the high end of a dowel of this length lies along its holes: inside them, with as much of it as can be in
  * the part that holds least of it. Undefined where it is too long, or no seat goes into every part. In the holes of
@@ -596,15 +605,13 @@ export function dowelEnd(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[],
 }
 /** The holes of one pin on a line, from the low end up, and the one that names it. */
 interface PinRun { asked: Span; held: Span[] }
-/** The pins a line of holes asks for: one clevis pin through all that are its own, or a dowel for each stack. */
+/** The pins a line of holes asks for, from the low end up: one clevis pin through all that are its own, or a dowel for each stack. */
 function pinRuns(line: Stack): PinRun[] {
   const found: PinRun[] = [];
-  let rest = line.spans;
+  let rest = [...line.spans].sort((a, b) => a.low - b.low || a.high - b.high);
   for (let asked = rest.find(span => isPinHole(span.standard)); asked; asked = rest.find(span => isPinHole(span.standard))) {
     const named = asked, standard = named.standard as PinHoleStandard;
-    const own = pinOwnHoles(standard, pinDims(standard).head ? rest : line.spans);
-    const onLine = own.filter(span => rest.includes(span) && pinCanHold(standard.diameterMm, span)).sort((a, b) => a.low - b.low);
-    const held = pinDims(standard).head ? onLine : dowelRuns(onLine).find(run => run.includes(named))!;
+    const held = pinStacks(standard, pinDims(standard).head ? rest : line.spans).find(stack => stack.includes(named))!.filter(span => rest.includes(span));
     found.push({ asked: named, held });
     rest = rest.filter(span => !held.includes(span));
   }

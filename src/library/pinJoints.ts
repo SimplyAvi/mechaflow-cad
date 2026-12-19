@@ -5,7 +5,7 @@ import { isPinHole, resolvePart, type AssemblyDocument, type AssemblyInstance, t
 import type { Rebuilt } from '../precision/partSolid';
 import { poseMatrix } from '../precision/mates';
 import type { LibraryItem } from './catalog';
-import { holeKey, holesOf, JOINT, LINE_TOLERANCE_MM, lineSpan, pinCanHold, pinOwnHoles, shankReaches, stacks, upward, type HoleRef, type JointMemory } from './fasteners';
+import { holeKey, holesOf, JOINT, LINE_TOLERANCE_MM, lineSpan, pinCanHold, pinStacks, shankReaches, stacks, upward, type HoleRef, type JointMemory } from './fasteners';
 import { pinOfItemId } from './standards';
 import { itemFor, sharedView, type LibraryView } from './view';
 
@@ -56,7 +56,7 @@ export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = shar
     const above = head.dot(axis), up = zAxis(instance).dot(axis) > 0;
     const { lengthMm, diameterMm } = reference;
     const onLine = lines.find(found => found.direction.dot(axis) > 1 - 1e-6 && found.foot.distanceTo(head.clone().addScaledVector(axis, -above)) <= LINE_TOLERANCE_MM)?.spans ?? [];
-    const own = pinOwnHoles(reference, onLine), beside = new Set(onLine.filter(span => !own.includes(span)).map(span => `${span.instanceId}/${holeKey(span.ref)}`));
+    const own = pinStacks(reference, onLine).flat(), beside = new Set(onLine.filter(span => pinCanHold(diameterMm, span) && !own.includes(span)).map(span => `${span.instanceId}/${holeKey(span.ref)}`));
     const spans: { instanceId: string; ref: HoleRef }[] = Array.isArray(memory?.holes) ? memory.holes
       : onLine.filter(span => pinCanHold(diameterMm, span)
           && (up ? shankReaches(lengthMm, span.low - above, span.high - above) : shankReaches(lengthMm, above - span.high, above - span.low)))
