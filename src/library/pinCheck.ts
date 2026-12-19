@@ -11,7 +11,7 @@ import type { Vec3 } from '../precision/model';
 import type { Units } from '../units/units';
 import { listed, shearSentence } from './bolts';
 import { itemById, type LibraryItem } from './catalog';
-import { dowelEnd, dowelRuns, holeKey, withHoleDiameter } from './fasteners';
+import { dowelEnd, dowelRuns, dowelSuits, holeKey, withHoleDiameter } from './fasteners';
 import { closure, repinned, withReference } from './joints';
 import { libraryPartDocument } from './part';
 import { pinDiameters, pinDims, pinGradeName, pinLengths, pinShearBasis, pinShearMpa, pinShearPerPlaneN, pinTypeName } from './pinStandards';
@@ -172,15 +172,14 @@ function seatOf(joint: PinJoint): PinJointHole[] {
 }
 
 /** The length of `type` pins of this diameter that suits the holes of its seat: the pin's own
- * where it still does. A clevis pin has to pass them with its split pin clear; a dowel sits inside them. */
+ * where it still does. A clevis pin has to pass them with its split pin clear; a dowel sits inside them
+ * and reaches every part. */
 function lengthFor({ reference: { type, lengthMm } }: PinJoint, holes: PinJointHole[], diameterMm: number): number | undefined {
   const { head } = pinDims({ type, diameterMm });
-  const lows = holes.map(hole => hole.low), highs = holes.map(hole => hole.high);
   const lengths = pinLengths(type, diameterMm);
   if (!holes.length) return lengths.includes(lengthMm) ? lengthMm : lengths.find(length => length >= lengthMm) ?? lengths.at(-1);
-  const needed = head ? -Math.min(...lows) + head.splitHoleFromEndMm + head.splitHoleMm / 2 : 0;
-  const most = Math.max(...highs) - Math.min(...lows);
-  const suits = (length: number) => head ? length >= needed - 1e-9 : length <= most + 1e-9;
+  const needed = head ? -Math.min(...holes.map(hole => hole.low)) + head.splitHoleFromEndMm + head.splitHoleMm / 2 : 0;
+  const suits = (length: number) => head ? length >= needed - 1e-9 : dowelSuits(holes, length);
   return suits(lengthMm) && lengths.includes(lengthMm) ? lengthMm : head ? lengths.find(suits) : lengths.filter(suits).at(-1);
 }
 

@@ -14,6 +14,8 @@ export interface PinJointHole {
   instanceId: string;
   partName: string;
   ref: HoleRef;
+  /** Shared by the walls that one hole, or one copy of it, goes through. */
+  bore?: string;
   diameterMm: number;
   /** Where it lies along the pin, measured from under the head or a dowel's top end: the pin runs from -length to 0. */
   low: number;
@@ -67,7 +69,7 @@ export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = shar
       const ends = [0, hole.lengthMm].map(mm => new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), mm).applyMatrix4(matrix).sub(head));
       const aligned = Math.abs(ends[1].clone().sub(ends[0]).normalize().dot(along)) > 1 - 1e-6
         && ends.every(end => end.addScaledVector(along, -end.dot(along)).length() <= LINE_TOLERANCE_MM);
-      return [{ instanceId, partName: owner.name, ref, diameterMm: hole.diameterMm, low, high, aligned, ...isPinHole(hole.standard) && { standard: hole.standard } }];
+      return [{ instanceId, partName: owner.name, ref, bore: hole.bore, diameterMm: hole.diameterMm, low, high, aligned, ...isPinHole(hole.standard) && { standard: hole.standard } }];
     });
     return { id: instance.id, pin: instance, item, reference, holes, missing: [...missing] };
   });

@@ -301,6 +301,38 @@ describe('placing a pin in the holes made for it', () => {
     expect(pinRow(loaded(resized, 100))).toMatchObject({ state: 'pass' });
   });
 
+  it('gives a blind hole and its mirrored copy at the other end of a bar a dowel each', () => {
+    const square: [number, number][] = [[0, 0], [20, 0], [20, 20], [0, 20]];
+    const bored = pinHole(outline('Bar', 'XY', square, 100), [0, 0, 1], [10, 10, 100], DOWEL, 12);
+    const halved: PartDocument = { ...bored, features: [...bored.features, { id: 'middle', kind: 'plane', name: 'Middle', metadata: {}, definition: { kind: 'offset', from: { kind: 'plane', planeId: bored.datumPlanes.find(item => item.plane === 'XY')!.id }, offsetMm: 50 } }] };
+    const bar = add(halved, 'pattern', { sources: [bored.features.at(-1)!.id], layout: { kind: 'mirror', about: { kind: 'plane', planeId: 'middle' } } });
+    expect(evaluate(bar).failure).toBeNull();
+    const plate = pinHole(outline('Plate', 'XY', square, 10), [0, 0, 1], [10, 10, 10], { ...DOWEL, fit: 'slip' });
+    const at = (id: string, z: number) => ({ ...place(plate, id), positionMm: [0, 0, z] as Vec3 });
+    const assembly = fastened({ ...newAssembly('Spacer'), parts: [bar, plate], instances: [place(bar, 'bar', true), at('under', -10), at('over', 100)] });
+    // 10 mm of plate and 12 mm of bar at each end: 22 mm fills both.
+    const seats = (document: AssemblyDocument) => pinsOf(document).map(joint => [joint.pin.positionMm[2], joint.reference.lengthMm, joint.holes.map(hole => hole.instanceId).sort()]).sort((a, b) => Number(a[0]) - Number(b[0]));
+    expect(seats(assembly)).toEqual([[12, 22, ['bar', 'under']], [110, 22, ['bar', 'over']]]);
+    for (const { id } of pinsOf(assembly)) expect(rows(setDemand(assembly, id, { shearN: 100, safetyFactor: 2 }), `pin:${id}`)[0]).toMatchObject({ state: 'pass' });
+    expect(seats(acceptAll(proposePinSize(assembly, [pinsOf(assembly)[0].id], 8, sharedView, rebuilt)))).toEqual(seats(assembly));
+  });
+
+  it('places no dowel, and changes none to a size, that would not reach the ears of a wide fork', () => {
+    const wide = (diameterMm: number, lengthMm: number | null = null) => {
+      const standard = { ...DOWEL, diameterMm, lengthMm };
+      const fork = outline('Fork', 'XZ', [[0, 0], [40, 0], [40, 20], [36, 20], [36, 4], [4, 4], [4, 20], [0, 20]], 10);
+      const y = evaluate(fork).solid!.faces.filter(face => face.normal?.[0] === 1).sort((a, b) => b.center[0] - a.center[0])[0].center[1];
+      const drilled = pinHole(fork, [1, 0, 0], [40, y, 14], standard);
+      return { ...newAssembly('Wide'), parts: [drilled], instances: [place(drilled, 'fork', true)] };
+    };
+    // ISO 8734 lists Ø3 up to 30 mm, less than the 32 mm between the ears.
+    expect(() => proposeStandardParts(wide(3), rebuilt)).toThrow('No Ø3 hardened dowel pin is long enough to reach every part along 40 mm of holes.');
+    const assembly = fastened(wide(6, 20)), [joint] = pinsOf(assembly);
+    expect(joint.reference.lengthMm).toBe(40);
+    expect(() => proposePinSize(assembly, [joint.id], 3, sharedView, rebuilt)).toThrow('No Ø3 mm hardened dowel pin is the right length');
+    expect(pinsOf(acceptAll(proposePinSize(assembly, [joint.id], 5, sharedView, rebuilt)))[0].reference.lengthMm).toBe(40);
+  });
+
   it('keeps one dowel through parts with only running clearance between them', () => {
     const pair = doweled(), eased = { ...pair, instances: pair.instances.map(instance => instance.id === 'top' ? { ...instance, positionMm: [0, 0, 8.5] as Vec3 } : instance) };
     expect(pinsOf(fastened(eased)).map(joint => joint.holes.length)).toEqual([2]);

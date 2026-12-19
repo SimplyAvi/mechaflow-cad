@@ -51,8 +51,9 @@ export const holeKey = (ref: HoleRef): string =>
 
 /** A round hole of one part, in its own coordinates: from `from`, `lengthMm` along `axis`.
  * `standard` is the screw or pin the hole is made for, while the hole is still the size it says. `threads` is where it is
- * threaded, measured from `from`, by the thread features on it or the screw it is tapped for. */
-export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; standard?: HoleStandard; threads?: { designation: string; fromMm: number; toMm: number }[] }
+ * threaded, measured from `from`, by the thread features on it or the screw it is tapped for. `bore` is shared by the
+ * walls that one hole feature, or one copy a pattern makes of it, goes through. */
+export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; bore?: string; standard?: HoleStandard; threads?: { designation: string; fromMm: number; toMm: number }[] }
 type Wall = Pick<Hole, 'from' | 'axis' | 'lengthMm'> & { faces: string[] };
 
 /** The screw or pin a hole feature is made for, while its diameter still follows it. */
@@ -175,7 +176,7 @@ export function holesOf(part: PartDocument, rebuilt?: Rebuilt): Hole[] {
     if (!walls.length) continue;
     const others = holes.filter(hole => hole.ref.kind !== 'hole' || hole.ref.featureId !== feature.id);
     holes.splice(0, holes.length, ...others, ...walls.map((wall, span): Hole => ({
-      from: wall.from, axis: wall.axis, lengthMm: wall.lengthMm, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id, ...span && { span } }, ...madeFor(part, wall, walls, standard),
+      from: wall.from, axis: wall.axis, lengthMm: wall.lengthMm, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id, ...span && { span } }, bore: wall.faces[0], ...madeFor(part, wall, walls, standard),
     })));
   }
   return holes;
@@ -298,7 +299,7 @@ export function canHold(screw: ScrewSize, hole: Pick<Hole, 'diameterMm' | 'stand
 }
 
 /** A hole on a screw's line, from `low` to `high` along it, and where it is threaded. */
-export interface LineHole { instanceId: string; low: number; high: number; diameterMm: number; standard?: HoleStandard; threads?: { designation: string; low: number; high: number }[] }
+export interface LineHole { instanceId: string; bore?: string; low: number; high: number; diameterMm: number; standard?: HoleStandard; threads?: { designation: string; low: number; high: number }[] }
 /** Where a hole and its threads lie on a line, `at` being how far along it a point of the part is. */
 export function lineSpan(hole: Hole, at: (point: Vector3) => number): Pick<LineHole, 'low' | 'high' | 'threads'> {
   const between = (...alongMm: number[]) => {
@@ -377,7 +378,7 @@ export function stacks(assembly: AssemblyDocument, rebuilt?: Rebuilt): Stack[] {
       const foot = start.clone().addScaledVector(direction, -start.dot(direction));
       let line = lines.find(item => item.direction.dot(direction) > 1 - 1e-6 && item.foot.distanceTo(foot) <= LINE_TOLERANCE_MM);
       if (!line) lines.push(line = { direction, foot, spans: [] });
-      line.spans.push({ ...lineSpan(hole, point => point.applyMatrix4(matrix).dot(direction)), diameterMm: hole.diameterMm, instanceId: instance.id, ref: hole.ref, ...hole.standard && { standard: hole.standard } });
+      line.spans.push({ ...lineSpan(hole, point => point.applyMatrix4(matrix).dot(direction)), diameterMm: hole.diameterMm, instanceId: instance.id, ref: hole.ref, bore: hole.bore, ...hole.standard && { standard: hole.standard } });
     }
   }
   return lines;
@@ -542,17 +543,15 @@ export const pinCanHold = (diameterMm: number, hole: Pick<Hole, 'diameterMm' | '
 /** The widest space between two holes on a line, in mm, that is play between parts one dowel still crosses. */
 const DOWEL_GAP_MM = 1;
 /** The holes of a line by the stacks they make: a dowel sits inside one, never across the open space to the next.
- * The walls one hole feature drills, such as both ears of a fork, are one stack with whatever is between them. */
-export function dowelRuns<T extends Pick<LineHole, 'instanceId' | 'low' | 'high'> & { ref: HoleRef }>(holes: T[]): T[][] {
-  const drilled = ({ instanceId, ref }: T) => `${instanceId}/${holeKey(ref.kind === 'hole' ? { ...ref, span: undefined } : ref)}`;
-  const ends = new Map<string, number>();
-  for (const hole of holes) ends.set(drilled(hole), Math.max(ends.get(drilled(hole)) ?? -Infinity, hole.high));
+ * The walls of one bore, such as both ears of a fork, are one stack with whatever is between them. */
+export function dowelRuns<T extends Pick<LineHole, 'instanceId' | 'bore' | 'low' | 'high'>>(holes: T[]): T[][] {
   const runs: T[][] = [];
   let end = -Infinity;
   for (const hole of [...holes].sort((a, b) => a.low - b.low)) {
     if (hole.low - end > DOWEL_GAP_MM) runs.push([]);
     runs.at(-1)!.push(hole);
-    end = Math.max(end, ends.get(drilled(hole))!);
+    const walls = holes.filter(other => hole.bore && other.bore === hole.bore && other.instanceId === hole.instanceId);
+    end = Math.max(end, hole.high, ...walls.map(wall => wall.high));
   }
   return runs;
 }
@@ -563,6 +562,13 @@ export function dowelEnd(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[],
   const parting = held.findIndex((hole, i) => i > 0 && hole.instanceId !== held[i - 1].instanceId);
   const meet = parting > 0 ? (held[parting].low + held[parting - 1].high) / 2 : (low + high) / 2;
   return Math.min(high, Math.max(low + lengthMm, meet + lengthMm / 2));
+}
+/** Whether a dowel of this length stays inside its holes and goes into every part they are in. */
+export function dowelSuits(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[], lengthMm: number): boolean {
+  if (lengthMm > Math.max(...holes.map(hole => hole.high)) - Math.min(...holes.map(hole => hole.low)) + 1e-9) return false;
+  const end = dowelEnd(holes, lengthMm);
+  const reached = new Set(holes.filter(hole => shankReaches(lengthMm, hole.low - end, hole.high - end)).map(hole => hole.instanceId));
+  return holes.every(hole => reached.has(hole.instanceId));
 }
 /** The holes of one pin on a line, from the low end up, and the one that names it. */
 interface PinRun { asked: Span; held: Span[] }
@@ -595,10 +601,10 @@ function byPin({ asked, held }: PinRun): PinChoice | string {
   const low = Math.min(...held.map(span => span.low)), high = Math.max(...held.map(span => span.high));
   const { head } = pinDims(standard), lengths = pinLengths(type, diameterMm);
   const grip = high - low, needed = head ? grip + head.splitHoleFromEndMm + head.splitHoleMm / 2 : 0;
-  const suits = (length: number) => head ? length >= needed - 1e-9 : length <= grip + 1e-9;
+  const suits = (length: number) => head ? length >= needed - 1e-9 : dowelSuits(held, length);
   const chosen = stated !== null && suits(stated) ? stated : head ? lengths.find(suits) : lengths.filter(suits).at(-1);
   if (chosen === undefined) {
-    return `No Ø${diameterMm} ${pinTypeName(type)} is ${head ? `long enough to pass ${tidy(grip)} mm of parts and take its split pin` : `short enough to sit inside ${tidy(grip)} mm of holes`}.`;
+    return `No Ø${diameterMm} ${pinTypeName(type)} is ${head ? `long enough to pass ${tidy(grip)} mm of parts and take its split pin` : lengths[0] > grip ? `short enough to sit inside ${tidy(grip)} mm of holes` : `long enough to reach every part along ${tidy(grip)} mm of holes`}.`;
   }
   const press = held.find(span => isPinHole(span.standard) && span.standard.fit === 'press');
   const host = head ? held.reduce((top, span) => span.high > top.high ? span : top) : press ?? held[0];
@@ -607,7 +613,7 @@ function byPin({ asked, held }: PinRun): PinChoice | string {
   return {
     item, standard, asked, held, at: head ? high : dowelEnd(held, chosen), host: host.instanceId,
     why: stated !== null && stated !== chosen
-      ? [`The hole asks for ${stated} mm, which ${head ? 'is too short to take its split pin past the parts' : 'is longer than the holes it sits in'}, so this is ${chosen} mm.`] : [],
+      ? [`The hole asks for ${stated} mm, which ${head ? 'is too short to take its split pin past the parts' : stated > grip ? 'is longer than the holes it sits in' : 'does not reach every part it joins'}, so this is ${chosen} mm.`] : [],
   };
 }
 
