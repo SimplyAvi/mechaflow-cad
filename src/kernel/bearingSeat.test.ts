@@ -13,7 +13,7 @@ import { sharedView } from '../library/view';
 import { newAssembly, referenceTo, type AssemblyDocument, type BearingSeatFeature, type FaceReference, type PartDocument, type SketchFeature } from '../precision/documents';
 import { editDocument, openDocument, saveDocument } from '../precision/documentFile';
 import { draftOf, featureFrom, pickedFace, type FeatureDraft } from '../precision/featureDraft';
-import { addSnapMate } from '../precision/mates';
+import { addSnapMate, poseMatrix } from '../precision/mates';
 import type { Vec3 } from '../precision/model';
 import { newShaftPart, putModifier, settleHoles } from '../precision/partAuthoring';
 import type { Rebuilt } from '../precision/partSolid';
@@ -60,6 +60,17 @@ const shaft = (diameterMm = 20) => editDocument(newShaftPart('Shaft'), draft => 
   sketch.entities = sketch.entities.map(entity => entity.kind === 'circle' ? { ...entity, radius: diameterMm / 2 } : entity);
   sketch.dimensions = sketch.dimensions.map(item => item.kind === 'diameter' ? { ...item, valueMm: diameterMm } : item);
 });
+
+/** A shaft with rounds of these sizes added one after another on its end at +X. */
+const stepped = (part: PartDocument, steps: [diameterMm: number, lengthMm: number][]) => steps.reduce((made, [diameterMm, lengthMm], i) => {
+  const solid = solidOf(made), end = solid.faces.find(face => face.normal?.[0] === 1 && Math.abs(face.center[0] - solid.bounds[1][0]) < 1e-6)!.ref;
+  return editDocument(made, draft => {
+    draft.features.push(
+      { id: `round${i}`, kind: 'sketch', name: `Round ${i}`, planeId: null, face: end, points: [{ id: 'center', uv: [0, 0] }], entities: [{ id: 'rim', kind: 'circle', center: 'center', radius: diameterMm / 2 }], dimensions: [], constraints: [], metadata: {} },
+      { id: `step${i}`, kind: 'extrude', name: `Step ${i}`, sketchId: `round${i}`, depthMm: lengthMm, metadata: {} },
+    );
+  });
+}, part);
 
 describe('a bore seat', () => {
   it('cuts the bearing pocket flush with the face, on a shoulder with a bore through it', () => {
@@ -186,17 +197,6 @@ describe('a journal', () => {
     expect(failureOf(journal(chamfered))).toBeUndefined();
   });
 
-  /** A shaft with rounds of these sizes added one after another on its end at +X. */
-  const stepped = (part: PartDocument, steps: [diameterMm: number, lengthMm: number][]) => steps.reduce((made, [diameterMm, lengthMm], i) => {
-    const solid = solidOf(made), end = solid.faces.find(face => face.normal?.[0] === 1 && Math.abs(face.center[0] - solid.bounds[1][0]) < 1e-6)!.ref;
-    return editDocument(made, draft => {
-      draft.features.push(
-        { id: `round${i}`, kind: 'sketch', name: `Round ${i}`, planeId: null, face: end, points: [{ id: 'center', uv: [0, 0] }], entities: [{ id: 'rim', kind: 'circle', center: 'center', radius: diameterMm / 2 }], dimensions: [], constraints: [], metadata: {} },
-        { id: `step${i}`, kind: 'extrude', name: `Step ${i}`, sketchId: `round${i}`, depthMm: lengthMm, metadata: {} },
-      );
-    });
-  }, part);
-
   it('slides over a narrower stub on the end, but not over anything wider past it', () => {
     const blank = shaft(), stub = stepped(blank, [[6, 20]]);
     const round = roundSurfaces(solidOf(stub), stub).find(item => Math.abs(item.cylinder.radiusMm - 10) < 1e-6)!.ref;
@@ -308,6 +308,13 @@ describe('the load check', () => {
     expect(entry.figures!.rows[3].share).toBeCloseTo(200 / (Math.PI / 4 * (10.5 ** 2 - 8.6 ** 2) * 100), 9);
   });
 
+  it('judges the shoulder of an inch shaft, which is no round number of millimetres', () => {
+    // 13/32 in, which the panel shows as 10.319 mm.
+    const inches = journal(shaft(13 / 32 * 25.4), '608', { check: { radialN: 100, axialN: 50, strengthMpa: 100 } });
+    expect(solidOf(inches).seats![0].shoulder).toEqual({ diameterMm: 10.319, behindMm: null, whole: true });
+    expect(checked(inches)[0].state).toBe('pass');
+  });
+
   it('fails past the bearing\'s axial limit', () => {
     expect(checked(bore(plate(), '608', { check: check(400) }))[0]).toMatchObject({ state: 'fail', why: expect.stringContaining('bearing axial load'), fix: expect.any(String) });
   });
@@ -348,13 +355,13 @@ const rebuilt: Rebuilt = part => {
   return solid ? { solid, revision: part.versionId, failure } : null;
 };
 
-/** A part with a library bearing set on its axis and mated there. */
-function bearingOn(under: PartDocument, itemId: string, at: Vec3): AssemblyDocument {
+/** A part with a library bearing set on its axis, along Z until turned, and mated there. */
+function bearingOn(under: PartDocument, itemId: string, at: Vec3, rotationRad: Vec3 = [0, 0, 0]): AssemblyDocument {
   const over = libraryPartDocument(itemId);
-  const place = (part: PartDocument, id: string, positionMm: Vec3, grounded: boolean) =>
-    ({ id, name: part.name, reference: referenceTo(part), positionMm, rotationRad: [0, 0, 0] as Vec3, grounded, metadata: {} });
-  const assembly: AssemblyDocument = { ...newAssembly('Joined'), parts: [under, over], instances: [place(under, 'under', [0, 0, 0], true), place(over, 'over', at, false)] };
-  return addSnapMate(assembly, { baseId: 'under', movingId: 'over', kind: 'cylindrical', transform: new Matrix4(), frame: new Matrix4().setPosition(...at) }).assembly;
+  const place = (part: PartDocument, id: string, positionMm: Vec3, turned: Vec3, grounded: boolean) =>
+    ({ id, name: part.name, reference: referenceTo(part), positionMm, rotationRad: turned, grounded, metadata: {} });
+  const assembly: AssemblyDocument = { ...newAssembly('Joined'), parts: [under, over], instances: [place(under, 'under', [0, 0, 0], [0, 0, 0], true), place(over, 'over', at, rotationRad, false)] };
+  return addSnapMate(assembly, { baseId: 'under', movingId: 'over', kind: 'cylindrical', transform: new Matrix4(), frame: poseMatrix({ positionMm: at, rotationRad }) }).assembly;
 }
 const notes = (assembly: AssemblyDocument) => runChecks({
   document: assembly, units: METRIC, library: sharedView, rebuilt, safetyFactor: requiredSafetyFactor(null), stated: statedNeeds(assembly, null),
@@ -449,6 +456,30 @@ describe('a bearing joined to a seat', () => {
     expect(failureOf(ends)).toBeUndefined();
     expect(offeredSeats(bearingOn(ends, 'bearing-6000zz', [0, 0, 0]))).toEqual([{ featureId: 'low', designation: '6000' }]);
     expect(offeredSeats(bearingOn(ends, 'bearing-6000zz', [0, 0, 92]))).toEqual([{ featureId: 'high', designation: '6000' }]);
+  });
+
+  it('leaves a bearing on a plain shaft or in a plain bore that suits it out of a seat elsewhere on the axis', () => {
+    // Ø10 all along but for a 608 journal over the top 7 mm.
+    const rod = journal(extruded('Rod', { circle: 5 }, 100), '608');
+    expect(notes(bearingOn(rod, 'bearing-6000zz', [0, 0, 40]))).toEqual([]);
+    expect(notes(bearingOn(rod, 'bearing-6000zz', [0, 0, 92]))[0].why).toContain('has a 608 seat');
+
+    const block = plate(40), pocketed = add(block, 'hole', { face: topFace(kernel, block), at: [20, 20], diameterMm: 26, depthMm: 8 });
+    const housing = bore(pocketed, '608', { face: solidOf(pocketed).faces.find(face => face.normal?.[2] === -1)!.ref, at: toFaceUV([20, 20, 0], [0, 0, -1]) });
+    expect(failureOf(housing)).toBeUndefined();
+    expect(notes(bearingOn(housing, 'bearing-6000zz', [20, 20, 32]))).toEqual([]);
+    expect(notes(bearingOn(housing, 'bearing-6000zz', [20, 20, 0]))[0].why).toContain('has a 608 seat');
+  });
+
+  it('tells a seat from another length of the shaft of the same size', () => {
+    // A Ø10 end for a 6200, and a journal for a 6000, also Ø10, at the other end.
+    const blank = shaft(), stub = stepped(blank, [[10, 30]]), [low, high] = solidOf(stub).bounds.map(corner => corner[0]);
+    const round = roundSurfaces(solidOf(stub), stub).find(item => Math.abs(item.cylinder.radiusMm - 10) < 1e-6)!.ref;
+    const both = journal(stub, '6000', { face: round, fromFarEnd: true });
+    expect(failureOf(both)).toBeUndefined();
+    const alongX: Vec3 = [0, Math.PI / 2, 0];
+    expect(notes(bearingOn(both, 'bearing-6200', [high - 20, 0, 0], alongX))).toEqual([]);
+    expect(notes(bearingOn(both, 'bearing-6200', [low, 0, 0], alongX))[0].why).toContain('has a 6000 seat');
   });
 
   it('does not offer a seat that a later feature would cut away', () => {

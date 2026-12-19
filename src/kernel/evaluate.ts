@@ -625,7 +625,7 @@ function cutShaftSeat(kernel: OcctKernel, build: Build, solid: Named, feature: E
     round: found => found !== undefined && Math.abs(found - journal) < 1e-6 ? 'journal' : found !== undefined && Math.abs(found - collar) < 1e-6 ? 'collar' : 'outer',
   });
   const next = removeMaterial(kernel, solid, tool, feature.id, 'The seat misses the solid.');
-  const rings = seatRings({ origin: shaftPoint(frame, shoulderAt, 0, 0), along: frame.along, innerMm: size.boreMm, outerMm: Math.min(mm(diameterMm), size.shaftShoulderMaxMm), lengthMm: SHOULDER_COLLAR_MM }, size, false);
+  const rings = seatRings({ origin: shaftPoint(frame, shoulderAt, 0, 0), along: frame.along, innerMm: size.boreMm, outerMm: Math.min(diameterMm, size.shaftShoulderMaxMm), lengthMm: SHOULDER_COLLAR_MM }, size, false);
   if (!standsOn(kernel, next, rings.surface)) {
     throw new FeatureError(`The hole in this shaft is too wide for the bearing's ${size.boreMm} mm bore, so no journal is left to hold it. Use a smaller hole, or a bearing with a larger bore.`);
   }
@@ -761,7 +761,7 @@ const mm = (value: number) => Number(value.toFixed(3));
 
 function shoulderOf(kernel: OcctKernel, solid: Named, ring: SeatRing, internal: boolean): KernelSeat['shoulder'] {
   const behindMm = mm(unbroken(kernel, solid, ring));
-  return { diameterMm: internal ? ring.innerMm : ring.outerMm, behindMm: internal ? behindMm : null, whole: behindMm > 0 };
+  return { diameterMm: mm(internal ? ring.innerMm : ring.outerMm), behindMm: internal ? behindMm : null, whole: behindMm > 0 };
 }
 
 /** A solid swept from a closed loop, its walls named by the loop's entities. */

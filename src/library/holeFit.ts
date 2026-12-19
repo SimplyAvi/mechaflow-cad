@@ -7,7 +7,7 @@ import { editDocument } from '../precision/documentFile';
 import { identity, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type HoleStandard, type Mate, type PartDocument, type Proposal } from '../precision/documents';
 import { unsplit } from '../kernel/references';
 import type { KernelCylinder } from '../kernel/types';
-import { frameIn, frameMatrix, mateFrames, worldFrame } from '../precision/mates';
+import { frameMatrix, mateFrames, poseMatrix } from '../precision/mates';
 import { createGeometry } from '../precision/model';
 import { solidFeature, type Rebuilt } from '../precision/partSolid';
 import { targetsOfMesh, type RoundTarget } from '../precision/snap';
@@ -38,7 +38,9 @@ interface Round {
   /** How the hole is changed, when it is one of the designer's own that can be. */
   ref?: HoleRef;
   /** The bearing seat this face is where the bearing bears: its bore, or its journal. */
-  seat?: Seat & { takes: (designation: string) => boolean };
+  seat?: Seat & { apartMm: number; takes: (designation: string) => boolean };
+  /** How far along the axis the bearing joined here stands from this face. */
+  apartMm: number;
 }
 
 interface Seat {
@@ -63,7 +65,7 @@ export interface FitNote { mateId: string; instanceIds: [string, string]; text: 
 const SAME_MM = 0.05;
 /** A bearing seat: the housing bore against the bearing's outside, and the shaft against its bore. */
 const SEAT = { under: 0.05, over: 0.15 }, SHAFT = { under: 0.1, over: 0.02 };
-const ON_AXIS_MM = 0.2;
+const ON_AXIS_MM = 0.2, ALONG_MM = 1e-3;
 
 const mm = (value: number) => `${Number(value.toFixed(2))}`;
 const size = (round: Round) => `Ø${mm(round.diameterMm)} mm`;
@@ -123,11 +125,12 @@ function seatsOf(part: PartDocument, rebuilt: Rebuilt | undefined): Seat[] {
   });
 }
 
-/** How far along its axis a point is from a seat, zero inside it. */
-const apartFrom = (seat: Seat, at: Vector3): number => Math.min(...seat.pieces.map(({ point, direction, fromMm, toMm }) => {
-  const along = at.clone().sub(new Vector3(...point)).dot(new Vector3(...direction));
-  return Math.max(0, fromMm - along, along - toMm);
+/** How far along its axis a stretch of a given length about `middle` is from a seat: zero where they touch, less where they overlap. */
+const gapTo = (seat: Seat, middle: Vector3, lengthMm: number): number => Math.min(...seat.pieces.map(({ point, direction, fromMm, toMm }) => {
+  const along = middle.clone().sub(new Vector3(...point)).dot(new Vector3(...direction));
+  return Math.max(fromMm - along, along - toMm) - lengthMm / 2;
 }));
+const apartFrom = (seat: Seat, at: Vector3): number => Math.max(0, gapTo(seat, at, 0));
 
 /** The part with one seat made for another bearing. */
 const withBearing = (part: PartDocument, featureId: string, designation: string): PartDocument => ({
@@ -163,19 +166,22 @@ function endRounds(assembly: AssemblyDocument, mate: Mate, end: number, view: Li
   const instance = assembly.instances.find(item => item.id === instanceId)!;
   const part = resolvePart(assembly, instance.reference), item = itemFor(part, view);
   if (item && ['screw', 'washer', 'nut'].includes(item.category)) return [];
-  const frames = mateFrames(assembly, mate), matrix = frameMatrix(frames[end]);
+  const matrix = frameMatrix(mateFrames(assembly, mate)[end]);
   const origin = new Vector3().setFromMatrixColumn(matrix, 3), axis = new Vector3().setFromMatrixColumn(matrix, 2).normalize();
   // A counterbore or countersink is part of its hole: the bore is what takes the screw.
   const seats = item ? [] : holesOf(part, rebuilt).filter(hole => hole.seat && onAxis(new Vector3(...hole.from), new Vector3(...hole.axis).normalize(), origin, axis));
   const inSeat = (face: RoundTarget) => face.hole && seats.some(hole => face.radiusMm * 2 > hole.diameterMm + SAME_MM && face.radiusMm * 2 <= hole.seat!.diameterMm + SAME_MM);
-  // Of several seats on the axis, the one the other part is at now, which a sliding mate can have moved.
-  const at = new Vector3(...frameIn(instance, worldFrame(assembly, mate.ends[1 - end], frames[1 - end])).originMm);
-  const [seat] = item ? [] : seatsOf(part, rebuilt).filter(({ pieces: [{ point, direction }] }) => onAxis(new Vector3(...point), new Vector3(...direction).normalize(), origin, axis))
+  // The middle of the bearing joined here, where it stands now: a sliding mate can have moved it.
+  const other = assembly.instances.find(found => found.id === mate.ends[1 - end].instanceId)!, joined = resolvePart(assembly, other.reference);
+  const [ring] = itemFor(joined, view)?.category === 'bearing' ? roundsOf(joined, rebuilt) : [];
+  const at = ring && new Vector3(...ring.center).applyMatrix4(poseMatrix(other)).applyMatrix4(poseMatrix(instance).invert());
+  const [seat] = item || !at ? [] : seatsOf(part, rebuilt).filter(({ pieces: [{ point, direction }] }) => onAxis(new Vector3(...point), new Vector3(...direction).normalize(), origin, axis))
     .sort((a, b) => apartFrom(a, at) - apartFrom(b, at));
   return roundsOf(part, rebuilt).filter(face => onAxis(new Vector3(...face.center), new Vector3(...face.axis).normalize(), origin, axis) && !inSeat(face)).map((face): Round => {
-    const base = { instanceId, partName: instance.name, diameterMm: Math.round(face.radiusMm * 2000) / 1000, hole: face.hole };
+    const base = { instanceId, partName: instance.name, diameterMm: Math.round(face.radiusMm * 2000) / 1000, hole: face.hole,
+      apartMm: at ? Math.max(0, Math.abs(at.clone().sub(new Vector3(...face.center)).dot(axis)) - face.lengthMm / 2) : 0 };
     if (item) return { ...base, ...item.category === 'bearing' && { bearing: item.designation } };
-    if (seat && seat.hole === face.hole && Math.abs(seat.diameterMm - face.radiusMm * 2) <= SAME_MM) return { ...base, seat: { ...seat, takes: wanted => takesBearing(part, rebuilt, seat.featureId, wanted) } };
+    if (seat && at && seat.hole === face.hole && Math.abs(seat.diameterMm - face.radiusMm * 2) <= SAME_MM && gapTo(seat, new Vector3(...face.center), face.lengthMm) < -ALONG_MM) return { ...base, seat: { ...seat, apartMm: apartFrom(seat, at), takes: wanted => takesBearing(part, rebuilt, seat.featureId, wanted) } };
     const own = face.hole ? refOf(part, rebuilt, face) : undefined;
     const standard = own?.standard && followsStandard(base.diameterMm, own.standard) ? own.standard : undefined;
     const threaded = threadOf(part, rebuilt, face) ?? (standard && isThreadedFit(standard.fit) ? standard.thread : undefined);
@@ -318,8 +324,13 @@ export function holeFitNote(assembly: AssemblyDocument, mate: Mate, view: Librar
   if (mate.kind === 'unspecified') return null;
   const [a, b] = [0, 1].map(end => endRounds(assembly, mate, end, view, rebuilt));
   // Where a bearing meets a seat, only the face it bears in counts: not the bore behind its shoulder, or the
-  // shaft beside its journal.
-  const facing = (rounds: Round[], others: Round[]) => others.some(other => other.bearing) && rounds.some(round => round.seat) ? rounds.filter(round => round.seat) : rounds;
+  // shaft beside its journal. One that stands on a plain face that suits it is not at the seat.
+  const facing = (rounds: Round[], others: Round[]) => {
+    const seated = rounds.filter(round => round.seat);
+    const plain = seated.length > 0 && rounds.some(round => round.apartMm < seated[0].seat!.apartMm - ALONG_MM
+      && others.some(other => other.hole !== round.hole && (round.hole ? shaftSuits(round, other, mate) : shaftSuits(other, round, mate))));
+    return plain ? [] : seated.length ? seated : rounds;
+  };
   const pairs = facing(a, b).flatMap(first => facing(b, a).flatMap(second => {
     // Two shafts join nothing, and a bearing's bore takes only a shaft, its outside only a hole.
     const fits = (x: Round, y: Round) => !(x.bearing && x.hole && y.hole) && !(x.bearing && !x.hole && !y.hole);
