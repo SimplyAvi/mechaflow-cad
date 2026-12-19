@@ -736,12 +736,15 @@ def test_an_earlier_part_with_sketches_on_faces_and_revolves_opens_unchanged_as_
     assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
-def test_a_2_33_part_opens_as_the_current_version_and_keeps_the_records_2_33_adds_in_metadata() -> None:
+def test_a_2_32_part_opens_as_the_current_version_and_keeps_the_records_2_33_adds_in_metadata() -> None:
     saved = load("modeled.mfpart.json")
+    assert dump_document(read_document({**saved, "schema_version": "2.32"})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
+
     held = [{"edge": {"faces": [{"featureId": "extrude", "face": "end"}, {"featureId": "extrude", "face": "side:a"}], "index": 0}, "distanceMm": -8.5}]
     sketch = next(feature for feature in saved["document"]["features"] if feature["kind"] == "sketch")
     sketch["metadata"] = {**sketch["metadata"], "snapRelations": [], "joinedPoints": [], "dimensionPlacement": {}}
     saved["document"]["features"][-1]["metadata"] = {"holePosition": held}
+    assert dump_document(read_document(saved)) == saved
     assert dump_document(read_document({**saved, "schema_version": "2.33"})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
