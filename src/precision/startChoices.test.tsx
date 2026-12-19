@@ -8,7 +8,7 @@ import { parseDocument } from './documentFile';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
   setParts() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setFilter() {} setSketchLabels() {} setGlyphs() {}
-  setPicking() {} setPoses() {} setGhosts() {} setJoint() {} setMatePicking() {} setPlacing() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
+  setPicking() {} setPoses() {} setGhosts() {} setJoint() {} setMatePicking() {} setPlacing() {} setLayout() {} showArea() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
   setResult() {} setStudyMarks() {} setWiring() {} setRelations() {} setRevolve() {} reveal() {} setExploded() {} fit() {} dispose() {}
 } }));
 
@@ -62,34 +62,38 @@ describe('the ways to start a design', () => {
     expect(openTabs()).toHaveTextContent('Part 1');
   });
 
-  it('opens an empty assembly to lay a machine out in, and says the layout tools are not built', async () => {
+  it('opens an empty assembly to lay a machine out in, with the link tool in hand', async () => {
     await workspace();
     click('Lay out a machine');
     expect(documentName()).toHaveValue('Assembly 1');
+    const panel = await screen.findByRole('complementary', { name: 'Layout' });
+    expect(within(panel).getByRole('button', { name: 'Link' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('region', { name: 'This assembly is empty' })).not.toBeInTheDocument();
+    // Closing the panel leaves an empty assembly, which offers the drawing again.
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close layout' }));
     const empty = screen.getByRole('region', { name: 'This assembly is empty' });
-    expect(empty).toHaveTextContent('Layout tools are coming');
     expect(within(empty).queryByRole('button', { name: /part tree/i })).not.toBeInTheDocument();
-    // An assembly opened any other way says nothing about layouts.
-    command('New assembly');
-    expect(screen.getByRole('region', { name: 'This assembly is empty' })).not.toHaveTextContent('Layout');
+    fireEvent.click(within(empty).getByRole('button', { name: 'Draw the layout' }));
+    expect(screen.getByRole('complementary', { name: 'Layout' })).toBeVisible();
   });
 
   it('keeps an empty assembly’s own heading and buttons once it is given a requirement', async () => {
     await workspace();
-    const unchanged = (layout: boolean) => {
+    const unchanged = () => {
       const empty = screen.getByRole('region', { name: 'This assembly is empty' });
-      expect(empty).toHaveTextContent(layout ? 'Layout tools are coming' : 'Add parts you draw');
+      expect(empty).toHaveTextContent('Add parts you draw');
       expect(empty).not.toHaveTextContent('Its requirements are recorded');
       expect(within(empty).getAllByRole('button').map(button => button.textContent))
-        .toEqual(['Insert a standard part', 'Insert component…']);
+        .toEqual(['Draw the layout', 'Insert a standard part', 'Insert component…']);
     };
     click('Lay out a machine');
+    fireEvent.click(await screen.findByRole('button', { name: 'Close layout' }));
     add('Waterproof depth', '2', 'm');
     expect(requirementsTab()).toHaveTextContent(/Waterproof depth.*2 m/);
-    unchanged(true);
+    unchanged();
     command('New assembly');
     add('Waterproof depth', '2', 'm');
-    unchanged(false);
+    unchanged();
   });
 
   it('starts from a starter with what it assumes, its plan waiting for review', async () => {

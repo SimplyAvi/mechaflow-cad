@@ -2,6 +2,7 @@
  * node as a standard part of some kind (a joint motor, a bearing) with no size;
  * choosing a library part fills that node and places it in the assembly. */
 import data from '../../data/standard-parts.seed.json';
+import { MOUNT } from '../layout/mounts';
 import { referenceTo, type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type PartDocument, type SystemNode } from '../precision/documents';
 import { systemTemplates, type TemplateNode } from '../precision/systemTemplates';
 import { pruneWiring } from '../precision/wiring';
@@ -41,7 +42,9 @@ export function choosePart(assembly: AssemblyDocument, nodeId: string, itemId: s
   const part = next.parts.find(item => item.versionId === placed.reference.versionId)!;
   const instance: AssemblyInstance = {
     ...placed, id: instanceId, name: node.name,
-    ...before && { positionMm: before.positionMm, rotationRad: before.rotationRad, grounded: before.grounded, ...before.demand && { demand: before.demand }, ...before.wiringRole && { wiringRole: before.wiringRole } },
+    ...before && { positionMm: before.positionMm, rotationRad: before.rotationRad, grounded: before.grounded, ...before.demand && { demand: before.demand }, ...before.wiringRole && { wiringRole: before.wiringRole },
+      // It stands where the old one stood on the layout.
+      ...before.metadata[MOUNT] !== undefined && { metadata: { ...placed.metadata, [MOUNT]: before.metadata[MOUNT] } } },
   };
   next.instances[next.instances.length - 1] = instance;
   const filled: SystemNode = { ...node, part: referenceTo(part) };

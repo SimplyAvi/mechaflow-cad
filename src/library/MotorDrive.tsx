@@ -4,9 +4,10 @@
 import { useId, useState, type FormEvent, type ReactElement } from 'react';
 import type { AssemblyDocument } from '../precision/documents';
 import { useUnits } from '../units/UnitsContext';
+import { motorDriveOf, type MotorDrive } from './driveRecord';
 import {
-  DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, judgeMotor, motorDriveOf, torqueNeed, turningMates,
-  type MotorContext as TorqueContext, type MotorDrive, type MotorState,
+  DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, judgeMotor, torqueNeed, turningMates,
+  type MotorContext as TorqueContext, type MotorState,
 } from './motorTorque';
 import type { Placed } from './part';
 

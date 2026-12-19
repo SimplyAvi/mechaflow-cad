@@ -12,6 +12,7 @@ import invalidReferenceCases from '../../tests/fixtures/documents/invalid-refere
 import modeled from '../../tests/fixtures/documents/modeled.mfpart.json';
 import full from '../../tests/fixtures/documents/full.mfassembly.json';
 import wired from '../../tests/fixtures/documents/wired.mfassembly.json';
+import laidOut from '../../tests/fixtures/documents/laid-out.mfassembly.json';
 import gripper from '../../tests/fixtures/documents/gripper.mfassembly.json';
 import invalidGripperCases from '../../tests/fixtures/documents/invalid-gripper-cases.json';
 import seedDocuments from '../../tests/fixtures/documents/seed-project.documents.json';
@@ -176,9 +177,9 @@ describe('documents shared with the backend', () => {
     expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
-  // 2.30 and 2.31 add no required field, so the steps from 2.29 change the number alone.
-  it.each(['2.29', '2.30'])('opens a %s part with sketches on faces and revolves unchanged as 2.31', version => {
-    expect(openDocument({ ...modeled, schema_version: version })).toEqual({ ...modeled, schema_version: '2.31' });
+  // 2.30 to 2.33 add only optional fields, a feature kind and metadata records, so each step from 2.29 changes the number alone.
+  it.each(['2.29', '2.30', '2.31', '2.32'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
+    expect(openDocument({ ...modeled, schema_version: version })).toEqual({ ...modeled, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   it('opens a 2.25 part with its content', () => {
@@ -422,6 +423,17 @@ describe('earlier saved documents', () => {
     const twice = JSON.parse(JSON.stringify(wired));
     twice.document.unusedPins.push({ ...twice.document.unusedPins[0] });
     expect(() => openDocument(twice)).toThrow();
+  });
+
+  it('keeps a layout and refuses one whose points, links and cables do not agree', () => {
+    expect(openDocument(JSON.parse(JSON.stringify(laidOut)))).toEqual(laidOut);
+    for (const set of [
+      { 'document.layout.standIns.0.shape.to': 'p1' },
+      { 'document.layout.standIns.1.shape.atId': 'gone' },
+      { 'document.layout.cables.0.via': ['p3', 'p3'] },
+      { 'document.layout.points.0.joint.axis': [0, 2, 0] },
+      { 'document.layout.points.2.on': 's1' },
+    ]) expect(() => openDocument(patched(laidOut, set))).toThrow();
   });
 
   it('keeps the pinion coupling of a slider and the grasp point, opens a 2.23 document without them, and refuses what cannot be', () => {

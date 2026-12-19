@@ -24,7 +24,7 @@ const reopened = <T extends AssemblyDocument | PartDocument>(document: T) =>
 describe('loading the library', () => {
   it('holds screws, nuts, washers, bearings, motors and electronics, each pinned by id and version', () => {
     expect(new Set(items.map(entry => entry.category))).toEqual(new Set([
-      'screw', 'nut', 'washer', 'bearing', 'motor',
+      'screw', 'nut', 'washer', 'bearing', 'cable', 'motor',
       'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse',
     ]));
     expect(new Set(items.map(entry => entry.itemId)).size).toBe(items.length);
@@ -58,7 +58,9 @@ describe('loading the library', () => {
     expect(item('iso4762-m5x16-8.8').mass).toEqual({ g: 3.45, sourceId: 'aspen-din912' });
     expect(item('motor-nema17-17hs19-2004s1').facts).toContainEqual(['Mass', '390 g']);
     // The emergency stop, one limit switch and the fuse have no mass on the sheets used; the electronics say so rather than guess.
-    expect(items.filter(entry => !entry.mass).map(entry => entry.itemId)).toEqual([
+    // A cable is bought by the length, so it has no mass of its own.
+    expect(items.filter(entry => entry.category === 'cable').map(entry => entry.mass)).toEqual(Array(7).fill(null));
+    expect(items.filter(entry => !entry.mass && entry.category !== 'cable').map(entry => entry.itemId)).toEqual([
       'iso4762-m5x8-8.8', 'iso4762-m8x12-8.8', 'estop-maple-pbs113', 'limit-switch-pololu-1403', 'fuse-eaton-atc-10',
     ]);
   });

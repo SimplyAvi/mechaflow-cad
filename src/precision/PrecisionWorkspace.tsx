@@ -118,6 +118,9 @@ import { TaskPanel } from './TaskPanel';
 import type { GeometryKernel } from '../kernel/client';
 import { sizeText, useModeling } from './useModeling';
 import { PlacementBar } from './PlacementBar';
+import { bodyOf } from '../layout/mounts';
+import { LayoutPanel } from '../layout/LayoutPanel';
+import { useLayout, type LayoutTool } from '../layout/useLayout';
 import { nodeChoiceSource, PART_DRAG, type PlaceSource } from './placeSources';
 import { nodeInstanceId } from '../library/breakdown';
 import { componentBounds } from './useAssembly';
@@ -285,7 +288,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const required = requiredSafetyFactorOf(charter);
   /** Proposals, references, standard parts, a study, wiring, decisions, analyses and a print setup
    * share the right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | 'layout' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -432,7 +435,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // A part still in hand is not the model yet: the camera and what counts as content leave it out.
   // A first extrusion counts from when its panel opens, whatever its depth box holds meanwhile.
   const extruding = modeling.panel === 'extrude' && modeling.depthPreview !== null && !modeling.part?.body;
-  const settled = extruding || shown.some(part => !part.carried);
+  const settled = shown.filter(part => !part.carried);
 
   // Renaming or saving must not rebuild the meshes, so the scene follows the geometry only,
   // and moving a joint only moves them. A kernel solid is told apart by its revision, not
@@ -454,11 +457,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const part = modeling.part;
   // Accepting what is already previewed changes none of these, so the view stays put.
   const frameKey = JSON.stringify([activeDocument?.id, sketching, session?.planeId,
-    proposed.length > 0 || (part ? Boolean(part.body) || extruding : solids.some(solid => !solid.carried)), settled, Boolean(modeling.sketch) && !part?.body && !extruding]);
+    proposed.length > 0 || (part ? Boolean(part.body) || extruding : solids.some(solid => !solid.carried)), extruding || settled.length > 0, Boolean(modeling.sketch) && !part?.body && !extruding]);
   // A face being sketched on for the first time is not part of the document yet.
   const sketchFrame = modeling.sessionFrame;
   const view: StandardView | Vec3 = sketchFrame ? planeView(sketchFrame) : 'isometric';
-  const hasContent = settled || presentation.sketches.length > 0 || presentation.planes.length > 0;
+  const drawnLayout = activeDocument?.kind === 'assembly' && Boolean(activeDocument.layout);
+  const hasContent = extruding || settled.length > 0 || drawnLayout || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
   // A selected system tree node, kept until something else is selected.
   const [nodeId, setNodeId] = useState<string | null>(null);
@@ -571,6 +575,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
   const onPlaceAim = useEffectEvent(placement.aim);
   const onPlaceDrop = useEffectEvent(dropAt);
+  const onLayoutClick = useEffectEvent((hit: Parameters<typeof drawing.click>[0]) => drawing.click(hit));
+  const onLayoutHover = useEffectEvent((hit: Parameters<typeof drawing.hover>[0]) => drawing.hover(hit));
+  const onLayoutDrag = useEffectEvent((pointId: string, atMm: Vec3) => drawing.drag(pointId, atMm));
+  const onLayoutDragEnd = useEffectEvent((commit: boolean) => drawing.dragEnd(commit));
   const onPin = useEffectEvent((found: { instanceId: string; at: Vec3; normal: Vec3 }) => {
     if (!wired) return;
     setPin({ docId: wired.id, ...found });
@@ -599,10 +607,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onPickFace: (face, point) => onPickFace(face, point), onPickEdge: edge => onPickEdge(edge),
         onHoverFace: face => onHoverFace(face), onRevolveAngle: degrees => onRevolveAngle(degrees), onRevolveAxis: id => onRevolveAxis(id),
         onProbe: probe => onProbe(probe),
-        onDragStart: id => onDragStart(id), onDragHover: id => onDragHover(id), onDrag: (id, moved) => onDrag(id, moved),
+        onDragStart: (id, jointsShown) => onDragStart(id, jointsShown), onDragHover: (id, jointsShown) => onDragHover(id, jointsShown), onDrag: (id, moved) => onDrag(id, moved),
         onFreeDrag: (id, move) => onFreeDrag(id, move), onDragEnd: (commit, at) => onDragEnd(commit, at),
         onHover: id => onHover(id), onMatePick: (target, at) => onMatePick(target, at), onContextMenu: (id, at) => onContextMenu(id, at), onPin: found => onPin(found),
         onPlaceAim: aim => onPlaceAim(aim), onPlaceDrop: aim => onPlaceDrop(aim),
+        onLayoutClick: hit => onLayoutClick(hit), onLayoutHover: hit => onLayoutHover(hit), onLayoutDrag: (id, at) => onLayoutDrag(id, at), onLayoutDragEnd: commit => onLayoutDragEnd(commit),
       });
     } catch {
       setError('This browser could not start WebGL. Turn on hardware acceleration or use another browser, then reload.');
@@ -641,9 +650,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   }, [poseKey]);
 
   // After the two above, so the part in hand is in the scene.
-  const showPlacing = useEffectEvent(() => scene.current?.setPlacing(carried && { id: carried.instanceId, turn: carried.turn, snap: carried.snap, aimed: carried.aimed }));
+  const showPlacing = useEffectEvent(() => scene.current?.setPlacing(carried && { id: carried.instanceId, turn: carried.turn, snap: carried.snap, aimed: carried.aimed, mounts: carried.mounts }));
   const snapKey = carried?.snap && [carried.snap.moving, carried.snap.base].map(target => `${target.instanceId}:${target.triangles[0]}`).join();
-  const placingKey = carried ? `${carried.instanceId}|${carried.turn.join()}|${snapKey}` : 'off';
+  const placingKey = carried ? `${carried.instanceId}|${carried.turn.join()}|${snapKey}|${carried.mounts}` : 'off';
   useEffect(() => {
     showPlacing();
   }, [placingKey, solidKey]);
@@ -713,7 +722,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // Components arriving or being brought together can end up out of view. Opening a document
   // is framed above; only changes to the one on screen are followed here.
   const assemblyId = assembling.assembly?.id;
-  const layout = `${assembling.assembly?.instances.length}:${assembling.assembly?.mates.length}:${extruding ? 0 : shown.filter(part => !part.carried).length}`;
+  const layout = `${assembling.assembly?.instances.length}:${assembling.assembly?.mates.length}:${extruding ? 0 : settled.length}`;
   const lastLayout = useRef({ assemblyId, layout });
   useEffect(() => {
     const last = lastLayout.current;
@@ -722,8 +731,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   }, [assemblyId, layout]);
 
   // After the two effects above, so Fit sees what is now on screen.
+  const framedId = useRef<string>(undefined);
   useEffect(() => {
+    const stayed = framedId.current === activeDocument?.id;
+    framedId.current = activeDocument?.id;
     if (pointedInto.current && pointedInto.current === activeDocument?.id) { pointedInto.current = null; return; }
+    // A drawn layout is already being looked at: the first part that goes on it moves no camera.
+    if (stayed && drawnLayout) return;
     if (hasContent) scene.current?.setView(view);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the camera follows the step, not the content.
   }, [frameKey]);
@@ -775,7 +789,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
   /** The part opened to be sketched on, until its sketch has started. */
   const [toSketch, setToSketch] = useState<string | null>(null);
-  /** The assembly opened to lay a machine out in, which says so while it is empty. */
+  /** The assembly just made to lay a machine out in, until its drawing tool is in hand. */
   const [layoutId, setLayoutId] = useState<string | null>(null);
   const sketchNewPart = useEffectEvent(() => {
     setToSketch(null);
@@ -1094,6 +1108,46 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     ...[...processChecks.values()].map(item => item.state === 'checked' ? `${item.findings.map(finding => finding.state).join('')}${item.size?.check?.status ?? ''}` : item.state),
   ].join() : '';
   const statedFor = useMemo(() => activeDocument ? statedNeeds(activeDocument, charter) : new Map<string, StatedNeed>(), [activeDocument, charter]);
+  const layoutOpen = side === 'layout' && assembling.assembly !== undefined && !sketching;
+  const drawing = useLayout({
+    documents, shown: assembling.shown, preview: assembling.showChange, attempt: modeling.attempt, needs: statedFor, rebuilt: assembling.rebuilt,
+    library: assembling.library, safetyFactor: safetyFactor.value, units: quantities, open: layoutOpen, onSelect: () => modeling.select(null),
+    onTool: () => { placement.cancel(); assembling.stopMotion(); assembling.cancelMate(); assembling.cancelRange(); },
+  });
+  const layoutKey = JSON.stringify([drawing.view, layoutOpen, drawing.drawing, drawing.through]);
+  // One command has the pointer: the layout gives way to a part in hand, a mate being picked and a range being set.
+  const yielding = Boolean(carried || assembling.mating || (assembling.ranging && assembling.ranging.stops.length < 2));
+  const showLayout = useEffectEvent(() => {
+    const view = sketching || exploded ? null : drawing.view, worked = layoutOpen && view !== null && !yielding;
+    scene.current?.setLayout(view && yielding ? { ...view, preview: null } : view, { editable: worked, drawing: worked && drawing.drawing, through: drawing.through });
+  });
+  useEffect(() => {
+    showLayout();
+  }, [layoutKey, sketching, exploded, yielding]);
+  // Picking a part or a mate lets go of what was selected in the layout, so Delete takes the newer pick.
+  const releaseLayout = useEffectEvent(() => drawing.select(null));
+  useEffect(() => {
+    if (modeling.selection) releaseLayout();
+  }, [modeling.selection]);
+  const openLayout = (tool?: LayoutTool) => {
+    setSide('layout');
+    if (tool) drawing.chooseTool(tool);
+    // On a small screen the two panels would cover each other.
+    if (!roomForTree()) setTreeOpen(false);
+  };
+  const closeLayout = () => { setSide(null); focusViewport(); };
+  // Laying out a new machine starts with the link tool in hand, seen from the front, where up is up.
+  const startLayout = useEffectEvent(() => {
+    setLayoutId(null);
+    openLayout('link');
+    scene.current?.setView('front');
+    // Room for a machine about a metre across, with the ground near the bottom.
+    scene.current?.showArea([0, 0, 250], 700);
+    focusViewport();
+  });
+  useEffect(() => {
+    if (layoutId && activeDocument?.id === layoutId) startLayout();
+  }, [layoutId, activeDocument?.id]);
   // A budget in a currency other than US dollars needs a rate, which the user enters in the Checks panel.
   const statedBudget = useMemo(() => {
     const need = statedFor.get('budget'), currency = need?.unit?.trim().toUpperCase();
@@ -1263,6 +1317,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       case 'wire':
         openWire(target.runKey, target.crossingId);
         break;
+      case 'layout':
+        openLayout('select');
+        drawing.select(target.itemId);
+        break;
     }
   };
   /** Put fabrication recommendations in the part's own queue, opening the part if need be. */
@@ -1307,6 +1365,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   }, [covered]);
   const commands = workspaceCommands({
     documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, studyOpen, wiringOpen,
+    layoutOpen, onToggleLayout: () => layoutOpen ? closeLayout() : openLayout(), layoutTool: layoutOpen ? drawing.tool : null,
+    onDrawLayout: tool => openLayout(tool), layoutSelection: layoutOpen && Boolean(drawing.selected), onDeleteLayout: drawing.remove,
     decisionsOpen, onToggleDecisions: toggleDecisions, onReport: () => openOverlay('report'), onFabrication: () => openOverlay('fabrication'), onDrawing: () => {
       if (!modeling.part) return;
       // The bar over the drawing announces only what happens while it is open.
@@ -1369,6 +1429,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     else if (assembling.joined) { assembling.closeJoin(); focusViewport(); }
     else if (assembling.mating) { assembling.cancelMate(); focusViewport(); }
     else if (modeling.panel) { modeling.openPanel(null); focusViewport(); }
+    else if (layoutOpen && drawing.escape()) focusViewport();
     else if (sketching) modeling.escape();
     else if (modeling.selection) modeling.select(null);
     else if (nodeId) { setNodeId(null); focusViewport(); }
@@ -1399,6 +1460,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     }
     if (event.key === 'Escape') { escape(); return; }
     const target = event.target as HTMLElement;
+    if (event.key === 'Enter' && layoutOpen && drawing.via.length && (target === canvas.current || target === window.document.body)) {
+      event.preventDefault();
+      if (drawing.via.length > 1) drawing.finishCable();
+      else explain('A cable runs between at least two points.');
+      return;
+    }
     // With a shape under way, a number typed over the drawing is its size, not a view.
     if (modeling.canType && /^[0-9.]$/.test(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey && (target === canvas.current || target === window.document.body)) {
       event.preventDefault();
@@ -1479,7 +1546,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {documents.recovery && <RecoveryNotice {...documents.recovery} onRestore={documents.restoreRecovery} onDiscard={documents.discardRecovery} />}
     </div>
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen || layoutOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -1570,7 +1637,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             <button type="button" onClick={() => modeling.setVisible({ kind: 'body' }, true)}>Show solid</button>
           </div>
         </section>}
-        {activeDocument?.kind === 'assembly' && !settled && !carried && !receiving && !node && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+        {activeDocument?.kind === 'assembly' && !settled.length && !carried && !receiving && !node && !activeDocument.layout && !layoutOpen && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           {briefed?.nodes.length ? <>
             <h2 id="empty-title">Nothing is placed yet</h2>
             <p>Model a custom part from the system tree, or choose a standard one, then place it here. Mates make placed parts move.</p>
@@ -1582,14 +1649,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           </> : <>
             <h2 id="empty-title">{started ? 'Blank design' : 'This assembly is empty'}</h2>
             <p>{treePending ? 'Its requirements are recorded and a part tree is proposed. Nothing is added until you accept.'
-              : activeDocument.id === layoutId ? 'Layout tools are coming: drawing links and joints first is not built yet. For now, bring parts in and mate them to make them move.'
-                : `${started ? 'Its requirements are recorded. ' : ''}Add parts you draw, saved parts or standard ones, then mate them to make them move.`}</p>
+              : `${started ? 'Its requirements are recorded. ' : ''}Add parts you draw, saved parts or standard ones, then mate them to make them move. Or draw the machine first as links and joints.`}</p>
             <div className="empty-actions">
               {treePending ? <button type="button" onClick={() => {
                 if (queueOpen) focusReview();
                 else { reviewNext.current = true; setQueueOpen(true); }
               }}>Review part tree</button>
                 : started && !systemTreeProblem(started) ? <button type="button" onClick={proposeTree}>Propose part tree</button> : null}
+              <button type="button" onClick={() => openLayout('link')}>Draw the layout</button>
               <button type="button" onClick={() => openParts('library')}>Insert a standard part</button>
               {started && <button type="button" onClick={() => documents.create('part')}>New part</button>}
               <button type="button" onClick={() => insertDialog.current?.showModal()}>Insert component…</button>
@@ -1681,6 +1748,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onShow={showCheck} onShowFace={showFace} onRemedy={({ action }) => action.kind === 'hole-size' ? changeHole(action.offer) : changeScrews(action.jointIds, action.thread)}
         onOpenPart={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
         onClose={() => { setSide(null); focusViewport(); }} />}
+      {layoutOpen && <LayoutPanel session={drawing} assembly={assembling.shown!} units={quantities} locked={sketching} onClose={closeLayout}
+        onBrowseMotors={() => openParts('library')}
+        onOpenPart={standInId => {
+          const body = bodyOf(assembling.shown!, standInId);
+          if (body) void documents.openPart(resolvePart(assembling.shown!, body.reference));
+        }} />}
       {usePart && <UsedByDesign key={usePart.id} part={usePart} documents={documents} checks={checkReport} openAssembly={activeDocument?.kind === 'assembly' ? activeDocument.id : undefined}
         onOpenAssembly={id => void documents.openSaved(id)} onShow={showCheck} onClose={() => { setSide(null); focusViewport(); }} />}
       {decisionsOpen && <DecisionPanel key={`${activeDocument.id}:${deciding}`} modeling={modeling} documents={documents}

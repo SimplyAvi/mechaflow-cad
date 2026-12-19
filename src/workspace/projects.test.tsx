@@ -16,7 +16,7 @@ vi.mock('../precision/SceneController', () => ({ SceneController: class {
   setPicking() {}
   setPoses() {}
   setJoint() {}
-  setMatePicking() {} setPlacing() {} aimClient() { return null; }
+  setMatePicking() {} setPlacing() {} setLayout() {} aimClient() { return null; }
   setPinning() {} setPin() {}
   setCenterOfMass() {} setGraspPoint() {}
   setResult() {}

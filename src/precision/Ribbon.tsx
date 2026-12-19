@@ -39,6 +39,7 @@ const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] =
     { label: 'Draw', small: ['startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon'] },
   ],
   assembly: [
+    { label: 'Layout', large: ['layout'], medium: ['drawLink', 'drawBox', 'drawCable'] },
     { label: 'Components', large: ['insert'], medium: ['parts', 'openPart', 'removeComponent'] },
     { label: 'Position', large: ['mate'], medium: ['ground'] },
     { label: 'Fasteners', large: ['fasteners'] },
