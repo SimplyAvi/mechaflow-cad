@@ -6936,7 +6936,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.30",
+      "const": "2.31",
       "title": "Schema Version",
       "type": "string"
     },
