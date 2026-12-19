@@ -43,11 +43,11 @@ A **face** is `{featureId, face}`: the feature that made it, and a name within t
 
 | Name | Face |
 | --- | --- |
-| `start`, `end` | The two caps of an extrusion, or of a revolve under a full turn |
+| `start`, `end` | The two caps of an extrusion, or of a revolve under a full turn; the two side walls of a ring groove; `start` alone, the bottom of a keyway on a shaft |
 | `side:<sketch entity>` | The wall swept from one sketch line, arc or circle |
 | `wall` | A hole's cylinder |
 | `seat`, `seat-floor` | A hole's counterbore or countersink, and the flat bottom of a counterbore. Such a hole is one profile turned about its axis |
-| `floor` | The bottom of a blind cut or hole, a keyway or a ring groove |
+| `floor` | The bottom of a blind cut or hole, a keyway in a bore or a ring groove |
 | `side-a`, `side-b`, `end-a`, `end-b` | The long walls of a keyway, and its ends on a shaft |
 | `blend:<edge>` | The fillet or chamfer surface that replaced that edge |
 | `corner` | Where several blends meet |
