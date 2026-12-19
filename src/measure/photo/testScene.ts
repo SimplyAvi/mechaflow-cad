@@ -2,7 +2,7 @@
  * ray through every pixel. It shares only the sheet's layout with the app, none of its camera or
  * fitting code, so the two cannot agree by sharing a mistake. Not part of the app. */
 
-import { CHECK_BAR_MM, MARKER_MM, SHEET_MARKERS } from './layout';
+import { CHECK_BAR_MM, MARKER_MM, PAGES, SHEET_LENGTH_MM, SHEET_MARKERS } from './layout';
 
 export type Rgb = [number, number, number];
 type Vec = [number, number, number];
@@ -63,13 +63,14 @@ export interface Shot {
   slid?: [number, number];
 }
 
-/** Top and both sides, as the instructions ask for them. */
-export function shots(size = 1): Shot[] {
+/** Top and both sides, never quite as square or level as asked. The app asks for sides 30 degrees
+ * down and accepts 45, which these are unless told. */
+export function shots(size = 1, sideDown = 45): Shot[] {
   const frame = { width: Math.round(2016 * size), height: Math.round(1512 * size), focalPx: 1480 * size, distanceMm: 470 };
   return [
     { ...frame, elevation: 86, azimuth: -90 },
-    { ...frame, elevation: 43, azimuth: -84 },
-    { ...frame, elevation: 47, azimuth: 97 },
+    { ...frame, elevation: sideDown - 2, azimuth: -84 },
+    { ...frame, elevation: sideDown + 2, azimuth: 97 },
   ];
 }
 
@@ -134,9 +135,13 @@ export function edgePlaces(object: TestObject, shot: Shot, atMm: number): [Vec, 
 
 const PAPER: Rgb = [236, 234, 229], INK: Rgb = [28, 28, 30], TABLE: Rgb = [112, 122, 138], DOT: Rgb = [30, 40, 110];
 
-function sheetColour(x: number, y: number): Rgb {
-  // The page around the sheet's own area, as on A4.
-  if (x < -18 || x > 278 || y < -105 || y > 105) return TABLE;
+/** A printed page, in millimetres across the arm and along it, with the sheet's own area in its
+ * middle and the table beyond. White paper laid each side of a page reads as a wider one. */
+export interface Page { width: number; height: number }
+
+function sheetColour(x: number, y: number, page: Page, table: Rgb): Rgb {
+  const end = (page.height - SHEET_LENGTH_MM) / 2;
+  if (x < -end || x > SHEET_LENGTH_MM + end || Math.abs(y) > page.width / 2) return table;
   if (Math.abs(x - 10) < 0.3 && Math.abs(y) < CHECK_BAR_MM / 2) return INK;
   for (const marker of SHEET_MARKERS) {
     const [x0, y0] = marker.corners[0]!;
@@ -150,7 +155,9 @@ function sheetColour(x: number, y: number): Rgb {
 
 export interface RenderedPhoto { width: number; height: number; data: Uint8ClampedArray }
 
-export function render(object: TestObject, shot: Shot, { samples = 2, noise = 3, seed = 1 } = {}): RenderedPhoto {
+export interface RenderOptions { samples?: number; noise?: number; seed?: number; page?: Page; table?: Rgb }
+
+export function render(object: TestObject, shot: Shot, { samples = 2, noise = 3, seed = 1, page = PAGES.a4, table = TABLE }: RenderOptions = {}): RenderedPhoto {
   const { eye, forward, right, below } = aim(shot);
   const turn = object.turnDegrees * Math.PI / 180, cos = Math.cos(turn), sin = Math.sin(turn);
   const slid = shot.slid ?? [0, 0];
@@ -192,9 +199,9 @@ export function render(object: TestObject, shot: Shot, { samples = 2, noise = 3,
       const marked = z > b && object.dotsAtMm.some(dot => Math.hypot(x - dot, y) < 4);
       return (marked ? DOT : object.skin).map(value => value * shade) as Rgb;
     }
-    if (dz >= 0) return TABLE;
+    if (dz >= 0) return table;
     const t = -ez / dz;
-    return sheetColour(eye[0] + t * rx, eye[1] + t * ry);
+    return sheetColour(eye[0] + t * rx, eye[1] + t * ry, page, table);
   };
 
   for (let py = 0; py < shot.height; py++) {

@@ -29,7 +29,23 @@
 .photo-setup { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px 32px; }
 .photo-setup ul { margin: 6px 0 10px; padding-left: 18px; }
 .photo-setup li + li { margin-top: 6px; }
-.photo-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.photo-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+.photo-paper { margin-top: 12px; }
+.precision-app .photo-body h4 { margin: 0; color: var(--pw-graphite); font-size: 12px; font-weight: 600; }
+.precision-app .photo-paper p { margin: 2px 0 0; }
+
+/* Where the phone goes: the arm seen end on, on its white paper. */
+.photo-places { max-width: 420px; margin: 12px 0; }
+.photo-places svg { display: block; width: 100%; height: auto; }
+.photo-places figcaption { margin-top: 4px; color: var(--pw-muted); font-size: 12px; }
+/* A table of some colour, so the white paper shows against it. */
+.photo-places-table { fill: #b39a7c; }
+.photo-places-paper { fill: white; stroke: var(--pw-muted); stroke-width: 0.75; }
+.photo-places-arm { fill: #dce8f4; stroke: var(--pw-graphite); stroke-width: 1.5; }
+.photo-places-sight { fill: none; stroke: var(--pw-blue); stroke-width: 1; stroke-dasharray: 4 3; }
+.photo-places-phone { fill: var(--pw-graphite); }
+.photo-places-angle { fill: none; stroke: var(--pw-blue); stroke-width: 1.5; }
+.photo-places text { fill: var(--pw-graphite); font-size: 12px; text-anchor: middle; }
 .photo-bar { display: flex; flex-direction: column; gap: 4px; margin-top: 16px; font-weight: 600; }
 .photo-bar input { box-sizing: border-box; width: 160px; min-height: 32px; padding: 3px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: inherit; font: inherit; font-weight: 400; }
 .photo-bar input::placeholder { color: #66758a; }

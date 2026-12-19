@@ -18,9 +18,9 @@ The arm has the palm down. Also recorded are which arm, the posture, the date, n
 
 **Measure from photos…**, under the table, fills the same table from three photos. Everything runs on this computer.
 
-1. **Print the marker sheet** (A4 or US Letter, at 100%) and type what its 100 mm bar measures with a ruler. A sheet that printed a little off size is allowed for; one more than 20% off is refused.
+1. **Print the marker sheet** at 100% and type what its 100 mm bar measures with a ruler. A sheet that printed a little off size is allowed for; one more than 20% off is refused. It needs [white well out to both sides](#white-round-the-arm): print it on A3 or Tabloid, or print it on A4 or US Letter and lay a sheet of white paper along each long side, edge to edge, without covering the squares.
 2. **Set up the arm**: bare, palm down, resting along the middle of the sheet, with a pen dot or small sticker on the back of the wrist at the crease and a second one a hand's length or more toward the elbow.
-3. **Take three photos** with one phone at one zoom: from above, and from each side, straight across the forearm, looking down at 45° or a little less. The arm must not move between them. Add each one by taking it there and then or choosing one already taken. The app reads the printed squares, works out where the phone was and says what is wrong with a photo it cannot use and which way to move the phone ([accepted angles](#accepted-angles)).
+3. **Take three photos** with one phone at one zoom: from above, and from each side, straight across the forearm, about **30° up from the table**, with the arm and the squares from the wrist end to the elbow end in view. A small drawing on the first step shows the three places. The arm must not move between them. Add each one by taking it there and then or choosing one already taken. The app reads the printed squares, works out where the phone was and says what is wrong with a photo it cannot use and which way to move the phone ([accepted angles](#accepted-angles)).
 4. **Mark the photos**: click the two dots in each. The app then guesses the arm's two edges at every line in every photo; drag each mark onto the edge, or select it and use the arrow keys (Shift for ten steps). An edge the app could not find, or whose colours it cannot tell apart ([darker skin](#darker-skin)), starts as a square mark with a "?", and counts for nothing until you move it. A magnifier follows the mark in hand, and the fitted ovals are drawn on the photo.
 5. **Compare and fill**: the photos' sizes are shown beside the table's before anything is filled.
 
@@ -35,17 +35,19 @@ The lines are the rows' distances; a row without one gets the suggested distance
 | Photo | Looking down | Along the arm |
 | --- | --- | --- |
 | From above | 60° or more | any |
-| Each side, from opposite sides | 18° to 50° | no more than 25° from straight across |
+| Each side, from opposite sides | 18° to 50° (30° is asked for) | no more than 25° from straight across |
+
+The app asks for 30° because a side photo from there says more about how deep the arm is than one from 45°: one mark a little off changes the way round by about 40% less (table below). The accepted range is the same as before. In simulations with marks about 1 mm off, side angles of 20° to 35° measured best and 50° clearly worse, but narrowing the range would refuse more hand-held photos; aiming at 30°, about 1 set in 11 was refused for its angle already. Toward 18° expect to mark more edges yourself, especially with a dark table showing.
 
 The sides are checked against the sheet when the photos are added, and against the arm's own direction once both dots are marked. Steeper, or further along the arm, the photos say too little about how deep the arm is.
 
 **What the checks cannot see.** One edge marked a few millimetres off changes the way round by about a centimetre, and the lines of sight still agree to 4 mm. Worst case of one wrong mark that was filled without a warning, on the rendered forearm's five lines:
 
-| One mark off by | Sides at 45°, straight across | Every photo near its limit |
-| --- | --- | --- |
-| 3 mm | 5 mm around | 11 mm around |
-| 5 mm | 9 mm around | 17 mm around |
-| 8 mm | 15 mm around | 28 mm around |
+| One mark off by | Sides at 30°, straight across | Sides at 45°, straight across | Every photo near its limit |
+| --- | --- | --- | --- |
+| 3 mm | 3 mm around | 5 mm around | 11 mm around |
+| 5 mm | 6 mm around | 9 mm around | 17 mm around |
+| 8 mm | 9 mm around | 15 mm around | 28 mm around |
 
 This holds for the app's own guesses too: something the colour of the sheet's paper against the arm, such as a white sleeve, can be taken for its edge. So check every mark with the magnifier, and check a few lines by tape.
 
@@ -55,23 +57,37 @@ This holds for the app's own guesses too: something the colour of the sheet's pa
 
 Tested only on **rendered** photos of objects of known size, with oval cross-sections, which the method assumes. No real photo has been tested.
 
-The edges are as the app guessed them, none corrected. Each forearm was read at 16 distances from 0 to 195 mm and the can at 11 from 5 to 143 mm, some of them beside a pen dot.
+The edges are as the app guessed them, none corrected. Each forearm was read at 16 distances from 0 to 195 mm and the can at 11 from 5 to 143 mm, some of them beside a pen dot. Side photos are at about 45° down unless the row says otherwise, and the sheet is on A4 on a blue-grey table.
 
 | Object | Width, worst filled | Around, worst filled | Lines not filled |
 | --- | --- | --- | --- |
 | 66 mm can, 3 MP, bar typed as 100 mm or 97 mm | 0.4 mm | 1.1 mm | none |
 | Forearm, 3 MP and 12 MP | 0.6 mm | 1.2 mm | none |
 | Forearm, arm moved about 3 mm before one side photo | 0.4 mm | 2.7 mm | none |
-| Forearm, side photos at 25° down | 0.5 mm | 1.2 mm | 4 of 16 |
+| Forearm, side photos at 30° down | 0.6 mm | 0.8 mm | none |
+| Forearm, side photos at 25° down | 0.6 mm | 1.3 mm | none |
 | Forearm, side photos at 50° down | 0.6 mm | 1.9 mm | none |
 | Forearm, side photos at 50° down and 25° from straight across the sheet | 0.7 mm | 5.7 mm | none |
 | Forearm, dark skin | 0.4 mm | 0.7 mm | 8 of 16 |
 
 In the steep, slanted photos the sizes over 4 mm out were not flagged: the marks were on the edges, and it is the angle that says too little.
 
+#### White round the arm
+
+The app finds an edge by colour: skin on one side, the sheet's paper or ink on the other. Where skin is nearly as close in colour to what is beside it as paper is, the edge counts as not found, and the line is not filled until you drag the marks onto the edge. A side photo sees the arm's far edge against whatever lies well beyond it, so the lower the phone, the more white it takes.
+
+With side photos 28° and 32° down, on rendered forearms read at 9 distances, light skin on a wood-coloured table and dark skin (RGB 92, 62, 48) on a dark wood one:
+
+| Sheet | Lines filled, light skin | Lines filled, dark skin |
+| --- | --- | --- |
+| A4 or US Letter with nothing round it | none | none |
+| A3 or Tabloid (white 210 mm each side of the middle, or a little more) | 8 or 9 of 9 | 6 or 7 of 9 |
+
+The lines filled were within 1 mm across and around. The dark arm's missing lines were mostly on its thickest part in the 28° photo, where the far edge is seen at the very edge of the sheet, and one where it is seen against a printed square. A3 and Tabloid are wide enough for a photo at 30°; a few degrees lower the table shows behind the thickest part, and more white paper, or a slightly higher photo, covers it.
+
 #### Darker skin
 
-The app finds an edge by colour: skin on one side, the sheet's paper or ink on the other. Where skin is nearly as close in colour to what is beside it as paper is, the edge counts as not found. On the rendered dark arm (RGB 92, 62, 48) on a blue-grey table, that was the near edge in one side photo at every line tried from 105 mm on, where the table shows beyond the sheet; a wood-coloured table did the same to light skin. Those lines are not filled until you drag the marks onto the edge. A plain white table, or white paper round the sheet, avoids it: on one, the same arm was read in full.
+Dark skin is close in colour to a dark table and to the ink of the printed squares, so it has more lines marked "not found" than light skin does. Drag those marks onto the edge with the magnifier.
 
 Real photos will be worse: shadows, sleeves, hair and a table the colour of skin upset the edge guess, and an arm is not a perfect oval. Before relying on it, try it on a can or bottle and compare with a tape, then check a few lines of the arm by tape. The [test rings](#test-rings) are the final check.
 
@@ -127,6 +143,6 @@ The readable [folder copies](part-libraries.md) and parts saved to your own libr
 
 `src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `worn.ts` (what is worn, the clinician tick and the note in files), `share.ts` (what leaves the project), `photoValues.ts` (photo and tape in the table), `MeasurePanel.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).
 
-`src/measure/photo/`: `layout.ts` and `sheet.ts` (the marker sheet and its PDF), `vision.ts` (finding the squares and solving the camera with OpenCV, in `vision.worker.ts`), `fit.ts` (the dots, the movement check and the ovals), `viewpoint.ts` (the accepted angles), `outline.ts` (the first guess at the edges) and `PhotoDialog.tsx`. `testScene.ts` renders the test photos and shares none of the camera or fitting code.
+`src/measure/photo/`: `layout.ts` and `sheet.ts` (the marker sheet, its papers and its PDF), `PhotoPlaces.tsx` (the drawing of where the phone goes), `vision.ts` (finding the squares and solving the camera with OpenCV, in `vision.worker.ts`), `fit.ts` (the dots, the movement check and the ovals), `viewpoint.ts` (the accepted angles), `outline.ts` (the first guess at the edges) and `PhotoDialog.tsx`. `testScene.ts` renders the test photos and shares none of the camera or fitting code.
 
 OpenCV comes from `@techstark/opencv-js` 4.12.0 (both Apache-2.0; notices in `public/licenses/opencv.txt`, linked from Help). It is a separate file of about 11 MB, loaded only when a photo is added. The marker patterns are the first ten of its `DICT_4X4_50` dictionary.

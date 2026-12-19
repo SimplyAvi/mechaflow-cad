@@ -4,7 +4,7 @@
  * lies beside it as paper is, the edge counts as not found rather than guessed. It is still a guess:
  * plain light and a bare arm give a good one, shadows and sleeves do not. */
 
-import { project, rayThrough, type Camera, type Pixel, type V3 } from './camera';
+import { cameraPlace, project, rayThrough, subtract, type Camera, type Pixel, type V3 } from './camera';
 import type { Dots } from './fit';
 import { MARKER_MM, SHEET_MARKERS } from './layout';
 import type { FoundMarker, Photo } from './vision';
@@ -44,8 +44,11 @@ function overInk(camera: Camera, pixel: Pixel, printed: number): boolean {
   return inSquare((from[0] + t * toward[0]) / printed, (from[1] + t * toward[1]) / printed);
 }
 
-/** Widest an edge is looked for from the middle, and where the walk starts, past a pen dot there. */
+/** How far from the middle an edge is looked for at least, and where the walk starts, past a pen
+ * dot there. */
 export const REACH_MM = 110;
+/** The widest half of an arm a low side view is walked for, and the furthest it is walked. */
+const WIDEST_MM = 70, FARTHEST_MM = 250;
 const FROM_MM = 12, STEP_MM = 0.5, CLEAR_STEPS = 6, DEFAULT_HALF_MM = 35;
 /** How much nearer one colour than the other a pixel must be to count as it. */
 const CLEARLY = 0.85;
@@ -108,10 +111,19 @@ export function guessEdges({ photo, camera, markers, dots, wrist, elbow, printed
     const at = (t: number): Pixel | null => project(camera, frame.onSheet([distanceMm, t, middleHeight]));
     const middle = at(0);
     if (!middle || !sample(photo, middle)) return null;
+    // The walk is level, at half the arm's height, so the lower a photo looks the further out on it
+    // the arm's far edge is seen: where the sight grazing an arm that wide comes down to that level.
+    const [, across, up] = frame.direction(subtract(cameraPlace(camera), frame.onSheet([distanceMm, 0, middleHeight])));
+    // Across an oval that wide and that tall made round, the sights that graze it.
+    const sideways = across / WIDEST_MM, above = up / middleHeight;
+    const toward = Math.atan2(above, sideways), spread = Math.acos(Math.min(1, 1 / Math.hypot(sideways, above)));
+    const grazes = [toward - spread, toward + spread].map(Math.cos);
+    const reach = (side: 1 | -1): number => Math.max(REACH_MM, ...grazes.filter(cos => cos * side > 0).map(cos => Math.min(FARTHEST_MM, WIDEST_MM / Math.abs(cos))));
     const edge = (side: 1 | -1): EdgeMark => {
       // How far out the arm was last seen for certain, and the background first and last.
       let armAt = -Infinity, edgeAt: number | null = null, clearAt = 0, clear = 0;
-      for (let t = FROM_MM; t <= REACH_MM; t += STEP_MM) {
+      const farthest = reach(side);
+      for (let t = FROM_MM; t <= farthest; t += STEP_MM) {
         const pixel = at(side * t), seen = pixel && look(pixel);
         if (!seen) break;
         if (seen === 'background') {

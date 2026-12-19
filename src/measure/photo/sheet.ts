@@ -2,10 +2,8 @@
 
 import type { Mark, Sheet } from '../../drawing/sheet';
 import { toPdf } from '../../drawing/pdf';
-import { CHECK_BAR_MM, MARKER_MM, SHEET_LENGTH_MM, SHEET_MARKERS, SHEET_WIDTH_MM } from './layout';
+import { CHECK_BAR_MM, MARKER_MM, PAGES, SHEET_LENGTH_MM, SHEET_MARKERS, SHEET_WIDTH_MM, type Paper } from './layout';
 
-export type Paper = 'a4' | 'letter';
-const PAGES: Record<Paper, { width: number; height: number }> = { a4: { width: 210, height: 297 }, letter: { width: 215.9, height: 279.4 } };
 
 export function sheetPage(paper: Paper): Sheet {
   const page = PAGES[paper];
