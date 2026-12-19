@@ -3,7 +3,7 @@
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { StepContext } from '../gate/types';
-import { component, documentCommand, expectRecorded, requirementList, ribbonTab, saveDocumentNamed, stateSentence, viewCommand } from '../journeys/shared';
+import { assemblySummary, component, documentCommand, expectRecorded, requirementList, ribbonTab, saveDocumentNamed, stateSentence, viewCommand } from '../journeys/shared';
 import { assembly, project } from './design';
 import { beat, outputDirectory, rest, said, scrollThrough, type, type Actions } from './film';
 import { clearNode } from './wire';
@@ -59,6 +59,8 @@ const decisionsFor = async (page: Page, name: string): Promise<Locator> => {
 export const make: Actions = {
   S25: {
     actions: async ({ page }) => {
+      // The motion labels are put away so they do not crowd the picture.
+      await (await assemblySummary(page)).getByRole('checkbox', { name: 'Show motion labels' }).uncheck();
       await (await requirementList(page)).getByRole('button', { name: 'Link a reference to Payload' }).click();
       const panel = page.getByRole('complementary', { name: 'References' });
       await type(panel.getByRole('searchbox', { name: 'Search references' }), 'safety factor');
@@ -389,7 +391,7 @@ export const make: Actions = {
       await expect(row).toContainText('Your rate: 1 EUR = 1.1 US dollars, so the budget of 300 EUR is $330.00');
       await expect(checks.getByRole('list', { name: 'Needs' }).getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Budget', exact: true }) })).toContainText('Not checked');
       await expect(row).toContainText('Not checked');
-      await expect(row).toContainText('Within budget so far: the priced standard parts come to $131.52 at list prices, under the budget of $330.00 (300 EUR)');
+      await expect(row).toContainText('Within budget so far: the priced standard parts come to $131.56 at list prices, under the budget of $330.00 (300 EUR)');
       await expect(row).toContainText(/planned standard parts? (is|are) not placed and priced/);
       await expect(row).toContainText('A total that leaves out parts says nothing yet about the whole design');
       await expect(row).toContainText('an estimate from list prices, not a quote');

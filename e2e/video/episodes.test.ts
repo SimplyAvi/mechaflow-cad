@@ -32,7 +32,7 @@ describe('the walkthrough episodes', () => {
   });
 
   it('has Design look over the plan right after it accepts the breakdown', () => {
-    expect(script.design!.steps.map((step) => step.id)).toEqual(['S01', 'S02', 'S03', 'S04', 'S05', 'S05b', 'S06', 'S07', 'S08', 'S09']);
+    expect(script.design!.steps.map((step) => step.id)).toEqual(['S01', 'S02', 'S03', 'S04', 'S05', 'S05b', 'S05c', 'S05d', 'S06', 'S07', 'S08', 'S09']);
   });
 
   it('puts the electronics, the wiring and the checks of the electronics in Wire, and the justification and shops in Make', () => {

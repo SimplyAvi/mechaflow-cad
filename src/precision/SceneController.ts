@@ -411,6 +411,7 @@ export class SceneController {
     this.canvas.dataset.sceneReady = 'false';
     // Where the selection can be grabbed belongs to the frame drawn; until the next one it is not known.
     delete this.canvas.dataset.grabPoint;
+    delete this.canvas.dataset.centerPoint;
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
@@ -458,12 +459,28 @@ export class SceneController {
     return { x: (at.x + 1) * this.width / 2, y: (1 - at.y) * this.height / 2 };
   };
 
-  /** Where the selected solid can be picked up, in canvas pixels, for tests to drive. */
+  /** Where the selected solid can be picked up, in canvas pixels, for tests to drive: its middle as seen,
+   * or, where a hole or gap goes through the middle, a point a little to one side of it. */
   private reportGrabPoint(): void {
     const mesh = this.meshes.find(item => item.userData.partId === this.selected);
-    const center = mesh && new Box3().setFromObject(mesh).getCenter(new Vector3()).project(this.camera);
-    const point = center && { x: (center.x + 1) * this.width / 2, y: (1 - center.y) * this.height / 2 };
-    if (point && this.hitAt(point) === this.selected) this.canvas.dataset.grabPoint = `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
+    let point: Point | undefined;
+    if (mesh) {
+      const box = new Box3().setFromObject(mesh);
+      const onScreen = (at: Vector3): Point => {
+        const seen = at.clone().project(this.camera);
+        return { x: (seen.x + 1) * this.width / 2, y: (1 - seen.y) * this.height / 2 };
+      };
+      const center = onScreen(box.getCenter(new Vector3()));
+      this.canvas.dataset.centerPoint = `${center.x.toFixed(1)},${center.y.toFixed(1)}`;
+      const corners = [0, 1, 2, 3, 4, 5, 6, 7].map(i => onScreen(new Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z)));
+      const reach = (of: (corner: Point) => number) => (Math.max(...corners.map(of)) - Math.min(...corners.map(of))) / 8;
+      const [dx, dy] = [reach(corner => corner.x), reach(corner => corner.y)];
+      point = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]
+        .map(([x, y]) => ({ x: center.x + x! * dx, y: center.y + y! * dy }))
+        .find(spot => this.hitAt(spot) === this.selected);
+    }
+    if (!mesh) delete this.canvas.dataset.centerPoint;
+    if (point) this.canvas.dataset.grabPoint = `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
     else delete this.canvas.dataset.grabPoint;
   }
 

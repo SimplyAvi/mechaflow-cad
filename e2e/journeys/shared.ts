@@ -2259,10 +2259,11 @@ export const viewCommand = (page: StepContext['page'], name: string) =>
   page.getByRole('toolbar', { name: 'View' }).getByRole('button', { name, exact: true });
 
 /** Puts down the part in hand through the placement bar: at the origin, or with its origin at this X in millimeters. */
-export const placeInHand = async (page: StepContext['page'], x?: number): Promise<void> => {
+export const placeInHand = async (page: StepContext['page'], x?: number, y?: number): Promise<void> => {
   const bar = page.getByRole('region', { name: /^Placing / });
   // The unit is typed, since an assembly may be showing meters.
   if (x !== undefined) await bar.getByRole('textbox', { name: 'X' }).fill(`${x} mm`);
+  if (y !== undefined) await bar.getByRole('textbox', { name: 'Y' }).fill(`${y} mm`);
   await bar.getByRole('button', { name: 'Place', exact: true }).click();
 };
 
