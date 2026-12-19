@@ -3,6 +3,8 @@
 import { OcctKernel } from 'occt-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import loftedFile from '../../tests/fixtures/documents/lofted.mfpart.json';
+import { holeCallouts } from '../library/joints';
+import { referenceFor } from '../library/standards';
 import { openDocument } from '../precision/documentFile';
 import { newPart, type LoftFeature, type ModifierFeature, type PartDocument, type PlaneFeature, type SketchFeature } from '../precision/documents';
 import { featureName, putBoss, putModifier, removeFeature, replaceSketch } from '../precision/partAuthoring';
@@ -185,6 +187,35 @@ describe('lofts', () => {
       ? { ...item, definition: { ...item.definition, offsetMm: 45 } } : item) };
     expect(named(solidOf(taller), 'end').center[2]).toBeCloseTo(45);
     expect(lofts(part).sketchIds).toEqual([made.ids[0], middle.id, made.ids[1]]);
+  });
+
+  it('takes a counterbore and a countersink in its flat end, with their seats and their size on the drawing', () => {
+    const { part, ids } = profiles(p => square(p, 0, 20), p => square(p, 30, 15));
+    const body = loft(part, ids);
+    const plain = solidOf(body), end = named(plain, 'end').ref;
+    const round = (diameter: number, length: number) => Math.PI * diameter ** 2 / 4 * length;
+    // ISO 4762 M5: a 10 mm counterbore 5.4 mm deep. ISO 10642 M5: a 90 degree cone 11.2 mm wide. Both over a 5.5 mm hole.
+    const bored = add(body, 'hole', { face: end, at: [0, 0], diameterMm: 5.5, depthMm: null, standard: { ...referenceFor('socket-head', 'M5x0.8'), lengthMm: null, fit: 'normal', seat: 'counterbore' } });
+    const sunk = add(body, 'hole', { face: end, at: [0, 0], diameterMm: 5.5, depthMm: null, standard: { ...referenceFor('countersunk', 'M5x0.8'), lengthMm: null, fit: 'normal', seat: 'countersink' } });
+    const cone = (11.2 - 5.5) / 2;
+    const made = solidOf(bored);
+    expect(plain.volumeMm3 - made.volumeMm3).toBeCloseTo(round(10, 5.4) + round(5.5, 30 - 5.4), 2);
+    expect(plain.volumeMm3 - solidOf(sunk).volumeMm3).toBeCloseTo(Math.PI * cone * (11.2 ** 2 + 11.2 * 5.5 + 5.5 ** 2) / 12 + round(5.5, 30 - cone), 1);
+    expect(named(made, 'seat-floor').center[2]).toBeCloseTo(30 - 5.4);
+    // The loft's own faces keep their names under the hole.
+    expect(names(made)).toEqual(expect.arrayContaining(names(plain)));
+    expect(holeCallouts(bored, 'mm')).toEqual(['Ø5.5 THRU, CBORE Ø10 × 5.4 DEEP']);
+    expect(holeCallouts(sunk, 'mm')).toEqual(['Ø5.5 THRU, CSK Ø11.2 × 90°']);
+  });
+
+  it('can be added to a part that already has a counterbored hole, and keeps the seat', () => {
+    const { part, ids } = profiles(p => square(p, 0, 20), p => square(p, 0, 5), p => square(p, -30, 3));
+    let base = putBoss(part, { id: 'base', kind: 'extrude', name: 'Extrude', sketchId: ids[0], depthMm: 10, metadata: {} });
+    base = add(base, 'hole', { face: named(solidOf(base), 'end').ref, at: [12, 12], diameterMm: 5.5, depthMm: null, standard: { ...referenceFor('socket-head', 'M5x0.8'), lengthMm: null, fit: 'normal', seat: 'counterbore' } });
+    const before = solidOf(base), after = solidOf(loft(base, ids.slice(1)));
+    expect(after.volumeMm3 - before.volumeMm3).toBeCloseTo(10 * (100 + 36 + 60), 2);
+    expect(names(after)).toEqual(expect.arrayContaining(names(before).filter(name => name.includes('seat'))));
+    expect(names(after).filter(name => name.includes('seat'))).toHaveLength(2);
   });
 
   it('refuses profiles that share a plane or come out of order, and says which', () => {

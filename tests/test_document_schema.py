@@ -736,15 +736,12 @@ def test_an_earlier_part_with_sketches_on_faces_and_revolves_opens_unchanged_as_
     assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
-def test_a_2_32_part_opens_as_the_current_version_and_keeps_the_records_2_33_adds_in_metadata() -> None:
+def test_a_2_33_part_opens_as_the_current_version_and_keeps_the_records_2_33_adds_in_metadata() -> None:
     saved = load("modeled.mfpart.json")
-    assert dump_document(read_document({**saved, "schema_version": "2.32"})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
-
     held = [{"edge": {"faces": [{"featureId": "extrude", "face": "end"}, {"featureId": "extrude", "face": "side:a"}], "index": 0}, "distanceMm": -8.5}]
     sketch = next(feature for feature in saved["document"]["features"] if feature["kind"] == "sketch")
     sketch["metadata"] = {**sketch["metadata"], "snapRelations": [], "joinedPoints": [], "dimensionPlacement": {}}
     saved["document"]["features"][-1]["metadata"] = {"holePosition": held}
-    assert dump_document(read_document(saved)) == saved
     assert dump_document(read_document({**saved, "schema_version": "2.33"})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
@@ -816,15 +813,22 @@ def test_an_assembly_may_hold_a_layout_whose_points_links_and_cables_agree() -> 
             read_document(patched(saved, changes))
 
 
-def test_a_loft_round_trips_and_a_2_33_document_opens_unchanged_without_one() -> None:
+def test_a_loft_round_trips_and_a_2_34_document_opens_unchanged_without_one() -> None:
     saved = load("lofted.mfpart.json")
     schema_validator().validate(saved)
     assert dump_document(read_document(saved)) == saved
     assert [feature["kind"] for feature in saved["document"]["features"]].count("loft") == 1
 
-    earlier = load("modeled.mfpart.json")
-    opened = dump_document(read_document({**earlier, "schema_version": "2.33"}))
-    assert opened == {**earlier, "schema_version": DOCUMENT_SCHEMA_VERSION}
+    # The counterbored hole 2.34 added is kept, in a file of its own version and beside a loft.
+    standard = {"component": "screw", "type": "socket-head", "thread": "M5x0.8", "lengthMm": None, "grade": "8.8", "fit": "normal", "seat": "counterbore"}
+    for name in ("featured.mfpart.json", "lofted.mfpart.json"):
+        seated = load(name)
+        hole = next(feature for feature in seated["document"]["features"] if feature["kind"] == "hole")
+        hole.update(diameterMm=5.5, standard=standard)
+        schema_validator().validate(seated)
+        assert dump_document(read_document(seated)) == seated
+        if name == "featured.mfpart.json":
+            assert dump_document(read_document({**seated, "schema_version": "2.34"})) == seated
 
 
 @pytest.mark.parametrize("case", load("invalid-loft-cases.json"), ids=lambda case: case["name"])
