@@ -56,12 +56,6 @@ export function rayThrough(camera: Camera, [px, py]: Pixel): Ray {
   return { from: cameraPlace(camera), toward: unit(columns(camera.rotation, [u, v, 1])) };
 }
 
-/** How steeply the camera looks down at a point of the sheet, in degrees: 90 is straight down. */
-export function elevationDegrees(camera: Camera, at: V3): number {
-  const [x, y, z] = subtract(cameraPlace(camera), at);
-  return Math.atan2(z, Math.hypot(x, y)) * 180 / Math.PI;
-}
-
 /** `matrix`·x = `vector` for a small square system, by elimination with row swaps. */
 export function solveLinear(matrix: number[][], vector: number[]): number[] | null {
   const n = vector.length, a = matrix.map((row, i) => [...row, vector[i]!]);

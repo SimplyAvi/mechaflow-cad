@@ -3,11 +3,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PrecisionWorkspace from '../precision/PrecisionWorkspace';
-import { parseDocument } from '../precision/documentFile';
+import { parseDocument, saveDocument } from '../precision/documentFile';
+import { newAssembly } from '../precision/documents';
 import { inProcessKernel } from '../test/inProcessKernel';
 import { memoryProject } from '../test/memoryDirectory';
 import { placeInHand } from '../test/placing';
 import type { SlicerApi } from '../print/slicerApi';
+import { newReference, withReference } from './reference';
 import type { MeasureView } from './view';
 import { WORN_NOTE } from './worn';
 
@@ -361,12 +363,27 @@ describe('measuring an arm', () => {
   });
 
   it('marks each size as tape or photo, and says where a typed one is too far from the photos', async () => {
+    const reference = newReference('2026-12-19');
+    Object.assign(reference.readings[0]!, {
+      distanceMm: 15, circumferenceMm: 165, widthMm: 60,
+      photo: { distanceMm: 15, circumferenceMm: 163, widthMm: 60, used: ['width'] },
+    });
+    await workspace();
+    const saved = JSON.stringify(saveDocument(withReference(newAssembly('Photographed arm'), reference)));
+    fireEvent.change(screen.getByLabelText('Document file'), { target: { files: [new File([saved], 'arm.mfassembly.json')] } });
+    await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('Photographed arm'));
+    fireEvent.click(command('Measure arm'));
+    expect(field('Reading 1, around')).toHaveAccessibleDescription('tape');
+    expect(field('Reading 1, width')).toHaveAccessibleDescription('photo');
+    expect(panel()).not.toHaveTextContent('Take this reading again');
+    type('Reading 1, width', '69');
+    expect(field('Reading 1, width')).toHaveAccessibleDescription('tape');
+    expect(panel()).toHaveTextContent('You typed 69 mm wide and the photos say 60 mm. Take this reading again.');
+  });
+
+  it('opens photo measuring from the panel, and closes it again', async () => {
     await workspace();
     await measureSomething();
-    fill(1, 15, 165, 58);
-    const sources = () => [...panel().querySelectorAll('.measure-from')].map(item => item.textContent);
-    expect(sources()).toEqual(['tape', 'tape']);
-    expect(button('Measure from photos…')).toBeEnabled();
     fireEvent.click(button('Measure from photos…'));
     fireEvent.click(await screen.findByRole('button', { name: 'Close photo measuring' }));
     expect(screen.queryByRole('dialog', { name: 'Measure from photos' })).not.toBeInTheDocument();

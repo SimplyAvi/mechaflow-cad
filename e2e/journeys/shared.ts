@@ -2,8 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Step, StepContext } from '../gate/types';
 import { armPlanSize } from '../video/plan';
-import { dotPlaces, FOREARM, render, seenAt, shots, sizeAt } from '../../src/measure/photo/testScene';
-import { wayRound } from '../../src/measure/photo/fit';
+import { aroundOval, dotPlaces, FOREARM, render, seenAt, shots, sizeAt } from '../../src/measure/photo/testScene';
 import { toPng } from '../gate/png';
 import { cockpitPath, workspacePath } from '../gate/environment';
 import {
@@ -6169,7 +6168,7 @@ export const measurePhotos = (id: string): Step => ({
     });
     const truth = (atMm: number) => {
       const { halfWidth, halfDepth } = sizeAt(FOREARM, atMm);
-      return { width: 2 * halfWidth, around: wayRound({ a: halfWidth, b: halfDepth }) };
+      return { width: 2 * halfWidth, around: aroundOval(halfWidth, halfDepth) };
     };
     const elsewhere: string[] = [];
     page.on('request', (request) => {

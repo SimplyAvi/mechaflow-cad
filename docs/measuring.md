@@ -20,7 +20,7 @@ The arm has the palm down. Also recorded are which arm, the posture, the date, n
 
 1. **Print the marker sheet** (A4 or US Letter, at 100%) and type what its 100 mm bar measures with a ruler. A sheet that printed a little off size is allowed for; one more than 20% off is refused.
 2. **Set up the arm**: bare, palm down, resting along the middle of the sheet, with a pen dot or small sticker on the back of the wrist at the crease and a second one a hand's length or more toward the elbow.
-3. **Take three photos** with one phone at one zoom: from above, and from each side looking down at about 45°. The arm must not move between them. Add each one by taking it there and then or choosing one already taken. The app reads the printed squares, works out where the phone was and says what is wrong with a photo it cannot use.
+3. **Take three photos** with one phone at one zoom: from above, and from each side, straight across the forearm, looking down at 45° or a little less. The arm must not move between them. Add each one by taking it there and then or choosing one already taken. The app reads the printed squares, works out where the phone was and says what is wrong with a photo it cannot use and which way to move the phone ([accepted angles](#accepted-angles)).
 4. **Mark the photos**: click the two dots in each. The app then guesses the arm's two edges at every line in every photo; drag each mark onto the edge, or select it and use the arrow keys (Shift for ten steps). An edge the app could not find starts as a square mark with a "?", and counts for nothing until you move it. A magnifier follows the mark in hand, and the fitted ovals are drawn on the photo.
 5. **Compare and fill**: the photos' sizes are shown beside the table's before anything is filled.
 
@@ -28,7 +28,26 @@ The lines are the rows' distances; a row without one gets the suggested distance
 
 **Movement check.** The three lines of sight to each dot meet at one point only if the arm stayed still. If they miss by more than 2.5 mm, nothing is filled.
 
-**What a line needs to be filled.** Both its edges, found by the app or placed by you, in all three photos, and all six agreeing with one oval to 4 mm. Two photos are not enough: an oval can bend to fit wrong marks in two without showing it.
+**What a line needs to be filled.** Both its edges, found by the app or placed by you, in all three photos, and all six agreeing with one oval to 4 mm. Two photos are not enough: an oval can bend to fit wrong marks in two without showing it. A line that is out of a photo is not filled; the app says which photo to take again.
+
+### Accepted angles
+
+| Photo | Looking down | Along the arm |
+| --- | --- | --- |
+| From above | 60° or more | any |
+| Each side, from opposite sides | 18° to 50° | no more than 25° from straight across |
+
+The sides are checked against the sheet when the photos are added, and against the arm's own direction once both dots are marked. Steeper, or further along the arm, the photos say too little about how deep the arm is.
+
+**What the checks cannot see.** One edge marked a few millimetres off changes the way round by about a centimetre, and the lines of sight still agree to 4 mm. Worst case of one wrong mark that was filled without a warning, on the rendered forearm's five lines:
+
+| One mark off by | Sides at 45°, straight across | Every photo near its limit |
+| --- | --- | --- |
+| 3 mm | 5 mm around | 11 mm around |
+| 5 mm | 9 mm around | 17 mm around |
+| 8 mm | 15 mm around | 28 mm around |
+
+So check every mark with the magnifier, and check a few lines by tape.
 
 **Photos are used, then discarded.** Only pixels are read from each file: its name, date, camera and location are never read. Nothing of a photo is saved, and closing the panel lets them go; the table keeps the distance, the width, the way round and which of them the photos gave.
 
@@ -41,7 +60,8 @@ Tested only on **rendered** photos of objects of known size, with oval cross-sec
 | 66 mm can, 3 MP | as the app guessed them | 0.3 mm | 1.1 mm |
 | Forearm, 3 MP and 12 MP | as the app guessed them | 0.6 mm | 1.1 mm |
 | Forearm, arm moved about 3 mm between photos | as the app guessed them | 0.3 mm | 2.2 mm |
-| Forearm, side photos at 60° | as the app guessed them | 1.4 mm | 65 mm at one line, which was flagged and not filled |
+| Forearm, side photos at 50° | as the app guessed them | 0.5 mm | 3.5 mm, and 33 mm at one line, which was flagged and not filled |
+| Forearm, side photos at 50° and 25° from straight across | as the app guessed them | 0.5 mm | 4.1 mm |
 
 Real photos will be worse: shadows, sleeves, hair and a table the colour of skin upset the edge guess, and an arm is not a perfect oval. Before relying on it, try it on a can or bottle and compare with a tape, then check a few lines of the arm by tape. The [test rings](#test-rings) are the final check.
 
@@ -97,6 +117,6 @@ The readable [folder copies](part-libraries.md) and parts saved to your own libr
 
 `src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `worn.ts` (what is worn, the clinician tick and the note in files), `share.ts` (what leaves the project), `photoValues.ts` (photo and tape in the table), `MeasurePanel.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).
 
-`src/measure/photo/`: `layout.ts` and `sheet.ts` (the marker sheet and its PDF), `vision.ts` (finding the squares and solving the camera with OpenCV, in `vision.worker.ts`), `fit.ts` (the dots, the movement check and the ovals), `outline.ts` (the first guess at the edges) and `PhotoDialog.tsx`. `testScene.ts` renders the test photos and shares none of the camera or fitting code.
+`src/measure/photo/`: `layout.ts` and `sheet.ts` (the marker sheet and its PDF), `vision.ts` (finding the squares and solving the camera with OpenCV, in `vision.worker.ts`), `fit.ts` (the dots, the movement check and the ovals), `viewpoint.ts` (the accepted angles), `outline.ts` (the first guess at the edges) and `PhotoDialog.tsx`. `testScene.ts` renders the test photos and shares none of the camera or fitting code.
 
 OpenCV comes from `@techstark/opencv-js` 4.12.0 (both Apache-2.0; notices in `public/licenses/opencv.txt`, linked from Help). It is a separate file of about 11 MB, loaded only when a photo is added. The marker patterns are the first ten of its `DICT_4X4_50` dictionary.

@@ -3,16 +3,19 @@
 import { createRequire } from 'node:module';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MeasuredReference } from '../../precision/documents';
 import { unitsFor } from '../../units/units';
 import { newReference } from '../reference';
 import { PhotoDialog } from './PhotoDialog';
-import { dotPlaces, edgePlaces, FOREARM, onSheet, render as photograph, seenAt, shots, type RenderedPhoto, type Shot } from './testScene';
+import { dotPlaces, edgePlaces, FOREARM, onSheet, render as photograph, seenAt, shots, type RenderedPhoto, type Shot, type TestObject } from './testScene';
 import { findMarkers, ready, solveCameras, type OpenCv } from './vision';
 
 let cv: OpenCv;
 /** Small pictures keep the run short; the accuracy is tested on full ones in measuring.test.ts. */
 const plan: Record<string, Shot> = Object.fromEntries(shots(0.6).map((shot, i) => [['above', 'one', 'other'][i]!, shot]));
 plan.sameSide = { ...plan.one!, azimuth: -100 };
+plan.endOn = { ...plan.one!, azimuth: -55 };
+plan.close = { ...plan.one!, distanceMm: 300 };
 const rendered = new Map<string, RenderedPhoto>();
 const photoNamed = (name: string): RenderedPhoto => {
   if (name === 'blank') return { width: 200, height: 150, data: new Uint8ClampedArray(200 * 150 * 4).fill(255) };
@@ -41,8 +44,9 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-function open() {
+function open(change: (reference: MeasuredReference) => void = () => {}) {
   const reference = newReference('2026-12-19');
+  change(reference);
   reference.readings[0]!.circumferenceMm = 163;
   reference.readings[2]!.circumferenceMm = 240;
   const calls = { onFill: vi.fn(), onClose: vi.fn(), dispose: vi.fn() };
@@ -56,9 +60,9 @@ const next = () => button('Next');
 const bar = (value: string) => fireEvent.change(screen.getByRole('textbox'), { target: { value } });
 const add = (slot: string, name: string) => fireEvent.change(screen.getByLabelText(`Photo ${slot}`), { target: { files: [new File([''], name)] } });
 const toPhotos = () => { bar('100'); fireEvent.click(next()); };
-const addThree = async (above = 'above') => {
+const addThree = async (above = 'above', one = 'one') => {
   add('from above', above);
-  add('from one side', 'one');
+  add('from one side', one);
   add('from the other side', 'other');
   await waitFor(() => expect(next()).toBeEnabled());
 };
@@ -70,8 +74,8 @@ function clickPhoto([u, v]: [number, number]) {
   vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width, height } as DOMRect);
   fireEvent.pointerDown(frame.querySelector('canvas')!, { clientX: u - left, clientY: v - top });
 }
-const markDots = () => {
-  for (const name of ['above', 'one', 'other']) for (const place of dotPlaces(FOREARM)) clickPhoto(seenAt(plan[name]!, place));
+const markDots = (object: TestObject = FOREARM, one = 'one') => {
+  for (const name of ['above', one, 'other']) for (const place of dotPlaces(object)) clickPhoto(seenAt(plan[name]!, place));
 };
 
 describe('measuring from photos', () => {
@@ -95,6 +99,10 @@ describe('measuring from photos', () => {
     add('from one side', 'one');
     add('from the other side', 'sameSide');
     expect(await screen.findByText(/Both side photos are from the same side/)).toBeVisible();
+    expect(next()).toBeDisabled();
+    add('from the other side', 'other');
+    add('from one side', 'endOn');
+    expect(await within(screen.getByRole('region', { name: 'From one side' })).findByText(/too near the elbow end/)).toBeVisible();
     expect(next()).toBeDisabled();
     // A side photo where the one from above belongs.
     add('from above', 'other');
@@ -166,6 +174,30 @@ describe('measuring from photos', () => {
     fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('asks for the side photos again when the dots show the arm lying askew to them', async () => {
+    open();
+    toPhotos();
+    await addThree();
+    fireEvent.click(next());
+    markDots({ ...FOREARM, turnDegrees: -22 });
+    expect(screen.getAllByText(/“From one side”: This was taken from too near the elbow end.*“From the other side”: This was taken from too near the wrist end/)[0]).toBeVisible();
+    expect(next()).toBeDisabled();
+    fireEvent.click(button('Back'));
+    expect(within(screen.getByRole('region', { name: 'From one side' })).getByText(/Move the phone toward the wrist end/)).toBeVisible();
+  }, 60_000);
+
+  it('says which photo a line is out of', async () => {
+    open(reference => { reference.readings[4]!.distanceMm = 320; });
+    toPhotos();
+    await addThree('above', 'close');
+    fireEvent.click(next());
+    markDots(FOREARM, 'close');
+    expect(screen.getByText(/Out of the photo at 320 mm \(Side 1\).*Take that photo again with more of the arm in view/)).toBeVisible();
+    fireEvent.click(next());
+    expect(screen.getByRole('row', { name: /^320 mm/ })).toHaveTextContent('Not filled: out of the photo (Side 1)');
+    expect(screen.getByRole('row', { name: /^150 mm/ })).toHaveTextContent('No tape reading to check it');
+  }, 60_000);
 
   it('asks before it discards photos, and lets go of the worker when it closes', async () => {
     const { onClose, dispose, view } = open();

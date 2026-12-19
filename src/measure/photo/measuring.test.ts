@@ -3,9 +3,9 @@
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Pixel } from './camera';
-import { DISAGREE_MM, fitLines, placeDots, wayRound, type Line } from './fit';
+import { DISAGREE_MM, fitLines, placeDots, type Line } from './fit';
 import { guessEdges } from './outline';
-import { CAN, dotPlaces, edgePlaces, FOREARM, render, seenAt, shots, sizeAt, type Shot, type TestObject } from './testScene';
+import { aroundOval, CAN, dotPlaces, edgePlaces, FOREARM, render, seenAt, shots, sizeAt, type Shot, type TestObject } from './testScene';
 import { findMarkers, ready, solveCameras, type OpenCv } from './vision';
 
 /* Photos of objects of known size, rendered, put through the whole of photo measuring. */
@@ -39,7 +39,7 @@ function measure(object: TestObject, plan: Shot[], { photos, views, cameras, dot
   const input: Line[] = lines.map((at, k) => ({ id: String(at), distanceMm: at, edges: marked.map(photo => photo[k] ?? []) }));
   return fitLines(cameras, placed.frame, input).map(fit => {
     const { halfWidth, halfDepth } = sizeAt(object, fit.distanceMm);
-    return { ...fit, widthOff: fit.widthMm - 2 * halfWidth, aroundOff: fit.circumferenceMm - wayRound({ a: halfWidth, b: halfDepth }) };
+    return { ...fit, widthOff: fit.widthMm - 2 * halfWidth, aroundOff: fit.circumferenceMm - aroundOval(halfWidth, halfDepth) };
   });
 }
 

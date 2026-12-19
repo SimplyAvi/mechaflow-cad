@@ -6,7 +6,7 @@ import type { MeasuredReference } from '../../precision/documents';
 import { saveFile } from '../../print/saveFile';
 import type { Units } from '../../units/units';
 import { disagreements, isFromPhoto, photoLines, RETAKE_MM, type Line, type PhotoValue } from '../photoValues';
-import { cameraPlace, elevationDegrees, project, type Camera, type Pixel } from './camera';
+import { project, type Camera, type Pixel } from './camera';
 import { createWorkerVision, decodePhoto, type Vision } from './client';
 import { DISAGREE_MM, fitLines, placeDots, type Dots, type LineFit } from './fit';
 import { guessEdges, lineAcross, type EdgeMark } from './outline';
@@ -14,16 +14,15 @@ import { PhotoStage, type Crop, type Handle, type Stroke } from './PhotoStage';
 import { BAR_LIMITS_MM, CHECK_BAR_MM, SHEET_MARKERS } from './layout';
 import { sheetPdf, type Paper } from './sheet';
 import { FEWEST_MARKERS, type FoundMarker, type Photo, type Solved } from './vision';
+import { viewProblems } from './viewpoint';
 import './photo.css';
 
 const SHOTS = [
   { title: 'From above', short: 'Above', hint: 'Phone flat, straight over the arm.' },
-  { title: 'From one side', short: 'Side 1', hint: 'About halfway between level and straight down.' },
+  { title: 'From one side', short: 'Side 1', hint: 'Straight across the forearm, looking down a little less than halfway.' },
   { title: 'From the other side', short: 'Side 2', hint: 'The same, from across the table.' },
 ] as const;
 const STEPS = ['Print the sheet', 'Add photos', 'Mark the photos', 'Compare and fill'] as const;
-/** How steeply each photo may look down, in degrees. */
-const ABOVE_FROM = 60, SIDE_FROM = 18, SIDE_TO = 68;
 /** A camera whose squares land this far off, as a share of the photo, has not been worked out. */
 const UNFLAT = 0.002;
 
@@ -85,8 +84,10 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
   const current = solution && solution.of === wanted ? solution : null;
   const cameras = current?.solved?.cameras ?? null;
 
+  const errorPx = current?.solved?.errorPx;
   /** What is wrong with where each photo was taken from. */
-  const angles = current?.solved && ready ? judge(current.solved.cameras, current.solved.errorPx, ready.map(slot => slot.photo)) : null;
+  const angles = cameras && errorPx && ready ? viewProblems(cameras).map((problem, i) => errorPx[i]! > UNFLAT * Math.max(ready[i]!.photo.width, ready[i]!.photo.height)
+    ? 'The squares do not line up. Lay the sheet flat and take it again at the same zoom.' : problem) : null;
   const usable = cameras !== null && angles !== null && angles.every(problem => !problem);
 
   const addPhoto = async (index: number, file: File | undefined) => {
@@ -110,7 +111,12 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
 
   const allDots = dots.every(pair => pair[0] && pair[1]);
   const placed = useMemo(() => usable && allDots ? placeDots(cameras, dots.map(pair => pair[0]!), dots.map(pair => pair[1]!)) : null, [usable, allDots, cameras, dots]);
-  const arm: Dots | null = placed && !('problem' in placed) ? placed : null;
+  /** The same, now that the dots say which way the arm lies. */
+  const armAngles = useMemo(() => cameras && placed && !('problem' in placed) ? viewProblems(cameras, placed.frame.direction) : null, [cameras, placed]);
+  const retake = armAngles?.flatMap((problem, i) => problem ? [`“${SHOTS[i]!.title}”: ${problem}`] : []) ?? [];
+  const placeProblem = placed && 'problem' in placed ? placed.problem
+    : retake.length ? `${retake.join(' ')} If the photos look right, check the dots.` : '';
+  const arm: Dots | null = placed && !('problem' in placed) && !placeProblem ? placed : null;
   const guesses = useMemo(() => arm && ready && cameras ? ready.map(({ photo, markers }, i) => guessEdges(
     { photo, camera: cameras[i]!, markers, dots: arm, wrist: dots[i]![0]!, elbow: dots[i]![1]!, printed }, lines.map(line => line.distanceMm))) : null,
   [arm, cameras, ready, lines, dots, printed]);
@@ -130,7 +136,7 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
   const blocked = [
     barMm === null ? 'Type what the printed bar measures.' : '',
     !ready ? 'Add all three photos.' : !current ? 'Working out where the phone was…' : current.problem ?? (usable ? '' : 'Take the marked photo again.'),
-    !allDots ? 'Mark both dots in all three photos.' : placed && 'problem' in placed ? placed.problem : '',
+    !allDots ? 'Mark both dots in all three photos.' : placeProblem,
   ][step] ?? '';
 
   const download = async (paper: Paper) => {
@@ -189,7 +195,7 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
       {step === 1 && <>
         <div className="photo-slots">
           {SHOTS.map((shot, i) => {
-            const slot = slots[i]!, problem = slot.state === 'bad' ? slot.reason : angles?.[i] ?? '';
+            const slot = slots[i]!, problem = slot.state === 'bad' ? slot.reason : angles?.[i] || armAngles?.[i] || '';
             return <section key={shot.title} className="photo-slot" data-state={problem ? 'bad' : slot.state} aria-label={shot.title}>
               <h3>{shot.title}</h3>
               <p className="photo-quiet">{shot.hint}</p>
@@ -208,11 +214,11 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
 
       {step === 2 && ready && cameras && <Marking
         photos={ready.map(slot => slot.photo)} cameras={cameras} active={active} setActive={setActive} dots={dots} setDots={setDots}
-        lines={lines} arm={arm} problem={placed && 'problem' in placed ? placed.problem : ''} edge={edge} fits={fits} units={units}
+        lines={lines} arm={arm} problem={placeProblem} edge={edge} fits={fits} units={units}
         onEdge={(photo, line, side, at) => setEdited(now => ({ ...now, [`${photo}:${lines[line]!.id}:${side}`]: at }))}
         onReset={() => setEdited(now => Object.fromEntries(Object.entries(now).filter(([key]) => !key.startsWith(`${active}:`))))} />}
 
-      {step === 3 && <Review reference={reference} lines={lines} fits={fits} arm={arm} units={units} />}
+      {step === 3 && <Review reference={reference} lines={lines} fits={fits} arm={arm} edge={edge} units={units} />}
     </div>
 
     <div className="photo-foot">
@@ -236,20 +242,12 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
   </dialog>;
 }
 
-/** What is wrong with each photo's viewpoint, or nothing. */
-function judge(cameras: readonly Camera[], errorPx: readonly number[], photos: readonly Photo[]): string[] {
-  const middle: [number, number, number] = [130, 0, 0];
-  const sides = cameras.slice(1).map(camera => cameraPlace(camera)[1]);
-  return cameras.map((camera, i) => {
-    if (errorPx[i]! > UNFLAT * Math.max(photos[i]!.width, photos[i]!.height)) return 'The squares do not line up. Lay the sheet flat and take it again at the same zoom.';
-    const down = elevationDegrees(camera, middle);
-    if (i === 0) return down < ABOVE_FROM ? 'This was not taken from above. Hold the phone over the arm.' : '';
-    if (down > SIDE_TO) return 'This looks too nearly straight down. Lower the phone toward the side.';
-    if (down < SIDE_FROM) return 'This is too low to the table. Raise the phone a little.';
-    if (i === 2 && sides[0]! * sides[1]! > 0) return 'Both side photos are from the same side. Take this one from across the table.';
-    return '';
-  });
-}
+type EdgeAt = (photo: number, line: number, side: number) => EdgeMark | null;
+/** The photos, by their short names, in which either edge of a line is as asked. */
+const photosWhere = (edge: EdgeAt, line: number, asked: (mark: EdgeMark | null) => boolean): string =>
+  SHOTS.filter((_, i) => [0, 1].some(side => asked(edge(i, line, side)))).map(shot => shot.short).join(', ');
+const outOf = (edge: EdgeAt, line: number) => photosWhere(edge, line, mark => mark === null);
+const unfoundIn = (edge: EdgeAt, line: number) => photosWhere(edge, line, mark => mark?.found === false);
 
 function Thumbnail({ photo, label }: { photo: Photo; label: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -269,7 +267,7 @@ interface MarkingProps {
   photos: Photo[]; cameras: Camera[]; active: number; setActive: (index: number) => void;
   dots: Pair[]; setDots: (dots: Pair[]) => void;
   lines: Line[]; arm: Dots | null; problem: string; units: Units; fits: LineFit[];
-  edge: (photo: number, line: number, side: number) => EdgeMark | null;
+  edge: EdgeAt;
   onEdge: (photo: number, line: number, side: number, at: Pixel) => void;
   onReset: () => void;
 }
@@ -325,9 +323,13 @@ function Marking({ photos, cameras, active, setActive, dots, setDots, lines, arm
   }
   const doubted = fits.filter(fit => fit.missMm > DISAGREE_MM);
   const unfound = lines.flatMap((line, k) => {
-    const where = SHOTS.filter((_, i) => [0, 1].some(side => edge(i, k, side)?.found === false)).map(shot => shot.short);
-    return where.length ? [`${units.text('length', line.distanceMm)} (${where.join(', ')})`] : [];
+    const where = unfoundIn(edge, k);
+    return where ? [`${units.text('length', line.distanceMm)} (${where})`] : [];
   });
+  const out = arm ? lines.flatMap((line, k) => {
+    const where = outOf(edge, k);
+    return where ? [`${units.text('length', line.distanceMm)} (${where})`] : [];
+  }) : [];
 
   return <div className="photo-marking">
     <div className="photo-tabs" role="group" aria-label="Photo shown">
@@ -347,12 +349,13 @@ function Marking({ photos, cameras, active, setActive, dots, setDots, lines, arm
     {arm?.moved && <p className="photo-problem" role="alert">The dots do not meet: the arm moved between photos, or a dot is marked in the wrong place. Check the dots, or take the three photos again.</p>}
     {!arm?.moved && doubted.length > 0 && <p className="photo-problem">The photos disagree at {doubted.map(fit => units.text('length', fit.distanceMm)).join(', ')}. Check the marks on that line in each photo.</p>}
     {unfound.length > 0 && <p className="photo-problem">Edges not found at {unfound.join(', ')}. Move each mark with a “?” onto the edge of the arm. A line is filled only with both edges marked in all three photos.</p>}
+    {out.length > 0 && <p className="photo-problem">Out of the photo at {out.join(', ')}, so not filled. Take that photo again with more of the arm in view, or give the reading another distance in the table.</p>}
     <PhotoStage key={active} photo={photo} crop={crop} label={`${SHOTS[active]!.title}, with its marks`} handles={handles} strokes={strokes}
       onPick={missing !== null ? at => place(missing, at) : undefined} />
   </div>;
 }
 
-function Review({ reference, lines, fits, arm, units }: { reference: MeasuredReference; lines: Line[]; fits: LineFit[]; arm: Dots | null; units: Units }) {
+function Review({ reference, lines, fits, arm, edge, units }: { reference: MeasuredReference; lines: Line[]; fits: LineFit[]; arm: Dots | null; edge: EdgeAt; units: Units }) {
   const length = (mm: number | null) => mm === null ? '–' : units.text('length', mm);
   return <div className="photo-review">
     {arm && <p className={arm.moved ? 'photo-problem' : 'photo-good'} role="status">{arm.moved
@@ -362,13 +365,14 @@ function Review({ reference, lines, fits, arm, units }: { reference: MeasuredRef
       <caption>Photos against what is in the table, around and across</caption>
       <thead><tr><th scope="col">From wrist</th><th scope="col">Photos: around</th><th scope="col">In table: around</th><th scope="col">Photos: width</th><th scope="col">In table: width</th><th scope="col">Result</th></tr></thead>
       <tbody>
-        {lines.map(line => {
+        {lines.map((line, k) => {
+          const out = outOf(edge, k);
           const fit = fits.find(item => item.id === line.id), reading = reference.readings.find(item => item.id === line.id)!;
           const around = fit ? Math.round(fit.circumferenceMm) : null, width = fit ? Math.round(fit.widthMm) : null;
           const unsure = fit && fit.missMm > DISAGREE_MM;
           const retake = fit && !unsure ? disagreements({ ...reading, distanceMm: line.distanceMm, photo: { distanceMm: line.distanceMm, circumferenceMm: around!, widthMm: width!, used: reading.photo?.used ?? [] } }) : [];
           const taped = (reading.circumferenceMm !== null && !isFromPhoto(reading, 'around')) || (reading.widthMm !== null && !isFromPhoto(reading, 'width'));
-          const result = !fit ? 'Not filled: not marked in all three photos' : unsure ? 'Not filled: the photos disagree' : retake.length ? 'Take this reading again'
+          const result = out ? `Not filled: out of the photo (${out})` : !fit ? 'Not filled: not marked in all three photos' : unsure ? 'Not filled: the photos disagree' : retake.length ? 'Take this reading again'
             : taped ? 'Agrees with the tape' : 'No tape reading to check it';
           return <tr key={line.id} data-flag={retake.length || unsure ? true : undefined}>
             <th scope="row">{length(line.distanceMm)}</th>

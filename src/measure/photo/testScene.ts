@@ -44,6 +44,14 @@ export function sizeAt(object: TestObject, atMm: number): { halfWidth: number; h
   return { halfWidth: low.halfWidth + (high.halfWidth - low.halfWidth) * share, halfDepth: low.halfDepth + (high.halfDepth - low.halfDepth) * share };
 }
 
+/** The way round an oval, added up over short straight steps. */
+export function aroundOval(halfWidth: number, halfDepth: number): number {
+  const steps = 7200, at = (i: number) => [halfWidth * Math.cos(2 * Math.PI * i / steps), halfDepth * Math.sin(2 * Math.PI * i / steps)] as const;
+  let sum = 0;
+  for (let i = 0; i < steps; i++) sum += Math.hypot(at(i + 1)[0] - at(i)[0], at(i + 1)[1] - at(i)[1]);
+  return sum;
+}
+
 export interface Shot {
   /** Degrees down from level: 90 is straight down. */
   elevation: number;
