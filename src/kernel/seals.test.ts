@@ -13,7 +13,7 @@ import { planDimensions } from '../drawing/dimensions';
 import { makeDrawing } from '../drawing/drawing';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import { newPart, type GroovePlacement, type HoleStandard, type PartDocument, type SealGrooveFeature, type SealReference, type SketchFeature } from '../precision/documents';
-import { extrudeSketch, featureName, putModifier, sketchOf } from '../precision/partAuthoring';
+import { extrudeSketch, featureName, putBoss, putModifier, sketchOf } from '../precision/partAuthoring';
 import { addPoint, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
 import { add, extruded, geometryOf, topFace } from '../test/drawingParts';
 import { METRIC } from '../units/units';
@@ -244,6 +244,27 @@ describe('a groove a later feature reaches', () => {
 
   it('fails when a boss covers it', () => {
     expect(check(boss(grooved(), 20, 'end#1', 5)).state).toBe('fail');
+  });
+
+  /** A loft between two heights over the disc's middle, each profile drawn from circles of these radii. */
+  const lofted = (part: PartDocument, sections: { z: number; radii: number[] }[]) => {
+    const drawn = sections.reduce((state, { z, radii }) => {
+      const planeId = `plane-${z}`;
+      const onPlane = putModifier(state.part, { id: planeId, kind: 'plane', name: featureName(state.part, 'plane'), definition: { kind: 'offset', from: { kind: 'plane', planeId: part.datumPlanes.find(item => item.plane === 'XY')!.id }, offsetMm: z }, metadata: {} });
+      const sketch = newSketch(planeId);
+      const draft = radii.reduce((value, radius) => addPoint(addPoint(value, [0, 0], 'circle'), [radius, 0], 'circle'), newDraft(sketch));
+      return { part: finishSketch(onPlane, draft.sketch), ids: [...state.ids, sketch.id] };
+    }, { part, ids: [] as string[] });
+    return putBoss(drawn.part, { id: 'loft', kind: 'loft', name: 'Loft 1', sketchIds: drawn.ids, metadata: {} });
+  };
+
+  it('fails when a loft covers it, and names the loft', () => {
+    expect(check(lofted(grooved(), [{ z: 20, radii: [20] }, { z: 40, radii: [10] }]))).toMatchObject({ state: 'fail', why: expect.stringContaining('Loft 1') });
+  });
+
+  it('passes inside a hollow loft, whose own hole is cut before it joins the part', () => {
+    // The groove reaches 12.65 out; the loft's material is from 14 to 28, and starts below the groove's floor.
+    expect(check(lofted(grooved(), [{ z: 10, radii: [28, 14] }, { z: 40, radii: [28, 14] }])).state).toBe('pass');
   });
 
   it('passes while the feature that would break it does not build', () => {

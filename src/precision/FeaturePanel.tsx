@@ -3,7 +3,6 @@ import { edgeKey, faceAxes, faceKey } from '../kernel/references';
 import { isModifier, isBoss } from './documents';
 import { isRemovable } from './partAuthoring';
 import { LoftFields } from './LoftFields';
-import type { Vec3 } from './model';
 import { edgeLabels, faceLabels } from './topologyLabels';
 import { cutsBackward, earlier, verbsFor, type FeatureDraft } from './featureDraft';
 import { axisName, Field, PatternFields, PlaneFields, planeText, ThreadFields } from './FeatureDraftFields';

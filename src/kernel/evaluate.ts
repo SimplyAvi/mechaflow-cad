@@ -341,13 +341,19 @@ function markBroken(kernel: OcctKernel, build: Build, what: 'skin' | 'opening', 
   }
 }
 
-function removeMaterial(kernel: OcctKernel, build: Build, solid: Named, tool: Named, featureId: string, miss: string): Named {
+function subtract(kernel: OcctKernel, solid: Named, tool: Named, featureId: string, miss: string): Named {
   const before = kernel.getVolume(solid.shape);
   const history = kernel.cutWithHistory(solid.shape, tool.shape, [...hashes(kernel, solid.shape), ...hashes(kernel, tool.shape)], HASHES);
   const names = inherit(kernel, [solid, tool], history, () => ({ featureId, face: 'cut' }));
   const next = onlySolid(kernel, history.result, names);
   if (!(before - kernel.getVolume(next.shape) > before * 1e-9)) throw new FeatureError(miss);
   checkSeat(kernel, solid, next, tool);
+  return next;
+}
+
+/** Cut a tool out of the part as it stands, and mark the earlier grooves it reaches. */
+function removeMaterial(kernel: OcctKernel, build: Build, solid: Named, tool: Named, featureId: string, miss: string): Named {
+  const next = subtract(kernel, solid, tool, featureId, miss);
   markBroken(kernel, build, 'skin', tool.shape, featureId);
   return next;
 }
@@ -597,7 +603,7 @@ function lofted(kernel: OcctKernel, build: Build, feature: LoftFeature): Named {
     chains.forEach((chain, i) => chain.push(holes[next[i]]));
   }
   for (const chain of chains) {
-    solid = removeMaterial(kernel, solid, blend(kernel, chain.map(hole => hole.section), rank, feature.id), feature.id, 'A hole through these profiles removes nothing.');
+    solid = subtract(kernel, solid, blend(kernel, chain.map(hole => hole.section), rank, feature.id), feature.id, 'A hole through these profiles removes nothing.');
   }
   return solid;
 }
@@ -804,7 +810,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
   }
   if (feature.kind === 'loft') {
     const made = lofted(kernel, build, feature);
-    return solid ? addMaterial(kernel, build.part, solid, made, feature.id) : made;
+    return solid ? addMaterial(kernel, build, solid, made, feature.id) : made;
   }
   if (feature.kind === 'imported-primitive') throw new FeatureError('Imported primitives have no exact solid yet.');
   if (feature.kind === 'fastener') {
