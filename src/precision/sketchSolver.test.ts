@@ -314,10 +314,47 @@ describe('distances to lines', () => {
     });
 
   it('leaves a free height near what was drawn when the width changes', () => {
-    const { sketch, bottom, right } = squared(1000, 0, 10);
-    expect(length(dimension(sketch, [bottom], 800), right)).toBeGreaterThan(30);
-    expect(length(dimension(sketch, [bottom], 800), right)).toBeLessThan(50);
+    const { sketch, bottom, right, center } = squared(1000, 0, 10);
+    const held = dimension(sketch, [center, right], 10);
+    expect(length(dimension(held, [bottom], 800), right)).toBeGreaterThan(30);
+    expect(length(dimension(held, [bottom], 800), right)).toBeLessThan(50);
   });
+
+  /** A plate from 10 to 50 across with a hole 8 up in it, hand drawn and squared or by the tool. */
+  const passing = (tool: boolean) => {
+    const corners: UV[] = [[10, 5], [50, 5], [50, 45], [10, 45], [10, 5]];
+    const plain = tool ? draw('rectangle', [corners[0], corners[2]]) : draw('line', corners);
+    let sketch = draw('circle', [[40, 13], [41, 13]], { ...plain, chain: null }).sketch;
+    const [bottom, right, top, left] = lines(sketch);
+    if (!tool) {
+      sketch = constrain(constrain(sketch, 'horizontal', [bottom]), 'parallel', [bottom, top]);
+      sketch = constrain(constrain(sketch, 'parallel', [left, right]), 'perpendicular', [bottom, right]);
+    }
+    const { start, end } = sketch.entities[0] as { start: string; end: string };
+    return { sketch, start, end, edges: { bottom, right, top, left }, center: (sketch.entities.at(-1) as { center: string }).center };
+  };
+  const across = (sketch: SketchFeature, point: string, valueMm: number): SketchFeature => ({
+    ...sketch, dimensions: [...sketch.dimensions.filter(item => item.id !== point), { id: point, kind: 'distance', start: ORIGIN, end: point, axis: 'u', valueMm }],
+  });
+
+  it.each([true, false].flatMap(tool => ([undefined, 'bottom', 'top', 'left', 'right'] as const).map(edge => [tool ? 'drawn by the tool' : 'squared by hand', edge, tool] as const)))(
+    'lets one side of a plate %s pass the other, with a hole held off the %s edge', (_, edge, tool) => {
+      const { sketch: drawn, start, end, edges, center } = passing(tool);
+      const sketch = edge ? dimension(drawn, [center, edges[edge]], { bottom: 8, top: 32, left: 30, right: 10 }[edge]) : drawn;
+      const sized = solver.analyze(across(across(sketch, start, 10), end, 50));
+      const moved = solver.analyze(across(sized.sketch, start, 60));
+      expect([moved.state, moved.dof, moved.problem, moved.conflicting]).toEqual(['under', sized.dof, undefined, []]);
+      const dragged = solver.drag(sketch, { points: [[start, [80, 5]]] })!;
+      for (const [after, x] of [[moved.sketch, 60], [dragged, 80]] as const) {
+        expect(pointUv(after, start)[0]).toBeCloseTo(x, 4);
+        if (!edge) continue;
+        // The hole is as far above, below or beside its edge as before, on the same side.
+        const line = after.entities.find(entity => entity.id === edges[edge]) as { start: string };
+        const [from, to] = [pointUv(after, line.start), pointUv(after, center)];
+        const gap = edge === 'bottom' || edge === 'top' ? to[1] - from[1] : to[0] - from[0];
+        expect(gap).toBeCloseTo({ bottom: 8, top: -32, left: 30, right: -10 }[edge], 4);
+      }
+    });
 
   it.each([4, 6, 8, 12].flatMap(sides => [[0, 0], [13, 7]].flatMap(([x, y]) => [0, 17, 90].map(degrees => [sides, x, y, degrees]))))(
     'leaves a polygon of %i sides about (%i, %i) at %i degrees free to turn when sized across its flats', (sides, x, y, degrees) => {
