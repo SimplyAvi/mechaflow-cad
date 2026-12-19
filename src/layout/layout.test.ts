@@ -4,6 +4,7 @@ import type { StatedNeed } from '../checks/types';
 import { choosePart, nodeInstanceId, recordPlacement } from '../library/breakdown';
 import { insertItem } from '../library/part';
 import { sharedView } from '../library/view';
+import { markWorn } from '../measure/share';
 import { parseDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, resolvePart, type AssemblyDocument, type PartDocument, type SketchFeature } from '../precision/documents';
 import { addMate, driveMates, jointFrame, mateTree, mateValues, removeInstance, removeMate, setGrounded, setMateLimits } from '../precision/mates';
@@ -533,6 +534,20 @@ describe('turning a stand-in into a part', () => {
     const thicker = editDocument(made.part, draft => { draft.features.forEach(feature => { if (feature.kind === 'extrude') feature.depthMm = 25; }); });
     const followed = followParts(made.assembly, () => thicker);
     expect(resolvePart(followed.assembly, bodyOf(followed.assembly, upper)!.reference)).toEqual(thicker);
+    expect(followed.parts).toEqual([]);
+  });
+
+  it('keeps the worn mark of the copy placed, whether the part is the same or newer', () => {
+    const { assembly, upper } = arm();
+    const made = turnIntoPart(assembly, upper);
+    const marked = { ...made.assembly, parts: made.assembly.parts.map(markWorn) };
+    expect(followParts(marked, () => made.part).assembly).toBe(marked);
+
+    const thicker = editDocument(made.part, draft => { draft.features.forEach(feature => { if (feature.kind === 'extrude') feature.depthMm = 25; }); });
+    const followed = followParts(marked, () => thicker);
+    const placed = resolvePart(followed.assembly, bodyOf(followed.assembly, upper)!.reference);
+    expect(placed.features).toEqual(thicker.features);
+    expect(placed.metadata.worn).toBe(true);
     expect(followed.parts).toEqual([]);
   });
 });

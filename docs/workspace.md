@@ -66,11 +66,12 @@ The leave-page warning stays only while autosave is off or has failed, plus the 
 
 ## Starting a design
 
-The start screen, and **New design…**, offer three equal ways to start. None asks a question first, and none needs a project purpose.
+The start screen, and **New design…**, offer four equal ways to start. None asks a question first, and none needs a project purpose.
 
 - **Sketch a part** opens a new part with its sketch waiting for a plane.
 - **Lay out a machine** opens an empty assembly ready to draw its [layout](layout.md): links, joints and envelopes, with what each joint needs.
 - **Use a starter** lists the built-in kinds (arms, hands, cars). Choosing one records what it assumes as requirements and proposes a part plan; nothing is added until it is accepted.
+- **Measure something** opens an empty assembly to [measure an arm](measuring.md) in: a table of tape readings, drawn as a reference to design around.
 
 Under them, **What are you building?** is an extra: a sentence is read into requirements and a suggested starter. Design type and kind are optional, and each list ends in **Something else**, which starts a blank design with no part plan. Any assembly takes a requirement of your own under **Add a requirement**: a name, a value and an optional unit. It is recorded as yours, and Undo takes it back.
 

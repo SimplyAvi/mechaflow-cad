@@ -706,11 +706,12 @@ export const intentCardFits = (id: string, sentence: string, kind: RegExp): Step
         await page.setViewportSize(size);
         await openWorkspace(context);
         const card = page.getByRole('region', { name: 'Start a design' });
-        // Before anything is said, the whole first screen is in view: the three starts and the sentence.
+        // Before anything is said, the whole first screen is in view: the four starts and the sentence.
         for (const control of [
           card.getByRole('button', { name: 'Sketch a part' }),
           card.getByRole('button', { name: 'Lay out a machine' }),
           card.getByRole('button', { name: 'Use a starter' }),
+          card.getByRole('button', { name: 'Measure something' }),
           card.getByRole('textbox', { name: 'What are you building?' }),
         ]) await expect(control).toBeInViewport({ ratio: 1 });
         await expect.poll(() => card.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
@@ -728,7 +729,7 @@ export const intentCardFits = (id: string, sentence: string, kind: RegExp): Step
   },
 });
 
-/** New design, from the ribbon: the three starts and the optional sentence. */
+/** New design, from the ribbon: the four starts and the optional sentence. */
 const newDesign = async ({ page }: StepContext): Promise<Locator> => {
   await page.getByRole('button', { name: 'New design…' }).click();
   return page.getByRole('dialog', { name: 'New design' });
@@ -736,13 +737,13 @@ const newDesign = async ({ page }: StepContext): Promise<Locator> => {
 
 export const threeStarts = (id: string): Step => ({
   id: `${id}.three-starts`,
-  title: 'A design starts by sketching a part, laying out a machine or using a starter, and none asks a question first',
+  title: 'A design starts by sketching a part, laying out a machine, using a starter or measuring something, and none asks a question first',
   run: async (context) => {
     const { page, expect } = context;
     await openWorkspace(context);
     let dialog = await newDesign(context);
     const ways = dialog.getByRole('list', { name: 'Ways to start' }).getByRole('button');
-    await expect(ways).toHaveCount(3);
+    await expect(ways).toHaveCount(4);
     const widths = await ways.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().width));
     expect(new Set(widths).size).toBe(1);
 
@@ -763,7 +764,7 @@ export const threeStarts = (id: string): Step => ({
     await starter.click();
     const starters = dialog.getByRole('group', { name: 'Choose a starter' });
     await expect(starters.getByRole('button').first()).toBeFocused();
-    // Escape goes back to the three starts and leaves the dialog open.
+    // Escape goes back to the four starts and leaves the dialog open.
     await page.keyboard.press('Escape');
     await expect(starter).toBeFocused();
     await starter.click();
@@ -773,6 +774,78 @@ export const threeStarts = (id: string): Step => ({
     await expectRecorded(context, [['Fingers', '3', 'Assumed']]);
 
     await leaveForCockpit(context);
+  },
+});
+
+export const measureArm = (id: string): Step => ({
+  id: `${id}.measure-arm`,
+  title: 'An arm typed in from a tape measure is drawn between its readings, gets test rings that export only once ticked for a clinician, reopens, and leaves the project only when included',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Measure something' }).click();
+    const panel = page.getByRole('complementary', { name: 'Measure' });
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    const field = (name: string) => panel.getByRole('textbox', { name, exact: true });
+    await panel.getByRole('radio', { name: 'Right' }).check();
+    for (const [index, [from, around, width]] of [['15', '165', '58'], ['105', '215', '74'], ['195', '262', '93']].entries()) {
+      await field(`Reading ${index + 1}, distance from wrist`).fill(from);
+      await field(`Reading ${index + 1}, around`).fill(around);
+      await field(`Reading ${index + 1}, width`).fill(width);
+    }
+    await expect(viewport).toHaveAttribute('data-measured-sections', '3');
+    await expect(panel.getByRole('status')).toContainText('Drawn only from 15 mm to 195 mm');
+
+    await panel.getByRole('button', { name: 'Make 3 test rings' }).click();
+    const rings = panel.getByRole('list', { name: 'Test rings made' });
+    await expect(rings.getByRole('listitem')).toHaveCount(3);
+    await expect(panel.getByRole('button', { name: 'Update test rings' })).toBeDisabled();
+    await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
+
+    const name = await page.getByRole('textbox', { name: 'Document name' }).inputValue();
+    await saveDocumentNamed(context, name);
+
+    /** The copy a download gives, with the box as it is or ticked. */
+    const downloaded = async (include: boolean): Promise<string> => {
+      await documentCommand(page, 'Download').click();
+      const question = page.getByRole('dialog', { name: `Download ${name}` });
+      const box = question.getByRole('checkbox', { name: 'Include body measurements' });
+      await expect(box).not.toBeChecked();
+      if (include) await box.check();
+      const download = page.waitForEvent('download');
+      await question.getByRole('button', { name: 'Download' }).click();
+      return readFileSync(await (await download).path(), 'utf8');
+    };
+    const shared = await downloaded(false);
+    expect(shared).toContain('Test ring at 15 mm');
+    expect(shared).not.toContain('measuredReference');
+    expect(await downloaded(true)).toContain('measuredReference');
+
+    await page.reload();
+    await ribbonTab(page, 'Assembly');
+    await documentCommand(page, 'Measure arm').click();
+    await expect(field('Reading 2, around')).toHaveValue('215');
+    await expect(rings.getByRole('listitem')).toHaveCount(3);
+
+    // A ring is worn, so no file of it is made before the clinician tick, which its design keeps.
+    const ring = 'Test ring at 15 mm';
+    await rings.getByRole('button', { name: `Open ${ring}` }).click();
+    const printFile = page.getByRole('region', { name: `Print file of ${ring}` });
+    const tick = printFile.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' });
+    const stl = printFile.getByRole('button', { name: 'Download STL' });
+    await page.getByRole('button', { name: 'Export STL or 3MF' }).click();
+    await expect(printFile).toContainText('A clinician must check fit');
+    await expect(stl).toBeDisabled();
+    await tick.check();
+    const download = page.waitForEvent('download');
+    await stl.click();
+    expect(readFileSync(await (await download).path()).subarray(0, 80).toString()).toContain('clinician must check before wear');
+    await saveDocumentNamed(context, ring);
+    await page.reload();
+    await ribbonTab(page, 'Features');
+    await page.getByRole('button', { name: 'Export STL or 3MF' }).click();
+    await expect(tick).toBeChecked();
   },
 });
 

@@ -21,7 +21,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setPicking = spies.setPicking;
   setPoses() {}
   setJoint() {}
-  setMatePicking() {} setPlacing() {} setLayout() {} aimClient() { return null; }
+  setMatePicking() {} setPlacing() {} setLayout() {} setMeasure() {} aimClient() { return null; }
   setPinning() {} setPin() {}
   setCenterOfMass() {} setGraspPoint() {}
   setResult() {}
@@ -192,7 +192,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(spies.setPicking.mock.lastCall).toMatchObject(['face', {}, false]);
     start();
     await screen.findByLabelText('Start face');
-    expect(spies.setPicking.mock.lastCall).toMatchObject(['face', {}, true]);
+    await waitFor(() => expect(spies.setPicking.mock.lastCall).toMatchObject(['face', {}, true]));
     press('Cancel', 'Hole');
     expect(picking()[0]).toBeNull();
   });
@@ -395,6 +395,23 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(status()).toHaveTextContent('Undid Edit sketch.');
   });
 
+  it('shows the depth a blank field cuts, shallower by the gap typed', async () => {
+    await workspace();
+    plate();
+    command('Seal groove');
+    const select = await screen.findByLabelText('Groove in');
+    fireEvent.change(select, { target: { value: (await within(select).findByRole<HTMLOptionElement>('option', { name: 'Top face' })).value } });
+    const depth = () => screen.getByLabelText('Groove depth (mm)');
+    // Trelleborg's axial groove for a 2.65 ring is 2 deep to the mating face.
+    expect(depth()).toHaveAttribute('placeholder', '2 standard');
+    fill('Gap to the mating part (mm)', '0.1');
+    expect(depth()).toHaveAttribute('placeholder', '1.9 standard');
+    press('Cut groove', 'Seal groove');
+    await waitFor(() => expect(status()).toHaveTextContent('Groove cut'));
+    // The 20 mm ring's groove is 25.3 across outside and 17.7 inside.
+    await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI / 4 * (25.3 ** 2 - 17.7 ** 2) * 1.9, 5));
+  });
+
   it('groups the modeling tools under tabs, as established CAD tools do', async () => {
     await workspace();
     plate();
@@ -403,8 +420,8 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
       .map(group => [group.getAttribute('aria-label'), within(group).getAllByRole('button').map(button => button.textContent)]));
     expect(tabs()).toEqual(['Features*', 'Sketch', 'Analyze']);
     expect(groups()).toEqual({
-      'Add material': ['Extrude', 'Revolve', 'Loft', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Thread', 'Keyway', 'Ring groove', 'Standard holes'],
-      Pattern: ['Linear pattern', 'Circular pattern', 'Mirror'], Edges: ['Fillet', 'Chamfer'], Reference: ['Datum plane', 'Connector'],
+      'Add material': ['Extrude', 'Revolve', 'Loft', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Thread', 'Keyway', 'Ring groove', 'Seal groove', 'Standard holes'],
+      Pattern: ['Linear pattern', 'Circular pattern', 'Mirror'], Edges: ['Fillet', 'Chamfer'], Reference: ['Datum plane', 'Connector'], Body: ['Measure arm'],
     });
     // The tooltip names the group; the description stays what the command says.
     const cut = commands().getByRole('button', { name: 'Cut' });
@@ -416,7 +433,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     fireEvent.keyDown(selected, { key: 'ArrowRight' });
     expect(commands().getByRole('tab', { name: 'Sketch' })).toHaveFocus();
     expect(tabs()).toEqual(['Features', 'Sketch*', 'Analyze']);
-    expect(groups()).toEqual({ Sketch: ['New sketch', 'Edit sketch'], Draw: ['Line', 'Rectangle', 'Circle', 'Arc', 'Polygon'] });
+    expect(groups()).toEqual({ Sketch: ['New sketch', 'Edit sketch'], Draw: ['Line', 'Rectangle', 'Circle', 'Arc', 'Polygon'], Body: ['Measure arm'] });
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
     expect(groups()).toEqual({ Studies: ['Study', 'Analyses'], Check: ['Checks'], Rationale: ['Decisions', 'Report'] });
 
@@ -424,7 +441,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(tabs()).toEqual(['Assembly*', 'Analyze']);
     expect(groups()).toEqual({
       Layout: ['Layout', 'Link', 'Envelope', 'Cable'], Components: ['Insert component', 'Standard parts', 'Open part', 'Remove'], Position: ['Mate', 'Anchor'],
-      Fasteners: ['Add fasteners'], 'Explode & motion': ['Explode', 'Preview motion'], Electrical: ['Wiring'],
+      Fasteners: ['Add fasteners'], 'Explode & motion': ['Explode', 'Preview motion'], Electrical: ['Wiring'], Body: ['Measure arm'],
     });
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
     expect(groups()).toMatchObject({ Check: ['Checks', 'Check fit', 'Size fasteners'] });

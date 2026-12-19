@@ -1,6 +1,8 @@
 /* The libraries as one project sees them, and what can be done with them. */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { canonicalJson, type AssemblyDocument, type PartDocument } from '../precision/documents';
+import { projectDocuments } from '../precision/decisions';
+import { keepWorn } from '../measure/worn';
 import type { ProjectDirectory } from '../precision/projectDirectory';
 import type { Documents } from '../precision/useDocuments';
 import { projectLayout, type LayoutReference } from './layout';
@@ -159,7 +161,7 @@ export function useProjectLibrary({ projectId, openProject, shared, documents }:
     projectPart,
     partFor: (record: LibraryRecord): PartDocument => projectPart(record.libraryId, record.itemId) ?? partFromRecord(view.record(record) ?? record),
     publish: (part: PartDocument) => change(async library => {
-      const { record, added } = await library.publish(part);
+      const { record, added } = await library.publish(keepWorn(part, projectDocuments(savedDocuments.map(item => item.file.document), tabs.map(tab => tab.file.document))));
       return added ? `Saved ${record.name} to your library as version ${record.version}.` : `${record.name} is already in your library as version ${record.version}.`;
     }),
     remove: (record: UserRecord) => change(async library => {

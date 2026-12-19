@@ -182,6 +182,16 @@ describe('a shaft or bearing joined into a hole', () => {
     expect(notes(joined(plate('Base', 6), pin(8), onAxis([20, 20, 0], [0, 0, 0])))[0].why).toBe('Ø8 mm shaft of Pin does not go into the Ø6 mm hole in Base.');
   });
 
+  it('judges a grooved shaft by the shaft, not by the floor of its seal groove', () => {
+    // The groove's floor is 54.44 across, which would go into the 55 mm bore the shaft does not.
+    const shaft = extruded('Shaft', { circle: 30 }, 20);
+    const side = rebuilt(shaft)!.solid.faces.find(face => face.cylinder)!;
+    const grooved = add(shaft, 'seal-groove', { face: side.ref, seal: { series: 'as568', dash: '227' }, placement: { on: 'round', offsetMm: 10 } });
+    const blank = extruded('Housing', { rectangle: [100, 100] }, 5);
+    const housing = add(blank, 'hole', { face: topFace(kernel, blank), at: [50, 50], diameterMm: 55, depthMm: null });
+    expect(notes(joined(housing, grooved, onAxis([50, 50, 0], [0, 0, 0])))[0].why).toBe('Ø60 mm shaft of Shaft does not go into the Ø55 mm hole in Housing.');
+  });
+
   it('sizes a bearing seat to the outside of the bearing', () => {
     expect(notes(joined(plate('Housing', 22), bearing(), onAxis([20, 20, 0], [0, 0, 0])))).toEqual([]);
     const assembly = joined(plate('Housing', 21), bearing(), onAxis([20, 20, 0], [0, 0, 0]));

@@ -14,6 +14,7 @@ import { followsHole, followsStandard, referenceName, screwOfItemId, shearPerPla
 import { judgeKey, judgeRing, KEY_SOURCE, partYield, RING_SOURCE } from '../library/shaftCheck';
 import { keyName, keySeat, ringName } from '../library/shaftStandards';
 import { faceKey, unsplit } from '../kernel/references';
+import { grooveOf, judgeGroove, measureText, sealName } from '../library/seals';
 import { holeSize } from '../library/holeSizes';
 import { hasNuts, holeTakes, jointsOf, misfits, missingHoles, placeAgain, threadsFitting, twoWays, wantedHole, type Joint } from '../library/joints';
 import { holeFitNotes, lowerFirst } from '../library/holeFit';
@@ -512,6 +513,38 @@ const shaftLoads: CheckProvider = {
   },
 };
 
+/* Each O-ring and gasket groove against its seal's published limits, at nominal sizes. */
+const sealGrooves: CheckProvider = {
+  id: 'seal-grooves',
+  run({ parts, rebuilt }) {
+    return parts.flatMap(({ part, instanceId }) => part.features.flatMap((feature): CheckEntry[] => {
+      if (feature.kind !== 'seal-groove') return [];
+      const solid = rebuilt(part)?.solid;
+      const judged = judgeGroove(feature, solid?.grooves.find(item => item.featureId === feature.id) ?? null);
+      const floor = solid?.faces.find(face => face.ref.featureId === feature.id && face.ref.face.startsWith('floor'));
+      const base = {
+        id: `seal-groove:${part.id}:${feature.id}`, title: `${part.name}, ${feature.name}: ${sealName(feature.seal)}`,
+        needs: [] as NeedId[], components: instanceId ? [instanceId] : [],
+        show: floor ? { kind: 'face', partId: part.id, instanceId, faceKey: faceKey(floor.ref) } as const : { kind: 'design' } as const,
+        source: grooveOf(feature)?.gland.basis ?? 'Seal tables',
+      };
+      const brokenBy = solid?.brokenGrooves.find(item => item.featureId === feature.id)?.brokenBy;
+      if (brokenBy) {
+        const { name } = part.features.find(item => item.id === brokenBy)!;
+        return [{ ...base, state: 'fail', why: `${name} cuts into this groove or fills part of it, so the groove is no longer whole and cannot seal all round.`, fix: `Move ${name} clear of the groove, or move the groove.` }];
+      }
+      if (!floor || !judged) return [{ ...base, state: 'not-checked', why: 'The groove is not built, so its seal is not judged.', fix: 'Open the part and see why the groove does not rebuild.' }];
+      const failed = judged.measures.filter(item => !item.ok);
+      return [{
+        ...base, state: judged.state,
+        why: [...judged.measures.map(measureText), ...judged.cautions, 'Nominal sizes, without tolerances.'].join(' '),
+        ...judged.cautions.length && { caution: judged.cautions.join(' ') },
+        ...failed.length && { fix: failed.map(item => item.fix).join(' ') },
+      }];
+    }));
+  },
+};
+
 /* Every screwed joint against what it carries: each screw's tension and shear, and the material under its head,
  * washer and nut, at the project's required safety factor. Worked out from the design as it is, so it is never
  * older than the design. The material figures are a rough estimate and say so. */
@@ -710,4 +743,4 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
   }];
 }
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, pinJoints, shaftLoads, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, pinJoints, shaftLoads, sealGrooves, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];

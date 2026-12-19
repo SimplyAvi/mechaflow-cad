@@ -8,7 +8,7 @@ const licenses = [['LICENSE_LGPL_21.txt', 'LGPL 2.1'], ['OCCT_LGPL_EXCEPTION.txt
 const groups: { title: string; ids: (keyof Commands)[] }[] = [
   { title: 'Documents and edits', ids: ['undo', 'redo', 'save', 'open', 'help'] },
   { title: 'Sketch tools', ids: ['newSketch', 'editSketch', 'select', 'line', 'rectangle', 'circle', 'arc', 'centerline', 'polygon', 'coordinates', 'dimension', 'delete', 'closeProfile', 'finishSketch'] },
-  { title: 'Features', ids: ['extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane'] },
+  { title: 'Features', ids: ['extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane'] },
   { title: 'View and selection', ids: ['fit', 'tree', 'references', 'parts', 'explode', 'visibility', 'filterBody', 'filterFace', 'filterEdge'] },
 ];
 
@@ -22,7 +22,9 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLab
     <h2 id="help-title">Using the workspace</h2>
     <dl>
       <dt>Start a design</dt>
-      <dd>Sketch a part, lay out a machine (an empty assembly with the drawing tools ready) or use a starter, which records what it assumes and proposes a part plan. Saying what you are building is optional and records the requirements on a blank assembly, each marked as yours, inferred or assumed. An assembly also takes requirements of your own under Add a requirement.</dd>
+      <dd>Sketch a part, lay out a machine (an empty assembly with the drawing tools ready), measure something or use a starter, which records what it assumes and proposes a part plan. Saying what you are building is optional and records the requirements on a blank assembly, each marked as yours, inferred or assumed. An assembly also takes requirements of your own under Add a requirement.</dd>
+      <dt>Measure something</dt>
+      <dd>Type tape readings of a forearm: how far from the wrist crease, the way round and the width. The arm is drawn between the first and last reading, never past them, as a see-through reference that is not a part. Make test rings to try the numbers on the person and correct them. Measure arm, on the Assembly or Features tab, opens it in any design. Measurements are health information, left out of downloads and exports unless you include them.</dd>
       <dt>Lay out a machine</dt>
       <dd>Layout, on the Assembly tab, draws the machine before its parts: links with joints where they meet, envelopes and tension cables, any number of each. Drag a point to reshape it and watch what each joint needs. Drag a motor from Standard parts onto a joint to mount it, drag it to another joint to move it, and Turn into part starts a part from a link that stays its length. The torques are a rough static estimate.</dd>
       <dt>Projects</dt>

@@ -20,6 +20,7 @@ Sizes are callouts, given once each:
 - holes, grouped when alike, with `THRU` or a depth, and the [counterbore or countersink](standard-parts.md#counterbores-and-countersinks) they start with;
 - threaded holes and shafts by their designation (`M5×0.8 THRU`), with the thread length and the drilled diameter when the thread is shorter than the hole;
 - equally spaced holes on a circle about a round part's centerline, as one callout with the circle's diameter in place of positions;
+- seal grooves, each with its size and seal ([what is given](seals.md#the-check));
 - bosses (diameter), arcs (radius), and the radius or distance of each fillet and chamfer feature.
 
 A depth replaces the position of a blind hole's floor, and an arc tangent to a face is placed by that face and its radius.

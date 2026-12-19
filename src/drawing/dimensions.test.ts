@@ -31,6 +31,20 @@ describe('datum dimensioning', () => {
     expect(stationLabel(plan, find(plan, 0, '15').from, 'mm')).toBe('Datum (0)');
   });
 
+  it('keeps the depth of a pocket level with a blind hole when both are mirrored', () => {
+    const block = extruded('Block', { rectangle: [60, 60] }, 40), top = topFace(kernel, block);
+    const pocket = addPoint(addPoint(newDraft(newSketch(top)), [10, 10], 'rectangle'), [25, 25], 'rectangle');
+    const drawn = finishSketch(block, pocket.sketch);
+    const pocketed = add(drawn, 'cut', { sketchId: drawn.features.at(-1)!.id, depthMm: 10 });
+    const holed = add(pocketed, 'hole', { face: top, at: [45, 45], diameterMm: 8, depthMm: 10 });
+    const halved = add(holed, 'plane' as never, { name: 'Middle', definition: { kind: 'offset', from: { kind: 'plane', planeId: block.datumPlanes.find(item => item.plane === 'XY')!.id }, offsetMm: 20 } });
+    const mirrored = add(halved, 'pattern', { sources: [pocketed.features.at(-1)!.id, holed.features.at(-1)!.id], layout: { kind: 'mirror', about: { kind: 'plane', planeId: halved.features.at(-1)!.id } } });
+    const plan = planOf(mirrored);
+    expect(sizes(plan)).toEqual(['2× Ø8 × 10 DEEP']);
+    expect(along(plan, 2)).toEqual(['10', '30', '40']);
+    expect(plan.findings).toEqual([]);
+  });
+
   it('dimensions a round part from its centerline and names a bolt circle instead of positions', () => {
     const plan = planOf(flange(kernel));
     expect(along(plan, 0)).toEqual([]);

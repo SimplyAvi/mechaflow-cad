@@ -185,6 +185,7 @@
 .glyph-revolve { border-radius: 50%; background: conic-gradient(var(--pw-blue) 270deg, transparent 0); }
 .glyph-loft { background: var(--pw-blue); clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%); }
 .glyph-hole { border-radius: 50%; border-width: 3px; }
+.glyph-seal-groove { border-radius: 50%; background: radial-gradient(circle, var(--pw-blue) 1.5px, transparent 2px); }
 .glyph-fillet { background: var(--pw-blue); border-top-right-radius: 7px; }
 .glyph-chamfer { border: 0; background: var(--pw-blue); clip-path: polygon(0 0, 55% 0, 100% 45%, 100% 100%, 0 100%); }
 /* Four copies of one thing, and a screw's slanted flights. */
@@ -400,6 +401,16 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .precision-app .task-panel .panel-toggle[aria-expanded="true"] { background: #e7edf3; }
 .precision-app .task-panel .panel-note { color: var(--pw-muted); font-size: 11px; }
 .precision-app .task-panel .panel-problem { margin-top: 8px; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; }
+/* Whether the seal in the open groove is within its limits, one line per limit. */
+/* The verdict stays in view while the fields scroll under it. */
+.seal-glance { position: sticky; top: -10px; z-index: 2; margin: 0 -12px; padding: 4px 12px 6px; border-bottom: 1px solid var(--pw-line); background: var(--pw-surface); font-size: 12px; font-variant-numeric: tabular-nums; }
+.precision-app .task-panel .seal-verdict { margin: 0; padding-left: 8px; border-left: 3px solid #3d7a4e; font-weight: 600; }
+.precision-app .task-panel .seal-verdict.is-fail { border-left-color: var(--pw-amber); color: #8a4c06; }
+.seal-check { margin-top: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.seal-check ul { margin: 0; padding: 0; list-style: none; }
+.seal-check li { margin-top: 4px; line-height: 1.4; }
+.precision-app .task-panel .seal-check .panel-aim { width: 100%; margin-top: 6px; }
+.precision-app .task-panel .panel-note a { color: var(--pw-blue); }
 
 .state-mark { width: 8px; height: 8px; flex: none; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--pw-muted); }
 /* Shape differs as well as color: ring for free, disc for defined, square for conflict. */
@@ -1108,6 +1119,7 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .exact-values { margin-top: 8px; }
 .exact-values summary { min-height: 28px; cursor: pointer; color: var(--pw-blue); font-size: 12px; line-height: 28px; }
 .feature-form .panel-actions { position: sticky; bottom: -12px; margin-bottom: -12px; padding: 4px 0 12px; background: var(--pw-surface); }
+.feature-form .panel-actions .panel-problem { flex: 1 0 100%; }
 .precision-building { position: absolute; top: 56px; left: 12px; padding: 5px 10px; border: 1px solid var(--pw-line); border-radius: 999px; background: var(--pw-surface); color: var(--pw-muted); font-size: 12px; }
 
 @media (max-width: 760px) {

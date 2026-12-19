@@ -1,6 +1,7 @@
 /* From stand-in to part. A part started from a stand-in begins as its outline, linked to it: a link's
  * length stays the part's length, whatever else the user does to the part. */
 import { Matrix4 } from 'three';
+import { carryMarks } from '../measure/share';
 import { editDocument } from '../precision/documentFile';
 import {
   canonicalJson, identity, insertPart, newPart, referenceTo, sameReference, type AssemblyDocument, type PartDocument, type SketchFeature,
@@ -129,6 +130,7 @@ export function followParts(assembly: AssemblyDocument, latest: (partId: string)
     let part = current?.body ? current : pinned;
     if (isLink(item)) part = fitOutline(part, linkLengthMm(layout, item as Link));
     if (current && part !== current) parts.push(part);
+    part = carryMarks(part, pinned);
     if (part === pinned || canonicalJson(part) === canonicalJson(pinned)) continue;
     next = editDocument(next, draft => {
       const reference = body.reference;

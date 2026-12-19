@@ -4,6 +4,7 @@ import { lengthFieldText, typedLength } from '../units/typedLength';
 import { pinGradeName, pinTypes } from '../library/pinStandards';
 import { standardName, seatMade } from '../library/standards';
 import { keyStandardNames } from '../library/shaftStandards';
+import { sealLabel } from '../library/seals';
 import type { GeometryKernel } from '../kernel/client';
 import { edgeKey, faceKey, fromFaceUV, heldPositions, holdCenter, sameDirection, type EdgeDatum } from '../kernel/references';
 import { kernelPart, type KernelFace, type KernelPart, type KernelSolid } from '../kernel/types';
@@ -94,6 +95,7 @@ export function featureDetail(feature: AuthoredFeature | BossFeature, units: Aut
     if (standard.component === 'pin') return `${pinTypes[standard.type].standard}, ${pinGradeName(standard.grade)}`;
     return `${standardName(standard.type, standard.thread)}, ${standard.grade === 'tapping' ? 'hardened' : standard.grade}`;
   }
+  if (feature.kind === 'seal-groove') return `${sealLabel(feature.seal)}, ${feature.placement.on === 'face' ? 'face groove' : 'groove round a shaft or bore'}`;
   if (feature.kind === 'plane') return feature.definition.kind === 'offset' ? `Offset ${length(feature.definition.offsetMm)}` : 'Through 3 points';
   if (feature.kind === 'thread') return `${feature.designation}, ${feature.lengthMm === null ? 'full length' : `${length(feature.lengthMm)} long`}`;
   // The tree shows what comes before the comma, so that is the short of it.
@@ -195,6 +197,9 @@ function useSolver() {
   return { solver, solverStatus: solver ? 'ready' as const : failed ? 'failed' as const : 'loading' as const, retrySolver: retry };
 }
 
+/** A copy of the active document to make. Body measurements leave only when chosen. */
+interface Write { how: 'save' | 'download' | 'exportDevice'; includeMeasurements: boolean }
+
 /** Selection, sketching and feature editing for the active document. No rendering. */
 export function useModeling(documents: Documents, createKernel?: () => GeometryKernel, library: LibraryView = sharedView, system?: UnitSystem) {
   const document = documents.active?.file.document;
@@ -252,7 +257,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   /** The face or edge a new hole or blend starts with, until the kernel can name it. */
   const [preselected, setPreselected] = useState<Preselection | null>(null);
   /** A write asked for while the part was still rebuilding. */
-  const [writing, setWriting] = useState<'save' | 'download' | 'exportDevice' | null>(null);
+  const [writing, setWriting] = useState<Write | null>(null);
 
   /** Whose study the study panel shows: a component, or the part itself (null). */
   const [studying, setStudying] = useState<{ instanceId: string | null } | null>(null);
@@ -353,16 +358,17 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     // A feature being checked is applied to the part it was checked on.
     if (settled && settled !== part && !editor.checking) documents.settle(settled);
   }, [settled, part, editor.checking]); // eslint-disable-line react-hooks/exhaustive-deps -- settling replaces the active document's content only.
-  const write = (how: NonNullable<typeof writing>) => {
+  const send = ({ how, includeMeasurements }: Write) => void (how === 'save' ? documents.save() : documents[how](includeMeasurements));
+  const write = (how: Write['how'], includeMeasurements = false) => {
     if (settling) {
-      setWriting(how);
+      setWriting({ how, includeMeasurements });
       documents.announce('Finishing the rebuild first…');
-    } else void documents[how]();
+    } else send({ how, includeMeasurements });
   };
   useEffect(() => {
     if (!writing || settling) return;
     setWriting(null);
-    void documents[writing]();
+    send(writing);
   }, [writing, settling]); // eslint-disable-line react-hooks/exhaustive-deps -- runs once the part has settled, on the document as it is then.
   // The open part with every feature, which `topology` is not while one is being edited.
   const finished = own ? solidFrom(own) ?? null : null;
@@ -631,9 +637,10 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     setPreselected(null);
     if (preselected.type === 'face') {
       const face = kernelFace(exactTopology, preselected.key);
-      // Only a face the feature can start from: round for a thread or a shaft's features, flat for the others.
-      const round = editor.draft.kind === 'thread' || editor.draft.kind === 'keyway' || editor.draft.kind === 'ring-groove';
-      if (face && (round ? face.cylinder : face.normal)) editor.chooseFace(face, undefined, exactTopology);
+      // Only a face the feature can start from: round for a thread or a shaft's features, either for a seal groove, flat for the others.
+      const { kind } = editor.draft;
+      const round = kind === 'thread' || kind === 'keyway' || kind === 'ring-groove' || kind === 'seal-groove', flat = !round || kind === 'seal-groove';
+      if (face && (round && face.cylinder || flat && face.normal)) editor.chooseFace(face, undefined, exactTopology);
     } else {
       const edge = kernelEdge(exactTopology, preselected.edge);
       if (edge?.ref) editor.toggleEdge(edge.ref, exactTopology);
@@ -710,7 +717,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       return;
     }
     const picked = !featureId && base && selected && element ? preselect(selected.feature, element.key, base.id) : null;
-    const wants = kind === 'hole' || kind === 'plane' || kind === 'thread' || kind === 'keyway' || kind === 'ring-groove' ? 'face' : kind === 'fillet' || kind === 'chamfer' ? 'edge' : null;
+    const wants = kind === 'hole' || kind === 'plane' || kind === 'thread' || kind === 'keyway' || kind === 'ring-groove' || kind === 'seal-groove' ? 'face' : kind === 'fillet' || kind === 'chamfer' ? 'edge' : null;
     setPreselected(picked?.type === wants ? picked : null);
     const chosen = kind === 'cut' ? openOne?.id : selection?.kind === 'feature' ? selection.id : undefined;
     setPanel(null);

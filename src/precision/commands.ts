@@ -1,13 +1,13 @@
 import {
   Activity, Anchor, Bolt, BookMarked, Box, Boxes, Cable, Check, Circle, CircleQuestionMark, DraftingCompass, Drill, Download, Equal, Expand, Eye,
   Factory, FilePlus, FileText, FlaskConical, FlipHorizontal2, FolderOpen, Gauge, Hexagon, Inbox, LibraryBig, Link2, ListChecks, ListTree, Maximize2, MousePointer2,
-  MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, RulerDimensionLine, Save, Scale, ScanLine,
+  MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, Ruler, RulerDimensionLine, Save, Scale, ScanLine,
   Slash, Spline, Square, SquareArrowOutUpRight, SquareDashed, SquarePen, SquareRoundCorner, Store, Trash2, Undo2, VectorSquare, WandSparkles, Waypoints, X, type LucideIcon,
 } from 'lucide-react';
 import { analysisProblem } from '../analysis/run';
 import {
   ArcIcon, CenterlineIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon,
-  LayoutLinkIcon, LinearPatternIcon, LoftIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, PinIcon, ScrewIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, ShaftIcon, VerticalIcon,
+  LayoutLinkIcon, LinearPatternIcon, LoftIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, PinIcon, ScrewIcon, SealGrooveIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, ShaftIcon, VerticalIcon,
 } from './cadIcons';
 import type { StandardView } from './camera';
 import { isStandardPart, type ConstraintKind } from './documents';
@@ -60,8 +60,8 @@ const constraintIcons: Record<ConstraintKind, LucideIcon> = {
 /** Commands on the open document. With none open they are absent. */
 const onDocument = [
   'save', 'download', 'partTree', 'drawing', 'newSketch', 'editSketch', 'startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon',
-  'extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
-  'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit',
+  'extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
+  'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit', 'measure',
 ] as const;
 
 export const standardViews: { view: StandardView; label: string; key: string }[] = [
@@ -120,6 +120,10 @@ export interface CommandContext {
   layoutSelection: boolean;
   onDeleteLayout: () => void;
   onOpen: () => void;
+  /** Write a copy of the document out, asking first if it holds body measurements. */
+  onDownload: () => void;
+  measureOpen: boolean;
+  onToggleMeasure: () => void;
   onNewDesign: () => void;
   onInsert: () => void;
   /** Opens the part behind the selected component or tree node, when one is selected. */
@@ -141,7 +145,7 @@ export interface CommandContext {
   waiting: number;
 }
 
-export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, base, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -240,8 +244,12 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     },
     // The desktop app writes a copy wherever the user chooses; a browser downloads it.
     download: window.mechaflowProject
-      ? { icon: Download, label: 'Export…', reason: noDocument || locked, run: () => modeling.write('exportDevice') }
-      : { icon: Download, label: 'Download', reason: noDocument || locked, run: () => modeling.write('download') },
+      ? { icon: Download, label: 'Export…', reason: noDocument || locked, run: onDownload }
+      : { icon: Download, label: 'Download', reason: noDocument || locked, run: onDownload },
+    measure: {
+      icon: Ruler, label: 'Measure arm', hint: 'Tape readings of a forearm, drawn as a reference to design around', expanded: measureOpen,
+      reason: noDocument || locked, run: onToggleMeasure,
+    },
 
     undo: {
       icon: Undo2, label: 'Undo', shortcuts: [{ key: 'z', mod: true }],
@@ -311,7 +319,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       hint: assembling.assembly ? 'Delete the selected component or mate' : 'Delete the selected geometry or feature',
       reason: sketching ? !modeling.picked.length && 'Select geometry to delete.'
         : layoutSelection ? unready : assembling.assembly ? unready || held || (!component && !selectedMate && 'Select a component or mate to delete.')
-          : !removable && 'Only sketch geometry, added bosses, cuts, holes, patterns, threads, blends and planes can be deleted. Undo takes back a step.',
+          : !removable && 'Only sketch geometry, added bosses, cuts, holes, patterns, threads, grooves, blends and planes can be deleted. Undo takes back a step.',
       run: () => {
         if (sketching) modeling.deletePicked();
         else if (layoutSelection) onDeleteLayout();
@@ -360,6 +368,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     thread: onSolid('Thread', ThreadIcon, 'thread', 'A cosmetic thread on a hole or shaft, recorded with its standard size', () => modeling.openFeature('thread')),
     keyway: onSolid('Keyway', KeywayIcon, 'keyway', 'A seat for a standard parallel key in a shaft or bore, with a key shear check', () => modeling.openFeature('keyway')),
     ringGroove: onSolid('Ring groove', RingGrooveIcon, 'ring-groove', 'A groove for a standard retaining ring round a shaft, with an axial load check', () => modeling.openFeature('ring-groove')),
+    sealGroove: onSolid('Seal groove', SealGrooveIcon, 'seal-groove', 'An O-ring or gasket groove sized from its standard, on a face, shaft or bore', () => modeling.openFeature('seal-groove')),
     linearPattern: patterned('Linear pattern', LinearPatternIcon, 'linear', 'Copy cuts and holes along one or two directions'),
     circularPattern: patterned('Circular pattern', CircularPatternIcon, 'circular', 'Copy cuts and holes around an axis'),
     mirror: patterned('Mirror', FlipHorizontal2, 'mirror', 'Copy cuts and holes to the other side of a plane or face'),

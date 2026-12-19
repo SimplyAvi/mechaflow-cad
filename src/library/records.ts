@@ -3,6 +3,7 @@
  * There are two shared tiers. The standard library ships with the app and is read-only;
  * the user library holds the user's own reusable custom parts. A project's own custom
  * parts are ordinary documents and are not library records. See docs/part-libraries.md. */
+import { unmeasured } from '../measure/share';
 import { validateDocument } from '../precision/documentFile';
 import {
   canonicalJson, USER_LIBRARY_ID, type AssemblyDocument, type CadDocument, type PartDocument,
@@ -87,7 +88,8 @@ export function partFromRecord(record: LibraryRecord): PartDocument {
 export function userRecord(source: PartDocument, itemId: string, version: string, license: LibraryLicense): UserRecord {
   const ref: LibraryRef = { libraryId: USER_LIBRARY_ID, itemId, version };
   const key = refKey(ref);
-  const definition = structuredClone(source);
+  // Body measurements are health information and no part of the part.
+  const definition = structuredClone(unmeasured(source));
   delete definition.studies;
   const part: PartDocument = {
     ...definition,

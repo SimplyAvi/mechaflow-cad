@@ -67,6 +67,29 @@
       "title": "AngleDimension",
       "type": "object"
     },
+    "As568Seal": {
+      "additionalProperties": false,
+      "properties": {
+        "series": {
+          "const": "as568",
+          "title": "Series",
+          "type": "string"
+        },
+        "dash": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Dash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "series",
+        "dash"
+      ],
+      "title": "As568Seal",
+      "type": "object"
+    },
     "AssemblyDocument": {
       "additionalProperties": false,
       "properties": {
@@ -246,6 +269,10 @@
           "maxItems": 5000,
           "title": "Unusedpins",
           "type": "array"
+        },
+        "measuredReference": {
+          "$ref": "#/$defs/MeasuredReference",
+          "default": null
         }
       },
       "required": [
@@ -585,6 +612,147 @@
       "title": "BodyChange",
       "type": "object"
     },
+    "BodyPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "bony",
+            "sore",
+            "scar",
+            "other"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "title": "Name",
+          "type": "string"
+        },
+        "distanceMm": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Distancemm"
+        },
+        "around": {
+          "enum": [
+            "top",
+            "top-thumb",
+            "thumb",
+            "under-thumb",
+            "underneath",
+            "under-little",
+            "little",
+            "top-little"
+          ],
+          "title": "Around",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "distanceMm",
+        "around"
+      ],
+      "title": "BodyPoint",
+      "type": "object"
+    },
+    "BodyReading": {
+      "additionalProperties": false,
+      "description": "One cross-section. A value not typed yet is null.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "distanceMm": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Distancemm"
+        },
+        "circumferenceMm": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Circumferencemm"
+        },
+        "widthMm": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Widthmm"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "enum": [
+                "calipers",
+                "books",
+                "ruler",
+                "estimate"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Method"
+        }
+      },
+      "required": [
+        "id",
+        "distanceMm",
+        "circumferenceMm",
+        "widthMm",
+        "method"
+      ],
+      "title": "BodyReading",
+      "type": "object"
+    },
     "BoxLimit": {
       "additionalProperties": false,
       "properties": {
@@ -894,6 +1062,28 @@
       "title": "ChamferFeature",
       "type": "object"
     },
+    "CircleSealPath": {
+      "additionalProperties": false,
+      "properties": {
+        "shape": {
+          "const": "circle",
+          "title": "Shape",
+          "type": "string"
+        },
+        "diameterMm": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Diametermm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "shape"
+      ],
+      "title": "CircleSealPath",
+      "type": "object"
+    },
     "CircularLayout": {
       "additionalProperties": false,
       "properties": {
@@ -1021,6 +1211,29 @@
         "url"
       ],
       "title": "CitedReference",
+      "type": "object"
+    },
+    "CordSeal": {
+      "additionalProperties": false,
+      "description": "A gasket made of O-ring cord, cut to the length of its groove.",
+      "properties": {
+        "series": {
+          "const": "cord",
+          "title": "Series",
+          "type": "string"
+        },
+        "crossSectionMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Crosssectionmm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "series",
+        "crossSectionMm"
+      ],
+      "title": "CordSeal",
       "type": "object"
     },
     "CornerPoint": {
@@ -2307,6 +2520,61 @@
       "title": "FabricationChange",
       "type": "object"
     },
+    "FaceGroove": {
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "const": "face",
+          "title": "On",
+          "type": "string"
+        },
+        "at": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "At",
+          "type": "array"
+        },
+        "path": {
+          "discriminator": {
+            "mapping": {
+              "circle": "#/$defs/CircleSealPath",
+              "rectangle": "#/$defs/RectangleSealPath"
+            },
+            "propertyName": "shape"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CircleSealPath"
+            },
+            {
+              "$ref": "#/$defs/RectangleSealPath"
+            }
+          ],
+          "title": "Path"
+        },
+        "pressure": {
+          "enum": [
+            "internal",
+            "external"
+          ],
+          "title": "Pressure",
+          "type": "string"
+        }
+      },
+      "required": [
+        "on",
+        "at",
+        "path",
+        "pressure"
+      ],
+      "title": "FaceGroove",
+      "type": "object"
+    },
     "FacePlaneBase": {
       "additionalProperties": false,
       "properties": {
@@ -2373,7 +2641,7 @@
     },
     "FastenerFeature": {
       "additionalProperties": false,
-      "description": "The solid of a standard screw or pin modelled as its own part (2.30; pins 2.37).",
+      "description": "The solid of a standard screw or pin modelled as its own part (2.30; pins 2.39).",
       "properties": {
         "id": {
           "maxLength": 4096,
@@ -2492,6 +2760,7 @@
                   "plane": "#/$defs/PlaneFeature",
                   "revolve": "#/$defs/RevolveFeature",
                   "ring-groove": "#/$defs/RingGrooveFeature",
+                  "seal-groove": "#/$defs/SealGrooveFeature",
                   "sketch": "#/$defs/SketchFeature",
                   "thread": "#/$defs/ThreadFeature"
                 },
@@ -2542,6 +2811,9 @@
                 },
                 {
                   "$ref": "#/$defs/RingGrooveFeature"
+                },
+                {
+                  "$ref": "#/$defs/SealGrooveFeature"
                 }
               ]
             },
@@ -2569,6 +2841,7 @@
                   "plane": "#/$defs/PlaneFeature",
                   "revolve": "#/$defs/RevolveFeature",
                   "ring-groove": "#/$defs/RingGrooveFeature",
+                  "seal-groove": "#/$defs/SealGrooveFeature",
                   "sketch": "#/$defs/SketchFeature",
                   "thread": "#/$defs/ThreadFeature"
                 },
@@ -2619,6 +2892,9 @@
                 },
                 {
                   "$ref": "#/$defs/RingGrooveFeature"
+                },
+                {
+                  "$ref": "#/$defs/SealGrooveFeature"
                 }
               ]
             },
@@ -4596,6 +4872,110 @@
       "title": "MaterialReference",
       "type": "object"
     },
+    "MeasuredReference": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "forearm",
+          "title": "Kind",
+          "type": "string"
+        },
+        "arm": {
+          "anyOf": [
+            {
+              "enum": [
+                "left",
+                "right"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Arm"
+        },
+        "readings": {
+          "items": {
+            "$ref": "#/$defs/BodyReading"
+          },
+          "maxItems": 50,
+          "title": "Readings",
+          "type": "array"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/BodyPoint"
+          },
+          "maxItems": 200,
+          "title": "Points",
+          "type": "array"
+        },
+        "posture": {
+          "maxLength": 4096,
+          "title": "Posture",
+          "type": "string"
+        },
+        "takenOn": {
+          "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+          "title": "Takenon",
+          "type": "string"
+        },
+        "notes": {
+          "maxLength": 10000,
+          "title": "Notes",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "arm",
+        "readings",
+        "points",
+        "posture",
+        "takenOn",
+        "notes"
+      ],
+      "title": "MeasuredReference",
+      "type": "object"
+    },
+    "MetricSeal": {
+      "additionalProperties": false,
+      "properties": {
+        "series": {
+          "const": "metric",
+          "title": "Series",
+          "type": "string"
+        },
+        "crossSectionMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Crosssectionmm",
+          "type": "number"
+        },
+        "insideDiameterMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Insidediametermm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "series",
+        "crossSectionMm",
+        "insideDiameterMm"
+      ],
+      "title": "MetricSeal",
+      "type": "object"
+    },
     "MirrorLayout": {
       "additionalProperties": false,
       "properties": {
@@ -5220,6 +5600,7 @@
                 "plane": "#/$defs/PlaneFeature",
                 "revolve": "#/$defs/RevolveFeature",
                 "ring-groove": "#/$defs/RingGrooveFeature",
+                "seal-groove": "#/$defs/SealGrooveFeature",
                 "sketch": "#/$defs/SketchFeature",
                 "thread": "#/$defs/ThreadFeature"
               },
@@ -5270,6 +5651,9 @@
               },
               {
                 "$ref": "#/$defs/RingGrooveFeature"
+              },
+              {
+                "$ref": "#/$defs/SealGrooveFeature"
               }
             ]
           },
@@ -5423,6 +5807,10 @@
           "maximum": 1000000.0,
           "title": "Measuredmasskg",
           "type": "number"
+        },
+        "measuredReference": {
+          "$ref": "#/$defs/MeasuredReference",
+          "default": null
         }
       },
       "required": [
@@ -5718,7 +6106,7 @@
     },
     "PinHoleStandard": {
       "additionalProperties": false,
-      "description": "The pin a hole is made for (2.37). A null length is whatever suits what the pin joins.",
+      "description": "The pin a hole is made for (2.39). A null length is whatever suits what the pin joins.",
       "properties": {
         "component": {
           "const": "pin",
@@ -5789,7 +6177,7 @@
     },
     "PinReference": {
       "additionalProperties": false,
-      "description": "An industry-standard dowel or clevis pin: what it is and its size (2.37). Its dimensions and\nstrength come from the standard's table in the frontend, never from the document.",
+      "description": "An industry-standard dowel or clevis pin: what it is and its size (2.39). Its dimensions and\nstrength come from the standard's table in the frontend, never from the document.",
       "properties": {
         "component": {
           "const": "pin",
@@ -5839,7 +6227,7 @@
     },
     "PinShearCheck": {
       "additionalProperties": false,
-      "description": "The load across a pin that the designer states for a hole (2.37).",
+      "description": "The load across a pin that the designer states for a hole (2.39).",
       "properties": {
         "shearN": {
           "maximum": 1000000000.0,
@@ -6301,6 +6689,42 @@
       "title": "RangeLimit",
       "type": "object"
     },
+    "RectangleSealPath": {
+      "additionalProperties": false,
+      "properties": {
+        "shape": {
+          "const": "rectangle",
+          "title": "Shape",
+          "type": "string"
+        },
+        "lengthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Lengthmm",
+          "type": "number"
+        },
+        "widthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Widthmm",
+          "type": "number"
+        },
+        "cornerRadiusMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Cornerradiusmm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "shape",
+        "lengthMm",
+        "widthMm",
+        "cornerRadiusMm"
+      ],
+      "title": "RectangleSealPath",
+      "type": "object"
+    },
     "ReferenceLink": {
       "additionalProperties": false,
       "description": "One requirement cross-referenced against one reference, with the recorded judgement.",
@@ -6633,6 +7057,33 @@
       "title": "RingReference",
       "type": "object"
     },
+    "RoundGroove": {
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "const": "round",
+          "title": "On",
+          "type": "string"
+        },
+        "offsetMm": {
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Offsetmm",
+          "type": "number"
+        },
+        "fromFarEnd": {
+          "default": null,
+          "title": "Fromfarend",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on",
+        "offsetMm"
+      ],
+      "title": "RoundGroove",
+      "type": "object"
+    },
     "RouteWaypoint": {
       "additionalProperties": false,
       "description": "A point the wire passes, in one instance's part coordinates, so it moves with it.",
@@ -6729,6 +7180,115 @@
         "grade"
       ],
       "title": "ScrewReference",
+      "type": "object"
+    },
+    "SealGrooveFeature": {
+      "additionalProperties": false,
+      "description": "An O-ring or gasket groove (2.38). A field left out follows the seal's published groove.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "seal-groove",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "face": {
+          "$ref": "#/$defs/FaceReference"
+        },
+        "seal": {
+          "discriminator": {
+            "mapping": {
+              "as568": "#/$defs/As568Seal",
+              "cord": "#/$defs/CordSeal",
+              "metric": "#/$defs/MetricSeal"
+            },
+            "propertyName": "series"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/As568Seal"
+            },
+            {
+              "$ref": "#/$defs/MetricSeal"
+            },
+            {
+              "$ref": "#/$defs/CordSeal"
+            }
+          ],
+          "title": "Seal"
+        },
+        "placement": {
+          "discriminator": {
+            "mapping": {
+              "face": "#/$defs/FaceGroove",
+              "round": "#/$defs/RoundGroove"
+            },
+            "propertyName": "on"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FaceGroove"
+            },
+            {
+              "$ref": "#/$defs/RoundGroove"
+            }
+          ],
+          "title": "Placement"
+        },
+        "depthMm": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Depthmm",
+          "type": "number"
+        },
+        "widthMm": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Widthmm",
+          "type": "number"
+        },
+        "gapMm": {
+          "default": null,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Gapmm",
+          "type": "number"
+        },
+        "squeeze": {
+          "$ref": "#/$defs/SqueezeLimits",
+          "default": null
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "face",
+        "seal",
+        "placement",
+        "metadata"
+      ],
+      "title": "SealGrooveFeature",
       "type": "object"
     },
     "ShearCheck": {
@@ -7259,6 +7819,27 @@
         "layerHeightMm"
       ],
       "title": "SlsPrint",
+      "type": "object"
+    },
+    "SqueezeLimits": {
+      "additionalProperties": false,
+      "properties": {
+        "minPercent": {
+          "default": null,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Minpercent",
+          "type": "number"
+        },
+        "maxPercent": {
+          "default": null,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Maxpercent",
+          "type": "number"
+        }
+      },
+      "title": "SqueezeLimits",
       "type": "object"
     },
     "StackPrimitive": {
@@ -7963,7 +8544,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.37",
+      "const": "2.39",
       "title": "Schema Version",
       "type": "string"
     },
