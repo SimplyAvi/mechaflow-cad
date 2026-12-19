@@ -1,0 +1,76 @@
+/* The Layout panel and the names the view draws beside the layout. The panel shares the queue's
+ * column; its rows and fields take the workspace's own lines and colours. */
+.layout-panel { font-variant-numeric: tabular-nums; }
+.layout-panel .queue-heading { position: static; flex: none; }
+.layout-scroll { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px 16px; font-size: 12px; }
+.precision-app .layout-scroll h3 { margin: 16px 0 6px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.layout-tools { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--pw-line); border-radius: 7px; }
+.precision-app .layout-tools button { flex: 1; min-height: 28px; padding: 2px 4px; }
+.layout-hint { margin: 6px 0 8px; color: var(--pw-muted); }
+.layout-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.precision-app .layout-actions button, .precision-app .layout-motors button { min-height: 30px; padding: 3px 10px; border-color: var(--pw-line); background: white; }
+.precision-app .layout-actions button.is-primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.layout-check { display: flex; align-items: center; gap: 7px; min-height: 28px; cursor: pointer; }
+.layout-check input { margin: 0; accent-color: var(--pw-blue); }
+.layout-list { margin: 0; padding: 0; list-style: none; }
+.layout-list li + li { margin-top: 2px; }
+.precision-app .layout-row { display: flex; flex: 1; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 30px; padding: 3px 8px; text-align: left; }
+.layout-row > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layout-figure { flex: none; color: var(--pw-muted); }
+.precision-app .layout-row[aria-pressed="true"] .layout-figure { color: inherit; }
+.layout-standin { display: flex; align-items: center; gap: 1px; }
+.precision-app .layout-icon { display: grid; flex: none; place-items: center; width: 28px; min-height: 28px; padding: 0; }
+.layout-icon svg { width: 16px; height: 16px; }
+.layout-tag { flex: none; padding: 0 7px; border: 1px solid var(--pw-line); border-radius: 999px; background: white; color: var(--pw-muted); font-size: 11px; }
+.layout-tag.is-pass { border-color: #17a673; color: #0d5a40; }
+.layout-tag.is-fail { border-color: var(--pw-over); color: var(--pw-over); }
+.layout-note { margin: 6px 0; color: var(--pw-muted); }
+.layout-note.is-warning { color: #8a4a05; }
+.layout-selected { margin-top: 12px; padding: 0 0 4px; border-top: 1px solid var(--pw-line); }
+.layout-selected > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.precision-app .layout-selected > header h3 { min-width: 0; margin: 8px 0 4px; color: var(--pw-graphite); font-size: 13px; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
+.layout-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+.layout-field { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; min-width: 0; }
+.layout-field.is-wide { margin: 6px 0; }
+.layout-field > span { color: var(--pw-muted); font-size: 11px; }
+.layout-field input, .precision-app .layout-field select { box-sizing: border-box; width: 100%; min-width: 0; height: 30px; min-height: 30px; padding: 3px 7px; border: 1px solid var(--pw-line); border-radius: 5px; background: white; color: inherit; font: inherit; }
+.layout-joint dl { margin: 6px 0; }
+.layout-joint dl div { display: flex; justify-content: space-between; gap: 12px; }
+.layout-joint dt { color: var(--pw-muted); }
+.layout-joint dd { margin: 0; text-align: right; white-space: nowrap; }
+.layout-joint dl div:first-child dt, .layout-joint dl div:first-child dd { color: var(--pw-graphite); font-weight: 600; }
+.layout-motors { margin: 0; padding: 0; list-style: none; }
+.layout-motors li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.precision-app .layout-link { min-height: 28px; margin-top: 4px; padding: 2px 0; color: var(--pw-blue); text-align: left; text-decoration: underline; }
+
+/* A tension cable: its verdict, then what it runs over, folded until asked for. */
+.layout-verdict { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; }
+.layout-verdict p { margin: 0; overflow-wrap: anywhere; }
+.layout-verdict p.is-warning { color: #8a4a05; }
+.precision-app .layout-selected section h3 { margin: 12px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pw-muted); }
+.layout-sources a, .layout-point a { color: var(--pw-blue); }
+.layout-point { border-top: 1px solid var(--pw-line); }
+.layout-point summary { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 4px; cursor: pointer; }
+.layout-point summary > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layout-point summary::before { content: '▸'; color: var(--pw-muted); }
+.layout-point[open] summary::before { content: '▾'; }
+.layout-point summary { list-style: none; }
+.layout-point summary::-webkit-details-marker { display: none; }
+.precision-app .layout-point summary:focus-visible, .precision-app .layout-working summary:focus-visible { outline: 2px solid var(--pw-blue); outline-offset: -2px; }
+.layout-working { margin-top: 8px; }
+.layout-working summary { min-height: 28px; padding: 4px 0; color: var(--pw-blue); cursor: pointer; }
+.layout-working ul { margin: 4px 0; padding-left: 16px; color: var(--pw-muted); }
+.layout-working li + li { margin-top: 4px; }
+.layout-motors li > span strong { font-weight: 600; }
+
+/* Names and torques beside the drawing. */
+.layout-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.layout-label { position: absolute; top: 0; left: 0; padding: 0 6px; border: 1px solid var(--pw-line); border-radius: 4px; background: #ffffffeb; color: var(--pw-graphite); font-size: 11px; line-height: 17px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.layout-label.is-pass { border-color: #17a673; color: #0d5a40; }
+.layout-label.is-fail { border-color: var(--pw-over); color: var(--pw-over); font-weight: 600; }
+.layout-label.is-selected { border-color: #c77b0c; box-shadow: 0 0 0 1px #c77b0c; }
+
+@media (max-width: 760px) {
+  .precision-app .layout-tools button, .precision-app .layout-actions button, .precision-app .layout-row, .precision-app .layout-icon, .layout-point summary { min-height: 36px; }
+  .precision-app .layout-icon { width: 36px; }
+}

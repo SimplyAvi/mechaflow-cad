@@ -25,6 +25,12 @@ describe('the picture of a part', () => {
     expect(figures).toEqual(expect.arrayContaining(['Ø8.5', 'Ø5', '5', '16', '21 overall']));
   });
 
+  it('writes only the diameter on a cable, which has no length of its own', () => {
+    const { container } = render(<PartDrawing item={itemById('cable-ss-7x19-3-32')!} />);
+    expect([...container.querySelectorAll('.part-dimension text')].map(text => text.textContent)).toEqual(['Ø2.38', 'Ø2.38']);
+    expect(screen.getByRole('img')).toHaveAccessibleName(/Ø2\.38 mm, cut to whatever length is needed/);
+  });
+
   it('shows a nut across flats and a bearing with its hole', () => {
     const nut = render(<PartDrawing item={itemById('iso4032-m5-8')!} />);
     expect([...nut.container.querySelectorAll('.part-dimension text')].map(text => text.textContent)).toEqual(expect.arrayContaining(['8 AF', 'Ø5', '4.7']));

@@ -12,6 +12,7 @@ const everyday: Record<Category, string[]> = {
   washer: ['flat washer', 'plain washer', 'fastener', 'spacer ring'],
   pin: ['fastener'],
   bearing: ['ball bearing', 'wheel bearing', 'skate bearing', 'radial bearing', 'rotary support', 'axle', 'shaft support', 'shaft'],
+  cable: ['tendon', 'tension wire', 'wire rope', 'cord', 'string', 'aircraft cable', 'dyneema', 'spectra', 'bowden'],
   motor: ['shaft', 'output shaft', 'actuator', 'drive'],
   controller: ['microcontroller', 'control board', 'motion controller', 'mcu', 'electronics'],
   driver: ['stepper driver', 'driver board', 'step stick', 'stepstick', 'carrier', 'electronics'],

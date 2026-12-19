@@ -3,6 +3,7 @@
  * it lists; fastener families are expanded here from their size tables.
  * See docs/standard-parts.md. */
 import data from '../../data/standard-parts.seed.json';
+import type { CableConstruction } from '../precision/documents';
 import type { PrimitiveFeature, Vec3 } from '../precision/model';
 import type { Quantity as UnitQuantity } from '../units/units';
 import { listedPins, pinTypeIds, pinTypes } from './pinStandards';
@@ -73,9 +74,9 @@ export interface Source {
   id: string; issuingBody: string; identifier: string; title: string; url: string; retrievedOn: string; summary: string;
 }
 export type ElectronicsCategory = 'controller' | 'driver' | 'supply' | 'converter' | 'estop' | 'relay' | 'limit-switch' | 'fuse';
-export type Category = 'screw' | 'nut' | 'washer' | 'pin' | 'bearing' | 'motor' | ElectronicsCategory;
+export type Category = 'screw' | 'nut' | 'washer' | 'pin' | 'bearing' | 'cable' | 'motor' | ElectronicsCategory;
 export const categoryLabels: Record<Category, string> = {
-  screw: 'Screws', nut: 'Nuts', washer: 'Washers', pin: 'Pins', bearing: 'Bearings', motor: 'Motors',
+  screw: 'Screws', nut: 'Nuts', washer: 'Washers', pin: 'Pins', bearing: 'Bearings', cable: 'Tension cables', motor: 'Motors',
   controller: 'Controller boards', driver: 'Stepper drivers', supply: 'Power supplies', converter: 'DC-DC converters',
   estop: 'Emergency stops', relay: 'Relays', 'limit-switch': 'Limit switches', fuse: 'Fuses',
 };
@@ -119,6 +120,8 @@ export interface LibraryItem {
   thread?: string;
   /** NEMA 17… for motors that have a standard face. */
   frame?: string;
+  /** What a tension cable is made of and how thick it is. Its breaking strength is its rating. */
+  cable?: { construction: CableConstruction; diameterMm: number };
   /** A screw's length under the head, or a washer's or nut's thickness. */
   lengthMm?: number;
   facts: [string, string][];
@@ -167,7 +170,7 @@ const withSources = (item: Omit<LibraryItem, 'facts'> & { facts: [string, string
   sourceIds: [...new Set([...item.sourceIds, ...item.mass ? [item.mass.sourceId] : [], ...item.price && priceSourceId ? [priceSourceId] : []])],
 });
 
-const STEEL = '#9aa7b5', BEARING = '#7d8a9b', MOTOR = '#465365';
+const STEEL = '#9aa7b5', BEARING = '#7d8a9b', CABLE = '#b4540a', MOTOR = '#465365';
 const stack = (baseMm: number, ...sections: [shape: 'circle' | 'hexagon' | 'square', sizeMm: number, lengthMm: number, boreMm?: number][]): PrimitiveFeature =>
   ({ kind: 'stack', baseMm, sections: sections.map(([shape, sizeMm, lengthMm, boreMm]) => ({ shape, sizeMm, boreMm: boreMm ?? null, lengthMm })) });
 const diameterOf = (thread: string) => Number(thread.slice(1));
@@ -261,6 +264,23 @@ function bearings(): LibraryItem[] {
     price: price(bearing.price),
     mass: massOf(bearing.massG, bearing.massSourceId),
     sourceIds: [bearing.sourceId],
+  }));
+}
+
+/** Cord and wire rope sold by the length, for the tendons of a layout: chosen there, not placed as a part. */
+function cables(): LibraryItem[] {
+  return data.cables.map((cable): LibraryItem => withSources({
+    itemId: cable.itemId, version: cable.version, category: 'cable',
+    name: cable.name, designation: cable.designation,
+    cable: { construction: cable.construction as CableConstruction, diameterMm: cable.diameterMm },
+    facts: cable.facts as [string, string][],
+    // A short piece, to show what it is; a layout sets how long it has to be.
+    geometry: stack(0, ['circle', cable.diameterMm, 40]),
+    color: CABLE,
+    ratings: [{ role: 'breaking-strength', quantity: 'axialN', limit: cable.breakingN, label: 'Minimum breaking strength', basis: cable.basis, sourceId: cable.sourceIds[0]! }],
+    price: null,
+    mass: null,
+    sourceIds: cable.sourceIds,
   }));
 }
 
@@ -365,7 +385,7 @@ function electronics(): LibraryItem[] {
   });
 }
 
-export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...listedPinItems(), ...bearings(), ...motors(), ...electronics()];
+export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...listedPinItems(), ...bearings(), ...cables(), ...motors(), ...electronics()];
 const byId = new Map(items.map(item => [item.itemId, item]));
 
 /** A hobby servo: a motor with a signal pin. A version that predates the recorded kind is told by its id. */

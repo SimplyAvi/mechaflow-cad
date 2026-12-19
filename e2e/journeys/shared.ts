@@ -755,7 +755,8 @@ export const threeStarts = (id: string): Step => ({
 
     dialog = await newDesign(context);
     await dialog.getByRole('button', { name: 'Lay out a machine' }).click();
-    await expect(page.getByRole('region', { name: 'This assembly is empty' })).toContainText('Layout tools are coming');
+    const layout = page.getByRole('complementary', { name: 'Layout' });
+    await expect(layout.getByRole('button', { name: 'Link', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
     dialog = await newDesign(context);
     const starter = dialog.getByRole('button', { name: 'Use a starter' });
@@ -771,6 +772,144 @@ export const threeStarts = (id: string): Step => ({
     await expect(page.getByRole('region', { name: /proposed (part|system) tree/i })).toBeVisible();
     await expectRecorded(context, [['Fingers', '3', 'Assumed']]);
 
+    await leaveForCockpit(context);
+  },
+});
+
+export const layoutMachine = (id: string): Step => ({
+  id: `${id}.layout`,
+  title: 'A machine is drawn as links and joints, dragged into shape, given a motor and turned into a part that keeps its link’s length',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Lay out a machine' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    await expect(panel.getByRole('button', { name: 'Link', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
+    /** Where the layout's points are on the page, in the order they were drawn. */
+    const points = async (): Promise<{ x: number; y: number }[]> => {
+      const box = (await viewport.boundingBox())!;
+      const drawn = JSON.parse(await viewport.getAttribute('data-layout-points') ?? '{}') as Record<string, [number, number]>;
+      return Object.values(drawn).map(([x, y]) => ({ x: box.x + x, y: box.y + y }));
+    };
+
+    // Two links drawn by clicking: up from the ground, then out.
+    const view = (await viewport.boundingBox())!;
+    const spot = (x: number, y: number) => ({ x: view.width * x, y: view.height * y });
+    for (const position of [spot(0.3, 0.7), spot(0.3, 0.45), spot(0.55, 0.45)]) await viewport.click({ position });
+    await page.keyboard.press('Escape');
+    const joints = panel.getByRole('region', { name: 'Joints' }).getByRole('listitem');
+    await expect(joints).toHaveCount(2);
+    await expect(joints.first()).toContainText('No motor');
+
+    // Dragging the far end reshapes the machine, and the base joint's torque follows.
+    const before = await joints.first().textContent();
+    await expect.poll(async () => (await points()).length).toBe(3);
+    const tip = (await points())[2]!;
+    await page.mouse.move(tip.x, tip.y);
+    await page.mouse.down();
+    await page.mouse.move(tip.x + view.width * 0.15, tip.y, { steps: 8 });
+    await page.mouse.up();
+    await expect(joints.first()).not.toHaveText(before!);
+
+    // A motor dragged from Standard parts mounts on the joint it is dropped on.
+    await documentCommand(page, 'Standard parts').click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await parts.getByRole('searchbox', { name: 'Search parts' }).fill('NEMA 17 stepper');
+    const base = (await points())[0]!;
+    const now = (await viewport.boundingBox())!;
+    await parts.getByRole('option', { name: /NEMA 17/ }).first().dragTo(viewport, { targetPosition: { x: base.x - now.x, y: base.y - now.y } });
+    await expect((await featureTree(page)).getByRole('button', { name: /^NEMA 17/ })).toHaveCount(1);
+    await documentCommand(page, 'Layout').click();
+    await expect(joints.first()).toContainText(/Motor (holds|short)/);
+
+    // A link becomes a part, which keeps the link's length when the link is changed.
+    const standIns = panel.getByRole('region', { name: 'Stand-ins' });
+    await standIns.getByRole('button', { name: /^Link 2/ }).click();
+    await panel.getByRole('button', { name: 'Turn into part' }).click();
+    const tabs = page.getByRole('navigation', { name: 'Open documents' });
+    await expect(tabs.getByRole('button', { name: /^Link 2/ })).toBeVisible();
+    await tabs.getByRole('button', { name: /^Assembly/ }).last().click();
+    await standIns.getByRole('button', { name: /^Link 2/ }).click();
+    await expect(panel.getByRole('button', { name: 'Open part' })).toBeVisible();
+    const weight = (await assemblySummary(page)).getByText('Weight', { exact: true }).locator('xpath=following-sibling::dd').first();
+    const light = await weight.textContent();
+    const length = panel.getByRole('textbox', { name: /^Length/ });
+    await length.fill('300');
+    await length.press('Enter');
+    await expect(standIns.getByRole('button', { name: /^Link 2/ })).toContainText('300');
+    await expect(weight).not.toHaveText(light!);
+    await panel.getByRole('button', { name: 'Close layout' }).click();
+    await leaveForCockpit(context);
+  },
+});
+
+export const tendonCable = (id: string): Step => ({
+  id: `${id}.tendon-cable`,
+  title: 'A tension cable is drawn in the layout, made of a cable from Standard parts, tensioned to hold its joint and judged in Checks',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Lay out a machine' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
+    const type = async (name: string, value: string) => {
+      const field = panel.getByRole('textbox', { name, exact: true });
+      await field.fill(value);
+      await field.press('Enter');
+    };
+
+    // A 1 kg link on a shoulder, and an anchor above the shoulder.
+    await panel.getByRole('button', { name: 'Add a first link' }).click();
+    await type('Mass (kg)', '1');
+    await panel.getByRole('button', { name: 'Add anchor point' }).click();
+    await type('Z (mm)', '400');
+
+    // The cable is clicked from the anchor to the end of the link.
+    await panel.getByRole('button', { name: 'Cable', exact: true }).click();
+    const points = async (): Promise<[number, number][]> => Object.values(JSON.parse(await viewport.getAttribute('data-layout-points') ?? '{}') as Record<string, [number, number]>);
+    await expect.poll(async () => (await points()).length).toBe(3);
+    const [, tip, anchor] = await points();
+    for (const [x, y] of [anchor!, tip!]) await viewport.click({ position: { x, y } });
+    await panel.getByRole('button', { name: 'Finish cable' }).click();
+    const strength = panel.getByRole('status', { name: 'Cable 1 strength' });
+    await expect(strength).toContainText('No breaking strength is known');
+
+    // What it is made of is picked in Standard parts.
+    await documentCommand(page, 'Standard parts').click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await parts.getByRole('searchbox', { name: 'Search parts' }).fill('tension wire 7×19');
+    await parts.getByRole('option', { name: /3\/32 in\) stainless wire rope, 7×19/ }).click();
+    await parts.getByRole('button', { name: 'Use this cable' }).click();
+    await documentCommand(page, 'Layout').click();
+    await panel.getByRole('region', { name: 'Cables' }).getByRole('button', { name: /^Cable 1 / }).click();
+    await expect(strength).toContainText('Pass');
+    await expect(panel.getByRole('textbox', { name: 'Diameter (mm)' })).toHaveValue('2.38');
+
+    // The tension that holds the joint as drawn with no motor is offered, and takes its weight.
+    const joint = panel.getByRole('region', { name: 'Joints', exact: true }).getByRole('listitem').first();
+    const loaded = await joint.textContent();
+    await panel.getByRole('region', { name: 'Joints Cable 1 crosses' }).getByRole('button', { name: /^Set Cable 1 to .* to hold Joint 1 as drawn$/ }).click();
+    await expect(joint).not.toHaveText(loaded!);
+
+    // Pulled far past what it holds, Checks fails it, and Show me comes back to the cable.
+    await type('Tension (N)', '5000');
+    await expect(strength).toContainText('Fail');
+    await panel.getByRole('button', { name: 'Close layout' }).click();
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const row = page.getByRole('region', { name: 'Checks', exact: true }).getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ hasText: 'Cable 1: tension cable strength' });
+    await expect(row).toContainText('Fail');
+    await expect(row).toContainText('5,000 N × 5');
+    await row.getByRole('button', { name: 'Show me: Cable 1: tension cable strength' }).click();
+    await expect(strength).toContainText('Fail');
+    await type('Tension (N)', '20');
+    await expect(strength).toContainText('Pass');
+    await panel.getByRole('button', { name: 'Close layout' }).click();
     await leaveForCockpit(context);
   },
 });
@@ -946,8 +1085,8 @@ export const partPictures = (id: string): Step => ({
 
     // Browsing is by picture: each option shows its part, and a list is one press away.
     await expect(parts.getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(options).toHaveCount(93);
-    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(93);
+    await expect(options).toHaveCount(100);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(100);
 
     // Words people use find parts the catalog names differently.
     for (const [words, name] of [

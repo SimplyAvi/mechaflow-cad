@@ -194,7 +194,8 @@ export function PartDrawing({ item }: { item: LibraryItem }) {
         y0={y(lowest.z0)} y={side.bottom + 13} text={slabLabel(lowest, units)} below />}
       {highest && <Across x1={side.cx - highest.widthMm * side.scale / 2} x2={side.cx + highest.widthMm * side.scale / 2}
         y0={y(highest.z1)} y={side.top - 13} text={slabLabel(highest, units)} below={false} />}
-      {slabs.map((slab, index) => <Along key={index} y1={y(slab.z1)} y2={y(slab.z0)} x0={sideRight} x={sideRight + 14} text={lengthNumber(slab.z1 - slab.z0, units)} />)}
+      {/* A cable is drawn as a short piece, so no length is written on it. */}
+      {!item.cable && slabs.map((slab, index) => <Along key={index} y1={y(slab.z1)} y2={y(slab.z0)} x0={sideRight} x={sideRight + 14} text={lengthNumber(slab.z1 - slab.z0, units)} />)}
       {slabs.length > 1 && <Along y1={y(Math.max(...slabs.map(slab => slab.z1)))} y2={side.bottom} x0={sideRight} x={sideRight + 46}
         text={<>{lengthNumber(Math.max(...slabs.map(slab => slab.z1)) - low, units)}<tspan className="part-total"> overall</tspan></>} />}
       {rows.map((row, index) => <Across key={index} x1={end.cx - row.from * end.scale / 2} x2={end.cx + row.from * end.scale / 2}

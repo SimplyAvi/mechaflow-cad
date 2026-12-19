@@ -53,6 +53,8 @@ export function outlineOf(item: LibraryItem): Outline {
 
 /** The part in words, for a person who cannot see the picture. */
 export function describeOutline(item: LibraryItem, text: (mm: number) => string): string {
+  // A cable is drawn as a short piece: only how thick it is means anything.
+  if (item.cable) return `Simplified outline of ${item.name}: Ø${text(item.cable.diameterMm)}, cut to whatever length is needed.`;
   const parts = outlineOf(item).slabs.map(slab => {
     const across = slab.shape === 'hexagon' ? `${text(slab.sizeMm)} across flats`
       : slab.shape === 'circle' ? `Ø${text(slab.sizeMm)}`

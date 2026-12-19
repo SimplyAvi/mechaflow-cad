@@ -229,6 +229,36 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       setNotice(message);
       return file.document;
     },
+    /** Bring open documents up to what another change says they are, such as a part fitted to the
+     * layout it was started from. No Undo step is made: undoing that change brings them back. */
+    sync(edits: CadDocument[]) {
+      setTabs(current => {
+        const next = [...current];
+        let changedAny = false;
+        for (const edit of edits) {
+          let at = next.findIndex(tab => idOf(tab) === edit.id);
+          if (at < 0) {
+            const stored = savedDocuments.find(item => item.file.document.id === edit.id);
+            if (!stored) continue;
+            at = next.push(savedTab(stored)) - 1;
+          }
+          const file = fileWith(next[at]!, edit);
+          if (file !== next[at]!.file) { next[at] = { ...next[at]!, file }; changedAny = true; }
+        }
+        return changedAny ? next : current;
+      });
+    },
+    /** A step on the active document that starts a new one, such as a part from a stand-in, which
+     * is then shown. The new document is unsaved. */
+    spawn(next: CadDocument, label: string, message: string, made: CadDocument) {
+      if (!active) return;
+      changed();
+      const file = fileWith(active, next), tab = { file: saveDocument(made), saved: null, token: null, history: emptyStack<CadDocument>() };
+      setTabs(current => [...current.map(other => idOf(other) === idOf(active) && file !== active.file
+        ? { ...active, file, history: record(active.history, label, active.file.document) } : other), tab]);
+      setActiveId(made.id);
+      setNotice(message);
+    },
     /** Take edited copies of documents that need not be on screen, each as one undoable
      * step named `label` in its own history. Saved ones are opened; nothing is saved. */
     revise(edits: CadDocument[], label: string, message: string) {

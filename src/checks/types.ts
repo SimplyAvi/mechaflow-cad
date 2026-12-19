@@ -56,6 +56,8 @@ export type ShowTarget =
   | { kind: 'design' }
   /** One finding of the assembly's fit, shown in the assembly where it is, or the fit panel when there is none. */
   | { kind: 'fit'; findingId: string | null }
+  /** Something drawn in the layout, such as a tension cable, selected in the Layout panel and the view. */
+  | { kind: 'layout'; itemId: string }
   /** A cable run, in the wiring panel and the view, and where it meets a part when a crossing is named. */
   | { kind: 'wire'; runKey: string | null; crossingId: string | null };
 

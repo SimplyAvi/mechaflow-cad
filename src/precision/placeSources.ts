@@ -22,7 +22,7 @@ export interface PlaceSource {
 
 const lastAdded = (assembly: AssemblyDocument) => ({ assembly, instanceId: assembly.instances[assembly.instances.length - 1].id });
 
-/** A saved part with one copy added at the origin. The first component is grounded.
+/** A saved part with one copy added at the origin. The first component is grounded, unless a layout says what is.
  * `nodeId` is the tree node being placed, when the request came from one. */
 export function insertComponent(assembly: AssemblyDocument, part: PartDocument, nodeId?: string): { assembly: AssemblyDocument; instanceId: string } {
   // A standard node's component takes the node's id, so choosing a library part later swaps it.
@@ -38,7 +38,7 @@ export function insertComponent(assembly: AssemblyDocument, part: PartDocument, 
   const instance = inserted.instances[inserted.instances.length - 1];
   instance.name = name;
   if (node) instance.id = nodeInstanceId(node.id);
-  instance.grounded = assembly.instances.length === 0;
+  instance.grounded = assembly.instances.length === 0 && !assembly.layout;
   // A tree node whose part this is now stands for the version just placed.
   followPart(inserted, part, node => node.part!.documentId === part.id);
   // Saving advances the revision, once, like any other edit.

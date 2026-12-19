@@ -183,15 +183,21 @@ export function acceptableIds(document: AssemblyDocument, rootId?: string): stri
   return ids;
 }
 
-/** Set how far a node is meant to be modeled. The choice is written to the node and to
- * the proposal that adds it, so deciding again, or undoing, keeps it. */
+/** Change a node and its copy in the proposal that adds it, so deciding again, or undoing, keeps the change. Edits `draft`. */
+function changeNode(draft: AssemblyDocument, nodeId: string, change: (node: SystemNode) => void): void {
+  const proposed = draft.proposals.flatMap(proposal => proposal.changes)
+    .flatMap(delta => delta.collection === 'nodes' && delta.after ? [delta.after] : []);
+  [...draft.nodes, ...proposed].filter(node => node.id === nodeId).forEach(change);
+}
+
+export const renameNode = (draft: AssemblyDocument, nodeId: string, name: string): void => changeNode(draft, nodeId, node => { node.name = name; });
+
+/** Set how far a node is meant to be modeled. */
 export function setFidelity(document: AssemblyDocument, nodeId: string, fidelity: Fidelity): AssemblyDocument {
   return editDocument(document, draft => {
-    const proposed = draft.proposals.flatMap(proposal => proposal.changes)
-      .flatMap(change => change.collection === 'nodes' && change.after ? [change.after] : []);
-    for (const node of [...draft.nodes, ...proposed].filter(item => item.id === nodeId)) {
+    changeNode(draft, nodeId, node => {
       node.fidelity = fidelity;
       node.fidelitySource = 'user';
-    }
+    });
   });
 }

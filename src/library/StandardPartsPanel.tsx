@@ -16,6 +16,7 @@ import { harnessBill } from '../precision/harness';
 import { removeInstance } from '../precision/mates';
 import { isUnchosen, setDemand, setShearPlane, standardInstances, type Placed } from './part';
 import { dragsPart, libraryItemSource, nodeChoiceSource, ownPartSource, type PlaceSource } from '../precision/placeSources';
+import { ropeOf, updateCable } from '../layout/edit';
 import { nodeInstanceId } from './breakdown';
 import { DriverCoolingSection } from './DriverCooling';
 import { setDriverCooling, type Cooling } from './driverCheck';
@@ -23,7 +24,8 @@ import { gripperOf } from '../precision/grasp';
 import { GripSection } from './GripCheck';
 import { gripperServo, setGripCheck, type GripCheck } from './gripForce';
 import { MotorDriveSection, type MotorContext } from './MotorDrive';
-import { setMotorDrive, type MotorDrive } from './motorTorque';
+import type { MotorDrive } from './driveRecord';
+import { setMotorDrive } from './motorTorque';
 import type { UserRecord } from './records';
 import type { ProjectLibrary } from './useProjectLibrary';
 import { UserLibraryView } from './UserLibraryView';
@@ -84,11 +86,40 @@ function Source({ id, library = sharedView }: { id: string; library?: PinnedView
   </a>;
 }
 
-function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
+/** A tension cable is not placed like a part: it is what one of the layout's cables is made of. */
+function UseCable({ item, assembly, locked, onUse }: { item: LibraryItem; assembly: AssemblyDocument | null; locked: boolean; onUse: (cableId: string) => void }) {
+  const id = useId();
+  const cables = assembly?.layout?.cables ?? [];
+  const [chosen, setChosen] = useState('');
+  const [problem, setProblem] = useState('');
+  const cable = cables.find(entry => entry.id === chosen) ?? cables[0];
+  if (!cable) return <div className="parts-insert"><p className="parts-basis">Draw a cable in the Layout panel, then choose this one for it there or here.</p></div>;
+  const used = cable.rope?.itemId === item.itemId && cable.rope.itemVersion === item.version;
+  return <form className="parts-insert" onSubmit={event => {
+    event.preventDefault();
+    try {
+      onUse(cable.id);
+      setProblem('');
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : String(cause));
+    }
+  }}>
+    <label htmlFor={`${id}-cable`}>For</label>
+    <select id={`${id}-cable`} name="part-cable" value={cable.id} onChange={event => setChosen(event.target.value)}>
+      {cables.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+    </select>
+    <button type="submit" className="is-primary" disabled={locked}>Use this cable</button>
+    <p className="parts-basis" role="status">{locked ? 'Finish or cancel the sketch first.' : used ? `${cable.name} is made of this.` : `Sets what ${cable.name} is made of, checked with its tension.`}</p>
+    {problem && <p className="parts-problem" role="alert">{problem}</p>}
+  </form>;
+}
+
+function ItemDetail({ item, assembly, locked, choosing, held, onInsert, onUseCable }: {
   item: LibraryItem; assembly: AssemblyDocument | null; locked: boolean; choosing: Choosing | null;
   /** The version of this item the project already builds with. */
   held: string | undefined;
   onInsert: (count: number) => void;
+  onUseCable: (cableId: string) => void;
 }) {
   const id = useId();
   const units = useUnits();
@@ -147,7 +178,7 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
       <ul className="parts-sources">{item.sourceIds.map(sourceId => <li key={sourceId}><Source id={sourceId} /></li>)}</ul>
       <p className="parts-basis">The view shows a simplified envelope, not the maker's model. {LIBRARY_NOTE}</p>
     </div>
-    <form className="parts-insert" onSubmit={submit} noValidate>
+    {item.category === 'cable' ? <UseCable item={item} assembly={assembly} locked={locked} onUse={onUseCable} /> : <form className="parts-insert" onSubmit={submit} noValidate>
       {!choosing && <>
         <label htmlFor={`${id}-count`}>Quantity</label>
         <input id={`${id}-count`} name="part-quantity" type="number" min={1} max={100} step={1} value={count} onChange={event => { setCount(event.target.value); setProblem(''); }} />
@@ -155,7 +186,7 @@ function ItemDetail({ item, assembly, locked, choosing, held, onInsert }: {
       <button type="submit" className="is-primary" disabled={locked}>{choosing ? 'Use this part' : 'Insert'}</button>
       <p className="parts-basis">{locked ? 'Finish or cancel the sketch first.' : choosing ? `Fills “${choosing.name}” in the part tree and places it.` : assembly ? `Adds to ${assembly.name}.` : 'Starts a new assembly.'}</p>
       {problem && <p className="parts-problem" role="alert">{problem}</p>}
-    </form>
+    </form>}
   </section>;
 }
 
@@ -201,10 +232,10 @@ function Filters({ fields, onChange, active }: { fields: FilterFields; onChange:
   </details>;
 }
 
-function LibraryView({ assembly, request, ask, locked, choosing, heldVersion, onInsert, onBrowse, dragging }: {
+function LibraryView({ assembly, request, ask, locked, choosing, heldVersion, onInsert, onUseCable, onBrowse, dragging }: {
   assembly: AssemblyDocument | null; request: number; ask: { category: Category; request: number } | null; locked: boolean; choosing: Choosing | null;
   heldVersion: (itemId: string) => string | undefined;
-  onInsert: (item: LibraryItem, count: number) => void; onBrowse: () => void;
+  onInsert: (item: LibraryItem, count: number) => void; onUseCable: (item: LibraryItem, cableId: string) => void; onBrowse: () => void;
   /** What makes an item's option draggable into the view, if it is. */
   dragging: (item: LibraryItem) => ReturnType<typeof dragsPart> | undefined;
 }) {
@@ -318,7 +349,7 @@ function LibraryView({ assembly, request, ask, locked, choosing, heldVersion, on
       <p className="parts-basis">Try everyday words such as bolt, nut, washer, bearing, stepper or servo, a size such as M5 or 8mm, or loosen a filter.</p>
       <button type="button" onClick={clearAll}>Show all parts</button>
     </div>}
-    {item ? <ItemDetail key={item.itemId} item={item} assembly={assembly} locked={locked} choosing={choosing} held={heldVersion(item.itemId)} onInsert={count => onInsert(item, count)} />
+    {item ? <ItemDetail key={item.itemId} item={item} assembly={assembly} locked={locked} choosing={choosing} held={heldVersion(item.itemId)} onInsert={count => onInsert(item, count)} onUseCable={cableId => onUseCable(item, cableId)} />
       : results.length > 0 && <p className="parts-hint">Choose a part to see its ratings and insert it. {LIBRARY_NOTE}</p>}
   </>;
 }
@@ -330,6 +361,7 @@ const asked: Record<LibraryItem['category'], LoadQuantity[]> = {
   pin: ['shearN', 'temperatureC'],
   washer: ['axialN'],
   bearing: ['radialN', 'axialN', 'speedRpm'],
+  cable: ['axialN'],
   motor: ['torqueNm', 'speedRpm', 'radialN', 'axialN', 'temperatureC'],
   // What makes an arm run is rated for a temperature; its voltage, current and power are read from the ratings, not stated as a load.
   controller: ['temperatureC'], driver: ['temperatureC'], supply: ['temperatureC'], converter: ['temperatureC'],
@@ -697,10 +729,14 @@ export function StandardPartsPanel({ documents, open, view, onView, request, ask
   const insertOwn = (record: UserRecord) => onPlace(ownPartSource(library.partFor(record)));
   /** What dragging an item would place, or null where a drag has nothing to add: a node already placed keeps its place. */
   const dragSource = (item: LibraryItem): (() => PlaceSource) | null => {
-    if (locked) return null;
+    if (locked || item.category === 'cable') return null;
     if (!choosing) return () => itemSource(item, 1);
     if (assembly?.instances.some(instance => instance.id === nodeInstanceId(choosing.nodeId))) return null;
     return () => nodeChoiceSource(choosing.nodeId, choosing.name, item.itemId, item.name, library.projectPart(LIBRARY_ID, item.itemId));
+  };
+  const useCable = (item: LibraryItem, cableId: string) => {
+    const next = updateCable(assembly!, cableId, { rope: ropeOf(item) });
+    documents.apply(next, 'Cable', `${next.layout!.cables.find(cable => cable.id === cableId)!.name}: made of ${item.name}.`);
   };
   const demand = (entry: Placed, value: InstanceDemand | null) => {
     const next = setDemand(assembly!, entry.instance.id, value);
@@ -764,7 +800,7 @@ export function StandardPartsPanel({ documents, open, view, onView, request, ask
       </div>}
       <div className="parts-tier-body" hidden={shownTier !== 'standard'}>
         <p className="parts-shared">Shared by every project · read-only</p>
-        <LibraryView assembly={assembly} request={request} ask={ask} locked={locked} choosing={choosing} heldVersion={heldVersion} onInsert={insert} onBrowse={onBrowse}
+        <LibraryView assembly={assembly} request={request} ask={ask} locked={locked} choosing={choosing} heldVersion={heldVersion} onInsert={insert} onUseCable={useCable} onBrowse={onBrowse}
           dragging={item => { const source = dragSource(item); return source ? dragsPart(source, onDragPart) : undefined; }} />
       </div>
       {shownTier === 'user' && <UserLibraryView library={library} part={customPart} assembly={assembly} locked={locked} onInsert={insertOwn}

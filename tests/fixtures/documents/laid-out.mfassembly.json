@@ -1,0 +1,125 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.34",
+  "document": {
+    "kind": "assembly",
+    "id": "laid-out",
+    "revision": 1,
+    "versionId": "laid-out-1",
+    "name": "Laid out",
+    "units": "mm",
+    "metadata": {},
+    "parts": [],
+    "instances": [],
+    "mates": [],
+    "nets": [],
+    "routes": [],
+    "nodes": [
+      {
+        "id": "group-arm",
+        "parentId": null,
+        "kind": "subassembly",
+        "name": "Upper arm",
+        "role": "Carries the forearm.",
+        "fidelity": "approximate",
+        "fidelitySource": "template",
+        "part": null,
+        "origin": null,
+        "metadata": {}
+      }
+    ],
+    "relationships": [],
+    "proposals": [],
+    "layout": {
+      "points": [
+        {
+          "id": "p1",
+          "name": "Joint 1",
+          "atMm": [
+            0,
+            0,
+            100
+          ],
+          "fixed": true,
+          "joint": {
+            "kind": "turns",
+            "axis": [
+              0,
+              1,
+              0
+            ]
+          }
+        },
+        {
+          "id": "p2",
+          "name": "Joint 2",
+          "atMm": [
+            200,
+            0,
+            100
+          ],
+          "joint": {
+            "kind": "slides",
+            "axis": [
+              1,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "id": "p3",
+          "name": "Point 1",
+          "atMm": [
+            0,
+            0,
+            300
+          ],
+          "fixed": true
+        }
+      ],
+      "standIns": [
+        {
+          "id": "s1",
+          "name": "Upper arm",
+          "shape": {
+            "kind": "link",
+            "from": "p1",
+            "to": "p2",
+            "widthMm": 40,
+            "thicknessMm": 10
+          },
+          "massKg": 0.4,
+          "partId": "part-1",
+          "nodeId": "group-arm"
+        },
+        {
+          "id": "s2",
+          "name": "Battery",
+          "shape": {
+            "kind": "box",
+            "atId": "p2",
+            "sizeMm": [
+              80,
+              60,
+              40
+            ]
+          }
+        }
+      ],
+      "cables": [
+        {
+          "id": "c1",
+          "name": "Cable 1",
+          "via": [
+            "p3",
+            "p2"
+          ],
+          "tensionN": 10
+        }
+      ]
+    }
+  },
+  "metadata": {},
+  "extensions": {}
+}

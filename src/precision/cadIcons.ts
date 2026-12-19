@@ -120,3 +120,18 @@ export const CenterlineIcon = createLucideIcon('cad-centerline', [
   ['path', { d: 'm11 13 2-2', key: 'short' }],
   ['path', { d: 'm15 9 6-6', key: 'long-end' }],
 ]);
+
+/* A link of a layout: two joints and the bar between them. */
+export const LayoutLinkIcon = createLucideIcon('cad-layout-link', [
+  ['circle', { cx: '5', cy: '19', r: '3', key: 'from' }],
+  ['circle', { cx: '19', cy: '5', r: '3', key: 'to' }],
+  ['path', { d: 'm7.1 16.9 9.8-9.8', key: 'bar' }],
+]);
+
+/* A cable pulled over a pulley. */
+export const TensionCableIcon = createLucideIcon('cad-tension-cable', [
+  ['circle', { cx: '12', cy: '9', r: '5', key: 'pulley' }],
+  ['path', { d: 'M7 9v12', key: 'left' }],
+  ['path', { d: 'M17 9v12', key: 'right' }],
+  ['path', { d: 'M12 9h.01', key: 'axle' }],
+]);

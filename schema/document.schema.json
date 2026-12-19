@@ -234,6 +234,10 @@
           "$ref": "#/$defs/GraspPoint",
           "default": null
         },
+        "layout": {
+          "$ref": "#/$defs/Layout",
+          "default": null
+        },
         "unusedPins": {
           "default": null,
           "items": {
@@ -646,6 +650,116 @@
         "size"
       ],
       "title": "BoxPrimitive",
+      "type": "object"
+    },
+    "CableFitting": {
+      "additionalProperties": false,
+      "description": "What a cable runs over, or is held by, at one of its points (2.32).",
+      "properties": {
+        "pointId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pointid",
+          "type": "string"
+        },
+        "kind": {
+          "default": null,
+          "enum": [
+            "bearing",
+            "bushed",
+            "guide"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "diameterMm": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 10000,
+          "title": "Diametermm",
+          "type": "number"
+        },
+        "otherSide": {
+          "default": null,
+          "title": "Otherside",
+          "type": "boolean"
+        },
+        "efficiency": {
+          "default": null,
+          "maximum": 1,
+          "minimum": 0.5,
+          "title": "Efficiency",
+          "type": "number"
+        },
+        "friction": {
+          "default": null,
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Friction",
+          "type": "number"
+        },
+        "holdsN": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 10000000,
+          "title": "Holdsn",
+          "type": "number"
+        }
+      },
+      "required": [
+        "pointId"
+      ],
+      "title": "CableFitting",
+      "type": "object"
+    },
+    "CableRope": {
+      "additionalProperties": false,
+      "description": "The cable chosen for a tendon, with the figures copied from the library item (2.32).",
+      "properties": {
+        "itemId": {
+          "default": null,
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Itemid",
+          "type": "string"
+        },
+        "itemVersion": {
+          "default": null,
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Itemversion",
+          "type": "string"
+        },
+        "construction": {
+          "default": null,
+          "enum": [
+            "steel-7x7",
+            "steel-7x19",
+            "hmpe",
+            "other"
+          ],
+          "title": "Construction",
+          "type": "string"
+        },
+        "diameterMm": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Diametermm",
+          "type": "number"
+        },
+        "breakingN": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 10000000,
+          "title": "Breakingn",
+          "type": "number"
+        }
+      },
+      "title": "CableRope",
       "type": "object"
     },
     "CableRoute": {
@@ -2259,7 +2373,7 @@
     },
     "FastenerFeature": {
       "additionalProperties": false,
-      "description": "The solid of a standard screw or pin modelled as its own part (2.30; pins 2.31).",
+      "description": "The solid of a standard screw or pin modelled as its own part (2.30; pins 2.34).",
       "properties": {
         "id": {
           "maxLength": 4096,
@@ -3176,6 +3290,275 @@
         "safetyFactor"
       ],
       "title": "InstanceDemand",
+      "type": "object"
+    },
+    "Layout": {
+      "additionalProperties": false,
+      "description": "A machine drawn as joint points, stand-ins and tension cables (2.31).",
+      "properties": {
+        "points": {
+          "items": {
+            "$ref": "#/$defs/LayoutPoint"
+          },
+          "maxItems": 2000,
+          "title": "Points",
+          "type": "array"
+        },
+        "standIns": {
+          "items": {
+            "$ref": "#/$defs/StandIn"
+          },
+          "maxItems": 2000,
+          "title": "Standins",
+          "type": "array"
+        },
+        "cables": {
+          "items": {
+            "$ref": "#/$defs/LayoutCable"
+          },
+          "maxItems": 500,
+          "title": "Cables",
+          "type": "array"
+        }
+      },
+      "required": [
+        "points",
+        "standIns",
+        "cables"
+      ],
+      "title": "Layout",
+      "type": "object"
+    },
+    "LayoutBox": {
+      "additionalProperties": false,
+      "description": "An envelope standing centred on a point.",
+      "properties": {
+        "kind": {
+          "const": "box",
+          "title": "Kind",
+          "type": "string"
+        },
+        "atId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Atid",
+          "type": "string"
+        },
+        "sizeMm": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "maximum": 100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Sizemm",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "atId",
+        "sizeMm"
+      ],
+      "title": "LayoutBox",
+      "type": "object"
+    },
+    "LayoutCable": {
+      "additionalProperties": false,
+      "description": "A tensioned cable from its first point, over the pulleys between, to its last.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "via": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 2,
+          "title": "Via",
+          "type": "array"
+        },
+        "tensionN": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Tensionn",
+          "type": "number"
+        },
+        "rope": {
+          "$ref": "#/$defs/CableRope",
+          "default": null
+        },
+        "terminationShare": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Terminationshare",
+          "type": "number"
+        },
+        "safetyFactor": {
+          "default": null,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Safetyfactor",
+          "type": "number"
+        },
+        "fittings": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/CableFitting"
+          },
+          "maxItems": 100,
+          "title": "Fittings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "via",
+        "tensionN"
+      ],
+      "title": "LayoutCable",
+      "type": "object"
+    },
+    "LayoutJoint": {
+      "additionalProperties": false,
+      "description": "What meets at a layout point moves about, or along, this unit axis.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "turns",
+            "slides"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "axis": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Axis",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "axis"
+      ],
+      "title": "LayoutJoint",
+      "type": "object"
+    },
+    "LayoutLink": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "link",
+          "title": "Kind",
+          "type": "string"
+        },
+        "from": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "From",
+          "type": "string"
+        },
+        "to": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "To",
+          "type": "string"
+        },
+        "widthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Widthmm",
+          "type": "number"
+        },
+        "thicknessMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Thicknessmm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "from",
+        "to",
+        "widthMm",
+        "thicknessMm"
+      ],
+      "title": "LayoutLink",
+      "type": "object"
+    },
+    "LayoutPoint": {
+      "additionalProperties": false,
+      "description": "A point of the layout, in assembly coordinates.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "atMm": {
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Atmm",
+          "type": "array"
+        },
+        "fixed": {
+          "default": null,
+          "title": "Fixed",
+          "type": "boolean"
+        },
+        "joint": {
+          "$ref": "#/$defs/LayoutJoint",
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "atMm"
+      ],
+      "title": "LayoutPoint",
       "type": "object"
     },
     "LibrarySource": {
@@ -5070,7 +5453,7 @@
     },
     "PinHoleStandard": {
       "additionalProperties": false,
-      "description": "The pin a hole is made for (2.31). A null length is whatever suits what the pin joins.",
+      "description": "The pin a hole is made for (2.34). A null length is whatever suits what the pin joins.",
       "properties": {
         "component": {
           "const": "pin",
@@ -5141,7 +5524,7 @@
     },
     "PinReference": {
       "additionalProperties": false,
-      "description": "An industry-standard dowel or clevis pin: what it is and its size (2.31). Its dimensions and\nstrength come from the standard's table in the frontend, never from the document.",
+      "description": "An industry-standard dowel or clevis pin: what it is and its size (2.34). Its dimensions and\nstrength come from the standard's table in the frontend, never from the document.",
       "properties": {
         "component": {
           "const": "pin",
@@ -5191,7 +5574,7 @@
     },
     "PinShearCheck": {
       "additionalProperties": false,
-      "description": "The load across a pin that the designer states for a hole (2.31).",
+      "description": "The load across a pin that the designer states for a hole (2.34).",
       "properties": {
         "shearN": {
           "maximum": 1000000000.0,
@@ -6572,6 +6955,74 @@
       "title": "StackSection",
       "type": "object"
     },
+    "StandIn": {
+      "additionalProperties": false,
+      "description": "A named part of the plan, drawn before it is designed.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "shape": {
+          "discriminator": {
+            "mapping": {
+              "box": "#/$defs/LayoutBox",
+              "link": "#/$defs/LayoutLink"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/LayoutLink"
+            },
+            {
+              "$ref": "#/$defs/LayoutBox"
+            }
+          ],
+          "title": "Shape"
+        },
+        "massKg": {
+          "default": null,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Masskg",
+          "type": "number"
+        },
+        "partId": {
+          "default": null,
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Partid",
+          "type": "string"
+        },
+        "nodeId": {
+          "default": null,
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Nodeid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "shape"
+      ],
+      "title": "StandIn",
+      "type": "object"
+    },
     "Study": {
       "additionalProperties": false,
       "description": "One analysis of one part. Vectors are in the coordinates of the document that holds\nthe study: the part's own, or the assembly's at its saved pose.",
@@ -7118,7 +7569,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.31",
+      "const": "2.34",
       "title": "Schema Version",
       "type": "string"
     },

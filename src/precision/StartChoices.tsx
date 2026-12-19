@@ -70,7 +70,7 @@ export function StartChoices({ onSketch, onLayout, onStarter, suggested, describ
   return <div className="start">
     <ul className="start-choices" aria-label="Ways to start">
       <Choice glyph="sketch" title="Sketch a part" hint="Pick a plane and draw." onClick={onSketch} />
-      <Choice glyph="layout" title="Lay out a machine" hint="An empty assembly. Layout tools are coming." onClick={onLayout} />
+      <Choice glyph="layout" title="Lay out a machine" hint="Draw links and joints, then fill them with parts." onClick={onLayout} />
       <Choice glyph="starter" title="Use a starter" hint="Arm, hand or car, to change." onClick={() => setChoosing(true)} buttonRef={trigger} />
     </ul>
     <div className="start-describe">

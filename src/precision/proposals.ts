@@ -6,6 +6,7 @@
  * proposals into a document feeds the same queue. */
 
 import { editFabrication, isFabrication, proposedDecision } from '../fabrication/propose';
+import { settleLayout } from '../layout/mounts';
 import { editDocument } from './documentFile';
 import {
   canonicalJson, identity, newAssembly, newPart,
@@ -97,7 +98,10 @@ function settle(draft: CadDocument, id: string, status: Proposal['status'], dire
 }
 
 const decide = <T extends CadDocument>(document: T, id: string, status: Proposal['status'], direction: Direction): T =>
-  editDocument(document, draft => settle(draft, id, status, direction));
+  editDocument(document, draft => {
+    settle(draft, id, status, direction);
+    if (draft.kind === 'assembly' && document.kind === 'assembly') settleLayout(draft, document);
+  });
 
 export function requirementProblem(document: CadDocument, proposal: Proposal): string | undefined {
   const waiting = proposal.requires.map(id => find(document, id)).find(item => item.status !== 'accepted');
@@ -131,7 +135,10 @@ export function acceptProposals<T extends CadDocument>(document: T, ids: string[
       checkAcceptable(draft, id);
       settle(draft, id, 'accepted', 'apply');
     }
-    if (draft.kind === 'assembly') dropStrandedSnaps(draft, ids);
+    if (draft.kind === 'assembly' && document.kind === 'assembly') {
+      dropStrandedSnaps(draft, ids);
+      settleLayout(draft, document);
+    }
   });
 }
 

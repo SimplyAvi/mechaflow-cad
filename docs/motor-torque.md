@@ -2,7 +2,7 @@
 
 A motor in an assembly says which joint it drives. The app then works out the torque that joint needs, from the design, and judges the motor through a gear ratio. It is a rough static estimate that answers one question: can this motor, through this reduction, move this joint at all. It is not a dynamic simulation, and the result says so.
 
-The numbers are in `src/library/motorTorque.ts`; the form is `src/library/MotorDrive.tsx`; the check is the `motors` provider in `src/checks/providers.ts`. Every figure goes through `src/units`, so it follows the project's [unit system](units.md).
+The numbers are in `src/library/motorTorque.ts`; the form is `src/library/MotorDrive.tsx`; the check is the `motors` provider in `src/checks/providers.ts`. Every figure goes through `src/units`, so it follows the project's [unit system](units.md). A [layout](layout.md) shows the same estimate for its joints before any motor or part is in the design. Where a [tension cable](layout.md#tension-cables) of the layout crosses the joint of a motor mounted on it, the holding torque counts the cable's pull, worked from the layout as drawn, and the check says how much it takes off or adds.
 
 ## Saying which joint a motor drives
 
@@ -24,7 +24,7 @@ All three parts are worked out about the joint's axis, in the joint's own frame,
 2. **The payload at its reach.** The brief's payload times g times its distance from the axis, across the axis. Where the design has a [grasp point](gripper.md) (set on the gripper body), the payload hangs from it: the distance is the grasp point's, measured from each joint, so the shoulder and the elbow each read their own lever. At the base of the chain, where the reach is measured from, the stated reach is held as well and the longer of the two is the lever, as in the [grip check](grip-check.md), so a design modeled shorter than its brief is not let off the brief; the joints beyond the base read only their own grasp point distance. A grasp point on a component that is not beyond the joint (on the base, say) puts no payload on it, and the result says so. With no grasp point the distance is the farthest corner of what is beyond the joint or, at the base of the chain, the stated reach where that is longer. The result says which: *read from the grasp point*, *the stated reach, longer than the N mm to the grasp point* (when the brief's reach is the longer), *the stated reach*, or neither.
 3. **An allowance to speed the move up.** The moment of inertia of what is beyond the joint (point masses, and the payload at its reach) times an angular acceleration worked out from the cycle time: one move takes half of the cycle, speeding up for half of it and slowing down for the other half, `α = 16 × span / cycle²`. The span is the drive's angle range on the joint, else its limits, else a quarter turn, said as assumed. The cycle time is the stated one, else 5 s, said as assumed. The speed the joint must reach is the drive's turning speed where one is set, else the peak of that move.
 
-The required torque is the sum, multiplied by the project's required safety factor (default 2, kept in the project charter and set in the Checks panel; a higher factor stated on the motor is used instead). The Drive of a mate (Angle range and Turning speed, in its panel) is what the check reads.
+The required torque is the sum, with the pull of any [tension cable](layout.md#tension-cables) across the joint taken off or added, multiplied by the project's required safety factor (default 2, kept in the project charter and set in the Checks panel; a higher factor stated on the motor is used instead). The Drive of a mate (Angle range and Turning speed, in its panel) is what the check reads.
 
 ### The gripper, and the motors, in the weight
 
@@ -40,11 +40,11 @@ A part beyond the joint with no mass yet is named and left out. A total with par
 
 ## What it answers
 
-The result in the panel, and the row in the Checks panel, say Pass, Fail, Not checked or Out of date, with the figures: each of the three parts, the safety factor, the motor's torque through the ratio and how much is to spare or short. A fail names the smallest reduction that would carry it. Under it, **Library motors that carry it** lists every library motor with the smallest ratio of 1, 3, 5, 10, 15, 20, 30, 50 or 100 that carries both torque and speed, with the torque and speed it then gives, those with a rated speed first.
+The result in the panel, and the row in the Checks panel, say Pass, Fail, Not checked or Out of date, with the figures: each of the three parts, what tension cables take off or add, the safety factor, the motor's torque through the ratio and how much is to spare or short. A fail names the smallest reduction that would carry it. Under it, **Library motors that carry it** lists every library motor with the smallest ratio of 1, 3, 5, 10, 15, 20, 30, 50 or 100 that carries both torque and speed, with the torque and speed it then gives, those with a rated speed first.
 
 The Checks row bears on the payload, the cycle time and the safety factor, so those needs read Pass or Fail from it. It does not bear on reach, which only sets the lever.
 
-**Out of date.** The check is recorded when you press the button. A fingerprint of the figures it rests on (the three torques, the speed, the motor, the joint, the ratio and efficiency) is kept with it. When the mass of a part, the payload, the reach, the grasp point, the cycle time, the joint's range or speed, the geometry or the gearing change, the figures no longer match and the row reads Out of date until you check again. A change to the required safety factor only changes the verdict, so it does not.
+**Out of date.** The check is recorded when you press the button. A fingerprint of the figures it rests on (the three torques, what tension cables take off or add, the speed, the motor, the joint, the ratio and efficiency) is kept with it. When the mass of a part, the payload, the reach, the grasp point, the cycle time, the joint's range or speed, the geometry, the gearing or the pull of a tension cable change, the figures no longer match and the row reads Out of date until you check again. A change to the required safety factor only changes the verdict, so it does not.
 
 ## Not done here
 
@@ -52,4 +52,4 @@ The Checks row bears on the payload, the cycle time and the safety factor, so th
 - The weight of the reduction, and the weight of the motor on the joint it drives.
 - Sliding joints, and joints in a closed loop of mates.
 - A reducer library. Gear ratios are the user's, from a fixed ladder when listing what passes.
-- Choosing the motor's joint from where it sits; the user says it.
+- Choosing the motor's joint from where it sits; the user says it. Only a motor mounted on a [layout](layout.md#motors-and-parts) joint has its recorded drive follow the joint it is on.

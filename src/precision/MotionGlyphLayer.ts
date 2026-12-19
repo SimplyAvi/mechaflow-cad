@@ -4,6 +4,9 @@ import { roleStates } from './motion';
 /** The motion role shown on one component. */
 export interface MotionGlyph { id: string; name: string; role: MotionRole }
 
+/** A box on the canvas, in pixels. */
+export interface ScreenBox { x: number; y: number; width: number; height: number }
+
 /** Where a component is on screen: its middle, in canvas pixels. */
 export type GlyphAnchor = (id: string) => { x: number; y: number } | null;
 
@@ -44,8 +47,10 @@ export class MotionGlyphLayer {
     }));
   }
 
-  update(anchor: GlyphAnchor): void {
-    const placed: { x: number; y: number; width: number; height: number }[] = [];
+  /** Places the chips clear of `taken` and returns where they went, for what else is drawn over the
+   * canvas to keep clear of. */
+  update(anchor: GlyphAnchor, taken: readonly ScreenBox[] = []): ScreenBox[] {
+    const placed: ScreenBox[] = [...taken];
     this.glyphs
       .map((glyph, i) => ({ element: this.root.children[i] as HTMLElement, at: anchor(glyph.id) }))
       // Upper chips keep their place; lower ones make way.
@@ -68,6 +73,7 @@ export class MotionGlyphLayer {
         placed.push({ x, y, width, height });
         element.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
       });
+    return placed.slice(taken.length);
   }
 
   dispose(): void {

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LayoutView } from '../layout/LayoutScene';
 import { memoryProject } from '../test/memoryDirectory';
 import { insertFromDialog, placementBar } from '../test/placing';
 import { saveDocument } from './documentFile';
@@ -8,14 +9,14 @@ import type { SolidPart } from './model';
 import { PART_DRAG } from './placeSources';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import { SavedDocuments } from './savedDocuments';
-import type { SceneEvents } from './SceneController';
+import type { LayoutMode, SceneEvents } from './SceneController';
 import { fitTargets, type Target } from './snap';
 
-const spies = vi.hoisted(() => ({ events: null as unknown, fail: false, setParts: vi.fn(), setPoses: vi.fn(), setPlacing: vi.fn(), aimClient: vi.fn() }));
+const spies = vi.hoisted(() => ({ events: null as unknown, fail: false, setParts: vi.fn(), setPoses: vi.fn(), setPlacing: vi.fn(), setLayout: vi.fn(), setMatePicking: vi.fn(), aimClient: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { if (spies.fail) throw Error('WebGL'); spies.events = events; }
-  setParts = spies.setParts; setPoses = spies.setPoses; setPlacing = spies.setPlacing; aimClient = spies.aimClient;
-  setSelected() {} setGhosts() {} setMatePicking() {} setPinning() {} setPin() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {}
+  setParts = spies.setParts; setPoses = spies.setPoses; setPlacing = spies.setPlacing; setLayout = spies.setLayout; aimClient = spies.aimClient;
+  setSelected() {} setGhosts() {} setMatePicking = spies.setMatePicking; setPinning() {} setPin() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {}
   setStudyMarks() {} setWiring() {} setPicking() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {}
   setFilter() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
 } }));
@@ -386,6 +387,206 @@ describe('placing an inserted part', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Tree' }));
     expect(inTree(/^Planar|^Fastened/)).not.toBeInTheDocument();
     if (keepsBase) expect(inTree(/^Base/)).toBeVisible();
+  });
+
+  it.each([['a servo', 'MG996R', /MG996R/, 'shaft'], ['a bearing', '608', bearing, 'middle']])('takes %s in hand to stand on a joint by the right part of it', async (_, search, name, mounts) => {
+    await workspace();
+    command('Layout');
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Layout' })).getByRole('button', { name: 'Add a first link' }));
+    command('Standard parts');
+    fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value: search } });
+    fireEvent.click(panel().getByRole('option', { name }));
+    fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+    expect(spies.setPlacing).toHaveBeenLastCalledWith(expect.objectContaining({ mounts }));
+  });
+
+  it('mounts a placed part dragged onto a joint, moves it to another, and leaves it there when let go elsewhere', async () => {
+    await workspace();
+    command('Layout');
+    const layout = within(screen.getByRole('complementary', { name: 'Layout' }));
+    fireEvent.click(layout.getByRole('button', { name: 'Add a first link' }));
+    fireEvent.click(layout.getByRole('button', { name: /^Add link from/ }));
+    const [first, second] = (spies.setLayout.mock.lastCall![0] as LayoutView).points;
+    command('Standard parts');
+    fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value: 'stepper' } });
+    fireEvent.click(panel().getByRole('option', { name: /NEMA 17/ }));
+    fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+    act(() => events().onPlaceDrop({ positionMm: [500, 300, 0], snap: null }));
+    const at = () => [...drawn()[0]!.position], { id } = drawn()[0]!, loose = at();
+    const dragTo = (mount?: string) => {
+      expect(events().onDragHover(id, true)).toBe(true);
+      expect(events().onDragStart(id, true)).toMatchObject({ free: true, mounts: expect.arrayContaining(mount ? [mount] : []) });
+      act(() => events().onFreeDrag(id, { translation: [7, 0, 0], snap: null, ...mount && { mount } }));
+    };
+    dragTo(first!.id);
+    expect(screen.getByRole('status', { name: 'Mate preview' })).toHaveTextContent('Release to mount on Joint 1.');
+    act(() => events().onDragEnd(true));
+    expect(at()).toEqual([...first!.at]);
+    expect(announced()).toHaveTextContent('on Joint 1.');
+    dragTo(second!.id);
+    act(() => events().onDragEnd(true));
+    expect(at()).toEqual([...second!.at]);
+    dragTo();
+    expect(at()).toEqual([...second!.at]);
+    act(() => events().onDragEnd(true));
+    expect(at()).toEqual([...second!.at]);
+    // With the joints out of view there is nowhere to take it, so the drag is the camera's.
+    expect(events().onDragHover(id, false)).toBe(false);
+    expect(events().onDragStart(id, false)).toBeNull();
+    undo();
+    expect(at()).toEqual([...first!.at]);
+    undo();
+    expect(at()).toEqual(loose);
+  });
+
+  it('keeps an unanchored mounted part on its joint, alone or by what is mated to it, unless it is let go on another', async () => {
+    await workspace();
+    command('Layout');
+    const layout = within(screen.getByRole('complementary', { name: 'Layout' }));
+    fireEvent.click(layout.getByRole('button', { name: 'Add a first link' }));
+    fireEvent.click(layout.getByRole('button', { name: /^Add link from/ }));
+    const [first, second] = (spies.setLayout.mock.lastCall![0] as LayoutView).points;
+    command('Standard parts');
+    fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value: 'stepper' } });
+    fireEvent.click(panel().getByRole('option', { name: /NEMA 17/ }));
+    fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+    act(() => events().onPlaceDrop({ positionMm: [...first!.at], snap: null, mount: { pointId: first!.id, turn: [0, 0, 0, 1] } }));
+    const { id } = drawn()[0]!, at = (part: string) => [...drawn().find(item => item.id === part)!.position];
+    const away = (part: string) => {
+      act(() => events().onFreeDrag(part, { translation: [0, 300, 0], snap: null }));
+      act(() => events().onDragEnd(true));
+    };
+    command('Anchor');
+    expect(commands().getByRole('button', { name: 'Anchor' })).toHaveAttribute('aria-pressed', 'false');
+    expect(events().onDragHover(id, false)).toBe(false);
+    expect(events().onDragStart(id, false)).toBeNull();
+    expect(events().onDragStart(id, true)).toMatchObject({ free: true, carried: [id], mounts: [second!.id] });
+    // What is said of it before it is dragged is what dragging it does.
+    act(() => events().onHover(id));
+    expect(screen.getByRole('status', { name: 'Relationship' })).toHaveTextContent(/is held in place by the layout$/);
+    act(() => events().onHover(null));
+    away(id);
+    expect(at(id)).toEqual([...first!.at]);
+
+    take(/^Link/);
+    const linkId = drawn().find(part => part.carried)!.id;
+    const face = (instanceId: string, z: number): Target => ({
+      kind: 'face', instanceId, triangles: [], center: [...first!.at], normal: [0, 0, z], areaMm2: 400, halfU: 10, halfV: 10, u: [1, 0, 0], v: [0, 1, 0],
+    });
+    const moving = face(linkId, -1), base = face(id, 1);
+    act(() => events().onPlaceDrop({ positionMm: [...first!.at], snap: null }));
+    command('Mate');
+    act(() => events().onMatePick(moving, { x: 10, y: 10 }));
+    act(() => events().onMatePick(base, { x: 200, y: 120 }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Joint' })).getByRole('radio', { name: 'Fixed' }));
+    const held = at(linkId);
+    expect(events().onDragStart(linkId, true)).toBeNull();
+    away(linkId);
+    expect([at(id), at(linkId)]).toEqual([[...first!.at], held]);
+    undo();
+
+    expect(events().onDragStart(id, true)).toMatchObject({ mounts: [second!.id] });
+    act(() => events().onFreeDrag(id, { translation: [0, 0, 0], snap: null, mount: second!.id }));
+    act(() => events().onDragEnd(true));
+    expect(at(id)).toEqual([...second!.at]);
+  });
+
+  it('gives the view to one command at a time: a layout tool, a mate, a range or a part in hand', async () => {
+    await workspace();
+    take(/^Base/);
+    act(() => events().onPlaceDrop({ positionMm: [0, 0, 0], snap: null }));
+    take(/^Link/);
+    act(() => events().onPlaceDrop({ positionMm: [0, 0, 300], snap: null }));
+    const [baseId, linkId] = ['Base', 'Link'].map(name => drawn().find(part => part.name.startsWith(name))!.id);
+    command('Layout');
+    const layout = within(screen.getByRole('complementary', { name: 'Layout' }));
+    const tool = () => fireEvent.click(layout.getByRole('button', { name: 'Link' }));
+    const worked = () => { const { editable, drawing } = spies.setLayout.mock.lastCall![1] as LayoutMode; return [editable, drawing]; };
+    const rubber = () => (spies.setLayout.mock.lastCall![0] as LayoutView).preview;
+    tool();
+    expect(worked()).toEqual([true, true]);
+    act(() => events().onLayoutClick({ pointId: null, lineId: null, atMm: [0, 0, 500] }));
+    act(() => events().onLayoutHover({ pointId: null, atMm: [100, 0, 500] }));
+    expect(rubber()).not.toBeNull();
+
+    command('Mate');
+    expect(spies.setMatePicking).toHaveBeenLastCalledWith(null);
+    expect([worked(), rubber()]).toEqual([[false, false], null]);
+    tool();
+    expect(spies.setMatePicking).toHaveBeenLastCalledWith(undefined);
+    expect(worked()).toEqual([true, true]);
+
+    const edge = (instanceId: string, z: number): Target => ({ kind: 'edge', instanceId, center: [0, 0, z], direction: [1, 0, 0], lengthMm: 100, triangles: [], normals: [[0, 1, 0], [0, 0, 1]] });
+    command('Mate');
+    act(() => events().onMatePick(edge(linkId, 300), { x: 10, y: 10 }));
+    act(() => events().onMatePick(edge(baseId, 10), { x: 20, y: 20 }));
+    expect(worked()).toEqual([true, true]);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Joint' })).getByRole('button', { name: 'Set range by dragging' }));
+    expect(screen.getByRole('group', { name: 'Joint range' })).toBeVisible();
+    expect(worked()).toEqual([false, false]);
+    tool();
+    expect(screen.queryByRole('group', { name: 'Joint range' })).not.toBeInTheDocument();
+    expect(worked()).toEqual([true, true]);
+
+    take(/^Link/);
+    expect(worked()).toEqual([false, false]);
+    tool();
+    expect(screen.queryByRole('region', { name: /^Placing/ })).not.toBeInTheDocument();
+    expect(worked()).toEqual([true, true]);
+  });
+
+  it('still tries the joint a mounted part turns on, and leaves an anchored part to the camera', async () => {
+    await workspace();
+    command('Layout');
+    const layout = within(screen.getByRole('complementary', { name: 'Layout' }));
+    fireEvent.click(layout.getByRole('button', { name: 'Add a first link' }));
+    fireEvent.click(layout.getByRole('button', { name: /^Add link from/ }));
+    const [first, second] = (spies.setLayout.mock.lastCall![0] as LayoutView).points;
+    const insert = (search: string, name: RegExp, mount?: string) => {
+      if (!screen.queryByRole('complementary', { name: 'Standard parts' })) command('Standard parts');
+      fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value: search } });
+      fireEvent.click(panel().getByRole('option', { name }));
+      fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+      act(() => events().onPlaceDrop({ positionMm: [...first!.at], snap: null, ...mount && { mount: { pointId: mount, turn: [0, 0, 0, 1] } } }));
+      return drawn().at(-1)!.id;
+    };
+    insert('stepper', /NEMA 17/, first!.id);
+    const wheel = insert('608', bearing, first!.id);
+    expect(events().onDragStart(wheel, true)).toMatchObject({ dofs: ['rz'], mounts: [second!.id] });
+    const turn = () => drawn().find(part => part.id === wheel)!.rotation;
+    const before = [...turn()];
+    act(() => events().onDrag(wheel, { tx: 0, ty: 0, tz: 0, rz: 0.5 }));
+    act(() => events().onDragEnd(true));
+    expect(turn()).not.toEqual(before);
+    const plate = insert('608', bearing);
+    expect(events().onDragStart(plate, true)).toMatchObject({ free: true });
+    command('Anchor');
+    expect(events().onDragHover(plate, true)).toBe(false);
+    expect(events().onDragStart(plate, true)).toBeNull();
+  });
+
+  it('still undoes an accepted tree node whose motor was dropped on a joint', async () => {
+    await workspace({ assembly: false });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Document' })).getByRole('button', { name: 'New design…' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'New design' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'What are you building?' }), { target: { value: 'A robot arm, 5 lb payload' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(dialog.getByRole('radio', { name: /industrial/i }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Create blank design' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Accept all \d+$/ }));
+    command('Layout');
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Layout' })).getByRole('button', { name: 'Add a first link' }));
+    const pointId = (spies.setLayout.mock.lastCall![0] as LayoutView).points[0]!.id;
+    if (!screen.queryByRole('tree', { name: 'System tree' })) fireEvent.click(screen.getByRole('tab', { name: 'System' }));
+    motor(/NEMA 17/);
+    act(() => events().onPlaceDrop({ positionMm: [0, 0, 0], snap: null, mount: { pointId, turn: [0, 0, 0, 1] } }));
+    expect(announced()).toHaveTextContent('Mounted on Joint 1.');
+    if (!screen.queryByRole('complementary', { name: 'Proposals' })) fireEvent.click(screen.getByRole('button', { name: /^Proposals/ }));
+    const queue = within(screen.getByRole('complementary', { name: 'Proposals' }));
+    fireEvent.keyDown(within(queue.getByRole('tree', { name: 'Proposed parts' })).getByRole('treeitem', { name: /Shoulder motor/ }), { key: 'Enter' });
+    fireEvent.click(queue.getByRole('button', { name: 'Undo accept' }));
+    expect(queue.queryByRole('alert')).not.toBeInTheDocument();
+    expect(queue.getByRole('article', { name: 'Shoulder motor' })).toHaveTextContent('To review');
   });
 
   it('keeps the next copy in hand until the quantity is placed, and leaves out the rest on Escape', async () => {

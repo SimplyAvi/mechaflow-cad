@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.31';
+export const DOCUMENT_SCHEMA_VERSION = '2.34';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -51,7 +51,7 @@ export interface ScrewReference {
   lengthMm: number;
   grade: ScrewGrade;
 }
-/** The kinds of pin a design can reference (2.31): an ISO 8734 hardened dowel pin, an ISO 2338 dowel pin and an ISO 2341 clevis pin. */
+/** The kinds of pin a design can reference (2.34): an ISO 8734 hardened dowel pin, an ISO 2338 dowel pin and an ISO 2341 clevis pin. */
 export type PinType = 'dowel-hardened' | 'dowel' | 'clevis';
 export type PinGrade = 'hardened' | 'St' | 'A1';
 /** An industry-standard pin: what it is and its size. Its dimensions and strength come from the
@@ -90,7 +90,7 @@ export interface PinShearCheck {
   /** The shear strength of the pin's steel, where the designer has a better figure than the table's. */
   strengthMpa?: number;
 }
-/** The pin a hole is made for (2.31). The hole's diameter is the pin's nominal one, and its fit sets the tolerance. */
+/** The pin a hole is made for (2.34). The hole's diameter is the pin's nominal one, and its fit sets the tolerance. */
 export interface PinHoleStandard extends Omit<PinReference, 'lengthMm'> {
   /** Null is whatever length suits what the pin joins. */
   lengthMm: number | null;
@@ -457,7 +457,7 @@ export interface ShearPlane {
   /** How many planes cut the screw or pin; null counts the parts it holds. */
   count: number | null;
   through: 'threads' | 'shank';
-  /** A pin's shear strength, where the designer has a better figure than the table's (2.31). */
+  /** A pin's shear strength, where the designer has a better figure than the table's (2.34). */
   strengthMpa?: number;
 }
 export interface AssemblyInstance {
@@ -567,6 +567,67 @@ export interface ReferenceLink {
 export interface Assumption { id: string; label: string; value: number; unit: string | null; reason: string }
 /** Where a gripper holds what it picks up, in one instance's part coordinates, so it moves with it. */
 export interface GraspPoint { instanceId: string; atMm: Vec3; basis: 'between-jaws' | 'entered' }
+/** What meets at a layout point moves about, or along, this unit axis. */
+export interface LayoutJoint { kind: 'turns' | 'slides'; axis: Vec3 }
+/** A point of the layout, in assembly coordinates and millimetres. */
+export interface LayoutPoint {
+  id: string; name: string; atMm: Vec3;
+  /** Held by the ground or the machine's frame. */
+  fixed?: boolean;
+  joint?: LayoutJoint;
+}
+/** A link between two points, or an envelope standing centred on one. */
+export type LayoutShape =
+  | { kind: 'link'; from: string; to: string; widthMm: number; thicknessMm: number }
+  | { kind: 'box'; atId: string; sizeMm: Vec3 };
+/** A named part of the plan, drawn before it is designed. */
+export interface StandIn {
+  id: string; name: string; shape: LayoutShape;
+  /** What the user says it weighs. Without one a link is estimated and a box is left out. */
+  massKg?: number;
+  /** The part designed for it, once one has been started. */
+  partId?: string;
+  /** The group of the system tree it stands for, which its part is planned under. */
+  nodeId?: string;
+}
+/** What a cable is made of. `construction` decides which published pulley sizes and friction apply. */
+export type CableConstruction = 'steel-7x7' | 'steel-7x19' | 'hmpe' | 'other';
+/** The cable chosen for a tendon. The figures are copied from the library item when it is chosen, so a
+ * later library revision does not change them, and the user may type over them. */
+export interface CableRope {
+  itemId?: string; itemVersion?: string;
+  construction?: CableConstruction;
+  diameterMm?: number;
+  /** The maker's breaking strength, N. */
+  breakingN?: number;
+}
+/** What a cable runs over, or is held by, at one of its points. Ends are anchors and use `holdsN` only. */
+export interface CableFitting {
+  pointId: string;
+  /** A pulley on ball bearings (the default), one on a plain bushing, or a fixed guide the cable slides over. */
+  kind?: 'bearing' | 'bushed' | 'guide';
+  /** The diameter the cable bends round, mm. Without one the point is taken as it is. */
+  diameterMm?: number;
+  /** Pass the other side of the pulley than the bend of the drawing suggests. */
+  otherSide?: boolean;
+  /** The share of the tension a pulley passes on. */
+  efficiency?: number;
+  /** The friction coefficient of a fixed guide. */
+  friction?: number;
+  /** What the pulley or anchor holds, N. */
+  holdsN?: number;
+}
+/** A tensioned cable from its first point, over the pulleys between, to its last. */
+export interface LayoutCable {
+  id: string; name: string; via: string[]; tensionN: number;
+  rope?: CableRope;
+  /** The share of the cable's breaking strength its end fittings hold. */
+  terminationShare?: number;
+  /** The design factor on the cable's strength. */
+  safetyFactor?: number;
+  fittings?: CableFitting[];
+}
+export interface Layout { points: LayoutPoint[]; standIns: StandIn[]; cables: LayoutCable[] }
 export interface AssemblyDocument extends DocumentBase {
   brief?: DesignBrief;
   referenceLinks?: ReferenceLink[];
@@ -583,6 +644,8 @@ export interface AssemblyDocument extends DocumentBase {
   proposals: Proposal<AssemblyChange>[];
   studies?: Study[];
   decisions?: Decision[];
+  /** The machine drawn as joint points, stand-ins and tension cables (2.31). */
+  layout?: Layout;
   /** Where the gripper holds a part: what the motor check reads the payload lever from. */
   graspPoint?: GraspPoint;
 }

@@ -2,12 +2,12 @@ import {
   Activity, Anchor, Bolt, BookMarked, Box, Boxes, Cable, Check, Circle, CircleQuestionMark, DraftingCompass, Drill, Download, Equal, Expand, Eye,
   Factory, FilePlus, FileText, FlaskConical, FlipHorizontal2, FolderOpen, Gauge, Hexagon, Inbox, LibraryBig, Link2, ListChecks, ListTree, Maximize2, MousePointer2,
   MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, RulerDimensionLine, Save, Scale, ScanLine,
-  Slash, Spline, Square, SquareArrowOutUpRight, SquarePen, SquareRoundCorner, Store, Trash2, Undo2, VectorSquare, WandSparkles, X, type LucideIcon,
+  Slash, Spline, Square, SquareArrowOutUpRight, SquareDashed, SquarePen, SquareRoundCorner, Store, Trash2, Undo2, VectorSquare, WandSparkles, Waypoints, X, type LucideIcon,
 } from 'lucide-react';
 import { analysisProblem } from '../analysis/run';
 import {
   ArcIcon, CenterlineIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon,
-  LinearPatternIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, PinIcon, ScrewIcon, TangentIcon, ThreadIcon, VerticalIcon,
+  LayoutLinkIcon, LinearPatternIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, PinIcon, ScrewIcon, TangentIcon, TensionCableIcon, ThreadIcon, VerticalIcon,
 } from './cadIcons';
 import type { StandardView } from './camera';
 import { isStandardPart, type ConstraintKind } from './documents';
@@ -19,6 +19,7 @@ import { canCloseLoop, type SketchTool } from './sketchDraft';
 import { analysisRefusal, subjectOf } from './studies';
 import { systemTreeProblem } from './systemTree';
 import type { Documents } from './useDocuments';
+import type { LayoutTool } from '../layout/useLayout';
 import { copyable, type OpenKind } from './featureDraft';
 import type { Modeling } from './useModeling';
 import type { Projects } from '../workspace/useWorkspace';
@@ -110,6 +111,14 @@ export interface CommandContext {
   onSizeFasteners: () => void;
   onToggleWiring: () => void;
   wiringOpen: boolean;
+  layoutOpen: boolean;
+  onToggleLayout: () => void;
+  /** The layout tool in hand, while the layout is being worked on. */
+  layoutTool: LayoutTool | null;
+  onDrawLayout: (tool: LayoutTool) => void;
+  /** Something of the layout is selected, which Delete then takes. */
+  layoutSelection: boolean;
+  onDeleteLayout: () => void;
   onOpen: () => void;
   onNewDesign: () => void;
   onInsert: () => void;
@@ -132,7 +141,7 @@ export interface CommandContext {
   waiting: number;
 }
 
-export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, base, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -208,6 +217,11 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
   const view = Object.fromEntries(standardViews.map(({ view, label, key }) =>
     [`view-${view}`, { label, icon: Box, shortcuts: [{ key }], hint: `${label} view`, reason: noScene, run: () => onView(view) }]),
   ) as Record<`view-${StandardView}`, Command>;
+
+  const drawLayout = (tool: LayoutTool, label: string, icon: LucideIcon, hint: string): Command => ({
+    label, icon, hint, pressed: layoutTool === tool, geometry: true,
+    reason: locked || noDocument || (!assembling.assembly && 'A layout belongs to an assembly.'), run: () => onDrawLayout(tool),
+  });
 
   const commands = {
     newDesign: { icon: FilePlus, label: 'New design…', reason: locked, run: onNewDesign },
@@ -286,10 +300,11 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       icon: Trash2, label: 'Delete', shortcuts: [{ key: 'Delete' }, { key: 'Backspace' }],
       hint: assembling.assembly ? 'Delete the selected component or mate' : 'Delete the selected geometry or feature',
       reason: sketching ? !modeling.picked.length && 'Select geometry to delete.'
-        : assembling.assembly ? unready || held || (!component && !selectedMate && 'Select a component or mate to delete.')
+        : layoutSelection ? unready : assembling.assembly ? unready || held || (!component && !selectedMate && 'Select a component or mate to delete.')
           : !removable && 'Only sketch geometry, added bosses, cuts, holes, patterns, threads, blends and planes can be deleted. Undo takes back a step.',
       run: () => {
         if (sketching) modeling.deletePicked();
+        else if (layoutSelection) onDeleteLayout();
         else if (removable) modeling.removeFeature(removable.id);
         else if (selectedMate) assembling.deleteMate(selectedMate.id);
         else assembling.remove(component!.id);
@@ -417,6 +432,13 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       icon: SquareArrowOutUpRight, label: 'Open part', hint: 'Open the selected component or tree node to model it',
       reason: locked || (!onOpenPart && (openPartReason ?? 'Select a component or a part in the system tree first.')), run: () => onOpenPart?.(),
     },
+    layout: {
+      icon: Waypoints, label: 'Layout', hint: 'Plan the machine as links, joints and envelopes, and see what each joint needs', expanded: layoutOpen,
+      reason: locked || noDocument || (!assembling.assembly && 'A layout belongs to an assembly.'), run: onToggleLayout,
+    },
+    drawLink: drawLayout('link', 'Link', LayoutLinkIcon, 'Draw links end to end; joints go where they meet'),
+    drawBox: drawLayout('box', 'Envelope', SquareDashed, 'Stand a box for something that takes up room'),
+    drawCable: drawLayout('cable', 'Cable', TensionCableIcon, 'Run a tension cable between points, over pulleys'),
     wiring: {
       icon: Cable, label: 'Wiring', shortcuts: [{ key: 'w' }], hint: 'Connect pins, route cables and list what to buy', expanded: wiringOpen,
       reason: noDocument || (!assembling.assembly && 'Wiring belongs to assemblies.'), run: onToggleWiring,

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Box3, Vector3 } from 'three';
+import { isMotor, mountOn } from '../layout/mounts';
 import { nodeInstanceId, recordPlacement } from '../library/breakdown';
 import type { WithFitNote } from '../library/holeFit';
 import { isLibraryPart } from '../library/part';
@@ -28,6 +29,8 @@ interface Held {
   turn: Turn;
   positionMm: Vec3;
   snap: Aim['snap'];
+  /** The layout joint it stands on, and how that turns it. */
+  mount?: Aim['mount'];
   /** The pointer put it where it is, rather than a nudge or a typed position. */
   aimed: boolean;
   /** What was on screen before `owner` was started to take this part, so not inserting it goes back there. */
@@ -49,6 +52,9 @@ export interface Carried {
   snap: Aim['snap'];
   /** The same, said in a line. */
   snapping: string | null;
+  /** How it can stand on a layout joint, when the assembly has any: a motor by its shaft, anything else by its middle. */
+  mounts?: 'shaft' | 'middle';
+  mount?: Aim['mount'];
   /** The pointer put it where it is, rather than a nudge or a typed position. */
   aimed: boolean;
 }
@@ -77,6 +83,11 @@ function build(target: AssemblyDocument, source: PlaceSource, key: string): Buil
   return { assembly: made.assembly, instanceId: instance.id, box: new Box3(new Vector3(...min), new Vector3(...max)), library: isLibraryPart(part) };
 }
 
+/** A motor stands on a joint by its shaft, anything else by its middle. */
+function mountsAs(built: Built): 'shaft' | 'middle' | undefined {
+  if (!built.assembly.layout?.points.some(point => point.joint)) return undefined;
+  return isMotor(built.assembly, built.assembly.instances.find(item => item.id === built.instanceId)!) ? 'shaft' : 'middle';
+}
 const posed = (built: Built, positionMm: Vec3, turn: Turn): AssemblyDocument => ({
   ...built.assembly,
   instances: built.assembly.instances.map(item => item.id === built.instanceId ? { ...item, positionMm, rotationRad: turnRotation(turn) } : item),
@@ -84,6 +95,8 @@ const posed = (built: Built, positionMm: Vec3, turn: Turn): AssemblyDocument => 
 
 /** Where Escape puts it: the part's own origin on the assembly's. A library part's origin is inside it, so it is stood on the floor. */
 const atOrigin = (built: Built, turn: Turn): Vec3 => built.library ? [0, 0, -turnedBox(built.box, turn).min.z || 0] : [0, 0, 0];
+
+const layoutName = (assembly: AssemblyDocument, pointId: string) => assembly.layout?.points.find(point => point.id === pointId)?.name ?? 'the joint';
 
 /** A part held on the cursor until it is put down. Nothing is recorded before then. */
 export function usePlacement(documents: Documents, { attempt, withFitNote, onPlaced, onAbandon, locked }: Host) {
@@ -105,32 +118,36 @@ export function usePlacement(documents: Documents, { attempt, withFitNote, onPla
   const snap = held?.snap && built && !mateRefusal(built.assembly, held.snap.base.instanceId, built.instanceId) ? held.snap : null;
   const shown = useMemo(() => {
     if (!held || !built) return null;
-    const pose = posed(built, held.positionMm, held.turn);
+    const pose = posed(built, held.positionMm, held.mount?.turn ?? held.turn);
     return snap ? carryGroup(pose, built.instanceId, snap.fit.transform) : pose;
   }, [built, held, snap]);
 
   const carried: Carried | null = held && built && shown ? {
     key: held.key, instanceId: built.instanceId, name: held.source.name, via: held.via, number: held.done + 1, total: held.source.count,
     turn: held.turn, positionMm: shown.instances.find(item => item.id === built.instanceId)!.positionMm,
-    aimed: held.aimed, snap, snapping: snap ? snapPlan(shown, snap, held.via === 'drag' ? 'Drop to mate.' : 'Click to mate.').text : null,
+    aimed: held.aimed, snap, mounts: mountsAs(built), mount: held.mount,
+    snapping: snap ? snapPlan(shown, snap, held.via === 'drag' ? 'Drop to mate.' : 'Click to mate.').text
+      : held.mount ? `${held.via === 'drag' ? 'Drop' : 'Click'} to mount on ${layoutName(built.assembly, held.mount.pointId)}.` : null,
   } : null;
 
   /** Record it where `aim` says, as one step, and pick up the next copy if there are more. */
   const put = (aim: Aim, last: boolean) => attempt(() => {
     if (!held || !built || !assembly) return;
-    const pose = posed(built, aim.positionMm, held.turn);
+    const pose = posed(built, aim.positionMm, aim.mount?.turn ?? held.turn);
     const { instanceId } = built;
     const mated = aim.snap && !mateRefusal(pose, aim.snap.base.instanceId, instanceId) ? aim.snap : null;
     const choice = mated && choicesFor(mated.base.kind)[0];
     const snapped = mated && choice ? addSnapMate(pose, jointInput(mated, choice)) : null;
-    const next = recordPlacement(snapped?.assembly ?? pose, instanceId, snapped?.mateId);
+    const placed = recordPlacement(snapped?.assembly ?? pose, instanceId, snapped?.mateId);
+    const next = aim.mount ? mountOn(placed, instanceId, aim.mount.pointId) : placed;
+    const where = aim.mount ? ` Mounted on ${layoutName(placed, aim.mount.pointId)}.` : '';
     const { count, label, message } = held.source;
     const which = count > 1 ? ` ${held.done + 1} of ${count} placed.` : '';
     const left = count - held.done - 1;
     const rest = !left ? '' : last ? ` The other ${left} ${left === 1 ? 'was' : 'were'} not inserted.` : ' Click to place the next one.';
-    documents.apply(next, label, `${message(assembly)}${mated && choice && snapped ? ` ${withFitNote(snapped, jointMade(pose, mated, choice))}` : ''}${which}${rest}`);
+    documents.apply(next, label, `${message(assembly)}${mated && choice && snapped ? ` ${withFitNote(snapped, jointMade(pose, mated, choice))}` : ''}${where}${which}${rest}`);
     if (!held.source.keepsSelection) onPlaced(instanceId);
-    setState(left && !last ? { ...held, key: identity(), done: held.done + 1, positionMm: aim.positionMm, snap: null } : null);
+    setState(left && !last ? { ...held, key: identity(), done: held.done + 1, positionMm: aim.positionMm, snap: null, mount: undefined } : null);
   });
 
   return {
@@ -154,10 +171,10 @@ export function usePlacement(documents: Documents, { attempt, withFitNote, onPla
         setState({ key: identity(), owner: target!.id, source: next, via, done: 0, turn: unturned, positionMm: atOrigin(placed, unturned), snap: null, aimed: false, ...back !== undefined && { back } });
       });
     },
-    aim(aim: Aim) { setState(current => current && { ...current, positionMm: aim.positionMm, snap: aim.snap, aimed: true }); },
+    aim(aim: Aim) { setState(current => current && { ...current, positionMm: aim.positionMm, snap: aim.snap, mount: aim.mount, aimed: true }); },
     /** Put it down where the pointer says, or where it is now. */
     drop(aim?: Aim) {
-      if (held) put(aim ?? { positionMm: held.positionMm, snap: held.snap }, false);
+      if (held) put(aim ?? { positionMm: held.positionMm, snap: held.snap, mount: held.mount }, false);
     },
     /** Put it at the origin and take nothing further in hand. */
     dropAtOrigin() {
@@ -173,16 +190,16 @@ export function usePlacement(documents: Documents, { attempt, withFitNote, onPla
     turn(axis: Axis, quarters: 1 | -1) {
       if (!held || !built || !carried) return;
       const turn = turned(held.turn, axis, quarters);
-      setState({ ...held, turn, positionMm: restAt(built.box, turn, footOf(built.box, held.turn, carried.positionMm)), snap: null });
+      setState({ ...held, turn, positionMm: restAt(built.box, turn, footOf(built.box, held.turn, carried.positionMm)), snap: null, mount: undefined });
     },
     /** Set the origin exactly, which leaves any snap. */
     moveTo(positionMm: Vec3) {
-      if (held) setState({ ...held, positionMm, snap: null, aimed: false });
+      if (held) setState({ ...held, positionMm, snap: null, mount: undefined, aimed: false });
     },
     nudge(by: Vec3) {
       if (!held || !carried) return;
       const [x, y, z] = carried.positionMm.map((value, i) => Math.round((value + by[i]) * 1000) / 1000);
-      setState({ ...held, positionMm: [x, y, z], snap: null, aimed: false });
+      setState({ ...held, positionMm: [x, y, z], snap: null, mount: undefined, aimed: false });
     },
   };
 }

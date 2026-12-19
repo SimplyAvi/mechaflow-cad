@@ -1,6 +1,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
+import { staysPut } from '../layout/mounts';
 import type { AssemblyDocument, Mate } from './documents';
 import type { DragJoint } from './jointDrag';
 import {
@@ -176,7 +177,7 @@ function ofComponent(assembly: AssemblyDocument, id: string, units: AuthoringUni
       hint: `Drag to try it. ${UNDO}`,
     };
   }
-  if (!carryRefusal(assembly, id)) {
+  if (!staysPut(assembly, id)) {
     const moves = groupOf(assembly, id);
     return {
       moves, freedom: null, links,
@@ -187,7 +188,7 @@ function ofComponent(assembly: AssemblyDocument, id: string, units: AuthoringUni
   const own = tree.joints.find(item => item.childId === id);
   const text = assembly.instances.find(item => item.id === id)!.grounded ? `${name} is anchored and stays put`
     : own ? `${jointSentence(assembly, own.mate, units, tree)}. It is held where it is.`
-      : roleSentence(assembly, id);
+      : carryRefusal(assembly, id) ? roleSentence(assembly, id) : `${name} is held in place by the layout`;
   return { moves: rigidWith(assembly, tree, id), freedom: null, links, text, hint: null };
 }
 

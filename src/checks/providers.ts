@@ -17,6 +17,8 @@ import { hasNuts, holeTakes, jointsOf, misfits, missingHoles, threadsFitting, tw
 import { holeFitNotes, lowerFirst } from '../library/holeFit';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from '../library/loadMark';
 import { judgeMotor } from '../library/motorTorque';
+import { judgeCable } from '../layout/cableCheck';
+import { jointLoads, leftOutOf } from '../layout/loads';
 import { checkSelection, type Check } from '../library/selection';
 import { proposeFastenerSizing, SIZING_RECIPE } from '../library/sizing';
 import { itemFor, type LibraryView } from '../library/view';
@@ -322,6 +324,29 @@ const motors: CheckProvider = {
       });
     }
     return entries;
+  },
+};
+
+/* Each tension cable of the layout: its highest tension against what it and its end fittings hold, its pulleys
+ * against the published sizes, and anchors and pulleys against what the user says they hold. */
+const tendons: CheckProvider = {
+  id: 'tendons',
+  run({ document, library, units, rebuilt, safetyFactor, stated }) {
+    if (document.kind !== 'assembly' || !document.layout?.cables.length) return [];
+    const { layout } = document;
+    const loads = jointLoads(document, { needs: stated, rebuilt, library, safetyFactor: safetyFactor.value });
+    return layout.cables.map((cable): CheckEntry => {
+      const judged = judgeCable(layout, cable, units, safetyFactor.value);
+      const across = loads.filter(load => load.need && load.cableIds.includes(cable.id)).map(load =>
+        `At ${load.name} the cables ${load.cableNm < 0 ? 'take' : 'add'} ${units.fixed('torque', Math.abs(load.cableNm), { digits: 3 })} ${load.cableNm < 0 ? 'off' : 'to'} the holding torque, so it needs ${units.fixed('torque', load.need!.totalNm, { digits: 3 })}.${load.missing.length ? ` This counts only what has been weighed. ${leftOutOf(load)}` : ''}`);
+      return {
+        id: `tendon:${cable.id}`, title: `${cable.name}: tension cable strength`, state: judged.state, why: judged.why,
+        ...judged.fix && { fix: judged.fix }, ...judged.caution && { caution: judged.caution }, ...judged.figures && { figures: judged.figures },
+        working: { source: 'A rough static estimate of a steady pull, with pulley friction', steps: [...judged.steps, ...across] },
+        needs: judged.judged ? ['safety-factor'] : [], components: [], show: { kind: 'layout', itemId: cable.id },
+        source: 'Cable tension against breaking strength, pulley sizes and rated loads',
+      };
+    });
   },
 };
 
@@ -653,4 +678,4 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
   }];
 }
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, pinJoints, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, wires, wireHeat, wiringCoverage, pinRules, downloads];
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, pinJoints, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];
