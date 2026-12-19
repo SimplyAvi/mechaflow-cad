@@ -106,8 +106,8 @@ describe('a hole with a seat', () => {
   const added = (part: PartDocument, id: string, face: 'start' | 'end', diameterMm: number, depthMm: number | null, standard?: HoleStandard, at: [number, number] = [20, 20]): PartDocument =>
     putModifier(part, { id, kind: 'hole', name: id, metadata: {}, face: { featureId: part.body!.featureId, face }, at, diameterMm, depthMm, ...standard && { standard } });
 
-  it.each([['counterbore', 20], ['counterbore', 21], ['countersink', 20], ['countersink', 21]] as const)('says a hole is already there where a %s is added over a wider hole feature, centered or at %s mm', (kind, x) => {
-    const made = added(added(plate(), 'wide', 'end', 8, null), 'hole', 'end', 5.5, null, kind === 'counterbore' ? counterbored('M5x0.8') : countersunk('M5x0.8'), [x, 20]);
+  it.each([['counterbore', 5.5, 20], ['counterbore', 8, 20], ['counterbore', 8, 21], ['countersink', 5.5, 20], ['countersink', 8, 20], ['countersink', 8, 21]] as const)('says a hole is already there where a %s is added over a Ø%s mm hole feature, centered or at %s mm', (kind, diameterMm, x) => {
+    const made = added(added(plate(), 'earlier', 'end', diameterMm, null), 'hole', 'end', 5.5, null, kind === 'counterbore' ? counterbored('M5x0.8') : countersunk('M5x0.8'), [x, 20]);
     expect(build(made).failure).toMatchObject({ featureId: 'hole', message: expect.stringMatching(/already a hole/) });
   });
 

@@ -234,9 +234,9 @@ function seatMisfits(joint: Joint): Misfit[] {
   }
   for (const hole of joint.holes) {
     if (!hole.seat || !hole.clamped) continue;
-    const underHead = seatFaces(hole, 1), atNut = seatFaces(hole, -1);
+    const underHead = hole === top && seatFaces(hole, 1), atNut = hole === under && seatFaces(hole, -1);
     if (hole.seat.kind === 'countersink') {
-      if (!countersunk && underHead && hole === top) {
+      if (!countersunk && underHead) {
         add(hole, `${hole.partName} is countersunk for a ${hole.standard ? typeName(hole.standard.type) : 'countersunk screw'}, and the ${typeName(screw.type)} of ${joint.screw.name} bears only on its rim.`,
           `Open ${hole.partName} and change the hole's type, or use the countersunk screw it is made for.`);
       }
@@ -252,7 +252,7 @@ function seatMisfits(joint: Joint): Misfit[] {
       add(hole, `${name} is ${mm(across)} mm across, too wide for the Ø${mm(hole.seat.diameterMm)} mm counterbore in ${hole.partName}.`,
         entry === joint ? `Use the screw the hole is made for, or open ${hole.partName} and change the hole's type.` : `Remove ${(entry as Joint['washers'][number]).instance.name}, or open ${hole.partName} and change the hole's type.`);
     }
-    if (countersunk && underHead && hole === top) {
+    if (countersunk && underHead) {
       add(hole, `${joint.screw.name} is countersunk, and ${hole.partName} has a counterbore, whose flat floor its head does not sit on.`,
         `Open ${hole.partName} and set the hole's type to Countersink, then ${placeAgain(joint)}`);
     }

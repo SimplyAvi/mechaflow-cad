@@ -1063,6 +1063,19 @@ describe('a nut in a counterbore', () => {
     expect(jointOf(acceptAll(proposeThreadChange(bored, [id], 'M6', sharedView, rebuilt))).nuts[0].instance.positionMm[2]).toBeCloseTo(1.2, 6);
   });
 
+  it.each(['M4x0.7', 'M6x1', 'M8x1.25'])('is not judged by a %s counterbore that another plate covers, on either side', thread => {
+    const plain: HoleStandard = { ...M5, thread }, bored: HoleStandard = { ...plain, seat: 'counterbore' };
+    const covered = acceptAll(proposeStandardParts(stacked(bored, plain, [10], 10), rebuilt));
+    // The washer (ISO 7089) is wider than the counterbore (DIN 974-1), but it is on the plate above.
+    expect(jointOf(covered).washers).toHaveLength(1);
+    expect(misfits(jointOf(covered))).toEqual([]);
+    expect(row(covered, 'joint:')).toMatchObject({ state: 'pass' });
+    const made = stacked(plain, plain, [10], 10), facing = acceptAll(proposeStandardParts(swapped(made, [made.parts[0], { ...fromBelow(bored), name: 'Top' }]), rebuilt));
+    expect(jointOf(facing).nuts[0].instance.positionMm[2]).toBeLessThan(0);
+    expect(misfits(jointOf(facing))).toEqual([]);
+    expect(row(facing, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
   it('fails while the nut is left behind by a wall that moved away from it, and a change of size puts it on the floor again', () => {
     const made = stacked(M5, BORED, [10], 10), placed = acceptAll(proposeStandardParts(swapped(made, [fromBelow(BORED), made.parts[1]]), rebuilt));
     expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });

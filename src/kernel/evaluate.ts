@@ -323,8 +323,9 @@ function checkSeat(kernel: OcctKernel, before: Named, after: Named, tool: Named)
   const ends = (cylinder: KernelCylinder): Vec3[] => [cylinder.fromMm, cylinder.toMm].map(along => add(cylinder.point, cylinder.direction, along));
   const start = tuple(kernel.getSurfaceCenterOfMass(handles[made('start')]));
   const [floor] = ends(bore).sort((a, b) => distance(a, start) - distance(b, start));
+  const [, copy] = tool.names[wall].face.split('@'), source = copy ? unsplit(copy).slice(copy.indexOf('.') + 1) : tool.names[wall].featureId;
   const left = faces(kernel, after.shape).some((face, i) => {
-    const cylinder = unsplit(after.names[i].face).split('@')[0] === 'wall' ? cylinderOf(kernel, face) : null;
+    const cylinder = madeBy(after.names[i], 'wall', source) ? cylinderOf(kernel, face) : null;
     return cylinder && Math.abs(cylinder.radiusMm - bore.radiusMm) < 1e-6 && ends(cylinder).some(end => distance(end, floor) < 1e-4);
   });
   if (left) return;
