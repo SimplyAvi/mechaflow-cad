@@ -39,6 +39,8 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setResult() {}
   setStudyMarks() {}
   pin() { return () => {}; }
+  /** Seen from the side, with Z up the screen at ten pixels to the millimetre. */
+  project([x, , z]: [number, number, number]) { return { x: x * 10, y: -z * 10 }; }
   dispose() {}
 } }));
 
@@ -669,5 +671,32 @@ describe('drawing freely, dimensioning with a tool', () => {
     expect(screen.getByLabelText('Extrusion depth (mm)')).toHaveValue(String(depth + 1));
     click('Create extrusion');
     expect(row(/^Extrude/)).toHaveTextContent(`${depth + 1} mm`);
+  });
+
+  it('leaves the depth alone on a click of its handle, and never thickens a thin part by pulling it in', async () => {
+    await rectangle();
+    command('Finish sketch');
+    command('Extrude');
+    const handle = screen.getByRole('slider', { name: 'Depth handle' });
+    const depth = screen.getByLabelText('Extrusion depth (mm)');
+    const pull = (up: number) => {
+      fireEvent.pointerDown(handle, { clientX: 100, clientY: 100 });
+      fireEvent.pointerMove(handle, { clientX: 100, clientY: 100 - up });
+      fireEvent.pointerUp(handle);
+    };
+    fireEvent.change(depth, { target: { value: '12.5' } });
+    pull(1);
+    expect(depth).toHaveValue('12.5');
+    pull(25);
+    expect(depth).toHaveValue('15');
+
+    fireEvent.change(depth, { target: { value: '0.5' } });
+    expect(Number(handle.getAttribute('aria-valuemin'))).toBeLessThanOrEqual(0.5);
+    fireEvent.keyDown(handle, { key: 'ArrowDown' });
+    expect(depth).toHaveValue('0.5');
+    pull(-20);
+    expect(depth).toHaveValue('0.5');
+    pull(25);
+    expect(depth).toHaveValue('3');
   });
 });

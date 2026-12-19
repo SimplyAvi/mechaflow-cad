@@ -202,6 +202,19 @@ describe('drawing freely', () => {
     expect(drawn.sketch.constraints.filter(item => item.kind === 'coincident')).toEqual([]);
   });
 
+  it('drops the mark of a join once one of the joined lines is deleted', () => {
+    const step = (draft: Draft, uv: [number, number]) => withJoins(draft, addPoint(draft, uv, 'line'));
+    const first = endShape(([[10, 5], [30, 5]] as [number, number][]).reduce(step, newDraft(newSketch('plane'))));
+    const both = endShape(([[30, 5], [50, 20]] as [number, number][]).reduce(step, first));
+    const joins = (draft: Draft) => relationMarks('XY', draft.sketch).filter(mark => mark.kind === 'coincident').map(mark => mark.at);
+    expect(joins(both)).toEqual([[30, 5, 0]]);
+    for (const line of both.sketch.entities) {
+      const left = deleteElements(both, [line.id]);
+      expect(left.sketch.points.map(point => point.uv)).toContainEqual([30, 5]);
+      expect(joins(left)).toEqual([]);
+    }
+  });
+
   it('marks a point held on a curve as on the edge, and a point held on a point as coincident', () => {
     const [first, second] = square.points;
     const line = square.entities[0];

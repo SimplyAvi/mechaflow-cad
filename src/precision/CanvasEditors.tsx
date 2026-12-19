@@ -81,10 +81,13 @@ function EntryBox({ modeling, scene, first, onDone }: { modeling: Modeling; scen
 type Arrow = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight';
 const arrows: readonly string[] = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] satisfies Arrow[];
 
+/** How far a press moves, in pixels, before it is a drag, as for geometry in the view. */
+const DRAG_PX = 5;
+
 /** The pointer events of something dragged over the model, with its arrow keys. `start`
  * notes where a drag began, which each move is given back. */
 function useDrag<S>(start: (at: { x: number; y: number }) => S, move: (at: { x: number; y: number }, from: S) => void, step: (key: Arrow) => void) {
-  const held = useRef<{ from: S } | null>(null);
+  const held = useRef<{ from: S; pressed: { x: number; y: number }; moved: boolean } | null>(null);
   const at = (event: PointerEvent) => {
     const rect = (event.currentTarget as HTMLElement).parentElement!.getBoundingClientRect();
     return { x: event.clientX - rect.x, y: event.clientY - rect.y };
@@ -95,9 +98,16 @@ function useDrag<S>(start: (at: { x: number; y: number }) => S, move: (at: { x: 
       event.preventDefault();
       (event.currentTarget as HTMLElement).focus({ preventScroll: true });
       (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
-      held.current = { from: start(at(event)) };
+      const pressed = at(event);
+      held.current = { from: start(pressed), pressed, moved: false };
     },
-    onPointerMove: (event: PointerEvent) => { if (held.current) move(at(event), held.current.from); },
+    onPointerMove: (event: PointerEvent) => {
+      const drag = held.current;
+      if (!drag) return;
+      const now = at(event);
+      drag.moved ||= Math.hypot(now.x - drag.pressed.x, now.y - drag.pressed.y) > DRAG_PX;
+      if (drag.moved) move(now, drag.from);
+    },
     onPointerUp: release,
     onPointerCancel: release,
     onKeyDown: (event: KeyboardEvent) => {
@@ -115,7 +125,8 @@ function DepthBox({ modeling, scene, onDone }: { modeling: Modeling; scene: Scen
   const box = useHeld<HTMLElement>(scene, middle, [24, -40]);
   const handle = useHeld<HTMLDivElement>(scene, middle, [-13, -13]);
   const depth = depthPreview?.depthMm ?? resized?.depthMm ?? 10;
-  const set = (mm: number) => setDepthText(lengthFieldText(Math.min(100000, Math.max(1, Math.round(mm))), units));
+  const least = (from: number) => Math.min(1, from);
+  const set = (from: number, by: number) => setDepthText(lengthFieldText(Math.min(100000, Math.max(least(from), Math.round(from + by))), units));
   const pull = useDrag(
     at => {
       const project = (point: Vec3) => scene.current!.project(point);
@@ -134,8 +145,8 @@ function DepthBox({ modeling, scene, onDone }: { modeling: Modeling; scene: Scen
       }
       return { ...at, depth, along, scale };
     },
-    (at, from) => set(from.depth + ((at.x - from.x) * from.along[0] + (at.y - from.y) * from.along[1]) / from.scale ** 2),
-    key => set(depth + (key === 'ArrowUp' || key === 'ArrowRight' ? 1 : -1)),
+    (at, from) => set(from.depth, ((at.x - from.x) * from.along[0] + (at.y - from.y) * from.along[1]) / from.scale ** 2),
+    key => set(depth, key === 'ArrowUp' || key === 'ArrowRight' ? 1 : -1),
   );
   const send = (event: FormEvent) => {
     event.preventDefault();
@@ -144,7 +155,7 @@ function DepthBox({ modeling, scene, onDone }: { modeling: Modeling; scene: Scen
   const close = () => { modeling.openPanel(null); onDone(); };
   return <>
     {depthPreview && <div ref={handle} className="canvas-handle" data-workspace-overlay="true" role="slider" tabIndex={0}
-      aria-label="Depth handle" aria-orientation="vertical" aria-valuemin={1} aria-valuemax={100000} aria-valuenow={depth}
+      aria-label="Depth handle" aria-orientation="vertical" aria-valuemin={least(depth)} aria-valuemax={100000} aria-valuenow={depth}
       aria-valuetext={`${lengthFieldText(depth, units)} ${units}`} title="Drag to set the depth" {...pull} />}
     <section ref={box} className="canvas-box is-depth" data-workspace-overlay="true" aria-label="Feature">
       <div className="panel-heading">
@@ -172,13 +183,20 @@ function SizeChip({ modeling, scene }: { modeling: Modeling; scene: Scene }) {
   const handle = useHeld<HTMLDivElement>(scene, onModel?.face ? at : null, [-13, -13]);
   const face = onModel?.face ?? null;
   const moveTo = (u: number, v: number) => editor.change({ u: lengthFieldText(u, units), v: lengthFieldText(v, units) });
+  const onFace = (point: { x: number; y: number }) => {
+    const hit = face && scene.current?.onPlane(point, face.center, face.normal);
+    return hit ? toFaceUV(hit, face.normal) : null;
+  };
   const drag = useDrag(
-    () => null,
     point => {
-      const hit = face && scene.current?.onPlane(point, face.center, face.normal);
-      if (!face || !hit) return;
-      const [u, v] = toFaceUV(hit, face.normal);
-      moveTo(Math.round(u) + 0, Math.round(v) + 0);
+      const grabbed = onFace(point);
+      if (!grabbed) return null;
+      const [u, v] = toFaceUV(at!, face!.normal);
+      return [u - grabbed[0], v - grabbed[1]];
+    },
+    (point, offset) => {
+      const to = onFace(point);
+      if (to && offset) moveTo(Math.round(to[0] + offset[0]) + 0, Math.round(to[1] + offset[1]) + 0);
     },
     key => {
       if (draft?.kind !== 'hole') return;

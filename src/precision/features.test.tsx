@@ -37,6 +37,8 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   fit() {}
   setExploded() {}
   pin() { return () => {}; }
+  /** Looking straight down on the plate's top face, a pixel to the millimetre. */
+  onPlane({ x, y }: { x: number; y: number }) { return [x, y, 10]; }
   dispose() {}
 } }));
 
@@ -320,6 +322,36 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(region('Edit Hole 1').getByText(/^Held 12 mm from .* and 5 mm from /)).toBeVisible();
     fill('Center X (mm)', '30');
     expect(region('Edit Hole 1').queryByText(/^Held/)).not.toBeInTheDocument();
+  });
+
+  it('keeps a held hole where it is when its handle is only clicked, and moves it by as much as it is dragged', async () => {
+    await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    const center = () => ['X', 'Y'].map(axis => Number(screen.getByLabelText<HTMLInputElement>(`Center ${axis} (mm)`).value));
+    const [front] = longEdges();
+    const left = [...screen.getByLabelText<HTMLSelectElement>('Dimension from edge').options].find(option => /, 30 mm$/.test(option.textContent ?? ''))!;
+    for (const [value, mm] of [[front.value, '8.5'], [left.value, '12']]) {
+      measureFrom(value);
+      fill('Distance from edge (mm)', mm);
+      fireEvent.click(screen.getByRole('button', { name: 'Apply distance' }));
+    }
+    const before = center();
+    const handle = screen.getByRole('button', { name: 'Move hole' });
+    // Gripped off its middle, as a hand does.
+    const grip = { clientX: before[0] + 9, clientY: before[1] - 6 };
+    fireEvent.pointerDown(handle, grip);
+    fireEvent.pointerMove(handle, { ...grip, clientX: grip.clientX + 1 });
+    fireEvent.pointerUp(handle);
+    expect(center()).toEqual(before);
+    expect(region('Hole').getByText(/^Held/)).toHaveTextContent(/^Held 8.5 mm from .* and 12 mm from /);
+
+    fireEvent.pointerDown(handle, grip);
+    fireEvent.pointerMove(handle, { clientX: grip.clientX + 10, clientY: grip.clientY + 0.5 });
+    fireEvent.pointerUp(handle);
+    expect(center()).toEqual([before[0] + 10, before[1] + 0.5]);
+    expect(region('Hole').queryByText(/^Held/)).not.toBeInTheDocument();
   });
 
   it('records where a held hole went when its edge moved, without an undo step of its own', async () => {

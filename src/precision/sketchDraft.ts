@@ -313,11 +313,12 @@ export function tieRelations(solver: SketchSolver, sketch: SketchFeature): Sketc
   return next === sketch && implied.length === waiting.length ? sketch : withHeldRelations(next, implied);
 }
 
-/** Points a click joined new geometry to, marked as coincident. Presentation only: the
+/** Points a click joined new geometry to, marked as coincident while curves still meet there. Presentation only: the
  * shared point already holds them together, so it lives in the sketch's metadata. */
 export function joinedPoints(sketch: SketchFeature): string[] {
   const held = sketch.metadata.joinedPoints;
-  return Array.isArray(held) ? held.filter((id): id is string => typeof id === 'string' && sketch.points.some(point => point.id === id)) : [];
+  return Array.isArray(held) ? held.filter((id): id is string =>
+    typeof id === 'string' && sketch.entities.filter(entity => entityPoints(entity).includes(id)).length > 1) : [];
 }
 
 /** Note the points new geometry was drawn onto: ones that already ended a curve, other
