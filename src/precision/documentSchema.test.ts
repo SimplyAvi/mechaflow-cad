@@ -177,7 +177,7 @@ describe('documents shared with the backend', () => {
     expect(() => openDocument(patched(modeled, set as Record<string, unknown>))).toThrow();
   });
 
-  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
+  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
     expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
@@ -216,8 +216,8 @@ describe('documents shared with the backend', () => {
     expect(openDocument({ ...featured, schema_version: '2.25' })).toEqual(featured);
   });
 
-  it('opens a 2.34 part as 2.35 with only its version changed', () => {
-    expect(openDocument({ ...featured, schema_version: '2.34' })).toEqual({ ...featured, schema_version: '2.35' });
+  it('opens a 2.35 part as 2.36 with only its version changed', () => {
+    expect(openDocument({ ...featured, schema_version: '2.35' })).toEqual({ ...featured, schema_version: '2.36' });
   });
 
   it.each(invalidCases)('rejects $name', ({ set }) => {
