@@ -325,7 +325,7 @@ function checkSeat(kernel: OcctKernel, solid: Named, tool: Named): void {
   };
   const handles = faces(kernel, tool.shape), mouth = tuple(kernel.getSurfaceCenterOfMass(handles[seat]));
   const [floor] = ends(handles[wall]).sort((a, b) => distance(a, mouth) - distance(b, mouth));
-  const left = faces(kernel, solid.shape).some((face, i) => unsplit(faceKey(solid.names[i])) === unsplit(faceKey(tool.names[wall]))
+  const left = faces(kernel, solid.shape).some((face, i) => unsplit(solid.names[i].face).split('@')[0] === 'wall'
     && ends(face).some(end => distance(end, floor) < 1e-4));
   if (!left) throw new FeatureError(`The ${made('seat-floor') < 0 ? 'countersink' : 'counterbore'} is as deep as the part is thick here, so no hole is left under the head. Use a thicker part or a smaller screw.`);
 }
@@ -622,8 +622,8 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
     if (seat && feature.depthMm !== null && feature.depthMm <= seat.depthMm) throw new FeatureError(`The hole is no deeper than its ${seat.kind}, which takes ${seat.depthMm} mm. Make it deeper, or through all.`);
     const make: ToolMaker = (against, pad) => {
       const [low] = reach(kernel, against.shape, normal);
-      const length = feature.depthMm ?? Math.max(0, dot(center, normal) - low) + 1 + pad;
-      if (seat) return [seatedTool(kernel, feature.id, center, inward, feature.diameterMm / 2, Math.max(length, seat.depthMm + 1), seat)];
+      const length = feature.depthMm ?? Math.max(seat?.depthMm ?? 0, dot(center, normal) - low) + 1 + pad;
+      if (seat) return [seatedTool(kernel, feature.id, center, inward, feature.diameterMm / 2, length, seat)];
       const circle = kernel.makeCircleEdge(xyz(center), xyz(normal), feature.diameterMm / 2);
       const disc = kernel.makeFace(kernel.makeWire([circle]));
       return [prism(kernel, { face: disc, edges: kernel.getSubShapes(disc, 'edge'), ids: ['circle'] }, add([0, 0, 0], inward, length), feature.id, { start: 'start', end: 'floor' }, () => 'wall')];

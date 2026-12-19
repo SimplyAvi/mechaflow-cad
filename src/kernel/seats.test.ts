@@ -70,6 +70,22 @@ describe('a hole with a seat', () => {
     expect(faceNames(solid)).toContain('floor');
   });
 
+  it('cuts a blind hole to the depth asked for, however little of it is past the seat', () => {
+    const bored = counterbored('M5x0.8'), sunk = countersunk('M5x0.8'), seat = seatDims(sunk)!;
+    expect(solidOf(drilled(bored, 6, 12)).volumeMm3).toBeCloseTo(19200 - cylinder(10, 5.4) - cylinder(5.5, 0.6), 3);
+    expect(solidOf(drilled(sunk, 3, 12)).volumeMm3).toBeCloseTo(19200 - frustum(11.2, 5.5, seat.depthMm) - cylinder(5.5, 3 - seat.depthMm), 2);
+    // 6 mm deep in 6.2 mm: it has a floor, so it does not break through.
+    expect(faceNames(solidOf(drilled(bored, 6, 6.2)))).toContain('floor');
+  });
+
+  it('can be mirrored to the other end of its own hole, which is left between the two', () => {
+    const part = drilled(countersunk('M5x0.8')), both = putModifier(
+      { ...part, features: [...part.features, { id: 'middle', kind: 'plane', name: 'Middle', metadata: {}, definition: { kind: 'offset', from: { kind: 'face', face: { featureId: part.body!.featureId, face: 'end' } }, offsetMm: -5 } }] },
+      { id: 'mirror', kind: 'pattern', name: 'Mirror', metadata: {}, sources: ['hole'], layout: { kind: 'mirror', about: { kind: 'plane', planeId: 'middle' } } });
+    const seat = seatDims(countersunk('M5x0.8'))!;
+    expect(solidOf(both).volumeMm3).toBeCloseTo(16000 - 2 * frustum(11.2, 5.5, seat.depthMm) - cylinder(5.5, 10 - 2 * seat.depthMm), 2);
+  });
+
   it('says why a seat cannot be cut', () => {
     expect(build(drilled(counterbored('M5x0.8'), 5)).failure?.message).toMatch(/no deeper than its counterbore/);
     expect(build(drilled(counterbored('M8x1.25'), null, 6)).failure?.message).toMatch(/as deep as the part is thick/);

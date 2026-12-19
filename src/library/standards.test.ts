@@ -1018,6 +1018,25 @@ describe('a countersunk screw', () => {
     }
   });
 
+  it.each([['countersink', SUNK, 20], ['counterbore', BORED, 14.6]] as const)('is placed in a %s that breaks the edge of its plate', (kind, standard, height) => {
+    // 4.5 mm from the end of the plate: inside the seat's radius, outside the bore's.
+    const assembly = acceptAll(proposeStandardParts(stacked(M5, standard, [4.5], 10), rebuilt)), joint = jointOf(assembly);
+    expect(joint.holes.find(hole => hole.partName === 'Top')!.seat).toMatchObject({ kind });
+    expect(joint.washers).toHaveLength(0);
+    expect(joint.screw.positionMm[2]).toBeCloseTo(height, 6);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('names its nut with it wherever it says to place the screw again, since removing the screw leaves the nut', () => {
+    const plain = fastenedStack(PLAIN_SUNK, PLAIN_SUNK), { screw, nuts } = jointOf(plain);
+    const bored = withHoles(plain, 'Top', feature => ({ ...feature, standard: BORED }));
+    const grade = withHoles(fastenedStack(M5, M5), 'Top', feature => ({ ...feature, standard: { ...M5, grade: '12.9' } }));
+    const lost = { ...plain, parts: plain.parts.map(part => part.name === 'Top' ? { ...part, features: part.features.filter(feature => feature.kind !== 'hole') } : part) };
+    for (const assembly of [plain, bored, lost]) expect(row(assembly, 'joint:')!.fix).toContain(`remove ${screw.name}, ${nuts[0].instance.name}, then add fasteners again`);
+    const { screw: other, washers, nuts: [nut] } = jointOf(grade);
+    expect(row(grade, 'joint:')!.fix).toContain(`remove ${[other, washers[0].instance, nut.instance].map(item => item.name).join(', ')}, then`);
+  });
+
   it('is still held to the kind of the hole its head sits in', () => {
     const assembly = fastenedStack(M5, SUNK);
     const bored = withHoles(assembly, 'Top', feature => ({ ...feature, standard: BORED }));

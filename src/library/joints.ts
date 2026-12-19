@@ -138,6 +138,10 @@ export function jointsOf(assembly: AssemblyDocument, view: LibraryView = sharedV
 
 export interface Misfit { kind: 'hole' | 'hardware' | 'screw' | 'seat'; text: string; instanceId: string; /** What to do about a seat. */ fix?: string }
 
+/** How to have a joint placed afresh. Removing a screw leaves its washer and nut, so each is named. */
+export const placeAgain = (joint: Joint): string =>
+  `remove ${[joint.screw, ...[...joint.washers, ...joint.nuts].map(entry => entry.instance)].map(instance => instance.name).join(', ')}, then add fasteners again.`;
+
 /** How far a head may be from its seat and still sit in it. */
 const SEATED_MM = 0.01;
 /** The outermost hole on the head's side of what the screw clamps: the one the head bears on. */
@@ -155,7 +159,7 @@ function seatMisfits(joint: Joint): Misfit[] {
   const add = (hole: JointHole, text: string, fix: string) => list.push({ kind: 'seat', instanceId: hole.instanceId, text, fix });
   if (countersunk && top && !(top.seat?.kind === 'countersink' && seatFaces(top, 1))) {
     add(top, `${joint.screw.name} is countersunk and ${top.partName} has no countersink for it, so its head bears on the rim of the hole.`,
-      `Open ${top.partName} and set the hole's type to Countersink, then remove this screw and add fasteners again.`);
+      `Open ${top.partName} and set the hole's type to Countersink, then ${placeAgain(joint)}`);
   }
   const underneath = joint.washers.filter(entry => isHeadSide(joint, entry.instance));
   if (top?.seat && seatFaces(top, 1) && countersunk === (top.seat.kind === 'countersink')) {
@@ -163,7 +167,7 @@ function seatMisfits(joint: Joint): Misfit[] {
     const off = -top.high - (countersunk ? 0 : underneath.reduce((sum, entry) => sum + entry.item.lengthMm!, 0));
     if (Math.abs(off) > SEATED_MM) {
       add(top, `The head of ${joint.screw.name} does not sit in the ${top.seat.kind} in ${top.partName}: it is ${mm(Math.abs(off))} mm too ${off > 0 ? 'high' : 'low'}.`,
-        `Remove ${listed([joint.screw, ...joint.washers.map(entry => entry.instance), ...joint.nuts.map(entry => entry.instance)].map(instance => instance.name))}, then add fasteners again.`);
+        `To seat it, ${placeAgain(joint)}`);
     }
   }
   for (const hole of joint.holes) {
@@ -188,7 +192,7 @@ function seatMisfits(joint: Joint): Misfit[] {
     }
     if (countersunk && underHead && hole === top) {
       add(hole, `${joint.screw.name} is countersunk, and ${hole.partName} has a counterbore, whose flat floor its head does not sit on.`,
-        `Open ${hole.partName} and set the hole's type to Countersink, then remove this screw and add fasteners again.`);
+        `Open ${hole.partName} and set the hole's type to Countersink, then ${placeAgain(joint)}`);
     }
   }
   return list;

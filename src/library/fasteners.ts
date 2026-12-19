@@ -148,7 +148,11 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
     const [low, high] = ends.map(end => end.dot(axis)).sort((a, b) => a - b);
     line.spans.push({ low, high, faces: [unsplit(faceKey(face.ref))] });
   }
-  return lines.flatMap(({ foot, axis, spans }) => {
+  // A seat that breaks an edge has its middle off its own axis, so each belongs to the line nearest it.
+  const offLine = ({ foot, axis }: Pick<(typeof lines)[number], 'foot' | 'axis'>, at: Vector3) => at.clone().addScaledVector(axis, -at.dot(axis)).distanceTo(foot);
+  const middles = dims ? solid.faces.filter(face => madeBy(face.ref, 'seat', holeId)).map(face => new Vector3(...face.center)) : [];
+  return lines.flatMap(line => {
+    const { foot, axis, spans } = line;
     const merged: typeof spans = [];
     for (const span of spans.sort((a, b) => a.low - b.low)) {
       const last = merged[merged.length - 1];
@@ -159,10 +163,7 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
     }
     // The seats on this line, by how far along it the middle of each lies. Each belongs to the wall nearest it.
     const past = ({ low, high }: { low: number; high: number }, along: number) => Math.max(low - along, along - high);
-    const seats = dims ? solid.faces.filter(face => madeBy(face.ref, 'seat', holeId)).flatMap(face => {
-      const at = new Vector3(...face.center), along = at.dot(axis);
-      return at.addScaledVector(axis, -along).distanceTo(foot) <= LINE_TOLERANCE_MM ? [along] : [];
-    }) : [];
+    const seats = middles.filter(at => offLine(line, at) <= Math.min(dims!.diameterMm / 2, ...lines.map(other => offLine(other, at)))).map(at => at.dot(axis));
     return merged.map(({ low, high, faces }): Wall => {
       const own = seats.find(along => past({ low, high }, along) <= Math.min(dims!.depthMm, ...merged.map(span => past(span, along))) + 1e-6);
       const seatEnd = own === undefined ? undefined : own > high ? 'high' as const : 'low' as const;

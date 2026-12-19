@@ -10,7 +10,7 @@ import { shearPlanesAsDrawn } from '../library/fasteners';
 import { followsHole, followsStandard, screwName, screwOfItemId, shearPerPlaneN } from '../library/standards';
 import { faceKey } from '../kernel/references';
 import { holeSize } from '../library/holeSizes';
-import { hasNuts, holeTakes, jointsOf, misfits, missingHoles, threadsFitting, twoWays, wantedHole, type Joint } from '../library/joints';
+import { hasNuts, holeTakes, jointsOf, misfits, missingHoles, placeAgain, threadsFitting, twoWays, wantedHole, type Joint } from '../library/joints';
 import { holeFitNotes, lowerFirst } from '../library/holeFit';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from '../library/loadMark';
 import { judgeMotor } from '../library/motorTorque';
@@ -362,7 +362,7 @@ function remediesOf(joint: Joint): Remedy[] {
   return [...toFit, ...keep];
 }
 
-const putBack = 'If it was removed, put the hole back, or remove this screw and add fasteners again.';
+const putBack = (joint: Joint) => `If it was removed, put the hole back, or ${placeAgain(joint)}`;
 
 /** What to change for a screw that takes its size from its hole, which no review changes. */
 function resizeInPart(joint: Joint): string {
@@ -391,11 +391,11 @@ const screwHoles: CheckProvider = {
         const size = holeSize(joint.thread)!;
         const why = shown([...new Set(bad.map(item => item.text))].join(' '));
         // Only the kind or grade differs: the sizes agree, so there is nothing to resize.
-        if (bad.every(item => item.kind === 'screw')) return [{ ...base, state: 'fail', why, fix: 'Remove this screw and use Add fasteners, which places the screw the hole is made for, or change the screw on the hole.' }];
+        if (bad.every(item => item.kind === 'screw')) return [{ ...base, state: 'fail', why, fix: `Change the screw on the hole, or to have the screw the hole is made for, ${placeAgain(joint)}` }];
         // The sizes agree and only where the head sits does not, which no screw size changes.
         if (bad.every(item => item.kind === 'screw' || item.kind === 'seat')) return [{ ...base, state: 'fail', why, fix: shown([...new Set(bad.flatMap(item => item.fix ?? []))].join(' ')) }];
         if (followsHole(screwOfItemId(joint.item.itemId)?.type)) return [{ ...base, state: 'fail', why, fix: shown(resizeInPart(joint)) }];
-        if (joint.missing.length) return [{ ...base, state: 'fail', why, fix: `${missingHoles(joint)} ${putBack}` }];
+        if (joint.missing.length) return [{ ...base, state: 'fail', why, fix: `${missingHoles(joint)} ${putBack(joint)}` }];
         const torn = twoWays(document, [joint]);
         if (torn) return [{ ...base, state: 'fail', why, fix: torn }];
         const remedies = remediesOf(joint), fits = threadsFitting(joint);
@@ -411,7 +411,7 @@ const screwHoles: CheckProvider = {
       }
       if (joint.missing.length) return [{
         ...base, state: 'not-checked', why: missingHoles(joint),
-        fix: putBack,
+        fix: putBack(joint),
       }];
       const sizes = [...new Set(joint.holes.map(hole => mmText(hole.diameterMm)))];
       return [{
