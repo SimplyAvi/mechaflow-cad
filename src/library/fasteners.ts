@@ -541,14 +541,18 @@ export const pinCanHold = (diameterMm: number, hole: Pick<Hole, 'diameterMm' | '
   isPinHole(hole.standard) || hole.diameterMm <= diameterMm + PIN_PASS_MM;
 /** The widest space between two holes on a line, in mm, that is play between parts one dowel still crosses. */
 const DOWEL_GAP_MM = 1;
-/** The holes of a line by the stacks they make: a dowel sits inside one, never across the open space to the next. */
-export function dowelRuns<T extends Pick<LineHole, 'low' | 'high'>>(holes: T[]): T[][] {
+/** The holes of a line by the stacks they make: a dowel sits inside one, never across the open space to the next.
+ * The walls one hole feature drills, such as both ears of a fork, are one stack with whatever is between them. */
+export function dowelRuns<T extends Pick<LineHole, 'instanceId' | 'low' | 'high'> & { ref: HoleRef }>(holes: T[]): T[][] {
+  const drilled = ({ instanceId, ref }: T) => `${instanceId}/${holeKey(ref.kind === 'hole' ? { ...ref, span: undefined } : ref)}`;
+  const ends = new Map<string, number>();
+  for (const hole of holes) ends.set(drilled(hole), Math.max(ends.get(drilled(hole)) ?? -Infinity, hole.high));
   const runs: T[][] = [];
   let end = -Infinity;
   for (const hole of [...holes].sort((a, b) => a.low - b.low)) {
     if (hole.low - end > DOWEL_GAP_MM) runs.push([]);
     runs.at(-1)!.push(hole);
-    end = Math.max(end, hole.high);
+    end = Math.max(end, ends.get(drilled(hole))!);
   }
   return runs;
 }

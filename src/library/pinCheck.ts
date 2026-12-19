@@ -164,11 +164,11 @@ export function judgePins(assembly: AssemblyDocument, { rebuilt, library = share
 
 /* Changing the pin */
 
-/** The holes a changed pin is fitted to: all of a clevis pin's, or the one stack a dowel sits in. */
+/** The holes a changed pin is fitted to: all of a clevis pin's, or those of every stack a dowel reaches. */
 function seatOf(joint: PinJoint): PinJointHole[] {
   if (pinDims(joint.reference).head) return joint.holes;
   const runs = dowelRuns(joint.holes), reached = pinSpans(joint);
-  return runs.find(run => run.some(hole => reached.includes(hole))) ?? runs[0] ?? [];
+  return reached.length ? runs.filter(run => run.some(hole => reached.includes(hole))).flat() : runs[0] ?? [];
 }
 
 /** The length of `type` pins of this diameter that suits the holes of its seat: the pin's own

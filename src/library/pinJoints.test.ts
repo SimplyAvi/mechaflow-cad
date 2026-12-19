@@ -74,12 +74,12 @@ const place = (part: PartDocument, id: string, grounded = false) =>
   ({ id, name: part.name, reference: referenceTo(part), positionMm: [0, 0, 0] as Vec3, rotationRad: [0, 0, 0] as Vec3, grounded, metadata: {} });
 
 /** A U-shaped bracket, 20 wide with 4 mm ears, and the tongue between them, both holed for the pin. */
-function clevis(standard: PinHoleStandard = PIN, inTongue = standard): AssemblyDocument {
+function clevis(standard: PinHoleStandard = PIN, inTongue = standard, [left, right] = [4, 16]): AssemblyDocument {
   const fork = outline('Clevis', 'XZ', [[0, 0], [20, 0], [20, 20], [16, 20], [16, 4], [4, 4], [4, 20], [0, 20]], 10);
   const faces = evaluate(fork).solid!.faces.flatMap(face => face.normal?.[0] === 1 ? [face.center] : []);
   const [, y] = faces.sort((a, b) => b[0] - a[0])[0];
   const outer = pinHole(fork, [1, 0, 0], [20, y, 14], standard);
-  const tongue = pinHole(outline('Tongue', 'XZ', [[4, 6], [16, 6], [16, 20], [4, 20]], 10), [1, 0, 0], [16, y, 14], inTongue);
+  const tongue = pinHole(outline('Tongue', 'XZ', [[left, 6], [right, 6], [right, 20], [left, 20]], 10), [1, 0, 0], [right, y, 14], inTongue);
   return { ...newAssembly('Hinge'), parts: [outer, tongue], instances: [place(outer, 'fork', true), place(tongue, 'tongue')] };
 }
 
@@ -272,6 +272,33 @@ describe('placing a pin in the holes made for it', () => {
     const parted = { ...assembly, instances: assembly.instances.map(instance => instance.id === 'top' ? { ...instance, positionMm: [0, 0, 130] as Vec3 } : instance) };
     const [changed] = pinsOf(acceptAll(proposePinSize(parted, [joint.id], 5, sharedView, rebuilt)));
     expect([changed.pin.positionMm[2], changed.reference.lengthMm]).toEqual([30, 30]);
+  });
+
+  it.each([[5, 24], [8, 24]])('keeps a dowel in both parts when it crosses a gap between them and becomes Ø%i', (diameterMm, lengthMm) => {
+    const assembly = fastened(doweled(DOWEL, undefined, [12, 12])), [joint] = pinsOf(assembly);
+    expect(joint.reference.lengthMm).toBe(24);
+    const raised = { ...assembly, instances: assembly.instances.map(instance => instance.id === 'top' ? { ...instance, positionMm: [0, 0, 14] as Vec3 } : instance) };
+    expect(pinRow(loaded(raised, 100))).toMatchObject({ state: 'pass' });
+    const resized = acceptAll(proposePinSize(raised, [joint.id], diameterMm, sharedView, rebuilt)), [changed] = pinsOf(resized);
+    expect(changed.reference).toMatchObject({ diameterMm, lengthMm });
+    // Centered on the gap, from 12 to 14 mm up.
+    expect(changed.pin.positionMm[2]).toBeCloseTo(13 + lengthMm / 2, 6);
+    expect(pinRow(loaded(resized, 100))).toMatchObject({ state: 'pass' });
+  });
+
+  it('puts one dowel through both ears of a fork, whatever is between them, and one through each of two forks', () => {
+    const axle = clevis(DOWEL, { ...DOWEL, fit: 'slip' }, [6, 14]), fork = axle.instances[0];
+    const open = { ...axle, instances: [fork] };
+    const seats = (assembly: AssemblyDocument) => pinsOf(assembly).map(joint => [joint.reference.lengthMm, joint.holes.map(hole => hole.instanceId)]);
+    expect(seats(fastened(open))).toEqual([[20, ['fork', 'fork']]]);
+    expect(seats(fastened({ ...open, instances: [fork, { ...fork, id: 'other', positionMm: [100, 0, 0] as Vec3 }] }))).toEqual([[20, ['fork', 'fork']], [20, ['other', 'other']]]);
+
+    const held = fastened(axle), [joint] = pinsOf(held);
+    expect(seats(held)).toEqual([[20, ['fork', 'tongue', 'fork']]]);
+    expect(pinRow(loaded(held, 100))).toMatchObject({ state: 'pass', why: expect.stringContaining('across 2 shear planes') });
+    const resized = acceptAll(proposePinSize(held, [joint.id], 8, sharedView, rebuilt));
+    expect(seats(resized)).toEqual(seats(held));
+    expect(pinRow(loaded(resized, 100))).toMatchObject({ state: 'pass' });
   });
 
   it('keeps one dowel through parts with only running clearance between them', () => {
