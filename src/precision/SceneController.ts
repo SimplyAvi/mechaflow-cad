@@ -9,7 +9,7 @@ import type { KernelSolid, KernelThread } from '../kernel/types';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { fitCamera, orientCamera, resizeCamera, type StandardView } from './camera';
+import { fitCamera, orientCamera, resizeCamera, showHeight, type StandardView } from './camera';
 import type { EdgeReference, FaceReference } from './documents';
 import { RevolveLayer, type RevolveShown } from './RevolveLayer';
 import { jointDrag, type DragJoint, type FreeDrag, type Point } from './jointDrag';
@@ -1112,11 +1112,8 @@ export class SceneController {
   /** Show an area `heightMm` tall centred on a point, keeping the viewing direction: the room to
    * draw a machine in, before there is anything to fit. */
   showArea(center: Vec3, heightMm: number): void {
-    const shift = new Vector3(...center).sub(this.controls.target);
-    this.controls.target.add(shift);
-    this.camera.position.add(shift);
-    this.camera.zoom = (this.camera.top - this.camera.bottom) / heightMm;
-    this.camera.updateProjectionMatrix();
+    this.controls.target.set(...center);
+    showHeight(this.camera, this.controls.target, heightMm, this.controls.minZoom);
     this.controls.update();
     this.invalidate();
   }

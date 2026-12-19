@@ -958,6 +958,8 @@ export const starterLayout = (id: string): Step => ({
     await expect(joints).toHaveCount(3);
     await documentCommand(page, 'Undo').click();
     await expect(joints).toHaveCount(4);
+    // The panel follows at once, the view a frame later: the points are read once it shows all six again.
+    await expect.poll(async () => (await points()).length).toBe(6);
 
     // Dragging a point reshapes it, and the shoulder's torque follows.
     const shoulder = joints.filter({ hasText: 'Shoulder' }).first();
