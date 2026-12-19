@@ -51,7 +51,7 @@ A **face** is `{featureId, face}`: the feature that made it, and a name within t
 | `bore`, `journal` | Where a bearing bears in its seat. A seat is one profile turned about its axis |
 | `shoulder`, `collar`, `step` | What stops the bearing; and, on a shaft wider than the shoulder may be, the collar it is on and the step behind that |
 | `seat`, `seat-floor` | A hole's counterbore or countersink, and the flat bottom of a counterbore. Such a hole is one profile turned about its axis |
-| `floor` | The bottom of a blind cut or hole, a keyway in a bore, a ring groove or a seal groove |
+| `floor` | The bottom of a blind cut or hole, the blind bore behind a bearing seat's shoulder, a keyway in a bore, a ring groove or a seal groove |
 | `side-a`, `side-b`, `end-a`, `end-b` | The long walls of a keyway, and its ends on a shaft |
 | `blend:<edge>` | The fillet or chamfer surface that replaced that edge |
 | `corner` | Where several blends meet |
