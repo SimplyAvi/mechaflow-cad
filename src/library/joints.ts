@@ -10,20 +10,21 @@ import { faceKey, unsplit } from '../kernel/references';
 import { editDocument } from '../precision/documentFile';
 import {
   canonicalJson, identity, referenceTo, resolvePart,
-  type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type HoleStandard, type PartDocument, type Proposal, type Study,
+  type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type HoleStandard, type PartDocument, type PlaneBase, type Proposal, type Study,
 } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
 import { exportKinds, exportsOf } from '../precision/exports';
 import { poseMatrix } from '../precision/mates';
-import { bodyCount } from '../precision/patterns';
-import type { Vec3 } from '../precision/model';
+import { bodiesAt, bodyCount } from '../precision/patterns';
+import { facePlane, normalFrame, offsetFrame, planeFramesOf } from '../precision/planes';
+import type { PlaneFrame, Vec3 } from '../precision/model';
 import { threadSize } from '../precision/threads';
 import { studiesOf, subjectOf } from '../precision/studies';
 import type { AuthoringUnit } from '../types';
 import type { LibraryItem } from './catalog';
 import {
-  acrossMm, canHold, clampOf, countersunkProud, holeGroup, holeKey, holeSeat, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, lineSpan, nutFor, screwOfLength, seatFaces, shankReaches, stacks, threadDepth, threadsOn, upward, washerFor, withHoleDiameter,
-  type HoleRef, type JointMemory, type LineHole,
+  acrossMm, canHold, clampOf, countersunkProud, holeGroup, holeKey, holeSeat, holesOf, JOINT, JOINT_OF, LINE_TOLERANCE_MM, lineSpan, nutFor, overCountersink, screwOfLength, seatFaces, shankReaches, stacks, threadDepth, threadsOn, upward, washerFor, withHoleDiameter,
+  type Hole, type HoleRef, type JointMemory, type LineHole,
 } from './fasteners';
 import { seatDims, seatProblem, type SeatDims } from './standards';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
@@ -55,7 +56,7 @@ export interface JointHole {
   standard?: HoleStandard;
   /** Where it is threaded, measured as the hole is. */
   threads?: LineHole['threads'];
-  /** The counterbore or countersink it has, and where that opens, measured as the hole is. */
+  /** The counterbore or countersink it has, and where each one opens, measured as the hole is. */
   seat?: LineHole['seat'];
 }
 
@@ -142,6 +143,10 @@ export interface Misfit { kind: 'hole' | 'hardware' | 'screw' | 'seat'; text: st
 export const placeAgain = (joint: Joint): string =>
   `remove ${[joint.screw, ...[...joint.washers, ...joint.nuts].map(entry => entry.instance)].map(instance => instance.name).join(', ')}, then add fasteners again.`;
 
+/** How to give what covers the mouth of a countersink a flat face to bear on. */
+export const flatFace = ({ partName, seat }: Pick<JointHole, 'partName' | 'seat'>): string =>
+  seat && seat.at.length > 1 ? `Open ${partName} and remove the copy of its hole that opens at that end.` : `Open ${partName} and set its hole's type to Clearance.`;
+
 /** How far a head may be from its seat and still sit in it. */
 const SEATED_MM = 0.01;
 /** The outermost hole on the head's side of what the screw clamps: the one the head bears on. */
@@ -149,7 +154,7 @@ const headHole = (holes: JointHole[]): JointHole | undefined =>
   holes.filter(hole => hole.clamped && hole.role === 'clearance').sort((a, b) => b.high - a.high)[0];
 
 /** Heads and the seats they are in, or lack: a countersunk head needs a countersink, any other head must
- * not sit on one, what is sunk into a counterbore has to fit inside it, and the head has to be down in its seat. */
+ * not sit on one, nor a nut or its washer, what is sunk into a counterbore has to fit inside it, and the head has to be down in its seat. */
 function seatMisfits(joint: Joint): Misfit[] {
   const screw = screwOfItemId(joint.item.itemId);
   // A set screw has no head to seat.
@@ -170,9 +175,14 @@ function seatMisfits(joint: Joint): Misfit[] {
         `To seat it, ${placeAgain(joint)}`);
     }
   }
+  const behind = joint.washers.filter(entry => !isHeadSide(joint, entry.instance));
+  const under = joint.holes.filter(hole => hole.clamped).sort((a, b) => a.low - b.low)[0], pressing = behind[0] ?? joint.nuts[0];
+  if (under && pressing && overCountersink(under, -1, pressing.item)) {
+    add(under, `${pressing.instance.name} covers only the mouth of the countersink in ${under.partName}, so it has no flat face to bear on.`, flatFace(under));
+  }
   for (const hole of joint.holes) {
     if (!hole.seat || !hole.clamped) continue;
-    const underHead = seatFaces(hole, 1);
+    const underHead = seatFaces(hole, 1), atNut = seatFaces(hole, -1);
     if (hole.seat.kind === 'countersink') {
       if (!countersunk && underHead && hole === top) {
         add(hole, `${hole.partName} is countersunk for a ${hole.standard ? typeName(hole.standard.type) : 'countersunk screw'}, and the ${typeName(screw.type)} of ${joint.screw.name} bears only on its rim.`,
@@ -181,7 +191,7 @@ function seatMisfits(joint: Joint): Misfit[] {
       continue;
     }
     // What sits in the counterbore: the head or a washer under it, or the nut and its washer at the far end.
-    const inside = underHead ? [joint, ...underneath] : [...joint.washers.filter(entry => !isHeadSide(joint, entry.instance)), ...joint.nuts];
+    const inside = [...underHead ? [joint, ...underneath] : [], ...atNut ? [...behind, ...joint.nuts] : []];
     for (const entry of inside) {
       const item = entry === joint ? joint.item : (entry as Joint['washers'][number]).item;
       const across = acrossMm(item);
@@ -254,24 +264,56 @@ export function threadsFitting(joint: Joint): string[] {
 
 /* Callouts the drawing makes of a part's holes */
 
+/** How many holes are made of two copies of `hole` that meet from opposite ends, each with its seat. Worked out before
+ * the part is built, so copies that only the solid can place are counted as separate holes. */
+function seatedBothEnds(part: PartDocument, { from, axis, lengthMm, ref, seat }: Hole): number {
+  if (!seat || ref.kind !== 'hole') return 0;
+  const frames = planeFramesOf(part);
+  const mirrorPlane = (about: PlaneBase): PlaneFrame | null => {
+    if (about.kind === 'face') {
+      const on = facePlane(part, about.face, frames);
+      return on && normalFrame(on.normal, on.point);
+    }
+    const plane = part.features.find(item => item.id === about.planeId), known = frames.get(about.planeId);
+    if (known || plane?.kind !== 'plane' || plane.definition.kind !== 'offset') return known ?? null;
+    const base = mirrorPlane(plane.definition.from);
+    return base && offsetFrame(base, plane.definition.offsetMm);
+  };
+  const along = (distance: number) => from.map((value, i) => value + axis[i] * distance) as unknown as Vec3;
+  let bodies: Vector3[][];
+  try {
+    bodies = bodiesAt(part.features, ref.featureId, [along(seat.atMm[0]), along(seat.atMm[0] > lengthMm / 2 ? 0 : lengthMm)], { mirrorPlane, cylinderAxis: () => null, edgeDirection: () => null })
+      .map(points => points.map(point => new Vector3(...point)));
+  } catch {
+    return 0;
+  }
+  const meet = ([mouth, end]: Vector3[], [otherMouth, otherEnd]: Vector3[]) => {
+    const reach = end.distanceTo(mouth), inward = end.clone().sub(mouth).normalize(), apart = otherMouth.clone().sub(mouth).dot(inward);
+    return fromLine(otherMouth, mouth, inward) <= LINE_TOLERANCE_MM && otherEnd.clone().sub(otherMouth).normalize().dot(inward) < -1 + 1e-6
+      && apart > 0 && apart < reach + otherEnd.distanceTo(otherMouth);
+  };
+  return bodies.filter((body, i) => bodies.slice(i + 1).some(other => meet(body, other))).length;
+}
+
 /** The hole callouts a part's drawing carries, as the sheet writes them. The count is left out where it is not known. */
 export function holeCallouts(part: PartDocument, units: AuthoringUnit): string[] {
   const extrude = part.features.find(item => item.kind === 'extrude' && item.id === part.body?.featureId);
   const depth = extrude?.kind === 'extrude' ? extrude.depthMm : 0;
   const read = holesOf(part), known = new Set(read.map(hole => holeKey(hole.ref)));
   // A thread feature threads one hole of a pattern, and leaves the others as they were drilled. The sheet names the first on each hole.
-  const called = (hole: { diameterMm: number; standard?: HoleStandard }, ref: HoleRef, blindMm: number | null, counted: boolean, seat: SeatDims | undefined) => {
-    const threads = threadsOn(part, [ref]).filter((thread, i, all) => all.findIndex(item => unsplit(faceKey(item.face)) === unsplit(faceKey(thread.face))) === i), bodies = ref.kind === 'circle' ? 1 : bodyCount(part.features, ref.featureId), rest = bodies - threads.length;
+  const called = (hole: { diameterMm: number; standard?: HoleStandard }, ref: HoleRef, blindMm: number | null, counted: boolean, seat: SeatDims | undefined, paired = 0) => {
+    const threads = threadsOn(part, [ref]).filter((thread, i, all) => all.findIndex(item => unsplit(faceKey(item.face)) === unsplit(faceKey(thread.face))) === i), bodies = ref.kind === 'circle' ? 1 : bodyCount(part.features, ref.featureId), rest = bodies - threads.length - paired * 2;
     return [
-      ...threads.map(thread => ({ diameterMm: hole.diameterMm, blindMm, seat, count: counted ? 1 : null, thread: thread as NamedThread | undefined })),
-      ...rest > 0 ? [{ diameterMm: hole.diameterMm, blindMm, seat, count: counted ? rest : null, thread: threadMade(hole) }] : [],
+      ...paired ? [{ diameterMm: hole.diameterMm, blindMm: null, seat, both: true, count: paired, thread: undefined }] : [],
+      ...threads.map(thread => ({ diameterMm: hole.diameterMm, blindMm, seat, both: false, count: counted ? 1 : null, thread: thread as NamedThread | undefined })),
+      ...rest > 0 ? [{ diameterMm: hole.diameterMm, blindMm, seat, both: false, count: counted ? rest : null, thread: threadMade(hole) }] : [],
     ];
   };
   const holes = [
     // A counterbore is not part of the hole's length, and both are measured from the face.
     ...read.flatMap(hole => {
       const deep = hole.lengthMm + (hole.seat?.kind === 'counterbore' ? hole.seat.depthMm : 0);
-      return called(hole, hole.ref, deep >= depth - 1e-6 ? null : deep, true, hole.seat);
+      return called(hole, hole.ref, deep >= depth - 1e-6 ? null : deep, true, hole.seat, seatedBothEnds(part, hole));
     }),
     // A hole in a side face or a later boss is not along the extrusion, so its own feature says what it is,
     // and how many walls it goes through is not known.
@@ -280,10 +322,10 @@ export function holeCallouts(part: PartDocument, units: AuthoringUnit): string[]
   ];
   const groups = new Map<string, { hole: (typeof holes)[number]; count: number | null }>();
   for (const hole of holes) {
-    const key = `${hole.diameterMm.toFixed(5)}/${hole.blindMm === null ? 'thru' : hole.blindMm.toFixed(5)}/${hole.thread ? `${hole.thread.designation}/${hole.thread.lengthMm ?? 'full'}` : ''}/${hole.seat ? `${hole.seat.kind} ${hole.seat.diameterMm}x${hole.seat.depthMm}` : ''}`, group = groups.get(key);
+    const key = `${hole.diameterMm.toFixed(5)}/${hole.blindMm === null ? 'thru' : hole.blindMm.toFixed(5)}/${hole.thread ? `${hole.thread.designation}/${hole.thread.lengthMm ?? 'full'}` : ''}/${hole.seat ? `${hole.seat.kind} ${hole.seat.diameterMm}x${hole.seat.depthMm} ${hole.both}` : ''}`, group = groups.get(key);
     groups.set(key, { hole, count: hole.count === null || group?.count === null ? null : (group?.count ?? 0) + hole.count });
   }
-  return [...groups.values()].map(({ hole, count }) => holeCalloutText(count ?? 1, hole.diameterMm, units, hole.blindMm, hole.thread, hole.seat));
+  return [...groups.values()].map(({ hole, count }) => holeCalloutText(count ?? 1, hole.diameterMm, units, hole.blindMm, hole.thread, hole.seat, hole.both));
 }
 
 /* Changing the screw */

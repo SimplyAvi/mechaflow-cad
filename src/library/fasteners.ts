@@ -51,12 +51,13 @@ export const holeKey = (ref: HoleRef): string =>
 /** A round hole of one part, in its own coordinates: from `from`, `lengthMm` along `axis`.
  * `standard` is the screw the hole is made for, while the hole is still the size it says. `threads` is where it is
  * threaded, measured from `from`, by the thread features on it or the screw it is tapped for.
- * `seat` is the counterbore or countersink its head sits in, with where its mouth is, measured the same way.
+ * `seat` is the counterbore or countersink its head sits in, with where its mouth is, measured the same way: two
+ * mouths where a mirrored copy gives the other end one too.
  * A countersink is part of the hole's length, since a countersunk head is inside it; a counterbore is not,
  * since a head sits on its floor. */
-export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; standard?: HoleStandard; threads?: { designation: string; fromMm: number; toMm: number }[]; seat?: SeatDims & { atMm: number } }
-/** `seatEnd` is the end of the wall its hole's seat is at. */
-type Wall = Pick<Hole, 'from' | 'axis' | 'lengthMm'> & { faces: string[]; seatEnd?: 'low' | 'high' };
+export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; standard?: HoleStandard; threads?: { designation: string; fromMm: number; toMm: number }[]; seat?: SeatDims & { atMm: number[] } }
+/** `seatEnds` are the ends of the wall its hole's seat is at. */
+type Wall = Pick<Hole, 'from' | 'axis' | 'lengthMm'> & { faces: string[]; seatEnds: ('low' | 'high')[] };
 
 /** The screw a hole feature is made for, while its diameter still follows it. */
 export const holeStandard = (feature: PartFeature): HoleStandard | undefined =>
@@ -65,13 +66,12 @@ export const holeStandard = (feature: PartFeature): HoleStandard | undefined =>
 /** The seat of a hole feature, while it is still the hole its screw asks for. */
 export const holeSeat = (feature: PartFeature): SeatDims | undefined =>
   feature.kind === 'hole' ? seatMade(feature.diameterMm, feature.standard) : undefined;
-/** A hole read as far as its straight bore, with the seat at one end of it added. `high` says the seat is at
- * the far end along the axis. */
-function seated<T extends Pick<Hole, 'from' | 'axis' | 'lengthMm'>>(hole: T, seat: SeatDims, high: boolean): T & { seat: NonNullable<Hole['seat']> } {
+/** A hole read as far as its straight bore, with the seat at each of `ends` added. `high` is the far end along the axis. */
+function seated<T extends Pick<Hole, 'from' | 'axis' | 'lengthMm'>>(hole: T, seat: SeatDims, ends: Wall['seatEnds']): T & { seat: NonNullable<Hole['seat']> } {
   const sunk = seat.kind === 'countersink' ? seat.depthMm : 0;
-  const lengthMm = hole.lengthMm + sunk;
-  const from = high ? hole.from : unit(hole.from, hole.axis, -sunk);
-  const atMm = high ? lengthMm + seat.depthMm - sunk : sunk - seat.depthMm;
+  const lengthMm = hole.lengthMm + sunk * ends.length;
+  const from = ends.includes('low') ? unit(hole.from, hole.axis, -sunk) : hole.from;
+  const atMm = ends.map(end => end === 'high' ? lengthMm + seat.depthMm - sunk : sunk - seat.depthMm);
   return { ...hole, from, lengthMm, seat: { ...seat, atMm } };
 }
 
@@ -165,9 +165,9 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
     const past = ({ low, high }: { low: number; high: number }, along: number) => Math.max(low - along, along - high);
     const seats = middles.filter(at => offLine(line, at) <= Math.min(dims!.diameterMm / 2, ...lines.map(other => offLine(other, at)))).map(at => at.dot(axis));
     return merged.map(({ low, high, faces }): Wall => {
-      const own = seats.find(along => past({ low, high }, along) <= Math.min(dims!.depthMm, ...merged.map(span => past(span, along))) + 1e-6);
-      const seatEnd = own === undefined ? undefined : own > high ? 'high' as const : 'low' as const;
-      return { from: foot.clone().addScaledVector(axis, low).toArray() as Vec3, axis: axis.toArray() as Vec3, lengthMm: high - low, faces, ...seatEnd && { seatEnd } };
+      const own = seats.filter(along => past({ low, high }, along) <= Math.min(dims!.depthMm, ...merged.map(span => past(span, along))) + 1e-6);
+      const seatEnds = [...new Set(own.map(along => along > high ? 'high' as const : 'low' as const))];
+      return { from: foot.clone().addScaledVector(axis, low).toArray() as Vec3, axis: axis.toArray() as Vec3, lengthMm: high - low, faces, seatEnds };
     });
   });
 }
@@ -191,7 +191,7 @@ export function shearPlanesAsDrawn(part: PartDocument, holeId: string, rebuilt: 
 export function holesOf(part: PartDocument, rebuilt?: Rebuilt): Hole[] {
   if (isStandardPart(part)) return [];
   const holes = extrusionHoles(part).map((hole): Hole => {
-    const wall = { ...hole, faces: [faceKey(wallFace(part, hole.ref))] };
+    const wall = { ...hole, faces: [faceKey(wallFace(part, hole.ref))], seatEnds: [] };
     return { ...hole, ...madeFor(part, wall, [wall], hole.standard) };
   });
   for (const feature of part.features) {
@@ -202,7 +202,7 @@ export function holesOf(part: PartDocument, rebuilt?: Rebuilt): Hole[] {
     const others = holes.filter(hole => hole.ref.kind !== 'hole' || hole.ref.featureId !== feature.id);
     holes.splice(0, holes.length, ...others, ...walls.map((wall, span): Hole => {
       const hole: Hole = { from: wall.from, axis: wall.axis, lengthMm: wall.lengthMm, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id, ...span && { span } }, ...madeFor(part, wall, walls, standard) };
-      return seat && wall.seatEnd ? seated(hole, seat, wall.seatEnd === 'high') : hole;
+      return seat && wall.seatEnds.length ? seated(hole, seat, wall.seatEnds) : hole;
     }));
   }
   return holes;
@@ -253,7 +253,7 @@ function extrusionHoles(part: PartDocument): Hole[] {
       const hole: Hole = { from: top ? plus(center, scaled(n, -lengthMm)) : center, axis: n, lengthMm, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id }, ...standard && { standard } };
       // The bore starts at the seat's floor.
       const bore = { ...hole, from: top ? hole.from : plus(center, scaled(n, seat?.depthMm ?? 0)), lengthMm: lengthMm - (seat?.depthMm ?? 0) };
-      holes.push(seat && bore.lengthMm > 0 ? seated(bore, seat, top) : hole);
+      holes.push(seat && bore.lengthMm > 0 ? seated(bore, seat, [top ? 'high' : 'low']) : hole);
     }
   }
   const bosses = part.features.filter(isSwept).filter(item => item.id !== extrude.id).flatMap(item => sweptExtent(part, item) ?? []);
@@ -330,21 +330,24 @@ export function canHold(screw: ScrewSize, hole: Pick<Hole, 'diameterMm' | 'stand
   return hole.diameterMm < Math.max(headMm, diameterMm, washer ? widest(washer) : 0);
 }
 
-/** A hole on a screw's line, from `low` to `high` along it, where it is threaded and where its seat opens. */
-export interface LineHole { instanceId: string; low: number; high: number; diameterMm: number; standard?: HoleStandard; threads?: { designation: string; low: number; high: number }[]; seat?: SeatDims & { at: number } }
-/** Whether a hole's seat opens toward `sign` along the line, so a head coming from there sits in it. */
+/** A hole on a screw's line, from `low` to `high` along it, where it is threaded and where each of its seats opens. */
+export interface LineHole { instanceId: string; low: number; high: number; diameterMm: number; standard?: HoleStandard; threads?: { designation: string; low: number; high: number }[]; seat?: SeatDims & { at: number[] } }
+/** Whether a seat of a hole opens toward `sign` along the line, so a head coming from there sits in it. */
 export const seatFaces = (hole: Pick<LineHole, 'low' | 'high' | 'seat'>, sign: 1 | -1): boolean =>
-  Boolean(hole.seat) && (hole.seat!.at - (hole.low + hole.high) / 2) * sign > 0;
+  Boolean(hole.seat?.at.some(at => (at - (hole.low + hole.high) / 2) * sign > 0));
+/** Whether what presses on the `sign` end of a hole only covers the mouth of a countersink there, so it has no flat face to bear on. */
+export const overCountersink = (hole: Pick<LineHole, 'low' | 'high' | 'seat'>, sign: 1 | -1, pressing: LibraryItem): boolean =>
+  hole.seat?.kind === 'countersink' && seatFaces(hole, sign) && widest(pressing) <= hole.seat.diameterMm;
 /** Where a hole and its threads lie on a line, `at` being how far along it a point of the part is. */
 export function lineSpan(hole: Hole, at: (point: Vector3) => number): Pick<LineHole, 'low' | 'high' | 'threads' | 'seat'> {
   const between = (...alongMm: number[]) => {
     const ends = alongMm.map(value => at(new Vector3(...unit(hole.from, hole.axis, value))));
     return { low: Math.min(...ends), high: Math.max(...ends) };
   };
-  const { atMm, ...seat } = hole.seat ?? { atMm: 0 };
+  const { atMm, ...seat } = hole.seat ?? { atMm: [] };
   return {
     ...between(0, hole.lengthMm), ...hole.threads && { threads: hole.threads.map(({ designation, fromMm, toMm }) => ({ designation, ...between(fromMm, toMm) })) },
-    ...hole.seat && { seat: { ...seat as SeatDims, at: between(atMm).low } },
+    ...hole.seat && { seat: { ...seat as SeatDims, at: atMm.map(value => between(value).low) } },
   };
 }
 /** How much of a hole's thread lies between `low` and `high`. One that records no thread is taken to have it all along. */
@@ -573,6 +576,7 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
   const nutId = plain || tap ? undefined : nutItemId(designation, type), nut = nutId ? itemById(nutId) : undefined;
   // A countersunk head with no countersink rests on the rim of the hole, standing proud of the face.
   const outer = [...clamped].sort((a, b) => sign > 0 ? b.high - a.high : a.low - b.low)[0];
+  const behind = [...clamped].sort((a, b) => sign > 0 ? a.low - b.low : b.high - a.high)[0];
   const proud = type === 'countersunk' && !seat && outer ? countersunkProud(designation, outer.diameterMm) : 0;
   const lift = washer?.lengthMm ?? proud;
   const grip = set ? 0 : side.high - side.low + lift;
@@ -596,6 +600,7 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
         ? [`The hole asks for ${lengthText(designation, stated)}, which ${stated < least ? 'does not reach through what it holds' : 'runs past the end of the tapped hole'}, so this is ${lengthText(designation, chosen)}.`] : [],
       ...others.length ? [`One screw passes this line, so it does not follow ${others.join(' or ')}: change one of the holes.`] : [],
       ...!tap && !plain && !nut ? [`The library has no ${thread} nut, so none is placed behind the parts.`] : [],
+      ...nut && overCountersink(behind, sign > 0 ? -1 : 1, nut) ? [`The nut covers only the mouth of the countersink in ${nameOf(behind.instanceId)}, so it has no flat face to bear on: make that end a plain clearance hole.`] : [],
       ...seat ? [`Its head sits in the ${seat.seat!.kind} in ${nameOf(seat.instanceId)}, so there is no washer under it.`] : [],
       ...proud ? [`No hole on this line is countersunk for it, so its head stands ${size(proud)} mm proud of the face: give the outer hole a countersink.`] : [],
     ],

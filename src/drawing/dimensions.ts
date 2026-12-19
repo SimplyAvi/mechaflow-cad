@@ -107,13 +107,13 @@ function groups<T>(items: T[], key: (item: T) => string): T[][] {
 }
 const times = (count: number) => count > 1 ? `${count}× ` : '';
 
-/** What a callout adds for the counterbore or countersink a hole starts with, in words a drawing uses. */
-const seatText = (seat: SeatDims | undefined, units: AuthoringUnit): string => !seat ? ''
-  : seat.kind === 'counterbore' ? `, CBORE Ø${figure(seat.diameterMm, units)} × ${figure(seat.depthMm, units)} DEEP` : `, CSK Ø${figure(seat.diameterMm, units)} × ${seat.angleDeg}°`;
+/** What a callout adds for the counterbore or countersink a hole starts with, or has at `both` ends, in words a drawing uses. */
+const seatText = (seat: SeatDims | undefined, units: AuthoringUnit, both: boolean): string => !seat ? ''
+  : `${seat.kind === 'counterbore' ? `, CBORE Ø${figure(seat.diameterMm, units)} × ${figure(seat.depthMm, units)} DEEP` : `, CSK Ø${figure(seat.diameterMm, units)} × ${seat.angleDeg}°`}${both ? ' BOTH ENDS' : ''}`;
 
 /** The callout of `count` alike round holes, as the sheet writes it: through, or `blindMm` deep from the face. */
-export const holeCalloutText = (count: number, diameterMm: number, units: AuthoringUnit, blindMm: number | null = null, thread?: NamedThread, seat?: SeatDims): string =>
-  `${roundCalloutText(count, diameterMm, units, blindMm === null ? ' THRU' : ` × ${figure(blindMm, units)} DEEP`, thread, true)}${seatText(seat, units)}`;
+export const holeCalloutText = (count: number, diameterMm: number, units: AuthoringUnit, blindMm: number | null = null, thread?: NamedThread, seat?: SeatDims, both = false): string =>
+  `${roundCalloutText(count, diameterMm, units, blindMm === null ? ' THRU' : ` × ${figure(blindMm, units)} DEEP`, thread, true)}${seatText(seat, units, both)}`;
 
 export interface NamedThread { designation: string; lengthMm: number | null }
 /** The thread a hole carries by being tapped for a standard screw. */
@@ -141,7 +141,7 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   const findings: DrawingFinding[] = [];
   const all = rounds(surfaces);
   // A counterbore or countersink is part of the callout of the wall it opens into, not a hole of its own.
-  const seats = new Map<Round, SeatDims>(), sunk = new Set<string>();
+  const seats = new Map<Round, { dims: SeatDims; ends: Set<'from' | 'to'> }>(), sunk = new Set<string>();
   for (const feature of features) {
     const seat = feature.kind === 'hole' ? seatMade(feature.diameterMm, feature.standard) : undefined;
     if (!seat) continue;
@@ -152,7 +152,8 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
       const [wall] = walls.filter(round => past(round) <= seat.depthMm + TOLERANCE
         && Math.hypot(...mid.map((value, i) => i === round.axis ? 0 : value - round.point[i])) <= seat.diameterMm / 2 + TOLERANCE).sort((a, b) => past(a) - past(b));
       if (!wall) continue;
-      seats.set(wall, seat);
+      const { ends } = seats.get(wall) ?? { ends: new Set<'from' | 'to'>() };
+      seats.set(wall, { dims: seat, ends: ends.add(mid[wall.axis] > (wall.from + wall.to) / 2 ? 'to' : 'from') });
       sunk.add(faceKey(ref));
     }
   }
@@ -184,11 +185,11 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   for (const group of groups(holes, round => {
     const floor = floorOf(round);
     if (floor) floors.add(floor);
-    return `${round.axis}/${round.radius.toFixed(5)}/${floor ? (round.to - round.from).toFixed(5) : 'thru'}/${threadName(round)}/${seatText(seats.get(round), units)}`;
+    return `${round.axis}/${round.radius.toFixed(5)}/${floor ? (round.to - round.from).toFixed(5) : 'thru'}/${threadName(round)}/${seatText(seats.get(round)?.dims, units, seats.get(round)?.ends.size === 2)}`;
   })) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
     const seat = seats.get(first);
-    const text = holeCalloutText(group.length, first.radius * 2, units, floorOf(first) ? first.to - first.from + (seat?.depthMm ?? 0) : null, threadOf(first), seat);
+    const text = holeCalloutText(group.length, first.radius * 2, units, floorOf(first) ? first.to - first.from + (seat?.dims.depthMm ?? 0) : null, threadOf(first), seat?.dims, seat?.ends.size === 2);
     const circle = spine && boltCircle(group, spine);
     if (spine && circle) {
       group.forEach(round => onCircle.add(round));
