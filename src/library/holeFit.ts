@@ -51,7 +51,7 @@ interface Seat {
   axis: Vec3;
   /** The seat as the kernel cut it. */
   built?: KernelSeat;
-  /** The round faces on a journal's axis, and where they are from the end its position is measured from. */
+  /** The round faces other features made on its axis, and where they are from the face or the end it is measured from. */
   rounds?: (Span & { internal: boolean; diameterMm: number })[];
 }
 
@@ -125,11 +125,11 @@ function seatsOf(part: PartDocument, rebuilt: Rebuilt | undefined): Seat[] {
     const own = made(name), cylinder = own?.cylinder, shoulder = made('shoulder');
     const built = solid.seats?.find(seat => seat.featureId === feature.id);
     const roundsFromEnd = (): Seat['rounds'] => {
-      if (!cylinder || !shoulder || !built || feature.seat === 'bore') return undefined;
+      if (!cylinder || !shoulder || !built) return undefined;
       const stop = new Vector3(...shoulder.center), axis = new Vector3(...cylinder.direction);
       const along = stop.clone().sub(new Vector3(...own.center)).normalize();
       const frame = { start: stop.clone().addScaledVector(along, -built.material[0].toMm).toArray(), along: along.toArray() };
-      return solid.faces.flatMap(({ cylinder: other }) => other && onAxis(new Vector3(...other.point), new Vector3(...other.direction), stop, axis)
+      return solid.faces.flatMap(({ ref, cylinder: other }) => other && ref.featureId !== feature.id && onAxis(new Vector3(...other.point), new Vector3(...other.direction), stop, axis)
         ? [{ ...materialAlong(frame, [other])[0], internal: other.internal, diameterMm: other.radiusMm * 2 }] : []);
     };
     return cylinder ? [{
@@ -257,13 +257,17 @@ const boundary = (designation: string) => {
   return size ? ` (${size.boreMm} × ${size.outerMm} × ${size.widthMm} mm)` : '';
 };
 
-/** Whether a built seat leaves room for a bearing of another size: material behind a bore's shoulder, and on a
- * shaft a thick enough one, a long enough face, an end the bearing passes over and no hole as wide as its bore. */
+/** Whether a built seat leaves room for a bearing of another size: material behind a bore's shoulder
+ * and round its outside, and on a shaft a thick enough one, a long enough face, an end the bearing passes over and no hole as wide as its bore. */
 function takes({ hole, built, rounds }: Seat, size: BearingSeatSize): boolean {
-  if (!built?.shoulder?.whole) return false;
+  if (!built?.shoulder?.whole || !rounds) return false;
   const [{ fromMm, toMm }] = built.material;
-  if (hole) return toMm + built.shoulder.behindMm! > size.widthMm + 1e-6;
-  if (!rounds) return false;
+  if (hole) {
+    const deepest = size.widthMm - 0.01;
+    const open = rounds.some(round => round.fromMm < deepest && round.toMm > deepest
+      && (round.internal ? round.diameterMm > size.outerMm - 1e-6 : round.diameterMm < size.outerMm + 0.1 - 1e-6));
+    return !open && toMm + built.shoulder.behindMm! > size.widthMm + 1e-6;
+  }
   const blocked = rounds.some(round => round.internal
     ? round.diameterMm > size.boreMm - 0.1 + 1e-6 && round.fromMm < fromMm + size.widthMm && round.toMm > fromMm
     : round.diameterMm > size.boreMm + 0.01 && round.fromMm < -1e-3);

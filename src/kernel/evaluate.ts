@@ -587,6 +587,9 @@ function cutBoreSeat(kernel: OcctKernel, build: Build, solid: Named, feature: Ex
   if (!standsOn(kernel, next, rings.shoulder)) {
     throw new FeatureError(`Nothing is left to hold the bearing: the part is no thicker here than its ${deep} mm width, or a wider hole is already there. Use a thicker part or move the seat.`);
   }
+  if (!standsOn(kernel, next, rings.surface)) {
+    throw new FeatureError(`Nothing is left round the bearing: the part is no wider here than its ${size.outerMm} mm outside, or a wider hole is already there. Use a wider part or a smaller bearing.`);
+  }
   build.seats.push({
     seat: { featureId: feature.id, diameterMm: size.outerMm, material: [{ fromMm: 0, toMm: deep }], internal: true },
     face: feature.face, floor: 'shoulder', rings,

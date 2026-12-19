@@ -30,7 +30,7 @@ These are NSK's classes for ball bearings of these sizes under light loads, on s
 
 The bearing drops in flush with the face, `B` deep at `D`, onto a shoulder with a bore of the housing shoulder diameter through it, or to a depth measured from the face. It is placed and dimensioned from edges as a [hole](frontend.md) is, and can be dragged.
 
-It is refused where nothing would be left to hold the bearing: the part is no thicker there than the bearing is wide, a wider hole is already there, or the depth is no more than `B`.
+It is refused where nothing would be left to hold the bearing: the part is no thicker there than the bearing is wide, a wider hole is already there, or the depth is no more than `B`. It is also refused where no wall would be left round the bearing, as on a round boss no wider than `D`.
 
 ## A journal
 
@@ -56,7 +56,7 @@ The part's yield strength is its material's (across the layers where it is print
 
 ## When the bearing changes
 
-Choose another bearing in the panel and the seat is recut for it. In an assembly, a seat joined to a library bearing of another designation is a **Note** in Checks and on the mate, and **Review: make the … seat for the … bearing** puts that one change in the review queue. It is not offered where the part has no room for that bearing: too little material behind a bore's shoulder, or a shaft too thin, too short, too wide past its end or hollowed too wide.
+Choose another bearing in the panel and the seat is recut for it. In an assembly, a seat joined to a library bearing of another designation is a **Note** in Checks and on the mate, and **Review: make the … seat for the … bearing** puts that one change in the review queue. It is not offered where the part has no room for that bearing: too little material behind a bore's shoulder or round its outside, or a shaft too thin, too short, too wide past its end or hollowed too wide.
 
 A seat adds nothing to the bill of materials: place the bearing from Standard parts.
 

@@ -124,6 +124,15 @@ describe('a bore seat', () => {
     expect(failureOf(bore(drilled, '608', { face: { featureId: 'drill', face: 'wall' } }))).toBe('A bearing bore starts on a flat face. For a journal, pick a round shaft.');
   });
 
+  it('is refused on a round boss no wider than the bearing', () => {
+    const boss = (radiusMm: number) => extruded('Boss', { circle: radiusMm }, 20);
+    const centred = { at: [0, 0] as [number, number] };
+    expect(failureOf(bore(boss(13), '6000', centred))).toBe('Nothing is left round the bearing: the part is no wider here than its 26 mm outside, or a wider hole is already there. Use a wider part or a smaller bearing.');
+    expect(failureOf(bore(boss(10.5), '608', centred))).toContain('Nothing is left round the bearing');
+    expect(failureOf(bore(boss(13), '608', centred))).toBeUndefined();
+    expect(failureOf(bore(boss(15), '6000', centred))).toBeUndefined();
+  });
+
   it('holds its distance from an edge as the plate changes', () => {
     const blank = plate(), face = topFace(kernel, blank);
     const edge = solidOf(blank).edges.find(item => item.ref && item.ref.faces.some(ref => ref.face === 'end') && Math.abs(item.midpoint[0]) < 1e-6)!.ref!;
@@ -380,6 +389,17 @@ describe('a bearing joined to a seat', () => {
     expect(remedies(bore(plate(8)), [20, 20, 0])).toEqual([]);
     expect(remedies(bore(plate(), '608', { depthMm: 8 }), [20, 20, 12])).toEqual([]);
     expect(remedies(bore(plate(), '608', { depthMm: 9 }), [20, 20, 12])).toHaveLength(1);
+  });
+
+  it('offers a wider bearing only where the housing leaves a wall round it', () => {
+    const offers = (radiusMm: number, seat: string, itemId: string, zMm: number) => {
+      const [note] = notes(bearingOn(bore(extruded('Boss', { circle: radiusMm }, 20), seat, { at: [0, 0] }), itemId, [0, 0, zMm]));
+      expect(note.why).toContain(`has a ${seat} seat`);
+      return (note.remedies ?? []).length;
+    };
+    expect(offers(13, '608', 'bearing-6000zz', 12)).toBe(0);
+    expect(offers(15, '608', 'bearing-6000zz', 12)).toBe(1);
+    expect(offers(15, '6000', 'bearing-608zz', 13)).toBe(1);
   });
 
   it('offers a smaller journal past its own ring groove, from either end, but not over a hole too wide for it', () => {
