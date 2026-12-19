@@ -555,20 +555,29 @@ export function dowelRuns<T extends Pick<LineHole, 'instanceId' | 'bore' | 'low'
   }
   return runs;
 }
-/** Where the high end of a dowel lies along its holes: over the face where two parts meet, and inside the holes. */
+/** Whether a dowel with its high end at `end` goes into every part its holes are in. */
+function dowelReaches(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[], lengthMm: number, end: number): boolean {
+  const reached = new Set(holes.filter(hole => shankReaches(lengthMm, hole.low - end, hole.high - end)).map(hole => hole.instanceId));
+  return holes.every(hole => reached.has(hole.instanceId));
+}
+/** Where the high end of a dowel lies along its holes: inside them, over the first face where two parts meet, or
+ * where that leaves a part out, in the middle of the seats that go into every part. */
 export function dowelEnd(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[], lengthMm: number): number {
   const held = [...holes].sort((a, b) => a.low - b.low);
   const low = Math.min(...held.map(hole => hole.low)), high = Math.max(...held.map(hole => hole.high));
   const parting = held.findIndex((hole, i) => i > 0 && hole.instanceId !== held[i - 1].instanceId);
   const meet = parting > 0 ? (held[parting].low + held[parting - 1].high) / 2 : (low + high) / 2;
-  return Math.min(high, Math.max(low + lengthMm, meet + lengthMm / 2));
+  const over = Math.min(high, Math.max(low + lengthMm, meet + lengthMm / 2));
+  if (dowelReaches(held, lengthMm, over)) return over;
+  const parts = [...new Set(held.map(hole => hole.instanceId))].map(id => held.filter(hole => hole.instanceId === id));
+  const least = Math.max(low + lengthMm, ...parts.map(walls => Math.min(...walls.map(wall => wall.low))));
+  const most = Math.min(high, ...parts.map(walls => Math.max(...walls.map(wall => wall.high)) + lengthMm));
+  return (least + most) / 2;
 }
 /** Whether a dowel of this length stays inside its holes and goes into every part they are in. */
 export function dowelSuits(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[], lengthMm: number): boolean {
   if (lengthMm > Math.max(...holes.map(hole => hole.high)) - Math.min(...holes.map(hole => hole.low)) + 1e-9) return false;
-  const end = dowelEnd(holes, lengthMm);
-  const reached = new Set(holes.filter(hole => shankReaches(lengthMm, hole.low - end, hole.high - end)).map(hole => hole.instanceId));
-  return holes.every(hole => reached.has(hole.instanceId));
+  return dowelReaches(holes, lengthMm, dowelEnd(holes, lengthMm));
 }
 /** The holes of one pin on a line, from the low end up, and the one that names it. */
 interface PinRun { asked: Span; held: Span[] }

@@ -333,6 +333,29 @@ describe('placing a pin in the holes made for it', () => {
     expect(pinsOf(acceptAll(proposePinSize(assembly, [joint.id], 5, sharedView, rebuilt)))[0].reference.lengthMm).toBe(40);
   });
 
+  it.each([
+    ['a thin plate on top', [20, 20, 4], 6, 5, 40],
+    ['a thin plate underneath', [4, 20, 20], 6, 5, 40],
+    ['a thin plate underneath and a long one in the middle', [2, 38, 20], 4, 5, 40],
+    ['a thin plate on top and a long one in the middle', [20, 38, 2], 4, 5, 40],
+  ])('seats a dowel in all three plates of a stack with %s, placed and resized', (_, thick, diameterMm, resizedMm, lengthMm) => {
+    const parts = thick.map((depth, i) => pinHole(outline(`Plate ${i}`, 'XY', [[0, 0], [40, 0], [40, 20], [0, 20]], depth), [0, 0, 1], [10, 10, depth], { ...DOWEL, diameterMm }));
+    const floors = thick.map((_, i) => thick.slice(0, i).reduce((sum, depth) => sum + depth, 0));
+    const assembly = fastened({ ...newAssembly('Stack'), parts, instances: parts.map((part, i) => ({ ...place(part, `plate-${i}`, i === 0), positionMm: [0, 0, floors[i]] as Vec3 })) });
+    const reachesAll = (document: AssemblyDocument) => {
+      const [{ pin, reference }] = pinsOf(document), top = pin.positionMm[2], bottom = top - reference.lengthMm;
+      expect(bottom).toBeGreaterThanOrEqual(0);
+      expect(top).toBeLessThanOrEqual(floors[2] + thick[2]);
+      thick.forEach((depth, i) => expect(Math.min(top, floors[i] + depth) - Math.max(bottom, floors[i])).toBeGreaterThan(0.5));
+      expect(pinRow(loaded(document, 100))).toMatchObject({ state: 'pass' });
+    };
+    expect(pinsOf(assembly)[0].reference).toMatchObject({ diameterMm, lengthMm });
+    reachesAll(assembly);
+    const resized = acceptAll(proposePinSize(assembly, [pinsOf(assembly)[0].id], resizedMm, sharedView, rebuilt));
+    expect(pinsOf(resized)[0].reference).toMatchObject({ diameterMm: resizedMm, lengthMm });
+    reachesAll(resized);
+  });
+
   it('keeps one dowel through parts with only running clearance between them', () => {
     const pair = doweled(), eased = { ...pair, instances: pair.instances.map(instance => instance.id === 'top' ? { ...instance, positionMm: [0, 0, 8.5] as Vec3 } : instance) };
     expect(pinsOf(fastened(eased)).map(joint => joint.holes.length)).toEqual([2]);
