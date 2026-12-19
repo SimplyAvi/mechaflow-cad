@@ -183,7 +183,7 @@ function offer(round: Round, other: Round): HoleOffer[] {
   if (!round.ref || !round.hole) return [];
   // A counterbore or countersink is never dropped by an offer, so the hole stays made for its own kind of screw.
   const sunk = isScrewHole(round.standard) && round.standard.seat ? round.standard : undefined;
-  const made = (diameterMm: number, what: string, standard?: HoleStandard): HoleOffer[] => !standard && (sunk || Math.abs(diameterMm - round.diameterMm) <= SAME_MM) ? [] : [{
+  const made = (diameterMm: number, what: string, standard?: HoleStandard): HoleOffer[] => (sunk && !isScrewHole(standard)) || (!standard && Math.abs(diameterMm - round.diameterMm) <= SAME_MM) ? [] : [{
     label: `Make the ${round.partName} hole ${what}`, instanceId: round.instanceId, ref: round.ref!, diameterMm, ...standard && { standard },
   }];
   if (!other.hole) return made(other.diameterMm, `Ø${mm(other.diameterMm)} mm`);

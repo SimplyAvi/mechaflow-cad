@@ -50,7 +50,6 @@ export const holeKey = (ref: HoleRef): string =>
   ref.kind === 'circle' ? `circle:${ref.sketchId}:${ref.entityId}` : `${ref.kind}:${ref.featureId}${ref.kind === 'hole' && ref.span ? `:${ref.span}` : ''}`;
 
 /** A round hole of one part, in its own coordinates: from `from`, `lengthMm` along `axis`.
-/** A round hole of one part, in its own coordinates: from `from`, `lengthMm` along `axis`.
  * `standard` is the screw or pin the hole is made for, while the hole is still the size it says. `threads` is where it is
  * threaded, measured from `from`, by the thread features on it or the screw it is tapped for.
  * `seat` is the counterbore or countersink its head sits in, with where its mouth is, measured the same way: two
@@ -225,7 +224,6 @@ function leftOf(hole: Hole, all: Hole[]): Hole | undefined {
  * every hole feature, which is read from the rebuilt solid when there is one, so it is found
  * on any face of any solid, through every wall it crosses. The others are then read as far as wider holes leave them. */
 export function holesOf(part: PartDocument, rebuilt?: Rebuilt): Hole[] {
-  if (isStandardPart(part)) return [];
   if (isStandardPart(part)) return [];
   const built = part.features.flatMap(feature => {
     if (feature.kind !== 'hole') return [];
