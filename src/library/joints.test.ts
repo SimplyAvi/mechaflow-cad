@@ -130,6 +130,8 @@ describe('changing the screw', () => {
     const text = JSON.stringify(lines);
     expect(text).toContain('“Plate 1”');
     expect(text).toContain('4 holes: Ø5.5 becomes Ø6.6 mm');
+    // One plate is placed twice, so it is one part that changes, with the four holes its own line counts.
+    expect(review.rationale![0]).toContain('changes holes in 1 part, the hardware of 4 joints and the drawings');
     expect(text).toContain('Its drawing: hole callout 4× Ø5.5 THRU becomes 4× Ø6.6 THRU (mm)');
     // Four screws change the same way, so they read as one line each.
     expect(lines.map(line => line.text)).toEqual(expect.arrayContaining([
@@ -197,6 +199,7 @@ describe('changing the screw', () => {
     const proposed = proposeThreadChange(assembly, [jointsOf(assembly)[0].id], 'M6');
     const review = proposed.proposals.at(-1)!;
     expect(review.changes.some(change => change.collection === 'parts' && change.before && change.after)).toBe(false);
+    expect(review.rationale![0]).toContain('Accepting this changes the hardware of 4 joints, in one step.');
     const accepted = accept(proposed);
     expect(accepted.parts.some(part => part.name === 'Base plate' && part.revision > 2)).toBe(false);
     expect(jointChecks(accepted).map(check => check.state)).toEqual(['pass', 'pass', 'pass', 'pass']);
@@ -208,7 +211,7 @@ describe('changing the screw', () => {
     const proposed = proposeThreadChange(before, [id], 'M6');
     expect(() => proposeThreadChange(proposed, [id], 'M4')).toThrow('already waiting');
     expect(() => proposeThreadChange(before, [id], 'M5')).toThrow('already has M5');
-    expect(() => proposeThreadChange(before, [id], 'M12')).toThrow('no M12');
+    expect(() => proposeThreadChange(before, [id], 'M7')).toThrow('no M7');
     expect(() => proposeThreadChange(before, ['gone'], 'M6')).toThrow('no longer in the assembly');
   });
 

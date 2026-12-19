@@ -18,7 +18,7 @@
  *
  * The fuse is held against the ampacity table of `data/wire-ratings.seed.json`: it must open at or below what the thinnest wire it protects may
  * carry, wires bundled in one cable derated as the table says. See docs/checks.md. */
-import type { CheckFigure, CheckState } from '../checks/types';
+import type { CheckFigure, Verdict } from '../checks/types';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type NetPin } from '../precision/documents';
 import { cableRuns, netOf } from '../precision/wiring';
 import { DEFAULT_INSULATION_C, bundleFactor, bundleNote, ratedGauges, ratingSource, wireRating } from '../precision/wireRatings';
@@ -202,7 +202,7 @@ export function railOf(context: Context, head: RailHead, depth = 0): Rail {
 }
 
 export interface RailJudgement {
-  state: CheckState;
+  state: Verdict;
   why: string;
   fix?: string;
   figures?: { caption: string; rows: CheckFigure[] };
@@ -274,7 +274,7 @@ export function judgeRail(assembly: AssemblyDocument, head: RailHead, context: {
     `Total: ${amps(ctx, typical)} running and ${amps(ctx, worst)} at worst${ratedA ? `, of ${amps(ctx, ratedA.limit)} rated, which leaves ${amps(ctx, ratedA.limit - worst)} (${percent((ratedA.limit - worst) / ratedA.limit)}) free` : ''}.`,
     'Not covered: how the rating falls with temperature (a supply\'s derating curve), start-up inrush, voltage drop in the wires, the controller\'s own 5 V logic rail, and how long a load stays at its worst. It is an estimate, not a simulation.',
   ];
-  const result = (state: CheckState, why: string, fix?: string): RailJudgement => ({
+  const result = (state: Verdict, why: string, fix?: string): RailJudgement => ({
     state, why, ...fix ? { fix } : {}, rail,
     ...rows.length ? { figures: { caption: `${name} against what is wired to it`, rows } } : {},
     working: { source: WORKING_SOURCE, steps },
@@ -313,7 +313,7 @@ export function wireAmpacities(assembly: AssemblyDocument, netIds: string[], ret
 }
 
 export interface FuseJudgement {
-  state: CheckState;
+  state: Verdict;
   why: string;
   fix?: string;
   figures?: { caption: string; rows: CheckFigure[] };
@@ -341,7 +341,7 @@ export function judgeFuse(assembly: AssemblyDocument, instance: AssemblyInstance
   // A fuse nothing is wired to has nothing to say yet.
   if (!blades.some(pin => netOf(assembly, pin))) return null;
   const supplied = sides.filter(side => side.walk.sources.length > 0);
-  const result = (state: CheckState, why: string, fix: string | undefined, wires: WireAmpacity[] = [], rows: CheckFigure[] = [], steps: string[] = []): FuseJudgement => {
+  const result = (state: Verdict, why: string, fix: string | undefined, wires: WireAmpacity[] = [], rows: CheckFigure[] = [], steps: string[] = []): FuseJudgement => {
     const thinnest = wires.filter(wire => wire.allowedA !== null).reduce<WireAmpacity | null>((least, wire) => !least || wire.allowedA! < least.allowedA! ? wire : least, null);
     return {
       state, why, ...fix ? { fix } : {}, wires, thinnest,

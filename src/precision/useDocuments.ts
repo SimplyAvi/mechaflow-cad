@@ -4,6 +4,7 @@ import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
 import { editDocument, parseDocument, saveDocument } from './documentFile';
 import { canonicalJson, nativeExtension, newAssembly, newPart, type AssemblyDocument, type CadDocument, type DesignBrief, type DocumentFile, type PartDocument } from './documents';
+import { firstScrew, newScrewPart } from './partAuthoring';
 import { encode, MAX_FILE_BYTES, ProjectError, type ProjectDirectory } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
 import type { DesktopProjectBridge } from './desktopProjectDirectory';
@@ -278,6 +279,12 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       const file = saveDocument(kind === 'part' ? newPart(nextName('Part')) : newAssembly(nextName('Assembly')));
       start(file, true);
       return file.document.id;
+    },
+    /** A screw modeled as its own part, from the standard's table. Its size is changed in its feature. */
+    createScrew() {
+      const part = newScrewPart(firstScrew);
+      start(saveDocument(part), true);
+      return part;
     },
     /** A new assembly with a first change already made, so Undo takes it back. */
     startAssembly(build: (blank: AssemblyDocument) => AssemblyDocument, label: string, message: string) {

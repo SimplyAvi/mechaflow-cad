@@ -228,6 +228,9 @@
 .dof-control { margin-top: 8px; }
 .task-panel .dof-control input[type="range"] { display: block; width: 100%; min-height: 28px; margin: 4px 0 0; padding: 0; border: 0; background: transparent; accent-color: var(--pw-blue); }
 .precision-app .task-panel .dof-range { margin-top: 0; color: var(--pw-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.mate-fit-note { margin-top: 8px; padding: 6px 8px; border: 1px solid var(--pw-amber); border-radius: 4px; }
+.mate-fit-note p { margin: 0; }
+.mate-fit-note .panel-actions { flex-direction: column; }
 .mate-limits { margin-top: 8px; }
 .mate-limits summary { min-height: 28px; cursor: pointer; line-height: 28px; }
 
@@ -1067,6 +1070,10 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .task-panel .panel-choice > label { display: flex; align-items: center; gap: 6px; min-height: 24px; color: var(--pw-graphite); }
 .task-panel .panel-choice input[type="radio"] { width: auto; min-height: 0; margin: 0; }
 .task-panel .panel-choice .panel-field { display: block; }
+.panel-shear { margin-top: 8px; scroll-margin-bottom: 56px; }
+.panel-shear summary { min-height: 28px; cursor: pointer; line-height: 28px; }
+.panel-shear .panel-field { margin-top: 0; }
+.panel-shear .panel-pair { margin-top: 8px; }
 /* A list choice, and the button that lets the next click in the view make it. */
 .panel-aimed { display: flex; align-items: flex-end; gap: 6px; margin-top: 8px; }
 .feature-form .panel-aimed .panel-field { flex: 1; min-width: 0; margin-top: 0; }

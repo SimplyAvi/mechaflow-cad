@@ -33,7 +33,8 @@ export async function readProjectStorage(page: Page): Promise<Stored[]> {
       try {
         for await (const [name, handle] of directory as unknown as AsyncIterable<[string, FileSystemHandle]>) {
           if (handle.kind === 'directory') await walk(handle as FileSystemDirectoryHandle, [...path, name]);
-          else {
+          // Chromium lists the swap file of a write still open, and it is gone when the write closes: nothing is stored in it.
+          else if (!name.endsWith('.crswap')) {
             const bytes = await read(handle as FileSystemFileHandle, [...path, name]);
             if (!bytes) continue;
             let binary = '';

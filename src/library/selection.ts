@@ -73,5 +73,5 @@ export function checkText(check: Check, units: Units = METRIC): string {
   if (quantity === 'temperatureC') return `${amount(quantity, demand!, units)} is ${state === 'within' ? 'inside' : 'outside'} the rated ${limitText(rating!, units)}.`;
   const load = factored === demand ? amount(quantity, demand!, units) : `${amount(quantity, demand!, units)} × safety factor = ${amount(quantity, factored!, units)}`;
   const spare = margin === undefined ? 'no load' : margin >= 0 ? `margin ${percent(margin)}` : `short by ${percent(-margin)}`;
-  return `${load} against ${limitText(rating!, units)}: uses ${percent(utilization!)}, ${spare}.`;
+  return `${load} against ${limitText(rating!, units)}: uses ${percent(utilization!)}, ${spare}.${rating!.caution ? ` ${rating!.caution}` : ''}`;
 }

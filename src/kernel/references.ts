@@ -6,6 +6,11 @@ import type { Vec3 } from '../precision/model';
 export const faceKey = (face: FaceReference): string => `${face.featureId}/${face.face}`;
 /** A face name or key without the number a later split gave it, so every piece of a split face shares it. */
 export const unsplit = (name: string): string => name.replace(/#\d+$/, '');
+/** Whether a face is the `base` face a feature made, as itself or as a pattern's copy of it. */
+export const madeBy = (ref: FaceReference, base: string, featureId: string): boolean => {
+  const [name, ...copies] = unsplit(ref.face).split('@');
+  return name === base && (copies.length ? copies.some(copy => copy.slice(copy.indexOf('.') + 1) === featureId) : ref.featureId === featureId);
+};
 export const edgeKey = (edge: EdgeReference): string => `${edge.faces.map(faceKey).sort().join('|')}|${edge.index}`;
 
 /** An edge a hole's position is dimensioned from, and how far off it the hole stands:

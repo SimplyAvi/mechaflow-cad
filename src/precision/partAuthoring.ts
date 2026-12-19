@@ -1,6 +1,7 @@
 import type { KernelEvaluation } from '../kernel/types';
 import { editDocument } from './documentFile';
-import { featureRefs, identity, isModifier, isSwept, sketchUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type SketchFeature, type SweptFeature } from './documents';
+import { featureRefs, identity, isModifier, isSwept, newPart, sketchUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type ScrewReference, type SketchFeature, type SweptFeature } from './documents';
+import { screwName } from '../library/standards';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
 
@@ -56,6 +57,7 @@ export function putBoss(part: PartDocument, feature: SweptFeature): PartDocument
       draft.features[at] = structuredClone(feature);
       return;
     }
+    if (draft.features.some(item => item.kind === 'fastener')) throw Error('A standard screw cannot be added to.');
     if (draft.body && !modeledBase(draft)) throw Error('An imported solid cannot be added to.');
     const source = sketchIn(draft, feature.sketchId);
     const user = draft.features.find(item => sketchUsedBy(item) === source.id);
@@ -80,8 +82,8 @@ export function setExtrusionDepth(part: PartDocument, featureId: string, depthMm
   });
 }
 
-type AuthoredKind = ModifierFeature['kind'] | SweptFeature['kind'] | 'plane';
-const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern' };
+type AuthoredKind = ModifierFeature['kind'] | SweptFeature['kind'] | 'plane' | 'fastener';
+const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern', fastener: 'Screw' };
 export const patternNames: Record<PatternLayout['kind'], string> = { linear: 'Linear pattern', circular: 'Circular pattern', mirror: 'Mirror' };
 
 /** "Hole 2": numbered past the highest one so far, so a removed name is not reused. The
@@ -94,10 +96,26 @@ export function featureName(part: PartDocument, kind: AuthoredKind | PatternLayo
   return kind === 'extrude' && next === 1 ? label : `${label} ${next}`;
 }
 
+/** The screw the New standard screw command starts with. Its feature panel opens to change it. */
+export const firstScrew: ScrewReference = { component: 'screw', type: 'socket-head', thread: 'M5x0.8', lengthMm: 16, grade: '8.8' };
+
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** A standard screw as a part of its own: one feature, sized by its standard. */
+export function newScrewPart(standard: ScrewReference): PartDocument {
+  const name = capitalized(screwName(standard)), featureId = identity();
+  return editDocument(newPart(name), draft => {
+    draft.features = [{ id: featureId, kind: 'fastener', name, standard: { ...standard }, metadata: {} }];
+    draft.body = { id: identity(), featureId, color: '#8a9099' };
+  });
+}
+
 /** Append a feature, or replace the one with the same identity, keeping its place in the history. */
-export function putModifier(part: PartDocument, feature: ModifierFeature | PlaneFeature): PartDocument {
+export function putModifier(part: PartDocument, feature: ModifierFeature | PlaneFeature | Extract<PartFeature, { kind: 'fastener' }>): PartDocument {
   return editDocument(part, draft => {
     const next = structuredClone(feature) as PartFeature;
+    // A screw modeled as its own part is named for its size until the designer names it.
+    if (next.kind === 'fastener' && draft.features.some(item => item.id === next.id && item.name === draft.name)) draft.name = next.name;
     if (draft.features.some(item => item.id === feature.id)) draft.features = draft.features.map(item => item.id === feature.id ? next : item);
     else draft.features.push(next);
   });

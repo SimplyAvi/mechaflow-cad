@@ -94,6 +94,14 @@ export const TangentIcon = createLucideIcon('cad-tangent', [
   ['circle', { cx: '12', cy: '14', r: '8', key: 'circle' }],
 ]);
 
+/* A socket head screw, side on. */
+export const ScrewIcon = createLucideIcon('cad-screw', [
+  ['path', { d: 'M6 3h12v6H6Z', key: 'head' }],
+  ['path', { d: 'M9 9v11l3 1 3-1V9', key: 'shank' }],
+  ['path', { d: 'm9 14 6-2', key: 'first' }],
+  ['path', { d: 'm9 18 6-2', key: 'second' }],
+]);
+
 export const RevolveIcon = createLucideIcon('cad-revolve', [
   ['path', { d: 'M12 3v18', key: 'axis' }],
   ['path', { d: 'M12 5h5v6h-5', key: 'profile' }],

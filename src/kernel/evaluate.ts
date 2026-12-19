@@ -7,7 +7,8 @@
  * faces it separates. See docs/geometry-kernel.md. */
 import type { EvolutionData, OcctKernel, ShapeHandle } from 'occt-wasm';
 import type { EdgeReference, FaceReference, PartFeature, PlaneBase, PlanePoint, SketchFeature, ThreadFeature } from '../precision/documents';
-import { type PlaneFrame, type Vec3 } from '../precision/model';
+import { sectionCorners, type PlaneFrame, type Vec3 } from '../precision/model';
+import { followsStandard, referenceProblem, screwDims, screwTypes, threadInfo } from '../library/standards';
 import { checkCopies, edgeDirection, patternTransforms, type PatternReferences, type Transform } from '../precision/patterns';
 import { datumFrames, framePoint, normalFrame, offsetFrame, planeKeyOf, pointsFrame } from '../precision/planes';
 import { closedProfile, type ProfileOutline } from '../precision/profile';
@@ -15,7 +16,7 @@ import { revolveAxis } from '../precision/revolve';
 import { profileOf } from '../precision/sketchGeometry';
 import { threadFits, threadOn } from '../precision/threads';
 import { drawingGeometry, extrusionNormal } from './drawing';
-import { edgeKey, faceKey, fromFaceUV, heldPositions, holdCenter, toFaceUV, unsplit } from './references';
+import { edgeKey, faceKey, fromFaceUV, heldPositions, holdCenter, madeBy, toFaceUV, unsplit } from './references';
 import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid, KernelThread, MeshTolerance } from './types';
 
 const HASHES = 2 ** 30;
@@ -405,10 +406,24 @@ function checkThread(kernel: OcctKernel, solid: Named, feature: ThreadFeature): 
   if (feature.lengthMm !== null && feature.lengthMm > length + 1e-6) throw new FeatureError(`The thread is longer than the ${Number(length.toFixed(3))} mm surface it is on.`);
 }
 
+/** The thread a hole or a screw carries by being made for a standard size, one mark on each of its round faces. */
+function impliedThreads(kernel: OcctKernel, handles: ShapeHandle[], solid: Named, feature: PartFeature): KernelThread[] {
+  const standard = feature.kind === 'fastener' ? feature.standard
+    : feature.kind === 'hole' && feature.standard?.fit === 'tapped' && followsStandard(feature.diameterMm, feature.standard) ? feature.standard : undefined;
+  const size = standard && threadInfo(standard.thread);
+  if (!size) return [];
+  const face = feature.kind === 'fastener' ? 'shank' : 'wall';
+  return solid.names.flatMap((name, i) => {
+    const cylinder = madeBy(name, face, feature.id) ? cylinderOf(kernel, handles[i]) : null;
+    return cylinder ? [threadOn(cylinder, { featureId: feature.id, lengthMm: null, diameterMm: size.diameterMm, pitchMm: size.pitchMm })] : [];
+  });
+}
+
 /** Where each thread is drawn on the finished solid. A thread whose face a later feature removed is not drawn. */
 function threadMarks(kernel: OcctKernel, part: KernelPart, solid: Named, built: number): KernelThread[] {
   const handles = faces(kernel, solid.shape);
   return part.features.slice(0, built).flatMap(feature => {
+    if (feature.kind === 'fastener' || feature.kind === 'hole') return impliedThreads(kernel, handles, solid, feature);
     if (feature.kind !== 'thread') return [];
     // A face a later feature split keeps the name, with a number.
     const pieces = solid.names.flatMap((name, i) => name.featureId === feature.face.featureId && unsplit(name.face) === unsplit(feature.face.face) ? [i] : []);
@@ -420,6 +435,39 @@ function threadMarks(kernel: OcctKernel, part: KernelPart, solid: Named, built: 
       { ...feature, featureId: feature.id },
     )];
   });
+}
+
+/** A standard screw: its shank running down -Z from under the head, the head above, and its hex socket.
+ * A dome or a cross recess is not modeled, and a socket is drawn half the head's height deep. */
+function screwSolid(kernel: OcctKernel, feature: Extract<PartFeature, { kind: 'fastener' }>): Named {
+  const problem = referenceProblem(feature.standard);
+  if (problem) throw new FeatureError(problem);
+  const { diameterMm, headMm, headHeightMm, socketMm } = screwDims(feature.standard);
+  const { lengthMm, type } = feature.standard, head = screwTypes[type].head;
+  const hexagon = (acrossFlatsMm: number, fromMm: number, heightMm: number) => {
+    const corners = sectionCorners({ shape: 'hexagon', sizeMm: acrossFlatsMm, boreMm: null, lengthMm: heightMm });
+    const point = ([u, v]: readonly number[]) => ({ x: u, y: v, z: fromMm });
+    const edges = corners.map((from, i) => kernel.makeLineEdge(point(from), point(corners[(i + 1) % corners.length])));
+    return kernel.extrude(kernel.makeFace(kernel.makeWire(edges)), 0, 0, heightMm);
+  };
+  let shape = kernel.translate(kernel.makeCylinder(diameterMm / 2, lengthMm), 0, 0, -lengthMm);
+  if (head !== 'none') shape = kernel.fuseAll([shape, head === 'hex' ? hexagon(headMm, 0, headHeightMm) : kernel.makeCylinder(headMm / 2, headHeightMm)]);
+  const top = head === 'none' ? 0 : headHeightMm;
+  if (socketMm) {
+    const depth = head === 'none' ? Math.min(socketMm, lengthMm / 2) : headHeightMm / 2;
+    shape = kernel.cut(shape, hexagon(socketMm, top - depth, depth + 1));
+  }
+  const names = faces(kernel, shape).map((handle): FaceReference => {
+    const of = (face: string) => ({ featureId: feature.id, face });
+    if (kernel.surfaceType(handle) === 'plane') {
+      const height = tuple(kernel.getSurfaceCenterOfMass(handle))[2], up = planarNormal(kernel, handle)[2];
+      if (Math.abs(up) < 0.5) return of('flat');
+      return of(Math.abs(height - top) < 1e-6 ? 'head-top' : Math.abs(height + lengthMm) < 1e-6 ? 'tip' : up < 0 ? 'under-head' : 'socket');
+    }
+    const cylinder = cylinderOf(kernel, handle);
+    return of(cylinder && !cylinder.internal && Math.abs(cylinder.radiusMm - diameterMm / 2) < 1e-6 ? 'shank' : 'head');
+  });
+  return onlySolid(kernel, shape, names);
 }
 
 function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Named | null): Named | null {
@@ -462,6 +510,10 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
     return solid ? addMaterial(kernel, build.part, solid, made, feature.id) : made;
   }
   if (feature.kind === 'imported-primitive') throw new FeatureError('Imported primitives have no exact solid yet.');
+  if (feature.kind === 'fastener') {
+    if (solid) throw new FeatureError('A standard screw is the whole part.');
+    return screwSolid(kernel, feature);
+  }
   if (!solid) throw new FeatureError('There is no solid to change yet.');
 
   if (feature.kind === 'thread') {

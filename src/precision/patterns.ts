@@ -20,14 +20,19 @@ export const copiesOf = (layout: PatternLayout): number =>
 
 /** How many cut and hole bodies copying these features copies: a pattern brings what it copies and
  * every copy of it, and a body reached twice is copied once. */
-export function toolCount(features: readonly PartFeature[], sources: readonly string[]): number {
+export const toolCount = (features: readonly PartFeature[], sources: readonly string[]): number => bodiesOf(features, sources).size;
+/** How many bodies one cut or hole makes in the part, with every copy its patterns make. */
+export const bodyCount = (features: readonly PartFeature[], featureId: string): number =>
+  [...bodiesOf(features, [featureId, ...features.flatMap(item => item.kind === 'pattern' ? [item.id] : [])])].filter(key => key.split('@')[0] === featureId).length;
+
+function bodiesOf(features: readonly PartFeature[], sources: readonly string[]): Set<string> {
   const keys = (ids: readonly string[]): Set<string> => new Set(ids.flatMap(id => {
     const feature = features.find(item => item.id === id);
     if (feature?.kind !== 'pattern') return [id];
     const inner = [...keys(feature.sources)];
     return [...inner, ...Array.from({ length: copiesOf(feature.layout) }, (_, i) => inner.map(key => `${key}@${i + 1}.${feature.id}`)).flat()];
   }));
-  return keys(sources).size;
+  return keys(sources);
 }
 
 /** Throws when a pattern of `tools` bodies would make more copies than a part can carry. */

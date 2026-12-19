@@ -11,7 +11,7 @@ import { acceptProposal, acceptProposals, pendingProposals, proposeDocument } fr
 import { METRIC } from '../units/units';
 import { requiredSafetyFactor, statedNeeds } from './needs';
 import { markedComponents, runChecks } from './run';
-import type { CheckInput } from './types';
+import type { CheckInput, Remedy } from './types';
 
 const PLA = materials.find(item => item.name.toLowerCase().includes('pla')) ?? materials[0];
 const acceptAll = <T extends AssemblyDocument | PartDocument>(document: T): T =>
@@ -61,7 +61,7 @@ describe('the bolt check in the Checks panel', () => {
     expect([...markedComponents(report).keys()]).toEqual(expect.arrayContaining(['base', 'top', ...row.components]));
 
     // The review the remedy queues clears it.
-    const fixed = acceptAll(proposeThreadChange(assembly, row.remedies![0].action.jointIds, 'M6'));
+    const fixed = acceptAll(proposeThreadChange(assembly, (row.remedies![0].action as Extract<Remedy['action'], { kind: 'joint-thread' }>).jointIds, 'M6'));
     expect(boltRows(fixed).map(item => item.state)).toEqual(['pass']);
   });
 

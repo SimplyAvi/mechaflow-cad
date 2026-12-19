@@ -497,7 +497,8 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(screen.getByLabelText('Diameter (mm)')).toHaveValue('5.5');
     fireEvent.change(type, { target: { value: 'tapMm' } });
     expect(screen.getByLabelText('Diameter (mm)')).toHaveValue('4.2');
-    expect(screen.getByText(/The thread is not modeled/)).toBeVisible();
+    // A size chosen from the list names a screw, so the hole carries its thread.
+    expect(screen.getByText(/Drilled for tapping M5x0\.8\. The thread is drawn on the hole/)).toBeVisible();
     // A diameter typed by hand is its own size.
     fill('Diameter (mm)', '7');
     expect(size).toHaveValue('');
@@ -509,6 +510,65 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1/ }));
     expect(screen.getByLabelText('Hole type')).toHaveValue('tapMm');
     expect(screen.getByLabelText('Screw size')).toHaveValue('M5');
+  });
+
+  it('counts the shear planes of a hole only once it is made', async () => {
+    await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    fireEvent.click(screen.getByText('Exact values'));
+    fireEvent.change(screen.getByLabelText('Screw size'), { target: { value: 'M5' } });
+    fireEvent.click(screen.getByText('Will the screw shear off?'));
+    fill('Load across the screw (N)', '8000');
+    const planes = () => screen.getByLabelText<HTMLSelectElement>('Shear planes');
+    expect(planes().selectedOptions[0]).toHaveTextContent('Counted once the hole is made');
+    expect(screen.queryByText(/will shear off:/)).not.toBeInTheDocument();
+    fireEvent.change(planes(), { target: { value: '2' } });
+    expect(screen.getByText(/across 2 shear planes through the thread/)).toBeVisible();
+    expect(screen.queryByText(/^Set to 2 shear planes/)).not.toBeInTheDocument();
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(status()).toHaveTextContent('Hole made'));
+    fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1/ }));
+    expect(await screen.findByText('Set to 2 shear planes; the hole as drawn shows 1.')).toBeInTheDocument();
+    expect(planes().options[0]).toHaveTextContent('As drawn (1)');
+  });
+
+  it('keeps the metric screw a hole is for while the sizes are shown in inches', async () => {
+    await workspace();
+    plate();
+    fireEvent.change(screen.getByLabelText('Unit system'), { target: { value: 'us' } });
+    command('Hole');
+    await startFace('Top face');
+    // ISO 273 medium clearance: 3.4 mm for M3 and 6.6 mm for M6; the M5 tap drill is 4.2 mm.
+    for (const [thread, kind, inches] of [['M3', 'holeMm', '0.1339'], ['M5', 'tapMm', '0.1654'], ['M6', 'holeMm', '0.2598']]) {
+      fireEvent.change(screen.getByLabelText('Screw size'), { target: { value: thread } });
+      fireEvent.change(screen.getByLabelText('Hole type'), { target: { value: kind } });
+      expect(screen.getByLabelText('Diameter (in)')).toHaveValue(inches);
+      expect(screen.getByLabelText('Screw')).toHaveValue('socket-head');
+    }
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(status()).toHaveTextContent('Hole made'));
+    await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI * 3.3 ** 2 * 10, 5));
+    fireEvent.doubleClick(tree().getByRole('button', { name: /Hole 1/ }));
+    expect(screen.getByLabelText('Screw size')).toHaveValue('M6');
+    expect(screen.getByLabelText('Screw')).toHaveValue('socket-head');
+  });
+
+  it('never asks how a standard screw is made, whose estimated weight says so', async () => {
+    await workspace();
+    command('New screw');
+    fill('Screw size', 'M10x1.25');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    const weight = await screen.findByRole('group', { name: 'Weight' });
+    await waitFor(() => expect(weight).toHaveTextContent('Estimated'));
+    expect(weight).not.toHaveTextContent(/publishes|Published/);
+    expect(screen.queryByRole('combobox', { name: 'Manufacturing process' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Recommend fabrication' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export STL or 3MF' })).toBeInTheDocument();
+    fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
+    fireEvent.click(commands().getByRole('button', { name: /^Checks/ }));
+    expect(screen.getByRole('region', { name: 'Checks' })).not.toHaveTextContent('no manufacturing process');
   });
 
   it('undoes and redoes features as document edits, closing any open editor', async () => {

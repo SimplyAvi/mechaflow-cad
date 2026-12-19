@@ -114,6 +114,14 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
       setProblem('');
       setChecking(false);
     },
+    /** The panel on a screw part that was just made, before it is the open document. */
+    openScrew(made: PartDocument) {
+      const [feature] = made.features as AuthoredFeature[];
+      setOwner(made.id);
+      setDraft(draftOf('fastener', made, feature, units));
+      setProblem('');
+      setChecking(false);
+    },
     /** A face clicked in the view or chosen in a list. */
     chooseFace(face: KernelFace, point?: Vec3, solid: KernelSolid | null = null) {
       if (!part || !draft) return;

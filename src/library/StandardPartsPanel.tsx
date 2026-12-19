@@ -4,16 +4,17 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type Keybo
 import { useUnits } from '../units/UnitsContext';
 import type { Units } from '../units/units';
 import { nearestUsThread } from '../units/nearestUs';
-import { type AssemblyDocument, type InstanceDemand, type PartDocument } from '../precision/documents';
+import { type AssemblyDocument, type AssemblyInstance, type InstanceDemand, type PartDocument, type ShearPlane } from '../precision/documents';
 import type { Documents } from '../precision/useDocuments';
 import { billOfMaterials, bomCsv, type BomLine } from './bom';
+import { asLoaded, planesInJoint } from './shearPlanes';
 import { unfilledNodes } from './breakdown';
 import {
   categoryLabels, isElectrical, LIBRARY_ID, LIBRARY_NOTE, quantities, usd, type Category, type LibraryItem, type LoadQuantity,
 } from './catalog';
 import { harnessBill } from '../precision/harness';
 import { removeInstance } from '../precision/mates';
-import { isUnchosen, setDemand, standardInstances, type Placed } from './part';
+import { isUnchosen, setDemand, setShearPlane, standardInstances, type Placed } from './part';
 import { dragsPart, libraryItemSource, nodeChoiceSource, ownPartSource, type PlaceSource } from '../precision/placeSources';
 import { nodeInstanceId } from './breakdown';
 import { DriverCoolingSection } from './DriverCooling';
@@ -28,7 +29,8 @@ import type { ProjectLibrary } from './useProjectLibrary';
 import { UserLibraryView } from './UserLibraryView';
 import { sharedView, type LibraryView as PinnedView } from './view';
 import { aliasesOf, searchItems } from './find';
-import { jointsOf, misfits, threads, type Joint } from './joints';
+import { hasNuts, jointsOf, misfits, missingHoles, threads, type Joint } from './joints';
+import { followsHole, screwOfItemId } from './standards';
 import { lengthFromInput, lengthText, needFromInput, TOLERANCE_MM, type NeedQuantity, type PartFilter } from './measure';
 import { drawingNote, PartDrawing, PartThumbnail } from './PartPicture';
 import { amount, checkSelection, checkText, DEFAULT_SAFETY_FACTOR, limitText, verdictLabels, type Verdict } from './selection';
@@ -390,6 +392,27 @@ function DemandForm({ placed, locked, onSave }: { placed: Placed & { item: Libra
   </form>;
 }
 
+/** How a screw is cut across: the planes its joint shows, or what the designer says instead. */
+function ShearPlanes({ instance, counted, locked, onChange }: { instance: AssemblyInstance; counted: number; locked: boolean; onChange: (shearPlane: ShearPlane | null) => void }) {
+  const count = instance.shearPlane?.count ?? null, through = instance.shearPlane?.through ?? 'threads';
+  const save = (next: ShearPlane) => onChange(next.count === null && next.through === 'threads' ? null : next);
+  return <fieldset className="parts-demand" disabled={locked}>
+    <legend>Shear planes</legend>
+    <label><span>Planes cutting the screw</span>
+      <select value={count ?? ''} onChange={event => save({ count: event.target.value ? Number(event.target.value) : null, through })}>
+        <option value="">From the joint ({counted})</option>
+        {[1, 2, 3, 4].map(value => <option key={value} value={value}>{value}</option>)}
+      </select>
+    </label>
+    <label><span>Each plane crosses</span>
+      <select value={through} onChange={event => save({ count, through: event.target.value as ShearPlane['through'] })}>
+        <option value="threads">The thread</option>
+        <option value="shank">The plain shank</option>
+      </select>
+    </label>
+  </fieldset>;
+}
+
 function VerdictTag({ verdict }: { verdict: Verdict }) {
   return <span className={`parts-verdict is-${verdict}`}><span aria-hidden="true" />{verdictLabels[verdict]}</span>;
 }
@@ -403,19 +426,23 @@ function JointSize({ joint, alike, locked, onChange }: { joint: Joint; alike: Jo
   const bad = misfits(joint);
   const holes = joint.holes.map(hole => `a Ø${units.text('length', hole.diameterMm)} hole in ${hole.partName}`);
   const hardware = [...joint.washers, ...joint.nuts].map(entry => entry.instance.name);
-  const same = thread === joint.thread && bad.length === 0;
+  const same = thread === joint.thread && (!hasNuts(joint) || !bad.some(item => item.kind !== 'screw'));
+  // A set screw or a tapping screw takes its size from its hole, so there is no joint to resize.
+  const fixedToHole = followsHole(screwOfItemId(joint.item.itemId)?.type);
+  const options = threads.includes(joint.thread) ? threads : [joint.thread, ...threads];
   return <section className="parts-joint" aria-labelledby={`${id}-title`}>
     <h4 id={`${id}-title`}>Joint</h4>
     <p className="parts-basis">
       {joint.holes.length ? `Through ${holes.join(', ')}.` : 'No hole of your own parts lies on this screw.'}
       {hardware.length > 0 && ` With ${hardware.join(' and ')}.`}
       {bad.length > 0 && <strong> Does not fit: see Checks.</strong>}
+      {joint.missing.length > 0 && ` ${missingHoles(joint)}`}
     </p>
-    <div className="parts-joint-form">
+    {fixedToHole ? <p className="parts-basis">The size of this screw follows the hole it goes into. Change the hole in its part.</p> : <><div className="parts-joint-form">
       <label>
         <span>Screw size</span>
         <select value={thread} disabled={locked} onChange={event => setThread(event.target.value)}>
-          {threads.map(option => <option key={option} value={option}>{option}{units.system === 'us' && nearestUsThread(option) ? ` (nearest US ${nearestUsThread(option)!.name})` : ''}</option>)}
+          {options.map(option => <option key={option} value={option}>{option}{units.system === 'us' && nearestUsThread(option) ? ` (nearest US ${nearestUsThread(option)!.name})` : ''}</option>)}
         </select>
       </label>
       {alike.length > 1 && <label className="parts-joint-all">
@@ -424,11 +451,11 @@ function JointSize({ joint, alike, locked, onChange }: { joint: Joint; alike: Jo
       </label>}
       <button type="button" disabled={locked || same} onClick={() => onChange(all ? alike.map(item => item.id) : [joint.id], thread)}>Review the change</button>
     </div>
-    <p className="parts-basis">One review changes the holes in every part it joins, the washer, the nut and the drawing callouts. Nothing changes until you accept it.</p>
+    <p className="parts-basis">One review changes the holes in every part it joins, the washer, the nut and the drawing callouts. Nothing changes until you accept it.</p></>}
   </section>;
 }
 
-function CheckView({ assembly, placed, joints, library, motor, selectedId, locked, onSelect, onDemand, onDrive, onCool, onGrip, onRemove, onChangeScrews }: {
+function CheckView({ assembly, placed, joints, library, motor, selectedId, locked, onSelect, onDemand, onShearPlane, onDrive, onCool, onGrip, onRemove, onChangeScrews }: {
   assembly: AssemblyDocument;
   library: PinnedView;
   motor: Omit<MotorContext, 'library'>;
@@ -437,6 +464,7 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
   joints: Joint[];
   onSelect: (instanceId: string) => void;
   onDemand: (placed: Placed, demand: InstanceDemand | null) => void;
+  onShearPlane: (placed: Placed, shearPlane: ShearPlane | null) => void;
   onDrive: (placed: Placed, drive: MotorDrive, announcement: string) => void;
   onCool: (placed: Placed, cooling: Cooling | null, announcement: string) => void;
   onGrip: (placed: Placed, grip: GripCheck, announcement: string) => void;
@@ -454,7 +482,9 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
   const chosen = placed.find(entry => entry.instance.id === picked)
     ?? placed.find(entry => entry.instance.id === selectedId) ?? placed[0];
   const item = chosen.item;
-  const result = item && checkSelection(item, chosen.instance.demand);
+  // A screw's stated shear load is judged across the planes that cut it here.
+  const loaded = asLoaded(assembly, library, motor.rebuilt);
+  const result = item && checkSelection(loaded(chosen.instance, item), chosen.instance.demand);
   const joint = joints.find(found => found.id === chosen.instance.id);
   const gripper = gripperOf(assembly);
   const isGripperServo = Boolean(gripper && gripperServo(assembly, gripper, library)?.id === chosen.instance.id);
@@ -464,7 +494,7 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
       {placed.map(entry => <li key={entry.instance.id}>
         <button type="button" aria-pressed={entry === chosen} onClick={() => { setPicked(entry.instance.id); onSelect(entry.instance.id); }}>
           <span className="parts-name">{entry.instance.name}</span>
-          {entry.item ? <VerdictTag verdict={checkSelection(entry.item, entry.instance.demand).verdict} />
+          {entry.item ? <VerdictTag verdict={checkSelection(loaded(entry.instance, entry.item), entry.instance.demand).verdict} />
             : <span className="parts-meta">{isUnchosen(entry.part) ? 'Nothing chosen' : 'Not in this library'}</span>}
         </button>
       </li>)}
@@ -479,6 +509,8 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
         {item.category === 'driver' && <DriverCoolingSection key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.metadata)}:${JSON.stringify(assembly.nets)}`} assembly={assembly}
           placed={chosen} locked={locked} library={library} onChange={(cooling, announcement) => onCool(chosen, cooling, announcement)} />}
         <DemandForm key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.demand)}`} placed={{ ...chosen, item }} locked={locked} onSave={demand => onDemand(chosen, demand)} />
+        {item.category === 'screw' && <ShearPlanes instance={chosen.instance} counted={joint ? planesInJoint(assembly, joint) : 1} locked={locked}
+          onChange={shearPlane => onShearPlane(chosen, shearPlane)} />}
         {isGripperServo && <GripSection key={`grip:${chosen.instance.id}:${JSON.stringify(chosen.instance.metadata)}`} assembly={assembly}
           placed={{ ...chosen, item }} locked={locked} context={{ ...motor, library }} onSave={(grip, announcement) => onGrip(chosen, grip, announcement)} />}
         {item.category === 'motor' && <MotorDriveSection key={`${chosen.instance.id}:${JSON.stringify(chosen.instance.metadata)}`} assembly={assembly}
@@ -507,9 +539,9 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
   </div>;
 }
 
-function MaterialsView({ assembly, view, onDownload }: { assembly: AssemblyDocument; view: PinnedView; onDownload: (csv: string) => void }) {
+function MaterialsView({ assembly, view, rebuilt, onDownload }: { assembly: AssemblyDocument; view: PinnedView; rebuilt: MotorContext['rebuilt']; onDownload: (csv: string) => void }) {
   const units = useUnits();
-  const bom = billOfMaterials(assembly, view);
+  const bom = billOfMaterials(assembly, view, rebuilt);
   const { lines: harness, unrouted } = useMemo(() => harnessBill(assembly), [assembly]);
   const unfilled = unfilledNodes(assembly).length;
   const sections = [
@@ -598,7 +630,11 @@ export function StandardPartsPanel({ documents, open, view, onView, request, ask
   };
   const demand = (entry: Placed, value: InstanceDemand | null) => {
     const next = setDemand(assembly!, entry.instance.id, value);
-    documents.apply(next, 'Selection check', entry.item ? `${entry.instance.name}: ${verdictLabels[checkSelection(entry.item, value ?? undefined).verdict].toLowerCase()}.` : '');
+    const item = entry.item && asLoaded(next, library.view, motor?.rebuilt)(next.instances.find(found => found.id === entry.instance.id)!, entry.item);
+    documents.apply(next, 'Selection check', item ? `${entry.instance.name}: ${verdictLabels[checkSelection(item, value ?? undefined).verdict].toLowerCase()}.` : '');
+  };
+  const shearPlane = (entry: Placed, value: ShearPlane | null) => {
+    documents.apply(setShearPlane(assembly!, entry.instance.id, value), 'Shear planes', `${entry.instance.name}: shear planes ${value ? 'set as you stated' : 'read from the joint'}.`);
   };
   const drive = (entry: Placed, value: MotorDrive, announcement: string) => {
     documents.apply(setMotorDrive(assembly!, entry.instance.id, value), 'Motor check', announcement);
@@ -661,10 +697,10 @@ export function StandardPartsPanel({ documents, open, view, onView, request, ask
         dragging={record => locked ? undefined : dragsPart(() => ownPartSource(library.partFor(record)), onDragPart)} />}
     </div>
     {view === 'check' && (placed.length
-      ? <CheckView key={assembly!.id} assembly={assembly!} placed={placed} joints={jointsOf(assembly!, library.view)} library={library.view} motor={motor} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onDrive={drive} onCool={cool} onGrip={grip} onRemove={remove} onChangeScrews={onChangeScrews} />
+      ? <CheckView key={assembly!.id} assembly={assembly!} placed={placed} joints={jointsOf(assembly!, library.view, motor?.rebuilt)} library={library.view} motor={motor} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onShearPlane={shearPlane} onDrive={drive} onCool={cool} onGrip={grip} onRemove={remove} onChangeScrews={onChangeScrews} />
       : emptyView(assembly ? 'This assembly has no standard parts to check.' : 'Selection checks apply to standard parts in an assembly.'))}
     {view === 'bom' && (assembly?.instances.length
-      ? <MaterialsView assembly={assembly} view={library.view} onDownload={download} />
+      ? <MaterialsView assembly={assembly} view={library.view} rebuilt={motor?.rebuilt} onDownload={download} />
       : emptyView(assembly ? 'Nothing is in this assembly yet.' : 'A bill of materials lists the parts of an assembly.'))}
   </aside>;
 }

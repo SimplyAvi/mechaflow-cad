@@ -10,7 +10,7 @@
  * It is a comparison of datasheet figures, not a thermal or electrical simulation: it does not know the
  * driver's current limit setting, the enclosure, the air or how long the motor runs. The cooling is what the
  * user says they have fitted; nothing here checks that a heat sink is big enough. See docs/checks.md. */
-import type { CheckEntry, CheckFigure, CheckState } from '../checks/types';
+import type { CheckEntry, CheckFigure, Verdict } from '../checks/types';
 import { editDocument } from '../precision/documentFile';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance } from '../precision/documents';
 import { netOf } from '../precision/wiring';
@@ -95,7 +95,8 @@ const rangeText = (rating: Rating, units: Units): string => rating.min === undef
 /** One motor on a driver's coil pins, with the current the library gives it. */
 export interface WiredMotor { instance: AssemblyInstance; item: LibraryItem; rated: Rating | null }
 
-export type DriverJudgement = Pick<CheckEntry, 'state' | 'why' | 'fix' | 'figures' | 'working'> & {
+export type DriverJudgement = Pick<CheckEntry, 'why' | 'fix' | 'figures' | 'working'> & {
+  state: Verdict;
   /** What the driver was wired to: the motors on its coil pins and the sources of its motor supply. */
   motors: WiredMotor[];
   sources: RailSource[];
@@ -215,7 +216,7 @@ export function judgeDriver(assembly: AssemblyDocument, instance: AssemblyInstan
   }
   return result('pass', `${item.name} runs ${holds.join('; ')}. A comparison of published figures, not a simulation.`);
 
-  function result(state: CheckState, why: string, fix?: string): DriverJudgement {
+  function result(state: Verdict, why: string, fix?: string): DriverJudgement {
     return {
       state, why, ...fix ? { fix } : {}, motors, sources, cooling, stated,
       ...rows.length ? { figures: { caption: `${item.name} against its motor and its supply`, rows } } : {},

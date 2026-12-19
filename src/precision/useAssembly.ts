@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box3, Matrix4, Vector3 } from 'three';
 import { editDocument } from './documentFile';
 import type { LibraryView } from '../library/view';
+import type { WithFitNote } from '../library/holeFit';
 import { referenceTo, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import { gripperOf, localPoint, midpoint, setGraspPoint } from './grasp';
 import type { DragJoint, FreeDrag, Point } from './jointDrag';
@@ -90,10 +91,12 @@ interface Host {
   place: (source: PlaceSource) => void;
   /** Put away a part in hand: another command has taken over the view. */
   cancelPlacement: () => void;
+  /** What a new join says, with a word when the two sizes do not suit each other. */
+  withFitNote: WithFitNote;
 }
 
 /** Commands on the active assembly, and the live preview of a joint being dragged. */
-export function useAssembly(documents: Documents, { attempt, selectSolid, selectMate, rebuilt, library, place, cancelPlacement }: Host) {
+export function useAssembly(documents: Documents, { attempt, selectSolid, selectMate, rebuilt, library, place, cancelPlacement, withFitNote }: Host) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : undefined;
   // A preview belongs to the document it was made from, so an edit or Undo under it discards it.
@@ -177,7 +180,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   const join = (on: AssemblyDocument, pair: PickedPair, at: Point | null) => {
     const [choice] = choicesFor(pair.base.kind);
     const next = addSnapMate(on, jointInput(pair, choice));
-    const after = documents.apply(next.assembly, `Mate ${placeName(on, pair.moving.instanceId)} to ${placeName(on, pair.base.instanceId)}`, jointMade(on, pair, choice));
+    const after = documents.apply(next.assembly, `Mate ${placeName(on, pair.moving.instanceId)} to ${placeName(on, pair.base.instanceId)}`, withFitNote(next, jointMade(on, pair, choice)));
     setRanging(null);
     setJoined(after?.kind === 'assembly' ? { before: on, after, pair, choice, mateId: next.mateId, at } : null);
     selectMate(next.mateId);
@@ -220,7 +223,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       attempt(() => {
         if (!joined || joined.choice === choice) return;
         const next = addSnapMate(joined.before, { ...jointInput(joined.pair, choice), mateId: joined.mateId });
-        const after = documents.amend(joined.after, next.assembly, jointMade(joined.before, joined.pair, choice));
+        const after = documents.amend(joined.after, next.assembly, withFitNote(next, jointMade(joined.before, joined.pair, choice)));
         if (after?.kind === 'assembly') setJoined({ ...joined, after, choice });
       });
     },
@@ -332,7 +335,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       attempt(() => {
         if (!assembly) return;
         const next = addMate(assembly, input, rebuilt);
-        documents.apply(next.assembly, 'Add mate', 'Mate added.');
+        documents.apply(next.assembly, 'Add mate', withFitNote(next, 'Mate added.'));
         setMating(null);
         selectMate(next.mateId);
       });

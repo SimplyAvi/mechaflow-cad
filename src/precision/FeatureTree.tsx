@@ -223,6 +223,15 @@ export function FeatureTree({ modeling, loading, busy, solved, checks }: {
               onOpen={() => feature.kind === 'extrude' ? modeling.editDepth(feature.id) : modeling.openFeature(feature.kind, feature.id)} />
           </li>;
         }
+        if (feature.kind === 'fastener') {
+          return <li key={feature.id}>
+            <Row glyph="solid" label={feature.name} detail={feature.standard.grade === 'tapping' ? 'hardened' : feature.standard.grade}
+              locked={locked} selected={is('feature', feature.id)}
+              onSelect={() => modeling.select({ kind: 'feature', id: feature.id })} onOpen={() => modeling.openFeature('fastener', feature.id)}
+              visible={visibility!.body} subject="solid"
+              onToggle={() => modeling.setVisible({ kind: 'body' }, !visibility!.body)} />
+          </li>;
+        }
         return <li key={feature.id}>
           <Row glyph="solid" label={feature.name}
             detail={feature.kind === 'extrude' ? `${lengthText(feature.depthMm, units)} ${units}` : feature.kind === 'revolve' ? featureDetail(feature, units) : undefined}

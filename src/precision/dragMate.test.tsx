@@ -59,9 +59,16 @@ const bar = (name: string): PartDocument => {
   return part;
 };
 
-async function workspace() {
+/** A 10 mm thick hexagonal collar with a plain hole through its middle. */
+const collar = (name: string, boreMm: number): PartDocument => {
+  const part = bar(name);
+  part.features = [{ id: `${name}-box`, kind: 'imported-primitive', name: 'Collar', primitive: { kind: 'stack', baseMm: 0, sections: [{ shape: 'hexagon', sizeMm: 30, boreMm, lengthMm: 10 }] }, metadata: {} }];
+  return part;
+};
+
+async function workspace(parts = [bar('Base'), bar('Link')]) {
   const memory = memoryProject(), documents = new SavedDocuments(memory.directory);
-  for (const name of ['Base', 'Link']) await documents.save(saveDocument(bar(name)), null);
+  for (const part of parts) await documents.save(saveDocument(part), null);
   render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} />);
   await screen.findByRole('button', { name: /^Switch project/ });
   await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
@@ -492,6 +499,41 @@ describe('dragging and mating parts', () => {
     const [x, y, z] = linkAt(linkId);
     expect([x, y]).toEqual([expect.closeTo(before[0] - 5, 3), expect.closeTo(before[1] - 3, 3)]);
     expect(z).toBeCloseTo(before[2] + 20 + 11.5 - 22, 3);
+  });
+
+  it.each(['picked', 'dropped'])('says when the two holes %s differ in size, and still does after another joint is chosen', async how => {
+    const { linkId, baseId } = await workspace([collar('Base', 8), collar('Link', 6)]);
+    const holeOf = (id: string) => worldTargets().find(target => target.instanceId === id && target.kind === 'round' && target.hole)!;
+    const link = holeOf(linkId), base = holeOf(baseId);
+    if (how === 'picked') {
+      command('Mate');
+      act(() => events().onMatePick(link, { x: 10, y: 10 }));
+      act(() => events().onMatePick(base, { x: 20, y: 20 }));
+    } else {
+      events().onDragStart(linkId);
+      act(() => events().onFreeDrag(linkId, { translation: [0, 0, 0], snap: dropOnto([link], base) }));
+      act(() => events().onDragEnd(true, { x: 5, y: 5 }));
+    }
+    const mismatch = /Note: .*hole in Base and .*hole in Link: .*\./;
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(/Link turns about the hole in Base/);
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(mismatch);
+    fireEvent.click(chip().getByRole('radio', { name: 'Turns and slides' }));
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(/Link turns and slides on the hole in Base/);
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(mismatch);
+  });
+
+  it('says it in inches where the project is in US units', async () => {
+    const { linkId, baseId } = await workspace([collar('Base', 8), collar('Link', 6)]);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Unit system' }), { target: { value: 'us' } });
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Unit system' })).toHaveDisplayValue('US customary'));
+    const holeOf = (id: string) => worldTargets().find(target => target.instanceId === id && target.kind === 'round' && target.hole)!;
+    command('Mate');
+    act(() => events().onMatePick(holeOf(linkId), { x: 10, y: 10 }));
+    act(() => events().onMatePick(holeOf(baseId), { x: 20, y: 20 }));
+    // Link's 6 mm hole is 0.236 in.
+    const note = screen.getByRole('contentinfo').textContent!.split('Note: ')[1];
+    expect(note).toMatch(/0\.236 in hole in Link/);
+    expect(note).not.toContain(' mm');
   });
 
   it('opens a menu from the part itself to anchor it, and from the keyboard', async () => {

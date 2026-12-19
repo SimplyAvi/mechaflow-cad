@@ -23,7 +23,7 @@ export function runChecks(input: CheckInput): ChecksReport {
   // Array sort is stable, so within a state each provider keeps its own order.
   const checks = found.map((entry, order) => ({ entry, order }))
     .sort((a, b) => stateOrder.indexOf(a.entry.state) - stateOrder.indexOf(b.entry.state) || a.order - b.order).map(item => item.entry);
-  const counts: Record<CheckState, number> = { pass: 0, fail: 0, 'not-checked': 0, 'out-of-date': 0 };
+  const counts: Record<CheckState, number> = { pass: 0, fail: 0, 'not-checked': 0, 'out-of-date': 0, note: 0 };
   for (const check of checks) counts[check.state]++;
   const needs = judgeNeeds(input.stated, input.safetyFactor, checks, input.units);
   return { documentId: input.document.id, documentName: input.document.name, needs, checks, toFix: counts.fail + counts['out-of-date'], counts };

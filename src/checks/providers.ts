@@ -4,9 +4,14 @@
  * calculation of its own beyond comparing against the project's required safety factor. */
 
 import { itemById, quantities, type Quantity as RatingQuantity } from '../library/catalog';
-import { judgeBolts, ROUGH_LABEL } from '../library/bolts';
-import { holeSizes } from '../library/holeSizes';
-import { jointsOf, misfits, threadsFitting, type Joint } from '../library/joints';
+import { judgeBolts, ROUGH_LABEL, shearSentence } from '../library/bolts';
+import { asLoaded, planesCaution } from '../library/shearPlanes';
+import { shearPlanesAsDrawn } from '../library/fasteners';
+import { followsHole, followsStandard, screwName, screwOfItemId, shearPerPlaneN } from '../library/standards';
+import { faceKey } from '../kernel/references';
+import { holeSize } from '../library/holeSizes';
+import { hasNuts, holeTakes, jointsOf, misfits, missingHoles, threadsFitting, twoWays, wantedHole, type Joint } from '../library/joints';
+import { holeFitNotes, lowerFirst } from '../library/holeFit';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from '../library/loadMark';
 import { judgeMotor } from '../library/motorTorque';
 import { checkSelection, type Check } from '../library/selection';
@@ -62,7 +67,7 @@ function ratingText(check: Check, units: Units, factor: number): string {
   if (quantity === 'speedRpm') return `${figure(units, quantity, demand!)} against a rated ${figure(units, quantity, rating!.limit)}.`;
   const load = `${label} ${compared(units, quantity, demand!)} × safety factor ${factorText(factor)} = ${compared(units, quantity, factored!)}`;
   const spare = margin === undefined ? 'no load' : margin >= 0 ? `${percent(margin)} to spare` : `short by ${percent(-margin)}`;
-  return `${load}, against ${rating!.label.toLowerCase()} ${compared(units, quantity, rating!.limit)}: uses ${percent(utilization!)}, ${spare}.`;
+  return `${load}, against ${rating!.label.toLowerCase()} ${compared(units, quantity, rating!.limit)}: uses ${percent(utilization!)}, ${spare}.${rating!.caution ? ` ${rating!.caution}` : ''}`;
 }
 
 const payloadStated = (input: CheckInput) => input.stated.has('payload');
@@ -103,6 +108,7 @@ const ratings: CheckProvider = {
     const { document, library, units, safetyFactor } = input;
     if (document.kind !== 'assembly') return [];
     const outdated = outdatedLoads(document, input.rebuilt, library);
+    const loaded = asLoaded(document, library, input.rebuilt);
     const entries: CheckEntry[] = [];
     const unstated: string[] = [];
     for (const instance of document.instances) {
@@ -115,7 +121,7 @@ const ratings: CheckProvider = {
       }
       // The project's factor is the least asked; a part may have been given a higher one.
       const factor = Math.max(demand.safetyFactor, safetyFactor.value);
-      const result = checkSelection(item, { ...demand, safetyFactor: factor });
+      const result = checkSelection(loaded(instance, item), { ...demand, safetyFactor: factor });
       const over = result.checks.filter(check => check.state === 'over');
       const stated = result.checks.filter(check => check.state === 'within' || check.state === 'over');
       const needs: NeedId[] = [];
@@ -135,7 +141,8 @@ const ratings: CheckProvider = {
           fix: `Choose ${item.category === 'motor' ? 'a motor' : 'a part'} rated for more ${listed(kinds)}, use more of them, or lower what the design asks of it.`,
         });
       } else if (stated.length) {
-        entries.push({ ...base, state: 'pass', why: stated.map(check => ratingText(check, units, factor)).join(' ') });
+        const caution = stated.flatMap(check => check.rating!.caution ?? []).join(' ');
+        entries.push({ ...base, state: 'pass', ...caution && { caution }, why: stated.map(check => ratingText(check, units, factor)).join(' ') });
       } else {
         entries.push({
           ...base, state: 'not-checked', why: result.checks.filter(check => check.state === 'no-rating').map(check => `The library has no ${quantities[check.quantity].label.toLowerCase()} rating for it, so ${figure(units, check.quantity, check.demand!)} is not checked.`).join(' ')
@@ -323,23 +330,32 @@ function remediesOf(joint: Joint): Remedy[] {
     label: `Review: change the screw to ${thread}`, action: { kind: 'joint-thread', jointIds: [joint.id], thread },
   }));
   const holes = bad.some(item => item.kind === 'hole'), hardware = bad.some(item => item.kind === 'hardware');
-  const keep: Remedy[] = holes || hardware ? [{
+  const keep: Remedy[] = hasNuts(joint) && (holes || hardware) ? [{
     label: holes ? `Review: set the holes to ${joint.thread} size` : `Review: set the washer and nut to ${joint.thread}`,
     action: { kind: 'joint-thread', jointIds: [joint.id], thread: joint.thread },
   }] : [];
   return [...toFit, ...keep];
 }
 
+const putBack = 'If it was removed, put the hole back, or remove this screw and add fasteners again.';
+
+/** What to change for a screw that takes its size from its hole, which no review changes. */
+function resizeInPart(joint: Joint): string {
+  const holes = joint.holes.filter(hole => !holeTakes(joint.thread, hole));
+  if (!holes.length) return `Remove ${listed([...joint.washers, ...joint.nuts].map(entry => entry.instance.name))}: this screw takes no washer or nut.`;
+  return `${holes.map(hole => `Open ${hole.partName} and make its hole ${mmText(wantedHole(joint.thread, hole.role))} for ${joint.thread}${hole.role === 'tapped' ? ' to thread into' : ' to pass through'}.`).join(' ')} Then add fasteners again.`;
+}
+
 /* A screw agrees with the hole in every part it joins, and with its washer and nut. Changing either is
  * proposed for review, never done. */
 const screwHoles: CheckProvider = {
   id: 'screw-holes',
-  run({ document, library, units }) {
+  run({ document, library, units, rebuilt }) {
     if (document.kind !== 'assembly') return [];
     // Written in metric, shown in the project's system.
     const shown = (text: string) => units.prose(text);
-    return jointsOf(document, library).flatMap((joint): CheckEntry[] => {
-      if (!joint.holes.length) return [];
+    return jointsOf(document, library, rebuilt).flatMap((joint): CheckEntry[] => {
+      if (!joint.holes.length && !joint.missing.length) return [];
       const base = {
         id: `joint:${joint.id}`, title: `${joint.screw.name} and its holes`, needs: [] as NeedId[],
         components: [joint.id, ...joint.holes.map(hole => hole.instanceId), ...[...joint.washers, ...joint.nuts].map(entry => entry.instance.id)],
@@ -347,20 +363,85 @@ const screwHoles: CheckProvider = {
       };
       const bad = misfits(joint);
       if (bad.length) {
-        const size = holeSizes[joint.thread], remedies = remediesOf(joint);
-        const fits = threadsFitting(joint);
+        const size = holeSize(joint.thread)!;
+        const why = shown([...new Set(bad.map(item => item.text))].join(' '));
+        // Only the kind or grade differs: the sizes agree, so there is nothing to resize.
+        if (bad.every(item => item.kind === 'screw')) return [{ ...base, state: 'fail', why, fix: 'Remove this screw and use Add fasteners, which places the screw the hole is made for, or change the screw on the hole.' }];
+        if (followsHole(screwOfItemId(joint.item.itemId)?.type)) return [{ ...base, state: 'fail', why, fix: shown(resizeInPart(joint)) }];
+        if (joint.missing.length) return [{ ...base, state: 'fail', why, fix: `${missingHoles(joint)} ${putBack}` }];
+        const torn = twoWays(document, [joint]);
+        if (torn) return [{ ...base, state: 'fail', why, fix: torn }];
+        const remedies = remediesOf(joint), fits = threadsFitting(joint);
+        if (!hasNuts(joint)) return [{
+          ...base, state: 'fail', why, remedies,
+          fix: `Remove ${listed(joint.nuts.map(entry => entry.instance.name))}, since the library has no ${joint.thread} nut, or change the screw to ${fits.length ? fits.join(' or ') : 'a size that has one, in Standard parts'}.`,
+        }];
         return [{
-          ...base, state: 'fail', why: shown(bad.map(item => item.text).join(' ')),
+          ...base, state: 'fail', why,
           fix: shown(`${fits.length ? `Change the screw to ${fits.join(' or ')}, which these holes take, or ` : 'Set '}${bad.some(item => item.kind === 'hole') ? `the holes to ${mmText(size.holeMm)} (${mmText(size.tapMm)} to thread into), the standard ${joint.thread} sizes` : `the washer and nut to ${joint.thread}`}. Each is one review that changes the holes, hardware and drawings together.`),
           remedies,
         }];
       }
+      if (joint.missing.length) return [{
+        ...base, state: 'not-checked', why: missingHoles(joint),
+        fix: putBack,
+      }];
       const sizes = [...new Set(joint.holes.map(hole => mmText(hole.diameterMm)))];
       return [{
         ...base, state: 'pass',
-        why: shown(`${joint.screw.name} through ${sizes.join(' and ')} ${joint.holes.length === 1 ? 'hole' : 'holes'} in ${joint.holes.map(hole => hole.partName).join(' and ')}, the standard ${sizes.length === 1 ? 'size' : 'sizes'} for ${joint.thread}.`),
+        why: shown(`${joint.screw.name} through ${sizes.join(' and ')} ${joint.holes.length === 1 ? 'hole' : 'holes'} in ${[...new Set(joint.holes.map(hole => hole.partName))].join(' and ')}, the standard ${sizes.length === 1 ? 'size' : 'sizes'} for ${joint.thread}.`),
       }];
     });
+  },
+};
+
+/* What a mate joins suits one pin, bolt, screw or bearing. The designer may mean exactly what they drew,
+ * so it is a note with the matching size on offer, not a failure. */
+const holeFit: CheckProvider = {
+  id: 'hole-fit',
+  run({ document, library, units, rebuilt }) {
+    if (document.kind !== 'assembly') return [];
+    return holeFitNotes(document, library, rebuilt).map((note): CheckEntry => {
+      const names = note.instanceIds.map(id => document.instances.find(item => item.id === id)!.name);
+      return {
+        id: `hole-fit:${note.mateId}`, title: `Sizes joined between ${names.join(' and ')}`, state: 'note', needs: [], components: note.instanceIds,
+        why: units.prose(note.text), ...note.offers.length && { fix: 'Leave it if you mean it, or take the matching size. It is one review that changes the part and its drawing.' },
+        remedies: note.offers.map((offer): Remedy => ({ label: `Review: ${lowerFirst(units.prose(offer.label))}`, action: { kind: 'hole-size', offer } })),
+        show: { kind: 'component', instanceId: note.instanceIds[1] }, source: 'ISO 273 clearance and tapping hole sizes, and the sizes of the joined parts',
+      };
+    });
+  },
+};
+
+/* A hole made for a standard screw, against a load stated across it: whether that screw would shear off.
+ * For a part on its own; a placed screw is judged with the joint it makes. */
+const holeShear: CheckProvider = {
+  id: 'hole-shear',
+  run({ parts, units, rebuilt, safetyFactor }) {
+    return parts.flatMap(({ part, instanceId }) => part.features.flatMap((feature): CheckEntry[] => {
+      if (feature.kind !== 'hole' || !feature.standard?.check?.shearN || !followsStandard(feature.diameterMm, feature.standard)) return [];
+      const { standard } = feature, check = feature.standard.check;
+      const drawn = shearPlanesAsDrawn(part, feature.id, rebuilt), planes = check.planes ?? drawn, through = check.through;
+      const caution = planesCaution(check.planes, drawn, 'the hole as drawn');
+      const perPlane = shearPerPlaneN(standard, through);
+      const base = {
+        id: `hole-shear:${part.id}:${feature.id}`, title: `${part.name}, ${feature.name}: ${screwName(standard)}`,
+        needs: ['safety-factor'] as NeedId[], components: instanceId ? [instanceId] : [],
+        show: { kind: 'face', partId: part.id, instanceId, faceKey: faceKey({ featureId: feature.id, face: 'wall' }) } as const,
+        source: 'Estimated after EN 1993-1-8, table 3.4',
+      };
+      if (perPlane === undefined) {
+        return [{ ...base, state: 'not-checked', why: `No strength is published for this screw, so it cannot be judged under ${units.text('force', check.shearN)}.`, fix: 'Choose a screw with a strength grade.' }];
+      }
+      if (planes === null) return [{ ...base, state: 'not-checked', why: 'The hole is not built yet, so the planes that cut its screw are not counted.' }];
+      const across = `${plural(planes, 'shear plane')} through the ${through === 'shank' ? 'plain shank' : 'thread'}`;
+      const fails = check.shearN * safetyFactor.value > perPlane * planes;
+      return [{
+        ...base, state: fails ? 'fail' : 'pass', ...caution && { caution },
+        why: [caution, shearSentence(units, check.shearN, perPlane * planes, safetyFactor.value, across) || `A load of ${units.text('force', check.shearN)} is too small to shear it.`].filter(Boolean).join(' '),
+        ...fails && { fix: 'Use a larger size or a stronger grade, let the screw cross more shear planes, or lower the load.' },
+      }];
+    }));
   },
 };
 
@@ -372,7 +453,7 @@ const bolts: CheckProvider = {
   run({ document, library, units, rebuilt, safetyFactor, stated }) {
     if (document.kind !== 'assembly') return [];
     return judgeBolts(document, { library, units, rebuilt, safetyFactor: safetyFactor.value }).map((result): CheckEntry => ({
-      id: result.id, title: `${result.title} (bolted joint)`, state: result.state, why: result.why, ...result.fix && { fix: result.fix }, ...result.figures && { figures: result.figures },
+      id: result.id, title: `${result.title} (bolted joint)`, state: result.state, why: result.why, ...result.caution && { caution: result.caution }, ...result.fix && { fix: result.fix }, ...result.figures && { figures: result.figures },
       ...result.remedyThreads.length && {
         remedies: result.remedyThreads.map((thread): Remedy => ({ label: `Review: change the screw to ${thread}`, action: { kind: 'joint-thread', jointIds: result.screwIds, thread } })),
       },
@@ -545,4 +626,4 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
   }];
 }
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, wires, wireHeat, wiringCoverage, pinRules, downloads];
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, wires, wireHeat, wiringCoverage, pinRules, downloads];

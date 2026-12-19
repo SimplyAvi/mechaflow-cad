@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Box3, Vector3 } from 'three';
 import { nodeInstanceId, recordPlacement } from '../library/breakdown';
+import type { WithFitNote } from '../library/holeFit';
 import { isLibraryPart } from '../library/part';
 import { identity, resolvePart, type AssemblyDocument } from './documents';
 import { addSnapMate, carryGroup, mateRefusal } from './mates';
@@ -54,6 +55,8 @@ export interface Carried {
 
 interface Host {
   attempt: (step: () => void) => void;
+  /** What a new join says, with a word when the two sizes do not suit each other. */
+  withFitNote: WithFitNote;
   onPlaced: (instanceId: string) => void;
   /** The assembly `owner` was started for a part that was then not inserted: take it away and show `back`. */
   onAbandon: (owner: string, back: string | null) => void;
@@ -83,7 +86,7 @@ const posed = (built: Built, positionMm: Vec3, turn: Turn): AssemblyDocument => 
 const atOrigin = (built: Built, turn: Turn): Vec3 => built.library ? [0, 0, -turnedBox(built.box, turn).min.z || 0] : [0, 0, 0];
 
 /** A part held on the cursor until it is put down. Nothing is recorded before then. */
-export function usePlacement(documents: Documents, { attempt, onPlaced, onAbandon, locked }: Host) {
+export function usePlacement(documents: Documents, { attempt, withFitNote, onPlaced, onAbandon, locked }: Host) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : undefined;
   const [state, setState] = useState<Held | null>(null);
@@ -125,7 +128,7 @@ export function usePlacement(documents: Documents, { attempt, onPlaced, onAbando
     const which = count > 1 ? ` ${held.done + 1} of ${count} placed.` : '';
     const left = count - held.done - 1;
     const rest = !left ? '' : last ? ` The other ${left} ${left === 1 ? 'was' : 'were'} not inserted.` : ' Click to place the next one.';
-    documents.apply(next, label, `${message(assembly)}${mated && choice ? ` ${jointMade(pose, mated, choice)}` : ''}${which}${rest}`);
+    documents.apply(next, label, `${message(assembly)}${mated && choice && snapped ? ` ${withFitNote(snapped, jointMade(pose, mated, choice))}` : ''}${which}${rest}`);
     if (!held.source.keepsSelection) onPlaced(instanceId);
     setState(left && !last ? { ...held, key: identity(), done: held.done + 1, positionMm: aim.positionMm, snap: null } : null);
   });

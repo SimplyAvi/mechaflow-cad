@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import decided from '../../tests/fixtures/documents/decided.mfassembly.json';
 import { openDocument } from '../precision/documentFile';
 import { newPart, type AssemblyDocument, type PartDocument } from '../precision/documents';
-import { extrudeSketch } from '../precision/partAuthoring';
+import { extrudeSketch, firstScrew, newScrewPart } from '../precision/partAuthoring';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
 import { setProcess } from '../precision/printing';
 import { createStudy, putFixture, putLoad, studyFor } from '../precision/studies';
@@ -58,6 +58,13 @@ describe('the Checks section', () => {
 });
 
 describe('rationale report', () => {
+  it('asks for no material decision on a standard screw, which is bought', () => {
+    const screw = newScrewPart(firstScrew), plate = { ...screw, id: 'plate', name: 'Plate', versionId: 'plate-1', features: [] };
+    const report = words(buildReport(input({ documents: [screw, plate] })).blocks);
+    expect(report).toContain('Plate: no material decision is recorded');
+    expect(report).not.toContain(`${screw.name}: no material decision is recorded`);
+  });
+
   it('lists what was considered for each decision, chosen and rejected with reasons', () => {
     const report = buildReport(input());
     expect(report.title).toBe('Design rationale - Arm');

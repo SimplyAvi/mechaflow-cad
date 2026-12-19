@@ -1,0 +1,279 @@
+/* Whether what two parts were joined by suits one standard pin, bolt, screw or bearing. A mate only lines
+ * two axes up; this reads the holes, shafts and bearing faces on that axis and compares their sizes. It is a
+ * note with the matching size on offer, never a refusal: the designer may mean exactly what they drew. */
+import { Vector3 } from 'three';
+import { editDocument } from '../precision/documentFile';
+import { identity, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type HoleStandard, type Mate, type PartDocument, type Proposal } from '../precision/documents';
+import { frameMatrix, mateFrames } from '../precision/mates';
+import { createGeometry } from '../precision/model';
+import { solidFeature, type Rebuilt } from '../precision/partSolid';
+import { targetsOfMesh, type RoundTarget } from '../precision/snap';
+import type { Units } from '../units/units';
+import { holeGroup, holeKey, holesOf, threadsOn, withHoleDiameter, type HoleRef } from './fasteners';
+import { holeFor, holeSize, holeSizes } from './holeSizes';
+import { jointsOf, repinned, withReference } from './joints';
+import { fitsOfType, followsStandard, holeDiameterMm, isThreadedFit, referenceFor, sizeKey, threadInfo, threadKey, threadsOfType } from './standards';
+import { itemFor, sharedView, type LibraryView } from './view';
+
+export const HOLE_RECIPE = 'hole-size';
+
+/** A round face on the axis a mate joins. */
+interface Round {
+  instanceId: string;
+  partName: string;
+  diameterMm: number;
+  /** Material outside the axis: a hole or bore. Otherwise a shaft, boss or pin. */
+  hole: boolean;
+  /** The bearing this face belongs to, when it is one. */
+  bearing?: string;
+  /** The thread it carries, as a designation. */
+  threaded?: string;
+  /** The screw the hole is made for. */
+  standard?: HoleStandard;
+  /** How the hole is changed, when it is one of the designer's own that can be. */
+  ref?: HoleRef;
+}
+
+/** A change of one hole that would make the join suit. */
+export interface HoleOffer { label: string; instanceId: string; ref: HoleRef; diameterMm: number; standard?: HoleStandard }
+/** An offer after "Review: " reads on as a sentence does. */
+export const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
+export interface FitNote { mateId: string; instanceIds: [string, string]; text: string; offers: HoleOffer[] }
+
+/* How near two sizes must be to count as one. */
+const SAME_MM = 0.05;
+/** A bearing seat: the housing bore against the bearing's outside, and the shaft against its bore. */
+const SEAT = { under: 0.05, over: 0.15 }, SHAFT = { under: 0.1, over: 0.02 };
+const ON_AXIS_MM = 0.2;
+
+const mm = (value: number) => `${Number(value.toFixed(2))}`;
+const size = (round: Round) => `Ø${mm(round.diameterMm)} mm`;
+
+/** Whether a line through `point` along `direction` is the line the mate turns about. */
+function onAxis(point: Vector3, direction: Vector3, origin: Vector3, axis: Vector3): boolean {
+  const offset = point.clone().sub(origin);
+  return Math.abs(direction.dot(axis)) > 0.999 && offset.addScaledVector(axis, -offset.dot(axis)).length() <= ON_AXIS_MM;
+}
+
+// Kept for the built solid, which an edit elsewhere in the design leaves as it was; a plain solid is kept for its part.
+const found = new WeakMap<object, RoundTarget[]>();
+function roundsOf(part: PartDocument, rebuilt: Rebuilt | undefined): RoundTarget[] {
+  const key = rebuilt?.(part)?.solid ?? part;
+  let rounds = found.get(key);
+  if (!rounds) {
+    const feature = solidFeature(part, rebuilt ?? (() => null));
+    const geometry = feature && createGeometry(feature);
+    rounds = geometry ? targetsOfMesh(geometry).filter((target): target is RoundTarget => target.kind === 'round') : [];
+    geometry?.dispose();
+    // A part still being built has no faces yet, and none are remembered for it.
+    if (feature) found.set(key, rounds);
+  }
+  return rounds;
+}
+
+/** The hole of the designer's own part that is this face, so it can be resized. */
+function refOf(part: PartDocument, rebuilt: Rebuilt | undefined, face: RoundTarget): { ref: HoleRef; standard?: HoleStandard } | undefined {
+  const center = new Vector3(...face.center), axis = new Vector3(...face.axis).normalize();
+  const hole = holesOf(part, rebuilt).find(found => onAxis(new Vector3(...found.from), new Vector3(...found.axis).normalize(), center, axis)
+    && Math.abs(found.diameterMm - face.radiusMm * 2) <= SAME_MM);
+  return hole && { ref: hole.ref, ...hole.standard && { standard: hole.standard } };
+}
+
+/** The thread drawn on this face, whether a thread feature or a tapped hole for a screw put it there. */
+function threadOf(part: PartDocument, rebuilt: Rebuilt | undefined, face: RoundTarget): string | undefined {
+  const center = new Vector3(...face.center), axis = new Vector3(...face.axis).normalize();
+  const mark = rebuilt?.(part)?.solid.threads.find(thread => Math.abs(thread.radiusMm - face.radiusMm) <= SAME_MM
+    && onAxis(new Vector3(...thread.start), new Vector3(...thread.direction).normalize(), center, axis)
+    && Math.abs(new Vector3(...thread.start).addScaledVector(new Vector3(...thread.direction), thread.lengthMm / 2).sub(center).dot(axis)) < (thread.lengthMm + face.lengthMm) / 2 - 1e-3);
+  const feature = mark && part.features.find(item => item.id === mark.featureId);
+  return feature?.kind === 'thread' ? feature.designation : feature?.kind === 'hole' ? feature.standard?.thread : undefined;
+}
+
+/** The round faces at one end of a mate, or none for a screw, nut or washer, which the screw check covers. */
+function endRounds(assembly: AssemblyDocument, mate: Mate, end: number, view: LibraryView, rebuilt: Rebuilt | undefined): Round[] {
+  const { instanceId } = mate.ends[end];
+  const instance = assembly.instances.find(item => item.id === instanceId)!;
+  const part = resolvePart(assembly, instance.reference), item = itemFor(part, view);
+  if (item && ['screw', 'washer', 'nut'].includes(item.category)) return [];
+  const matrix = frameMatrix(mateFrames(assembly, mate)[end]);
+  const origin = new Vector3().setFromMatrixColumn(matrix, 3), axis = new Vector3().setFromMatrixColumn(matrix, 2).normalize();
+  return roundsOf(part, rebuilt).filter(face => onAxis(new Vector3(...face.center), new Vector3(...face.axis).normalize(), origin, axis)).map((face): Round => {
+    const base = { instanceId, partName: instance.name, diameterMm: Math.round(face.radiusMm * 2000) / 1000, hole: face.hole };
+    if (item) return { ...base, ...item.category === 'bearing' && { bearing: item.designation } };
+    const own = face.hole ? refOf(part, rebuilt, face) : undefined;
+    const standard = own?.standard && followsStandard(base.diameterMm, own.standard) ? own.standard : undefined;
+    const threaded = threadOf(part, rebuilt, face) ?? (standard && isThreadedFit(standard.fit) ? standard.thread : undefined);
+    // A thread the designer added as its own feature would not follow a new diameter, so that hole is not offered.
+    const fixed = own !== undefined && threadsOn(part, holeGroup(part, own.ref)).length > 0;
+    return { ...base, ...own && !fixed && { ref: own.ref }, ...standard && { standard }, ...threaded && { threaded } };
+  });
+}
+
+/* What a hole can do for a screw */
+
+type Role = 'clearance' | 'tapped';
+interface Reading { thread: string; role: Role }
+
+/** The screw a hole says it is for. */
+const namedThread = (round: Round): string | undefined => round.threaded ?? round.standard?.thread;
+/** The screws a hole can serve: what it says it is for, else the screw `other` names where it suits that one,
+ * else every size its diameter is a standard hole of. */
+function readings(round: Round, other?: Round): Reading[] {
+  if (round.threaded) return [{ thread: round.threaded, role: 'tapped' }];
+  if (round.standard) return [{ thread: round.standard.thread, role: 'clearance' }];
+  const asked = other && namedThread(other), role = asked && holeFor(threadKey(asked), round.diameterMm);
+  if (asked && role) return [{ thread: asked, role }];
+  return threadsOfType('socket-head').flatMap(({ designation }): Reading[] => {
+    const key = threadKey(designation);
+    // M3 to M8 accept the range the screw check accepts, not only the three listed drills.
+    const ranged = holeSizes[key] && holeFor(key, round.diameterMm);
+    if (ranged) return [{ thread: designation, role: ranged }];
+    return (['close', 'normal', 'loose', 'tapped'] as const).flatMap(fit => {
+      const drill = holeDiameterMm({ type: 'socket-head', thread: designation, fit });
+      return drill !== undefined && Math.abs(drill - round.diameterMm) <= SAME_MM ? [{ thread: designation, role: fit === 'tapped' ? 'tapped' as const : 'clearance' as const }] : [];
+    });
+  });
+}
+
+const article = (word: string) => /^[aeioM8]/.test(word) ? 'an' : 'a';
+/** "M5 clearance hole", "M4 threaded hole", or the diameter. */
+function holeName(round: Round): string {
+  if (round.threaded) return `${threadKey(round.threaded)} threaded hole`;
+  if (round.standard) return `${threadKey(round.standard.thread)} clearance hole`;
+  const [first] = readings(round);
+  return first?.role === 'clearance' ? `${threadKey(first.thread)} clearance hole` : `${size(round)} hole`;
+}
+
+/** Whether one pin, or one screw with what it threads into, suits both holes. */
+function holesSuit(a: Round, b: Round): boolean {
+  // An opening that is no screw's hole and over twice the other lets something through, such as a motor's
+  // boss or a cable, on the same line as the joint: it is not the other half of it.
+  const [small, large] = a.diameterMm < b.diameterMm ? [a, b] : [b, a];
+  if (large.diameterMm > 2 * small.diameterMm && !readings(large, small).length) return true;
+  const named = [a, b].some(namedThread);
+  // Two plain holes of one size take a pin, or a bolt with a nut.
+  if (!named && Math.abs(a.diameterMm - b.diameterMm) <= SAME_MM) return true;
+  return readings(a, b).some(first => readings(b, a).some(second => sizeKey(first.thread) === sizeKey(second.thread) && !(first.role === 'tapped' && second.role === 'tapped')));
+}
+
+/** Whether a shaft suits the hole or bore it was joined into. */
+function shaftSuits(hole: Round, shaft: Round, mate: Mate): boolean {
+  const gap = hole.diameterMm - shaft.diameterMm;
+  if (shaft.bearing) return gap >= -SEAT.under && gap <= SEAT.over;
+  if (hole.bearing) return gap >= -SHAFT.over && gap <= SHAFT.under;
+  if (hole.threaded) return Math.abs(shaft.diameterMm - (threadInfo(hole.threaded)?.diameterMm ?? hole.diameterMm)) <= 0.1;
+  if (gap < -SAME_MM) return false;
+  // Held still on a face, a much wider hole is only room for the shaft to pass through.
+  const bears = mate.kind === 'cylindrical' || mate.kind === 'revolute' || mate.kind === 'slider';
+  return !bears || gap <= Math.max(0.5, shaft.diameterMm * 0.1);
+}
+
+/** `round` resized to suit `other`, as an offer, or nothing when it is not a hole that can be changed. */
+function offer(round: Round, other: Round): HoleOffer[] {
+  if (!round.ref || !round.hole) return [];
+  const made = (diameterMm: number, what: string, standard?: HoleStandard): HoleOffer[] => Math.abs(diameterMm - round.diameterMm) <= SAME_MM && !standard ? [] : [{
+    label: `Make the ${round.partName} hole ${what}`, instanceId: round.instanceId, ref: round.ref!, diameterMm, ...standard && { standard },
+  }];
+  if (!other.hole) return made(other.diameterMm, `Ø${mm(other.diameterMm)} mm`);
+  const [wanted] = readings(other, round);
+  if (!wanted) return made(other.diameterMm, `Ø${mm(other.diameterMm)} mm`);
+  // A screw passes one part and threads into the other, or passes both into a nut.
+  const role: Role = wanted.role === 'tapped' ? 'clearance' : round.threaded || readings(round).some(reading => reading.role === 'tapped') ? 'tapped' : 'clearance';
+  const type = other.standard?.type ?? 'socket-head';
+  const fit = role === 'tapped' ? type === 'self-tapping' ? 'pilot' as const : 'tapped' as const : 'normal' as const;
+  const key = threadKey(wanted.thread);
+  // A set or a tapping screw has no clearance fit to name, so the hole it passes is a plain diameter.
+  if (!fitsOfType(type).includes(fit)) {
+    const holeMm = holeSize(key)?.holeMm;
+    return holeMm === undefined ? [] : made(holeMm, `Ø${mm(holeMm)} mm, for the ${key} screw to pass through`);
+  }
+  const diameterMm = holeDiameterMm({ type, thread: wanted.thread, fit });
+  if (diameterMm === undefined) return [];
+  const what = `${article(key)} ${key} ${role === 'tapped' ? 'threaded' : 'clearance'} hole (Ø${mm(diameterMm)} mm)`;
+  const standard: HoleStandard = { ...referenceFor(type, wanted.thread, { grade: other.standard?.grade }), lengthMm: null, fit };
+  return made(diameterMm, what, standard);
+}
+
+function judge(first: Round, second: Round, mate: Mate): { text: string; offers: HoleOffer[] } | null {
+  if (first.hole && second.hole) {
+    if (holesSuit(first, second)) return null;
+    const names = `${holeName(first)} in ${first.partName} and ${holeName(second)} in ${second.partName}`;
+    const shared = readings(first, second).some(a => readings(second, first).some(b => a.thread === b.thread));
+    const why = shared ? 'a screw cannot draw two threads together, so one needs to be a clearance hole'
+      : readings(first).length || readings(second).length ? "these don't take the same bolt" : 'no one pin or bolt suits both';
+    // Change the hole that says least about itself first.
+    const weight = (round: Round) => round.standard || round.threaded ? 2 : readings(round).length ? 1 : 0;
+    const [keep, change] = weight(second) > weight(first) ? [second, first] : [first, second];
+    return { text: `${names}: ${why}.`, offers: [...offer(change, keep), ...offer(keep, change)] };
+  }
+  const [hole, shaft] = first.hole ? [first, second] : [second, first];
+  if (shaftSuits(hole, shaft, mate)) return null;
+  const gap = hole.diameterMm - shaft.diameterMm;
+  if (shaft.bearing) {
+    return { text: `${size(hole)} bore in ${hole.partName} for the ${shaft.bearing} bearing with a ${size(shaft)} outside: ${gap < 0 ? 'it will not go in' : 'it will not be held'}.`, offers: offer(hole, shaft) };
+  }
+  if (hole.bearing) return { text: `${size(shaft)} shaft of ${shaft.partName} ${gap < 0 ? 'does not go into' : 'is loose in'} the ${size(hole)} bore of the ${hole.bearing} bearing.`, offers: [] };
+  if (hole.threaded) return { text: `${size(shaft)} shaft of ${shaft.partName} does not thread into the ${holeName(hole)} in ${hole.partName}.`, offers: [] };
+  return { text: `${size(shaft)} shaft of ${shaft.partName} ${gap < 0 ? 'does not go into' : 'is loose in'} the ${size(hole)} hole in ${hole.partName}.`, offers: offer(hole, shaft) };
+}
+
+/** What one mate joins that does not suit, or nothing. */
+export function holeFitNote(assembly: AssemblyDocument, mate: Mate, view: LibraryView = sharedView, rebuilt?: Rebuilt): FitNote | null {
+  if (mate.kind === 'unspecified') return null;
+  const [a, b] = [0, 1].map(end => endRounds(assembly, mate, end, view, rebuilt));
+  const pairs = a.flatMap(first => b.flatMap(second => {
+    // Two shafts join nothing, and a bearing's bore takes only a shaft, its outside only a hole.
+    const fits = (x: Round, y: Round) => !(x.bearing && x.hole && y.hole) && !(x.bearing && !x.hole && !y.hole);
+    return (first.hole || second.hole) && fits(first, second) && fits(second, first) ? [{ first, second, apart: Math.abs(first.diameterMm - second.diameterMm) }] : [];
+  }));
+  // A part may have several faces on the axis, such as a boss around a shaft: if any two of them suit, it is made to fit.
+  const judged = pairs.sort((x, y) => x.apart - y.apart).map(pair => judge(pair.first, pair.second, mate));
+  const worst = judged[0];
+  if (!worst || judged.includes(null)) return null;
+  return { mateId: mate.id, instanceIds: [mate.ends[0].instanceId, mate.ends[1].instanceId], ...worst };
+}
+
+/** The notes of every mate. A mate whose parts a placed screw already joins is left to the screw check. */
+export function holeFitNotes(assembly: AssemblyDocument, view: LibraryView = sharedView, rebuilt?: Rebuilt): FitNote[] {
+  const notes = assembly.mates.flatMap(mate => holeFitNote(assembly, mate, view, rebuilt) ?? []);
+  if (!notes.length) return notes;
+  const joints = jointsOf(assembly, view, rebuilt);
+  return notes.filter(note => !joints.some(joint => note.instanceIds.every(id => joint.holes.some(hole => hole.instanceId === id))));
+}
+
+/** What is said of a join just made, with a word when the two sizes do not suit each other. */
+export type WithFitNote = (made: { assembly: AssemblyDocument; mateId: string }, said: string) => string;
+
+export function joinSaid({ assembly, mateId }: { assembly: AssemblyDocument; mateId: string }, said: string, view: LibraryView, rebuilt: Rebuilt, units: Units): string {
+  const fit = holeFitNotes(assembly, view, rebuilt).find(note => note.mateId === mateId);
+  return fit ? `${said} Note: ${units.prose(fit.text)}${fit.offers.length ? ' Checks offers the matching size.' : ''}` : said;
+}
+
+/** A review that resizes the one hole an offer names. Nothing changes until it is accepted. */
+export function proposeHoleSize<T extends CadDocument>(document: T, chosen: HoleOffer): T {
+  if (document.kind !== 'assembly') throw Error('Joined holes are resized in an assembly.');
+  const assembly = document as AssemblyDocument;
+  if (assembly.proposals.some(item => item.status === 'pending' && item.source.recipeId === HOLE_RECIPE)) {
+    throw Error('A hole change is already waiting in the review queue. Accept or reject it first.');
+  }
+  const instance = assembly.instances.find(item => item.id === chosen.instanceId);
+  if (!instance) throw Error('That part is no longer in the assembly.');
+  const before = resolvePart(assembly, instance.reference);
+  const holes = holeGroup(before, chosen.ref);
+  if (!holesOf(before).some(hole => holes.some(ref => holeKey(ref) === holeKey(hole.ref))) && !before.features.some(feature => chosen.ref.kind === 'hole' && feature.id === chosen.ref.featureId)) {
+    throw Error('That hole is no longer in the part.');
+  }
+  const { ref } = chosen;
+  const feature = ref.kind === 'hole' ? before.features.find(item => item.id === ref.featureId) : undefined;
+  const check = feature?.kind === 'hole' ? feature.standard?.check : undefined;
+  let after = chosen.standard ? withReference(before, chosen.ref, { ...chosen.standard, ...check && { check } }) : before;
+  after = { ...withHoleDiameter(after, chosen.ref, chosen.diameterMm), revision: before.revision + 1, versionId: identity() };
+  const groupId = identity();
+  const changes: AssemblyChange[] = [{ collection: 'parts', before, after }, ...repinned(assembly, before, after)];
+  const proposal: Proposal<AssemblyChange> = {
+    id: `${groupId}:hole`, title: chosen.label, status: 'pending', requires: [], changes,
+    rationale: [`${chosen.label}, so what it is joined to suits it. Every placed copy of ${before.name} and its drawing follow. Undo takes it back.`],
+    source: { recipeId: HOLE_RECIPE, recipeVersion: 1, groupId, prompt: null, parameters: [] },
+  };
+  return editDocument(assembly, draft => { draft.proposals = [...draft.proposals, proposal]; }) as T;
+}
