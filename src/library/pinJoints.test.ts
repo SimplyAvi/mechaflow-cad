@@ -23,7 +23,7 @@ import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../preci
 import { add } from '../test/drawingParts';
 import { METRIC } from '../units/units';
 import { itemById } from './catalog';
-import { proposeStandardParts } from './fasteners';
+import { dowelEnd, proposeStandardParts } from './fasteners';
 import { holeFitNotes } from './holeFit';
 import { setDemand, setShearPlane } from './part';
 import { proposePinSize } from './pinCheck';
@@ -354,6 +354,63 @@ describe('placing a pin in the holes made for it', () => {
     const resized = acceptAll(proposePinSize(assembly, [pinsOf(assembly)[0].id], resizedMm, sharedView, rebuilt));
     expect(pinsOf(resized)[0].reference).toMatchObject({ diameterMm: resizedMm, lengthMm });
     reachesAll(resized);
+  });
+
+  it.each([['near the far ear', false], ['near the first ear', true]])('seats a dowel in a fork, a lever and a thin washer plate %s, placed and resized', (_, flipped) => {
+    const turn = ([from, to]: [number, number]): [number, number] => flipped ? [44 - to, 44 - from] : [from, to];
+    const fork = outline('Fork', 'XZ', [[0, 0], [44, 0], [44, 20], [42, 20], [42, 4], [2, 4], [2, 20], [0, 20]], 10);
+    const y = evaluate(fork).solid!.faces.filter(face => face.normal?.[0] === 1).sort((a, b) => b.center[0] - a.center[0])[0].center[1];
+    const between = (name: string, [from, to]: [number, number]) => pinHole(outline(name, 'XZ', [[from, 6], [to, 6], [to, 20], [from, 20]], 10), [1, 0, 0], [to, y, 14], DOWEL);
+    const parts = [pinHole(fork, [1, 0, 0], [44, y, 14], DOWEL), between('Lever', turn([2, 40])), between('Washer', turn([40, 42]))];
+    const assembly = fastened({ ...newAssembly('Lever'), parts, instances: parts.map((part, i) => place(part, part.name, i === 0)) });
+    const resized = acceptAll(proposePinSize(assembly, [pinsOf(assembly)[0].id], 5, sharedView, rebuilt));
+    for (const [document, diameterMm] of [[assembly, 6], [resized, 5]] as const) {
+      const [joint] = pinsOf(document);
+      expect(joint.reference).toMatchObject({ diameterMm, lengthMm: 40 });
+      // At the washer's end of the fork, 40 mm fills the washer and that ear, 2 mm each, and 36 mm of the lever.
+      for (const name of ['Fork', 'Lever', 'Washer']) {
+        expect(Math.max(...joint.holes.filter(hole => hole.partName === name).map(hole => Math.min(0, hole.high) - Math.max(-40, hole.low)))).toBeCloseTo(name === 'Lever' ? 36 : 2, 6);
+      }
+      expect(pinRow(loaded(document, 100))).toMatchObject({ state: 'pass' });
+    }
+  });
+
+  it('finds a seat for a dowel wherever a scan of every position does, whichever way round the parts are', () => {
+    type Wall = [part: string, low: number, high: number];
+    const layouts: Wall[][] = [
+      [['a', 0, 8], ['b', 8, 60]],
+      [['a', 0, 12], ['b', 14, 26]],
+      [['a', 0, 20], ['b', 20, 40], ['c', 40, 44]],
+      [['a', 0, 2], ['b', 2, 40], ['c', 40, 60]],
+      [['a', 0, 2], ['b', 2, 40], ['c', 40, 42], ['a', 42, 44]],
+      [['a', 0, 4], ['b', 10, 14], ['a', 36, 40]],
+      [['a', 0, 3], ['b', 3, 6], ['c', 20, 24], ['b', 30, 33], ['a', 33, 36]],
+      [['a', 0, 20], ['b', 20, 24], ['b', 52, 56], ['c', 56, 60]],
+      [['a', 0, 4], ['b', 4, 9], ['a', 9, 13], ['c', 25, 27], ['b', 27, 40], ['d', 40, 41]],
+    ];
+    const held = (walls: Wall[], lengthMm: number, end: number) => Math.min(...[...new Set(walls.map(([part]) => part))].map(part =>
+      Math.max(...walls.filter(wall => wall[0] === part).map(([, low, high]) => Math.max(0, Math.min(high, end) - Math.max(low, end - lengthMm))))));
+    const answers = new Set<boolean>();
+    for (const layout of layouts) {
+      const top = Math.max(...layout.map(wall => wall[2]));
+      for (let lengthMm = 1; lengthMm <= top + 1; lengthMm++) {
+        const ways = [layout, layout.map(([part, low, high]): Wall => [part, top - high, top - low]).reverse()];
+        for (const walls of ways) {
+          let most = 0;
+          // Walls and lengths are whole millimeters, so quarter steps land on the best seat.
+          for (let end = lengthMm; end <= top; end += 0.25) most = Math.max(most, held(walls, lengthMm, end));
+          const end = dowelEnd(walls.map(([instanceId, low, high]) => ({ instanceId, low, high })), lengthMm);
+          const about = `${JSON.stringify(walls)} × ${lengthMm}`;
+          expect(end !== undefined, about).toBe(most > 0);
+          answers.add(most > 0);
+          if (end === undefined) continue;
+          expect(end - lengthMm, about).toBeGreaterThanOrEqual(-1e-9);
+          expect(end, about).toBeLessThanOrEqual(top + 1e-9);
+          expect(held(walls, lengthMm, end), about).toBeCloseTo(most, 6);
+        }
+      }
+    }
+    expect(answers).toEqual(new Set([true, false]));
   });
 
   it('keeps one dowel through parts with only running clearance between them', () => {

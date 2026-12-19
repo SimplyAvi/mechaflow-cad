@@ -555,29 +555,28 @@ export function dowelRuns<T extends Pick<LineHole, 'instanceId' | 'bore' | 'low'
   }
   return runs;
 }
-/** Whether a dowel with its high end at `end` goes into every part its holes are in. */
-function dowelReaches(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[], lengthMm: number, end: number): boolean {
-  const reached = new Set(holes.filter(hole => shankReaches(lengthMm, hole.low - end, hole.high - end)).map(hole => hole.instanceId));
-  return holes.every(hole => reached.has(hole.instanceId));
-}
-/** Where the high end of a dowel lies along its holes: inside them, over the first face where two parts meet, or
- * where that leaves a part out, in the middle of the seats that go into every part. */
-export function dowelEnd(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[], lengthMm: number): number {
-  const held = [...holes].sort((a, b) => a.low - b.low);
-  const low = Math.min(...held.map(hole => hole.low)), high = Math.max(...held.map(hole => hole.high));
-  const parting = held.findIndex((hole, i) => i > 0 && hole.instanceId !== held[i - 1].instanceId);
-  const meet = parting > 0 ? (held[parting].low + held[parting - 1].high) / 2 : (low + high) / 2;
-  const over = Math.min(high, Math.max(low + lengthMm, meet + lengthMm / 2));
-  if (dowelReaches(held, lengthMm, over)) return over;
-  const parts = [...new Set(held.map(hole => hole.instanceId))].map(id => held.filter(hole => hole.instanceId === id));
-  const least = Math.max(low + lengthMm, ...parts.map(walls => Math.min(...walls.map(wall => wall.low))));
-  const most = Math.min(high, ...parts.map(walls => Math.max(...walls.map(wall => wall.high)) + lengthMm));
-  return (least + most) / 2;
-}
-/** Whether a dowel of this length stays inside its holes and goes into every part they are in. */
-export function dowelSuits(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[], lengthMm: number): boolean {
-  if (lengthMm > Math.max(...holes.map(hole => hole.high)) - Math.min(...holes.map(hole => hole.low)) + 1e-9) return false;
-  return dowelReaches(holes, lengthMm, dowelEnd(holes, lengthMm));
+/** Where the high end of a dowel of this length lies along its holes: inside them, with as much of it as can be in
+ * the part that holds least of it. Undefined where it is too long, or no seat goes into every part. In the holes of
+ * one part alone it has to go into every wall. */
+export function dowelEnd(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[], lengthMm: number): number | undefined {
+  const first = Math.min(...holes.map(hole => hole.low)) + lengthMm, high = Math.max(...holes.map(hole => hole.high));
+  if (first > high + 1e-9) return undefined;
+  const last = Math.max(first, high);
+  const ids = [...new Set(holes.map(hole => hole.instanceId))];
+  const parts = ids.length > 1 ? ids.map(id => holes.filter(hole => hole.instanceId === id)) : holes.map(hole => [hole]);
+  const within = (hole: typeof holes[number], end: number) => Math.max(0, Math.min(hole.high, end) - Math.max(hole.low, end - lengthMm));
+  const least = (end: number) => Math.min(...parts.map(walls => Math.max(...walls.map(wall => within(wall, end)))));
+  // What a wall holds changes evenly between these seats, so the best seat is one of them or where two walls hold the same.
+  const marks = [first, last, ...holes.flatMap(({ low, high: top }) => [low, top, low + lengthMm, top + lengthMm])]
+    .filter(end => end >= first && end <= last).sort((a, b) => a - b);
+  const level = marks.slice(1).flatMap((to, i) => holes.flatMap((one, k) => holes.slice(k + 1).flatMap(other => {
+    const from = marks[i], before = within(one, from) - within(other, from), after = within(one, to) - within(other, to);
+    return before * after < 0 ? [from + (to - from) * before / (before - after)] : [];
+  })));
+  const seats = [...marks, ...level].sort((a, b) => a - b), most = Math.max(...seats.map(least));
+  if (most <= REACH_MM) return undefined;
+  const best = seats.filter(end => least(end) >= most - 1e-9), middle = (best[0] + best.at(-1)!) / 2;
+  return least(middle) >= most - 1e-9 ? middle : best[0];
 }
 /** The holes of one pin on a line, from the low end up, and the one that names it. */
 interface PinRun { asked: Span; held: Span[] }
@@ -602,7 +601,7 @@ interface PinChoice {
 }
 
 /** Holes of which one is made for a standard pin: that pin, at the length the hole asks for or one that suits
- * what it joins. A dowel sits inside the holes, over the face where two parts meet. A clevis pin has its
+ * what it joins. A dowel sits inside the holes and goes into every part. A clevis pin has its
  * head on the outer face and runs on far enough for its split pin to be clear of the last part. */
 function byPin({ asked, held }: PinRun): PinChoice | string {
   const standard = asked.standard as PinHoleStandard;
@@ -610,7 +609,7 @@ function byPin({ asked, held }: PinRun): PinChoice | string {
   const low = Math.min(...held.map(span => span.low)), high = Math.max(...held.map(span => span.high));
   const { head } = pinDims(standard), lengths = pinLengths(type, diameterMm);
   const grip = high - low, needed = head ? grip + head.splitHoleFromEndMm + head.splitHoleMm / 2 : 0;
-  const suits = (length: number) => head ? length >= needed - 1e-9 : dowelSuits(held, length);
+  const suits = (length: number) => head ? length >= needed - 1e-9 : dowelEnd(held, length) !== undefined;
   const chosen = stated !== null && suits(stated) ? stated : head ? lengths.find(suits) : lengths.filter(suits).at(-1);
   if (chosen === undefined) {
     return `No Ø${diameterMm} ${pinTypeName(type)} is ${head ? `long enough to pass ${tidy(grip)} mm of parts and take its split pin` : lengths[0] > grip ? `short enough to sit inside ${tidy(grip)} mm of holes` : `long enough to reach every part along ${tidy(grip)} mm of holes`}.`;
@@ -620,7 +619,7 @@ function byPin({ asked, held }: PinRun): PinChoice | string {
   const item = itemById(pinItemId({ component: 'pin', type, diameterMm, lengthMm: chosen, grade }));
   if (!item) return `The table has no Ø${diameterMm} ${pinTypeName(type)}.`;
   return {
-    item, standard, asked, held, at: head ? high : dowelEnd(held, chosen), host: host.instanceId,
+    item, standard, asked, held, at: head ? high : dowelEnd(held, chosen)!, host: host.instanceId,
     why: stated !== null && stated !== chosen
       ? [`The hole asks for ${stated} mm, which ${head ? 'is too short to take its split pin past the parts' : stated > grip ? 'is longer than the holes it sits in' : 'does not reach every part it joins'}, so this is ${chosen} mm.`] : [],
   };

@@ -11,7 +11,7 @@ import type { Vec3 } from '../precision/model';
 import type { Units } from '../units/units';
 import { listed, shearSentence } from './bolts';
 import { itemById, type LibraryItem } from './catalog';
-import { dowelEnd, dowelRuns, dowelSuits, holeKey, withHoleDiameter } from './fasteners';
+import { dowelEnd, dowelRuns, holeKey, withHoleDiameter } from './fasteners';
 import { closure, repinned, withReference } from './joints';
 import { libraryPartDocument } from './part';
 import { pinDiameters, pinDims, pinGradeName, pinLengths, pinShearBasis, pinShearMpa, pinShearPerPlaneN, pinTypeName } from './pinStandards';
@@ -179,7 +179,7 @@ function lengthFor({ reference: { type, lengthMm } }: PinJoint, holes: PinJointH
   const lengths = pinLengths(type, diameterMm);
   if (!holes.length) return lengths.includes(lengthMm) ? lengthMm : lengths.find(length => length >= lengthMm) ?? lengths.at(-1);
   const needed = head ? -Math.min(...holes.map(hole => hole.low)) + head.splitHoleFromEndMm + head.splitHoleMm / 2 : 0;
-  const suits = (length: number) => head ? length >= needed - 1e-9 : dowelSuits(holes, length);
+  const suits = (length: number) => head ? length >= needed - 1e-9 : dowelEnd(holes, length) !== undefined;
   return suits(lengthMm) && lengths.includes(lengthMm) ? lengthMm : head ? lengths.find(suits) : lengths.filter(suits).at(-1);
 }
 
@@ -235,7 +235,7 @@ export function proposePinSize<T extends CadDocument>(document: T, jointIds: str
     gone.set(pin.reference.versionId, resolvePart(assembly, pin.reference));
     // A dowel is seated in its holes again; a clevis pin keeps its head on the face.
     const axis = new Vector3(0, 0, 1).applyEuler(new Euler(...pin.rotationRad, 'XYZ'));
-    const shift = pinDims(reference).head ? 0 : seat.length ? dowelEnd(seat, lengthMm!) : (lengthMm! - reference.lengthMm) / 2;
+    const shift = pinDims(reference).head ? 0 : seat.length ? dowelEnd(seat, lengthMm!)! : (lengthMm! - reference.lengthMm) / 2;
     const positionMm = new Vector3(...pin.positionMm).addScaledVector(axis, shift).toArray().map(value => Math.round(value * 1000) / 1000 || 0) as unknown as Vec3;
     const name = pin.name.startsWith(joint.item.name) ? `${item.name}${pin.name.slice(joint.item.name.length)}` : pin.name;
     hardware.push({ collection: 'instances', before: pin, after: { ...pin, name, reference: referenceTo(next), positionMm } });
