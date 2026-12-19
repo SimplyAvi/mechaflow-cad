@@ -441,6 +441,17 @@ describe('a drawing of a grooved part', () => {
     expect(heightsOf(groove(shaft, roundOf(solidOf(shaft), false), { series: 'as568', dash: '227' }, { on: 'round', offsetMm: 10 }))).toEqual([0, 7.625, 20]);
   });
 
+  it('places a groove in a copied hole that ends level with another copy, as deep only there', () => {
+    const block = extruded('Block', { rectangle: [100, 60] }, 40), top = topFace(kernel, block);
+    const shallow = add(block, 'hole', { face: top, at: [20, 45], diameterMm: 8, depthMm: 10 });
+    const deep = add(shallow, 'hole', { face: top, at: [20, 18], diameterMm: 22, depthMm: 20 });
+    const copied = add(deep, 'pattern', { sources: [shallow, deep].map(part => part.features.at(-1)!.id), layout: { kind: 'linear', along: 'x', spacingMm: 50, count: 2 } });
+    const wall = solidOf(copied).faces.find(face => face.cylinder && Math.abs(face.cylinder.radiusMm - 11) < 1e-6 && face.center[0] > 45)!;
+    // 3.6 wide with its upper wall at 30, where the shallow holes end: the lower one is at 26.4.
+    const grooved = groove(copied, wall, small, { on: 'round', offsetMm: 8.2, fromFarEnd: wall.cylinder!.direction[2] < 0 });
+    expect(heightsOf(grooved)).toEqual([0, 26.4, 40]);
+  });
+
   it('places a groove flush with a shoulder by the shoulder, not by an unrelated hole as deep', () => {
     const part = boss(disc(), 20, 'end', 15);
     const land = solidOf(part).faces.find(face => face.cylinder && Math.abs(face.cylinder.radiusMm - 20) < 1e-6)!;

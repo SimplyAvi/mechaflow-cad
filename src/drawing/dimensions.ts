@@ -223,9 +223,11 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
     return thread ? `${thread.designation.replace('x', '×')}/${thread.lengthMm ?? 'full'}` : '';
   };
 
-  // Holes: alike ones share a callout. A floor of the same feature makes a hole blind.
+  const within = (plane: Extract<DrawingSurface, { kind: 'plane' }>, round: Round) =>
+    plane.vertices.every(vertex => Math.hypot(...vertex.map((value, i) => i === round.axis ? 0 : value - round.point[i])) <= round.radius + TOLERANCE);
+  // Holes: alike ones share a callout. A floor of the same feature, no wider than the hole, makes it blind.
   const floorsOf = (round: Round) => surfaces.filter(surface => surface.kind === 'plane' && surface.ref.featureId === round.featureId && surface.ref.face.startsWith('floor')
-    && axisOf(surface.normal) === round.axis && [round.from, round.to].some(end => same(end, heightOf(surface))));
+    && axisOf(surface.normal) === round.axis && [round.from, round.to].some(end => same(end, heightOf(surface))) && within(surface, round));
   // The floor of a face groove or a counterbore is given by the depth in its callout, not dimensioned again.
   const floors = new Set<DrawingSurface>(surfaces.filter(surface => surface.kind === 'plane'
     && (sunk.has(faceKey(surface.ref)) || (surface.ref.face.startsWith('floor') && seals.some(seal => seal.id === surface.ref.featureId)))));
@@ -271,7 +273,7 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
       // One wall places the groove, as its width is called out; none does where it is flush with another face.
       const ends = grooveEnds(surfaces, seal, first);
       const flush = surfaces.some(surface => surface.kind === 'plane' && !isBlend(surface) && axisOf(surface.normal) === first.axis && ends?.some(end => same(end, heightOf(surface)))
-        && !seals.some(item => item.id === surface.ref.featureId) && (!floors.has(surface) || surface.ref.featureId === seal.face.featureId));
+        && !seals.some(item => item.id === surface.ref.featureId) && (!floors.has(surface) || (surface.ref.featureId === seal.face.featureId && within(surface, first))));
       for (const surface of surfaces) {
         if (surface.kind === 'plane' && surface.ref.featureId === seal.id && ends && (flush || !same(heightOf(surface), ends[0]))) floors.add(surface);
       }
