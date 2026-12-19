@@ -18,7 +18,7 @@ import type { SketchPlane, Vec3 } from '../precision/model';
 import { frameUv, normalFrame } from '../precision/planes';
 import { extrudeSketch, firstScrew, newScrewPart, sketchOf } from '../precision/partAuthoring';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
-import type { Rebuilt } from '../precision/partSolid';
+import { needsKernel, type Rebuilt } from '../precision/partSolid';
 import { threadSize } from '../precision/threads';
 import { WIRE_PASSAGE } from '../precision/wirePassage';
 import { acceptProposals, pendingProposals } from '../precision/proposals';
@@ -46,7 +46,9 @@ const evaluate = (part: PartDocument) => {
   if (!solids.has(part)) solids.set(part, evaluatePart(kernel, kernelPart(part), { drawing: true }));
   return solids.get(part)!;
 };
+/** The kernel's solid, for the parts the workspace has it build. */
 const rebuilt: Rebuilt = part => {
+  if (!needsKernel(part)) return null;
   const { solid } = evaluate(part);
   return solid ? { solid, revision: part.versionId } : null;
 };

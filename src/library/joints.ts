@@ -59,7 +59,7 @@ export interface JointHole {
   threads?: LineHole['threads'];
   /** The counterbore or countersink it has, and where each one opens, measured as the hole is. */
   seat?: LineHole['seat'];
-  /** Where its wall starts and ends in the rebuilt solid, measured as the hole is, when that is known. */
+  /** Where its wall starts and ends in the finished solid, measured as the hole is, when that is known. */
   built?: LineHole['built'];
 }
 
@@ -162,7 +162,7 @@ export function flatFace(joint: Joint, under: JointHole): string {
 }
 
 /** How far the head and the nut, each with its washer, are from where they bear, outward, or inward where less than 0.
- * In a seat made for it each has to be there; on a plain face only one sunk into the part is counted, where the hole's wall in the rebuilt solid is known. */
+ * In a seat made for it each has to be there; on a plain face only one sunk into the part is counted, where the hole's wall in the finished solid is known. */
 export function offFace(joint: Joint): { head: number; nut: number } {
   const type = screwOfItemId(joint.item.itemId)?.type;
   if (!type || type === 'set') return { head: 0, nut: 0 };

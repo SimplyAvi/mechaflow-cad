@@ -4,7 +4,7 @@
  * review. Joints are sized for load separately, in sizing.ts. */
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { faceKey, fromFaceUV, madeBy, unsplit } from '../kernel/references';
-import { solidFeature, sweptExtent, type Extent } from '../precision/partSolid';
+import { needsKernel, solidFeature, sweptExtent, type Extent } from '../precision/partSolid';
 import { profileEntities } from '../precision/sketchGeometry';
 import { editDocument } from '../precision/documentFile';
 import {
@@ -55,7 +55,7 @@ export const holeKey = (ref: HoleRef): string =>
  * mouths where a mirrored copy gives the other end one too.
  * A countersink is part of the hole's length, since a countersunk head is inside it; a counterbore is not,
  * since a head sits on its floor.
- * `built` is where its wall starts and ends in the rebuilt solid, measured the same way, when that is known: a recess cut
+ * `built` is where its wall starts and ends in the finished solid, measured the same way, when that is known: a recess cut
  * around a sketched hole leaves less of it. */
 export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; standard?: HoleStandard; threads?: { designation: string; fromMm: number; toMm: number }[]; seat?: SeatDims & { atMm: number[] }; built?: { fromMm: number; toMm: number } }
 /** `seatEnds` are the ends of the wall its hole's seat is at. */
@@ -174,8 +174,10 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
   });
 }
 
-/** Where the wall of a sketched or cut hole starts and ends in the rebuilt solid. A pattern's copies of it lie on other lines. */
+/** Where the wall of a sketched or cut hole starts and ends in the finished solid: one plain extrusion is that solid, and any
+ * other part is read once it is rebuilt. A pattern's copies of the hole lie on other lines. */
 function builtSpan(part: PartDocument, hole: Hole, rebuilt: Rebuilt | undefined): Hole['built'] {
+  if (!needsKernel(part)) return { fromMm: 0, toMm: hole.lengthMm };
   const { featureId, face } = wallFace(part, hole.ref), axis = new Vector3(...hole.axis), from = new Vector3(...hole.from);
   const ends = (rebuilt?.(part)?.solid.faces ?? []).flatMap(item => {
     const { cylinder } = item;
