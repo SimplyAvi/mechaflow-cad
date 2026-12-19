@@ -199,6 +199,9 @@ export class LayoutLayer {
     })));
   }
 
+  /** Whether any joint is drawn, to drop a part on. */
+  get showsJoints(): boolean { return Boolean(this.view?.points.some(point => point.axis)); }
+
   /** The point under a canvas position; joints only, where asked. */
   pointAt(at: Point2, camera: Camera, jointsOnly = false): LayoutViewPoint | null {
     let best: LayoutViewPoint | null = null, near = POINT_PIXELS;

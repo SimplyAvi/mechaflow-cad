@@ -449,7 +449,7 @@ describe('scene controller', () => {
   it('offers a layout joint to a placed part dragged over it, and not while Alt is held', () => {
     const w = workspace(), onFreeDrag = vi.fn();
     Object.assign(w.events, { onFreeDrag });
-    w.events.onDragStart.mockReturnValue({ free: true, carried: ['right'], mounts: true } as never);
+    w.events.onDragStart.mockReturnValue({ free: true, carried: ['right'], mounts: ['a'] } as never);
     w.scene.setLayout({
       points: [{ id: 'a', at: [0, 0, 60], axis: [0, 1, 0], slides: false, fixed: true }],
       links: [], boxes: [], cables: [], labels: [], selected: null, preview: null,
@@ -461,6 +461,32 @@ describe('scene controller', () => {
     expect(onFreeDrag).toHaveBeenLastCalledWith('right', expect.objectContaining({ mount: 'a', snap: null }));
     w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...over, buttons: 1, altKey: true }));
     expect(onFreeDrag.mock.lastCall![1].mount).toBeUndefined();
+    w.scene.dispose();
+  });
+
+  it('tries a mounted part’s joint until it is over another one, and says whether joints are in view', () => {
+    const w = workspace(), onFreeDrag = vi.fn();
+    Object.assign(w.events, { onFreeDrag });
+    const hinge = { dofs: ['tz'], origin: [40, 0, 5], axis: [1, 0, 0], xAxis: [0, 1, 0], mounts: ['b'] };
+    w.events.onDragStart.mockReturnValue(hinge as never);
+    const joint = (id: string, at: [number, number, number]) => ({ id, at, axis: [0, 1, 0] as const, slides: false, fixed: false });
+    w.scene.setLayout({ points: [joint('own', [0, 0, 60]), joint('b', [-60, 0, 60])], links: [], boxes: [], cables: [], labels: [], selected: null, preview: null },
+      { editable: false, drawing: false, through: null });
+    w.flush();
+    w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...w.screen([40, 0, 10]), button: 0 }));
+    expect(w.events.onDragStart).toHaveBeenLastCalledWith('right', true);
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...w.screen([0, 0, 60]), buttons: 1 }));
+    expect(w.events.onDrag).toHaveBeenCalledTimes(1);
+    expect(onFreeDrag).not.toHaveBeenCalled();
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...w.screen([-60, 0, 60]), buttons: 1 }));
+    expect(onFreeDrag).toHaveBeenLastCalledWith('right', expect.objectContaining({ mount: 'b' }));
+    expect(w.events.onDrag).toHaveBeenCalledTimes(1);
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...w.screen([20, 0, 10]), buttons: 1 }));
+    expect(w.events.onDrag).toHaveBeenCalledTimes(2);
+    w.press('Escape');
+    w.scene.setLayout(null, { editable: false, drawing: false, through: null });
+    w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...w.screen([40, 0, 10]), button: 0 }));
+    expect(w.events.onDragStart).toHaveBeenLastCalledWith('right', false);
     w.scene.dispose();
   });
 

@@ -376,6 +376,25 @@ describe('what stands on the layout', () => {
     expect(mateTree(moved).loops).toEqual([]);
   });
 
+  it.each([
+    ['its motor is moved to another joint', (current: AssemblyDocument, motorId: string, elbow: string) => mountOn(current, motorId, elbow, true)],
+    ['its motor is deleted', (current: AssemblyDocument, motorId: string) => removeInstance(current, motorId)],
+  ])('holds a link where it is drawn once %s, with the joints beyond as they were dragged', (_, change) => {
+    const { assembly, upper, shoulder, elbow, wrist } = threeParts();
+    const motor = onJoint(assembly, MOTOR, shoulder), drawn = mountOf(bodyOf(motor.assembly, upper)!)!.drawn;
+    const added = insertItem(motor.assembly, 'bearing-608zz'), plate = added.instances.at(-1)!.id;
+    const bolted = addMate(added, {
+      kind: 'fastened', axis: 'Z', limits: null, base: { instanceId: bodyOf(added, upper)!.id, anchorId: 'center' }, moving: { instanceId: plate, anchorId: 'center' },
+    }).assembly;
+    const at = (current: AssemblyDocument) => current.instances.find(item => item.id === plate)!.positionMm;
+    const dragged = driveMates(bolted, { [jointAt(bolted, shoulder).id]: { rz: Math.PI / 6 }, [jointAt(bolted, wrist).id]: { rz: 0.4 } });
+    const next = change(dragged, motor.id, elbow);
+    expect(bodyOf(next, upper)).toMatchObject({ grounded: true, ...drawn });
+    at(bolted).forEach((value, i) => expect(at(next)[i]).toBeCloseTo(value, 5));
+    for (const found of pivots(next, wrist)) [350, 0, 100].forEach((value, i) => expect(found[i]).toBeCloseTo(value, 5));
+    expect(mateValues(next, jointAt(next, wrist)).rz).toBeCloseTo(0.4, 6);
+  });
+
   it('stands another part on a joint by its middle, without the limits of the joint it left', () => {
     const { assembly, shoulder, elbow } = threeParts();
     const bearing = onJoint(assembly, 'bearing-608zz', elbow);

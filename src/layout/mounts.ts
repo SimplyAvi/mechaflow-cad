@@ -71,7 +71,7 @@ export function carriersOf(assembly: AssemblyDocument): Map<string, string> {
 }
 
 /** Each component moved as the mounted one it goes with is. */
-export function moveWith(assembly: AssemblyDocument, moves: ReadonlyMap<string, Matrix4>): AssemblyInstance[] {
+function moveWith(assembly: AssemblyDocument, moves: ReadonlyMap<string, Matrix4>): AssemblyInstance[] {
   const carriers = carriersOf(assembly);
   return assembly.instances.map(item => {
     const by = moves.get(carriers.get(item.id) ?? '');
@@ -126,16 +126,18 @@ function replaceMotor(draft: AssemblyDocument, instance: AssemblyInstance, point
   for (const other of mountedAt(draft, pointId)) if (other.id !== instance.id && isMotor(draft, other)) dropInstance(draft, other.id);
 }
 
-/** Whether a component can be put on a joint as it is: not a stand-in's part, and not held by a mate the
- * user made or joined by one to something that stays where it is. */
-export function canMount(assembly: AssemblyDocument, instanceId: string): boolean {
+/** The joints a component can be put on as it is, other than the one it is on: none for a stand-in's part,
+ * or for one held by a mate the user made or joined by one to something that stays where it is. */
+export function mountJoints(assembly: AssemblyDocument, instanceId: string): string[] {
   const instance = assembly.instances.find(item => item.id === instanceId);
-  if (!instance || mountOf(instance)?.standInId !== undefined || !layoutOf(assembly).points.some(point => point.joint)) return false;
+  const mount = instance && mountOf(instance);
+  if (!instance || mount?.standInId !== undefined) return [];
   const byHand = assembly.mates.filter(mate => mate.metadata[LAYOUT_JOINT] === undefined);
-  if (byHand.some(mate => mate.ends[1].instanceId === instanceId)) return false;
+  if (byHand.some(mate => mate.ends[1].instanceId === instanceId)) return [];
   const reached = new Set([instanceId]);
   for (const id of reached) for (const { ends } of byHand) if (ends.some(end => end.instanceId === id)) ends.forEach(end => reached.add(end.instanceId));
-  return assembly.instances.every(item => item.id === instanceId || !reached.has(item.id) || (!item.grounded && !mountOf(item)));
+  if (assembly.instances.some(item => item.id !== instanceId && reached.has(item.id) && (item.grounded || mountOf(item)))) return [];
+  return layoutOf(assembly).points.filter(point => point.joint && point.id !== mount?.pointId).map(point => point.id);
 }
 
 /** Stand a component on a layout point, from wherever it was, and mate what now meets there. With `place`,
@@ -248,8 +250,14 @@ function syncJoints(draft: AssemblyDocument, before: AssemblyDocument): Record<s
   draft.mates = kept;
   releaseFollowers(draft);
   const stood = new Set(before.instances.filter(mountOf).map(item => item.id));
+  const held = new Map<string, Matrix4>();
   for (const item of draft.instances) {
-    if (mountOf(item) && (!stood.has(item.id) || was.grounded.has(item.id) !== now.grounded.has(item.id))) item.grounded = now.grounded.has(item.id);
+    if (mountOf(item) && (!stood.has(item.id) || was.grounded.has(item.id) !== now.grounded.has(item.id))) {
+      item.grounded = now.grounded.has(item.id);
+      // What is newly held is held where it is drawn, not where a test drag left it.
+      const drawn = poseMatrix(mountOf(item)!.drawn), pose = poseMatrix(item);
+      if (item.grounded && !near(drawn, pose)) held.set(item.id, drawn.multiply(pose.invert()));
+    }
     // A motor drives the joint it is on, so it follows when it is moved or when that joint gets another mate.
     const drive = motorDriveOf(item), pointId = to.get(item.id);
     if (!drive || pointId === undefined) continue;
@@ -257,6 +265,7 @@ function syncJoints(draft: AssemblyDocument, before: AssemblyDocument): Record<s
     if (hasMate(draft, drive.mateId) && from.get(item.id) === pointId && at(before.mates) === at(draft.mates)) continue;
     item.metadata[MOTOR_DRIVE] = { ...drive, mateId: turningMateAt(draft, pointId) ?? '' };
   }
+  draft.instances = moveWith(draft, held);
   return values;
 }
 

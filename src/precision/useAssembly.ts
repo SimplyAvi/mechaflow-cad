@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box3, Matrix4, Vector3 } from 'three';
 import { editDocument } from './documentFile';
 import { layoutOf, pointOf } from '../layout/geometry';
-import { canMount, mountOf, mountOn, moveWith } from '../layout/mounts';
+import { mountJoints, mountOf, mountOn } from '../layout/mounts';
 import type { LibraryView } from '../library/view';
 import type { WithFitNote } from '../library/holeFit';
 import { referenceTo, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument } from './documents';
@@ -200,12 +200,9 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     return joint && { joint, drag: { dofs: movableDofs(joint.mate), ...jointFrame(assembly, joint) } };
   };
 
-  /** Whether dragging a component takes it to a joint of the layout: one that stands on a joint, or that no joint moves. */
-  const mountable = (instanceId: string): boolean => Boolean(assembly && canMount(assembly, instanceId)
-    && (mountOf(assembly.instances.find(item => item.id === instanceId)!) || !drivenJoint(assembly, instanceId)));
-  /** Whether a component stays where it is unless it is put on another joint. */
-  const staying = (on: AssemblyDocument, instanceId: string): boolean =>
-    mountOf(on.instances.find(item => item.id === instanceId)!) !== null || carryRefusal(on, instanceId) !== null;
+  /** The joints of the layout a component can be dragged to: one that stands on a joint, or that nothing holds. */
+  const mountsFor = (on: AssemblyDocument, instanceId: string): string[] =>
+    mountOf(on.instances.find(item => item.id === instanceId)!) || !(drivenJoint(on, instanceId) || carryRefusal(on, instanceId)) ? mountJoints(on, instanceId) : [];
 
   return {
     library,
@@ -383,26 +380,23 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       }, () => dropped ? `Updated to revision ${part.revision}. Disconnected ${dropped} ${dropped === 1 ? 'pin' : 'pins'} it no longer has.` : `Updated to revision ${part.revision}.`);
     },
 
-    dragStart(instanceId: string): DragJoint | FreeDrag | null {
+    dragStart(instanceId: string, jointsShown = false): DragJoint | FreeDrag | null {
       // While a range is being set, only what that joint moves is dragged.
       if (stopping) return rangeDrag(instanceId)?.drag ?? null;
-      if (assembly && mountable(instanceId)) {
-        stopMotion();
-        carrying.current = null;
-        return { free: true, carried: staying(assembly, instanceId) ? assembly.instances.map(item => item.id) : groupOf(assembly, instanceId), mounts: true };
-      }
-      const drag = jointOf(instanceId)?.drag ?? null;
-      if (drag) { stopMotion(); return drag; }
-      // A part no joint moves and nothing anchors is carried, with what is mated to it.
-      if (!assembly || carryRefusal(assembly, instanceId)) return null;
+      if (!assembly) return null;
+      const mounts = jointsShown ? mountsFor(assembly, instanceId) : [], more = mounts.length > 0 && { mounts };
+      const drag = jointOf(instanceId)?.drag ?? null, stays = !drag && carryRefusal(assembly, instanceId) !== null;
+      if (stays && !more) return null;
       stopMotion();
       carrying.current = null;
-      return { free: true, carried: groupOf(assembly, instanceId) };
+      if (drag) return { ...drag, ...more };
+      // A part no joint moves and nothing anchors is carried, with what is mated to it.
+      return { free: true, carried: stays ? assembly.instances.map(item => item.id) : groupOf(assembly, instanceId), ...more };
     },
     /** Whether a drag from this component would move something. Changes nothing. */
-    dragHover(instanceId: string): boolean {
+    dragHover(instanceId: string, jointsShown = false): boolean {
       if (stopping) return rangeDrag(instanceId) !== null;
-      return Boolean(assembly && (mountable(instanceId) || drivenJoint(assembly, instanceId) || !carryRefusal(assembly, instanceId)));
+      return Boolean(assembly && (drivenJoint(assembly, instanceId) || !carryRefusal(assembly, instanceId) || (jointsShown && mountsFor(assembly, instanceId).length)));
     },
     drag(instanceId: string, moved: JointValues) {
       if (stopping) {
@@ -418,6 +412,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       const { mate, reversed } = found.joint;
       show(mate.id, movedValues(mateValues(assembly, mate), moved, reversed));
       selectMate(mate.id);
+      carrying.current = null;
     },
     /** A part carried across the view, snapping to the geometry or the layout joint it is dropped onto. */
     freeDrag(instanceId: string, move: FreeMove) {
@@ -431,8 +426,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
         carrying.current = instanceId;
         selectSolid(instanceId);
       };
-      const standsOn = mountOf(assembly.instances.find(item => item.id === instanceId)!)?.pointId;
-      const joint = move.mount !== undefined && move.mount !== standsOn ? pointOf(layoutOf(assembly), move.mount) : undefined;
+      const joint = move.mount !== undefined && pointOf(layoutOf(assembly), move.mount);
       if (joint) {
         attempt(() => setPending({
           base: assembly, next: mountOn(assembly, instanceId, joint.id, true, rebuilt), label: `Mount ${moving}`,
@@ -441,10 +435,10 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
         select();
         return;
       }
-      if (staying(assembly, instanceId)) {
+      if (carryRefusal(assembly, instanceId)) {
         setPending({
-          base: assembly, next: { ...assembly, instances: moveWith(assembly, new Map([[instanceId, translate]])) }, label: '', returns: true,
-          hint: `Release on a joint to mount ${moving} there. Anywhere else it goes back.`,
+          base: assembly, next: assembly, label: '', returns: true,
+          hint: `${moving} stays here. Drag it onto another joint to mount it there.`,
         });
         select();
         return;

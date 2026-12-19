@@ -585,7 +585,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onPickFace: (face, point) => onPickFace(face, point), onPickEdge: edge => onPickEdge(edge),
         onHoverFace: face => onHoverFace(face), onRevolveAngle: degrees => onRevolveAngle(degrees), onRevolveAxis: id => onRevolveAxis(id),
         onProbe: probe => onProbe(probe),
-        onDragStart: id => onDragStart(id), onDragHover: id => onDragHover(id), onDrag: (id, moved) => onDrag(id, moved),
+        onDragStart: (id, jointsShown) => onDragStart(id, jointsShown), onDragHover: (id, jointsShown) => onDragHover(id, jointsShown), onDrag: (id, moved) => onDrag(id, moved),
         onFreeDrag: (id, move) => onFreeDrag(id, move), onDragEnd: (commit, at) => onDragEnd(commit, at),
         onHover: id => onHover(id), onMatePick: (target, at) => onMatePick(target, at), onContextMenu: (id, at) => onContextMenu(id, at), onPin: found => onPin(found),
         onPlaceAim: aim => onPlaceAim(aim), onPlaceDrop: aim => onPlaceDrop(aim),

@@ -158,10 +158,11 @@ export interface SceneEvents {
   onSelect: (id: string | null, element?: string) => void;
   onError: (message: string) => void;
   onViewChange: (orientation: ViewOrientation) => void;
-  /** What dragging this solid would move: a joint, the solid itself, or null to leave the drag to the camera. */
-  onDragStart?: (id: string) => DragJoint | FreeDrag | null;
+  /** What dragging this solid would move: a joint, the solid itself, or null to leave the drag to the camera.
+   * `jointsShown` is whether the layout's joints are in view, to drop it on. */
+  onDragStart?: (id: string, jointsShown?: boolean) => DragJoint | FreeDrag | null;
   /** Whether the pointer over this solid would pick it up. Reads only; nothing starts. */
-  onDragHover?: (id: string) => boolean;
+  onDragHover?: (id: string, jointsShown?: boolean) => boolean;
   /** Motion since the drag began. */
   onDrag?: (id: string, moved: JointValues) => void;
   /** How far a carried solid has gone since the drag began, and what it would snap to. */
@@ -229,7 +230,7 @@ export class SceneController {
   private pointerStart: { x: number; y: number } | null = null;
   private layout: LayoutLayer;
   private layoutMode: LayoutMode = { editable: false, drawing: false, through: null };
-  private drag: ({ id: string; start: Point; active: boolean } & (
+  private drag: ({ id: string; start: Point; active: boolean; mounts?: string[] } & (
     { kind: 'joint'; move: (to: Point) => JointValues } | { kind: 'free'; move: (to: Point, snap: boolean) => FreeMove }
     | { kind: 'layout'; through: Vector3 }
   )) | null = null;
@@ -1049,11 +1050,11 @@ export class SceneController {
     }
     if (this.layoutMode.editable && this.layoutMode.drawing) return;
     const id = this.hitAt(start);
-    const found = id ? this.events.onDragStart?.(id) : null;
+    const found = id ? this.events.onDragStart?.(id, this.layout.showsJoints) : null;
     if (!id || !found) return;
     this.drag = 'free' in found
-      ? { kind: 'free', id, start, active: false, move: this.carry(id, start, found) }
-      : { kind: 'joint', id, start, active: false, move: jointDrag(found, this.camera, { width: this.width, height: this.height }, start) };
+      ? { kind: 'free', id, start, active: false, mounts: found.mounts, move: this.carry(id, start, found.carried) }
+      : { kind: 'joint', id, start, active: false, mounts: found.mounts, move: jointDrag(found, this.camera, { width: this.width, height: this.height }, start) };
     this.controls.enabled = false;
     this.canvas.setPointerCapture?.(event.pointerId);
     window.addEventListener('keydown', this.abandonKey, true);
@@ -1074,7 +1075,7 @@ export class SceneController {
   }
 
   /** A solid being carried across the view, parallel to the screen: how far it has gone, and what it snaps to. */
-  private carry(id: string, start: Point, { carried, mounts }: FreeDrag): (to: Point, snap: boolean) => FreeMove {
+  private carry(id: string, start: Point, carried: string[]): (to: Point, snap: boolean) => FreeMove {
     this.solids.updateMatrixWorld(true);
     const mesh = this.meshOf(id)!, matrix = mesh.matrixWorld.clone();
     const mine = this.localTargets(mesh);
@@ -1092,8 +1093,6 @@ export class SceneController {
     return (to, snap) => {
       const now = at(to);
       const delta = first && now ? now.sub(first) : new Vector3();
-      const joint = snap && mounts ? this.layout.pointAt(to, this.camera, true) : null;
-      if (joint) return { translation: delta.toArray(), snap: null, mount: joint.id };
       if (!snap || !mine.length || !others.length) return { translation: delta.toArray(), snap: null };
       const moved = new Matrix4().makeTranslation(delta.x, delta.y, delta.z).multiply(matrix);
       const reach = Math.max(2, SNAP_PIXELS * this.mmPerPixel());
@@ -1347,7 +1346,7 @@ export class SceneController {
       }
       if (this.sketch.mode !== 'view') return;
       const id = this.explosion === 0 ? this.hitAt(point) : null;
-      const grabbable = id && (this.events.onDragHover ? this.events.onDragHover(id) : Boolean(this.events.onDragStart?.(id)));
+      const grabbable = id && (this.events.onDragHover ? this.events.onDragHover(id, this.layout.showsJoints) : Boolean(this.events.onDragStart?.(id, this.layout.showsJoints)));
       this.canvas.style.cursor = grabbable ? 'grab' : this.idleCursor();
       return;
     }
@@ -1360,8 +1359,14 @@ export class SceneController {
     }
     // A drag is a test of the relationship, so it shows while the part moves, by touch too.
     this.setHovered(this.drag.id);
+    // Holding Alt drags past the layout's joints and carries a part without snapping.
+    const joint = event.altKey || !this.drag.mounts ? null : this.layout.pointAt(point, this.camera, true);
+    if (joint && this.drag.mounts!.includes(joint.id)) {
+      this.showSnap(null);
+      this.events.onFreeDrag?.(this.drag.id, { translation: [0, 0, 0], snap: null, mount: joint.id });
+      return;
+    }
     if (this.drag.kind === 'free') {
-      // Holding Alt carries the part without snapping.
       const move = this.drag.move(point, !event.altKey);
       this.showSnap(move.snap);
       this.events.onFreeDrag?.(this.drag.id, move);

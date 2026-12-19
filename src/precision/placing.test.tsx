@@ -400,7 +400,7 @@ describe('placing an inserted part', () => {
     expect(spies.setPlacing).toHaveBeenLastCalledWith(expect.objectContaining({ mounts }));
   });
 
-  it('mounts a placed part dragged onto a joint, moves it to another, and puts it back when let go elsewhere', async () => {
+  it('mounts a placed part dragged onto a joint, moves it to another, and leaves it there when let go elsewhere', async () => {
     await workspace();
     command('Layout');
     const layout = within(screen.getByRole('complementary', { name: 'Layout' }));
@@ -414,8 +414,8 @@ describe('placing an inserted part', () => {
     act(() => events().onPlaceDrop({ positionMm: [500, 300, 0], snap: null }));
     const at = () => [...drawn()[0]!.position], { id } = drawn()[0]!, loose = at();
     const dragTo = (mount?: string) => {
-      expect(events().onDragHover(id)).toBe(true);
-      expect(events().onDragStart(id)).toMatchObject({ free: true, mounts: true });
+      expect(events().onDragHover(id, true)).toBe(true);
+      expect(events().onDragStart(id, true)).toMatchObject({ free: true, mounts: expect.arrayContaining(mount ? [mount] : []) });
       act(() => events().onFreeDrag(id, { translation: [7, 0, 0], snap: null, ...mount && { mount } }));
     };
     dragTo(first!.id);
@@ -427,13 +427,46 @@ describe('placing an inserted part', () => {
     act(() => events().onDragEnd(true));
     expect(at()).toEqual([...second!.at]);
     dragTo();
-    expect(at()).not.toEqual([...second!.at]);
+    expect(at()).toEqual([...second!.at]);
     act(() => events().onDragEnd(true));
     expect(at()).toEqual([...second!.at]);
+    // With the joints out of view there is nowhere to take it, so the drag is the camera's.
+    expect(events().onDragHover(id, false)).toBe(false);
+    expect(events().onDragStart(id, false)).toBeNull();
     undo();
     expect(at()).toEqual([...first!.at]);
     undo();
     expect(at()).toEqual(loose);
+  });
+
+  it('still tries the joint a mounted part turns on, and leaves an anchored part to the camera', async () => {
+    await workspace();
+    command('Layout');
+    const layout = within(screen.getByRole('complementary', { name: 'Layout' }));
+    fireEvent.click(layout.getByRole('button', { name: 'Add a first link' }));
+    fireEvent.click(layout.getByRole('button', { name: /^Add link from/ }));
+    const [first, second] = (spies.setLayout.mock.lastCall![0] as LayoutView).points;
+    const insert = (search: string, name: RegExp, mount?: string) => {
+      if (!screen.queryByRole('complementary', { name: 'Standard parts' })) command('Standard parts');
+      fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value: search } });
+      fireEvent.click(panel().getByRole('option', { name }));
+      fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+      act(() => events().onPlaceDrop({ positionMm: [...first!.at], snap: null, ...mount && { mount: { pointId: mount, turn: [0, 0, 0, 1] } } }));
+      return drawn().at(-1)!.id;
+    };
+    insert('stepper', /NEMA 17/, first!.id);
+    const wheel = insert('608', bearing, first!.id);
+    expect(events().onDragStart(wheel, true)).toMatchObject({ dofs: ['rz'], mounts: [second!.id] });
+    const turn = () => drawn().find(part => part.id === wheel)!.rotation;
+    const before = [...turn()];
+    act(() => events().onDrag(wheel, { tx: 0, ty: 0, tz: 0, rz: 0.5 }));
+    act(() => events().onDragEnd(true));
+    expect(turn()).not.toEqual(before);
+    const plate = insert('608', bearing);
+    expect(events().onDragStart(plate, true)).toMatchObject({ free: true });
+    command('Anchor');
+    expect(events().onDragHover(plate, true)).toBe(false);
+    expect(events().onDragStart(plate, true)).toBeNull();
   });
 
   it('still undoes an accepted tree node whose motor was dropped on a joint', async () => {
