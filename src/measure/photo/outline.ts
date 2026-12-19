@@ -54,8 +54,14 @@ export interface OutlineInput {
   printed: number;
 }
 
+export interface EdgeMark {
+  at: Pixel;
+  /** False where no edge was seen: the mark is only somewhere to start dragging from. */
+  found: boolean;
+}
+
 /** The two edges at each distance, or null where the line is out of the photo. */
-export function guessEdges({ photo, camera, markers, dots, wrist, elbow, printed }: OutlineInput, distances: readonly number[]): ([Pixel, Pixel] | null)[] {
+export function guessEdges({ photo, camera, markers, dots, wrist, elbow, printed }: OutlineInput, distances: readonly number[]): ([EdgeMark, EdgeMark] | null)[] {
   const { frame } = dots;
   // Skin along the line between the dots, and paper just outside the squares that were found.
   const skin = typical(Array.from({ length: 41 }, (_, i) => sample(photo, [
@@ -77,7 +83,7 @@ export function guessEdges({ photo, camera, markers, dots, wrist, elbow, printed
     const at = (t: number): Pixel | null => project(camera, frame.onSheet([distanceMm, t, middleHeight]));
     const middle = at(0);
     if (!middle || !sample(photo, middle)) return null;
-    const edge = (side: 1 | -1): Pixel => {
+    const edge = (side: 1 | -1): EdgeMark => {
       let clear = 0;
       for (let t = FROM_MM; t <= REACH_MM && skin && paper; t += STEP_MM) {
         const pixel = at(side * t);
@@ -86,9 +92,10 @@ export function guessEdges({ photo, camera, markers, dots, wrist, elbow, printed
         const toSkin = apart(found, skin);
         const background = apart(found, paper) < toSkin || (ink !== null && apart(found, ink) < toSkin && overInk(camera, pixel, printed));
         clear = background ? clear + 1 : 0;
-        if (clear === CLEAR_STEPS) return at(side * (t - (CLEAR_STEPS - 0.5) * STEP_MM))!;
+        if (clear === CLEAR_STEPS) return { at: at(side * (t - (CLEAR_STEPS - 0.5) * STEP_MM))!, found: true };
       }
-      return at(side * DEFAULT_HALF_MM) ?? middle;
+      const start = at(side * DEFAULT_HALF_MM);
+      return { at: start && sample(photo, start) ? start : middle, found: false };
     };
     return [edge(-1), edge(1)];
   });

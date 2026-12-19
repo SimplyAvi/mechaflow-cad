@@ -34,6 +34,7 @@ type Photographed = ReturnType<typeof photograph>;
 function measure(object: TestObject, plan: Shot[], { photos, views, cameras, dots, placed }: Photographed, lines: number[], edges: 'guessed' | 'true') {
   const marked = plan.map((shot, i) => edges === 'guessed'
     ? guessEdges({ photo: photos[i]!, camera: cameras[i]!, markers: views[i]!.markers, dots: placed, wrist: dots[i]![0]!, elbow: dots[i]![1]!, printed: 1 }, lines)
+      .map(pair => pair?.flatMap(mark => mark.found ? [mark.at] : []) ?? null)
     : lines.map(at => edgePlaces(object, shot, at).map(point => seenAt(shot, point))));
   const input: Line[] = lines.map((at, k) => ({ id: String(at), distanceMm: at, edges: marked.map(photo => photo[k] ?? []) }));
   return fitLines(cameras, placed.frame, input).map(fit => {
@@ -80,6 +81,26 @@ describe('measuring from photos, on objects of known size', () => {
   ] as const)('notices the arm sliding %s', (_, moved, slid) => {
     const plan = shots(0.6).map((shot, i) => i === moved ? { ...shot, slid: [...slid] as [number, number] } : shot);
     expect(photograph(FOREARM, plan).placed.moved).toBe(true);
+  }, 60_000);
+
+  it('gives no size for a line with an edge missing from one photo, and still gives the others', () => {
+    const plan = shots(0.6), { cameras, placed } = photograph(FOREARM, plan);
+    const lines = LINES.map((at): Line => ({
+      id: String(at), distanceMm: at,
+      edges: plan.map((shot, i) => edgePlaces(FOREARM, shot, at).map(point => seenAt(shot, point)).slice(at === 195 && i === 2 ? 1 : 0)),
+    }));
+    expect(fitLines(cameras, placed.frame, lines).map(fit => fit.distanceMm)).toEqual([15, 60, 105, 150]);
+  }, 60_000);
+
+  it('does not call it a disagreement when marks on the true edge are a little along the arm from the line', () => {
+    const plan = shots(), { cameras, placed } = photograph(FOREARM, plan);
+    const lines = LINES.map((at): Line => ({
+      id: String(at), distanceMm: at,
+      edges: plan.map((shot, i) => edgePlaces(FOREARM, shot, at === 105 ? at + [30, -30, -30][i]! : at).map(point => seenAt(shot, point))),
+    }));
+    const fit = fitLines(cameras, placed.frame, lines).find(item => item.distanceMm === 105)!;
+    expect(Math.abs(fit.widthMm - 76)).toBeLessThan(1.5);
+    expect(fit.missMm).toBeLessThan(1);
   }, 60_000);
 
   it('refuses dots too close to give the arm a direction', () => {

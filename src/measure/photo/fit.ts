@@ -100,14 +100,14 @@ function graze(ray: Ray, { y, z, a, b }: Section): { offMm: number; atMm: number
 export interface Line {
   id: string;
   distanceMm: number;
-  /** The edges marked in each photo at this line, none where the photo does not show it. */
+  /** The edges marked in each photo at this line, fewer than two where they are not both seen. */
   edges: readonly (readonly Pixel[])[];
 }
 export interface LineFit {
   id: string; distanceMm: number; widthMm: number; circumferenceMm: number;
   /** The fitted oval, for drawing it back on the photos. */
   oval: Section;
-  /** The furthest a marked edge is from grazing it. */
+  /** The furthest a marked edge is from grazing it, the arm's widening allowed for. */
   missMm: number;
 }
 
@@ -119,7 +119,7 @@ type Params = [number, number, number, number];
 const section = ([y, z, a, b]: Params): Section => ({ y, z, a, b });
 
 /** The least-squares oval for one line's rays, with the arm widening by `slope` per millimetre. */
-function fitOval(rays: readonly Ray[], distanceMm: number, start: Params, slope: Params): Params {
+function fitOval(rays: readonly Ray[], distanceMm: number, start: Params, slope: Params): { params: Params; missMm: number } {
   const residuals = (params: Params) => [
     ...rays.map(ray => {
       let offMm = 0, at = distanceMm;
@@ -155,25 +155,24 @@ function fitOval(rays: readonly Ray[], distanceMm: number, start: Params, slope:
       if (Math.hypot(...move) < 1e-4) break;
     } else damping *= 8;
   }
-  return params;
+  return { params, missMm: Math.max(...values.slice(0, rays.length).map(Math.abs)) };
 }
 
 /** The first guess: where the two edges of the photo looking most nearly straight down fall. */
-function firstGuess(byPhoto: readonly (readonly Ray[])[]): Params | null {
-  const steepest = byPhoto.filter(rays => rays.length === 2)
-    .sort((a, b) => Math.abs(b[0]!.toward[2]) - Math.abs(a[0]!.toward[2]))[0];
-  if (!steepest) return null;
+function firstGuess(byPhoto: readonly (readonly Ray[])[]): Params {
+  const steepest = [...byPhoto].sort((a, b) => Math.abs(b[0]!.toward[2]) - Math.abs(a[0]!.toward[2]))[0]!;
   const [one, two] = steepest.map(({ from, toward }) => from[1] + (25 - from[2]) / toward[2] * toward[1]) as [number, number];
   const a = Math.max(10, Math.abs(one - two) / 2);
   return [(one + two) / 2, ROUNDNESS * a, a, ROUNDNESS * a];
 }
 
-/** A width and way round for every line marked in two or more photos, in the lines' order. */
+/** A width and way round for every line with both edges marked in every photo, in the lines' order.
+ * Two photos alone leave an oval free to bend to wrong marks without showing that they disagree. */
 export function fitLines(cameras: readonly Camera[], frame: ArmFrame, lines: readonly Line[]): LineFit[] {
   const found = lines.flatMap(line => {
+    if (line.edges.some(edges => edges.length !== 2)) return [];
     const byPhoto = line.edges.map((edges, i) => edges.map(pixel => armRay(cameras[i]!, frame, pixel)));
-    const start = byPhoto.filter(rays => rays.length === 2).length >= 2 ? firstGuess(byPhoto) : null;
-    return start ? [{ line, rays: byPhoto.flat(), params: start }] : [];
+    return [{ line, rays: byPhoto.flat(), params: firstGuess(byPhoto), missMm: 0 }];
   });
   const order = [...found].sort((a, b) => a.line.distanceMm - b.line.distanceMm);
   // Each line fitted alone, then again knowing how the arm widens between its neighbours.
@@ -184,11 +183,11 @@ export function fitLines(cameras: readonly Camera[], frame: ArmFrame, lines: rea
       return [0, 1, 2, 3].map(k => pass && run > 0 ? (after.params[k]! - before.params[k]!) / run : 0) as Params;
     });
     const next = order.map((item, i) => fitOval(item.rays, item.line.distanceMm, item.params, slopes[i]!));
-    order.forEach((item, i) => { item.params = next[i]!; });
+    order.forEach((item, i) => Object.assign(item, next[i]!));
   }
-  return found.map(({ line, rays, params }) => ({
+  return found.map(({ line, params, missMm }) => ({
     id: line.id, distanceMm: line.distanceMm,
     widthMm: 2 * params[2], circumferenceMm: wayRound(section(params)), oval: section(params),
-    missMm: Math.max(...rays.map(ray => Math.abs(graze(ray, section(params)).offMm))),
+    missMm,
   }));
 }

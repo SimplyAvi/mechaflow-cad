@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { unitsFor } from '../../units/units';
 import { newReference } from '../reference';
 import { PhotoDialog } from './PhotoDialog';
-import { dotPlaces, FOREARM, render as photograph, seenAt, shots, type RenderedPhoto, type Shot } from './testScene';
+import { dotPlaces, edgePlaces, FOREARM, onSheet, render as photograph, seenAt, shots, type RenderedPhoto, type Shot } from './testScene';
 import { findMarkers, ready, solveCameras, type OpenCv } from './vision';
 
 let cv: OpenCv;
@@ -16,9 +16,22 @@ plan.sameSide = { ...plan.one!, azimuth: -100 };
 const rendered = new Map<string, RenderedPhoto>();
 const photoNamed = (name: string): RenderedPhoto => {
   if (name === 'blank') return { width: 200, height: 150, data: new Uint8ClampedArray(200 * 150 * 4).fill(255) };
+  if (name === 'hidden edge') return hiddenEdge();
   if (!rendered.has(name)) rendered.set(name, photograph(FOREARM, plan[name]!, { samples: 2 }));
   return rendered.get(name)!;
 };
+
+/** The photo from above with something the colour of skin lying against the arm at the 195 mm line. */
+function hiddenEdge(): RenderedPhoto {
+  const { width, height, data } = photoNamed('above'), painted = data.slice();
+  const at = (x: number, y: number) => seenAt(plan.above!, onSheet(FOREARM, [x, y, 37])).map(Math.round) as [number, number];
+  const [left] = at(178, 0), [right] = at(212, 0), [u, middle] = at(180, 0), outward = Math.sign(at(195, 40)[1] - middle);
+  const skin = data.slice((middle * width + u) * 4, (middle * width + u) * 4 + 4);
+  for (let v = middle + outward * 10; v >= 0 && v < height; v += outward) {
+    for (let x = Math.min(left, right); x <= Math.max(left, right); x++) painted.set(skin, (v * width + x) * 4);
+  }
+  return { width, height, data: painted };
+}
 
 beforeAll(async () => { ({ cv } = await ready(createRequire(import.meta.url)('@techstark/opencv-js'))); });
 beforeEach(() => {
@@ -43,8 +56,8 @@ const next = () => button('Next');
 const bar = (value: string) => fireEvent.change(screen.getByRole('textbox'), { target: { value } });
 const add = (slot: string, name: string) => fireEvent.change(screen.getByLabelText(`Photo ${slot}`), { target: { files: [new File([''], name)] } });
 const toPhotos = () => { bar('100'); fireEvent.click(next()); };
-const addThree = async () => {
-  add('from above', 'above');
+const addThree = async (above = 'above') => {
+  add('from above', above);
   add('from one side', 'one');
   add('from the other side', 'other');
   await waitFor(() => expect(next()).toBeEnabled());
@@ -114,6 +127,45 @@ describe('measuring from photos', () => {
     expect(values[1].widthMm).toBeLessThan(68);
     expect(onClose).toHaveBeenCalled();
   }, 60_000);
+
+  it('leaves a line out while one of its edges was not found, until that mark is put on the edge', async () => {
+    const { onFill } = open();
+    toPhotos();
+    await addThree('hidden edge');
+    fireEvent.click(next());
+    markDots();
+    fireEvent.click(await screen.findByRole('button', { name: /^Above/ }));
+    expect(screen.getByRole('button', { name: 'Line at 195 mm, second edge, not found' })).toBeVisible();
+    expect(screen.getAllByRole('button', { name: /not found$/ })).toHaveLength(1);
+    expect(screen.getByText(/Edges not found at 195 mm \(Above\)/)).toBeVisible();
+    fireEvent.click(next());
+    expect(screen.getByRole('row', { name: /^195 mm/ })).toHaveTextContent('Not filled: not marked in all three photos');
+
+    fireEvent.click(button('Back'));
+    const truth = seenAt(plan.above!, edgePlaces(FOREARM, plan.above!, 195)[1]);
+    const mark = () => button(/^Line at 195 mm, second edge/);
+    for (const [axis, less, more] of [['u', 'ArrowLeft', 'ArrowRight'], ['v', 'ArrowUp', 'ArrowDown']] as const) {
+      const off = Math.round(truth[axis === 'u' ? 0 : 1]) - Number(mark().dataset[axis]);
+      for (let i = 0; i < Math.abs(off); i++) fireEvent.keyDown(mark(), { key: off < 0 ? less : more });
+    }
+    expect(mark()).toHaveAccessibleName('Line at 195 mm, second edge');
+    expect(screen.queryByText(/Edges not found/)).toBeNull();
+    fireEvent.click(next());
+    fireEvent.click(button('Fill the table'));
+    const filled = onFill.mock.calls[0]![0].find((value: { distanceMm: number }) => value.distanceMm === 195);
+    expect(Math.abs(filled.widthMm - 88)).toBeLessThan(2);
+  }, 60_000);
+
+  it('stays open when the file picker is cancelled, and offers photos already taken', () => {
+    const { onClose } = open();
+    toPhotos();
+    const input = screen.getByLabelText('Photo from above');
+    expect(input).not.toHaveAttribute('capture');
+    fireEvent(input, new Event('cancel', { bubbles: true }));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+    expect(onClose).toHaveBeenCalled();
+  });
 
   it('asks before it discards photos, and lets go of the worker when it closes', async () => {
     const { onClose, dispose, view } = open();

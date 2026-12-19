@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import type { Pixel } from './camera';
 import type { Photo } from './vision';
 
-export interface Handle { key: string; label: string; at: Pixel; kind: 'dot' | 'edge'; tone?: number; move: (to: Pixel) => void }
+export interface Handle { key: string; label: string; at: Pixel; kind: 'dot' | 'edge'; tone?: number; /** Only a place to start from: no edge was seen there. */ unfound?: boolean; move: (to: Pixel) => void }
 export interface Stroke { key: string; kind: 'guide' | 'oval' | 'doubt'; points: Pixel[] }
 /** The part of the photo shown, in its pixels. */
 export interface Crop { x: number; y: number; width: number; height: number }
@@ -73,7 +73,7 @@ export function PhotoStage({ photo, crop, label, handles, strokes, onPick }: {
       <svg viewBox={`${crop.x - 0.5} ${crop.y - 0.5} ${crop.width} ${crop.height}`} preserveAspectRatio="none" aria-hidden="true">
         {strokes.map(stroke => <polyline key={stroke.key} className={`photo-${stroke.kind}`} points={stroke.points.map(point => point.map(value => value.toFixed(1)).join(',')).join(' ')} />)}
       </svg>
-      {handles.map(handle => <button key={handle.key} type="button" className={`photo-handle is-${handle.kind}`} data-tone={handle.tone}
+      {handles.map(handle => <button key={handle.key} type="button" className={`photo-handle is-${handle.kind}`} data-tone={handle.tone} data-unfound={handle.unfound || undefined}
         aria-label={handle.label} data-u={Math.round(handle.at[0])} data-v={Math.round(handle.at[1])} style={percent(handle.at)}
         onFocus={() => setHeld(handle.key)} onKeyDown={keys(handle)} {...drag(handle)} />)}
     </div>

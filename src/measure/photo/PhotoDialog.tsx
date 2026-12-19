@@ -9,7 +9,7 @@ import { disagreements, isFromPhoto, photoLines, RETAKE_MM, type Line, type Phot
 import { cameraPlace, elevationDegrees, project, type Camera, type Pixel } from './camera';
 import { createWorkerVision, decodePhoto, type Vision } from './client';
 import { DISAGREE_MM, fitLines, placeDots, type Dots, type LineFit } from './fit';
-import { guessEdges, lineAcross } from './outline';
+import { guessEdges, lineAcross, type EdgeMark } from './outline';
 import { PhotoStage, type Crop, type Handle, type Stroke } from './PhotoStage';
 import { BAR_LIMITS_MM, CHECK_BAR_MM, SHEET_MARKERS } from './layout';
 import { sheetPdf, type Paper } from './sheet';
@@ -114,10 +114,12 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
   const guesses = useMemo(() => arm && ready && cameras ? ready.map(({ photo, markers }, i) => guessEdges(
     { photo, camera: cameras[i]!, markers, dots: arm, wrist: dots[i]![0]!, elbow: dots[i]![1]!, printed }, lines.map(line => line.distanceMm))) : null,
   [arm, cameras, ready, lines, dots, printed]);
-  const edge = useCallback((photo: number, line: number, side: number): Pixel | null =>
-    edited[`${photo}:${lines[line]!.id}:${side}`] ?? guesses?.[photo]![line]?.[side] ?? null, [edited, guesses, lines]);
+  const edge = useCallback((photo: number, line: number, side: number): EdgeMark | null => {
+    const moved = edited[`${photo}:${lines[line]!.id}:${side}`];
+    return moved ? { at: moved, found: true } : guesses?.[photo]![line]?.[side] ?? null;
+  }, [edited, guesses, lines]);
   const fits = useMemo(() => arm && cameras && guesses ? fitLines(cameras, arm.frame, lines.map((line, k) => ({
-    ...line, edges: SHOTS.map((_, i) => [edge(i, k, 0), edge(i, k, 1)].filter((pixel): pixel is Pixel => pixel !== null)).map(pair => pair.length === 2 ? pair : []),
+    ...line, edges: SHOTS.map((_, i) => [edge(i, k, 0), edge(i, k, 1)].flatMap(mark => mark?.found ? [mark.at] : [])),
   }))) : [], [arm, cameras, guesses, lines, edge]);
 
   const agreed = fits.filter(fit => fit.missMm <= DISAGREE_MM);
@@ -141,7 +143,11 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
   };
 
   return <dialog ref={dialog} className="precision-dialog photo-dialog" aria-labelledby={`${id}-title`}
-    onCancel={event => { event.preventDefault(); close(); }} onClose={onClose}>
+    onCancel={event => {
+      if (event.target !== event.currentTarget) return;
+      event.preventDefault();
+      close();
+    }} onClose={onClose}>
     <div className="photo-head">
       <h2 id={`${id}-title`}>Measure from photos</h2>
       <ol className="photo-steps" aria-label="Steps">
@@ -189,7 +195,7 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
               <p className="photo-quiet">{shot.hint}</p>
               <label className="photo-file">
                 <span>{slot.state === 'empty' ? 'Add photo' : 'Replace photo'}</span>
-                <input type="file" accept="image/*" capture="environment" aria-label={`Photo ${shot.title.toLowerCase()}`}
+                <input type="file" accept="image/*" aria-label={`Photo ${shot.title.toLowerCase()}`}
                   onChange={event => { void addPhoto(i, event.target.files?.[0]); event.target.value = ''; }} />
               </label>
               {slot.state === 'ready' && <Thumbnail photo={slot.photo} label={shot.title} />}
@@ -263,7 +269,7 @@ interface MarkingProps {
   photos: Photo[]; cameras: Camera[]; active: number; setActive: (index: number) => void;
   dots: Pair[]; setDots: (dots: Pair[]) => void;
   lines: Line[]; arm: Dots | null; problem: string; units: Units; fits: LineFit[];
-  edge: (photo: number, line: number, side: number) => Pixel | null;
+  edge: (photo: number, line: number, side: number) => EdgeMark | null;
   onEdge: (photo: number, line: number, side: number, at: Pixel) => void;
   onReset: () => void;
 }
@@ -305,8 +311,8 @@ function Marking({ photos, cameras, active, setActive, dots, setDots, lines, arm
       const name = `Line at ${units.text('length', line.distanceMm)}`;
       strokes.push({ key: `line-${line.id}`, kind: 'guide', points: lineAcross(camera, arm, line.distanceMm) });
       for (const side of [0, 1]) {
-        const at = edge(active, k, side);
-        if (at) handles.push({ key: `edge-${line.id}-${side}`, label: `${name}, ${side ? 'second' : 'first'} edge`, at, kind: 'edge', tone: k % 5, move: to => onEdge(active, k, side, to) });
+        const mark = edge(active, k, side);
+        if (mark) handles.push({ key: `edge-${line.id}-${side}`, label: `${name}, ${side ? 'second' : 'first'} edge${mark.found ? '' : ', not found'}`, at: mark.at, unfound: !mark.found, kind: 'edge', tone: k % 5, move: to => onEdge(active, k, side, to) });
       }
     });
     for (const fit of fits) {
@@ -318,6 +324,10 @@ function Marking({ photos, cameras, active, setActive, dots, setDots, lines, arm
     }
   }
   const doubted = fits.filter(fit => fit.missMm > DISAGREE_MM);
+  const unfound = lines.flatMap((line, k) => {
+    const where = SHOTS.filter((_, i) => [0, 1].some(side => edge(i, k, side)?.found === false)).map(shot => shot.short);
+    return where.length ? [`${units.text('length', line.distanceMm)} (${where.join(', ')})`] : [];
+  });
 
   return <div className="photo-marking">
     <div className="photo-tabs" role="group" aria-label="Photo shown">
@@ -336,6 +346,7 @@ function Marking({ photos, cameras, active, setActive, dots, setDots, lines, arm
     </div>
     {arm?.moved && <p className="photo-problem" role="alert">The dots do not meet: the arm moved between photos, or a dot is marked in the wrong place. Check the dots, or take the three photos again.</p>}
     {!arm?.moved && doubted.length > 0 && <p className="photo-problem">The photos disagree at {doubted.map(fit => units.text('length', fit.distanceMm)).join(', ')}. Check the marks on that line in each photo.</p>}
+    {unfound.length > 0 && <p className="photo-problem">Edges not found at {unfound.join(', ')}. Move each mark with a “?” onto the edge of the arm. A line is filled only with both edges marked in all three photos.</p>}
     <PhotoStage key={active} photo={photo} crop={crop} label={`${SHOTS[active]!.title}, with its marks`} handles={handles} strokes={strokes}
       onPick={missing !== null ? at => place(missing, at) : undefined} />
   </div>;
@@ -357,7 +368,7 @@ function Review({ reference, lines, fits, arm, units }: { reference: MeasuredRef
           const unsure = fit && fit.missMm > DISAGREE_MM;
           const retake = fit && !unsure ? disagreements({ ...reading, distanceMm: line.distanceMm, photo: { distanceMm: line.distanceMm, circumferenceMm: around!, widthMm: width!, used: reading.photo?.used ?? [] } }) : [];
           const taped = (reading.circumferenceMm !== null && !isFromPhoto(reading, 'around')) || (reading.widthMm !== null && !isFromPhoto(reading, 'width'));
-          const result = !fit ? 'Not marked in two photos' : unsure ? 'Not filled: the photos disagree' : retake.length ? 'Take this reading again'
+          const result = !fit ? 'Not filled: not marked in all three photos' : unsure ? 'Not filled: the photos disagree' : retake.length ? 'Take this reading again'
             : taped ? 'Agrees with the tape' : 'No tape reading to check it';
           return <tr key={line.id} data-flag={retake.length || unsure ? true : undefined}>
             <th scope="row">{length(line.distanceMm)}</th>

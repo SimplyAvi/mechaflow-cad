@@ -67,6 +67,8 @@
 .photo-handle[data-tone="2"]::after { border-color: #ff9d2e; }
 .photo-handle[data-tone="3"]::after { border-color: #ff7ad9; }
 .photo-handle[data-tone="4"]::after { border-color: #ffffff; }
+/* One still to be put on an edge is a square with a question mark. */
+.photo-handle[data-unfound]::after { content: '?'; inset: 2px; display: grid; place-items: center; border-style: dashed; border-radius: 3px; background: #16202c; color: #ffffff; font-size: 12px; font-weight: 700; line-height: 1; }
 .precision-app .photo-dialog button.photo-handle:focus-visible { outline: 3px solid #ffffff; outline-offset: 0; box-shadow: 0 0 0 5px var(--pw-blue); }
 
 .photo-loupe { position: absolute; top: 8px; display: flex; flex-direction: column; border: 2px solid var(--pw-graphite); border-radius: 8px; background: var(--pw-graphite); overflow: hidden; pointer-events: none; }

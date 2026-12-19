@@ -20,13 +20,15 @@ The arm has the palm down. Also recorded are which arm, the posture, the date, n
 
 1. **Print the marker sheet** (A4 or US Letter, at 100%) and type what its 100 mm bar measures with a ruler. A sheet that printed a little off size is allowed for; one more than 20% off is refused.
 2. **Set up the arm**: bare, palm down, resting along the middle of the sheet, with a pen dot or small sticker on the back of the wrist at the crease and a second one a hand's length or more toward the elbow.
-3. **Take three photos** with one phone at one zoom: from above, and from each side looking down at about 45°. The arm must not move between them. The app reads the printed squares, works out where the phone was and says what is wrong with a photo it cannot use.
-4. **Mark the photos**: click the two dots in each. The app then guesses the arm's two edges at every line in every photo; drag each mark onto the edge, or select it and use the arrow keys (Shift for ten steps). A magnifier follows the mark in hand, and the fitted ovals are drawn on the photo.
+3. **Take three photos** with one phone at one zoom: from above, and from each side looking down at about 45°. The arm must not move between them. Add each one by taking it there and then or choosing one already taken. The app reads the printed squares, works out where the phone was and says what is wrong with a photo it cannot use.
+4. **Mark the photos**: click the two dots in each. The app then guesses the arm's two edges at every line in every photo; drag each mark onto the edge, or select it and use the arrow keys (Shift for ten steps). An edge the app could not find starts as a square mark with a "?", and counts for nothing until you move it. A magnifier follows the mark in hand, and the fitted ovals are drawn on the photo.
 5. **Compare and fill**: the photos' sizes are shown beside the table's before anything is filled.
 
 The lines are the rows' distances; a row without one gets the suggested distance. Each size in the table is marked **tape** (typed) or **photo**. A typed size is never replaced by a photo: where the two are more than 8 mm apart, the row says to take that reading again. Clear a typed size first to have the photos fill it.
 
-**Movement check.** The three lines of sight to each dot meet at one point only if the arm stayed still. If they miss by more than 2.5 mm, nothing is filled. A line whose marked edges do not agree with one oval to 4 mm is not filled either.
+**Movement check.** The three lines of sight to each dot meet at one point only if the arm stayed still. If they miss by more than 2.5 mm, nothing is filled.
+
+**What a line needs to be filled.** Both its edges, found by the app or placed by you, in all three photos, and all six agreeing with one oval to 4 mm. Two photos are not enough: an oval can bend to fit wrong marks in two without showing it.
 
 **Photos are used, then discarded.** Only pixels are read from each file: its name, date, camera and location are never read. Nothing of a photo is saved, and closing the panel lets them go; the table keeps the distance, the width, the way round and which of them the photos gave.
 
