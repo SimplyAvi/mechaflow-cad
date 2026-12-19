@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { faceKey } from '../kernel/references';
 import { useUnits } from '../units/UnitsContext';
 import type { KernelFace } from '../kernel/types';
-import { isStandardPart, type CadDocument, type PartDocument, type StudyFixture, type StudyLoad, type StudyTarget } from './documents';
+import { isBought, type CadDocument, type PartDocument, type StudyFixture, type StudyLoad, type StudyTarget } from './documents';
 import { isLaminate } from '../fabrication/label';
 import { densityOf, partWeight } from './massProperties';
 import { WeightValue } from './WeightFigure';
@@ -325,7 +325,7 @@ export function StudyPanel({ modeling, documents, instanceId, locked, solver, di
 
       {/* The analysis is done, so how to make the part can be asked. */}
       {solveState?.phase === 'solved' && solveState.fingerprint === fingerprint && !subject.part.manufacturing
-        && subject.part.source.kind === 'custom' && !isStandardPart(subject.part) && !isLaminate(subject.part.material?.materialId)
+        && subject.part.source.kind === 'custom' && !isBought(subject.part) && !isLaminate(subject.part.material?.materialId)
         && <section className="study-next" aria-labelledby={`${id}-make`}>
           <h3 id={`${id}-make`}>How should it be made?</h3>
           <p>The process is not decided. Now that {subject.name} is analyzed, a recommendation can be made, with its reasons.</p>

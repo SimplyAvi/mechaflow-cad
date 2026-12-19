@@ -1,8 +1,9 @@
+import { holeFitNotes, lowerFirst, type HoleOffer } from '../library/holeFit';
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { lengthFromMm, lengthToMm } from '../lib/visualAuthoring';
 import type { AuthoringUnit } from '../types';
 import { isLibraryPart } from '../library/part';
-import { isStandardPart, resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
+import { isBought, resolvePart, type Mate, type MateDrive, type MateMotion, type PartDocument } from './documents';
 import { graspWorld, gripperOf } from './grasp';
 import { itemFor } from '../library/view';
 import { densityOf, massRollUp, partWeight } from './massProperties';
@@ -351,9 +352,11 @@ function PinionForm({ mate, units, assembling }: { mate: Mate; units: AuthoringU
   </form>;
 }
 
-export function MatePanel({ modeling, mate, onClose }: { modeling: Modeling; mate: Mate; onClose: () => void }) {
+export function MatePanel({ modeling, mate, onResize, onClose }: { modeling: Modeling; mate: Mate; onResize: (offer: HoleOffer) => void; onClose: () => void }) {
   const { assembling, units } = modeling;
   const assembly = assembling.shown!;
+  const fit = holeFitNotes(assembly, assembling.library, assembling.rebuilt).find(note => note.mateId === mate.id);
+  const system = useUnits();
   const values = mateValues(assembly, mate);
   const dofs = mateDofs(mate.kind);
   const name = (id: string) => assembly.instances.find(item => item.id === id)!.name;
@@ -387,6 +390,12 @@ export function MatePanel({ modeling, mate, onClose }: { modeling: Modeling; mat
       <button type="button" className="panel-close" aria-label="Clear selection" onClick={onClose}>×</button>
     </div>
     <p className="panel-note">{mateKinds.find(item => item.kind === mate.kind)?.label ?? 'Not solved'} · {end(mate.ends[0].instanceId)} to {end(mate.ends[1].instanceId)}</p>
+    {fit && <div className="mate-fit-note">
+      <p><strong>Note.</strong> {system.prose(fit.text)}</p>
+      {fit.offers.length > 0 && <div className="panel-actions">
+        {fit.offers.map(offer => <button key={offer.label} type="button" onClick={() => onResize(offer)}>Review: {lowerFirst(system.prose(offer.label))}</button>)}
+      </div>}
+    </div>}
     {!dofs.length && <p>{mate.kind === 'fastened' ? 'Static. Fastened components move together.' : 'This connection is recorded but does not constrain motion.'}</p>}
     {dofs.length > 0 && <fieldset className="motion-choice">
       <legend>Motion</legend>
@@ -433,9 +442,9 @@ export function ComponentDetails({ modeling, documents, instanceId, onUsedBy }: 
   return <>
     <dl>
       <div><dt>Center X, Y, Z</dt><dd>{center.map(value => lengthText(Math.round(value * 1000) / 1000 || 0, units)).join(', ')} {units}</dd></div>
-      <div><dt>Weight</dt><dd title={published ? `Published mass, ${assembling.library.source(published.sourceId)?.issuingBody ?? ''}` : part.material?.name}>{
+      <div><dt>Weight</dt><dd title={published && weight && weight.basis !== 'measured' ? `${weight.basis === 'estimated' ? 'Estimated' : 'Published'} mass, ${assembling.library.source(published.sourceId)?.issuingBody ?? ''}` : part.material?.name}>{
         weight ? <WeightValue weight={weight} units={system} />
-          : isStandardPart(part) ? 'No published mass' : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
+          : isBought(part) ? 'No published mass' : densityOf(part) === null ? 'No material' : 'Not built yet'}</dd></div>
       {part.manufacturing && <div><dt>Process</dt><dd>{processes[part.manufacturing.process].name}</dd></div>}
     </dl>
     {weight && <p className="panel-note weight-note">{weightNote(weight, system)}</p>}
@@ -517,7 +526,7 @@ export function AssemblySummary({ assembling, units, building, showMotionLabels,
   const mass = massRollUp(assembly, assembling.rebuilt, assembling.library);
   // A total that leaves out a part still being built would read as the answer.
   const waiting = mass.unbuilt.length ? building ? 'Building…' : 'Unknown' : null;
-  const standard = assembly.instances.filter(instance => isStandardPart(resolvePart(assembly, instance.reference))).length;
+  const standard = assembly.instances.filter(instance => isBought(resolvePart(assembly, instance.reference))).length;
   const weighed = standard - mass.unpublished.length;
   return <section className="assembly-summary" aria-label="Assembly properties">
     <dl>
@@ -530,7 +539,7 @@ export function AssemblySummary({ assembling, units, building, showMotionLabels,
     {mass.missing.length > 0 && <p>{mass.counted ? 'Totals leave out' : 'No mass is known for'} {mass.missing.length} of {assembly.instances.length}.
       {mass.missing.length > mass.unpublished.length && ' Materials come from saved part documents: set one there, then insert or update the component.'}
       {mass.unpublished.length > 0 && ` No published mass: ${[...new Set(mass.unpublished)].join(', ')}.`}</p>}
-    {weighed > 0 && <p>Standard parts count their published mass, placed at the middle of their simplified shape.</p>}
+    {weighed > 0 && <p>Standard parts count their published mass{mass.bases.estimated.count > 0 && ', or an estimate from their size where none is published'}, placed at the middle of their simplified shape.</p>}
     {!grounded && <p>Nothing is anchored, so the whole assembly floats.</p>}
     {loops > 0 && <p className="is-warning">A closed loop of mates keeps its saved placement. Only open chains move.</p>}
     <label className="panel-check">

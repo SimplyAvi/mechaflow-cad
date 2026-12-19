@@ -339,6 +339,10 @@
           ],
           "title": "Wiringrole",
           "type": "string"
+        },
+        "shearPlane": {
+          "$ref": "#/$defs/ShearPlane",
+          "default": null
         }
       },
       "required": [
@@ -2253,6 +2257,48 @@
       "title": "FaceTarget",
       "type": "object"
     },
+    "FastenerFeature": {
+      "additionalProperties": false,
+      "description": "The solid of a standard screw modelled as its own part (2.30).",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "fastener",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "standard": {
+          "$ref": "#/$defs/ScrewReference"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "standard",
+        "metadata"
+      ],
+      "title": "FastenerFeature",
+      "type": "object"
+    },
     "FdmPrint": {
       "additionalProperties": false,
       "properties": {
@@ -2314,6 +2360,7 @@
                   "chamfer": "#/$defs/ChamferFeature",
                   "cut": "#/$defs/CutFeature",
                   "extrude": "#/$defs/ExtrudeFeature",
+                  "fastener": "#/$defs/FastenerFeature",
                   "fillet": "#/$defs/FilletFeature",
                   "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
@@ -2337,6 +2384,9 @@
                 },
                 {
                   "$ref": "#/$defs/ImportedPrimitiveFeature"
+                },
+                {
+                  "$ref": "#/$defs/FastenerFeature"
                 },
                 {
                   "$ref": "#/$defs/PlaneFeature"
@@ -2375,6 +2425,7 @@
                   "chamfer": "#/$defs/ChamferFeature",
                   "cut": "#/$defs/CutFeature",
                   "extrude": "#/$defs/ExtrudeFeature",
+                  "fastener": "#/$defs/FastenerFeature",
                   "fillet": "#/$defs/FilletFeature",
                   "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
@@ -2398,6 +2449,9 @@
                 },
                 {
                   "$ref": "#/$defs/ImportedPrimitiveFeature"
+                },
+                {
+                  "$ref": "#/$defs/FastenerFeature"
                 },
                 {
                   "$ref": "#/$defs/PlaneFeature"
@@ -2839,6 +2893,10 @@
           ],
           "title": "Depthmm"
         },
+        "standard": {
+          "$ref": "#/$defs/HoleStandard",
+          "default": null
+        },
         "metadata": {
           "additionalProperties": true,
           "title": "Metadata",
@@ -2856,6 +2914,92 @@
         "metadata"
       ],
       "title": "HoleFeature",
+      "type": "object"
+    },
+    "HoleStandard": {
+      "additionalProperties": false,
+      "description": "The screw a hole is made for. A null length is whatever reaches through what the screw holds.",
+      "properties": {
+        "component": {
+          "const": "screw",
+          "title": "Component",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "socket-head",
+            "button-head",
+            "hex",
+            "pan-head",
+            "set",
+            "self-tapping"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "thread": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Thread",
+          "type": "string"
+        },
+        "lengthMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lengthmm"
+        },
+        "grade": {
+          "enum": [
+            "4.6",
+            "4.8",
+            "5.8",
+            "8.8",
+            "10.9",
+            "12.9",
+            "A2-70",
+            "A4-80",
+            "A574",
+            "18-8",
+            "45H",
+            "tapping"
+          ],
+          "title": "Grade",
+          "type": "string"
+        },
+        "fit": {
+          "enum": [
+            "close",
+            "normal",
+            "loose",
+            "tapped",
+            "pilot"
+          ],
+          "title": "Fit",
+          "type": "string"
+        },
+        "check": {
+          "$ref": "#/$defs/ShearCheck",
+          "default": null
+        }
+      },
+      "required": [
+        "component",
+        "type",
+        "thread",
+        "lengthMm",
+        "grade",
+        "fit"
+      ],
+      "title": "HoleStandard",
       "type": "object"
     },
     "ImportedPrimitiveFeature": {
@@ -4414,6 +4558,7 @@
                 "chamfer": "#/$defs/ChamferFeature",
                 "cut": "#/$defs/CutFeature",
                 "extrude": "#/$defs/ExtrudeFeature",
+                "fastener": "#/$defs/FastenerFeature",
                 "fillet": "#/$defs/FilletFeature",
                 "hole": "#/$defs/HoleFeature",
                 "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
@@ -4437,6 +4582,9 @@
               },
               {
                 "$ref": "#/$defs/ImportedPrimitiveFeature"
+              },
+              {
+                "$ref": "#/$defs/FastenerFeature"
               },
               {
                 "$ref": "#/$defs/PlaneFeature"
@@ -5575,6 +5723,142 @@
       "title": "RouteWaypoint",
       "type": "object"
     },
+    "ScrewReference": {
+      "additionalProperties": false,
+      "description": "An industry-standard screw: what it is and its size (2.30). Its dimensions and strength come\nfrom the standard's table in the frontend, never from the document.",
+      "properties": {
+        "component": {
+          "const": "screw",
+          "title": "Component",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "socket-head",
+            "button-head",
+            "hex",
+            "pan-head",
+            "set",
+            "self-tapping"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "thread": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Thread",
+          "type": "string"
+        },
+        "lengthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Lengthmm",
+          "type": "number"
+        },
+        "grade": {
+          "enum": [
+            "4.6",
+            "4.8",
+            "5.8",
+            "8.8",
+            "10.9",
+            "12.9",
+            "A2-70",
+            "A4-80",
+            "A574",
+            "18-8",
+            "45H",
+            "tapping"
+          ],
+          "title": "Grade",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "type",
+        "thread",
+        "lengthMm",
+        "grade"
+      ],
+      "title": "ScrewReference",
+      "type": "object"
+    },
+    "ShearCheck": {
+      "additionalProperties": false,
+      "description": "The load across a screw that the designer states for a hole.",
+      "properties": {
+        "shearN": {
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Shearn",
+          "type": "number"
+        },
+        "planes": {
+          "anyOf": [
+            {
+              "maximum": 8,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Planes"
+        },
+        "through": {
+          "enum": [
+            "threads",
+            "shank"
+          ],
+          "title": "Through",
+          "type": "string"
+        }
+      },
+      "required": [
+        "shearN",
+        "planes",
+        "through"
+      ],
+      "title": "ShearCheck",
+      "type": "object"
+    },
+    "ShearPlane": {
+      "additionalProperties": false,
+      "description": "How a placed screw is loaded across. A null count is the parts it holds.",
+      "properties": {
+        "count": {
+          "anyOf": [
+            {
+              "maximum": 8,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Count"
+        },
+        "through": {
+          "enum": [
+            "threads",
+            "shank"
+          ],
+          "title": "Through",
+          "type": "string"
+        }
+      },
+      "required": [
+        "count",
+        "through"
+      ],
+      "title": "ShearPlane",
+      "type": "object"
+    },
     "SketchArc": {
       "additionalProperties": false,
       "properties": {
@@ -6652,7 +6936,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.29",
+      "const": "2.30",
       "title": "Schema Version",
       "type": "string"
     },

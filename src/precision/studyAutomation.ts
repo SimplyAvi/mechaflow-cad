@@ -11,10 +11,10 @@ import { editDocument } from './documentFile';
 import {
   identity,
   type AssemblyDocument, type CadDocument, type FaceReference, type PartDocument, type Proposal, type Requirement,
-  type Study, type StudyChange, type StudyFixture, type StudyLoad, type StudyTarget, isStandardPart,
+  type Study, type StudyChange, type StudyFixture, type StudyLoad, type StudyTarget,
 } from './documents';
 import type { LibraryView } from '../library/view';
-import { massPending, partCenter, partMassKg, partWeight, type Weight } from './massProperties';
+import { massPending, partCenter, partWeight, type Weight } from './massProperties';
 import { anchorsOf, jointFrame, mateDofs, mateTree, partOf, poseMatrix, type Joint } from './mates';
 import type { Vec3 } from './model';
 import { profileEntities } from './sketchGeometry';
@@ -127,16 +127,20 @@ interface Outboard {
   missing: string[];
   /** Whether any of the mass is a standard part's published one. */
   published: boolean;
+  /** Whether any of it is the library's estimate for a standard part with no published mass. */
+  estimated: boolean;
 }
 function weightBeyond(assembly: AssemblyDocument, members: string[], originMm: Vector3, rebuilt: Rebuilt, library?: LibraryView): Outboard {
-  const result: Outboard = { massKg: 0, moment: new Vector3(), missing: [], published: false };
+  const result: Outboard = { massKg: 0, moment: new Vector3(), missing: [], published: false, estimated: false };
   for (const id of members) {
     const instance = assembly.instances.find(item => item.id === id)!;
     const part = partOf(assembly, id);
     if (massPending(part, rebuilt)) throw Error(`${instance.name} is still being built. Try again in a moment.`);
-    const massKg = part.body ? partMassKg(part, rebuilt, library) : null;
-    if (massKg === null) { result.missing.push(instance.name); continue; }
-    result.published ||= isStandardPart(part);
+    const known = part.body ? partWeight(part, rebuilt, library) : null;
+    if (known === null) { result.missing.push(instance.name); continue; }
+    const massKg = known.kg;
+    result.published ||= known.basis === 'published';
+    result.estimated ||= known.basis === 'estimated';
     const center = partCenter(part, instance, rebuilt);
     const weight = new Vector3(0, 0, -massKg * STANDARD_GRAVITY);
     result.massKg += massKg;
@@ -245,7 +249,7 @@ function fromMates(assembly: AssemblyDocument, subject: StudySubject, input: Aut
     const beyond = weightBeyond(assembly, members, at, input.rebuilt, input.library);
     const target: StudyTarget = { kind: 'mate', mateId: joint.mate.id };
     const leftOut = beyond.missing.length ? [`${beyond.missing.join(', ')} ${beyond.missing.length === 1 ? 'has' : 'have'} no known mass, so ${beyond.missing.length === 1 ? 'its' : 'their'} weight is not included.`] : [];
-    const weighed = beyond.published ? 'modeled volume and material and the published masses of standard parts' : 'modeled volume and material';
+    const weighed = ['modeled volume and material', ...beyond.published ? ['the published masses of standard parts'] : [], ...beyond.estimated ? ['the estimated masses of standard parts with none published'] : []].join(' and ');
     const force = beyond.massKg * STANDARD_GRAVITY, held = carried(force);
     if (held.length() > 1e-9) {
       suggestions.push({

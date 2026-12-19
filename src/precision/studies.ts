@@ -10,7 +10,7 @@ import { editDocument } from './documentFile';
 import {
   identity, resolvePart,
   type CadDocument, type Mate, type PartDocument, type Study, type StudyFixture, type StudyLoad, type StudyProvenance,
-  type StudyTarget, isStandardPart
+  type StudyTarget, isBought
 } from './documents';
 import { poseMatrix } from './mates';
 import type { Vec3 } from './model';
@@ -42,7 +42,7 @@ export const studyFor = (document: CadDocument, instanceId: string | null): Stud
 
 /** Why a part gets no study, or nothing when it can have one. */
 export function analysisRefusal(part: PartDocument): string | undefined {
-  if (isStandardPart(part)) return 'Standard parts are checked against their rated limits, not analyzed.';
+  if (isBought(part)) return 'Standard parts are checked against their rated limits, not analyzed.';
   if (!part.body) return 'Model this part before defining a study.';
   return undefined;
 }
@@ -157,7 +157,7 @@ export function checkStudy(document: CadDocument, study: Study, faces: KnownFace
   const subject = subjectOf(document, study.instanceId);
   if (!subject) return { state: 'unresolved', issues: ['Its component is no longer in this assembly.'], broken };
   const refusal = analysisRefusal(subject.part);
-  if (refusal) return { state: isStandardPart(subject.part) ? 'not-analyzed' : 'unresolved', issues: [refusal], broken };
+  if (refusal) return { state: isBought(subject.part) ? 'not-analyzed' : 'unresolved', issues: [refusal], broken };
 
   const issues: string[] = [];
   let building = false;
@@ -224,7 +224,7 @@ export const acrossLayers = (load: StudyLoad, material: PrintedMaterial): boolea
  * solver result for this very definition is at hand. */
 export function studyStatus(document: CadDocument, instanceId: string | null, faces: KnownFaces, solved = false): string {
   const subject = subjectOf(document, instanceId);
-  if (subject && isStandardPart(subject.part)) return 'Not analyzed';
+  if (subject && isBought(subject.part)) return 'Not analyzed';
   const study = studyFor(document, instanceId);
   if (!study) return 'No study';
   return { unresolved: 'Unresolved', checking: 'Checking', defined: solved ? 'Solved' : 'Not solved', 'not-analyzed': 'Not analyzed' }[checkStudy(document, study, faces).state];

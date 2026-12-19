@@ -8,7 +8,8 @@ Every part, subassembly and assembly in the 3D workspace shows a weight together
 | --- | --- | --- |
 | Solid | A part of your own with a material, and no 3D printing chosen: the process is still *not decided*, or it is resin, powder, machined or molded | exact volume × density |
 | Printed estimate | The part's chosen process is FDM printing | the shell and infill the print estimate lays (`printedMaterial.ts`, a 1.2 mm solid shell and the infill share inside, without support), × density. The solid figure is shown beside it; at 100% infill they are the same and nothing is shown beside |
-| Published | A standard part | the mass its library version publishes. None published means no weight, and the part is named as left out |
+| Published | A standard part, or a standard screw made with New screw | the mass its library version publishes. None published means no weight, and the part is named as left out |
+| Estimated | A standard screw, nut or washer the library has no published mass for | its simplified shape as solid steel, which the library works out (source `mechaflow-estimate`). It is never labelled *Published* |
 | Measured | You typed what the real part weighs (`measuredMassKg` on the part document, [schema](document-schema.md)) | what you typed, labelled *Measured*. It replaces any estimate, needs no material, and the calculated figure is kept beside it |
 
 A part whose process has not been decided is never assumed to be printed. Choosing the process, or the analysis recommending one, changes the basis from solid to printed estimate; the study panel's gravity load still applies the modeled solid, which the reason it gives says.
@@ -24,7 +25,7 @@ The estimate of the printed weight is a generic profile's, as the print time and
 
 ## The working
 
-Under every weight is **How it was worked out**: its source (hand calculation, your word, or published by the library) and the steps, one each: the volume, the density, and for a printed estimate the surface area, the shell, the infill inside and the material laid, ending with what it would weigh solid. A decision's mass uses the same calculation (`weighShape`), so the decision table and the part panel always agree. See [decision evidence](decision-evidence.md#one-weight).
+Under every weight is **How it was worked out**: its source (hand calculation, your word, or published or estimated by the library) and the steps, one each: the volume, the density, and for a printed estimate the surface area, the shell, the infill inside and the material laid, ending with what it would weigh solid. A decision's mass uses the same calculation (`weighShape`), so the decision table and the part panel always agree. See [decision evidence](decision-evidence.md#one-weight).
 
 ## What uses it
 

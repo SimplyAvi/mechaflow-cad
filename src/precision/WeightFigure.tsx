@@ -20,6 +20,7 @@ export function weightNote(weight: Weight, units: Units): string {
     return beside ? `You weighed it. The model calculates ${grams(beside.kg, units)} (${beside.basis === 'printed' ? 'printed estimate' : 'solid'}).` : 'You weighed it.';
   }
   if (weight.basis === 'published') return 'What the library publishes for this part.';
+  if (weight.basis === 'estimated') return 'Estimated by the library from its size as solid steel. No mass is published for it.';
   return 'Solid material, the part’s volume times its density.';
 }
 
@@ -56,7 +57,7 @@ export function basisSummary(rollUp: MassRollUp): string {
 
 /** The steps a weight was worked out in, under the source that says what kind of figure it is. */
 export function WeightWorking({ weight, units }: { weight: Weight; units: Units }) {
-  const source = weight.basis === 'measured' ? 'Your word' : weight.basis === 'published' ? 'Published by the library' : 'Hand calculation';
-  const steps = weight.basis === 'published' ? ['What the library publishes for this part.'] : weight.steps;
+  const source = weight.basis === 'measured' ? 'Your word' : weight.basis === 'published' ? 'Published by the library' : weight.basis === 'estimated' ? 'Estimated by the library' : 'Hand calculation';
+  const steps = weight.basis === 'published' || weight.basis === 'estimated' ? [weightNote(weight, units)] : weight.steps;
   return <FigureWorking source={source} steps={steps} units={units} />;
 }

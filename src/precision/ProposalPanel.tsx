@@ -12,6 +12,7 @@ import {
 import { BasisList } from '../fabrication/BasisList';
 import { isFabrication, proposedDecision } from '../fabrication/propose';
 import { SCREW_RECIPE, savedPartEdits } from '../library/joints';
+import { HOLE_RECIPE } from '../library/holeFit';
 import { PASSAGE_RECIPE } from './wirePassage';
 import { SIZING_RECIPE } from '../library/sizing';
 import { SYSTEM_TREE_RECIPE, systemTreeProblem } from './systemTree';
@@ -24,7 +25,7 @@ import type { Documents } from './useDocuments';
 import { lengthText } from './useModeling';
 
 /** Reviews that revise parts as well as the assembly. */
-const revisesParts: string[] = [SCREW_RECIPE, PASSAGE_RECIPE];
+const revisesParts: string[] = [SCREW_RECIPE, HOLE_RECIPE, PASSAGE_RECIPE];
 const statusNames = { pending: 'To review', accepted: 'Accepted', rejected: 'Rejected' } as const;
 const basisNames = { stated: 'You said', defaulted: 'Default', edited: 'You set' } as const;
 const lineMarks = { add: ['+', 'Adds'], change: ['~', 'Changes'], remove: ['−', 'Removes'] } as const;

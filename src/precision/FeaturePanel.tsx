@@ -1,14 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { typedLength } from '../units/typedLength';
+import { useEffect, useMemo, useRef, type FormEvent, type ReactNode } from 'react';
 import { edgeKey, faceAxes, faceKey } from '../kernel/references';
-import { lengthFromMm } from '../lib/visualAuthoring';
-import { clearanceThread, holeSizes, tappingThread } from '../library/holeSizes';
 import { isModifier, isSwept } from './documents';
 import { isRemovable } from './partAuthoring';
 import type { Vec3 } from './model';
 import { edgeLabels, faceLabels } from './topologyLabels';
 import { cutsBackward, verbsFor, type FeatureDraft } from './featureDraft';
 import { Field, PatternFields, PlaneFields, planeText, ThreadFields } from './FeatureDraftFields';
+import { FastenerFields, HoleScrew } from './ScrewFields';
 import { featureDetail, type Modeling } from './useModeling';
 import { noHighlight } from './TopologyScene';
 
@@ -37,35 +35,6 @@ function Depth({ modeling, draft, from, reversed }: {
   </fieldset>;
 }
 
-/** A hole by type and screw size, which fill the diameter in. A diameter typed by hand is its own size. */
-function HoleSize({ modeling, draft }: { modeling: Modeling; draft: Extract<FeatureDraft, { kind: 'hole' }> }) {
-  const { units, editor } = modeling;
-  const diameterMm = typedLength(draft.diameter, units);
-  const clearance = clearanceThread(diameterMm), tapping = tappingThread(diameterMm);
-  const [type, setType] = useState<'holeMm' | 'tapMm'>(draft.id && !clearance && tapping ? 'tapMm' : 'holeMm');
-  const size = (type === 'holeMm' ? clearance : tapping) ?? '';
-  const inUnits = (mm: number) => String(Number(lengthFromMm(mm, units).toFixed(4)));
-  const fill = (nextType: typeof type, next: string) => {
-    setType(nextType);
-    if (next) editor.change({ diameter: inUnits(holeSizes[next][nextType]) });
-  };
-  return <div className="panel-pair">
-    <label className="panel-field">Hole type
-      <select value={type} onChange={event => fill(event.target.value as typeof type, size)}>
-        <option value="holeMm">Clearance</option>
-        <option value="tapMm">Tap drill</option>
-      </select>
-    </label>
-    <label className="panel-field">Screw size
-      <select value={size} onChange={event => fill(type, event.target.value)}>
-        <option value="" disabled>Custom</option>
-        {Object.entries(holeSizes).map(([name, item]) => <option key={name} value={name}>{name}, {inUnits(item[type])} {units}</option>)}
-      </select>
-    </label>
-    {type === 'tapMm' && <p className="panel-note panel-wide">The hole is drilled for tapping. The thread is not modeled: use Thread to record its size.</p>}
-  </div>;
-}
-
 function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<FeatureDraft, { kind: 'hole' }> }) {
   const { units, editor, topology, part, setPreview } = modeling;
   const faces = useMemo(() => topology && part ? faceLabels(topology, part).filter(face => face.item.surface === 'plane') : [], [topology, part]);
@@ -84,7 +53,7 @@ function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
       <Field label={`Center ${axes ? axisName(axes.u, 'U') : 'U'} (${units})`} value={draft.u} onChange={u => editor.change({ u })} />
       <Field label={`Center ${axes ? axisName(axes.v, 'V') : 'V'} (${units})`} value={draft.v} onChange={v => editor.change({ v })} />
     </div>
-    <HoleSize key={draft.id ?? 'new'} modeling={modeling} draft={draft} />
+    <HoleScrew key={draft.id ?? 'new'} modeling={modeling} draft={draft} />
     <Field label={`Diameter (${units})`} value={draft.diameter} onChange={diameter => editor.change({ diameter })} />
     <Depth modeling={modeling} draft={draft} from="Measured into the part from the start face." />
   </>;
@@ -138,8 +107,8 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
   const draft = editor.draft!;
   const verbs = verbsFor(draft);
   const existing = part?.features.find(feature => feature.id === draft.id);
-  // A cut and a revolve need no faces, and a plane can be placed before there is any solid.
-  const needsTopology = draft.kind !== 'cut' && draft.kind !== 'revolve' && !(draft.kind === 'plane' && !part?.body);
+  // A cut, a revolve and a standard screw need no faces, and a plane can be placed before there is any solid.
+  const needsTopology = draft.kind !== 'cut' && draft.kind !== 'revolve' && draft.kind !== 'fastener' && !(draft.kind === 'plane' && !part?.body);
   const noAxis = draft.kind === 'revolve' && modeling.revolving !== null && !modeling.revolving.choices.length;
   const form = useRef<HTMLFormElement>(null);
   const ready = !needsTopology || Boolean(topology);
@@ -163,9 +132,10 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
   else if (draft.kind === 'plane') fields = <PlaneFields modeling={modeling} draft={draft} />;
   else if (draft.kind === 'pattern') fields = <PatternFields modeling={modeling} draft={draft} />;
   else if (draft.kind === 'thread') fields = <ThreadFields modeling={modeling} draft={draft} />;
+  else if (draft.kind === 'fastener') fields = <FastenerFields key={draft.id} modeling={modeling} draft={draft} />;
   else fields = <EdgeFields modeling={modeling} draft={draft} />;
 
-  return <section key={document?.id} className="task-panel" data-workspace-overlay="true" aria-label={existing ? `Edit ${existing.name}` : verbs.title}>
+  return <section key={document?.id} className={`task-panel${draft.kind === 'hole' ? ' is-tall' : ''}`} data-workspace-overlay="true" aria-label={existing ? `Edit ${existing.name}` : verbs.title}>
     <div className="panel-heading">
       <h2>{existing ? `Edit ${existing.name}` : verbs.title}</h2>
       <button type="button" className="panel-close" aria-label="Close editor" onClick={onClose}>×</button>
@@ -190,7 +160,7 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
 /** A feature picked in the tree: what it is, and why it failed. */
 export function FeatureSummary({ modeling, onDone }: { modeling: Modeling; onDone: () => void }) {
   const { part, feature, units, failure, editor, openFeature, editDepth, removeFeature, select, startSketch, frames } = modeling;
-  if (!part || !feature || !(isModifier(feature) || isSwept(feature) || feature.kind === 'plane')) return null;
+  if (!part || !feature || !(isModifier(feature) || isSwept(feature) || feature.kind === 'plane' || feature.kind === 'fastener')) return null;
   return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label="Selected feature">
     <div className="panel-heading">
       <h2>{feature.name}</h2>
@@ -203,7 +173,7 @@ export function FeatureSummary({ modeling, onDone }: { modeling: Modeling; onDon
     {failure?.featureId === feature.id && <p className="panel-problem" role="alert">{failure.message} Features after this one are not built.</p>}
     {editor.problem && <p className="panel-problem" role="alert">{editor.problem}</p>}
     <div className="panel-actions">
-      {isRemovable(part, feature) && <button type="button" onClick={() => { removeFeature(feature.id); onDone(); }}>Remove</button>}
+      {feature.kind !== 'fastener' && isRemovable(part, feature) && <button type="button" onClick={() => { removeFeature(feature.id); onDone(); }}>Remove</button>}
       <button type="button" className="is-primary" onClick={() => feature.kind === 'extrude' ? editDepth(feature.id) : openFeature(feature.kind, feature.id)}>Edit</button>
     </div>
   </section>;

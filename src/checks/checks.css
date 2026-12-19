@@ -51,6 +51,8 @@
 .check-state.is-pass.is-caution .check-glyph::before { content: '!'; }
 .check-state.is-out-of-date { border-style: dashed; border-color: var(--pw-amber); color: #8a4c06; }
 .check-state.is-out-of-date .check-glyph::before { content: '↻'; }
+.check-state.is-note { border-color: var(--pw-amber); color: #8a4c06; }
+.check-state.is-note .check-glyph::before { content: 'i'; }
 .check-state.is-not-checked { border-style: dotted; color: var(--pw-muted); }
 
 .checks-factor { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 4px 6px; margin: 0 0 4px; padding: 8px 9px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; }

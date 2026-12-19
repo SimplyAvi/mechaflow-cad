@@ -116,6 +116,8 @@
 .precision-app .parts-panel .parts-demand input { width: 100%; }
 .parts-demand button { justify-self: start; min-width: 96px; }
 .precision-app .parts-demand .parts-problem { margin: 0; }
+fieldset.parts-demand { min-width: 0; border: 0; padding: 0; }
+fieldset.parts-demand legend { padding: 0; font-size: 12px; font-weight: 600; }
 .parts-drive { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--pw-line); }
 .parts-drive h4 { margin-top: 6px; }
 .parts-drive .parts-demand label.is-wide { grid-template-columns: minmax(0, 1fr); gap: 3px; }

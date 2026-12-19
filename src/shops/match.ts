@@ -3,7 +3,7 @@
  * in place of the profile's. What a shop has not stated stays unknown; it is never taken
  * to pass. A match is a reason to ask the shop, not a promise from it. */
 
-import { isStandardPart, type MachineProfile, type ManufacturingSetup, type PartDocument, type ProcessId } from '../precision/documents';
+import { isBought, type MachineProfile, type ManufacturingSetup, type PartDocument, type ProcessId } from '../precision/documents';
 import { findingsFor, type CheckedSolid, type Finding } from '../precision/findings';
 import { materialOptions } from '../precision/massProperties';
 import { buildFit } from '../precision/printChecks';
@@ -176,7 +176,7 @@ function compare(a: ShopFit, b: ShopFit): number {
 
 /** Why a part is not one a shop can be matched to, or nothing. */
 export function matchProblem(part: PartDocument): string | undefined {
-  if (isStandardPart(part)) return 'A standard part is bought, not made.';
+  if (isBought(part)) return 'A standard part is bought, not made.';
   if (!part.manufacturing) return 'Choose how this part is made first.';
   if (part.material && !materialOptions.some(item => item.materialId === part.material!.materialId)) return 'This part’s material is not in the catalog.';
   return undefined;

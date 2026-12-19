@@ -4,7 +4,7 @@
 
 import { decisionsOf, outdated, projectDocuments } from '../precision/decisions';
 import {
-  isStandardPart, type CadDocument, type Decision, type DecisionBasis, type PartDocument,
+  isBought, type CadDocument, type Decision, type DecisionBasis, type PartDocument,
 } from '../precision/documents';
 import { decodeLabel, encodeLabel, labelValues, segmentKeys, segmentNames, type LabelValues, type Segment, type SegmentKey } from './label';
 import { isFabrication } from './propose';
@@ -45,7 +45,7 @@ export function customParts(documents: CadDocument[]): PartDocument[] {
   const own = documents.filter(document => document.kind === 'part');
   const pinned = documents.flatMap(document => document.kind === 'assembly' ? document.parts : []);
   return (projectDocuments([...pinned].reverse(), own) as PartDocument[])
-    .filter(part => !isStandardPart(part))
+    .filter(part => !isBought(part))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

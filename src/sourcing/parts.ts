@@ -4,7 +4,7 @@
 import { billOfMaterials, type BomLine } from '../library/bom';
 import { isUnchosen } from '../library/part';
 import type { LibraryView } from '../library/view';
-import { isStandardPart, resolvePart, type CadDocument, type PartDocument } from '../precision/documents';
+import { isBought, resolvePart, type CadDocument, type PartDocument } from '../precision/documents';
 import { harnessBill, type HarnessLine } from '../precision/harness';
 import { nodeModel } from '../precision/nodeParts';
 
@@ -34,12 +34,12 @@ export interface DesignNeeds {
 /** The documents sourcing can be asked about: designs first, then parts of your own. */
 export const sourcingDocuments = (documents: CadDocument[]): CadDocument[] => [
   ...documents.filter(document => document.kind === 'assembly'),
-  ...documents.filter(document => document.kind === 'part' && !isStandardPart(document)),
+  ...documents.filter(document => document.kind === 'part' && !isBought(document)),
 ];
 
 export function designNeeds(design: CadDocument, documents: CadDocument[], library?: LibraryView): DesignNeeds {
   if (design.kind === 'part') {
-    const custom = isStandardPart(design) ? [] : [{ key: design.versionId, part: design, placed: 1, newer: null }];
+    const custom = isBought(design) ? [] : [{ key: design.versionId, part: design, placed: 1, newer: null }];
     return { custom: design.body ? custom : [], notModeled: design.body || !custom.length ? [] : [design.name], standard: [], harness: [], unroutedRuns: 0, unchosen: [] };
   }
   const saved = new Map(documents.flatMap(document => document.kind === 'part' ? [[document.id, document] as const] : []));
@@ -48,7 +48,7 @@ export function designNeeds(design: CadDocument, documents: CadDocument[], libra
 
   for (const instance of design.instances) {
     const part = resolvePart(design, instance.reference);
-    if (isStandardPart(part)) continue;
+    if (isBought(part)) continue;
     const row = custom.get(part.versionId);
     if (row) row.placed++;
     else {
@@ -59,7 +59,7 @@ export function designNeeds(design: CadDocument, documents: CadDocument[], libra
   for (const node of design.nodes) {
     const model = nodeModel(design, node, id => ({ saved: saved.get(id), unsaved: false }));
     if (!model || model.instances.length) continue;
-    if (isStandardPart(model.pinned)) {
+    if (isBought(model.pinned)) {
       if (isUnchosen(model.pinned)) unchosen.push(node.name);
     } else if (!model.placeable) notModeled.push(node.name);
     else custom.set(model.placeable.versionId, { key: model.placeable.versionId, part: model.placeable, placed: 0, newer: null });

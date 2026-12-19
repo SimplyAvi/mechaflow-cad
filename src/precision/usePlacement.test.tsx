@@ -20,7 +20,7 @@ function setup() {
     const attempt = (step: () => void) => {
       try { step(); setProblem(''); } catch (cause) { setProblem((cause as Error).message); }
     };
-    const placement = usePlacement(documents, { attempt, onPlaced() {}, onAbandon: (owner, back) => documents.discardStarted(owner, back), locked: false });
+    const placement = usePlacement(documents, { attempt, withFitNote: (_, said) => said, onPlaced() {}, onAbandon: (owner, back) => documents.discardStarted(owner, back), locked: false });
     return { documents, placement, problem };
   });
 }

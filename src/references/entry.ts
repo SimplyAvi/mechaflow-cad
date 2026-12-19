@@ -1,6 +1,7 @@
 /* One entry of the reference index. An entry points at a source and summarizes it in
  * our own words; it never carries the protected text. See docs/reference-index.md. */
 import standardParts from '../../data/standard-parts.seed.json';
+import { componentSources } from '../library/standards';
 import advisoryRules from '../../data/standards-advisory-rules.seed.json';
 import vehicleReferences from '../../data/vehicle-references.seed.json';
 import type { ReferenceKind } from '../precision/documents';
@@ -114,5 +115,7 @@ export const seedEntries: ReferenceEntry[] = [
   })),
   ...standardParts.sources.map(({ kind, issuingBody, identifier, title, summary, url, retrievedOn }) =>
     ({ kind, issuingBody, identifier, title, summary, url, retrievedOn, tags: ['standard parts library'] })),
+  ...componentSources.map(({ issuingBody, identifier, title, summary, url, retrievedOn }) =>
+    ({ kind: 'datasheet', issuingBody, identifier, title, summary, url, retrievedOn, tags: ['standard parts library'] })),
   ...vehicleReferences,
 ].map(readEntry);

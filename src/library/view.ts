@@ -2,7 +2,8 @@
  * standard and user libraries. A pinned version always reads from the project's copy, so
  * an app update or an edit to the user library changes nothing until the user upgrades. */
 import { USER_LIBRARY_ID, type AssemblyDocument, type PartDocument } from '../precision/documents';
-import { LIBRARY_ID, sources, type LibraryItem, type Source } from './catalog';
+import { itemById, LIBRARY_ID, sources, type LibraryItem, type Source } from './catalog';
+import { screwItemId } from './standards';
 import { withRoleKeys } from './roles';
 import { compareVersions, itemKey, refKey, standardRecord, type LibraryRecord, type LibraryRef, type UserRecord } from './records';
 
@@ -42,6 +43,9 @@ export const sharedView: LibraryView = libraryView();
 
 /** The standard library item a part was taken from, at the version the part pins, with the role keys of the current entry where that version has none (`roles.ts`). */
 export function itemFor(part: PartDocument, view: LibraryView = sharedView): LibraryItem | undefined {
+  // A standard screw modeled as its own part is that screw, wherever the part is kept.
+  const modeled = part.features.find(feature => feature.kind === 'fastener');
+  if (modeled) return itemById(screwItemId(modeled.standard));
   if (part.source.kind !== 'library' || part.source.libraryId !== LIBRARY_ID) return undefined;
   const record = view.record(part.source);
   return record?.tier === 'standard' ? withRoleKeys(record.item) : undefined;

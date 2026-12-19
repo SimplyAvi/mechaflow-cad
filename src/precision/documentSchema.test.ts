@@ -172,8 +172,13 @@ describe('documents shared with the backend', () => {
     expect(() => openDocument(patched(modeled, set as Record<string, unknown>))).toThrow();
   });
 
-  it.each(['2.27', '2.28'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
-    expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: '2.29' });
+  it.each(['2.27', '2.28', '2.29'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
+    expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
+  // 2.30 adds only optional fields and a feature kind, so the step from 2.29 changes the number alone.
+  it('opens a 2.29 part with sketches on faces and revolves unchanged as 2.30', () => {
+    expect(openDocument({ ...modeled, schema_version: '2.29' })).toEqual({ ...modeled, schema_version: '2.30' });
   });
 
   it('opens a 2.25 part with its content', () => {

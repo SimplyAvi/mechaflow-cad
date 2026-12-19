@@ -6,6 +6,7 @@
 import { trustLabels } from '../analysis/registry';
 import { analyzeDesign, type DesignAnalyses } from '../analysis/run';
 import { requirementText } from '../intent/brief';
+import { asLoaded } from '../library/shearPlanes';
 import { billOfMaterials } from '../library/bom';
 import { itemFor, sharedView, type LibraryView } from '../library/view';
 import { checkSelection, checkText } from '../library/selection';
@@ -17,7 +18,7 @@ import { basisLabels, chosenOption, decisionsOf, metricText, outdated } from '..
 import { evidenceKindLabels, evidenceLine, figureNotes, readEvidence, standingLabels, type Reading } from '../precision/evidence';
 import type { Rebuilt } from '../precision/partSolid';
 import {
-  isPrintSetup, resolvePart, type AssemblyDocument, type CadDocument, type CitedReference, type Decision, type MachineProfile, type PartDocument, type PrintSetup,
+  isBought, isPrintSetup, resolvePart, type AssemblyDocument, type CadDocument, type CitedReference, type Decision, type MachineProfile, type PartDocument, type PrintSetup,
   type Provenance, type Study,
 } from '../precision/documents';
 import { solidToCheck } from '../precision/findings';
@@ -389,14 +390,15 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
 
   // Standard parts
   heading(2, 'Standard parts and selection checks');
-  const bought = designs.flatMap(design => billOfMaterials(design, library).lines.filter(line => line.kind === 'standard').map(line => {
+  const bought = designs.flatMap(design => billOfMaterials(design, library, rebuilt).lines.filter(line => line.kind === 'standard').map(line => {
+    const loaded = asLoaded(design, library, rebuilt);
     const placed = design.instances.filter(instance => {
       const part = resolvePart(design, instance.reference);
       const item = itemFor(part, library);
       return item ? `${item.itemId}@${item.version}` === line.key : part.versionId === line.key;
     });
     const item = itemFor(resolvePart(design, placed[0].reference), library);
-    const checks = item ? [...new Set(placed.flatMap(instance => checkSelection(item, instance.demand).checks.map(check => checkText(check, units))))] : [];
+    const checks = item ? [...new Set(placed.flatMap(instance => checkSelection(loaded(instance, item), instance.demand).checks.map(check => checkText(check, units))))] : [];
     const source = item?.ratings[0] && library.source(item.ratings[0].sourceId);
     return [
       design.name, String(line.quantity), line.name, line.designation, line.check || 'Not checked', checks.join(' ') || 'No demand stated',
@@ -437,7 +439,7 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
     }
   }
   for (const document of all) {
-    if (document.kind !== 'part' || document.source.kind !== 'custom' || !document.body) continue;
+    if (document.kind !== 'part' || document.source.kind !== 'custom' || isBought(document) || !document.body) continue;
     const decided = decisions.some(item => item.decision.kind === 'material-process' && item.part?.id === document.id);
     if (!decided) open.push(`${document.name}: no material decision is recorded (${document.material?.name ?? 'no material set'}).`);
   }

@@ -11,7 +11,7 @@
 
 import { billOfMaterials } from '../library/bom';
 import { usd } from '../library/catalog';
-import { isStandardPart, referenceTo, resolvePart, sameReference, type AssemblyDocument } from '../precision/documents';
+import { isBought, referenceTo, resolvePart, sameReference, type AssemblyDocument } from '../precision/documents';
 import { nodeInstances } from '../precision/nodeParts';
 import { plannedParts } from '../precision/massProperties';
 import { itemFor, type LibraryView } from '../library/view';
@@ -26,7 +26,7 @@ const rate = (value: number) => Number(value.toPrecision(4)).toString();
 function unpricedPlan(document: AssemblyDocument, library: LibraryView): { planned: number; left: string[]; unpricedPlaced: number } {
   const nodes = plannedParts(document).filter(node => {
     const pinned = document.parts.find(part => sameReference(referenceTo(part), node.part!));
-    return pinned && isStandardPart(pinned);
+    return pinned && isBought(pinned);
   });
   const unpriced = (node: (typeof nodes)[number]) => nodeInstances(document, node).filter(instance => !itemFor(resolvePart(document, instance.reference), library)?.price).length;
   const left = nodes.filter(node => !nodeInstances(document, node).length || unpriced(node)).map(node => node.name);

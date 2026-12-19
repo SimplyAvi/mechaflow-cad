@@ -1,0 +1,121 @@
+{
+  "note": "Published dimensions and minimum strengths of screws, bolts, nuts and washers, used to size a referenced hole, to expand a referenced screw into a library part and to check a joint. Figures are facts from the sources listed; MechaFlow copies no standard text. Verify against the current standard before relying on a part for safety.",
+  "sources": [
+    { "id": "eu-iso4762", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 4762", "title": "Hexagon socket head cap screws, dimensions", "url": "https://www.fasteners.eu/standards/ISO/4762/", "retrievedOn": "2026-12-18", "summary": "Head diameter, head height and socket size of metric socket head cap screws." },
+    { "id": "eu-iso4017", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 4017", "title": "Hexagon head screws, dimensions", "url": "https://www.fasteners.eu/standards/ISO/4017/", "retrievedOn": "2026-12-18", "summary": "Width across flats and head height of metric hexagon head screws." },
+    { "id": "eu-iso7380", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 7380-1", "title": "Hexagon socket button head screws, dimensions", "url": "https://www.fasteners.eu/standards/ISO/7380/", "retrievedOn": "2026-12-18", "summary": "Head diameter, head height and socket size of metric button head screws." },
+    { "id": "eu-iso7045", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 7045", "title": "Pan head screws with cross recess, dimensions as DIN 7985", "url": "https://www.fasteners.eu/standards/ISO/7045/", "retrievedOn": "2026-12-18", "summary": "Head diameter and height of metric pan head machine screws." },
+    { "id": "eu-iso4026", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 4026", "title": "Hexagon socket set screws with flat point, dimensions", "url": "https://www.fasteners.eu/standards/ISO/4026/", "retrievedOn": "2026-12-18", "summary": "Socket size of metric set screws." },
+    { "id": "eu-iso1481", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 1481", "title": "Slotted pan head tapping screws, dimensions", "url": "https://www.fasteners.eu/standards/ISO/1481/", "retrievedOn": "2026-12-18", "summary": "Pitch and head size of ST tapping screws." },
+    { "id": "eu-iso4032", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 4032", "title": "Hexagon regular nuts, dimensions", "url": "https://www.fasteners.eu/standards/ISO/4032/", "retrievedOn": "2026-12-18", "summary": "Width across flats and height of metric hexagon nuts." },
+    { "id": "eu-iso7089", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 7089", "title": "Plain washers, normal series, dimensions", "url": "https://www.fasteners.eu/standards/ISO/7089/", "retrievedOn": "2026-12-18", "summary": "Hole, outside diameter and thickness of metric plain washers." },
+    { "id": "aft-shcs", "issuingBody": "AFT Fasteners", "identifier": "ASME B18.3 and ASTM A574 figures", "title": "Socket cap screws, dimensions and mechanical properties", "url": "https://www.aftfasteners.com/socket-cap-screws-dimensions-and-mechanical-properties/", "retrievedOn": "2026-12-18", "summary": "Inch socket head dimensions, and the minimum tensile and yield strength of alloy and stainless socket screws." },
+    { "id": "fasten-b183-3", "issuingBody": "Fasten.it", "identifier": "ASME B18.3 Table 3", "title": "Hexagon socket button head cap screws, inch series", "url": "https://www.fasten.it/en/norms/norm/asme_b18.3_table_3", "retrievedOn": "2026-12-18", "summary": "Head diameter, head height and socket size of inch button head screws." },
+    { "id": "fasten-b1822-11", "issuingBody": "Fasten.it", "identifier": "ASME B18.2.2 Table 1-1", "title": "Square and hex machine screw nuts, inch series", "url": "https://www.fasten.it/en/norms/norm/asme_b18.2.2_table_1-1", "retrievedOn": "2026-12-18", "summary": "Width across flats and height of inch machine screw nuts." },
+    { "id": "fasten-b18211-11", "issuingBody": "Fasten.it", "identifier": "ASME B18.21.1 Table 11", "title": "Flat washers, inch series", "url": "https://www.fasten.it/en/norms/norm/asme_b18.21.1_table_11", "retrievedOn": "2026-12-18", "summary": "Basic hole, outside diameter and thickness of inch flat washers: the narrow series to No. 10, the wide series above." },
+    { "id": "albany-clearance", "issuingBody": "Albany County Fasteners", "identifier": "Clearance Hole Chart", "title": "Clearance holes, inch series and ISO 273 metric", "url": "https://www.albanycountyfasteners.com/media/6b/b8/g0/1764944339/clearance-hole-chart.pdf", "retrievedOn": "2026-12-18", "summary": "Close, normal and loose clearance holes for inch and metric screws." },
+    { "id": "lms-tapdrill", "issuingBody": "LittleMachineShop.com", "identifier": "Tap Drill Sizes", "title": "Tap and clearance drill sizes", "url": "https://littlemachineshop.com/reference/tapdrill.php", "retrievedOn": "2026-12-18", "summary": "75% thread tap drills for UNC and UNF screws." },
+    { "id": "tr-iso898", "issuingBody": "TR Fastenings", "identifier": "ISO 898-1 figures", "title": "Screws and bolts, mechanical properties", "url": "https://www.trfastenings.com/knowledge-base/metric-screws/screws-and-bolts-mechanical-properties", "retrievedOn": "2026-12-18", "summary": "Minimum tensile strength and proof stress of carbon and alloy steel property classes." },
+    { "id": "andrews-iso3506", "issuingBody": "Andrews Fasteners", "identifier": "ISO 3506-1 figures", "title": "Mechanical properties for austenitic stainless steel", "url": "https://andrewsfasteners.uk/standards/mechanical-properties-for-austenitic-stainless-steel/", "retrievedOn": "2026-12-18", "summary": "Minimum tensile strength and 0.2% proof stress of property classes 70 and 80." },
+    { "id": "en1993-1-8", "issuingBody": "ArcelorMittal", "identifier": "EN 1993-1-8 Table 3.4", "title": "Shear resistance of bolts, Orange Book design notes", "url": "https://orangebook.arcelormittal.com/fr/node/170", "retrievedOn": "2026-12-18", "summary": "Shear resistance per plane: 0.6 of tensile strength for classes 4.6 and 8.8 through the thread and for any class through the plain shank, 0.5 for 4.8, 5.8 and 10.9 through the thread." },
+    { "id": "roymech-threads", "issuingBody": "Roymech", "identifier": "Screw thread calculations", "title": "Thread shear area", "url": "https://roymech.org/Useful_Tables/Screws/Thread_Calcs.html", "retrievedOn": "2026-12-18", "summary": "Thread shear area 0.5 π × pitch diameter × length of engagement." },
+    { "id": "tr-plastics", "issuingBody": "TR Fastenings", "identifier": "Plas-Tech 30 installation guide", "title": "Hole sizes for thread forming screws in plastics", "url": "https://www.trfastenings.com/Knowledge-Base/Fasteners-for-Plastic/Plas-Tech-30-installation-guide", "retrievedOn": "2026-12-18", "summary": "Guideline hole of 0.8 of the screw diameter in ABS and ABS/PC." }
+  ],
+  "metric": {
+    "lengthsMm": [3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100],
+    "clearanceMm": {
+      "M1.6": [1.7, 1.8, 2], "M2": [2.2, 2.4, 2.6], "M2.5": [2.7, 2.9, 3.1], "M3": [3.2, 3.4, 3.6], "M4": [4.3, 4.5, 4.8], "M5": [5.3, 5.5, 5.8],
+      "M6": [6.4, 6.6, 7], "M8": [8.4, 9, 10], "M10": [10.5, 11, 12], "M12": [13, 13.5, 14.5], "M14": [15, 15.5, 16.5], "M16": [17, 17.5, 18.5], "M20": [21, 22, 24]
+    },
+    "nuts": {
+      "M1.6": [3.2, 1.3], "M2": [4, 1.6], "M2.5": [5, 2], "M3": [5.5, 2.4], "M4": [7, 3.2], "M5": [8, 4.7], "M6": [10, 5.2], "M8": [13, 6.8],
+      "M10": [16, 8.4], "M12": [18, 10.8], "M16": [24, 14.8], "M20": [30, 18]
+    },
+    "washers": {
+      "M1.6": [1.7, 4, 0.3], "M2": [2.2, 5, 0.3], "M2.5": [2.7, 6, 0.5], "M3": [3.2, 7, 0.5], "M4": [4.3, 9, 0.8], "M5": [5.3, 10, 1], "M6": [6.4, 12, 1.6],
+      "M8": [8.4, 16, 1.6], "M10": [10.5, 20, 2], "M12": [13, 24, 2.5], "M16": [17, 30, 3], "M20": [21, 37, 3]
+    }
+  },
+  "inch": {
+    "lengthsIn": [0.125, 0.1875, 0.25, 0.3125, 0.375, 0.5, 0.625, 0.75, 0.875, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4],
+    "clearanceIn": {
+      "#2": [0.089, 0.096, 0.104], "#4": [0.116, 0.1285, 0.144], "#6": [0.144, 0.1495, 0.1695], "#8": [0.1695, 0.18, 0.1935], "#10": [0.196, 0.2055, 0.221],
+      "1/4": [0.257, 0.2656, 0.2812], "5/16": [0.3281, 0.3438, 0.375], "3/8": [0.3906, 0.4062, 0.4375], "7/16": [0.4531, 0.4688, 0.5], "1/2": [0.5156, 0.5312, 0.5625]
+    },
+    "tapDrillIn": {
+      "#2-56 UNC": 0.07, "#4-40 UNC": 0.089, "#6-32 UNC": 0.1065, "#8-32 UNC": 0.136, "#10-24 UNC": 0.1495, "1/4-20 UNC": 0.201, "5/16-18 UNC": 0.257,
+      "3/8-16 UNC": 0.3125, "7/16-14 UNC": 0.368, "1/2-13 UNC": 0.4219,
+      "#4-48 UNF": 0.0935, "#6-40 UNF": 0.113, "#8-36 UNF": 0.136, "#10-32 UNF": 0.159, "1/4-28 UNF": 0.213, "5/16-24 UNF": 0.272, "3/8-24 UNF": 0.332, "1/2-20 UNF": 0.4531
+    },
+    "nutsIn": {
+      "#2": [0.188, 0.066], "#4": [0.25, 0.098], "#6": [0.312, 0.114], "#8": [0.344, 0.13], "#10": [0.375, 0.13], "1/4": [0.438, 0.193], "5/16": [0.562, 0.225], "3/8": [0.625, 0.257]
+    },
+    "washersIn": {
+      "#2": [0.094, 0.25, 0.02], "#4": [0.125, 0.312, 0.032], "#6": [0.156, 0.375, 0.049], "#8": [0.188, 0.438, 0.049], "#10": [0.219, 0.5, 0.049],
+      "1/4": [0.312, 0.734, 0.065], "5/16": [0.375, 0.875, 0.083], "3/8": [0.438, 1, 0.083], "7/16": [0.5, 1.25, 0.083], "1/2": [0.562, 1.375, 0.109]
+    }
+  },
+  "screwTypes": {
+    "socket-head": {
+      "label": "Socket head cap screw", "standard": { "metric": "ISO 4762", "inch": "ASME B18.3" }, "sourceIds": { "metric": "eu-iso4762", "inch": "aft-shcs" },
+      "head": "socket", "grades": { "metric": ["8.8", "10.9", "12.9", "A2-70", "A4-80"], "inch": ["A574", "18-8"] },
+      "metric": {
+        "M1.6": [3, 1.6, 1.5], "M2": [3.8, 2, 1.5], "M2.5": [4.5, 2.5, 2], "M3": [5.5, 3, 2.5], "M4": [7, 4, 3], "M5": [8.5, 5, 4], "M6": [10, 6, 5],
+        "M8": [13, 8, 6], "M10": [16, 10, 8], "M12": [18, 12, 10], "M16": [24, 16, 14], "M20": [30, 20, 17]
+      },
+      "inch": {
+        "#2": [0.14, 0.086, 0.078125], "#4": [0.183, 0.112, 0.09375], "#6": [0.226, 0.138, 0.109375], "#8": [0.27, 0.164, 0.140625], "#10": [0.312, 0.19, 0.15625],
+        "1/4": [0.375, 0.25, 0.1875], "5/16": [0.469, 0.312, 0.25], "3/8": [0.562, 0.375, 0.3125], "7/16": [0.656, 0.438, 0.375], "1/2": [0.75, 0.5, 0.375]
+      }
+    },
+    "button-head": {
+      "label": "Button head screw", "standard": { "metric": "ISO 7380-1", "inch": "ASME B18.3" }, "sourceIds": { "metric": "eu-iso7380", "inch": "fasten-b183-3" },
+      "head": "socket", "grades": { "metric": ["10.9", "A2-70"], "inch": ["18-8"] },
+      "metric": {
+        "M3": [5.7, 1.65, 2], "M4": [7.6, 2.2, 2.5], "M5": [9.5, 2.75, 3], "M6": [10.5, 3.3, 4], "M8": [14, 4.4, 5], "M10": [17.5, 5.5, 6], "M12": [21, 6.6, 8]
+      },
+      "inch": {
+        "#2": [0.164, 0.046, 0.05], "#4": [0.213, 0.059, 0.0625], "#6": [0.262, 0.073, 0.078125], "#8": [0.312, 0.087, 0.09375], "#10": [0.361, 0.101, 0.125],
+        "1/4": [0.437, 0.132, 0.15625], "5/16": [0.547, 0.166, 0.1875], "3/8": [0.656, 0.199, 0.21875], "1/2": [0.875, 0.265, 0.3125]
+      }
+    },
+    "hex": {
+      "label": "Hex head bolt", "standard": { "metric": "ISO 4017" }, "sourceIds": { "metric": "eu-iso4017" },
+      "head": "hex", "grades": { "metric": ["8.8", "4.6", "5.8", "10.9", "A2-70", "A4-80"] },
+      "metric": {
+        "M3": [5.5, 2], "M4": [7, 2.8], "M5": [8, 3.5], "M6": [10, 4], "M8": [13, 5.3], "M10": [16, 6.4], "M12": [18, 7.5], "M16": [24, 10], "M20": [30, 12.5]
+      }
+    },
+    "pan-head": {
+      "label": "Pan head machine screw", "standard": { "metric": "ISO 7045" }, "sourceIds": { "metric": "eu-iso7045" },
+      "head": "round", "grades": { "metric": ["4.8", "A2-70"] },
+      "metric": { "M2": [4, 1.6], "M2.5": [5, 2], "M3": [6, 2.4], "M4": [8, 3.1], "M5": [10, 3.8], "M6": [12, 4.6], "M8": [16, 6] }
+    },
+    "set": {
+      "label": "Set screw", "standard": { "metric": "ISO 4026" }, "sourceIds": { "metric": "eu-iso4026" },
+      "head": "none", "grades": { "metric": ["45H"] },
+      "metric": { "M3": [0, 0, 1.5], "M4": [0, 0, 2], "M5": [0, 0, 2.5], "M6": [0, 0, 3], "M8": [0, 0, 4], "M10": [0, 0, 5], "M12": [0, 0, 6] }
+    },
+    "self-tapping": {
+      "label": "Self-tapping screw", "standard": { "metric": "ISO 1481" }, "sourceIds": { "metric": "eu-iso1481" },
+      "head": "round", "grades": { "metric": ["tapping"] },
+      "pitchMm": { "ST2.2": 0.8, "ST2.9": 1.1, "ST3.5": 1.3, "ST4.2": 1.4, "ST4.8": 1.6, "ST5.5": 1.8, "ST6.3": 1.8 },
+      "metric": { "ST2.2": [4, 1.3], "ST2.9": [5.6, 1.8], "ST3.5": [7, 2.1], "ST4.2": [8, 2.4], "ST4.8": [9.5, 3], "ST5.5": [11, 3.2], "ST6.3": [12, 3.6] },
+      "pilotShare": 0.8, "pilotSourceId": "tr-plastics"
+    }
+  },
+  "grades": {
+    "4.6": { "label": "Class 4.6 steel", "tensileMpa": 400, "proofMpa": 225, "threadShear": 0.6, "sourceId": "tr-iso898" },
+    "4.8": { "label": "Class 4.8 steel", "tensileMpa": 420, "proofMpa": 310, "threadShear": 0.5, "sourceId": "tr-iso898" },
+    "5.8": { "label": "Class 5.8 steel", "tensileMpa": 520, "proofMpa": 380, "threadShear": 0.5, "sourceId": "tr-iso898" },
+    "8.8": { "label": "Class 8.8 steel", "tensileMpa": 800, "proofMpa": 580, "threadShear": 0.6, "sourceId": "tr-iso898", "over16": { "tensileMpa": 830, "proofMpa": 600 } },
+    "10.9": { "label": "Class 10.9 alloy steel", "tensileMpa": 1040, "proofMpa": 830, "threadShear": 0.5, "sourceId": "tr-iso898" },
+    "12.9": { "label": "Class 12.9 alloy steel", "tensileMpa": 1220, "proofMpa": 970, "threadShear": 0.5, "sourceId": "tr-iso898" },
+    "A2-70": { "label": "A2-70 stainless", "tensileMpa": 700, "proofMpa": 450, "proofName": "0.2% proof stress", "threadShear": 0.5, "sourceId": "andrews-iso3506" },
+    "A4-80": { "label": "A4-80 stainless", "tensileMpa": 800, "proofMpa": 600, "proofName": "0.2% proof stress", "threadShear": 0.5, "sourceId": "andrews-iso3506" },
+    "A574": { "label": "ASTM A574 alloy steel", "tensileMpa": 1241, "proofMpa": 1117, "proofName": "minimum yield strength", "threadShear": 0.5, "sourceId": "aft-shcs" },
+    "18-8": { "label": "18-8 stainless", "tensileMpa": 551, "proofMpa": 207, "proofName": "minimum yield strength", "threadShear": 0.5, "sourceId": "aft-shcs" },
+    "45H": { "label": "Class 45H steel", "threadShear": 0.5, "sourceId": "eu-iso4026" },
+    "tapping": { "label": "Hardened tapping screw steel", "threadShear": 0.5, "sourceId": "eu-iso1481" }
+  }
+}

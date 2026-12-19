@@ -287,6 +287,24 @@ describe('placing an inserted part', () => {
     expect(events().onDragStart(drawn().find(part => part.name === 'Link')!.id)).toMatchObject({ dofs: ['rz'] });
   });
 
+  it('says when the hole a part is put over does not suit its own, as picking or dropping it there does', async () => {
+    const collar = (name: string, boreMm: number): PartDocument => {
+      const part = bar(name);
+      part.features = [{ id: part.body!.featureId, kind: 'imported-primitive', name: 'Collar', primitive: { kind: 'stack', baseMm: 0, sections: [{ shape: 'hexagon', sizeMm: 30, boreMm, lengthMm: 10 }] }, metadata: {} }];
+      return part;
+    };
+    await workspace({ parts: [collar('Base', 8), collar('Link', 6)] });
+    command('Insert component');
+    insertFromDialog(/^Base/);
+    expect(announced()).not.toHaveTextContent('Note:');
+    take(/^Link/);
+    const id = drawn().find(part => part.carried)!.id, baseId = drawn().find(part => !part.carried)!.id;
+    const hole = (instanceId: string, radiusMm: number, z: number): Target => ({ instanceId, kind: 'round', triangles: [], center: [0, 0, z], axis: [0, 0, 1], radiusMm, lengthMm: 10, hole: true });
+    const moving = hole(id, 3, 15), base = hole(baseId, 4, 5);
+    act(() => events().onPlaceDrop({ positionMm: [0, 0, 10], snap: { moving, base, fit: fitTargets(moving, base)!, cost: 0 } }));
+    expect(announced()).toHaveTextContent(/Link turns about the hole in Base\..*Note: .*8 mm hole in Base and .*6 mm hole in Link: /);
+  });
+
   it.each([
     ['nudged with an arrow', () => fireEvent.keyDown(screen.getByLabelText('3D viewport'), { key: 'ArrowRight' })],
     ['given a typed position', () => {

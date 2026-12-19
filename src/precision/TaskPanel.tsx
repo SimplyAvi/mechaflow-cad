@@ -4,6 +4,7 @@ import { stateNames } from './SketchBrowser';
 import { analysisRefusal, studyFor, subjectOf } from './studies';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import { ComponentDetails, MateForm, MatePanel } from './AssemblyPanels';
+import type { HoleOffer } from '../library/holeFit';
 import { ConnectorDraftPanel, ConnectorSummary } from './ConnectorPanel';
 import type { AuthoringUnit } from '../types';
 import { featureSize, volumeMm3, type SolidPart } from './model';
@@ -240,7 +241,11 @@ function StudyAction({ modeling, documents, instanceId }: { modeling: Modeling; 
   </div>;
 }
 
-export function TaskPanel({ modeling, documents, onDone, onUsedBy }: { modeling: Modeling; documents: Documents; onDone: () => void; onUsedBy?: (instanceId: string) => void }) {
+export function TaskPanel({ modeling, documents, onDone, onUsedBy, onResize }: {
+  modeling: Modeling; documents: Documents; onDone: () => void; onUsedBy?: (instanceId: string) => void;
+  /** Put a matching hole size in the review queue. */
+  onResize: (offer: HoleOffer) => void;
+}) {
   const { sketching, panel, selected, element, selectedMate, assembling, units, part, sketch, openSketch, selection, select, editor, feature, failure } = modeling;
   const close = () => { modeling.openPanel(null); onDone(); };
   if (sketching) return <SketchPanel modeling={modeling} onClose={close} />;
@@ -254,7 +259,7 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy }: { modeling:
   }
 
   if (selectedMate) return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label="Selected mate">
-    <MatePanel key={`${selectedMate.id}:${units}:${JSON.stringify(selectedMate.limits)}`} modeling={modeling} mate={selectedMate} onClose={() => { select(null); onDone(); }} />
+    <MatePanel key={`${selectedMate.id}:${units}:${JSON.stringify(selectedMate.limits)}`} modeling={modeling} mate={selectedMate} onResize={onResize} onClose={() => { select(null); onDone(); }} />
     <Problem modeling={modeling} />
   </section>;
 

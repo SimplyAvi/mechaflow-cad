@@ -5,8 +5,9 @@ import type { KernelFace, KernelSolid } from '../kernel/types';
 import type { AuthoringUnit } from '../types';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import type {
-  EdgeReference, FaceReference, ModifierFeature, PartDocument, PartFeature, PatternLayout, PlaneBase, PlaneFeature, PlanePoint, RevolveFeature, WorldAxis,
+  EdgeReference, FaceReference, HoleStandard, ModifierFeature, PartDocument, PartFeature, PatternLayout, PlaneBase, PlaneFeature, PlanePoint, RevolveFeature, ScrewReference, ShearCheck, WorldAxis,
 } from './documents';
+import { followsStandard, holeDiameterMm, screwName } from '../library/standards';
 import type { PlaneFrame, Vec3 } from './model';
 import { featureName, openSketch } from './partAuthoring';
 import { partMiddle } from './partSolid';
@@ -14,8 +15,9 @@ import { checkCopies, copiesOf, edgeDirection, toolCount } from './patterns';
 import { planeKeyOf } from './planes';
 import { fittingThreads, threadSize } from './threads';
 
-export type FeatureKind = ModifierFeature['kind'] | 'plane';
-export type AuthoredFeature = ModifierFeature | PlaneFeature | RevolveFeature;
+export type FastenerFeature = Extract<PartFeature, { kind: 'fastener' }>;
+export type FeatureKind = ModifierFeature['kind'] | 'plane' | 'fastener';
+export type AuthoredFeature = ModifierFeature | PlaneFeature | RevolveFeature | FastenerFeature;
 /** What the panel can be opened for from the solid. A pattern is opened by the layout it starts with. */
 export type OpenKind = FeatureKind | PatternLayout['kind'];
 /** Everything a panel can be defining. A revolve starts from a sketch, not from the solid. */
@@ -33,7 +35,8 @@ export interface PatternDraft {
 export type FeatureDraft = { id: string | null } & (
   | { kind: 'revolve'; sketchId: string; axisId: string; angle: string }
   | { kind: 'cut'; through: boolean; depth: string; reversed: boolean | null }
-  | { kind: 'hole'; face: FaceReference | null; u: string; v: string; diameter: string; through: boolean; depth: string }
+  | { kind: 'hole'; face: FaceReference | null; u: string; v: string; diameter: string; through: boolean; depth: string; standard: HoleStandard | null; check: ShearCheck | null }
+  | { kind: 'fastener'; screw: ScrewReference }
   | { kind: 'fillet' | 'chamfer'; edges: EdgeReference[]; size: string }
   | { kind: 'plane'; mode: 'offset' | 'points'; from: PlaneBase | null; offset: string; points: (PlanePoint | null)[] }
   | PatternDraft
@@ -43,7 +46,7 @@ export type FeatureDraft = { id: string | null } & (
 export type DraftPatch = Partial<
   Record<'through' | 'reversed' | 'second' | 'full' | 'fromFarEnd', boolean>
   & Record<'depth' | 'u' | 'v' | 'diameter' | 'size' | 'axisId' | 'offset' | 'spacing' | 'count' | 'spacing2' | 'count2' | 'turns' | 'angle' | 'length' | 'designation', string>
-  & { mode: 'offset' | 'points'; from: PlaneBase; points: (PlanePoint | null)[]; along: WorldAxis | EdgeReference; along2: WorldAxis | EdgeReference; around: WorldAxis | FaceReference; about: PlaneBase; sources: string[]; aim: Aim; face: FaceReference }
+  & { standard: HoleStandard; check: ShearCheck; screw: ScrewReference; mode: 'offset' | 'points'; from: PlaneBase; points: (PlanePoint | null)[]; along: WorldAxis | EdgeReference; along2: WorldAxis | EdgeReference; around: WorldAxis | FaceReference; about: PlaneBase; sources: string[]; aim: Aim; face: FaceReference }
 >;
 
 type Verbs = { title: string; create: string; done: string };
@@ -55,6 +58,7 @@ const verbs: Record<Exclude<DraftKind, 'pattern'>, Verbs> = {
   chamfer: { title: 'Chamfer', create: 'Create chamfer', done: 'Edges chamfered' },
   plane: { title: 'Plane', create: 'Create plane', done: 'Plane made' },
   thread: { title: 'Thread', create: 'Add thread', done: 'Thread added' },
+  fastener: { title: 'Standard screw', create: 'Create screw', done: 'Screw made' },
   linear: { title: 'Linear pattern', create: 'Create pattern', done: 'Pattern made' },
   circular: { title: 'Circular pattern', create: 'Create pattern', done: 'Pattern made' },
   mirror: { title: 'Mirror', create: 'Create mirror', done: 'Mirrored' },
@@ -91,7 +95,14 @@ export function draftOf(kind: OpenKind, part: PartDocument, feature: AuthoredFea
   }
   if (kind === 'hole') {
     const hole = feature?.kind === 'hole' ? feature : undefined;
-    return { kind, id, through: hole ? hole.depthMm === null : true, depth: text(hole?.depthMm ?? 5), face: hole?.face ?? null, u: text(hole?.at[0] ?? 0), v: text(hole?.at[1] ?? 0), diameter: text(hole?.diameterMm ?? 5) };
+    const { check, ...standard } = hole?.standard ?? {};
+    return {
+      kind, id, through: hole ? hole.depthMm === null : true, depth: text(hole?.depthMm ?? 5), face: hole?.face ?? null, u: text(hole?.at[0] ?? 0), v: text(hole?.at[1] ?? 0), diameter: text(hole?.diameterMm ?? 5),
+      standard: hole?.standard ? standard as HoleStandard : null, check: check ?? null,
+    };
+  }
+  if (kind === 'fastener') {
+    return { kind, id, screw: (feature as FastenerFeature).standard };
   }
   if (kind === 'fillet' || kind === 'chamfer') {
     const blend = feature?.kind === 'fillet' || feature?.kind === 'chamfer' ? feature : undefined;
@@ -138,6 +149,13 @@ export function cutsBackward(part: PartDocument, sketch: PartFeature | undefined
   return [0, 1, 2].reduce((sum, i) => sum + (middle[i] - frame.origin[i]) * frame.n[i], 0) < -1e-6;
 }
 
+/** The diameter a hole panel holds, in millimetres. Left as the named screw filled it in, it is that screw's
+ * exact size, whatever the display rounded it to. */
+export function draftDiameter({ diameter, standard }: Pick<Extract<FeatureDraft, { kind: 'hole' }>, 'diameter' | 'standard'>, units: AuthoringUnit, original?: number): number {
+  const wanted = standard ? holeDiameterMm(standard) : undefined;
+  return typedLength(diameter, units, wanted !== undefined && diameter.trim() === lengthFieldText(wanted, units) ? wanted : original);
+}
+
 /** The feature a complete draft describes. Throws what is still missing. */
 export function featureFrom(draft: FeatureDraft, part: PartDocument, units: AuthoringUnit, frames: ReadonlyMap<string, PlaneFrame>): AuthoredFeature {
   const existing = part.features.find((feature): feature is AuthoredFeature => feature.id === draft.id);
@@ -154,11 +172,11 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     if (!(angleDeg >= 1 && angleDeg <= 360)) throw Error('Enter an angle from 1 to 360 degrees.');
     return { ...base, kind: 'revolve', sketchId: draft.sketchId, axisId: draft.axisId, angleDeg };
   }
-  const positive = (value: string, what: string, original?: number) => {
-    const result = length(value, original);
+  const within = (result: number, what: string) => {
     if (!Number.isFinite(result) || result <= 0 || result > 100000) throw Error(`Enter ${what} greater than zero.`);
     return result;
   };
+  const positive = (value: string, what: string, original?: number) => within(length(value, original), what);
   const signed = (value: string, what: string, original?: number) => {
     const result = length(value, original);
     if (!Number.isFinite(result) || Math.abs(result) > 100000) throw Error(`Enter ${what}.`);
@@ -179,7 +197,17 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     const held = existing?.kind === 'hole' ? existing : undefined;
     const at = [draft.u, draft.v].map((value, i) => length(value, held?.at[i])) as [number, number];
     if (at.some(value => !Number.isFinite(value))) throw Error('Enter both center coordinates.');
-    return { ...base, kind: 'hole', face: draft.face, at, diameterMm: positive(draft.diameter, 'a diameter', held?.diameterMm), depthMm: draft.through ? null : positive(draft.depth, 'a depth', held?.depthMm ?? undefined) };
+    const diameterMm = within(draftDiameter(draft, units, held?.diameterMm), 'a diameter');
+    // A diameter typed by hand is its own size, and names no screw.
+    const standard = draft.standard && followsStandard(diameterMm, draft.standard)
+      ? { ...draft.standard, ...draft.check && (draft.check.shearN > 0 || draft.check.planes !== null) && { check: draft.check } } : undefined;
+    return { ...base, kind: 'hole', face: draft.face, at, diameterMm, depthMm: draft.through ? null : positive(draft.depth, 'a depth', held?.depthMm ?? undefined), ...standard && { standard } };
+  }
+  if (draft.kind === 'fastener') {
+    const name = screwName(draft.screw);
+    // Named for its size until the designer names it.
+    const renamed = existing?.kind === 'fastener' && existing.name.toLowerCase() !== screwName(existing.standard).toLowerCase();
+    return { ...base, ...!renamed && { name: name.charAt(0).toUpperCase() + name.slice(1) }, kind: 'fastener', standard: draft.screw };
   }
   if ('edges' in draft) {
     if (!draft.edges.length) throw Error('Choose at least one edge.');
@@ -319,7 +347,7 @@ export function pickedEdge(draft: FeatureDraft, solid: KernelSolid | null, edge:
 
 /** Whether clicks in the view choose faces or edges for this draft. */
 export function clickTarget(draft: FeatureDraft): 'face' | 'edge' | null {
-  if (draft.kind === 'cut' || draft.kind === 'revolve') return null;
+  if (draft.kind === 'cut' || draft.kind === 'revolve' || draft.kind === 'fastener') return null;
   if (draft.kind === 'fillet' || draft.kind === 'chamfer') return 'edge';
   return draft.kind === 'pattern' && (draft.aim === 'along' || draft.aim === 'along2') ? 'edge' : 'face';
 }

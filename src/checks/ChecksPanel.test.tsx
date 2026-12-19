@@ -4,7 +4,7 @@ import { ChecksPanel } from './ChecksPanel';
 import type { ChecksReport } from './types';
 
 const report: ChecksReport = {
-  documentId: 'arm', documentName: 'Arm', toFix: 2, counts: { pass: 1, fail: 1, 'not-checked': 1, 'out-of-date': 1 },
+  documentId: 'arm', documentName: 'Arm', toFix: 2, counts: { pass: 1, fail: 1, 'not-checked': 1, 'out-of-date': 1, note: 0 },
   needs: [
     { id: 'payload', label: 'Payload', stated: '1 kg', basis: 'You said', state: 'not-checked', why: 'Nothing has been checked against the payload yet.', show: { kind: 'design' }, checks: [] },
     { id: 'safety-factor', label: 'Required safety factor', stated: 'at least 2', basis: 'Assumed', state: 'fail', why: 'Fails in Motor against its ratings.', fix: 'Choose a stronger motor.', show: { kind: 'component', instanceId: 'm' }, checks: ['rating:m'] },
@@ -113,7 +113,7 @@ describe('the Checks panel', () => {
   });
 
   it('says so, rather than showing nothing, when there is nothing to check', () => {
-    panel({ report: { ...report, needs: [], checks: [], toFix: 0, counts: { pass: 0, fail: 0, 'not-checked': 0, 'out-of-date': 0 } } });
+    panel({ report: { ...report, needs: [], checks: [], toFix: 0, counts: { pass: 0, fail: 0, 'not-checked': 0, 'out-of-date': 0, note: 0 } } });
     expect(screen.getByText(/Nothing is checked yet/)).toBeInTheDocument();
     expect(screen.getByRole('status', { name: '' })).toHaveTextContent('Nothing to fix');
   });

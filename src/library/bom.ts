@@ -1,7 +1,9 @@
 /* The bill of materials of an assembly, split into what is bought and what is made.
  * Standard parts are priced from the library; custom parts have no price here, and the
  * totals say how much is missing. */
-import { isStandardPart, resolvePart, type AssemblyDocument } from '../precision/documents';
+import type { Rebuilt } from '../precision/partSolid';
+import { asLoaded } from './shearPlanes';
+import { isBought, isStandardPart, resolvePart, type AssemblyDocument } from '../precision/documents';
 import type { HarnessLine } from '../precision/harness';
 import { processes } from '../precision/processRules';
 import { isUnchosen } from './part';
@@ -38,8 +40,9 @@ const money = (value: number) => Math.round(value * 1e4) / 1e4;
 const decimal = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4, useGrouping: false });
 const worst = ['over', 'incomplete', 'not-checked', 'within'] as const;
 
-export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = sharedView): Bom {
-  const groups = new Map<string, { line: Omit<BomLine, 'quantity' | 'totalUsd' | 'check'>; quantity: number; verdicts: (typeof worst)[number][] }>();
+export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = sharedView, rebuilt?: Rebuilt): Bom {
+  const loaded = asLoaded(assembly, view, rebuilt);
+  const groups = new Map<string, { line: Omit<BomLine, 'quantity' | 'totalUsd' | 'check'>; quantity: number; verdicts: (typeof worst)[number][]; cautions: Set<string> }>();
   for (const instance of assembly.instances) {
     const part = resolvePart(assembly, instance.reference);
     const item = itemFor(part, view);
@@ -47,27 +50,31 @@ export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = 
     const group = groups.get(key) ?? {
       line: {
         key, name: item?.name ?? part.name,
-        kind: isStandardPart(part) ? 'standard' as const : 'custom' as const,
+        kind: isBought(part) ? 'standard' as const : 'custom' as const,
         category: item?.category ?? null,
         designation: item?.designation ?? (part.source.kind !== 'library' ? 'Custom part'
           : isUnchosen(part) ? 'No library part chosen'
             : isStandardPart(part) ? `${part.source.itemId} v${part.source.version}, not in this library`
               : `My library, version ${part.source.version}`),
         price: item?.price ?? null,
-        made: isStandardPart(part) ? null
+        made: isBought(part) ? null
           : { process: part.manufacturing ? processes[part.manufacturing.process].name : null, material: part.material?.name ?? null },
       },
-      quantity: 0, verdicts: [],
+      quantity: 0, verdicts: [], cautions: new Set<string>(),
     };
     group.quantity++;
-    if (item) group.verdicts.push(checkSelection(item, instance.demand).verdict);
+    if (item) {
+      const { verdict, checks } = checkSelection(loaded(instance, item), instance.demand);
+      group.verdicts.push(verdict);
+      for (const { rating } of checks) if (rating?.caution) group.cautions.add(rating.caution);
+    }
     groups.set(key, group);
   }
   const lines = [...groups.values()]
-    .map(({ line, quantity, verdicts }): BomLine => ({
+    .map(({ line, quantity, verdicts, cautions }): BomLine => ({
       ...line, quantity,
       totalUsd: line.price ? money(line.price.amountUsd * quantity) : null,
-      check: verdicts.length ? verdictLabels[worst.find(verdict => verdicts.includes(verdict))!] : '',
+      check: verdicts.length ? [verdictLabels[worst.find(verdict => verdicts.includes(verdict))!], ...cautions].join('. ') : '',
     }))
     .sort((a, b) => Number(b.kind === 'standard') - Number(a.kind === 'standard') || a.name.localeCompare(b.name));
   const unpriced = lines.filter(line => line.totalUsd === null);

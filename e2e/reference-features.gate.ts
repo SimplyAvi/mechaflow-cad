@@ -91,3 +91,128 @@ test('a plane, a polygon pocket, a pattern and a thread are built, saved and reo
     await stop();
   }
 });
+
+/**
+ * Standard screws in the real app: a hole takes its size from a screw and says whether that screw would shear off,
+ * a change of size changes both, and a screw is modeled as its own part and kept through a reload.
+ */
+test('a hole is made for a standard screw, its shear follows the size, and a screw is its own part', async ({ page }, testInfo) => {
+  const stop = await startBackend(testInfo.outputPath('api-artifacts'));
+  try {
+    page.setDefaultTimeout(20_000);
+    await page.goto(workspacePath);
+    await command(page, 'New part');
+    await command(page, 'Rectangle');
+    await page.getByRole('button', { name: 'XY', exact: true }).click();
+    await point(page, 0, 0);
+    await point(page, 40, 30);
+    await command(page, 'Finish sketch');
+    await command(page, 'Extrude');
+    await page.getByLabel('Extrusion depth (mm)').fill('10');
+    await page.getByRole('button', { name: 'Create extrusion' }).click();
+
+    await command(page, 'Hole');
+    await choose(page, 'Start face', 'Top face');
+    const diameter = page.getByRole('textbox', { name: 'Diameter (mm)', exact: true });
+    const size = page.getByRole('combobox', { name: 'Screw size', exact: true });
+    await size.selectOption('M5');
+    await expect(diameter).toHaveValue('5.5');
+    await expect(page.getByRole('combobox', { name: 'Screw', exact: true })).toHaveValue('socket-head');
+    await page.getByText('Will the screw shear off?').click();
+    await page.getByRole('textbox', { name: 'Load across the screw (N)' }).fill('5000');
+    // The planes that cut the screw are the walls the hole drills, so it is not judged until the hole is made.
+    await expect(page.getByText(/The planes are counted once the hole is made/)).toBeVisible();
+    await page.getByRole('button', { name: 'Create hole' }).click();
+    const hole = tree(page).getByRole('button', { name: /^Hole 1/ });
+    await hole.dblclick();
+    await expect(page.getByRole('combobox', { name: 'Shear planes' }).locator('option').first()).toHaveText('As drawn (1)');
+    await expect(page.getByText(/inside the safety factor/)).toBeVisible();
+    await size.selectOption('M8');
+    await expect(diameter).toHaveValue('9');
+    await expect(page.getByText(/The screw will not shear off/)).toBeVisible();
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+
+    const tab = (name: string) => commands(page).getByRole('tab', { name, exact: true }).click();
+    await tab('Analyze');
+    const checks = commands(page).getByRole('button', { name: /^Checks/ });
+    await checks.click();
+    await expect(page.getByRole('region', { name: 'Checks', exact: true })).toContainText('M8 socket head cap screw, class 8.8');
+    await checks.click();
+    await tab('Features');
+
+    await command(page, 'New screw');
+    await page.getByRole('combobox', { name: 'Screw size', exact: true }).selectOption('M6');
+    await page.getByRole('combobox', { name: 'Screw length', exact: true }).selectOption('30');
+    await page.getByRole('button', { name: 'Apply' }).click();
+    const screw = /M6 × 30 socket head cap screw, class 8\.8/;
+    await expect(tree(page).getByRole('button', { name: screw })).toBeVisible();
+    await command(page, 'Save');
+    await expect(page.getByRole('contentinfo')).toContainText('Saved M6 × 30');
+    await page.reload();
+    await page.getByRole('button', { name: 'Open…' }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: /M6 × 30/ }).first().click();
+    await expect(tree(page).getByRole('button', { name: screw })).toBeVisible();
+  } finally {
+    await stop();
+  }
+});
+
+test('joined holes made for different screws are noted, and the matching size is one review', async ({ page }, testInfo) => {
+  const stop = await startBackend(testInfo.outputPath('api-artifacts'));
+  try {
+    page.setDefaultTimeout(20_000);
+    await page.goto(workspacePath);
+    const title = page.getByRole('textbox', { name: 'Document name' });
+    /** A 40 by 30 plate with a hole through its middle for a screw, saved as `name`. */
+    const plate = async (name: string, size: string, made: 'holeMm' | 'tapMm') => {
+      await command(page, 'New part');
+      await title.fill(name);
+      await title.press('Enter');
+      await command(page, 'Rectangle');
+      await page.getByRole('button', { name: 'XY', exact: true }).click();
+      await point(page, 0, 0);
+      await point(page, 40, 30);
+      await command(page, 'Finish sketch');
+      await command(page, 'Extrude');
+      await page.getByLabel('Extrusion depth (mm)').fill('5');
+      await page.getByRole('button', { name: 'Create extrusion' }).click();
+      await command(page, 'Hole');
+      await choose(page, 'Start face', 'Top face');
+      await page.getByRole('combobox', { name: 'Screw size', exact: true }).selectOption(size);
+      await page.getByRole('combobox', { name: 'Hole type', exact: true }).selectOption(made);
+      await page.getByRole('button', { name: 'Create hole' }).click();
+      await expect(tree(page).getByRole('button', { name: /^Hole 1/ })).toBeVisible();
+      await command(page, 'Save');
+      await expect(page.getByRole('contentinfo')).toContainText(`Saved ${name}`);
+    };
+    await plate('Base plate', 'M4', 'tapMm');
+    await plate('Top plate', 'M5', 'holeMm');
+
+    await command(page, 'New assembly');
+    for (const name of ['Base plate', 'Top plate']) {
+      await command(page, 'Insert component');
+      await page.getByRole('dialog', { name: 'Insert a component' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+      await page.getByRole('region', { name: /^Placing / }).getByRole('button', { name: 'Place', exact: true }).click();
+    }
+    await command(page, 'Mate');
+    const mate = page.getByRole('region', { name: 'New mate' });
+    await mate.getByRole('combobox', { name: 'Base component' }).selectOption({ label: 'Base plate' });
+    await mate.getByRole('combobox', { name: 'Base point' }).selectOption({ label: '+Z face' });
+    await mate.getByRole('combobox', { name: 'Moving component' }).selectOption({ label: 'Top plate' });
+    await mate.getByRole('combobox', { name: 'Moving point' }).selectOption({ label: '−Z face' });
+    await mate.getByRole('combobox', { name: 'Mate type' }).selectOption({ label: 'Fastened' });
+    await mate.getByRole('button', { name: 'Create mate' }).click();
+
+    // Said at the join, and on the mate, and never in the way of anything.
+    const mismatch = "M4 threaded hole in Base plate and M5 clearance hole in Top plate: these don't take the same bolt.";
+    await expect(page.getByRole('contentinfo')).toContainText(`Mate added. Note: ${mismatch}`);
+    const selected = page.getByRole('region', { name: 'Selected mate' });
+    await expect(selected).toContainText(mismatch);
+    await selected.getByRole('button', { name: 'Review: make the Base plate hole an M5 threaded hole (Ø4.2 mm)' }).click();
+    const change = page.getByRole('article', { name: 'Make the Base plate hole an M5 threaded hole (Ø4.2 mm)' });
+    await change.getByRole('button', { name: 'Accept', exact: true }).click();
+    await expect(selected).not.toContainText(mismatch);
+  } finally {
+    await stop();
+  }
+});

@@ -4,8 +4,8 @@
  * Other features that need a standard part (decomposition templates, recipes) use
  * `libraryPartDocument(itemId)`; its `source` is the link back to the library. */
 import {
-  identity, insertPart, isStandardPart, resolvePart,
-  type AssemblyDocument, type AssemblyInstance, type InstanceDemand, type PartDocument,
+  identity, insertPart, isBought, resolvePart,
+  type AssemblyDocument, type AssemblyInstance, type InstanceDemand, type ShearPlane, type PartDocument,
   USER_LIBRARY_ID, isSwept } from '../precision/documents';
 import { partExtent } from '../precision/partSolid';
 import { featureSize } from '../precision/model';
@@ -33,7 +33,7 @@ export interface Placed { instance: AssemblyInstance; part: PartDocument; item?:
 /** Every placement of an off-the-shelf part, with its library item when its pinned version is known. */
 export const standardInstances = (assembly: AssemblyDocument, view: LibraryView = sharedView): Placed[] => assembly.instances.flatMap(instance => {
   const part = resolvePart(assembly, instance.reference);
-  return isStandardPart(part) ? [{ instance, part, item: itemFor(part, view) }] : [];
+  return isBought(part) ? [{ instance, part, item: itemFor(part, view) }] : [];
 });
 
 /** The extent of a part that one sketch and depth do not describe: one with a revolve or several bosses. */
@@ -87,6 +87,16 @@ const revised = (assembly: AssemblyDocument, change: (draft: AssemblyDocument) =
 };
 
 /** State, or clear, what the design asks of one placed part. */
+/** How a screw is cut across, where that differs from what its joint shows. */
+export function setShearPlane(assembly: AssemblyDocument, instanceId: string, shearPlane: ShearPlane | null): AssemblyDocument {
+  return revised(assembly, draft => {
+    const instance = draft.instances.find(item => item.id === instanceId);
+    if (!instance) throw Error('That part is no longer in the assembly.');
+    if (shearPlane) instance.shearPlane = shearPlane;
+    else delete instance.shearPlane;
+  });
+}
+
 export function setDemand(assembly: AssemblyDocument, instanceId: string, demand: InstanceDemand | null): AssemblyDocument {
   return revised(assembly, draft => {
     const instance = draft.instances.find(item => item.id === instanceId);

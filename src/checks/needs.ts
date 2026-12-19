@@ -6,7 +6,7 @@ import type { CadDocument } from '../precision/documents';
 import type { Charter } from '../workspace/charter';
 import { intentDefaults, requiredSafetyFactorOf } from '../workspace/charter';
 import { toStored, type Units } from '../units/units';
-import { worstOf, type CheckEntry, type CheckState, type NeedEntry, type NeedId, type ShowTarget, type StatedNeed } from './types';
+import { worstOf, type CheckEntry, type Verdict, type NeedEntry, type NeedId, type ShowTarget, type StatedNeed } from './types';
 
 /** The project's required safety factor, and whether the project set it or it is the default. */
 export const requiredSafetyFactor = (charter: Charter | null | undefined): { value: number; basis: 'default' | 'set' } =>
@@ -118,15 +118,16 @@ export function judgeNeeds(stated: ReadonlyMap<string, StatedNeed>, safetyFactor
   }
 
   return rows.map((row): NeedEntry => {
-    const judging = row.need ? checks.filter(check => check.needs.includes(row.need!)) : [];
+    // A note judges nothing: only a check that reaches a verdict can bear on a need.
+    const judging = row.need ? checks.filter((check): check is CheckEntry & { state: Verdict } => check.state !== 'note' && check.needs.includes(row.need!)) : [];
     const base = { id: row.id, label: row.label, stated: row.text, basis: row.basis, checks: judging.map(check => check.id) };
     if (!judging.length) {
       const reason = row.need ? unjudged[row.need] : { why: 'Nothing judges this yet.' };
       return { ...base, state: 'not-checked', why: reason.why, ...reason.fix && { fix: reason.fix }, show: design };
     }
     const state = worstOf(judging.map(check => check.state))!;
-    const among = (wanted: CheckState) => judging.filter(check => check.state === wanted);
-    const titles = (wanted: CheckState) => listed(among(wanted).map(check => check.title));
+    const among = (wanted: Verdict) => judging.filter(check => check.state === wanted);
+    const titles = (wanted: Verdict) => listed(among(wanted).map(check => check.title));
     const first = among(state)[0]!;
     const why = {
       fail: `Fails in ${titles('fail')}.`,

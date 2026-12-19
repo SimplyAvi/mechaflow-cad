@@ -194,7 +194,7 @@ function massBudget(figures: Figures): Outcome {
   facts.push(mass.counted ? `Placed components weigh ${quantity(mass.massKg, 'kg')} (${mass.counted} of them).` : 'No placed component has a mass yet.');
   if (mass.unbuilt.length) facts.push(`Still building: ${mass.unbuilt.join(', ')}.`);
   if (partsInTree > partsWeighed) facts.push(`${partsInTree - partsWeighed} of ${partsInTree} parts in the tree have no mass yet${mass.counted ? ', so the placed total is only a floor' : ''}.`);
-  const method = 'A sum, not a simulation: the placed components’ volume times catalog density, or their published mass, compared with the budget. Occupants, fluids and unmodeled parts are not included.';
+  const method = 'A sum, not a simulation: the placed components’ volume times catalog density, or the mass the library publishes or estimates for them, compared with the budget. Occupants, fluids and unmodeled parts are not included.';
   if (budget === null) return { verdict: 'unknown', headline: 'No budget recorded', target, facts, method };
   if (mass.massKg > budget) return { verdict: 'short', headline: `${quantity(mass.massKg, 'kg')} already placed`, target, facts, method };
   if (estimate === null) {

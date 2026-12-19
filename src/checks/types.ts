@@ -9,6 +9,7 @@ import type { CadDocument } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
 import type { LibraryView } from '../library/view';
 import type { Category } from '../library/catalog';
+import type { HoleOffer } from '../library/holeFit';
 import type { PartCheck } from '../precision/useChecks';
 import type { FitResult } from '../precision/fit';
 import type { WireFitResult } from '../precision/wireFit';
@@ -16,17 +17,19 @@ import type { SolveResult } from '../solver/api';
 import type { Units } from '../units/units';
 import type { BudgetRate } from '../workspace/charter';
 
-export type CheckState = 'pass' | 'fail' | 'not-checked' | 'out-of-date';
+/** A note is something worth reading that may be exactly what the designer means: it never counts as something to fix. */
+export type Verdict = 'pass' | 'fail' | 'not-checked' | 'out-of-date';
+export type CheckState = Verdict | 'note';
 
 /** The words the user sees, and the order the worst comes first. */
 export const stateLabels: Record<CheckState, string> = {
-  pass: 'Pass', fail: 'Fail', 'not-checked': 'Not checked', 'out-of-date': 'Out of date',
+  pass: 'Pass', fail: 'Fail', 'not-checked': 'Not checked', 'out-of-date': 'Out of date', note: 'Note',
 };
 /** The tag of a Pass that carries a caution: it is not a bare Pass. */
 export const tagLabel = (state: CheckState, caution?: string): string => state === 'pass' && caution ? 'Pass - read first' : stateLabels[state];
-export const stateOrder: readonly CheckState[] = ['fail', 'out-of-date', 'not-checked', 'pass'];
-export const worstOf = (states: readonly CheckState[]): CheckState | null =>
-  stateOrder.find(state => states.includes(state)) ?? null;
+export const stateOrder: readonly CheckState[] = ['fail', 'out-of-date', 'note', 'not-checked', 'pass'];
+export const worstOf = <S extends CheckState>(states: readonly S[]): S | null =>
+  stateOrder.find((state): state is S => (states as readonly CheckState[]).includes(state)) ?? null;
 
 /** What a need is judged by. Checks name the needs they bear on by these. */
 export type NeedId = 'payload' | 'reach' | 'cycle-time' | 'weight-limit' | 'budget' | 'grip-force' | 'safety-factor';
@@ -62,7 +65,7 @@ export type Detail = { kind: 'findings'; versionId: string; instanceId: string |
 /** A fix the check can put in the review queue instead of only describing. Nothing changes until it is accepted. */
 export interface Remedy {
   label: string;
-  action: { kind: 'joint-thread'; jointIds: string[]; thread: string };
+  action: { kind: 'joint-thread'; jointIds: string[]; thread: string } | { kind: 'hole-size'; offer: HoleOffer };
 }
 
 /** One line of a check's working: what it takes against what it can take, with the share used. */
@@ -120,7 +123,7 @@ export interface NeedEntry {
   stated: string;
   /** Where it came from: "You said", "Assumed", "Project setting". */
   basis: string;
-  state: CheckState;
+  state: Verdict;
   why: string;
   fix?: string;
   show: ShowTarget;
