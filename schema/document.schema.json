@@ -2154,6 +2154,15 @@
           "maximum": 100000,
           "title": "Valuemm",
           "type": "number"
+        },
+        "axis": {
+          "default": null,
+          "enum": [
+            "u",
+            "v"
+          ],
+          "title": "Axis",
+          "type": "string"
         }
       },
       "required": [
@@ -8544,7 +8553,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.39",
+      "const": "2.40",
       "title": "Schema Version",
       "type": "string"
     },

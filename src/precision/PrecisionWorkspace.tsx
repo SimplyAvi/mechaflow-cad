@@ -544,7 +544,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
   const onPlanePick = useEffectEvent(modeling.pickPlane);
   const onSketchPoint = useEffectEvent(modeling.click);
-  const onLabel = useEffectEvent(modeling.openDimension);
+  const onLabel = useEffectEvent(modeling.activateLabel);
   const onLabelMove = useEffectEvent(modeling.moveDimension);
   const onSketchDragStart = useEffectEvent(modeling.sketchDragStart);
   const onSketchDragHover = useEffectEvent(modeling.sketchDragHover);
@@ -1593,6 +1593,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const instructions = error ? '3D view unavailable'
     : carried?.via === 'drag' ? 'Drop to place · Point at a face or hole to mate · Alt places without mating'
     : carried ? 'Click to place · Point at a face or hole to mate · Alt places without mating · X, Y, Z turn · Arrows nudge · Escape puts it at the origin'
+    : presentation.mode === 'draw' && modeling.defining.open ? (modeling.defining.suggestions.length ? 'Keep, type or skip each suggested value · Drag blue geometry to move it · Escape closes Fully define' : 'Escape closes Fully define')
     : presentation.mode === 'pick-plane' ? modeling.choosingFace ? 'Click a datum plane or a flat face of the solid · Drag to orbit' : 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
       : presentation.mode === 'draw'
         ? modeling.tool === 'select' ? 'Click geometry to select it · Drag blue geometry to move it · Escape steps back · Drag the background to orbit'

@@ -1,6 +1,6 @@
 import {
   Activity, Anchor, Bolt, BookMarked, Box, Boxes, Cable, Check, Circle, CircleQuestionMark, DraftingCompass, Drill, Download, Equal, Expand, Eye,
-  Factory, FilePlus, FileText, FlaskConical, FlipHorizontal2, FolderOpen, Gauge, Hexagon, Inbox, LibraryBig, Link2, ListChecks, ListTree, Maximize2, MousePointer2,
+  Factory, FilePlus, FileText, FlaskConical, FlipHorizontal2, FolderOpen, Gauge, Hexagon, Inbox, LibraryBig, Link2, ListChecks, ListTree, LocateFixed, Maximize2, MousePointer2,
   MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, Ruler, RulerDimensionLine, Save, Scale, ScanLine,
   Slash, Spline, Square, SquareArrowOutUpRight, SquareDashed, SquarePen, SquareRoundCorner, Store, Trash2, Undo2, VectorSquare, WandSparkles, Waypoints, X, type LucideIcon,
 } from 'lucide-react';
@@ -308,6 +308,12 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       hint: 'Put a dimension on the drawing',
       reason: (!sketching ? 'Dimensions belong to a sketch. Use Edit sketch.' : notDrawing) || solverDown,
       run: modeling.dimensionTool,
+    },
+    fullyDefine: {
+      icon: LocateFixed, label: 'Fully define', shortcuts: [{ key: 'd', shift: true }], geometry: true,
+      pressed: modeling.defining.open, hint: 'Show what is still free, and finish it if you want to',
+      reason: (!sketching ? 'Fully define works in a sketch. Use Edit sketch.' : noEdges) || solverDown,
+      run: modeling.toggleDefine,
     },
     coordinates: {
       icon: ScanLine,

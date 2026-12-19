@@ -2924,6 +2924,68 @@ export const drawFreely = (id: string): Step => ({
   },
 });
 
+/** Ask what is still free in a drawn sketch, take some suggestions, leave one, and carry on. */
+export const fullyDefine = (id: string): Step => ({
+  id: `${id}.fully-define`,
+  title: 'Ask to fully define a drawn sketch: keep, type and skip suggested values on the drawing, then finish with one left free',
+  run: async (context) => {
+    const { page, expect } = context;
+    const sketch = await beginSketch(context, 'Rectangle');
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
+    await page.waitForTimeout(600);
+    const box = (await viewport.boundingBox())!;
+    const at = (x: number, y: number): [number, number] => [box.x + box.width * x, box.y + box.height * y];
+    await page.mouse.move(...at(0.32, 0.25));
+    await page.mouse.down();
+    await page.mouse.move(...at(0.58, 0.58), { steps: 8 });
+    await page.mouse.up();
+    await page.getByRole('button', { name: 'Circle', exact: true }).click();
+    await page.mouse.click(...at(0.41, 0.38));
+    await page.mouse.click(...at(0.44, 0.38));
+    await expect(sketch.state).toContainText('Under-defined · 7 sizes or positions left');
+
+    // Nothing is asked of the user until they ask for it.
+    const panel = page.getByRole('region', { name: 'Fully define' });
+    const suggested = page.locator('.sketch-label.is-ghost');
+    await expect(panel).toHaveCount(0);
+    await expect(suggested).toHaveCount(0);
+    await page.getByRole('button', { name: 'Fully define', exact: true }).click();
+    const rows = panel.getByRole('listitem');
+    await expect(rows).toHaveCount(7);
+    await expect(suggested).toHaveCount(7);
+
+    // A value on the drawing finds its row, and typing into it moves the sketch.
+    await suggested.filter({ hasText: 'Ø' }).click();
+    const size = panel.getByRole('button', { name: /^Keep as drawn: Circle 1, Size/ });
+    await expect(size).toBeFocused();
+    await panel.getByRole('button', { name: /^Type value: Circle 1, Size/ }).click();
+    const value = page.getByRole('textbox', { name: /^Diameter/ });
+    await expect(value).toBeFocused();
+    await value.fill('10');
+    await value.press('Enter');
+    await expect(sketch.elements.getByRole('button', { name: /^Remove Diameter 10 mm/ })).toBeVisible();
+    await expect(rows).toHaveCount(6);
+
+    await panel.getByRole('button', { name: /^Keep as drawn: .*Length/ }).first().click();
+    await expect(rows).toHaveCount(5);
+    await panel.getByRole('button', { name: /^Skip: Circle 1, Position up/ }).click();
+    await expect(panel.getByText('Left free')).toBeVisible();
+    await panel.getByRole('button', { name: 'Keep all as drawn' }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(panel.getByRole('status').first()).toContainText('Under-defined · 1 size or position left');
+
+    // Closing it leaves that one free, and nothing waits for it.
+    await panel.getByRole('button', { name: 'Close Fully define' }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(sketch.state).toContainText('Under-defined · 1 size or position left');
+    await page.getByRole('button', { name: 'Finish sketch' }).first().click();
+    await expect(page.getByRole('region', { name: 'Next step' })).toBeVisible();
+
+    await leaveForCockpit(context);
+  },
+});
+
 /** A new sketch on XY in the new workspace, with one drawing tool chosen. */
 const beginSketch = async (context: StepContext, tool: 'Rectangle' | 'Circle') => {
   const { page, expect } = context;

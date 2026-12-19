@@ -7,7 +7,7 @@ const licenses = [['LICENSE_LGPL_21.txt', 'LGPL 2.1'], ['OCCT_LGPL_EXCEPTION.txt
 
 const groups: { title: string; ids: (keyof Commands)[] }[] = [
   { title: 'Documents and edits', ids: ['undo', 'redo', 'save', 'open', 'help'] },
-  { title: 'Sketch tools', ids: ['newSketch', 'editSketch', 'select', 'line', 'rectangle', 'circle', 'arc', 'centerline', 'polygon', 'coordinates', 'dimension', 'delete', 'closeProfile', 'finishSketch'] },
+  { title: 'Sketch tools', ids: ['newSketch', 'editSketch', 'select', 'line', 'rectangle', 'circle', 'arc', 'centerline', 'polygon', 'coordinates', 'dimension', 'fullyDefine', 'delete', 'closeProfile', 'finishSketch'] },
   { title: 'Features', ids: ['extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane'] },
   { title: 'View and selection', ids: ['fit', 'tree', 'references', 'parts', 'explode', 'visibility', 'filterBody', 'filterFace', 'filterEdge'] },
 ];
@@ -49,6 +49,8 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLab
       <dd>Click or drag to draw. Clicks snap to points, edges, level and upright, and a line drawn level or upright, or a point put on an edge, stays that way. Type a number while a line, rectangle or circle is under way to set its exact size. Enter coordinates places points by number, without a pointer. With Select, drag blue geometry to move it; dark geometry holds still.</dd>
       <dt>Size and constrain a sketch</dt>
       <dd>Dimension is a tool: click a line, circle or arc for its size, two points for a distance, or two lines for an angle, then click where the value goes. A distance to a line is not supported yet. Enter keeps the size as drawn, or type another. Drag a value to move it, click it to change it. For constraints, choose Select, pick geometry in the view or the list, then the constraint. Blue can still move, dark is fully defined, dashed red is over-defined.</dd>
+      <dt>Fully define, when you want it</dt>
+      <dd>Fully define (Shift+D) shows what is still free: arrows on each point and curve for what can still change (across, up, size or angle), and a dashed value for every size and position left, as drawn. Keep one as drawn, type another, or skip it; Keep all as drawn takes the rest. Positions are measured from the sketch's level and upright edges, or from the origin. Nothing waits for a fully defined sketch: close the list and carry on.</dd>
       <dt>Change a solid</dt>
       <dd>The Features tab groups tools by what they do: Extrude, Revolve and Loft add material, the first making the solid and each later one joined to it (a loft blends through its profiles in the order its panel lists them), Cut and Hole remove it, Fillet and Chamfer change edges. Cut removes a sketched profile; draw it on the Sketch tab, or start with Cut. Hole, Fillet and Chamfer take the face or edge already selected, or one you click or choose from a list, and show the result before you keep it. A hole lands where you click at a default size: drag it, and type its size beside it, or open Exact values. Double-click a feature in the tree to edit it.</dd>
       <dt>Assemble parts</dt>

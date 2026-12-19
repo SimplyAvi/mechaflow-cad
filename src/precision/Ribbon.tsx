@@ -34,7 +34,7 @@ const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] =
   sketch: sketching ? [
     { label: 'Sketch', large: ['finishSketch'], medium: ['cancelSketch', 'closeProfile', 'delete'] },
     { label: 'Draw', small: ['select', 'line', 'rectangle', 'circle', 'arc', 'centerline', 'polygon'] },
-    { label: 'Constrain', large: ['dimension'], small: [...constraintKinds] },
+    { label: 'Constrain', large: ['dimension'], medium: ['fullyDefine'], small: [...constraintKinds] },
   ] : [
     { label: 'Sketch', large: ['newSketch'], medium: ['editSketch'] },
     { label: 'Draw', small: ['startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon'] },

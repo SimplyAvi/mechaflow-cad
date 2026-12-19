@@ -177,12 +177,12 @@ describe('documents shared with the backend', () => {
     expect(() => openDocument(patched(modeled, set as Record<string, unknown>))).toThrow();
   });
 
-  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
+  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
     expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   // Every step since 2.29 adds only optional fields, feature kinds and metadata records, so it changes the number alone.
-  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
+  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
     expect(openDocument({ ...modeled, schema_version: version })).toEqual({ ...modeled, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
@@ -228,8 +228,16 @@ describe('documents shared with the backend', () => {
     expect(openDocument({ ...featured, schema_version: '2.25' })).toEqual(featured);
   });
 
-  it('opens a 2.37 part as 2.39 with only its version changed', () => {
-    expect(openDocument({ ...featured, schema_version: '2.37' })).toEqual({ ...featured, schema_version: '2.39' });
+  it('opens a 2.37 part as the current version with only its version changed', () => {
+    expect(openDocument({ ...featured, schema_version: '2.37' })).toEqual({ ...featured, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
+  // The last version before a distance dimension could be held across or up alone.
+  it('opens a 2.39 hole made for a pin with only its version changed', () => {
+    const saved = structuredClone(featured);
+    const hole = saved.document.features.find(feature => feature.kind === 'hole')!;
+    Object.assign(hole, { standard: { component: 'pin', type: 'clevis', diameterMm: 6, grade: 'St', lengthMm: null, fit: 'clearance' } });
+    expect(openDocument({ ...saved, schema_version: '2.39' })).toEqual({ ...saved, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   it.each(invalidCases)('rejects $name', ({ set }) => {

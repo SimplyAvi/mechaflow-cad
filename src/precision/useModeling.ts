@@ -14,9 +14,11 @@ import { placesOn, useConnectorEditor } from './useConnectorEditor';
 import type { AuthoringUnit } from '../types';
 import { documentSolids, needsKernel } from './documentAdapter';
 import { sharedView, type LibraryView } from '../library/view';
-import { isBoss, resolvePart, type FaceReference, type LoftFeature, type ModifierFeature, type PartDocument, type BossFeature, isStandardPart } from './documents';
+import { isBoss, resolvePart, type FaceReference, type LoftFeature, type ModifierFeature, type PartDocument, type BossFeature, isStandardPart, identity } from './documents';
 import type { DraftKind } from './featureDraft';
 import { featurePreview } from './featurePreview';
+import { freedomMarks, withSuggestion, type Suggestion } from './fullyDefine';
+import { useFullyDefine } from './useFullyDefine';
 import { partMiddle } from './partSolid';
 import { loftOrder } from './loft';
 import { normalFrame, planeFramesOf, planeKeyOf, squareOver } from './planes';
@@ -250,6 +252,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   // The planes carry no labels, so pointing at a plane button lights up its plane.
   const [previewPlane, setPreviewPlane] = useState<string | null>(null);
   const { solver, solverStatus, retrySolver } = useSolver();
+  /** Fully define, asked for on the sketch being drawn. */
+  const defining = useFullyDefine(solver, session?.draft?.sketch);
   // The edge or face under the pointer or focus in a list, marked on the model.
   const [preview, setPreview] = useState<Highlight>(noHighlight);
   const editor = useFeatureEditor(documents, part, units);
@@ -280,6 +284,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     setStudying(null);
     setPreselected(null);
     setWriting(null);
+    defining.reset();
   }
 
   // The waiting sketch an extrude, revolve or cut takes: the one picked, else the newest.
@@ -806,6 +811,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     setEntry(null);
     drag.current = null;
     setProblem('');
+    defining.reset();
   };
 
   const end = (message: string) => {
@@ -1074,6 +1080,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     setPlaced(null);
     setEntry(null);
     setProblem('');
+    // Drawing or dimensioning by hand takes over from Fully define; selecting and dragging do not.
+    if (next !== 'select') defining.close();
     if (isDrawTool(next)) setPicked([]);
     // Line and arc continue the same run of edges; anything else ends it.
     if (next === 'line' || next === 'arc') {
@@ -1106,8 +1114,52 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     setTarget(sameDimension(draft.sketch, measured) ?? measured);
     setPlaced(null);
     setEntry(null);
+    defining.typing(null);
     setPanel('dimension');
     setProblem('');
+  };
+
+  /** Open Fully define on the sketch as it is drawn, or close it. */
+  const toggleDefine = () => {
+    if (!draft) return;
+    if (defining.open) {
+      defining.close();
+      return;
+    }
+    // Selecting and dragging stay in hand, so free geometry can be tried out while it is open.
+    endRun();
+    setTool('select');
+    setPanel(null);
+    setTarget(null);
+    setPlaced(null);
+    setEntry(null);
+    setPicked([]);
+    setProblem('');
+    defining.show();
+  };
+
+  /** Take suggestions at their drawn values, as one step. */
+  const keepSuggestions = (label: string, chosen: Suggestion[]) => changeDraft(label, current => ({
+    ...current,
+    sketch: chosen.reduce((sketch, item) => withSuggestion(sketch, item, identity(), defining.at.get(item.key)), current.sketch),
+  }));
+  const keepAll = () => keepSuggestions('Keep all as drawn', defining.suggestions.filter(item => !defining.skipped.has(item.key)));
+
+  /** Type a suggestion's value in the box beside its dimension. */
+  const typeSuggestion = ({ key, add }: Suggestion) => {
+    if (!('dimension' in add)) return;
+    setTarget({ ...add.dimension, id: identity() });
+    setPlaced(defining.at.get(key) ?? null);
+    setEntry(null);
+    setPanel('dimension');
+    setProblem('');
+    defining.typing(key);
+  };
+
+  /** A value on the drawing was clicked: a suggestion's finds its row, a dimension's opens it. */
+  const activateLabel = (id: string) => {
+    if (id.startsWith('ghost:')) defining.find(id.slice('ghost:'.length));
+    else openDimension(id);
   };
 
   /** The Dimension command: dimension what is picked, or take up the tool to pick on the drawing. */
@@ -1148,7 +1200,10 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     if (!move) return;
     const { draft: restored } = move.state;
     setSession({ ...session!, draft: restored, history: move.stack });
-    if (restored.pending.length) setTool(move.state.tool);
+    if (restored.pending.length) {
+      setTool(move.state.tool);
+      defining.close();
+    }
     setPicked(current => current.filter(id => elementKind(restored.sketch, id)));
     setPanel(null);
     setTarget(null);
@@ -1177,7 +1232,10 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   /** Back out one level: the unfinished shape, the tool, the selection, then an empty sketch. */
   const escape = () => {
     if (entry !== null) setEntry(null);
-    else if (tool === 'dimension') {
+    else if (defining.open) {
+      if (picked.length) setPicked([]);
+      else defining.close();
+    } else if (tool === 'dimension') {
       setProblem('');
       if (picked.length) setPicked([]);
       else chooseTool(draft?.sketch.entities.length ? 'select' : 'line');
@@ -1268,6 +1326,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     return { sketch: source, choices, preview };
   }, [part, frames, revolveDraft?.sketchId, revolveDraft?.axisId, revolveDraft?.angle]); // eslint-disable-line react-hooks/exhaustive-deps -- only these of the draft matter.
 
+  /** The geometry of the suggestion pointed at, lit with it. */
+  const pointed = useMemo(() => defining.suggestions.find(item => item.key === defining.active)?.subjects ?? [], [defining.suggestions, defining.active]);
   const loftDraft = editor.draft?.kind === 'loft' ? editor.draft : null;
 
   /** What the scene draws over the solids. */
@@ -1294,9 +1354,11 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
         ...session.face ? { planes: [], frames: { ...blank.frames, [key]: session.face.frame } } : { planes: [key] },
         activePlane: key,
         sketches: [{ plane: key, sketch: drawn, highlighted: false, states }],
-        selection: picked,
+        selection: pointed.length ? [...picked, ...pointed] : picked,
+        glow: defining.open,
         pending: isDrawTool(tool) ? { tool, anchors: [...from, ...pending], ...tool === 'polygon' ? { polygon } : {} } : null,
-        relations: relationMarks(sessionFrame!, drawn, solver ? heldRelations(drawn) : []), placing: unplaced, units, tool,
+        relations: [...relationMarks(sessionFrame!, drawn, solver ? heldRelations(drawn) : []), ...defining.open && analysis?.state === 'under' && !dragged ? freedomMarks(sessionFrame!, drawn, analysis.loose) : []],
+        placing: unplaced, units, tool,
       };
     }
     const datums = part.datumPlanes.map(plane => plane.plane as string);
@@ -1322,7 +1384,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       sketches,
       selection: revolveDraft ? [revolveDraft.axisId] : [],
     };
-  }, [part, session, selection, previewPlane, analysis, analyses, picked, tool, polygon, frames, planes, dragged, unplaced, units, solver, editor.draft === null, picking === null, revolveDraft?.sketchId, revolveDraft?.axisId, loftDraft?.sketchIds]); // eslint-disable-line react-hooks/exhaustive-deps -- only whether picking matters.
+  }, [part, session, selection, previewPlane, analysis, analyses, picked, tool, polygon, frames, planes, dragged, unplaced, units, solver, editor.draft === null, picking === null, revolveDraft?.sketchId, revolveDraft?.axisId, loftDraft?.sketchIds, defining.open, pointed]); // eslint-disable-line react-hooks/exhaustive-deps -- only whether picking matters.
 
   /** The dimension being entered, as it is drawn. One that is new or put somewhere else waits
    * where it was put until its value is taken. */
@@ -1338,8 +1400,14 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const onSketch = presentation.sketches.find(item => presentation.mode === 'draw' || item.highlighted);
     const kept = onSketch && !revolveDraft && !loftDraft ? sketchLabels(presentation.frames?.[onSketch.plane] ?? onSketch.plane as SketchPlane, onSketch.sketch, units, analysis) : [];
     const waiting = editing?.waiting;
-    return waiting ? [...kept.filter(label => label.id !== waiting.id), waiting] : kept;
-  }, [presentation, units, analysis, editing, revolveDraft === null, loftDraft === null]); // eslint-disable-line react-hooks/exhaustive-deps -- only whether revolving or lofting matters.
+    // Suggested values, drawn dashed. A drag shows the shape as it would be, without them.
+    const ghosts = !draft || !sessionFrame || dragged ? [] : defining.suggestions.flatMap(({ key, add }) => {
+      if (!('dimension' in add) || defining.skipped.has(key) || (waiting && defining.editing === key)) return [];
+      const label = sketchLabel(sessionFrame, draft.sketch, { ...add.dimension, id: `ghost:${key}` }, units, 'under', defining.at.get(key));
+      return [{ ...label, ghost: true, active: defining.active === key }];
+    });
+    return [...waiting ? [...kept.filter(label => label.id !== waiting.id), waiting] : kept, ...ghosts];
+  }, [presentation, units, analysis, editing, revolveDraft === null, loftDraft === null, dragged, defining.suggestions, defining.skipped, defining.active, defining.editing]); // eslint-disable-line react-hooks/exhaustive-deps -- only whether revolving or lofting matters.
 
   /** The size shown on the selected solid. */
   const dimension = useMemo((): DimensionContent | null => {
@@ -1369,6 +1437,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     topology, highlight, setPreview, building, kernelError, failure, retryKernel: kernel.retry,
     session, sessionFrame, sketching, draft, tool, chooseTool,
     picked, toggle, constrain, target, openDimension, applyDimension, dimensionTool, unplaced, editing, moveDimension,
+    defining, toggleDefine, keepSuggestions, keepAll, typeSuggestion, activateLabel,
     canType, entry, setEntry, submitEntry, coordinates, setCoordinates, coordinatesAsked, enterCoordinates,
     sketchDragStart, sketchDragHover, sketchDrag, sketchDragEnd,
     depthText, setDepthText, depthPreview, resized, onModel, previewProblem, holeEdge, measureHoleFrom, placeHole,
