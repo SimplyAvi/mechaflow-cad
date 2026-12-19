@@ -395,6 +395,23 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(status()).toHaveTextContent('Undid Edit sketch.');
   });
 
+  it('shows the depth a blank field cuts, shallower by the gap typed', async () => {
+    await workspace();
+    plate();
+    command('Seal groove');
+    const select = await screen.findByLabelText('Groove in');
+    fireEvent.change(select, { target: { value: (await within(select).findByRole<HTMLOptionElement>('option', { name: 'Top face' })).value } });
+    const depth = () => screen.getByLabelText('Groove depth (mm)');
+    // Trelleborg's axial groove for a 2.65 ring is 2 deep to the mating face.
+    expect(depth()).toHaveAttribute('placeholder', '2 standard');
+    fill('Gap to the mating part (mm)', '0.1');
+    expect(depth()).toHaveAttribute('placeholder', '1.9 standard');
+    press('Cut groove', 'Seal groove');
+    await waitFor(() => expect(status()).toHaveTextContent('Groove cut'));
+    // The 20 mm ring's groove is 25.3 across outside and 17.7 inside.
+    await waitFor(() => expect(volume()).toBeCloseTo(24000 - Math.PI / 4 * (25.3 ** 2 - 17.7 ** 2) * 1.9, 5));
+  });
+
   it('groups the modeling tools under tabs, as established CAD tools do', async () => {
     await workspace();
     plate();

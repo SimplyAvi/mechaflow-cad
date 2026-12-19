@@ -45,7 +45,7 @@ export function SealGrooveFields({ modeling, draft }: { modeling: Modeling; draf
   try { spec = grooveSpec(draft, units, held?.kind === 'seal-groove' ? held : undefined); } catch (cause) { missing = cause instanceof Error ? cause.message : String(cause); }
   const problem = spec ? grooveProblem(spec) : missing;
   const judged = spec && !problem ? judgeGroove(spec, surface) : null;
-  const standard = spec ? grooveOf({ ...spec, depthMm: undefined, widthMm: undefined, gapMm: undefined }) : null;
+  const standard = spec ? grooveOf({ ...spec, depthMm: undefined, widthMm: undefined }) : null;
   const shown = (mm: number | undefined) => mm === undefined ? '' : `${lengthFieldText(mm, units)} standard`;
   // A ring size typed or picked is the designer's own from here on. Until then a shaft or bore picks it,
   // so another kind or thickness of ring takes the size that fits.
