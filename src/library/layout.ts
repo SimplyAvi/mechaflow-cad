@@ -7,6 +7,7 @@
  * Library parts have no files here: they are references to a pinned version.
  * The folder, the project browser and the export bundle all read this. */
 import { withoutMeasurements } from '../measure/share';
+import { keepWorn } from '../measure/worn';
 import { saveDocument } from '../precision/documentFile';
 import type { AssemblyDocument, DocumentFile, PartDocument } from '../precision/documents';
 import { encode } from '../precision/projectDirectory';
@@ -144,7 +145,11 @@ function libraryUse(assemblies: AssemblyDocument[], saved: DocumentFile[]): Layo
 export function layoutFiles(layout: ProjectLayout): { path: string; bytes: Uint8Array }[] {
   const parts = [...layout.assemblies.flatMap(assembly => assembly.parts), ...layout.shared, ...layout.loose];
   // Copies for reading, so body measurements stay in the saved documents and out of these.
-  const files = [...layout.assemblies, ...parts].map(({ path, file }) => ({ path, bytes: encode(withoutMeasurements(file)) }));
+  const all = [...layout.assemblies, ...parts], documents = all.map(({ file }) => file.document);
+  const files = all.map(({ path, file }) => {
+    const copy = withoutMeasurements(file);
+    return { path, bytes: encode({ ...copy, document: keepWorn(copy.document, documents) }) };
+  });
   if (layout.library.length) {
     files.push({
       path: LIBRARY_REFERENCES,

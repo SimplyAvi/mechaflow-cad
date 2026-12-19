@@ -29,6 +29,8 @@ export function chipText(shape: ArmShape, units: Units): string {
 interface Props {
   session: MeasureSession;
   document: CadDocument;
+  /** The project's documents as they are now, a ring's own among them. */
+  documents: readonly CadDocument[];
   units: Units;
   locked: boolean;
   onMakeRings: (replaceEdited: boolean) => void;
@@ -37,7 +39,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function MeasurePanel({ session, document, units, locked, onMakeRings, onOpenRing, onRemove, onClose }: Props) {
+export function MeasurePanel({ session, document, documents, units, locked, onMakeRings, onOpenRing, onRemove, onClose }: Props) {
   const { reference, change, endField, focused, setFocused } = session;
   const id = useId();
   // A row taken off screen never says it lost the focus.
@@ -143,7 +145,7 @@ export function MeasurePanel({ session, document, units, locked, onMakeRings, on
       </div>
       <p className="measure-drawn" role="status">{drawnText(shape, units)}</p>
 
-      <Rings document={document} session={session} units={units} ready={ready} locked={locked} onMakeRings={onMakeRings} onOpenRing={onOpenRing} />
+      <Rings document={document} documents={documents} session={session} units={units} ready={ready} locked={locked} onMakeRings={onMakeRings} onOpenRing={onOpenRing} />
 
       <section aria-labelledby={`${id}-points`}>
         <h3 id={`${id}-points`}>Marked points</h3>
@@ -243,14 +245,14 @@ function Measure({ label, value, units, disabled, invalid, placeholder, describe
 }
 
 /** Making the test rings, and keeping them in step with the table. */
-function Rings({ document, session, units, ready, locked, onMakeRings, onOpenRing }: {
-  document: CadDocument; session: MeasureSession; units: Units; ready: number; locked: boolean;
+function Rings({ document, documents, session, units, ready, locked, onMakeRings, onOpenRing }: {
+  document: CadDocument; documents: readonly CadDocument[]; session: MeasureSession; units: Units; ready: number; locked: boolean;
   onMakeRings: (replaceEdited: boolean) => void; onOpenRing: (part: PartDocument) => void;
 }) {
   const id = useId();
   const reference = session.reference!;
-  const rings = document.kind === 'assembly' ? placedRings(document, reference.id) : [];
-  const plan = document.kind === 'assembly' ? ringPlan(document, reference) : null;
+  const rings = document.kind === 'assembly' ? placedRings(document, reference.id, documents) : [];
+  const plan = document.kind === 'assembly' ? ringPlan(document, reference, documents) : null;
   const changes = plan ? plan.missing.length + plan.stale.length + plan.orphaned.length : 0;
   const [asking, setAsking] = useState(false);
   const question = useRef<HTMLDivElement>(null);

@@ -5,7 +5,7 @@
 import { digest } from '../precision/exports';
 import {
   canonicalJson, identity, insertPart, newPart, resolvePart,
-  type AssemblyDocument, type AssemblyInstance, type MeasuredReference, type PartDocument, type SketchEntity, type SketchFeature, type SketchPoint,
+  type AssemblyDocument, type AssemblyInstance, type CadDocument, type MeasuredReference, type PartDocument, type SketchEntity, type SketchFeature, type SketchPoint,
 } from '../precision/documents';
 import { removeInstance } from '../precision/mates';
 import type { Vec3 } from '../precision/model';
@@ -64,16 +64,22 @@ export function ringSketch(id: string, planeId: string, oval: Oval): SketchFeatu
   return { id, kind: 'sketch', name: 'Ring section', planeId, points, entities, dimensions: [], constraints: [], metadata: {} };
 }
 
-/** What the measurement made of a ring, kept on the part so a hand edit can be told apart. */
-export interface RingRecord { measurementId: string; readingId: string; made: string }
+/** What the measurement made of a ring, kept on the part: `drawn` is the shape the reading gave, and
+ * `made` all a user can change, so a hand edit can be told apart. */
+export interface RingRecord { measurementId: string; readingId: string; drawn: string; made: string }
 const TEST_RING = 'testRing';
 export function ringRecord(part: PartDocument): RingRecord | null {
   const record = part.metadata[TEST_RING] as Partial<RingRecord> | undefined;
-  return record && typeof record.measurementId === 'string' && typeof record.readingId === 'string' && typeof record.made === 'string' ? record as RingRecord : null;
+  return record && typeof record.measurementId === 'string' && typeof record.readingId === 'string' && typeof record.drawn === 'string' && typeof record.made === 'string' ? record as RingRecord : null;
 }
-/** A digest of the shape, with the datum plane it is on left out: each part has planes of its own. */
-export const shapeOf = (part: PartDocument): string => digest(canonicalJson(part.features.map(feature => feature.kind === 'sketch' ? { ...feature, planeId: null } : feature)));
-export const isEdited = (part: PartDocument): boolean => shapeOf(part) !== ringRecord(part)?.made;
+/** A digest of the shape, with a datum plane told by its direction: each part has planes of its own. */
+const drawnAs = (part: PartDocument): string => digest(canonicalJson(part.features.map(feature => feature.kind === 'sketch'
+  ? { ...feature, planeId: part.datumPlanes.find(item => item.id === feature.planeId)?.plane ?? feature.planeId } : feature)));
+const madeAs = (part: PartDocument): string => digest(canonicalJson([
+  drawnAs(part), part.name, part.body?.color ?? null, part.material, part.manufacturing ?? null, part.drawing ?? null, part.fabrication ?? [],
+  part.ports, part.studies ?? [], part.decisions ?? [], part.proposals, part.onePiece ?? null, part.measuredMassKg ?? null, part.measuredReference ?? null,
+]));
+export const isEdited = (part: PartDocument): boolean => madeAs(part) !== ringRecord(part)?.made;
 
 /** One ring for a reading, ready to print: standing on its end, along the arm. */
 export function ringPart(measurementId: string, reading: Complete, name: string): PartDocument {
@@ -85,16 +91,17 @@ export function ringPart(measurementId: string, reading: Complete, name: string)
   part.body = { id: identity(), featureId: extrude, color: '#356caa' };
   part.material = { ...RING_MATERIAL };
   part.manufacturing = { process: 'fdm', buildDirection: [1, 0, 0], layerHeightMm: RING.layerHeightMm, infillPercent: 100 };
-  part.metadata = { [TEST_RING]: { measurementId, readingId: reading.id, made: shapeOf(part) } };
+  part.metadata = { [TEST_RING]: { measurementId, readingId: reading.id, drawn: drawnAs(part), made: madeAs(part) } };
   return part;
 }
 
 export interface PlacedRing { instance: AssemblyInstance; part: PartDocument; readingId: string; edited: boolean }
-/** The rings of a measurement that are in an assembly. */
-export function placedRings(assembly: AssemblyDocument, measurementId: string): PlacedRing[] {
+/** The rings of a measurement that are in an assembly. One is edited when the copy placed is, or its
+ * own document among the project's, which the assembly may not have been updated to. */
+export function placedRings(assembly: AssemblyDocument, measurementId: string, documents: readonly CadDocument[]): PlacedRing[] {
   return assembly.instances.flatMap(instance => {
     const part = resolvePart(assembly, instance.reference), record = ringRecord(part);
-    return record?.measurementId === measurementId ? [{ instance, part, readingId: record.readingId, edited: isEdited(part) }] : [];
+    return record?.measurementId === measurementId ? [{ instance, part, readingId: record.readingId, edited: isEdited(part) || documents.some(document => document.kind === 'part' && document.id === part.id && isEdited(document)) }] : [];
   });
 }
 
@@ -113,12 +120,12 @@ export interface RingPlan {
   /** Of the stale and orphaned, those edited by hand, which are kept unless the user says. */
   edited: PlacedRing[];
 }
-export function ringPlan(assembly: AssemblyDocument, reference: MeasuredReference): RingPlan {
-  const wanted = drawableReadings(reference.readings), rings = placedRings(assembly, reference.id);
+export function ringPlan(assembly: AssemblyDocument, reference: MeasuredReference, documents: readonly CadDocument[]): RingPlan {
+  const wanted = drawableReadings(reference.readings), rings = placedRings(assembly, reference.id, documents);
   const stale = rings.flatMap(ring => {
     const reading = wanted.find(item => item.id === ring.readingId);
     if (!reading) return [];
-    const same = ringRecord(ring.part)!.made === shapeOf(ringPart(reference.id, reading, ring.part.name)) && ring.instance.positionMm[0] === ringAt(reading)[0];
+    const same = ringRecord(ring.part)!.drawn === drawnAs(ringPart(reference.id, reading, ring.part.name)) && ring.instance.positionMm[0] === ringAt(reading)[0];
     return same ? [] : [{ ring, reading }];
   });
   const orphaned = rings.filter(ring => !wanted.some(item => item.id === ring.readingId));
@@ -131,8 +138,8 @@ export function ringPlan(assembly: AssemblyDocument, reference: MeasuredReferenc
 
 /** Make the rings match the table: add the missing ones, remake what changed and take out what has
  * no reading. A ring edited by hand is left as it is unless `replaceEdited`. */
-export function makeRings(assembly: AssemblyDocument, reference: MeasuredReference, length: (mm: number) => string, replaceEdited = false): AssemblyDocument {
-  const plan = ringPlan(assembly, reference);
+export function makeRings(assembly: AssemblyDocument, reference: MeasuredReference, documents: readonly CadDocument[], length: (mm: number) => string, replaceEdited = false): AssemblyDocument {
+  const plan = ringPlan(assembly, reference, documents);
   const replaced = plan.stale.filter(item => replaceEdited || !item.ring.edited);
   const removed = [...replaced.map(item => item.ring), ...plan.orphaned.filter(ring => replaceEdited || !ring.edited)];
   let next = removed.reduce((current, ring) => removeInstance(current, ring.instance.id), assembly);

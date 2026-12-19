@@ -8,6 +8,7 @@ import { inProcessKernel } from '../test/inProcessKernel';
 import { memoryProject } from '../test/memoryDirectory';
 import type { SlicerApi } from '../print/slicerApi';
 import type { MeasureView } from './view';
+import { WORN_NOTE } from './worn';
 
 const scene = vi.hoisted(() => ({ view: null as unknown }));
 vi.mock('../precision/SceneController', () => ({ SceneController: class {
@@ -39,6 +40,7 @@ const fill = (row: number, distance: number, around: number, width: number) => {
 const button = (name: string | RegExp, scope = panel()) => within(scope).getByRole('button', { name });
 const command = (name: string) => within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('button', { name });
 const tab = (name: RegExp) => fireEvent.click(within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('tab', { name }));
+const document = (name: RegExp) => within(screen.getByRole('navigation', { name: 'Open documents' })).getByRole('button', { name });
 const measureSomething = async () => {
   fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Measure something' }));
   await screen.findByRole('complementary', { name: 'Measure' });
@@ -235,6 +237,66 @@ describe('measuring an arm', () => {
     expect(within(drawing).getByRole('img', { name: '2D drawing of Test ring at 15 mm' })).toHaveTextContent('A clinician must check');
     fireEvent.click(tick(drawing));
     for (const name of ['Download PDF', 'Download DXF', 'Download SVG']) expect(button(name, drawing)).toBeDisabled();
+  });
+
+  it('shows the note while a worn design is open, and asks before replacing a ring edited in its own document', async () => {
+    await workspace();
+    const note = () => screen.queryByRole('note', { name: 'Before anyone wears this' });
+    expect(note()).not.toBeInTheDocument();
+    await measureSomething();
+    expect(note()).toHaveTextContent(WORN_NOTE);
+    fill(1, 15, 165, 58);
+    fireEvent.click(button('Make 1 test ring'));
+    fireEvent.click(button('Open Test ring at 15 mm'));
+    await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('Test ring at 15 mm'));
+    expect(note()).toHaveTextContent(WORN_NOTE);
+    const rename = screen.getByLabelText('Document name');
+    fireEvent.change(rename, { target: { value: 'Wrist ring' } });
+    fireEvent.blur(rename);
+    fireEvent.click(document(/^Assembly 1/));
+    tab(/^Assembly$/);
+    if (!screen.queryByRole('complementary', { name: 'Measure' })) fireEvent.click(command('Measure arm'));
+    type('Reading 1, around', '170');
+    fireEvent.click(button('Update test rings'));
+    expect(within(panel()).getByRole('group', { name: /edited by hand/ })).toBeVisible();
+  });
+
+  it('hides the arm in one design and not in another', async () => {
+    await workspace();
+    await measureSomething();
+    fill(1, 15, 165, 58);
+    const show = () => within(panel()).getByRole('checkbox', { name: 'Show the arm in the view' });
+    fireEvent.click(command('New assembly'));
+    await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('Assembly 2'));
+    fireEvent.click(command('Measure arm'));
+    fill(1, 20, 180, 62);
+    fireEvent.click(show());
+    expect(drawn()).toBeNull();
+    fireEvent.click(document(/^Assembly 1/));
+    await waitFor(() => expect(drawn()?.sections).toHaveLength(1));
+    fireEvent.click(document(/^Assembly 2/));
+    await waitFor(() => expect(drawn()).toBeNull());
+  });
+
+  it('says on screen when binary G-code cannot carry the note', async () => {
+    const binary = new TextEncoder().encode('GCDE\x01');
+    const memory = memoryProject();
+    const slices: SlicerApi = { ...slicer, file: async () => binary, slice: async () => ({
+      slicer: 'PrusaSlicer', version: '2.9.8', print_time: '22m', filament_mm: 1, filament_cm3: 1, filament_g: 1, layers: 40, settings: [], config: 'mine.ini', gcode_url: '/gcode', gcode_name: 'ring.bgcode',
+    }) };
+    render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} createKernel={inProcessKernel} createSlicer={() => slices} />);
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Start a design' })).toBeVisible());
+    downloads();
+    await measureSomething();
+    fill(1, 15, 165, 58);
+    fireEvent.click(button('Make 1 test ring'));
+    fireEvent.click(button('Open Test ring at 15 mm'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export STL or 3MF' }));
+    const print = await screen.findByRole('region', { name: 'Print file of Test ring at 15 mm' });
+    fireEvent.click(await within(print).findByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }));
+    fireEvent.click(await within(print).findByRole('button', { name: 'Slice' }));
+    fireEvent.click(await within(print).findByRole('button', { name: 'Download G-code' }));
+    expect(await within(print).findByRole('alert')).toHaveTextContent('no room for the clinician note');
   });
 
   it('removes the measurements, which Undo brings back', async () => {

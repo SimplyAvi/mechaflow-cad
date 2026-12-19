@@ -33,7 +33,7 @@ import { currentPlan, orderOf, rankNames, rankShops, shopsForDesign, suggestBatc
 import { useMatches, type MatchRow, type PartState } from './useMatches';
 import { useSourcingPlan, type SourcingChoices } from './useSourcingPlan';
 import { WhereToBuy } from './WhereToBuy';
-import { isWorn, WORN_HEADER, wornGate, wornStep } from '../measure/worn';
+import { WORN_HEADER, wornGate, wornIn, wornStep } from '../measure/worn';
 import { WornCheck } from '../measure/WornCheck';
 import './sourcing.css';
 
@@ -117,7 +117,8 @@ export function SourcingView({ documents, activeId, openProject, shared, library
       requirement: { ...record, quantity: (revised ? null : record.quantity) ?? designQuantity, maxLeadTimeDays: limits.length ? Math.min(...limits) : null },
     };
   });
-  const worn = design ? wornGate(design, rows.map(row => row.part), onWornCheck) : null;
+  const isWorn = wornIn(documents);
+  const worn = design ? wornGate(design, rows.map(row => row.part).filter(isWorn), onWornCheck) : null;
   const wornReason = useId();
   /** The line saying why a packet of these parts is not made yet. */
   const blockedBy = (chosen: Row[]) => worn && !worn.checked && chosen.some(row => isWorn(row.part)) ? wornReason : undefined;
@@ -144,7 +145,7 @@ export function SourcingView({ documents, activeId, openProject, shared, library
     setStatus(`Preparing a quote packet for ${count(chosen.length, 'part')}…`);
     try {
       const inputs: PacketInput[] = [];
-      for (const row of chosen) inputs.push(await packetInput(row, packetSolid, meshSolid));
+      for (const row of chosen) inputs.push(await packetInput(row, isWorn(row.part), packetSolid, meshSolid));
       const packet = buildPacket(inputs, today);
       const saved = await saveFile(packetName(inputs, design?.name ?? 'design'), packetZip(packet), 'application/zip');
       const open = packet.request.parts.filter(part => part.notDecided.length);
@@ -294,10 +295,10 @@ export function SourcingView({ documents, activeId, openProject, shared, library
   </div>;
 }
 
-async function packetInput(row: Row, packetSolid: SourcingViewProps['packetSolid'], meshSolid: SourcingViewProps['meshSolid']): Promise<PacketInput> {
+async function packetInput(row: Row, worn: boolean, packetSolid: SourcingViewProps['packetSolid'], meshSolid: SourcingViewProps['meshSolid']): Promise<PacketInput> {
   const { part } = row;
   const input: PacketInput = {
-    part, quantity: row.requirement.quantity, tolerancePlusMinusMm: row.requirement.tolerancePlusMinusMm,
+    part, worn, quantity: row.requirement.quantity, tolerancePlusMinusMm: row.requirement.tolerancePlusMinusMm,
     neededWithinDays: row.requirement.maxLeadTimeDays, geometry: null, step: null, stl: null, problem: null,
   };
   const base = part.features.find(feature => feature.id === part.body?.featureId);
@@ -306,13 +307,13 @@ async function packetInput(row: Row, packetSolid: SourcingViewProps['packetSolid
     if (exact) {
       const result = await packetSolid(kernelPart(part));
       if (!result.step || !result.drawing) throw Error(`${part.name} does not rebuild${result.failure ? `: ${result.failure.message}` : '.'}`);
-      input.step = isWorn(part) ? wornStep(result.step) : result.step;
+      input.step = worn ? wornStep(result.step) : result.step;
       input.geometry = result.drawing;
     } else input.problem = 'No drawing: this imported shape has no exact geometry.';
     // A printer takes a mesh; a shape with no exact geometry has nothing else to send.
     if (!exact || isPrintSetup(part.manufacturing)) {
       const file = printFile(part, await exportMesh(part, meshSolid));
-      input.stl = stlBytes(file.mesh, file.placement, part.name, isWorn(part) ? WORN_HEADER : undefined);
+      input.stl = stlBytes(file.mesh, file.placement, part.name, worn ? WORN_HEADER : undefined);
     }
   } catch (cause) {
     input.problem = [input.problem, message(cause)].filter(Boolean).join(' ');

@@ -54,6 +54,9 @@
 .precision-app .measure-problem { margin: 4px 0; color: #9d2316; }
 .precision-app .measure-worn { margin: 8px 0; padding: 8px 10px; border: 1px solid #e2b87a; border-radius: 6px; background: #fff6e8; color: #5f3703; }
 
+/* Under the document tabs while a worn design is open. */
+.precision-app .worn-strip { margin: 0; padding: 5px 12px; border-bottom: 1px solid #e2b87a; background: #fff6e8; color: #5f3703; font-size: 12px; line-height: 1.45; }
+
 /* The box a file of a worn part waits for: in the side panels, the drawing view and Sourcing. */
 .worn-check { margin: 8px 0; padding: 8px 10px; border: 1px solid #e2b87a; border-radius: 6px; background: #fff6e8; color: #5f3703; font-size: 12px; line-height: 1.45; }
 .worn-check h3, .precision-app .study-body section.worn-check h3 { margin: 0 0 4px; color: inherit; font-size: 12px; font-weight: 700; letter-spacing: normal; text-transform: none; }

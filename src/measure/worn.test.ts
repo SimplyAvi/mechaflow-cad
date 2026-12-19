@@ -10,13 +10,15 @@ import { kernelPart } from '../kernel/types';
 import { modelXml, stlBytes } from '../print/formats';
 import { assemblyStepFile } from '../precision/assemblyFile';
 import { openDocument, saveDocument } from '../precision/documentFile';
-import { newAssembly, newPart, type BodyReading, type PartDocument } from '../precision/documents';
+import { insertPart, newAssembly, newPart, referenceTo, type AssemblyDocument, type BodyReading, type CadDocument, type PartDocument } from '../precision/documents';
+import { firstScrew, newScrewPart } from '../precision/partAuthoring';
+import { buildReport, toMarkdown } from '../report/rationale';
 import { buildPacket } from '../sourcing/packet';
 import { inProcessKernel } from '../test/inProcessKernel';
 import type { Complete } from './armShape';
-import { newReference } from './reference';
+import { newReference, withReference } from './reference';
 import { makeRings, ringPart } from './testRings';
-import { isWorn, partsOf, WORN_HEADER, WORN_NOTE, wornChecked, wornGate, wornGcode, withWornCheck } from './worn';
+import { partsOf, WORN_HEADER, WORN_NOTE, wornChecked, wornGate, wornGcode, wornIn, withWornCheck } from './worn';
 
 let kernel: OcctKernel;
 beforeAll(async () => { kernel = await OcctKernel.init(); });
@@ -31,11 +33,38 @@ const wider = (part: PartDocument): PartDocument => ({
 describe('the clinician tick', () => {
   it('is asked for worn parts only', () => {
     const plain = newPart('Bracket');
-    expect(isWorn(plain)).toBe(false);
-    expect(wornGate(plain, [plain], () => {})).toBeNull();
-    expect(wornChecked(ring(), [plain])).toBe(true);
+    expect(wornIn([plain])(plain)).toBe(false);
+    expect(wornGate(plain, [plain].filter(wornIn([plain])), () => {})).toBeNull();
     const worn = ring();
+    expect(wornIn([worn])(worn)).toBe(true);
     expect(wornGate(worn, [worn], () => {})!.checked).toBe(false);
+  });
+
+  it('is asked for a part drawn round a measured arm, in its own document or in the assembly holding the arm', () => {
+    const measured = newReference('2026-12-19');
+    const cuff: PartDocument = { ...ring(), name: 'Cuff', metadata: {} };
+    expect(wornIn([cuff])(cuff)).toBe(false);
+    const own = withReference(cuff, measured);
+    expect(wornIn([own])(own)).toBe(true);
+
+    const screw = newScrewPart(firstScrew);
+    const arm = insertPart(insertPart(withReference(newAssembly('Arm'), measured), cuff), screw);
+    const project = [arm, cuff, screw, newPart('Bracket')];
+    expect(project.filter(wornIn(project)).map(item => item.name)).toEqual(['Arm', 'Cuff']);
+    expect(partsOf(arm).filter(wornIn(project)).map(part => part.name)).toEqual(['Cuff']);
+    // Used again in a design with no arm of its own, it is still the same cuff.
+    const holder = insertPart(newAssembly('Holder'), cuff);
+    expect(wornIn([...project, holder])(holder)).toBe(true);
+    // Modeled for the plan, and not placed yet.
+    const planned: AssemblyDocument = { ...withReference(newAssembly('Plan'), measured), nodes: [{ part: referenceTo(cuff) }] as unknown as AssemblyDocument['nodes'] };
+    expect(wornIn([planned, cuff])(cuff)).toBe(true);
+  });
+
+  it('is asked again when a sketch moves to another plane', () => {
+    const part = ring(), ticked = withWornCheck(part, [part], true, at);
+    const turned: PartDocument = { ...ticked, features: ticked.features.map(feature => feature.kind === 'sketch'
+      ? { ...feature, planeId: ticked.datumPlanes.find(plane => plane.plane === 'XY')!.id } : feature) };
+    expect(wornChecked(turned, [turned])).toBe(false);
   });
 
   it('is saved with the design, and asked again once the shape changes', () => {
@@ -52,10 +81,10 @@ describe('the clinician tick', () => {
 
   it('covers the worn parts of an assembly, and a new one is asked about', () => {
     const measured = { ...newReference('2026-12-19'), readings: [reading] };
-    const assembly = makeRings(newAssembly('Arm'), measured, mm => `${mm} mm`);
+    const assembly = makeRings(newAssembly('Arm'), measured, [], mm => `${mm} mm`);
     const ticked = withWornCheck(assembly, partsOf(assembly), true, at);
     expect(wornChecked(ticked, partsOf(ticked))).toBe(true);
-    const more = makeRings(ticked, { ...measured, readings: [...measured.readings, { ...reading, id: 's', distanceMm: 60, circumferenceMm: 180, widthMm: 62 }] }, mm => `${mm} mm`);
+    const more = makeRings(ticked, { ...measured, readings: [...measured.readings, { ...reading, id: 's', distanceMm: 60, circumferenceMm: 180, widthMm: 62 }] }, [], mm => `${mm} mm`);
     expect(wornChecked(more, partsOf(more))).toBe(false);
   });
 });
@@ -74,23 +103,34 @@ describe('a file of a worn part', () => {
     const part = ring();
     const { solid, drawing, step } = evaluatePart(kernel, structuredClone(kernelPart(part)) as PartDocument, { drawing: true, step: true });
     expect(solid).not.toBeNull();
-    const sheet = makeDrawing(part, drawing!, '2026-12-19').sheet;
+    const sheet = makeDrawing(part, drawing!, '2026-12-19', part.units, true).sheet;
     // Wrapped over several lines on the sheet.
     for (const text of [toDxf(sheet), toSvg(sheet, part.name)]) {
       expect(text).toContain('Design draft. A clinician must');
       expect(text).toContain('after taking it off.');
     }
-    const packet = buildPacket([{ part, quantity: 1, tolerancePlusMinusMm: null, neededWithinDays: null, geometry: drawing!, step: step!, stl: null, problem: null }], '2026-12-19');
+    const packet = buildPacket([{ part, worn: true, quantity: 1, tolerancePlusMinusMm: null, neededWithinDays: null, geometry: drawing!, step: step!, stl: null, problem: null }], '2026-12-19');
     expect(packet.request.parts[0]!.notes).toContain(WORN_NOTE);
+  });
+
+  it('carries the note in the rationale report, which names what is worn', () => {
+    const arm = insertPart(withReference(newAssembly('Arm'), newReference('2026-12-19')), { ...ring(), name: 'Cuff', metadata: {} });
+    const report = (documents: CadDocument[]) => toMarkdown(buildReport({
+      project: 'Brace', purpose: '', accepted: [], standards: [], documents, date: '2026-12-19', facesOf: () => ({ faces: [], known: { building: true } }),
+    }));
+    const text = report([arm, newPart('Bracket')]);
+    expect(text).toContain(WORN_NOTE);
+    expect(text).toContain('This applies to: Arm.');
+    expect(report([newPart('Bracket')])).not.toContain(WORN_NOTE);
   });
 
   it('carries the note in an assembly STEP file, and in G-code that is text', async () => {
     const measured = { ...newReference('2026-12-19'), readings: [reading] };
-    const assembly = makeRings(newAssembly('Arm'), measured, mm => `${mm} mm`);
-    const step = new TextDecoder().decode((await assemblyStepFile(inProcessKernel(), assembly)).bytes);
+    const assembly = makeRings(newAssembly('Arm'), measured, [], mm => `${mm} mm`);
+    const step = new TextDecoder().decode((await assemblyStepFile(inProcessKernel(), assembly, true)).bytes);
     expect(step.split('\n')[1]).toBe(`/* ${WORN_NOTE} */`);
     const text = new TextEncoder().encode('G28\n'), binary = new TextEncoder().encode('GCDE\x01');
-    expect(new TextDecoder().decode(wornGcode(text))).toBe(`; ${WORN_NOTE}\nG28\n`);
-    expect(wornGcode(binary)).toBe(binary);
+    expect(new TextDecoder().decode(wornGcode(text)!)).toBe(`; ${WORN_NOTE}\nG28\n`);
+    expect(wornGcode(binary)).toBeNull();
   });
 });

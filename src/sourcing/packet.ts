@@ -2,7 +2,7 @@
  * for one part or several. It says what is wanted and nothing about the sender: no shop,
  * price, estimate, location or file path goes into it. */
 
-import { isWorn, WORN_NOTE } from '../measure/worn';
+import { WORN_NOTE } from '../measure/worn';
 import materials from '../../schema/materials.json';
 import { toDxf } from '../drawing/dxf';
 import { drawingOf, makeDrawing } from '../drawing/drawing';
@@ -17,6 +17,8 @@ import { zip, type ZipEntry } from '../print/zip';
 export interface PacketInput {
   part: PartDocument;
   quantity: number;
+  /** It goes on a person, so what the shop gets carries the clinician note. */
+  worn: boolean;
   /** The tolerance the user asks of the part, from its sourcing record. */
   tolerancePlusMinusMm: number | null;
   neededWithinDays: number | null;
@@ -91,7 +93,7 @@ function packetPart(item: PacketInput, folder: string, date: string): { part: Pa
   let problem = item.problem;
   if (item.geometry) {
     try {
-      const { sheet } = makeDrawing(part, item.geometry, date);
+      const { sheet } = makeDrawing(part, item.geometry, date, part.units, item.worn);
       add(`${stem}-drawing.pdf`, toPdf(sheet, part.name));
       add(`${stem}-drawing.dxf`, toDxf(sheet));
     } catch (cause) {
@@ -121,7 +123,7 @@ function packetPart(item: PacketInput, folder: string, date: string): { part: Pa
       generalTolerance: setup.generalTolerance && `ISO 2768-${setup.generalTolerance}`,
       askedTolerancePlusMinusMm: item.tolerancePlusMinusMm,
       finish: setup.finish, heatTreatment: setup.heatTreatment, surfaceTexture: setup.surfaceFinish,
-      notes: [...isWorn(part) ? [WORN_NOTE] : [], ...setup.notes.split('\n').map(line => line.trim()).filter(Boolean)],
+      notes: [...item.worn ? [WORN_NOTE] : [], ...setup.notes.split('\n').map(line => line.trim()).filter(Boolean)],
       neededWithinDays: item.neededWithinDays,
       files: files.map(file => file.path), notDecided,
     },

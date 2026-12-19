@@ -46,7 +46,7 @@ export function FitPanel({ assembly, worn = null, state, entries, report, focus,
     const record = (result: Exported) => setExported({ key, result });
     record({ state: 'saving' });
     try {
-      const file = await assemblyStepFile(kernel, assembly);
+      const file = await assemblyStepFile(kernel, assembly, worn !== null);
       const done = await saveFile(file.name, file.bytes, 'model/step');
       if (done) announce(done);
       record({ state: 'saved', file, done });

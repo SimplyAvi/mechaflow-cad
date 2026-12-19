@@ -9,7 +9,7 @@ import { layoutSheet, type TitleBlock } from './layout';
 import { fabricationLabel, labelValues, termOf } from '../fabrication/label';
 import { unwritable } from './pdf';
 import type { Sheet } from './sheet';
-import { isWorn, WORN_NOTE } from '../measure/worn';
+import { WORN_NOTE } from '../measure/worn';
 
 // A part with no process is assumed to be neither machined nor anything else.
 const machined = (setup: ManufacturingSetup | undefined) => setup?.process === 'cnc-milling' || setup?.process === 'sheet-metal';
@@ -42,8 +42,9 @@ export function titleOf(part: PartDocument, date: string): TitleBlock {
 
 export interface Drawing { plan: DimensionPlan; sheet: Sheet & { size: SheetSize } }
 
-/** The drawing of a part, dimensioned in `units`: the part's own unless the project shows another. */
-export function makeDrawing(part: PartDocument, geometry: DrawingGeometry, date: string, units: AuthoringUnit = part.units): Drawing {
+/** The drawing of a part, dimensioned in `units`: the part's own unless the project shows another.
+ * A `worn` part's sheet carries the clinician note. */
+export function makeDrawing(part: PartDocument, geometry: DrawingGeometry, date: string, units: AuthoringUnit = part.units, worn = false): Drawing {
   const setup = drawingOf(part);
   const plan = planDimensions({ geometry, features: part.features, units, setup });
   const title = titleOf(part, date);
@@ -53,6 +54,6 @@ export function makeDrawing(part: PartDocument, geometry: DrawingGeometry, date:
   if (setup.generalTolerance === null && !setup.tolerances.length) note('No tolerance is stated. Choose a general tolerance class, or put one on the dimensions that matter.');
   const strange = unwritable([part.name, setup.finish, setup.heatTreatment, setup.surfaceFinish, setup.notes, ...setup.tolerances.map(item => item.text)]);
   if (strange.length) note(`The PDF cannot write ${strange.join(' ')}; ${strange.length === 1 ? 'it shows' : 'they show'} as question marks there.`);
-  const onSheet = isWorn(part) ? { ...setup, notes: [WORN_NOTE, setup.notes].filter(Boolean).join('\n') } : setup;
+  const onSheet = worn ? { ...setup, notes: [WORN_NOTE, setup.notes].filter(Boolean).join('\n') } : setup;
   return { plan, sheet: layoutSheet({ geometry, plan, units, setup: onSheet, title }) };
 }

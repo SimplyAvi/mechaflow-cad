@@ -2,15 +2,18 @@
 /* The rings are ordinary parts: built here by the real kernel and solved by the real sketch solver. */
 import { OcctKernel } from 'occt-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { drawingOf } from '../drawing/drawing';
 import { evaluatePart } from '../kernel/evaluate';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, resolvePart, type AssemblyDocument, type BodyReading, type MeasuredReference, type PartDocument, type SketchFeature } from '../precision/documents';
+import { withExport } from '../precision/exports';
 import { massRollUp } from '../precision/massProperties';
 import { closedProfile } from '../precision/profile';
 import { loadSketchSolver } from '../precision/sketchSolver';
 import { AXIS_HEIGHT_MM, ovalAround, ovalOf } from './armShape';
 import { newReference, withReference } from './reference';
 import { isEdited, makeRings, placedRings, RING, ringLift, ringPart, ringPlan, ringRecord } from './testRings';
+import { withWornCheck } from './worn';
 
 let kernel: OcctKernel;
 beforeAll(async () => { kernel = await OcctKernel.init(); });
@@ -22,7 +25,7 @@ const measured: MeasuredReference = {
 };
 const length = (value: number) => `${value} mm`;
 const start = () => withReference(newAssembly('Arm'), measured);
-const rings = () => makeRings(start(), measured, length);
+const rings = () => makeRings(start(), measured, [], length);
 const sketchOf = (part: PartDocument) => part.features[0] as SketchFeature;
 const change = (assembly: AssemblyDocument, id: string, values: Partial<BodyReading>): MeasuredReference =>
   ({ ...assembly.measuredReference!, readings: assembly.measuredReference!.readings.map(item => item.id === id ? { ...item, ...values } : item) });
@@ -94,7 +97,7 @@ describe('the rings of a measurement', () => {
     // Saved and reopened, the readings and the rings are as they were.
     const reopened = openDocument(saveDocument(assembly)).document as AssemblyDocument;
     expect(reopened.measuredReference).toEqual(measured);
-    expect(ringPlan(reopened, reopened.measuredReference!)).toEqual({ missing: [], stale: [], orphaned: [], edited: [] });
+    expect(ringPlan(reopened, reopened.measuredReference!, [])).toEqual({ missing: [], stale: [], orphaned: [], edited: [] });
   });
 
   it('remakes a corrected ring, adds a new one and takes out one whose reading went', () => {
@@ -102,17 +105,17 @@ describe('the rings of a measurement', () => {
     let reference = change(made, 'b', { circumferenceMm: 186 });
     reference = { ...reference, readings: [...reference.readings.filter(item => item.id !== 'e'), reading('f', 225, 270, 95)] };
     const corrected = withReference(made, reference);
-    const plan = ringPlan(corrected, reference);
+    const plan = ringPlan(corrected, reference, []);
     expect([plan.missing.map(item => item.id), plan.stale.map(item => item.reading.id), plan.orphaned.map(item => item.readingId), plan.edited])
       .toEqual([['f'], ['b'], ['e'], []]);
-    const next = makeRings(corrected, reference, length);
-    expect(placedRings(next, 'arm').map(ring => ring.readingId).sort()).toEqual(['a', 'b', 'c', 'd', 'f']);
-    expect(ringPlan(next, reference)).toMatchObject({ missing: [], stale: [], orphaned: [] });
+    const next = makeRings(corrected, reference, [], length);
+    expect(placedRings(next, 'arm', []).map(ring => ring.readingId).sort()).toEqual(['a', 'b', 'c', 'd', 'f']);
+    expect(ringPlan(next, reference, [])).toMatchObject({ missing: [], stale: [], orphaned: [] });
   });
 
   it('keeps a ring edited by hand unless told to replace it', () => {
     const made = rings();
-    const target = placedRings(made, 'arm').find(ring => ring.readingId === 'b')!;
+    const target = placedRings(made, 'arm', []).find(ring => ring.readingId === 'b')!;
     // A longer ring, as someone might try.
     const edited: AssemblyDocument = {
       ...made,
@@ -122,11 +125,36 @@ describe('the rings of a measurement', () => {
     };
     expect(isEdited(resolvePart(edited, target.instance.reference))).toBe(true);
     const reference = change(edited, 'b', { circumferenceMm: 186 });
-    expect(ringPlan(edited, reference).edited.map(ring => ring.readingId)).toEqual(['b']);
-    const kept = makeRings(edited, reference, length);
-    expect(placedRings(kept, 'arm').find(ring => ring.readingId === 'b')!.part.id).toBe(target.part.id);
-    const replaced = makeRings(edited, reference, length, true);
-    expect(placedRings(replaced, 'arm').find(ring => ring.readingId === 'b')).toMatchObject({ edited: false });
-    expect(placedRings(replaced, 'arm')).toHaveLength(5);
+    expect(ringPlan(edited, reference, []).edited.map(ring => ring.readingId)).toEqual(['b']);
+    const kept = makeRings(edited, reference, [], length);
+    expect(placedRings(kept, 'arm', []).find(ring => ring.readingId === 'b')!.part.id).toBe(target.part.id);
+    const replaced = makeRings(edited, reference, [], length, true);
+    expect(placedRings(replaced, 'arm', []).find(ring => ring.readingId === 'b')).toMatchObject({ edited: false });
+    expect(placedRings(replaced, 'arm', [])).toHaveLength(5);
+  });
+  const edits: [string, (part: PartDocument) => PartDocument][] = [
+    ['material', part => ({ ...part, material: { materialId: 'mat-pla-generic', name: 'Generic PLA' } })],
+    ['layer height', part => ({ ...part, manufacturing: { ...part.manufacturing!, layerHeightMm: 0.12 } as PartDocument['manufacturing'] })],
+    ['print direction', part => ({ ...part, manufacturing: { ...part.manufacturing!, buildDirection: [0, 0, 1] } as PartDocument['manufacturing'] })],
+    ['drawing notes', part => ({ ...part, drawing: { ...drawingOf(part), notes: 'Round the edges' } })],
+    ['name', part => ({ ...part, name: 'Wrist ring' })],
+    ['shape', part => ({ ...part, features: part.features.map(feature => feature.kind === 'extrude' ? { ...feature, depthMm: 25 } : feature) })],
+    ['plane', part => ({ ...part, features: part.features.map(feature => feature.kind === 'sketch' ? { ...feature, planeId: part.datumPlanes.find(plane => plane.plane === 'XY')!.id } : feature) })],
+  ];
+  it.each(edits)('asks before replacing a ring whose %s was changed, in the assembly or only in its own document', (_what, edit) => {
+    const made = rings(), target = placedRings(made, 'arm', []).find(ring => ring.readingId === 'b')!;
+    const reference = change(made, 'b', { circumferenceMm: 186 });
+    const pinned = { ...made, parts: made.parts.map(part => part.id === target.part.id ? edit(part) : part) };
+    expect(ringPlan(pinned, reference, []).edited.map(ring => ring.readingId)).toEqual(['b']);
+    const own = edit(target.part);
+    expect(ringPlan(made, reference, [own]).edited.map(ring => ring.readingId)).toEqual(['b']);
+    const kept = makeRings(made, reference, [own], length);
+    expect(placedRings(kept, 'arm', []).find(ring => ring.readingId === 'b')!.part.id).toBe(target.part.id);
+  });
+
+  it('does not take saving, the tick or a download of a ring for an edit', () => {
+    const made = rings(), target = placedRings(made, 'arm', [])[0]!.part;
+    const used = withExport(withWornCheck(target, [target], true, '2026-12-19T10:00:00Z'), 'stl', 'ring.stl', '2026-12-19T10:00:00Z');
+    expect(isEdited(openDocument(saveDocument(used)).document as PartDocument)).toBe(false);
   });
 });

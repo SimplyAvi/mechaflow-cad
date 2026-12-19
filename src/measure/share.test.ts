@@ -3,14 +3,15 @@ import { exportBundle, readBundle } from '../library/bundle';
 import { layoutFiles, projectLayout } from '../library/layout';
 import { userRecord } from '../library/records';
 import { libraryView } from '../library/view';
-import { saveDocument } from '../precision/documentFile';
-import { newAssembly, newPart, referenceTo, type AssemblyDocument, type BodyReading, type PartDocument } from '../precision/documents';
+import { openDocument, parseDocument, saveDocument } from '../precision/documentFile';
+import { insertPart, newAssembly, newPart, referenceTo, type AssemblyDocument, type BodyReading, type PartDocument } from '../precision/documents';
 import { SavedDocuments } from '../precision/savedDocuments';
 import { memoryProject } from '../test/memoryDirectory';
 import { Workspace } from '../workspace/workspace';
 import { newReference, withReference } from './reference';
 import { holdsMeasurements, withoutMeasurements } from './share';
 import { makeRings, ringPart } from './testRings';
+import { keepWorn, wornIn } from './worn';
 
 const readings: BodyReading[] = [{ id: 'a', distanceMm: 15, circumferenceMm: 165, widthMm: 58, method: null }];
 const reference = { ...newReference('2026-12-19'), readings, notes: 'Swollen in the evening' };
@@ -18,7 +19,7 @@ const measuredPart = (): PartDocument => withReference(ringPart(reference.id, { 
 
 describe('a copy made to be shared', () => {
   it('leaves the measurements out, and the design as it was', () => {
-    const file = saveDocument(makeRings(withReference(newAssembly('Arm'), reference), reference, String));
+    const file = saveDocument(makeRings(withReference(newAssembly('Arm'), reference), reference, [], String));
     const shared = withoutMeasurements(file);
     expect(shared.document.measuredReference).toBeUndefined();
     expect(JSON.stringify(shared)).not.toContain('Swollen');
@@ -40,6 +41,30 @@ describe('a copy made to be shared', () => {
     expect(holdsMeasurements(assembly)).toBe(true);
     const shared = withoutMeasurements({ ...saveDocument(newAssembly()), document: assembly });
     expect(JSON.stringify(shared)).not.toContain('measuredReference');
+    expect(assembly.parts[0]!.measuredReference).toEqual(reference);
+  });
+
+  it('is still worn without them, so the note shows where it is opened', () => {
+    const cuff = withReference(newPart('Cuff'), reference);
+    const alone = openDocument(withoutMeasurements(saveDocument(cuff))).document;
+    expect(alone.measuredReference).toBeUndefined();
+    expect(wornIn([alone])(alone)).toBe(true);
+    const saved = userRecord(cuff, 'cuff', '1', { identifier: 'CC0-1.0', redistribution: 'cleared', attribution: 'Test' });
+    expect(wornIn([])(saved.part)).toBe(true);
+  });
+
+  it('is marked when it was worn only by the design it was made for', () => {
+    const cuff: PartDocument = { ...ringPart('m', { id: 'a', distanceMm: 15, circumferenceMm: 165, widthMm: 58 }, 'Cuff'), metadata: {} };
+    const arm = insertPart(withReference(newAssembly('Arm'), reference), cuff), holder = insertPart(newAssembly('Holder'), cuff);
+    expect(wornIn([cuff])(cuff)).toBe(false);
+    const part = keepWorn(cuff, [arm, cuff]);
+    expect(wornIn([part])(part)).toBe(true);
+    const assembly = keepWorn(holder, [arm, holder]);
+    expect(wornIn([assembly])(assembly)).toBe(true);
+    expect(keepWorn(cuff, [holder])).toEqual(cuff);
+    const folder = layoutFiles(projectLayout([saveDocument(arm), saveDocument(cuff)])).find(file => file.path.endsWith('part.mfpart.json'))!;
+    const copy = parseDocument(new TextDecoder().decode(folder.bytes)).document;
+    expect(wornIn([copy])(copy)).toBe(true);
   });
 
   it('is the same file when there is nothing to leave out', () => {
@@ -61,7 +86,7 @@ describe('a project bundle', () => {
   it('leaves the measurements out unless they are included', async () => {
     const workspace = await Workspace.open(memoryProject().workspace);
     const id = workspace.state.activeProjectId!, directory = workspace.project(id);
-    await new SavedDocuments(directory).save(saveDocument(makeRings(withReference(newAssembly('Arm'), reference), reference, String)), null);
+    await new SavedDocuments(directory).save(saveDocument(makeRings(withReference(newAssembly('Arm'), reference), reference, [], String)), null);
     const bundled = async (includeMeasurements?: boolean) => {
       const { bytes } = await exportBundle({ projectId: id, name: 'Arm', charter: null, directory, shared: libraryView(), includeMeasurements });
       return { text: new TextDecoder().decode(bytes), document: (await readBundle(bytes)).documents[0]!.document };

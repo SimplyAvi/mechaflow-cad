@@ -119,15 +119,16 @@ export function DrawingView({ part, worn = null, draw, onChange, onExported, onC
 
   const current = built?.wanted === wanted ? built : null;
   const geometry = current && 'geometry' in current ? current.geometry : null;
+  const isWorn = worn !== null;
   const made = useMemo(() => {
     if (!geometry) return null;
     try {
-      const drawing = makeDrawing(part, geometry, date, lengthUnit);
+      const drawing = makeDrawing(part, geometry, date, lengthUnit, isWorn);
       return { ...drawing, svg: toSvg(drawing.sheet, part.name, { standalone: false }) };
     } catch (cause) {
       return { problem: `This part cannot be drawn: ${cause instanceof Error ? cause.message : String(cause)}` };
     }
-  }, [part, geometry, date, lengthUnit]);
+  }, [part, geometry, date, lengthUnit, isWorn]);
   const drawing = made && 'sheet' in made ? made : null;
   const problem = current && 'problem' in current ? current.problem : made && 'problem' in made ? made.problem : null;
 

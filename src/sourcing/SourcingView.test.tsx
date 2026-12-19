@@ -56,7 +56,7 @@ describe('the sourcing view', () => {
   });
 
   it('makes no quote packet of a worn part until the clinician tick is given', async () => {
-    const worn = { ...block('Ring'), metadata: { testRing: { measurementId: 'm', readingId: 'r', made: 'x' } } };
+    const worn = { ...block('Ring'), metadata: { testRing: { measurementId: 'm', readingId: 'r', drawn: 'x', made: 'x' } } };
     const { user, onWornCheck } = await open([insertPart(insertPart(newAssembly('Rig'), worn), block('Lid'))]);
     const packet = (name: string) => screen.findByRole('button', { name });
     expect(await packet('Quote packet for Ring')).toBeDisabled();

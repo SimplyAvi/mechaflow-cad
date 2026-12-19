@@ -12,7 +12,7 @@ import { stlBytes, threeMfBytes } from './formats';
 import { printable } from './mesh';
 import { exportMesh, fileStem, printFile, type PrintFile } from './printFile';
 import { saveFile } from './saveFile';
-import { isWorn, WORN_HEADER, WORN_NOTE, wornGcode, type WornGate } from '../measure/worn';
+import { WORN_HEADER, WORN_NOTE, wornGcode, type WornGate } from '../measure/worn';
 import { WornCheck } from '../measure/WornCheck';
 import { createSlicerApi, sliceSettings, SlicerUnreachable, type SliceResult, type SliceSettings, type SlicerApi, type SlicerStatus } from './slicerApi';
 import './print.css';
@@ -83,9 +83,9 @@ function EstimateReference({ part, file }: { part: PartDocument; file: PrintFile
 type Service = { state: 'checking' } | { state: 'unreachable'; message: string } | { state: 'answered'; status: SlicerStatus };
 type Run = { key: string } & (
   | { phase: 'slicing' } | { phase: 'opening' } | { phase: 'opened' }
-  | { phase: 'failed'; message: string } | { phase: 'sliced'; result: SliceResult });
+  | { phase: 'failed'; message: string } | { phase: 'sliced'; result: SliceResult; noteLeftOut?: boolean });
 
-function Slicer({ api, part, name, file, settings, fileKey, process, announce, blockedBy }: {
+function Slicer({ api, part, name, file, settings, fileKey, process, announce, worn, blockedBy }: {
   api: SlicerApi;
   part: PartDocument;
   name: string;
@@ -94,6 +94,7 @@ function Slicer({ api, part, name, file, settings, fileKey, process, announce, b
   fileKey: string;
   process: string | undefined;
   announce: (text: string) => void;
+  worn: boolean;
   /** The line saying why no file leaves yet, when a worn part is not ticked. */
   blockedBy?: string;
 }) {
@@ -111,7 +112,7 @@ function Slicer({ api, part, name, file, settings, fileKey, process, announce, b
   const shown = run?.key === fileKey ? run : null;
   const busy = shown?.phase === 'slicing' || shown?.phase === 'opening';
 
-  const stl = () => stlBytes(file.mesh, file.placement, name, isWorn(part) ? WORN_HEADER : undefined);
+  const stl = () => stlBytes(file.mesh, file.placement, name, worn ? WORN_HEADER : undefined);
   const act = async (start: Run, work: (signal: AbortSignal) => Promise<Run>) => {
     abort.current?.abort();
     const controller = abort.current = new AbortController();
@@ -134,9 +135,11 @@ function Slicer({ api, part, name, file, settings, fileKey, process, announce, b
   }));
   const download = async (result: SliceResult) => {
     try {
-      const gcode = await api.file(result.gcode_url!);
-      const done = await saveFile(fileStem(name) + '.gcode', isWorn(part) ? wornGcode(gcode) : gcode, 'text/plain');
-      if (done) announce(done);
+      const gcode = await api.file(result.gcode_url!), noted = worn ? wornGcode(gcode) : gcode;
+      const done = await saveFile(fileStem(name) + '.gcode', noted ?? gcode, 'text/plain');
+      if (!done) return;
+      announce(done);
+      setRun({ key: fileKey, phase: 'sliced', result, noteLeftOut: noted === null });
     } catch (cause) {
       setRun({ key: fileKey, phase: 'failed', message: message(cause) });
     }
@@ -192,6 +195,7 @@ function Slicer({ api, part, name, file, settings, fileKey, process, announce, b
       {result.gcode_url ? <>
         <p className="study-reason">Printer and filament settings come from your file {result.config}. Check they are for this printer and material.</p>
         <div className="print-actions"><button type="button" disabled={Boolean(blockedBy)} aria-describedby={blockedBy} onClick={() => void download(result)}>Download G-code</button></div>
+        {shown?.phase === 'sliced' && shown.noteLeftOut && <p className="study-problem" role="alert">This is binary G-code, which has no room for the clinician note. Pass the note on with the file.</p>}
       </> : <p className="study-reason">
         An estimate with PrusaSlicer’s default speeds, not your printer’s. No G-code is offered: it would have no start code or temperatures for your printer. Open it in PrusaSlicer to print, or set <code>MECHAFLOW_SLICER_CONFIG</code> to a configuration you exported from it.
       </p>}
@@ -230,8 +234,8 @@ export function PrintFilePanel({ part, worn = null, notes = [], meshSolid, locke
   const save = async (kind: '3mf' | 'stl', file: PrintFile) => {
     setProblem('');
     try {
-      const bytes = kind === 'stl' ? stlBytes(file.mesh, file.placement, part.name, isWorn(part) ? WORN_HEADER : undefined)
-        : threeMfBytes(file.mesh, file.placement, part.name, isWorn(part) ? WORN_NOTE : undefined);
+      const bytes = kind === 'stl' ? stlBytes(file.mesh, file.placement, part.name, worn ? WORN_HEADER : undefined)
+        : threeMfBytes(file.mesh, file.placement, part.name, worn ? WORN_NOTE : undefined);
       const done = await saveFile(`${stem}.${kind}`, bytes, kind === 'stl' ? 'model/stl' : 'model/3mf');
       if (done) {
         announce(done);
@@ -283,7 +287,7 @@ export function PrintFilePanel({ part, worn = null, notes = [], meshSolid, locke
             {problem && <p className="study-problem" role="alert">{problem}</p>}
 
             <h3>Slicer</h3>
-            <Slicer api={api} part={part} name={part.name} file={built.file} settings={built.settings} fileKey={key} process={setup?.process} announce={announce} blockedBy={blockedBy} />
+            <Slicer api={api} part={part} name={part.name} file={built.file} settings={built.settings} fileKey={key} process={setup?.process} announce={announce} worn={worn !== null} blockedBy={blockedBy} />
           </>}
     </div>
   </section>;

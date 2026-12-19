@@ -15,6 +15,8 @@ import { systemTemplateFor } from './systemTemplates';
 import { atRisk, saveState, worthCopying, type DocumentTab } from './documentTab';
 import { prepareDocumentSave, SavedDocuments, type SavedDocument } from './savedDocuments';
 import { withoutMeasurements } from '../measure/share';
+import { keepWorn } from '../measure/worn';
+import { projectDocuments } from './decisions';
 import { RecoveryDrafts, type Draft } from './recoveryDrafts';
 import { clockTime, useAutosave } from './useAutosave';
 
@@ -164,6 +166,12 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     let index = 1;
     while (used.has(`${label} ${index}`)) index++;
     return `${label} ${index}`;
+  };
+  /** The open document as a file to leave the project with. */
+  const copyOf = (tab: DocumentTab, includeMeasurements: boolean): DocumentFile => {
+    const kept = prepareDocumentSave(tab.file, tab.saved);
+    const file = includeMeasurements ? kept : withoutMeasurements(kept);
+    return { ...file, document: keepWorn(file.document, projectDocuments(savedDocuments.map(item => item.file.document), tabs.map(item => item.file.document))) };
   };
   const changed = () => onUserChange?.();
   const start = (file: DocumentFile, scratch?: true) => { changed(); show({ file, saved: null, token: null, history: emptyStack(), ...scratch && { scratch } }); setNotice(''); };
@@ -477,8 +485,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     /** A copy for the downloads folder. Body measurements stay out unless the user chose to include them. */
     download(includeMeasurements = false) {
       if (!active) return;
-      const kept = prepareDocumentSave(active.file, active.saved);
-      const file = includeMeasurements ? kept : withoutMeasurements(kept);
+      const file = copyOf(active, includeMeasurements);
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([new Uint8Array(encode(file))], { type: 'application/json' }));
       link.download = `${file.document.name.replace(/[^\p{L}\p{N} ._-]+/gu, '-')}${nativeExtension(file.document)}`;
@@ -491,8 +498,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       const bridge: DesktopProjectBridge | undefined = window.mechaflowProject;
       if (!bridge || !active) return;
       try {
-        const kept = prepareDocumentSave(active.file, active.saved);
-        const file = includeMeasurements ? kept : withoutMeasurements(kept);
+        const file = copyOf(active, includeMeasurements);
         const bytes = new Uint8Array(encode(file));
         const info = await bridge.currentProject();
         if (!info.available) throw Error(info.reason);

@@ -20,26 +20,30 @@ Each complete reading fixes an oval of four tangent arcs with exactly that width
 
 Nothing is drawn before the first reading or past the last, and a point out there is listed but not drawn: guessing past a reading was 18 to 61 mm out in tests. A row whose numbers cannot belong to one section (the tape shorter than twice the width, say) is marked and not drawn.
 
-The arm is shown see-through. It is a reference, not a part: it has no weight, is never printed or listed to buy, and cannot be picked or mated.
+The arm is shown see-through. It is a reference, not a part: it has no weight, is never printed or listed to buy, and cannot be picked or mated. **Show the arm in the view** hides it in the open design only.
 
 ## Test rings
 
 **Make test rings** puts one ring at each complete reading: the inside is the reading's oval with no padding, the wall 2.4 mm, 10 mm long, open on top over 70% of the width so it can be slipped on. Each is an ordinary part (a sketch and an extrusion, PETG, FDM, standing on its end), so it can be opened, edited and exported as [3MF or STL](3d-printing.md). From a part document the rings go into a new assembly that holds a copy of the measurements.
 
-Print them, slip them on, and correct the table where one is tight or loose. **Update test rings** remakes the rings whose readings changed, adds rings for new readings and removes those of removed ones. A ring edited by hand is replaced or removed only if you say so.
+Print them, slip them on, and correct the table where one is tight or loose. **Update test rings** remakes the rings whose readings changed, adds rings for new readings and removes those of removed ones. A ring edited by hand is replaced or removed only if you say so: a change to its name, shape, material, print setup or drawing counts, and so does one made in the ring's own document that the assembly has not been updated to.
 
 ## Before anyone wears it
 
-A test ring is a worn part. No file of one is made until **A clinician will check this before anyone wears it** is ticked, under the note above. The tick is asked wherever a ring can leave as something to make:
+A design that holds a measured arm is worn: the part itself or, for an assembly, every part of your own in it, wherever else in the project that part is used. Standard parts and screws are not. A test ring is worn too. **Remove measurements** ends it for anything but a ring. The note above shows under the document tabs while a worn design is open.
+
+No file of a worn part is made until **A clinician will check this before anyone wears it** is ticked, under the note. The tick is asked wherever one can leave as something to make:
 
 | Export | The file carries |
 | --- | --- |
-| [3MF and STL](3d-printing.md), and the slicer | The note in the 3MF description, a short one in the STL header and the first line of text G-code |
+| [3MF and STL](3d-printing.md), and the slicer | The note in the 3MF description, a short one in the STL header and the first line of text G-code. Binary G-code has no room for it, and the panel says so |
 | [2D drawing](drawings.md): PDF, DXF, SVG | The note on the sheet |
 | [Assembly STEP](assembly-fit.md) | The note as a comment |
 | [Quote packet](sourcing.md) | The note on the drawing, in the part's notes and in the STEP file |
 
-It is saved with the design it was given in (the ring, or the assembly for STEP and a quote packet) for the shapes ticked, so a changed or new ring is asked about again. It records that the user was told, not that a clinician has signed anything. Downloading the design itself does not ask.
+The [rationale report](design-rationale.md), on screen, printed and as Markdown, opens with the note and the worn designs it covers. It is not something to make, so it does not ask for the tick.
+
+It is saved with the design it was given in (the part, or the assembly for STEP and a quote packet) for the shapes ticked, so a changed or new part is asked about again. It records that the user was told, not that a clinician has signed anything. Downloading the design itself, or a project bundle, does not ask and puts no note in the file: the note shows when the design is opened. A copy that leaves its measurements, or the assembly that holds them, behind is marked as worn so that it still does.
 
 ## Privacy
 
@@ -52,4 +56,4 @@ The readable [folder copies](part-libraries.md) and parts saved to your own libr
 
 ## Code
 
-`src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `worn.ts` (the clinician tick and the note in files), `share.ts` (what leaves the project), `MeasurePanel.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).
+`src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `worn.ts` (what is worn, the clinician tick and the note in files), `share.ts` (what leaves the project), `MeasurePanel.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).

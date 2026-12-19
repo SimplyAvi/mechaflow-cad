@@ -3,15 +3,40 @@
  * See docs/measuring.md. */
 
 import { editDocument } from '../precision/documentFile';
-import { resolvePart, type CadDocument, type PartDocument } from '../precision/documents';
-import { ringRecord, shapeOf } from './testRings';
+import { canonicalJson, isBought, resolvePart, type AssemblyDocument, type CadDocument, type PartDocument } from '../precision/documents';
+import { digest } from '../precision/exports';
+import { markWorn, WORN_MARK } from './share';
+import { ringRecord } from './testRings';
 
 export const WORN_NOTE = 'Design draft. A clinician must check fit, skin and joint movement before anyone wears this. Stop if it hurts, or if the skin is still red 20 minutes after taking it off.';
 /** For a header with little room: an STL's is 80 bytes. */
 export const WORN_HEADER = 'MechaFlow CAD, mm. DRAFT: clinician must check before wear';
 export const WORN_TICK = 'A clinician will check this before anyone wears it';
 
-export const isWorn = (part: PartDocument): boolean => ringRecord(part) !== null;
+/** Whether the document says by itself that it is to be worn. */
+const saysWorn = (design: CadDocument): boolean => Boolean(design.measuredReference) || design.metadata[WORN_MARK] === true
+  || (design.kind === 'part' && ringRecord(design) !== null);
+/** Every part a design uses: those pinned in it, and those modeled for its plan. */
+const usedIn = (design: AssemblyDocument): string[] => [...design.parts.map(part => part.id), ...design.nodes.flatMap(node => node.part ? [node.part.documentId] : [])];
+
+/** What is worn among a project's documents: a design that holds a measured arm, the parts of your own
+ * such a design uses, and test rings. Bought parts never are. */
+export function wornIn(documents: readonly CadDocument[]): (design: CadDocument) => boolean {
+  const ids = new Set(documents.filter(saysWorn).flatMap(design => design.kind === 'part' ? [design.id] : usedIn(design)));
+  const worn = (design: CadDocument): boolean => design.kind === 'part'
+    ? !isBought(design) && (saysWorn(design) || ids.has(design.id))
+    : saysWorn(design) || partsOf(design).some(worn);
+  return worn;
+}
+
+/** A document about to leave these others: a part worn only because of a design left behind is marked. */
+export function keepWorn<T extends CadDocument>(design: T, documents: readonly CadDocument[]): T {
+  if (saysWorn(design)) return design;
+  const worn = wornIn(documents);
+  const kept = (part: PartDocument) => !saysWorn(part) && worn(part) ? markWorn(part) : part;
+  return (design.kind === 'part' ? kept(design) : { ...design, parts: design.parts.map(kept) }) as T;
+}
+
 /** The parts a file of the whole design would hold. */
 export const partsOf = (design: CadDocument): PartDocument[] =>
   design.kind === 'part' ? [design] : design.instances.map(instance => resolvePart(design, instance.reference));
@@ -24,14 +49,16 @@ function checkOf(design: CadDocument): ClinicianCheck | null {
   return check && typeof check.at === 'string' && Array.isArray(check.shapes) ? check as ClinicianCheck : null;
 }
 
-/** Whether the tick saved in `design` covers every worn part of these as they are now. */
+const shapeOf = (part: PartDocument): string => digest(canonicalJson([part.datumPlanes, part.features]));
+
+/** Whether the tick saved in `design` covers all of these worn parts as they are now. */
 export function wornChecked(design: CadDocument, parts: readonly PartDocument[]): boolean {
   const shapes = checkOf(design)?.shapes ?? [];
-  return parts.filter(isWorn).every(part => shapes.includes(shapeOf(part)));
+  return parts.every(part => shapes.includes(shapeOf(part)));
 }
 
 export function withWornCheck<T extends CadDocument>(design: T, parts: readonly PartDocument[], ticked: boolean, at: string): T {
-  const asked = new Set(parts.filter(isWorn).map(shapeOf));
+  const asked = new Set(parts.map(shapeOf));
   const others = (checkOf(design)?.shapes ?? []).filter(shape => !asked.has(shape));
   const shapes = ticked ? [...others, ...asked] : others;
   return editDocument(design, draft => {
@@ -42,18 +69,18 @@ export function withWornCheck<T extends CadDocument>(design: T, parts: readonly 
 
 /** The tick an export of these parts waits for. */
 export interface WornGate { checked: boolean; onChange: (ticked: boolean) => void }
-/** Null when none of the parts is worn. `save` keeps the design with the tick in it. */
+/** For the worn parts of an export; null when there are none. `save` keeps the design with the tick in it. */
 export function wornGate<T extends CadDocument>(design: T, parts: readonly PartDocument[], save: (next: T) => void): WornGate | null {
-  if (!parts.some(isWorn)) return null;
+  if (!parts.length) return null;
   return { checked: wornChecked(design, parts), onChange: ticked => save(withWornCheck(design, parts, ticked, new Date().toISOString())) };
 }
 
 /** A STEP file with the note as a comment after its first line. */
 export const wornStep = (step: string): string => step.replace('\n', `\n/* ${WORN_NOTE} */\n`);
 
-/** G-code with the note as its first line. A binary G-code file is left as it is. */
-export function wornGcode(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
-  if (new TextDecoder().decode(bytes.subarray(0, 4)) === 'GCDE') return bytes;
+/** G-code with the note as its first line, or null for a binary G-code file, which has no room for it. */
+export function wornGcode(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> | null {
+  if (new TextDecoder().decode(bytes.subarray(0, 4)) === 'GCDE') return null;
   const note = new TextEncoder().encode(`; ${WORN_NOTE}\n`), out = new Uint8Array(note.length + bytes.length);
   out.set(note);
   out.set(bytes, note.length);

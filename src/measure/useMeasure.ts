@@ -11,7 +11,8 @@ export function useMeasure(documents: Documents) {
   const typing = useRef<{ field: string; made: CadDocument } | null>(null);
   /** The reading whose row has the focus, marked in the view. */
   const [focused, setFocused] = useState<string | null>(null);
-  const [hidden, setHidden] = useState(false);
+  /** The documents whose arm is not shown in the view. */
+  const [hiddenIn, setHiddenIn] = useState<ReadonlySet<string>>(() => new Set());
 
   /** `field` names what is being typed in; without it every call is a step of its own. */
   const change = (update: (draft: MeasuredReference) => void, label: string, field?: string) => {
@@ -30,7 +31,15 @@ export function useMeasure(documents: Documents) {
     /** Leaving a field ends its step, so typing in it again is a new one. */
     endField: () => { typing.current = null; },
     focused, setFocused,
-    hidden, setHidden,
+    hidden: document !== undefined && hiddenIn.has(document.id),
+    setHidden(hide: boolean) {
+      if (!document) return;
+      setHiddenIn(current => {
+        const next = new Set(current);
+        if (hide) next.add(document.id); else next.delete(document.id);
+        return next;
+      });
+    },
   };
 }
 export type MeasureSession = ReturnType<typeof useMeasure>;
