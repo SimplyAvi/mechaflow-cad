@@ -12,7 +12,7 @@ import type { Units } from '../units/units';
 import { holeGroup, holeKey, holesOf, threadsOn, withHoleDiameter, type HoleRef } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
 import { jointsOf, repinned, withReference } from './joints';
-import { fitsOfType, followsStandard, holeDiameterMm, isThreadedFit, referenceFor, seatDims, sizeKey, threadInfo, threadKey, threadsOfType } from './standards';
+import { fitsOfType, followsStandard, holeDiameterMm, isThreadedFit, referenceFor, seatProblem, sizeKey, threadInfo, threadKey, threadsOfType } from './standards';
 import { itemFor, sharedView, type LibraryView } from './view';
 
 export const HOLE_RECIPE = 'hole-size';
@@ -174,7 +174,9 @@ function shaftSuits(hole: Round, shaft: Round, mate: Mate): boolean {
 /** `round` resized to suit `other`, as an offer, or nothing when it is not a hole that can be changed. */
 function offer(round: Round, other: Round): HoleOffer[] {
   if (!round.ref || !round.hole) return [];
-  const made = (diameterMm: number, what: string, standard?: HoleStandard): HoleOffer[] => Math.abs(diameterMm - round.diameterMm) <= SAME_MM && !standard ? [] : [{
+  // A counterbore or countersink is never dropped by an offer, so the hole stays made for its own kind of screw.
+  const sunk = round.standard?.seat ? round.standard : undefined;
+  const made = (diameterMm: number, what: string, standard?: HoleStandard): HoleOffer[] => !standard && (sunk || Math.abs(diameterMm - round.diameterMm) <= SAME_MM) ? [] : [{
     label: `Make the ${round.partName} hole ${what}`, instanceId: round.instanceId, ref: round.ref!, diameterMm, ...standard && { standard },
   }];
   if (!other.hole) return made(other.diameterMm, `Ø${mm(other.diameterMm)} mm`);
@@ -182,7 +184,7 @@ function offer(round: Round, other: Round): HoleOffer[] {
   if (!wanted) return made(other.diameterMm, `Ø${mm(other.diameterMm)} mm`);
   // A screw passes one part and threads into the other, or passes both into a nut.
   const role: Role = wanted.role === 'tapped' ? 'clearance' : round.threaded || readings(round).some(reading => reading.role === 'tapped') ? 'tapped' : 'clearance';
-  const type = other.standard?.type ?? 'socket-head';
+  const like = sunk ?? other.standard, type = like?.type ?? 'socket-head';
   const fit = role === 'tapped' ? type === 'self-tapping' ? 'pilot' as const : 'tapped' as const : 'normal' as const;
   const key = threadKey(wanted.thread);
   // A set or a tapping screw has no clearance fit to name, so the hole it passes is a plain diameter.
@@ -193,11 +195,8 @@ function offer(round: Round, other: Round): HoleOffer[] {
   const diameterMm = holeDiameterMm({ type, thread: wanted.thread, fit });
   if (diameterMm === undefined) return [];
   const what = `${article(key)} ${key} ${role === 'tapped' ? 'threaded' : 'clearance'} hole (Ø${mm(diameterMm)} mm)`;
-  // The hole keeps its seat where the new screw and size have one.
-  const seat = round.standard?.seat;
-  const seated = seat && { ...referenceFor(type, wanted.thread, { grade: other.standard?.grade }), lengthMm: null, fit, seat };
-  const standard: HoleStandard = seated && seatDims(seated) ? seated : { ...referenceFor(type, wanted.thread, { grade: other.standard?.grade }), lengthMm: null, fit };
-  return made(diameterMm, what, standard);
+  const standard: HoleStandard = { ...referenceFor(type, wanted.thread, like), lengthMm: null, fit, ...sunk && { seat: sunk.seat } };
+  return seatProblem(standard) ? [] : made(diameterMm, what, standard);
 }
 
 function judge(first: Round, second: Round, mate: Mate): { text: string; offers: HoleOffer[] } | null {

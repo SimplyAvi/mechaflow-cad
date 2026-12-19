@@ -138,12 +138,14 @@ export function jointsOf(assembly: AssemblyDocument, view: LibraryView = sharedV
 
 export interface Misfit { kind: 'hole' | 'hardware' | 'screw' | 'seat'; text: string; instanceId: string; /** What to do about a seat. */ fix?: string }
 
+/** How far a head may be from its seat and still sit in it. */
+const SEATED_MM = 0.01;
 /** The outermost hole on the head's side of what the screw clamps: the one the head bears on. */
 const headHole = (holes: JointHole[]): JointHole | undefined =>
   holes.filter(hole => hole.clamped && hole.role === 'clearance').sort((a, b) => b.high - a.high)[0];
 
 /** Heads and the seats they are in, or lack: a countersunk head needs a countersink, any other head must
- * not sit on one, and what is sunk into a counterbore has to fit inside it. */
+ * not sit on one, what is sunk into a counterbore has to fit inside it, and the head has to be down in its seat. */
 function seatMisfits(joint: Joint): Misfit[] {
   const screw = screwOfItemId(joint.item.itemId);
   // A set screw has no head to seat.
@@ -154,6 +156,15 @@ function seatMisfits(joint: Joint): Misfit[] {
   if (countersunk && top && !(top.seat?.kind === 'countersink' && seatFaces(top, 1))) {
     add(top, `${joint.screw.name} is countersunk and ${top.partName} has no countersink for it, so its head bears on the rim of the hole.`,
       `Open ${top.partName} and set the hole's type to Countersink, then remove this screw and add fasteners again.`);
+  }
+  const underneath = joint.washers.filter(entry => isHeadSide(joint, entry.instance));
+  if (top?.seat && seatFaces(top, 1) && countersunk === (top.seat.kind === 'countersink')) {
+    // A countersunk head is flush with the mouth of its seat; any other is on the floor, or on the washer there.
+    const off = -top.high - (countersunk ? 0 : underneath.reduce((sum, entry) => sum + entry.item.lengthMm!, 0));
+    if (Math.abs(off) > SEATED_MM) {
+      add(top, `The head of ${joint.screw.name} does not sit in the ${top.seat.kind} in ${top.partName}: it is ${mm(Math.abs(off))} mm too ${off > 0 ? 'high' : 'low'}.`,
+        `Remove ${listed([joint.screw, ...joint.washers.map(entry => entry.instance), ...joint.nuts.map(entry => entry.instance)].map(instance => instance.name))}, then add fasteners again.`);
+    }
   }
   for (const hole of joint.holes) {
     if (!hole.seat || !hole.clamped) continue;
@@ -166,7 +177,7 @@ function seatMisfits(joint: Joint): Misfit[] {
       continue;
     }
     // What sits in the counterbore: the head or a washer under it, or the nut and its washer at the far end.
-    const inside = underHead ? [joint, ...joint.washers.filter(entry => isHeadSide(joint, entry.instance))] : [...joint.washers.filter(entry => !isHeadSide(joint, entry.instance)), ...joint.nuts];
+    const inside = underHead ? [joint, ...underneath] : [...joint.washers.filter(entry => !isHeadSide(joint, entry.instance)), ...joint.nuts];
     for (const entry of inside) {
       const item = entry === joint ? joint.item : (entry as Joint['washers'][number]).item;
       const across = acrossMm(item);
@@ -390,9 +401,10 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
     const head = headHole(joint.holes), seated = head && seatFaces(head, 1) ? head : undefined;
     // A countersunk head with no countersink stands proud, further for a larger one.
     const proud = (name: string) => seated || like?.type !== 'countersunk' || !head ? 0 : countersunkProud(name, head.diameterMm);
-    const top = washer ? along(washer.instance) : along(joint.screw);
+    // What a seat holds goes to the seat, wherever it was left.
+    const top = seated ? along(joint.screw) + seated.high - deeper(seated) : washer ? along(washer.instance) : along(joint.screw);
     const screwAt = washer ? top + washerNew.lengthMm!
-      : top - deeper(seated) + (head && like?.type === 'countersunk' && !seated
+      : top + (head && like?.type === 'countersunk' && !seated
         ? countersunkProud(designation, wantedHole(thread, 'clearance')) - proud(designationOfKey(joint.thread)!) : 0);
     // The parts' lower face: where the nut bears, or lower where a part it holds reaches past it.
     const face = nut && along(nut.instance) + oldNut, clamped = joint.low === undefined ? undefined : along(joint.screw) + joint.low;

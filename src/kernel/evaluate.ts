@@ -310,7 +310,24 @@ function removeMaterial(kernel: OcctKernel, solid: Named, tool: Named, featureId
   const names = inherit(kernel, [solid, tool], history, () => ({ featureId, face: 'cut' }));
   const next = onlySolid(kernel, history.result, names);
   if (!(before - kernel.getVolume(next.shape) > before * 1e-9)) throw new FeatureError(miss);
+  checkSeat(kernel, next, tool);
   return next;
+}
+
+/** A head needs material under it: where a tool cuts a seat, the wall of its hole has to start at the bottom of that seat. */
+function checkSeat(kernel: OcctKernel, solid: Named, tool: Named): void {
+  const made = (base: string) => tool.names.findIndex(name => unsplit(name.face).split('@')[0] === base);
+  const seat = made('seat'), wall = made('wall');
+  if (seat < 0) return;
+  const ends = (face: ShapeHandle): Vec3[] => {
+    const cylinder = cylinderOf(kernel, face);
+    return cylinder ? [cylinder.fromMm, cylinder.toMm].map(along => add(cylinder.point, cylinder.direction, along)) : [];
+  };
+  const handles = faces(kernel, tool.shape), mouth = tuple(kernel.getSurfaceCenterOfMass(handles[seat]));
+  const [floor] = ends(handles[wall]).sort((a, b) => distance(a, mouth) - distance(b, mouth));
+  const left = faces(kernel, solid.shape).some((face, i) => unsplit(faceKey(solid.names[i])) === unsplit(faceKey(tool.names[wall]))
+    && ends(face).some(end => distance(end, floor) < 1e-4));
+  if (!left) throw new FeatureError(`The ${made('seat-floor') < 0 ? 'countersink' : 'counterbore'} is as deep as the part is thick here, so no hole is left under the head. Use a thicker part or a smaller screw.`);
 }
 
 function planarNormal(kernel: OcctKernel, face: ShapeHandle): Vec3 {
@@ -612,9 +629,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
       return [prism(kernel, { face: disc, edges: kernel.getSubShapes(disc, 'edge'), ids: ['circle'] }, add([0, 0, 0], inward, length), feature.id, { start: 'start', end: 'floor' }, () => 'wall')];
     };
     build.makers.set(feature.id, make);
-    const holed = removeMaterial(kernel, solid, make(solid, 0)[0], feature.id, 'The hole misses the solid. Move its center onto the face.');
-    if (seat && !holed.names.some(name => madeBy(name, 'wall', feature.id))) throw new FeatureError(`The ${seat.kind} is as deep as the part is thick here, so no hole is left under the head. Use a thicker part or a smaller screw.`);
-    return holed;
+    return removeMaterial(kernel, solid, make(solid, 0)[0], feature.id, 'The hole misses the solid. Move its center onto the face.');
   }
 
   const table = edgeTable(kernel, solid);

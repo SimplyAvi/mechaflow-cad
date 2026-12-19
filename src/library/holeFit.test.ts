@@ -127,6 +127,20 @@ describe('two holes joined', () => {
     expect(notes(takeOffer(assembly, 'Review: make the Top hole Ø4.2 mm, for the ST4.2 screw to pass through'))).toEqual([]);
   });
 
+  it('keeps a countersink and its kind of screw at the size it offers, and offers no size that has none', () => {
+    const sunk: HoleStandard = { ...screw('M5x0.8', 'normal'), type: 'countersunk', grade: '10.9', seat: 'countersink' };
+    const top = (assembly: AssemblyDocument) => assembly.parts.find(part => part.name === 'Top')!.features.at(-1);
+    const fixed = takeOffer(joined(plate('Base', 6.6, screw('M6x1', 'normal')), plate('Top', 5.5, sunk)), 'Review: make the Top hole an M6 clearance hole (Ø6.6 mm)');
+    expect(top(fixed)).toMatchObject({ diameterMm: 6.6, standard: { type: 'countersunk', thread: 'M6x1', grade: '10.9', seat: 'countersink' } });
+    expect(notes(fixed)).toEqual([]);
+
+    // DIN 974-1 lists no counterbore for M2, and a plain pin hole has none at all.
+    const bored: HoleStandard = { ...screw('M5x0.8', 'normal'), seat: 'counterbore' };
+    const offered = (under: PartDocument) => notes(joined(under, plate('Top', 5.5, bored))).flatMap(note => note.remedies ?? []).map(item => item.label.toString());
+    expect(offered(plate('Base', 2.4, screw('M2x0.4', 'normal'))).filter(label => label.includes('Top'))).toEqual([]);
+    expect(offered(plate('Base', 8)).filter(label => label.includes('Top'))).toEqual([]);
+  });
+
   it('says when no one pin or bolt suits two plain holes', () => {
     const assembly = joined(plate('Base', 8), plate('Top', 6));
     expect(notes(assembly)[0].why).toContain('Ø6 mm hole in Top');

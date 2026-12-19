@@ -157,14 +157,15 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
         last.faces.push(...span.faces);
       } else merged.push(span);
     }
-    // The seats on this line, by how far along it the middle of each lies.
+    // The seats on this line, by how far along it the middle of each lies. Each belongs to the wall nearest it.
+    const past = ({ low, high }: { low: number; high: number }, along: number) => Math.max(low - along, along - high);
     const seats = dims ? solid.faces.filter(face => madeBy(face.ref, 'seat', holeId)).flatMap(face => {
       const at = new Vector3(...face.center), along = at.dot(axis);
       return at.addScaledVector(axis, -along).distanceTo(foot) <= LINE_TOLERANCE_MM ? [along] : [];
     }) : [];
     return merged.map(({ low, high, faces }): Wall => {
-      const near = (from: number, to: number) => seats.some(along => along > from - 1e-6 && along < to + 1e-6);
-      const seatEnd = !dims ? undefined : near(high, high + dims.depthMm) ? 'high' as const : near(low - dims.depthMm, low) ? 'low' as const : undefined;
+      const own = seats.find(along => past({ low, high }, along) <= Math.min(dims!.depthMm, ...merged.map(span => past(span, along))) + 1e-6);
+      const seatEnd = own === undefined ? undefined : own > high ? 'high' as const : 'low' as const;
       return { from: foot.clone().addScaledVector(axis, low).toArray() as Vec3, axis: axis.toArray() as Vec3, lengthMm: high - low, faces, ...seatEnd && { seatEnd } };
     });
   });
@@ -548,8 +549,13 @@ function byReference(line: Stack, nameOf: (instanceId: string) => string): Choic
     return standard ? [{ ...span, standard }] : [];
   });
   if (!referenced.length) return null;
-  const asked = referenced.find(span => span.threads) ?? referenced.find(span => span.seat) ?? referenced[0];
-  const { type, thread: designation, grade, lengthMm: stated } = asked.standard;
+  // The thread is the tapped hole's, and the head the seated one's, where that screw is made in the thread.
+  const sunk = referenced.find(span => span.seat), held = referenced.find(span => span.threads) ?? sunk ?? referenced[0];
+  const headed = sunk && referenceFor(sunk.standard.type, held.standard.thread, sunk.standard);
+  const { type, thread: designation, grade } = headed && !referenceProblem(headed) ? headed : held.standard;
+  const suits = (span: Span & { standard: HoleStandard }) => span.standard.type === type && span.standard.thread === designation;
+  const asked = sunk && suits(sunk) ? sunk : held;
+  const stated = asked.standard.lengthMm ?? (suits(held) ? held.standard.lengthMm : null);
   const thread = threadKey(designation), screwMm = holeSize(thread)!.screwMm;
   const set = type === 'set', plain = followsHole(type);
   const clamp = clampOf({ type, thread: designation }, line.spans), { clamped, tap } = clamp;
@@ -623,8 +629,8 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
       continue;
     }
     if (!choice) continue;
-    const { screw, nut, clamped, tap, direction, low, high, grip } = choice;
-    const key = `${screw.itemId}:${Boolean(tap)}`;
+    const { screw, washer, nut, clamped, tap, direction, low, high, grip, lift } = choice;
+    const key = [screw.itemId, Boolean(tap), washer?.itemId, nut?.itemId, lift].join(':');
     const group = groups.get(key) ?? { choice, seats: [], nutSeats: [], grips: [], why: [], holes: [], lone: 0 };
     const seat = (height: number, host: string): Seat => ({ point: line.foot.clone().addScaledVector(direction, height).toArray() as Vec3, rotationRad: rotationTo(direction), host });
     // The parts the head and the nut bear on: the outermost ones at each end.
@@ -638,7 +644,7 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
     if (choice.why.length) group.why.push(...choice.why.filter(text => !group.why.includes(text)));
     else group.grips.push(grip);
     // Every hole its shank goes into is the joint's, whatever its size, so one that does not suit is reported.
-    const head = high + choice.lift, reference = screwOfItemId(screw.itemId)!;
+    const head = high + lift, reference = screwOfItemId(screw.itemId)!;
     const held = line.spans.filter(span => canHold(reference, span)
       && (flipped ? shankReaches(screw.lengthMm!, -span.high - head, -span.low - head) : shankReaches(screw.lengthMm!, span.low - head, span.high - head)));
     group.holes.push(held.map(span => ({ instanceId: span.instanceId, ref: span.ref })));

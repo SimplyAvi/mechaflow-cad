@@ -7,7 +7,7 @@ import { libraryPartDocument } from '../library/part';
 import { newPart, type HoleStandard, type ModifierFeature, type PartDocument, type PartFeature } from '../precision/documents';
 import { volumeMm3, createGeometry } from '../precision/model';
 import { extrudeSketch, featureName, putModifier, sketchOf } from '../precision/partAuthoring';
-import { addPoint, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
+import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
 import { evaluatePart } from './evaluate';
 import { kernelPart, type KernelSolid } from './types';
 
@@ -74,6 +74,46 @@ describe('a hole with a seat', () => {
     expect(build(drilled(counterbored('M5x0.8'), 5)).failure?.message).toMatch(/no deeper than its counterbore/);
     expect(build(drilled(counterbored('M8x1.25'), null, 6)).failure?.message).toMatch(/as deep as the part is thick/);
     expect(build(drilled(counterbored('M2x0.4'))).failure?.message).toMatch(/No counterbore is listed/);
+  });
+
+  it('is refused where it takes the whole of the wall it starts in, though a wall further on is left', () => {
+    /** A U with 4 mm ears, or `earMm`, drilled through both from outside one. */
+    const fork = (standard: HoleStandard, earMm: number) => {
+      const part = newPart('Fork'), inner = 20 - earMm;
+      const points: [number, number][] = [[0, 0], [20, 0], [20, 20], [inner, 20], [inner, 4], [4, 4], [4, 20], [0, 20]];
+      const draft = points.reduce((made, uv) => addPoint(made, uv, 'line'), newDraft(newSketch(part.datumPlanes.find(item => item.plane === 'XZ')!.id)));
+      const sketched = finishSketch(part, closeLoop(draft).sketch), body = extrudeSketch(sketched, sketchOf(sketched)!.id, 20);
+      const ear = build(body).solid!.faces.filter(face => face.normal?.[0] === 1).sort((a, b) => b.center[0] - a.center[0])[0];
+      const hole: HoleFeature = {
+        id: 'hole', kind: 'hole', name: 'Hole', metadata: {}, face: ear.ref, at: [ear.center[1], 13], diameterMm: holeDiameterMm(standard)!, depthMm: null, standard,
+      };
+      return build(putModifier(body, hole)).failure;
+    };
+    // 5.4 mm deep for M5 (DIN 974-1), and 2.85 mm for a countersink from 11.2 to 5.5 mm at 90 degrees.
+    expect(fork(counterbored('M5x0.8'), 4)?.message).toMatch(/counterbore is as deep as the part is thick/);
+    expect(fork(counterbored('M5x0.8'), 6)).toBeNull();
+    expect(fork(countersunk('M5x0.8'), 2.5)?.message).toMatch(/countersink is as deep as the part is thick/);
+    expect(fork(countersunk('M5x0.8'), 4)).toBeNull();
+  });
+
+  it('is refused where a copy of it lands on a thinner part', () => {
+    const stepped = (thinMm: number) => {
+      const part = newPart('Step');
+      // Flat on top, where the holes start, and `thinMm` thick at the far end.
+      const points: [number, number][] = [[0, 10], [60, 10], [60, 0], [30, 0], [30, 10 - thinMm], [0, 10 - thinMm]];
+      const draft = points.reduce((made, uv) => addPoint(made, uv, 'line'), newDraft(newSketch(part.datumPlanes.find(item => item.plane === 'XZ')!.id)));
+      const sketched = finishSketch(part, closeLoop(draft).sketch), body = extrudeSketch(sketched, sketchOf(sketched)!.id, 20);
+      const flat = build(body).solid!.faces.filter(face => face.normal?.[2] === 1).sort((a, b) => b.center[2] - a.center[2])[0];
+      const standard = counterbored('M5x0.8');
+      const hole: HoleFeature = {
+        id: 'hole', kind: 'hole', name: 'Hole', metadata: {}, face: flat.ref, at: [45, flat.center[1]], diameterMm: holeDiameterMm(standard)!, depthMm: null, standard,
+      };
+      return build(putModifier(putModifier(body, hole), {
+        id: 'pattern', kind: 'pattern', name: 'Pattern', metadata: {}, sources: ['hole'], layout: { kind: 'linear', along: 'x', spacingMm: -30, count: 2 },
+      } as ModifierFeature)).failure;
+    };
+    expect(stepped(4)).toMatchObject({ featureId: 'pattern', message: expect.stringMatching(/as deep as the part is thick/) });
+    expect(stepped(6)).toBeNull();
   });
 
   it('drops the seat from a hole typed to another size', () => {

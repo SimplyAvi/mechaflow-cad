@@ -140,10 +140,26 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   const length = (mm: number) => figure(mm, units);
   const findings: DrawingFinding[] = [];
   const all = rounds(surfaces);
-  // A counterbore is part of its hole's callout, not a hole of its own.
-  const holes = all.filter(round => round.concave && isFull(round) && !round.faces.every(ref => ref.face.startsWith('seat')));
+  // A counterbore or countersink is part of the callout of the wall it opens into, not a hole of its own.
+  const seats = new Map<Round, SeatDims>(), sunk = new Set<string>();
+  for (const feature of features) {
+    const seat = feature.kind === 'hole' ? seatMade(feature.diameterMm, feature.standard) : undefined;
+    if (!seat) continue;
+    const walls = all.filter(round => isFull(round) && round.faces.some(ref => madeBy(ref, 'wall', feature.id)));
+    for (const { ref, mid } of surfaces) {
+      if (!madeBy(ref, 'seat', feature.id) && !madeBy(ref, 'seat-floor', feature.id)) continue;
+      const past = (round: Round) => Math.max(round.from - mid[round.axis], mid[round.axis] - round.to);
+      const [wall] = walls.filter(round => past(round) <= seat.depthMm + TOLERANCE
+        && Math.hypot(...mid.map((value, i) => i === round.axis ? 0 : value - round.point[i])) <= seat.diameterMm / 2 + TOLERANCE).sort((a, b) => past(a) - past(b));
+      if (!wall) continue;
+      seats.set(wall, seat);
+      sunk.add(faceKey(ref));
+    }
+  }
+  const inSeat = (round: Round) => round.faces.every(ref => sunk.has(faceKey(ref)));
+  const holes = all.filter(round => round.concave && isFull(round) && !inSeat(round));
   const bosses = all.filter(round => !round.concave && isFull(round));
-  const arcs = all.filter(round => !isFull(round));
+  const arcs = all.filter(round => !isFull(round) && !inSeat(round));
   const spine = axisOfRevolution(bosses, bounds);
   const callouts: Omit<Callout, 'shown' | 'label'>[] = [];
   const onCircle = new Set<Round>();
@@ -161,10 +177,6 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
     return thread ? `${thread.designation.replace('x', '×')}/${thread.lengthMm ?? 'full'}` : '';
   };
 
-  const seatOf = (round: Round) => {
-    const feature = features.find(item => item.id === round.featureId);
-    return feature?.kind === 'hole' && round.faces.some(ref => madeBy(ref, 'wall', feature.id)) ? seatMade(feature.diameterMm, feature.standard) : undefined;
-  };
   // Holes: alike ones share a callout. A floor of the same feature makes a hole blind.
   const floorOf = (round: Round) => surfaces.find(surface => surface.kind === 'plane' && surface.ref.featureId === round.featureId && surface.ref.face.startsWith('floor')
     && axisOf(surface.normal) === round.axis && [round.from, round.to].some(end => same(end, surface.offset * Math.sign(surface.normal[round.axis]))));
@@ -172,10 +184,10 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   for (const group of groups(holes, round => {
     const floor = floorOf(round);
     if (floor) floors.add(floor);
-    return `${round.axis}/${round.radius.toFixed(5)}/${floor ? (round.to - round.from).toFixed(5) : 'thru'}/${threadName(round)}/${seatText(seatOf(round), units)}`;
+    return `${round.axis}/${round.radius.toFixed(5)}/${floor ? (round.to - round.from).toFixed(5) : 'thru'}/${threadName(round)}/${seatText(seats.get(round), units)}`;
   })) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
-    const seat = seatOf(first);
+    const seat = seats.get(first);
     const text = holeCalloutText(group.length, first.radius * 2, units, floorOf(first) ? first.to - first.from + (seat?.depthMm ?? 0) : null, threadOf(first), seat);
     const circle = spine && boltCircle(group, spine);
     if (spine && circle) {
@@ -222,7 +234,7 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
     };
     const faces: number[] = [];
     for (const surface of surfaces) {
-      if (surface.kind !== 'plane' || isBlend(surface) || floors.has(surface) || axisOf(surface.normal) !== axis) continue;
+      if (surface.kind !== 'plane' || isBlend(surface) || floors.has(surface) || sunk.has(faceKey(surface.ref)) || axisOf(surface.normal) !== axis) continue;
       const value = surface.offset * Math.sign(surface.normal[axis]);
       faces.push(value);
       add(value, faceKey(surface.ref), 'face');
@@ -292,7 +304,7 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   for (const item of shownCallouts) {
     if (!item.shown) findings.push({ kind: 'under', text: `The size ${item.text} is left off.` });
   }
-  const unnamed = surfaces.filter(surface => !isBlend(surface)
+  const unnamed = surfaces.filter(surface => !isBlend(surface) && !sunk.has(faceKey(surface.ref))
     && (surface.kind === 'other' || (surface.kind === 'cylinder' && axisOf(surface.axis) < 0)));
   if (unnamed.length) findings.push({ kind: 'under', text: 'A curved surface here has no dimensioning rule. Send the model with the drawing.' });
   if (stale) findings.push({ kind: 'note', text: `${stale === 1 ? 'A dimension you added refers' : `${stale} dimensions you added refer`} to a position the part no longer has.` });
