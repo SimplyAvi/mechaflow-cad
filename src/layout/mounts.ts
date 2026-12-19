@@ -87,8 +87,11 @@ function moveWith(assembly: AssemblyDocument, moves: ReadonlyMap<string, Matrix4
   });
 }
 
-/** The assembly with everything on the layout where the drawing has it, whatever its joints were dragged to. */
-export function asDrawn(assembly: AssemblyDocument): AssemblyDocument {
+/** The assembly with everything on the layout where the drawing has it and every turning mate made by hand at its
+ * zero, whatever its joints were dragged to. */
+export function asDrawn(current: AssemblyDocument): AssemblyDocument {
+  const turning = current.mates.filter(mate => mate.metadata[LAYOUT_JOINT] === undefined && mateDofs(mate.kind).includes('rz'));
+  const assembly = driveMates(current, Object.fromEntries(turning.map(mate => [mate.id, { rz: 0, tz: 0 }])));
   const moves = new Map(assembly.instances.flatMap(item => {
     const mount = mountOf(item);
     return mount ? [[item.id, poseMatrix(mount.drawn).multiply(poseMatrix(item).invert())] as const] : [];

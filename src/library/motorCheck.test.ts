@@ -6,7 +6,7 @@ import { jointLoads } from '../layout/loads';
 import { mountOn } from '../layout/mounts';
 import { turnIntoPart } from '../layout/parts';
 import { newAssembly, type AssemblyDocument } from '../precision/documents';
-import { addMate, setMateLimits } from '../precision/mates';
+import { addMate, driveMates, setMateLimits } from '../precision/mates';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { componentBounds } from '../precision/useAssembly';
 import { unitsFor } from '../units/units';
@@ -94,6 +94,24 @@ describe('the motor check of a joint of the layout', () => {
     if (!found.ok) throw new Error(found.why);
     expect(found.need.totalNm).toBeCloseTo(shown.totalNm, 9);
     expect(found.need.beyond).toEqual(shown.beyond);
+  });
+
+  it.each([['at the joint', 0], ['at the joint beyond it', 1]])('asks the same after a part mated by hand %s is dragged to test it', (_, at) => {
+    const { assembly, motorId, shoulder } = arm();
+    const added = insertItem(assembly, 'motor-nema17-17hs19-2004s1'), elbowMotor = added.instances.at(-1)!.id;
+    const both = mountOn(added, elbowMotor, layoutOf(added).points[1]!.id, true);
+    const { assembly: mated, mateId, partId } = handMated(both, [motorId, elbowMotor][at]!, 'revolute');
+    const dragged = driveMates(mated, { [mateId]: { rz: Math.PI } });
+    expect(componentBounds(dragged, partId).max.x).toBeLessThan(componentBounds(mated, partId).max.x - 20);
+    // The machine is the same one, so every joint asks for what it did.
+    const before = panel(mated, shoulder).need!, after = panel(dragged, shoulder).need!;
+    for (const key of ['weightNm', 'payloadNm', 'cableNm', 'accelerationNm', 'totalNm'] as const) expect(after[key]).toBeCloseTo(before[key], 9);
+    const asked = (current: AssemblyDocument) => {
+      const found = motorNeed(current, motorOf(current, [motorId, elbowMotor][at]!), mateId, context);
+      if (!found.ok) throw new Error(found.why);
+      return found.need.totalNm;
+    };
+    expect(asked(dragged)).toBeCloseTo(asked(mated), 9);
   });
 
   it('takes the swing from the mate asked about, so a check moved to another joint stays current', () => {
