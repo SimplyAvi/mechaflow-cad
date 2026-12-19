@@ -28,6 +28,7 @@ import { holeFitNotes } from './holeFit';
 import { setDemand, setShearPlane } from './part';
 import { proposePinSize } from './pinCheck';
 import { pinJointsOf } from './pinJoints';
+import { buildReport } from '../report/rationale';
 import { analyzeFasteners } from './sizing';
 import {
   pinDesignation, pinDiameters, pinFitLimits, pinFitText, pinLengths, pinShearMpa, pinShearPerPlaneN, pinTypeIds,
@@ -267,6 +268,52 @@ describe('placing a pin in the holes made for it', () => {
     const pinned = fastened(mated);
     expect(pinRow(loaded(pinned, 100))).toMatchObject({ state: 'pass' });
     expect(holeFitNotes(pinned, sharedView, rebuilt)).toEqual([]);
+  });
+
+  it('keeps the note on joined holes a pin elsewhere in the same parts does not go through', () => {
+    const matched = doweled(PIN, PIN);
+    const parts = matched.parts.map((part, i) => {
+      const bored = pinHole(part, [0, 0, 1], [30, 10, 8], { ...PIN, diameterMm: 12 }), last = bored.features.at(-1)!;
+      return { ...bored, features: bored.features.map(feature => feature.kind === 'hole' && feature.id === last.id ? { ...feature, diameterMm: [12, 15][i], standard: undefined } : feature) };
+    });
+    const placed = { ...matched, parts, instances: matched.instances.map((instance, i) => ({ ...instance, reference: referenceTo(parts[i]) })) };
+    const mated = addSnapMate(placed, { baseId: 'base', movingId: 'top', kind: 'cylindrical', transform: new Matrix4(), frame: new Matrix4().setPosition(30, 10, 8) }).assembly;
+    const before = holeFitNotes(mated, sharedView, rebuilt);
+    expect(before).toHaveLength(1);
+    const pinned = fastened(mated);
+    expect(pinsOf(pinned)[0].holes.map(hole => hole.instanceId).sort()).toEqual(['base', 'top']);
+    expect(pinRow(loaded(pinned, 100))).toMatchObject({ state: 'pass' });
+    expect(holeFitNotes(pinned, sharedView, rebuilt)).toEqual(before);
+  });
+
+  it('uses the fewest planes stated on any hole, whichever hole states the load', () => {
+    const tongue = { ...PIN, check: { shearN: 0, planes: 1 } };
+    // 240 MPa over Ø6 carries 6.79 kN for each plane: 5 kN at a factor of 2 needs both.
+    expect(pinRow(fastened(clevis({ ...PIN, check: { shearN: 5000, planes: null } }, { ...PIN })))).toMatchObject({ state: 'pass' });
+    for (const planes of [null, 2]) {
+      const assembly = fastened(clevis({ ...PIN, check: { shearN: 5000, planes } }, tongue));
+      expect(pinRow(assembly)).toMatchObject({ state: 'fail' });
+      expect(pinRow(assembly).why).toContain('across 1 shear plane against');
+      expect(pinRow(setShearPlane(assembly, pinsOf(assembly)[0].id, { count: 2, through: 'shank' }))).toMatchObject({ state: 'pass' });
+    }
+  });
+
+  it('cites the designer, not the table, for a strength the designer stated', () => {
+    const alone = (strengthMpa?: number) => {
+      const part = doweled({ ...DOWEL, check: { shearN: 100, planes: null, ...strengthMpa !== undefined && { strengthMpa } } }).parts[0];
+      return rows(part, 'hole-shear:', [{ part, instanceId: null }])[0].source;
+    };
+    expect(alone()).toMatch(/ASME B18.8.2/);
+    expect(alone(500)).toBe('Shear strength as you stated it');
+
+    const assembly = loaded(fastened(doweled()), 100);
+    const reported = (document: AssemblyDocument) => {
+      const report = buildReport({ project: 'Stack', purpose: '', accepted: [], standards: [], documents: [document], date: '2026-12-18', rebuilt, facesOf: () => ({ faces: [], known: { building: true } }) });
+      const table = report.blocks.find(block => block.kind === 'table' && block.caption.startsWith('Standard parts, their checks'))!;
+      return table.kind === 'table' ? table.rows[0].at(-1) : undefined;
+    };
+    expect(reported(assembly)).toMatchObject({ href: expect.stringContaining('http') });
+    expect(reported(setShearPlane(assembly, pinsOf(assembly)[0].id, { count: null, through: 'shank', strengthMpa: 500 }))).toBe('Shear strength as you stated it');
   });
 
   it('keeps a hole made for a larger pin in the joint, and fails it', () => {

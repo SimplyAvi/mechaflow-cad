@@ -602,7 +602,7 @@ function CheckView({ assembly, placed, joints, pins, library, motor, selectedId,
           {item.ratings.some(rating => rating.stall) && ' A stall figure cannot be held continuously.'}
         </p>
         {item.ratings.length > 0 && <details className="parts-basis"><summary>Rating sources</summary>
-          <ul>{item.ratings.map(rating => <li key={rating.label}>{rating.label}, {amount(rating.quantity, rating.limit, units)}: {units.prose(rating.basis)} <Source id={rating.sourceId} library={library} /></li>)}</ul>
+          <ul>{item.ratings.map(rating => <li key={rating.label}>{rating.label}, {amount(rating.quantity, rating.limit, units)}: {units.prose(rating.basis)} {!rating.stated && <Source id={rating.sourceId} library={library} />}</li>)}</ul>
         </details>}
       </> : <p className="parts-basis">{isUnchosen(chosen.part)
         ? 'No library part is chosen for this one, so there is no rating to check it against. Choose one from its node in the system tree.'

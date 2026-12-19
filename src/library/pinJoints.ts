@@ -71,11 +71,11 @@ export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = shar
 /** The holes of a joint the pin goes into. */
 export const pinSpans = (joint: PinJoint): PinJointHole[] => joint.holes.filter(hole => shankReaches(joint.reference.lengthMm, hole.low, hole.high));
 
-/** What the holes of a joint say of the load across its pin: the largest load stated on any of them, with
- * the planes stated there, and the lowest strength stated on any. */
+/** What the holes of a joint say of the load across its pin: the largest load stated on any of them, and
+ * the fewest planes and the lowest strength stated on any. */
 export function pinHoleCheck(joint: PinJoint): (PinShearCheck & { partName: string }) | undefined {
   const checks = joint.holes.flatMap(hole => hole.standard?.check ? [{ ...hole.standard.check, partName: hole.partName }] : []);
-  const strengths = checks.flatMap(check => check.strengthMpa ?? []);
+  const planes = checks.flatMap(check => check.planes ?? []), strengths = checks.flatMap(check => check.strengthMpa ?? []);
   const [largest] = checks.sort((a, b) => b.shearN - a.shearN);
-  return largest && { ...largest, ...strengths.length && { strengthMpa: Math.min(...strengths) } };
+  return largest && { ...largest, planes: planes.length ? Math.min(...planes) : null, ...strengths.length && { strengthMpa: Math.min(...strengths) } };
 }

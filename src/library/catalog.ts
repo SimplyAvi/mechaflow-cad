@@ -50,6 +50,8 @@ export interface Rating {
   sourceId: string;
   /** Worked out here from published figures rather than published itself. */
   derived?: boolean;
+  /** Worked out from a strength the designer stated, so `sourceId` does not give it. */
+  stated?: boolean;
   /** A stall figure: the part cannot be held there. */
   stall?: boolean;
   /** A peak figure: the part can draw it for a short time only. */

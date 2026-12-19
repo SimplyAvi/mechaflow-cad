@@ -418,18 +418,18 @@ export function acrossPlanes(item: LibraryItem, { count, through, caution, stren
   const pin = pinOfItemId(item.itemId);
   if (pin) {
     if (count === 1 && strengthMpa === undefined) return item;
-    return acrossRating(item, pinShearPerPlaneN(pin, strengthMpa) * count, count, pinShearBasis(pin, strengthMpa), caution);
+    return acrossRating(item, pinShearPerPlaneN(pin, strengthMpa) * count, count, pinShearBasis(pin, strengthMpa), caution, strengthMpa !== undefined);
   }
   const reference = screwOfItemId(item.itemId);
   if (!reference || count === 1 && through === 'threads') return item;
   const each = shearPerPlaneN(reference, through);
   return each === undefined ? item : acrossRating(item, each * count, count, shearBasis(reference, through), caution);
 }
-const acrossRating = (item: LibraryItem, limit: number, count: number, basis: string, caution?: string): LibraryItem => ({
+const acrossRating = (item: LibraryItem, limit: number, count: number, basis: string, caution?: string, stated = false): LibraryItem => ({
   ...item,
   ratings: item.ratings.map(rating => rating.quantity === 'shearN' ? {
     ...rating, limit, label: `Shear across ${count} ${count === 1 ? 'plane' : 'planes'}, estimated`,
     basis: `${count} shear ${count === 1 ? 'plane' : 'planes'}, each: ${basis}`,
-    ...caution && { caution },
+    ...caution && { caution }, ...stated && { stated },
   } : rating),
 });

@@ -1,10 +1,10 @@
 /* Whether what two parts were joined by suits one standard pin, bolt, screw or bearing. A mate only lines
  * two axes up; this reads the holes, shafts and bearing faces on that axis and compares their sizes. It is a
  * note with the matching size on offer, never a refusal: the designer may mean exactly what they drew. */
-import { Vector3 } from 'three';
+import { Euler, Vector3 } from 'three';
 import { editDocument } from '../precision/documentFile';
 import { identity, isPinHole, isScrewHole, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type HoleStandard, type Mate, type PartDocument, type Proposal } from '../precision/documents';
-import { frameMatrix, mateFrames } from '../precision/mates';
+import { frameMatrix, mateFrames, poseMatrix } from '../precision/mates';
 import { createGeometry } from '../precision/model';
 import { solidFeature, type Rebuilt } from '../precision/partSolid';
 import { targetsOfMesh, type RoundTarget } from '../precision/snap';
@@ -245,12 +245,21 @@ export function holeFitNote(assembly: AssemblyDocument, mate: Mate, view: Librar
   return { mateId: mate.id, instanceIds: [mate.ends[0].instanceId, mate.ends[1].instanceId], ...worst };
 }
 
-/** The notes of every mate. A mate whose parts a placed screw or pin already joins is left to its check. */
+/** The notes of every mate. One whose holes a placed screw or pin already goes through is left to its check. */
 export function holeFitNotes(assembly: AssemblyDocument, view: LibraryView = sharedView, rebuilt?: Rebuilt): FitNote[] {
   const notes = assembly.mates.flatMap(mate => holeFitNote(assembly, mate, view, rebuilt) ?? []);
   if (!notes.length) return notes;
-  const joints = [...jointsOf(assembly, view, rebuilt), ...pinJointsOf(assembly, view, rebuilt)];
-  return notes.filter(note => !joints.some(joint => note.instanceIds.every(id => joint.holes.some(hole => hole.instanceId === id))));
+  const placed = [
+    ...jointsOf(assembly, view, rebuilt).map(({ screw, holes }) => ({ fastener: screw, holes })),
+    ...pinJointsOf(assembly, view, rebuilt).map(({ pin, holes }) => ({ fastener: pin, holes })),
+  ];
+  return notes.filter(note => {
+    const mate = assembly.mates.find(item => item.id === note.mateId)!, base = assembly.instances.find(item => item.id === note.instanceIds[0])!;
+    const matrix = poseMatrix(base).multiply(frameMatrix(mateFrames(assembly, mate)[0]));
+    const origin = new Vector3().setFromMatrixPosition(matrix), axis = new Vector3().setFromMatrixColumn(matrix, 2).normalize();
+    return !placed.some(({ fastener, holes }) => note.instanceIds.every(id => holes.some(hole => hole.instanceId === id))
+      && onAxis(new Vector3(...fastener.positionMm), new Vector3(0, 0, 1).applyEuler(new Euler(...fastener.rotationRad, 'XYZ')), origin, axis));
+  });
 }
 
 /** What is said of a join just made, with a word when the two sizes do not suit each other. */

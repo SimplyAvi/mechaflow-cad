@@ -438,7 +438,7 @@ const holeShear: CheckProvider = {
         id: `hole-shear:${part.id}:${feature.id}`, title: `${part.name}, ${feature.name}: ${referenceName(standard)}`,
         needs: ['safety-factor'] as NeedId[], components: instanceId ? [instanceId] : [],
         show: { kind: 'face', partId: part.id, instanceId, faceKey: faceKey({ featureId: feature.id, face: 'wall' }) } as const,
-        source: pin ? pinShearSource(pin.grade) : 'Estimated after EN 1993-1-8, table 3.4',
+        source: pin ? pinShearSource(pin.grade, pin.check?.strengthMpa) : 'Estimated after EN 1993-1-8, table 3.4',
       };
       if (perPlane === undefined) {
         return [{ ...base, state: 'not-checked', why: `No strength is published for this screw, so it cannot be judged under ${units.text('force', check.shearN)}.`, fix: 'Choose a screw with a strength grade.' }];

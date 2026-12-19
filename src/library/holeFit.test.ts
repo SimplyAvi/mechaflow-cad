@@ -18,6 +18,7 @@ import { acceptProposals, pendingProposals } from '../precision/proposals';
 import { add, extruded, topFace } from '../test/drawingParts';
 import { METRIC } from '../units/units';
 import { libraryPartDocument } from './part';
+import { proposeStandardParts } from './fasteners';
 import { proposeHoleSize } from './holeFit';
 import { sharedView } from './view';
 
@@ -79,6 +80,13 @@ describe('two holes joined', () => {
     const base = fixed.parts.find(part => part.name === 'Base')!;
     expect(base.features.at(-1)).toMatchObject({ kind: 'hole', diameterMm: 4.2, standard: { thread: 'M5x0.8', fit: 'tapped' } });
     expect(rebuilt(base)!.solid.threads).toHaveLength(1);
+  });
+
+  it('leaves holes a placed screw goes through on the mate axis to the screw', () => {
+    const assembly = joined(plate('Base', 3.3, screw('M4x0.7', 'tapped')), plate('Top', 5.5, screw('M5x0.8', 'normal')));
+    expect(notes(assembly)).toHaveLength(1);
+    const proposed = proposeStandardParts(assembly, rebuilt);
+    expect(notes(acceptProposals(proposed, pendingProposals(proposed).map(item => item.id)))).toEqual([]);
   });
 
   it('keeps the load stated for the hole when it takes the matching size', () => {

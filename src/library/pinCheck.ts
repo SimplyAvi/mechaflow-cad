@@ -31,7 +31,7 @@ const article = (word: string) => /^[aeio]/.test(word) ? 'an' : 'a';
 const sizeName = (diameterMm: number, type: PinReference['type']) => `Ø${mm(diameterMm)} mm ${pinTypeName(type)}`;
 
 /** Where a pin's shear strength comes from, as a check cites it. */
-export const pinShearSource = (grade: PinGrade): string => grade === 'hardened'
+export const pinShearSource = (grade: PinGrade, strengthMpa?: number): string => strengthMpa !== undefined ? 'Shear strength as you stated it' : grade === 'hardened'
   ? 'ASME B18.8.2 minimum single shear strength of hardened dowel pins'
   : `0.6 × the ${grade === 'St' ? 'ISO 2338 steel' : 'ISO 3506-1 class 50 stainless'} tensile strength, per shear plane, after EN 1993-1-8`;
 
@@ -102,7 +102,7 @@ export function judgePins(assembly: AssemblyDocument, { rebuilt, library = share
     const factor = Math.max(safetyFactor, pin.demand?.safetyFactor ?? 0);
     const planes = `${loading.count} shear ${loading.count === 1 ? 'plane' : 'planes'}`;
     const base = {
-      id: `pin:${joint.id}`, title: `${pin.name} (pin joint)`, source: loading.strengthMpa === undefined ? pinShearSource(reference.grade) : 'Shear strength as you stated it',
+      id: `pin:${joint.id}`, title: `${pin.name} (pin joint)`, source: pinShearSource(reference.grade, loading.strengthMpa),
       components: [joint.id, ...new Set(holes.map(hole => hole.instanceId))], remedySizes: pinSizesAsked(joint), usesPayload: false,
     };
     if (joint.missing.length) {
