@@ -9,6 +9,7 @@ import { volumeMm3, createGeometry } from '../precision/model';
 import { extrudeSketch, featureName, putModifier, sketchOf } from '../precision/partAuthoring';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
 import { evaluatePart } from './evaluate';
+import { toFaceUV } from './references';
 import { kernelPart, type KernelSolid } from './types';
 
 type HoleFeature = Extract<ModifierFeature, { kind: 'hole' }>;
@@ -100,6 +101,21 @@ describe('a hole with a seat', () => {
     });
     expect(build(made).failure).toMatchObject({ featureId: 'hole', message: expect.stringMatching(/already a hole/) });
     expect(build(made).failure!.message).not.toMatch(/thick/);
+  });
+
+  const added = (part: PartDocument, id: string, face: 'start' | 'end', diameterMm: number, depthMm: number | null, standard?: HoleStandard, at: [number, number] = [20, 20]): PartDocument =>
+    putModifier(part, { id, kind: 'hole', name: id, metadata: {}, face: { featureId: part.body!.featureId, face }, at, diameterMm, depthMm, ...standard && { standard } });
+
+  it.each([['counterbore', 20], ['counterbore', 21], ['countersink', 20], ['countersink', 21]] as const)('says a hole is already there where a %s is added over a wider hole feature, centered or at %s mm', (kind, x) => {
+    const made = added(added(plate(), 'wide', 'end', 8, null), 'hole', 'end', 5.5, null, kind === 'counterbore' ? counterbored('M5x0.8') : countersunk('M5x0.8'), [x, 20]);
+    expect(build(made).failure).toMatchObject({ featureId: 'hole', message: expect.stringMatching(/already a hole/) });
+  });
+
+  it.each([['counterbore', 6], ['countersink', 8]] as const)('says the part is too thin for a %s over a recess %s mm deep in the far side', (kind, depthMm) => {
+    const far = build(plate()).solid!.faces.find(face => face.normal?.[2] === -1)!, recess = added(plate(), 'recess', 'start', 20, depthMm, undefined, toFaceUV([20, 20, 0], far.normal!));
+    expect(solidOf(recess).volumeMm3).toBeCloseTo(16000 - cylinder(20, depthMm), 3);
+    const made = added(recess, 'hole', 'end', 5.5, null, kind === 'counterbore' ? counterbored('M5x0.8') : countersunk('M5x0.8'));
+    expect(build(made).failure).toMatchObject({ featureId: 'hole', message: expect.stringMatching(/as deep as the part is thick/) });
   });
 
   it('is refused where it takes the whole of the wall it starts in, though a wall further on is left', () => {

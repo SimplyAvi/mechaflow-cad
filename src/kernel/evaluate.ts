@@ -310,29 +310,31 @@ function removeMaterial(kernel: OcctKernel, solid: Named, tool: Named, featureId
   const names = inherit(kernel, [solid, tool], history, () => ({ featureId, face: 'cut' }));
   const next = onlySolid(kernel, history.result, names);
   if (!(before - kernel.getVolume(next.shape) > before * 1e-9)) throw new FeatureError(miss);
-  checkSeat(kernel, next, tool);
+  checkSeat(kernel, solid, next, tool);
   return next;
 }
 
 /** A head needs material under it: where a tool cuts a seat, the wall of its hole has to start at the bottom of that seat. */
-function checkSeat(kernel: OcctKernel, solid: Named, tool: Named): void {
+function checkSeat(kernel: OcctKernel, before: Named, after: Named, tool: Named): void {
   const made = (base: string) => tool.names.findIndex(name => unsplit(name.face).split('@')[0] === base);
   const seat = made('seat'), wall = made('wall');
   if (seat < 0) return;
-  const ends = (face: ShapeHandle): Vec3[] => {
-    const cylinder = cylinderOf(kernel, face);
-    return cylinder ? [cylinder.fromMm, cylinder.toMm].map(along => add(cylinder.point, cylinder.direction, along)) : [];
-  };
-  const handles = faces(kernel, tool.shape), mouth = tuple(kernel.getSurfaceCenterOfMass(handles[seat]));
-  const [floor] = ends(handles[wall]).sort((a, b) => distance(a, mouth) - distance(b, mouth));
-  const base = (i: number) => unsplit(solid.names[i].face).split('@')[0], remaining = faces(kernel, solid.shape);
-  if (remaining.some((face, i) => base(i) === 'wall' && ends(face).some(end => distance(end, floor) < 1e-4))) return;
+  const handles = faces(kernel, tool.shape), bore = cylinderOf(kernel, handles[wall])!;
+  const ends = (cylinder: KernelCylinder): Vec3[] => [cylinder.fromMm, cylinder.toMm].map(along => add(cylinder.point, cylinder.direction, along));
+  const start = tuple(kernel.getSurfaceCenterOfMass(handles[made('start')]));
+  const [floor] = ends(bore).sort((a, b) => distance(a, start) - distance(b, start));
+  const left = faces(kernel, after.shape).some((face, i) => {
+    const cylinder = unsplit(after.names[i].face).split('@')[0] === 'wall' ? cylinderOf(kernel, face) : null;
+    return cylinder && Math.abs(cylinder.radiusMm - bore.radiusMm) < 1e-6 && ends(cylinder).some(end => distance(end, floor) < 1e-4);
+  });
+  if (left) return;
   const kind = made('seat-floor') < 0 ? 'countersink' : 'counterbore';
-  const drilled = remaining.some((face, i) => {
-    const cylinder = base(i) === 'seat' ? null : cylinderOf(kernel, face);
+  const inside = add(start, add(floor, start, -1), 1e-3), [x, y, z] = inside;
+  const drilled = !kernel.containsPoint(before.shape, { x, y, z }) && faces(kernel, before.shape).some(face => {
+    const cylinder = cylinderOf(kernel, face);
     if (!cylinder?.internal) return false;
-    const along = dot(add(floor, cylinder.point, -1), cylinder.direction);
-    return distance(add(cylinder.point, cylinder.direction, along), floor) < 1e-4 && along > cylinder.fromMm - 1e-4 && along < cylinder.toMm + 1e-4;
+    const along = dot(add(inside, cylinder.point, -1), cylinder.direction);
+    return distance(add(cylinder.point, cylinder.direction, along), inside) < cylinder.radiusMm;
   });
   if (drilled) throw new FeatureError(`There is already a hole where this ${kind} goes. Remove that hole first, then add this one.`);
   throw new FeatureError(`The ${kind} is as deep as the part is thick here, so no hole is left under the head. Use a thicker part or a smaller screw.`);
