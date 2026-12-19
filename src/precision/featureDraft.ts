@@ -82,7 +82,7 @@ export type DraftPatch = Partial<
     | 'dash' | 'section' | 'inside' | 'rectWidth' | 'corner' | 'grooveWidth' | 'gap' | 'squeezeMin' | 'squeezeMax', string>
   & Pick<GrooveDraft, 'series' | 'shape' | 'pressure'>
   & { keyStandard: KeyStandard; form: KeyForm; grade: KeySteel; keyCheck: KeyCheck; ringCheck: RingCheck; rotating: BearingTurns; seatCheck: BearingSeatCheck }
-  & { sketchIds: string[]; standard: HoleStandard; check: HoleCheck | null; screw: FastenerReference; sizeMm: number; boreMm: number; mode: 'offset' | 'points'; from: PlaneBase; points: (PlanePoint | null)[]; along: WorldAxis | EdgeReference; along2: WorldAxis | EdgeReference; around: WorldAxis | FaceReference; about: PlaneBase; sources: string[]; aim: Aim; face: FaceReference }
+  & { sketchIds: string[]; standard: HoleStandard; check: HoleCheck | null; screw: FastenerReference; sizeMm: number; boreMm: number | null; mode: 'offset' | 'points'; from: PlaneBase; points: (PlanePoint | null)[]; along: WorldAxis | EdgeReference; along2: WorldAxis | EdgeReference; around: WorldAxis | FaceReference; about: PlaneBase; sources: string[]; aim: Aim; face: FaceReference }
 >;
 
 type Verbs = { title: string; create: string; done: string };
@@ -528,14 +528,18 @@ export function straightDirection(solid: KernelSolid, edge: EdgeReference): Vec3
 
 type Picked = { draft: FeatureDraft } | { problem: string };
 
-/** The coupling size and bore for a shaft this thick: those chosen where the bore suits it, else the largest
- * bore no wider than the shaft, in the chosen size or the nearest that has one. */
+/** The bore of this coupling size for a shaft this thick: the one held where it suits, else the largest no
+ * wider than the shaft, or null where every bore is wider. */
+export function couplingBoreFor(sizeMm: number, diameterMm: number, heldMm: number | null): number | null {
+  const bores = couplingHub(sizeMm)?.boresMm.filter(bore => bore <= diameterMm + 0.01) ?? [];
+  if (heldMm !== null && bores.includes(heldMm)) return heldMm;
+  return bores.length ? Math.max(...bores) : null;
+}
+
+/** The coupling size and bore for a shaft this thick, in the chosen size or the nearest with a bore for it. */
 function couplingFor(diameterMm: number, { sizeMm, boreMm }: { sizeMm: number; boreMm: number | null }): { sizeMm: number; boreMm: number | null } {
-  const fitting = (size: number) => couplingHub(size)?.boresMm.filter(bore => bore <= diameterMm + 0.01) ?? [];
-  const size = fitting(sizeMm).length ? sizeMm : [...couplingSizes].sort((a, b) => Math.abs(a - sizeMm) - Math.abs(b - sizeMm)).find(item => fitting(item).length);
-  if (size === undefined) return { sizeMm, boreMm: null };
-  const bores = fitting(size);
-  return { sizeMm: size, boreMm: size === sizeMm && boreMm !== null && bores.includes(boreMm) ? boreMm : Math.max(...bores) };
+  const size = [...couplingSizes].sort((a, b) => Math.abs(a - sizeMm) - Math.abs(b - sizeMm)).find(item => couplingBoreFor(item, diameterMm, null) !== null) ?? sizeMm;
+  return { sizeMm: size, boreMm: couplingBoreFor(size, diameterMm, boreMm) };
 }
 
 export function pickedFace(draft: FeatureDraft, part: PartDocument, solid: KernelSolid | null, face: KernelFace, units: AuthoringUnit, point?: Vec3): Picked {

@@ -12,7 +12,7 @@ import { threadKey } from '../library/standards';
 import { useUnits } from '../units/UnitsContext';
 import { Verdict } from './CheckFields';
 import type { CouplingReference, FittingHoleStandard, FittingReference, InsertHoleStandard, InsertReference, RivetHoleStandard, RivetReference, SpiderGrade, SpringHoleStandard, SpringReference, SpringSeries } from './documents';
-import type { FeatureDraft } from './featureDraft';
+import { couplingBoreFor, type FeatureDraft } from './featureDraft';
 import { SafetyFactorContext } from './safetyFactorContext';
 import { EndChoice, SurfaceChoice, useSurface } from './ShaftFields';
 import { lengthText, type Modeling } from './useModeling';
@@ -233,16 +233,15 @@ export function CouplingSeatFields({ modeling, draft }: { modeling: Modeling; dr
     <div className="panel-pair">
       <label className="panel-field">Coupling size
         <select value={draft.sizeMm} onChange={event => {
-          const next = couplingHub(Number(event.target.value))!;
-          const offered = next.boresMm.filter(fits);
-          editor.change({ sizeMm: Number(event.target.value), ...draft.boreMm !== null && !offered.includes(draft.boreMm) && offered.length > 0 && { boreMm: Math.max(...offered) } });
+          const sizeMm = Number(event.target.value);
+          editor.change({ sizeMm, boreMm: diameterMm === undefined && draft.boreMm === null ? null : couplingBoreFor(sizeMm, diameterMm ?? Infinity, draft.boreMm) });
         }}>
           {couplingSizes.map(item => <option key={item} value={item}>Ø{lengthText(item, units)} {units}</option>)}
         </select>
       </label>
       <label className="panel-field">Bore for this shaft
         <select value={draft.boreMm ?? ''} onChange={event => editor.change({ boreMm: Number(event.target.value) })}>
-          <option value="" disabled>Pick a shaft</option>
+          <option value="" disabled>{surface ? 'None fits' : 'Pick a shaft'}</option>
           {hub.boresMm.map(bore => <option key={bore} value={bore} disabled={!fits(bore)}>{size(bore)}</option>)}
         </select>
       </label>

@@ -670,6 +670,43 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(hole?.kind === 'hole' && hole.standard?.check).toEqual({ axialN: 200 });
   });
 
+  it('drops the bore of a coupling size that has none for the shaft, and picks one again when a size does', async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    press('XY', 'Sketch');
+    command('Circle');
+    addPoint(0, 0);
+    addPoint(2.5, 0);
+    command('Finish sketch');
+    command('Extrude');
+    fill('Extrusion depth (mm)', '40');
+    press('Create extrusion', 'Feature');
+    command('Coupling end');
+    await screen.findByLabelText('Coupling size');
+    const bore = () => screen.getByLabelText('Bore for this shaft');
+    fill('Coupling size', '41.3');
+    expect(bore()).toHaveDisplayValue('Pick a shaft');
+    const shaft = await screen.findByRole('option', { name: 'Shaft ⌀ 5 mm' }) as HTMLOptionElement;
+    fill('Coupling size', '19.1');
+    fill('Shaft', shaft.value);
+    expect(bore()).toHaveValue('5');
+    fill('Bore for this shaft', '4');
+    fill('Coupling size', '15');
+    expect(bore()).toHaveValue('4');
+
+    // Ruland's MJC41 starts at a 10 mm bore.
+    fill('Coupling size', '41.3');
+    expect(bore()).toHaveDisplayValue('None fits');
+    expect(screen.getByText('This shaft is thinner than every bore of this coupling.')).toBeVisible();
+    expect(screen.queryByText(/place a coupling with this bore on it/)).not.toBeInTheDocument();
+
+    fill('Coupling size', '19.1');
+    expect(bore()).toHaveValue('5');
+    expect(screen.queryByText('This shaft is thinner than every bore of this coupling.')).not.toBeInTheDocument();
+    expect(screen.getByText(/MJC19: the last 9.8 mm of the shaft is already 5 mm/)).toBeVisible();
+  });
+
   it('clears a stated load when the hole type gives it another meaning, and takes a rivet right through', async () => {
     const { documents } = await workspace();
     plate();
