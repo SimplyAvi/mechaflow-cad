@@ -42,7 +42,7 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLab
       <dt>Proposals</dt>
       <dd>Propose… turns a description into changes for you to review. Accept, edit or reject each one; its card can undo that decision, and Undo steps back through decisions like any other edit. Dashed blue in the view is not built yet, and no proposed size has been analyzed.</dd>
       <dt>Draw freely</dt>
-      <dd>Click or drag to draw. Clicks snap to points, edges, level and upright, and a line drawn level or upright, or a point put on an edge, stays that way. Type a number while drawing to set an exact size. Enter coordinates places points by number, without a pointer. With Select, drag blue geometry to move it; dark geometry holds still.</dd>
+      <dd>Click or drag to draw. Clicks snap to points, edges, level and upright, and a line drawn level or upright, or a point put on an edge, stays that way. Type a number while a line, rectangle or circle is under way to set its exact size. Enter coordinates places points by number, without a pointer. With Select, drag blue geometry to move it; dark geometry holds still.</dd>
       <dt>Size and constrain a sketch</dt>
       <dd>Dimension is a tool: click a line, circle or arc for its size, two points for a distance, or two lines for an angle, then click where the value goes. A distance to a line is not supported yet. Enter keeps the size as drawn, or type another. Drag a value to move it, click it to change it. For constraints, choose Select, pick geometry in the view or the list, then the constraint. Blue can still move, dark is fully defined, dashed red is over-defined.</dd>
       <dt>Change a solid</dt>

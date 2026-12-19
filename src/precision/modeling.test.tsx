@@ -172,6 +172,35 @@ describe('sketch and extrude a part', () => {
     expect(spies.reveal).toHaveBeenCalledOnce();
   });
 
+  it('offers a typed size only while typing a number would set one', async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    click('XZ');
+    const offered = () => screen.queryByText(/Type a size for an exact one/) !== null;
+    const typeDigit = () => fireEvent.keyDown(document.body, { key: '5' });
+    const boxOpen = () => screen.queryByRole('form', { name: 'Exact size' }) !== null;
+
+    command('Rectangle');
+    expect(screen.getByText(/^Click or drag to draw.*Alt-drag to orbit/)).toBeVisible();
+    expect(offered()).toBe(false);
+    typeDigit();
+    expect(boxOpen()).toBe(false);
+    act(() => events().onSketchPoint([0, 0], 2));
+    expect(offered()).toBe(true);
+    typeDigit();
+    expect(boxOpen()).toBe(true);
+    act(() => events().onSketchPoint([40, 20], 2));
+    expect(offered()).toBe(false);
+
+    command('Centerline');
+    act(() => events().onSketchPoint([60, 0], 2));
+    expect(screen.getByText(/^Click or drag to draw.*Alt-drag to orbit/)).toBeVisible();
+    expect(offered()).toBe(false);
+    typeDigit();
+    expect(boxOpen()).toBe(false);
+  });
+
   it('keeps the tree and the viewport selection together', async () => {
     await workspace();
     extrudedPart();

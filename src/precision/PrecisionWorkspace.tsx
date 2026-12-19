@@ -1440,7 +1440,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       : presentation.mode === 'draw'
         ? modeling.tool === 'select' ? 'Click geometry to select it · Drag blue geometry to move it · Escape steps back · Drag the background to orbit'
           : modeling.tool === 'dimension' ? 'Click geometry, then where its value goes · Escape steps back · Drag to orbit'
-            : `Click or drag to draw${modeling.tool === 'arc' || modeling.tool === 'polygon' ? '' : ' · Type a size for an exact one'} · Escape steps back · Alt-drag to orbit · Scroll to zoom`
+            : `Click or drag to draw${modeling.canType ? ' · Type a size for an exact one' : ''} · Escape steps back · Alt-drag to orbit · Scroll to zoom`
         : picking === 'face' ? `${modeling.connector.draft || !modeling.editor.draft ? 'Click a flat face to place the connector' : clickHint(modeling.editor.draft)} · Drag to orbit`
           : picking === 'face-or-edge' ? 'Click a face to move the hole, or an edge to dimension it from · Drag to orbit'
           : picking === 'edge' ? `${modeling.editor.draft ? clickHint(modeling.editor.draft) : 'Click edges to add or remove them'} · Drag to orbit`
