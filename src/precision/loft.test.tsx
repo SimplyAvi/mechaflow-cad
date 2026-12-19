@@ -201,6 +201,23 @@ describe('lofts in the workspace', () => {
     await waitFor(() => expect(volume()).toBeCloseTo(FRUSTUM, 3));
   });
 
+  it('discards a stray profile before there is a solid, while another waits', async () => {
+    await workspace();
+    command('New part');
+    newSketch();
+    square('XY', 20);
+    const discard = () => region('Next step').queryByRole('button', { name: 'Discard sketch' });
+    expect(discard()).not.toBeInTheDocument();
+    newSketch();
+    square('XZ', 10);
+    fireEvent.click(tree().getByRole('button', { name: /^Sketch,/ }));
+    press('Discard sketch', 'Next step');
+    expect(status()).toHaveTextContent('Sketch discarded');
+    expect(tree().queryByRole('button', { name: /^Sketch,/ })).not.toBeInTheDocument();
+    expect(tree().getByRole('button', { name: /^Sketch 2/ })).toBeInTheDocument();
+    expect(discard()).not.toBeInTheDocument();
+  });
+
   it('asks for two profiles, and removes an added loft with its sketches', async () => {
     await workspace();
     await twoProfiles();

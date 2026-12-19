@@ -8,7 +8,7 @@ import type { HoleOffer } from '../library/holeFit';
 import { ConnectorDraftPanel, ConnectorSummary } from './ConnectorPanel';
 import type { AuthoringUnit } from '../types';
 import { featureSize, volumeMm3, type SolidPart } from './model';
-import { profileChoices } from './partAuthoring';
+import { profileChoices, waitingSketches } from './partAuthoring';
 import { canCloseLoop, isDrawTool, MAX_SIDES, MIN_SIDES, SKETCH_SNAP_TEXT, type Draft, type PolygonShape, type SketchTool } from './sketchDraft';
 import { elementKind, elementNames, isProfileClosed, profileEntities } from './sketchGeometry';
 import type { SketchAnalysis } from './sketchSolver';
@@ -280,7 +280,7 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy, onResize }: {
     <p>{part.body ? 'Add the closed profile to the solid, or cut it away.' : 'Extrude or revolve the closed profile to make a solid.'}
       {profileChoices(part, null).length > 1 && ' A loft blends it with the other waiting profiles.'}</p>
     <div className="panel-actions is-choices">
-      {part.body && <button type="button" onClick={() => { modeling.discardSketch(); onDone(); }}>Discard sketch</button>}
+      {(part.body || waitingSketches(part).length > 1) && <button type="button" onClick={() => { modeling.discardSketch(); onDone(); }}>Discard sketch</button>}
       <button type="button" onClick={() => modeling.editSketch()}>Edit sketch</button>
       {part.body && <button type="button" onClick={() => modeling.openFeature('cut')}>Cut…</button>}
       <button type="button" onClick={() => modeling.openFeature('revolve')}>Revolve…</button>
