@@ -171,6 +171,27 @@ describe('retaining ring grooves', () => {
     expect(roundSurfaces(solid, all)).toHaveLength(1);
   });
 
+  it('shares a shaft with a seal groove', () => {
+    const shaft = newShaftPart('Shaft');
+    const sealed = putModifier(shaft, {
+      id: 'seal', kind: 'seal-groove', name: 'Seal groove 1', face: surfaceOf(shaft), seal: { series: 'metric', crossSectionMm: 2.65, insideDiameterMm: 15 },
+      placement: { on: 'round', offsetMm: 30 }, metadata: {},
+    });
+    const solid = solidOf(sealed), [surface, ...others] = roundSurfaces(solid, sealed);
+    // The floor of the seal groove is no shaft to key or groove, and the shaft either side of it is one surface.
+    expect(others).toEqual([]);
+    expect(surface.cylinder.toMm - surface.cylinder.fromMm).toBeCloseTo(100, 6);
+    const floor = solid.faces.find(face => face.ref.featureId === 'seal' && face.cylinder)!;
+    for (const kind of ['keyway', 'ring-groove'] as const) {
+      expect(pickedFace(draftOf(kind, sealed, undefined, 'mm'), sealed, solid, floor, 'mm')).toEqual({ problem: 'Click the round surface of the shaft or bore itself.' });
+    }
+    // A ring groove clear of the seal leaves it whole; one that reaches into it is reported.
+    const centre = floor.cylinder!, middle = centre.point[0] + centre.direction[0] * (centre.fromMm + centre.toMm) / 2;
+    expect(solidOf(groove(sealed, { face: surface.ref })).brokenGrooves).toEqual([]);
+    const across = solidOf(groove(sealed, { face: surface.ref, atMm: 100 - middle - 2.5 }));
+    expect(across.brokenGrooves).toEqual([{ featureId: 'seal', brokenBy: 'groove' }]);
+  });
+
   it('takes a key and a third groove between two end grooves', () => {
     const shaft = newShaftPart('Shaft'), face = surfaceOf(shaft);
     const ringed = groove(groove(shaft, { face }), { id: 'far', face, fromFarEnd: true });

@@ -17,7 +17,7 @@ beforeAll(async () => { kernel = await OcctKernel.init(); });
 function input(part: PartDocument, over: Partial<PacketInput> = {}): PacketInput {
   const { drawing, step, failure } = evaluatePart(kernel, kernelPart(part), { drawing: true, step: true });
   expect(failure).toBeNull();
-  return { part, quantity: 2, tolerancePlusMinusMm: 0.1, neededWithinDays: 14, geometry: drawing!, step: step!, stl: null, problem: null, ...over };
+  return { part, worn: false, quantity: 2, tolerancePlusMinusMm: 0.1, neededWithinDays: 14, geometry: drawing!, step: step!, stl: null, problem: null, ...over };
 }
 const milled = (name = 'Elbow link'): PartDocument => {
   const part = { ...extruded(name, { rectangle: [90, 24] }, 16), material: aluminum };

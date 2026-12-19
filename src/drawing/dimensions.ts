@@ -6,10 +6,11 @@
  * (or the centerline of a round part). Sizes that are not positions (diameters, radii,
  * depths, blends) are callouts. So every position is reached exactly once: a dimension
  * that closes a loop over-dimensions the part, and a position no chain reaches is missing. */
+import { centerlineMm, grooveOf, grooveSpan, sealName, wholeWalls, type GrooveSpan } from '../library/seals';
 import { followsStandard, seatMade, type SeatDims } from '../library/standards';
 import { lengthFromMm } from '../lib/visualAuthoring';
-import { faceKey, madeBy, unsplit } from '../kernel/references';
-import type { DrawingAxis, DrawingSetup, FaceReference, HoleStandard, PartFeature } from '../precision/documents';
+import { faceKey, madeBy, sameCopy, unsplit } from '../kernel/references';
+import type { DrawingAxis, DrawingSetup, FaceReference, HoleStandard, PartFeature, SealGrooveFeature } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import type { AuthoringUnit } from '../types';
 import { axisOf, type DrawingGeometry, type DrawingSurface } from './geometry';
@@ -31,7 +32,7 @@ export interface LinearDimension {
 export type CalloutKind = 'diameter' | 'radius' | 'fillet' | 'chamfer' | 'bolt-circle';
 export interface Callout {
   id: string; kind: CalloutKind; label: string; text: string; shown: boolean;
-  /** The centers it applies to, in part coordinates, and the circle's radius. */
+  /** The centers it applies to, in part coordinates, and the circle's radius, or 0 where the arrow points at the spot itself. */
   anchors: Vec3[]; radius: number;
   /** The axis of its circle, or -1 where it has none. */
   axis: number;
@@ -135,11 +136,40 @@ export interface PlanInput {
   setup: Pick<DrawingSetup, 'hidden' | 'added' | 'tolerances'>;
 }
 
+const heightOf = (plane: Extract<DrawingSurface, { kind: 'plane' }>): number => plane.offset * Math.sign(plane.normal[axisOf(plane.normal)]);
+/** Where a groove round a shaft or bore lies along it, from its floor and one of its flat walls. */
+function spanOf(surfaces: DrawingSurface[], features: PartFeature[], seal: SealGrooveFeature, floor: Round): GrooveSpan | null {
+  const wall = surfaces.find(surface => surface.kind === 'plane' && surface.ref.featureId === seal.id && axisOf(surface.normal) === floor.axis);
+  return wall?.kind === 'plane' ? grooveSpan(seal, features, (floor.from + floor.to) / 2, heightOf(wall)) : null;
+}
+
+/** The rounds of a part, with each shaft or bore that has seal grooves round it as one again. */
+function wholeRounds(surfaces: DrawingSurface[], features: PartFeature[]): Round[] {
+  const found = rounds(surfaces);
+  const seals = features.filter(feature => feature.kind === 'seal-groove').filter(seal => seal.placement.on === 'round');
+  return [...new Set(seals.map(seal => unsplit(faceKey(seal.face))))].reduce((all, face) => {
+    const isPiece = (round: Round) => round.faces.some(ref => unsplit(faceKey(ref)) === face);
+    const grooves = seals.filter(seal => unsplit(faceKey(seal.face)) === face)
+      .flatMap(seal => found.filter(round => round.featureId === seal.id).flatMap(floor => spanOf(surfaces, features, seal, floor) ?? []));
+    const walls = wholeWalls(all.filter(isPiece).map(round => ({ low: round.from, high: round.to, round })), grooves);
+    return [...all.filter(round => !isPiece(round)), ...walls.map(({ low, high, pieces }): Round => ({
+      ...pieces[0].round, from: low, to: high, faces: pieces.flatMap(({ round }) => round.faces), key: pieces.map(({ round }) => round.key).sort()[0],
+    }))];
+  }, found);
+}
+
 export function planDimensions({ geometry, features, units, setup }: PlanInput): DimensionPlan {
   const { surfaces, bounds } = geometry;
   const length = (mm: number) => figure(mm, units);
   const findings: DrawingFinding[] = [];
-  const all = rounds(surfaces);
+  // A seal groove is called out as a groove, not as the holes and bosses its walls look like.
+  const seals = features.filter(feature => feature.kind === 'seal-groove');
+  const grooveWalls: Round[] = [];
+  const all = wholeRounds(surfaces, features).filter(round => {
+    const wall = seals.some(seal => seal.id === round.featureId);
+    if (wall) grooveWalls.push(round);
+    return !wall;
+  });
   // A counterbore or countersink is part of the callout of the wall it opens into, not a hole of its own.
   const seats = new Map<Round, { dims: SeatDims; ends: Set<'from' | 'to'> }>(), sunk = new Set<string>();
   for (const feature of features) {
@@ -178,18 +208,20 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
     return thread ? `${thread.designation.replace('x', '×')}/${thread.lengthMm ?? 'full'}` : '';
   };
 
-  // Holes: alike ones share a callout. A floor of the same feature makes a hole blind.
-  const floorOf = (round: Round) => surfaces.find(surface => surface.kind === 'plane' && surface.ref.featureId === round.featureId && surface.ref.face.startsWith('floor')
-    && axisOf(surface.normal) === round.axis && [round.from, round.to].some(end => same(end, surface.offset * Math.sign(surface.normal[round.axis]))));
-  const floors = new Set<DrawingSurface>();
+  // Holes: alike ones share a callout. A floor the same cut made at either end makes a hole blind.
+  const floorsOf = (round: Round) => surfaces.filter(surface => surface.kind === 'plane' && surface.ref.face.startsWith('floor') && round.faces.some(face => sameCopy(face, surface.ref))
+    && axisOf(surface.normal) === round.axis && [round.from, round.to].some(end => same(end, heightOf(surface))));
+  // Faces a callout's sizes already give, so not dimensioned again: first the floors of face grooves and counterbores.
+  const floors = new Set<DrawingSurface>(surfaces.filter(surface => surface.kind === 'plane'
+    && (sunk.has(faceKey(surface.ref)) || (surface.ref.face.startsWith('floor') && seals.some(seal => seal.id === surface.ref.featureId)))));
   for (const group of groups(holes, round => {
-    const floor = floorOf(round);
-    if (floor) floors.add(floor);
-    return `${round.axis}/${round.radius.toFixed(5)}/${floor ? (round.to - round.from).toFixed(5) : 'thru'}/${threadName(round)}/${seatText(seats.get(round)?.dims, units, seats.get(round)?.ends.size === 2)}`;
+    const under = floorsOf(round);
+    under.forEach(floor => floors.add(floor));
+    return `${round.axis}/${round.radius.toFixed(5)}/${under.length ? (round.to - round.from).toFixed(5) : 'thru'}/${threadName(round)}/${seatText(seats.get(round)?.dims, units, seats.get(round)?.ends.size === 2)}`;
   })) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
     const seat = seats.get(first);
-    const text = holeCalloutText(group.length, first.radius * 2, units, floorOf(first) ? first.to - first.from + (seat?.dims.depthMm ?? 0) : null, threadOf(first), seat?.dims, seat?.ends.size === 2);
+    const text = holeCalloutText(group.length, first.radius * 2, units, floorsOf(first).length ? first.to - first.from + (seat?.dims.depthMm ?? 0) : null, threadOf(first), seat?.dims, seat?.ends.size === 2);
     const circle = spine && boltCircle(group, spine);
     if (spine && circle) {
       group.forEach(round => onCircle.add(round));
@@ -206,6 +238,40 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   for (const group of groups(arcs, round => `${round.axis}/${round.radius.toFixed(5)}/${round.concave}`)) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
     callouts.push({ id: `rad:${first.key}`, kind: 'radius', text: `${times(group.length)}R${length(first.radius)}`, anchors: group.map(round => round.mid), radius: first.radius, axis: first.axis });
+  }
+  for (const seal of seals) {
+    const walls = grooveWalls.filter(round => round.featureId === seal.id).sort((a, b) => b.radius - a.radius);
+    const groove = grooveOf(seal);
+    if (!walls.length || !groove) continue;
+    const full = walls.filter(isFull), [first] = full.length ? full : walls;
+    const { placement } = seal, path = placement.on === 'face' ? placement.path : null;
+    // Both walls of a band about its center line, given as a diameter or a radius.
+    const across = (sign: 'Ø' | 'R', middle: number, width: number) => `${sign}${length(middle + width)} / ${sign}${length(middle - width)}`;
+    const size = placement.on === 'round' ? `Ø${length(first.radius * 2)} × ${length(groove.widthMm)} WIDE`
+      : placement.path.shape === 'circle' ? `${across('Ø', centerlineMm(placement.path, placement.pressure, groove)!, groove.widthMm)} × ${length(groove.depthMm)} DEEP`
+        : `${length(groove.widthMm)} WIDE × ${length(groove.depthMm)} DEEP, CORNERS ${across('R', placement.path.cornerRadiusMm, groove.widthMm / 2)}`;
+    const text = `SEAL GROOVE ${size}, ${sealName(seal.seal)}`;
+    // With no wall full round, the arrow points at a spot on a wall, not at a circle about a center.
+    callouts.push({ id: `seal:${seal.id}`, kind: 'diameter', text, anchors: [full.length ? center(first) : first.mid], radius: full.length ? first.radius : 0, axis: first.axis });
+    if (placement.on === 'round') {
+      // One wall places the groove, as its width is called out; none does where it is flush with another face.
+      const span = spanOf(surfaces, features, seal, first);
+      const flush = surfaces.some(surface => surface.kind === 'plane' && !isBlend(surface) && axisOf(surface.normal) === first.axis && span && [span.low, span.high].some(end => same(end, heightOf(surface)))
+        && !seals.some(item => item.id === surface.ref.featureId) && (!floors.has(surface) || sameCopy(surface.ref, seal.face)));
+      for (const surface of surfaces) {
+        if (surface.kind === 'plane' && surface.ref.featureId === seal.id && span && (flush || !same(heightOf(surface), span.low))) floors.add(surface);
+      }
+    }
+    // A rectangle is placed by its outer walls and corners, as its width and both radii are called out, and a
+    // round groove's center is located as a hole's is.
+    if (path?.shape === 'rectangle') {
+      const sides = surfaces.flatMap(surface => surface.kind === 'plane' && surface.ref.featureId === seal.id && !floors.has(surface) && axisOf(surface.normal) >= 0 ? [surface] : []);
+      for (const side of sides) {
+        const level = sides.filter(item => axisOf(item.normal) === axisOf(side.normal)).map(heightOf);
+        if (![Math.min(...level), Math.max(...level)].some(outer => same(outer, heightOf(side)))) floors.add(side);
+      }
+      arcs.push(...walls.filter(round => round.concave));
+    } else holes.push(...walls.filter(round => round.concave).slice(0, 1));
   }
   for (const feature of features) {
     if (feature.kind !== 'fillet' && feature.kind !== 'chamfer') continue;
@@ -235,8 +301,8 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
     };
     const faces: number[] = [];
     for (const surface of surfaces) {
-      if (surface.kind !== 'plane' || isBlend(surface) || floors.has(surface) || sunk.has(faceKey(surface.ref)) || axisOf(surface.normal) !== axis) continue;
-      const value = surface.offset * Math.sign(surface.normal[axis]);
+      if (surface.kind !== 'plane' || isBlend(surface) || floors.has(surface) || axisOf(surface.normal) !== axis) continue;
+      const value = heightOf(surface);
       faces.push(value);
       add(value, faceKey(surface.ref), 'face');
     }

@@ -20,7 +20,7 @@ The business direction is cloud-assisted, not cloud-dependent. Local-first CAD p
 
 The repository now contains a working local MVP foundation plus planning docs:
 
-- A 3D modeling workspace in `src/precision/`, the default entry: part and assembly documents, sketch on a datum plane or a face of the solid with a 2D constraint solver, extrude and revolve, and a feature tree. See [3D workspace](docs/frontend.md#3d-workspace).
+- A 3D modeling workspace in `src/precision/`, the default entry: part and assembly documents, sketch on a datum plane or a face of the solid with a 2D constraint solver, extrude, revolve and loft, and a feature tree. See [3D workspace](docs/frontend.md#3d-workspace).
 - A Vite, React, and TypeScript cockpit in `src/`, at `?workspace=cockpit`, with a visual-authoring-first opening, SVG XYZ grid, orbit/pan/zoom/explode controls, selectable and editable primitives, unit selection, motor and connector placement, visible wire routing, compact CAD-style sidebars, "What are you building?" intent entry, reference-image intake, project/example paths, and mode buttons for Design, Analysis, Manufacturing, Reports, and Backend surfaces.
 - A Node mock backend in `scripts/mock-backend.mjs` for one-command desktop and frontend work.
 - An Electron desktop-openable path in `desktop/` and `scripts/desktop-dev.mjs`, launched with `npm start`.
@@ -28,7 +28,7 @@ The repository now contains a working local MVP foundation plus planning docs:
 - Portable `.mfcad.json` project files that round-trip units, authored visual geometry metadata, assemblies, wiring, MVP project state, and cached evidence metadata.
 - Seed catalog, material, manufacturing, integration, ready-example, task, and handoff data in `catalog/` and `data/`.
 - CI-backed validation for Python, catalog, frontend, smoke, and captain desktop smoke paths.
-- A CI [design acceptance gate](docs/design-acceptance-gate.md) that drives robot-arm, human-hand and car design journeys in a real browser.
+- A CI [design acceptance gate](docs/design-acceptance-gate.md) that drives robot-arm, human-hand, car and measured-forearm design journeys in a real browser.
 - [STL and 3MF export](docs/slicing.md) of a part with watertight and manifold checks, a comparison of which way up to print, and opening or slicing it in [PrusaSlicer](docs/slicer-evaluation.md) when that is installed.
 - A car design with [screening analyses](docs/analyses.md) of top speed, acceleration and mass, each labeled with how far it can be trusted, and combustion, thermal, drivetrain and crash shown as unsupported.
 - [Sourcing](docs/sourcing.md): your shops ranked for each custom part and each design, make against buy, one-shop batching, and supplier-neutral quote packets. Prices and lead times are your own dated estimates, never quotes.
@@ -55,7 +55,7 @@ The product direction is visual-authoring first, input-first, and 3D-first:
 2. Choose millimeters, centimeters, meters, or inches as working units.
 3. Create base plates, beams, joints, brackets, motors, connectors, electronics blocks, or tool plates on the XYZ grid.
 4. Select geometry, edit dimensions and position, connect parent and joint metadata, and route visible wire polylines between parts.
-5. Say what you are building, choose a kind if one fits, and start a blank design that records each requirement as stated, inferred, or assumed. In the 3D workspace you can instead sketch a part, lay out a machine or use a starter, with nothing to answer first.
+5. Say what you are building, choose a kind if one fits, and start a blank design that records each requirement as stated, inferred, or assumed. In the 3D workspace you can instead sketch a part, lay out a machine, use a starter or [measure an arm](docs/measuring.md), with nothing to answer first.
 6. Add reference photos or images as local metadata without any reconstruction claim.
 7. Choose one project path from the left sidebar: new blank design, open/import `.mfcad.json`, recent project, reference catalog, or repository-local ready example.
 8. Use contextual sidebars instead of modal-heavy setup screens.

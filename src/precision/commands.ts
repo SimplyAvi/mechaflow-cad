@@ -1,17 +1,17 @@
 import {
   Activity, Anchor, Bolt, BookMarked, Box, Boxes, Cable, Check, Circle, CircleQuestionMark, DraftingCompass, Drill, Download, Equal, Expand, Eye,
   Factory, FilePlus, FileText, FlaskConical, FlipHorizontal2, FolderOpen, Gauge, Hexagon, Inbox, LibraryBig, Link2, ListChecks, ListTree, LocateFixed, Maximize2, MousePointer2,
-  MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, RulerDimensionLine, Save, Scale, ScanLine,
+  MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, Ruler, RulerDimensionLine, Save, Scale, ScanLine,
   Slash, Spline, Square, SquareArrowOutUpRight, SquareDashed, SquarePen, SquareRoundCorner, Store, Trash2, Undo2, VectorSquare, WandSparkles, Waypoints, X, type LucideIcon,
 } from 'lucide-react';
 import { analysisProblem } from '../analysis/run';
 import {
   ArcIcon, CenterlineIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon,
-  LayoutLinkIcon, LinearPatternIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, ScrewIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, ShaftIcon, VerticalIcon,
+  LayoutLinkIcon, LinearPatternIcon, LoftIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, PinIcon, ScrewIcon, SealGrooveIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, ShaftIcon, VerticalIcon,
 } from './cadIcons';
 import type { StandardView } from './camera';
 import { isStandardPart, type ConstraintKind } from './documents';
-import { isRemovable } from './partAuthoring';
+import { isRemovable, profileChoices } from './partAuthoring';
 import type { Shortcut } from './keyboard';
 import type { SelectionFilter } from './SceneController';
 import { constraintKinds } from './sketchConstraints';
@@ -60,8 +60,8 @@ const constraintIcons: Record<ConstraintKind, LucideIcon> = {
 /** Commands on the open document. With none open they are absent. */
 const onDocument = [
   'save', 'download', 'partTree', 'drawing', 'newSketch', 'editSketch', 'startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon',
-  'extrude', 'revolve', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
-  'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit',
+  'extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
+  'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit', 'measure',
 ] as const;
 
 export const standardViews: { view: StandardView; label: string; key: string }[] = [
@@ -120,6 +120,10 @@ export interface CommandContext {
   layoutSelection: boolean;
   onDeleteLayout: () => void;
   onOpen: () => void;
+  /** Write a copy of the document out, asking first if it holds body measurements. */
+  onDownload: () => void;
+  measureOpen: boolean;
+  onToggleMeasure: () => void;
   onNewDesign: () => void;
   onInsert: () => void;
   /** Opens the part behind the selected component or tree node, when one is selected. */
@@ -141,7 +145,7 @@ export interface CommandContext {
   waiting: number;
 }
 
-export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, base, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -153,15 +157,16 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
   const undo = !sketching && projects.undoLabel ? { label: projects.undoLabel, run: () => void projects.undo() } : { label: modeling.undoLabel, run: modeling.undo };
   const redo = !sketching && projects.redoLabel ? { label: projects.redoLabel, run: () => void projects.redo() } : { label: modeling.redoLabel, run: modeling.redo };
   const needPart = noDocument || (!part && 'Sketches and features belong to parts.');
-  /** A standard screw's shape comes from its size, so nothing is drawn on it. */
-  const screw = Boolean(part?.features.some(item => item.kind === 'fastener'));
+  /** A standard screw's or pin's shape comes from its size, so nothing is drawn on it. */
+  const fastener = part?.features.find(item => item.kind === 'fastener')?.standard.component;
   /** Cuts, holes, patterns, blends, threads and planes change a solid modeled here. */
   const needSolid = needPart || locked || noScene
-    || (!base && (screw ? 'A standard screw is changed by its size. Edit it in the tree.' : part!.body ? 'This imported solid has no exact geometry to change yet.' : 'Extrude a sketch first.'));
-  const imported = Boolean(part?.body) && !base && !screw;
-  /** Extrude and revolve take a finished sketch nothing has used; on a solid, they add to it. */
-  const needSketch = needPart || locked || (screw && 'A standard screw cannot be added to.') || (imported && 'An imported solid cannot be added to yet.')
-    || (!openSketch && (base ? 'Draw another sketch first, on a plane or a face.' : 'Finish a closed sketch first.'));
+    || (!base && (fastener ? `A standard ${fastener} is changed by its size. Edit it in the tree.` : part!.body ? 'This imported solid has no exact geometry to change yet.' : 'Extrude a sketch first.'));
+  const imported = Boolean(part?.body) && !base && !fastener;
+  /** Extrude, revolve and loft add material: to nothing, or to a solid modeled here. */
+  const needAddable = needPart || locked || (fastener && `A standard ${fastener} cannot be added to.`) || (imported && 'An imported solid cannot be added to yet.');
+  /** Extrude and revolve take a finished sketch nothing has used. */
+  const needSketch = needAddable || (!openSketch && (base ? 'Draw another sketch first, on a plane or a face.' : 'Finish a closed sketch first.'));
   const open = modeling.editor.draft;
   const editing = open?.kind === 'pattern' ? open.layout : open?.kind;
   /** A selected feature that Delete and its summary act on. */
@@ -177,8 +182,9 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     label, icon: toolIcons[name], shortcuts: [{ key }], hint: name === 'select' ? 'Select geometry' : `Draw with ${label.toLowerCase()}`,
     geometry: name !== 'select', pressed: Boolean(drawing) && tool === name, reason: notDrawing, run: () => modeling.chooseTool(name),
   });
-  const sketchRefused = needPart || unready || noScene || (screw && 'A standard screw cannot be sketched on.')
-    || (openSketch ? `Use ${openSketch.name} first: extrude${part!.body ? ', revolve or cut' : ' or revolve'} it, or edit it.` : imported && 'Imported solids cannot be sketched on yet.');
+  // A sketch waiting to be used does not stop another: a loft takes several.
+  const sketchRefused = needPart || unready || noScene || (fastener && `A standard ${fastener} cannot be sketched on.`)
+    || (imported && 'Imported solids cannot be sketched on yet.');
   // A sketch tool picked outside a sketch starts one, with that tool in hand.
   const startWith = (name: SketchTool, label: string): Command => ({
     label, icon: toolIcons[name], hint: `Start a sketch with the ${label.toLowerCase()} tool`, geometry: true,
@@ -227,6 +233,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     newDesign: { icon: FilePlus, label: 'New design…', reason: locked, run: onNewDesign },
     newPart: { icon: Box, label: 'New part', reason: locked, run: () => documents.create('part') },
     newScrew: { icon: ScrewIcon, label: 'New screw', hint: 'A standard screw or bolt as a part of its own', reason: locked, run: modeling.newScrew },
+    newPin: { icon: PinIcon, label: 'New pin', hint: 'A standard dowel or clevis pin as a part of its own', reason: locked, run: modeling.newPin },
     newShaft: { icon: ShaftIcon, label: 'New shaft', hint: 'A round steel shaft as a part of its own, for keyways and ring grooves', reason: locked, run: modeling.newShaft },
     newAssembly: { icon: Boxes, label: 'New assembly', reason: locked, run: () => documents.create('assembly') },
     open: { icon: FolderOpen, label: 'Open…', shortcuts: [{ key: 'o', mod: true }], reason: locked, run: onOpen },
@@ -237,8 +244,12 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     },
     // The desktop app writes a copy wherever the user chooses; a browser downloads it.
     download: window.mechaflowProject
-      ? { icon: Download, label: 'Export…', reason: noDocument || locked, run: () => modeling.write('exportDevice') }
-      : { icon: Download, label: 'Download', reason: noDocument || locked, run: () => modeling.write('download') },
+      ? { icon: Download, label: 'Export…', reason: noDocument || locked, run: onDownload }
+      : { icon: Download, label: 'Download', reason: noDocument || locked, run: onDownload },
+    measure: {
+      icon: Ruler, label: 'Measure arm', hint: 'Tape readings of a forearm, drawn as a reference to design around', expanded: measureOpen,
+      reason: noDocument || locked, run: onToggleMeasure,
+    },
 
     undo: {
       icon: Undo2, label: 'Undo', shortcuts: [{ key: 'z', mod: true }],
@@ -314,7 +325,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       hint: assembling.assembly ? 'Delete the selected component or mate' : 'Delete the selected geometry or feature',
       reason: sketching ? !modeling.picked.length && 'Select geometry to delete.'
         : layoutSelection ? unready : assembling.assembly ? unready || held || (!component && !selectedMate && 'Select a component or mate to delete.')
-          : !removable && 'Only sketch geometry, added bosses, cuts, holes, patterns, threads, blends and planes can be deleted. Undo takes back a step.',
+          : !removable && 'Only sketch geometry, added bosses, cuts, holes, patterns, threads, grooves, blends and planes can be deleted. Undo takes back a step.',
       run: () => {
         if (sketching) modeling.deletePicked();
         else if (layoutSelection) onDeleteLayout();
@@ -332,7 +343,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     cancelSketch: { icon: X, label: 'Cancel', hint: 'Discard this sketch', reason: !sketching && 'No sketch is open.', run: modeling.cancel },
 
     extrude: {
-      icon: ExtrudeIcon, label: 'Extrude', hint: 'Add material along a finished sketch', shortcuts: [{ key: 'e' }], geometry: true, primary: Boolean(sketch) && !part?.body, expanded: panel === 'extrude',
+      icon: ExtrudeIcon, label: 'Extrude', hint: 'Add material along a finished sketch', shortcuts: [{ key: 'e' }], geometry: true, primary: Boolean(sketch) && !part?.body && !editing, expanded: panel === 'extrude',
       reason: needSketch,
       run: () => modeling.openPanel('extrude'),
     },
@@ -340,6 +351,11 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       icon: RevolveIcon, label: 'Revolve', hint: 'Add material by turning a finished sketch about a line in it', geometry: true, expanded: editing === 'revolve',
       reason: needSketch || noScene,
       run: () => modeling.openFeature('revolve'),
+    },
+    loft: {
+      icon: LoftIcon, label: 'Loft', hint: 'Add material by blending closed sketches drawn on spaced planes', geometry: true, expanded: editing === 'loft',
+      reason: needAddable || noScene || (profileChoices(part!, null).length < 2 && 'A loft blends two or more profiles: draw closed sketches on spaced planes first.'),
+      run: () => modeling.openFeature('loft'),
     },
     editDepth: {
       // E extrudes a waiting sketch; otherwise it edits the depth.
@@ -358,6 +374,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     thread: onSolid('Thread', ThreadIcon, 'thread', 'A cosmetic thread on a hole or shaft, recorded with its standard size', () => modeling.openFeature('thread')),
     keyway: onSolid('Keyway', KeywayIcon, 'keyway', 'A seat for a standard parallel key in a shaft or bore, with a key shear check', () => modeling.openFeature('keyway')),
     ringGroove: onSolid('Ring groove', RingGrooveIcon, 'ring-groove', 'A groove for a standard retaining ring round a shaft, with an axial load check', () => modeling.openFeature('ring-groove')),
+    sealGroove: onSolid('Seal groove', SealGrooveIcon, 'seal-groove', 'An O-ring or gasket groove sized from its standard, on a face, shaft or bore', () => modeling.openFeature('seal-groove')),
     linearPattern: patterned('Linear pattern', LinearPatternIcon, 'linear', 'Copy cuts and holes along one or two directions'),
     circularPattern: patterned('Circular pattern', CircularPatternIcon, 'circular', 'Copy cuts and holes around an axis'),
     mirror: patterned('Mirror', FlipHorizontal2, 'mirror', 'Copy cuts and holes to the other side of a plane or face'),
@@ -402,7 +419,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       reason: noDocument || locked
         || (!part ? 'A drawing is of one part. Open the part, or use Open part on a component.'
           : isStandardPart(part) ? 'A standard part is bought, not drawn.'
-            : screw ? 'A standard screw is bought, not drawn.'
+            : fastener ? `A standard ${fastener} is bought, not drawn.`
               : !base && (part.body ? 'This imported solid has no exact geometry to draw yet.' : 'Extrude a sketch first.')),
       run: onDrawing,
     },

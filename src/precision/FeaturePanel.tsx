@@ -1,23 +1,19 @@
 import { useEffect, useMemo, useRef, type FormEvent, type ReactNode } from 'react';
 import { edgeKey, faceAxes, faceKey } from '../kernel/references';
-import { isModifier, isSwept } from './documents';
+import { isModifier, isBoss } from './documents';
 import { isRemovable } from './partAuthoring';
-import type { Vec3 } from './model';
+import { LoftFields } from './LoftFields';
 import { edgeLabels, faceLabels } from './topologyLabels';
-import { cutsBackward, verbsFor, type FeatureDraft } from './featureDraft';
-import { Field, PatternFields, PlaneFields, planeText, ThreadFields } from './FeatureDraftFields';
+import { cutsBackward, earlier, verbsFor, type FeatureDraft } from './featureDraft';
+import { axisName, Field, PatternFields, PlaneFields, planeText, ThreadFields } from './FeatureDraftFields';
 import { FastenerFields, HoleScrew } from './ScrewFields';
 import { GrooveFields, KeywayFields } from './ShaftFields';
+import { SealGrooveFields } from './SealGrooveFields';
 import { edgeDistance } from './useFeatureEditor';
 import { featureDetail, lengthText, type Modeling } from './useModeling';
 import { noHighlight } from './TopologyScene';
 
 /* The feature panels, and the summary of a feature already made. */
-
-const axisName = (axis: Vec3, fallback: string) => {
-  const index = axis.findIndex(value => Math.abs(value) === 1);
-  return index < 0 ? fallback : 'XYZ'[index];
-};
 
 function Depth({ modeling, draft, from, reversed }: {
   modeling: Modeling; draft: Extract<FeatureDraft, { through: boolean }>; from: string;
@@ -129,8 +125,10 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
   const draft = editor.draft!;
   const verbs = verbsFor(draft);
   const existing = part?.features.find(feature => feature.id === draft.id);
-  // A cut, a revolve and a standard screw need no faces, and a plane can be placed before there is any solid.
-  const needsTopology = draft.kind !== 'cut' && draft.kind !== 'revolve' && draft.kind !== 'fastener' && !(draft.kind === 'plane' && !part?.body);
+  // A cut, a revolve, a loft and a standard screw need no faces, and a plane can be placed where there
+  // is no solid yet: in a part without one, or one edited from before the solid in the history.
+  const needsTopology = draft.kind !== 'cut' && draft.kind !== 'revolve' && draft.kind !== 'loft' && draft.kind !== 'fastener'
+    && !(draft.kind === 'plane' && !(part && earlier(part, draft.id).some(isBoss)));
   const noAxis = draft.kind === 'revolve' && modeling.revolving !== null && !modeling.revolving.choices.length;
   const form = useRef<HTMLFormElement>(null);
   const ready = !needsTopology || Boolean(topology);
@@ -146,10 +144,11 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
   if (needsTopology && !topology) {
     fields = !kernelError && <p role="status" aria-busy="true">Starting the geometry kernel…</p>;
   } else if (draft.kind === 'cut') {
-    const sketch = part!.features.find(feature => feature.id === (existing?.kind === 'cut' ? existing.sketchId : modeling.openSketch?.id));
+    const sketch = part!.features.find(feature => feature.id === draft.sketchId);
     const reversed = draft.reversed ?? cutsBackward(part!, sketch, modeling.frames);
-    fields = <Depth modeling={modeling} draft={draft} from={`Measured from the ${planeText(part!, draft, modeling.openSketch?.id)}.`} reversed={reversed} />;
+    fields = <Depth modeling={modeling} draft={draft} from={`Measured from the ${planeText(part!, draft)}.`} reversed={reversed} />;
   } else if (draft.kind === 'revolve') fields = <RevolveFields modeling={modeling} draft={draft} />;
+  else if (draft.kind === 'loft') fields = <LoftFields modeling={modeling} draft={draft} />;
   else if (draft.kind === 'hole') fields = <HoleFields modeling={modeling} draft={draft} />;
   else if (draft.kind === 'plane') fields = <PlaneFields modeling={modeling} draft={draft} />;
   else if (draft.kind === 'pattern') fields = <PatternFields modeling={modeling} draft={draft} />;
@@ -157,9 +156,10 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
   else if (draft.kind === 'keyway') fields = <KeywayFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
   else if (draft.kind === 'ring-groove') fields = <GrooveFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
   else if (draft.kind === 'fastener') fields = <FastenerFields key={draft.id} modeling={modeling} draft={draft} />;
+  else if (draft.kind === 'seal-groove') fields = <SealGrooveFields modeling={modeling} draft={draft} />;
   else fields = <EdgeFields modeling={modeling} draft={draft} />;
 
-  return <section key={document?.id} className={`task-panel${draft.kind === 'hole' || draft.kind === 'keyway' || draft.kind === 'ring-groove' ? ' is-tall' : ''}`} data-workspace-overlay="true" aria-label={existing ? `Edit ${existing.name}` : verbs.title}>
+  return <section key={document?.id} className={`task-panel${draft.kind === 'hole' || draft.kind === 'loft' || draft.kind === 'keyway' || draft.kind === 'ring-groove' || draft.kind === 'seal-groove' ? ' is-tall' : ''}`} data-workspace-overlay="true" aria-label={existing ? `Edit ${existing.name}` : verbs.title}>
     <div className="panel-heading">
       <h2>{existing ? `Edit ${existing.name}` : verbs.title}</h2>
       <button type="button" className="panel-close" aria-label="Close editor" onClick={onClose}>×</button>
@@ -170,8 +170,9 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
         <p>The geometry kernel is not running. {kernelError}</p>
         <button type="button" onClick={retryKernel}>Retry</button>
       </div>}
-      {editor.problem && <p className="panel-problem" role="alert">{editor.problem}</p>}
       <div className="panel-actions">
+        {/* Kept with the buttons, which stay in view: a long form would leave the reason below the fold. */}
+        {editor.problem && <p className="panel-problem" role="alert">{editor.problem}</p>}
         <button type="button" onClick={onClose}>Cancel</button>
         <button type="submit" className="is-primary" disabled={editor.checking || noAxis || (needsTopology && !topology)} aria-busy={editor.checking}>
           {editor.checking ? 'Checking…' : existing ? 'Apply' : verbs.create}
@@ -184,7 +185,7 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
 /** A feature picked in the tree: what it is, and why it failed. */
 export function FeatureSummary({ modeling, onDone }: { modeling: Modeling; onDone: () => void }) {
   const { part, feature, units, failure, editor, openFeature, editDepth, removeFeature, select, startSketch, frames } = modeling;
-  if (!part || !feature || !(isModifier(feature) || isSwept(feature) || feature.kind === 'plane' || feature.kind === 'fastener')) return null;
+  if (!part || !feature || !(isModifier(feature) || isBoss(feature) || feature.kind === 'plane' || feature.kind === 'fastener')) return null;
   return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label="Selected feature">
     <div className="panel-heading">
       <h2>{feature.name}</h2>

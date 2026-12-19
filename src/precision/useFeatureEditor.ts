@@ -100,7 +100,8 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
   return {
     draft, problem, checking, change, close, commit,
     setProblem,
-    openRevolve(next: Extract<FeatureDraft, { kind: 'revolve' }>) {
+    /** A revolve or a loft, which start from sketches the caller has chosen. */
+    openFrom(next: Extract<FeatureDraft, { kind: 'revolve' | 'loft' }>) {
       asked.current++;
       setDraft(next);
       setProblem('');
@@ -114,8 +115,8 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
       setProblem('');
       setChecking(false);
     },
-    /** The panel on a screw part that was just made, before it is the open document. */
-    openScrew(made: PartDocument) {
+    /** The panel on a screw or pin part that was just made, before it is the open document. */
+    openFastener(made: PartDocument) {
       const [feature] = made.features as AuthoredFeature[];
       setOwner(made.id);
       setDraft(draftOf('fastener', made, feature, units));
@@ -159,7 +160,7 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
       if (!part || !draft || checking) return null;
       try {
         const feature = featureFrom(draft, part, units, frames);
-        const candidate = feature.kind === 'revolve' ? putBoss(part, feature) : putModifier(part, feature);
+        const candidate = feature.kind === 'revolve' || feature.kind === 'loft' ? putBoss(part, feature) : putModifier(part, feature);
         const done = draft.id ? `${feature.name} updated` : verbsFor(draft).done;
         const applied = await commit(kernel, candidate, feature.id, draft.id ? `Edit ${feature.name}` : verbsFor(draft).title, `${done}. Save the part to keep it.`);
         return applied ? feature.id : null;

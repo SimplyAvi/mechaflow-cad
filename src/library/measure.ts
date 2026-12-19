@@ -43,7 +43,7 @@ export const TOLERANCE_MM = 0.5;
 export interface Measurements {
   /** The diameter of the part's own hole: a bearing's bore, a washer's hole, a nut's thread. */
   holeMm?: number;
-  /** The diameter of its shaft or thread: a screw's, a motor's output shaft. */
+  /** The diameter of its shaft or thread: a screw's or a pin's, a motor's output shaft. */
   shaftMm?: number;
   /** A screw's length under the head, or the thickness, width or body length of the others. */
   lengthMm?: number;
@@ -64,7 +64,7 @@ export function measurementsOf(item: LibraryItem): Measurements {
     if (bores.length) found.holeMm = Math.min(...bores);
     found.outsideMm = Math.max(...geometry.sections.map(section => section.sizeMm));
     found.lengthMm = item.lengthMm ?? body.lengthMm;
-    if (item.category === 'screw') found.shaftMm = body.sizeMm;
+    if (item.category === 'screw' || item.category === 'pin') found.shaftMm = body.sizeMm;
     else if (item.category === 'motor' && rest[0]?.shape === 'circle') found.shaftMm = rest[0].sizeMm;
   } else if (geometry.kind === 'box') {
     found.outsideMm = Math.max(geometry.size[0], geometry.size[1]);

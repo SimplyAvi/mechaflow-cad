@@ -28,6 +28,7 @@ import { onePieceNeed, shopsThatTake, sizeOptions } from '../print/oversize';
 import { boxText, excessText, isPrinter, partSize, statusText } from '../print/printerFit';
 import type { Shop } from '../shops/schema';
 import { faceKey } from '../kernel/references';
+import { WORN_NOTE, wornIn } from '../measure/worn';
 import type { SolveResult } from '../solver/api';
 import { directionText } from '../precision/printing';
 import { METRIC, type Units } from '../units/units';
@@ -150,6 +151,11 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
   const hasResult = studied.some(item => item.run)
     || decisions.some(({ decision }) => decision.options.some(option => option.metrics.some(metric => metric.basis === 'result')));
 
+  const worn = documents.filter(wornIn(documents)).map(document => document.name).sort((a, b) => a.localeCompare(b));
+  if (worn.length) {
+    text(WORN_NOTE);
+    text(`This applies to: ${worn.join(', ')}.`);
+  }
   heading(2, 'About this report');
   text(`Project: ${project}. Made on ${date}.${purpose ? ` Purpose: ${purpose}` : ''}`);
   list(accepted);
@@ -404,11 +410,14 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
       return item ? `${item.itemId}@${item.version}` === line.key : part.versionId === line.key;
     });
     const item = itemFor(resolvePart(design, placed[0].reference), library);
-    const checks = item ? [...new Set(placed.flatMap(instance => checkSelection(loaded(instance, item), instance.demand).checks.map(check => checkText(check, units))))] : [];
+    const rated = item ? placed.map(instance => ({ demand: instance.demand, item: loaded(instance, item) })) : [];
+    const checks = [...new Set(rated.flatMap(entry => checkSelection(entry.item, entry.demand).checks.map(check => checkText(check, units))))];
+    const stated = rated.filter(entry => entry.item.ratings.some(rating => rating.stated)).length;
     const source = item?.ratings[0] && library.source(item.ratings[0].sourceId);
     return [
       design.name, String(line.quantity), line.name, line.designation, line.check || 'Not checked', checks.join(' ') || 'No demand stated',
-      source ? { text: `${source.issuingBody}: ${source.title}`, href: source.url } : 'No rating source',
+      stated && stated === rated.length ? 'Shear strength as you stated it'
+        : source ? { text: `${source.issuingBody}: ${source.title}${stated ? `; for ${stated} of ${rated.length}, the shear strength you stated` : ''}`, href: source.url } : 'No rating source',
     ];
   }));
   table('Standard parts, their checks and where the ratings come from', ['Design', 'Qty', 'Part', 'Designation', 'Selection check', 'Demand against rating', 'Rating source'],

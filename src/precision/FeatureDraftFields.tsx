@@ -16,6 +16,12 @@ export function Field({ label, value, onChange, autoFocus }: { label: string; va
   </label>;
 }
 
+/** The part axis a face direction lies along, or the fallback name for a slanted one. */
+export const axisName = (axis: readonly number[], fallback: string) => {
+  const index = axis.findIndex(value => Math.abs(value) === 1);
+  return index < 0 ? fallback : 'XYZ'[index];
+};
+
 const baseKey = (base: PlaneBase) => base.kind === 'plane' ? base.planeId : faceKey(base.face);
 
 /** Faces of the solid as it stood before this feature, with the words for them. */
@@ -232,6 +238,7 @@ export const clickHint = (draft: FeatureDraft): string => {
     case 'thread': return 'Click a hole or shaft to thread it';
     case 'keyway': return 'Click a shaft or bore to cut the keyway in';
     case 'ring-groove': return 'Click a shaft to groove it';
+    case 'seal-groove': return 'Click a flat face, shaft or bore for the groove';
     case 'pattern': return draft.aim === 'along' || draft.aim === 'along2' ? 'Click a straight edge to run along'
       : draft.aim === 'around' ? 'Click a round face to turn about' : draft.aim === 'about' ? 'Click a flat face to mirror about'
         : 'Click a cut or hole to copy it';
@@ -239,8 +246,7 @@ export const clickHint = (draft: FeatureDraft): string => {
   }
 };
 
-export const planeText = (part: PartDocument, draft: FeatureDraft, sketchId: string | undefined): string => {
-  const existing = part.features.find(feature => feature.id === draft.id);
-  const sketch = part.features.find(feature => feature.id === (existing?.kind === 'cut' ? existing.sketchId : sketchId));
+export const planeText = (part: PartDocument, draft: Extract<FeatureDraft, { kind: 'cut' }>): string => {
+  const sketch = part.features.find(feature => feature.id === draft.sketchId);
   return sketch?.kind === 'sketch' ? planeName(part, sketch.planeId) : 'sketch plane';
 };

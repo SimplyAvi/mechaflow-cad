@@ -8,6 +8,7 @@ import type { HoleOffer } from '../library/holeFit';
 import { ConnectorDraftPanel, ConnectorSummary } from './ConnectorPanel';
 import type { AuthoringUnit } from '../types';
 import { featureSize, volumeMm3, type SolidPart } from './model';
+import { profileChoices, waitingSketches } from './partAuthoring';
 import { canCloseLoop, isDrawTool, MAX_SIDES, MIN_SIDES, SKETCH_SNAP_TEXT, type Draft, type PolygonShape, type SketchTool } from './sketchDraft';
 import { elementKind, elementNames, isProfileClosed, profileEntities } from './sketchGeometry';
 import type { SketchAnalysis } from './sketchSolver';
@@ -248,13 +249,14 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy, onResize }: {
         ? <div><dt>Area</dt><dd>{format(element.value * lengthFromMm(1, units) ** 2)} {units}²</dd></div>
         : <div><dt>Length</dt><dd>{lengthText(element.value, units)} {units}</dd></div>}
     </dl>
-    {element.type === 'face' && element.flat && modeling.base && !openSketch && <div className="panel-actions">
+    {element.type === 'face' && element.flat && modeling.base && <div className="panel-actions">
       <button type="button" onClick={() => modeling.startSketch()}>Sketch on this face</button>
     </div>}
   </section>;
 
   const bodyFeatureId = part?.body?.featureId;
-  const revolvedBody = part?.features.find(item => item.id === bodyFeatureId && item.kind === 'revolve');
+  // The depth of an extruded solid is edited from its size; a revolve or a loft from here.
+  const builtBody = part?.features.find(item => item.id === bodyFeatureId && (item.kind === 'revolve' || item.kind === 'loft'));
   if (selected) return <section className="task-panel is-selection" data-workspace-overlay="true" aria-label="Selected solid">
     <div className="panel-heading">
       <h2>{selected.name}</h2>
@@ -265,8 +267,8 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy, onResize }: {
       <div><dt>Volume</dt><dd>{volume(volumeMm3(selected.feature), units)} {units}³</dd></div>
     </dl>
     {assembling.assembly && <ComponentDetails modeling={modeling} documents={documents} instanceId={selected.id} onUsedBy={onUsedBy} />}
-    {!assembling.assembly && revolvedBody && <div className="panel-actions">
-      <button type="button" onClick={() => modeling.openFeature('revolve', revolvedBody.id)}>Edit {revolvedBody.name}</button>
+    {!assembling.assembly && builtBody && <div className="panel-actions">
+      <button type="button" onClick={() => modeling.openFeature(builtBody.kind as 'revolve' | 'loft', builtBody.id)}>Edit {builtBody.name}</button>
     </div>}
     <StudyAction modeling={modeling} documents={documents} instanceId={assembling.assembly ? selected.id : null} />
     <Problem modeling={modeling} />
@@ -276,12 +278,14 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy, onResize }: {
   if (part && openSketch && selection?.kind !== 'plane') return <section className="task-panel" data-workspace-overlay="true" aria-label="Next step">
     <div className="panel-heading"><h2>Sketch ready</h2></div>
     {modeling.analysis && sketch?.id === openSketch.id && <Definition analysis={modeling.analysis} />}
-    <p>{part.body ? 'Add the closed profile to the solid, or cut it away.' : 'Extrude or revolve the closed profile to make a solid.'}</p>
-    <div className="panel-actions">
-      {part.body && <button type="button" onClick={() => { modeling.discardSketch(); onDone(); }}>Discard sketch</button>}
+    <p>{part.body ? 'Add the closed profile to the solid, or cut it away.' : 'Extrude or revolve the closed profile to make a solid.'}
+      {profileChoices(part, null).length > 1 && ' A loft blends it with the other waiting profiles.'}</p>
+    <div className="panel-actions is-choices">
+      {(part.body || waitingSketches(part).length > 1) && <button type="button" onClick={() => { modeling.discardSketch(); onDone(); }}>Discard sketch</button>}
       <button type="button" onClick={() => modeling.editSketch()}>Edit sketch</button>
       {part.body && <button type="button" onClick={() => modeling.openFeature('cut')}>Cut…</button>}
       <button type="button" onClick={() => modeling.openFeature('revolve')}>Revolve…</button>
+      {profileChoices(part, null).length > 1 && <button type="button" onClick={() => modeling.openFeature('loft')}>Loft…</button>}
       <button type="button" className="is-primary" onClick={() => modeling.openPanel('extrude')}>Extrude…</button>
     </div>
     <Problem modeling={modeling} />

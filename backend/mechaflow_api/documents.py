@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.36"
+DOCUMENT_SCHEMA_VERSION = "2.40"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -115,7 +115,7 @@ class DistanceDimension(DocumentModel):
     start: Text
     end: Text
     value_mm: Length
-    # With an axis, only across (u) or up (v) the sketch: end stands value_mm further along it than start (2.36).
+    # With an axis, only across (u) or up (v) the sketch: end stands value_mm further along it than start (2.40).
     axis: Literal["u", "v"] = Field(default=None)
 
 
@@ -344,6 +344,16 @@ class RevolveFeature(DocumentModel):
     metadata: Metadata
 
 
+class LoftFeature(DocumentModel):
+    """A smooth blend through closed sketches on separate planes, in the order listed (2.36)."""
+
+    id: Text
+    kind: Literal["loft"]
+    name: Text
+    sketch_ids: Annotated[list[Text], Field(min_length=2, max_length=50)]
+    metadata: Metadata
+
+
 class BoxPrimitive(DocumentModel):
     kind: Literal["box"]
     size: Size3
@@ -500,6 +510,21 @@ class ScrewReference(DocumentModel):
     grade: ScrewGrade
 
 
+PinType = Literal["dowel-hardened", "dowel", "clevis"]
+PinGrade = Literal["hardened", "St", "A1"]
+
+
+class PinReference(DocumentModel):
+    """An industry-standard dowel or clevis pin: what it is and its size (2.39). Its dimensions and
+    strength come from the standard's table in the frontend, never from the document."""
+
+    component: Literal["pin"]
+    type: PinType
+    diameter_mm: Length
+    length_mm: Length
+    grade: PinGrade
+
+
 class ShearCheck(DocumentModel):
     """The load across a screw that the designer states for a hole."""
 
@@ -530,13 +555,34 @@ class HoleStandard(DocumentModel):
         return self
 
 
+class PinShearCheck(DocumentModel):
+    """The load across a pin that the designer states for a hole (2.39)."""
+
+    shear_n: Annotated[float, Field(ge=0, le=1e9)]
+    planes: Annotated[int, Field(ge=1, le=8)] | None
+    # Optional: a shear strength of the designer's own, in place of the table's.
+    strength_mpa: Annotated[float, Field(gt=0, le=1e5)] = Field(default=None)
+
+
+class PinHoleStandard(DocumentModel):
+    """The pin a hole is made for (2.39). A null length is whatever suits what the pin joins."""
+
+    component: Literal["pin"]
+    type: PinType
+    diameter_mm: Length
+    length_mm: Length | None
+    grade: PinGrade
+    fit: Literal["press", "slip", "clearance"]
+    check: PinShearCheck = Field(default=None)
+
+
 class FastenerFeature(DocumentModel):
-    """The solid of a standard screw modelled as its own part (2.30)."""
+    """The solid of a standard screw or pin modelled as its own part (2.30; pins 2.39)."""
 
     id: Text
     kind: Literal["fastener"]
     name: Text
-    standard: ScrewReference
+    standard: ScrewReference | PinReference
     metadata: Metadata
 
 
@@ -550,7 +596,7 @@ class HoleFeature(DocumentModel):
     at: Vec2
     diameter_mm: Length
     depth_mm: Length | None
-    standard: HoleStandard = Field(default=None)
+    standard: HoleStandard | PinHoleStandard = Field(default=None)
     metadata: Metadata
 
 
@@ -697,13 +743,98 @@ class RingGrooveFeature(DocumentModel):
     metadata: Metadata
 
 
+class As568Seal(DocumentModel):
+    series: Literal["as568"]
+    dash: Text
+
+
+class MetricSeal(DocumentModel):
+    series: Literal["metric"]
+    cross_section_mm: Length
+    inside_diameter_mm: Length
+
+
+class CordSeal(DocumentModel):
+    """A gasket made of O-ring cord, cut to the length of its groove."""
+
+    series: Literal["cord"]
+    cross_section_mm: Length
+
+
+# The O-ring or cord a groove is made for (2.38). Its size and groove come from the frontend's tables.
+SealReference = Annotated[As568Seal | MetricSeal | CordSeal, Field(discriminator="series")]
+
+
+class CircleSealPath(DocumentModel):
+    shape: Literal["circle"]
+    diameter_mm: Length = Field(default=None)
+
+
+class RectangleSealPath(DocumentModel):
+    shape: Literal["rectangle"]
+    length_mm: Length
+    width_mm: Length
+    corner_radius_mm: Length
+
+
+class FaceGroove(DocumentModel):
+    on: Literal["face"]
+    at: Vec2
+    path: Annotated[CircleSealPath | RectangleSealPath, Field(discriminator="shape")]
+    pressure: Literal["internal", "external"]
+
+
+class RoundGroove(DocumentModel):
+    on: Literal["round"]
+    offset_mm: Annotated[float, Field(ge=0, le=100000)]
+    from_far_end: bool = Field(default=None)
+
+
+class SqueezeLimits(DocumentModel):
+    min_percent: Annotated[float, Field(ge=0, le=100)] = Field(default=None)
+    max_percent: Annotated[float, Field(ge=0, le=100)] = Field(default=None)
+
+    @model_validator(mode="after")
+    def check_order(self) -> SqueezeLimits:
+        if self.min_percent is not None and self.max_percent is not None and self.min_percent >= self.max_percent:
+            raise ValueError("the least squeeze is under the most")
+        return self
+
+
+class SealGrooveFeature(DocumentModel):
+    """An O-ring or gasket groove (2.38). A field left out follows the seal's published groove."""
+
+    id: Text
+    kind: Literal["seal-groove"]
+    name: Text
+    face: FaceReference
+    seal: SealReference
+    placement: Annotated[FaceGroove | RoundGroove, Field(discriminator="on")]
+    depth_mm: Length = Field(default=None)
+    width_mm: Length = Field(default=None)
+    gap_mm: Annotated[float, Field(ge=0, le=100000)] = Field(default=None)
+    squeeze: SqueezeLimits = Field(default=None)
+    metadata: Metadata
+
+    @model_validator(mode="after")
+    def check_placement(self) -> SealGrooveFeature:
+        if self.seal.series == "cord" and self.placement.on == "round":
+            raise ValueError("a cord gasket sits on a flat face")
+        if (self.placement.on == "face" and self.placement.path.shape == "rectangle"
+                and self.seal.series != "cord"):
+            raise ValueError("a rectangular groove takes cord")
+        return self
+
+
 ModifierFeature = (
     CutFeature | HoleFeature | FilletFeature | ChamferFeature | PatternFeature | ThreadFeature | KeywayFeature | RingGrooveFeature
+    | SealGrooveFeature
 )
 
 
 PartFeature = Annotated[
-    SketchFeature | ExtrudeFeature | RevolveFeature | ImportedPrimitiveFeature | FastenerFeature | PlaneFeature | ModifierFeature,
+    SketchFeature | ExtrudeFeature | RevolveFeature | LoftFeature | ImportedPrimitiveFeature | FastenerFeature | PlaneFeature
+    | ModifierFeature,
     Field(discriminator="kind")
 ]
 
@@ -1423,13 +1554,21 @@ class OnePiece(DocumentModel):
     reason: str = Field(max_length=500)
 
 
+def _sketches_used_by(feature: Any) -> list[str]:
+    """The sketches a feature is built from: none, one, or a loft's profiles."""
+
+    if isinstance(feature, ExtrudeFeature | RevolveFeature | CutFeature):
+        return [feature.sketch_id]
+    return list(feature.sketch_ids) if isinstance(feature, LoftFeature) else []
+
+
 def _feature_faces(feature: Any) -> list[FaceReference]:
     """The faces a feature is placed on or built from."""
 
     def of(base: Any) -> list[FaceReference]:
         return [base.face] if isinstance(base, FacePlaneBase) else []
 
-    if isinstance(feature, HoleFeature | ThreadFeature | KeywayFeature | RingGrooveFeature):
+    if isinstance(feature, HoleFeature | ThreadFeature | KeywayFeature | RingGrooveFeature | SealGrooveFeature):
         return [feature.face]
     if isinstance(feature, FilletFeature | ChamferFeature):
         return [face for edge in feature.edges for face in edge.faces]
@@ -1461,6 +1600,49 @@ def _check_plane_feature(feature: PlaneFeature, plane_ids: set[str], sketches: d
         sketch = sketches.get(point.sketch_id)
         if sketch is None or all(item.id != point.point_id for item in sketch.points):
             raise ValueError("a plane goes through a point of an earlier sketch")
+
+
+# A measured limb (2.37): a reference to design around, never a part. Health information, so the
+# frontend leaves it out of a shared or exported file unless the user includes it.
+
+Measure = Annotated[float, Field(ge=0, le=_MAX_LENGTH_MM)]
+
+
+class BodyReading(DocumentModel):
+    """One cross-section. A value not typed yet is null."""
+
+    id: Text
+    distance_mm: Measure | None
+    circumference_mm: Measure | None
+    width_mm: Measure | None
+    method: Literal["calipers", "books", "ruler", "estimate"] | None
+
+
+class BodyPoint(DocumentModel):
+    id: Text
+    kind: Literal["bony", "sore", "scar", "other"]
+    name: Annotated[str, Field(max_length=4096)]
+    distance_mm: Measure | None
+    around: Literal[
+        "top", "top-thumb", "thumb", "under-thumb", "underneath", "under-little", "little", "top-little"
+    ]
+
+
+class MeasuredReference(DocumentModel):
+    id: Text
+    kind: Literal["forearm"]
+    arm: Literal["left", "right"] | None
+    readings: Annotated[list[BodyReading], Field(max_length=50)]
+    points: Annotated[list[BodyPoint], Field(max_length=200)]
+    posture: Annotated[str, Field(max_length=4096)]
+    taken_on: Annotated[str, Field(pattern=r"^([0-9]{4}-[0-9]{2}-[0-9]{2})?$")]
+    notes: Annotated[str, Field(max_length=10000)]
+
+    @model_validator(mode="after")
+    def check_identities(self) -> MeasuredReference:
+        _unique(self.readings, "body reading")
+        _unique(self.points, "body point")
+        return self
 
 
 class PartDocument(DocumentModel):
@@ -1495,6 +1677,8 @@ class PartDocument(DocumentModel):
     one_piece: OnePiece = Field(default=None)
     # Optional in the same way: the mass, in kilograms, of the real part on a scale.
     measured_mass_kg: Annotated[float, Field(gt=0, le=1e6)] = Field(default=None)
+    # Optional (2.37): a measured limb to design around.
+    measured_reference: MeasuredReference = Field(default=None)
 
     @model_validator(mode="after")
     def check_references(self) -> PartDocument:
@@ -1508,7 +1692,7 @@ class PartDocument(DocumentModel):
         used_sketches: set[str] = set()
         made: set[str] = set()  # features that make faces, in history order
         sources: set[str] = set()  # cuts, holes and patterns, which can be copied
-        solid: ExtrudeFeature | RevolveFeature | ImportedPrimitiveFeature | FastenerFeature | None = None
+        solid: ExtrudeFeature | RevolveFeature | LoftFeature | ImportedPrimitiveFeature | FastenerFeature | None = None
         planes = set(plane_ids)  # datum planes, then each plane feature as it is made
         for feature in self.features:
             if isinstance(feature, SketchFeature):
@@ -1524,13 +1708,13 @@ class PartDocument(DocumentModel):
                 _check_plane_feature(feature, planes, sketches)
                 planes.add(feature.id)
                 continue
-            if isinstance(feature, ExtrudeFeature | RevolveFeature | CutFeature):
-                source = sketches.get(feature.sketch_id)
+            for sketch_id in _sketches_used_by(feature):
+                source = sketches.get(sketch_id)
                 if source is None:
                     raise ValueError("a feature must depend on an earlier sketch")
-                if feature.sketch_id in used_sketches:
+                if sketch_id in used_sketches:
                     raise ValueError("a sketch drives one feature")
-                used_sketches.add(feature.sketch_id)
+                used_sketches.add(sketch_id)
                 source.check_closed_loop()
                 if isinstance(feature, RevolveFeature) and not any(
                     entity.id == feature.axis_id and isinstance(entity, SketchLine) for entity in source.entities
@@ -1540,14 +1724,14 @@ class PartDocument(DocumentModel):
                 if solid is not None:
                     raise ValueError("an imported primitive is a part's only solid")
                 solid = feature
-            elif isinstance(feature, ExtrudeFeature | RevolveFeature):
+            elif isinstance(feature, ExtrudeFeature | RevolveFeature | LoftFeature):
                 # The first one makes the solid, and each later one adds to it.
                 if isinstance(solid, ImportedPrimitiveFeature | FastenerFeature):
-                    raise ValueError("an imported primitive or a standard screw cannot be added to")
+                    raise ValueError("an imported primitive or a standard screw or pin cannot be added to")
                 solid = solid or feature
             else:
-                if not isinstance(solid, ExtrudeFeature | RevolveFeature):
-                    raise ValueError("cut, hole, fillet and chamfer need an earlier extrusion or revolve")
+                if not isinstance(solid, ExtrudeFeature | RevolveFeature | LoftFeature):
+                    raise ValueError("cut, hole, fillet and chamfer need an earlier extrusion, revolve or loft")
                 if isinstance(feature, PatternFeature):
                     if len(set(feature.sources)) != len(feature.sources) or not set(feature.sources) <= sources:
                         raise ValueError("a pattern copies earlier cuts, holes and patterns")
@@ -1628,10 +1812,12 @@ WiringRole = Literal[
 
 
 class ShearPlane(DocumentModel):
-    """How a placed screw is loaded across. A null count is the parts it holds."""
+    """How a placed screw or pin is loaded across. A null count is the parts it holds."""
 
     count: Annotated[int, Field(ge=1, le=8)] | None
     through: Literal["threads", "shank"]
+    # Optional (2.39): a pin's shear strength of the designer's own, in place of the table's.
+    strength_mpa: Annotated[float, Field(gt=0, le=1e5)] = Field(default=None)
 
 
 class AssemblyInstance(DocumentModel):
@@ -2036,6 +2222,8 @@ class AssemblyDocument(DocumentModel):
     layout: Layout = Field(default=None)
     # Optional (2.25): pins left unconnected on purpose, each with its reason.
     unused_pins: list[UnusedPin] = Field(default=None, max_length=5000)
+    # Optional (2.37): a measured limb to design around.
+    measured_reference: MeasuredReference = Field(default=None)
 
     @model_validator(mode="after")
     def check_references(self) -> AssemblyDocument:
@@ -2184,7 +2372,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.36"] = Field(alias="schema_version")
+    schema_version: Literal["2.40"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2314,7 +2502,9 @@ def upgrade_document(data: Any) -> Any:
     from edges and a sketch may record its snap relations, joins and dimension places, all in metadata. A held hole
     rebuilds differently, so a reader without that must refuse the file. Version 2.34 added countersunk screws and
     inch hex, pan and set screws, a hole's optional counterbore or countersink ``seat`` and the cone section of a
-    stack primitive, and 2.35 the keyway and ring groove features. Version 2.36 added a distance dimension's
+    stack primitive, 2.35 the keyway and ring groove features, 2.36 the loft feature, and 2.37 the optional
+    ``measuredReference`` of a part or assembly. Version 2.38 added the O-ring and gasket groove feature. Version
+    2.39 added dowel and clevis pins beside screws and a pin's stated shear strength, and 2.40 a distance dimension's
     optional ``axis``. Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 

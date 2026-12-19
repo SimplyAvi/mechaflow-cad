@@ -1,3 +1,4 @@
+import { carryMarks, withoutMark } from '../measure/share';
 import type { AuthoringUnit } from '../types';
 import type { SolveResult } from '../solver/api';
 import type { ManagedReference } from './managedPaths';
@@ -6,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.36';
+export const DOCUMENT_SCHEMA_VERSION = '2.40';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -54,6 +55,19 @@ export interface ScrewReference {
   lengthMm: number;
   grade: ScrewGrade;
 }
+/** The kinds of pin a design can reference (2.39): an ISO 8734 hardened dowel pin, an ISO 2338 dowel pin and an ISO 2341 clevis pin. */
+export type PinType = 'dowel-hardened' | 'dowel' | 'clevis';
+export type PinGrade = 'hardened' | 'St' | 'A1';
+/** An industry-standard pin: what it is and its size. Its dimensions and strength come from the
+ * standard's table (`library/pinStandards.ts`), never from the document. */
+export interface PinReference {
+  component: 'pin';
+  type: PinType;
+  /** The nominal diameter. */
+  diameterMm: number;
+  lengthMm: number;
+  grade: PinGrade;
+}
 /** How a hole takes its screw: a clearance fit it passes through, or a hole it threads into. */
 export type HoleFit = 'close' | 'normal' | 'loose' | 'tapped' | 'pilot';
 /** The load across a screw that the designer states for a hole, to check the screw in shear. */
@@ -66,7 +80,7 @@ export interface ShearCheck {
 /** Where a screw's head is sunk into the face its hole starts on (2.34): a counterbore or a countersink. */
 export type HoleSeat = 'counterbore' | 'countersink';
 /** The screw a hole is made for. The hole's diameter follows it, and a tapped hole carries its thread. */
-export interface HoleStandard extends Omit<ScrewReference, 'lengthMm'> {
+export interface ScrewHoleStandard extends Omit<ScrewReference, 'lengthMm'> {
   /** Null is whatever length reaches through what the screw holds. */
   lengthMm: number | null;
   fit: HoleFit;
@@ -74,6 +88,26 @@ export interface HoleStandard extends Omit<ScrewReference, 'lengthMm'> {
   seat?: HoleSeat;
   check?: ShearCheck;
 }
+/** How a hole takes its pin: an H7 hole an m6 dowel is pressed into, an E7 hole it slides into, or an H11 hole a clevis pin turns in. */
+export type PinFit = 'press' | 'slip' | 'clearance';
+/** The load across a pin that the designer states for a hole. */
+export interface PinShearCheck {
+  shearN: number;
+  /** How many planes cut the pin; null counts the walls the hole passes through. */
+  planes: number | null;
+  /** The shear strength of the pin's steel, where the designer has a better figure than the table's. */
+  strengthMpa?: number;
+}
+/** The pin a hole is made for (2.39). The hole's diameter is the pin's nominal one, and its fit sets the tolerance. */
+export interface PinHoleStandard extends Omit<PinReference, 'lengthMm'> {
+  /** Null is whatever length suits what the pin joins. */
+  lengthMm: number | null;
+  fit: PinFit;
+  check?: PinShearCheck;
+}
+export type HoleStandard = ScrewHoleStandard | PinHoleStandard;
+export const isPinHole = (standard: HoleStandard | undefined): standard is PinHoleStandard => standard?.component === 'pin';
+export const isScrewHole = (standard: HoleStandard | undefined): standard is ScrewHoleStandard => standard?.component === 'screw';
 /** The standard a parallel key and its keyseats are sized by: DIN 6885 (metric) or ASME B17.1 (inch). */
 export type KeyStandard = 'din6885' | 'asme-b17.1';
 export type KeyForm = 'A' | 'B';
@@ -107,23 +141,54 @@ export interface RingCheck {
   /** Yield strength of the shaft, in place of its material's. */
   strengthMpa?: number;
 }
+/** The O-ring or cord a groove is made for (2.38). Its size and the groove it wants come from the
+ * cited tables (`library/seals.ts`), never from the document. */
+export type SealReference =
+  | { series: 'as568'; dash: string }
+  | { series: 'metric'; crossSectionMm: number; insideDiameterMm: number }
+  /** A gasket made of O-ring cord, cut to the length of its groove. */
+  | { series: 'cord'; crossSectionMm: number };
+/** The center line of a groove on a flat face. A circle with no diameter takes the one its ring wants. */
+export type SealPath =
+  | { shape: 'circle'; diameterMm?: number }
+  | { shape: 'rectangle'; lengthMm: number; widthMm: number; cornerRadiusMm: number };
+export type GroovePlacement =
+  | { on: 'face'; at: [number, number]; path: SealPath; pressure: 'internal' | 'external' }
+  /** Round a shaft or bore: `offsetMm` from an end of the round face to the middle of the groove. */
+  | { on: 'round'; offsetMm: number; fromFarEnd?: boolean };
+/** An O-ring or gasket groove. What is left out follows the seal's published groove. */
+export interface SealGrooveFeature {
+  id: string; kind: 'seal-groove'; name: string; face: FaceReference; seal: SealReference; placement: GroovePlacement;
+  depthMm?: number; widthMm?: number;
+  /** The room between this part and the one it seals against. */
+  gapMm?: number;
+  squeeze?: { minPercent?: number; maxPercent?: number };
+  metadata: Metadata;
+}
 export type PartFeature = SketchFeature
   | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
   | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata }
   | RevolveFeature
+  | LoftFeature
   | PlaneFeature
-  | { id: string; kind: 'fastener'; name: string; standard: ScrewReference; metadata: Metadata }
+  | { id: string; kind: 'fastener'; name: string; standard: ScrewReference | PinReference; metadata: Metadata }
   | ModifierFeature;
 export type ExtrudeFeature = Extract<PartFeature, { kind: 'extrude' }>;
 /** A sketch turned about one of its own lines, counter to nothing stored: it sweeps out of the
  * sketch plane toward the side an extrusion would go. */
 export interface RevolveFeature { id: string; kind: 'revolve'; name: string; sketchId: string; axisId: string; angleDeg: number; metadata: Metadata }
-/** A feature that adds material from a sketch: the part's solid starts with one, and each later one adds to it. */
-export type SweptFeature = ExtrudeFeature | RevolveFeature;
-export const isSwept = (feature: PartFeature): feature is SweptFeature => feature.kind === 'extrude' || feature.kind === 'revolve';
-/** The sketch a feature is built from, when it is built from one. */
-export const sketchUsedBy = (feature: PartFeature): string | null =>
-  feature.kind === 'extrude' || feature.kind === 'revolve' || feature.kind === 'cut' ? feature.sketchId : null;
+/** A smooth blend through two or more closed sketches on separate planes, in the order listed. */
+export interface LoftFeature { id: string; kind: 'loft'; name: string; sketchIds: string[]; metadata: Metadata }
+/** The most profiles one loft blends through. */
+export const LOFT_PROFILES = 50;
+/** A feature that adds material from sketches: the part's solid starts with one, and each later one adds to it. */
+export type BossFeature = ExtrudeFeature | RevolveFeature | LoftFeature;
+export const isBoss = (feature: PartFeature): feature is BossFeature =>
+  feature.kind === 'extrude' || feature.kind === 'revolve' || feature.kind === 'loft';
+/** The sketches a feature is built from: none, one, or a loft's profiles in order. */
+export const sketchesUsedBy = (feature: PartFeature): string[] =>
+  feature.kind === 'extrude' || feature.kind === 'revolve' || feature.kind === 'cut' ? [feature.sketchId]
+    : feature.kind === 'loft' ? feature.sketchIds : [];
 
 /** What a plane is offset from: a datum plane or earlier plane feature, or a flat face. */
 export type PlaneBase = { kind: 'plane'; planeId: string } | { kind: 'face'; face: FaceReference };
@@ -163,7 +228,8 @@ export type ModifierFeature =
   | { id: string; kind: 'pattern'; name: string; sources: string[]; layout: PatternLayout; metadata: Metadata }
   | ThreadFeature
   | KeywayFeature
-  | RingGrooveFeature;
+  | RingGrooveFeature
+  | SealGrooveFeature;
 /** A keyseat for a standard key, cut in a round shaft or along a round bore (2.35). On a shaft it starts
  * `atMm` from an end of the round face, measured like a thread's length; along a bore it runs the whole
  * face. `angleDeg` turns it about the axis from the top. */
@@ -179,7 +245,7 @@ export interface RingGrooveFeature {
   id: string; kind: 'ring-groove'; name: string; face: FaceReference;
   atMm: number; fromFarEnd?: boolean; standard: RingReference; check?: RingCheck; metadata: Metadata;
 }
-const modifierKinds: ReadonlySet<PartFeature['kind']> = new Set<ModifierFeature['kind']>(['cut', 'hole', 'fillet', 'chamfer', 'pattern', 'thread', 'keyway', 'ring-groove']);
+const modifierKinds: ReadonlySet<PartFeature['kind']> = new Set<ModifierFeature['kind']>(['cut', 'hole', 'fillet', 'chamfer', 'pattern', 'thread', 'keyway', 'ring-groove', 'seal-groove']);
 export const isModifier = (feature: PartFeature): feature is ModifierFeature => modifierKinds.has(feature.kind);
 
 const planeBaseRefs = (base: PlaneBase): string[] => [base.kind === 'face' ? base.face.featureId : base.planeId];
@@ -188,7 +254,7 @@ export function featureFaces(feature: PartFeature): FaceReference[] {
   const of = (base: PlaneBase) => base.kind === 'face' ? [base.face] : [];
   switch (feature.kind) {
     case 'sketch': return feature.face ? [feature.face] : [];
-    case 'hole': case 'thread': case 'keyway': case 'ring-groove': return [feature.face];
+    case 'hole': case 'thread': case 'keyway': case 'ring-groove': case 'seal-groove': return [feature.face];
     case 'fillet': case 'chamfer': return feature.edges.flatMap(edge => edge.faces);
     case 'plane': return feature.definition.kind === 'offset' ? of(feature.definition.from)
       : feature.definition.points.flatMap(point => point.kind === 'corner' ? point.faces : []);
@@ -205,8 +271,7 @@ export function featureFaces(feature: PartFeature): FaceReference[] {
 export function featureRefs(feature: PartFeature): string[] {
   const refs = featureFaces(feature).map(face => face.featureId);
   if (feature.kind === 'sketch' && feature.planeId !== null) refs.push(feature.planeId);
-  const sketchId = sketchUsedBy(feature);
-  if (sketchId) refs.push(sketchId);
+  refs.push(...sketchesUsedBy(feature));
   if (feature.kind === 'pattern') {
     refs.push(...feature.sources);
     if (feature.layout.kind === 'mirror') refs.push(...planeBaseRefs(feature.layout.about));
@@ -246,10 +311,42 @@ export interface Proposal<C = PartChange | AssemblyChange> {
   requires: string[];
   changes: C[];
 }
+/** How the width of a reading was taken. Around is always a tape. */
+export type ReadingMethod = 'calipers' | 'books' | 'ruler' | 'estimate';
+/** One cross-section of a limb, as measured. A value not typed yet is null. */
+export interface BodyReading {
+  id: string;
+  /** Along the arm from the wrist crease. */
+  distanceMm: number | null;
+  circumferenceMm: number | null;
+  widthMm: number | null;
+  method: ReadingMethod | null;
+}
+export type BodyPointKind = 'bony' | 'sore' | 'scar' | 'other';
+/** Where round the arm, with the palm down: `top` is the back of the forearm. */
+export type AroundArm = 'top' | 'top-thumb' | 'thumb' | 'under-thumb' | 'underneath' | 'under-little' | 'little' | 'top-little';
+export interface BodyPoint {
+  id: string; kind: BodyPointKind; name: string;
+  distanceMm: number | null; around: AroundArm;
+}
+/** A limb as measured, to design around (2.37). It is drawn see-through and is never a part: it has
+ * no weight, is not printed and is not on a parts list. It is health information, so a shared or
+ * exported file leaves it out unless the user includes it (`measure/share.ts`). */
+export interface MeasuredReference {
+  id: string; kind: 'forearm';
+  arm: 'left' | 'right' | null;
+  readings: BodyReading[];
+  points: BodyPoint[];
+  posture: string;
+  /** The day the readings were taken, as YYYY-MM-DD, or empty. */
+  takenOn: string;
+  notes: string;
+}
 interface DocumentBase {
   id: string; name: string; revision: number; versionId: string;
   units: AuthoringUnit; metadata: Metadata;
   managedDependencies?: ManagedReference[];
+  measuredReference?: MeasuredReference;
 }
 /** A face named relative to the feature that makes it. */
 export interface FaceReference { featureId: string; face: string }
@@ -478,16 +575,18 @@ export const WIRING_ROLES = [
 ] as const;
 export type WiringRole = typeof WIRING_ROLES[number];
 export interface ShearPlane {
-  /** How many planes cut the screw; null counts the parts it holds. */
+  /** How many planes cut the screw or pin; null counts the parts it holds. */
   count: number | null;
   through: 'threads' | 'shank';
+  /** A pin's shear strength, where the designer has a better figure than the table's (2.39). */
+  strengthMpa?: number;
 }
 export interface AssemblyInstance {
   id: string; name: string; reference: PartReference;
   positionMm: Vec3; rotationRad: Vec3; grounded: boolean; demand?: InstanceDemand; metadata: Metadata;
   /** What this component is in the wiring (2.26). Its plan node's tag applies when it has none of its own. */
   wiringRole?: WiringRole;
-  /** How a screw is loaded across, where that differs from what its joint shows (2.30). */
+  /** How a screw or pin is loaded across, where that differs from what its joint shows (2.30). */
   shearPlane?: ShearPlane;
 }
 /** `static` holds a joint where it is, `driven` is moved by an actuator, `free` moves passively. */
@@ -702,11 +801,11 @@ export function insertPart(assembly: AssemblyDocument, part: PartDocument, posit
   if (!part.body) throw Error('Insert requires a saved part with a solid body.');
   const next = structuredClone(assembly), snapshot = structuredClone(part);
   const existing = next.parts.find(p => p.id === part.id && p.versionId === part.versionId);
-  if (existing && canonicalJson(existing) !== canonicalJson(snapshot)) throw Error('Conflicting content for the same pinned part version.');
+  if (existing && !sameDocument(existing, snapshot)) throw Error('Conflicting content for the same pinned part version.');
   if (!existing) next.parts.push(snapshot);
   next.instances.push({ id: identity(), name: part.name, reference: referenceTo(part), positionMm: [...positionMm], rotationRad: [...rotationRad], grounded: false, metadata: {} });
   next.revision++; next.versionId = identity();
-  return next;
+  return carryMarks(next, snapshot);
 }
 export interface PartEdit {
   assemblyId: string; assemblyVersionId: string; instanceId: string;
@@ -732,6 +831,8 @@ export function applyPartEdit(assembly: AssemblyDocument, edit: PartEdit, savedP
 export function saveRevision<T extends CadDocument>(draft: T): T {
   const next = structuredClone(draft); next.revision++; next.versionId = identity(); return next;
 }
+/** Whether two copies hold the same thing. One may be marked as worn and the other not. */
+export const sameDocument = (a: CadDocument, b: CadDocument): boolean => canonicalJson(withoutMark(a)) === canonicalJson(withoutMark(b));
 // Object-key ordering must not turn identical imported metadata into a false version conflict.
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, item: unknown) => item && typeof item === 'object' && !Array.isArray(item)

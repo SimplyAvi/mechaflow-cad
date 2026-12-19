@@ -55,6 +55,6 @@ Draft features cannot be modeled yet, so a molded part's straight walls are repo
 | Overhangs | Surfaces leaning further from vertical than the process holds, other than what rests on the bed | Bridges count as overhangs. SLS needs no support |
 | Draft | The tilt of each face from the pull direction | Undercuts are not detected |
 | Inside corners | Concave sharp edges running along the tool direction | Tool reach is not checked |
-| Holes | Read from hole features and circles in extrude and cut sketches | Holes in imported shapes are not seen |
+| Holes | Read from hole features and circles in extrude and cut sketches | Holes in imported shapes, and those blended through a loft's profiles, are not seen |
 
 Solids modeled here are built by the [geometry kernel](geometry-kernel.md), so findings can point at a named face. Imported boxes and cylinders are checked without names; an imported stack of pieces is not checked. A clean result does not promise the part can be made.

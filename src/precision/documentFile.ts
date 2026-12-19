@@ -1,6 +1,7 @@
-import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, Layout, MachineProfile, PartDocument, PlaneFeature, PortEnd, Proposal, SketchFeature, Study } from './documents';
+import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, Layout, MachineProfile, MeasuredReference, PartDocument, PlaneFeature, PortEnd, Proposal, SketchFeature, Study } from './documents';
 import { referenceProblem } from '../library/standards';
-import { DOCUMENT_SCHEMA_VERSION, ORIGIN, featureFaces, isModifier, isStandardPart, isSwept, resolvePart } from './documents';
+import { sealSize } from '../library/seals';
+import { DOCUMENT_SCHEMA_VERSION, ORIGIN, featureFaces, isModifier, isStandardPart, isBoss, resolvePart, sketchesUsedBy } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
 import { closedProfile } from './profile';
@@ -136,8 +137,14 @@ function planeFeature(feature: PlaneFeature, planeIds: Set<string>, sketches: Ma
     }
   }
 }
+function measured(reference: MeasuredReference | undefined): void {
+  if (!reference) return;
+  unique(reference.readings);
+  unique(reference.points);
+}
 function part(doc: PartDocument): void {
   json(doc.metadata);
+  measured(doc.measuredReference);
   doc.managedDependencies?.forEach(validateManagedReference);
   if (doc.origin.some(v => v !== 0)) fail('Part origin is local zero.');
   const planeIds = unique(doc.datumPlanes);
@@ -163,18 +170,24 @@ function part(doc: PartDocument): void {
       const problem = referenceProblem(f.standard);
       if (problem) fail(problem);
     }
-    if (f.kind === 'extrude' || f.kind === 'revolve' || f.kind === 'cut') {
-      const source = priorSketches.get(f.sketchId);
+    if (f.kind === 'seal-groove') {
+      if (!sealSize(f.seal)) fail(f.seal.series === 'as568' ? `There is no AS568-${f.seal.dash} O-ring in the table.` : 'That seal cross-section is not in the table.');
+      if (f.seal.series === 'cord' && f.placement.on === 'round') fail('A cord gasket sits on a flat face.');
+      if (f.placement.on === 'face' && f.placement.path.shape === 'rectangle' && f.seal.series !== 'cord') fail('A rectangular groove takes cord.');
+      if (f.squeeze?.minPercent !== undefined && f.squeeze.maxPercent !== undefined && f.squeeze.minPercent >= f.squeeze.maxPercent) fail('The least squeeze is under the most.');
+    }
+    for (const sketchId of sketchesUsedBy(f)) {
+      const source = priorSketches.get(sketchId);
       if (!source) fail('A feature must depend on an earlier sketch.');
-      if (usedSketches.has(f.sketchId)) fail('A sketch drives one feature.');
-      usedSketches.add(f.sketchId);
+      if (usedSketches.has(sketchId)) fail('A sketch drives one feature.');
+      usedSketches.add(sketchId);
       closedProfile(profileOf(source!));
       if (f.kind === 'revolve' && !source!.entities.some(entity => entity.id === f.axisId && entity.kind === 'line')) {
         fail(`${f.name} turns about a line of ${source!.name}. Keep that line, or give the revolve another axis first.`);
       }
     }
     if (isModifier(f)) {
-      if (!solid || !isSwept(solid)) fail('Cut, hole, fillet and chamfer need an earlier extrusion or revolve.');
+      if (!solid || !isBoss(solid)) fail('Cut, hole, fillet and chamfer need an earlier extrusion, revolve or loft.');
       if (f.kind === 'pattern') {
         if (new Set(f.sources).size !== f.sources.length || f.sources.some(id => !copyable.has(id))) fail('A pattern copies earlier cuts, holes and patterns.');
         const about = f.layout.kind === 'mirror' ? f.layout.about : null;
@@ -182,11 +195,11 @@ function part(doc: PartDocument): void {
       }
       if (f.kind === 'cut' || f.kind === 'hole' || f.kind === 'pattern') copyable.add(f.id);
     } else if (f.kind === 'imported-primitive' || f.kind === 'fastener') {
-      if (solid) fail('An imported primitive or a standard screw is a part’s only solid.');
+      if (solid) fail('An imported primitive or a standard screw or pin is a part’s only solid.');
       solid = f;
     } else {
       // The first one makes the solid, and each later one adds to it.
-      if (solid?.kind === 'imported-primitive' || solid?.kind === 'fastener') fail('An imported primitive or a standard screw cannot be added to.');
+      if (solid?.kind === 'imported-primitive' || solid?.kind === 'fastener') fail('An imported primitive or a standard screw or pin cannot be added to.');
       solid ??= f;
     }
     // A cosmetic thread makes no face of its own.
@@ -291,6 +304,7 @@ function layout({ points, standIns, cables }: Layout): void {
 }
 function assembly(doc: AssemblyDocument): void {
   json(doc.metadata);
+  measured(doc.measuredReference);
   doc.managedDependencies?.forEach(validateManagedReference);
   const requirementIds = unique(doc.brief?.requirements ?? []);
   unique(doc.referenceLinks ?? []);

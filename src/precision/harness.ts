@@ -1,6 +1,7 @@
 /* The harness as things to buy and cut: connectors, wire and a cut list, written as CSV,
  * and as a WireViz input file (https://github.com/wireviz/WireViz). WireViz itself is not
  * needed here; the file is plain YAML. */
+import { WORN_NOTE } from '../measure/worn';
 import type { AssemblyDocument, Net, PortEnd } from './documents';
 import { checkHarness, type RunCheck } from './routing';
 import { cableRuns, connectorAt, connectorName, endKey } from './wiring';
@@ -98,7 +99,7 @@ function cell(value: string | number): string {
 }
 const row = (...values: (string | number)[]) => values.map(cell).join(',');
 
-export function bomCsv(harness: Harness): string {
+export function bomCsv(harness: Harness, worn = false): string {
   const pinOf = (end: { connector: string; pin: number }) => {
     const found = harness.connectors.find(item => item.id === end.connector)!;
     return `${found.name} pin ${end.pin} (${found.pins[end.pin - 1]})`;
@@ -110,6 +111,7 @@ export function bomCsv(harness: Harness): string {
     row('Cable', 'Net', 'From', 'To', 'AWG', 'Color', 'Cut length (mm)'),
     ...harness.cables.flatMap(cable => cable.wires.map(wire =>
       row(cable.id, wire.net, pinOf(wire.from), pinOf(wire.to), cable.gaugeAwg, colorName(wire.color), cable.lengthMm ?? 'not routed'))),
+    ...worn ? [row(WORN_NOTE, '', '', '', '', '', '')] : [],
     '',
   ].join('\r\n');
 }
@@ -118,10 +120,11 @@ export function bomCsv(harness: Harness): string {
 const quoted = (value: string) => JSON.stringify(value);
 const list = (values: (string | number)[]) => `[${values.map(value => typeof value === 'string' ? quoted(value) : value).join(', ')}]`;
 
-export function wireVizYaml(title: string, harness: Harness): string {
+export function wireVizYaml(title: string, harness: Harness, worn = false): string {
   const lines = [
     `# Wiring harness of ${title.replace(/\s+/g, ' ')}, from MechaFlow CAD.`,
     '# Cable lengths are cut lengths in metres. No current or voltage drop has been analyzed.',
+    ...worn ? [`# ${WORN_NOTE}`] : [],
     'connectors:',
     ...harness.connectors.flatMap(connector => [
       `  ${connector.id}:`,

@@ -16,7 +16,7 @@ vi.mock('../precision/SceneController', () => ({ SceneController: class {
   setPicking() {}
   setPoses() {}
   setJoint() {}
-  setMatePicking() {} setPlacing() {} setLayout() {} aimClient() { return null; }
+  setMatePicking() {} setPlacing() {} setLayout() {} setMeasure() {} aimClient() { return null; }
   setPinning() {} setPin() {}
   setCenterOfMass() {} setGraspPoint() {}
   setResult() {}
@@ -415,7 +415,7 @@ describe('what a project is for', () => {
     expect(chip()).toHaveAccessibleName('Add a purpose for this project');
     expect(screen.queryByRole('region', { name: 'Project charter' })).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    for (const name of ['Sketch a part', 'Lay out a machine', 'Use a starter']) expect(screen.getByRole('button', { name })).toBeEnabled();
+    for (const name of ['Sketch a part', 'Lay out a machine', 'Use a starter', 'Measure something']) expect(screen.getByRole('button', { name })).toBeEnabled();
   });
 
   it('is read into suggestions that wait for review', async () => {

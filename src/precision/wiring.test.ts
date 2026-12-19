@@ -3,9 +3,12 @@
 import { OcctKernel } from 'occt-wasm';
 import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { evaluatePart } from '../kernel/evaluate';
 import { kernelPart } from '../kernel/types';
 import { libraryPartDocument } from '../library/part';
+import { WORN_NOTE } from '../measure/worn';
+import { parseCsv } from '../shops/exchange';
 import { assemblyOf, plate } from '../test/wiringFixtures';
 import { editDocument, openDocument, saveDocument } from './documentFile';
 import type { AssemblyDocument, Mate, NetPin } from './documents';
@@ -328,6 +331,16 @@ describe('harness exports', () => {
     expect(csv).toContain('Item,Description,Quantity,Unit\r\nConnector,"JST XH, 3 pins",1,pcs');
     expect(csv).toContain('"\'=HYPERLINK(""x"")"');
     expect(csv).toContain('W1,V+,Motor · Drive pin 1 (V+),Controller · Motor output pin 1 (V+),20,Red,');
+  });
+
+  it('puts the clinician note in the files of a worn design', () => {
+    const made = harness();
+    const plain = parseCsv(bomCsv(made)), worn = parseCsv(bomCsv(made, true));
+    expect(worn.slice(0, -1)).toEqual(plain);
+    expect(worn.at(-1)!.filter(Boolean)).toEqual([WORN_NOTE]);
+    const yaml = wireVizYaml('Rig', made, true);
+    expect(yaml.split('\n')).toContain(`# ${WORN_NOTE}`);
+    expect(parse(yaml)).toEqual(parse(wireVizYaml('Rig', made)));
   });
 
   it('writes a WireViz file connecting pin to pin', () => {

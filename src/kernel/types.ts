@@ -62,6 +62,10 @@ export interface KernelThread {
   pitchMm: number;
   internal: boolean;
 }
+/** The round face a radial seal groove was cut in, which its squeeze and stretch are judged against. */
+export interface KernelGroove { featureId: string; diameterMm: number; internal: boolean }
+/** A seal groove, on any face, whose walls or floor a later feature cut into, or that one filled. */
+export interface KernelBrokenGroove { featureId: string; brokenBy: string }
 export interface KernelEdge {
   /** Null for a seam, which belongs to one face and cannot be referenced. */
   ref: EdgeReference | null;
@@ -82,6 +86,9 @@ export interface KernelSolid {
   threads: KernelThread[];
   /** The keyways and ring grooves cut into it. Absent from a solid kept from before there were any. */
   seats?: KernelSeat[];
+  /** Every radial seal groove that was cut. */
+  grooves: KernelGroove[];
+  brokenGrooves: KernelBrokenGroove[];
   volumeMm3: number;
   areaMm2: number;
   bounds: [Vec3, Vec3];

@@ -16,6 +16,8 @@ import { scaleText } from './layout';
 import { toPdf } from './pdf';
 import { toSvg } from './svg';
 import './drawing.css';
+import type { WornGate } from '../measure/worn';
+import { WornCheck } from '../measure/WornCheck';
 
 const ZOOMS = [1, 1.5, 2, 3, 4];
 const toleranceClasses: [ToleranceClass, string][] = [['f', 'fine'], ['m', 'medium'], ['c', 'coarse'], ['v', 'very coarse']];
@@ -75,10 +77,12 @@ function AddDimension({ plan, units, onAdd }: { plan: DimensionPlan; units: Auth
   </fieldset>;
 }
 
-export function DrawingView({ part, draw, onChange, onExported, onClose, undo, redo, saveDocument, onExplain, singleKeys, notice, date }: {
+export function DrawingView({ part, worn = null, draw, onChange, onExported, onClose, undo, redo, saveDocument, onExplain, singleKeys, notice, date }: {
   part: PartDocument;
   draw: (part: KernelPart) => Promise<KernelEvaluation>;
   onChange: (drawing: DrawingSetup, label: string) => void;
+  /** For a worn part: no file is made until it is ticked. */
+  worn?: WornGate | null;
   /** A file was downloaded, so the part can say when its copy of the drawing goes out of date. */
   onExported: (kind: ExportKind, file: string) => void;
   onClose: () => void;
@@ -115,15 +119,16 @@ export function DrawingView({ part, draw, onChange, onExported, onClose, undo, r
 
   const current = built?.wanted === wanted ? built : null;
   const geometry = current && 'geometry' in current ? current.geometry : null;
+  const isWorn = worn !== null;
   const made = useMemo(() => {
     if (!geometry) return null;
     try {
-      const drawing = makeDrawing(part, geometry, date, lengthUnit);
+      const drawing = makeDrawing(part, geometry, date, lengthUnit, isWorn);
       return { ...drawing, svg: toSvg(drawing.sheet, part.name, { standalone: false }) };
     } catch (cause) {
       return { problem: `This part cannot be drawn: ${cause instanceof Error ? cause.message : String(cause)}` };
     }
-  }, [part, geometry, date, lengthUnit]);
+  }, [part, geometry, date, lengthUnit, isWorn]);
   const drawing = made && 'sheet' in made ? made : null;
   const problem = current && 'problem' in current ? current.problem : made && 'problem' in made ? made.problem : null;
 
@@ -161,9 +166,12 @@ export function DrawingView({ part, draw, onChange, onExported, onClose, undo, r
     save(content, type, `${name}.${kind}`);
     onExported(kind, `${name}.${kind}`);
   };
-  const exportButton = (label: string, run: () => void) => <button type="button" disabled={!drawing} onClick={run}>{label}</button>;
+  const wornReason = useId();
+  const blockedBy = worn && !worn.checked ? wornReason : undefined;
+  const exportButton = (label: string, run: () => void) => <button type="button" disabled={!drawing || Boolean(blockedBy)} aria-describedby={blockedBy} onClick={run}>{label}</button>;
 
-  return <div className="drawing-view" ref={view} tabIndex={-1} role="region" aria-labelledby="drawing-title">
+  return <div className={`drawing-view${worn ? ' is-worn' : ''}`} ref={view} tabIndex={-1} role="region" aria-labelledby="drawing-title">
+    {worn && <WornCheck gate={worn} reasonId={wornReason} />}
     <header className="drawing-bar">
       <h2 id="drawing-title">2D drawing <span>{part.name}</span></h2>
       <div className="drawing-group" role="group" aria-label="Document">{command(undo)}{command(redo)}{command(saveDocument)}</div>

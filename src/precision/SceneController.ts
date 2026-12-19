@@ -20,6 +20,8 @@ import type { LinkEnd, RelationView } from './relations';
 import type { JointValues } from './mates';
 import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
 import { LayoutLayer, type LayoutView, type LayoutViewPoint } from '../layout/LayoutScene';
+import { MeasureLayer } from '../measure/MeasureLayer';
+import type { MeasureView } from '../measure/view';
 import { motorPose } from '../layout/mounts';
 import { animationProgress, createGeometry, displayPosition, type SolidPart, type Vec3 } from './model';
 import { aimAt, type Aim, type Turn } from './placement';
@@ -247,6 +249,7 @@ export class SceneController {
   /** HTML held over points of the model. */
   private pins = new Map<HTMLElement, { at: Vec3; offset: [number, number] }>();
   private layout: LayoutLayer;
+  private measure: MeasureLayer;
   private layoutMode: LayoutMode = { editable: false, drawing: false, through: null };
   private drag: ({ pointerId: number; id: string; start: Point; active: boolean; mounts?: string[] } & (
     { kind: 'joint'; move: (to: Point) => JointValues } | { kind: 'free'; move: (to: Point, snap: boolean) => FreeMove }
@@ -364,6 +367,8 @@ export class SceneController {
     this.markLayer = new StudyMarkLayer(canvas.parentElement!);
     this.layout = new LayoutLayer(canvas);
     this.scene.add(this.layout.group);
+    this.measure = new MeasureLayer(canvas);
+    this.scene.add(this.measure.group);
     this.resizeObserver = new ResizeObserver(this.resize);
     this.resizeObserver.observe(canvas);
     this.resize();
@@ -388,6 +393,7 @@ export class SceneController {
     this.renderer.setSize(width, height, false);
     this.topology.setResolution(width, height);
     this.layout.resize(width, height);
+    this.measure.resize(width, height);
     for (const mark of this.mateMarks) if (mark instanceof Line2) mark.material.resolution.set(width, height);
     if (this.highlight instanceof Line2) this.highlight.material.resolution.set(width, height);
     this.wiring?.traverse(object => { if (object instanceof Line2) object.material.resolution.set(width, height); });
@@ -426,12 +432,14 @@ export class SceneController {
     this.markLayer.update(this.camera, millimetresPerPixel, this.width, this.height);
     for (const marker of this.connectors) marker.scale.setScalar(millimetresPerPixel * 16);
     this.layout.scale(millimetresPerPixel);
+    this.measure.scale(millimetresPerPixel);
     this.renderer.render(this.scene, this.camera);
     this.labels.update(this.camera, this.width, this.height);
     this.revolve.update(this.camera, this.width, this.height);
     for (const [element, pin] of this.pins) this.placePin(element, pin);
     // The motion chips go down first, off the layout's points, and the layout's names keep out from under them.
     this.layout.place(this.camera, this.glyphs.update(this.centerOnScreen, this.layout.markerBoxes(this.camera)));
+    this.measure.place(this.camera);
     this.reportGrabPoint();
     this.reportOrientation(forward);
     this.canvas.dataset.sceneReady = 'true';
@@ -1035,10 +1043,16 @@ export class SceneController {
     tick();
   }
 
+  /** The measured arm a design is made around, or none. */
+  setMeasure(view: MeasureView | null): void {
+    this.measure.set(view);
+    this.invalidate();
+  }
+
   /** Frame everything currently displayed, keeping the viewing direction. */
   fit(): void {
     this.solids.updateMatrixWorld(true);
-    const bounds = new Box3().setFromObject(this.solids).union(this.sketch.bounds).union(this.revolve.bounds).union(this.layout.bounds);
+    const bounds = new Box3().setFromObject(this.solids).union(this.sketch.bounds).union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds);
     // An empty document keeps the current navigation.
     if (!bounds.isEmpty()) {
       const covered = this.covered();
@@ -1071,7 +1085,7 @@ export class SceneController {
     this.solids.updateMatrixWorld(true);
     const bounds = new Box3();
     this.meshes.forEach((mesh, i) => { if (!this.parts[i].carried) bounds.expandByObject(mesh); });
-    bounds.union(this.revolve.bounds).union(this.layout.bounds);
+    bounds.union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds);
     if (bounds.isEmpty()) return;
     this.camera.updateMatrixWorld(true);
     const covered = this.covered();
@@ -1782,6 +1796,7 @@ export class SceneController {
     this.glyphs.dispose();
     this.markLayer.dispose();
     this.layout.dispose();
+    this.measure.dispose();
     this.controls.dispose();
     this.endDrag(false);
     this.endStroke(false);

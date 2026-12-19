@@ -6,11 +6,15 @@
 import { itemById, quantities, type Quantity as RatingQuantity } from '../library/catalog';
 import { judgeBolts, ROUGH_LABEL, shearSentence } from '../library/bolts';
 import { asLoaded, planesCaution } from '../library/shearPlanes';
-import { shearPlanesAsDrawn } from '../library/fasteners';
-import { followsHole, followsStandard, screwName, screwOfItemId, shearPerPlaneN } from '../library/standards';
+import { holeKey, shearPlanesAsDrawn } from '../library/fasteners';
+import { judgePins, pinShearSource } from '../library/pinCheck';
+import { pinJointsOf } from '../library/pinJoints';
+import { pinShearPerPlaneN } from '../library/pinStandards';
+import { followsHole, followsStandard, referenceName, screwOfItemId, shearPerPlaneN } from '../library/standards';
 import { judgeKey, judgeRing, KEY_SOURCE, partYield, RING_SOURCE } from '../library/shaftCheck';
 import { keyName, keySeat, ringName } from '../library/shaftStandards';
 import { faceKey, unsplit } from '../kernel/references';
+import { grooveOf, judgeGroove, measureText, sealName } from '../library/seals';
 import { holeSize } from '../library/holeSizes';
 import { hasNuts, holeTakes, jointsOf, misfits, missingHoles, placeAgain, threadsFitting, twoWays, wantedHole, type Joint } from '../library/joints';
 import { holeFitNotes, lowerFirst } from '../library/holeFit';
@@ -21,7 +25,7 @@ import { jointLoads, leftOutOf } from '../layout/loads';
 import { checkSelection, type Check } from '../library/selection';
 import { proposeFastenerSizing, SIZING_RECIPE } from '../library/sizing';
 import { itemFor, type LibraryView } from '../library/view';
-import { resolvePart, type AssemblyDocument } from '../precision/documents';
+import { isPinHole, resolvePart, type AssemblyDocument } from '../precision/documents';
 import { exportKinds, staleExports } from '../precision/exports';
 import { massRollUp } from '../precision/massProperties';
 import type { Rebuilt } from '../precision/partSolid';
@@ -118,9 +122,10 @@ const ratings: CheckProvider = {
     for (const instance of document.instances) {
       const item = itemFor(resolvePart(document, instance.reference), library);
       if (!item) continue;
-      const { demand } = instance;
+      // A pin's shear is judged in its own pin joint row, loaded or not; this row is for anything else stated on it.
+      const demand = item.category === 'pin' && instance.demand ? { ...instance.demand, shearN: undefined } : instance.demand;
       if (!demand || (Object.keys(demand) as (keyof typeof demand)[]).every(key => key === 'safetyFactor' || demand[key] === undefined)) {
-        unstated.push(instance.name);
+        if (item.category !== 'pin') unstated.push(instance.name);
         continue;
       }
       // The project's factor is the least asked; a part may have been given a higher one.
@@ -442,33 +447,39 @@ const holeFit: CheckProvider = {
   },
 };
 
-/* A hole made for a standard screw, against a load stated across it: whether that screw would shear off.
- * For a part on its own; a placed screw is judged with the joint it makes. */
+/* A hole made for a standard screw or pin, against a load stated across it: whether that screw or pin would
+ * shear off. For a part on its own; a placed screw is judged with the joint it makes, and a placed pin has
+ * its own check. */
 const holeShear: CheckProvider = {
   id: 'hole-shear',
-  run({ parts, units, rebuilt, safetyFactor }) {
+  run({ document, parts, library, units, rebuilt, safetyFactor }) {
+    // A placed pin is judged in its own check, which reads the load stated on its hole.
+    const pinned = new Set(document.kind !== 'assembly' ? [] : pinJointsOf(document, library, rebuilt)
+      .flatMap(joint => joint.holes.map(hole => `${hole.instanceId}/${holeKey({ ...hole.ref, ...hole.ref.kind === 'hole' && { span: 0 } })}`)));
     return parts.flatMap(({ part, instanceId }) => part.features.flatMap((feature): CheckEntry[] => {
       if (feature.kind !== 'hole' || !feature.standard?.check?.shearN || !followsStandard(feature.diameterMm, feature.standard)) return [];
       const { standard } = feature, check = feature.standard.check;
-      const drawn = shearPlanesAsDrawn(part, feature.id, rebuilt), planes = check.planes ?? drawn, through = check.through;
+      if (pinned.has(`${instanceId}/${holeKey({ kind: 'hole', featureId: feature.id })}`)) return [];
+      const pin = isPinHole(standard) ? standard : null, noun = standard.component;
+      const drawn = shearPlanesAsDrawn(part, feature.id, rebuilt), planes = check.planes ?? drawn, through = 'through' in check ? check.through : 'shank';
       const caution = planesCaution(check.planes, drawn, 'the hole as drawn');
-      const perPlane = shearPerPlaneN(standard, through);
+      const perPlane = isPinHole(standard) ? pinShearPerPlaneN(standard, standard.check!.strengthMpa) : shearPerPlaneN(standard, through);
       const base = {
-        id: `hole-shear:${part.id}:${feature.id}`, title: `${part.name}, ${feature.name}: ${screwName(standard)}`,
+        id: `hole-shear:${part.id}:${feature.id}`, title: `${part.name}, ${feature.name}: ${referenceName(standard)}`,
         needs: ['safety-factor'] as NeedId[], components: instanceId ? [instanceId] : [],
         show: { kind: 'face', partId: part.id, instanceId, faceKey: faceKey({ featureId: feature.id, face: 'wall' }) } as const,
-        source: 'Estimated after EN 1993-1-8, table 3.4',
+        source: pin ? pinShearSource(pin.grade, pin.check?.strengthMpa) : 'Estimated after EN 1993-1-8, table 3.4',
       };
       if (perPlane === undefined) {
         return [{ ...base, state: 'not-checked', why: `No strength is published for this screw, so it cannot be judged under ${units.text('force', check.shearN)}.`, fix: 'Choose a screw with a strength grade.' }];
       }
-      if (planes === null) return [{ ...base, state: 'not-checked', why: 'The hole is not built yet, so the planes that cut its screw are not counted.' }];
-      const across = `${plural(planes, 'shear plane')} through the ${through === 'shank' ? 'plain shank' : 'thread'}`;
+      if (planes === null) return [{ ...base, state: 'not-checked', why: `The hole is not built yet, so the planes that cut its ${noun} are not counted.` }];
+      const across = `${plural(planes, 'shear plane')}${pin ? '' : ` through the ${through === 'shank' ? 'plain shank' : 'thread'}`}`;
       const fails = check.shearN * safetyFactor.value > perPlane * planes;
       return [{
         ...base, state: fails ? 'fail' : 'pass', ...caution && { caution },
-        why: [caution, shearSentence(units, check.shearN, perPlane * planes, safetyFactor.value, across) || `A load of ${units.text('force', check.shearN)} is too small to shear it.`].filter(Boolean).join(' '),
-        ...fails && { fix: 'Use a larger size or a stronger grade, let the screw cross more shear planes, or lower the load.' },
+        why: [caution, shearSentence(units, check.shearN, perPlane * planes, safetyFactor.value, across, noun) || `A load of ${units.text('force', check.shearN)} is too small to shear it.`].filter(Boolean).join(' '),
+        ...fails && { fix: `Use a larger size or a stronger ${pin ? 'steel' : 'grade'}, let the ${noun} cross more shear planes, or lower the load.` },
       }];
     }));
   },
@@ -502,6 +513,38 @@ const shaftLoads: CheckProvider = {
   },
 };
 
+/* Each O-ring and gasket groove against its seal's published limits, at nominal sizes. */
+const sealGrooves: CheckProvider = {
+  id: 'seal-grooves',
+  run({ parts, rebuilt }) {
+    return parts.flatMap(({ part, instanceId }) => part.features.flatMap((feature): CheckEntry[] => {
+      if (feature.kind !== 'seal-groove') return [];
+      const solid = rebuilt(part)?.solid;
+      const judged = judgeGroove(feature, solid?.grooves.find(item => item.featureId === feature.id) ?? null);
+      const floor = solid?.faces.find(face => face.ref.featureId === feature.id && face.ref.face.startsWith('floor'));
+      const base = {
+        id: `seal-groove:${part.id}:${feature.id}`, title: `${part.name}, ${feature.name}: ${sealName(feature.seal)}`,
+        needs: [] as NeedId[], components: instanceId ? [instanceId] : [],
+        show: floor ? { kind: 'face', partId: part.id, instanceId, faceKey: faceKey(floor.ref) } as const : { kind: 'design' } as const,
+        source: grooveOf(feature)?.gland.basis ?? 'Seal tables',
+      };
+      const brokenBy = solid?.brokenGrooves.find(item => item.featureId === feature.id)?.brokenBy;
+      if (brokenBy) {
+        const { name } = part.features.find(item => item.id === brokenBy)!;
+        return [{ ...base, state: 'fail', why: `${name} cuts into this groove or fills part of it, so the groove is no longer whole and cannot seal all round.`, fix: `Move ${name} clear of the groove, or move the groove.` }];
+      }
+      if (!floor || !judged) return [{ ...base, state: 'not-checked', why: 'The groove is not built, so its seal is not judged.', fix: 'Open the part and see why the groove does not rebuild.' }];
+      const failed = judged.measures.filter(item => !item.ok);
+      return [{
+        ...base, state: judged.state,
+        why: [...judged.measures.map(measureText), ...judged.cautions, 'Nominal sizes, without tolerances.'].join(' '),
+        ...judged.cautions.length && { caution: judged.cautions.join(' ') },
+        ...failed.length && { fix: failed.map(item => item.fix).join(' ') },
+      }];
+    }));
+  },
+};
+
 /* Every screwed joint against what it carries: each screw's tension and shear, and the material under its head,
  * washer and nut, at the project's required safety factor. Worked out from the design as it is, so it is never
  * older than the design. The material figures are a rough estimate and say so. */
@@ -518,6 +561,23 @@ const bolts: CheckProvider = {
       needs: result.state === 'not-checked' ? [] : ['safety-factor', ...result.usesPayload && stated.has('payload') ? ['payload' as const] : []],
       components: result.components, source: `Screw ratings; the material under the screws is a ${ROUGH_LABEL}`,
       show: result.screwIds[0] ? { kind: 'component', instanceId: result.screwIds[0] } : { kind: 'design' },
+    }));
+  },
+};
+
+/* Every placed pin against the load across it, and against the holes it goes through, at the project's required
+ * safety factor. Worked out from the design as it is, so it is never older than the design. */
+const pinJoints: CheckProvider = {
+  id: 'pins',
+  run({ document, library, units, rebuilt, safetyFactor, stated }) {
+    if (document.kind !== 'assembly') return [];
+    return judgePins(document, { library, units, rebuilt, safetyFactor: safetyFactor.value }).map((result): CheckEntry => ({
+      id: result.id, title: result.title, state: result.state, why: result.why, ...result.caution && { caution: result.caution }, ...result.fix && { fix: result.fix }, ...result.figures && { figures: result.figures },
+      ...result.remedySizes.length && {
+        remedies: result.remedySizes.map((diameterMm): Remedy => ({ label: units.prose(`Review: change the pin to Ø${diameterMm} mm`), action: { kind: 'pin-size', jointIds: [result.components[0]], diameterMm } })),
+      },
+      needs: result.state === 'not-checked' ? [] : ['safety-factor', ...result.usesPayload && stated.has('payload') ? ['payload' as const] : []],
+      components: result.components, source: result.source, show: { kind: 'component', instanceId: result.components[0] },
     }));
   },
 };
@@ -683,4 +743,4 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
   }];
 }
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, shaftLoads, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, pinJoints, shaftLoads, sealGrooves, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];

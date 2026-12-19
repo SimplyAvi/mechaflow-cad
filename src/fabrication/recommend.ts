@@ -7,7 +7,7 @@ import data from '../../data/fabrication.seed.json';
 import materials from '../../schema/materials.json';
 import {
   isMoldSetup, type CadDocument, type CitedReference, type DecisionBasis, type FabricationAspect, type LimitSource,
-  type PartDocument, type ProcessId, type StepAspect, isSwept,
+  type PartDocument, type ProcessId, type StepAspect, isBoss,
 } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import { partExtent } from '../precision/partSolid';
@@ -429,7 +429,7 @@ const tooBig = (sizes: Vec3, volume: Vec3) => [...volume].sort((a, b) => b - a).
 /** A plain extrusion thin enough for sheet and much wider than it is thick. */
 function sheetThickness(part: PartDocument, sizes: Vec3 | null): number | null {
   const extrude = part.features.find(feature => feature.id === part.body?.featureId);
-  if (!sizes || extrude?.kind !== 'extrude' || part.features.filter(isSwept).length > 1 || part.features.some(feature => feature.kind === 'fillet' || feature.kind === 'chamfer')) return null;
+  if (!sizes || extrude?.kind !== 'extrude' || part.features.filter(isBoss).length > 1 || part.features.some(feature => feature.kind === 'fillet' || feature.kind === 'chamfer')) return null;
   const [low, high] = defaultProfile('sheet-metal').limits.thicknessMm!.value;
   const depth = extrude.depthMm;
   return depth >= low && depth <= high && sizes[1] >= depth * 5 ? depth : null;

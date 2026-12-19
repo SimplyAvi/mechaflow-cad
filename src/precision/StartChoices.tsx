@@ -1,4 +1,4 @@
-/* Where a design starts: three equal ways in, and below them the optional sentence that
+/* Where a design starts: four equal ways in, and below them the optional sentence that
  * suggests requirements and a starter. Nothing here has to be answered to begin. */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { templateChoices } from '../workspace/charter';
@@ -13,6 +13,8 @@ const glyphs = {
   layout: <><circle cx="5" cy="18" r="2" /><circle cx="10" cy="7" r="2" /><circle cx="19" cy="12" r="2" /><path d="M5.8 16.2 9.2 8.8M11.8 7.9l5.4 3.2" /></>,
   // Parts already made, ready to take.
   starter: <><path d="M4 13h7v7H4zM13 13h7v7h-7zM8.5 4h7v7h-7z" /></>,
+  // A length of tape, marked off.
+  measure: <><path d="M3 8h18v8H3z" /><path d="M7 8v4M11 8v3M15 8v4M19 8v3" /></>,
 };
 
 function Choice({ glyph, title, hint, onClick, buttonRef }: {
@@ -28,10 +30,11 @@ function Choice({ glyph, title, hint, onClick, buttonRef }: {
   </li>;
 }
 
-export function StartChoices({ onSketch, onLayout, onStarter, suggested, describe }: {
+export function StartChoices({ onSketch, onLayout, onStarter, onMeasure, suggested, describe }: {
   onSketch: () => void;
   onLayout: () => void;
   onStarter: (starter: StarterChoice) => void;
+  onMeasure: () => void;
   /** Starters the project's purpose points at. */
   suggested: ReadonlySet<string>;
   /** "What are you building?", for those who would rather say it. */
@@ -72,6 +75,7 @@ export function StartChoices({ onSketch, onLayout, onStarter, suggested, describ
       <Choice glyph="sketch" title="Sketch a part" hint="Pick a plane and draw." onClick={onSketch} />
       <Choice glyph="layout" title="Lay out a machine" hint="Draw links and joints, then fill them with parts." onClick={onLayout} />
       <Choice glyph="starter" title="Use a starter" hint="Arm, hand or car, to change." onClick={() => setChoosing(true)} buttonRef={trigger} />
+      <Choice glyph="measure" title="Measure something" hint="Take an arm’s sizes to design around." onClick={onMeasure} />
     </ul>
     <div className="start-describe">
       <p className="start-or">Or describe it, if you like. It suggests requirements and a starter.</p>

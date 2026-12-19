@@ -10,6 +10,8 @@ import shafted from '../../tests/fixtures/documents/shafted.mfpart.json';
 import invalidShaftCases from '../../tests/fixtures/documents/invalid-shaft-cases.json';
 import invalidFeatureCases from '../../tests/fixtures/documents/invalid-feature-cases.json';
 import invalidModelingCases from '../../tests/fixtures/documents/invalid-modeling-cases.json';
+import invalidLoftCases from '../../tests/fixtures/documents/invalid-loft-cases.json';
+import lofted from '../../tests/fixtures/documents/lofted.mfpart.json';
 import invalidReferenceCases from '../../tests/fixtures/documents/invalid-reference-cases.json';
 import modeled from '../../tests/fixtures/documents/modeled.mfpart.json';
 import full from '../../tests/fixtures/documents/full.mfassembly.json';
@@ -175,13 +177,29 @@ describe('documents shared with the backend', () => {
     expect(() => openDocument(patched(modeled, set as Record<string, unknown>))).toThrow();
   });
 
-  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
+  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
     expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
-  // 2.30 to 2.36 add only optional fields, feature kinds and metadata records, so each step from 2.29 changes the number alone.
-  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
+  // Every step since 2.29 adds only optional fields, feature kinds and metadata records, so it changes the number alone.
+  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
     expect(openDocument({ ...modeled, schema_version: version })).toEqual({ ...modeled, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
+  // 2.39 adds only pins beside screws, so a seated screw hole from 2.34, a 2.35 shaft and a 2.36 loft change the number alone.
+  it('opens a 2.34 counterbored hole unchanged as the current version', () => {
+    const saved = structuredClone(featured);
+    const hole = saved.document.features.find(feature => feature.kind === 'hole')!;
+    Object.assign(hole, { standard: { component: 'screw', type: 'socket-head', thread: 'M5x0.8', grade: '8.8', lengthMm: null, fit: 'normal', seat: 'counterbore' } });
+    expect(openDocument({ ...saved, schema_version: '2.34' })).toEqual({ ...saved, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
+  it('opens a 2.35 shaft with its keyway and ring groove unchanged as the current version', () => {
+    expect(openDocument({ ...shafted, schema_version: '2.35' })).toEqual({ ...shafted, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
+  it('opens a 2.36 loft unchanged as the current version', () => {
+    expect(openDocument({ ...lofted, schema_version: '2.36' })).toEqual({ ...lofted, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   it('keeps a shaft with its keyway and ring groove', () => {
@@ -192,8 +210,34 @@ describe('documents shared with the backend', () => {
     expect(() => openDocument(patched(shafted, set as Record<string, unknown>))).toThrow();
   });
 
+  it('round-trips the lofted fixture unchanged', () => {
+    const file = openDocument(lofted);
+    expect(file).toEqual(lofted);
+    expect(saveDocument(file.document, file)).toEqual(lofted);
+  });
+
+  it('opens a 2.36 part with its loft unchanged as the current version', () => {
+    expect(openDocument({ ...lofted, schema_version: '2.36' })).toEqual({ ...lofted, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
+  it.each(invalidLoftCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(lofted, set as Record<string, unknown>))).toThrow();
+  });
+
   it('opens a 2.25 part with its content', () => {
     expect(openDocument({ ...featured, schema_version: '2.25' })).toEqual(featured);
+  });
+
+  it('opens a 2.37 part as the current version with only its version changed', () => {
+    expect(openDocument({ ...featured, schema_version: '2.37' })).toEqual({ ...featured, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
+  // The last version before a distance dimension could be held across or up alone.
+  it('opens a 2.39 hole made for a pin with only its version changed', () => {
+    const saved = structuredClone(featured);
+    const hole = saved.document.features.find(feature => feature.kind === 'hole')!;
+    Object.assign(hole, { standard: { component: 'pin', type: 'clevis', diameterMm: 6, grade: 'St', lengthMm: null, fit: 'clearance' } });
+    expect(openDocument({ ...saved, schema_version: '2.39' })).toEqual({ ...saved, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   it.each(invalidCases)('rejects $name', ({ set }) => {
