@@ -392,6 +392,8 @@ const screwHoles: CheckProvider = {
         const why = shown([...new Set(bad.map(item => item.text))].join(' '));
         // Only the kind or grade differs: the sizes agree, so there is nothing to resize.
         if (bad.every(item => item.kind === 'screw')) return [{ ...base, state: 'fail', why, fix: 'Remove this screw and use Add fasteners, which places the screw the hole is made for, or change the screw on the hole.' }];
+        // The sizes agree and only where the head sits does not, which no screw size changes.
+        if (bad.every(item => item.kind === 'screw' || item.kind === 'seat')) return [{ ...base, state: 'fail', why, fix: shown([...new Set(bad.flatMap(item => item.fix ?? []))].join(' ')) }];
         if (followsHole(screwOfItemId(joint.item.itemId)?.type)) return [{ ...base, state: 'fail', why, fix: shown(resizeInPart(joint)) }];
         if (joint.missing.length) return [{ ...base, state: 'fail', why, fix: `${missingHoles(joint)} ${putBack}` }];
         const torn = twoWays(document, [joint]);

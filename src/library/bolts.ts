@@ -116,6 +116,8 @@ interface Contact {
   strength: Strength | string;
   /** Whether a washer sits on this side. */
   washer: boolean;
+  /** The head is in a counterbore or countersink of this hole. */
+  seated?: boolean;
 }
 
 const zAxis = (instance: AssemblyInstance) => new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
@@ -134,7 +136,8 @@ function contactsOf(assembly: AssemblyDocument, joint: Joint, all: Span[]): Cont
   const nutWasher = side(joint.washers.filter(entry => at(entry.instance).sub(head).dot(axis) <= -length / 2));
   const contact = (end: Contact['end'], span: (typeof spans)[number], via: Contact['via'], ring: LibraryItem, washer: boolean): Contact => ({
     end, via, washer, instanceId: span.owner.id, partName: span.owner.name, holeMm: span.diameterMm, ringMm: widest(ring),
-    thicknessMm: span.high - span.low, strength: strengthOf(span.part, span.owner.name),
+    // A countersink's cone is not material the head can pull through; a counterbore is already outside the span.
+    thicknessMm: span.high - span.low - (span.seat?.kind === 'countersink' ? span.seat.depthMm : 0), ...span.seat && { seated: true }, strength: strengthOf(span.part, span.owner.name),
   });
   return [
     contact('head', top, headWasher ? 'washer' : 'head', headWasher ? headWasher.item : joint.item, Boolean(headWasher)),
@@ -189,7 +192,8 @@ function suggestions(base: Parameters<typeof usesWith>[0], thread: string, hasHe
   let more: number | undefined;
   for (let count = base.count + 1; count <= MOST_SCREWS && more === undefined; count++) if (usesWith(base, thread, count, hasHeadWasher) <= SUGGESTED_SHARE) more = count;
   if (more !== undefined) options.push(`${more} × ${thread} instead of ${base.count}, spread the same way (uses ${percent(usesWith(base, thread, more, hasHeadWasher))})`);
-  if (!hasHeadWasher && base.contacts.some(contact => contact.end === 'head' && typeof contact.strength !== 'string')
+  // A head sunk into a seat takes no washer.
+  if (!hasHeadWasher && base.contacts.some(contact => contact.end === 'head' && !contact.seated && typeof contact.strength !== 'string')
     && usesWith(base, thread, base.count, true) <= SUGGESTED_SHARE) {
     options.push(`an ${thread} washer under the head, which widens the area it presses on (uses ${percent(usesWith(base, thread, base.count, true))})`);
   }

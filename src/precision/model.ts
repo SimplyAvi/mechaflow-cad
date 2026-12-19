@@ -36,8 +36,9 @@ export function animationProgress(from: number, to: number, elapsed: number, red
 /** Analytic primitive parameters are canonical millimeters, never renderer vertices. */
 export type Vec3 = readonly [number, number, number];
 /** One prism of a stack. `sizeMm` is a circle's diameter, a hexagon's width across flats
- * or a square's side; `boreMm` is a hole through its centre. */
-export interface StackSection { shape: 'circle' | 'hexagon' | 'square'; sizeMm: number; boreMm: number | null; lengthMm: number }
+ * or a square's side; `boreMm` is a hole through its centre. A round section with `fromSizeMm` is a
+ * cone: that diameter at its lower end, widening to `sizeMm`, as a countersunk head does. */
+export interface StackSection { shape: 'circle' | 'hexagon' | 'square'; sizeMm: number; boreMm: number | null; lengthMm: number; fromSizeMm?: number }
 export type PrimitiveFeature =
   | { kind: 'extrusion'; plane: SketchPlane; size: Vec3 }
   | { kind: 'box'; size: Vec3 }
@@ -71,7 +72,9 @@ export function assertPositive(...values: number[]): void {
   }
 }
 
-export function sectionAreaMm2({ shape, sizeMm, boreMm }: StackSection): number {
+/** The mean area across a section, so that times its length is its volume. */
+export function sectionAreaMm2({ shape, sizeMm, boreMm, fromSizeMm }: StackSection): number {
+  if (fromSizeMm !== undefined) return Math.PI * (sizeMm ** 2 + sizeMm * fromSizeMm + fromSizeMm ** 2) / 12;
   const outline = shape === 'circle' ? Math.PI * sizeMm ** 2 / 4 : shape === 'hexagon' ? Math.sqrt(3) / 2 * sizeMm ** 2 : sizeMm ** 2;
   return outline - (boreMm ? Math.PI * boreMm ** 2 / 4 : 0);
 }
@@ -87,6 +90,12 @@ function stackGeometry(baseMm: number, sections: StackSection[]): BufferGeometry
   let z = baseMm;
   const prisms = sections.map(section => {
     assertPositive(section.sizeMm, section.lengthMm);
+    if (section.fromSizeMm !== undefined) {
+      // Not indexed, as the extruded prisms it is merged with are not.
+      const cone = new CylinderGeometry(section.sizeMm / 2, section.fromSizeMm / 2, section.lengthMm, 64).rotateX(Math.PI / 2).translate(0, 0, z + section.lengthMm / 2).toNonIndexed();
+      z += section.lengthMm;
+      return cone;
+    }
     const shape = new Shape();
     if (section.shape === 'circle') shape.absarc(0, 0, section.sizeMm / 2, 0, Math.PI * 2, false);
     else sectionCorners(section).forEach(([x, y], i) => i ? shape.lineTo(x, y) : shape.moveTo(x, y));

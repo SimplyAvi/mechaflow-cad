@@ -8,7 +8,7 @@
 import type { EvolutionData, OcctKernel, ShapeHandle } from 'occt-wasm';
 import type { EdgeReference, FaceReference, PartFeature, PlaneBase, PlanePoint, SketchFeature, ThreadFeature } from '../precision/documents';
 import { sectionCorners, type PlaneFrame, type Vec3 } from '../precision/model';
-import { followsStandard, referenceProblem, screwDims, screwTypes, threadInfo } from '../library/standards';
+import { followsStandard, overallLength, referenceProblem, screwDims, screwTypes, seatDims, seatProblem, threadInfo, type SeatDims } from '../library/standards';
 import { checkCopies, edgeDirection, patternTransforms, type PatternReferences, type Transform } from '../precision/patterns';
 import { datumFrames, framePoint, normalFrame, offsetFrame, planeKeyOf, pointsFrame } from '../precision/planes';
 import { closedProfile, type ProfileOutline } from '../precision/profile';
@@ -16,7 +16,7 @@ import { revolveAxis } from '../precision/revolve';
 import { profileOf } from '../precision/sketchGeometry';
 import { threadFits, threadOn } from '../precision/threads';
 import { drawingGeometry, extrusionNormal } from './drawing';
-import { edgeKey, faceKey, fromFaceUV, heldPositions, holdCenter, madeBy, toFaceUV, unsplit } from './references';
+import { edgeKey, faceAxes, faceKey, fromFaceUV, heldPositions, holdCenter, madeBy, toFaceUV, unsplit } from './references';
 import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid, KernelThread, MeshTolerance } from './types';
 
 const HASHES = 2 ** 30;
@@ -448,6 +448,26 @@ function threadMarks(kernel: OcctKernel, part: KernelPart, solid: Named, built: 
   });
 }
 
+/** The tool of a hole with a counterbore or a countersink: one profile turned about the hole's axis, so
+ * its bore is a single face called "wall", as a plain hole's is, and its seat is named apart. */
+function seatedTool(kernel: OcctKernel, featureId: string, center: Vec3, inward: Vec3, radiusMm: number, lengthMm: number, seat: SeatDims): Named {
+  const across = faceAxes(inward).u, outer = seat.diameterMm / 2, deep = seat.depthMm;
+  const at = ([out, down]: readonly [number, number]) => xyz(add(add(center, across, out), inward, down));
+  const outline: [number, number][] = [[0, 0], [outer, 0], ...seat.kind === 'counterbore' ? [[outer, deep] as [number, number]] : [], [radiusMm, deep], [radiusMm, lengthMm], [0, lengthMm]];
+  const face = kernel.makeFace(kernel.makeWire(outline.map((from, i) => kernel.makeLineEdge(at(from), at(outline[(i + 1) % outline.length])))));
+  const shape = kernel.revolve(face, { point: xyz(center), direction: xyz(inward) }, Math.PI * 2);
+  const names = faces(kernel, shape).map((handle): FaceReference => {
+    const of = (name: string) => ({ featureId, face: name });
+    if (kernel.surfaceType(handle) === 'plane') {
+      const down = dot(add(tuple(kernel.getSurfaceCenterOfMass(handle)), center, -1), inward);
+      return of(Math.abs(down) < 1e-6 ? 'start' : Math.abs(down - lengthMm) < 1e-6 ? 'floor' : 'seat-floor');
+    }
+    const cylinder = cylinderOf(kernel, handle);
+    return of(cylinder && Math.abs(cylinder.radiusMm - radiusMm) < 1e-6 ? 'wall' : 'seat');
+  });
+  return onlySolid(kernel, shape, names);
+}
+
 /** A standard screw: its shank running down -Z from under the head, the head above, and its hex socket.
  * A dome or a cross recess is not modeled, and a socket is drawn half the head's height deep. */
 function screwSolid(kernel: OcctKernel, feature: Extract<PartFeature, { kind: 'fastener' }>): Named {
@@ -455,15 +475,18 @@ function screwSolid(kernel: OcctKernel, feature: Extract<PartFeature, { kind: 'f
   if (problem) throw new FeatureError(problem);
   const { diameterMm, headMm, headHeightMm, socketMm } = screwDims(feature.standard);
   const { lengthMm, type } = feature.standard, head = screwTypes[type].head;
+  // A countersunk screw's length is overall, so its head is within it and nothing is above its origin.
+  const cone = head === 'countersunk';
   const hexagon = (acrossFlatsMm: number, fromMm: number, heightMm: number) => {
     const corners = sectionCorners({ shape: 'hexagon', sizeMm: acrossFlatsMm, boreMm: null, lengthMm: heightMm });
     const point = ([u, v]: readonly number[]) => ({ x: u, y: v, z: fromMm });
     const edges = corners.map((from, i) => kernel.makeLineEdge(point(from), point(corners[(i + 1) % corners.length])));
     return kernel.extrude(kernel.makeFace(kernel.makeWire(edges)), 0, 0, heightMm);
   };
-  let shape = kernel.translate(kernel.makeCylinder(diameterMm / 2, lengthMm), 0, 0, -lengthMm);
-  if (head !== 'none') shape = kernel.fuseAll([shape, head === 'hex' ? hexagon(headMm, 0, headHeightMm) : kernel.makeCylinder(headMm / 2, headHeightMm)]);
-  const top = head === 'none' ? 0 : headHeightMm;
+  let shape = kernel.translate(kernel.makeCylinder(diameterMm / 2, cone ? lengthMm - headHeightMm : lengthMm), 0, 0, -lengthMm);
+  if (cone) shape = kernel.fuseAll([shape, kernel.translate(kernel.makeCone(diameterMm / 2, headMm / 2, headHeightMm), 0, 0, -headHeightMm)]);
+  else if (head !== 'none') shape = kernel.fuseAll([shape, head === 'hex' ? hexagon(headMm, 0, headHeightMm) : kernel.makeCylinder(headMm / 2, headHeightMm)]);
+  const top = overallLength(type) ? 0 : headHeightMm;
   if (socketMm) {
     const depth = head === 'none' ? Math.min(socketMm, lengthMm / 2) : headHeightMm / 2;
     shape = kernel.cut(shape, hexagon(socketMm, top - depth, depth + 1));
@@ -575,15 +598,23 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
     if (heldPositions(feature.metadata).length) build.holes[feature.id] = at;
     const center = fromFaceUV(at, normal, faceCenter);
     const inward = add([0, 0, 0], normal, -1);
+    const sized = feature.standard && followsStandard(feature.diameterMm, feature.standard) ? feature.standard : undefined;
+    const problem = sized && seatProblem(sized);
+    if (problem) throw new FeatureError(problem);
+    const seat = sized && seatDims(sized);
+    if (seat && feature.depthMm !== null && feature.depthMm <= seat.depthMm) throw new FeatureError(`The hole is no deeper than its ${seat.kind}, which takes ${seat.depthMm} mm. Make it deeper, or through all.`);
     const make: ToolMaker = (against, pad) => {
       const [low] = reach(kernel, against.shape, normal);
       const length = feature.depthMm ?? Math.max(0, dot(center, normal) - low) + 1 + pad;
+      if (seat) return [seatedTool(kernel, feature.id, center, inward, feature.diameterMm / 2, Math.max(length, seat.depthMm + 1), seat)];
       const circle = kernel.makeCircleEdge(xyz(center), xyz(normal), feature.diameterMm / 2);
       const disc = kernel.makeFace(kernel.makeWire([circle]));
       return [prism(kernel, { face: disc, edges: kernel.getSubShapes(disc, 'edge'), ids: ['circle'] }, add([0, 0, 0], inward, length), feature.id, { start: 'start', end: 'floor' }, () => 'wall')];
     };
     build.makers.set(feature.id, make);
-    return removeMaterial(kernel, solid, make(solid, 0)[0], feature.id, 'The hole misses the solid. Move its center onto the face.');
+    const holed = removeMaterial(kernel, solid, make(solid, 0)[0], feature.id, 'The hole misses the solid. Move its center onto the face.');
+    if (seat && !holed.names.some(name => madeBy(name, 'wall', feature.id))) throw new FeatureError(`The ${seat.kind} is as deep as the part is thick here, so no hole is left under the head. Use a thicker part or a smaller screw.`);
+    return holed;
   }
 
   const table = edgeTable(kernel, solid);

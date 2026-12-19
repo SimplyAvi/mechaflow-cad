@@ -88,11 +88,14 @@ function stackTopology(baseMm: number, sections: StackSection[]): Topology {
   const faces: FaceInfo[] = [], edges: EdgeInfo[] = [];
   const edge = (lengthMm: number, points: Vec3[]) => edges.push({ key: `edge-${edges.length}`, label: `Edge ${edges.length + 1}`, lengthMm, points });
   const circle = (radius: number, z: number) => edge(2 * Math.PI * radius, along(CIRCLE_SEGMENTS, t => [radius * Math.cos(t * 2 * Math.PI), radius * Math.sin(t * 2 * Math.PI), z] as Vec3));
-  const solid = sections.map(section => sectionAreaMm2({ ...section, boreMm: null }));
+  // The area of a section's lower and upper ends, which differ where it is a cone.
+  const end = (section: StackSection, sizeMm: number) => sectionAreaMm2({ shape: section.shape, sizeMm, boreMm: null, lengthMm: section.lengthMm });
+  const solid = sections.map(section => end(section, section.sizeMm));
+  const under = sections.map(section => end(section, section.fromSizeMm ?? section.sizeMm));
   sections.forEach((section, i) => {
     const [low, high] = [heights[i], heights[i + 1]];
     if (section.shape === 'circle') {
-      circle(section.sizeMm / 2, low);
+      circle((section.fromSizeMm ?? section.sizeMm) / 2, low);
       circle(section.sizeMm / 2, high);
     } else {
       const corners = sectionCorners(section);
@@ -105,18 +108,21 @@ function stackTopology(baseMm: number, sections: StackSection[]): Topology {
     if (section.boreMm) { circle(section.boreMm / 2, low); circle(section.boreMm / 2, high); }
   });
   const bore = (section: StackSection) => section.boreMm ? Math.PI * section.boreMm ** 2 / 4 : 0;
-  faces.push({ key: 'face-0', label: 'Bottom face', areaMm2: solid[0] - bore(sections[0]) });
-  for (let i = 1; i < sections.length; i++) faces.push({ key: `face-${i}`, label: `Step face ${i}`, areaMm2: Math.abs(solid[i] - solid[i - 1]) });
+  faces.push({ key: 'face-0', label: 'Bottom face', areaMm2: under[0] - bore(sections[0]) });
+  for (let i = 1; i < sections.length; i++) faces.push({ key: `face-${i}`, label: `Step face ${i}`, areaMm2: Math.abs(under[i] - solid[i - 1]) });
   faces.push({ key: `face-${sections.length}`, label: 'Top face', areaMm2: solid[sections.length - 1] - bore(sections[sections.length - 1]) });
   sections.forEach((section, i) => {
-    const perimeter = section.shape === 'circle' ? Math.PI * section.sizeMm : section.shape === 'hexagon' ? 2 * Math.sqrt(3) * section.sizeMm : 4 * section.sizeMm;
-    faces.push({ key: `face-side-${i}`, label: sections.length > 1 ? `Side ${i + 1}` : 'Side', areaMm2: perimeter * section.lengthMm });
+    const perimeter = section.shape === 'circle' ? Math.PI * (section.sizeMm + (section.fromSizeMm ?? section.sizeMm)) / 2 : section.shape === 'hexagon' ? 2 * Math.sqrt(3) * section.sizeMm : 4 * section.sizeMm;
+    // A cone's side is slanted.
+    const slant = Math.hypot(section.lengthMm, (section.sizeMm - (section.fromSizeMm ?? section.sizeMm)) / 2);
+    faces.push({ key: `face-side-${i}`, label: sections.length > 1 ? `Side ${i + 1}` : 'Side', areaMm2: perimeter * slant });
     if (section.boreMm) faces.push({ key: `face-bore-${i}`, label: sections.length > 1 ? `Bore ${i + 1}` : 'Bore', areaMm2: Math.PI * section.boreMm * section.lengthMm });
   });
   return {
     faces,
     edges,
     faceAt: (point, normal) => {
+      // A countersunk head's side leans 41 to 45 degrees, well short of a flat face.
       if (Math.abs(normal[2]) > 0.9) {
         const gaps = heights.map(z => Math.abs(z - point[2]));
         return `face-${gaps.indexOf(Math.min(...gaps))}`;

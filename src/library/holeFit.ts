@@ -12,7 +12,7 @@ import type { Units } from '../units/units';
 import { holeGroup, holeKey, holesOf, threadsOn, withHoleDiameter, type HoleRef } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
 import { jointsOf, repinned, withReference } from './joints';
-import { fitsOfType, followsStandard, holeDiameterMm, isThreadedFit, referenceFor, sizeKey, threadInfo, threadKey, threadsOfType } from './standards';
+import { fitsOfType, followsStandard, holeDiameterMm, isThreadedFit, referenceFor, seatDims, sizeKey, threadInfo, threadKey, threadsOfType } from './standards';
 import { itemFor, sharedView, type LibraryView } from './view';
 
 export const HOLE_RECIPE = 'hole-size';
@@ -97,7 +97,10 @@ function endRounds(assembly: AssemblyDocument, mate: Mate, end: number, view: Li
   if (item && ['screw', 'washer', 'nut'].includes(item.category)) return [];
   const matrix = frameMatrix(mateFrames(assembly, mate)[end]);
   const origin = new Vector3().setFromMatrixColumn(matrix, 3), axis = new Vector3().setFromMatrixColumn(matrix, 2).normalize();
-  return roundsOf(part, rebuilt).filter(face => onAxis(new Vector3(...face.center), new Vector3(...face.axis).normalize(), origin, axis)).map((face): Round => {
+  // A counterbore or countersink is part of its hole: the bore is what takes the screw.
+  const seats = item ? [] : holesOf(part, rebuilt).filter(hole => hole.seat && onAxis(new Vector3(...hole.from), new Vector3(...hole.axis).normalize(), origin, axis));
+  const inSeat = (face: RoundTarget) => face.hole && seats.some(hole => face.radiusMm * 2 > hole.diameterMm + SAME_MM && face.radiusMm * 2 <= hole.seat!.diameterMm + SAME_MM);
+  return roundsOf(part, rebuilt).filter(face => onAxis(new Vector3(...face.center), new Vector3(...face.axis).normalize(), origin, axis) && !inSeat(face)).map((face): Round => {
     const base = { instanceId, partName: instance.name, diameterMm: Math.round(face.radiusMm * 2000) / 1000, hole: face.hole };
     if (item) return { ...base, ...item.category === 'bearing' && { bearing: item.designation } };
     const own = face.hole ? refOf(part, rebuilt, face) : undefined;
@@ -190,7 +193,10 @@ function offer(round: Round, other: Round): HoleOffer[] {
   const diameterMm = holeDiameterMm({ type, thread: wanted.thread, fit });
   if (diameterMm === undefined) return [];
   const what = `${article(key)} ${key} ${role === 'tapped' ? 'threaded' : 'clearance'} hole (Ø${mm(diameterMm)} mm)`;
-  const standard: HoleStandard = { ...referenceFor(type, wanted.thread, { grade: other.standard?.grade }), lengthMm: null, fit };
+  // The hole keeps its seat where the new screw and size have one.
+  const seat = round.standard?.seat;
+  const seated = seat && { ...referenceFor(type, wanted.thread, { grade: other.standard?.grade }), lengthMm: null, fit, seat };
+  const standard: HoleStandard = seated && seatDims(seated) ? seated : { ...referenceFor(type, wanted.thread, { grade: other.standard?.grade }), lengthMm: null, fit };
   return made(diameterMm, what, standard);
 }
 

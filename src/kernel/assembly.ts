@@ -36,7 +36,8 @@ function primitiveShape(kernel: OcctKernel, primitive: PrimitiveFeature): ShapeH
   const prisms = primitive.sections.map(section => {
     assertPositive(section.sizeMm, section.lengthMm);
     let prism: ShapeHandle;
-    if (section.shape === 'circle') prism = kernel.translate(kernel.makeCylinder(section.sizeMm / 2, section.lengthMm), 0, 0, z);
+    if (section.fromSizeMm !== undefined) prism = kernel.translate(kernel.makeCone(section.fromSizeMm / 2, section.sizeMm / 2, section.lengthMm), 0, 0, z);
+    else if (section.shape === 'circle') prism = kernel.translate(kernel.makeCylinder(section.sizeMm / 2, section.lengthMm), 0, 0, z);
     else {
       const corners = sectionCorners(section);
       const edges = corners.map((from, i) => kernel.makeLineEdge(point([from[0], from[1], z]), point([corners[(i + 1) % corners.length][0], corners[(i + 1) % corners.length][1], z])));

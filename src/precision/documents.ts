@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.33';
+export const DOCUMENT_SCHEMA_VERSION = '2.34';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -39,8 +39,9 @@ export interface SketchFeature {
   metadata: Metadata;
 }
 /** The kinds of screw and bolt a design can reference (2.30). */
-export type ScrewType = 'socket-head' | 'button-head' | 'hex' | 'pan-head' | 'set' | 'self-tapping';
-export type ScrewGrade = '4.6' | '4.8' | '5.8' | '8.8' | '10.9' | '12.9' | 'A2-70' | 'A4-80' | 'A574' | '18-8' | '45H' | 'tapping';
+export type ScrewType = 'socket-head' | 'button-head' | 'countersunk' | 'hex' | 'pan-head' | 'set' | 'self-tapping';
+export type ScrewGrade = '4.6' | '4.8' | '5.8' | '8.8' | '10.9' | '12.9' | 'A2-70' | 'A4-80' | 'A574' | '18-8' | '45H' | 'tapping'
+  | 'J429-2' | 'J429-5' | 'J429-8' | 'F912';
 /** An industry-standard screw: what it is and its size. Its dimensions and strength come from the
  * standard's table (`library/standards.ts`), never from the document. */
 export interface ScrewReference {
@@ -60,11 +61,15 @@ export interface ShearCheck {
   planes: number | null;
   through: 'threads' | 'shank';
 }
+/** Where a screw's head is sunk into the face its hole starts on (2.34): a counterbore or a countersink. */
+export type HoleSeat = 'counterbore' | 'countersink';
 /** The screw a hole is made for. The hole's diameter follows it, and a tapped hole carries its thread. */
 export interface HoleStandard extends Omit<ScrewReference, 'lengthMm'> {
   /** Null is whatever length reaches through what the screw holds. */
   lengthMm: number | null;
   fit: HoleFit;
+  /** Its sizes come from the screw's table, as the diameter does. */
+  seat?: HoleSeat;
   check?: ShearCheck;
 }
 export type PartFeature = SketchFeature

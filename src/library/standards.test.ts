@@ -33,7 +33,7 @@ import { holeCallouts, jointsOf, misfits, proposeThreadChange } from './joints';
 import { libraryPartDocument, setDemand, setShearPlane, standardInstances } from './part';
 import { proposeFastenerSizing } from './sizing';
 import { describeProposal } from '../precision/describeProposal';
-import { holeDiameterMm, screwItemId, stressAreaMm2 } from './standards';
+import { holeDiameterMm, lengthsFor, nutItemId, referenceProblem, screwDims, screwItemId, stressAreaMm2 } from './standards';
 import { itemFor, sharedView } from './view';
 
 let kernel: OcctKernel;
@@ -883,5 +883,132 @@ describe('a screw modeled as its own part, placed in an assembly', () => {
     expect(massRollUp(assembly, () => null).unbuilt).toEqual([screw.name]);
     expect(analysisRefusal(screw)).toMatch(/not analyzed/);
     expect(designNeeds(assembly, [])).toMatchObject({ custom: [], standard: [{ quantity: 1 }] });
+  });
+});
+
+/** An M5 socket head in a counterbore, and a countersunk screw in a countersink. */
+const BORED: HoleStandard = { ...M5, seat: 'counterbore' };
+const SUNK: HoleStandard = { component: 'screw', type: 'countersunk', thread: 'M5x0.8', lengthMm: null, grade: '8.8' as const, fit: 'normal', seat: 'countersink' };
+const PLAIN_SUNK: HoleStandard = { component: 'screw', type: 'countersunk', thread: 'M5x0.8', lengthMm: null, grade: '10.9', fit: 'normal' };
+const fastenedStack = (lower: HoleStandard, upper: HoleStandard) => acceptAll(proposeStandardParts(stacked(lower, upper, [10], 10), rebuilt));
+const jointOf = (assembly: AssemblyDocument) => jointsOf(assembly, sharedView, rebuilt)[0];
+
+describe('a counterbored hole', () => {
+  it('takes its screw on the floor of the counterbore, with no washer, and passes', () => {
+    const assembly = fastenedStack(M5, BORED), joint = jointOf(assembly);
+    expect([joint.washers.length, joint.nuts.length]).toEqual([0, 1]);
+    // The counterbore is 5.4 mm deep (DIN 974-1) in the top plate, whose face is at 20.
+    expect(joint.screw.positionMm[2]).toBeCloseTo(14.6, 6);
+    // 4.6 mm of the top plate, 10 mm of the lower one and the 4.7 mm nut.
+    expect(joint.item.lengthMm).toBeGreaterThanOrEqual(19.3);
+    expect(misfits(joint)).toEqual([]);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('calls the counterbore out on the drawing, and in the same words where a change reviews it', () => {
+    const top = stacked(M5, BORED, [10], 10).parts[1];
+    expect(holeCallouts(top, 'mm')).toEqual(['Ø5.5 THRU, CBORE Ø10 × 5.4 DEEP']);
+    const texts = planDimensions({ geometry: evaluate(top).drawing!, features: top.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } }).callouts.map(item => item.text);
+    expect(texts).toEqual(['Ø5.5 THRU, CBORE Ø10 × 5.4 DEEP']);
+  });
+
+  it('moves the screw down with the floor when the size changes', () => {
+    const assembly = fastenedStack(M5, BORED);
+    const changed = acceptAll(proposeThreadChange(assembly, [jointOf(assembly).id], 'M6', sharedView, rebuilt)), joint = jointOf(changed);
+    expect(joint).toMatchObject({ thread: 'M6' });
+    expect(joint.washers).toHaveLength(0);
+    // The M6 counterbore is 6.4 mm deep.
+    expect(joint.screw.positionMm[2]).toBeCloseTo(13.6, 6);
+    expect(row(changed, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('refuses a size no counterbore is listed for rather than dropping the counterbore', () => {
+    const assembly = fastenedStack(M5, BORED);
+    expect(() => proposeThreadChange(assembly, [jointOf(assembly).id], 'M2', sharedView, rebuilt)).toThrow(/M2/);
+  });
+});
+
+describe('a countersunk screw', () => {
+  it('sits flush in its countersink, its length counted overall, with a nut and no washer', () => {
+    const assembly = fastenedStack(M5, SUNK), joint = jointOf(assembly);
+    expect(joint.item.itemId).toMatch(/^screw~countersunk~M5x0\.8~/);
+    expect([joint.washers.length, joint.nuts.length]).toEqual([0, 1]);
+    expect(joint.screw.positionMm[2]).toBeCloseTo(20, 6);
+    expect(joint.item.lengthMm).toBeGreaterThanOrEqual(24.7);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+    expect(holeCallouts(assembly.parts.find(part => part.name === 'Top')!, 'mm')).toEqual(['Ø5.5 THRU, CSK Ø11.2 × 90°']);
+  });
+
+  it('stands proud of a plain hole, which the check says, with what to do', () => {
+    const assembly = fastenedStack(PLAIN_SUNK, PLAIN_SUNK), joint = jointOf(assembly);
+    expect(joint.screw.positionMm[2]).toBeGreaterThan(20);
+    const check = row(assembly, 'joint:')!;
+    expect(check.state).toBe('fail');
+    expect(check.why).toContain('Top has no countersink for it');
+    expect(check.fix).toContain("set the hole's type to Countersink");
+    expect(check.remedies ?? []).toHaveLength(0);
+  });
+
+  it('is still held to the kind of the hole its head sits in', () => {
+    const assembly = fastenedStack(M5, SUNK);
+    const bored = withHoles(assembly, 'Top', feature => ({ ...feature, standard: BORED }));
+    expect(row(bored, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining('made for a M5 socket head cap screw') });
+  });
+
+  it('says a socket head on a countersink bears on its rim', () => {
+    const assembly = fastenedStack(M5, BORED);
+    const sunk = withHoles(assembly, 'Top', feature => ({ ...feature, standard: SUNK }));
+    expect(row(sunk, 'joint:')!.why).toContain('bears only on its rim');
+  });
+
+  it('is offered no length its head would not fit in', () => {
+    expect(lengthsFor('countersunk', 'M16x2')[0]).toBeGreaterThan(screwDims({ type: 'countersunk', thread: 'M16x2' }).headHeightMm);
+    expect(referenceProblem({ type: 'countersunk', thread: 'M20x2.5', grade: '8.8', lengthMm: 10 })).toMatch(/longer than its head/);
+  });
+});
+
+describe('inch screws beside the socket head', () => {
+  const inch = (type: HoleStandard['type'], thread: string, grade: HoleStandard['grade']): HoleStandard => ({ component: 'screw', type, thread, lengthMm: null, grade, fit: 'normal' });
+
+  it.each([
+    ['1/4-20 UNC', 'nut~1/4-20 UNC~hex', 0.226], ['7/16-14 UNC', 'nut~7/16-14 UNC', 0.385], ['1/2-13 UNC', 'nut~1/2-13 UNC', 0.448],
+  ] as const)('places a %s hex bolt with its washer and finished hex nut', (thread, nutId, thickIn) => {
+    const assembly = acceptAll(proposeStandardParts(stacked(inch('hex', thread, 'J429-5'), undefined, [10]), rebuilt)), joint = jointOf(assembly);
+    expect([joint.washers.length, joint.nuts.length]).toEqual([1, 1]);
+    expect(joint.nuts[0].item.itemId).toBe(nutId);
+    expect(joint.nuts[0].item.lengthMm).toBeCloseTo(thickIn * 25.4, 3);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+
+  it('gives a socket head of the same size the machine screw nut, as before', () => {
+    const assembly = acceptAll(proposeStandardParts(stacked(inch('socket-head', '1/4-20 UNC', 'A574')), rebuilt));
+    expect(jointOf(assembly).nuts[0].item).toMatchObject({ itemId: 'nut~1/4-20 UNC', name: '1/4-20 UNC hex nut' });
+    expect(nutItemId('1/4-20 UNC', 'hex')).toBe('nut~1/4-20 UNC~hex');
+  });
+
+  it.each([
+    ['pan-head', '#10-24 UNC', '18-8'], ['hex', '3/8-16 UNC', 'J429-8'], ['countersunk', '1/4-20 UNC', '18-8'],
+  ] as const)('judges a %s %s bolt for shear across a stated load', (type, thread, grade) => {
+    const item = itemById(screwItemId({ component: 'screw', type, thread, lengthMm: 25.4, grade }))!;
+    expect(item.ratings.map(rating => rating.quantity)).toEqual(['axialN', 'shearN']);
+    const capacity = item.ratings.find(rating => rating.quantity === 'shearN')!.limit;
+    const part = stacked(inch(type, thread, grade), undefined, [10], 10).parts[1];
+    const loaded = (shearN: number) => ({ ...part, features: part.features.map(feature => feature.kind === 'hole' ? { ...feature, standard: { ...feature.standard!, check: { shearN, planes: 1, through: 'threads' as const } } } : feature) });
+    expect(row(loaded(capacity / 4), 'hole-shear:', [{ part: loaded(capacity / 4), instanceId: null }])).toMatchObject({ state: 'pass' });
+    expect(row(loaded(capacity * 2), 'hole-shear:', [{ part: loaded(capacity * 2), instanceId: null }])).toMatchObject({ state: 'fail' });
+  });
+
+  it('rates SAE grades from their tensile strength and never judges a set screw', () => {
+    const bolt = (grade: 'J429-2' | 'J429-5' | 'J429-8') => itemById(screwItemId({ component: 'screw', type: 'hex', thread: '1/4-20 UNC', lengthMm: 25.4, grade }))!.ratings.find(rating => rating.quantity === 'shearN')!.limit;
+    expect(bolt('J429-8')).toBeGreaterThan(bolt('J429-5'));
+    expect(bolt('J429-5')).toBeGreaterThan(bolt('J429-2'));
+    expect(itemById(screwItemId({ component: 'screw', type: 'set', thread: '1/4-20 UNC', lengthMm: 9.525, grade: 'F912' }))!.ratings).toEqual([]);
+  });
+
+  it('places an inch set screw alone in its tapped hole', () => {
+    const tapped: HoleStandard = { ...inch('set', '1/4-20 UNC', 'F912'), fit: 'tapped' };
+    const assembly = acceptAll(proposeStandardParts(stacked(tapped, { ...inch('set', '1/4-20 UNC', 'F912'), fit: 'tapped' }), rebuilt)), joint = jointOf(assembly);
+    expect([joint.washers.length, joint.nuts.length]).toEqual([0, 0]);
+    expect(row(assembly, 'joint:')).toMatchObject({ state: 'pass' });
   });
 });
