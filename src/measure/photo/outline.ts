@@ -44,7 +44,8 @@ function overInk(camera: Camera, pixel: Pixel, printed: number): boolean {
 }
 
 /** Widest an edge is looked for from the middle, and where the walk starts, past a pen dot there. */
-const REACH_MM = 110, FROM_MM = 12, STEP_MM = 0.5, CLEAR_STEPS = 6, DEFAULT_HALF_MM = 35;
+export const REACH_MM = 110;
+const FROM_MM = 12, STEP_MM = 0.5, CLEAR_STEPS = 6, DEFAULT_HALF_MM = 35;
 
 export interface OutlineInput {
   photo: Photo; camera: Camera; markers: readonly FoundMarker[]; dots: Dots;

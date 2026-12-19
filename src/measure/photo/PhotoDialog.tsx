@@ -6,10 +6,10 @@ import type { MeasuredReference } from '../../precision/documents';
 import { saveFile } from '../../print/saveFile';
 import type { Units } from '../../units/units';
 import { disagreements, isFromPhoto, photoLines, RETAKE_MM, type Line, type PhotoValue } from '../photoValues';
-import { project, type Camera, type Pixel } from './camera';
+import { project, type Camera, type Pixel, type V3 } from './camera';
 import { createWorkerVision, decodePhoto, type Vision } from './client';
 import { DISAGREE_MM, fitLines, placeDots, type Dots, type LineFit } from './fit';
-import { guessEdges, lineAcross, type EdgeMark } from './outline';
+import { guessEdges, lineAcross, REACH_MM, type EdgeMark } from './outline';
 import { PhotoStage, type Crop, type Handle, type Stroke } from './PhotoStage';
 import { BAR_LIMITS_MM, CHECK_BAR_MM, SHEET_MARKERS } from './layout';
 import { sheetPdf, type Paper } from './sheet';
@@ -274,9 +274,12 @@ interface MarkingProps {
 
 const DOT_NAMES = ['Wrist dot', 'Elbow-end dot'] as const;
 
-/** The part of a photo with the sheet and what lies on it, so the arm is shown large. */
-function aroundSheet(camera: Camera, photo: Photo): Crop {
-  const corners = [-10, 270].flatMap(x => [-105, 105].flatMap(y => [0, 100].map(z => project(camera, [x, y, z])))).filter((point): point is Pixel => point !== null);
+/** The part of a photo with the sheet, what lies on it and wherever the given lines' edges can be,
+ * so the arm is shown large. */
+function aroundArm(camera: Camera, photo: Photo, arm: Dots | null, distances: readonly number[]): Crop {
+  const box = (from: number, to: number, side: number) => [from, to].flatMap(x => [-side, side].flatMap(y => [0, 100].map((z): V3 => [x, y, z])));
+  const places = [...box(-10, 270, 105), ...arm ? distances.flatMap(at => box(at - 10, at + 10, REACH_MM)).map(arm.frame.onSheet) : []];
+  const corners = places.map(place => project(camera, place)).filter((point): point is Pixel => point !== null);
   const span = (axis: 0 | 1, limit: number): [number, number] => {
     const values = corners.map(point => point[axis]);
     const low = Math.max(0, Math.floor(Math.min(...values))), high = Math.min(limit, Math.ceil(Math.max(...values)) + 1);
@@ -291,7 +294,7 @@ function Marking({ photos, cameras, active, setActive, dots, setDots, lines, arm
   const id = useId();
   const photo = photos[active]!, camera = cameras[active]!, pair = dots[active]!;
   const missing = !pair[0] ? 0 : !pair[1] ? 1 : null;
-  const crop = useMemo(() => aroundSheet(camera, photo), [camera, photo]);
+  const crop = useMemo(() => aroundArm(camera, photo, arm, lines.filter((_, k) => edge(active, k, 0)).map(line => line.distanceMm)), [camera, photo, arm, lines, edge, active]);
   const place = (dot: number, at: Pixel) => {
     const next = dots.map((item, i): Pair => i === active ? [dot === 0 ? at : item[0], dot === 1 ? at : item[1]] : item);
     setDots(next);

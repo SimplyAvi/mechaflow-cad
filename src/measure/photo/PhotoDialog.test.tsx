@@ -16,11 +16,14 @@ const plan: Record<string, Shot> = Object.fromEntries(shots(0.6).map((shot, i) =
 plan.sameSide = { ...plan.one!, azimuth: -100 };
 plan.endOn = { ...plan.one!, azimuth: -55 };
 plan.close = { ...plan.one!, distanceMm: 300 };
+/** The forearm lying further up the sheet, so its elbow end is past the sheet's. */
+const UP_THE_SHEET: TestObject = { ...FOREARM, wristOnSheet: [60, 4] };
+for (const name of ['above', 'one', 'other']) plan[`${name}, up the sheet`] = plan[name]!;
 const rendered = new Map<string, RenderedPhoto>();
 const photoNamed = (name: string): RenderedPhoto => {
   if (name === 'blank') return { width: 200, height: 150, data: new Uint8ClampedArray(200 * 150 * 4).fill(255) };
   if (name === 'hidden edge') return hiddenEdge();
-  if (!rendered.has(name)) rendered.set(name, photograph(FOREARM, plan[name]!, { samples: 2 }));
+  if (!rendered.has(name)) rendered.set(name, photograph(name.endsWith('up the sheet') ? UP_THE_SHEET : FOREARM, plan[name]!, { samples: 2 }));
   return rendered.get(name)!;
 };
 
@@ -197,6 +200,33 @@ describe('measuring from photos', () => {
     fireEvent.click(next());
     expect(screen.getByRole('row', { name: /^320 mm/ })).toHaveTextContent('Not filled: out of the photo (Side 1)');
     expect(screen.getByRole('row', { name: /^150 mm/ })).toHaveTextContent('No tape reading to check it');
+  }, 60_000);
+
+  it('shows the whole of a line past the end of the sheet, and moves its marks from where they are', async () => {
+    open(reference => { reference.readings[4]!.distanceMm = 240; });
+    toPhotos();
+    add('from above', 'above, up the sheet');
+    add('from one side', 'one, up the sheet');
+    add('from the other side', 'other, up the sheet');
+    await waitFor(() => expect(next()).toBeEnabled());
+    fireEvent.click(next());
+    markDots(UP_THE_SHEET);
+    for (const [tab, name] of [[/^Above/, 'above'], [/^Side 1/, 'one'], [/^Side 2/, 'other']] as const) {
+      fireEvent.click(button(tab));
+      const [left, top, width, height] = screen.getByRole('group', { name: /with its marks/ }).querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number) as [number, number, number, number];
+      for (const [side, place] of edgePlaces(UP_THE_SHEET, plan[name]!, 240).entries()) {
+        const [u, v] = seenAt(plan[name]!, place);
+        expect(u).toBeGreaterThan(left);
+        expect(u).toBeLessThan(left + width);
+        expect(v).toBeGreaterThan(top);
+        expect(v).toBeLessThan(top + height);
+        const mark = () => button(`Line at 240 mm, ${side ? 'second' : 'first'} edge`);
+        const before = Number(mark().dataset.u);
+        expect(Math.abs(Number(mark().dataset.v) - v)).toBeLessThan(5);
+        fireEvent.keyDown(mark(), { key: 'ArrowRight' });
+        expect(Number(mark().dataset.u)).toBe(before + 1);
+      }
+    }
   }, 60_000);
 
   it('asks before it discards photos, and lets go of the worker when it closes', async () => {
