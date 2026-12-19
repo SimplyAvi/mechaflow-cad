@@ -63,6 +63,8 @@ const NEAR_END_MM = 5;
 const END_WEB_MM = 8;
 const SLOT_HEIGHT_MM = 4;
 const EDGE_WEB_MM = 5;
+/** The material left between a vent and a relief opening, so the two never meet in a sharp point. */
+const VENT_RELIEF_WEB_MM = 3;
 /** How much further out the band stands at its very ends, and how far along that fades away. */
 export const FLARE_MM = 2;
 export const FLARE_LENGTH_MM = 12;
@@ -202,8 +204,9 @@ export interface CuffLayout {
   /** How high the arm's middle line is in the parts, so they rest on the floor. */
   liftMm: number;
   straps: Strap[];
-  side: VentRow | null;
-  bottom: VentRow | null;
+  /** The vents in each side and in the underside, as evenly spaced runs broken where a relief opening is. */
+  side: VentRow[];
+  bottom: VentRow[];
   reliefs: Relief[];
   notes: string[];
 }
@@ -283,7 +286,7 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
     straps.push(found);
   }
 
-  let side: VentRow | null = null, bottom: VentRow | null = null;
+  const side: VentRow[] = [], bottom: VentRow[] = [];
   if (ventMm) {
     const radius = ventMm / 2;
     // A vent through underneath also passes where the opening is, so it must be narrower than it.
@@ -294,14 +297,29 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
     else {
       const count = Math.floor(room / settings.ventSpacingMm + 1e-9) + 1;
       const firstMm = tidy(fromMm + margin + (room - (count - 1) * settings.ventSpacingMm) / 2);
-      const row = (heightMm: number): VentRow => ({ firstMm, count, spacingMm: settings.ventSpacingMm, heightMm: tidy(heightMm) });
-      bottom = row(0);
+      /** The row's places, less any that would run into a relief: `offMm` is how far a relief is across it. */
+      const runs = (heightMm: number, offMm: (relief: Relief) => number | null): VentRow[] => {
+        const found: VentRow[] = [];
+        let open = false;
+        for (let i = 0; i < count; i++) {
+          const atMm = tidy(firstMm + i * settings.ventSpacingMm);
+          const clear = reliefs.every(relief => {
+            const off = offMm(relief);
+            return off === null || Math.hypot(relief.atMm - atMm, off) >= radius + RELIEF_MM / 2 + VENT_RELIEF_WEB_MM;
+          });
+          if (clear && open) found.at(-1)!.count++;
+          else if (clear) found.push({ firstMm: atMm, count: 1, spacingMm: settings.ventSpacingMm, heightMm: tidy(heightMm) });
+          open = clear;
+        }
+        return found;
+      };
+      bottom.push(...runs(0, relief => relief.axis === 'z' ? relief.acrossMm : null));
       // On the side, below the strap slots and the edge of the liner.
       const lowestEdge = Math.min(...Array.from({ length: count }, (_, i) => edgeHeight(firstMm + i * settings.ventSpacingMm, 0)));
       const height = Math.min(0, lowestEdge - EDGE_WEB_MM - radius, ...straps.map(strap => strap.bottomMm - EDGE_WEB_MM - radius));
       const shallowest = Math.min(...stations.map(item => item.oval.halfDepth));
       if (height - radius < -shallowest + 2) notes.push('The sides are too shallow for vents under the opening and strap slots, so only the underside is vented.');
-      else side = row(height);
+      else side.push(...runs(height, relief => relief.axis === 'y' ? relief.heightMm - height : null));
     }
   }
   if (wallMm < 2) notes.push(`A wall under ${mm(2)} may crack when dropped or flex too much. Nothing here checks that.`);
@@ -367,8 +385,7 @@ function cuffShape(part: PartDocument, role: CuffRole, settings: CuffSettings, l
   });
   const loft = id('loft');
   features.push({ id: loft, kind: 'loft', name: role === 'shell' ? 'Shell' : 'Liner', sketchIds: sketches, metadata: {} });
-  const row = (key: string, name: string, planeId: string, vents: VentRow | null, center: (first: number) => [number, number]) => {
-    if (!vents) return;
+  const row = (key: string, name: string, planeId: string, vents: VentRow, center: (first: number) => [number, number]) => {
     const sketch = circleSketch(id(`${key}-sketch`), `${name} outline`, planeId, center(vents.firstMm), ventMm);
     const cut = id(key);
     features.push(sketch, { id: cut, kind: 'cut', name, sketchId: sketch.id, depthMm: null, metadata: {} });
@@ -377,8 +394,10 @@ function cuffShape(part: PartDocument, role: CuffRole, settings: CuffSettings, l
     }
   };
   // Through both walls from the arm's middle plane, and straight up through the underside.
-  row('side-vent', 'Side vents', plane('XZ'), layout.side, first => [first, tidy(layout.liftMm + layout.side!.heightMm)]);
-  row('bottom-vent', 'Underside vents', plane('XY'), layout.bottom, first => [first, 0]);
+  const numbered = (i: number) => i ? ` ${i + 1}` : '';
+  layout.side.forEach((vents, i) => row(`side-vent${i ? i + 1 : ''}`, `Side vents${numbered(i)}`, plane('XZ'), vents,
+    first => [first, tidy(layout.liftMm + vents.heightMm)]));
+  layout.bottom.forEach((vents, i) => row(`bottom-vent${i ? i + 1 : ''}`, `Underside vents${numbered(i)}`, plane('XY'), vents, first => [first, 0]));
   if (role === 'shell') {
     layout.straps.forEach((strap, i) => {
       const sketch = rectangleSketch(id(`strap${i + 1}-sketch`), `Strap ${i + 1} outline`, plane('XZ'),
@@ -450,7 +469,8 @@ const linerTitle = (settings: CuffSettings) => `Cuff liner, ${mm(settings.gapMm)
 export const PRESSURE_NOT_CHECKED = 'Skin pressure: not checked. Nothing here works out how hard the cuff or its straps press, and no pressure is known to be safe.';
 
 function shellRationale(settings: CuffSettings, layout: CuffLayout): string[] {
-  const vents = (layout.bottom?.count ?? 0) + 2 * (layout.side?.count ?? 0);
+  const holes = (rows: VentRow[]) => rows.reduce((sum, row) => sum + row.count, 0);
+  const vents = holes(layout.bottom) + 2 * holes(layout.side);
   const reliefs = layout.reliefs.length;
   return [
     `Covers ${mm(layout.fromMm)} to ${mm(layout.toMm)} above the wrist crease, inside the measured readings. Nothing is guessed past them.`,

@@ -7,7 +7,7 @@ import { removeInstance } from '../precision/mates';
 import { acceptProposals, editProposal, rejectProposal } from '../precision/proposals';
 import { loadSketchSolver } from '../precision/sketchSolver';
 import { AXIS_HEIGHT_MM } from './armShape';
-import { CUFF_DEFAULTS, cuffLayout, cuffPlan, cuffRecord, isCuffEdited, pendingCuffOutdated, placedCuff, proposeCuff, updateCuff, type CuffSettings } from './cuff';
+import { CUFF_DEFAULTS, RELIEF_MM, cuffLayout, cuffPlan, cuffRecord, isCuffEdited, pendingCuffOutdated, placedCuff, proposeCuff, updateCuff, type CuffSettings } from './cuff';
 import { withReference } from './reference';
 import { wornIn } from './worn';
 import { startKernel, measured, arm, piece, built, proposals, accept, accepted, parts, change, settingsOf } from './cuffTestSupport';
@@ -15,6 +15,25 @@ import { startKernel, measured, arm, piece, built, proposals, accept, accepted, 
 beforeAll(startKernel);
 
 describe('a forearm cuff', () => {
+  it('leaves out a vent that would run into a relief opening, so the two never meet', () => {
+    const vents = (rows: { firstMm: number; count: number; spacingMm: number }[]) =>
+      rows.flatMap(row => Array.from({ length: row.count }, (_, i) => row.firstMm + i * row.spacingMm));
+    const plain = cuffLayout(measured, CUFF_DEFAULTS);
+    // A bony point right over a side vent in the middle of the row, on the little-finger side.
+    const atMm = vents(plain.side)[2]!;
+    const marked: MeasuredReference = { ...measured, points: [{ id: 'p', kind: 'bony', name: 'Ulna', distanceMm: atMm, around: 'little' }] };
+    const layout = cuffLayout(marked, { ...CUFF_DEFAULTS, straps: 0 });
+    const relief = layout.reliefs[0]!;
+    expect(relief.axis).toBe('y');
+    for (const x of vents(layout.side)) {
+      expect(Math.hypot(x - relief.atMm, layout.side[0]!.heightMm - relief.heightMm)).toBeGreaterThanOrEqual((RELIEF_MM + CUFF_DEFAULTS.ventMm) / 2 + 3 - 1e-6);
+    }
+    // The vents either side of the opening stay, and the underside keeps them all.
+    expect(vents(layout.side).filter(x => x < atMm).length).toBeGreaterThan(0);
+    expect(vents(layout.side).filter(x => x > atMm).length).toBeGreaterThan(0);
+    expect(vents(layout.bottom)).toEqual(vents(cuffLayout(measured, { ...CUFF_DEFAULTS, straps: 0 }).bottom));
+  });
+
   it('moves a strap clear of a relief opening', () => {
     const reference: MeasuredReference = { ...measured, points: [{ id: 'p', kind: 'bony', name: '', distanceMm: 36, around: 'thumb' }] };
     const layout = cuffLayout(reference, CUFF_DEFAULTS), usual = cuffLayout(measured, CUFF_DEFAULTS);

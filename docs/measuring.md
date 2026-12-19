@@ -57,7 +57,7 @@ Numbers can be changed in the proposal while it waits, or under **Forearm cuff**
 
 ### Relief over marked points
 
-A **bony point** marked in the table and under the cuff gets a 22 mm opening through the liner and the shell, over that place only, and a strap slot moves along to stay clear of it. The panel says on screen what became of each marked point:
+A **bony point** marked in the table and under the cuff gets a 22 mm opening through the liner and the shell, over that place only. A strap slot moves along to stay clear of it, and a vent that would run into it is left out. The panel says on screen what became of each marked point:
 
 - Sore spots, scars and other points get no opening; have a clinician check them.
 - A point outside the cuff, inside the open top, or on the thumb or little-finger side of an arm that has not been said to be left or right gets no opening, and the panel says which and why.
@@ -70,7 +70,7 @@ What it does not work out:
 - **Skin pressure is not checked.** Nothing here works out how hard the cuff or its straps press, and no pressure is known to be safe. The [Checks panel](checks.md) says so on a row of its own.
 - **The fit of the straps.** The length given for each is half the way round the arm at its slots plus 120 mm to fasten it, rounded up to 10 mm. It is a starting length to trim.
 
-The shell prints lying down with the opening up, which is much stronger than standing on end; its curved underside then needs support, and the [printing check](3d-printing.md) reads Fail for the overhang rather than hiding it. TPU is not rated for skin contact here, and foam's stiffness is a placeholder that makes an analysis of it mean little.
+The shell prints lying down with the opening up, which is much stronger than standing on end; its curved underside then needs support, and the [printing check](3d-printing.md) reads Fail for the overhang rather than hiding it. It reads Fail for the liner too, for the tops of its vent holes as it stands on end. TPU is not rated for skin contact here, and foam's stiffness is a placeholder that makes an analysis of it mean little.
 
 ## Before anyone wears it
 

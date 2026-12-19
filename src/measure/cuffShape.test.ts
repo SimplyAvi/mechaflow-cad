@@ -138,12 +138,12 @@ describe('the shape of a forearm cuff', { timeout: 60_000 }, () => {
   it('cuts every vent and a pair of strap slots below the opening', () => {
     const short = { toMm: 150 };
     const layout = cuffLayout(measured, { ...CUFF_DEFAULTS, ...short });
-    expect(layout.side!.count).toBeGreaterThanOrEqual(4);
-    expect(layout.side!.heightMm + CUFF_DEFAULTS.ventMm / 2).toBeLessThan(Math.min(...layout.straps.map(strap => strap.bottomMm)));
+    expect(layout.side[0]!.count).toBeGreaterThanOrEqual(4);
+    expect(layout.side[0]!.heightMm + CUFF_DEFAULTS.ventMm / 2).toBeLessThan(Math.min(...layout.straps.map(strap => strap.bottomMm)));
     const whole = built(piece('shell', { ...short, ventMm: 0, straps: 0 })), vented = built(piece('shell', short));
     expect(vented.volumeMm3).toBeLessThan(whole.volumeMm3 * 0.95);
     // Each vent underneath and through each side leaves a wall of its own, as each slot does.
     const cut = vented.faces.length - whole.faces.length;
-    expect(cut).toBeGreaterThanOrEqual(layout.bottom!.count + 2 * layout.side!.count + 8 * layout.straps.length);
+    expect(cut).toBeGreaterThanOrEqual(layout.bottom[0]!.count + 2 * layout.side[0]!.count + 8 * layout.straps.length);
   });
 });
