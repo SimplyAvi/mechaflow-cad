@@ -1,7 +1,16 @@
-/* The marker sheet: its size and where its squares are.
+/* The marker sheet: its size, where its squares are and the papers it is printed on.
  *
  * Sheet coordinates, in millimetres: x from the sheet's wrist end toward its elbow end, y across it
  * from the middle and z up off the table. The sheet fits on A4 and on US Letter with margins. */
+
+export type Paper = 'a3' | 'tabloid' | 'a4' | 'letter';
+/** Each paper as the sheet is printed on it: width across the arm and height along it. A side photo
+ * sees the arm's edge against whatever lies well beyond it, so A3 and Tabloid take the arm across
+ * their short side, which leaves white about 210 mm out to each side of it. */
+export const PAGES: Record<Paper, { width: number; height: number }> = {
+  a3: { width: 420, height: 297 }, tabloid: { width: 431.8, height: 279.4 },
+  a4: { width: 210, height: 297 }, letter: { width: 215.9, height: 279.4 },
+};
 
 export const SHEET_LENGTH_MM = 260;
 export const SHEET_WIDTH_MM = 190;

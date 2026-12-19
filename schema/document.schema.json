@@ -1452,6 +1452,132 @@
       "title": "CornerPoint",
       "type": "object"
     },
+    "CouplingReference": {
+      "additionalProperties": false,
+      "description": "A jaw coupling (2.43): two hubs of one outside diameter, their two bores and the spider between them.",
+      "properties": {
+        "component": {
+          "const": "coupling",
+          "title": "Component",
+          "type": "string"
+        },
+        "sizeMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Sizemm",
+          "type": "number"
+        },
+        "boreMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Boremm",
+          "type": "number"
+        },
+        "matingBoreMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Matingboremm",
+          "type": "number"
+        },
+        "spider": {
+          "enum": [
+            "92Y",
+            "98R"
+          ],
+          "title": "Spider",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "sizeMm",
+        "boreMm",
+        "matingBoreMm",
+        "spider"
+      ],
+      "title": "CouplingReference",
+      "type": "object"
+    },
+    "CouplingSeatFeature": {
+      "additionalProperties": false,
+      "description": "The end of a round shaft turned to take one hub of a jaw coupling (2.43).",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "coupling-seat",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "face": {
+          "$ref": "#/$defs/FaceReference"
+        },
+        "standard": {
+          "$ref": "#/$defs/CouplingSeatReference"
+        },
+        "fromFarEnd": {
+          "default": null,
+          "title": "Fromfarend",
+          "type": "boolean"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "face",
+        "standard",
+        "metadata"
+      ],
+      "title": "CouplingSeatFeature",
+      "type": "object"
+    },
+    "CouplingSeatReference": {
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "const": "coupling",
+          "title": "Component",
+          "type": "string"
+        },
+        "sizeMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Sizemm",
+          "type": "number"
+        },
+        "boreMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Boremm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "component",
+        "sizeMm",
+        "boreMm"
+      ],
+      "title": "CouplingSeatReference",
+      "type": "object"
+    },
     "CustomSource": {
       "additionalProperties": false,
       "properties": {
@@ -2833,7 +2959,7 @@
     },
     "FastenerFeature": {
       "additionalProperties": false,
-      "description": "The solid of a standard screw or pin modelled as its own part (2.30; pins 2.39).",
+      "description": "The solid of a standard part modelled as its own part (2.30; pins 2.39; fittings 2.43).",
       "properties": {
         "id": {
           "maxLength": 4096,
@@ -2861,6 +2987,18 @@
             },
             {
               "$ref": "#/$defs/PinReference"
+            },
+            {
+              "$ref": "#/$defs/InsertReference"
+            },
+            {
+              "$ref": "#/$defs/RivetReference"
+            },
+            {
+              "$ref": "#/$defs/SpringReference"
+            },
+            {
+              "$ref": "#/$defs/CouplingReference"
             }
           ],
           "title": "Standard"
@@ -2941,6 +3079,7 @@
                 "mapping": {
                   "bearing-seat": "#/$defs/BearingSeatFeature",
                   "chamfer": "#/$defs/ChamferFeature",
+                  "coupling-seat": "#/$defs/CouplingSeatFeature",
                   "cut": "#/$defs/CutFeature",
                   "extrude": "#/$defs/ExtrudeFeature",
                   "fastener": "#/$defs/FastenerFeature",
@@ -3010,6 +3149,9 @@
                 },
                 {
                   "$ref": "#/$defs/BearingSeatFeature"
+                },
+                {
+                  "$ref": "#/$defs/CouplingSeatFeature"
                 }
               ]
             },
@@ -3026,6 +3168,7 @@
                 "mapping": {
                   "bearing-seat": "#/$defs/BearingSeatFeature",
                   "chamfer": "#/$defs/ChamferFeature",
+                  "coupling-seat": "#/$defs/CouplingSeatFeature",
                   "cut": "#/$defs/CutFeature",
                   "extrude": "#/$defs/ExtrudeFeature",
                   "fastener": "#/$defs/FastenerFeature",
@@ -3095,6 +3238,9 @@
                 },
                 {
                   "$ref": "#/$defs/BearingSeatFeature"
+                },
+                {
+                  "$ref": "#/$defs/CouplingSeatFeature"
                 }
               ]
             },
@@ -3522,6 +3668,15 @@
             },
             {
               "$ref": "#/$defs/PinHoleStandard"
+            },
+            {
+              "$ref": "#/$defs/InsertHoleStandard"
+            },
+            {
+              "$ref": "#/$defs/RivetHoleStandard"
+            },
+            {
+              "$ref": "#/$defs/SpringHoleStandard"
             }
           ],
           "default": null,
@@ -3708,6 +3863,96 @@
         "metadata"
       ],
       "title": "ImportedPrimitiveFeature",
+      "type": "object"
+    },
+    "InsertCheck": {
+      "additionalProperties": false,
+      "description": "The load that would pull an insert out, stated on its hole, and optionally the yield strength of the part.",
+      "properties": {
+        "axialN": {
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Axialn",
+          "type": "number"
+        },
+        "strengthMpa": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000.0,
+          "title": "Strengthmpa",
+          "type": "number"
+        }
+      },
+      "required": [
+        "axialN"
+      ],
+      "title": "InsertCheck",
+      "type": "object"
+    },
+    "InsertHoleStandard": {
+      "additionalProperties": false,
+      "description": "The threaded insert a hole is made for (2.43).",
+      "properties": {
+        "component": {
+          "const": "insert",
+          "title": "Component",
+          "type": "string"
+        },
+        "thread": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Thread",
+          "type": "string"
+        },
+        "lengthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Lengthmm",
+          "type": "number"
+        },
+        "check": {
+          "$ref": "#/$defs/InsertCheck",
+          "default": null
+        }
+      },
+      "required": [
+        "component",
+        "thread",
+        "lengthMm"
+      ],
+      "title": "InsertHoleStandard",
+      "type": "object"
+    },
+    "InsertReference": {
+      "additionalProperties": false,
+      "description": "A heat-set threaded insert by the thread it gives and its length (2.43). Its sizes and hole come from the\nmaker's table in the frontend.",
+      "properties": {
+        "component": {
+          "const": "insert",
+          "title": "Component",
+          "type": "string"
+        },
+        "thread": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Thread",
+          "type": "string"
+        },
+        "lengthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Lengthmm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "component",
+        "thread",
+        "lengthMm"
+      ],
+      "title": "InsertReference",
       "type": "object"
     },
     "InstanceChange": {
@@ -5789,6 +6034,7 @@
               "mapping": {
                 "bearing-seat": "#/$defs/BearingSeatFeature",
                 "chamfer": "#/$defs/ChamferFeature",
+                "coupling-seat": "#/$defs/CouplingSeatFeature",
                 "cut": "#/$defs/CutFeature",
                 "extrude": "#/$defs/ExtrudeFeature",
                 "fastener": "#/$defs/FastenerFeature",
@@ -5858,6 +6104,9 @@
               },
               {
                 "$ref": "#/$defs/BearingSeatFeature"
+              },
+              {
+                "$ref": "#/$defs/CouplingSeatFeature"
               }
             ]
           },
@@ -7285,7 +7534,7 @@
     },
     "RingReference": {
       "additionalProperties": false,
-      "description": "A standard retaining ring, sized by the diameter of the shaft its groove is cut in.",
+      "description": "A standard retaining ring, sized by the diameter its groove is cut in: DIN 471 round a shaft, DIN 472\n(2.43) in a bore.",
       "properties": {
         "component": {
           "const": "retaining-ring",
@@ -7293,7 +7542,10 @@
           "type": "string"
         },
         "standard": {
-          "const": "din471",
+          "enum": [
+            "din471",
+            "din472"
+          ],
           "title": "Standard",
           "type": "string"
         }
@@ -7303,6 +7555,112 @@
         "standard"
       ],
       "title": "RingReference",
+      "type": "object"
+    },
+    "RivetCheck": {
+      "additionalProperties": false,
+      "description": "The load across a rivet that the designer states for a hole.",
+      "properties": {
+        "shearN": {
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Shearn",
+          "type": "number"
+        }
+      },
+      "required": [
+        "shearN"
+      ],
+      "title": "RivetCheck",
+      "type": "object"
+    },
+    "RivetHoleStandard": {
+      "additionalProperties": false,
+      "description": "The blind rivet a hole is made for (2.43). A null length is whatever grips what the rivet joins.",
+      "properties": {
+        "component": {
+          "const": "rivet",
+          "title": "Component",
+          "type": "string"
+        },
+        "diameterMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Diametermm",
+          "type": "number"
+        },
+        "lengthMm": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lengthmm"
+        },
+        "strengthClass": {
+          "enum": [
+            "L",
+            "H"
+          ],
+          "title": "Strengthclass",
+          "type": "string"
+        },
+        "check": {
+          "$ref": "#/$defs/RivetCheck",
+          "default": null
+        }
+      },
+      "required": [
+        "component",
+        "diameterMm",
+        "lengthMm",
+        "strengthClass"
+      ],
+      "title": "RivetHoleStandard",
+      "type": "object"
+    },
+    "RivetReference": {
+      "additionalProperties": false,
+      "description": "An ISO 15977 open end blind rivet with a protruding head, AlA/St (2.43).",
+      "properties": {
+        "component": {
+          "const": "rivet",
+          "title": "Component",
+          "type": "string"
+        },
+        "diameterMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Diametermm",
+          "type": "number"
+        },
+        "lengthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Lengthmm",
+          "type": "number"
+        },
+        "strengthClass": {
+          "enum": [
+            "L",
+            "H"
+          ],
+          "title": "Strengthclass",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "diameterMm",
+        "lengthMm",
+        "strengthClass"
+      ],
+      "title": "RivetReference",
       "type": "object"
     },
     "RoundGroove": {
@@ -8069,6 +8427,109 @@
       "title": "SlsPrint",
       "type": "object"
     },
+    "SpringCheck": {
+      "additionalProperties": false,
+      "description": "The force on a spring that the designer states for a hole.",
+      "properties": {
+        "axialN": {
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Axialn",
+          "type": "number"
+        }
+      },
+      "required": [
+        "axialN"
+      ],
+      "title": "SpringCheck",
+      "type": "object"
+    },
+    "SpringHoleStandard": {
+      "additionalProperties": false,
+      "description": "The die spring a pocket is made for (2.43).",
+      "properties": {
+        "component": {
+          "const": "spring",
+          "title": "Component",
+          "type": "string"
+        },
+        "series": {
+          "enum": [
+            "light",
+            "medium",
+            "heavy",
+            "extra-heavy"
+          ],
+          "title": "Series",
+          "type": "string"
+        },
+        "holeMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Holemm",
+          "type": "number"
+        },
+        "lengthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Lengthmm",
+          "type": "number"
+        },
+        "check": {
+          "$ref": "#/$defs/SpringCheck",
+          "default": null
+        }
+      },
+      "required": [
+        "component",
+        "series",
+        "holeMm",
+        "lengthMm"
+      ],
+      "title": "SpringHoleStandard",
+      "type": "object"
+    },
+    "SpringReference": {
+      "additionalProperties": false,
+      "description": "An ISO 10243 die spring by its load series, the hole it sits in and its free length (2.43).",
+      "properties": {
+        "component": {
+          "const": "spring",
+          "title": "Component",
+          "type": "string"
+        },
+        "series": {
+          "enum": [
+            "light",
+            "medium",
+            "heavy",
+            "extra-heavy"
+          ],
+          "title": "Series",
+          "type": "string"
+        },
+        "holeMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Holemm",
+          "type": "number"
+        },
+        "lengthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Lengthmm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "component",
+        "series",
+        "holeMm",
+        "lengthMm"
+      ],
+      "title": "SpringReference",
+      "type": "object"
+    },
     "SqueezeLimits": {
       "additionalProperties": false,
       "properties": {
@@ -8792,7 +9253,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.43",
+      "const": "2.44",
       "title": "Schema Version",
       "type": "string"
     },

@@ -67,6 +67,37 @@ function takeOffer(assembly: AssemblyDocument, label: string): AssemblyDocument 
 }
 
 describe('two holes joined', () => {
+  const insert = { component: 'insert', thread: 'M4x0.7', lengthMm: 4 } as const;
+  const rivet = { component: 'rivet', diameterMm: 4, lengthMm: null, strengthClass: 'L' } as const;
+
+  it('takes a clearance hole over an insert of its thread, and never offers to replace the insert', () => {
+    // CNC Kitchen's M4 insert goes in a 5.7 mm hole; ISO 273 medium clearance for M4 is 4.5.
+    expect(notes(joined(plate('Base', 5.7, insert), plate('Lid', 4.5, screw('M4x0.7', 'normal'))))).toEqual([]);
+    expect(notes(joined(plate('Base', 5.7, insert), plate('Lid', 4.5)))).toEqual([]);
+    const wrong = joined(plate('Base', 5.7, insert), plate('Lid', 5.5, screw('M5x0.8', 'normal')));
+    const [note] = notes(wrong);
+    expect(note.why).toBe("M4 insert hole in Base and M5 clearance hole in Lid: these don't take the same bolt.");
+    expect(note.remedies!.map(item => item.label)).toEqual([expect.stringContaining('Lid hole an M4 clearance hole')]);
+    expect(notes(takeOffer(wrong, note.remedies![0].label))).toEqual([]);
+  });
+
+  it('reads a rivet hole by the holes ISO 15977 allows its rivet, and keeps it', () => {
+    // A Ø4 rivet takes holes of 4.1 to 4.2 mm.
+    expect(notes(joined(plate('Base', 4.1, rivet), plate('Lid', 4.2)))).toEqual([]);
+    expect(notes(joined(plate('Base', 4.1, rivet), plate('Lid', 20)))).toEqual([]);
+    const [note] = notes(joined(plate('Base', 4.1, rivet), plate('Lid', 3.1, { ...rivet, diameterMm: 3 })));
+    expect(note.why).toBe('Ø4.1 mm rivet hole in Base and Ø3.1 mm rivet hole in Lid: no one rivet suits both.');
+    expect(note.remedies ?? []).toEqual([]);
+    const [plain] = notes(joined(plate('Base', 4.1, rivet), plate('Lid', 2)));
+    expect(plain.remedies!.map(item => item.label)).toEqual([expect.stringContaining('Lid hole Ø4.1 mm')]);
+  });
+
+  it('says nothing of a hole beside a spring pocket', () => {
+    const spring = { component: 'spring', series: 'medium', holeMm: 16, lengthMm: 38 } as const;
+    expect(notes(joined(plate('Base', 16, spring), plate('Lid', 9)))).toEqual([]);
+    expect(notes(joined(plate('Base', 16, spring), plate('Lid', 20, { ...spring, holeMm: 20 })))[0].why).toContain('no one spring suits both');
+  });
+
   it('names a bolt mismatch, and the matching size on offer clears it', () => {
     const assembly = joined(plate('Base', 3.3, screw('M4x0.7', 'tapped')), plate('Top', 5.5, screw('M5x0.8', 'normal')));
     const [note] = notes(assembly);

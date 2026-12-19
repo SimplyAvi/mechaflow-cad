@@ -6,6 +6,7 @@ import { LoftFields } from './LoftFields';
 import { edgeLabels, faceLabels } from './topologyLabels';
 import { cutsBackward, earlier, verbsFor, type FeatureDraft } from './featureDraft';
 import { Field, PatternFields, PlaneFields, planeText, ThreadFields } from './FeatureDraftFields';
+import { CouplingSeatFields } from './FittingFields';
 import { FastenerFields, HoleScrew } from './ScrewFields';
 import { GrooveFields, KeywayFields } from './ShaftFields';
 import { BearingSeatFields } from './BearingSeatFields';
@@ -117,10 +118,11 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
   else if (draft.kind === 'ring-groove') fields = <GrooveFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
   else if (draft.kind === 'bearing-seat') fields = <BearingSeatFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
   else if (draft.kind === 'fastener') fields = <FastenerFields key={draft.id} modeling={modeling} draft={draft} />;
+  else if (draft.kind === 'coupling-seat') fields = <CouplingSeatFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
   else if (draft.kind === 'seal-groove') fields = <SealGrooveFields modeling={modeling} draft={draft} />;
   else fields = <EdgeFields modeling={modeling} draft={draft} />;
 
-  return <section key={document?.id} className={`task-panel${draft.kind === 'hole' || draft.kind === 'loft' || draft.kind === 'keyway' || draft.kind === 'ring-groove' || draft.kind === 'seal-groove' || draft.kind === 'bearing-seat' ? ' is-tall' : ''}`} data-workspace-overlay="true" aria-label={existing ? `Edit ${existing.name}` : verbs.title}>
+  return <section key={document?.id} className={`task-panel${draft.kind === 'hole' || draft.kind === 'loft' || draft.kind === 'keyway' || draft.kind === 'ring-groove' || draft.kind === 'seal-groove' || draft.kind === 'bearing-seat' || draft.kind === 'coupling-seat' ? ' is-tall' : ''}`} data-workspace-overlay="true" aria-label={existing ? `Edit ${existing.name}` : verbs.title}>
     <div className="panel-heading">
       <h2>{existing ? `Edit ${existing.name}` : verbs.title}</h2>
       <button type="button" className="panel-close" aria-label="Close editor" onClick={onClose}>×</button>

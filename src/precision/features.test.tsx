@@ -12,7 +12,7 @@ import type { Highlight } from './TopologyScene';
 import { DOCUMENT_SCHEMA_VERSION, type PartDocument } from './documents';
 import { holesOf } from '../library/fasteners';
 
-const spies = vi.hoisted(() => ({ events: null as unknown, setParts: vi.fn(), setPicking: vi.fn() }));
+const spies = vi.hoisted(() => ({ events: null as unknown, setParts: vi.fn(), setPicking: vi.fn(), fit: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
   setGhosts() {}
@@ -34,7 +34,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setSketchLabels() {}
   setRevolve() {} setGlyphs() {} setRelations() {}
   setFilter() {}
-  fit() {}
+  fit = spies.fit;
   setExploded() {}
   pin() { return () => {}; }
   /** Looking straight down on the plate's top face, a pixel to the millimetre. */
@@ -442,7 +442,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
       .map(group => [group.getAttribute('aria-label'), within(group).getAllByRole('button').map(button => button.textContent)]));
     expect(tabs()).toEqual(['Features*', 'Sketch', 'Analyze']);
     expect(groups()).toEqual({
-      'Add material': ['Extrude', 'Revolve', 'Loft', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Thread', 'Keyway', 'Ring groove', 'Seal groove', 'Bearing seat', 'Standard holes'],
+      'Add material': ['Extrude', 'Revolve', 'Loft', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Thread', 'Keyway', 'Ring groove', 'Seal groove', 'Bearing seat', 'Coupling end', 'Standard holes'],
       Pattern: ['Linear pattern', 'Circular pattern', 'Mirror'], Edges: ['Fillet', 'Chamfer'], Reference: ['Datum plane', 'Connector'], Body: ['Measure arm'],
     });
     // The tooltip names the group; the description stays what the command says.
@@ -608,6 +608,134 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
     fireEvent.click(commands().getByRole('button', { name: /^Checks/ }));
     expect(screen.getByRole('region', { name: 'Checks' })).not.toHaveTextContent('no manufacturing process');
+  });
+
+  it('frames a standard part again only when it becomes another kind', async () => {
+    await workspace();
+    const shown = () => (shownSolid()?.feature as { revision?: string } | undefined)?.revision;
+    const open = (name: RegExp) => fireEvent.doubleClick(tree().getByRole('button', { name }));
+    /** Apply the open panel, and wait for the solid the kernel builds of it. */
+    const applied = async () => {
+      const before = shown();
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+      await waitFor(() => expect(shown()).not.toBe(before));
+    };
+    command('New screw');
+    await waitFor(() => expect(shown()).toBeDefined());
+    fill('Screw size', 'M10x1.25');
+    await applied();
+    open(/M10/);
+    fireEvent.change(screen.getByLabelText('Screw length'), { target: { value: '60' } });
+    await applied();
+    command('New pin');
+    await waitFor(() => expect(shown()).toBeDefined());
+    fireEvent.change(screen.getByLabelText('Pin size'), { target: { value: '10' } });
+    await applied();
+    expect(spies.fit).not.toHaveBeenCalled();
+
+    command('New fitting');
+    await waitFor(() => expect(shown()).toBeDefined());
+    fill('Kind of part', 'coupling');
+    await applied();
+    await waitFor(() => expect(spies.fit).toHaveBeenCalledTimes(1));
+    open(/coupling/i);
+    fill('Coupling size', '41.3');
+    await applied();
+    expect(spies.fit).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes back to the part’s own strength when the one stated for an insert is cleared', async () => {
+    const { documents } = await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    fill('Hole type', 'insert');
+    const strength = () => screen.getByLabelText(/^Part yield strength/);
+    fireEvent.change(screen.getByLabelText(/^Load pulling it out/), { target: { value: '200' } });
+    for (const gone of ['', 'abc', '200000']) {
+      fireEvent.change(strength(), { target: { value: '500' } });
+      expect(screen.getByText(/The insert holds/)).toBeInTheDocument();
+      fireEvent.change(strength(), { target: { value: gone } });
+      // This plate has no material, so nothing is left to judge it by.
+      expect(screen.queryByText(/The insert holds/)).not.toBeInTheDocument();
+      expect(screen.getByText(/has no yield strength/)).toBeInTheDocument();
+    }
+    fireEvent.change(strength(), { target: { value: '' } });
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(tree().getByRole('button', { name: /^Hole 1/ })).toBeVisible());
+    command('Save');
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    const saved = (await documents.open())!.file.document as PartDocument;
+    const hole = saved.features.find(feature => feature.kind === 'hole');
+    expect(hole?.kind === 'hole' && hole.standard?.check).toEqual({ axialN: 200 });
+  });
+
+  it('drops the bore of a coupling size that has none for the shaft, and picks one again when a size does', async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    press('XY', 'Sketch');
+    command('Circle');
+    addPoint(0, 0);
+    addPoint(2.5, 0);
+    command('Finish sketch');
+    command('Extrude');
+    fill('Extrusion depth (mm)', '40');
+    press('Create extrusion', 'Feature');
+    command('Coupling end');
+    await screen.findByLabelText('Coupling size');
+    const bore = () => screen.getByLabelText('Bore for this shaft');
+    fill('Coupling size', '41.3');
+    expect(bore()).toHaveDisplayValue('Pick a shaft');
+    const shaft = await screen.findByRole('option', { name: 'Shaft ⌀ 5 mm' }) as HTMLOptionElement;
+    fill('Coupling size', '19.1');
+    fill('Shaft', shaft.value);
+    expect(bore()).toHaveValue('5');
+    fill('Bore for this shaft', '4');
+    fill('Coupling size', '15');
+    expect(bore()).toHaveValue('4');
+
+    // Ruland's MJC41 starts at a 10 mm bore.
+    fill('Coupling size', '41.3');
+    expect(bore()).toHaveDisplayValue('None fits');
+    expect(screen.getByText('This shaft is thinner than every bore of this coupling.')).toBeVisible();
+    expect(screen.queryByText(/place a coupling with this bore on it/)).not.toBeInTheDocument();
+
+    fill('Coupling size', '19.1');
+    expect(bore()).toHaveValue('5');
+    expect(screen.queryByText('This shaft is thinner than every bore of this coupling.')).not.toBeInTheDocument();
+    expect(screen.getByText(/MJC19: the last 9.8 mm of the shaft is already 5 mm/)).toBeVisible();
+  });
+
+  it('clears a stated load when the hole type gives it another meaning, and takes a rivet right through', async () => {
+    const { documents } = await workspace();
+    plate();
+    command('Hole');
+    await startFace('Top face');
+    fill('Hole type', 'insert');
+    fireEvent.change(screen.getByLabelText(/^Load pulling it out/), { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText(/^Part yield strength/), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'To a depth' }));
+    fill('Hole type', 'rivet');
+    expect(screen.getByLabelText(/^Load across the rivet/)).toHaveValue('');
+    expect(screen.getByRole('radio', { name: 'Through all' })).toBeChecked();
+    fireEvent.change(screen.getByLabelText(/^Load across the rivet/), { target: { value: '300' } });
+    // Across a pin is the load across the rivet; the pin's steel is not the plate's.
+    fill('Hole type', 'pin');
+    expect(screen.getByLabelText(/^Load across the pin/)).toHaveValue('300');
+    fireEvent.change(screen.getByLabelText(/^Shear strength/), { target: { value: '400' } });
+    fill('Hole type', 'insert');
+    expect(screen.getByLabelText(/^Load pulling it out/)).toHaveValue('');
+    expect(screen.getByLabelText(/^Part yield strength/)).toHaveValue('');
+    fill('Hole type', 'rivet');
+    fireEvent.change(screen.getByLabelText(/^Load across the rivet/), { target: { value: '300' } });
+    press('Create hole', 'Hole');
+    await waitFor(() => expect(tree().getByRole('button', { name: /^Hole 1/ })).toBeVisible());
+    command('Save');
+    await waitFor(() => expect(status()).toHaveTextContent('Saved'));
+    const saved = (await documents.open())!.file.document as PartDocument;
+    const hole = saved.features.find(feature => feature.kind === 'hole');
+    expect(hole).toMatchObject({ depthMm: null, standard: { component: 'rivet', check: { shearN: 300 } } });
   });
 
   it('undoes and redoes features as document edits, closing any open editor', async () => {

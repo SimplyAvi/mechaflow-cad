@@ -124,7 +124,7 @@ export const seatCalloutText = (count: number, diameterMm: number, fit: string, 
 export interface NamedThread { designation: string; lengthMm: number | null }
 /** The thread a hole carries by being tapped for a standard screw. */
 export const threadMade = ({ diameterMm, standard }: { diameterMm: number; standard?: HoleStandard }): NamedThread | undefined =>
-  standard?.fit === 'tapped' && followsStandard(diameterMm, standard) ? { designation: standard.thread, lengthMm: null } : undefined;
+  standard?.component === 'screw' && standard.fit === 'tapped' && followsStandard(diameterMm, standard) ? { designation: standard.thread, lengthMm: null } : undefined;
 
 function roundCalloutText(count: number, diameterMm: number, units: AuthoringUnit, depth: string, thread: NamedThread | undefined, concave: boolean): string {
   const drilled = `Ø${figure(diameterMm, units)}${depth}`;

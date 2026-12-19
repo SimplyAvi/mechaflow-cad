@@ -1,0 +1,576 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.44",
+  "document": {
+    "kind": "assembly",
+    "id": "fitted-1",
+    "revision": 1,
+    "versionId": "fitted-2",
+    "name": "Fitted",
+    "units": "mm",
+    "metadata": {},
+    "parts": [
+      {
+        "kind": "part",
+        "id": "fitted-3",
+        "definitionId": "fitted-4",
+        "revision": 1,
+        "versionId": "fitted-5",
+        "name": "Hub",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "fitted-6",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "fitted-7",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "fitted-8",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "fitted-9",
+            "kind": "sketch",
+            "name": "Sketch",
+            "planeId": "fitted-6",
+            "points": [
+              {
+                "id": "fitted-10",
+                "uv": [
+                  0,
+                  0
+                ]
+              }
+            ],
+            "entities": [
+              {
+                "id": "fitted-11",
+                "kind": "circle",
+                "center": "fitted-10",
+                "radius": 20
+              }
+            ],
+            "dimensions": [],
+            "constraints": [
+              {
+                "id": "fitted-12",
+                "kind": "coincident",
+                "refs": [
+                  "fitted-10",
+                  "origin"
+                ]
+              }
+            ],
+            "metadata": {}
+          },
+          {
+            "id": "fitted-13",
+            "kind": "extrude",
+            "name": "Extrude",
+            "sketchId": "fitted-9",
+            "depthMm": 60,
+            "metadata": {}
+          },
+          {
+            "id": "fitted-14",
+            "kind": "hole",
+            "name": "Hole 1",
+            "metadata": {},
+            "face": {
+              "featureId": "fitted-13",
+              "face": "end"
+            },
+            "at": [
+              0,
+              0
+            ],
+            "diameterMm": 10,
+            "depthMm": null
+          },
+          {
+            "id": "fitted-15",
+            "kind": "hole",
+            "name": "Hole 2",
+            "metadata": {},
+            "face": {
+              "featureId": "fitted-13",
+              "face": "end"
+            },
+            "at": [
+              0,
+              13
+            ],
+            "diameterMm": 4,
+            "depthMm": 8,
+            "standard": {
+              "component": "insert",
+              "thread": "M3x0.5",
+              "lengthMm": 5.7,
+              "check": {
+                "axialN": 100,
+                "strengthMpa": 200
+              }
+            }
+          },
+          {
+            "id": "fitted-16",
+            "kind": "hole",
+            "name": "Hole 3",
+            "metadata": {},
+            "face": {
+              "featureId": "fitted-13",
+              "face": "end"
+            },
+            "at": [
+              13,
+              0
+            ],
+            "diameterMm": 3.1,
+            "depthMm": null,
+            "standard": {
+              "component": "rivet",
+              "diameterMm": 3,
+              "lengthMm": null,
+              "strengthClass": "H",
+              "check": {
+                "shearN": 50
+              }
+            }
+          },
+          {
+            "id": "fitted-17",
+            "kind": "hole",
+            "name": "Hole 4",
+            "metadata": {},
+            "face": {
+              "featureId": "fitted-13",
+              "face": "end"
+            },
+            "at": [
+              -13,
+              0
+            ],
+            "diameterMm": 10,
+            "depthMm": 12.5,
+            "standard": {
+              "component": "spring",
+              "series": "light",
+              "holeMm": 10,
+              "lengthMm": 25,
+              "check": {
+                "axialN": 40
+              }
+            }
+          },
+          {
+            "id": "ring",
+            "kind": "ring-groove",
+            "name": "Ring groove 1",
+            "face": {
+              "featureId": "fitted-14",
+              "face": "wall"
+            },
+            "atMm": 2,
+            "standard": {
+              "component": "retaining-ring",
+              "standard": "din472"
+            },
+            "metadata": {}
+          },
+          {
+            "id": "end",
+            "kind": "coupling-seat",
+            "name": "Shaft end 1",
+            "face": {
+              "featureId": "fitted-13",
+              "face": "side:fitted-11"
+            },
+            "fromFarEnd": true,
+            "standard": {
+              "component": "coupling",
+              "sizeMm": 41.3,
+              "boreMm": 20
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "fitted-18",
+          "featureId": "fitted-13",
+          "color": "#356caa"
+        },
+        "ports": [],
+        "material": {
+          "materialId": "mat-aluminum-6061-t6",
+          "name": "6061-T6"
+        },
+        "source": {
+          "kind": "custom"
+        },
+        "proposals": []
+      },
+      {
+        "kind": "part",
+        "id": "fitted-19",
+        "definitionId": "fitted-20",
+        "revision": 1,
+        "versionId": "fitted-21",
+        "name": "M3 × 5.7 heat-set threaded insert",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "fitted-22",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "fitted-23",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "fitted-24",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "fitted-25",
+            "kind": "fastener",
+            "name": "M3 × 5.7 heat-set threaded insert",
+            "standard": {
+              "component": "insert",
+              "thread": "M3x0.5",
+              "lengthMm": 5.7
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "fitted-26",
+          "featureId": "fitted-25",
+          "color": "#8a9099"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        },
+        "proposals": []
+      },
+      {
+        "kind": "part",
+        "id": "fitted-27",
+        "definitionId": "fitted-28",
+        "revision": 1,
+        "versionId": "fitted-29",
+        "name": "Ø3 × 8 blind rivet, class H",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "fitted-30",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "fitted-31",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "fitted-32",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "fitted-33",
+            "kind": "fastener",
+            "name": "Ø3 × 8 blind rivet, class H",
+            "standard": {
+              "component": "rivet",
+              "diameterMm": 3,
+              "lengthMm": 8,
+              "strengthClass": "H"
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "fitted-34",
+          "featureId": "fitted-33",
+          "color": "#8a9099"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        },
+        "proposals": []
+      },
+      {
+        "kind": "part",
+        "id": "fitted-35",
+        "definitionId": "fitted-36",
+        "revision": 1,
+        "versionId": "fitted-37",
+        "name": "Light load die spring 10 × 25",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "fitted-38",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "fitted-39",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "fitted-40",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "fitted-41",
+            "kind": "fastener",
+            "name": "Light load die spring 10 × 25",
+            "standard": {
+              "component": "spring",
+              "series": "light",
+              "holeMm": 10,
+              "lengthMm": 25
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "fitted-42",
+          "featureId": "fitted-41",
+          "color": "#8a9099"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        },
+        "proposals": []
+      },
+      {
+        "kind": "part",
+        "id": "fitted-43",
+        "definitionId": "fitted-44",
+        "revision": 1,
+        "versionId": "fitted-45",
+        "name": "Jaw coupling 20 × 12 mm, Ø41.3",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "fitted-46",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "fitted-47",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "fitted-48",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "fitted-49",
+            "kind": "fastener",
+            "name": "Jaw coupling 20 × 12 mm, Ø41.3",
+            "standard": {
+              "component": "coupling",
+              "sizeMm": 41.3,
+              "boreMm": 20,
+              "matingBoreMm": 12,
+              "spider": "98R"
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "fitted-50",
+          "featureId": "fitted-49",
+          "color": "#8a9099"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        },
+        "proposals": []
+      }
+    ],
+    "instances": [
+      {
+        "id": "part-0",
+        "name": "Hub",
+        "reference": {
+          "documentId": "fitted-3",
+          "definitionId": "fitted-4",
+          "revision": 1,
+          "versionId": "fitted-5"
+        },
+        "positionMm": [
+          0,
+          0,
+          0
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": true,
+        "metadata": {}
+      },
+      {
+        "id": "part-1",
+        "name": "M3 × 5.7 heat-set threaded insert",
+        "reference": {
+          "documentId": "fitted-19",
+          "definitionId": "fitted-20",
+          "revision": 1,
+          "versionId": "fitted-21"
+        },
+        "positionMm": [
+          60,
+          0,
+          0
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "part-2",
+        "name": "Ø3 × 8 blind rivet, class H",
+        "reference": {
+          "documentId": "fitted-27",
+          "definitionId": "fitted-28",
+          "revision": 1,
+          "versionId": "fitted-29"
+        },
+        "positionMm": [
+          120,
+          0,
+          0
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "part-3",
+        "name": "Light load die spring 10 × 25",
+        "reference": {
+          "documentId": "fitted-35",
+          "definitionId": "fitted-36",
+          "revision": 1,
+          "versionId": "fitted-37"
+        },
+        "positionMm": [
+          180,
+          0,
+          0
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "part-4",
+        "name": "Jaw coupling 20 × 12 mm, Ø41.3",
+        "reference": {
+          "documentId": "fitted-43",
+          "definitionId": "fitted-44",
+          "revision": 1,
+          "versionId": "fitted-45"
+        },
+        "positionMm": [
+          240,
+          0,
+          0
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": false,
+        "metadata": {}
+      }
+    ],
+    "mates": [],
+    "nets": [],
+    "routes": [],
+    "nodes": [],
+    "relationships": [],
+    "proposals": []
+  },
+  "metadata": {},
+  "extensions": {}
+}

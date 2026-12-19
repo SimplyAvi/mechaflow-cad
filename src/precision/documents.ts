@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.43';
+export const DOCUMENT_SCHEMA_VERSION = '2.44';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -105,9 +105,42 @@ export interface PinHoleStandard extends Omit<PinReference, 'lengthMm'> {
   fit: PinFit;
   check?: PinShearCheck;
 }
-export type HoleStandard = ScrewHoleStandard | PinHoleStandard;
+/** A heat-set threaded insert (2.43), by the thread it gives and its length. Its sizes and the hole to leave for
+ * it come from the cited maker's table (`library/fittingStandards.ts`): no ISO standard covers it. */
+export interface InsertReference { component: 'insert'; thread: string; lengthMm: number }
+/** An open end blind rivet with a protruding head, AlA/St, to ISO 15977 (2.43). L and H are its property classes. */
+export interface RivetReference { component: 'rivet'; diameterMm: number; lengthMm: number; strengthClass: 'L' | 'H' }
+export type SpringSeries = 'light' | 'medium' | 'heavy' | 'extra-heavy';
+/** A die spring to ISO 10243 (2.43), by its load series, the hole it sits in and its free length. */
+export interface SpringReference { component: 'spring'; series: SpringSeries; holeMm: number; lengthMm: number }
+export type SpiderGrade = '92Y' | '98R';
+/** A jaw coupling (2.43): two hubs of one outside diameter, with the bores of the two shafts, and the spider
+ * between them. No standard covers small couplings; the sizes and ratings are the cited maker's. */
+export interface CouplingReference { component: 'coupling'; sizeMm: number; boreMm: number; matingBoreMm: number; spider: SpiderGrade }
+/** The load that would pull an insert out, stated on its hole; `strengthMpa` is the yield strength of the part
+ * it is pressed into, in place of its material's. */
+export interface InsertCheck { axialN: number; strengthMpa?: number }
+/** The load across a rivet, stated on its hole. */
+export interface RivetCheck { shearN: number }
+/** The force that presses on a spring, stated on its hole. */
+export interface SpringCheck { axialN: number }
+export type InsertHoleStandard = InsertReference & { check?: InsertCheck };
+/** A null length is whatever grips what the rivet joins. */
+export type RivetHoleStandard = Omit<RivetReference, 'lengthMm'> & { lengthMm: number | null; check?: RivetCheck };
+export type SpringHoleStandard = SpringReference & { check?: SpringCheck };
+/** A hole made for a part that is placed in it and is neither a screw nor a pin (2.43). */
+export type FittingHoleStandard = InsertHoleStandard | RivetHoleStandard | SpringHoleStandard;
+export type HoleStandard = ScrewHoleStandard | PinHoleStandard | FittingHoleStandard;
+export type HoleCheck = NonNullable<HoleStandard['check']>;
 export const isPinHole = (standard: HoleStandard | undefined): standard is PinHoleStandard => standard?.component === 'pin';
 export const isScrewHole = (standard: HoleStandard | undefined): standard is ScrewHoleStandard => standard?.component === 'screw';
+export const isInsertHole = (standard: HoleStandard | undefined): standard is InsertHoleStandard => standard?.component === 'insert';
+export const isRivetHole = (standard: HoleStandard | undefined): standard is RivetHoleStandard => standard?.component === 'rivet';
+export const isSpringHole = (standard: HoleStandard | undefined): standard is SpringHoleStandard => standard?.component === 'spring';
+export const isFittingHole = (standard: HoleStandard | undefined): standard is FittingHoleStandard => isInsertHole(standard) || isRivetHole(standard) || isSpringHole(standard);
+/** Every standard part a `fastener` feature can be. */
+export type FittingReference = InsertReference | RivetReference | SpringReference | CouplingReference;
+export type FastenerReference = ScrewReference | PinReference | FittingReference;
 /** The standard a parallel key and its keyseats are sized by: DIN 6885 (metric) or ASME B17.1 (inch). */
 export type KeyStandard = 'din6885' | 'asme-b17.1';
 export type KeyForm = 'A' | 'B';
@@ -131,8 +164,9 @@ export interface KeyCheck {
   /** Yield strength of the hub on a shaft's keyway, or of the shaft in a bore's. */
   matingStrengthMpa?: number;
 }
-/** A standard retaining ring (2.35), sized by the diameter of the shaft its groove is cut in. */
-export interface RingReference { component: 'retaining-ring'; standard: 'din471' }
+/** A standard retaining ring (2.35), sized by the diameter its groove is cut in: DIN 471 round a shaft, DIN 472
+ * (2.43) in a bore. */
+export interface RingReference { component: 'retaining-ring'; standard: 'din471' | 'din472' }
 /** The axial load stated against a retaining ring. */
 export interface RingCheck {
   axialN: number;
@@ -178,13 +212,21 @@ export interface BearingSeatCheck {
   /** Yield strength of the part the seat is in, in place of its material's. */
   strengthMpa?: number;
 }
+/** The end of a round shaft turned to take one hub of a jaw coupling (2.43): its bore, over the depth the shaft
+ * goes into the hub. `boreMm` is which of the coupling's two bores this shaft goes in. */
+export interface CouplingSeatFeature {
+  id: string; kind: 'coupling-seat'; name: string; face: FaceReference;
+  standard: { component: 'coupling'; sizeMm: number; boreMm: number };
+  fromFarEnd?: boolean;
+  metadata: Metadata;
+}
 export type PartFeature = SketchFeature
   | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
   | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata }
   | RevolveFeature
   | LoftFeature
   | PlaneFeature
-  | { id: string; kind: 'fastener'; name: string; standard: ScrewReference | PinReference; metadata: Metadata }
+  | { id: string; kind: 'fastener'; name: string; standard: FastenerReference; metadata: Metadata }
   | ModifierFeature;
 export type ExtrudeFeature = Extract<PartFeature, { kind: 'extrude' }>;
 /** A sketch turned about one of its own lines, counter to nothing stored: it sweeps out of the
@@ -242,7 +284,7 @@ export type ModifierFeature =
   | ThreadFeature
   | KeywayFeature
   | RingGrooveFeature
-  | SealGrooveFeature | BearingSeatFeature;
+  | SealGrooveFeature | BearingSeatFeature | CouplingSeatFeature;
 /** A keyseat for a standard key, cut in a round shaft or along a round bore (2.35). On a shaft it starts
  * `atMm` from an end of the round face, measured like a thread's length; along a bore it runs the whole
  * face. `angleDeg` turns it about the axis from the top. */
@@ -270,7 +312,7 @@ export type BearingSeatFeature = {
   /** `atMm` is how far the journal runs past the bearing, from an end of the round face, measured as a keyway's is. */
   | { seat: 'shaft'; atMm: number; fromFarEnd?: boolean }
 );
-const modifierKinds: ReadonlySet<PartFeature['kind']> = new Set<ModifierFeature['kind']>(['cut', 'hole', 'fillet', 'chamfer', 'pattern', 'thread', 'keyway', 'ring-groove', 'seal-groove', 'bearing-seat']);
+const modifierKinds: ReadonlySet<PartFeature['kind']> = new Set<ModifierFeature['kind']>(['cut', 'hole', 'fillet', 'chamfer', 'pattern', 'thread', 'keyway', 'ring-groove', 'seal-groove', 'bearing-seat', 'coupling-seat']);
 export const isModifier = (feature: PartFeature): feature is ModifierFeature => modifierKinds.has(feature.kind);
 
 const planeBaseRefs = (base: PlaneBase): string[] => [base.kind === 'face' ? base.face.featureId : base.planeId];
@@ -279,7 +321,7 @@ export function featureFaces(feature: PartFeature): FaceReference[] {
   const of = (base: PlaneBase) => base.kind === 'face' ? [base.face] : [];
   switch (feature.kind) {
     case 'sketch': return feature.face ? [feature.face] : [];
-    case 'hole': case 'thread': case 'keyway': case 'ring-groove': case 'seal-groove': case 'bearing-seat': return [feature.face];
+    case 'hole': case 'thread': case 'keyway': case 'ring-groove': case 'seal-groove': case 'bearing-seat': case 'coupling-seat': return [feature.face];
     case 'fillet': case 'chamfer': return feature.edges.flatMap(edge => edge.faces);
     case 'plane': return feature.definition.kind === 'offset' ? of(feature.definition.from)
       : feature.definition.points.flatMap(point => point.kind === 'corner' ? point.faces : []);

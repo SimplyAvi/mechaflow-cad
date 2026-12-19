@@ -20,6 +20,10 @@ export const mayBeSoldAt: Readonly<Record<BuyKind, { types: readonly StoreType[]
   nut: { types: ['hardware', 'diy', 'trade'], note: 'Sold with the matching screws and bolts.', words: ['nut', 'fastener', 'bolt'] },
   washer: { types: ['hardware', 'diy', 'trade'], note: 'Sold with the matching screws and bolts.', words: ['washer', 'fastener'] },
   pin: { types: ['hardware', 'trade'], note: 'A hardware shop may hold a few sizes; an engineering or fastener supplier stocks the standard range.', words: ['pin', 'fastener'] },
+  insert: { types: ['trade', 'electronics', 'hardware'], note: 'Heat-set inserts are sold by 3D printing and fastener suppliers, usually in assortments.', words: ['insert', 'fastener', '3d print'] },
+  rivet: { types: ['hardware', 'diy', 'trade'], note: 'Blind rivets are sold in packs by hardware stores and fastener suppliers; setting them takes a rivet tool.', words: ['rivet', 'fastener'] },
+  spring: { types: ['trade'], note: 'Die springs are sold by tooling and spring suppliers, by the piece.', words: ['spring', 'tooling'] },
+  coupling: { types: ['trade', 'electronics'], note: 'Shaft couplings are sold by power-transmission and motion suppliers. The hubs and the spider are ordered separately.', words: ['coupling', 'power transmission', 'bearing', 'motion'] },
   key: { types: ['trade', 'hardware'], note: 'Key stock is sold by the length and cut to size; bearing and power-transmission suppliers also sell cut keys.', words: ['key stock', 'keystock', 'bearing', 'power transmission'] },
   'retaining-ring': { types: ['trade', 'hardware'], note: 'Retaining rings (circlips) are sold by fastener and bearing suppliers, by the piece or in assortments; fitting them takes circlip pliers.', words: ['circlip', 'retaining ring', 'fastener', 'bearing'] },
   bearing: { types: ['trade', 'hardware'], note: 'Trade and industrial suppliers are the usual place; a hardware store may carry a few common sizes.', words: ['bearing'] },
@@ -50,7 +54,7 @@ export interface BuyGroup {
   note: string;
 }
 
-const order: readonly BuyKind[] = ['screw', 'nut', 'washer', 'pin', 'key', 'retaining-ring', 'bearing', 'cable', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'wire', 'connector'];
+const order: readonly BuyKind[] = ['screw', 'nut', 'washer', 'pin', 'insert', 'rivet', 'spring', 'coupling', 'key', 'retaining-ring', 'bearing', 'cable', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'wire', 'connector'];
 
 /** The standard parts and the harness of a design, grouped by what they are. Wire is told by its gauge and colour, connectors by type and pins. */
 export function buyGroups(standard: readonly BomLine[], harness: readonly HarnessLine[] = []): BuyGroup[] {

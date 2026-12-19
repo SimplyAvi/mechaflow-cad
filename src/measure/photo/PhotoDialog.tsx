@@ -11,18 +11,23 @@ import { createWorkerVision, decodePhoto, type Vision } from './client';
 import { DISAGREE_MM, fitLines, placeDots, type Dots, type LineFit } from './fit';
 import { guessEdges, lineAcross, REACH_MM, type EdgeMark } from './outline';
 import { PhotoStage, type Crop, type Handle, type Stroke } from './PhotoStage';
-import { BAR_LIMITS_MM, CHECK_BAR_MM, SHEET_MARKERS } from './layout';
-import { sheetPdf, type Paper } from './sheet';
+import { BAR_LIMITS_MM, CHECK_BAR_MM, SHEET_MARKERS, type Paper } from './layout';
+import { sheetPdf } from './sheet';
 import { FEWEST_MARKERS, type FoundMarker, type Photo, type Solved } from './vision';
-import { viewProblems } from './viewpoint';
+import { SIDE_ASKED, viewProblems } from './viewpoint';
+import { PhotoPlaces } from './PhotoPlaces';
 import './photo.css';
 
 const SHOTS = [
   { title: 'From above', short: 'Above', hint: 'Phone flat, straight over the arm.' },
-  { title: 'From one side', short: 'Side 1', hint: 'Straight across the forearm, looking down a little less than halfway.' },
+  { title: 'From one side', short: 'Side 1', hint: `Straight across the forearm, about ${SIDE_ASKED}° up from the table.` },
   { title: 'From the other side', short: 'Side 2', hint: 'The same, from across the table.' },
 ] as const;
 const STEPS = ['Print the sheet', 'Add photos', 'Mark the photos', 'Compare and fill'] as const;
+const PAPERS: readonly { title: string; note: string; papers: readonly (readonly [Paper, string])[] }[] = [
+  { title: 'Large sheet, white edges built in', note: 'Best if you can print this size, or have a print shop do it.', papers: [['a3', 'A3'], ['tabloid', 'Tabloid']] },
+  { title: 'Small sheet, with more paper', note: 'Lay a sheet of white paper along each long side of it, edge to edge, without covering the squares.', papers: [['a4', 'A4'], ['letter', 'US Letter']] },
+];
 /** A camera whose squares land this far off, as a share of the photo, has not been worked out. */
 const UNFLAT = 0.002;
 
@@ -166,11 +171,15 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
       {step === 0 && <div className="photo-setup">
         <div>
           <h3>1. Print the marker sheet</h3>
-          <p>Print it at 100% (actual size), on plain white paper, and lay it flat on a plain table.</p>
-          <div className="photo-row">
-            <button type="button" onClick={() => void download('a4')}>Marker sheet, A4</button>
-            <button type="button" onClick={() => void download('letter')}>Marker sheet, US Letter</button>
-          </div>
+          <p>Print it at 100% (actual size), on plain white paper, and lay it flat on a table.</p>
+          <p className="photo-quiet">A side photo sees the edge of the arm against what lies beyond it, and a coloured table there can pass for skin. So there should be white well out to both sides.</p>
+          {PAPERS.map(({ title, note, papers }, i) => <div key={title} className="photo-paper" role="group" aria-labelledby={`${id}-paper-${i}`} aria-describedby={`${id}-paper-${i}-note`}>
+            <h4 id={`${id}-paper-${i}`}>{title}</h4>
+            <p className="photo-quiet" id={`${id}-paper-${i}-note`}>{note}</p>
+            <div className="photo-row">
+              {papers.map(([paper, name]) => <button key={paper} type="button" onClick={() => void download(paper)}>Marker sheet, {name}</button>)}
+            </div>
+          </div>)}
           <p role="status" className="photo-quiet">{sheetNote}</p>
           <label className="photo-bar">The sheet’s {CHECK_BAR_MM} mm bar, measured with a ruler ({units.unit('length')})
             <input type="text" inputMode="decimal" autoComplete="off" value={bar} placeholder={units.figure('length', CHECK_BAR_MM, { digits: 3 })}
@@ -185,8 +194,9 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
             <li>Bare arm, palm down, resting relaxed along the middle of the sheet, wrist toward the wrist end.</li>
             <li>Put a dot with a pen or a small sticker in the middle of the back of the wrist, on the crease.</li>
             <li>Put a second dot in the middle of the back of the forearm, a hand’s length or more toward the elbow.</li>
-            <li>Take three photos with the same phone at the same zoom, with the whole sheet in view. <strong>The arm must not move between them.</strong></li>
+            <li>Take three photos with the same phone at the same zoom: one from straight above and one from each side, straight across the forearm, about {SIDE_ASKED}° up from the table. Keep the arm and the squares from the wrist end to the elbow end in view. <strong>The arm must not move between them.</strong></li>
           </ul>
+          <PhotoPlaces />
           <p className="photo-quiet">To see how close this comes, try it first on a round bottle or can with two dots along its top, and compare with a tape round it.</p>
           <p className="photo-quiet">The photos stay on this computer, are never saved and are discarded when you close this. Only the numbers are kept; where and when they were taken is never read.</p>
         </div>
@@ -360,7 +370,7 @@ function Marking({ photos, cameras, active, setActive, dots, setDots, lines, arm
       </div>
       {arm?.moved && <p className="photo-problem" role="alert">The dots do not meet: the arm moved between photos, or a dot is marked in the wrong place. Check the dots, or take the three photos again.</p>}
       {!arm?.moved && doubted.length > 0 && <p className="photo-problem">The photos disagree at {doubted.map(fit => units.text('length', fit.distanceMm)).join(', ')}. Check the marks on that line in each photo.</p>}
-      {unfound.length > 0 && <p className="photo-problem">Edges not found at {unfound.join(', ')}. Move each mark with a “?” onto the edge of the arm. A line is filled only with both edges marked in all three photos.</p>}
+      {unfound.length > 0 && <p className="photo-problem">Edges not found at {unfound.join(', ')}. Move each mark with a “?” onto the edge of the arm. A line is filled only with both edges marked in all three photos. If the table shows behind the arm there, lay white paper on it and take the three photos again.</p>}
       {out.length > 0 && <p className="photo-problem">Out of the photo at {out.join(', ')}, so not filled. Take that photo again with more of the arm in view, or give the reading another distance in the table.</p>}
     </div>
   </div>;

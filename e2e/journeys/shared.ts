@@ -2,7 +2,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Step, StepContext } from '../gate/types';
 import { armPlanSize } from '../video/plan';
+import { PAGES } from '../../src/measure/photo/layout';
 import { aroundOval, dotPlaces, edgePlaces, FOREARM, onSheet, render, seenAt, shots, sizeAt } from '../../src/measure/photo/testScene';
+import { SIDE_ASKED } from '../../src/measure/photo/viewpoint';
 import { toPng } from '../gate/png';
 import { cockpitPath, workspacePath } from '../gate/environment';
 import {
@@ -1320,8 +1322,8 @@ export const partPictures = (id: string): Step => ({
 
     // Browsing is by picture: each option shows its part, and a list is one press away.
     await expect(parts.getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(options).toHaveCount(100);
-    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(100);
+    await expect(options).toHaveCount(123);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(123);
 
     // Words people use find parts the catalog names differently.
     for (const [words, name] of [
@@ -1338,13 +1340,17 @@ export const partPictures = (id: string): Step => ({
     // Measurements and need narrow the list.
     await search.fill('');
     await parts.getByText('Filter by size or need').click();
+    // Whatever has an 8 mm hole: the nut and washer, the bearing, and an insert, springs and couplings.
     await parts.getByLabel(/^Hole diameter/).fill('8');
-    await expect(options).toHaveCount(3);
+    await expect(options).toHaveCount(9);
     await expect(options.filter({ hasText: /608ZZ/ })).toHaveCount(1);
+    await expect(options.filter({ hasText: /Jaw coupling/ })).toHaveCount(2);
     await parts.getByRole('button', { name: 'Clear filters' }).click();
+    // The one motor that gives the torque, and the couplings rated to carry it.
     await parts.getByLabel(/^Torque needed/).fill('1');
-    await expect(options).toHaveCount(1);
-    await expect(options.first()).toContainText('NEMA 23');
+    await expect(options).toHaveCount(5);
+    await expect(options.filter({ hasText: /NEMA 23/ })).toHaveCount(1);
+    await expect(options.filter({ hasText: /Jaw coupling/ })).toHaveCount(4);
 
     // The chosen part is drawn with its sizes.
     await parts.getByRole('button', { name: 'Clear filters' }).click();
@@ -6321,10 +6327,11 @@ export const measurePhotos = (id: string): Step => ({
     const { page, expect } = context;
     // Pictures of an arm of known size, each carrying the words a phone would put in: where it was.
     const place = 'taken at 51.5007 N 0.1246 W';
-    const plan = shots();
+    // Side photos at the angle asked for, on the large sheet, on a table of some colour.
+    const plan = shots(1, SIDE_ASKED);
     const files = plan.map((shot, index) => {
       const path = context.outputPath(`arm-photo-${index + 1}.png`);
-      const picture = render(FOREARM, shot, { seed: 7 + index });
+      const picture = render(FOREARM, shot, { seed: 7 + index, page: PAGES.a3 });
       // In the photo from above, something the colour of skin lies against the arm, hiding one edge of the last line.
       if (index === 0) {
         const corners = [[180, -35], [210, -120]].map(([x, y]) => seenAt(shot, onSheet(FOREARM, [x!, y!, 30])));
@@ -6359,7 +6366,7 @@ export const measurePhotos = (id: string): Step => ({
     const steps = await photos.getByRole('list', { name: 'Steps' }).getByRole('listitem').all();
     expect(new Set(await Promise.all(steps.map(async (item) => (await item.boundingBox())!.y))).size, 'heights the steps sit at').toBe(1);
     const sheet = page.waitForEvent('download');
-    await photos.getByRole('button', { name: 'Marker sheet, A4' }).click();
+    await photos.getByRole('button', { name: 'Marker sheet, A3' }).click();
     expect(readFileSync(await (await sheet).path(), 'latin1').startsWith('%PDF-')).toBe(true);
     const next = photos.getByRole('button', { name: 'Next' });
     await expect(next).toBeDisabled();
