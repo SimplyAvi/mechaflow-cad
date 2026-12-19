@@ -280,22 +280,74 @@ describe('distances to lines', () => {
     expect(pointUv(moved.sketch, ends[2])[0] - pointUv(moved.sketch, center)[0]).toBeCloseTo(5, 5);
   });
 
-  it('refuses a size it can only meet by turning the dimensioned edge over', () => {
-    // Drawn by hand and squared up with relations, its height left free.
-    const plate = draw('line', [[0, 0], [1000, 0], [1000, 40], [0, 40], [0, 0]]);
-    const slot = draw('line', [[998, 10], [998, 30]], { ...plate, chain: null }).sketch;
-    const [bottom, right, top, left, inner] = lines(slot);
-    let sketch = constrain(constrain(constrain(slot, 'parallel', [bottom, top]), 'parallel', [right, left]), 'perpendicular', [bottom, right]);
-    sketch = dimension(sketch, [inner, right], 2);
-    const { start } = sketch.entities.at(-1) as { start: string };
-    for (const width of [100, 500, 2000, 10000]) {
-      const analysis = solver.analyze(withDimension(sketch, measureDimension(sketch, [bottom])!, width));
-      if (analysis.problem) expect(analysis.sketch.points).toEqual(sketch.points);
-      else {
-        expect(Math.abs(side(analysis.sketch, left, start))).toBeCloseTo(width - 2, 4);
-        expect(Math.sign(side(analysis.sketch, left, start))).toBe(Math.sign(side(sketch, left, start)));
+  /** A plate drawn by hand, turned by `degrees` and squared up with relations, its height left
+   * free, with a hole and a slot `inset` in from its right edge. */
+  const squared = (width: number, degrees: number, inset: number) => {
+    const turn = degrees * Math.PI / 180;
+    const at = ([x, y]: UV): UV => [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn)];
+    let draft = draw('line', ([[0, 0], [width, 0], [width, 40], [0, 40], [0, 0]] as UV[]).map(at));
+    draft = draw('line', ([[width - inset, 10], [width - inset, 30]] as UV[]).map(at), { ...draft, chain: null });
+    const drawn = draw('circle', ([[width - inset, 20], [width - inset + 1, 20]] as UV[]).map(at), { ...draft, chain: null }).sketch;
+    const [bottom, right, top, left, slot] = lines(drawn);
+    const sketch = constrain(constrain(constrain(drawn, 'parallel', [bottom, top]), 'parallel', [right, left]), 'perpendicular', [bottom, right]);
+    const { center } = sketch.entities.at(-1) as { center: string };
+    return { sketch, bottom, right, left, slot, center };
+  };
+
+  it.each([0, 30, 137].flatMap(degrees => [[100, 10], [1000, 10], [1000, 2]].map(([width, inset]) => [width, degrees, inset])))(
+    'resizes a hand drawn plate %i wide, turned %i degrees, with what is %i in from its edge', (width, degrees, inset) => {
+      const { sketch, bottom, right, left, slot, center } = squared(width, degrees, inset);
+      const { start } = sketch.entities.find(entity => entity.id === slot) as { start: string };
+      const free = solver.analyze(sketch).dof;
+      // A point gives up its distance; a line its distance and its direction.
+      for (const [picked, point, taken] of [[[center, right], center, 1], [[slot, right], start, 2], [[right, slot], start, 2]] as [string[], string, number][]) {
+        const held = dimension(sketch, picked, inset);
+        expect(solver.analyze(held).dof).toBe(free - taken);
+        for (const size of [[bottom], [left, right]]) for (const share of [0.5, 0.8, 1, 2]) {
+          const analysis = solver.analyze(withDimension(held, measureDimension(held, size)!, width * share));
+          expect([analysis.state, analysis.dof, analysis.problem, analysis.conflicting]).toEqual(['under', free - taken - 1, undefined, []]);
+          // The left edge runs down, so the inside of the plate is to its left.
+          expect(side(analysis.sketch, left, point)).toBeCloseTo(width * share - inset, 4);
+          expect(side(analysis.sketch, right, point)).toBeCloseTo(inset, 4);
+        }
       }
-    }
+    });
+
+  it('leaves a free height near what was drawn when the width changes', () => {
+    const { sketch, bottom, right } = squared(1000, 0, 10);
+    expect(length(dimension(sketch, [bottom], 800), right)).toBeGreaterThan(30);
+    expect(length(dimension(sketch, [bottom], 800), right)).toBeLessThan(50);
+  });
+
+  it.each([4, 6, 8, 12].flatMap(sides => [[0, 0], [13, 7]].flatMap(([x, y]) => [0, 17, 90].map(degrees => [sides, x, y, degrees]))))(
+    'leaves a polygon of %i sides about (%i, %i) at %i degrees free to turn when sized across its flats', (sides, x, y, degrees) => {
+      const turn = degrees * Math.PI / 180;
+      const corner: UV = [x + 20 * Math.cos(turn), y + 20 * Math.sin(turn)];
+      for (const acrossFlats of [false, true]) {
+        const drawn = ([[x, y], corner] as UV[]).reduce((next, point) => addPoint(next, point, 'polygon', { sides, acrossFlats }), newDraft(newSketch('plane'))).sketch;
+        // Its size and its turn, and where its center is when that is not the origin.
+        const free = x || y ? 4 : 2, flats = lines(drawn);
+        expect(solver.analyze(drawn).dof).toBe(free);
+        const across = measureDimension(drawn, [flats[0], flats[sides / 2]])!;
+        expect(across.kind).toBe('line-line');
+        for (const value of [(across as { valueMm: number }).valueMm, 30]) {
+          const analysis = solver.analyze(withDimension(drawn, across, value));
+          expect([analysis.state, analysis.dof, analysis.problem]).toEqual(['under', free - 1, undefined]);
+          const { start } = analysis.sketch.entities.find(entity => entity.id === flats[0]) as { start: string };
+          const [u, v] = pointUv(analysis.sketch, start);
+          const turned = solver.drag(analysis.sketch, { points: [[start, [x - (v - y), y + (u - x)]]] })!;
+          expect(Math.hypot(pointUv(turned, start)[0] - u, pointUv(turned, start)[1] - v)).toBeGreaterThan(1);
+        }
+      }
+    });
+
+  it('names what contradicts the distance when two lines are held square to each other', () => {
+    const two = draw('line', [[0, 0], [40, 10]], { ...draw('line', [[0, 20], [40, 30]]), chain: null }).sketch;
+    const sketch = dimension(two, lines(two), 15);
+    const analysis = solver.analyze(withConstraint(sketch, 'perpendicular', lines(two)));
+    expect(analysis.state).toBe('over');
+    expect(analysis.conflicting).toContain(sketch.dimensions[0].id);
+    expect(analysis.sketch.points).toEqual(sketch.points);
   });
 
   it('does not let a drag carry a point to the other side of its line', () => {

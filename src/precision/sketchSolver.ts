@@ -54,6 +54,7 @@ type Item = SketchConstraint | SketchDimension;
 const CONSTRAINT = 'c:';
 const PROBE = 'probe';
 const FOOT = 'foot:';
+const PULL_DEG = 1;
 
 /** The solver's view of a sketch: points, then curves, then what relates them. */
 function primitives(sketch: SketchFeature, skip: ReadonlySet<string>): SketchPrimitive[] {
@@ -95,6 +96,8 @@ const along = (sketch: SketchFeature, id: string) => {
   return [to[0] - from[0], to[1] - from[1]];
 };
 
+const span = (sketch: SketchFeature, id: string) => Math.hypot(...along(sketch, id));
+
 /** Whether two lines run in opposite directions. */
 function opposed(sketch: SketchFeature, a: string, b: string): boolean {
   const [u, v] = [along(sketch, a), along(sketch, b)];
@@ -106,6 +109,16 @@ function leftward(sketch: SketchFeature, a: string, b: string): boolean {
   const [u, v] = [along(sketch, a), along(sketch, b)];
   return u[0] * v[1] - u[1] * v[0] > 0;
 }
+
+/** An angle between two lines, each taken from its start to its end. It is told apart from its
+ * opposite, so no line turns over or shrinks away to meet it, and it is weighed as the length it
+ * swings the shorter line through, so angles and distances in a sketch of any size count alike. */
+function directed(sketch: SketchFeature, a: string, b: string, degrees: number) {
+  const [l1p1_id, l1p2_id] = entityEnds(lineOf(sketch, a)), [l2p1_id, l2p2_id] = entityEnds(lineOf(sketch, b));
+  return { type: 'l2l_angle_pppp' as const, l1p1_id, l1p2_id, l2p1_id, l2p2_id, angle: degrees * Math.PI / 180, scale: Math.min(span(sketch, a), span(sketch, b)) };
+}
+/** Line b parallel to line a, running the way it is drawn, or a little off that. */
+const parallelTo = (sketch: SketchFeature, a: string, b: string, off = 0) => directed(sketch, a, b, (opposed(sketch, a, b) ? 180 : 0) + off);
 
 type Untagged = SketchPrimitive extends infer P ? P extends { id: unknown } ? Omit<P, 'id'> : never : never;
 
@@ -127,7 +140,7 @@ function translate(sketch: SketchFeature, item: Item, join: (id: string) => stri
       const { start, end } = line(base), foot = `${FOOT}${item.id}`;
       return [
         { type: 'point_on_line_pl', p_id: foot, l_id: base },
-        { type: 'l2l_angle_pppp', l1p1_id: start, l1p2_id: end, l2p1_id: foot, l2p2_id: point, angle: side * Math.PI / 2 },
+        { type: 'l2l_angle_pppp', l1p1_id: start, l1p2_id: end, l2p1_id: foot, l2p2_id: point, angle: side * Math.PI / 2, scale: Math.min(item.valueMm, 2 * span(sketch, base)) },
         { type: 'p2p_distance', p1_id: foot, p2_id: point, distance: item.valueMm },
       ];
     }
@@ -137,7 +150,7 @@ function translate(sketch: SketchFeature, item: Item, join: (id: string) => stri
     case 'angle': {
       const ends = (id: string, flip: boolean) => flip ? [line(id).end, line(id).start] : [line(id).start, line(id).end];
       const [a, b] = ends(item.a, item.flipA), [c, d] = ends(item.b, item.flipB);
-      return [{ type: 'l2l_angle_pppp', l1p1_id: a, l1p2_id: b, l2p1_id: c, l2p2_id: d, angle: item.sign * item.valueDeg * Math.PI / 180 }];
+      return [{ type: 'l2l_angle_pppp', l1p1_id: a, l1p2_id: b, l2p1_id: c, l2p2_id: d, angle: item.sign * item.valueDeg * Math.PI / 180, scale: Math.min(span(sketch, item.a), span(sketch, item.b)) }];
     }
     case 'coincident': {
       const [point, target] = item.refs;
@@ -153,8 +166,8 @@ function translate(sketch: SketchFeature, item: Item, join: (id: string) => stri
       if (item.refs.length === 1) return [{ type: horizontal ? 'horizontal_l' : 'vertical_l', l_id: item.refs[0] }];
       return [{ type: horizontal ? 'horizontal_pp' : 'vertical_pp', p1_id: item.refs[0], p2_id: item.refs[1] }];
     }
-    case 'parallel': return [{ type: 'parallel', l1_id: item.refs[0], l2_id: item.refs[1] }];
-    case 'perpendicular': return [{ type: 'perpendicular_ll', l1_id: item.refs[0], l2_id: item.refs[1] }];
+    case 'parallel': return [parallelTo(sketch, item.refs[0], item.refs[1])];
+    case 'perpendicular': return [directed(sketch, item.refs[0], item.refs[1], leftward(sketch, item.refs[0], item.refs[1]) ? 90 : -90)];
     case 'equal': {
       const [a, b] = item.refs.map(entity);
       if (a.kind === 'line') return [{ type: 'equal_length', l1_id: a.id, l2_id: b.id }];
@@ -208,16 +221,37 @@ function run(gcs: GcsWrapper, list: SketchPrimitive[], algorithm: Algorithm = pl
  * only where the rest does not already: said twice, the sketch would count as over-defined. */
 function constraintSystem(gcs: GcsWrapper, sketch: SketchFeature, skip: ReadonlySet<string>): SketchPrimitive[] {
   const list = primitives(sketch, skip);
-  for (const item of sketch.dimensions) {
-    if (item.kind !== 'line-line' || skip.has(item.id)) continue;
-    const a = lineOf(sketch, item.a), b = lineOf(sketch, item.b);
-    const [from, to] = opposed(sketch, item.a, item.b) ? [b.end, b.start] : [b.start, b.end];
-    const parallel: SketchPrimitive = { id: `${CONSTRAINT}parallel:${item.id}`, type: 'l2l_angle_pppp', l1p1_id: a.start, l1p2_id: a.end, l2p1_id: from, l2p2_id: to, angle: 0 };
-    const before = run(gcs, list).dof;
-    const held = satisfied(solved(gcs, sketch), { id: item.id, kind: 'parallel', refs: [item.a, item.b] });
-    if (!held || run(gcs, [...list, parallel]).dof < before) list.push(parallel);
+  const between = sketch.dimensions.filter(item => item.kind === 'line-line' && !skip.has(item.id)) as Extract<Standoff, { kind: 'line-line' }>[];
+  if (!between.length) return list;
+  // Tried on the sketch as it is drawn, where nothing has far to move.
+  const drawn = primitives({ ...sketch, dimensions: sketch.dimensions.map(item => asDrawn(sketch, item)) }, skip);
+  for (const { id, a, b } of between) {
+    // The freedom left does not say: its count can be off by one where the drawing is
+    // regular. So b is pulled a little out of parallel, to see whether anything holds it.
+    const pull = { ...parallelTo(sketch, a, b, PULL_DEG), id: PROBE, temporary: true };
+    if (run(gcs, [...drawn, pull]).status === planegcs.SolveStatus.Failed) continue;
+    if (satisfied(solved(gcs, sketch), { id, kind: 'parallel', refs: [a, b] })) continue;
+    const parallel = { ...parallelTo(sketch, a, b), id: `${CONSTRAINT}parallel:${id}` };
+    list.push(parallel);
+    drawn.push(parallel);
   }
   return list;
+}
+
+/** A dimension holding what it measures now. */
+function asDrawn(sketch: SketchFeature, item: SketchDimension): SketchDimension {
+  switch (item.kind) {
+    case 'angle': return item;
+    case 'diameter': return { ...item, valueMm: radiusOf(sketch, entityOf(sketch, item.entityId)!) * 2 };
+    case 'distance': {
+      const [a, b] = [pointUv(sketch, item.start), pointUv(sketch, item.end)], across = b[0] - a[0], up = b[1] - a[1];
+      return { ...item, valueMm: item.axis === 'u' ? across : item.axis === 'v' ? up : Math.hypot(across, up) };
+    }
+    default: {
+      const { point, line } = standoff(sketch, item);
+      return { ...item, valueMm: Math.abs(offLine(sketch, line, pointUv(sketch, point))) };
+    }
+  }
 }
 
 function solved(gcs: GcsWrapper, sketch: SketchFeature): SketchFeature {
@@ -252,7 +286,7 @@ function tagged(sketch: SketchFeature, item: Item, join: (id: string) => string)
   // The helper point starts at the wanted distance, so it has a direction even for a point on the line.
   const { point, line, side } = standoff(sketch, item);
   const [dx, dy] = along(sketch, line), [u, v] = pointUv(sketch, point);
-  const reach = side * item.valueMm / Math.hypot(dx, dy);
+  const reach = side * item.valueMm / span(sketch, line);
   const x = u + dy * reach, y = v - dx * reach;
   return [{ id: `${FOOT}${item.id}`, type: 'point', x, y, fixed: false }, ...list];
 }
@@ -329,52 +363,45 @@ function determined(gcs: GcsWrapper, sketch: SketchFeature, skip: ReadonlySet<st
 }
 
 /** A distance to a line reads the same from either side of it, so a solution may not carry what is
- * dimensioned across the line, nor turn the line end for end against the lines it is square or parallel to. */
-function sameSides(before: SketchFeature, after: SketchFeature): boolean {
-  // A relation that does not hold yet may be met by turning either way.
-  const squared = before.constraints.filter(item => (item.kind === 'parallel' || item.kind === 'perpendicular') && satisfied(before, item));
-  const turned = (line: string) => squared.some(({ kind, refs: [a, b] }) => {
-    const way = kind === 'parallel' ? opposed : leftward;
-    return (a === line || b === line) && way(before, a, b) !== way(after, a, b);
-  });
-  return before.dimensions.every(item => {
-    if (item.kind !== 'point-line' && item.kind !== 'line-line') return true;
-    const { line, side } = standoff(before, item);
-    if (side !== standoff(after, item).side || turned(line)) return false;
-    return item.kind === 'point-line' || (!turned(item.b) && opposed(before, item.a, item.b) === opposed(after, item.a, item.b));
-  });
+ * dimensioned across the line. */
+const sameSides = (before: SketchFeature, after: SketchFeature): boolean => before.dimensions.every(item =>
+  (item.kind !== 'point-line' && item.kind !== 'line-line') || standoff(before, item).side === standoff(after, item).side);
+
+const UNMET = 'These constraints cannot all be satisfied.';
+
+/** Solves the list, which says what `input` is held to, and measures what comes of it. */
+function settle(gcs: GcsWrapper, input: SketchFeature, list: SketchPrimitive[]): { result: Run; sketch?: SketchFeature; problem?: string } {
+  let result!: Run, problem: string | undefined;
+  // The first method moves free geometry least; the others rescue large changes it cannot get right.
+  for (const algorithm of [planegcs.Algorithm.LevenbergMarquardt, planegcs.Algorithm.DogLeg, planegcs.Algorithm.BFGS]) {
+    result = run(gcs, list, algorithm);
+    if (result.conflicting.length) return { result };
+    problem = UNMET;
+    if (result.status === planegcs.SolveStatus.Failed) continue;
+    const sketch = solved(gcs, input), name = collapsed(sketch);
+    if (name) problem = `These constraints would collapse ${name} to nothing.`;
+    // Constraints reported as repeats were never enforced, so they are checked too.
+    else if ([...sketch.constraints, ...sketch.dimensions].every(item => satisfied(sketch, item))) {
+      if (sameSides(input, sketch)) return { result, sketch };
+      problem = 'This would move dimensioned geometry to the other side of its line.';
+    }
+  }
+  return { result, problem };
 }
 
 function analyzeWith(gcs: GcsWrapper, input: SketchFeature): SketchAnalysis {
   const none = new Set<string>();
-  let sketch = input, problem: string | undefined;
-  let result: Run | undefined;
-  // A second and third method rescue large changes the first cannot converge on.
-  for (const algorithm of [planegcs.Algorithm.DogLeg, planegcs.Algorithm.LevenbergMarquardt, planegcs.Algorithm.BFGS]) {
-    result = run(gcs, constraintSystem(gcs, input, none), algorithm);
-    if (result.status !== planegcs.SolveStatus.Failed || result.conflicting.length) break;
-  }
-  const { conflicting, redundant } = result!;
-  if (!conflicting.length) {
-    if (result!.status === planegcs.SolveStatus.Failed) problem = 'These constraints cannot all be satisfied.';
-    else {
-      const next = solved(gcs, input);
-      const name = collapsed(next);
-      // Constraints reported as repeats were never enforced, so they are checked too.
-      if (name) problem = `These constraints would collapse ${name} to nothing.`;
-      else if (![...next.constraints, ...next.dimensions].every(item => satisfied(next, item))) {
-        // A repeat that disagrees is a contradiction, not a repeat.
-        if (redundant.length) conflicting.push(...redundant.splice(0));
-        else problem = 'These constraints cannot all be satisfied.';
-      } else if (!sameSides(input, next)) problem = 'This would move dimensioned geometry to the other side of its line.';
-      else sketch = next;
-    }
-  }
+  const { result, sketch = input, problem: found } = settle(gcs, input, constraintSystem(gcs, input, none));
+  // A repeat that disagrees is a contradiction, not a repeat.
+  const contradicted = found === UNMET && result.redundant.length > 0;
+  const problem = contradicted ? undefined : found;
+  const conflicting = contradicted ? result.redundant : result.conflicting;
+  const redundant = contradicted ? [] : result.redundant;
 
   const over = conflicting.length > 0 || redundant.length > 0 || problem !== undefined;
   const skip = new Set([...conflicting, ...redundant]);
   // Freedom left among the constraints that agree.
-  const dof = over ? run(gcs, constraintSystem(gcs, sketch, skip)).dof : result!.dof;
+  const dof = over ? run(gcs, constraintSystem(gcs, sketch, skip)).dof : result.dof;
   const { points, radii, loose } = problem ? { points: new Set([ORIGIN]), radii: new Set<string>(), loose: () => new Map<string, Loose[]>() } : determined(gcs, sketch, skip, dof);
 
   const elements = new Map<string, DefinitionState>();
@@ -394,10 +421,10 @@ function analyzeWith(gcs: GcsWrapper, input: SketchFeature): SketchAnalysis {
   }
 
   const empty = !sketch.entities.length && !sketch.points.length;
-  let found: ReadonlyMap<string, Loose[]> | undefined;
+  let freedom: ReadonlyMap<string, Loose[]> | undefined;
   return {
     sketch, conflicting, redundant, elements, sized: radii, problem,
-    get loose() { return found ??= loose(); },
+    get loose() { return freedom ??= loose(); },
     state: over ? 'over' : !empty && dof === 0 ? 'full' : 'under',
     dof: Math.max(0, dof),
   };
@@ -412,9 +439,7 @@ function dragWith(gcs: GcsWrapper, sketch: SketchFeature, pull: Pull): SketchFea
     list.push({ id: `drag:y:${id}`, type: 'coordinate_y', p_id: id, y, temporary: true });
   }
   if (pull.radius) list.push({ id: 'drag:radius', type: 'circle_radius', c_id: pull.radius[0], radius: pull.radius[1], temporary: true });
-  if (run(gcs, list).status === planegcs.SolveStatus.Failed) return null;
-  const next = solved(gcs, sketch);
-  return !collapsed(next) && sameSides(sketch, next) && [...next.constraints, ...next.dimensions].every(item => satisfied(next, item)) ? next : null;
+  return settle(gcs, sketch, list).sketch ?? null;
 }
 
 function independentWith(gcs: GcsWrapper, sketch: SketchFeature, groups: Item[][]): number[] {
