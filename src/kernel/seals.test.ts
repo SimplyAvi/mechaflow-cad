@@ -47,10 +47,10 @@ const roundOf = (solid: KernelSolid, internal: boolean): KernelFace => solid.fac
 const groove = (part: PartDocument, face: KernelFace, seal: SealReference, placement: GroovePlacement, extra: Partial<SealGrooveFeature> = {}): PartDocument =>
   putModifier(part, { id: 'seal', kind: 'seal-groove', name: featureName(part, 'seal-groove'), face: face.ref, seal, placement, metadata: {}, ...extra });
 const baseId = (part: PartDocument) => part.features.find(item => item.kind === 'extrude')!.id;
-/** A round boss on the middle of the disc's `face`. */
-function boss(part: PartDocument, radius: number, face: string, depthMm: number): PartDocument {
+/** A round boss on the disc's `face`, in the middle unless `at` says where. */
+function boss(part: PartDocument, radius: number, face: string, depthMm: number, [u, v]: [number, number] = [0, 0]): PartDocument {
   const sketch = newSketch({ featureId: baseId(part), face });
-  const drawn = finishSketch(part, addPoint(addPoint(newDraft(sketch), [0, 0], 'circle'), [radius, 0], 'circle').sketch);
+  const drawn = finishSketch(part, addPoint(addPoint(newDraft(sketch), [u, v], 'circle'), [u + radius, v], 'circle').sketch);
   return extrudeSketch(drawn, drawn.features.at(-1)!.id, depthMm);
 }
 /** A slot 16 wide and 5 deep down the side of the 60 mm disc at +X. */
@@ -171,6 +171,39 @@ describe('a groove with no wall to hold its ring', () => {
     const part = disc(), holed = add(part, 'hole', { face: topOf(solidOf(part)).ref, at: [21, 0], diameterMm: 0.3, depthMm: null });
     const grooved = groove(holed, topOf(solidOf(holed)), { series: 'cord', crossSectionMm: 2.65 }, { ...onFace, path: { shape: 'circle', diameterMm: 42 } });
     expect(evaluatePart(kernel, kernelPart(grooved)).failure?.message).toContain('The groove runs off the face');
+  });
+});
+
+describe('a groove whose mouth is not open all the way round', () => {
+  const closed = 'Part of this groove would be closed over by material, so no ring could be fitted. Choose a face that is clear all the way round, or move the groove.';
+  const small: SealReference = { series: 'metric', crossSectionMm: 2.65, insideDiameterMm: 20 };
+  const failureOf = (part: PartDocument) => evaluatePart(kernel, kernelPart(part)).failure?.message;
+
+  it('is refused round the corner of a block', () => {
+    const block = extruded('Block', { rectangle: [60, 60] }, 20);
+    const corner = solidOf(block).edges.find(edge => Math.abs(edge.midpoint[0] - 60) < 1e-6 && Math.abs(edge.midpoint[1] - 60) < 1e-6)!;
+    const rounded = add(block, 'fillet', { edges: [corner.ref], radiusMm: 12 });
+    expect(failureOf(groove(rounded, roundOf(solidOf(rounded), false), { ...small, insideDiameterMm: 19.6 }, { on: 'round', offsetMm: 10 }))).toBe(closed);
+  });
+
+  it('is refused under a boss already on the face, and cut clear of it', () => {
+    const part = boss(disc(), 4, 'end', 5, [10.75, 0]);
+    const at = (u: number) => groove(part, topOf(solidOf(part)), small, { ...onFace, at: [u, 0] });
+    expect(failureOf(at(0))).toBe(closed);
+    expect(failureOf(at(-10))).toBeUndefined();
+  });
+
+  it('is refused through an arm already on the shaft, and cut clear of it', () => {
+    const shaft = extruded('Shaft', { circle: 30 }, 60);
+    const sketch = newSketch(shaft.datumPlanes.find(item => item.plane === 'XZ')!.id);
+    const drawn = finishSketch(shaft, addPoint(addPoint(newDraft(sketch), [0, 45], 'circle'), [4, 45], 'circle').sketch);
+    const part = extrudeSketch(drawn, drawn.features.at(-1)!.id, 50);
+    const at = (heightMm: number) => {
+      const side = solidOf(part).faces.find(face => face.cylinder && Math.abs(face.cylinder.radiusMm - 30) < 1e-6)!;
+      return groove(part, side, { series: 'as568', dash: '227' }, { on: 'round', offsetMm: heightMm, fromFarEnd: side.cylinder!.direction[2] < 0 });
+    };
+    expect(failureOf(at(45))).toBe(closed);
+    expect(failureOf(at(15))).toBeUndefined();
   });
 });
 

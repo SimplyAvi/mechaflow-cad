@@ -125,8 +125,6 @@ export interface Groove {
   widthMm: number;
   gapMm: number;
   squeezePct: [number, number];
-  /** Which of them are the designer's own and no longer follow the seal. */
-  typed: { depth: boolean; width: boolean; gap: boolean; squeeze: boolean };
 }
 
 type GrooveSpec = Pick<SealGrooveFeature, 'seal' | 'placement' | 'depthMm' | 'widthMm' | 'gapMm' | 'squeeze'>;
@@ -138,7 +136,6 @@ export function grooveOf({ seal, placement, depthMm, widthMm, gapMm, squeeze }: 
   return {
     size, gland, gapMm: gap, depthMm: depthMm ?? round(gland.depthMm - gap, 3), widthMm: widthMm ?? gland.widthMm,
     squeezePct: [squeeze?.minPercent ?? gland.squeezePct[0], squeeze?.maxPercent ?? gland.squeezePct[1]],
-    typed: { depth: depthMm !== undefined, width: widthMm !== undefined, gap: gapMm !== undefined, squeeze: squeeze !== undefined },
   };
 }
 

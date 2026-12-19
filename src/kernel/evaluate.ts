@@ -1002,6 +1002,9 @@ function cutSealGroove(kernel: OcctKernel, build: Build, feature: SealGrooveFeat
       : 'The groove crosses another cut. Move it along the shaft.';
     radial = { featureId: feature.id, diameterMm: radiusMm * 2, internal };
   }
+  // Past its mouth the groove opens onto empty space all the way round, or no ring can be put in it.
+  const mouth = kernel.cut(opening, lined.shape);
+  if (isPart(kernel, kernel.common(mouth, solid.shape), mouth)) throw new FeatureError('Part of this groove would be closed over by material, so no ring could be fitted. Choose a face that is clear all the way round, or move the groove.');
   const next = removeMaterial(kernel, build, solid, tool, feature.id, miss);
   // The groove and the skin round it all have to lie in the part.
   if (isPart(kernel, kernel.cut(lined.shape, solid.shape), lined.shape)) throw new FeatureError(miss);

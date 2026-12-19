@@ -7,7 +7,7 @@
 - **A flat face**: a face seal. The groove is a circle, or for cord a rounded rectangle, centered at U and V on the face. A round groove for a ring takes the diameter that seats the ring against the wall the pressure pushes it to (its outside at the outer wall for pressure from inside, its inside at the inner wall for pressure from outside), unless you type one. Cord takes the diameter you give.
 - **A shaft or a bore**: a radial seal, a given distance from either end of the round face to the middle of the groove. A new groove takes the ring that fits the diameter until you choose a size. AS568 steps are coarse, so some diameters have no size of a given thickness within the usual fit; the check then says so.
 
-The kernel refuses a groove that runs off the face or the end of the round face, has no whole wall on either side, breaks out of a wall, crosses another cut or would split the part. A groove may sit flush against a shoulder, which is then its wall. A groove is not copied by patterns or Mirror.
+The kernel refuses a groove that runs off the face or the end of the round face, has no whole wall on either side, breaks out of a wall, crosses another cut, would be closed over by material so that no ring could be fitted (under a boss or arm, or round a face that is only part of a circle, such as a rounded corner), or would split the part. A groove may sit flush against a shoulder, which is then its wall. A groove is not copied by patterns or Mirror.
 
 ## What seals in it
 
