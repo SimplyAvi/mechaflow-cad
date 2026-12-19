@@ -309,10 +309,10 @@ export function candidates(need: TorqueNeed, efficiency: number, safetyFactor: n
 }
 
 const round = (value: number) => Number(value.toPrecision(5));
-/** Everything the figures rest on, so a later change to any of it shows. The safety factor is not in it: it only moves the verdict. */
 /** Whether cables change what the joint needs: a slack one, or one through the axis, does not. */
 const pulls = (need: TorqueNeed): boolean => Math.abs(need.cableNm) > 1e-6;
 
+/** Everything the figures rest on, so a later change to any of it shows. The safety factor is not in it: it only moves the verdict. */
 export function fingerprintOf(need: TorqueNeed, drive: Pick<MotorDrive, 'mateId' | 'gearRatio' | 'efficiency'>, item: LibraryItem): string {
   return JSON.stringify([
     item.itemId, item.version, drive.mateId, drive.gearRatio, drive.efficiency,
