@@ -185,6 +185,7 @@
 .glyph-revolve { border-radius: 50%; background: conic-gradient(var(--pw-blue) 270deg, transparent 0); }
 .glyph-loft { background: var(--pw-blue); clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%); }
 .glyph-hole { border-radius: 50%; border-width: 3px; }
+.glyph-seal-groove { border-radius: 50%; background: radial-gradient(circle, var(--pw-blue) 1.5px, transparent 2px); }
 .glyph-fillet { background: var(--pw-blue); border-top-right-radius: 7px; }
 .glyph-chamfer { border: 0; background: var(--pw-blue); clip-path: polygon(0 0, 55% 0, 100% 45%, 100% 100%, 0 100%); }
 /* Four copies of one thing, and a screw's slanted flights. */
@@ -198,7 +199,8 @@
 .precision-app .tree-empty { margin: 8px 4px 0; color: var(--pw-muted); font-size: 12px; }
 .precision-app .feature-tree h3.tree-section { margin-top: 14px; }
 .glyph-mate { border-radius: 50%; border-color: var(--pw-amber); }
-.tree-row:has(.glyph-mate) .tree-label { flex: none; }
+/* A long mate name, such as a pin's, wraps beside its dot rather than dropping below it. */
+.tree-row:has(.glyph-mate) .tree-label { flex: 1 1 0; white-space: normal; overflow-wrap: break-word; }
 /* A mate says who moves on whom under its name. */
 .precision-app .tree-row .tree-item.has-note { flex-wrap: wrap; row-gap: 1px; }
 .tree-note { flex-basis: 100%; padding-left: 19px; color: var(--pw-graphite); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
@@ -400,6 +402,16 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .precision-app .task-panel .panel-toggle[aria-expanded="true"] { background: #e7edf3; }
 .precision-app .task-panel .panel-note { color: var(--pw-muted); font-size: 11px; }
 .precision-app .task-panel .panel-problem { margin-top: 8px; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; }
+/* Whether the seal in the open groove is within its limits, one line per limit. */
+/* The verdict stays in view while the fields scroll under it. */
+.seal-glance { position: sticky; top: -10px; z-index: 2; margin: 0 -12px; padding: 4px 12px 6px; border-bottom: 1px solid var(--pw-line); background: var(--pw-surface); font-size: 12px; font-variant-numeric: tabular-nums; }
+.precision-app .task-panel .seal-verdict { margin: 0; padding-left: 8px; border-left: 3px solid #3d7a4e; font-weight: 600; }
+.precision-app .task-panel .seal-verdict.is-fail { border-left-color: var(--pw-amber); color: #8a4c06; }
+.seal-check { margin-top: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.seal-check ul { margin: 0; padding: 0; list-style: none; }
+.seal-check li { margin-top: 4px; line-height: 1.4; }
+.precision-app .task-panel .seal-check .panel-aim { width: 100%; margin-top: 6px; }
+.precision-app .task-panel .panel-note a { color: var(--pw-blue); }
 
 .state-mark { width: 8px; height: 8px; flex: none; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--pw-muted); }
 /* Shape differs as well as color: ring for free, disc for defined, square for conflict. */
@@ -440,6 +452,27 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .dimension-arrow.is-over { fill: var(--pw-over); }
 .dimension-line.is-preview { stroke: var(--pw-blue); }
 .dimension-arrow.is-preview { fill: var(--pw-blue); }
+/* Suggested by Fully define: dashed until it is taken. */
+.sketch-label.is-ghost { border-color: var(--pw-blue); border-style: dashed; color: var(--pw-blue); }
+.sketch-label.is-ghost.is-active { border-style: solid; background: #dce8f4; color: #174f8a; }
+.dimension-line.is-ghost { stroke: var(--pw-blue); stroke-dasharray: 5 4; opacity: 0.75; }
+.dimension-arrow.is-ghost { fill: var(--pw-blue); opacity: 0.75; }
+.dimension-line.is-ghost.is-active { stroke-width: 2; stroke-dasharray: none; opacity: 1; }
+.dimension-arrow.is-ghost.is-active { opacity: 1; }
+.sketch-relation[data-relation^="free-"] { border-color: transparent; background: transparent; color: var(--pw-under); box-shadow: none; }
+/* Its list scrolls inside the panel, under a heading that keeps the way out in reach. */
+.task-panel.is-define { scroll-padding-top: 44px; }
+.is-define .panel-heading { position: sticky; z-index: 1; top: -10px; margin: -10px -12px 4px; padding: 10px 12px 4px; background: white; }
+.precision-app .task-panel .define-all { width: 100%; margin-top: 10px; }
+.precision-app .task-panel .define-group h3 { margin: 12px 0 0; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.define-group ul { margin: 0; padding: 0; list-style: none; }
+.define-row { margin-top: 4px; padding: 5px 6px 6px; border-radius: 5px; box-shadow: inset 3px 0 0 var(--pw-line); }
+.define-row.is-active { background: #eaf2fc; box-shadow: inset 3px 0 0 var(--pw-blue); }
+.precision-app .task-panel .define-row p { margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.define-row.is-left p { color: var(--pw-muted); }
+.define-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.define-actions span { flex: 1; color: var(--pw-muted); font-size: 11px; }
+.precision-app .task-panel .define-actions button { min-height: 28px; padding: 2px 8px; border-color: var(--pw-line); font-size: 12px; }
 /* What holds a curve, marked beside it. */
 .sketch-relation { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 15px; height: 15px; border: 1px solid #9fb7a8; border-radius: 3px; background: #eef6f0e6; color: #1f6b45; }
 .sketch-relation svg, .sketch-cursor svg { width: 11px; height: 11px; }
@@ -1108,6 +1141,7 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .exact-values { margin-top: 8px; }
 .exact-values summary { min-height: 28px; cursor: pointer; color: var(--pw-blue); font-size: 12px; line-height: 28px; }
 .feature-form .panel-actions { position: sticky; bottom: -12px; margin-bottom: -12px; padding: 4px 0 12px; background: var(--pw-surface); }
+.feature-form .panel-actions .panel-problem { flex: 1 0 100%; }
 .precision-building { position: absolute; top: 56px; left: 12px; padding: 5px 10px; border: 1px solid var(--pw-line); border-radius: 999px; background: var(--pw-surface); color: var(--pw-muted); font-size: 12px; }
 
 @media (max-width: 760px) {

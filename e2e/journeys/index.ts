@@ -1,6 +1,7 @@
 import type { Journey } from '../gate/types';
+import { forearm } from './forearm';
 import { humanHand } from './human-hand';
 import { robotArm, robotArmMake } from './robot-arm';
 import { vehicle } from './vehicle';
 
-export const journeys: Journey[] = [robotArm, robotArmMake, humanHand, vehicle];
+export const journeys: Journey[] = [robotArm, robotArmMake, humanHand, vehicle, forearm];

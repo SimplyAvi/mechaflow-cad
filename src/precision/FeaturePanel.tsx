@@ -10,6 +10,7 @@ import { FastenerFields, HoleScrew } from './ScrewFields';
 import { GrooveFields, KeywayFields } from './ShaftFields';
 import { BearingSeatFields } from './BearingSeatFields';
 import { CenterFields, Depth } from './PlacementFields';
+import { SealGrooveFields } from './SealGrooveFields';
 import { featureDetail, type Modeling } from './useModeling';
 import { noHighlight } from './TopologyScene';
 
@@ -116,9 +117,10 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
   else if (draft.kind === 'ring-groove') fields = <GrooveFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
   else if (draft.kind === 'bearing-seat') fields = <BearingSeatFields key={draft.id ?? 'new'} modeling={modeling} draft={draft} />;
   else if (draft.kind === 'fastener') fields = <FastenerFields key={draft.id} modeling={modeling} draft={draft} />;
+  else if (draft.kind === 'seal-groove') fields = <SealGrooveFields modeling={modeling} draft={draft} />;
   else fields = <EdgeFields modeling={modeling} draft={draft} />;
 
-  return <section key={document?.id} className={`task-panel${draft.kind === 'hole' || draft.kind === 'loft' || draft.kind === 'keyway' || draft.kind === 'ring-groove' || draft.kind === 'bearing-seat' ? ' is-tall' : ''}`} data-workspace-overlay="true" aria-label={existing ? `Edit ${existing.name}` : verbs.title}>
+  return <section key={document?.id} className={`task-panel${draft.kind === 'hole' || draft.kind === 'loft' || draft.kind === 'keyway' || draft.kind === 'ring-groove' || draft.kind === 'seal-groove' || draft.kind === 'bearing-seat' ? ' is-tall' : ''}`} data-workspace-overlay="true" aria-label={existing ? `Edit ${existing.name}` : verbs.title}>
     <div className="panel-heading">
       <h2>{existing ? `Edit ${existing.name}` : verbs.title}</h2>
       <button type="button" className="panel-close" aria-label="Close editor" onClick={onClose}>×</button>
@@ -129,8 +131,9 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
         <p>The geometry kernel is not running. {kernelError}</p>
         <button type="button" onClick={retryKernel}>Retry</button>
       </div>}
-      {editor.problem && <p className="panel-problem" role="alert">{editor.problem}</p>}
       <div className="panel-actions">
+        {/* Kept with the buttons, which stay in view: a long form would leave the reason below the fold. */}
+        {editor.problem && <p className="panel-problem" role="alert">{editor.problem}</p>}
         <button type="button" onClick={onClose}>Cancel</button>
         <button type="submit" className="is-primary" disabled={editor.checking || noAxis || (needsTopology && !topology)} aria-busy={editor.checking}>
           {editor.checking ? 'Checking…' : existing ? 'Apply' : verbs.create}

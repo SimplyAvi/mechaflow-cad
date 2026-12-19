@@ -5,6 +5,9 @@ import { migrateRecentProjects, settleCockpitSaves } from './cockpitSession';
 import { newCharter, normalizePurpose, purposeProblem, withPrintEverything, type Charter, type PurposeSource } from './charter';
 import { openProjects, projectNameProblem, Workspace, type OpenProjects, type ProjectEntry, type WorkspaceState } from './workspace';
 import type { WorkspaceDirectory } from './workspaceDirectory';
+import { holdsMeasurements } from '../measure/share';
+import type { ShareQuestion } from '../measure/ShareDialog';
+import { SavedDocuments } from '../precision/savedDocuments';
 
 const reason = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 const empty: WorkspaceState = { activeProjectId: null, projects: [], deleted: [] };
@@ -80,6 +83,7 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
   const [leading, setLeading] = useState(false);
   /** What the last change did, for the status line. A new object each time. */
   const [announcement, setAnnouncement] = useState<{ text: string } | null>(null);
+  const [sharing, setSharing] = useState<ShareQuestion | null>(null);
   const acting = useRef(false);
   /** The charter change in flight, which the next one waits for. */
   const charterTurn = useRef(Promise.resolve(true));
@@ -246,17 +250,36 @@ export function useWorkspace(openWorkspace: () => Promise<WorkspaceDirectory>) {
         setHistory(stack => without(stack, project.id));
       }),
     recover: (project: ProjectEntry) => lasting(() => `Restored ${project.name}.`, current => current.recover(project.id)),
-    /** Hand the project to `save` as one file. Loaded only when asked for. */
-    exportBundle: (project: ProjectEntry, save: (name: string, bytes: Uint8Array) => string) => {
-      let summary = '';
-      return lasting(() => summary, async current => {
-        const [{ exportBundle }, shared] = await Promise.all([import('../library/bundle'), sharedView(current)]);
-        await settleCockpitSaves(project.id);
-        const result = await exportBundle({ projectId: project.id, name: project.name, charter: await current.charter(project.id), unitSystem: await current.unitSystem(project.id), directory: current.project(project.id), shared });
-        const file = save(project.name, result.bytes);
-        summary = `Exported ${file}: ${result.documents} ${result.documents === 1 ? 'document' : 'documents'}, ${result.parts} library ${result.parts === 1 ? 'part' : 'parts'}.`
-          + (result.missing.length ? ` ${result.missing.length} library ${result.missing.length === 1 ? 'version has' : 'versions have'} no copy and ${result.missing.length === 1 ? 'is' : 'are'} not in it.` : '');
-      });
+    /** Asked by ProjectSwitcher when the project holds body measurements. */
+    sharing,
+    endSharing: () => setSharing(null),
+    /** Hand the project to `save` as one file. Loaded only when asked for. A project that holds body
+     * measurements is asked about first, and nothing is written until that is answered. */
+    exportBundle: async (project: ProjectEntry, save: (name: string, bytes: Uint8Array) => string) => {
+      const write = async (includeMeasurements: boolean | null) => {
+        let summary = '', ask = false;
+        const done = await act(async current => {
+          const directory = current.project(project.id);
+          if (includeMeasurements === null && (await new SavedDocuments(directory).list()).documents.some(item => holdsMeasurements(item.file.document))) {
+            ask = true;
+            return;
+          }
+          const [{ exportBundle }, shared] = await Promise.all([import('../library/bundle'), sharedView(current)]);
+          await settleCockpitSaves(project.id);
+          const result = await exportBundle({ projectId: project.id, name: project.name, charter: await current.charter(project.id), unitSystem: await current.unitSystem(project.id), directory, shared, includeMeasurements: includeMeasurements ?? false });
+          const file = save(project.name, result.bytes);
+          summary = `Exported ${file}: ${result.documents} ${result.documents === 1 ? 'document' : 'documents'}, ${result.parts} library ${result.parts === 1 ? 'part' : 'parts'}.`
+            + (result.missing.length ? ` ${result.missing.length} library ${result.missing.length === 1 ? 'version has' : 'versions have'} no copy and ${result.missing.length === 1 ? 'is' : 'are'} not in it.` : '');
+        });
+        if (!done) return;
+        // Asked once the change above has ended, so the answer is never refused as a second one.
+        if (ask) setSharing({ title: `Export ${project.name} bundle`, confirm: 'Export bundle', run: include => void write(include) });
+        else {
+          setLeading(false);
+          setAnnouncement({ text: summary });
+        }
+      };
+      await write(null);
     },
     /** Make a new project from a bundle file and switch to it. */
     importBundle: (file: File) => {

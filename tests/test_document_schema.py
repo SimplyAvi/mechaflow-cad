@@ -721,16 +721,16 @@ def test_planes_patterns_and_threads_round_trip_and_a_2_26_document_opens_withou
     assert dump_document(read_document(earlier))["schema_version"] == DOCUMENT_SCHEMA_VERSION
 
 
-@pytest.mark.parametrize("version", ["2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35"])
+@pytest.mark.parametrize("version", ["2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41"])
 def test_an_earlier_document_with_planes_patterns_and_threads_opens_unchanged_as_the_current_version(version: str) -> None:
     saved = load("referenced.mfpart.json")
     opened = dump_document(read_document({**saved, "schema_version": version}))
     assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
-@pytest.mark.parametrize("version", ["2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35"])
+@pytest.mark.parametrize("version", ["2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41"])
 def test_an_earlier_part_with_sketches_on_faces_and_revolves_opens_unchanged_as_the_current_version(version: str) -> None:
-    """2.30 to 2.37 add only optional fields, feature kinds and metadata records, so each step from 2.29 changes the number alone."""
+    """Every step since 2.29 adds only optional fields, feature kinds and metadata records, so it changes the number alone."""
     saved = load("modeled.mfpart.json")
     opened = dump_document(read_document({**saved, "schema_version": version}))
     assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
@@ -738,11 +738,74 @@ def test_an_earlier_part_with_sketches_on_faces_and_revolves_opens_unchanged_as_
 
 def test_a_2_33_part_opens_as_the_current_version_and_keeps_the_records_2_33_adds_in_metadata() -> None:
     saved = load("modeled.mfpart.json")
+    assert dump_document(read_document({**saved, "schema_version": "2.32"})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
+
     held = [{"edge": {"faces": [{"featureId": "extrude", "face": "end"}, {"featureId": "extrude", "face": "side:a"}], "index": 0}, "distanceMm": -8.5}]
     sketch = next(feature for feature in saved["document"]["features"] if feature["kind"] == "sketch")
     sketch["metadata"] = {**sketch["metadata"], "snapRelations": [], "joinedPoints": [], "dimensionPlacement": {}}
     saved["document"]["features"][-1]["metadata"] = {"holePosition": held}
     assert dump_document(read_document({**saved, "schema_version": "2.33"})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
+
+
+def test_a_distance_may_be_held_across_or_up_alone_and_must_agree_with_the_sketch_on_that_axis() -> None:
+    saved = load("modeled.mfpart.json")
+    sketch = next(feature for feature in saved["document"]["features"] if feature["kind"] == "sketch")
+    start, end = sketch["points"][0], sketch["points"][2]
+    across = end["uv"][0] - start["uv"][0]
+    assert across and end["uv"][1] != start["uv"][1]
+    ends = (start, end) if across > 0 else (end, start)
+    held = {"id": "across", "kind": "distance", "start": ends[0]["id"], "end": ends[1]["id"], "valueMm": abs(across), "axis": "u"}
+    sketch["dimensions"] = [held]
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+    # The other way along the axis, or the straight distance, is a different value.
+    for wrong in ({**held, "start": held["end"], "end": held["start"]}, {**held, "axis": "v"}, {key: value for key, value in held.items() if key != "axis"}):
+        sketch["dimensions"] = [wrong]
+        with pytest.raises(ValueError):
+            read_document(saved)
+
+
+def test_a_2_34_counterbored_hole_opens_unchanged_as_the_current_version() -> None:
+    """2.39 added only pins beside screws, so a screw's hole from 2.34 or 2.33 changes the number alone."""
+    saved = load("featured.mfpart.json")
+    hole = next(feature for feature in saved["document"]["features"] if feature["kind"] == "hole")
+    screw = {"component": "screw", "type": "socket-head", "thread": "M5x0.8", "grade": "8.8", "lengthMm": None, "fit": "normal", "check": {"shearN": 250, "planes": 2, "through": "threads"}}
+    for version, standard in (("2.34", {**screw, "seat": "counterbore"}), ("2.33", screw)):
+        hole["standard"] = standard
+        opened = dump_document(read_document({**saved, "schema_version": version}))
+        assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
+
+
+def test_a_2_35_shaft_with_its_keyway_and_ring_groove_opens_unchanged_as_the_current_version() -> None:
+    saved = load("shafted.mfpart.json")
+    opened = dump_document(read_document({**saved, "schema_version": "2.35"}))
+    assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
+
+
+def test_a_2_36_loft_opens_unchanged_as_the_current_version() -> None:
+    saved = load("lofted.mfpart.json")
+    opened = dump_document(read_document({**saved, "schema_version": "2.36"}))
+    assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
+
+
+def test_a_2_39_hole_made_for_a_pin_opens_unchanged_as_the_current_version() -> None:
+    """The last version before a distance dimension could be held across or up alone."""
+    saved = load("featured.mfpart.json")
+    hole = next(feature for feature in saved["document"]["features"] if feature["kind"] == "hole")
+    hole["standard"] = {"component": "pin", "type": "clevis", "diameterMm": 6, "grade": "St", "lengthMm": None, "fit": "clearance"}
+    opened = dump_document(read_document({**saved, "schema_version": "2.39"}))
+    assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
+
+
+def test_a_hole_made_for_a_pin_is_kept_and_an_unknown_pin_is_refused() -> None:
+    saved = load("featured.mfpart.json")
+    hole = next(feature for feature in saved["document"]["features"] if feature["kind"] == "hole")
+    hole["standard"] = {"component": "pin", "type": "clevis", "diameterMm": 6, "grade": "St", "lengthMm": None, "fit": "clearance", "check": {"shearN": 250, "planes": None, "strengthMpa": 300}}
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+    for wrong in ({"type": "taper"}, {"grade": "8.8"}, {"fit": "tapped"}):
+        with pytest.raises(ValueError):
+            read_document({**saved, "document": {**saved["document"], "features": [{**feature, "standard": {**feature["standard"], **wrong}} if feature is hole else feature for feature in saved["document"]["features"]]}})
 
 
 @pytest.mark.parametrize("case", load("invalid-reference-cases.json"), ids=lambda case: case["name"])
@@ -770,10 +833,10 @@ def test_invalid_bearing_seats_are_rejected(case: dict[str, Any]) -> None:
         read_document(broken)
 
 
-def test_a_2_36_loft_opens_unchanged_as_the_current_version() -> None:
-    """2.37 adds only the bearing seat feature, so a 2.36 file changes its number alone."""
-    saved = load("lofted.mfpart.json")
-    opened = dump_document(read_document({**saved, "schema_version": "2.36"}))
+def test_a_2_41_shaft_opens_unchanged_as_the_current_version() -> None:
+    """2.42 adds only the bearing seat feature, so a 2.41 file changes its number alone."""
+    saved = load("shafted.mfpart.json")
+    opened = dump_document(read_document({**saved, "schema_version": "2.41"}))
     assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
@@ -809,7 +872,7 @@ def test_a_brief_may_record_requirements_with_nothing_said_and_an_earlier_docume
     schema_validator().validate(saved)
     assert dump_document(read_document(saved)) == saved
 
-    for version in ("2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35"):
+    for version in ("2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41"):
         earlier = copy.deepcopy(saved)
         earlier["schema_version"] = version
         assert dump_document(read_document(earlier)) == saved
@@ -855,8 +918,117 @@ def test_a_loft_round_trips_and_earlier_documents_open_unchanged_without_one() -
     assert {"keyway", "ring-groove"} <= {feature["kind"] for feature in shaft["document"]["features"]}
     assert dump_document(read_document({**shaft, "schema_version": "2.35"})) == shaft
 
+    # And the loft itself, in a file of the version that added it.
+    assert dump_document(read_document({**saved, "schema_version": "2.36"})) == saved
+
 
 @pytest.mark.parametrize("case", load("invalid-loft-cases.json"), ids=lambda case: case["name"])
 def test_an_invalid_loft_is_rejected(case: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         read_document(patched(load("lofted.mfpart.json"), case["set"]))
+
+
+MEASURED_REFERENCE = {
+    "id": "arm",
+    "kind": "forearm",
+    "arm": "right",
+    "readings": [
+        {"id": "r1", "distanceMm": 15, "circumferenceMm": 165, "widthMm": 58, "method": "calipers"},
+        {"id": "r2", "distanceMm": None, "circumferenceMm": None, "widthMm": None, "method": None},
+    ],
+    "points": [{"id": "p1", "kind": "sore", "name": "Patch", "distanceMm": 40, "around": "top-thumb"}],
+    "posture": "Palm down",
+    "takenOn": "2026-12-19",
+    "notes": "",
+}
+
+
+def with_measurement(saved: dict, reference: dict) -> dict:
+    return {**saved, "document": {**saved["document"], "measuredReference": reference}}
+
+
+@pytest.mark.parametrize("fixture", ["referenced.mfpart.json", "full.mfassembly.json"])
+def test_a_measured_reference_round_trips_and_a_2_36_document_opens_without_one(fixture: str) -> None:
+    saved = load(fixture)
+    measured = with_measurement(saved, MEASURED_REFERENCE)
+    schema_validator().validate(measured)
+    assert dump_document(read_document(measured)) == measured
+    assert dump_document(read_document({**saved, "schema_version": "2.36"})) == saved
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({"readings": [MEASURED_REFERENCE["readings"][0]] * 2}, "body reading"),
+        ({"points": [MEASURED_REFERENCE["points"][0]] * 2}, "body point"),
+        ({"takenOn": "19 December"}, "takenOn"),
+        ({"readings": [{**MEASURED_REFERENCE["readings"][0], "widthMm": -1}]}, "widthMm"),
+    ],
+)
+def test_a_measured_reference_that_cannot_be_right_is_refused(change: dict, said: str) -> None:
+    saved = load("referenced.mfpart.json")
+    with pytest.raises(ValueError, match=said):
+        read_document(with_measurement(saved, {**MEASURED_REFERENCE, **change}))
+
+
+def _sealed(**changes: Any) -> dict[str, Any]:
+    """The featured plate with one face seal groove on its top."""
+
+    saved = load("featured.mfpart.json")
+    groove: dict[str, Any] = {
+        "id": "seal", "kind": "seal-groove", "name": "Seal groove 1", "face": {"featureId": "extrude", "face": "end"},
+        "seal": {"series": "metric", "crossSectionMm": 2.65, "insideDiameterMm": 10},
+        "placement": {"on": "face", "at": [20, 15], "path": {"shape": "circle"}, "pressure": "internal"},
+        "metadata": {},
+    }
+    saved["document"]["features"].append({**groove, **changes})
+    return saved
+
+
+@pytest.mark.parametrize("changes", [
+    {},
+    {"seal": {"series": "as568", "dash": "214"}, "placement": {"on": "round", "offsetMm": 0, "fromFarEnd": True}},
+    {"seal": {"series": "cord", "crossSectionMm": 3.55}, "depthMm": 2.6, "widthMm": 5, "gapMm": 0,
+     "squeeze": {"minPercent": 20, "maxPercent": 30},
+     "placement": {"on": "face", "at": [0, 0], "pressure": "external",
+                   "path": {"shape": "rectangle", "lengthMm": 40, "widthMm": 20, "cornerRadiusMm": 6}}},
+    {"squeeze": {"minPercent": 25}},
+    {"squeeze": {"maxPercent": 28}},
+], ids=["face groove", "round groove", "cord gasket with its own figures", "only the least squeeze", "only the most squeeze"])
+def test_a_seal_groove_is_kept_as_saved(changes: dict[str, Any]) -> None:
+    saved = _sealed(**changes)
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+
+
+def test_a_2_37_part_opens_as_the_current_version_with_only_its_version_changed() -> None:
+    saved = load("featured.mfpart.json")
+    assert dump_document(read_document({**saved, "schema_version": "2.37"})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
+
+
+@pytest.mark.parametrize("changes", [
+    {"seal": {"series": "cord", "crossSectionMm": 3.55}, "placement": {"on": "round", "offsetMm": 4}},
+    {"placement": {"on": "face", "at": [0, 0], "pressure": "internal",
+                   "path": {"shape": "rectangle", "lengthMm": 40, "widthMm": 20, "cornerRadiusMm": 6}}},
+    {"squeeze": {"minPercent": 30, "maxPercent": 20}},
+    {"depthMm": 0},
+    {"gapMm": -1},
+    {"face": {"featureId": "gone", "face": "end"}},
+], ids=["cord round a shaft", "a ring on a rectangle", "squeeze limits reversed", "no depth", "negative gap", "missing face"])
+def test_an_impossible_seal_groove_is_rejected(changes: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(_sealed(**changes))
+
+
+def test_a_2_40_measured_arm_opens_unchanged_and_2_41_keeps_what_photos_made_of_a_line() -> None:
+    saved = with_measurement(load("referenced.mfpart.json"), MEASURED_REFERENCE)
+    assert dump_document(read_document({**saved, "schema_version": "2.40"})) == saved
+
+    first, second = MEASURED_REFERENCE["readings"]
+    photo = {"distanceMm": 15, "circumferenceMm": 162, "widthMm": 60, "used": ["width"]}
+    photographed = with_measurement(load("referenced.mfpart.json"), {**MEASURED_REFERENCE, "readings": [{**first, "photo": photo}, second]})
+    schema_validator().validate(photographed)
+    assert dump_document(read_document(photographed)) == photographed
+    for wrong in ({**photo, "used": ["depth"]}, {key: value for key, value in photo.items() if key != "circumferenceMm"}):
+        with pytest.raises(ValueError, match="photo"):
+            read_document(with_measurement(load("referenced.mfpart.json"), {**MEASURED_REFERENCE, "readings": [{**first, "photo": wrong}]}))

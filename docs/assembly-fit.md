@@ -22,7 +22,7 @@ A run is remembered for the session, per document, and compared to the assembly 
 
 ## Export
 
-The panel's **Download STEP** (**Save STEP** in the desktop app) writes one file in millimetres with the exact solid of every component, each named as it is in the tree and standing where it is placed. It re-imports as an assembly with parts in place. A component that cannot be built is left out and the panel says which. It warns about what is unchecked, failing or out of date, and the file is made all the same. The part mesh export (STL or 3MF) carries the same warnings in its "Before you print" note, and a part's note also lists assemblies that use it whose fit has not been checked or fails.
+The panel's **Download STEP** (**Save STEP** in the desktop app) writes one file in millimetres with the exact solid of every component, each named as it is in the tree and standing where it is placed. It re-imports as an assembly with parts in place. A component that cannot be built is left out and the panel says which. It warns about what is unchecked, failing or out of date, and none of that stops the file; only an assembly holding parts to be [worn](measuring.md#before-anyone-wears-it) needs a tick first. The part mesh export (STL or 3MF) carries the same warnings in its "Before you print" note, and a part's note also lists assemblies that use it whose fit has not been checked or fails.
 
 Limits: a standard part or imported primitive with further features on it is not built; the hole check is the heuristic above; results are not persisted.
 

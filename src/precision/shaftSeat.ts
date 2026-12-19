@@ -2,7 +2,7 @@
  * round the axis it looks. The kernel cuts from this and the view previews from it, so they agree. */
 import { faceKey, unsplit } from '../kernel/references';
 import type { KernelCylinder, KernelFace, KernelSolid, Span } from '../kernel/types';
-import type { FaceReference, PartDocument } from './documents';
+import type { FaceReference, PartDocument, PartFeature } from './documents';
 import type { Vec3 } from './model';
 
 const add = (a: Vec3, b: Vec3, scale: number): Vec3 => [a[0] + b[0] * scale, a[1] + b[1] * scale, a[2] + b[2] * scale];
@@ -31,10 +31,13 @@ export const surfaceRef = (ref: FaceReference): FaceReference => ({ featureId: r
 /** A round surface whole, and the pieces it is in. */
 export interface RoundSurface { key: string; ref: FaceReference; cylinder: KernelCylinder; pieces: KernelCylinder[]; face: KernelFace }
 
+/** Whether a feature cuts a keyway or a groove, whose own round walls and floor are no shaft or bore. */
+export const cutsSeat = (feature: PartFeature): boolean => feature.kind === 'keyway' || feature.kind === 'ring-groove' || feature.kind === 'seal-groove';
+
 /** Every round shaft and bore of the solid, once each, in the order of its faces. The walls of a keyway or
  * a groove are not offered, nor is anything of a bearing seat but the journal, which can take a ring groove. */
 export function roundSurfaces(solid: KernelSolid, part: Pick<PartDocument, 'features'>): RoundSurface[] {
-  const cuts = new Set(part.features.flatMap(feature => feature.kind === 'keyway' || feature.kind === 'ring-groove' ? [feature.id] : []));
+  const cuts = new Set(part.features.flatMap(feature => cutsSeat(feature) ? [feature.id] : []));
   const seats = new Set(part.features.flatMap(feature => feature.kind === 'bearing-seat' ? [feature.id] : []));
   const found = new Map<string, KernelFace[]>();
   for (const face of solid.faces) {

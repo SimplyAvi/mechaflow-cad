@@ -1,7 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Step, StepContext } from '../gate/types';
 import { armPlanSize } from '../video/plan';
+import { aroundOval, dotPlaces, edgePlaces, FOREARM, onSheet, render, seenAt, shots, sizeAt } from '../../src/measure/photo/testScene';
+import { toPng } from '../gate/png';
 import { cockpitPath, workspacePath } from '../gate/environment';
 import {
   addPart, canvas, labelSelectedPart, openAssembly, openAuthoringTools, openCockpit, openMode,
@@ -706,11 +708,12 @@ export const intentCardFits = (id: string, sentence: string, kind: RegExp): Step
         await page.setViewportSize(size);
         await openWorkspace(context);
         const card = page.getByRole('region', { name: 'Start a design' });
-        // Before anything is said, the whole first screen is in view: the three starts and the sentence.
+        // Before anything is said, the whole first screen is in view: the four starts and the sentence.
         for (const control of [
           card.getByRole('button', { name: 'Sketch a part' }),
           card.getByRole('button', { name: 'Lay out a machine' }),
           card.getByRole('button', { name: 'Use a starter' }),
+          card.getByRole('button', { name: 'Measure something' }),
           card.getByRole('textbox', { name: 'What are you building?' }),
         ]) await expect(control).toBeInViewport({ ratio: 1 });
         await expect.poll(() => card.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
@@ -728,7 +731,7 @@ export const intentCardFits = (id: string, sentence: string, kind: RegExp): Step
   },
 });
 
-/** New design, from the ribbon: the three starts and the optional sentence. */
+/** New design, from the ribbon: the four starts and the optional sentence. */
 const newDesign = async ({ page }: StepContext): Promise<Locator> => {
   await page.getByRole('button', { name: 'New design…' }).click();
   return page.getByRole('dialog', { name: 'New design' });
@@ -736,13 +739,13 @@ const newDesign = async ({ page }: StepContext): Promise<Locator> => {
 
 export const threeStarts = (id: string): Step => ({
   id: `${id}.three-starts`,
-  title: 'A design starts by sketching a part, laying out a machine or using a starter, and none asks a question first',
+  title: 'A design starts by sketching a part, laying out a machine, using a starter or measuring something, and none asks a question first',
   run: async (context) => {
     const { page, expect } = context;
     await openWorkspace(context);
     let dialog = await newDesign(context);
     const ways = dialog.getByRole('list', { name: 'Ways to start' }).getByRole('button');
-    await expect(ways).toHaveCount(3);
+    await expect(ways).toHaveCount(4);
     const widths = await ways.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().width));
     expect(new Set(widths).size).toBe(1);
 
@@ -763,7 +766,7 @@ export const threeStarts = (id: string): Step => ({
     await starter.click();
     const starters = dialog.getByRole('group', { name: 'Choose a starter' });
     await expect(starters.getByRole('button').first()).toBeFocused();
-    // Escape goes back to the three starts and leaves the dialog open.
+    // Escape goes back to the four starts and leaves the dialog open.
     await page.keyboard.press('Escape');
     await expect(starter).toBeFocused();
     await starter.click();
@@ -773,6 +776,78 @@ export const threeStarts = (id: string): Step => ({
     await expectRecorded(context, [['Fingers', '3', 'Assumed']]);
 
     await leaveForCockpit(context);
+  },
+});
+
+export const measureArm = (id: string): Step => ({
+  id: `${id}.measure-arm`,
+  title: 'An arm typed in from a tape measure is drawn between its readings, gets test rings that export only once ticked for a clinician, reopens, and leaves the project only when included',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Measure something' }).click();
+    const panel = page.getByRole('complementary', { name: 'Measure' });
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    const field = (name: string) => panel.getByRole('textbox', { name, exact: true });
+    await panel.getByRole('radio', { name: 'Right' }).check();
+    for (const [index, [from, around, width]] of [['15', '165', '58'], ['105', '215', '74'], ['195', '262', '93']].entries()) {
+      await field(`Reading ${index + 1}, distance from wrist`).fill(from);
+      await field(`Reading ${index + 1}, around`).fill(around);
+      await field(`Reading ${index + 1}, width`).fill(width);
+    }
+    await expect(viewport).toHaveAttribute('data-measured-sections', '3');
+    await expect(panel.getByRole('status')).toContainText('Drawn only from 15 mm to 195 mm');
+
+    await panel.getByRole('button', { name: 'Make 3 test rings' }).click();
+    const rings = panel.getByRole('list', { name: 'Test rings made' });
+    await expect(rings.getByRole('listitem')).toHaveCount(3);
+    await expect(panel.getByRole('button', { name: 'Update test rings' })).toBeDisabled();
+    await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
+
+    const name = await page.getByRole('textbox', { name: 'Document name' }).inputValue();
+    await saveDocumentNamed(context, name);
+
+    /** The copy a download gives, with the box as it is or ticked. */
+    const downloaded = async (include: boolean): Promise<string> => {
+      await documentCommand(page, 'Download').click();
+      const question = page.getByRole('dialog', { name: `Download ${name}` });
+      const box = question.getByRole('checkbox', { name: 'Include body measurements' });
+      await expect(box).not.toBeChecked();
+      if (include) await box.check();
+      const download = page.waitForEvent('download');
+      await question.getByRole('button', { name: 'Download' }).click();
+      return readFileSync(await (await download).path(), 'utf8');
+    };
+    const shared = await downloaded(false);
+    expect(shared).toContain('Test ring at 15 mm');
+    expect(shared).not.toContain('measuredReference');
+    expect(await downloaded(true)).toContain('measuredReference');
+
+    await page.reload();
+    await ribbonTab(page, 'Assembly');
+    await documentCommand(page, 'Measure arm').click();
+    await expect(field('Reading 2, around')).toHaveValue('215');
+    await expect(rings.getByRole('listitem')).toHaveCount(3);
+
+    // A ring is worn, so no file of it is made before the clinician tick, which its design keeps.
+    const ring = 'Test ring at 15 mm';
+    await rings.getByRole('button', { name: `Open ${ring}` }).click();
+    const printFile = page.getByRole('region', { name: `Print file of ${ring}` });
+    const tick = printFile.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' });
+    const stl = printFile.getByRole('button', { name: 'Download STL' });
+    await page.getByRole('button', { name: 'Export STL or 3MF' }).click();
+    await expect(printFile).toContainText('A clinician must check fit');
+    await expect(stl).toBeDisabled();
+    await tick.check();
+    const download = page.waitForEvent('download');
+    await stl.click();
+    expect(readFileSync(await (await download).path()).subarray(0, 80).toString()).toContain('clinician must check before wear');
+    await saveDocumentNamed(context, ring);
+    await page.reload();
+    await ribbonTab(page, 'Features');
+    await page.getByRole('button', { name: 'Export STL or 3MF' }).click();
+    await expect(tick).toBeChecked();
   },
 });
 
@@ -1085,8 +1160,8 @@ export const partPictures = (id: string): Step => ({
 
     // Browsing is by picture: each option shows its part, and a list is one press away.
     await expect(parts.getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(options).toHaveCount(86);
-    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(86);
+    await expect(options).toHaveCount(100);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(100);
 
     // Words people use find parts the catalog names differently.
     for (const [words, name] of [
@@ -2846,6 +2921,68 @@ export const drawFreely = (id: string): Step => ({
     await expect(depth).not.toHaveValue(before);
     await page.getByRole('button', { name: 'Create extrusion' }).click();
     await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(/Volume\s*[\d,.]+ mm³/);
+
+    await leaveForCockpit(context);
+  },
+});
+
+/** Ask what is still free in a drawn sketch, take some suggestions, leave one, and carry on. */
+export const fullyDefine = (id: string): Step => ({
+  id: `${id}.fully-define`,
+  title: 'Ask to fully define a drawn sketch: keep, type and skip suggested values on the drawing, then finish with one left free',
+  run: async (context) => {
+    const { page, expect } = context;
+    const sketch = await beginSketch(context, 'Rectangle');
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
+    await page.waitForTimeout(600);
+    const box = (await viewport.boundingBox())!;
+    const at = (x: number, y: number): [number, number] => [box.x + box.width * x, box.y + box.height * y];
+    await page.mouse.move(...at(0.32, 0.25));
+    await page.mouse.down();
+    await page.mouse.move(...at(0.58, 0.58), { steps: 8 });
+    await page.mouse.up();
+    await page.getByRole('button', { name: 'Circle', exact: true }).click();
+    await page.mouse.click(...at(0.41, 0.38));
+    await page.mouse.click(...at(0.44, 0.38));
+    await expect(sketch.state).toContainText('Under-defined · 7 sizes or positions left');
+
+    // Nothing is asked of the user until they ask for it.
+    const panel = page.getByRole('region', { name: 'Fully define' });
+    const suggested = page.locator('.sketch-label.is-ghost');
+    await expect(panel).toHaveCount(0);
+    await expect(suggested).toHaveCount(0);
+    await page.getByRole('button', { name: 'Fully define', exact: true }).click();
+    const rows = panel.getByRole('listitem');
+    await expect(rows).toHaveCount(7);
+    await expect(suggested).toHaveCount(7);
+
+    // A value on the drawing finds its row, and typing into it moves the sketch.
+    await suggested.filter({ hasText: 'Ø' }).click();
+    const size = panel.getByRole('button', { name: /^Keep as drawn: Circle 1, Size/ });
+    await expect(size).toBeFocused();
+    await panel.getByRole('button', { name: /^Type value: Circle 1, Size/ }).click();
+    const value = page.getByRole('textbox', { name: /^Diameter/ });
+    await expect(value).toBeFocused();
+    await value.fill('10');
+    await value.press('Enter');
+    await expect(sketch.elements.getByRole('button', { name: /^Remove Diameter 10 mm/ })).toBeVisible();
+    await expect(rows).toHaveCount(6);
+
+    await panel.getByRole('button', { name: /^Keep as drawn: .*Length/ }).first().click();
+    await expect(rows).toHaveCount(5);
+    await panel.getByRole('button', { name: /^Skip: Circle 1, Position up/ }).click();
+    await expect(panel.getByText('Left free')).toBeVisible();
+    await panel.getByRole('button', { name: 'Keep all as drawn' }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(panel.getByRole('status').first()).toContainText('Under-defined · 1 size or position left');
+
+    // Closing it leaves that one free, and nothing waits for it.
+    await panel.getByRole('button', { name: 'Close Fully define' }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(sketch.state).toContainText('Under-defined · 1 size or position left');
+    await page.getByRole('button', { name: 'Finish sketch' }).first().click();
+    await expect(page.getByRole('region', { name: 'Next step' })).toBeVisible();
 
     await leaveForCockpit(context);
   },
@@ -6013,5 +6150,152 @@ export const powerBudget = (id: string, sentence: string, kind: RegExp): Step =>
     await expect(fuse).toContainText('Pass');
     await saveDocumentNamed(context, design);
     await leaveWorkspace(context);
+  },
+});
+
+export const measurePhotos = (id: string): Step => ({
+  id: `${id}.measure-photos`,
+  title: 'An arm measured from three photos of it on the printed sheet fills the table beside the tape, asks again where the two disagree, and keeps the numbers and nothing of the photos',
+  run: async (context) => {
+    const { page, expect } = context;
+    // Pictures of an arm of known size, each carrying the words a phone would put in: where it was.
+    const place = 'taken at 51.5007 N 0.1246 W';
+    const plan = shots();
+    const files = plan.map((shot, index) => {
+      const path = context.outputPath(`arm-photo-${index + 1}.png`);
+      const picture = render(FOREARM, shot, { seed: 7 + index });
+      // In the photo from above, something the colour of skin lies against the arm, hiding one edge of the last line.
+      if (index === 0) {
+        const corners = [[180, -35], [210, -120]].map(([x, y]) => seenAt(shot, onSheet(FOREARM, [x!, y!, 30])));
+        const [us, vs] = [0, 1].map((axis) => corners.map((corner) => Math.round(corner[axis]!)).sort((a, b) => a - b)) as [number[], number[]];
+        for (let v = vs[0]!; v <= vs[1]!; v++) for (let u = us[0]!; u <= us[1]!; u++) picture.data.set(FOREARM.skin, (v * shot.width + u) * 4);
+      }
+      writeFileSync(path, toPng(picture, place));
+      return path;
+    });
+    const truth = (atMm: number) => {
+      const { halfWidth, halfDepth } = sizeAt(FOREARM, atMm);
+      return { width: 2 * halfWidth, around: aroundOval(halfWidth, halfDepth) };
+    };
+    const elsewhere: string[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (/^https?:$/.test(url.protocol) && !['127.0.0.1', 'localhost'].includes(url.hostname)) elsewhere.push(url.href);
+    });
+
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Measure something' }).click();
+    const panel = page.getByRole('complementary', { name: 'Measure' });
+    const field = (name: string) => panel.getByRole('textbox', { name, exact: true });
+    // One tape reading that is right, and one that is 3 cm out.
+    await field('Reading 1, around').fill(String(Math.round(truth(15).around)));
+    await field('Reading 3, around').fill(String(Math.round(truth(105).around) + 30));
+
+    // A press straight after typing, which the row's note appearing must not move from under the pointer.
+    await panel.getByRole('button', { name: 'Measure from photos…' }).click();
+    const photos = page.getByRole('dialog', { name: 'Measure from photos' });
+    const steps = await photos.getByRole('list', { name: 'Steps' }).getByRole('listitem').all();
+    expect(new Set(await Promise.all(steps.map(async (item) => (await item.boundingBox())!.y))).size, 'heights the steps sit at').toBe(1);
+    const sheet = page.waitForEvent('download');
+    await photos.getByRole('button', { name: 'Marker sheet, A4' }).click();
+    expect(readFileSync(await (await sheet).path(), 'latin1').startsWith('%PDF-')).toBe(true);
+    const next = photos.getByRole('button', { name: 'Next' });
+    await expect(next).toBeDisabled();
+    await photos.getByRole('textbox').fill('100');
+    await next.click();
+    for (const [index, slot] of ['from above', 'from one side', 'from the other side'].entries()) {
+      await photos.getByLabel(`Photo ${slot}`, { exact: true }).setInputFiles(files[index]!);
+    }
+    await expect(photos.getByText(/of 10 squares read/)).toHaveCount(3);
+    await next.click();
+
+    const frame = photos.getByRole('group', { name: /with its marks/ });
+    /** Where a pixel of the photo is on the screen. */
+    const onScreen = async ([u, v]: readonly [number, number]) => {
+      const [left, top, width, height] = (await frame.locator('svg').getAttribute('viewBox'))!.split(' ').map(Number) as [number, number, number, number];
+      const box = (await frame.boundingBox())!;
+      return { x: box.x + (u - left) / width * box.width, y: box.y + (v - top) / height * box.height };
+    };
+    /** Drags a mark a little at a time, as a hand does. The photo must stay still and the mark under the pointer. */
+    const dragMark = async (name: string, place: readonly [number, number], midway?: () => Promise<void>) => {
+      const mark = photos.getByRole('button', { name });
+      const middle = async () => { const box = (await mark.boundingBox())!; return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; };
+      // Letting go of a mark frames the photo afresh, by the next time it is drawn.
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const from = await middle(), to = await onScreen(place);
+      const still = await frame.boundingBox();
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      const moves = 16;
+      for (let i = 1; i <= moves; i++) {
+        const x = from.x + (to.x - from.x) * i / moves, y = from.y + (to.y - from.y) * i / moves;
+        await page.mouse.move(x, y);
+        expect(await frame.boundingBox(), `the photo while "${name}" is dragged`).toEqual(still);
+        const at = await middle();
+        expect(Math.hypot(at.x - x, at.y - y), `"${name}" from the pointer`).toBeLessThan(1.5);
+      }
+      await midway?.();
+      await page.mouse.up();
+    };
+    for (const shot of plan) {
+      for (const dot of dotPlaces(FOREARM)) {
+        const { x, y } = await onScreen(seenAt(shot, dot));
+        await page.mouse.click(x, y);
+      }
+    }
+    await photos.getByRole('button', { name: /^Above/ }).click();
+    // A dot dragged off its place raises a warning, and dragged back takes it away.
+    const apart = photos.getByText('The dots do not meet');
+    const dotAt = seenAt(plan[0]!, dotPlaces(FOREARM)[1]!);
+    await dragMark('Elbow-end dot', [dotAt[0], dotAt[1] - 60], () => expect(apart).toBeVisible());
+    await dragMark('Elbow-end dot', dotAt, () => expect(apart).toBeHidden());
+    // The hidden edge is asked for, and put where it is.
+    const hidden = edgePlaces(FOREARM, plan[0]!, 195)[0];
+    const asked = photos.getByText('Edges not found at 195 mm');
+    await expect(asked).toBeVisible();
+    await dragMark('Line at 195 mm, first edge', seenAt(plan[0]!, hidden), () => expect(asked).toBeHidden());
+    const edge = photos.getByRole('button', { name: 'Line at 105 mm, first edge' });
+    await edge.focus();
+    const before = Number(await edge.getAttribute('data-v'));
+    await page.keyboard.press('ArrowDown');
+    await expect(edge).toHaveAttribute('data-v', String(before + 1));
+    await page.keyboard.press('ArrowUp');
+    await next.click();
+
+    await expect(photos.getByText('Movement check passed')).toBeVisible();
+    await expect(photos.getByRole('row', { name: /^105 mm/ })).toContainText('Take this reading again');
+    await expect(photos.getByRole('row', { name: /^15 mm/ })).toContainText('Agrees with the tape');
+    await photos.getByRole('button', { name: 'Fill the table' }).click();
+    await expect(photos).toBeHidden();
+
+    for (const [index, atMm] of [15, 60, 105, 150, 195].entries()) {
+      await expect(field(`Reading ${index + 1}, distance from wrist`)).toHaveValue(String(atMm));
+      expect(Math.abs(Number(await field(`Reading ${index + 1}, width`).inputValue()) - truth(atMm).width)).toBeLessThanOrEqual(2);
+    }
+    expect(Math.abs(Number(await field('Reading 2, around').inputValue()) - truth(60).around)).toBeLessThanOrEqual(4);
+    await expect(panel.locator('[data-from="photo"]')).toHaveCount(8);
+    await expect(panel.locator('[data-from="tape"]')).toHaveCount(2);
+    await expect(panel.getByText('Take this reading again.')).toHaveCount(1);
+    await expect(page.getByRole('application', { name: '3D viewport' })).toHaveAttribute('data-measured-sections', '5');
+
+    const name = await page.getByRole('textbox', { name: 'Document name' }).inputValue();
+    await saveDocumentNamed(context, name);
+    await page.reload();
+    await ribbonTab(page, 'Assembly');
+    await documentCommand(page, 'Measure arm').click();
+    await expect(panel.locator('[data-from="photo"]')).toHaveCount(8);
+
+    await documentCommand(page, 'Download').click();
+    const question = page.getByRole('dialog', { name: `Download ${name}` });
+    await question.getByRole('checkbox', { name: 'Include body measurements' }).check();
+    const download = page.waitForEvent('download');
+    await question.getByRole('button', { name: 'Download' }).click();
+    const kept = readFileSync(await (await download).path(), 'utf8');
+    expect(kept).toContain('"used"');
+    expect(kept).not.toContain('51.5007');
+    expect(kept).not.toContain('arm-photo');
+    expect(kept.length).toBeLessThan(20_000);
+    expect(elsewhere).toEqual([]);
   },
 });

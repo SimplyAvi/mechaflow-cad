@@ -6,11 +6,11 @@ import { placedPoints, type Placement, type TriangleMesh } from './mesh';
 import { zip } from './zip';
 
 /** Binary STL of the mesh as placed. */
-export function stlBytes(mesh: TriangleMesh, placement: Placement, name: string): Uint8Array<ArrayBuffer> {
+export function stlBytes(mesh: TriangleMesh, placement: Placement, name: string, header = `MechaFlow CAD, mm: ${name}`): Uint8Array<ArrayBuffer> {
   const points = placedPoints(mesh, placement), count = mesh.triangles.length / 3;
   const bytes = new Uint8Array(84 + 50 * count), view = new DataView(bytes.buffer);
   // A binary file whose header starts with "solid" is taken for a text one.
-  bytes.set(new TextEncoder().encode(`MechaFlow CAD, mm: ${name}`).subarray(0, 80));
+  bytes.set(new TextEncoder().encode(header).subarray(0, 80));
   view.setUint32(80, count, true);
   for (let face = 0; face < count; face++) {
     const [a, b, c] = [0, 1, 2].map(corner => points[mesh.triangles[3 * face + corner]]);
@@ -46,7 +46,7 @@ export function transformText({ axes: [x, y, z], moveMm }: Placement): string {
   return [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2], ...moveMm].map(number).join(' ');
 }
 
-export function modelXml(mesh: TriangleMesh, placement: Placement, name: string): string {
+export function modelXml(mesh: TriangleMesh, placement: Placement, name: string, description?: string): string {
   const { positions, triangles } = mesh, vertices: string[] = [], faces: string[] = [];
   for (let i = 0; i < positions.length; i += 3) {
     vertices.push(`<vertex x="${number(positions[i])}" y="${number(positions[i + 1])}" z="${number(positions[i + 2])}"/>`);
@@ -55,7 +55,7 @@ export function modelXml(mesh: TriangleMesh, placement: Placement, name: string)
   return `<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
 <metadata name="Title">${escape(name)}</metadata>
-<metadata name="Application">MechaFlow CAD</metadata>
+<metadata name="Application">MechaFlow CAD</metadata>${description ? `\n<metadata name="Description">${escape(description)}</metadata>` : ''}
 <resources>
 <object id="1" type="model" name="${escape(name)}">
 <mesh>
@@ -75,11 +75,11 @@ ${faces.join('\n')}
 `;
 }
 
-export function threeMfBytes(mesh: TriangleMesh, placement: Placement, name: string): Uint8Array<ArrayBuffer> {
+export function threeMfBytes(mesh: TriangleMesh, placement: Placement, name: string, description?: string): Uint8Array<ArrayBuffer> {
   const encode = (text: string) => new TextEncoder().encode(text);
   return zip([
     { path: '[Content_Types].xml', bytes: encode(CONTENT_TYPES) },
     { path: '_rels/.rels', bytes: encode(RELATIONSHIPS) },
-    { path: '3D/3dmodel.model', bytes: encode(modelXml(mesh, placement, name)) },
+    { path: '3D/3dmodel.model', bytes: encode(modelXml(mesh, placement, name, description)) },
   ]);
 }

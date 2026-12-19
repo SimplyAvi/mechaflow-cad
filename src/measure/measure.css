@@ -1,0 +1,122 @@
+/* The Measure sheet: a tailor's notebook beside the arm it draws. It takes the queue's column,
+ * widened so three figures sit side by side, and the workspace's own lines and colours. */
+.precision-stage.has-measure { grid-template-columns: minmax(0, 1fr) 368px; }
+.precision-stage.has-dock.has-measure { grid-template-columns: 248px minmax(0, 1fr) 368px; }
+.precision-app .measure-panel { overflow: hidden; font-variant-numeric: tabular-nums; }
+.measure-panel .queue-heading { position: static; flex: none; }
+.measure-scroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 24px; font-size: 12px; }
+.precision-app .measure-scroll h3 { margin: 20px 0 6px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+
+.measure-how summary { min-height: 30px; padding: 6px 0; cursor: pointer; font-weight: 600; }
+.measure-how ol { margin: 0 0 6px; padding-left: 18px; color: var(--pw-muted); }
+.measure-how li + li { margin-top: 3px; }
+
+.measure-arm { display: flex; align-items: center; gap: 14px; margin: 4px 0 8px; padding: 0; border: 0; }
+.measure-arm legend { float: left; margin-right: 14px; padding: 0; color: var(--pw-muted); }
+.measure-arm label { display: flex; align-items: center; gap: 5px; min-height: 28px; cursor: pointer; }
+.measure-arm input { margin: 0; accent-color: var(--pw-blue); }
+
+.measure-scroll input[type="text"], .measure-scroll input[type="date"], .measure-scroll textarea, .precision-app .measure-scroll select {
+  box-sizing: border-box; min-width: 0; height: 30px; min-height: 30px; padding: 3px 7px;
+  border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: inherit; font: inherit;
+}
+.measure-scroll textarea { height: auto; resize: vertical; }
+.measure-scroll input::placeholder, .measure-scroll textarea::placeholder { color: #66758a; }
+.measure-scroll input[aria-invalid="true"] { border-color: var(--pw-over); background: #fdf1ef; }
+
+.measure-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.measure-table th { padding: 0 3px 4px 0; color: var(--pw-muted); font-size: 11px; font-weight: 600; text-align: left; vertical-align: bottom; }
+.measure-table thead td { width: 30px; }
+.measure-table td { padding: 0 4px 0 0; vertical-align: top; }
+.measure-table td input { width: 100%; }
+.measure-from { display: block; padding: 1px 1px 0; color: var(--pw-muted); font-size: 10px; letter-spacing: 0.04em; }
+.measure-from[data-from="photo"] { color: var(--pw-blue); font-weight: 600; }
+.measure-table td:last-child { padding-right: 0; }
+.measure-table tbody { border-top: 1px solid var(--pw-line); }
+.measure-table tbody tr:first-child td { padding-top: 6px; }
+.measure-table tbody tr:last-child td { padding-bottom: 6px; }
+/* The row in hand is the one marked on the arm. */
+.measure-table tbody[data-focused] { background: #eaf2fb; }
+.measure-taken { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; padding-top: 4px; }
+.measure-taken label { display: flex; align-items: center; gap: 6px; color: var(--pw-muted); font-size: 11px; }
+.precision-app .measure-taken select { height: 26px; min-height: 26px; padding: 1px 4px; font-size: 11px; }
+.precision-app .measure-taken p { flex-basis: 100%; }
+.precision-app .measure-taken p.measure-retake { padding: 4px 8px; border-left: 3px solid var(--pw-over); background: #fdf1ef; }
+
+.precision-app button.measure-icon { display: grid; place-items: center; width: 28px; min-height: 30px; padding: 0; color: var(--pw-muted); }
+.measure-icon svg { width: 15px; height: 15px; }
+
+.measure-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.precision-app .measure-scroll .measure-actions button, .precision-app .measure-scroll button.measure-remove,
+.precision-app .measure-ring-list button { min-height: 30px; padding: 3px 10px; border-color: var(--pw-line); background: white; }
+.precision-app .measure-scroll .measure-actions button.is-primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .measure-scroll .measure-actions button.is-primary:hover:not(:disabled) { background: #3a4a5e; }
+
+.precision-app .measure-drawn { margin: 4px 0 0; padding: 8px 10px; border-left: 3px solid var(--pw-blue); background: #eef4fb; }
+.precision-app .measure-note { margin: 4px 0; color: var(--pw-muted); }
+.precision-app .measure-problem { margin: 4px 0; color: #9d2316; }
+.precision-app .measure-worn { margin: 8px 0; padding: 8px 10px; border: 1px solid #e2b87a; border-radius: 6px; background: #fff6e8; color: #5f3703; }
+
+/* Under the document tabs while a worn design is open. */
+.precision-app .worn-strip { margin: 0; padding: 5px 12px; border-bottom: 1px solid #e2b87a; background: #fff6e8; color: #5f3703; font-size: 12px; line-height: 1.45; }
+
+/* The box a file of a worn part waits for: in the side panels, the drawing view and Sourcing. */
+.worn-check { margin: 8px 0; padding: 8px 10px; border: 1px solid #e2b87a; border-radius: 6px; background: #fff6e8; color: #5f3703; font-size: 12px; line-height: 1.45; }
+.worn-check h3, .precision-app .study-body section.worn-check h3 { margin: 0 0 4px; color: inherit; font-size: 12px; font-weight: 700; letter-spacing: normal; text-transform: none; }
+.worn-check p, .precision-app .worn-check p { margin: 0; }
+.worn-check label { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-weight: 600; cursor: pointer; }
+.worn-check label input[type='checkbox'] { flex: none; width: 16px; height: 16px; min-height: 0; margin: 1px 0 0; accent-color: #225f9f; }
+.worn-check .worn-reason, .precision-app .worn-check .worn-reason { margin-top: 4px; }
+/* A strip across the top of the drawing view. */
+.drawing-view > .worn-check { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0; padding: 8px 16px; border-width: 0 0 1px; border-radius: 0; }
+.drawing-view > .worn-check :is(h3, p, label) { margin: 0; }
+.drawing-view > .worn-check label { align-items: center; }
+.drawing-view > .worn-check label input[type='checkbox'] { margin: 0; }
+/* Not one of the Sourcing page's own sections, so without their underlined heading. */
+.sourcing-view .sourcing-page > section.worn-check > h3 { margin: 0 0 4px; padding-bottom: 0; border-bottom: 0; font-size: 12px; }
+/* Held back for the tick rather than busy. */
+.sourcing-view button:disabled[aria-describedby] { cursor: default; }
+
+.measure-ring-list, .measure-points { margin: 8px 0; padding: 0; list-style: none; }
+.measure-ring-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; border-bottom: 1px solid var(--pw-line); }
+.measure-ring-list span { min-width: 0; overflow-wrap: anywhere; }
+.measure-ring-list em { margin-left: 6px; color: #8a4a05; font-style: normal; font-size: 11px; }
+.measure-ask { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--pw-blue); border-radius: 6px; background: white; }
+.precision-app .measure-ask p { margin: 0; overflow-wrap: anywhere; }
+
+.measure-points li { padding: 6px 0; border-top: 1px solid var(--pw-line); }
+.measure-point-head { display: flex; gap: 4px; }
+.precision-app .measure-point-head select { width: 112px; flex: none; }
+.measure-point-head input[type="text"] { flex: 1; }
+.measure-point-place { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 4px 8px; margin-top: 4px; }
+.measure-point-place label, .measure-field { display: flex; flex-direction: column; gap: 2px; color: var(--pw-muted); font-size: 11px; }
+.measure-point-place label input, .precision-app .measure-point-place label select, .measure-field input, .measure-field textarea { width: 100%; color: var(--pw-graphite); font-size: 12px; }
+.measure-field { margin-top: 8px; }
+
+.measure-check { display: flex; align-items: center; gap: 7px; min-height: 28px; margin-top: 16px; cursor: pointer; }
+.measure-check input { margin: 0; accent-color: var(--pw-blue); }
+
+@media (max-width: 1100px) {
+  .precision-stage.has-measure { grid-template-columns: minmax(0, 1fr) 320px; }
+  .precision-stage.has-dock.has-measure { grid-template-columns: 208px minmax(0, 1fr) 320px; }
+}
+@media (max-width: 760px) {
+  /* Under the view, so the arm stays in sight while it is typed. */
+  .precision-stage.has-measure, .precision-stage.has-dock.has-measure { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 40%) minmax(0, 60%); }
+  .precision-app .measure-panel { border-top: 1px solid var(--pw-line); border-left: 0; }
+  /* The sheet under the view says it already, and the view is short. */
+  .precision-app .has-measure .measure-chip { display: none; }
+}
+
+/* In the view: how far the arm is drawn, and the distance of each reading beside its section. */
+/* Top left, under the selection filter when there is one, and clear of the view cube. */
+.precision-app .measure-chip { position: absolute; z-index: 1; top: 12px; left: 12px; max-width: min(360px, calc(100% - 140px)); margin: 0; padding: 6px 11px; border: 1px solid var(--pw-line); border-radius: 8px; background: var(--pw-surface); color: var(--pw-muted); font-size: 12px; pointer-events: none; }
+.precision-app .selection-filter ~ .measure-chip { top: 54px; }
+.measure-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.measure-label { position: absolute; transform: translate(-50%, -100%); padding: 0 6px; border: 1px solid var(--pw-line); border-radius: 999px; background: #ffffffe6; color: var(--pw-graphite); font: 11px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.measure-label.is-focused { border-color: var(--pw-blue); background: var(--pw-blue); color: white; }
+.measure-label.is-point, .measure-label.is-sore { transform: translate(-50%, 0); }
+.measure-label.is-sore { border-color: #c32a1b; color: #9d2316; }
+
+.measure-share { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0; cursor: pointer; }
+.measure-share input { margin: 3px 0 0; accent-color: var(--pw-blue); }

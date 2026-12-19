@@ -11,6 +11,11 @@ export const madeBy = (ref: FaceReference, base: string, featureId: string): boo
   const [name, ...copies] = unsplit(ref.face).split('@');
   return name === base && (copies.length ? copies.some(copy => copy.slice(copy.indexOf('.') + 1) === featureId) : ref.featureId === featureId);
 };
+/** Whether one cut, or one copy of it, made both faces. */
+export const sameCopy = (a: FaceReference, b: FaceReference): boolean => {
+  const copy = ({ face }: FaceReference) => unsplit(face).split('@').slice(1).join('@');
+  return a.featureId === b.featureId && copy(a) === copy(b);
+};
 export const edgeKey = (edge: EdgeReference): string => `${edge.faces.map(faceKey).sort().join('|')}|${edge.index}`;
 
 /** An edge a hole's position is dimensioned from, and how far off it the hole stands:

@@ -7,8 +7,8 @@ const licenses = [['LICENSE_LGPL_21.txt', 'LGPL 2.1'], ['OCCT_LGPL_EXCEPTION.txt
 
 const groups: { title: string; ids: (keyof Commands)[] }[] = [
   { title: 'Documents and edits', ids: ['undo', 'redo', 'save', 'open', 'help'] },
-  { title: 'Sketch tools', ids: ['newSketch', 'editSketch', 'select', 'line', 'rectangle', 'circle', 'arc', 'centerline', 'polygon', 'coordinates', 'dimension', 'delete', 'closeProfile', 'finishSketch'] },
-  { title: 'Features', ids: ['extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'bearingSeat', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane'] },
+  { title: 'Sketch tools', ids: ['newSketch', 'editSketch', 'select', 'line', 'rectangle', 'circle', 'arc', 'centerline', 'polygon', 'coordinates', 'dimension', 'fullyDefine', 'delete', 'closeProfile', 'finishSketch'] },
+  { title: 'Features', ids: ['extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'bearingSeat', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane'] },
   { title: 'View and selection', ids: ['fit', 'tree', 'references', 'parts', 'explode', 'visibility', 'filterBody', 'filterFace', 'filterEdge'] },
 ];
 
@@ -22,7 +22,9 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLab
     <h2 id="help-title">Using the workspace</h2>
     <dl>
       <dt>Start a design</dt>
-      <dd>Sketch a part, lay out a machine (an empty assembly with the drawing tools ready) or use a starter, which records what it assumes and proposes a part plan. Saying what you are building is optional and records the requirements on a blank assembly, each marked as yours, inferred or assumed. An assembly also takes requirements of your own under Add a requirement.</dd>
+      <dd>Sketch a part, lay out a machine (an empty assembly with the drawing tools ready), measure something or use a starter, which records what it assumes and proposes a part plan. Saying what you are building is optional and records the requirements on a blank assembly, each marked as yours, inferred or assumed. An assembly also takes requirements of your own under Add a requirement.</dd>
+      <dt>Measure something</dt>
+      <dd>Type tape readings of a forearm: how far from the wrist crease, the way round and the width. The arm is drawn between the first and last reading, never past them, as a see-through reference that is not a part. Make test rings to try the numbers on the person and correct them. Measure arm, on the Assembly or Features tab, opens it in any design. Measurements are health information, left out of downloads and exports unless you include them.</dd>
       <dt>Lay out a machine</dt>
       <dd>Layout, on the Assembly tab, draws the machine before its parts: links with joints where they meet, envelopes and tension cables, any number of each. Drag a point to reshape it and watch what each joint needs. Drag a motor from Standard parts onto a joint to mount it, drag it to another joint to move it, and Turn into part starts a part from a link that stays its length. The torques are a rough static estimate.</dd>
       <dt>Projects</dt>
@@ -47,6 +49,8 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLab
       <dd>Click or drag to draw. Clicks snap to points, edges, level and upright, and a line drawn level or upright, or a point put on an edge, stays that way. Type a number while a line, rectangle or circle is under way to set its exact size. Enter coordinates places points by number, without a pointer. With Select, drag blue geometry to move it; dark geometry holds still.</dd>
       <dt>Size and constrain a sketch</dt>
       <dd>Dimension is a tool: click a line, circle or arc for its size, two points for a distance, or two lines for an angle, then click where the value goes. A distance to a line is not supported yet. Enter keeps the size as drawn, or type another. Drag a value to move it, click it to change it. For constraints, choose Select, pick geometry in the view or the list, then the constraint. Blue can still move, dark is fully defined, dashed red is over-defined.</dd>
+      <dt>Fully define, when you want it</dt>
+      <dd>Fully define (Shift+D) shows what is still free: arrows on each point and curve for what can still change (across, up, size or angle), and a dashed value for every size and position left, as drawn. Keep one as drawn, type another, or skip it; Keep all as drawn takes the rest. Positions are measured from the sketch's level and upright edges, or from the origin. Nothing waits for a fully defined sketch: close the list and carry on.</dd>
       <dt>Change a solid</dt>
       <dd>The Features tab groups tools by what they do: Extrude, Revolve and Loft add material, the first making the solid and each later one joined to it (a loft blends through its profiles in the order its panel lists them), Cut and Hole remove it, Fillet and Chamfer change edges. Cut removes a sketched profile; draw it on the Sketch tab, or start with Cut. Hole, Fillet and Chamfer take the face or edge already selected, or one you click or choose from a list, and show the result before you keep it. A hole lands where you click at a default size: drag it, and type its size beside it, or open Exact values. Double-click a feature in the tree to edit it.</dd>
       <dt>Assemble parts</dt>
@@ -73,6 +77,8 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLab
       <dd><a href="https://lucide.dev" target="_blank" rel="noreferrer">Lucide</a>, ISC, with a few CAD glyphs of our own. <a href="/licenses/lucide.txt" target="_blank" rel="noreferrer">License and notices</a>.</dd>
       <dt>Constraint solver</dt>
       <dd>FreeCAD's PlaneGCS through <a href="https://github.com/Salusoft89/planegcs" target="_blank" rel="noreferrer">planegcs</a>, LGPL 2.0 or later. <a href="/licenses/planegcs.txt" target="_blank" rel="noreferrer">License and notices</a>.</dd>
+      <dt>Photo measuring</dt>
+      <dd><a href="https://opencv.org" target="_blank" rel="noreferrer">OpenCV</a>, Apache 2.0, through <a href="https://github.com/TechStark/opencv-js" target="_blank" rel="noreferrer">opencv-js</a>. It runs on this computer. <a href="/licenses/opencv.txt" target="_blank" rel="noreferrer">License and notices</a>.</dd>
       <dt>Geometry kernel</dt>
       <dd>This app uses facilities of the Open CASCADE Technology software, LGPL 2.1 with exception, through <a href="https://github.com/andymai/occt-wasm" target="_blank" rel="noreferrer">occt-wasm</a>. {licenses.map(([file, name], i) =>
         <Fragment key={file}>{i > 0 && ', '}<a href={`/licenses/occt-wasm/${file}`} target="_blank" rel="noreferrer">{name}</a></Fragment>)}.</dd>

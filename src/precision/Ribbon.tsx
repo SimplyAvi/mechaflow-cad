@@ -25,18 +25,20 @@ const columns = (size: CommandSize, ids: CommandId[]) =>
 const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] => ({
   features: [
     { label: 'Add material', large: ['extrude', 'revolve', 'loft'], medium: ['editDepth'] },
-    { label: 'Remove material', large: ['cut'], medium: ['hole', 'thread', 'keyway', 'ringGroove', 'bearingSeat', 'fasteners'] },
+    { label: 'Remove material', large: ['cut'], medium: ['hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'bearingSeat', 'fasteners'] },
     { label: 'Pattern', medium: ['linearPattern', 'circularPattern', 'mirror'] },
     { label: 'Edges', medium: ['fillet', 'chamfer'] },
     { label: 'Reference', medium: ['datumPlane', 'connector'] },
+    { label: 'Body', large: ['measure'] },
   ],
   sketch: sketching ? [
     { label: 'Sketch', large: ['finishSketch'], medium: ['cancelSketch', 'closeProfile', 'delete'] },
     { label: 'Draw', small: ['select', 'line', 'rectangle', 'circle', 'arc', 'centerline', 'polygon'] },
-    { label: 'Constrain', large: ['dimension'], small: [...constraintKinds] },
+    { label: 'Constrain', large: ['dimension'], medium: ['fullyDefine'], small: [...constraintKinds] },
   ] : [
     { label: 'Sketch', large: ['newSketch'], medium: ['editSketch'] },
     { label: 'Draw', small: ['startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon'] },
+    { label: 'Body', large: ['measure'] },
   ],
   assembly: [
     { label: 'Layout', large: ['layout'], medium: ['drawLink', 'drawBox', 'drawCable'] },
@@ -45,6 +47,7 @@ const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] =
     { label: 'Fasteners', large: ['fasteners'] },
     { label: 'Explode & motion', medium: ['explode', 'previewMotion'] },
     { label: 'Electrical', large: ['wiring'] },
+    { label: 'Body', large: ['measure'] },
   ],
   analyze: [
     { label: 'Studies', large: ['study'], medium: ['analyses'] },
@@ -102,9 +105,11 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
     <span className="ribbon-caption" aria-hidden="true">{item.label}</span>
   </div>;
 
+  // Icons alone, named in their tooltips, so the bar keeps one row with a part open.
+  const barIcons: CommandId[] = ['newScrew', 'newPin', 'newShaft', 'open', 'save', 'download', 'undo', 'redo'];
   const barGroup = (label: string, ids: CommandId[], extra?: ReactNode) => (extra || present(ids).length > 0) &&
     <div className="bar-group" role="group" aria-label={label}>
-      {present(ids).map(command => button(command, ['open', 'save', 'download', 'undo', 'redo'].includes(command) ? 'small' : 'medium', label))}
+      {present(ids).map(command => button(command, barIcons.includes(command) ? 'small' : 'medium', label))}
       {extra}
     </div>;
 
@@ -116,7 +121,7 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
   const toFix = commands.checks.badge;
 
   const documentBar = <div key="bar" className="document-bar">
-    {!sketching && barGroup('Document', ['newDesign', 'newPart', 'newAssembly', 'newScrew', 'newShaft', 'open', 'save', 'download'])}
+    {!sketching && barGroup('Document', ['newDesign', 'newPart', 'newAssembly', 'newScrew', 'newPin', 'newShaft', 'open', 'save', 'download'])}
     {barGroup('Edit', ['undo', 'redo'])}
     {!sketching && <>
       {barGroup('Automate', ['propose', 'proposals', 'partTree'])}

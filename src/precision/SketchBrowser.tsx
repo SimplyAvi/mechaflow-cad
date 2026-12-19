@@ -39,7 +39,7 @@ export function SketchBrowser({ modeling }: { modeling: Modeling }) {
     const subjects = (line ? [line.id] : refsOf(item)).map(id => names.get(id)).join(', ');
     return 'valueMm' in item || 'valueDeg' in item
       // The word already says diameter, so the canvas symbol is left off.
-      ? `${dimensionNames[item.kind]} ${dimensionText(item, units).replace('Ø ', '')} · ${subjects}`
+      ? `${item.kind === 'distance' && item.axis ? (item.axis === 'u' ? 'Across' : 'Up') : dimensionNames[item.kind]} ${dimensionText(item, units).replace('Ø ', '')} · ${subjects}`
       : `${constraintNames[item.kind]} · ${subjects}`;
   };
 

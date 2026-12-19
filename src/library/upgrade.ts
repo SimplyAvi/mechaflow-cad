@@ -1,6 +1,7 @@
 /* Moving a design from one library version to a newer one, on purpose. The difference is
  * shown first; applying it repoints every placement and keeps their positions, mates and
  * stated demands. Nothing here runs by itself. */
+import { isMarked, markWorn } from '../measure/share';
 import { validateDocument } from '../precision/documentFile';
 import {
   canonicalJson, identity, referenceTo, resolvePart, sameReference,
@@ -116,7 +117,8 @@ const NUMBERED = / \(\d+\)$/;
 export function upgradeAssembly(assembly: AssemblyDocument, from: LibraryRef, to: LibraryRecord): AssemblyDocument {
   const old = assembly.parts.filter(part => holds(part, from));
   if (!old.length) return assembly;
-  const part = partFromRecord(to), ports = new Set(part.ports.map(port => port.id));
+  const made = partFromRecord(to), part = old.some(isMarked) ? markWorn(made) : made;
+  const ports = new Set(part.ports.map(port => port.id));
   const reference = referenceTo(part);
   const replaced = (current: PartReference) => old.some(item => sameReference(referenceTo(item), current));
   const moved = new Set<string>();

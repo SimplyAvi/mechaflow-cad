@@ -9,7 +9,7 @@ import { holeCalloutText, threadMade, type NamedThread } from '../drawing/dimens
 import { faceKey, unsplit } from '../kernel/references';
 import { editDocument } from '../precision/documentFile';
 import {
-  canonicalJson, identity, referenceTo, resolvePart,
+  canonicalJson, identity, isScrewHole, referenceTo, resolvePart,
   type AssemblyChange, type AssemblyDocument, type AssemblyInstance, type CadDocument, type HoleStandard, type PartDocument, type PlaneBase, type Proposal, type Study,
 } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
@@ -237,7 +237,7 @@ function seatMisfits(joint: Joint): Misfit[] {
     const underHead = hole === top && seatFaces(hole, 1), atNut = hole === under && seatFaces(hole, -1);
     if (hole.seat.kind === 'countersink') {
       if (!countersunk && underHead) {
-        add(hole, `${hole.partName} is countersunk for a ${hole.standard ? typeName(hole.standard.type) : 'countersunk screw'}, and the ${typeName(screw.type)} of ${joint.screw.name} bears only on its rim.`,
+        add(hole, `${hole.partName} is countersunk for a ${isScrewHole(hole.standard) ? typeName(hole.standard.type) : 'countersunk screw'}, and the ${typeName(screw.type)} of ${joint.screw.name} bears only on its rim.`,
           `Open ${hole.partName} and change the hole's type, or use the countersunk screw it is made for.`);
       }
       continue;
@@ -281,7 +281,7 @@ export function misfits(joint: Joint): Misfit[] {
   const screw = screwOfItemId(joint.item.itemId);
   const top = headHole(joint.holes);
   for (const hole of joint.holes) {
-    const wanted = hole.standard;
+    const wanted = isScrewHole(hole.standard) ? hole.standard : undefined;
     // Where the head has a seat, that says which kind of screw: a hole further along only lets it through, or takes its nut.
     const passed = top?.seat && hole !== top && (!hole.seat || hole.seat.kind === 'counterbore' && !seatFaces(hole, 1)) && wanted?.type !== screw?.type;
     // A hole made for a screw of this size still asks for its own kind and grade.
@@ -385,8 +385,10 @@ export function holeCallouts(part: PartDocument, units: AuthoringUnit): string[]
 const pluralOf = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const listed = (names: string[]) => names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
 
+/** A joint as far as its holes go: a screw's or a pin's. */
+type Holed = { id: string; holes: { instanceId: string; ref: HoleRef }[] };
 /** The hole, and those resized with it, as its part's version names them. */
-function keysOf(assembly: AssemblyDocument, hole: JointHole): string[] {
+function keysOf(assembly: AssemblyDocument, hole: Holed['holes'][number]): string[] {
   const part = resolvePart(assembly, assembly.instances.find(item => item.id === hole.instanceId)!.reference);
   return holeGroup(part, hole.ref).map(ref => `${part.versionId}/${holeKey(ref)}`);
 }
@@ -403,9 +405,9 @@ export function twoWays(assembly: AssemblyDocument, joints: Joint[]): string | u
 }
 
 /** The joints that have to change together: any whose hole is the one resized, or tied equal to it. */
-function closure(assembly: AssemblyDocument, all: Joint[], chosen: Joint[]): Joint[] {
+export function closure<T extends Holed>(assembly: AssemblyDocument, all: T[], chosen: T[]): T[] {
   const selected = new Map(chosen.map(joint => [joint.id, joint]));
-  const reach = (joint: Joint) => joint.holes.flatMap(hole => keysOf(assembly, hole));
+  const reach = (joint: T) => joint.holes.flatMap(hole => keysOf(assembly, hole));
   const touched = new Set([...selected.values()].flatMap(reach));
   for (let grown = true; grown;) {
     grown = false;
@@ -454,9 +456,10 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
     for (const found of joint.holes) {
       // A hole made for a screw moves to the new size with it, keeping its fit. The length was the old screw's.
       // One threaded where the screw has to pass becomes a clearance hole, where its screw has that fit.
-      const fit = found.standard && (found.role === 'clearance' && isThreadedFit(found.standard.fit) ? 'normal' : found.standard.fit);
-      const moved = found.standard && fit && fitsOfType(found.standard.type).includes(fit) && (found.standard.thread !== designation || fit !== found.standard.fit)
-        ? { ...found.standard, ...referenceFor(found.standard.type, designation, found.standard), lengthMm: null, fit } : undefined;
+      const held = isScrewHole(found.standard) ? found.standard : undefined;
+      const fit = held && (found.role === 'clearance' && isThreadedFit(held.fit) ? 'normal' : held.fit);
+      const moved = held && fit && fitsOfType(held.type).includes(fit) && (held.thread !== designation || fit !== held.fit)
+        ? { ...held, ...referenceFor(held.type, designation, held), lengthMm: null, fit } : undefined;
       // A head is never left without the seat its hole had.
       const unseated = moved && seatProblem(moved);
       if (unseated) throw Error(`${unseated} Change the hole's type in ${found.partName} first, or choose another size.`);
@@ -492,7 +495,7 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
     const oldNut = nut?.item.lengthMm ?? 0;
     // A counterbore is deeper for a larger screw, so what sits on its floor moves with the floor.
     const deeper = (hole: JointHole | undefined): number => {
-      if (hole?.seat?.kind !== 'counterbore' || !hole.standard) return 0;
+      if (hole?.seat?.kind !== 'counterbore' || !isScrewHole(hole.standard)) return 0;
       const next = seatDims({ ...hole.standard, thread: designation });
       return next ? next.depthMm - hole.seat.depthMm : 0;
     };

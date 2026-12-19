@@ -1,8 +1,8 @@
 import type { KernelEvaluation } from '../kernel/types';
 import { editDocument } from './documentFile';
 import { materialOptions } from './massProperties';
-import { ORIGIN, featureRefs, identity, isModifier, isBoss, newPart, sketchesUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type ScrewReference, type SketchFeature, type BossFeature, type LoftFeature } from './documents';
-import { screwName } from '../library/standards';
+import { ORIGIN, featureRefs, identity, isModifier, isBoss, newPart, sketchesUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type PinReference, type ScrewReference, type SketchFeature, type BossFeature, type LoftFeature } from './documents';
+import { referenceName } from '../library/standards';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
 
@@ -88,7 +88,8 @@ export function putBoss(part: PartDocument, feature: BossFeature): PartDocument 
   return editDocument(part, draft => {
     const at = draft.features.findIndex(item => item.id === feature.id);
     if (at < 0) {
-      if (draft.features.some(item => item.kind === 'fastener')) throw Error('A standard screw cannot be added to.');
+      const fastener = draft.features.find(item => item.kind === 'fastener');
+      if (fastener) throw Error(`A standard ${fastener.standard.component} cannot be added to.`);
       if (draft.body && !modeledBase(draft)) throw Error('An imported solid cannot be added to.');
     }
     for (const sketchId of sketchesUsedBy(feature)) {
@@ -121,7 +122,7 @@ export function setExtrusionDepth(part: PartDocument, featureId: string, depthMm
 }
 
 type AuthoredKind = ModifierFeature['kind'] | BossFeature['kind'] | 'plane' | 'fastener';
-const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', loft: 'Loft', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern', fastener: 'Screw', keyway: 'Keyway', 'ring-groove': 'Ring groove', 'bearing-seat': 'Bearing seat' };
+const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', loft: 'Loft', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern', fastener: 'Screw', keyway: 'Keyway', 'ring-groove': 'Ring groove', 'seal-groove': 'Seal groove', 'bearing-seat': 'Bearing seat' };
 export const patternNames: Record<PatternLayout['kind'], string> = { linear: 'Linear pattern', circular: 'Circular pattern', mirror: 'Mirror' };
 
 /** "Hole 2": numbered past the highest one so far, so a removed name is not reused. The
@@ -134,14 +135,15 @@ export function featureName(part: PartDocument, kind: AuthoredKind | PatternLayo
   return kind === 'extrude' && next === 1 ? label : `${label} ${next}`;
 }
 
-/** The screw the New standard screw command starts with. Its feature panel opens to change it. */
+/** The screw the New screw command starts with, and the pin New pin does. Its feature panel opens to change it. */
 export const firstScrew: ScrewReference = { component: 'screw', type: 'socket-head', thread: 'M5x0.8', lengthMm: 16, grade: '8.8' };
+export const firstPin: PinReference = { component: 'pin', type: 'dowel-hardened', diameterMm: 6, lengthMm: 20, grade: 'hardened' };
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** A standard screw as a part of its own: one feature, sized by its standard. */
-export function newScrewPart(standard: ScrewReference): PartDocument {
-  const name = capitalized(screwName(standard)), featureId = identity();
+/** A standard screw or pin as a part of its own: one feature, sized by its standard. */
+export function newFastenerPart(standard: ScrewReference | PinReference): PartDocument {
+  const name = capitalized(referenceName(standard)), featureId = identity();
   return editDocument(newPart(name), draft => {
     draft.features = [{ id: featureId, kind: 'fastener', name, standard: { ...standard }, metadata: {} }];
     draft.body = { id: identity(), featureId, color: '#8a9099' };
@@ -171,7 +173,7 @@ export function newShaftPart(name: string): PartDocument {
 export function putModifier(part: PartDocument, feature: ModifierFeature | PlaneFeature | Extract<PartFeature, { kind: 'fastener' }>): PartDocument {
   return editDocument(part, draft => {
     const next = structuredClone(feature) as PartFeature;
-    // A screw modeled as its own part is named for its size until the designer names it.
+    // A screw or pin modeled as its own part is named for its size until the designer names it.
     if (next.kind === 'fastener' && draft.features.some(item => item.id === next.id && item.name === draft.name)) draft.name = next.name;
     if (draft.features.some(item => item.id === feature.id)) draft.features = draft.features.map(item => item.id === feature.id ? next : item);
     else draft.features.push(next);
@@ -204,7 +206,7 @@ export const isRemovable = (part: PartDocument, feature: PartFeature): boolean =
 /** Take a feature out again, with the sketches only it used. Refused while a later one is built on it. */
 export function removeFeature(part: PartDocument, featureId: string): PartDocument {
   const feature = part.features.find(item => item.id === featureId);
-  if (!feature || !isRemovable(part, feature)) throw Error('Choose a cut, hole, pattern, thread, blend, plane or added boss to remove.');
+  if (!feature || !isRemovable(part, feature)) throw Error('Choose a cut, hole, pattern, thread, groove, blend, plane or added boss to remove.');
   const dependent = dependentOf(part, featureId);
   if (dependent) {
     // A sketch is named by what was made from it, which is what can be removed.

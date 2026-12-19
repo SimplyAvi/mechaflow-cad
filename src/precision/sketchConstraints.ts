@@ -58,7 +58,7 @@ export function satisfied(sketch: SketchFeature, item: SketchConstraint | Sketch
   const near = (actual: number, wanted: number) => Math.abs(actual - wanted) <= MET * Math.max(1, Math.abs(wanted));
 
   switch (item.kind) {
-    case 'distance': return near(size(vector(item.start, item.end)), item.valueMm);
+    case 'distance': return near(item.axis ? vector(item.start, item.end)[item.axis === 'u' ? 0 : 1] : size(vector(item.start, item.end)), item.valueMm);
     case 'diameter': return near(radiusOf(sketch, entity(item.entityId)) * 2, item.valueMm);
     case 'angle': {
       const [a, b] = [along(item.a), along(item.b)];
@@ -167,7 +167,7 @@ export function measureDimension(sketch: SketchFeature, selection: string[]): Sk
 export function sameDimension(sketch: SketchFeature, wanted: SketchDimension): SketchDimension | undefined {
   const pair = (a: string, b: string, c: string, d: string) => (a === c && b === d) || (a === d && b === c);
   return sketch.dimensions.find(item =>
-    item.kind === 'distance' && wanted.kind === 'distance' ? pair(item.start, item.end, wanted.start, wanted.end)
+    item.kind === 'distance' && wanted.kind === 'distance' ? item.axis === wanted.axis && pair(item.start, item.end, wanted.start, wanted.end)
       : item.kind === 'angle' && wanted.kind === 'angle' ? pair(item.a, item.b, wanted.a, wanted.b)
         : item.kind === 'diameter' && wanted.kind === 'diameter' && item.entityId === wanted.entityId);
 }

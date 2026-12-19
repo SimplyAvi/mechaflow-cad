@@ -33,6 +33,8 @@ import { currentPlan, orderOf, rankNames, rankShops, shopsForDesign, suggestBatc
 import { useMatches, type MatchRow, type PartState } from './useMatches';
 import { useSourcingPlan, type SourcingChoices } from './useSourcingPlan';
 import { WhereToBuy } from './WhereToBuy';
+import { WORN_HEADER, wornGate, wornIn, wornStep } from '../measure/worn';
+import { WornCheck } from '../measure/WornCheck';
 import './sourcing.css';
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
@@ -74,11 +76,13 @@ export interface SourcingViewProps {
   packetSolid: (part: KernelPart) => Promise<KernelEvaluation>;
   meshSolid: (part: KernelPart, tolerance: MeshTolerance) => Promise<KernelEvaluation>;
   onOpenPart: (part: PartDocument) => void;
+  /** Keep the design with the clinician tick a quote packet of a worn part waits for. */
+  onWornCheck: (design: CadDocument) => void;
   onClose: () => void;
   today: string;
 }
 
-export function SourcingView({ documents, activeId, openProject, shared, library, rebuilt, evaluate, packetSolid, meshSolid, onOpenPart, onClose, today }: SourcingViewProps) {
+export function SourcingView({ documents, activeId, openProject, shared, library, rebuilt, evaluate, packetSolid, meshSolid, onOpenPart, onWornCheck, onClose, today }: SourcingViewProps) {
   const view = useRef<HTMLDivElement>(null);
   useEffect(() => { view.current?.focus({ preventScroll: true }); }, []);
   const choices = useSourcingPlan(openProject);
@@ -113,6 +117,11 @@ export function SourcingView({ documents, activeId, openProject, shared, library
       requirement: { ...record, quantity: (revised ? null : record.quantity) ?? designQuantity, maxLeadTimeDays: limits.length ? Math.min(...limits) : null },
     };
   });
+  const isWorn = wornIn(documents);
+  const worn = design ? wornGate(design, rows.map(row => row.part).filter(isWorn), onWornCheck) : null;
+  const wornReason = useId();
+  /** The line saying why a packet of these parts is not made yet. */
+  const blockedBy = (chosen: Row[]) => worn && !worn.checked && chosen.some(row => isWorn(row.part)) ? wornReason : undefined;
   const ready = shops.status === 'ready' && choices.status !== 'loading';
   const states = useMatches(ready ? rows : [], shops.shops, shops.location, today, evaluate, handover);
   const matched: PartMatches[] = rows.flatMap(row => {
@@ -136,7 +145,7 @@ export function SourcingView({ documents, activeId, openProject, shared, library
     setStatus(`Preparing a quote packet for ${count(chosen.length, 'part')}…`);
     try {
       const inputs: PacketInput[] = [];
-      for (const row of chosen) inputs.push(await packetInput(row, packetSolid, meshSolid));
+      for (const row of chosen) inputs.push(await packetInput(row, isWorn(row.part), packetSolid, meshSolid));
       const packet = buildPacket(inputs, today);
       const saved = await saveFile(packetName(inputs, design?.name ?? 'design'), packetZip(packet), 'application/zip');
       const open = packet.request.parts.filter(part => part.notDecided.length);
@@ -197,6 +206,7 @@ export function SourcingView({ documents, activeId, openProject, shared, library
       {choices.problem && <p className="sourcing-problem" role="alert">{choices.problem}</p>}
 
       {!design ? <p className="sourcing-empty">Nothing to source yet. Model a part, or start a design and place parts in it.</p> : <>
+        {worn && <WornCheck gate={worn} reasonId={wornReason} />}
         <MakeOrBuy needs={needs} rows={rows} plan={orderOf(plan)} planned={plan.length} matching={matching && ready} today={today} />
 
         {batch && <section className="sourcing-batch" aria-label="Batching suggestion">
@@ -255,7 +265,8 @@ export function SourcingView({ documents, activeId, openProject, shared, library
                         {!hardware && !matching && shop.order && <Fact label={`One order of ${count(takes.length, 'part')}`} value={shop.order.totalUsd ? `about ${price(shop.order.totalUsd)}` : 'no estimate'} />}
                       </dl>
                       <p className={age.state === 'current' ? 'sourcing-quiet' : 'sourcing-old'}>{age.label}{services(record)}</p>
-                      {!hardware && !matching && takes.length > 0 && <button type="button" disabled={busy} onClick={() => void download(rows.filter(row => takes.includes(row.key)))}>
+                      {!hardware && !matching && takes.length > 0 && <button type="button" disabled={busy || Boolean(blockedBy(rows.filter(row => takes.includes(row.key))))}
+                        aria-describedby={blockedBy(rows.filter(row => takes.includes(row.key)))} onClick={() => void download(rows.filter(row => takes.includes(row.key)))}>
                         Quote packet for {count(takes.length, 'part')} <span className="sr-only">for {shop.shopName}</span>
                       </button>}
                     </li>;
@@ -267,11 +278,11 @@ export function SourcingView({ documents, activeId, openProject, shared, library
         <section aria-labelledby={`${ids}-custom`}>
           <div className="sourcing-heading">
             <h3 id={`${ids}-custom`}>Shops for custom parts</h3>
-            {rows.length > 1 && <button type="button" disabled={busy} onClick={() => void download(rows)}>Quote packet for all {rows.length} parts</button>}
+            {rows.length > 1 && <button type="button" disabled={busy || Boolean(blockedBy(rows))} aria-describedby={blockedBy(rows)} onClick={() => void download(rows)}>Quote packet for all {rows.length} parts</button>}
           </div>
           {!rows.length && <p className="sourcing-empty">{design.kind === 'assembly' ? 'No custom part is modeled in this design yet.' : 'This part has no solid yet.'}</p>}
           {rows.map(row => <PartCard key={row.key} row={row} state={states.get(row.key)} rank={rank} handover={handover} shops={shopById} shopsReady={shops.status === 'ready'}
-            choices={choices} today={today} busy={busy} onDownload={() => void download([row])} onOpenPart={() => onOpenPart(row.part)} />)}
+            choices={choices} today={today} busy={busy} blockedBy={blockedBy([row])} onDownload={() => void download([row])} onOpenPart={() => onOpenPart(row.part)} />)}
           {needs.notModeled.length > 0 && <p className="sourcing-quiet">Not modeled yet, so no shop can be matched: {needs.notModeled.join(', ')}.</p>}
         </section>
 
@@ -284,10 +295,10 @@ export function SourcingView({ documents, activeId, openProject, shared, library
   </div>;
 }
 
-async function packetInput(row: Row, packetSolid: SourcingViewProps['packetSolid'], meshSolid: SourcingViewProps['meshSolid']): Promise<PacketInput> {
+async function packetInput(row: Row, worn: boolean, packetSolid: SourcingViewProps['packetSolid'], meshSolid: SourcingViewProps['meshSolid']): Promise<PacketInput> {
   const { part } = row;
   const input: PacketInput = {
-    part, quantity: row.requirement.quantity, tolerancePlusMinusMm: row.requirement.tolerancePlusMinusMm,
+    part, worn, quantity: row.requirement.quantity, tolerancePlusMinusMm: row.requirement.tolerancePlusMinusMm,
     neededWithinDays: row.requirement.maxLeadTimeDays, geometry: null, step: null, stl: null, problem: null,
   };
   const base = part.features.find(feature => feature.id === part.body?.featureId);
@@ -296,13 +307,13 @@ async function packetInput(row: Row, packetSolid: SourcingViewProps['packetSolid
     if (exact) {
       const result = await packetSolid(kernelPart(part));
       if (!result.step || !result.drawing) throw Error(`${part.name} does not rebuild${result.failure ? `: ${result.failure.message}` : '.'}`);
-      input.step = result.step;
+      input.step = worn ? wornStep(result.step) : result.step;
       input.geometry = result.drawing;
     } else input.problem = 'No drawing: this imported shape has no exact geometry.';
     // A printer takes a mesh; a shape with no exact geometry has nothing else to send.
     if (!exact || isPrintSetup(part.manufacturing)) {
       const file = printFile(part, await exportMesh(part, meshSolid));
-      input.stl = stlBytes(file.mesh, file.placement, part.name);
+      input.stl = stlBytes(file.mesh, file.placement, part.name, worn ? WORN_HEADER : undefined);
     }
   } catch (cause) {
     input.problem = [input.problem, message(cause)].filter(Boolean).join(' ');
@@ -363,7 +374,7 @@ function Hours({ value, onCommit }: { value: Range | null; onCommit: (value: Ran
   </>;
 }
 
-function PartCard({ row, state, rank, handover, shops, shopsReady, choices, today, busy, onDownload, onOpenPart }: {
+function PartCard({ row, state, rank, handover, shops, shopsReady, choices, today, busy, blockedBy, onDownload, onOpenPart }: {
   row: Row;
   state: PartState | undefined;
   rank: RankBy;
@@ -373,6 +384,8 @@ function PartCard({ row, state, rank, handover, shops, shopsReady, choices, toda
   choices: SourcingChoices;
   today: string;
   busy: boolean;
+  /** The line saying why this worn part's packet is not made yet. */
+  blockedBy?: string;
   onDownload: () => void;
   onOpenPart: () => void;
 }) {
@@ -436,7 +449,7 @@ function PartCard({ row, state, rank, handover, shops, shopsReady, choices, toda
         <p className="sourcing-quiet">{about}{row.newer !== null && `. The part is now at revision ${row.newer}; the design places revision ${part.revision}.`}</p>
       </div>
       <button type="button" onClick={onOpenPart}>Open part <span className="sr-only">{part.name}</span></button>
-      <button type="button" disabled={busy} onClick={onDownload}>Quote packet <span className="sr-only">for {part.name}</span></button>
+      <button type="button" disabled={busy || Boolean(blockedBy)} aria-describedby={blockedBy} onClick={onDownload}>Quote packet <span className="sr-only">for {part.name}</span></button>
     </header>
     <fieldset className="sourcing-needs" disabled={choices.status !== 'ready'}>
       <legend>What you need <span className="sr-only">of {part.name}</span></legend>

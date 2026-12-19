@@ -15,7 +15,7 @@ import { fitTargets, type Target } from './snap';
 const spies = vi.hoisted(() => ({ events: null as unknown, fail: false, setParts: vi.fn(), setPoses: vi.fn(), setPlacing: vi.fn(), setLayout: vi.fn(), setMatePicking: vi.fn(), aimClient: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { if (spies.fail) throw Error('WebGL'); spies.events = events; }
-  setParts = spies.setParts; setPoses = spies.setPoses; setPlacing = spies.setPlacing; setLayout = spies.setLayout; aimClient = spies.aimClient;
+  setParts = spies.setParts; setPoses = spies.setPoses; setPlacing = spies.setPlacing; setLayout = spies.setLayout; setMeasure() {} aimClient = spies.aimClient;
   setSelected() {} setGhosts() {} setMatePicking = spies.setMatePicking; setPinning() {} setPin() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {}
   setStudyMarks() {} setWiring() {} setPicking() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {}
   setFilter() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}

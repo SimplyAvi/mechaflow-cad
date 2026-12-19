@@ -41,8 +41,10 @@ Judged now: payload, reach, cycle time, weight limit (the stated mass budget), b
 | Jaw travel | whether the jaws open wide enough and close far enough for the stated part width | none |
 | Screw and holes | each screw against the hole in every part it joins and its washer and nut ([standard parts](standard-parts.md#a-screw-and-its-holes)) | none |
 | Sizes joined | what each mate joins: two holes, a shaft in a hole, a bearing seat or a bearing's shaft, with the matching size offered for review; a **Note**, never a failure ([standard parts](standard-parts.md#sizes-of-joined-parts)) | none |
-| Hole shear | a hole made for a standard screw, against a load stated across it, at the required safety factor ([standard parts](standard-parts.md#a-hole-made-for-a-screw)) | safety factor |
+| Hole shear | a hole made for a standard screw or pin, against a load stated across it, at the required safety factor ([standard parts](standard-parts.md#a-hole-made-for-a-screw)); a hole a placed pin goes through is judged with the pin | safety factor |
+| Pin joints | every placed dowel or clevis pin: whether it shears (said here only, not again under Standard parts' ratings), from its size, steel and shear planes against the load stated on it or its hole, else the weight it holds and the payload, and whether it suits its holes; worked out from the design as it is ([pins](standard-parts.md#pins)) | payload, safety factor |
 | Keys and retaining rings | a keyway against the torque stated for it (key shear and keyseat bearing), and a ring groove against its axial load (ring and groove capacity) and its edge margin, at the required safety factor ([shafts](shafts.md#will-it-hold)) | safety factor |
+| Seal grooves | each O-ring or gasket groove: squeeze, how full the groove is and the ring's stretch or fit, against its maker's limits at nominal sizes, and Fail when a later feature cuts into or fills the groove; Not checked while the groove does not build ([seal grooves](seals.md)) | none |
 | Bearing seats | a bearing and its seat against the radial and axial loads stated for it, at the required safety factor, and a shaft shoulder too small for the inner ring ([bearing seats](bearing-seats.md#will-it-hold)) | safety factor |
 | Downloaded files | a drawing or print file downloaded from a part, against the part now | out of date when the part changed since |
 

@@ -5,6 +5,7 @@ import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { AddRequirement, RequirementList } from '../intent/RequirementList';
 import { proposeStandardParts } from '../library/fasteners';
 import { proposeThreadChange } from '../library/joints';
+import { proposePinSize } from '../library/pinCheck';
 import { proposeFit, seatTrials, type FitOffer } from '../library/holeFit';
 import { SafetyFactorContext } from './safetyFactorContext';
 import { proposeFastenerSizing } from '../library/sizing';
@@ -120,13 +121,21 @@ import { sizeText, useModeling } from './useModeling';
 import { PlacementBar } from './PlacementBar';
 import { bodyOf } from '../layout/mounts';
 import { LayoutPanel } from '../layout/LayoutPanel';
+import { chipText, MeasurePanel } from '../measure/MeasurePanel';
+import { newReference, withReference } from '../measure/reference';
+import { ShareDialog, type ShareQuestion } from '../measure/ShareDialog';
+import { holdsMeasurements } from '../measure/share';
+import { makeRings, ringRecord } from '../measure/testRings';
+import { useMeasure } from '../measure/useMeasure';
+import { measureView } from '../measure/view';
+import { partsOf, WORN_NOTE, wornGate, wornIn } from '../measure/worn';
 import { useLayout, type LayoutTool } from '../layout/useLayout';
 import { nodeChoiceSource, PART_DRAG, type PlaceSource } from './placeSources';
 import { nodeInstanceId } from '../library/breakdown';
 import { componentBounds } from './useAssembly';
 import { UnitsProvider } from '../units/UnitsContext';
 import { DEFAULT_UNIT_SYSTEM, unitsFor, type UnitSystem } from '../units/units';
-import { isPrintSetup, type ProfileProcess, type Study, isBought, isStandardPart, resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type Requirement, type SystemNode } from './documents';
+import { isPrintSetup, newAssembly, type ProfileProcess, type Study, isBought, isStandardPart, resolvePart, type AssemblyDocument, type CadDocument, type DesignBrief, type PartDocument, type Requirement, type SystemNode } from './documents';
 import { wireLength, WiringPanel } from './WiringPanel';
 import { portFrame } from './portFrames';
 import { checkHarness, filletPath, routeLines } from './routing';
@@ -161,9 +170,10 @@ const prefersReducedMotion = () => Boolean(window.matchMedia?.('(prefers-reduced
 function glyphsOf(assembly: AssemblyDocument | undefined): MotionGlyph[] {
   if (!assembly) return [];
   const motions = componentMotions(assembly);
-  return assembly.instances.flatMap(({ id, name }) => {
+  return assembly.instances.flatMap(({ id, name, reference }) => {
     const { role } = motions.get(id)!;
-    return role ? [{ id, name, role }] : [];
+    // A test ring is anchored where its reading is, which the arm already labels.
+    return role && !(role === 'ground' && ringRecord(resolvePart(assembly, reference))) ? [{ id, name, role }] : [];
   });
 }
 
@@ -288,7 +298,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const required = requiredSafetyFactorOf(charter);
   /** Proposals, references, standard parts, a study, wiring, decisions, analyses and a print setup
    * share the right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | 'layout' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | 'layout' | 'measure' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -462,7 +472,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const sketchFrame = modeling.sessionFrame;
   const view: StandardView | Vec3 = sketchFrame ? planeView(sketchFrame) : 'isometric';
   const drawnLayout = activeDocument?.kind === 'assembly' && Boolean(activeDocument.layout);
-  const hasContent = extruding || settled.length > 0 || drawnLayout || presentation.sketches.length > 0 || presentation.planes.length > 0;
+  const measure = useMeasure(documents);
+  const measuredFocus = side === 'measure' ? measure.focused : null;
+  const measuredView = useMemo(() => measure.reference && !measure.hidden && !sketching ? measureView(measure.reference, measuredFocus, unitsFor(system)) : null,
+    [measure.reference, measure.hidden, sketching, measuredFocus, system]);
+  const measuredArm = Boolean(measuredView?.bounds);
+  const hasContent = extruding || settled.length > 0 || drawnLayout || measuredArm || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
   // A selected system tree node, kept until something else is selected.
   const [nodeId, setNodeId] = useState<string | null>(null);
@@ -529,7 +544,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
   const onPlanePick = useEffectEvent(modeling.pickPlane);
   const onSketchPoint = useEffectEvent(modeling.click);
-  const onLabel = useEffectEvent(modeling.openDimension);
+  const onLabel = useEffectEvent(modeling.activateLabel);
   const onLabelMove = useEffectEvent(modeling.moveDimension);
   const onSketchDragStart = useEffectEvent(modeling.sketchDragStart);
   const onSketchDragHover = useEffectEvent(modeling.sketchDragHover);
@@ -730,6 +745,17 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (last.assemblyId === assemblyId && last.layout !== layout) scene.current?.reveal();
   }, [assemblyId, layout]);
 
+  const showMeasured = useEffectEvent(() => scene.current?.setMeasure(measuredView));
+  useEffect(() => {
+    showMeasured();
+  }, [measuredView]);
+  const revealMeasured = useEffectEvent(() => scene.current?.reveal());
+  // Also when it grows past the view as more readings are typed.
+  const measuredTo = measuredView?.bounds?.[1][0];
+  useEffect(() => {
+    if (measuredTo !== undefined) revealMeasured();
+  }, [measuredTo]);
+
   // After the two effects above, so Fit sees what is now on screen.
   const framedId = useRef<string>(undefined);
   useEffect(() => {
@@ -816,8 +842,69 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const startChoices = <StartChoices describe={describe}
     onSketch={() => { designDialog.current?.close(); setToSketch(documents.create('part')); }}
     onLayout={() => { designDialog.current?.close(); setLayoutId(documents.create('assembly')); focusViewport(); }}
+    onMeasure={() => { designDialog.current?.close(); startMeasuring(); }}
     onStarter={starter => { startDesign(starterBrief(starter.domain.id, starter.kind.id, intentDefaults(charter))); focusViewport(); }}
     suggested={new Set(charter?.suggestions.flatMap(item => item.field === 'template' && item.status !== 'rejected' ? [item.value] : []))} />;
+
+  const [sharing, setSharing] = useState<ShareQuestion | null>(null);
+  const download = () => {
+    const write = (include: boolean) => modeling.write(window.mechaflowProject ? 'exportDevice' : 'download', include);
+    if (activeDocument && holdsMeasurements(activeDocument)) {
+      const verb = window.mechaflowProject ? 'Export' : 'Download';
+      setSharing({ title: `${verb} ${activeDocument.name}`, confirm: verb, run: write });
+    } else write(false);
+  };
+
+  const measureOpen = side === 'measure' && measure.reference !== null && !sketching;
+  const showMeasure = () => {
+    setSide('measure');
+    measure.setHidden(false);
+    // On a small screen the two panels would cover each other.
+    if (!roomForTree()) setTreeOpen(false);
+  };
+  const closeMeasure = () => { setSide(null); measure.setFocused(null); focusViewport(); };
+  /** Open the measurement of the document on screen, or an empty table when it has none. */
+  const openMeasure = () => {
+    if (!activeDocument) return;
+    measure.begin(localDay());
+    showMeasure();
+  };
+  /** A new design that begins with the arm to make it around. */
+  const startMeasuring = () => {
+    setMeasureId(documents.startAssembly(blank => withReference(blank, newReference(localDay())), 'Add measurements', ''));
+  };
+  /** The assembly just made to measure in, until its panel is open. */
+  const [measureId, setMeasureId] = useState<string | null>(null);
+  const beginMeasuring = useEffectEvent(() => {
+    setMeasureId(null);
+    showMeasure();
+    // Room for a forearm, seen from a little above and to the side.
+    scene.current?.setView('isometric');
+    scene.current?.showArea([100, 0, 60], 320);
+  });
+  useEffect(() => {
+    if (measureId && activeDocument?.id === measureId) beginMeasuring();
+  }, [measureId, activeDocument?.id]);
+
+  const makeTestRings = (replaceEdited: boolean) => {
+    const reference = measure.reference;
+    if (!activeDocument || !reference) return;
+    const length = (mm: number) => unitsFor(system).text('length', mm);
+    if (activeDocument.kind === 'assembly') {
+      documents.apply(makeRings(activeDocument, reference, projectWide(), length, replaceEdited), 'Make test rings', 'Test rings match the table. Open one to print it.');
+    } else {
+      // A part holds one solid, so its rings go in a design of their own with a copy of the measurement.
+      const made = makeRings(withReference(newAssembly(`${activeDocument.name} test rings`), structuredClone(reference)), reference, [], length);
+      documents.spawn(activeDocument, 'Make test rings', `Made test rings in a new design, ${made.name}. Save to keep it.`, made);
+      setMeasureId(made.id);
+    }
+    measure.endField();
+  };
+  const removeMeasured = () => {
+    if (!activeDocument) return;
+    documents.apply(withReference(activeDocument, null), 'Remove measurements', 'Removed the measurements. Undo brings them back.');
+    closeMeasure();
+  };
 
   const openReferences = (view: ReferencesView) => {
     if (!referencesOpen) referencesOpener.current = window.document.activeElement as HTMLElement | null;
@@ -963,6 +1050,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
   const proposeFasteners = () => queueStandard('Propose standard parts', document => proposeStandardParts(document, assembling.rebuilt));
   const changeScrews = (jointIds: string[], thread: string) => queueStandard('Change screw size', document => proposeThreadChange(document, jointIds, thread, assembling.library, assembling.rebuilt));
+  const changePins = (jointIds: string[], diameterMm: number) => queueStandard('Change pin size', document => proposePinSize(document, jointIds, diameterMm, assembling.library, assembling.rebuilt));
   const changeHole = (offer: FitOffer) => queueStandard('seat' in offer ? 'Change bearing seat' : 'Change hole size', document => proposeFit(document, offer));
   const sizeFasteners = () => queueStandard('Size fasteners', document => proposeFastenerSizing(document as AssemblyDocument, assembling.rebuilt, assembling.library));
   const design = activeDocument?.kind === 'assembly' ? activeDocument : null;
@@ -1060,7 +1148,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const showView = (next: StandardView) => scene.current?.setView(next);
   const emptyPart = part && !part.features.length && !sketching;
   // A part with a solid and nothing on screen would look like a failure.
-  const allHidden = part?.body && !sketching && !solids.length && !presentation.sketches.length && !presentation.planes.length;
+  const allHidden = part?.body && !sketching && !building && !solids.length && !presentation.sketches.length && !presentation.planes.length;
 
   // What happened to the projects is said on the page that follows it.
   const { announcement } = projects;
@@ -1172,6 +1260,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     return [[entry.node.id, { state: found.some(mark => mark.state === 'fail') ? 'fail' as const : 'out-of-date' as const, titles: found.flatMap(mark => mark.titles) }] as const];
   }));
   const projectWide = () => projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document));
+  const isWorn = wornIn(projectWide());
   // A part is exported before anyone may know it fits: say what is unchecked or failing, about it and the assemblies that use it.
   const printNotes = exported ? [
     ...assemblyNotes(projectWide().flatMap(item => item.kind === 'assembly' && item.instances.some(instance => instance.reference.documentId === exported.id)
@@ -1398,6 +1487,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     },
     onToggleReferences: () => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' }),
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
+    onDownload: download, measureOpen, onToggleMeasure: () => measureOpen ? closeMeasure() : openMeasure(),
     onInsert: () => insertDialog.current?.showModal(),
     onOpenPart: openable && (() => void documents.openPart(openable)), openPartReason: bought ? nothingToModel : undefined,
     onToggleTree: () => setTreeOpen(open => !open), onToggleExploded: toggleExploded,
@@ -1484,7 +1574,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     event.preventDefault(); // never the browser's "save page" or "open file"
     if (matches[0] === commands.save) {
       // Commit a name still being typed before saving it.
-      if (window.document.activeElement instanceof HTMLInputElement) window.document.activeElement.blur();
+      if (window.document.activeElement instanceof HTMLInputElement || window.document.activeElement instanceof HTMLTextAreaElement) window.document.activeElement.blur();
       setTimeout(() => saveLatest(), 0);
       return;
     }
@@ -1503,6 +1593,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const instructions = error ? '3D view unavailable'
     : carried?.via === 'drag' ? 'Drop to place · Point at a face or hole to mate · Alt places without mating'
     : carried ? 'Click to place · Point at a face or hole to mate · Alt places without mating · X, Y, Z turn · Arrows nudge · Escape puts it at the origin'
+    : presentation.mode === 'draw' && modeling.defining.open ? (modeling.defining.suggestions.length ? 'Keep, type or skip each suggested value · Drag blue geometry to move it · Escape closes Fully define' : 'Escape closes Fully define')
     : presentation.mode === 'pick-plane' ? modeling.choosingFace ? 'Click a datum plane or a flat face of the solid · Drag to orbit' : 'Click a datum plane, or use XY, XZ or YZ · Drag to orbit'
       : presentation.mode === 'draw'
         ? modeling.tool === 'select' ? 'Click geometry to select it · Drag blue geometry to move it · Escape steps back · Drag the background to orbit'
@@ -1544,9 +1635,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     <div className="precision-tabs-area">
       <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
       {documents.recovery && <RecoveryNotice {...documents.recovery} onRestore={documents.restoreRecovery} onDiscard={documents.discardRecovery} />}
+      {activeDocument && isWorn(activeDocument) && <p className="worn-strip" role="note" aria-label="Before anyone wears this">{WORN_NOTE}</p>}
     </div>
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen || layoutOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen || layoutOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}${measureOpen ? ' has-queue has-measure' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -1612,6 +1704,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             onClose={() => { setMenu(null); focusViewport(); }} />;
         })()}
         {solids.length > 0 && !error && <SelectionFilterBar {...bar} />}
+        {measuredArm && !error && !relation && <p className="measure-chip">{chipText(measuredView!.shape!, quantities)}</p>}
         {storage === 'opening' && !active && !error && <section className="precision-empty" data-workspace-overlay="true" aria-busy="true">
           <p>Opening saved documents…</p>
         </section>}
@@ -1637,7 +1730,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             <button type="button" onClick={() => modeling.setVisible({ kind: 'body' }, true)}>Show solid</button>
           </div>
         </section>}
-        {activeDocument?.kind === 'assembly' && !settled.length && !carried && !receiving && !node && !activeDocument.layout && !layoutOpen && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
+        {activeDocument?.kind === 'assembly' && !settled.length && !carried && !receiving && !node && !activeDocument.layout && !activeDocument.measuredReference && !measureOpen && !layoutOpen && !error && <section className="precision-empty" data-workspace-overlay="true" aria-labelledby="empty-title">
           {briefed?.nodes.length ? <>
             <h2 id="empty-title">Nothing is placed yet</h2>
             <p>Model a custom part from the system tree, or choose a standard one, then place it here. Mates make placed parts move.</p>
@@ -1703,14 +1796,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       </div>
       <ReferencesPanel references={references} documents={documents} request={referencesView} open={referencesOpen}
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
-      <StandardPartsPanel documents={documents} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest} ask={partsAsk}
+      <StandardPartsPanel documents={documents} worn={Boolean(activeDocument && isWorn(activeDocument))} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest} ask={partsAsk}
         selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching}
-        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates} onChangeScrews={changeScrews} onPlace={takeInHand} onDragPart={dragPart}
+        choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates} onChangeScrews={changeScrews} onChangePins={changePins} onPlace={takeInHand} onDragPart={dragPart}
         motor={{ needs: statedFor, rebuilt: assembling.rebuilt, safetyFactor: safetyFactor.value }} />
       {queueOpen && <ProposalPanel documents={documents} projects={projects} charterAsked={charterAsked} onCharterAsked={() => setCharterAsked(false)} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)} onProposeTree={proposeTree}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}
-      {wiringOpen && <WiringPanel key={wired.id} documents={documents} assembly={wired} library={library.view} checks={checks} units={units} selected={runKey} onSelect={setRunKey}
+      {wiringOpen && <WiringPanel key={wired.id} documents={documents} assembly={wired} worn={isWorn(wired)} library={library.view} checks={checks} units={units} selected={runKey} onSelect={setRunKey}
         against={{ entries: wireEntries, running: wireState?.running ?? false, onCheck: () => { wireSolids.current = solidKey; void wireFit.check(wired); }, onShow: showCheck }}
         openings={{ result: wireRun, pinning, pin: pinned, onPinning: setPinning, onClear: () => { setPin(null); setPinning(false); },
           onPinPart: instanceId => {
@@ -1733,10 +1826,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onAddPrinter={() => setEditingProfile({ id: '', add: isPrintSetup(setupPart.manufacturing) ? setupPart.manufacturing.process : 'fdm' })}
         onSourcing={() => openOverlay('sourcing')}
         onPrintFile={openPrintFile} onClose={closeSetup} />}
-      {exported && <PrintFilePanel key={exported.id} notes={printNotes} part={checkedPart?.state === 'checked' && part?.id === exported.id ? checkedPart.part : exported} meshSolid={modeling.meshSolid} locked={sketching} createApi={createSlicer}
+      {exported && <PrintFilePanel key={exported.id} notes={printNotes} worn={wornGate(exported, [exported].filter(isWorn), next => documents.apply(next, 'Clinician check'))}
+        part={checkedPart?.state === 'checked' && part?.id === exported.id ? checkedPart.part : exported} meshSolid={modeling.meshSolid} locked={sketching} createApi={createSlicer}
         announce={documents.announce} onExported={(kind, file) => documents.apply(withExport(exported, kind, file, new Date().toISOString()), 'Note download', `Downloaded ${file}.`)}
         onSetup={openSetup} onClose={closeSetup} />}
-      {fitOpen && fitState && fitAssembly && <FitPanel assembly={fitAssembly} state={fitState} entries={fitEntries} report={checkReport} focus={fitFocus}
+      {fitOpen && fitState && fitAssembly && <FitPanel assembly={fitAssembly} worn={isWorn(fitAssembly)} gate={wornGate(fitAssembly, partsOf(fitAssembly).filter(isWorn), next => documents.apply(next, 'Clinician check'))} state={fitState} entries={fitEntries} report={checkReport} focus={fitFocus}
         kernel={fitKernel} announce={documents.announce} onCheck={() => void fit.check(fitAssembly)} onShow={openFit} onClose={closeFit} />}
       {checksOpen && checkReport && <ChecksPanel report={checkReport} parts={distinct} partChecks={processChecks} assembly={activeDocument.kind === 'assembly'}
         safetyFactor={safetyFactor} canSetSafetyFactor={canSetProject}
@@ -1745,9 +1839,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           current => withBudgetRate(current ?? newCharter('', 'typed'), statedBudget.currency, rate))}
         onSafetyFactor={value => void projects.changeCharter(id, 'Required safety factor', `The project now asks for a safety factor of ${value}.`,
           current => withRequiredSafetyFactor(current ?? newCharter('', 'typed'), value))}
-        onShow={showCheck} onShowFace={showFace} onRemedy={({ action }) => action.kind === 'hole-size' ? changeHole(action.offer) : changeScrews(action.jointIds, action.thread)}
+        onShow={showCheck} onShowFace={showFace} onRemedy={({ action }) => action.kind === 'hole-size' ? changeHole(action.offer) : action.kind === 'pin-size' ? changePins(action.jointIds, action.diameterMm) : changeScrews(action.jointIds, action.thread)}
         onOpenPart={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
         onClose={() => { setSide(null); focusViewport(); }} />}
+      {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching}
+        onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)} onRemove={removeMeasured} onClose={closeMeasure} />}
       {layoutOpen && <LayoutPanel session={drawing} assembly={assembling.shown!} units={quantities} locked={sketching} onClose={closeLayout}
         onBrowseMotors={() => openParts('library')}
         onOpenPart={standInId => {
@@ -1791,13 +1887,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       </div>
     </dialog>
     <InsertDialog documents={documents} assembling={assembling} dialog={insertDialog} onStandard={() => openParts('library')} />
+    <ShareDialog question={sharing} onClose={() => setSharing(null)} />
     <DiscardDialog name={closing?.name ?? ''} dialog={discardDialog} onDiscard={() => { if (closing) documents.close(closing.id); }} />
 
     {editingProfile !== null && <ProfilesDialog initialId={editingProfile.id} add={editingProfile.add} boxUnit={units === 'in' ? 'in' : 'mm'}
       profiles={machineProfiles} onClose={() => setEditingProfile(null)} />}
     <HelpDialog commands={commands} dialog={help} singleKeys={singleKeys} onSingleKeys={chooseSingleKeys} toolLabels={toolLabels} onToolLabels={chooseToolLabels} />
   </div>
-    {drawn && <DrawingView part={drawn} draw={modeling.drawSolid} onClose={closeOverlay} notice={documents.notice} date={new Date().toISOString().slice(0, 10)}
+    {drawn && <DrawingView part={drawn} worn={wornGate(drawn, [drawn].filter(isWorn), next => documents.apply(next, 'Clinician check'))} draw={modeling.drawSolid} onClose={closeOverlay} notice={documents.notice} date={new Date().toISOString().slice(0, 10)}
       undo={commands.undo} redo={commands.redo} saveDocument={commands.save} onExplain={explain} singleKeys={singleKeys}
       onChange={(drawing, label) => documents.apply(editDocument(drawn, next => { next.drawing = drawing; }), label, `${label}.`)}
       onExported={(kind, file) => documents.apply(withExport(drawn, kind, file, new Date().toISOString()), 'Note download', `Downloaded ${file}.`)} />}
@@ -1817,6 +1914,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       documents={projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document))}
       activeId={activeDocument?.id ?? null} openProject={openProject} shared={sharedDirectory} library={library.view} rebuilt={assembling.rebuilt}
       evaluate={modeling.evaluate} packetSolid={modeling.packetSolid} meshSolid={modeling.meshSolid}
+      onWornCheck={next => documents.revise([next], 'Clinician check', '')}
       onOpenPart={target => { closeOverlay(); void documents.openPart(target); }} onClose={closeOverlay} today={localDay()} />}
   </UnitsProvider>;
 }

@@ -1,12 +1,13 @@
 /* What the open feature panel marks on the model: what has been chosen, and what it will make. */
-import { edgeKey, faceKey, fromFaceUV } from '../kernel/references';
-import type { KernelSolid } from '../kernel/types';
+import { edgeKey, faceAxes, faceKey, fromFaceUV } from '../kernel/references';
+import type { KernelFace, KernelSolid } from '../kernel/types';
+import { centerlineMm, grooveOf, grooveProblem } from '../library/seals';
 import { bearingSeatSize } from '../library/bearingSeats';
 import { keySeat, ringSize } from '../library/shaftStandards';
 import type { AuthoringUnit } from '../types';
 import { typedLength } from '../units/typedLength';
 import type { PartDocument, PlaneBase, PlanePoint } from './documents';
-import { copiedWith, featureFrom, straightDirection, type FeatureDraft, type PatternDraft, draftDiameter } from './featureDraft';
+import { copiedWith, draftDiameter, featureFrom, grooveSpec, straightDirection, type FeatureDraft, type GrooveDraft, type PatternDraft } from './featureDraft';
 import { seatMade } from '../library/standards';
 import type { PlaneFrame, Vec3 } from './model';
 import { patternTransforms, transformPoint } from './patterns';
@@ -77,6 +78,41 @@ function copies(draft: PatternDraft, context: PreviewContext): Vec3[][] {
   }
 }
 
+/** The two edges the groove will have where it opens. */
+function grooveLoops(draft: GrooveDraft, face: KernelFace, units: AuthoringUnit): Vec3[][] | undefined {
+  let spec: ReturnType<typeof grooveSpec>;
+  // The panel says what is missing.
+  try { spec = grooveSpec(draft, units); } catch { return undefined; }
+  const groove = grooveOf(spec);
+  if (!groove || grooveProblem(spec)) return undefined;
+  const half = groove.widthMm / 2, { placement } = spec;
+  const around = (count: number, at: (angle: number) => Vec3) => Array.from({ length: count + 1 }, (_, i) => at(i / count * 2 * Math.PI));
+  if (placement.on === 'round') {
+    if (!face.cylinder) return undefined;
+    const { point, direction, radiusMm, fromMm, toMm } = face.cylinder;
+    const center = placement.fromFarEnd ? toMm - placement.offsetMm : fromMm + placement.offsetMm;
+    const { u, v } = faceAxes(direction);
+    return [-half, half].map(side => around(64, angle => [0, 1, 2].map(i => point[i] + direction[i] * (center + side) + radiusMm * (u[i] * Math.cos(angle) + v[i] * Math.sin(angle))) as unknown as Vec3));
+  }
+  if (!face.normal) return undefined;
+  const center = fromFaceUV(placement.at, face.normal, face.center), { u, v } = faceAxes(face.normal);
+  const at = (a: number, b: number) => [0, 1, 2].map(i => center[i] + u[i] * a + v[i] * b) as unknown as Vec3;
+  const { path } = placement;
+  return [-half, half].map(side => {
+    if (path.shape === 'circle') {
+      const radius = centerlineMm(path, placement.pressure, groove)! / 2 + side;
+      return around(64, angle => at(radius * Math.cos(angle), radius * Math.sin(angle)));
+    }
+    // A rounded rectangle: four quarter circles about the corner centers, joined by straight runs.
+    const radius = path.cornerRadiusMm + side, x = path.lengthMm / 2 - path.cornerRadiusMm, y = path.widthMm / 2 - path.cornerRadiusMm;
+    const corners = [[x, y], [-x, y], [-x, -y], [x, -y]].flatMap(([a, b], quarter) => Array.from({ length: 13 }, (_, i) => {
+      const angle = (quarter + i / 12) * Math.PI / 2;
+      return at(a + radius * Math.cos(angle), b + radius * Math.sin(angle));
+    }));
+    return [...corners, corners[0]];
+  });
+}
+
 /** A plane to show while its feature is being defined. */
 const shownPlane = (frame: PlaneFrame | null, { part }: PreviewContext) => frame ? squareOver(frame, partMiddle(part)) : undefined;
 
@@ -94,6 +130,10 @@ export function featurePreview(draft: FeatureDraft, context: PreviewContext, hov
       circle: face?.normal && [u, v].every(Number.isFinite) && diameter > 0 && diameter <= 100000
         ? { center: fromFaceUV([u, v], face.normal, face.center), normal: face.normal, radius: diameter / 2 } : undefined,
     };
+  }
+  if (draft.kind === 'seal-groove') {
+    const face = draft.face && faceOf(solid, faceKey(draft.face));
+    return { faces: [...draft.face ? [faceKey(draft.face)] : [], ...hovered.faces], edges: [], loops: face ? grooveLoops(draft, face, units) : undefined };
   }
   if (draft.kind === 'plane') {
     return {

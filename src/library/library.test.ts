@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { askedFields, buildBrief, entryText, findDomain, findKind, readStatement } from '../intent/brief';
+import { WORN_NOTE } from '../measure/worn';
+import { parseCsv } from '../shops/exchange';
 import { documentSolids } from '../precision/documentAdapter';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, newPart, type AssemblyDocument, type PartDocument } from '../precision/documents';
@@ -22,9 +24,9 @@ const reopened = <T extends AssemblyDocument | PartDocument>(document: T) =>
   openDocument(JSON.parse(JSON.stringify(saveDocument(document)))).document;
 
 describe('loading the library', () => {
-  it('holds screws, nuts, washers, bearings, motors and electronics, each pinned by id and version', () => {
+  it('holds screws, nuts, washers, pins, bearings, motors and electronics, each pinned by id and version', () => {
     expect(new Set(items.map(entry => entry.category))).toEqual(new Set([
-      'screw', 'nut', 'washer', 'bearing', 'cable', 'motor',
+      'screw', 'nut', 'washer', 'pin', 'bearing', 'cable', 'motor',
       'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse',
     ]));
     expect(new Set(items.map(entry => entry.itemId)).size).toBe(items.length);
@@ -212,6 +214,16 @@ describe('bill of materials', () => {
     expect(rows[2]).toBe('2,pcs,"JST XH, 3 pins",Harness connector,harness,,,,,,,buy,,');
     expect(rows[3]).toBe('1.25,m,20 AWG red wire,"Harness wire, cut length",harness,,,,,,,buy,,');
     expect(bomCsv(bom)).toBe(bomCsv(bom, []));
+  });
+
+  it('ends the sheet of a worn design with the clinician note, in the same columns', () => {
+    const bom = billOfMaterials(insertItem(newAssembly(), 'bearing-608zz'));
+    const wire = [{ item: 'Wire' as const, description: '20 AWG red wire', quantity: 1250, unit: 'mm' as const }];
+    const plain = parseCsv(bomCsv(bom, wire)), worn = parseCsv(bomCsv(bom, wire, true));
+    expect(worn.slice(0, -1)).toEqual(plain);
+    expect(worn.at(-1)).toHaveLength(worn[0].length);
+    expect(worn.at(-1)!.filter(Boolean)).toEqual([WORN_NOTE]);
+    expect(worn.at(-1)![worn[0].indexOf('Name')]).toBe(WORN_NOTE);
   });
 
   it('writes a CSV that a spreadsheet cannot run as a formula', () => {

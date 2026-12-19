@@ -1,5 +1,5 @@
 {
-  "note": "Published dimensions and strengths of screws, bolts, nuts, washers, shaft keys, retaining rings and bearing seats, used to size a referenced hole, groove or seat, to expand a referenced part into a library part and to check a joint. Figures are facts from the sources listed; MechaFlow copies no standard text. Verify against the current standard before relying on a part for safety.",
+  "note": "Published dimensions and strengths of screws, bolts, nuts, washers, dowel and clevis pins, shaft keys, retaining rings and bearing seats, used to size a referenced hole, groove or seat, to expand a referenced part into a library part and to check a joint. Figures are facts from the sources listed; MechaFlow copies no standard text. Verify against the current standard before relying on a part for safety.",
   "sources": [
     { "id": "eu-iso4762", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 4762", "title": "Hexagon socket head cap screws, dimensions", "url": "https://www.fasteners.eu/standards/ISO/4762/", "retrievedOn": "2026-12-18", "summary": "Head diameter, head height and socket size of metric socket head cap screws." },
     { "id": "eu-iso4017", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 4017", "title": "Hexagon head screws, dimensions", "url": "https://www.fasteners.eu/standards/ISO/4017/", "retrievedOn": "2026-12-18", "summary": "Width across flats and head height of metric hexagon head screws." },
@@ -29,11 +29,22 @@
     { "id": "aft-hexnut", "issuingBody": "AFT Fasteners", "identifier": "ASME B18.2.2 figures", "title": "Finished hex nuts, dimensions", "url": "https://www.aftfasteners.com/finished-hex-nuts-dimensions-technical-information/", "retrievedOn": "2026-12-19", "summary": "Largest width across flats and thickness of inch hex nuts." },
     { "id": "aft-j429", "issuingBody": "AFT Fasteners", "identifier": "SAE J429 figures", "title": "Bolt grade marking chart, inch steel bolts", "url": "https://www.aftfasteners.com/content/Technical%20Guides/Grades%20of%20Bolts%20-%20Bolt%20Grade%20Marking%20Chart%20_%20AFT%20Fasteners.pdf", "retrievedOn": "2026-12-19", "summary": "Minimum proof load and tensile strength of SAE J429 grades 2, 5 and 8 from 1/4 in up." },
     { "id": "calibr-cbore", "issuingBody": "Calibr", "identifier": "DIN 974-1 and ASME B18.3 figures", "title": "Counterbore size chart for socket head screws", "url": "https://calibr.pro/tables/counterbore-size-chart/", "retrievedOn": "2026-12-19", "summary": "Counterbore diameter and depth for socket head cap screws: DIN 974-1 row 1 metric, the ASME B18.3 appendix inch." },
+    { "id": "iteh-iso8734", "issuingBody": "ISO, preview by iTeh", "identifier": "ISO 8734:1997", "title": "Parallel pins of hardened steel and martensitic stainless steel (dowel pins)", "url": "https://cdn.standards.iteh.ai/samples/20002/ba95529de6a64437ac7454e14dbd2ef6/ISO-8734-1997.pdf", "retrievedOn": "2026-12-18", "summary": "Nominal diameters, commercial lengths and hardness of hardened dowel pins." },
+    { "id": "iteh-iso2338", "issuingBody": "ISO, preview by iTeh", "identifier": "ISO 2338:1997", "title": "Parallel pins of unhardened steel and austenitic stainless steel", "url": "https://cdn.standards.iteh.ai/samples/20001/5b26cece48c448b782c0de1eccb5b16c/ISO-2338-1997.pdf", "retrievedOn": "2026-12-18", "summary": "Nominal diameters, commercial lengths and hardness of unhardened and A1 stainless dowel pins." },
+    { "id": "eh-iso2341", "issuingBody": "Engineering Hardware", "identifier": "ISO 2341", "title": "Clevis pins with head, dimensions", "url": "https://engineeringhardware.com/guide/standard/iso-2341-iso-2341a-clevis-pin-with-head/", "retrievedOn": "2026-12-18", "summary": "Head, split pin hole, its distance from the end and the length range of clevis pins." },
+    { "id": "sb-iso286", "issuingBody": "Simply Bearings", "identifier": "ISO 286-2", "title": "Shaft and hole tolerance tables", "url": "https://simplybearings.co.uk/shop/Info-Pages-ISO-Limits/c4746_4779/index.html", "retrievedOn": "2026-12-18", "summary": "Limits of the H7, E7 and H11 holes and the m6 and h11 pins, over 3 mm." },
+    { "id": "wiki-it-grade", "issuingBody": "Wikipedia", "identifier": "ISO 286-1 IT grades", "title": "IT grade table", "url": "https://en.wikipedia.org/wiki/IT_Grade", "retrievedOn": "2026-12-18", "summary": "Widths of the tolerance grades up to 3 mm. With the deviations of ISO 286-1 there (m +2, E +14, H and h 0 micrometres) they give the limits at 3 mm and under." },
+    { "id": "jet-b1882", "issuingBody": "Jet Fitting and Supply, via Shopify", "identifier": "ASME B18.8.2-2000", "title": "Hardened ground machine dowel pins, standard series", "url": "https://cdn2.shopify.com/s/files/1/0056/7856/3437/files/Pinsdowel.pdf", "retrievedOn": "2026-12-18", "summary": "Single shear loads of hardened dowel pins, 130,000 psi on the pin's cross-section, and their hardness." },
+    { "id": "mh-b1882", "issuingBody": "Machinery's Handbook, 31st edition", "identifier": "Dowel pins, page 1881", "title": "Hardened ground machine dowel pins, shear strength", "url": "https://online.flippingbook.com/view/954046886/461", "retrievedOn": "2026-12-18", "summary": "ASME B18.8.2 up to its 2000 edition specified a minimum single shear strength of 130,000 psi." },
+    { "id": "sl-iso18265", "issuingBody": "Schütz+Licht", "identifier": "ISO 18265 table", "title": "Converting hardness to tensile strength", "url": "https://www.schuetz-licht.com/wissen/umwertung-haerte-zugfestigkeit/", "retrievedOn": "2026-12-18", "summary": "125 HV corresponds to about 400 MPa tensile strength in unalloyed steel." },
+    { "id": "upm-pins", "issuingBody": "Universidad Politécnica de Madrid", "identifier": "EN 1993-1-8 pin connections", "title": "Design of pin connections between steel members", "url": "https://oa.upm.es/85661/3/85661.pdf", "retrievedOn": "2026-12-18", "summary": "Shear resistance of a pin per plane: 0.6 of its tensile strength over its cross-section." },
     { "id": "fasten-din6885", "issuingBody": "Fasten.it", "identifier": "DIN 6885-1", "title": "Parallel keys and keyseats, dimensions", "url": "https://fasten.it/en/norms/norm/din_6885-1", "retrievedOn": "2026-12-19", "summary": "Key width and height, keyseat depths in shaft and hub, and key lengths by shaft diameter, from the 1968 edition, which is withdrawn; the sizes agree with the current charts checked beside it." },
     { "id": "noramark-b171", "issuingBody": "Noramark", "identifier": "ASME B17.1 figures", "title": "Keyway dimensions, inch square keys", "url": "https://www.noramark.com/resources/charts/keyway-dimensions/", "retrievedOn": "2026-12-19", "summary": "Square key width by inch shaft diameter, keyseat depth of half the key in shaft and hub, and the keyseat depth formulas." },
     { "id": "amesweb-din471", "issuingBody": "AMES", "identifier": "DIN 471 figures", "title": "External circlips for shafts, metric", "url": "https://amesweb.info/Fasteners/Retaining-Ring/Circlips-External-Shafts-Metric.aspx", "retrievedOn": "2026-12-19", "summary": "Ring thickness, groove diameter and width, edge margin, and the load capacity of the groove at a 200 MPa yield point and of the ring, which include no safety factor." },
     { "id": "roymech-en10277", "issuingBody": "Roymech", "identifier": "EN 10277-2 figures", "title": "Bright steels, mechanical properties", "url": "https://roymech.org/Useful_Tables/Matter/Steel_Data/Steel-10277.html", "retrievedOn": "2026-12-19", "summary": "Minimum 0.2% proof strength of cold drawn bar by thickness." },
     { "id": "wiki-von-mises", "issuingBody": "Wikipedia", "identifier": "von Mises yield criterion", "title": "von Mises yield criterion", "url": "https://en.wikipedia.org/wiki/Von_Mises_yield_criterion", "retrievedOn": "2026-12-19", "summary": "Shear yield strength taken as 0.577 of the tensile yield strength." },
+    { "id": "parker-ord5700", "issuingBody": "Parker Hannifin", "identifier": "ORD 5700, AS568 sizes", "title": "Parker O-Ring Handbook: gland design charts 4-2 and 4-3, table 4-2, sections 3.3 and 3.7", "url": "https://www.marcorubber.com/downloads/Parker_O-Ring_Handbook_ORD_5700.pdf", "retrievedOn": "2026-12-19", "summary": "Inside diameters and cross-sections of AS568 O-rings, static face and radial gland depth, width and squeeze, stretch limit and gland fill." },
+    { "id": "trelleborg-oring-2024", "issuingBody": "Trelleborg Sealing Solutions", "identifier": "O-Rings catalog, June 2024, after ISO 3601-2", "title": "O-Rings and Back-up Rings: table 23, figure 18 and sections B.2.2 and B.2.3", "url": "https://www.trelleborg.com/seals/-/media/tss-media-repository/tss_website/pdf-and-other-literature/catalogs/o_ring_gb_en.pdf", "retrievedOn": "2026-12-19", "summary": "Metric O-ring groove depth, width and corner radius by cross-section, permissible initial compression and how far a ring may be stretched or compressed to fit." },
     {"id": "nsk-e9010c", "issuingBody": "NSK", "identifier": "Catalog E9010c, fits and tolerances", "title": "Fits of radial bearings with shafts and housings, and ISO shaft and bore tolerances", "url": "https://www.nsk.com/content/dam/nsk/common/catalogs/ctrgPdf/bearings/e9010c.pdf", "retrievedOn": "2026-12-19", "summary": "Recommended fit classes by which ring turns (Tables 1 and 2) and their limit deviations (Appendix Tables 1 and 2)."},
     {"id": "skf-dgbb-axial", "issuingBody": "SKF", "identifier": "Deep groove ball bearings, axial load carrying capacity", "title": "SKF deep groove ball bearings catalogue, axial load carrying capacity", "url": "https://www.famcocorp.com/uploads/product/Bearing/SKF/Ball-Bearing/Deep-Groove/SKF-Deep-Groove-Ball-Bearings-Catalog.pdf", "retrievedOn": "2026-12-19", "summary": "A pure axial load should not exceed half the static load rating, or a quarter of it for bores up to 12 mm and for light series. Reprinted by a distributor."}
   ],
@@ -73,6 +84,114 @@
       "#2": [0.094, 0.25, 0.02], "#4": [0.125, 0.312, 0.032], "#6": [0.156, 0.375, 0.049], "#8": [0.188, 0.438, 0.049], "#10": [0.219, 0.5, 0.049],
       "1/4": [0.312, 0.734, 0.065], "5/16": [0.375, 0.875, 0.083], "3/8": [0.438, 1, 0.083], "7/16": [0.5, 1.25, 0.083], "1/2": [0.562, 1.375, 0.109]
     }
+  },
+  "pins": {
+    "lengthsMm": [3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 120, 140, 160, 180, 200],
+    "bandsUpToMm": [3, 6, 10, 18, 30],
+    "limitsUm": {
+      "H7": [[10, 0], [12, 0], [15, 0], [18, 0], [21, 0]],
+      "E7": [[24, 14], [32, 20], [40, 25], [50, 32], [61, 40]],
+      "H11": [[60, 0], [75, 0], [90, 0], [110, 0], [130, 0]],
+      "m6": [[8, 2], [12, 4], [15, 6], [18, 7], [21, 8]],
+      "h11": [[0, -60], [0, -75], [0, -90], [0, -110], [0, -130]]
+    },
+    "types": {
+      "dowel-hardened": {
+        "label": "Hardened dowel pin", "standard": "ISO 8734", "sourceId": "iteh-iso8734", "grades": ["hardened"], "fits": ["press", "slip"], "tolerance": "m6",
+        "withoutLengthsMm": [18],
+        "lengthRangeMm": { "1": [3, 10], "1.5": [4, 16], "2": [5, 20], "2.5": [6, 24], "3": [8, 30], "4": [10, 40], "5": [12, 50], "6": [14, 60], "8": [20, 80], "10": [22, 100], "12": [26, 100], "16": [40, 100], "20": [50, 100] }
+      },
+      "dowel": {
+        "label": "Dowel pin", "standard": "ISO 2338", "sourceId": "iteh-iso2338", "grades": ["St", "A1"], "fits": ["press", "slip"], "tolerance": "m6",
+        "lengthRangeMm": { "1": [4, 10], "1.5": [4, 16], "2": [6, 20], "2.5": [6, 24], "3": [8, 30], "4": [8, 40], "5": [10, 50], "6": [12, 60], "8": [14, 80], "10": [18, 95], "12": [22, 140], "16": [26, 180], "20": [35, 200] }
+      },
+      "clevis": {
+        "label": "Clevis pin", "standard": "ISO 2341", "sourceId": "eh-iso2341", "grades": ["St"], "fits": ["clearance"], "tolerance": "h11",
+        "lengthRangeMm": { "3": [6, 30], "4": [8, 40], "5": [10, 50], "6": [12, 60], "8": [16, 80], "10": [20, 100], "12": [24, 120], "14": [28, 140], "16": [32, 160], "18": [35, 180], "20": [40, 200] },
+        "headMm": { "3": [5, 1], "4": [6, 1], "5": [8, 1.6], "6": [10, 2], "8": [14, 3], "10": [18, 4], "12": [20, 4], "14": [22, 4], "16": [25, 4.5], "18": [28, 5], "20": [30, 5] },
+        "splitPinMm": { "3": [0.8, 1.6], "4": [1, 2.2], "5": [1.2, 2.9], "6": [1.6, 3.2], "8": [2, 3.5], "10": [3.2, 4.5], "12": [3.2, 5.5], "14": [4, 6], "16": [4, 6], "18": [5, 7], "20": [5, 8] }
+      }
+    },
+    "grades": {
+      "hardened": { "label": "Hardened steel", "shearMpa": 896, "basis": "ASME B18.8.2's minimum single shear strength of 130,000 psi for hardened machine dowel pins, applied to ISO 8734 pins of like hardness (550 HV or more). ISO 8734 publishes no shear figure.", "sourceIds": ["jet-b1882", "mh-b1882"] },
+      "St": { "label": "Unhardened steel", "tensileMpa": 400, "basis": "0.6 × 400 MPa, the tensile strength of steel at the standard's lowest hardness of 125 HV. The standard publishes no shear figure.", "sourceIds": ["sl-iso18265", "upm-pins"] },
+      "A1": { "label": "A1 stainless", "tensileMpa": 500, "basis": "0.6 × 500 MPa, the lowest tensile strength of an austenitic stainless class (ISO 3506-1, class 50). ISO 2338 publishes no shear figure.", "sourceIds": ["andrews-iso3506", "upm-pins"] }
+    },
+    "shearShare": 0.6,
+    "chamferMm": { "1": 0.2, "1.5": 0.3, "2": 0.35, "2.5": 0.4, "3": 0.5, "4": 0.63, "5": 0.8, "6": 1.2, "8": 1.6, "10": 2, "12": 2.5, "16": 3, "20": 3.5 },
+    "listed": {
+      "dowel-hardened": ["3x16", "4x20", "5x24", "6x20", "6x30", "8x40"],
+      "dowel": ["3x16", "5x24", "6x30", "8x40"],
+      "clevis": ["5x20", "6x30", "8x40", "10x50"]
+    }
+  },
+  "seals": {
+    "as568Note": "Inside diameter in inches by AS568 dash number, as listed in Parker design table 4-2.",
+    "as568InsideDiameterIn": {
+      "004": 0.07, "005": 0.101, "006": 0.114, "007": 0.145, "008": 0.176, "009": 0.208, "010": 0.239, "011": 0.301, "012": 0.364, "013": 0.426,
+      "014": 0.489, "015": 0.551, "016": 0.614, "017": 0.676, "018": 0.739, "019": 0.801, "020": 0.864, "021": 0.926, "022": 0.989, "023": 1.051,
+      "024": 1.114, "025": 1.176, "026": 1.239, "027": 1.301, "028": 1.364, "029": 1.489, "030": 1.614, "031": 1.739, "032": 1.864, "033": 1.989,
+      "034": 2.114, "035": 2.239, "036": 2.364, "037": 2.489, "038": 2.614, "039": 2.739, "040": 2.864, "041": 2.989, "042": 3.239, "043": 3.489,
+      "044": 3.739, "045": 3.989, "046": 4.239, "047": 4.489, "048": 4.739, "049": 4.989, "050": 5.239, "102": 0.049, "103": 0.081, "104": 0.112,
+      "105": 0.143, "106": 0.174, "107": 0.206, "108": 0.237, "109": 0.299, "110": 0.362, "111": 0.424, "112": 0.487, "113": 0.549, "114": 0.612,
+      "115": 0.674, "116": 0.737, "117": 0.799, "118": 0.862, "119": 0.924, "120": 0.987, "121": 1.049, "122": 1.112, "123": 1.174, "124": 1.237,
+      "125": 1.299, "126": 1.362, "127": 1.424, "128": 1.487, "129": 1.549, "130": 1.612, "131": 1.674, "132": 1.737, "133": 1.799, "134": 1.862,
+      "135": 1.925, "136": 1.987, "137": 2.05, "138": 2.112, "139": 2.175, "140": 2.237, "141": 2.3, "142": 2.362, "143": 2.425, "144": 2.487,
+      "145": 2.55, "146": 2.612, "147": 2.675, "148": 2.737, "149": 2.8, "150": 2.862, "151": 2.987, "152": 3.237, "153": 3.487, "154": 3.737,
+      "155": 3.987, "156": 4.237, "157": 4.487, "158": 4.737, "159": 4.987, "160": 5.237, "161": 5.487, "162": 5.737, "163": 5.987, "164": 6.237,
+      "165": 6.487, "166": 6.737, "167": 6.987, "168": 7.237, "169": 7.487, "170": 7.737, "171": 7.987, "172": 8.237, "173": 8.487, "174": 8.737,
+      "175": 8.987, "176": 9.237, "177": 9.487, "178": 9.737, "201": 0.171, "202": 0.234, "203": 0.296, "204": 0.359, "205": 0.421, "206": 0.484,
+      "207": 0.546, "208": 0.609, "209": 0.671, "210": 0.734, "211": 0.796, "212": 0.859, "213": 0.921, "214": 0.984, "215": 1.046, "216": 1.109,
+      "217": 1.171, "218": 1.234, "219": 1.296, "220": 1.359, "221": 1.421, "222": 1.484, "223": 1.609, "224": 1.734, "225": 1.859, "226": 1.984,
+      "227": 2.109, "228": 2.234, "229": 2.359, "230": 2.484, "231": 2.609, "232": 2.734, "233": 2.859, "234": 2.984, "235": 3.109, "236": 3.234,
+      "237": 3.359, "238": 3.484, "239": 3.609, "240": 3.734, "241": 3.859, "242": 3.984, "243": 4.109, "244": 4.234, "245": 4.359, "246": 4.484,
+      "247": 4.609, "248": 4.734, "249": 4.859, "250": 4.984, "251": 5.109, "252": 5.234, "253": 5.359, "254": 5.484, "255": 5.609, "256": 5.734,
+      "257": 5.859, "258": 5.984, "259": 6.234, "260": 6.484, "261": 6.734, "262": 6.984, "263": 7.234, "264": 7.484, "265": 7.734, "266": 7.984,
+      "267": 8.234, "268": 8.484, "269": 8.734, "270": 8.984, "271": 9.234, "272": 9.484, "273": 9.734, "274": 9.984, "275": 10.484, "276": 10.984,
+      "277": 11.484, "278": 11.984, "279": 12.984, "280": 13.984, "281": 14.984, "282": 15.955, "283": 16.955, "284": 17.955, "309": 0.412, "310": 0.475,
+      "311": 0.537, "312": 0.6, "313": 0.662, "314": 0.725, "315": 0.787, "316": 0.85, "317": 0.912, "318": 0.975, "319": 1.037, "320": 1.1,
+      "321": 1.162, "322": 1.225, "323": 1.287, "324": 1.35, "325": 1.475, "326": 1.6, "327": 1.725, "328": 1.85, "329": 1.975, "330": 2.1,
+      "331": 2.225, "332": 2.35, "333": 2.475, "334": 2.6, "335": 2.725, "336": 2.85, "337": 2.975, "338": 3.1, "339": 3.225, "340": 3.35,
+      "341": 3.475, "342": 3.6, "343": 3.725, "344": 3.85, "345": 3.975, "346": 4.1, "347": 4.225, "348": 4.35, "349": 4.475, "350": 4.6,
+      "351": 4.725, "352": 4.85, "353": 4.975, "354": 5.1, "355": 5.225, "356": 5.35, "357": 5.475, "358": 5.6, "359": 5.725, "360": 5.85,
+      "361": 5.975, "362": 6.225, "363": 6.475, "364": 6.725, "365": 6.975, "366": 7.225, "367": 7.475, "368": 7.725, "369": 7.975, "370": 8.225,
+      "371": 8.475, "372": 8.725, "373": 8.975, "374": 9.225, "375": 9.475, "376": 9.725, "377": 9.975, "378": 10.475, "379": 10.975, "380": 11.475,
+      "381": 11.975, "382": 12.975, "383": 13.975, "384": 14.975, "385": 15.955, "386": 16.955, "387": 17.955, "388": 18.955, "389": 19.955, "390": 20.955,
+      "391": 21.955, "392": 22.94, "393": 23.94, "394": 24.94, "395": 25.94, "425": 4.475, "426": 4.6, "427": 4.725, "428": 4.85, "429": 4.975,
+      "430": 5.1, "431": 5.225, "432": 5.35, "433": 5.475, "434": 5.6, "435": 5.725, "436": 5.85, "437": 5.975, "438": 6.225, "439": 6.475,
+      "440": 6.725, "441": 6.975, "442": 7.225, "443": 7.475, "444": 7.725, "445": 7.975, "446": 8.475, "447": 8.975, "448": 9.475, "449": 9.975,
+      "450": 10.475, "451": 10.975, "452": 11.475, "453": 11.975, "454": 12.475, "455": 12.975, "456": 13.475, "457": 13.975, "458": 14.475, "459": 14.975,
+      "460": 15.475, "461": 15.955, "462": 16.455, "463": 16.955, "464": 17.455, "465": 17.955, "466": 18.455, "467": 18.955, "468": 19.455, "469": 19.955,
+      "470": 20.955, "471": 21.955, "472": 22.94, "473": 23.94, "474": 24.94, "475": 25.94
+    },
+    "parkerGlands": [
+      {"first": "004", "last": "050", "crossSectionIn": 0.07, "face": {"depthIn": [0.05, 0.054], "widthIn": [0.101, 0.107], "gasWidthIn": [0.084, 0.089], "radiusIn": [0.005, 0.015], "squeezePct": [19, 32]}, "radial": {"depthIn": [0.05, 0.052], "widthIn": [0.093, 0.098], "radiusIn": [0.005, 0.015], "squeezePct": [22, 32], "clearanceIn": [0.002, 0.005]}},
+      {"first": "102", "last": "178", "crossSectionIn": 0.103, "face": {"depthIn": [0.074, 0.08], "widthIn": [0.136, 0.142], "gasWidthIn": [0.12, 0.125], "radiusIn": [0.005, 0.015], "squeezePct": [20, 30]}, "radial": {"depthIn": [0.081, 0.083], "widthIn": [0.14, 0.145], "radiusIn": [0.005, 0.015], "squeezePct": [17, 24], "clearanceIn": [0.002, 0.005]}},
+      {"first": "201", "last": "284", "crossSectionIn": 0.139, "face": {"depthIn": [0.101, 0.107], "widthIn": [0.177, 0.187], "gasWidthIn": [0.158, 0.164], "radiusIn": [0.01, 0.025], "squeezePct": [20, 30]}, "radial": {"depthIn": [0.111, 0.113], "widthIn": [0.187, 0.192], "radiusIn": [0.01, 0.025], "squeezePct": [16, 23], "clearanceIn": [0.003, 0.006]}},
+      {"first": "309", "last": "395", "crossSectionIn": 0.21, "face": {"depthIn": [0.152, 0.162], "widthIn": [0.27, 0.29], "gasWidthIn": [0.239, 0.244], "radiusIn": [0.02, 0.035], "squeezePct": [21, 30]}, "radial": {"depthIn": [0.17, 0.173], "widthIn": [0.281, 0.286], "radiusIn": [0.02, 0.035], "squeezePct": [15, 21], "clearanceIn": [0.003, 0.006]}},
+      {"first": "425", "last": "475", "crossSectionIn": 0.275, "face": {"depthIn": [0.201, 0.211], "widthIn": [0.342, 0.362], "gasWidthIn": [0.309, 0.314], "radiusIn": [0.02, 0.035], "squeezePct": [21, 29]}, "radial": {"depthIn": [0.226, 0.229], "widthIn": [0.375, 0.38], "radiusIn": [0.02, 0.035], "squeezePct": [15, 20], "clearanceIn": [0.004, 0.007]}}
+    ],
+    "metricNote": "[cross-section, radial static depth t, radial width b1, axial depth h, axial width b4, radius r] in mm, Trelleborg table 23.",
+    "metricHousingMm": [
+      [1.78, 1.3, 2.4, 1.3, 2.6, 0.3],
+      [1.8, 1.3, 2.4, 1.3, 2.6, 0.3],
+      [2.62, 2.0, 3.6, 2.0, 3.8, 0.3],
+      [2.65, 2.0, 3.6, 2.0, 3.8, 0.3],
+      [3.53, 2.7, 4.8, 2.7, 5.0, 0.6],
+      [3.55, 2.7, 4.8, 2.7, 5.0, 0.6],
+      [5.3, 4.3, 7.1, 4.3, 7.3, 0.6],
+      [5.33, 4.3, 7.1, 4.3, 7.3, 0.6],
+      [6.99, 5.8, 9.5, 5.8, 9.7, 1.0],
+      [7.0, 5.8, 9.5, 5.8, 9.7, 1.0]
+    ],
+    "metricCompressionNote": "Permissible initial compression in percent, static, read from the curves of Trelleborg figure 18 to the nearest half percent.",
+    "metricCompressionPct": [
+      {"crossSectionMm": 1.78, "axial": [21, 36], "radial": [14, 35]},
+      {"crossSectionMm": 2.62, "axial": [19, 30], "radial": [13.5, 30]},
+      {"crossSectionMm": 3.53, "axial": [17, 26], "radial": [13.5, 30]},
+      {"crossSectionMm": 5.33, "axial": [15, 23], "radial": [12, 28.5]},
+      {"crossSectionMm": 6.99, "axial": [13, 20], "radial": [10.5, 25]}
+    ]
   },
   "screwTypes": {
     "socket-head": {

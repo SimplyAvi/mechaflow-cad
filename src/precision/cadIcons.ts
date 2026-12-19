@@ -27,6 +27,13 @@ export const ThreadIcon = createLucideIcon('cad-thread', [
   ['path', { d: 'm8 20 8-3', key: 'third' }],
 ]);
 
+/* A ring seen from above, sitting between the two walls of its groove. */
+export const SealGrooveIcon = createLucideIcon('cad-seal-groove', [
+  ['circle', { cx: '12', cy: '12', r: '10', key: 'outer' }],
+  ['circle', { cx: '12', cy: '12', r: '7', strokeWidth: '3', key: 'ring' }],
+  ['circle', { cx: '12', cy: '12', r: '3', key: 'inner' }],
+]);
+
 export const DatumPlaneIcon = createLucideIcon('cad-datum-plane', [
   ['path', { d: 'M8 5h13l-5 14H3Z', key: 'plane' }],
 ]);
@@ -92,6 +99,13 @@ export const PerpendicularIcon = createLucideIcon('cad-perpendicular', [
 export const TangentIcon = createLucideIcon('cad-tangent', [
   ['path', { d: 'M3 6h18', key: 'line' }],
   ['circle', { cx: '12', cy: '14', r: '8', key: 'circle' }],
+]);
+
+/* A clevis pin, side on. */
+export const PinIcon = createLucideIcon('cad-pin', [
+  ['path', { d: 'M7 3h10v4H7Z', key: 'head' }],
+  ['path', { d: 'M9 7v13l1 1h4l1-1V7', key: 'shank' }],
+  ['path', { d: 'M9 17h6', key: 'split' }],
 ]);
 
 /* A shaft end on, with its keyseat. */

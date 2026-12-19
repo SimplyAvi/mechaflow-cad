@@ -2,17 +2,11 @@
  * hold it, and how far into the part it reaches. */
 import { useMemo, type ReactNode } from 'react';
 import { edgeKey, faceAxes, faceKey } from '../kernel/references';
-import { Field } from './FeatureDraftFields';
+import { axisName, Field } from './FeatureDraftFields';
 import type { FeatureDraft, PlacedDraft } from './featureDraft';
-import type { Vec3 } from './model';
 import { edgeLabels } from './topologyLabels';
 import { edgeDistance } from './useFeatureEditor';
 import { lengthText, type Modeling } from './useModeling';
-
-const axisName = (axis: Vec3, fallback: string) => {
-  const index = axis.findIndex(value => Math.abs(value) === 1);
-  return index < 0 ? fallback : 'XYZ'[index];
-};
 
 export function Depth({ modeling, draft, from, reversed }: {
   modeling: Modeling; draft: Extract<FeatureDraft, { through: boolean }>; from: string;
