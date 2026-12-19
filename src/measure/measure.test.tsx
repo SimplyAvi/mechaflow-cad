@@ -326,6 +326,19 @@ describe('measuring an arm', () => {
     expect(await within(print).findByRole('alert')).toHaveTextContent('no room for the clinician note');
   });
 
+  it('puts the note in the materials list of a worn design, without asking for the tick', async () => {
+    await workspace();
+    const file = downloads();
+    await measureSomething();
+    fill(1, 15, 165, 58);
+    fireEvent.click(button('Make 1 test ring'));
+    fireEvent.click(screen.getByRole('button', { name: 'Standard parts' }));
+    const parts = screen.getByRole('complementary', { name: 'Standard parts' });
+    fireEvent.click(button('Materials', parts));
+    fireEvent.click(button('Download CSV', parts));
+    expect((await file(0)).trimEnd().split('\r\n').at(-1)).toContain(WORN_NOTE);
+  });
+
   it('removes the measurements, which Undo brings back', async () => {
     await workspace();
     await measureSomething();

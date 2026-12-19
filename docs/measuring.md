@@ -41,6 +41,14 @@ No file of a worn part is made until **A clinician will check this before anyone
 | [Assembly STEP](assembly-fit.md) | The note as a comment |
 | [Quote packet](sourcing.md) | The note on the drawing, in the part's notes and in the STEP file |
 
+Lists of what to buy and wire do not make anything worn, so they carry the note without asking for the tick:
+
+| Export | The file carries |
+| --- | --- |
+| Materials CSV, from **Standard parts** | The note as the last row, under Name |
+| Harness materials CSV, from the [wiring panel](wiring-electronics.md) | The note as the last row |
+| WireViz harness YAML | The note as a comment |
+
 The [rationale report](design-rationale.md), on screen, printed and as Markdown, opens with the note and the worn designs it covers. It is not something to make, so it does not ask for the tick.
 
 It is saved with the design it was given in (the part, or the assembly for STEP and a quote packet) for the shapes ticked, so a changed or new part is asked about again. It records that the user was told, not that a clinician has signed anything. Downloading the design itself, or a project bundle, does not ask and puts no note in the file: the note shows when the design is opened. So that it still does, a copy that leaves its measurements behind is marked as worn, and so are the parts of your own that a worn assembly uses, in every copy that leaves the project. The mark is not a change to the part: a marked and an unmarked copy of one version count as the same, and the one kept takes the mark.

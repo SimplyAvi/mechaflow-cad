@@ -35,7 +35,7 @@ export const holdsMeasurements = (document: CadDocument): boolean =>
 export const WORN_MARK = 'worn';
 export const markWorn = <T extends CadDocument>(document: T): T => ({ ...document, metadata: { ...document.metadata, [WORN_MARK]: true } });
 
-const isMarked = (document: CadDocument): boolean => document.metadata[WORN_MARK] === true;
+export const isMarked = (document: CadDocument): boolean => document.metadata[WORN_MARK] === true;
 
 /** The document with no mark on it or on any part in it. The mark says where a copy has been, so it
  * does not tell one version's content from another's. */

@@ -51,6 +51,8 @@ function download(name: string, text: string, type: string) {
 interface PanelProps {
   documents: Documents;
   assembly: AssemblyDocument;
+  /** The assembly is worn, so its harness files carry the clinician note. */
+  worn: boolean;
   /** What the project's library parts are, for the wiring the arm's parts call for. */
   library: LibraryView;
   checks: RunCheck[];
@@ -302,8 +304,8 @@ function Runs({ assembly, checks, units, selected, onSelect, apply, against }: {
   })}</ul>;
 }
 
-function Materials({ assembly, checks, units, onDownload }: {
-  assembly: AssemblyDocument; checks: RunCheck[]; units: AuthoringUnit; onDownload: (name: string) => void;
+function Materials({ assembly, worn, checks, units, onDownload }: {
+  assembly: AssemblyDocument; worn: boolean; checks: RunCheck[]; units: AuthoringUnit; onDownload: (name: string) => void;
 }) {
   const id = useId();
   const harness = harnessOf(assembly, checks);
@@ -321,13 +323,13 @@ function Materials({ assembly, checks, units, onDownload }: {
     </table>
     {unrouted > 0 && <p className="wiring-note">Wire for {count(unrouted, 'run')} without a route is not counted.</p>}
     <div className="wiring-actions">
-      <button type="button" onClick={() => save(`${file}.harness.yml`, wireVizYaml(assembly.name, harness), 'application/yaml')}>Download WireViz</button>
-      <button type="button" onClick={() => save(`${file}.harness-bom.csv`, bomCsv(harness), 'text/csv')}>Download CSV</button>
+      <button type="button" onClick={() => save(`${file}.harness.yml`, wireVizYaml(assembly.name, harness, worn), 'application/yaml')}>Download WireViz</button>
+      <button type="button" onClick={() => save(`${file}.harness-bom.csv`, bomCsv(harness, worn), 'text/csv')}>Download CSV</button>
     </div>
   </section>;
 }
 
-export function WiringPanel({ documents, assembly, library, checks, units, selected, onSelect, against, openings, onUpdate, onOpenPart, onClose }: PanelProps) {
+export function WiringPanel({ documents, assembly, worn, library, checks, units, selected, onSelect, against, openings, onUpdate, onOpenPart, onClose }: PanelProps) {
   const id = useId();
   const [problem, setProblem] = useState<{ base: AssemblyDocument; text: string } | null>(null);
   const [basis, setBasis] = useState<string | null>(null);
@@ -395,7 +397,7 @@ export function WiringPanel({ documents, assembly, library, checks, units, selec
           <p className="wiring-note">Bends and length are checked at sampled joint positions; where the cable meets the parts is not swept through the joints' travel.</p>
         </section>
         <PassagePanel assembly={assembly} {...openings} />
-        <Materials assembly={assembly} checks={checks} units={units} onDownload={name => documents.announce(`Downloaded ${name}`)} />
+        <Materials assembly={assembly} worn={worn} checks={checks} units={units} onDownload={name => documents.announce(`Downloaded ${name}`)} />
       </>}
       {components.length > 0 && <section aria-labelledby={`${id}-components`}>
         <h3 id={`${id}-components`}>Components{pins > 0 && <span>{wired} of {count(pins, 'pin')} wired</span>}</h3>

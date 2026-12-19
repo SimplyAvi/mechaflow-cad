@@ -1793,14 +1793,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       </div>
       <ReferencesPanel references={references} documents={documents} request={referencesView} open={referencesOpen}
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
-      <StandardPartsPanel documents={documents} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest} ask={partsAsk}
+      <StandardPartsPanel documents={documents} worn={Boolean(activeDocument && isWorn(activeDocument))} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest} ask={partsAsk}
         selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching}
         choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates} onChangeScrews={changeScrews} onPlace={takeInHand} onDragPart={dragPart}
         motor={{ needs: statedFor, rebuilt: assembling.rebuilt, safetyFactor: safetyFactor.value }} />
       {queueOpen && <ProposalPanel documents={documents} projects={projects} charterAsked={charterAsked} onCharterAsked={() => setCharterAsked(false)} units={units} locked={sketching} preview={preview} onPreview={setPreview}
         onPropose={() => setProposing(true)} onProposeTree={proposeTree}
         onClose={() => { setQueueOpen(false); focusViewport(); }} />}
-      {wiringOpen && <WiringPanel key={wired.id} documents={documents} assembly={wired} library={library.view} checks={checks} units={units} selected={runKey} onSelect={setRunKey}
+      {wiringOpen && <WiringPanel key={wired.id} documents={documents} assembly={wired} worn={isWorn(wired)} library={library.view} checks={checks} units={units} selected={runKey} onSelect={setRunKey}
         against={{ entries: wireEntries, running: wireState?.running ?? false, onCheck: () => { wireSolids.current = solidKey; void wireFit.check(wired); }, onShow: showCheck }}
         openings={{ result: wireRun, pinning, pin: pinned, onPinning: setPinning, onClear: () => { setPin(null); setPinning(false); },
           onPinPart: instanceId => {

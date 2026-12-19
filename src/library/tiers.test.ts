@@ -1,6 +1,7 @@
 // Library tiers: what a project pins, how it moves to a newer version, how its folder is
 // laid out, and that it all survives a trip to another computer in one file.
 import { describe, expect, it } from 'vitest';
+import { markWorn } from '../measure/share';
 import { saveDocument } from '../precision/documentFile';
 import { massRollUp, materialOptions } from '../precision/massProperties';
 import {
@@ -262,6 +263,9 @@ describe('the user library', () => {
     expect(upgraded.mates[0].ends[0].portId).toBeNull();
     expect(upgraded.revision).toBe(assembly.revision + 1);
     expect(updatesFor(upgraded, view)).toEqual([]);
+    const worn = upgradeAssembly({ ...assembly, parts: assembly.parts.map(markWorn) }, update.from, update.to);
+    expect(worn.parts.map(item => [item.name, item.metadata.worn])).toEqual([['Wide bracket', true]]);
+    expect(updatesFor(worn, view)).toEqual([]);
 
     // The project keeps the old version's copy, and works without the library.
     await syncProject(id, directory, view);
