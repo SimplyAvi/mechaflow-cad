@@ -17,6 +17,7 @@ import { addSnapMate, poseMatrix } from '../precision/mates';
 import type { Vec3 } from '../precision/model';
 import { newShaftPart, putModifier, settleHoles } from '../precision/partAuthoring';
 import type { Rebuilt } from '../precision/partSolid';
+import { describeProposal } from '../precision/describeProposal';
 import { acceptProposals, pendingProposals } from '../precision/proposals';
 import { roundSurfaces } from '../precision/shaftSeat';
 import { add, extruded, geometryOf, topFace } from '../test/drawingParts';
@@ -394,7 +395,10 @@ describe('a bearing joined to a seat', () => {
     expect(remedy.label).toBe('Review: make the Housing seat for the 6000 bearing');
     if (remedy.action.kind !== 'hole-size') throw Error('Not a seat change.');
     const proposed = proposeFit(assembly, remedy.action.offer);
-    const changed = acceptProposals(proposed, pendingProposals(proposed).map(item => item.id));
+    const [review] = pendingProposals(proposed);
+    const revision = describeProposal(proposed, review, 'mm').find(line => line.text.startsWith('Part “Housing”'))!;
+    expect(revision.detail).toEqual([{ kind: 'change', text: 'Bearing seat 1: 608 becomes 6000' }]);
+    const changed = acceptProposals(proposed, [review.id]);
     const housing = changed.parts.find(part => part.name === 'Housing')!;
     expect(housing.features.at(-1)).toMatchObject({ standard: { designation: '6000' } });
     expect(notes(changed)).toEqual([]);
@@ -541,6 +545,18 @@ describe('the drawing', () => {
     expect(plan.callouts.map(item => item.text).sort()).toEqual(['Ø20 THRU', 'Ø22 H7 × 7 DEEP, 608 SEAT']);
     expect(plan.findings).toEqual([]);
     expect(callouts(bore(plate(), '608', { rotating: 'housing', depthMm: 12 })).callouts.map(item => item.text).sort()).toEqual(['Ø20 × 12 DEEP', 'Ø22 M7 × 7 DEEP, 608 SEAT']);
+  });
+
+  it('gives the bore behind the shoulder its own depth, apart from a plain hole as wide', () => {
+    const wide = extruded('Housing', { rectangle: [80, 40] }, 20), seated = bore(wide, '608', { depthMm: 12 });
+    const plan = callouts(add(seated, 'hole', { face: topFace(kernel, seated), at: [60, 20], diameterMm: 20, depthMm: 5 }));
+    expect(plan.callouts.map(item => item.text).sort()).toEqual(['Ø20 × 12 DEEP', 'Ø20 × 5 DEEP', 'Ø22 H7 × 7 DEEP, 608 SEAT']);
+  });
+
+  it('measures the bore behind the shoulder from the face a later recess leaves', () => {
+    const blank = plate(), seated = bore(blank, '608', { depthMm: 12 });
+    const plan = callouts(add(seated, 'hole', { face: topFace(kernel, blank), at: [20, 20], diameterMm: 30, depthMm: 4 }));
+    expect(plan.callouts.map(item => item.text)).toEqual(expect.arrayContaining(['Ø20 × 8 DEEP', 'Ø22 H7 × 3 DEEP, 608 SEAT']));
   });
 
   it('calls out a journal with its fit and bearing, and locates its shoulder', () => {

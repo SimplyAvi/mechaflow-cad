@@ -229,23 +229,24 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   // bearing's bore stops at its shoulder.
   const floorsOf = (round: Round) => surfaces.filter(surface => surface.kind === 'plane' && surface.ref.face.startsWith(fitted.has(round) ? 'shoulder' : 'floor') && round.faces.some(face => sameCopy(face, surface.ref))
     && axisOf(surface.normal) === round.axis && [round.from, round.to].some(end => same(end, heightOf(surface))));
-  // The bore behind a bearing's shoulder is drilled from the face, so its depth is measured from there.
-  const behind = (round: Round) => {
-    const feature = fitted.has(round) ? undefined : features.find(item => item.id === round.featureId);
-    return feature?.kind === 'bearing-seat' && feature.seat === 'bore' ? feature.depthMm : undefined;
+  // The bore behind a bearing's shoulder is drilled from the face, so its depth is measured from the outer end
+  // of the bearing's bore.
+  const blindDepth = (round: Round): number | null => {
+    if (!floorsOf(round).length) return null;
+    const along = fitted.has(round) ? [round] : [round, ...[...fitted.keys()].filter(bore => bore.axis === round.axis && bore.faces.some(a => round.faces.some(b => sameCopy(a, b))))];
+    return Math.max(...along.map(item => item.to)) - Math.min(...along.map(item => item.from)) + (seats.get(round)?.dims.depthMm ?? 0);
   };
   // Faces a callout's sizes already give, so not dimensioned again: first the floors of face grooves and counterbores.
   const floors = new Set<DrawingSurface>(surfaces.filter(surface => surface.kind === 'plane'
     && (sunk.has(faceKey(surface.ref)) || (surface.ref.face.startsWith('floor') && seals.some(seal => seal.id === surface.ref.featureId)))));
   for (const group of groups(holes, round => {
-    const under = floorsOf(round);
-    under.forEach(floor => floors.add(floor));
+    floorsOf(round).forEach(floor => floors.add(floor));
     const bearing = fitted.get(round);
-    return `${round.axis}/${round.radius.toFixed(5)}/${under.length ? (round.to - round.from).toFixed(5) : 'thru'}/${threadName(round)}/${seatText(seats.get(round)?.dims, units, seats.get(round)?.ends.size === 2)}/${bearing ? `${bearing.fit} ${bearing.designation}` : ''}`;
+    return `${round.axis}/${round.radius.toFixed(5)}/${blindDepth(round)?.toFixed(5) ?? 'thru'}/${threadName(round)}/${seatText(seats.get(round)?.dims, units, seats.get(round)?.ends.size === 2)}/${bearing ? `${bearing.fit} ${bearing.designation}` : ''}`;
   })) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
     const seat = seats.get(first);
-    const bearing = fitted.get(first), deepMm = floorsOf(first).length ? behind(first) ?? first.to - first.from + (seat?.dims.depthMm ?? 0) : null;
+    const bearing = fitted.get(first), deepMm = blindDepth(first);
     const text = bearing ? seatCalloutText(group.length, first.radius * 2, bearing.fit, bearing.designation, units, deepMm, threadOf(first))
       : holeCalloutText(group.length, first.radius * 2, units, deepMm, threadOf(first), seat?.dims, seat?.ends.size === 2);
     const circle = spine && boltCircle(group, spine);
