@@ -507,6 +507,35 @@ describe('placing a pin in the holes made for it', () => {
     });
   });
 
+  it('fails a clevis pin that has grown past a bore it used to clear', () => {
+    const hinge = clevis(), [fork, tongue] = hinge.parts;
+    const lever = { ...tongue, features: tongue.features.map(feature => feature.kind === 'hole' ? { ...feature, diameterMm: 7.5, standard: undefined } : feature) };
+    const assembly = fastened({ ...hinge, parts: [fork, lever] }), [{ id }] = pinsOf(assembly);
+    expect(pinRow(loaded(assembly, 100))).toMatchObject({ state: 'pass' });
+    expect(pinRow(loaded(acceptAll(proposePinSize(assembly, [id], 5, sharedView, rebuilt)), 100))).toMatchObject({ state: 'pass' });
+    const grown = acceptAll(proposePinSize(assembly, [id], 8, sharedView, rebuilt));
+    expect(grown.parts.find(part => part.name === 'Tongue')!.features.flatMap(feature => feature.kind === 'hole' ? [feature.diameterMm] : [])).toEqual([7.5]);
+    expect(pinRow(loaded(grown, 100))).toMatchObject({ state: 'fail', why: expect.stringContaining('Tongue has a Ø7.5 mm hole, which the Ø8 mm pin will not go through.') });
+    expect(pinRow(loaded(acceptAll(proposePinSize(grown, [id], 6, sharedView, rebuilt)), 100))).toMatchObject({ state: 'pass' });
+  });
+
+  it('fails a dowel that has grown past the relief its hole starts in', () => {
+    const square: [number, number][] = [[0, 0], [40, 0], [40, 20], [0, 20]];
+    const base = pinHole(outline('Base', 'XY', square, 20), [0, 0, 1], [10, 10, 20], DOWEL);
+    const blank = outline('Top', 'XY', square, 20), under = evaluate(blank).solid!.faces.find(face => face.normal?.[2] === -1)!;
+    const relieved = add(blank, 'hole', { face: under.ref, at: toFaceUV([10, 10, 0], under.normal!), diameterMm: 9, depthMm: 0.8 });
+    const floor = evaluate(relieved).solid!.faces.find(face => face.normal?.[2] === -1 && Math.abs(face.center[2] - 0.8) < 1e-6)!;
+    const top = add(relieved, 'hole', { face: floor.ref, at: toFaceUV([10, 10, 0.8], floor.normal!), diameterMm: 6, depthMm: null, standard: { ...DOWEL, fit: 'slip' } });
+    expect(evaluate(top).failure).toBeNull();
+    const assembly = fastened({ ...newAssembly('Relief'), parts: [base, top], instances: [place(base, 'base', true), { ...place(top, 'top'), positionMm: [0, 0, 20] }] });
+    const [{ id, holes }] = pinsOf(assembly);
+    expect(holes.map(hole => [hole.instanceId, hole.diameterMm])).toEqual([['base', 6], ['top', 6]]);
+    expect(pinRow(loaded(assembly, 100))).toMatchObject({ state: 'pass' });
+    const grown = acceptAll(proposePinSize(assembly, [id], 10, sharedView, rebuilt));
+    expect(evaluate(grown.parts.find(part => part.name === 'Top')!).failure).toBeNull();
+    expect(pinRow(loaded(grown, 100))).toMatchObject({ state: 'fail', why: expect.stringContaining('Top has a Ø9 mm hole, which the Ø10 mm pin will not go through.') });
+  });
+
   it('refits a dowel to the stack it sits in once another of its parts has moved away', () => {
     const assembly = fastened(doweled(DOWEL, undefined, [30, 30])), [joint] = pinsOf(assembly);
     expect(joint.reference.lengthMm).toBe(60);

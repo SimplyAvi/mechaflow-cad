@@ -39,9 +39,11 @@ export interface PinJoint {
   missing: string[];
 }
 
+const keyOf = ({ instanceId, ref }: { instanceId: string; ref: HoleRef }) => `${instanceId}/${holeKey(ref)}`;
 const zAxis = (instance: AssemblyInstance) => new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
 
-/** Every pin placed in the assembly, with the holes it goes through. */
+/** Every pin placed in the assembly, with the holes it goes through: those it remembers, or else those on its line, and
+ * any other its shank runs into that is too narrow for it. */
 export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = sharedView, rebuilt?: Rebuilt): PinJoint[] {
   const placed = assembly.instances.flatMap(instance => {
     const item = itemFor(resolvePart(assembly, instance.reference), view);
@@ -56,13 +58,13 @@ export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = shar
     const above = head.dot(axis), up = zAxis(instance).dot(axis) > 0;
     const { lengthMm, diameterMm } = reference;
     const onLine = lines.find(found => found.direction.dot(axis) > 1 - 1e-6 && found.foot.distanceTo(head.clone().addScaledVector(axis, -above)) <= LINE_TOLERANCE_MM)?.spans ?? [];
-    const own = pinStacks(reference, onLine).flat(), beside = new Set(onLine.filter(span => pinCanHold(diameterMm, span) && !own.includes(span)).map(span => `${span.instanceId}/${holeKey(span.ref)}`));
-    const spans: { instanceId: string; ref: HoleRef }[] = Array.isArray(memory?.holes) ? memory.holes
-      : onLine.filter(span => pinCanHold(diameterMm, span)
-          && (up ? shankReaches(lengthMm, span.low - above, span.high - above) : shankReaches(lengthMm, above - span.high, above - span.low)))
-        .map(({ instanceId, ref }) => ({ instanceId, ref }));
+    const own = pinStacks(reference, onLine).flat(), beside = new Set(onLine.filter(span => pinCanHold(diameterMm, span) && !own.includes(span)).map(keyOf));
+    const reached = onLine.filter(span => up ? shankReaches(lengthMm, span.low - above, span.high - above) : shankReaches(lengthMm, above - span.high, above - span.low));
+    const held: { instanceId: string; ref: HoleRef }[] = Array.isArray(memory?.holes) ? memory.holes : reached.filter(span => pinCanHold(diameterMm, span));
+    const known = new Set(held.map(keyOf)), narrow = reached.filter(span => span.diameterMm < diameterMm - 1e-3 && !known.has(keyOf(span)));
+    for (const span of narrow) beside.add(keyOf(span));
     const missing = new Set<string>();
-    const holes = spans.flatMap(({ instanceId, ref }): PinJointHole[] => {
+    const holes = [...held, ...narrow].flatMap(({ instanceId, ref }): PinJointHole[] => {
       const owner = assembly.instances.find(candidate => candidate.id === instanceId);
       const hole = owner && holesOf(resolvePart(assembly, owner.reference), rebuilt).find(candidate => holeKey(candidate.ref) === holeKey(ref));
       if (owner && !hole) missing.add(owner.name);
@@ -72,7 +74,7 @@ export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = shar
       const ends = [0, hole.lengthMm].map(mm => new Vector3(...hole.from).addScaledVector(new Vector3(...hole.axis), mm).applyMatrix4(matrix).sub(head));
       const aligned = Math.abs(ends[1].clone().sub(ends[0]).normalize().dot(along)) > 1 - 1e-6
         && ends.every(end => end.addScaledVector(along, -end.dot(along)).length() <= LINE_TOLERANCE_MM);
-      return [{ instanceId, partName: owner.name, ref, bore: hole.bore, diameterMm: hole.diameterMm, low, high, aligned, ...isPinHole(hole.standard) && { standard: hole.standard }, ...beside.has(`${instanceId}/${holeKey(ref)}`) && { beside: true } }];
+      return [{ instanceId, partName: owner.name, ref, bore: hole.bore, diameterMm: hole.diameterMm, low, high, aligned, ...isPinHole(hole.standard) && { standard: hole.standard }, ...beside.has(keyOf({ instanceId, ref })) && { beside: true } }];
     });
     return { id: instance.id, pin: instance, item, reference, holes, missing: [...missing] };
   });
@@ -81,10 +83,10 @@ export function pinJointsOf(assembly: AssemblyDocument, view: LibraryView = shar
 /** The holes of a joint the pin goes into. */
 export const pinSpans = (joint: PinJoint): PinJointHole[] => joint.holes.filter(hole => hole.aligned && shankReaches(joint.reference.lengthMm, hole.low, hole.high));
 
-/** What the holes of a joint say of the load across its pin: the largest load stated on any of them, and
+/** What a pin's own holes say of the load across its pin: the largest load stated on any of them, and
  * the fewest planes and the lowest strength stated on any. */
 export function pinHoleCheck(joint: PinJoint): (PinShearCheck & { partName: string }) | undefined {
-  const checks = joint.holes.flatMap(hole => hole.standard?.check ? [{ ...hole.standard.check, partName: hole.partName }] : []);
+  const checks = joint.holes.flatMap(hole => !hole.beside && hole.standard?.check ? [{ ...hole.standard.check, partName: hole.partName }] : []);
   const planes = checks.flatMap(check => check.planes ?? []), strengths = checks.flatMap(check => check.strengthMpa ?? []);
   const [largest] = checks.sort((a, b) => b.shearN - a.shearN);
   return largest && { ...largest, planes: planes.length ? Math.min(...planes) : null, ...strengths.length && { strengthMpa: Math.min(...strengths) } };

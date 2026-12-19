@@ -490,7 +490,7 @@ function PinSize({ joint, alike, locked, onChange }: { joint: PinJoint; alike: P
   const [diameterMm, setDiameter] = useState(joint.reference.diameterMm);
   const [all, setAll] = useState(false);
   const holes = joint.holes.filter(hole => hole.aligned).map(hole => `a Ø${units.text('length', hole.diameterMm)} hole in ${hole.partName}`);
-  const same = diameterMm === joint.reference.diameterMm && !pinSizesAsked(joint).length && joint.holes.every(hole => Math.abs(hole.diameterMm - diameterMm) < 1e-3);
+  const same = diameterMm === joint.reference.diameterMm && !pinSizesAsked(joint).length && joint.holes.every(hole => hole.beside || Math.abs(hole.diameterMm - diameterMm) < 1e-3);
   return <section className="parts-joint" aria-labelledby={`${id}-title`}>
     <h4 id={`${id}-title`}>Joint</h4>
     <p className="parts-basis">{holes.length ? `Through ${holes.join(', ')}.` : 'No hole of your own parts lies on this pin.'}</p>
