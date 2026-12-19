@@ -92,6 +92,16 @@ describe('a hole with a seat', () => {
     expect(build(drilled(counterbored('M2x0.4'))).failure?.message).toMatch(/No counterbore is listed/);
   });
 
+  it.each([['counterbore', 5.5], ['counterbore', 8], ['countersink', 5.5], ['countersink', 8]] as const)('says a hole is already there where a %s is added over one Ø%s mm across', (kind, diameterMm) => {
+    const standard = kind === 'counterbore' ? counterbored('M5x0.8') : countersunk('M5x0.8'), blank = plate();
+    const circled = addPoint(addPoint(newDraft(sketchOf(blank)!), [20, 20], 'circle'), [20 + diameterMm / 2, 20], 'circle').sketch;
+    const made = putModifier(finishSketch(blank, circled), {
+      id: 'hole', kind: 'hole', name: 'Hole', metadata: {}, face: { featureId: blank.body!.featureId, face: 'end' }, at: [20, 20], diameterMm: 5.5, depthMm: null, standard,
+    });
+    expect(build(made).failure).toMatchObject({ featureId: 'hole', message: expect.stringMatching(/already a hole/) });
+    expect(build(made).failure!.message).not.toMatch(/thick/);
+  });
+
   it('is refused where it takes the whole of the wall it starts in, though a wall further on is left', () => {
     /** A U with 4 mm ears, or `earMm`, drilled through both from outside one. */
     const fork = (standard: HoleStandard, earMm: number) => {

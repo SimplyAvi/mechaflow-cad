@@ -325,9 +325,17 @@ function checkSeat(kernel: OcctKernel, solid: Named, tool: Named): void {
   };
   const handles = faces(kernel, tool.shape), mouth = tuple(kernel.getSurfaceCenterOfMass(handles[seat]));
   const [floor] = ends(handles[wall]).sort((a, b) => distance(a, mouth) - distance(b, mouth));
-  const left = faces(kernel, solid.shape).some((face, i) => unsplit(solid.names[i].face).split('@')[0] === 'wall'
-    && ends(face).some(end => distance(end, floor) < 1e-4));
-  if (!left) throw new FeatureError(`The ${made('seat-floor') < 0 ? 'countersink' : 'counterbore'} is as deep as the part is thick here, so no hole is left under the head. Use a thicker part or a smaller screw.`);
+  const base = (i: number) => unsplit(solid.names[i].face).split('@')[0], remaining = faces(kernel, solid.shape);
+  if (remaining.some((face, i) => base(i) === 'wall' && ends(face).some(end => distance(end, floor) < 1e-4))) return;
+  const kind = made('seat-floor') < 0 ? 'countersink' : 'counterbore';
+  const drilled = remaining.some((face, i) => {
+    const cylinder = base(i) === 'seat' ? null : cylinderOf(kernel, face);
+    if (!cylinder?.internal) return false;
+    const along = dot(add(floor, cylinder.point, -1), cylinder.direction);
+    return distance(add(cylinder.point, cylinder.direction, along), floor) < 1e-4 && along > cylinder.fromMm - 1e-4 && along < cylinder.toMm + 1e-4;
+  });
+  if (drilled) throw new FeatureError(`There is already a hole where this ${kind} goes. Remove that hole first, then add this one.`);
+  throw new FeatureError(`The ${kind} is as deep as the part is thick here, so no hole is left under the head. Use a thicker part or a smaller screw.`);
 }
 
 function planarNormal(kernel: OcctKernel, face: ShapeHandle): Vec3 {

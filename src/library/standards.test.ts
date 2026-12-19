@@ -1063,6 +1063,17 @@ describe('a nut in a counterbore', () => {
     expect(jointOf(acceptAll(proposeThreadChange(bored, [id], 'M6', sharedView, rebuilt))).nuts[0].instance.positionMm[2]).toBeCloseTo(1.2, 6);
   });
 
+  it('fails while the nut is left behind by a wall that moved away from it, and a change of size puts it on the floor again', () => {
+    const made = stacked(M5, BORED, [10], 10), placed = acceptAll(proposeStandardParts(swapped(made, [fromBelow(BORED), made.parts[1]]), rebuilt));
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+    const away: AssemblyDocument = { ...placed, instances: placed.instances.map(item => item.id === 'base' ? { ...item, positionMm: [0, 0, -6] } : item) };
+    expect(row(away, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining(`${jointOf(placed).nuts[0].instance.name} does not sit in the counterbore in Base`) });
+    expect(row(carrying(away, 1), 'bolt:')!.figures!.rows.map(item => item.name)).toContain('Base under the nut: nothing to press on');
+    // The M6 floor is 6.4 mm up (DIN 974-1) from the lower face at -6, and the nut 5.2 mm high (ISO 4032).
+    const changed = acceptAll(proposeThreadChange(away, [jointOf(away).id], 'M6', sharedView, rebuilt));
+    expect(jointOf(changed).nuts[0].instance.positionMm[2]).toBeCloseTo(-4.8, 6);
+  });
+
   it.each([['Top', 'head'], ['Base', 'nut']] as const)('fails when the counterbore in %s is taken away from the %s in it, and a change of size brings it out', (name, held) => {
     const made = stacked(M5, BORED, [10], 10), assembly = name === 'Top' ? made : swapped(made, [fromBelow(BORED), made.parts[1]]);
     const placed = acceptAll(proposeStandardParts(assembly, rebuilt));

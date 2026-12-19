@@ -159,8 +159,10 @@ function nutFace(joint: Joint): number | undefined {
     at(instance).sub(at(joint.screw)).dot(axis) + Math.max(0, zAxis(instance).dot(axis)) * item.lengthMm!);
   return Math.min(...faces) + thick(joint.washers.filter(entry => !isHeadSide(joint, entry.instance)));
 }
-/** Whether a hole lies wholly past the nut, as the far wall of a slot that holds the nut does, so that the nut does not bear on it. */
-export const pastNut = (joint: Joint, hole: Pick<LineHole, 'high'>): boolean => hole.high < (nutFace(joint) ?? -Infinity) - SEATED_MM;
+/** Whether a hole lies wholly past the nut, as the far wall of a slot that holds the nut does, so that the nut does not bear on it.
+ * One with a seat for the nut never does: the nut belongs in it. */
+export const pastNut = (joint: Joint, hole: Pick<LineHole, 'low' | 'high' | 'seat'>): boolean =>
+  !seatFaces(hole, -1) && hole.high < (nutFace(joint) ?? -Infinity) - SEATED_MM;
 /** The outermost hole at the other end: the one a nut bears on. */
 const nutHole = (joint: Joint): JointHole | undefined => joint.holes.filter(hole => hole.clamped && !pastNut(joint, hole)).sort((a, b) => a.low - b.low)[0];
 /** How far what presses at `face` is inside the walls of the clamped holes, out to where they end toward `sign`. Walls that
