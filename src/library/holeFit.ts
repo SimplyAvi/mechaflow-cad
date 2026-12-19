@@ -6,10 +6,11 @@ import { Vector3 } from 'three';
 import { editDocument } from '../precision/documentFile';
 import { identity, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type HoleStandard, type Mate, type PartDocument, type Proposal } from '../precision/documents';
 import { unsplit } from '../kernel/references';
-import type { KernelSeat } from '../kernel/types';
+import type { KernelSeat, Span } from '../kernel/types';
 import { frameMatrix, mateFrames } from '../precision/mates';
 import { createGeometry, type Vec3 } from '../precision/model';
 import { solidFeature, type Rebuilt } from '../precision/partSolid';
+import { materialAlong } from '../precision/shaftSeat';
 import { targetsOfMesh, type RoundTarget } from '../precision/snap';
 import type { Units } from '../units/units';
 import { basicDesignation, bearingSeatSize, journalRun, type BearingSeatSize } from './bearingSeats';
@@ -50,8 +51,8 @@ interface Seat {
   axis: Vec3;
   /** The seat as the kernel cut it. */
   built?: KernelSeat;
-  /** How wide the shaft is past a journal's end, where a bearing slides over it. */
-  pastMm: number;
+  /** The round faces on a journal's axis, and where they are from the end its position is measured from. */
+  rounds?: (Span & { internal: boolean; diameterMm: number })[];
 }
 
 /** A change of one hole that would make the join suit. */
@@ -122,15 +123,18 @@ function seatsOf(part: PartDocument, rebuilt: Rebuilt | undefined): Seat[] {
     const name = feature.seat === 'bore' ? 'bore' : 'journal';
     const made = (base: string) => solid.faces.find(face => face.ref.featureId === feature.id && unsplit(face.ref.face) === base);
     const own = made(name), cylinder = own?.cylinder, shoulder = made('shoulder');
-    const past = !cylinder || !shoulder || feature.seat === 'bore' ? [] : solid.faces.filter(({ cylinder: other, center }) => {
-      const point = new Vector3(...own.center), outward = point.clone().sub(new Vector3(...shoulder.center));
-      return other && !other.internal && new Vector3(...center).sub(point).dot(outward) > 0
-        && onAxis(new Vector3(...other.point), new Vector3(...other.direction), point, new Vector3(...cylinder.direction));
-    });
+    const built = solid.seats?.find(seat => seat.featureId === feature.id);
+    const roundsFromEnd = (): Seat['rounds'] => {
+      if (!cylinder || !shoulder || !built || feature.seat === 'bore') return undefined;
+      const stop = new Vector3(...shoulder.center), axis = new Vector3(...cylinder.direction);
+      const along = stop.clone().sub(new Vector3(...own.center)).normalize();
+      const frame = { start: stop.clone().addScaledVector(along, -built.material[0].toMm).toArray(), along: along.toArray() };
+      return solid.faces.flatMap(({ cylinder: other }) => other && onAxis(new Vector3(...other.point), new Vector3(...other.direction), stop, axis)
+        ? [{ ...materialAlong(frame, [other])[0], internal: other.internal, diameterMm: other.radiusMm * 2 }] : []);
+    };
     return cylinder ? [{
       featureId: feature.id, designation: feature.standard.designation, hole: feature.seat === 'bore', diameterMm: cylinder.radiusMm * 2,
-      point: cylinder.point, axis: cylinder.direction, built: solid.seats?.find(seat => seat.featureId === feature.id),
-      pastMm: Math.max(0, ...past.map(face => face.cylinder!.radiusMm * 2)),
+      point: cylinder.point, axis: cylinder.direction, built, rounds: roundsFromEnd(),
     }] : [];
   });
 }
@@ -254,13 +258,16 @@ const boundary = (designation: string) => {
 };
 
 /** Whether a built seat leaves room for a bearing of another size: material behind a bore's shoulder, and on a
- * shaft a thick enough one, a long enough face and an end the bearing passes over. */
-function takes({ hole, built, pastMm }: Seat, size: BearingSeatSize): boolean {
+ * shaft a thick enough one, a long enough face, an end the bearing passes over and no hole as wide as its bore. */
+function takes({ hole, built, rounds }: Seat, size: BearingSeatSize): boolean {
   if (!built?.shoulder?.whole) return false;
   const [{ fromMm, toMm }] = built.material;
   if (hole) return toMm + built.shoulder.behindMm! > size.widthMm + 1e-6;
-  return built.diameterMm >= size.shaftShoulderMinMm - 0.005 && pastMm <= size.boreMm + 0.01
-    && journalRun(size, built.diameterMm, fromMm, built.faceLengthMm!).fits;
+  if (!rounds) return false;
+  const blocked = rounds.some(round => round.internal
+    ? round.diameterMm > size.boreMm - 0.1 + 1e-6 && round.fromMm < fromMm + size.widthMm && round.toMm > fromMm
+    : round.diameterMm > size.boreMm + 0.01 && round.fromMm < -1e-3);
+  return !blocked && built.diameterMm >= size.shaftShoulderMinMm - 0.005 && journalRun(size, built.diameterMm, fromMm, built.faceLengthMm!).fits;
 }
 
 /** A seat against the bearing joined to it: made for that bearing, or not. */

@@ -68,7 +68,7 @@ describe('a bore seat', () => {
     expect(removed(blank, seated)).toBeCloseTo(Math.PI * (11 ** 2 * 7 + 10 ** 2 * 13), 2);
     const solid = solidOf(seated);
     expect(solid.seats).toEqual([{
-      featureId: 'pocket', diameterMm: 22, material: [{ fromMm: 0, toMm: 7 }], internal: true, shoulder: { diameterMm: 20, behindMm: 13, whole: true }, faceKey: expect.any(String),
+      featureId: 'pocket', diameterMm: 22, material: [{ fromMm: 0, toMm: 7 }], internal: true, bearsMm: 7, shoulder: { diameterMm: 20, behindMm: 13, whole: true }, faceKey: expect.any(String),
     }]);
     const shoulder = solid.faces.find(face => face.ref.featureId === 'pocket' && face.ref.face === 'shoulder')!;
     expect(shoulder.center[2]).toBeCloseTo(13, 6);
@@ -197,6 +197,22 @@ describe('a journal', () => {
     expect(failureOf(journal(necked, '608', { face: round }))).toContain('The shaft goes on past this end');
   });
 
+  /** A shaft standing on XY, with a hole down from its top end. */
+  const hollow = (diameterMm: number, depthMm: number | null = null) => {
+    const solid = extruded('Tube', { circle: 10 }, 100);
+    return add(solid, 'hole', { face: topFace(kernel, solid), at: [0, 0], diameterMm, depthMm });
+  };
+
+  it('is refused on a shaft whose hole leaves no journal', () => {
+    const refusal = 'The hole in this shaft is too wide for the bearing\'s 8 mm bore, so no journal is left to hold it. Use a smaller hole, or a bearing with a larger bore.';
+    expect(failureOf(journal(hollow(9)))).toBe(refusal);
+    expect(failureOf(journal(hollow(8)))).toBe(refusal);
+    expect(failureOf(journal(hollow(6)))).toBeUndefined();
+    expect(failureOf(journal(hollow(9), '6000'))).toBeUndefined();
+    // Only the first 3 mm are hollowed away, so 4 mm of journal are left against the shoulder.
+    expect(solidOf(journal(hollow(9, 3))).seats![0].bearsMm).toBe(4);
+  });
+
   it('needs some of the shaft left for a shoulder', () => {
     const short = editDocument(shaft(10), draft => { for (const feature of draft.features) if (feature.kind === 'extrude') feature.depthMm = 7; });
     expect(failureOf(journal(short))).toBe('The seat takes all 7 mm of this surface, so no shoulder is left to stop the bearing. Use a longer shaft, or bring the bearing nearer the end.');
@@ -293,6 +309,18 @@ describe('the load check', () => {
     expect(checked(journal(shaft(9.5)))[0]).toMatchObject({ state: 'fail', why: 'The shaft leaves a 9.5 mm shoulder: a 608 needs at least 10 mm to bear on its inner ring.' });
   });
 
+  it('presses only on the length later features left of the seat', () => {
+    // A 625 takes 5 mm and a 1 mm collar off an 8 mm journal.
+    const stepped = journal(journal(shaft(), '6000', { check: check(0) }), '625', { id: 'second', face: { featureId: 'journal', face: 'journal' } });
+    const [entry] = checked(stepped);
+    expect(entry.figures!.rows.find(row => row.name === 'Seat pressure')!.share).toBeCloseTo(500 / (10 * 2 * 100), 6);
+    const blank = plate(), opened = add(bore(blank, '608', { check: check(0) }), 'hole', { face: topFace(kernel, blank), at: [20, 20], diameterMm: 30, depthMm: 4 });
+    expect(checked(opened)[0].figures!.rows.find(row => row.name === 'Seat pressure')!.share).toBeCloseTo(500 / (22 * 3 * 100), 6);
+    const gone = journal(journal(shaft(), '6000', { check: check(0) }), '625', { id: 'second', atMm: 2, face: { featureId: 'journal', face: 'journal' } });
+    expect(failureOf(gone)).toBeUndefined();
+    expect(checked(gone)[0]).toMatchObject({ state: 'not-checked' });
+  });
+
   it('does not pass a seat whose bore breaks out of the part', () => {
     const [entry] = checked(bore(plate(), '608', { at: [20, 8], check: check(200) }));
     expect(entry).toMatchObject({ state: 'not-checked', why: expect.stringContaining('does not go all the way round') });
@@ -352,6 +380,28 @@ describe('a bearing joined to a seat', () => {
     expect(remedies(bore(plate(8)), [20, 20, 0])).toEqual([]);
     expect(remedies(bore(plate(), '608', { depthMm: 8 }), [20, 20, 12])).toEqual([]);
     expect(remedies(bore(plate(), '608', { depthMm: 9 }), [20, 20, 12])).toHaveLength(1);
+  });
+
+  it('offers a smaller journal past its own ring groove, from either end, but not over a hole too wide for it', () => {
+    const rod = (holeMm?: number) => {
+      const solid = extruded('Rod', { circle: 10 }, 100);
+      return holeMm ? add(solid, 'hole', { face: topFace(kernel, solid), at: [0, 0], diameterMm: holeMm, depthMm: null }) : solid;
+    };
+    const offered = (part: PartDocument, zMm: number) => {
+      const [note] = notes(bearingOn(part, 'bearing-608zz', [0, 0, zMm]));
+      expect(note.why).toContain('has a 6000 seat');
+      return (note.remedies ?? []).length;
+    };
+    for (const fromFarEnd of [false, true]) {
+      const seated = journal(rod(), '6000', { atMm: 4, fromFarEnd });
+      const ringed = putModifier(seated, {
+        id: 'groove', kind: 'ring-groove', name: 'Ring groove 1', face: { featureId: 'journal', face: 'journal' }, atMm: 2, fromFarEnd, standard: { component: 'retaining-ring', standard: 'din471' }, metadata: {},
+      });
+      expect(failureOf(ringed)).toBeUndefined();
+      expect(offered(ringed, fromFarEnd ? 5 : 88)).toBe(1);
+    }
+    expect(offered(journal(rod(9), '6000'), 92)).toBe(0);
+    expect(offered(journal(rod(6), '6000'), 92)).toBe(1);
   });
 });
 
