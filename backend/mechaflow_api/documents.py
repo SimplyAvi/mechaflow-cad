@@ -1672,7 +1672,7 @@ class PartDocument(DocumentModel):
     one_piece: OnePiece = Field(default=None)
     # Optional in the same way: the mass, in kilograms, of the real part on a scale.
     measured_mass_kg: Annotated[float, Field(gt=0, le=1e6)] = Field(default=None)
-    # Optional (2.39): a measured limb to design around.
+    # Optional (2.37): a measured limb to design around.
     measured_reference: MeasuredReference = Field(default=None)
 
     @model_validator(mode="after")
@@ -2217,7 +2217,7 @@ class AssemblyDocument(DocumentModel):
     layout: Layout = Field(default=None)
     # Optional (2.25): pins left unconnected on purpose, each with its reason.
     unused_pins: list[UnusedPin] = Field(default=None, max_length=5000)
-    # Optional (2.39): a measured limb to design around.
+    # Optional (2.37): a measured limb to design around.
     measured_reference: MeasuredReference = Field(default=None)
 
     @model_validator(mode="after")
