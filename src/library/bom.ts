@@ -8,7 +8,7 @@ import { isBought, isStandardPart, resolvePart, type AssemblyDocument } from '..
 import type { HarnessLine } from '../precision/harness';
 import { processes } from '../precision/processRules';
 import { isUnchosen } from './part';
-import { keyName, keySeat, keyStandardNames, keySteels, ringName, type ShaftPartKind } from './shaftStandards';
+import { keyName, keySeat, keyStandardNames, keySteels, ringName, ringStandardNames, type ShaftPartKind } from './shaftStandards';
 import { itemFor, sharedView, type LibraryView } from './view';
 import type { Category, Price } from './catalog';
 import { checkSelection, verdictLabels } from './selection';
@@ -108,7 +108,7 @@ function shaftParts(assembly: AssemblyDocument, rebuilt: Rebuilt | undefined) {
     for (const feature of part.features) {
       if (feature.kind !== 'ring-groove' && (feature.kind !== 'keyway' || feature.bore)) continue;
       const diameterMm = rebuilt?.(part)?.solid.seats?.find(seat => seat.featureId === feature.id)?.diameterMm;
-      if (feature.kind === 'ring-groove') add('retaining-ring', diameterMm === undefined ? ringName(0) : ringName(diameterMm), designationFor(diameterMm, 'DIN 471'));
+      if (feature.kind === 'ring-groove') add('retaining-ring', ringName(diameterMm ?? 0, feature.standard.standard), designationFor(diameterMm, ringStandardNames[feature.standard.standard], feature.standard.standard === 'din472' ? 'bore' : 'shaft'));
       else add('key', keyName(feature.standard, diameterMm === undefined ? undefined : keySeat(feature.standard.standard, diameterMm)),
         designationFor(diameterMm, `${keyStandardNames[feature.standard.standard]}, ${keySteels[feature.standard.grade].label}`));
     }
@@ -116,7 +116,7 @@ function shaftParts(assembly: AssemblyDocument, rebuilt: Rebuilt | undefined) {
   return found;
 }
 /** The standard a line is to, saying so where its shaft is not built and the size is not known. */
-const designationFor = (diameterMm: number | undefined, standard: string) => diameterMm === undefined ? `${standard}, sized by its shaft` : standard;
+const designationFor = (diameterMm: number | undefined, standard: string, sizedBy = 'shaft') => diameterMm === undefined ? `${standard}, sized by its ${sizedBy}` : standard;
 
 /** A spreadsheet must not run a part's name as a formula. */
 const cell = (value: string | number): string => {

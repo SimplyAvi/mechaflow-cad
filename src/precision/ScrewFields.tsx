@@ -12,9 +12,11 @@ import {
   designationOfKey, fitLabels, fitsOfType, followsStandard, gradeLabel, gradesOfType, holeDiameterMm, isThreadedFit, lengthsFor, lengthText,
   referenceFor, screwDims, screwTypeIds, screwTypes, seatDims, seatOfType, shearPerPlaneN, standardName, threadKey, threadsOfType, type SeatDims, type ThreadInfo,
 } from '../library/standards';
-import { lengthFieldText } from '../units/typedLength';
+import { lengthFieldText, typedLength } from '../units/typedLength';
+import { fittingFor, fittingHoleTypes, FittingLoad, FittingPartFields, FittingSelects } from './FittingFields';
+import { newFitting } from '../library/fittingStandards';
 import { useUnits } from '../units/UnitsContext';
-import { isPinHole, type HoleFit, type HoleSeat, type HoleStandard, type PinFit, type PinGrade, type PinHoleStandard, type PinReference, type PinType, type ScrewGrade, type ScrewHoleStandard, type ScrewReference, type ScrewType } from './documents';
+import { isFittingHole, isPinHole, type FittingHoleStandard, type FittingReference, type PinShearCheck, type ShearCheck, type HoleFit, type HoleSeat, type HoleStandard, type PinFit, type PinGrade, type PinHoleStandard, type PinReference, type PinType, type ScrewGrade, type ScrewHoleStandard, type ScrewReference, type ScrewType } from './documents';
 import { draftDiameter, type FeatureDraft } from './featureDraft';
 import { SafetyFactorContext } from './safetyFactorContext';
 import type { Modeling } from './useModeling';
@@ -65,15 +67,18 @@ const pinGradeOptions = (type: PinType) => pinTypes[type].grades.map(grade => <o
 const threadNear = (type: ScrewType, diameterMm: number): string => threadsOfType(type).reduce((best, item) => Math.abs(item.diameterMm - diameterMm) < Math.abs(best.diameterMm - diameterMm) ? item : best).designation;
 
 type HoleDraft = Extract<FeatureDraft, { kind: 'hole' }>;
+/** What a load stated on a hole does: it pulls an insert out, presses a spring, and runs across any other part. */
+const loadMeaning = (component: HoleStandard['component'] | undefined) => component === 'insert' || component === 'spring' ? component : 'across';
 
 /** A hole by type and screw size, which fill the diameter in and name the screw it is for. A diameter typed by hand is its own size. */
 export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: HoleDraft }) {
   const { units, editor } = modeling;
   const diameterMm = draftDiameter(draft, units);
   const followed = draft.standard && followsStandard(diameterMm, draft.standard) ? draft.standard : null;
-  const standard = followed && !isPinHole(followed) ? followed : null;
-  const pin = isPinHole(followed ?? undefined) ? followed as PinHoleStandard : null;
-  const held = draft.standard && !isPinHole(draft.standard) ? draft.standard : null;
+  const standard = followed?.component === 'screw' ? followed : null;
+  const pin = followed?.component === 'pin' ? followed : null;
+  const fitting = followed && isFittingHole(followed) ? followed : null;
+  const held = draft.standard?.component === 'screw' ? draft.standard : null;
   // A hole made before screws were named reads its size back from the diameter.
   const clearance = clearanceThread(diameterMm), tapping = tappingThread(diameterMm);
   const [wanted, setWanted] = useState<HoleFit>(held?.fit ?? (draft.id && !clearance && tapping ? 'tapped' : 'normal'));
@@ -85,6 +90,11 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
   const kind = fit === 'pilot' ? 'pilot' : fit === 'tapped' ? 'tapMm' : seat ?? 'holeMm';
   const inUnits = (mm: number) => lengthFieldText(mm, units);
 
+  /** Make the hole for a standard part. A stated load stays only where it means the same for the new one. */
+  const madeFor = (made: HoleStandard, drilledMm: number, depth?: { through: boolean; depth?: string }) => editor.change({
+    standard: made, diameter: inUnits(drilledMm), ...depth, ...loadMeaning(made.component) !== loadMeaning(draft.standard?.component) && { check: null },
+  });
+
   /** Name a screw, and size the hole to it. A null seat takes the hole's seat away. */
   const make = (next: { type?: ScrewType; thread?: string; fit?: HoleFit; grade?: ScrewGrade; lengthMm?: number | null; seat?: HoleSeat | null }) => {
     const nextType = next.type ?? type;
@@ -93,7 +103,7 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
     // A countersunk screw brings its countersink; another kind keeps a seat only where it is one it takes.
     const asked = next.seat !== undefined ? next.seat : next.type === 'countersunk' ? 'countersink' : seat;
     const nextSeat = asked && !isThreadedFit(nextFit) && seatOfType(nextType) === asked ? asked : undefined;
-    const thread = next.thread ?? standard?.thread ?? (size ? designationOfKey(size) : pin ? threadNear(nextType, pin.diameterMm) : undefined)
+    const thread = next.thread ?? standard?.thread ?? (size ? designationOfKey(size) : pin ? threadNear(nextType, pin.diameterMm) : fitting ? threadNear(nextType, diameterMm) : undefined)
       // Asked for a seat before any screw: the size nearest the hole as drawn.
       ?? (nextSeat && next.seat ? nearestSize(nextType, nextSeat, diameterMm || 5, units === 'in') : undefined);
     if (!thread) return;
@@ -105,7 +115,7 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
       ...nextSeat && { seat: nextSeat },
     };
     const drilled = holeDiameterMm(made);
-    if (drilled !== undefined) editor.change({ standard: made, diameter: inUnits(drilled) });
+    if (drilled !== undefined) madeFor(made, drilled);
   };
 
   /** Name a pin, and size the hole to it. */
@@ -117,10 +127,19 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
       ...reference, fit: [next.fit, pin?.fit].find((item): item is PinFit => Boolean(item && fits.includes(item))) ?? fits[0],
       lengthMm: lengthMm !== null && pinLengths(nextType, reference.diameterMm).includes(lengthMm) ? lengthMm : null,
     };
-    editor.change({ standard: made, diameter: inUnits(made.diameterMm) });
+    madeFor(made, made.diameterMm);
+  };
+  /** Name an insert, rivet or spring, and size the hole to it. A spring sits on a floor, an insert needs a hole no shallower than it, and a rivet's tail is set behind a through one. */
+  const makeFitting = (made: FittingHoleStandard) => {
+    const drilled = holeDiameterMm(made);
+    if (drilled === undefined) return;
+    const depthMm = made.component === 'spring' ? (draft.through ? Math.round(made.lengthMm / 2) : undefined)
+      : made.component === 'insert' && !draft.through && !(typedLength(draft.depth, units) >= made.lengthMm) ? made.lengthMm + 1 : undefined;
+    madeFor(made, drilled, made.component === 'rivet' ? { through: true } : depthMm !== undefined ? { through: false, depth: inUnits(depthMm) } : undefined);
   };
   const pickType = (chosen: string) => {
     if (chosen === 'pin') return makePin({});
+    if (chosen === 'insert' || chosen === 'rivet' || chosen === 'spring') return makeFitting(fittingFor(chosen, diameterMm));
     if (chosen === 'tapMm' || chosen === 'pilot') return make({ fit: chosen === 'tapMm' ? 'tapped' : 'pilot' });
     // A seat is for one kind of head, so choosing one chooses its screw.
     const clearanceFit = isThreadedFit(fit) ? 'normal' : fit;
@@ -131,8 +150,8 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
 
   return <>
     <div className="panel-pair">
-      <label className="panel-field">Hole type
-        <select value={pin ? 'pin' : kind} onChange={event => pickType(event.target.value)}>
+      <label className={fitting ? 'panel-field panel-wide' : 'panel-field'}>Hole type
+        <select value={pin ? 'pin' : fitting ? fitting.component : kind} onChange={event => pickType(event.target.value)}>
           {type === 'self-tapping' ? <option value="pilot">Pilot</option> : <>
             {type !== 'set' && <>
               <option value="holeMm">Clearance</option>
@@ -142,9 +161,10 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
             <option value="tapMm">Tap drill</option>
           </>}
           <option value="pin">For a pin</option>
+          {fittingHoleTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
-      {pin ? <PinSelects pin={pin} make={makePin} inUnits={inUnits} units={units} /> : <>
+      {pin ? <PinSelects pin={pin} make={makePin} inUnits={inUnits} units={units} /> : fitting ? <FittingSelects fitting={fitting} make={makeFitting} size={mm => `${inUnits(mm)} ${units}`} /> : <>
       <label className="panel-field">Screw size
         <select value={size} onChange={event => make({ thread: designationOfKey(event.target.value) })}>
           <option value="" disabled>Custom</option>
@@ -183,7 +203,8 @@ export function HoleScrew({ modeling, draft }: { modeling: Modeling; draft: Hole
       {standard && <p className="panel-note panel-wide">{standardName(type, standard.thread)}. Add fasteners in an assembly places this screw.</p>}
       </>}
     </div>
-    {followed && <HoleShear key={followed.component} modeling={modeling} draft={draft} standard={followed} />}
+    {fitting ? <FittingLoad key={fitting.component} modeling={modeling} draft={draft} fitting={fitting} />
+      : (standard || pin) && <HoleShear key={(standard ?? pin)!.component} modeling={modeling} draft={draft} standard={(standard ?? pin)!} />}
   </>;
 }
 
@@ -221,11 +242,11 @@ function PinSelects({ pin, make, inUnits, units }: {
 }
 
 /** Whether the named screw or pin would shear off under a load stated for this hole. */
-function HoleShear({ modeling, draft, standard }: { modeling: Modeling; draft: HoleDraft; standard: HoleStandard }) {
+function HoleShear({ modeling, draft, standard }: { modeling: Modeling; draft: HoleDraft; standard: ScrewHoleStandard | PinHoleStandard }) {
   const { editor, part } = modeling;
   const units = useUnits();
   const factor = useContext(SafetyFactorContext);
-  const check = draft.check;
+  const check = draft.check && 'shearN' in draft.check ? draft.check as ShearCheck | PinShearCheck : null;
   const pin = isPinHole(standard) ? standard : null, noun = standard.component;
   const [text, setText] = useState(check ? units.value('force', check.shearN) : '');
   const stated = check && 'strengthMpa' in check ? check.strengthMpa : undefined;
@@ -298,7 +319,21 @@ function HoleShear({ modeling, draft, standard }: { modeling: Modeling; draft: H
 
 /** A screw or pin modeled as its own part: its kind, size, length and grade. */
 export function FastenerFields({ modeling, draft }: { modeling: Modeling; draft: Extract<FeatureDraft, { kind: 'fastener' }> }) {
-  return draft.screw.component === 'pin' ? <PinPartFields modeling={modeling} pin={draft.screw} /> : <ScrewPartFields modeling={modeling} screw={draft.screw} />;
+  const { screw } = draft;
+  // A part that is neither a screw nor a pin is one of the fittings, chosen by its kind.
+  if (screw.component === 'pin') return <PinPartFields modeling={modeling} pin={screw} />;
+  if (screw.component === 'screw') return <ScrewPartFields modeling={modeling} screw={screw} />;
+  return <>
+    <label className="panel-field">Kind of part
+      <select value={screw.component} onChange={event => modeling.editor.change({ screw: newFitting(event.target.value as FittingReference['component']) })}>
+        <option value="insert">Threaded insert</option>
+        <option value="rivet">Blind rivet</option>
+        <option value="spring">Die spring</option>
+        <option value="coupling">Shaft coupling</option>
+      </select>
+    </label>
+    <FittingPartFields modeling={modeling} fitting={screw} />
+  </>;
 }
 
 function PinPartFields({ modeling, pin }: { modeling: Modeling; pin: PinReference }) {

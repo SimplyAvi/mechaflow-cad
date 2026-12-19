@@ -17,7 +17,7 @@ describe('everyday words', () => {
     expect(categories('bolt')).toEqual(new Set(['screw']));
     expect(categories('allen screw')).toEqual(new Set(['screw']));
     expect(categories('wheel bearing')).toEqual(new Set(['bearing']));
-    expect(categories('shaft')).toEqual(new Set(['bearing', 'motor']));
+    expect(categories('shaft')).toEqual(new Set(['bearing', 'motor', 'coupling']));
     expect(ids('bolt')).toHaveLength(items.filter(entry => entry.category === 'screw').length);
     expect(ids('wheel bearing')).toHaveLength(4);
   });
@@ -81,7 +81,11 @@ describe('filtering by measurement and need', () => {
   });
 
   it('filters by hole, shaft and length', () => {
-    expect(found({ holeMm: 8 })).toEqual(['iso4032-m8-8', 'iso7089-m8', 'bearing-608zz']);
+    // A die spring's hole is the rod that guides it, an insert's its thread, a coupling's either bore.
+    expect(found({ holeMm: 8 })).toEqual([
+      'iso4032-m8-8', 'iso7089-m8', 'insert~M8x1.25~12.7', 'spring~light~16~38', 'spring~medium~16~38', 'spring~heavy~16~38',
+      'coupling~19.1~8~8~92Y', 'coupling~25.4~8~10~92Y', 'bearing-608zz',
+    ]);
     expect(found({ shaftMm: 5 }).filter(id => id.startsWith('iso4762')).every(id => id.startsWith('iso4762-m5x'))).toBe(true);
     expect(found({ shaftMm: 5 })).toContain('motor-nema17-17hs19-2004s1');
     expect(found({ lengthMm: 16 }).filter(id => id.startsWith('iso4762'))).toHaveLength(5);
@@ -90,8 +94,11 @@ describe('filtering by measurement and need', () => {
   });
 
   it('filters by a need: rated torque for motors, a load for bolts and bearings', () => {
-    expect(found({ need: { quantity: 'torqueNm', atLeast: 1 } })).toEqual(['motor-nema23-23hs22-2804s']);
-    expect(found({ need: { quantity: 'torqueNm', atLeast: 0.9 } })).toEqual(['motor-nema23-23hs22-2804s', 'motor-pololu-37d-30-1', 'servo-mg996r']);
+    // Couplings are rated for the torque they carry, so they are listed with the motors that give it.
+    const motors = (atLeast: number) => found({ need: { quantity: 'torqueNm', atLeast } }).filter(id => !id.startsWith('coupling~'));
+    expect(motors(1)).toEqual(['motor-nema23-23hs22-2804s']);
+    expect(motors(0.9)).toEqual(['motor-nema23-23hs22-2804s', 'motor-pololu-37d-30-1', 'servo-mg996r']);
+    expect(found({ need: { quantity: 'torqueNm', atLeast: 1 } }).filter(id => id.startsWith('coupling~'))).toHaveLength(4);
     expect(found({ need: { quantity: 'torqueNm', atLeast: 5 } })).toEqual([]);
     expect(found({ need: { quantity: 'radialN', atLeast: 1300 } })).toContain('bearing-608zz');
     const strong = found({ need: { quantity: 'axialN', atLeast: 10000 } });

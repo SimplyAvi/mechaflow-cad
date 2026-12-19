@@ -64,7 +64,7 @@ export function measurementsOf(item: LibraryItem): Measurements {
     if (bores.length) found.holeMm = Math.min(...bores);
     found.outsideMm = Math.max(...geometry.sections.map(section => section.sizeMm));
     found.lengthMm = item.lengthMm ?? body.lengthMm;
-    if (item.category === 'screw' || item.category === 'pin') found.shaftMm = body.sizeMm;
+    if (item.category === 'screw' || item.category === 'pin' || item.category === 'rivet') found.shaftMm = body.sizeMm;
     else if (item.category === 'motor' && rest[0]?.shape === 'circle') found.shaftMm = rest[0].sizeMm;
   } else if (geometry.kind === 'box') {
     found.outsideMm = Math.max(geometry.size[0], geometry.size[1]);

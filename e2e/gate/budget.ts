@@ -35,10 +35,12 @@ export const STARTUP_SECONDS = 10;
  * milliseconds: 51 s. The other two are newer than that run. In CI run 50476994549 the counterbored hole test took
  * 10.1 s and the shaft keyway and ring groove test 8.0 s, while the first three took 28.4 s; scaled by 42.6 / 28.4 to
  * the slowest runner, the two take 27 s. The seal grooves test (`e2e/seal-grooves.gate.ts`) took 17.5 s on a busy
- * laptop, the fastest of ten runs; times 1.8, that is 32 s.
+ * laptop, the fastest of ten runs; times 1.8, that is 32 s. The two fittings tests (`e2e/fittings.gate.ts`) took 14 s
+ * on a laptop; times 1.8, that is 26 s. They have a job of their own, since the first one has no room for them.
  */
 export const SLOW_FILES_SECONDS: Record<string, number> = {
   ratchet: 51 + 27 + 32,
+  fittings: 26,
 };
 
 /** A job is to run for no more than this share of its limit, so a slower runner does not fail a good run. */

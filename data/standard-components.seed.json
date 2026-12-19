@@ -1,5 +1,5 @@
 {
-  "note": "Published dimensions and strengths of screws, bolts, nuts, washers, dowel and clevis pins, shaft keys, retaining rings and bearing seats, used to size a referenced hole, groove or seat, to expand a referenced part into a library part and to check a joint. Figures are facts from the sources listed; MechaFlow copies no standard text. Verify against the current standard before relying on a part for safety.",
+  "note": "Published dimensions and strengths of screws, bolts, nuts, washers, dowel and clevis pins, shaft keys, retaining rings, bearing seats, threaded inserts, blind rivets, die springs and jaw couplings, used to size a referenced hole, groove or seat, to expand a referenced part into a library part and to check a joint. Figures are facts from the sources listed; MechaFlow copies no standard text. Verify against the current standard before relying on a part for safety.",
   "sources": [
     { "id": "eu-iso4762", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 4762", "title": "Hexagon socket head cap screws, dimensions", "url": "https://www.fasteners.eu/standards/ISO/4762/", "retrievedOn": "2026-12-18", "summary": "Head diameter, head height and socket size of metric socket head cap screws." },
     { "id": "eu-iso4017", "issuingBody": "EU Fasteners Portal", "identifier": "ISO 4017", "title": "Hexagon head screws, dimensions", "url": "https://www.fasteners.eu/standards/ISO/4017/", "retrievedOn": "2026-12-18", "summary": "Width across flats and head height of metric hexagon head screws." },
@@ -46,7 +46,61 @@
     { "id": "parker-ord5700", "issuingBody": "Parker Hannifin", "identifier": "ORD 5700, AS568 sizes", "title": "Parker O-Ring Handbook: gland design charts 4-2 and 4-3, table 4-2, sections 3.3 and 3.7", "url": "https://www.marcorubber.com/downloads/Parker_O-Ring_Handbook_ORD_5700.pdf", "retrievedOn": "2026-12-19", "summary": "Inside diameters and cross-sections of AS568 O-rings, static face and radial gland depth, width and squeeze, stretch limit and gland fill." },
     { "id": "trelleborg-oring-2024", "issuingBody": "Trelleborg Sealing Solutions", "identifier": "O-Rings catalog, June 2024, after ISO 3601-2", "title": "O-Rings and Back-up Rings: table 23, figure 18 and sections B.2.2 and B.2.3", "url": "https://www.trelleborg.com/seals/-/media/tss-media-repository/tss_website/pdf-and-other-literature/catalogs/o_ring_gb_en.pdf", "retrievedOn": "2026-12-19", "summary": "Metric O-ring groove depth, width and corner radius by cross-section, permissible initial compression and how far a ring may be stretched or compressed to fit." },
     {"id": "nsk-e9010c", "issuingBody": "NSK", "identifier": "Catalog E9010c, fits and tolerances", "title": "Fits of radial bearings with shafts and housings, and ISO shaft and bore tolerances", "url": "https://www.nsk.com/content/dam/nsk/common/catalogs/ctrgPdf/bearings/e9010c.pdf", "retrievedOn": "2026-12-19", "summary": "Recommended fit classes by which ring turns (Tables 1 and 2) and their limit deviations (Appendix Tables 1 and 2)."},
-    {"id": "skf-dgbb-axial", "issuingBody": "SKF", "identifier": "Deep groove ball bearings, axial load carrying capacity", "title": "SKF deep groove ball bearings catalogue, axial load carrying capacity", "url": "https://www.famcocorp.com/uploads/product/Bearing/SKF/Ball-Bearing/Deep-Groove/SKF-Deep-Groove-Ball-Bearings-Catalog.pdf", "retrievedOn": "2026-12-19", "summary": "A pure axial load should not exceed half the static load rating, or a quarter of it for bores up to 12 mm and for light series. Reprinted by a distributor."}
+    {"id": "skf-dgbb-axial", "issuingBody": "SKF", "identifier": "Deep groove ball bearings, axial load carrying capacity", "title": "SKF deep groove ball bearings catalogue, axial load carrying capacity", "url": "https://www.famcocorp.com/uploads/product/Bearing/SKF/Ball-Bearing/Deep-Groove/SKF-Deep-Groove-Ball-Bearings-Catalog.pdf", "retrievedOn": "2026-12-19", "summary": "A pure axial load should not exceed half the static load rating, or a quarter of it for bores up to 12 mm and for light series. Reprinted by a distributor."},
+    {
+      "id": "amesweb-din472",
+      "issuingBody": "AMES",
+      "identifier": "DIN 472 table",
+      "title": "Internal circlips for bores, metric",
+      "url": "https://amesweb.info/Fasteners/Retaining-Ring/Circlips-Internal-Bores-Metric.aspx",
+      "retrievedOn": "2026-12-19",
+      "summary": "Ring and groove sizes and the load capacities of the groove and the ring, restating DIN 472."
+    },
+    {
+      "id": "cnck-insert",
+      "issuingBody": "CNC Kitchen",
+      "identifier": "Threaded insert sizes",
+      "title": "Heat-set threaded insert dimensions and hole sizes, as listed by 3DJake",
+      "url": "https://www.3djake.com/cnc-kitchen/threaded-insert-set-xl",
+      "retrievedOn": "2026-12-19",
+      "summary": "Insert length and diameters, the hole to leave for each and the least wall round it. No ISO or DIN standard covers heat-set inserts."
+    },
+    {
+      "id": "iso15977",
+      "issuingBody": "ISO",
+      "identifier": "ISO 15977:2002",
+      "title": "Open end blind rivets with break pull mandrel and protruding head, AlA/St",
+      "url": "https://cdn.standards.iteh.ai/samples/29619/49f14fd35d504f5eb7f34d3fa5cff250/ISO-15977-2002.pdf",
+      "retrievedOn": "2026-12-19",
+      "summary": "Head and hole sizes, grip range of each length and the least shear and tensile loads of property classes L and H."
+    },
+    {
+      "id": "ss-iso10243",
+      "issuingBody": "Special Springs",
+      "identifier": "ISO 10243 die springs",
+      "title": "Die springs to ISO 10243, metric tables",
+      "url": "https://specialspringsna.com/wp-content/uploads/2021/05/wire_die_springs_iso_us_1.pdf",
+      "retrievedOn": "2026-12-19",
+      "summary": "Hole and rod diameters, free lengths, spring rates and the deflection allowed at each life tier, by load series."
+    },
+    {
+      "id": "ruland-mjc",
+      "issuingBody": "Ruland",
+      "identifier": "MJC and MJS metric jaw hubs",
+      "title": "Zero backlash jaw coupling, metric dimension series",
+      "url": "https://docs.rs-online.com/bdc4/0900766b814b465f.pdf",
+      "retrievedOn": "2026-12-19",
+      "summary": "Bores, outside diameter, hub length, coupling length and shaft penetration of each metric hub size."
+    },
+    {
+      "id": "ruland-spiders",
+      "issuingBody": "Ruland",
+      "identifier": "JD spider technical information",
+      "title": "Jaw coupling spiders, ratings",
+      "url": "https://media.distrelec.com/Web/Downloads/_t/ds/Ruland_4231898_eng_tds.pdf",
+      "retrievedOn": "2026-12-19",
+      "summary": "Nominal and peak torque and misalignment of each spider size and durometer."
+    }
   ],
   "metric": {
     "lengthsMm": [3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100],
@@ -395,6 +449,69 @@
         "95": [3, 91.5, 3.15, 5.3, 85.5, 212.2, 3.5, 29.25],
         "100": [3, 96.5, 3.15, 5.3, 90, 206.4, 3.5, 29]
       }
+    },
+    "din472": {
+      "standard": "DIN 472",
+      "sourceId": "amesweb-din472",
+      "grooveYieldMpa": 200,
+      "columns": ["ringThicknessMm", "grooveDiameterMm", "grooveWidthMm", "edgeMarginMm", "grooveLoadKn", "ringLoadKn", "chamferMm", "ringLoadChamferedKn"],
+      "sizes": {
+        "8": [0.8, 8.4, 0.9, 0.6, 0.86, 2, 0.5, 1.5],
+        "9": [0.8, 9.4, 0.9, 0.6, 0.96, 2, 0.5, 1.5],
+        "10": [1, 10.4, 1.1, 0.6, 1.08, 4, 0.5, 2.2],
+        "11": [1, 11.4, 1.1, 0.6, 1.17, 4, 0.5, 2.3],
+        "12": [1, 12.5, 1.1, 0.8, 1.6, 4, 0.5, 2.3],
+        "13": [1, 13.6, 1.1, 0.9, 2.1, 4.2, 0.5, 2.3],
+        "14": [1, 14.6, 1.1, 0.9, 2.25, 4.5, 0.5, 2.3],
+        "15": [1, 15.7, 1.1, 1.1, 2.8, 5, 0.5, 2.3],
+        "16": [1, 16.8, 1.1, 1.2, 3.4, 5.5, 1, 2.6],
+        "17": [1, 17.8, 1.1, 1.2, 3.6, 6, 1, 2.5],
+        "18": [1, 19, 1.1, 1.5, 4.8, 6.5, 1, 2.6],
+        "19": [1, 20, 1.1, 1.5, 5.1, 6.8, 1, 2.5],
+        "20": [1, 21, 1.1, 1.5, 5.4, 7.2, 1, 2.5],
+        "21": [1, 22, 1.1, 1.5, 5.7, 7.6, 1, 2.6],
+        "22": [1, 23, 1.1, 1.5, 5.9, 8, 1, 2.7],
+        "24": [1.2, 25.2, 1.3, 1.8, 7.7, 13.9, 1, 4.6],
+        "25": [1.2, 26.2, 1.3, 1.8, 8, 14.6, 1, 4.7],
+        "26": [1.2, 27.2, 1.3, 1.8, 8.4, 13.85, 1, 4.6],
+        "28": [1.2, 29.4, 1.3, 2.1, 10.5, 13.3, 1, 4.5],
+        "30": [1.2, 31.4, 1.3, 2.1, 11.3, 13.7, 1, 4.6],
+        "31": [1.2, 32.7, 1.3, 2.6, 14.1, 13.8, 1, 4.7],
+        "32": [1.2, 33.7, 1.3, 2.6, 14.6, 13.8, 1, 4.7],
+        "34": [1.5, 35.7, 1.6, 2.6, 15.4, 26.2, 1.5, 6.3],
+        "35": [1.5, 37, 1.6, 3, 18.8, 26.9, 1.5, 6.4],
+        "36": [1.5, 38, 1.6, 3, 19.4, 26.4, 1.5, 6.4],
+        "37": [1.5, 39, 1.6, 3, 19.8, 27.1, 1.5, 6.5],
+        "38": [1.5, 40, 1.6, 3, 22.5, 28.2, 1.5, 6.7],
+        "40": [1.75, 42.5, 1.85, 3.8, 27, 44.6, 2, 8.3],
+        "42": [1.75, 44.5, 1.85, 3.8, 28.4, 44.7, 2, 8.4],
+        "45": [1.75, 47.5, 1.85, 3.8, 30.2, 43.1, 2, 8.2],
+        "47": [1.75, 49.5, 1.85, 3.8, 31.4, 43.5, 2, 8.3],
+        "48": [1.75, 50.5, 1.85, 3.8, 32, 43.2, 2, 8.4],
+        "50": [2, 53, 2.15, 4.5, 40.5, 60.8, 2, 12.1],
+        "52": [2, 55, 2.15, 4.5, 42, 60.25, 2, 12],
+        "55": [2, 58, 2.15, 4.5, 44.4, 60.3, 2, 12.5],
+        "56": [2, 59, 2.15, 4.5, 45.2, 60.3, 2, 12.6],
+        "58": [2, 61, 2.15, 4.5, 46.7, 60.8, 2, 12.7],
+        "60": [2, 63, 2.15, 4.5, 48.3, 61, 2, 13],
+        "62": [2, 65, 2.15, 4.5, 49.8, 60.9, 2, 13],
+        "63": [2, 66, 2.15, 4.5, 50.6, 60.8, 2, 13],
+        "65": [2.5, 68, 2.65, 4.5, 51.8, 121, 2.5, 20.8],
+        "68": [2.5, 71, 2.65, 4.5, 54.5, 121.5, 2.5, 21.2],
+        "70": [2.5, 73, 2.65, 4.5, 56.2, 119, 2.5, 21],
+        "72": [2.5, 75, 2.65, 4.5, 58, 119.2, 2.5, 21],
+        "75": [2.5, 78, 2.65, 4.5, 60, 118, 2.5, 21],
+        "78": [2.5, 81, 2.65, 4.5, 62.3, 122.5, 2.5, 21.8],
+        "80": [2.5, 83.5, 2.65, 5.3, 74.6, 120.9, 2.5, 21.8],
+        "82": [2.5, 85.5, 2.65, 5.3, 76.6, 119, 2.5, 21.4],
+        "85": [3, 88.5, 3.15, 5.3, 79.5, 201.4, 3, 31.2],
+        "88": [3, 91.5, 3.15, 5.3, 82.1, 209.4, 3, 32.7],
+        "90": [3, 93.5, 3.15, 5.3, 84, 199, 3, 31.4],
+        "92": [3, 95.5, 3.15, 5.3, 85.8, 201, 3, 32],
+        "95": [3, 98.5, 3.15, 5.3, 88.6, 195, 3, 31.4],
+        "98": [3, 101.5, 3.15, 5.3, 91.3, 191, 3, 31],
+        "100": [3, 103.5, 3.15, 5.3, 93.1, 188, 3, 30.8]
+      }
     }
   },
   "keySteels": {
@@ -423,6 +540,71 @@
     },
     "staticLoad": { "radialFactor": 0.6, "axialFactor": 0.5, "sourceId": "nsk-catalog" },
     "axialLimit": { "smallBoreUpToMm": 12, "smallShare": 0.25, "share": 0.5, "sourceId": "skf-dgbb-axial" }
+  },
+  "threadedInserts": {
+    "sourceId": "cnck-insert",
+    "columns": ["lengthMm", "outerMm", "pilotMm", "holeMm", "wallMm"],
+    "sizes": {
+      "M2x0.4": [[3, 3.6, 3.1, 3.2, 1.3]],
+      "M2.5x0.45": [[4, 4.6, 3.9, 4, 1.6]],
+      "M3x0.5": [[3, 4.6, 3.9, 4, 1.6], [5.7, 4.6, 3.9, 4, 1.6]],
+      "M4x0.7": [[4, 6.3, 5.5, 5.7, 2.1], [8.1, 6.3, 5.5, 5.7, 2.1]],
+      "M5x0.8": [[5.8, 7.1, 6.3, 6.5, 2.6], [9.5, 7.1, 6.3, 6.5, 2.6]],
+      "M6x1": [[12.7, 8.7, 7.9, 8.1, 3.3]],
+      "M8x1.25": [[12.7, 10.2, 9.5, 9.7, 4.5]],
+      "M10x1.5": [[12.7, 12.6, 11.8, 12, 6]]
+    }
+  },
+  "blindRivets": {
+    "standard": "ISO 15977",
+    "material": "AlA/St",
+    "sourceId": "iso15977",
+    "sizes": {
+      "2.4": {"holeMm": [2.5, 2.6], "headMm": 5, "headHeightMm": 1, "blindMm": 3.5, "shearN": {"L": 250, "H": 350}, "tensileN": {"L": 350, "H": 550}, "gripsMm": [[4, 0.5, 2], [6, 2, 4], [8, 4, 6], [10, 6, 8], [12, 8, 9.5]]},
+      "3": {"holeMm": [3.1, 3.2], "headMm": 6.3, "headHeightMm": 1.3, "blindMm": 3.5, "shearN": {"L": 400, "H": 550}, "tensileN": {"L": 550, "H": 850}, "gripsMm": [[4, 0.5, 1.5], [6, 1.5, 3.5], [8, 3.5, 5], [10, 5, 7], [12, 7, 9], [16, 9, 13], [20, 13, 17], [25, 17, 22]]},
+      "3.2": {"holeMm": [3.3, 3.4], "headMm": 6.7, "headHeightMm": 1.3, "blindMm": 4, "shearN": {"L": 500, "H": 750}, "tensileN": {"L": 700, "H": 1100}, "gripsMm": [[6, 1, 3], [8, 3, 5], [10, 5, 6.5], [12, 6.5, 8.5], [16, 8.5, 12.5], [20, 12.5, 16.5], [25, 16.5, 21]]},
+      "4": {"holeMm": [4.1, 4.2], "headMm": 8.4, "headHeightMm": 1.7, "blindMm": 4, "shearN": {"L": 850, "H": 1250}, "tensileN": {"L": 1200, "H": 1800}, "gripsMm": [[6, 1.5, 2.5], [8, 2.5, 4], [10, 4, 6], [12, 6, 8], [16, 8, 12], [20, 12, 15], [25, 15, 20], [30, 20, 25]]},
+      "4.8": {"holeMm": [4.9, 5], "headMm": 10.1, "headHeightMm": 2, "blindMm": 4.5, "shearN": {"L": 1200, "H": 1850}, "tensileN": {"L": 1700, "H": 2600}, "gripsMm": [[6, 1.5, 2.5], [8, 2.5, 4], [10, 4, 6], [12, 6, 8], [16, 8, 12], [20, 12, 15], [25, 15, 20], [30, 20, 25]]},
+      "5": {"holeMm": [5.1, 5.2], "headMm": 10.5, "headHeightMm": 2.1, "blindMm": 4.5, "shearN": {"L": 1400, "H": 2150}, "tensileN": {"L": 2000, "H": 3100}, "gripsMm": [[6, 1.5, 2.5], [8, 2.5, 4], [10, 4, 6], [12, 6, 8], [16, 8, 12], [20, 12, 15], [25, 15, 20], [30, 20, 25]]},
+      "6": {"holeMm": [6.1, 6.2], "headMm": 12.6, "headHeightMm": 2.5, "blindMm": 5, "shearN": {"L": 2100, "H": 3200}, "tensileN": {"L": 3000, "H": 4600}, "gripsMm": [[8, 2, 3], [10, 3, 5], [12, 5, 7], [16, 7, 11], [20, 11, 15], [25, 15, 20], [30, 20, 25]]},
+      "6.4": {"holeMm": [6.5, 6.6], "headMm": 13.4, "headHeightMm": 2.7, "blindMm": 5.5, "shearN": {"L": 2200, "H": 3400}, "tensileN": {"L": 3150, "H": 4850}, "gripsMm": [[12, 3, 6], [16, 6, 10], [20, 10, 14], [25, 14, 18], [30, 18, 23]]}
+    }
+  },
+  "dieSprings": {
+    "standard": "ISO 10243",
+    "sourceId": "ss-iso10243",
+    "rateToleranceShare": 0.1,
+    "lengthsMm": [25, 32, 38, 44, 51, 64, 76],
+    "series": {
+      "light": {"label": "Light load", "color": "green", "deflectionShare": [0.25, 0.3, 0.35, 0.4]},
+      "medium": {"label": "Medium load", "color": "blue", "deflectionShare": [0.25, 0.3, 0.3375, 0.375]},
+      "heavy": {"label": "Heavy load", "color": "red", "deflectionShare": [0.2, 0.25, 0.275, 0.3]},
+      "extra-heavy": {"label": "Extra heavy load", "color": "yellow", "deflectionShare": [0.17, 0.2, 0.225, 0.25]}
+    },
+    "holes": {
+      "10": {"rodMm": 5, "rateNmm": {"light": [10, 8.5, 6.8, 6, 5, 4.3, 3.2], "medium": [16, 13, 11.9, 10.3, 8.9, 7.5, 5.3], "heavy": [22.1, 17.5, 17.1, 15, 12.8, 10.7, 7.5], "extra-heavy": [36.8, 27.9, 23.7, 19.2, 16.5, 13.2, 10.9]}},
+      "12.5": {"rodMm": 6.3, "rateNmm": {"light": [17.9, 16.4, 13.6, 12.1, 11.4, 9.3, 7.1], "medium": [30, 24.8, 21.4, 18.5, 15.5, 12.1, 10.2], "heavy": [42.1, 33.2, 29.3, 24.6, 19.6, 15, 13.2], "extra-heavy": [58.5, 43.9, 36, 30.3, 26.2, 21.2, 17.1]}},
+      "16": {"rodMm": 8, "rateNmm": {"light": [23.4, 22.9, 19.3, 17.1, 15.7, 10.7, 10], "medium": [49.4, 37.1, 33.9, 30, 26.4, 20.5, 17.8], "heavy": [75.7, 52.8, 48.5, 42.8, 37.1, 30.3, 25.7], "extra-heavy": [118, 89, 72.1, 60.9, 52.3, 41.2, 34.1]}},
+      "20": {"rodMm": 10, "rateNmm": {"light": [55.8, 45, 33.3, 30, 24.5, 20, 16], "medium": [98, 72.6, 56, 47.5, 41.7, 32.3, 25.1], "heavy": [216, 168, 129, 112, 94, 72.1, 59.7], "extra-heavy": [293, 224, 177, 149, 128, 99, 81.7]}},
+      "25": {"rodMm": 12.5, "rateNmm": {"light": [100, 80.3, 62, 52.9, 44, 35.2, 28], "medium": [147, 118, 93, 80.8, 68.6, 53, 43.2], "heavy": [375, 297, 219, 187, 156, 123, 99], "extra-heavy": [459, 374, 300, 244, 208, 161, 131]}}
+    }
+  },
+  "jawCouplings": {
+    "sourceId": "ruland-mjc",
+    "spiderSourceId": "ruland-spiders",
+    "maxSpeedRpm": 8000,
+    "spiderColumns": ["nominalNm", "peakNm", "angularDeg", "parallelMm"],
+    "sizes": {
+      "15": {"model": "MJC15", "spiderModel": "JD10/15", "lengthMm": 21.8, "hubMm": 7.6, "boresMm": [3, 4, 5, 6]},
+      "19.1": {"model": "MJC19", "spiderModel": "JD12/19", "lengthMm": 27.2, "hubMm": 9.8, "boresMm": [4, 5, 6, 8]},
+      "25.4": {"model": "MJC25", "spiderModel": "JD16/25", "lengthMm": 35.4, "hubMm": 11.9, "boresMm": [6, 8, 10, 12]},
+      "33.3": {"model": "MJC33", "spiderModel": "JD21/33", "lengthMm": 44.3, "hubMm": 15, "boresMm": [8, 10, 12, 14, 15, 16]},
+      "41.3": {"model": "MJC41", "spiderModel": "JD26/41", "lengthMm": 53, "hubMm": 18, "boresMm": [10, 12, 14, 15, 16, 20]}
+    },
+    "spiders": {
+      "92Y": {"label": "92 Shore A, yellow", "sizes": {"15": [0.6, 1.1, 0.9, 0.1], "19.1": [1, 2, 0.9, 0.1], "25.4": [3.3, 6.6, 0.9, 0.13], "33.3": [4, 7.9, 0.9, 0.13], "41.3": [11, 22, 0.9, 0.15]}},
+      "98R": {"label": "98 Shore A, red", "sizes": {"15": [0.9, 1.8, 0.8, 0.05], "19.1": [1.7, 3.4, 0.8, 0.08], "25.4": [8.5, 17, 0.8, 0.08], "33.3": [9.9, 19.7, 0.8, 0.08], "41.3": [18.7, 37.4, 0.8, 0.1]}}
+    }
   },
   "shearYield": { "share": 0.577, "sourceId": "wiki-von-mises" }
 }

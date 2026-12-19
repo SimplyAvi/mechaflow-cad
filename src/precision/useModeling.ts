@@ -3,7 +3,8 @@ import { Vector3 } from 'three';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import { pinGradeName, pinTypes } from '../library/pinStandards';
 import { standardName, seatMade } from '../library/standards';
-import { keyStandardNames } from '../library/shaftStandards';
+import { fittingDesignation } from '../library/fittingStandards';
+import { keyStandardNames, ringStandardNames } from '../library/shaftStandards';
 import { sealLabel } from '../library/seals';
 import type { GeometryKernel } from '../kernel/client';
 import { edgeKey, faceKey, fromFaceUV, heldPositions, holdCenter, sameDirection, type EdgeDatum } from '../kernel/references';
@@ -95,6 +96,7 @@ export function featureDetail(feature: AuthoredFeature | BossFeature, units: Aut
   if (feature.kind === 'fastener') {
     const { standard } = feature;
     if (standard.component === 'pin') return `${pinTypes[standard.type].standard}, ${pinGradeName(standard.grade)}`;
+    if (standard.component !== 'screw') return fittingDesignation(standard);
     return `${standardName(standard.type, standard.thread)}, ${standard.grade === 'tapping' ? 'hardened' : standard.grade}`;
   }
   if (feature.kind === 'seal-groove') return `${sealLabel(feature.seal)}, ${feature.placement.on === 'face' ? 'face groove' : 'groove round a shaft or bore'}`;
@@ -102,7 +104,8 @@ export function featureDetail(feature: AuthoredFeature | BossFeature, units: Aut
   if (feature.kind === 'thread') return `${feature.designation}, ${feature.lengthMm === null ? 'full length' : `${length(feature.lengthMm)} long`}`;
   // The tree shows what comes before the comma, so that is the short of it.
   if (feature.kind === 'keyway') return `${length(feature.standard.lengthMm)} key, ${keyStandardNames[feature.standard.standard]} form ${feature.standard.form}`;
-  if (feature.kind === 'ring-groove') return `DIN 471, groove ${length(feature.atMm)} from the end`;
+  if (feature.kind === 'ring-groove') return `${ringStandardNames[feature.standard.standard]}, groove ${length(feature.atMm)} from the end`;
+  if (feature.kind === 'coupling-seat') return `${length(feature.standard.boreMm)} end, for a ${length(feature.standard.sizeMm)} coupling`;
   if (feature.kind === 'bearing-seat') {
     // The design tree shows what is before the first comma, beside a name that already says it is a seat.
     return `${feature.standard.designation}, ${feature.seat === 'bore' ? 'in a bore' : `on a shaft, ${feature.atMm > 0 ? `${length(feature.atMm)} from the end` : 'at the end'}`}`;
@@ -656,7 +659,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       // Only a face the feature can start from: round for a thread or a shaft's features, either for a seal groove or
       // a bearing seat, flat for the others.
       const { kind } = editor.draft;
-      const either = kind === 'seal-groove' || kind === 'bearing-seat', round = kind === 'thread' || kind === 'keyway' || kind === 'ring-groove';
+      const either = kind === 'seal-groove' || kind === 'bearing-seat', round = kind === 'thread' || kind === 'keyway' || kind === 'ring-groove' || kind === 'coupling-seat';
       if (face && (either ? face.normal || face.cylinder : round ? face.cylinder : face.normal)) editor.chooseFace(face, undefined, exactTopology);
     } else {
       const edge = kernelEdge(exactTopology, preselected.edge);
@@ -734,7 +737,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       return;
     }
     const picked = !featureId && base && selected && element ? preselect(selected.feature, element.key, base.id) : null;
-    const wants = kind === 'hole' || kind === 'plane' || kind === 'thread' || kind === 'keyway' || kind === 'ring-groove' || kind === 'seal-groove' || kind === 'bearing-seat' ? 'face' : kind === 'fillet' || kind === 'chamfer' ? 'edge' : null;
+    const wants = kind === 'hole' || kind === 'plane' || kind === 'thread' || kind === 'keyway' || kind === 'ring-groove' || kind === 'seal-groove' || kind === 'bearing-seat' || kind === 'coupling-seat' ? 'face' : kind === 'fillet' || kind === 'chamfer' ? 'edge' : null;
     setPreselected(picked?.type === wants ? picked : null);
     const chosen = kind === 'cut' ? openOne?.id : selection?.kind === 'feature' ? selection.id : undefined;
     setPanel(null);
@@ -749,6 +752,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   /** A standard screw as a new part, with its panel open to size it. */
   const newScrew = () => editor.openFastener(documents.createFastener('screw'));
   const newPin = () => editor.openFastener(documents.createFastener('pin'));
+  const newFitting = () => editor.openFastener(documents.createFastener('fitting'));
   const newShaft = () => documents.createShaft();
   /** The revolve panel turns the waiting sketch, or reopens a revolve already made. */
   const openRevolve = (featureId?: string | null) => {
@@ -1442,7 +1446,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     evaluate: kernel.check,
     write,
     selection, selected, element, select, filter, setFilter, feature,
-    editor, openFeature, newScrew, newPin, newShaft, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
+    editor, openFeature, newScrew, newPin, newFitting, newShaft, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
     connector, openConnector, places,
     /** Whether the open panel takes faces or edges of the exact solid, which is `topology` once built. */
     picksTopology: pickJob !== null,

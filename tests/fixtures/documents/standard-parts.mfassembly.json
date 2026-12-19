@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.42",
+  "schema_version": "2.43",
   "document": {
     "kind": "assembly",
     "id": "standard-parts",

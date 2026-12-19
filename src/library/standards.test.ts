@@ -1377,7 +1377,7 @@ describe('inch screws beside the socket head', () => {
     expect(item.ratings.map(rating => rating.quantity)).toEqual(['axialN', 'shearN']);
     const capacity = item.ratings.find(rating => rating.quantity === 'shearN')!.limit;
     const part = stacked(inch(type, thread, grade), undefined, [10], 10).parts[1];
-    const loaded = (shearN: number) => ({ ...part, features: part.features.map(feature => feature.kind === 'hole' ? { ...feature, standard: { ...feature.standard!, check: { shearN, planes: 1, through: 'threads' as const } } } : feature) });
+    const loaded = (shearN: number) => ({ ...part, features: part.features.map(feature => feature.kind === 'hole' ? { ...feature, standard: { ...feature.standard as ScrewHoleStandard, check: { shearN, planes: 1, through: 'threads' as const } } } : feature) });
     expect(row(loaded(capacity / 4), 'hole-shear:', [{ part: loaded(capacity / 4), instanceId: null }])).toMatchObject({ state: 'pass' });
     expect(row(loaded(capacity * 2), 'hole-shear:', [{ part: loaded(capacity * 2), instanceId: null }])).toMatchObject({ state: 'fail' });
   });

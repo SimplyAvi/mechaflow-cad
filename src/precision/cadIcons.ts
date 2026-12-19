@@ -128,6 +128,18 @@ export const BearingSeatIcon = createLucideIcon('cad-bearing-seat', [
   ['circle', { cx: '19', cy: '12', r: '1', key: 'right' }],
 ]);
 
+/* A heat-set insert side on: a knurled sleeve. */
+export const FittingIcon = createLucideIcon('cad-fitting', [
+  ['path', { d: 'M6 4h12v16H6Z', key: 'sleeve' }],
+  ['path', { d: 'M6 9l4-5M6 15l8-11M10 20l8-11M16 20l2-3', key: 'knurl' }],
+]);
+
+/* A shaft end turned down to go into a coupling. */
+export const CouplingEndIcon = createLucideIcon('cad-coupling-end', [
+  ['path', { d: 'M3 6h9v3h9v6h-9v3H3Z', key: 'shaft' }],
+  ['path', { d: 'M16 5v2M19 5v2M16 17v2M19 17v2', key: 'hub' }],
+]);
+
 /* A shaft with its axis. */
 export const ShaftIcon = createLucideIcon('cad-shaft', [
   ['path', { d: 'M5 8h14v8H5Z', key: 'shaft' }],

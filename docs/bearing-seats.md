@@ -62,4 +62,4 @@ A seat adds nothing to the bill of materials: place the bearing from Standard pa
 
 ## Not here
 
-Angular contact, roller, needle and thrust bearings, bushings, seals, snap ring grooves in bores (DIN 472), locknuts, and two bearings preloaded against each other.
+Angular contact, roller, needle and thrust bearings, bushings, seals, locknuts, and two bearings preloaded against each other. A snap ring groove in a bore (DIN 472) is a [ring groove](shafts.md#retaining-ring-groove).

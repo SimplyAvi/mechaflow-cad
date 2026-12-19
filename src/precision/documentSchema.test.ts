@@ -10,6 +10,8 @@ import shafted from '../../tests/fixtures/documents/shafted.mfpart.json';
 import invalidShaftCases from '../../tests/fixtures/documents/invalid-shaft-cases.json';
 import seated from '../../tests/fixtures/documents/seated.mfpart.json';
 import invalidSeatCases from '../../tests/fixtures/documents/invalid-seat-cases.json';
+import fitted from '../../tests/fixtures/documents/fitted.mfassembly.json';
+import invalidFittingCases from '../../tests/fixtures/documents/invalid-fitting-cases.json';
 import invalidFeatureCases from '../../tests/fixtures/documents/invalid-feature-cases.json';
 import invalidModelingCases from '../../tests/fixtures/documents/invalid-modeling-cases.json';
 import invalidLoftCases from '../../tests/fixtures/documents/invalid-loft-cases.json';
@@ -189,17 +191,32 @@ describe('documents shared with the backend', () => {
     expect(() => openDocument(patched(seated, set as unknown as Record<string, unknown>))).toThrow();
   });
 
+  it('reads and saves inserts, rivets, springs, couplings, bore rings and a coupling shaft end unchanged', () => {
+    const file = openDocument(fitted);
+    expect(file).toEqual(fitted);
+    expect(saveDocument(file.document, file)).toEqual(fitted);
+  });
+
+  it.each(invalidFittingCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(fitted, set as unknown as Record<string, unknown>))).toThrow();
+  });
+
+  // 2.43 adds only new kinds of reference and the coupling seat, so a 2.42 file changes its number alone.
+  it.each([['shafted', shafted], ['seated', seated]])('opens a 2.42 %s part unchanged as the current version', (_name, saved) => {
+    expect(openDocument({ ...saved, schema_version: '2.42' })).toEqual({ ...saved, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
   // 2.42 adds only the bearing seat feature, so a 2.41 file changes its number alone.
   it('opens a 2.41 shaft unchanged as the current version', () => {
     expect(openDocument({ ...shafted, schema_version: '2.41' })).toEqual({ ...shafted, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
-  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
+  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
     expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   // Every step since 2.29 adds only optional fields, feature kinds and metadata records, so it changes the number alone.
-  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
+  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
     expect(openDocument({ ...modeled, schema_version: version })).toEqual({ ...modeled, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 

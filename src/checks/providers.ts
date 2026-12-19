@@ -3,7 +3,8 @@
  * and the printer fit of a part, and the weight of the placed parts. None of them does a
  * calculation of its own beyond comparing against the project's required safety factor. */
 
-import { itemById, quantities, type Quantity as RatingQuantity } from '../library/catalog';
+import { itemById, quantities, type Category, type Quantity as RatingQuantity } from '../library/catalog';
+import { fittingRows } from '../library/fittings';
 import { judgeBolts, ROUGH_LABEL, shearSentence } from '../library/bolts';
 import { asLoaded, planesCaution } from '../library/shearPlanes';
 import { holeKey, shearPlanesAsDrawn } from '../library/fasteners';
@@ -11,7 +12,7 @@ import { judgePins, pinShearSource } from '../library/pinCheck';
 import { pinJointsOf } from '../library/pinJoints';
 import { pinShearPerPlaneN } from '../library/pinStandards';
 import { followsHole, followsStandard, referenceName, screwOfItemId, shearPerPlaneN } from '../library/standards';
-import { judgeKey, judgeRing, KEY_SOURCE, partYield, RING_SOURCE } from '../library/shaftCheck';
+import { judgeKey, judgeRing, KEY_SOURCE, partYield, ringSourceText } from '../library/shaftCheck';
 import { keyName, keySeat, ringName } from '../library/shaftStandards';
 import { faceKey, unsplit } from '../kernel/references';
 import { grooveOf, judgeGroove, measureText, sealName } from '../library/seals';
@@ -27,7 +28,7 @@ import { jointLoads, leftOutOf } from '../layout/loads';
 import { checkSelection, type Check } from '../library/selection';
 import { proposeFastenerSizing, SIZING_RECIPE } from '../library/sizing';
 import { itemFor, type LibraryView } from '../library/view';
-import { isPinHole, resolvePart, type AssemblyDocument } from '../precision/documents';
+import { isFittingHole, isInsertHole, isPinHole, resolvePart, type AssemblyDocument, type InstanceDemand } from '../precision/documents';
 import { exportKinds, staleExports } from '../precision/exports';
 import { massRollUp } from '../precision/massProperties';
 import type { Rebuilt } from '../precision/partSolid';
@@ -111,6 +112,9 @@ function outdatedLoads(assembly: AssemblyDocument, rebuilt: Rebuilt, library: Li
   return out;
 }
 
+/** The load each of these is judged by in a row of its own. */
+const ownRow: Partial<Record<Category, keyof InstanceDemand>> = { pin: 'shearN', insert: 'axialN', rivet: 'shearN', spring: 'axialN', coupling: 'torqueNm' };
+
 /* Standard parts against what the design asks of them, at the project's safety factor. */
 const ratings: CheckProvider = {
   id: 'ratings',
@@ -124,10 +128,12 @@ const ratings: CheckProvider = {
     for (const instance of document.instances) {
       const item = itemFor(resolvePart(document, instance.reference), library);
       if (!item) continue;
-      // A pin's shear is judged in its own pin joint row, loaded or not; this row is for anything else stated on it.
-      const demand = item.category === 'pin' && instance.demand ? { ...instance.demand, shearN: undefined } : instance.demand;
+      // A pin's shear is judged in its own pin joint row, loaded or not, and an insert's, rivet's, spring's or
+      // coupling's own load in its row; this row is for anything else stated on it.
+      const own = ownRow[item.category];
+      const demand = own && instance.demand ? { ...instance.demand, [own]: undefined } : instance.demand;
       if (!demand || (Object.keys(demand) as (keyof typeof demand)[]).every(key => key === 'safetyFactor' || demand[key] === undefined)) {
-        if (item.category !== 'pin') unstated.push(instance.name);
+        if (!own) unstated.push(instance.name);
         continue;
       }
       // The project's factor is the least asked; a part may have been given a higher one.
@@ -423,9 +429,11 @@ const screwHoles: CheckProvider = {
         fix: putBack(joint),
       }];
       const sizes = [...new Set(joint.holes.map(hole => mmText(hole.diameterMm)))];
+      // An insert's hole is its maker's size, not the screw's.
+      const inserted = [...new Set(joint.holes.filter(hole => hole.standard && isInsertHole(hole.standard)).map(hole => hole.partName))];
       return [{
         ...base, state: 'pass',
-        why: shown(`${joint.screw.name} through ${sizes.join(' and ')} ${joint.holes.length === 1 ? 'hole' : 'holes'} in ${[...new Set(joint.holes.map(hole => hole.partName))].join(' and ')}, the standard ${sizes.length === 1 ? 'size' : 'sizes'} for ${joint.thread}.`),
+        why: shown(`${joint.screw.name} through ${sizes.join(' and ')} ${joint.holes.length === 1 ? 'hole' : 'holes'} in ${[...new Set(joint.holes.map(hole => hole.partName))].join(' and ')}, ${inserted.length ? `threading into the insert in ${inserted.join(' and ')}` : `the standard ${sizes.length === 1 ? 'size' : 'sizes'} for ${joint.thread}`}.`),
       }];
     });
   },
@@ -459,7 +467,8 @@ const holeShear: CheckProvider = {
     const pinned = new Set(document.kind !== 'assembly' ? [] : pinJointsOf(document, library, rebuilt)
       .flatMap(joint => joint.holes.map(hole => `${hole.instanceId}/${holeKey({ ...hole.ref, ...hole.ref.kind === 'hole' && { span: 0 } })}`)));
     return parts.flatMap(({ part, instanceId }) => part.features.flatMap((feature): CheckEntry[] => {
-      if (feature.kind !== 'hole' || !feature.standard?.check?.shearN || !followsStandard(feature.diameterMm, feature.standard)) return [];
+      // An insert's, a rivet's and a spring's loads are judged by the fittings check.
+      if (feature.kind !== 'hole' || !feature.standard || isFittingHole(feature.standard) || !feature.standard.check?.shearN || !followsStandard(feature.diameterMm, feature.standard)) return [];
       const { standard } = feature, check = feature.standard.check;
       if (pinned.has(`${instanceId}/${holeKey({ kind: 'hole', featureId: feature.id })}`)) return [];
       const pin = isPinHole(standard) ? standard : null, noun = standard.component;
@@ -500,15 +509,15 @@ const shaftLoads: CheckProvider = {
       const base = {
         id: `shaft-loads:${part.id}:${feature.id}`, needs: ['safety-factor'] as NeedId[], components: instanceId ? [instanceId] : [],
         show: { kind: 'face', partId: part.id, instanceId, faceKey: seat?.faceKey ?? faceKey(surface) } as const,
-        source: feature.kind === 'keyway' ? KEY_SOURCE : RING_SOURCE,
+        source: feature.kind === 'keyway' ? KEY_SOURCE : ringSourceText(feature.standard.standard),
       };
       const what = feature.kind === 'keyway' ? 'key' : 'retaining ring';
       if (!seat) return stated ? [{ ...base, title: `${part.name}, ${feature.name}: ${what}`, state: 'not-checked', why: `The ${feature.name.toLowerCase()} is not built, so its ${what} is not judged.` }] : [];
       const judged = feature.kind === 'keyway'
         ? feature.check && judgeKey({ units, factor: safetyFactor.value, diameterMm: seat.diameterMm, material: seat.material, atMm: feature.atMm, internal: seat.internal, reference: feature.standard, check: feature.check, own: partYield(part) })
-        : judgeRing({ units, factor: safetyFactor.value, diameterMm: seat.diameterMm, material: seat.material, atMm: feature.atMm, check: feature.check, own: partYield(part) });
+        : judgeRing({ units, factor: safetyFactor.value, diameterMm: seat.diameterMm, material: seat.material, atMm: feature.atMm, check: feature.check, own: partYield(part), standard: feature.standard.standard });
       if (!judged) return [];
-      const name = feature.kind === 'keyway' ? keyName(feature.standard, keySeat(feature.standard.standard, seat.diameterMm)) : ringName(seat.diameterMm);
+      const name = feature.kind === 'keyway' ? keyName(feature.standard, keySeat(feature.standard.standard, seat.diameterMm)) : ringName(seat.diameterMm, feature.standard.standard);
       // A groove that is only too near the end was not judged against a factor.
       return [{ ...base, title: `${part.name}, ${feature.name}: ${name}`, ...judged, needs: judged.figures ? base.needs : [] }];
     }));
@@ -771,4 +780,13 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
   }];
 }
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, pinJoints, shaftLoads, bearingSeats, sealGrooves, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];
+/* Inserts, rivets, die springs and couplings against the loads on them, and those stated on their holes. */
+const fittings: CheckProvider = {
+  id: 'fittings',
+  run({ document, parts, library, units, rebuilt, safetyFactor, stated }) {
+    return fittingRows({ document, parts, library, units, rebuilt, factor: safetyFactor.value })
+      .map(entry => ({ ...entry, needs: entry.needs.filter(need => need !== 'payload' || stated.has('payload')) }));
+  },
+};
+
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, pinJoints, fittings, shaftLoads, bearingSeats, sealGrooves, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];

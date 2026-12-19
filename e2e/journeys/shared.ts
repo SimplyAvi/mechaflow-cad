@@ -1248,8 +1248,8 @@ export const partPictures = (id: string): Step => ({
 
     // Browsing is by picture: each option shows its part, and a list is one press away.
     await expect(parts.getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(options).toHaveCount(100);
-    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(100);
+    await expect(options).toHaveCount(123);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(123);
 
     // Words people use find parts the catalog names differently.
     for (const [words, name] of [
@@ -1266,13 +1266,17 @@ export const partPictures = (id: string): Step => ({
     // Measurements and need narrow the list.
     await search.fill('');
     await parts.getByText('Filter by size or need').click();
+    // Whatever has an 8 mm hole: the nut and washer, the bearing, and an insert, springs and couplings.
     await parts.getByLabel(/^Hole diameter/).fill('8');
-    await expect(options).toHaveCount(3);
+    await expect(options).toHaveCount(9);
     await expect(options.filter({ hasText: /608ZZ/ })).toHaveCount(1);
+    await expect(options.filter({ hasText: /Jaw coupling/ })).toHaveCount(2);
     await parts.getByRole('button', { name: 'Clear filters' }).click();
+    // The one motor that gives the torque, and the couplings rated to carry it.
     await parts.getByLabel(/^Torque needed/).fill('1');
-    await expect(options).toHaveCount(1);
-    await expect(options.first()).toContainText('NEMA 23');
+    await expect(options).toHaveCount(5);
+    await expect(options.filter({ hasText: /NEMA 23/ })).toHaveCount(1);
+    await expect(options.filter({ hasText: /Jaw coupling/ })).toHaveCount(4);
 
     // The chosen part is drawn with its sizes.
     await parts.getByRole('button', { name: 'Clear filters' }).click();

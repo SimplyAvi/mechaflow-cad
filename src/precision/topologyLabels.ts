@@ -45,6 +45,7 @@ export function faceLabels(solid: KernelSolid, part: FeatureHistory): Labelled<K
       : maker.kind === 'hole' ? `${maker.name} ${face.ref.face.startsWith('floor') ? 'floor' : face.ref.face.startsWith('seat') ? `${(isScrewHole(maker.standard) ? maker.standard.seat : undefined) ?? 'seat'}${face.ref.face.startsWith('seat-floor') ? ' floor' : ''}` : 'wall'}`
         // A seat's faces go by what they are to the bearing: its bore or journal, and the shoulder that stops it.
         : maker.kind === 'bearing-seat' ? `${maker.name} ${{ bore: 'bore', journal: 'journal', shoulder: 'shoulder', collar: 'collar', wall: 'shoulder bore', floor: 'floor' }[unsplit(face.ref.face)] ?? 'face'}`
+        : maker.kind === 'coupling-seat' ? `${maker.name} ${unsplit(face.ref.face) === 'journal' ? 'journal' : 'shoulder'}`
         : maker.kind === 'cut' || maker.kind === 'pattern' || maker.kind === 'seal-groove' ? `${maker.name} ${face.ref.face.startsWith('floor') ? 'floor' : side ? `${side.toLowerCase()}-facing wall` : 'wall'}`
           // An added boss or revolve says which way its flat faces look, as the first solid's do.
           : isBoss(maker) ? `${maker.name} ${face.surface !== 'plane' ? 'wall' : side ? `${side.toLowerCase()} face` : 'angled face'}`

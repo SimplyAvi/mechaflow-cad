@@ -1,6 +1,6 @@
 /* Whether a parallel key and a retaining ring take the load stated across them, at the project's required
  * safety factor. A key is judged by its shear and by the pressure on the two keyseats, a ring by the
- * capacities DIN 471 publishes for the ring and for its groove. Everything is judged against yield, or
+ * capacities DIN 471 and DIN 472 publish for the ring and for its groove. Everything is judged against yield, or
  * against the standard's figure. Fatigue, shock and the shaft's own strength in torsion and bending are
  * not counted. See docs/shafts.md. */
 import type { CheckEntry, CheckFigure } from '../checks/types';
@@ -10,10 +10,10 @@ import { materialOptions } from '../precision/massProperties';
 import { printMaterial } from '../precision/printing';
 import { joinSpans } from '../precision/shaftSeat';
 import type { Units } from '../units/units';
-import { bearingLengthMm, grooveYieldMpa, keySeat, keyYieldMpa, ringSize, shearYield, type KeyPlace } from './shaftStandards';
+import { bearingLengthMm, grooveYieldMpa, keySeat, keyYieldMpa, ringSize, ringStandardNames, shearYield, type KeyPlace, type RingStandard } from './shaftStandards';
 
 export const KEY_SOURCE = 'Key shear and keyseat bearing against yield, shear yield 0.577 of tensile (von Mises)';
-export const RING_SOURCE = 'DIN 471 load capacities of the ring and its groove';
+export const ringSourceText = (standard: RingStandard): string => `${ringStandardNames[standard]} load capacities of the ring and its groove`;
 
 /** A strength the check rests on, and where it came from. */
 export interface Strength { mpa: number; from: string }
@@ -114,19 +114,21 @@ export interface RingInput {
   atMm: number;
   check: RingCheck | undefined;
   own: Strength | undefined;
+  /** DIN 472 for a ring in a bore; DIN 471, round a shaft, where not said. */
+  standard?: RingStandard;
 }
 
 /** A retaining ring: its edge margin on both sides always, and its capacity where an axial load is stated. */
-export function judgeRing({ units, factor, diameterMm, material, atMm, check, own }: RingInput): Judgement | undefined {
-  const ring = ringSize(diameterMm);
+export function judgeRing({ units, factor, diameterMm, material, atMm, check, own, standard = 'din471' }: RingInput): Judgement | undefined {
+  const ring = ringSize(diameterMm, standard), bore = standard === 'din472', round = bore ? 'bore' : 'shaft';
   if (!ring) return undefined;
   const toMm = atMm + ring.grooveWidthMm;
   const lands = joinSpans([...material, { fromMm: atMm, toMm }]);
   const land = lands.findIndex(span => atMm <= span.toMm);
   const before = atMm - lands[land].fromMm, after = lands[land].toMm - toMm, marginMm = Math.min(before, after);
-  const edge = land === (before <= after ? 0 : lands.length - 1) ? 'end' : 'next gap in the shaft';
+  const edge = land === (before <= after ? 0 : lands.length - 1) ? 'end' : `next gap in the ${round}`;
   const close = marginMm < ring.edgeMarginMm - 1e-6
-    ? `The groove is ${units.text('length', marginMm)} from the ${edge}: DIN 471 asks for at least ${units.text('length', ring.edgeMarginMm)}.` : null;
+    ? `The groove is ${units.text('length', marginMm)} from the ${edge}: ${ringStandardNames[standard]} asks for at least ${units.text('length', ring.edgeMarginMm)}.` : null;
   const marginFix = `Move the groove to at least ${units.text('length', ring.edgeMarginMm)} from both ends and from any gap or other groove.`;
   if (!check?.axialN) return close ? { state: 'fail', why: close, fix: marginFix } : undefined;
   const strength: Strength | undefined = check.strengthMpa !== undefined ? { mpa: check.strengthMpa, from: 'as stated' } : own;
@@ -141,11 +143,11 @@ export function judgeRing({ units, factor, diameterMm, material, atMm, check, ow
       note: `${strength.from}, ${units.text('stress', strength.mpa)} yield`,
     });
   }
-  const missing = strength ? null : 'This shaft has no yield strength, so its groove is not judged. Give the part a material, or state its strength.';
+  const missing = strength ? null : `This ${bore ? 'part' : 'shaft'} has no yield strength, so its groove is not judged. Give the part a material, or state its strength.`;
   const result = judge(units, 'force', check.axialN, factor, limits, missing, { holds: 'The ring holds', fails: 'The ring or its groove fails' });
   return {
     ...result,
     ...close && { state: 'fail' as const, why: [close, result.state === 'fail' ? result.why : ''].filter(Boolean).join(' ') },
-    ...(close || result.state === 'fail') && { fix: close ? marginFix : 'Use a larger shaft or a stronger material, give the abutment a sharp edge, or lower the load.' },
+    ...(close || result.state === 'fail') && { fix: close ? marginFix : `Use a larger ${round} or a stronger material, give the abutment a sharp edge, or lower the load.` },
   };
 }
