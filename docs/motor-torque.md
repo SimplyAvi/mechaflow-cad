@@ -2,7 +2,7 @@
 
 A motor in an assembly says which joint it drives. The app then works out the torque that joint needs, from the design, and judges the motor through a gear ratio. It is a rough static estimate that answers one question: can this motor, through this reduction, move this joint at all. It is not a dynamic simulation, and the result says so.
 
-The numbers are in `src/library/motorTorque.ts`; the form is `src/library/MotorDrive.tsx`; the check is the `motors` provider in `src/checks/providers.ts`. Every figure goes through `src/units`, so it follows the project's [unit system](units.md).
+The numbers are in `src/library/motorTorque.ts`; the form is `src/library/MotorDrive.tsx`; the check is the `motors` provider in `src/checks/providers.ts`. Every figure goes through `src/units`, so it follows the project's [unit system](units.md). A [layout](layout.md) shows the same estimate for its joints before any motor or part is in the design.
 
 ## Saying which joint a motor drives
 
@@ -52,4 +52,4 @@ The Checks row bears on the payload, the cycle time and the safety factor, so th
 - The weight of the reduction, and the weight of the motor on the joint it drives.
 - Sliding joints, and joints in a closed loop of mates.
 - A reducer library. Gear ratios are the user's, from a fixed ladder when listing what passes.
-- Choosing the motor's joint from where it sits; the user says it.
+- Choosing the motor's joint from where it sits; the user says it. Only a motor mounted on a [layout](layout.md#motors-and-parts) joint has its recorded drive follow the joint it is on.

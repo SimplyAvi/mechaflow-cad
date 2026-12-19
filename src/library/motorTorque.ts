@@ -14,10 +14,9 @@ import { STANDARD_GRAVITY } from '../precision/studies';
 import { componentBounds } from '../precision/useAssembly';
 import { toStored, type Units } from '../units/units';
 import { items, type LibraryItem, type Rating } from './catalog';
+import { MOTOR_DRIVE, motorDriveOf, type MotorDrive } from './driveRecord';
 import { itemFor, type LibraryView } from './view';
 
-/** Where a motor's drive is kept: on its component, so it travels with the design. */
-export const MOTOR_DRIVE = 'motorDrive';
 /** A gearbox is taken to lose a tenth of the torque unless the user says otherwise. */
 export const DEFAULT_GEAR_EFFICIENCY = 0.9;
 /** The reductions tried when listing what passes. */
@@ -25,26 +24,6 @@ export const GEAR_RATIOS: readonly number[] = [1, 3, 5, 10, 15, 20, 30, 50, 100]
 /** A move that was not stated is taken to turn the joint a quarter turn. */
 const ASSUMED_SPAN_RAD = Math.PI / 2;
 const ASSUMED_CYCLE_S = 5;
-
-export interface MotorDrive {
-  /** The mate this motor turns. */
-  mateId: string;
-  /** Output turns per motor turn, one or more. 1 is direct drive. */
-  gearRatio: number;
-  /** Share of the torque the gearbox passes on, above 0 and at most 1. It does not apply to direct drive. */
-  efficiency: number;
-  /** What was worked out when the user last checked the motor, to tell when the design has moved on. */
-  checked: { fingerprint: string; requiredNm: number } | null;
-}
-
-const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-/** What a component says about the joint it drives, or null when it says nothing (or something unreadable). */
-export function motorDriveOf(instance: AssemblyInstance): MotorDrive | null {
-  const record = instance.metadata[MOTOR_DRIVE] as Partial<MotorDrive> | undefined;
-  if (!record || typeof record.mateId !== 'string' || !isNumber(record.gearRatio) || !isNumber(record.efficiency)) return null;
-  const checked = record.checked && typeof record.checked.fingerprint === 'string' && isNumber(record.checked.requiredNm) ? record.checked : null;
-  return { mateId: record.mateId, gearRatio: record.gearRatio, efficiency: record.efficiency, checked };
-}
 
 /** Say which joint a motor drives, through what, and what was worked out; null clears it. */
 export function setMotorDrive(assembly: AssemblyDocument, instanceId: string, drive: MotorDrive | null): AssemblyDocument {
@@ -125,7 +104,7 @@ export const seconds = (need: StatedNeed | undefined): number | null => {
 /** How a joint is allowed to swing: the span of its move, the cycle it is made in and the angular acceleration that implies.
  * One move takes half of the cycle, speeding up for half of it and slowing down for the rest, so `α = 16 × span / cycle²`.
  * The span is the drive's angle range, else the joint's limits, else a quarter turn; the cycle is the stated one, else 5 s. */
-export function swingOf(mate: Mate, needs: ReadonlyMap<string, StatedNeed>) {
+export function swingOf(mate: Pick<Mate, 'drive' | 'limits'>, needs: ReadonlyMap<string, StatedNeed>) {
   const range = mate.drive?.rotationRad ?? null, limits = mate.limits?.rotationRad ?? null;
   const [spanRad, span] = range ? [Math.abs(range[1] - range[0]), 'drive' as const]
     : limits ? [Math.abs(limits[1] - limits[0]), 'limits' as const] : [ASSUMED_SPAN_RAD, 'assumed' as const];
@@ -366,7 +345,7 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
   const item = itemFor(resolvePart(assembly, instance.reference), context.library);
   if (!item || item.category !== 'motor') return say('not-checked', ['This is not a library motor.']);
   const drive = motorDriveOf(instance);
-  if (!drive) {
+  if (!drive?.mateId) {
     return say('not-checked', ['It does not say which joint it drives, so the torque it has to give is not worked out.'], {
       fix: 'Open Standard parts, Check, choose the joint the motor drives, and check it.',
     });

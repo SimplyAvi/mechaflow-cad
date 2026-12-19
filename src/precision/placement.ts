@@ -14,7 +14,12 @@ export const unturned: Turn = [0, 0, 0, 1];
 export type Axis = 'x' | 'y' | 'z';
 
 /** Where the part's origin goes, and what it would mate to there. A snap still has to be applied to that position. */
-export interface Aim { positionMm: Vec3; snap: Candidate | null }
+export interface Aim {
+  positionMm: Vec3;
+  snap: Candidate | null;
+  /** The layout joint it would stand on, turned as that joint has it. */
+  mount?: { pointId: string; turn: Turn };
+}
 
 const tidy = (value: number) => Math.round(value * 1000) / 1000 || 0;
 const tidyVec = (value: Vector3): Vec3 => [tidy(value.x), tidy(value.y), tidy(value.z)];

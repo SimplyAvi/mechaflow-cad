@@ -9,7 +9,7 @@ import { insertComponent } from '../precision/placeSources';
 import { UnitsProvider } from '../units/UnitsContext';
 import { itemById } from './catalog';
 import { MotorDriveSection } from './MotorDrive';
-import { MOTOR_DRIVE, motorDriveOf, type MotorDrive } from './motorTorque';
+import { MOTOR_DRIVE, motorDriveOf, type MotorDrive } from './driveRecord';
 import { insertItem, standardInstances } from './part';
 import { sharedView } from './view';
 

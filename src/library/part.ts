@@ -57,7 +57,7 @@ export function insertLibraryPart(assembly: AssemblyDocument, part: PartDocument
   for (let i = 0; i < count; i++) {
     next = insertPart(next, part, [0, 0, liftMm(part) || 0]);
     const added = next.instances[next.instances.length - 1];
-    added.grounded = next.instances.length === 1;
+    added.grounded = next.instances.length === 1 && !next.layout;
     const same = next.instances.filter(instance => instance.reference.versionId === part.versionId).length;
     if (same > 1) added.name = `${part.name} (${same})`;
   }

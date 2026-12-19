@@ -1,4 +1,5 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { settleLayout } from '../layout/mounts';
 import { nodeInstanceId } from '../library/breakdown';
 import { editDocument } from './documentFile';
 import { identity, resolvePart, type AssemblyDocument, type AssemblyInstance, type Frame, type Mate, type MateEnd } from './documents';
@@ -55,7 +56,8 @@ export function poseMatrix(pose: Pose): Matrix4 {
   const rotation = new Quaternion().setFromEuler(new Euler(...pose.rotationRad));
   return new Matrix4().compose(new Vector3(...pose.positionMm), rotation, new Vector3(1, 1, 1));
 }
-function matrixPose(matrix: Matrix4): Pose {
+/** A transform as a component records it: a position and XYZ Euler angles. */
+export function matrixPose(matrix: Matrix4): Pose {
   const euler = new Euler().setFromRotationMatrix(matrix);
   return { positionMm: tidyVec(new Vector3().setFromMatrixPosition(matrix)), rotationRad: tidyVec([euler.x, euler.y, euler.z]) };
 }
@@ -102,7 +104,7 @@ export function anchorsOf(assembly: AssemblyDocument, instanceId: string, rebuil
 }
 
 /** A world placement written as a connector frame in one instance's coordinates. */
-function frameIn(pose: Pose, world: Matrix4): Frame {
+export function frameIn(pose: Pose, world: Matrix4): Frame {
   const local = poseMatrix(pose).invert().multiply(world);
   const column = (index: number) => tidyVec(new Vector3().setFromMatrixColumn(local, index));
   return { originMm: column(3), zAxis: column(2), xAxis: column(0) };
@@ -404,9 +406,9 @@ export function setMateLimits(assembly: AssemblyDocument, mateId: string, limits
   });
 }
 
-/** A slider whose pinion mate has gone moves on its own again. */
-function releaseFollowers(draft: AssemblyDocument): void {
-  const ids = new Set(draft.mates.map(mate => mate.id));
+/** A slider whose pinion mate has gone, or no longer turns, moves on its own again. */
+export function releaseFollowers(draft: AssemblyDocument): void {
+  const ids = new Set(draft.mates.filter(mate => mate.kind === 'revolute').map(mate => mate.id));
   for (const mate of draft.mates) if (mate.coupling && !ids.has(mate.coupling.mateId)) delete mate.coupling;
 }
 
@@ -429,27 +431,39 @@ function forgetSnapMates(draft: AssemblyDocument, removed: Mate[]): void {
   }
 }
 
+/** Drop the part versions that neither a component nor a system tree node refers to. Edits `draft`. */
+export function dropUnusedParts(draft: AssemblyDocument): void {
+  const used = [...draft.instances.map(instance => instance.reference), ...draft.nodes.flatMap(node => node.part ?? [])];
+  draft.parts = draft.parts.filter(part => used.some(reference => reference.documentId === part.id && reference.versionId === part.versionId));
+}
+
+/** Take a component out with everything that refers to it. Edits `draft`; a layout it stood on still has to be settled. */
+export function dropInstance(draft: AssemblyDocument, instanceId: string): void {
+  const removedMates = draft.mates.filter(mate => mate.ends.some(end => end.instanceId === instanceId));
+  draft.instances = draft.instances.filter(instance => instance.id !== instanceId);
+  draft.mates = draft.mates.filter(mate => !removedMates.includes(mate));
+  releaseFollowers(draft);
+  forgetSnapMates(draft, removedMates);
+  if (draft.graspPoint?.instanceId === instanceId) delete draft.graspPoint;
+  pruneWiring(draft);
+  draft.relationships = draft.relationships
+    .map(item => ({ ...item, instanceIds: item.instanceIds.filter(id => id !== instanceId) }))
+    .filter(item => item.instanceIds.length);
+  // A study of a component goes with it. Another study bound to a removed mate keeps the
+  // binding, and says it broke.
+  if (draft.studies) {
+    const removed = new Set(draft.studies.filter(study => study.instanceId === instanceId).map(study => study.id));
+    draft.studies = draft.studies.filter(study => !removed.has(study.id));
+    draft.proposals = draft.proposals.filter(proposal => !proposal.changes.some(change => 'studyId' in change && removed.has(change.studyId)));
+  }
+  // A system tree node keeps its part, with or without a component.
+  dropUnusedParts(draft);
+}
+
 export function removeInstance(assembly: AssemblyDocument, instanceId: string): AssemblyDocument {
   return editDocument(assembly, draft => {
-    draft.instances = draft.instances.filter(instance => instance.id !== instanceId);
-    draft.mates = draft.mates.filter(mate => mate.ends.every(end => end.instanceId !== instanceId));
-    releaseFollowers(draft);
-    forgetSnapMates(draft, assembly.mates.filter(mate => mate.ends.some(end => end.instanceId === instanceId)));
-    if (draft.graspPoint?.instanceId === instanceId) delete draft.graspPoint;
-    pruneWiring(draft);
-    draft.relationships = draft.relationships
-      .map(item => ({ ...item, instanceIds: item.instanceIds.filter(id => id !== instanceId) }))
-      .filter(item => item.instanceIds.length);
-    // A study of a component goes with it. Another study bound to a removed mate keeps the
-    // binding, and says it broke.
-    if (draft.studies) {
-      const removed = new Set(draft.studies.filter(study => study.instanceId === instanceId).map(study => study.id));
-      draft.studies = draft.studies.filter(study => !removed.has(study.id));
-      draft.proposals = draft.proposals.filter(proposal => !proposal.changes.some(change => 'studyId' in change && removed.has(change.studyId)));
-    }
-    // A system tree node keeps its part, with or without a component.
-    const used = [...draft.instances.map(instance => instance.reference), ...draft.nodes.flatMap(node => node.part ?? [])];
-    draft.parts = draft.parts.filter(part => used.some(reference => reference.documentId === part.id && reference.versionId === part.versionId));
+    dropInstance(draft, instanceId);
+    settleLayout(draft, assembly);
   });
 }
 

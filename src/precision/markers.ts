@@ -10,16 +10,16 @@ const STROKE = 0.045;
 const HALO = 0.11;
 type Shape = (thickness: number) => BufferGeometry;
 
-const rod = (from: Vector3, to: Vector3): Shape => thickness => {
+export const rod = (from: Vector3, to: Vector3): Shape => thickness => {
   const along = to.clone().sub(from), length = along.length();
   return new CylinderGeometry(thickness, thickness, length, 8)
     .applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), along.normalize()))
     .translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
 };
 /** A ring of the given radius, facing `normal`. */
-const ring = (radius: number, normal = new Vector3(0, 0, 1)): Shape => thickness =>
+export const ring = (radius: number, normal = new Vector3(0, 0, 1)): Shape => thickness =>
   new TorusGeometry(radius, thickness, 8, 48).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), normal));
-const dot = (at: Vector3, radius: number): Shape => thickness => new SphereGeometry(radius + thickness, 16, 12).translate(at.x, at.y, at.z);
+export const dot = (at: Vector3, radius: number): Shape => thickness => new SphereGeometry(radius + thickness, 16, 12).translate(at.x, at.y, at.z);
 
 export function draw(shapes: Shape[], color: string): Group {
   const group = new Group();

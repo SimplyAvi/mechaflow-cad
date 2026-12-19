@@ -1,0 +1,195 @@
+// The layout in the workspace, worked from the panel, which is the keyboard path for the view. The
+// scene is mocked; dragging in the view is tested with the real controller and in the browser.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { memoryProject } from '../test/memoryDirectory';
+import PrecisionWorkspace from '../precision/PrecisionWorkspace';
+import type { SceneEvents } from '../precision/SceneController';
+import type { LayoutView } from './LayoutScene';
+
+const camera = vi.hoisted(() => ({ setView: vi.fn() }));
+const scene = vi.hoisted(() => ({ events: null as unknown, setLayout: vi.fn() }));
+vi.mock('../precision/SceneController', () => ({ SceneController: class {
+  setView = camera.setView;
+  setLayout = scene.setLayout;
+  constructor(_canvas: HTMLCanvasElement, events: unknown) { scene.events = events; return new Proxy(this, { get: (target, name) => name in target ? Reflect.get(target, name) : () => undefined }); }
+} }));
+
+const panel = () => screen.getByRole('complementary', { name: 'Layout' });
+const press = (name: string | RegExp, scope: HTMLElement = panel()) => fireEvent.click(within(scope).getByRole('button', { name }));
+const joints = () => within(within(panel()).getByRole('region', { name: 'Joints' })).getAllByRole('listitem').map(item => item.textContent);
+const type = (label: string | RegExp, value: string) => {
+  const field = within(panel()).getByRole('textbox', { name: label });
+  fireEvent.change(field, { target: { value } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+};
+const undo = () => fireEvent.click(within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('button', { name: 'Undo' }));
+
+const layOut = async () => {
+  const memory = memoryProject();
+  render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} />);
+  await waitFor(() => expect(screen.getByRole('region', { name: 'Start a design' })).toBeVisible());
+  press('Lay out a machine', screen.getByRole('main'));
+  await screen.findByRole('complementary', { name: 'Layout' });
+};
+
+describe('the layout panel', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')); };
+  });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  it('draws links, gives each joint its torque and follows a new length', async () => {
+    await layOut();
+    press('Add a first link');
+    press(/^Add link from/);
+    expect(joints()).toHaveLength(2);
+    const figure = () => joints()[0]!;
+    const before = figure();
+    expect(before).toMatch(/Joint 1.*N·m.*No motor/);
+    type('Length (mm)', '600');
+    expect(figure()).not.toBe(before);
+    undo();
+    await waitFor(() => expect(figure()).toBe(before));
+  });
+
+  it('shows the machine’s reach whatever is selected, while a point is dragged', async () => {
+    await layOut();
+    press('Add a first link');
+    const reach = () => Number(/Reach, stretched out\s*([\d.]+)\s*mm/.exec(within(panel()).getByRole('region', { name: 'Joints' }).textContent!)![1]);
+    const before = reach();
+    expect(before).toBeGreaterThan(0);
+    const tip = (scene.setLayout.mock.lastCall![0] as LayoutView).points.at(-1)!;
+    act(() => (scene.events as Required<SceneEvents>).onLayoutDrag(tip.id, [tip.at[0] + 100, tip.at[1], tip.at[2]]));
+    expect(reach()).toBeCloseTo(before + 100, 1);
+  });
+
+  it('shows the stored figure, name or ratio again when the typed one is refused', async () => {
+    await layOut();
+    press('Add a first link');
+    const shown = (label: string) => (within(panel()).getByRole('textbox', { name: label }) as HTMLInputElement).value;
+    for (const [label, refused] of [['Length (mm)', '0.5'], ['Width (mm)', '0'], ['Name', 'x'.repeat(5000)]] as const) {
+      const stored = shown(label);
+      type(label, refused);
+      expect(shown(label)).toBe(stored);
+    }
+    press(/^Joint 1/);
+    fireEvent.click(within(panel()).getAllByRole('button', { name: /^Mount .* on Joint 1$/ })[0]!);
+    const ratio = shown('Gear ratio on Joint 1 (:1)');
+    type('Gear ratio on Joint 1 (:1)', '20000');
+    expect(shown('Gear ratio on Joint 1 (:1)')).toBe(ratio);
+  });
+
+  it('is not worked on in the view while it is not drawn there', async () => {
+    await layOut();
+    press('Add a first link');
+    press(/^Add link from/);
+    for (const joint of ['Joint 1', 'Joint 2']) {
+      press(new RegExp(`^${joint}`));
+      fireEvent.click(within(panel()).getAllByRole('button', { name: new RegExp(`^Mount .* on ${joint}$`) })[0]!);
+    }
+    press('Link');
+    const worked = () => expect(scene.setLayout).toHaveBeenLastCalledWith(expect.objectContaining({ points: expect.any(Array) }), expect.objectContaining({ editable: true, drawing: true }));
+    worked();
+    const show = within(panel()).getByRole('checkbox', { name: 'Show the layout in the view' });
+    fireEvent.click(show);
+    expect(scene.setLayout).toHaveBeenLastCalledWith(null, expect.objectContaining({ editable: false, drawing: false }));
+    fireEvent.click(show);
+    worked();
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('button', { name: /^Explode/ }));
+    expect(scene.setLayout).toHaveBeenLastCalledWith(null, expect.objectContaining({ editable: false, drawing: false }));
+  });
+
+  it('reshapes, rejoints, reorders and deletes anything it drew', async () => {
+    await layOut();
+    press('Add a first link');
+    press(/^Add link from/);
+    press(/^Link 1/, within(panel()).getByRole('region', { name: 'Stand-ins' }));
+    press('Move Link 2 up');
+    const names = () => within(within(panel()).getByRole('region', { name: 'Stand-ins' })).getAllByRole('listitem').map(item => item.textContent);
+    expect(names()[0]).toMatch(/^Link 2/);
+    // A joint made rigid is no longer a joint; turning again, it is back.
+    press(/^Joint 2/);
+    fireEvent.change(within(panel()).getByRole('combobox', { name: 'Joint' }), { target: { value: 'rigid' } });
+    expect(joints()).toHaveLength(1);
+    fireEvent.change(within(panel()).getByRole('combobox', { name: 'Joint' }), { target: { value: 'turns-Z' } });
+    expect(joints()).toHaveLength(2);
+    press(/^Link 2/, within(panel()).getByRole('region', { name: 'Stand-ins' }));
+    press('Delete Link 2');
+    expect(names()).toHaveLength(1);
+    press('Close layout');
+    expect(screen.queryByRole('complementary', { name: 'Layout' })).not.toBeInTheDocument();
+  });
+
+  it('keeps one selection, so Delete takes what was picked last', async () => {
+    await layOut();
+    press('Add a first link');
+    press('Turn into part');
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Open documents' })).getByRole('button', { name: /^Assembly 1/ }));
+    await screen.findByRole('complementary', { name: 'Layout' });
+    const standIns = () => within(panel()).getByRole('region', { name: 'Stand-ins' });
+    const component = () => within(screen.getByRole('navigation', { name: 'Feature tree' })).getByRole('button', { name: /^Link 1/ });
+    expect(standIns()).toHaveTextContent('Part');
+    press(/^Link 1/, standIns());
+    fireEvent.click(component());
+    expect(within(standIns()).getByRole('button', { name: /^Link 1/ })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(screen.queryByRole('navigation', { name: 'Feature tree' })?.textContent ?? '').not.toContain('Link 1');
+    // The stand-in stays: it was the part that was deleted.
+    expect(within(standIns()).getByRole('button', { name: /^Link 1/ })).toBeVisible();
+    expect(standIns()).not.toHaveTextContent('Part');
+  });
+
+  it('lets go of what Undo takes away, so nothing is deleted that is not there', async () => {
+    await layOut();
+    press('Add a first link');
+    press(/^Add link from/);
+    undo();
+    const rows = () => within(within(panel()).getByRole('region', { name: 'Stand-ins' })).getAllByRole('listitem');
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(rows()).toHaveLength(1);
+    expect(document.body).not.toHaveTextContent('Deleted the cable');
+  });
+
+  it('mounts a suggested motor on a joint and judges it', async () => {
+    await layOut();
+    press('Add a first link');
+    type('Mass (kg)', '0.5');
+    press(/^Joint 1/);
+    const mount = within(panel()).getAllByRole('button', { name: /^Mount .* on Joint 1$/ })[0]!;
+    camera.setView.mockClear();
+    fireEvent.click(mount);
+    // The suggestion is mounted with the reduction it was suggested at, so it holds.
+    await waitFor(() => expect(joints()[0]).toMatch(/Motor holds/));
+    // The first solid on a drawn layout leaves the camera where the user has it.
+    expect(camera.setView).not.toHaveBeenCalled();
+    const ratio = within(panel()).getByRole('textbox', { name: 'Gear ratio on Joint 1 (:1)' }) as HTMLInputElement;
+    const geared = ratio.value;
+    fireEvent.change(ratio, { target: { value: '1' } });
+    fireEvent.keyDown(ratio, { key: 'Enter' });
+    if (geared !== '1') expect(joints()[0]).toMatch(/Motor short/);
+  });
+
+  it('turns a link into a part that keeps the link’s length', async () => {
+    await layOut();
+    press('Add a first link');
+    press('Turn into part');
+    const tabs = screen.getByRole('navigation', { name: 'Open documents' });
+    await waitFor(() => expect(tabs).toHaveTextContent('Link 1'));
+    fireEvent.click(within(tabs).getByRole('button', { name: /^Assembly 1/ }));
+    await screen.findByRole('complementary', { name: 'Layout' });
+    press(/^Link 1/, within(panel()).getByRole('region', { name: 'Stand-ins' }));
+    type('Length (mm)', '300');
+    expect(within(panel()).getByRole('button', { name: 'Open part' })).toBeVisible();
+    // A mass stated for the link still sets what the joint needs, and the panel says for how long.
+    type('Mass (kg)', '2');
+    const atTwo = joints()[0];
+    expect(panel()).toHaveTextContent('until the part has a measured weight');
+    type('Mass (kg)', '5');
+    expect(joints()[0]).not.toBe(atTwo);
+  });
+});

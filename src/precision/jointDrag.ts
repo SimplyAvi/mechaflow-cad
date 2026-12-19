@@ -3,10 +3,20 @@ import type { Dof, JointValues } from './mates';
 import type { Vec3 } from './model';
 
 /** The joint a component hangs from, in world coordinates. */
-export interface DragJoint { dofs: Dof[]; origin: Vec3; axis: Vec3; xAxis: Vec3; followPartId?: string }
+export interface DragJoint {
+  dofs: Dof[]; origin: Vec3; axis: Vec3; xAxis: Vec3; followPartId?: string;
+  /** The joints of the layout the component can be put on instead, while it is dragged over one. */
+  mounts?: string[];
+}
 export interface Point { x: number; y: number }
 /** Dragging a part that no joint holds: it is carried, and everything mated to it with it. */
-export interface FreeDrag { free: true; carried: string[] }
+export interface FreeDrag {
+  free: true;
+  /** What it does not snap to: what moves with it, or everything when it can only go to a joint. */
+  carried: string[];
+  /** The joints of the layout it can be put on. */
+  mounts?: string[];
+}
 
 /** Radians per pixel when the rotation plane is seen edge-on. */
 const EDGE_ON_RADIANS_PER_PIXEL = 0.01;

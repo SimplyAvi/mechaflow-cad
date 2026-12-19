@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.30"
+DOCUMENT_SCHEMA_VERSION = "2.31"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -1801,6 +1801,91 @@ class GraspPoint(DocumentModel):
     basis: Literal["between-jaws", "entered"]
 
 
+class LayoutJoint(DocumentModel):
+    """What meets at a layout point moves about, or along, this unit axis."""
+
+    kind: Literal["turns", "slides"]
+    axis: Vec3
+
+
+class LayoutPoint(DocumentModel):
+    """A point of the layout, in assembly coordinates."""
+
+    id: Text
+    name: Text
+    at_mm: Vec3
+    # Held by the ground or the machine's frame.
+    fixed: bool = Field(default=None)
+    joint: LayoutJoint = Field(default=None)
+
+
+class LayoutLink(DocumentModel):
+    kind: Literal["link"]
+    from_: Text = Field(alias="from")
+    to: Text
+    width_mm: Length
+    thickness_mm: Length
+
+
+class LayoutBox(DocumentModel):
+    """An envelope standing centred on a point."""
+
+    kind: Literal["box"]
+    at_id: Text
+    size_mm: Annotated[list[Length], Field(min_length=3, max_length=3)]
+
+
+class StandIn(DocumentModel):
+    """A named part of the plan, drawn before it is designed."""
+
+    id: Text
+    name: Text
+    shape: Annotated[LayoutLink | LayoutBox, Field(discriminator="kind")]
+    # What the user says it weighs.
+    mass_kg: Annotated[float, Field(ge=0, le=100000, allow_inf_nan=False)] = Field(default=None)
+    # The part designed for it, once one has been started.
+    part_id: Text = Field(default=None)
+    # The group of the system tree it stands for, which its part is planned under.
+    node_id: Text = Field(default=None)
+
+
+class LayoutCable(DocumentModel):
+    """A tensioned cable from its first point, over the pulleys between, to its last."""
+
+    id: Text
+    name: Text
+    via: Annotated[list[Text], Field(min_length=2, max_length=100)]
+    tension_n: Annotated[float, Field(ge=0, le=1000000, allow_inf_nan=False)]
+
+
+class Layout(DocumentModel):
+    """A machine drawn as joint points, stand-ins and tension cables (2.31)."""
+
+    points: Annotated[list[LayoutPoint], Field(max_length=2000)]
+    stand_ins: Annotated[list[StandIn], Field(max_length=2000)]
+    cables: Annotated[list[LayoutCable], Field(max_length=500)]
+
+    @model_validator(mode="after")
+    def check_references(self) -> Layout:
+        point_ids = _unique(self.points, "layout point")
+        _unique(self.stand_ins, "stand-in")
+        _unique(self.cables, "cable")
+        for stand_in in self.stand_ins:
+            shape = stand_in.shape
+            if isinstance(shape, LayoutLink):
+                if shape.from_ == shape.to or not {shape.from_, shape.to} <= point_ids:
+                    raise ValueError("a link joins two different points of the layout")
+            elif shape.at_id not in point_ids:
+                raise ValueError("an envelope stands on a point of the layout")
+        for point in self.points:
+            if point.joint is not None and abs(math.hypot(*point.joint.axis) - 1) > 1e-6:
+                raise ValueError("a joint axis is a unit vector")
+        for cable in self.cables:
+            if not set(cable.via) <= point_ids or any(a == b for a, b in zip(cable.via, cable.via[1:])):
+                raise ValueError("a cable runs between different points of the layout")
+        return self
+
+
 class AssemblyDocument(DocumentModel):
     kind: Literal["assembly"]
     id: Text
@@ -1828,6 +1913,8 @@ class AssemblyDocument(DocumentModel):
     decisions: list[Decision] = Field(default=None, max_length=1000)
     # Optional (2.24): where the gripper holds what it picks up.
     grasp_point: GraspPoint = Field(default=None)
+    # Optional (2.31): the machine drawn as joint points, stand-ins and tension cables.
+    layout: Layout = Field(default=None)
     # Optional (2.25): pins left unconnected on purpose, each with its reason.
     unused_pins: list[UnusedPin] = Field(default=None, max_length=5000)
 
@@ -1978,7 +2065,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.30"] = Field(alias="schema_version")
+    schema_version: Literal["2.31"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2103,8 +2190,8 @@ def upgrade_document(data: Any) -> Any:
     circles and reversed cuts, and 2.28 lets a design brief's statement be empty. Version 2.29
     added sketches on faces, construction lines, revolves and more than one extrusion, and 2.30
     added the optional standard screw a hole is made for, the fastener feature and a component's
-    shear planes. Every change is deterministic, so a part and the copy pinned inside an
-    assembly stay identical.
+    shear planes. Version 2.31 added the optional assembly ``layout``. Every change is
+    deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

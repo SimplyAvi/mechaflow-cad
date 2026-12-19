@@ -301,6 +301,7 @@ export const vehicle: Journey = {
     fabrication,
     sourcing,
     shared.threeStarts('car'),
+    shared.layoutMachine('car'),
     shared.ownDesign('car'),
     shared.optionalPurpose('car'),
   ],

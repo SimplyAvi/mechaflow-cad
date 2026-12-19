@@ -1,4 +1,4 @@
-import { Matrix4, Vector3, type Mesh, type MeshBasicMaterial, type Scene } from 'three';
+import { Matrix4, Vector3, type Mesh, Quaternion, type MeshBasicMaterial, type Scene } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SceneController, type ViewOrientation } from './SceneController';
 import type { SolidPart } from './model';
@@ -402,6 +402,106 @@ describe('scene controller', () => {
     expect(w.canvas.style.cursor).toBe('crosshair');
     w.scene.setPlacing(null);
     expect(w.canvas.style.cursor).toBe('');
+  });
+
+  it('drags a layout point with any tool, and takes a press that does not move as a click', () => {
+    const w = workspace(), onLayoutClick = vi.fn(), onLayoutDrag = vi.fn(), onLayoutDragEnd = vi.fn();
+    Object.assign(w.events, { onLayoutClick, onLayoutDrag, onLayoutDragEnd });
+    w.scene.setLayout({
+      points: [{ id: 'a', at: [0, 0, 60], axis: [0, 1, 0], slides: false, fixed: true }],
+      links: [], boxes: [], cables: [], labels: [], selected: null, preview: null,
+    }, { editable: true, drawing: true, through: null });
+    w.flush();
+    const at = w.screen([0, 0, 60]);
+    w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...at, button: 0 }));
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: at.clientX + 40, clientY: at.clientY, buttons: 1 }));
+    w.canvas.dispatchEvent(new MouseEvent('pointerup', { clientX: at.clientX + 40, clientY: at.clientY, button: 0 }));
+    expect(onLayoutDrag).toHaveBeenLastCalledWith('a', expect.any(Array));
+    expect(onLayoutDragEnd).toHaveBeenLastCalledWith(true);
+    expect(onLayoutClick).not.toHaveBeenCalled();
+    w.click(at);
+    expect(onLayoutClick).toHaveBeenLastCalledWith(expect.objectContaining({ pointId: 'a' }));
+    w.scene.dispose();
+  });
+
+  it('stands a motor in hand on a joint by its shaft however it was turned, and another part by its middle', () => {
+    const w = workspace(), aims: Aim[] = [];
+    Object.assign(w.events, { onPlaceAim: (aim: Aim) => aims.push(aim) });
+    w.scene.setParts([plate('left', -40), { ...plate('right', 40), carried: true }]);
+    w.scene.setLayout({
+      points: [{ id: 'a', at: [0, 0, 60], axis: [0, 1, 0], slides: false, fixed: true }],
+      links: [], boxes: [], cables: [], labels: [], selected: null, preview: null,
+    }, { editable: true, drawing: false, through: null });
+    const aimed = (mounts: 'shaft' | 'middle') => {
+      w.scene.setPlacing({ id: 'right', turn: [1, 0, 0, 0], snap: null, aimed: true, mounts });
+      w.flush();
+      move(w.canvas, w.screen([0, 0, 60]));
+      return aims.at(-1)!;
+    };
+    const shaft = aimed('shaft');
+    expect(shaft).toMatchObject({ positionMm: [0, 0, 60], mount: { pointId: 'a' } });
+    const along = new Vector3(0, 0, 1).applyQuaternion(new Quaternion(...shaft.mount!.turn));
+    [0, 1, 0].forEach((value, i) => expect(along.getComponent(i)).toBeCloseTo(value, 6));
+    expect(aimed('middle').mount).toEqual({ pointId: 'a', turn: [1, 0, 0, 0] });
+    w.scene.dispose();
+  });
+
+  it('offers a layout joint to a placed part dragged over it, and not while Alt is held', () => {
+    const w = workspace(), onFreeDrag = vi.fn();
+    Object.assign(w.events, { onFreeDrag });
+    w.events.onDragStart.mockReturnValue({ free: true, carried: ['right'], mounts: ['a'] } as never);
+    w.scene.setLayout({
+      points: [{ id: 'a', at: [0, 0, 60], axis: [0, 1, 0], slides: false, fixed: true }],
+      links: [], boxes: [], cables: [], labels: [], selected: null, preview: null,
+    }, { editable: false, drawing: false, through: null });
+    w.flush();
+    const over = w.screen([0, 0, 60]);
+    w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...w.screen([40, 0, 10]), button: 0 }));
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...over, buttons: 1 }));
+    expect(onFreeDrag).toHaveBeenLastCalledWith('right', expect.objectContaining({ mount: 'a', snap: null }));
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...over, buttons: 1, altKey: true }));
+    expect(onFreeDrag.mock.lastCall![1].mount).toBeUndefined();
+    w.scene.dispose();
+  });
+
+  it('tries a mounted part’s joint until it is over another one, and says whether joints are in view', () => {
+    const w = workspace(), onFreeDrag = vi.fn();
+    Object.assign(w.events, { onFreeDrag });
+    const hinge = { dofs: ['tz'], origin: [40, 0, 5], axis: [1, 0, 0], xAxis: [0, 1, 0], mounts: ['b'] };
+    w.events.onDragStart.mockReturnValue(hinge as never);
+    const joint = (id: string, at: [number, number, number]) => ({ id, at, axis: [0, 1, 0] as const, slides: false, fixed: false });
+    w.scene.setLayout({ points: [joint('own', [0, 0, 60]), joint('b', [-60, 0, 60])], links: [], boxes: [], cables: [], labels: [], selected: null, preview: null },
+      { editable: false, drawing: false, through: null });
+    w.flush();
+    w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...w.screen([40, 0, 10]), button: 0 }));
+    expect(w.events.onDragStart).toHaveBeenLastCalledWith('right', true);
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...w.screen([0, 0, 60]), buttons: 1 }));
+    expect(w.events.onDrag).toHaveBeenCalledTimes(1);
+    expect(onFreeDrag).not.toHaveBeenCalled();
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...w.screen([-60, 0, 60]), buttons: 1 }));
+    expect(onFreeDrag).toHaveBeenLastCalledWith('right', expect.objectContaining({ mount: 'b' }));
+    expect(w.events.onDrag).toHaveBeenCalledTimes(1);
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...w.screen([20, 0, 10]), buttons: 1 }));
+    expect(w.events.onDrag).toHaveBeenCalledTimes(2);
+    w.press('Escape');
+    w.scene.setLayout(null, { editable: false, drawing: false, through: null });
+    w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...w.screen([40, 0, 10]), button: 0 }));
+    expect(w.events.onDragStart).toHaveBeenLastCalledWith('right', false);
+    w.scene.dispose();
+  });
+
+  it('picks an envelope by an edge of its box', () => {
+    const w = workspace(), onLayoutClick = vi.fn();
+    Object.assign(w.events, { onLayoutClick });
+    w.scene.setLayout({
+      points: [{ id: 'a', at: [0, 0, 100], axis: null, slides: false, fixed: true }],
+      links: [], boxes: [{ id: 'bay', center: [0, 0, 100], size: [80, 60, 40] }], cables: [], labels: [], selected: null, preview: null,
+    }, { editable: true, drawing: false, through: null });
+    w.flush();
+    // The middle of the top edge at +X.
+    w.click(w.screen([40, 0, 120]));
+    expect(onLayoutClick).toHaveBeenLastCalledWith(expect.objectContaining({ pointId: null, lineId: 'bay' }));
+    w.scene.dispose();
   });
 
   it('says which part is under the pointer once, and none off the parts', () => {
