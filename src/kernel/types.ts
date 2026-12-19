@@ -39,6 +39,8 @@ export interface KernelCylinder {
 export interface KernelSeat {
   featureId: string;
   diameterMm: number;
+  /** The whole length of that surface along its axis. */
+  surfaceLengthMm: number;
   /** In a bore rather than on a shaft. */
   internal: boolean;
   /** The round face it is in. */

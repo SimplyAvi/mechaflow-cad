@@ -7,11 +7,11 @@ import { judgeKey, judgeRing, partYield, type Judgement } from '../library/shaft
 import {
   bearingLengthMm, keyName, keyProblem, keySeat, keySteelIds, keySteels, keyStandardNames, keyStandards, keyYieldMpa, ringName, ringProblem, ringSize,
 } from '../library/shaftStandards';
-import { lengthFieldText, typedLength } from '../units/typedLength';
+import { lengthFieldText } from '../units/typedLength';
 import { useUnits } from '../units/UnitsContext';
 import type { Quantity } from '../units/units';
 import type { KeyCheck, KeyForm, KeyStandard, KeySteel, RingCheck } from './documents';
-import { withKeyLength, type FeatureDraft } from './featureDraft';
+import { draftGrooveAt, draftKeyLength, withKeyLength, type FeatureDraft } from './featureDraft';
 import { Field, useFaces } from './FeatureDraftFields';
 import { SafetyFactorContext } from './safetyFactorContext';
 import { roundSurfaces } from './shaftSeat';
@@ -101,7 +101,7 @@ export function KeywayFields({ modeling, draft }: { modeling: Modeling; draft: K
   const internal = surface?.internal ?? false;
   const seat = diameterMm === undefined ? undefined : keySeat(draft.keyStandard, diameterMm);
   const problem = diameterMm === undefined ? null : keyProblem(draft.keyStandard, diameterMm);
-  const lengthMm = typedLength(draft.length, units);
+  const lengthMm = draftKeyLength(draft, units);
   const size = (mm: number) => `${lengthText(mm, units)} ${units}`;
   const own = part ? partYield(part) : undefined;
   const check = draft.keyCheck;
@@ -111,8 +111,8 @@ export function KeywayFields({ modeling, draft }: { modeling: Modeling; draft: K
     for (const key of Object.keys(next) as (keyof KeyCheck)[]) if (next[key] === undefined) delete next[key];
     editor.change({ keyCheck: { ...next, torqueNm: next.torqueNm ?? 0 } });
   };
-  const result = seat && diameterMm !== undefined && lengthMm > 0 && check ? judgeKey({
-    units: shown, factor, diameterMm, internal, check, own,
+  const result = seat && surface && diameterMm !== undefined && lengthMm > 0 && check ? judgeKey({
+    units: shown, factor, diameterMm, surfaceLengthMm: surface.toMm - surface.fromMm, internal, check, own,
     reference: { component: 'key', standard: draft.keyStandard, form: draft.form, lengthMm, grade: draft.grade },
   }) : undefined;
   const stress = (mpa: number) => shown.text('stress', mpa);
@@ -160,7 +160,7 @@ export function KeywayFields({ modeling, draft }: { modeling: Modeling; draft: K
       <Stated label="Key yield strength" quantity="stress" value={check?.keyStrengthMpa} placeholder="from the steel" onChange={keyStrengthMpa => keep({ keyStrengthMpa })} />
       <Stated label={`${internal ? 'Hub' : 'Shaft'} yield strength`} quantity="stress" value={check?.strengthMpa} placeholder={own ? `${shown.value('stress', own.mpa)} from material` : 'no material'} onChange={strengthMpa => keep({ strengthMpa })} />
       <Stated label={`${internal ? 'Shaft' : 'Hub'} yield strength`} quantity="stress" value={check?.matingStrengthMpa} placeholder="not stated" onChange={matingStrengthMpa => keep({ matingStrengthMpa })} />
-      {result ? <Verdict result={result} /> : <p className="panel-note">State a torque to check the key and its keyseats{seat && lengthMm > 0 ? ` over ${size(bearingLengthMm({ form: draft.form, lengthMm }, seat.widthMm))} of straight key` : ''}.</p>}
+      {result ? <Verdict result={result} /> : <p className="panel-note">State a torque to check the key and its keyseats{seat && surface && lengthMm > 0 ? ` over ${size(bearingLengthMm({ form: draft.form, lengthMm }, seat.widthMm, surface.toMm - surface.fromMm))} of straight key` : ''}.</p>}
     </Asked>
   </>;
 }
@@ -173,7 +173,7 @@ export function GrooveFields({ modeling, draft }: { modeling: Modeling; draft: G
   const diameterMm = surface ? surface.radiusMm * 2 : undefined;
   const ring = diameterMm === undefined ? undefined : ringSize(diameterMm);
   const problem = diameterMm === undefined ? null : ringProblem(diameterMm);
-  const atMm = typedLength(draft.at, units);
+  const atMm = draftGrooveAt(draft, units);
   const size = (mm: number) => `${lengthText(mm, units)} ${units}`;
   const own = part ? partYield(part) : undefined;
   const check = draft.ringCheck;
@@ -182,7 +182,7 @@ export function GrooveFields({ modeling, draft }: { modeling: Modeling; draft: G
     if (next.strengthMpa === undefined) delete next.strengthMpa;
     editor.change({ ringCheck: next });
   };
-  const result = ring && atMm >= 0 ? judgeRing({ units: shown, factor, diameterMm: diameterMm!, marginMm: atMm, check: check ?? undefined, own }) : undefined;
+  const result = ring && surface && atMm >= 0 ? judgeRing({ units: shown, factor, diameterMm: surface.radiusMm * 2, surfaceLengthMm: surface.toMm - surface.fromMm, atMm, check: check ?? undefined, own }) : undefined;
 
   return <>
     <SurfaceChoice modeling={modeling} draft={draft} label="Shaft" outside />

@@ -563,7 +563,7 @@ function cutKeyway(kernel: OcctKernel, build: Build, solid: Named, feature: Keyw
     tool = sweptLoop(kernel, edges, ids, add([0, 0, 0], frame.out, radiusMm + 0.1 - seat.shaftFloorMm), feature.id);
   }
   const next = removeMaterial(kernel, solid, tool, feature.id, 'The keyway misses the solid.');
-  build.seats.push({ featureId: feature.id, diameterMm: mm(radiusMm * 2), internal, faceKey: faceKey(surfaceRef(feature.face)) });
+  build.seats.push({ featureId: feature.id, diameterMm: mm(radiusMm * 2), surfaceLengthMm: frame.lengthMm, internal, faceKey: faceKey(surfaceRef(feature.face)) });
   return next;
 }
 
@@ -580,7 +580,7 @@ function cutGroove(kernel: OcctKernel, build: Build, solid: Named, feature: Ring
   const circle = (radius: number) => kernel.makeCircleEdge(centre, xyz(frame.along), radius);
   const tool = sweptLoop(kernel, [circle(cylinder.radiusMm + 0.1), circle(ring.grooveDiameterMm / 2)], ['outer', 'floor'], add([0, 0, 0], frame.along, ring.grooveWidthMm), feature.id, 1);
   const next = removeMaterial(kernel, solid, tool, feature.id, 'The groove misses the solid.');
-  build.seats.push({ featureId: feature.id, diameterMm: mm(diameterMm), internal: false, faceKey: faceKey(surfaceRef(feature.face)) });
+  build.seats.push({ featureId: feature.id, diameterMm: mm(diameterMm), surfaceLengthMm: frame.lengthMm, internal: false, faceKey: faceKey(surfaceRef(feature.face)) });
   return next;
 }
 
@@ -821,7 +821,7 @@ function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named, frames: B
   const base = part.features.find(feature => feature.kind === 'extrude' || feature.kind === 'revolve');
   const sketch = base?.kind === 'extrude' ? part.features.find((feature): feature is SketchFeature => feature.id === base.sketchId) : undefined;
   const frame = sketch ? frames.get(planeKeyOf(sketch)) : undefined;
-  const cuts = new Set(part.features.flatMap(feature => feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'pattern' ? [feature.id] : []));
+  const cuts = new Set(part.features.flatMap(feature => feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'pattern' || feature.kind === 'keyway' ? [feature.id] : []));
   return drawingGeometry(kernel, solid.shape, solid.names, frame ? extrusionNormal(frame.n) : null, cuts);
 }
 

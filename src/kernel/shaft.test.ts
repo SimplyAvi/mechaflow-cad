@@ -11,6 +11,7 @@ import { draftOf, featureFrom, pickedFace, type FeatureDraft } from '../precisio
 import { extrudeSketch, newShaftPart, putModifier, sketchOf } from '../precision/partAuthoring';
 import { roundSurfaces } from '../precision/shaftSeat';
 import { addPoint, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
+import { geometryOf } from '../test/drawingParts';
 import { evaluatePart } from './evaluate';
 import { kernelPart, type KernelSolid } from './types';
 
@@ -54,7 +55,7 @@ describe('keyways', () => {
     const removed = solidOf(shaft).volumeMm3 - solid.volumeMm3;
     // 6 wide, floor 3.5 below the top of a 20 mm shaft, 25 long.
     expect(removed).toBeCloseTo((half(10, 6) - 6.5 * 6) * 25, 2);
-    expect(solid.seats).toEqual([{ featureId: 'seat', diameterMm: 20, internal: false, faceKey: expect.any(String) }]);
+    expect(solid.seats).toEqual([{ featureId: 'seat', diameterMm: 20, surfaceLengthMm: expect.closeTo(100, 6), internal: false, faceKey: expect.any(String) }]);
     // The floor faces up, between 20 and 45 mm in from the end at x = 100.
     const floor = solid.faces.find(face => face.ref.featureId === 'seat' && face.normal && face.normal[2] > 0.99)!;
     expect(floor.center[0]).toBeCloseTo(67.5, 6);
@@ -78,6 +79,12 @@ describe('keyways', () => {
     expect(solidOf(resized(newShaftPart('Shaft'), 30)).volumeMm3 - solidOf(wider).volumeMm3).toBeCloseTo((half(15, 8) - 11 * 8) * 25, 2);
   });
 
+  it('is cut through in the drawing of its shaft', () => {
+    const shaft = newShaftPart('Shaft');
+    expect(geometryOf(kernel, shaft).section).toBeNull();
+    expect(geometryOf(kernel, keyway(shaft)).section).not.toBeNull();
+  });
+
   it('says why a seat cannot be cut', () => {
     const shaft = newShaftPart('Shaft');
     expect(evaluate(keyway(shaft, { atMm: 90 })).failure?.message).toBe('The keyway ends 115 mm along a surface that is 100 mm long. Shorten the key or move it toward the end.');
@@ -99,7 +106,7 @@ describe('keyways', () => {
     const solid = solidOf(hub);
     // Floor 2.8 beyond the bore, the whole 15 mm of it.
     expect(solidOf(bored).volumeMm3 - solid.volumeMm3).toBeCloseTo((12.8 * 6 - half(10, 6)) * 15, 2);
-    expect(solid.seats![0]).toMatchObject({ internal: true, diameterMm: 20 });
+    expect(solid.seats![0]).toMatchObject({ internal: true, diameterMm: 20, surfaceLengthMm: expect.closeTo(15, 6) });
     expect(openDocument(saveDocument(hub)).document).toEqual(hub);
   });
 });
@@ -146,6 +153,17 @@ describe('the panel', () => {
     expect(make('keyway')).not.toHaveProperty('check');
     expect(make('keyway')).not.toHaveProperty('bore');
     expect(make('ring-groove')).toMatchObject({ kind: 'ring-groove', name: 'Ring groove 1', atMm: 1.5 });
+  });
+
+  it('keeps the standard sizes exact in an inch document', () => {
+    const shaft = resized(newShaftPart('Shaft'), 25);
+    const solid = solidOf(shaft), face = solid.faces.find(item => item.cylinder)!;
+    const groove = pickedFace(draftOf('ring-groove', shaft, undefined, 'in'), shaft, solid, face, 'in') as { draft: FeatureDraft };
+    expect(groove.draft).toMatchObject({ at: '0.0669' });
+    expect(featureFrom(groove.draft, shaft, 'in', new Map())).toMatchObject({ atMm: 1.7 });
+    const key = { ...draftOf('keyway', shaft, undefined, 'in'), keyStandard: 'din6885', length: '1.1024' } as FeatureDraft;
+    const picked = pickedFace(key, shaft, solid, face, 'in') as { draft: FeatureDraft };
+    expect(featureFrom(picked.draft, shaft, 'in', new Map())).toMatchObject({ standard: { lengthMm: 28 } });
   });
 });
 

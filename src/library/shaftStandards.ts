@@ -22,6 +22,8 @@ const inch = data.shaftKeys['asme-b17.1'];
 
 export const keyStandardNames: Record<KeyStandard, string> = { din6885: metric.standard, 'asme-b17.1': inch.standard };
 export const keyStandards = Object.keys(keyStandardNames) as KeyStandard[];
+/** Every length the standard makes keys in; none where they are cut from stock. */
+export const keyLengthsMm = (standard: KeyStandard): number[] => standard === 'din6885' ? metric.lengthsMm : [];
 export const keySourceId = (standard: KeyStandard): string => data.shaftKeys[standard].sourceId;
 export const ringSourceId = data.retainingRings.din471.sourceId;
 export const shearYield = data.shearYield;
@@ -80,9 +82,9 @@ const diameterRange = (standard: KeyStandard): string => {
 export const keyProblem = (standard: KeyStandard, diameterMm: number): string | null => keySeat(standard, diameterMm)
   ? null : `${keyStandardNames[standard]} has no key for a ${across(diameterMm)} diameter: its keys are for ${diameterRange(standard)}.`;
 
-/** The key's length that carries load: rounded ends do not. */
-export const bearingLengthMm = ({ form, lengthMm }: Pick<KeyReference, 'form' | 'lengthMm'>, widthMm: number): number =>
-  Math.max(0, form === 'A' ? lengthMm - widthMm : lengthMm);
+/** The key's length that carries load: rounded ends do not, nor does what runs past the surface it is in. */
+export const bearingLengthMm = ({ form, lengthMm }: Pick<KeyReference, 'form' | 'lengthMm'>, widthMm: number, surfaceLengthMm: number): number =>
+  Math.min(surfaceLengthMm, Math.max(0, form === 'A' ? lengthMm - widthMm : lengthMm));
 
 export const keySteels = data.keySteels as unknown as Record<KeySteel, { label: string; sourceId: string; yieldByThicknessMm: number[][] }>;
 export const keySteelIds = Object.keys(data.keySteels) as KeySteel[];
@@ -122,6 +124,7 @@ const rings: RingSize[] = Object.entries(data.retainingRings.din471.sizes as Rec
     grooveLoadN: round(grooveLoadKn * 1000, 1), ringLoadN: round(ringLoadKn * 1000, 1), chamferMm, ringLoadChamferedN: round(chamferedKn * 1000, 1),
   })).sort((a, b) => a.diameterMm - b.diameterMm);
 export const ringDiametersMm = rings.map(ring => ring.diameterMm);
+export const ringMarginsMm = rings.map(ring => ring.edgeMarginMm);
 export const ringSize = (diameterMm: number): RingSize | undefined => rings.find(ring => Math.abs(ring.diameterMm - diameterMm) <= SAME_MM);
 /** Why the standard has no ring here. */
 export function ringProblem(diameterMm: number): string | null {

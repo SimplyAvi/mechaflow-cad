@@ -9,7 +9,7 @@ import type {
   RevolveFeature, RingCheck, RingGrooveFeature, ScrewReference, ShearCheck, WorldAxis,
 } from './documents';
 import { followsStandard, holeDiameterMm, screwName } from '../library/standards';
-import { keySeat, ringSize } from '../library/shaftStandards';
+import { keyLengthsMm, keySeat, ringMarginsMm, ringSize } from '../library/shaftStandards';
 import type { PlaneFrame, Vec3 } from './model';
 import { roundSurfaces, surfaceRef } from './shaftSeat';
 import { featureName, openSketch } from './partAuthoring';
@@ -178,6 +178,15 @@ export function draftDiameter({ diameter, standard }: Pick<Extract<FeatureDraft,
   return typedLength(diameter, units, wanted !== undefined && diameter.trim() === lengthFieldText(wanted, units) ? wanted : original);
 }
 
+/** A typed length, in millimetres. Left as it was stored, or as a standard value is filled in, it is that
+ * exact value, whatever the display rounded it to. */
+const standardLength = (text: string, units: AuthoringUnit, standard: number[], original?: number) =>
+  typedLength(text, units, [...original === undefined ? [] : [original], ...standard].find(value => text.trim() === lengthFieldText(value, units)));
+export const draftKeyLength = ({ length, keyStandard }: Pick<Extract<FeatureDraft, { kind: 'keyway' }>, 'length' | 'keyStandard'>, units: AuthoringUnit, original?: number): number =>
+  standardLength(length, units, keyLengthsMm(keyStandard), original);
+export const draftGrooveAt = ({ at }: Pick<Extract<FeatureDraft, { kind: 'ring-groove' }>, 'at'>, units: AuthoringUnit, original?: number): number =>
+  standardLength(at, units, ringMarginsMm, original);
+
 /** The feature a complete draft describes. Throws what is still missing. */
 export function featureFrom(draft: FeatureDraft, part: PartDocument, units: AuthoringUnit, frames: ReadonlyMap<string, PlaneFrame>): AuthoredFeature {
   const existing = part.features.find((feature): feature is AuthoredFeature => feature.id === draft.id);
@@ -199,11 +208,11 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     return result;
   };
   const positive = (value: string, what: string, original?: number) => within(length(value, original), what);
-  const signed = (value: string, what: string, original?: number) => {
-    const result = length(value, original);
+  const finite = (result: number, what: string) => {
     if (!Number.isFinite(result) || Math.abs(result) > 100000) throw Error(`Enter ${what}.`);
     return result;
   };
+  const signed = (value: string, what: string, original?: number) => finite(length(value, original), what);
   if (draft.kind === 'cut') {
     const sketchId = existing?.kind === 'cut' ? existing.sketchId : openSketch(part)?.id;
     if (!sketchId) throw Error('Sketch the area to remove first.');
@@ -265,7 +274,7 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
   if (draft.kind === 'keyway' || draft.kind === 'ring-groove') {
     if (!draft.face) throw Error(draft.kind === 'keyway' ? 'Choose the shaft or bore the keyway goes in.' : 'Choose the shaft the groove goes round.');
     const held = existing?.kind === draft.kind ? existing as KeywayFeature | RingGrooveFeature : undefined;
-    const atMm = signed(draft.at, 'a distance from the end', held?.atMm);
+    const atMm = finite(draft.kind === 'ring-groove' ? draftGrooveAt(draft, units, held?.atMm) : length(draft.at, held?.atMm), 'a distance from the end');
     if (atMm < 0) throw Error('Enter a distance from the end of zero or more.');
     const placed = { ...base, face: draft.face, atMm, ...(draft.fromFarEnd ? { fromFarEnd: true } : {}) };
     if (draft.kind === 'ring-groove') {
@@ -277,7 +286,7 @@ export function featureFrom(draft: FeatureDraft, part: PartDocument, units: Auth
     if (!(angleDeg >= -360 && angleDeg <= 360)) throw Error('Enter an angle from -360 to 360 degrees.');
     const check = draft.keyCheck;
     const stated = check && (check.torqueNm > 0 || [check.keyStrengthMpa, check.strengthMpa, check.matingStrengthMpa].some(value => value !== undefined));
-    const lengthMm = positive(draft.length, 'a key length', (held as KeywayFeature | undefined)?.standard.lengthMm);
+    const lengthMm = within(draftKeyLength(draft, units, (held as KeywayFeature | undefined)?.standard.lengthMm), 'a key length');
     return { ...placed, kind: 'keyway', ...(draft.bore ? { bore: true as const } : {}), angleDeg, standard: { component: 'key', standard: draft.keyStandard, form: draft.form, lengthMm, grade: draft.grade }, ...stated && { check } };
   }
   if (!draft.sources.length) throw Error('Choose a cut, hole or pattern to copy.');
@@ -399,7 +408,7 @@ export function withKeyLength(draft: Extract<FeatureDraft, { kind: 'keyway' }>, 
   if (!seat) return draft;
   const at = typedLength(draft.at, units), room = cylinder.toMm - cylinder.fromMm - (!cylinder.internal && at > 0 ? at : 0);
   const fits = (length: number) => length <= room + 1e-6 && (!seat.lengthsMm || length >= seat.lengthsMm[0] - 1e-6 && length <= seat.lengthsMm.at(-1)! + 1e-6);
-  const typed = typedLength(draft.length, units);
+  const typed = draftKeyLength(draft, units);
   if (typed > 0 && (cylinder.internal || fits(typed))) return draft;
   const most = Math.min(room, diameterMm * 1.5);
   // Inch keys are cut from stock: an eighth of an inch at a time.
