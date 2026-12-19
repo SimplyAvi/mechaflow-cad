@@ -13,8 +13,9 @@ import { toFaceUV } from '../kernel/references';
 import { kernelPart } from '../kernel/types';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import materials from '../../schema/materials.json';
-import { isStandardPart, newAssembly, referenceTo, type AssemblyDocument, type CadDocument, type HoleStandard, type PartDocument, type PartFeature, type PlaneBase, type ScrewReference } from '../precision/documents';
+import { isStandardPart, newAssembly, newPart, referenceTo, type AssemblyDocument, type CadDocument, type HoleStandard, type PartDocument, type PartFeature, type PlaneBase, type ScrewReference } from '../precision/documents';
 import type { SketchPlane, Vec3 } from '../precision/model';
+import { frameUv, normalFrame } from '../precision/planes';
 import { extrudeSketch, firstScrew, newScrewPart, sketchOf } from '../precision/partAuthoring';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
 import type { Rebuilt } from '../precision/partSolid';
@@ -1080,6 +1081,47 @@ describe('a nut in a counterbore', () => {
     const below = stacked(M5, BORED, [10], 10), flipped = acceptAll(proposeStandardParts(turned(swapped(below, [fromBelow(SUNK), below.parts[1]])), rebuilt));
     expect(jointOf(flipped).screw.positionMm[2]).toBeCloseTo(0, 6);
     expect(row(flipped, 'joint:')).toMatchObject({ state: 'pass' });
+  });
+});
+
+describe('a recess cut by hand around a hole drawn in the sketch', () => {
+  const outlined = (name: string) => {
+    const blank = newPart(name), corners: [number, number][] = [[0, 0], [80, 0], [80, 20], [0, 20]];
+    const closed = closeLoop(corners.reduce((value, uv) => addPoint(value, uv, 'line'), newDraft(newSketch(blank.datumPlanes.find(item => item.plane === 'XY')!.id))));
+    const sketched = finishSketch(blank, addPoint(addPoint(closed, [10, 10], 'circle'), [12.75, 10], 'circle').sketch);
+    return extrudeSketch(sketched, sketchOf(sketched)!.id, 10);
+  };
+  /** The plate with a round Ø10 pocket, 5.4 mm deep, around its Ø5.5 hole on the face at `z`. */
+  const recessed = (part: PartDocument, z: number) => {
+    const face = evaluate(part).solid!.faces.find(item => item.normal?.[2] === (z ? 1 : -1))!, uv = (x: number) => frameUv(normalFrame(face.normal!, face.center), [x, 10, z]);
+    const sketched = finishSketch(part, addPoint(addPoint(newDraft(newSketch(face.ref)), uv(10), 'circle'), uv(15), 'circle').sketch);
+    const cut = add(sketched, 'cut', { sketchId: sketched.features.at(-1)!.id, depthMm: 5.4 });
+    // The bore that is left, read from the solid, stops at the pocket's floor.
+    const bore = evaluate(cut).solid!.faces.find(item => item.cylinder?.internal && Math.abs(item.cylinder.radiusMm - 2.75) < 1e-6)!.cylinder!;
+    expect(Math.abs(bore.toMm - bore.fromMm)).toBeCloseTo(4.6, 6);
+    return cut;
+  };
+
+  it.each([['head', 14.6, -4.7, 14.6, -3.2], ['nut', 21, 0.7, 20.8, 2.2]] as const)('holds a %s on its floor, which passes and stays there when the size changes', (held, screwZ, nutZ, screwAfter, nutAfter) => {
+    const [base, top] = [outlined('Base'), outlined('Top')];
+    const parts = held === 'head' ? [base, recessed(top, 10)] : [recessed(base, 0), top];
+    const assembly: AssemblyDocument = { ...newAssembly('Stack'), parts, instances: [place(parts[0], 'base', true), { ...place(parts[1], 'top'), positionMm: [0, 0, 10] }] };
+    const placed = acceptAll(proposeStandardParts(assembly, rebuilt)), { screw, washers, nuts } = jointOf(placed);
+    const to: Record<string, number> = { [screw.id]: screwZ, [nuts[0].instance.id]: nutZ };
+    const gone = held === 'head' ? washers[0].instance.id : undefined;
+    const down: AssemblyDocument = {
+      ...placed, mates: placed.mates.filter(mate => mate.ends.every(end => end.instanceId !== gone)),
+      instances: placed.instances.filter(item => item.id !== gone)
+        .map(item => item.id in to ? { ...item, positionMm: [10, 10, to[item.id]] as Vec3 } : item),
+    };
+    expect(row(down, 'joint:')).toMatchObject({ state: 'pass' });
+    const names = row(carrying(down, 1), 'bolt:')!.figures!.rows.map(item => item.name);
+    expect(names.join()).not.toContain('nothing to press on');
+    expect(names.join()).toContain(`under the ${held}: crushing`);
+    // The M4 nut is 3.2 mm high (ISO 4032) and the M4 washer 0.8 mm thick (ISO 7089).
+    const changed = jointOf(acceptAll(proposeThreadChange(down, [screw.id], 'M4', sharedView, rebuilt)));
+    expect(changed.screw.positionMm[2]).toBeCloseTo(screwAfter, 6);
+    expect(changed.nuts[0].instance.positionMm[2]).toBeCloseTo(nutAfter, 6);
   });
 });
 

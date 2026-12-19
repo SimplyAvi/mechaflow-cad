@@ -152,6 +152,10 @@ const headHole = (holes: JointHole[]): JointHole | undefined =>
 /** The outermost hole at the other end: the one a nut bears on. */
 const nutHole = (holes: JointHole[]): JointHole | undefined => holes.filter(hole => hole.clamped).sort((a, b) => a.low - b.low)[0];
 
+/** Whether a hole's ends are read from the built solid. A sketched circle or cut is taken to run its whole depth, so a
+ * recess cut around it by hand is not known. */
+const endsKnown = (hole: JointHole | undefined): boolean => hole?.ref.kind === 'hole';
+
 /** How to give a nut that covers the mouth of a countersink a flat face to bear on. */
 export function flatFace(joint: Joint, under: JointHole): string {
   const head = screwOfItemId(joint.item.itemId)?.type === 'countersunk' ? headHole(joint.holes) : undefined;
@@ -160,21 +164,21 @@ export function flatFace(joint: Joint, under: JointHole): string {
 }
 
 /** How far the head and the nut, each with its washer, are from where they bear, outward, or inward where less than 0.
- * In a seat made for it each has to be there; on a plain face only one sunk into the part is counted. */
+ * In a seat made for it each has to be there; on a plain face only one sunk into the part is counted, where the hole's ends are known. */
 export function offFace(joint: Joint): { head: number; nut: number } {
   const type = screwOfItemId(joint.item.itemId)?.type;
   if (!type || type === 'set') return { head: 0, nut: 0 };
   const countersunk = type === 'countersunk', top = headHole(joint.holes), under = nutHole(joint.holes);
   const thick = (washers: Joint['washers']) => washers.reduce((sum, entry) => sum + entry.item.lengthMm!, 0);
-  const counted = (off: number, seated: boolean) => Math.abs(off) <= SEATED_MM || !seated && off > 0 ? 0 : off;
+  const counted = (hole: JointHole, off: number, seated: boolean) => Math.abs(off) <= SEATED_MM || !seated && (off > 0 || !endsKnown(hole)) ? 0 : off;
   const lifted = countersunk ? 0 : thick(joint.washers.filter(entry => isHeadSide(joint, entry.instance)));
   const sunk = top !== undefined && seatFaces(top, 1) && countersunk === (top.seat!.kind === 'countersink');
   const axis = zAxis(joint.screw), faces = joint.nuts.map(({ instance, item }) =>
     at(instance).sub(at(joint.screw)).dot(axis) + Math.max(0, zAxis(instance).dot(axis)) * item.lengthMm!);
   const face = Math.min(...faces) + thick(joint.washers.filter(entry => !isHeadSide(joint, entry.instance)));
   return {
-    head: !top || countersunk && !sunk ? 0 : counted(-top.high - lifted, sunk),
-    nut: !under || !faces.length ? 0 : counted(under.low - face, under.seat?.kind === 'counterbore' && seatFaces(under, -1)),
+    head: !top || countersunk && !sunk ? 0 : counted(top, -top.high - lifted, sunk),
+    nut: !under || !faces.length ? 0 : counted(under, under.low - face, under.seat?.kind === 'counterbore' && seatFaces(under, -1)),
   };
 }
 
@@ -477,14 +481,14 @@ export function proposeThreadChange<T extends CadDocument>(document: T, jointIds
     const proud = (name: string) => seated || like?.type !== 'countersunk' || !head ? 0 : countersunkProud(name, head.diameterMm);
     // What a seat holds goes to the seat, wherever it was left, and a head left inside a part comes out to its face.
     const rest = washer ? along(washer.instance) : along(joint.screw) - proud(designationOfKey(joint.thread)!);
-    const surface = head ? along(joint.screw) + head.high : rest;
+    const surface = head && endsKnown(head) ? along(joint.screw) + head.high : rest;
     const top = seated ? surface - deeper(seated) : Math.max(rest, surface);
     const screwAt = top + (washer ? washerNew.lengthMm!
       : head && like?.type === 'countersunk' && !seated ? countersunkProud(designation, wantedHole(thread, 'clearance')) : 0);
     // The parts' lower face: where the nut bears, or lower where a part it holds reaches past it.
     const face = nut && along(nut.instance) + oldNut, clamped = joint.low === undefined ? undefined : along(joint.screw) + joint.low;
     const last = nutHole(joint.holes), under = last && seatFaces(last, -1) ? last : undefined;
-    const bearing = face === undefined || (clamped !== undefined && (under || clamped < face - 0.01)) ? clamped : face;
+    const bearing = face === undefined || (clamped !== undefined && (under || endsKnown(last) && clamped < face - 0.01)) ? clamped : face;
     const bottom = bearing === undefined ? undefined : bearing + deeper(under);
     const tapped = nut ? undefined : joint.tap;
     const grip = bottom === undefined ? undefined : screwAt - bottom;
