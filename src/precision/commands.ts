@@ -7,7 +7,7 @@ import {
 import { analysisProblem } from '../analysis/run';
 import {
   ArcIcon, CenterlineIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon,
-  LayoutLinkIcon, LinearPatternIcon, LoftIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, ScrewIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, ShaftIcon, VerticalIcon,
+  LayoutLinkIcon, LinearPatternIcon, LoftIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, ScrewIcon, SealGrooveIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, ShaftIcon, VerticalIcon,
 } from './cadIcons';
 import type { StandardView } from './camera';
 import { isStandardPart, type ConstraintKind } from './documents';
@@ -60,7 +60,7 @@ const constraintIcons: Record<ConstraintKind, LucideIcon> = {
 /** Commands on the open document. With none open they are absent. */
 const onDocument = [
   'save', 'download', 'partTree', 'drawing', 'newSketch', 'editSketch', 'startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon',
-  'extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
+  'extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
   'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit', 'measure',
 ] as const;
 
@@ -318,7 +318,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       hint: assembling.assembly ? 'Delete the selected component or mate' : 'Delete the selected geometry or feature',
       reason: sketching ? !modeling.picked.length && 'Select geometry to delete.'
         : layoutSelection ? unready : assembling.assembly ? unready || held || (!component && !selectedMate && 'Select a component or mate to delete.')
-          : !removable && 'Only sketch geometry, added bosses, cuts, holes, patterns, threads, blends and planes can be deleted. Undo takes back a step.',
+          : !removable && 'Only sketch geometry, added bosses, cuts, holes, patterns, threads, grooves, blends and planes can be deleted. Undo takes back a step.',
       run: () => {
         if (sketching) modeling.deletePicked();
         else if (layoutSelection) onDeleteLayout();
@@ -367,6 +367,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     thread: onSolid('Thread', ThreadIcon, 'thread', 'A cosmetic thread on a hole or shaft, recorded with its standard size', () => modeling.openFeature('thread')),
     keyway: onSolid('Keyway', KeywayIcon, 'keyway', 'A seat for a standard parallel key in a shaft or bore, with a key shear check', () => modeling.openFeature('keyway')),
     ringGroove: onSolid('Ring groove', RingGrooveIcon, 'ring-groove', 'A groove for a standard retaining ring round a shaft, with an axial load check', () => modeling.openFeature('ring-groove')),
+    sealGroove: onSolid('Seal groove', SealGrooveIcon, 'seal-groove', 'An O-ring or gasket groove sized from its standard, on a face, shaft or bore', () => modeling.openFeature('seal-groove')),
     linearPattern: patterned('Linear pattern', LinearPatternIcon, 'linear', 'Copy cuts and holes along one or two directions'),
     circularPattern: patterned('Circular pattern', CircularPatternIcon, 'circular', 'Copy cuts and holes around an axis'),
     mirror: patterned('Mirror', FlipHorizontal2, 'mirror', 'Copy cuts and holes to the other side of a plane or face'),

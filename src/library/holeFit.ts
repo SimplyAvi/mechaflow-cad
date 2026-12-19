@@ -5,9 +5,8 @@ import { Vector3 } from 'three';
 import { editDocument } from '../precision/documentFile';
 import { identity, resolvePart, type AssemblyChange, type AssemblyDocument, type CadDocument, type HoleStandard, type Mate, type PartDocument, type Proposal } from '../precision/documents';
 import { frameMatrix, mateFrames } from '../precision/mates';
-import { createGeometry } from '../precision/model';
 import { solidFeature, type Rebuilt } from '../precision/partSolid';
-import { targetsOfMesh, type RoundTarget } from '../precision/snap';
+import { matingRounds, type RoundTarget } from '../precision/snap';
 import type { Units } from '../units/units';
 import { holeGroup, holeKey, holesOf, threadsOn, withHoleDiameter, type HoleRef } from './fasteners';
 import { holeFor, holeSize, holeSizes } from './holeSizes';
@@ -62,9 +61,7 @@ function roundsOf(part: PartDocument, rebuilt: Rebuilt | undefined): RoundTarget
   let rounds = found.get(key);
   if (!rounds) {
     const feature = solidFeature(part, rebuilt ?? (() => null));
-    const geometry = feature && createGeometry(feature);
-    rounds = geometry ? targetsOfMesh(geometry).filter((target): target is RoundTarget => target.kind === 'round') : [];
-    geometry?.dispose();
+    rounds = feature ? matingRounds(feature) : [];
     // A part still being built has no faces yet, and none are remembered for it.
     if (feature) found.set(key, rounds);
   }

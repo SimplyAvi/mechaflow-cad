@@ -121,7 +121,7 @@ export function setExtrusionDepth(part: PartDocument, featureId: string, depthMm
 }
 
 type AuthoredKind = ModifierFeature['kind'] | BossFeature['kind'] | 'plane' | 'fastener';
-const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', loft: 'Loft', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern', fastener: 'Screw', keyway: 'Keyway', 'ring-groove': 'Ring groove' };
+const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', loft: 'Loft', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern', fastener: 'Screw', keyway: 'Keyway', 'ring-groove': 'Ring groove', 'seal-groove': 'Seal groove' };
 export const patternNames: Record<PatternLayout['kind'], string> = { linear: 'Linear pattern', circular: 'Circular pattern', mirror: 'Mirror' };
 
 /** "Hole 2": numbered past the highest one so far, so a removed name is not reused. The
@@ -200,7 +200,7 @@ export const isRemovable = (part: PartDocument, feature: PartFeature): boolean =
 /** Take a feature out again, with the sketches only it used. Refused while a later one is built on it. */
 export function removeFeature(part: PartDocument, featureId: string): PartDocument {
   const feature = part.features.find(item => item.id === featureId);
-  if (!feature || !isRemovable(part, feature)) throw Error('Choose a cut, hole, pattern, thread, blend, plane or added boss to remove.');
+  if (!feature || !isRemovable(part, feature)) throw Error('Choose a cut, hole, pattern, thread, groove, blend, plane or added boss to remove.');
   const dependent = dependentOf(part, featureId);
   if (dependent) {
     // A sketch is named by what was made from it, which is what can be removed.

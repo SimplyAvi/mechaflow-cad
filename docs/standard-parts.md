@@ -151,6 +151,10 @@ The load is a static estimate:
 
 Preload, friction, fatigue, impact, joint stiffness and the strength of threads and parts are not checked. A joint is not sized when nothing is grounded, when it is also held another way, or when what is behind it is not modeled; the proposal says which.
 
+## Seals
+
+O-rings and gasket cord are sized where their groove is made, with the **Seal groove** feature, not inserted as parts: see [seal grooves](seals.md).
+
 ## The part tree
 
 A [system tree](document-schema.md#system-tree) template marks some nodes as bought parts of a kind, such as a joint motor or a bearing. `templateItems` in the seed data says which library items can fill each kind. Choosing one puts it in hand, under the node's name, to be [placed](frontend.md#placing-a-part); choosing again swaps it where it stands and keeps the demand. Kinds the library lacks say so.

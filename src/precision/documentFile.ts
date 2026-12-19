@@ -1,5 +1,6 @@
 import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, Layout, MachineProfile, MeasuredReference, PartDocument, PlaneFeature, PortEnd, Proposal, SketchFeature, Study } from './documents';
 import { referenceProblem } from '../library/standards';
+import { sealSize } from '../library/seals';
 import { DOCUMENT_SCHEMA_VERSION, ORIGIN, featureFaces, isModifier, isStandardPart, isBoss, resolvePart, sketchesUsedBy } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
@@ -168,6 +169,12 @@ function part(doc: PartDocument): void {
       // A screw's shape is read from the table, so one the table does not list has none.
       const problem = referenceProblem(f.standard);
       if (problem) fail(problem);
+    }
+    if (f.kind === 'seal-groove') {
+      if (!sealSize(f.seal)) fail(f.seal.series === 'as568' ? `There is no AS568-${f.seal.dash} O-ring in the table.` : 'That seal cross-section is not in the table.');
+      if (f.seal.series === 'cord' && f.placement.on === 'round') fail('A cord gasket sits on a flat face.');
+      if (f.placement.on === 'face' && f.placement.path.shape === 'rectangle' && f.seal.series !== 'cord') fail('A rectangular groove takes cord.');
+      if (f.squeeze?.minPercent !== undefined && f.squeeze.maxPercent !== undefined && f.squeeze.minPercent >= f.squeeze.maxPercent) fail('The least squeeze is under the most.');
     }
     for (const sketchId of sketchesUsedBy(f)) {
       const source = priorSketches.get(sketchId);

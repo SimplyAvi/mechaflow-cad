@@ -43,7 +43,7 @@ export function faceLabels(solid: KernelSolid, part: FeatureHistory): Labelled<K
     const shape = face.surface === 'plane' ? side ? `${side} face` : 'Angled face' : 'Curved face';
     const label = !maker || maker.id === base ? shape
       : maker.kind === 'hole' ? `${maker.name} ${face.ref.face.startsWith('floor') ? 'floor' : face.ref.face.startsWith('seat') ? `${maker.standard?.seat ?? 'seat'}${face.ref.face.startsWith('seat-floor') ? ' floor' : ''}` : 'wall'}`
-        : maker.kind === 'cut' || maker.kind === 'pattern' ? `${maker.name} ${face.ref.face.startsWith('floor') ? 'floor' : side ? `${side.toLowerCase()}-facing wall` : 'wall'}`
+        : maker.kind === 'cut' || maker.kind === 'pattern' || maker.kind === 'seal-groove' ? `${maker.name} ${face.ref.face.startsWith('floor') ? 'floor' : side ? `${side.toLowerCase()}-facing wall` : 'wall'}`
           // An added boss or revolve says which way its flat faces look, as the first solid's do.
           : isBoss(maker) ? `${maker.name} ${face.surface !== 'plane' ? 'wall' : side ? `${side.toLowerCase()} face` : 'angled face'}`
             : `${maker.name} ${face.ref.face.startsWith('corner') ? 'corner' : 'face'}`;

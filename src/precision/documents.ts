@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.37';
+export const DOCUMENT_SCHEMA_VERSION = '2.38';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -106,6 +106,30 @@ export interface RingCheck {
   /** Yield strength of the shaft, in place of its material's. */
   strengthMpa?: number;
 }
+/** The O-ring or cord a groove is made for (2.38). Its size and the groove it wants come from the
+ * cited tables (`library/seals.ts`), never from the document. */
+export type SealReference =
+  | { series: 'as568'; dash: string }
+  | { series: 'metric'; crossSectionMm: number; insideDiameterMm: number }
+  /** A gasket made of O-ring cord, cut to the length of its groove. */
+  | { series: 'cord'; crossSectionMm: number };
+/** The center line of a groove on a flat face. A circle with no diameter takes the one its ring wants. */
+export type SealPath =
+  | { shape: 'circle'; diameterMm?: number }
+  | { shape: 'rectangle'; lengthMm: number; widthMm: number; cornerRadiusMm: number };
+export type GroovePlacement =
+  | { on: 'face'; at: [number, number]; path: SealPath; pressure: 'internal' | 'external' }
+  /** Round a shaft or bore: `offsetMm` from an end of the round face to the middle of the groove. */
+  | { on: 'round'; offsetMm: number; fromFarEnd?: boolean };
+/** An O-ring or gasket groove. What is left out follows the seal's published groove. */
+export interface SealGrooveFeature {
+  id: string; kind: 'seal-groove'; name: string; face: FaceReference; seal: SealReference; placement: GroovePlacement;
+  depthMm?: number; widthMm?: number;
+  /** The room between this part and the one it seals against. */
+  gapMm?: number;
+  squeeze?: { minPercent?: number; maxPercent?: number };
+  metadata: Metadata;
+}
 export type PartFeature = SketchFeature
   | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
   | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata }
@@ -169,7 +193,8 @@ export type ModifierFeature =
   | { id: string; kind: 'pattern'; name: string; sources: string[]; layout: PatternLayout; metadata: Metadata }
   | ThreadFeature
   | KeywayFeature
-  | RingGrooveFeature;
+  | RingGrooveFeature
+  | SealGrooveFeature;
 /** A keyseat for a standard key, cut in a round shaft or along a round bore (2.35). On a shaft it starts
  * `atMm` from an end of the round face, measured like a thread's length; along a bore it runs the whole
  * face. `angleDeg` turns it about the axis from the top. */
@@ -185,7 +210,7 @@ export interface RingGrooveFeature {
   id: string; kind: 'ring-groove'; name: string; face: FaceReference;
   atMm: number; fromFarEnd?: boolean; standard: RingReference; check?: RingCheck; metadata: Metadata;
 }
-const modifierKinds: ReadonlySet<PartFeature['kind']> = new Set<ModifierFeature['kind']>(['cut', 'hole', 'fillet', 'chamfer', 'pattern', 'thread', 'keyway', 'ring-groove']);
+const modifierKinds: ReadonlySet<PartFeature['kind']> = new Set<ModifierFeature['kind']>(['cut', 'hole', 'fillet', 'chamfer', 'pattern', 'thread', 'keyway', 'ring-groove', 'seal-groove']);
 export const isModifier = (feature: PartFeature): feature is ModifierFeature => modifierKinds.has(feature.kind);
 
 const planeBaseRefs = (base: PlaneBase): string[] => [base.kind === 'face' ? base.face.featureId : base.planeId];
@@ -194,7 +219,7 @@ export function featureFaces(feature: PartFeature): FaceReference[] {
   const of = (base: PlaneBase) => base.kind === 'face' ? [base.face] : [];
   switch (feature.kind) {
     case 'sketch': return feature.face ? [feature.face] : [];
-    case 'hole': case 'thread': case 'keyway': case 'ring-groove': return [feature.face];
+    case 'hole': case 'thread': case 'keyway': case 'ring-groove': case 'seal-groove': return [feature.face];
     case 'fillet': case 'chamfer': return feature.edges.flatMap(edge => edge.faces);
     case 'plane': return feature.definition.kind === 'offset' ? of(feature.definition.from)
       : feature.definition.points.flatMap(point => point.kind === 'corner' ? point.faces : []);
