@@ -43,6 +43,8 @@ const viewLabels: Record<PartsView, string> = { library: 'Library', check: 'Chec
 
 interface Props {
   documents: Documents;
+  /** The open design is worn, so its materials list carries the clinician note. */
+  worn: boolean;
   open: boolean;
   view: PartsView;
   onView: (view: PartsView) => void;
@@ -571,7 +573,7 @@ function CheckView({ assembly, placed, joints, library, motor, selectedId, locke
   </div>;
 }
 
-function MaterialsView({ assembly, view, rebuilt, onDownload }: { assembly: AssemblyDocument; view: PinnedView; rebuilt: MotorContext['rebuilt']; onDownload: (csv: string) => void }) {
+function MaterialsView({ assembly, worn, view, rebuilt, onDownload }: { assembly: AssemblyDocument; worn: boolean; view: PinnedView; rebuilt: MotorContext['rebuilt']; onDownload: (csv: string) => void }) {
   const units = useUnits();
   const bom = billOfMaterials(assembly, view, rebuilt);
   const { lines: harness, unrouted } = useMemo(() => harnessBill(assembly), [assembly]);
@@ -621,11 +623,11 @@ function MaterialsView({ assembly, view, rebuilt, onDownload }: { assembly: Asse
       {unfilled} standard {unfilled === 1 ? 'part' : 'parts'} in the part tree {unfilled === 1 ? 'has' : 'have'} no library part chosen yet and {unfilled === 1 ? 'is' : 'are'} not listed.
     </p>}
     <p className="parts-basis parts-padded">List prices on the dates in the library, without shipping or tax. Pack prices are divided per piece.</p>
-    <p className="parts-padded"><button type="button" onClick={() => onDownload(bomCsv(bom, harness))}>Download CSV</button></p>
+    <p className="parts-padded"><button type="button" onClick={() => onDownload(bomCsv(bom, harness, worn))}>Download CSV</button></p>
   </div>;
 }
 
-export function StandardPartsPanel({ documents, open, view, onView, request, ask, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse, library, onReview, motor, onChangeScrews, onPlace, onDragPart }: Props) {
+export function StandardPartsPanel({ documents, worn, open, view, onView, request, ask, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse, library, onReview, motor, onChangeScrews, onPlace, onDragPart }: Props) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : null;
   const customPart: PartDocument | null = document?.kind === 'part' && document.source.kind === 'custom' ? document : null;
@@ -736,7 +738,7 @@ export function StandardPartsPanel({ documents, open, view, onView, request, ask
       ? <CheckView key={assembly!.id} assembly={assembly!} placed={placed} joints={jointsOf(assembly!, library.view, motor?.rebuilt)} library={library.view} motor={motor} selectedId={selectedId} locked={locked} onSelect={onSelect} onDemand={demand} onShearPlane={shearPlane} onDrive={drive} onCool={cool} onGrip={grip} onRemove={remove} onChangeScrews={onChangeScrews} />
       : emptyView(assembly ? 'This assembly has no standard parts to check.' : 'Selection checks apply to standard parts in an assembly.'))}
     {view === 'bom' && (assembly?.instances.length
-      ? <MaterialsView assembly={assembly} view={library.view} rebuilt={motor?.rebuilt} onDownload={download} />
+      ? <MaterialsView assembly={assembly} worn={worn} view={library.view} rebuilt={motor?.rebuilt} onDownload={download} />
       : emptyView(assembly ? 'Nothing is in this assembly yet.' : 'A bill of materials lists the parts of an assembly.'))}
   </aside>;
 }

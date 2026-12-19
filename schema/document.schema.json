@@ -246,6 +246,10 @@
           "maxItems": 5000,
           "title": "Unusedpins",
           "type": "array"
+        },
+        "measuredReference": {
+          "$ref": "#/$defs/MeasuredReference",
+          "default": null
         }
       },
       "required": [
@@ -583,6 +587,147 @@
         "after"
       ],
       "title": "BodyChange",
+      "type": "object"
+    },
+    "BodyPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "bony",
+            "sore",
+            "scar",
+            "other"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "title": "Name",
+          "type": "string"
+        },
+        "distanceMm": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Distancemm"
+        },
+        "around": {
+          "enum": [
+            "top",
+            "top-thumb",
+            "thumb",
+            "under-thumb",
+            "underneath",
+            "under-little",
+            "little",
+            "top-little"
+          ],
+          "title": "Around",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "distanceMm",
+        "around"
+      ],
+      "title": "BodyPoint",
+      "type": "object"
+    },
+    "BodyReading": {
+      "additionalProperties": false,
+      "description": "One cross-section. A value not typed yet is null.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "distanceMm": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Distancemm"
+        },
+        "circumferenceMm": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Circumferencemm"
+        },
+        "widthMm": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Widthmm"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "enum": [
+                "calipers",
+                "books",
+                "ruler",
+                "estimate"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Method"
+        }
+      },
+      "required": [
+        "id",
+        "distanceMm",
+        "circumferenceMm",
+        "widthMm",
+        "method"
+      ],
+      "title": "BodyReading",
       "type": "object"
     },
     "BoxLimit": {
@@ -4580,6 +4725,81 @@
       "title": "MaterialReference",
       "type": "object"
     },
+    "MeasuredReference": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "forearm",
+          "title": "Kind",
+          "type": "string"
+        },
+        "arm": {
+          "anyOf": [
+            {
+              "enum": [
+                "left",
+                "right"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Arm"
+        },
+        "readings": {
+          "items": {
+            "$ref": "#/$defs/BodyReading"
+          },
+          "maxItems": 50,
+          "title": "Readings",
+          "type": "array"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/BodyPoint"
+          },
+          "maxItems": 200,
+          "title": "Points",
+          "type": "array"
+        },
+        "posture": {
+          "maxLength": 4096,
+          "title": "Posture",
+          "type": "string"
+        },
+        "takenOn": {
+          "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$",
+          "title": "Takenon",
+          "type": "string"
+        },
+        "notes": {
+          "maxLength": 10000,
+          "title": "Notes",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "arm",
+        "readings",
+        "points",
+        "posture",
+        "takenOn",
+        "notes"
+      ],
+      "title": "MeasuredReference",
+      "type": "object"
+    },
     "MirrorLayout": {
       "additionalProperties": false,
       "properties": {
@@ -5407,6 +5627,10 @@
           "maximum": 1000000.0,
           "title": "Measuredmasskg",
           "type": "number"
+        },
+        "measuredReference": {
+          "$ref": "#/$defs/MeasuredReference",
+          "default": null
         }
       },
       "required": [
@@ -7781,7 +8005,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.36",
+      "const": "2.37",
       "title": "Schema Version",
       "type": "string"
     },

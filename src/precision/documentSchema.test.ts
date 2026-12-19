@@ -177,12 +177,12 @@ describe('documents shared with the backend', () => {
     expect(() => openDocument(patched(modeled, set as Record<string, unknown>))).toThrow();
   });
 
-  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
+  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
     expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
-  // 2.30 to 2.36 add only optional fields, feature kinds and metadata records, so each step from 2.29 changes the number alone.
-  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
+  // 2.30 to 2.37 add only optional fields, feature kinds and metadata records, so each step from 2.29 changes the number alone.
+  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
     expect(openDocument({ ...modeled, schema_version: version })).toEqual({ ...modeled, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
@@ -202,6 +202,10 @@ describe('documents shared with the backend', () => {
     const file = openDocument(lofted);
     expect(file).toEqual(lofted);
     expect(saveDocument(file.document, file)).toEqual(lofted);
+  });
+
+  it('opens a 2.36 part with its loft unchanged as the current version', () => {
+    expect(openDocument({ ...lofted, schema_version: '2.36' })).toEqual({ ...lofted, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   it.each(invalidLoftCases)('rejects $name', ({ set }) => {

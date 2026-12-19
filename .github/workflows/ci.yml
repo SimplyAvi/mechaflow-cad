@@ -257,6 +257,10 @@ jobs:
             name: car
             limit_minutes: 3
             step_minutes: 5
+          - journey: forearm
+            name: measured forearm and test rings
+            limit_minutes: 3
+            step_minutes: 5
           - journey: ratchet
             name: ratchet, workspace scroll and reference features
             limit_minutes: 3

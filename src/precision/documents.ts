@@ -1,3 +1,4 @@
+import { carryMarks, withoutMark } from '../measure/share';
 import type { AuthoringUnit } from '../types';
 import type { SolveResult } from '../solver/api';
 import type { ManagedReference } from './managedPaths';
@@ -6,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.36';
+export const DOCUMENT_SCHEMA_VERSION = '2.37';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -250,10 +251,42 @@ export interface Proposal<C = PartChange | AssemblyChange> {
   requires: string[];
   changes: C[];
 }
+/** How the width of a reading was taken. Around is always a tape. */
+export type ReadingMethod = 'calipers' | 'books' | 'ruler' | 'estimate';
+/** One cross-section of a limb, as measured. A value not typed yet is null. */
+export interface BodyReading {
+  id: string;
+  /** Along the arm from the wrist crease. */
+  distanceMm: number | null;
+  circumferenceMm: number | null;
+  widthMm: number | null;
+  method: ReadingMethod | null;
+}
+export type BodyPointKind = 'bony' | 'sore' | 'scar' | 'other';
+/** Where round the arm, with the palm down: `top` is the back of the forearm. */
+export type AroundArm = 'top' | 'top-thumb' | 'thumb' | 'under-thumb' | 'underneath' | 'under-little' | 'little' | 'top-little';
+export interface BodyPoint {
+  id: string; kind: BodyPointKind; name: string;
+  distanceMm: number | null; around: AroundArm;
+}
+/** A limb as measured, to design around (2.37). It is drawn see-through and is never a part: it has
+ * no weight, is not printed and is not on a parts list. It is health information, so a shared or
+ * exported file leaves it out unless the user includes it (`measure/share.ts`). */
+export interface MeasuredReference {
+  id: string; kind: 'forearm';
+  arm: 'left' | 'right' | null;
+  readings: BodyReading[];
+  points: BodyPoint[];
+  posture: string;
+  /** The day the readings were taken, as YYYY-MM-DD, or empty. */
+  takenOn: string;
+  notes: string;
+}
 interface DocumentBase {
   id: string; name: string; revision: number; versionId: string;
   units: AuthoringUnit; metadata: Metadata;
   managedDependencies?: ManagedReference[];
+  measuredReference?: MeasuredReference;
 }
 /** A face named relative to the feature that makes it. */
 export interface FaceReference { featureId: string; face: string }
@@ -706,11 +739,11 @@ export function insertPart(assembly: AssemblyDocument, part: PartDocument, posit
   if (!part.body) throw Error('Insert requires a saved part with a solid body.');
   const next = structuredClone(assembly), snapshot = structuredClone(part);
   const existing = next.parts.find(p => p.id === part.id && p.versionId === part.versionId);
-  if (existing && canonicalJson(existing) !== canonicalJson(snapshot)) throw Error('Conflicting content for the same pinned part version.');
+  if (existing && !sameDocument(existing, snapshot)) throw Error('Conflicting content for the same pinned part version.');
   if (!existing) next.parts.push(snapshot);
   next.instances.push({ id: identity(), name: part.name, reference: referenceTo(part), positionMm: [...positionMm], rotationRad: [...rotationRad], grounded: false, metadata: {} });
   next.revision++; next.versionId = identity();
-  return next;
+  return carryMarks(next, snapshot);
 }
 export interface PartEdit {
   assemblyId: string; assemblyVersionId: string; instanceId: string;
@@ -736,6 +769,8 @@ export function applyPartEdit(assembly: AssemblyDocument, edit: PartEdit, savedP
 export function saveRevision<T extends CadDocument>(draft: T): T {
   const next = structuredClone(draft); next.revision++; next.versionId = identity(); return next;
 }
+/** Whether two copies hold the same thing. One may be marked as worn and the other not. */
+export const sameDocument = (a: CadDocument, b: CadDocument): boolean => canonicalJson(withoutMark(a)) === canonicalJson(withoutMark(b));
 // Object-key ordering must not turn identical imported metadata into a false version conflict.
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, item: unknown) => item && typeof item === 'object' && !Array.isArray(item)

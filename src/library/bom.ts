@@ -1,6 +1,7 @@
 /* The bill of materials of an assembly, split into what is bought and what is made.
  * Standard parts are priced from the library; custom parts have no price here, and the
  * totals say how much is missing. */
+import { WORN_NOTE } from '../measure/worn';
 import type { Rebuilt } from '../precision/partSolid';
 import { asLoaded } from './shearPlanes';
 import { isBought, isStandardPart, resolvePart, type AssemblyDocument } from '../precision/documents';
@@ -130,12 +131,14 @@ const harnessRows = (harness: readonly HarnessLine[]): (string | number)[][] => 
   line.unit === 'mm' ? 'Harness wire, cut length' : 'Harness connector', 'harness', '', '', '', '', '', '', 'buy', '', '',
 ]);
 
-export function bomCsv(bom: Bom, harness: readonly HarnessLine[] = []): string {
+/** A worn design's note is the last row, under Name, so the columns still read as a table. */
+export function bomCsv(bom: Bom, harness: readonly HarnessLine[] = [], worn = false): string {
   const header = ['Quantity', 'Unit', 'Name', 'Designation', 'Type', 'Unit price (USD)', 'Line total (USD)', 'Price date', 'Price source', 'Price note', 'Selection check', 'Buy or make', 'Process', 'Material'];
   const rows = bom.lines.map(line => [
     line.quantity, 'pcs', line.name, line.designation, line.kind, line.price ? decimal.format(line.price.amountUsd) : '', line.totalUsd === null ? '' : decimal.format(line.totalUsd),
     line.price?.retrievedOn ?? '', line.price?.url ?? '', line.price?.note ?? '', line.check,
     line.made ? 'make' : 'buy', line.made?.process ?? '', line.made?.material ?? '',
   ]);
-  return [header, ...rows, ...harnessRows(harness)].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
+  const note = worn ? [header.map(title => title === 'Name' ? WORN_NOTE : '')] : [];
+  return [header, ...rows, ...harnessRows(harness), ...note].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }

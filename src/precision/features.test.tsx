@@ -21,7 +21,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setPicking = spies.setPicking;
   setPoses() {}
   setJoint() {}
-  setMatePicking() {} setPlacing() {} setLayout() {} aimClient() { return null; }
+  setMatePicking() {} setPlacing() {} setLayout() {} setMeasure() {} aimClient() { return null; }
   setPinning() {} setPin() {}
   setCenterOfMass() {} setGraspPoint() {}
   setResult() {}
@@ -404,7 +404,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(tabs()).toEqual(['Features*', 'Sketch', 'Analyze']);
     expect(groups()).toEqual({
       'Add material': ['Extrude', 'Revolve', 'Loft', 'Edit depth'], 'Remove material': ['Cut', 'Hole', 'Thread', 'Keyway', 'Ring groove', 'Standard holes'],
-      Pattern: ['Linear pattern', 'Circular pattern', 'Mirror'], Edges: ['Fillet', 'Chamfer'], Reference: ['Datum plane', 'Connector'],
+      Pattern: ['Linear pattern', 'Circular pattern', 'Mirror'], Edges: ['Fillet', 'Chamfer'], Reference: ['Datum plane', 'Connector'], Body: ['Measure arm'],
     });
     // The tooltip names the group; the description stays what the command says.
     const cut = commands().getByRole('button', { name: 'Cut' });
@@ -416,7 +416,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     fireEvent.keyDown(selected, { key: 'ArrowRight' });
     expect(commands().getByRole('tab', { name: 'Sketch' })).toHaveFocus();
     expect(tabs()).toEqual(['Features', 'Sketch*', 'Analyze']);
-    expect(groups()).toEqual({ Sketch: ['New sketch', 'Edit sketch'], Draw: ['Line', 'Rectangle', 'Circle', 'Arc', 'Polygon'] });
+    expect(groups()).toEqual({ Sketch: ['New sketch', 'Edit sketch'], Draw: ['Line', 'Rectangle', 'Circle', 'Arc', 'Polygon'], Body: ['Measure arm'] });
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
     expect(groups()).toEqual({ Studies: ['Study', 'Analyses'], Check: ['Checks'], Rationale: ['Decisions', 'Report'] });
 
@@ -424,7 +424,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(tabs()).toEqual(['Assembly*', 'Analyze']);
     expect(groups()).toEqual({
       Layout: ['Layout', 'Link', 'Envelope', 'Cable'], Components: ['Insert component', 'Standard parts', 'Open part', 'Remove'], Position: ['Mate', 'Anchor'],
-      Fasteners: ['Add fasteners'], 'Explode & motion': ['Explode', 'Preview motion'], Electrical: ['Wiring'],
+      Fasteners: ['Add fasteners'], 'Explode & motion': ['Explode', 'Preview motion'], Electrical: ['Wiring'], Body: ['Measure arm'],
     });
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
     expect(groups()).toMatchObject({ Check: ['Checks', 'Check fit', 'Size fasteners'] });

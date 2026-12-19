@@ -2,6 +2,7 @@
  * It covers the workspace, which stays mounted beneath it. */
 .drawing-view { position: fixed; inset: 0; z-index: 20; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--pw-canvas, #eef1f4); color: #263444; font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 .drawing-view:focus { outline: none; }
+.drawing-view.is-worn { grid-template-rows: auto auto minmax(0, 1fr); }
 .drawing-view .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .drawing-view :focus-visible { outline: 2px solid #225f9f; outline-offset: 2px; }
 .drawing-view button, .drawing-view input, .drawing-view select, .drawing-view textarea { box-sizing: border-box; min-height: 32px; border: 1px solid #d4dce4; border-radius: 5px; background: white; color: inherit; font: inherit; }

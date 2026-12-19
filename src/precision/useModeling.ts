@@ -193,6 +193,9 @@ function useSolver() {
   return { solver, solverStatus: solver ? 'ready' as const : failed ? 'failed' as const : 'loading' as const, retrySolver: retry };
 }
 
+/** A copy of the active document to make. Body measurements leave only when chosen. */
+interface Write { how: 'save' | 'download' | 'exportDevice'; includeMeasurements: boolean }
+
 /** Selection, sketching and feature editing for the active document. No rendering. */
 export function useModeling(documents: Documents, createKernel?: () => GeometryKernel, library: LibraryView = sharedView, system?: UnitSystem) {
   const document = documents.active?.file.document;
@@ -250,7 +253,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   /** The face or edge a new hole or blend starts with, until the kernel can name it. */
   const [preselected, setPreselected] = useState<Preselection | null>(null);
   /** A write asked for while the part was still rebuilding. */
-  const [writing, setWriting] = useState<'save' | 'download' | 'exportDevice' | null>(null);
+  const [writing, setWriting] = useState<Write | null>(null);
 
   /** Whose study the study panel shows: a component, or the part itself (null). */
   const [studying, setStudying] = useState<{ instanceId: string | null } | null>(null);
@@ -351,16 +354,17 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     // A feature being checked is applied to the part it was checked on.
     if (settled && settled !== part && !editor.checking) documents.settle(settled);
   }, [settled, part, editor.checking]); // eslint-disable-line react-hooks/exhaustive-deps -- settling replaces the active document's content only.
-  const write = (how: NonNullable<typeof writing>) => {
+  const send = ({ how, includeMeasurements }: Write) => void (how === 'save' ? documents.save() : documents[how](includeMeasurements));
+  const write = (how: Write['how'], includeMeasurements = false) => {
     if (settling) {
-      setWriting(how);
+      setWriting({ how, includeMeasurements });
       documents.announce('Finishing the rebuild first…');
-    } else void documents[how]();
+    } else send({ how, includeMeasurements });
   };
   useEffect(() => {
     if (!writing || settling) return;
     setWriting(null);
-    void documents[writing]();
+    send(writing);
   }, [writing, settling]); // eslint-disable-line react-hooks/exhaustive-deps -- runs once the part has settled, on the document as it is then.
   // The open part with every feature, which `topology` is not while one is being edited.
   const finished = own ? solidFrom(own) ?? null : null;

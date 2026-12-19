@@ -17,7 +17,7 @@ export interface ExportRecord { kind: ExportKind; file: string; at: string; of: 
 export const EXPORTS = 'exports';
 
 /** A short digest of the document's JSON. It only has to tell one state of the part from another. */
-function digest(text: string): string {
+export function digest(text: string): string {
   let a = 0x811c9dc5, b = 0x01000193;
   for (let i = 0; i < text.length; i++) {
     a = Math.imul(a ^ text.charCodeAt(i), 0x01000193) >>> 0;

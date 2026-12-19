@@ -1,7 +1,7 @@
 import {
   Activity, Anchor, Bolt, BookMarked, Box, Boxes, Cable, Check, Circle, CircleQuestionMark, DraftingCompass, Drill, Download, Equal, Expand, Eye,
   Factory, FilePlus, FileText, FlaskConical, FlipHorizontal2, FolderOpen, Gauge, Hexagon, Inbox, LibraryBig, Link2, ListChecks, ListTree, Maximize2, MousePointer2,
-  MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, RulerDimensionLine, Save, Scale, ScanLine,
+  MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, Ruler, RulerDimensionLine, Save, Scale, ScanLine,
   Slash, Spline, Square, SquareArrowOutUpRight, SquareDashed, SquarePen, SquareRoundCorner, Store, Trash2, Undo2, VectorSquare, WandSparkles, Waypoints, X, type LucideIcon,
 } from 'lucide-react';
 import { analysisProblem } from '../analysis/run';
@@ -61,7 +61,7 @@ const constraintIcons: Record<ConstraintKind, LucideIcon> = {
 const onDocument = [
   'save', 'download', 'partTree', 'drawing', 'newSketch', 'editSketch', 'startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon',
   'extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
-  'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit',
+  'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit', 'measure',
 ] as const;
 
 export const standardViews: { view: StandardView; label: string; key: string }[] = [
@@ -120,6 +120,10 @@ export interface CommandContext {
   layoutSelection: boolean;
   onDeleteLayout: () => void;
   onOpen: () => void;
+  /** Write a copy of the document out, asking first if it holds body measurements. */
+  onDownload: () => void;
+  measureOpen: boolean;
+  onToggleMeasure: () => void;
   onNewDesign: () => void;
   onInsert: () => void;
   /** Opens the part behind the selected component or tree node, when one is selected. */
@@ -141,7 +145,7 @@ export interface CommandContext {
   waiting: number;
 }
 
-export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, base, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -239,8 +243,12 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     },
     // The desktop app writes a copy wherever the user chooses; a browser downloads it.
     download: window.mechaflowProject
-      ? { icon: Download, label: 'Export…', reason: noDocument || locked, run: () => modeling.write('exportDevice') }
-      : { icon: Download, label: 'Download', reason: noDocument || locked, run: () => modeling.write('download') },
+      ? { icon: Download, label: 'Export…', reason: noDocument || locked, run: onDownload }
+      : { icon: Download, label: 'Download', reason: noDocument || locked, run: onDownload },
+    measure: {
+      icon: Ruler, label: 'Measure arm', hint: 'Tape readings of a forearm, drawn as a reference to design around', expanded: measureOpen,
+      reason: noDocument || locked, run: onToggleMeasure,
+    },
 
     undo: {
       icon: Undo2, label: 'Undo', shortcuts: [{ key: 'z', mod: true }],

@@ -69,9 +69,9 @@ A slim bar under the header holds the commands of the whole document, and the ri
 
 | Tab | Shown for | Groups |
 | --- | --- | --- |
-| Features | parts | Add material, Remove material, Pattern, Edges, Reference |
-| Sketch | parts | Sketch, Draw, and Constrain while sketching |
-| Assembly | assemblies | Layout, Components, Position, Fasteners, Explode & motion, Electrical |
+| Features | parts | Add material, Remove material, Pattern, Edges, Reference, Body |
+| Sketch | parts | Sketch, Draw and Body, or Sketch, Draw and Constrain while sketching |
+| Assembly | assemblies | Layout, Components, Position, Fasteners, Explode & motion, Electrical, Body |
 | Analyze | parts and assemblies | Studies, Check, Rationale |
 
 Every command has an icon and one of three sizes: the main command of a group is large, with its label under the icon; the rest sit two high with the label beside it; the drawing tools and sketch relations, and Open, Save, Download, Undo and Redo on the command bar and Fit, Tree and References on the view bar, are icons alone, named in their tooltip and accessible name. **Show labels on all tools**, under Help, puts the words back on those too, for whoever reads rather than knows the shapes; it is kept with the browser or desktop profile. On a narrow screen, which has no tooltips, every command shows its label and the bar and ribbon scroll sideways in one row, ribbon first. The icons are [Lucide](https://lucide.dev) (ISC, [notice](../public/licenses/lucide.txt)); the few CAD actions Lucide lacks are drawn on the same grid and stroke in `cadIcons.ts`. Icons of commands that draw, constrain, or make or change solid geometry are blue, the others graphite.
@@ -171,7 +171,7 @@ Work is organized as isolated Part and Assembly documents, each in its own tab; 
 
 - Documents belong to the current [project](workspace.md); the header's project switcher changes it.
 - **Save** (Ctrl/Cmd+S) writes to the project in the browser's private storage for this origin (OPFS). It survives reload, is separate per origin and port, and is removed when site data is cleared. The last saved document reopens on load. A save never overwrites a version that another window saved in the meantime.
-- **Download** writes the active document as a native `.mfpart.json` or `.mfassembly.json` file, and **Open** reads one back.
+- **Download** writes the active document as a native `.mfpart.json` or `.mfassembly.json` file, and **Open** reads one back. Body measurements are [left out unless included](measuring.md#privacy).
 - An assembly embeds the exact part versions its instances pin. `documents.ts` holds the model, `documentFile.ts` its validation ([document schema](document-schema.md), shared with the backend), and `savedDocuments.ts` the content-addressed layout (`project.mfproject.json`, `documents/index.json`, `versions/<id hash>/<content hash>`).
 
 `SceneController` owns the renderer and camera for one canvas: `SolidPart[]` goes in (canonical millimeters, Z up) and selection comes out. Each route is its own chunk, so the cockpit loads no Three.js and the workspace loads none of the cockpit's styles.

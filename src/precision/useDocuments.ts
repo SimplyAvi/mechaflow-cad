@@ -3,7 +3,7 @@ import { emptyStack, record, redoStep, undoStep } from './commandStack';
 import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
 import { editDocument, parseDocument, saveDocument } from './documentFile';
-import { canonicalJson, nativeExtension, newAssembly, newPart, type AssemblyDocument, type CadDocument, type DesignBrief, type DocumentFile, type PartDocument } from './documents';
+import { canonicalJson, nativeExtension, newAssembly, newPart, sameDocument, type AssemblyDocument, type CadDocument, type DesignBrief, type DocumentFile, type PartDocument } from './documents';
 import { firstScrew, newScrewPart, newShaftPart } from './partAuthoring';
 import { encode, MAX_FILE_BYTES, ProjectError, type ProjectDirectory } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
@@ -14,6 +14,9 @@ import { proposeSystemTree } from './systemTree';
 import { systemTemplateFor } from './systemTemplates';
 import { atRisk, saveState, worthCopying, type DocumentTab } from './documentTab';
 import { prepareDocumentSave, SavedDocuments, type SavedDocument } from './savedDocuments';
+import { carryMarks, withoutMeasurements } from '../measure/share';
+import { keepWorn } from '../measure/worn';
+import { projectDocuments } from './decisions';
 import { RecoveryDrafts, type Draft } from './recoveryDrafts';
 import { clockTime, useAutosave } from './useAutosave';
 
@@ -164,9 +167,34 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
     while (used.has(`${label} ${index}`)) index++;
     return `${label} ${index}`;
   };
+  /** The open document as a file to leave the project with. */
+  const copyOf = (tab: DocumentTab, includeMeasurements: boolean): DocumentFile => {
+    const kept = prepareDocumentSave(tab.file, tab.saved);
+    const file = includeMeasurements ? kept : withoutMeasurements(kept);
+    return { ...file, document: keepWorn(file.document, projectDocuments(savedDocuments.map(item => item.file.document), tabs.map(item => item.file.document))) };
+  };
   const changed = () => onUserChange?.();
   const start = (file: DocumentFile, scratch?: true) => { changed(); show({ file, saved: null, token: null, history: emptyStack(), ...scratch && { scratch } }); setNotice(''); };
   const replace = (next: DocumentTab) => setTabs(current => current.map(tab => idOf(tab) === idOf(next) ? next : tab));
+  /** Show an opened file: the copy already here when it holds the same, else the file as a tab of its own.
+   * Returns what to say about it. */
+  const showFile = (file: DocumentFile, name: string): string => {
+    const { document } = file;
+    const same = (other: DocumentFile) => sameFile({ ...other, document }, file) && sameDocument(other.document, document);
+    const open = tabs.find(tab => idOf(tab) === document.id);
+    if (open && !same(open.file)) throw Error(`A different copy of ${open.file.document.name} is already open. Close it first.`);
+    const stored = savedDocuments.find(item => item.file.document.id === document.id);
+    const here = open ?? (stored && same(stored.file) ? savedTab(stored) : null);
+    if (!here) {
+      show({ file, saved: file, token: null, history: emptyStack() });
+      return `Opened ${name}.`;
+    }
+    const marked = (entry: { label: string; state: CadDocument }) => ({ ...entry, state: carryMarks(entry.state, document) });
+    const next: DocumentTab = { ...here, file: fileWith(here, carryMarks(here.file.document, document)), history: { past: here.history.past.map(marked), future: here.history.future.map(marked) } };
+    show(next);
+    replace(next);
+    return next.file === here.file ? `Opened ${name}.` : `Opened ${name}. It is marked as worn. Save to keep the mark.`;
+  };
   const travel = (step: typeof undoStep<CadDocument>, verb: string) => {
     // A save in flight would overwrite the result with what it wrote.
     const move = active && !saving.current ? step(active.history, active.file.document) : null;
@@ -327,6 +355,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       changed();
       show({ file, saved: null, token: null, history: record(emptyStack(), label, blank.document) });
       setNotice(message);
+      return file.document.id;
     },
     /** A blank assembly that carries what the user said they are building. */
     startDesign(brief: DesignBrief) {
@@ -422,12 +451,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
         if (source.size > MAX_FILE_BYTES) throw Error('Native document exceeds 10 MB.');
         const file = parseDocument(await source.text());
         documentSolids(file.document); // Refuse a document that cannot be displayed before showing it.
-        const same = (other: DocumentFile) => canonicalJson(other) === canonicalJson(file);
-        const open = tabs.find(tab => idOf(tab) === file.document.id);
-        if (open && !same(open.file)) throw Error(`A different copy of ${open.file.document.name} is already open. Close it first.`);
-        const stored = savedDocuments.find(item => item.file.document.id === file.document.id);
-        show(open ?? (stored && same(stored.file) ? savedTab(stored) : { file, saved: file, token: null, history: emptyStack() }));
-        setNotice(`Opened ${source.name}.`);
+        setNotice(showFile(file, source.name));
       } catch (cause) { setNotice(''); setError(`Could not open ${source.name}. ${reason(cause)}`); }
       finally { setBusy(false); }
     },
@@ -443,10 +467,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
         if (!selection) return;
         const file = parseDocument(new TextDecoder().decode(selection.bytes));
         documentSolids(file.document);
-        const open = tabs.find(tab => idOf(tab) === file.document.id);
-        if (open && canonicalJson(open.file) !== canonicalJson(file)) throw Error(`A different copy of ${file.document.name} is already open. Close it first.`);
-        show(open ?? { file, saved: file, token: null, history: emptyStack() });
-        setNotice(`Opened ${selection.filename}.`);
+        setNotice(showFile(file, selection.filename));
       } catch (cause) { setError(`Could not open the selected document. ${reason(cause)}`); }
       finally { setBusy(false); }
     },
@@ -472,9 +493,10 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
         setBusy(false);
       }
     },
-    download() {
+    /** A copy for the downloads folder. Body measurements stay out unless the user chose to include them. */
+    download(includeMeasurements = false) {
       if (!active) return;
-      const file = prepareDocumentSave(active.file, active.saved);
+      const file = copyOf(active, includeMeasurements);
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([new Uint8Array(encode(file))], { type: 'application/json' }));
       link.download = `${file.document.name.replace(/[^\p{L}\p{N} ._-]+/gu, '-')}${nativeExtension(file.document)}`;
@@ -483,11 +505,11 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       setTimeout(() => URL.revokeObjectURL(link.href), 0);
       setNotice(`Downloaded ${link.download}`);
     },
-    async exportDevice() {
+    async exportDevice(includeMeasurements = false) {
       const bridge: DesktopProjectBridge | undefined = window.mechaflowProject;
       if (!bridge || !active) return;
       try {
-        const file = prepareDocumentSave(active.file, active.saved);
+        const file = copyOf(active, includeMeasurements);
         const bytes = new Uint8Array(encode(file));
         const info = await bridge.currentProject();
         if (!info.available) throw Error(info.reason);

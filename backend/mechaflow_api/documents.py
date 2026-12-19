@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.36"
+DOCUMENT_SCHEMA_VERSION = "2.37"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -1477,6 +1477,49 @@ def _check_plane_feature(feature: PlaneFeature, plane_ids: set[str], sketches: d
             raise ValueError("a plane goes through a point of an earlier sketch")
 
 
+# A measured limb (2.37): a reference to design around, never a part. Health information, so the
+# frontend leaves it out of a shared or exported file unless the user includes it.
+
+Measure = Annotated[float, Field(ge=0, le=_MAX_LENGTH_MM)]
+
+
+class BodyReading(DocumentModel):
+    """One cross-section. A value not typed yet is null."""
+
+    id: Text
+    distance_mm: Measure | None
+    circumference_mm: Measure | None
+    width_mm: Measure | None
+    method: Literal["calipers", "books", "ruler", "estimate"] | None
+
+
+class BodyPoint(DocumentModel):
+    id: Text
+    kind: Literal["bony", "sore", "scar", "other"]
+    name: Annotated[str, Field(max_length=4096)]
+    distance_mm: Measure | None
+    around: Literal[
+        "top", "top-thumb", "thumb", "under-thumb", "underneath", "under-little", "little", "top-little"
+    ]
+
+
+class MeasuredReference(DocumentModel):
+    id: Text
+    kind: Literal["forearm"]
+    arm: Literal["left", "right"] | None
+    readings: Annotated[list[BodyReading], Field(max_length=50)]
+    points: Annotated[list[BodyPoint], Field(max_length=200)]
+    posture: Annotated[str, Field(max_length=4096)]
+    taken_on: Annotated[str, Field(pattern=r"^([0-9]{4}-[0-9]{2}-[0-9]{2})?$")]
+    notes: Annotated[str, Field(max_length=10000)]
+
+    @model_validator(mode="after")
+    def check_identities(self) -> MeasuredReference:
+        _unique(self.readings, "body reading")
+        _unique(self.points, "body point")
+        return self
+
+
 class PartDocument(DocumentModel):
     kind: Literal["part"]
     id: Text
@@ -1509,6 +1552,8 @@ class PartDocument(DocumentModel):
     one_piece: OnePiece = Field(default=None)
     # Optional in the same way: the mass, in kilograms, of the real part on a scale.
     measured_mass_kg: Annotated[float, Field(gt=0, le=1e6)] = Field(default=None)
+    # Optional (2.37): a measured limb to design around.
+    measured_reference: MeasuredReference = Field(default=None)
 
     @model_validator(mode="after")
     def check_references(self) -> PartDocument:
@@ -2050,6 +2095,8 @@ class AssemblyDocument(DocumentModel):
     layout: Layout = Field(default=None)
     # Optional (2.25): pins left unconnected on purpose, each with its reason.
     unused_pins: list[UnusedPin] = Field(default=None, max_length=5000)
+    # Optional (2.37): a measured limb to design around.
+    measured_reference: MeasuredReference = Field(default=None)
 
     @model_validator(mode="after")
     def check_references(self) -> AssemblyDocument:
@@ -2198,7 +2245,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.36"] = Field(alias="schema_version")
+    schema_version: Literal["2.37"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2328,8 +2375,9 @@ def upgrade_document(data: Any) -> Any:
     from edges and a sketch may record its snap relations, joins and dimension places, all in metadata. A held hole
     rebuilds differently, so a reader without that must refuse the file. Version 2.34 added countersunk screws and
     inch hex, pan and set screws, a hole's optional counterbore or countersink ``seat`` and the cone section of a
-    stack primitive, 2.35 the keyway and ring groove features, and 2.36 the loft feature. Every change is
-    deterministic, so a part and the copy pinned inside an assembly stay identical.
+    stack primitive, 2.35 the keyway and ring groove features, 2.36 the loft feature, and 2.37 the optional
+    ``measuredReference`` of a part or assembly. Every change is deterministic, so a part and the copy pinned inside
+    an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

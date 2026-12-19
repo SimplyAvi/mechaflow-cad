@@ -28,6 +28,7 @@ import { onePieceNeed, shopsThatTake, sizeOptions } from '../print/oversize';
 import { boxText, excessText, isPrinter, partSize, statusText } from '../print/printerFit';
 import type { Shop } from '../shops/schema';
 import { faceKey } from '../kernel/references';
+import { WORN_NOTE, wornIn } from '../measure/worn';
 import type { SolveResult } from '../solver/api';
 import { directionText } from '../precision/printing';
 import { METRIC, type Units } from '../units/units';
@@ -150,6 +151,11 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
   const hasResult = studied.some(item => item.run)
     || decisions.some(({ decision }) => decision.options.some(option => option.metrics.some(metric => metric.basis === 'result')));
 
+  const worn = documents.filter(wornIn(documents)).map(document => document.name).sort((a, b) => a.localeCompare(b));
+  if (worn.length) {
+    text(WORN_NOTE);
+    text(`This applies to: ${worn.join(', ')}.`);
+  }
   heading(2, 'About this report');
   text(`Project: ${project}. Made on ${date}.${purpose ? ` Purpose: ${purpose}` : ''}`);
   list(accepted);
