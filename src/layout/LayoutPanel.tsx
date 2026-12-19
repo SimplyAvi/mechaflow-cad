@@ -1,61 +1,21 @@
 /* The Layout panel: what each joint needs, and every point, stand-in and cable as a row that can be
  * edited. It is the keyboard path for everything the view does by pointer. */
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
-import { useId, type KeyboardEvent, type ReactNode } from 'react';
 import { verdictText } from '../library/motorTorque';
 import { resolvePart, type AssemblyDocument, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
-import type { Quantity, Units } from '../units/units';
+import type { Units } from '../units/units';
 import {
-  addLink, addPoint, movePoint, removeCable, reorderStandIn, setLinkLength, undrawnGroups, updateCable, updatePoint, updateStandIn,
+  addLink, addPoint, movePoint, removeCable, reorderStandIn, setLinkLength, undrawnGroups, updatePoint, updateStandIn,
 } from './edit';
+import { CableDetail } from './CableDetail';
+import { judgeCable, type CableJudgement } from './cableCheck';
+import { Figure, Name, Selected } from './fields';
 import { AXES, axisName, isLink, linkLengthMm, pointOf, positionOf, type AxisName } from './geometry';
-import { setGearRatio, type JointLoad } from './loads';
+import { leftOutOf, setGearRatio, type JointLoad } from './loads';
 import { bodyOf } from './mounts';
 import { jointFigure, toolHints, torqueLabel, type LayoutSession, type LayoutTool } from './useLayout';
 import './layout.css';
-
-/** A figure typed into the drawing. It applies on Enter or on leaving the field, and shows the stored value again when refused. */
-function Figure({ label, quantity, value, units, disabled, empty, onApply }: {
-  label: string; quantity: Quantity; value: number | null; units: Units; disabled: boolean;
-  /** What an empty field says, and lets the value be cleared. */
-  empty?: string; onApply: (value: number | null) => void;
-}) {
-  const id = useId();
-  const shown = value === null ? '' : units.value(quantity, value);
-  const apply = (field: HTMLInputElement) => {
-    const typed = field.value.trim();
-    if (typed === shown) return;
-    const read = units.read(quantity, typed, value ?? undefined);
-    if (!typed && empty !== undefined) onApply(null);
-    else if (read.ok) onApply(read.value);
-    field.value = shown;
-  };
-  return <label className="layout-field" htmlFor={id}>
-    <span>{label} ({units.unit(quantity)})</span>
-    <input key={shown} id={id} inputMode="decimal" autoComplete="off" defaultValue={shown} placeholder={empty} disabled={disabled}
-      onBlur={event => apply(event.currentTarget)}
-      onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === 'Enter') { event.preventDefault(); apply(event.currentTarget); }
-        // Escape takes back what was typed before anything else reads it.
-        if (event.key === 'Escape' && event.currentTarget.value !== shown) { event.stopPropagation(); event.currentTarget.value = shown; }
-      }} />
-  </label>;
-}
-
-function Name({ label, value, disabled, onApply }: { label: string; value: string; disabled: boolean; onApply: (value: string) => void }) {
-  const id = useId();
-  const apply = (field: HTMLInputElement) => {
-    const typed = field.value.trim();
-    if (typed && typed !== value) onApply(typed);
-    field.value = value;
-  };
-  return <label className="layout-field is-wide" htmlFor={id}>
-    <span>{label}</span>
-    <input key={value} id={id} type="text" autoComplete="off" defaultValue={value} disabled={disabled}
-      onBlur={event => apply(event.currentTarget)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); apply(event.currentTarget); } }} />
-  </label>;
-}
 
 const motions = (['turns', 'slides'] as const).flatMap(kind => (Object.keys(AXES) as AxisName[]).map(axis => ({
   value: `${kind}-${axis}`, label: `${kind === 'turns' ? 'Turns about' : 'Slides along'} ${axis}`, joint: { kind, axis: AXES[axis] },
@@ -115,6 +75,10 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
         {tools.map(([id, label]) => <button key={id} type="button" aria-pressed={tool === id} disabled={locked} onClick={() => session.chooseTool(id)}>{label}</button>)}
       </div>
       <p className="layout-hint" role="status">{toolHints[tool]}</p>
+      {tool === 'cable' && <div className="layout-actions" role="group" aria-label="Points the cable runs through">
+        {layout.points.map(item => <button key={item.id} type="button" disabled={locked || item.id === session.via.at(-1)} aria-label={`Run through ${item.name}`}
+          onClick={() => session.click({ pointId: item.id, lineId: null, atMm: item.atMm })}>{item.name}</button>)}
+      </div>}
       {tool === 'cable' && session.via.length > 0 && <div className="layout-actions">
         <span>{session.via.map(nameOf).join(' → ')}</span>
         <button type="button" disabled={session.via.length < 2} onClick={() => session.finishCable()}>Finish cable</button>
@@ -170,15 +134,7 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
 
       {standIn && <StandInDetail item={standIn} assembly={assembly} session={session} units={units} locked={locked} onOpenPart={onOpenPart} />}
 
-      {cable && <Selected title={cable.name} removeLabel={`Delete ${cable.name}`} locked={locked} onRemove={session.remove}>
-        <Name label="Name" value={cable.name} disabled={locked} onApply={name => change(current => updateCable(current, cable.id, { name }), 'Rename cable', `Renamed to ${name}.`)} />
-        <p className="layout-note">{cable.via.map(nameOf).join(' → ')}</p>
-        <div className="layout-fields">
-          <Figure label="Tension" quantity="force" value={cable.tensionN} units={units} disabled={locked}
-            onApply={value => value !== null && change(current => updateCable(current, cable.id, { tensionN: value }), 'Set tension', `Set ${cable.name}'s tension.`)} />
-        </div>
-        <p className="layout-note">Taken as a steady pull over frictionless pulleys. Full cable analysis is not built yet.</p>
-      </Selected>}
+      {cable && <CableDetail key={cable.id} cable={cable} session={session} units={units} locked={locked} />}
 
       <section aria-label="Stand-ins">
         <h3>Stand-ins</h3>
@@ -211,6 +167,7 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
           {layout.cables.map(item => <li key={item.id} className="layout-standin">
             <button type="button" className="layout-row" aria-pressed={selected === item.id} onClick={() => session.select(item.id)}>
               <span>{item.name}</span><span className="layout-figure">{units.text('force', item.tensionN)}</span>
+              <CableState judged={judgeCable(layout, item, units, session.safetyFactor)} />
             </button>
             <button type="button" className="layout-icon" aria-label={`Delete ${item.name}`} disabled={locked} onClick={() => change(current => removeCable(current, item.id), 'Delete cable', `Deleted ${item.name}.`)}><Trash2 aria-hidden="true" /></button>
           </li>)}
@@ -220,14 +177,10 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
   </aside>;
 }
 
-function Selected({ title, removeLabel, locked, onRemove, children }: { title: string; removeLabel: string; locked: boolean; onRemove: () => void; children: ReactNode }) {
-  return <section className="layout-selected" aria-label={title}>
-    <header>
-      <h3>{title}</h3>
-      <button type="button" className="layout-icon" aria-label={removeLabel} disabled={locked} onClick={onRemove}><Trash2 aria-hidden="true" /></button>
-    </header>
-    {children}
-  </section>;
+function CableState({ judged: { state, caution } }: { judged: CableJudgement }) {
+  if (state === 'note') return <span className="layout-tag">Slack</span>;
+  if (state === 'not-checked') return <span className="layout-tag">Not checked</span>;
+  return <span className={`layout-tag ${state === 'pass' ? 'is-pass' : 'is-fail'}`}>{state === 'fail' ? 'Fails' : caution ? 'Holds - read first' : 'Holds'}</span>;
 }
 
 function JointState({ load }: { load: JointLoad }) {
@@ -242,7 +195,7 @@ function JointDetail({ load, units, locked, onMount, onRatio, onBrowse }: {
   load: JointLoad; units: Units; locked: boolean; onMount: (itemId: string, name: string, ratio: number) => void; onRatio: (ratio: number) => void; onBrowse: () => void;
 }) {
   if (load.why) return <p className="layout-note is-warning">{load.why}</p>;
-  const leftOut = load.missing.length > 0 && <p className="layout-note is-warning">Left out, no mass yet: {load.missing.join(', ')}. The total is only a floor.</p>;
+  const leftOut = load.missing.length > 0 && <p className="layout-note is-warning">{leftOutOf(load)} The total is only a floor.</p>;
   if (load.kind === 'slides') {
     return <>
       <p className="layout-note">Holding it takes {jointFigure(load, units)} along its axis. A screw or rack's motor torque is not worked out here.</p>
@@ -254,7 +207,7 @@ function JointDetail({ load, units, locked, onMount, onRatio, onBrowse }: {
     <dl>
       <div><dt>Needs at its worst pose</dt><dd>{torqueLabel(units, need.totalNm)}</dd></div>
       <div><dt>Weight beyond ({units.text('mass', need.beyondKg)})</dt><dd>{torqueLabel(units, need.weightNm)}</dd></div>
-      {need.payloadKg ? <div><dt>Payload at {units.text('length', need.leverM * 1000)}</dt><dd>{torqueLabel(units, need.payloadNm)}</dd></div> : null}
+      {need.payloadKg ? <div><dt>{need.payloadOnJoint ? `Payload at ${units.text('length', need.leverM * 1000)}` : `Payload, held on ${need.graspName}`}</dt><dd>{torqueLabel(units, need.payloadNm)}</dd></div> : null}
       {load.cables.length > 0 && <div><dt>{load.cables.join(', ')}</dt><dd>{load.cableNm < 0 ? '−' : '+'}{torqueLabel(units, Math.abs(load.cableNm))}</dd></div>}
       <div><dt>Speeding up</dt><dd>{torqueLabel(units, need.accelerationNm)}</dd></div>
       <div><dt>Reach, stretched out</dt><dd>{units.text('length', load.reachMm)}</dd></div>

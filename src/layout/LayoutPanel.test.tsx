@@ -5,7 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryProject } from '../test/memoryDirectory';
 import PrecisionWorkspace from '../precision/PrecisionWorkspace';
 import type { SceneEvents } from '../precision/SceneController';
+import { sharedView } from '../library/view';
+import { newAssembly } from '../precision/documents';
+import type { StatedNeed } from '../checks/types';
+import { unitsFor } from '../units/units';
+import { CableDetail } from './CableDetail';
+import { addCable, addLink, addPoint } from './edit';
 import type { LayoutView } from './LayoutScene';
+import { jointLoads } from './loads';
+import type { LayoutSession } from './useLayout';
 
 const camera = vi.hoisted(() => ({ setView: vi.fn() }));
 const scene = vi.hoisted(() => ({ events: null as unknown, setLayout: vi.fn() }));
@@ -172,6 +180,132 @@ describe('the layout panel', () => {
     fireEvent.change(ratio, { target: { value: '1' } });
     fireEvent.keyDown(ratio, { key: 'Enter' });
     if (geared !== '1') expect(joints()[0]).toMatch(/Motor short/);
+  });
+
+  it('sets up a tension cable: chosen from the library, judged, and tensioned to hold a joint', async () => {
+    await layOut();
+    press('Add a first link');
+    type('Mass (kg)', '1');
+    press('Add anchor point');
+    type('Z (mm)', '600');
+    press(/^Cable$/);
+    // By keyboard, the points are picked in the panel.
+    press('Run through Point 3');
+    press('Run through Point 2');
+    press('Finish cable');
+    const strength = () => within(panel()).getByRole('status', { name: 'Cable 1 strength' });
+    expect(strength()).toHaveTextContent(/Not checked.*No breaking strength is known/);
+    fireEvent.change(within(panel()).getByRole('combobox', { name: 'Cable, from Standard parts' }), { target: { value: 'cable-ss-7x19-3-32' } });
+    expect((within(panel()).getByRole('textbox', { name: 'Diameter (mm)' }) as HTMLInputElement).value).toBe('2.38');
+    expect(strength()).toHaveTextContent('Pass');
+    expect(within(panel()).getByRole('region', { name: 'Stand-ins' })).toBeVisible();
+    // The tension that holds the joint is offered, and using it is one Undo step.
+    const crossed = () => within(panel()).getByRole('region', { name: 'Joints Cable 1 crosses' });
+    expect(crossed()).toHaveTextContent(/Holding it with no motor, as drawn, takes [\d.]+ N/);
+    const tension = () => (within(panel()).getByRole('textbox', { name: 'Tension (N)' }) as HTMLInputElement).value;
+    const before = tension();
+    press(/^Set Cable 1 to .* to hold Joint 1 as drawn$/, crossed());
+    expect(tension()).not.toBe(before);
+    undo();
+    await waitFor(() => expect(tension()).toBe(before));
+    // Far past what 3/32 in rope holds, the cable and its row in the list say so.
+    type('Tension (N)', '5000');
+    expect(strength()).toHaveTextContent('Fail');
+    expect(within(panel()).getByRole('region', { name: 'Stand-ins' }).parentElement).toHaveTextContent(/Cable 1.*Fails/);
+    // What an anchor holds is typed at the anchor, and Delete takes the cable away.
+    const anchor = within(panel()).getByRole('group', { name: 'Point 2' }), holds = within(anchor).getByRole('textbox', { name: 'Holds (N)' });
+    fireEvent.change(holds, { target: { value: '10' } });
+    fireEvent.keyDown(holds, { key: 'Enter' });
+    expect(strength()).toHaveTextContent('Point 2, anchor');
+    press('Delete Cable 1', within(panel()).getByRole('region', { name: 'Cable 1' }));
+    expect(within(panel()).queryByRole('status', { name: 'Cable 1 strength' })).toBeNull();
+  });
+
+  it('clears a figure of the cable that was typed or chosen', async () => {
+    await layOut();
+    press('Add a first link');
+    press(/^Cable$/);
+    press('Run through Point 2');
+    press('Run through Joint 1');
+    press('Finish cable');
+    const shown = (label: string) => (within(panel()).getByRole('textbox', { name: label }) as HTMLInputElement).value;
+    const made = () => within(panel()).getByRole('combobox', { name: 'Cable, from Standard parts' }) as HTMLSelectElement;
+    for (const label of ['Diameter (mm)', 'Breaking (N)']) {
+      type(label, '3');
+      expect(shown(label)).toBe('3');
+      expect(made().value).toBe('own');
+      type(label, '');
+      expect(shown(label)).toBe('');
+      expect(made().value).toBe('');
+    }
+    fireEvent.change(made(), { target: { value: 'cable-ss-7x19-3-32' } });
+    const diameter = shown('Diameter (mm)');
+    type('Breaking (N)', '');
+    expect(shown('Breaking (N)')).toBe('');
+    expect(shown('Diameter (mm)')).toBe(diameter);
+    expect(made().value).toBe('cable-ss-7x19-3-32');
+    expect(within(panel()).getByRole('status', { name: 'Cable 1 strength' })).toHaveTextContent('No breaking strength is known');
+  });
+
+  it('does not call a cable held outright while its pulley sizes are unchecked', async () => {
+    await layOut();
+    press('Add a first link');
+    press('Add anchor point');
+    type('Z (mm)', '600');
+    press(/^Cable$/);
+    for (const name of ['Point 3', 'Point 2', 'Joint 1']) press(`Run through ${name}`);
+    press('Finish cable');
+    fireEvent.change(within(panel()).getByRole('combobox', { name: 'Cable, from Standard parts' }), { target: { value: 'cable-ss-7x19-3-32' } });
+    const row = () => within(within(panel()).getByRole('region', { name: 'Cables' })).getByRole('listitem');
+    const across = within(within(panel()).getByRole('group', { name: 'Point 2' })).getByRole('textbox', { name: 'Across (mm)' });
+    fireEvent.change(across, { target: { value: '10' } });
+    fireEvent.keyDown(across, { key: 'Enter' });
+    expect(row()).toHaveTextContent('Fails');
+    type('Diameter (mm)', '');
+    expect(row()).toHaveTextContent('Holds - read first');
+    expect(within(panel()).getByRole('status', { name: 'Cable 1 strength' })).toHaveTextContent(/Pass - read first.*No diameter is given for the cable/);
+  });
+
+  it('says the holding tension is for the payload carried, where there is one', () => {
+    const arm = addLink(newAssembly('Machine'), { atMm: [0, 0, 100] }, { atMm: [300, 0, 100] });
+    const post = addPoint(arm.assembly, [0, 0, 400], { fixed: true });
+    const { assembly } = addCable(post.assembly, [post.pointId, arm.toId], 1);
+    const layout = assembly.layout!;
+    const crossed = (needs: Map<string, StatedNeed>) => {
+      const loads = jointLoads(assembly, { needs, rebuilt: () => null, library: sharedView, safetyFactor: 1 });
+      const shown = render(<CableDetail cable={layout.cables[0]!} session={{ layout, loads, safetyFactor: 1, change: vi.fn(), remove: vi.fn() } as unknown as LayoutSession} units={unitsFor('metric')} locked={false} />);
+      const text = screen.getByRole('region', { name: 'Joints Cable 1 crosses' }).textContent;
+      const button = screen.getByRole('button', { name: /^Set Cable 1 to/ }).getAttribute('aria-label');
+      shown.unmount();
+      return { text, button };
+    };
+    const carrying = crossed(new Map([['payload', { id: 'payload', value: 0.5, unit: 'kg' } as unknown as StatedNeed]]));
+    expect(carrying.text).toMatch(/Holding it with no motor, as drawn with its payload, takes .* In any other pose, or without the payload, the motor makes up/);
+    expect(carrying.button).toMatch(/to hold Joint 1 as drawn with its payload$/);
+    const empty = crossed(new Map());
+    expect(empty.text).not.toContain('payload');
+    expect(empty.button).toMatch(/to hold Joint 1 as drawn$/);
+  });
+
+  it('says what the holding tension leaves out while something carried has no mass', async () => {
+    await layOut();
+    press('Add a first link');
+    const tip = (scene.setLayout.mock.lastCall![0] as LayoutView).points.at(-1)!;
+    press('Envelope');
+    act(() => (scene.events as Required<SceneEvents>).onLayoutClick({ pointId: tip.id, lineId: null, atMm: tip.at }));
+    press('Add anchor point');
+    type('Z (mm)', '600');
+    press(/^Cable$/);
+    press('Run through Point 3');
+    press('Run through Point 2');
+    press('Finish cable');
+    const crossed = () => within(panel()).getByRole('region', { name: 'Joints Cable 1 crosses' });
+    expect(crossed()).toHaveTextContent('This counts only what has been weighed. Left out, no mass yet: Box 1.');
+    expect(within(crossed()).getByRole('button', { name: /^Set Cable 1 to .* to hold what is weighed on Joint 1 as drawn$/ })).toBeVisible();
+    press(/^Box 1/, within(panel()).getByRole('region', { name: 'Stand-ins' }));
+    type('Mass (kg)', '1');
+    press(/^Cable 1/, within(panel()).getByRole('region', { name: 'Cables' }));
+    expect(crossed()).not.toHaveTextContent('Left out');
   });
 
   it('turns a link into a part that keeps the link’s length', async () => {

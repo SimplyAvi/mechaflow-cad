@@ -1295,6 +1295,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       case 'wire':
         openWire(target.runKey, target.crossingId);
         break;
+      case 'layout':
+        openLayout('select');
+        drawing.select(target.itemId);
+        break;
     }
   };
   /** Put fabrication recommendations in the part's own queue, opening the part if need be. */

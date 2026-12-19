@@ -79,6 +79,7 @@
     "arm.standard-node",
     "arm.standard-parts",
     "arm.stop-check",
+    "arm.tendon-cable",
     "arm.undo-redo",
     "arm.unit-system",
     "arm.wire-heat",

@@ -285,6 +285,8 @@ function layout({ points, standIns, cables }: Layout): void {
   }
   for (const cable of cables) {
     if (cable.via.some((id, i) => !pointIds.has(id) || id === cable.via[i - 1])) fail('A cable runs between different points of the layout.');
+    const fitted = (cable.fittings ?? []).map(fitting => fitting.pointId);
+    if (new Set(fitted).size !== fitted.length || fitted.some(id => !cable.via.includes(id))) fail('A cable fitting is at one point the cable runs through.');
   }
 }
 function assembly(doc: AssemblyDocument): void {

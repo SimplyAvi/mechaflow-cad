@@ -96,6 +96,7 @@
 .parts-insert { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-top: 1px solid var(--pw-line); background: var(--pw-surface); }
 .parts-insert label { font-size: 12px; }
 .precision-app .parts-panel .parts-insert input { width: 64px; }
+.precision-app .parts-panel .parts-insert select { flex: 1; min-width: 0; min-height: 30px; }
 .parts-insert button { min-width: 84px; }
 .precision-app .parts-insert .parts-basis, .precision-app .parts-insert .parts-problem { flex: 1 1 100%; margin: 0; }
 

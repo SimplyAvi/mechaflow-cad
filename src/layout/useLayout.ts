@@ -1,5 +1,6 @@
 /* Working on a layout: which tool is in hand, what is selected, a point being dragged, and what the
  * view draws of it. Changes to the drawing are ordinary Undo steps of the assembly. */
+import type { Vector3 } from 'three';
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { StatedNeed } from '../checks/types';
 import { insertItem } from '../library/part';
@@ -11,6 +12,7 @@ import type { Documents } from '../precision/useDocuments';
 import type { Units } from '../units/units';
 import { addBox, addCable, addLink, movePoint, removeCable, removePoint, removeStandIn, type End } from './edit';
 import { boxFrame, isBox, isLink, layoutOf, linkLengthMm, pointOf, positionOf, standInOf } from './geometry';
+import { cablePath, routeCable } from './cables';
 import { jointLoads, setGearRatio, type JointLoad } from './loads';
 import type { LayoutView, LayoutViewLabel } from './LayoutScene';
 import { mountOn } from './mounts';
@@ -23,7 +25,7 @@ export const toolHints: Record<LayoutTool, string> = {
   select: 'Drag a point to reshape. Drag a motor from Standard parts onto a joint to mount it, or a part already here to move it there.',
   link: 'Click where a link starts and where it ends. Keep clicking to carry the chain on. Esc ends it.',
   box: 'Click a point, or an empty spot, to stand an envelope there.',
-  cable: 'Click the points the cable runs through, in order. Enter finishes it, Esc drops it.',
+  cable: 'Click the points the cable runs through, in the view or below. Enter finishes it, Esc drops it.',
 };
 
 interface Host {
@@ -119,7 +121,14 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
       ],
       links: layout.standIns.filter(isLink).map(item => ({ id: item.id, from: at(item.shape.from), to: at(item.shape.to) })),
       boxes: layout.standIns.filter(isBox).map(item => ({ id: item.id, center: at(item.shape.atId), size: item.shape.sizeMm })),
-      cables: layout.cables.map(cable => ({ id: cable.id, via: cable.via.map(at) })),
+      cables: layout.cables.map(cable => {
+        const route = routeCable(layout, cable);
+        const tuple = (vector: Vector3) => vector.toArray() as unknown as Vec3;
+        return {
+          id: cable.id, path: cablePath(route).map(tuple),
+          wheels: route.bends.filter(bend => bend.radiusMm > 0).map(bend => ({ center: tuple(bend.center), axis: tuple(bend.axis), radiusMm: bend.radiusMm })),
+        };
+      }),
       labels, selected, preview: rubber,
     };
   }, [shown, layout, hidden, drawn, open, loads, units, tool, from, via, hover, selected]);
@@ -226,7 +235,7 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
   }, [assembly]);
 
   return {
-    layout, loads, view, tool, selected, hidden, from, via,
+    layout, loads, safetyFactor, view, tool, selected, hidden, from, via,
     drawing: tool !== 'select',
     /** The point a new one takes its depth from. */
     through: ((): Vec3 | null => {

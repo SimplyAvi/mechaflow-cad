@@ -846,6 +846,74 @@ export const layoutMachine = (id: string): Step => ({
   },
 });
 
+export const tendonCable = (id: string): Step => ({
+  id: `${id}.tendon-cable`,
+  title: 'A tension cable is drawn in the layout, made of a cable from Standard parts, tensioned to hold its joint and judged in Checks',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Lay out a machine' }).click();
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
+    const type = async (name: string, value: string) => {
+      const field = panel.getByRole('textbox', { name, exact: true });
+      await field.fill(value);
+      await field.press('Enter');
+    };
+
+    // A 1 kg link on a shoulder, and an anchor above the shoulder.
+    await panel.getByRole('button', { name: 'Add a first link' }).click();
+    await type('Mass (kg)', '1');
+    await panel.getByRole('button', { name: 'Add anchor point' }).click();
+    await type('Z (mm)', '400');
+
+    // The cable is clicked from the anchor to the end of the link.
+    await panel.getByRole('button', { name: 'Cable', exact: true }).click();
+    const points = async (): Promise<[number, number][]> => Object.values(JSON.parse(await viewport.getAttribute('data-layout-points') ?? '{}') as Record<string, [number, number]>);
+    await expect.poll(async () => (await points()).length).toBe(3);
+    const [, tip, anchor] = await points();
+    for (const [x, y] of [anchor!, tip!]) await viewport.click({ position: { x, y } });
+    await panel.getByRole('button', { name: 'Finish cable' }).click();
+    const strength = panel.getByRole('status', { name: 'Cable 1 strength' });
+    await expect(strength).toContainText('No breaking strength is known');
+
+    // What it is made of is picked in Standard parts.
+    await documentCommand(page, 'Standard parts').click();
+    const parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await parts.getByRole('searchbox', { name: 'Search parts' }).fill('tension wire 7×19');
+    await parts.getByRole('option', { name: /3\/32 in\) stainless wire rope, 7×19/ }).click();
+    await parts.getByRole('button', { name: 'Use this cable' }).click();
+    await documentCommand(page, 'Layout').click();
+    await panel.getByRole('region', { name: 'Cables' }).getByRole('button', { name: /^Cable 1 / }).click();
+    await expect(strength).toContainText('Pass');
+    await expect(panel.getByRole('textbox', { name: 'Diameter (mm)' })).toHaveValue('2.38');
+
+    // The tension that holds the joint as drawn with no motor is offered, and takes its weight.
+    const joint = panel.getByRole('region', { name: 'Joints', exact: true }).getByRole('listitem').first();
+    const loaded = await joint.textContent();
+    await panel.getByRole('region', { name: 'Joints Cable 1 crosses' }).getByRole('button', { name: /^Set Cable 1 to .* to hold Joint 1 as drawn$/ }).click();
+    await expect(joint).not.toHaveText(loaded!);
+
+    // Pulled far past what it holds, Checks fails it, and Show me comes back to the cable.
+    await type('Tension (N)', '5000');
+    await expect(strength).toContainText('Fail');
+    await panel.getByRole('button', { name: 'Close layout' }).click();
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const row = page.getByRole('region', { name: 'Checks', exact: true }).getByRole('list', { name: 'Checks' }).getByRole('listitem').filter({ hasText: 'Cable 1: tension cable strength' });
+    await expect(row).toContainText('Fail');
+    await expect(row).toContainText('5,000 N × 5');
+    await row.getByRole('button', { name: 'Show me: Cable 1: tension cable strength' }).click();
+    await expect(strength).toContainText('Fail');
+    await type('Tension (N)', '20');
+    await expect(strength).toContainText('Pass');
+    await panel.getByRole('button', { name: 'Close layout' }).click();
+    await leaveForCockpit(context);
+  },
+});
+
 export const ownDesign = (id: string): Step => ({
   id: `${id}.own-design`,
   title: 'A design of your own: no kind is forced, no part plan is offered, and requirements added by hand survive a reload',
@@ -1017,8 +1085,8 @@ export const partPictures = (id: string): Step => ({
 
     // Browsing is by picture: each option shows its part, and a list is one press away.
     await expect(parts.getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(options).toHaveCount(79);
-    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(79);
+    await expect(options).toHaveCount(86);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(86);
 
     // Words people use find parts the catalog names differently.
     for (const [words, name] of [
