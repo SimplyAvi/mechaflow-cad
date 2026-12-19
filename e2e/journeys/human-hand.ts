@@ -83,6 +83,5 @@ export const humanHand: Journey = {
     shared.printProcess('hand', 'Index proximal'),
     shared.printFile('hand', 'Index proximal'),
     shared.processChoice('hand'),
-    shared.measureArm('hand'),
   ],
 };
