@@ -25,6 +25,7 @@ import { METRIC } from '../units/units';
 import { itemById } from './catalog';
 import { dowelEnd, proposeStandardParts } from './fasteners';
 import { holeFitNotes } from './holeFit';
+import { jointsOf } from './joints';
 import { setDemand, setShearPlane } from './part';
 import { proposePinSize } from './pinCheck';
 import { pinJointsOf } from './pinJoints';
@@ -264,6 +265,65 @@ describe('placing a pin in the holes made for it', () => {
 
     const smaller = acceptAll(proposePinSize(both, [first.id], 5, sharedView, rebuilt));
     expect(pinsOf(smaller).map(joint => [joint.reference.diameterMm, joint.reference.lengthMm, joint.pin.positionMm[2]])).toEqual([[5, 16, 16], [5, 16, 116]]);
+  });
+
+  describe('screw holes on the line of a pin', () => {
+    const plate = (name: string, hole: Record<string, unknown>) => {
+      const bare = outline(name, 'XY', [[0, 0], [40, 0], [40, 20], [0, 20]], 8), top = evaluate(bare).solid!.faces.find(face => face.normal?.[2] === 1)!;
+      return add(bare, 'hole', { face: top.ref, at: toFaceUV([10, 10, 8], top.normal!), depthMm: null, ...hole });
+    };
+    const clear = () => plate('Bracket', { diameterMm: 5.5 });
+    const named = () => plate('Bracket', { diameterMm: 5.5, standard: { component: 'screw', type: 'socket-head', thread: 'M5x0.8', lengthMm: null, grade: '8.8', fit: 'normal' } });
+    const beside = (pinnedPair: AssemblyDocument, part: PartDocument, heights: number[]): AssemblyDocument => ({
+      ...pinnedPair, parts: [...pinnedPair.parts, part],
+      instances: [...pinnedPair.instances, ...heights.map(z => ({ ...place(part, `plate-${z}`), positionMm: [0, 0, z] as Vec3 }))],
+    });
+    const screwsOf = (assembly: AssemblyDocument) => jointsOf(assembly, sharedView, rebuilt).map(joint => [joint.thread, joint.holes.map(hole => hole.instanceId).sort()]);
+
+    it.each([['plain clearance holes', clear], ['holes made for a screw', named]])('gives a bolted pair with %s its screw, before and after the dowel is placed', (_, made) => {
+      const part = made(), assembly = beside(doweled(), part, [100, 108]);
+      const both = fastened(assembly);
+      expect(pinsOf(both).map(joint => [joint.pin.positionMm[2], joint.holes.map(hole => hole.instanceId).sort()])).toEqual([[16, ['base', 'top']]]);
+      expect(screwsOf(both)).toEqual([['M5', ['plate-100', 'plate-108']]]);
+      expect(() => proposeStandardParts(both, rebuilt)).toThrow('Every hole already has its library screw or pin.');
+
+      const dowelFirst = beside(fastened(doweled()), part, [100, 108]);
+      expect(screwsOf(fastened(dowelFirst))).toEqual(screwsOf(both));
+      expect(pinsOf(fastened(dowelFirst))).toHaveLength(1);
+    });
+
+    it('gives a bolted pair on each side of a dowel its own screw, and the second once the first is in', () => {
+      const pairs = [['plate--100', 'plate--92'], ['plate-100', 'plate-108']];
+      const both = fastened(beside(doweled(), clear(), [-100, -92, 100, 108]));
+      expect(screwsOf(both).map(([, holes]) => holes).sort()).toEqual(pairs);
+      const [{ screw, washers, nuts }] = jointsOf(both, sharedView, rebuilt), gone = new Set([screw, ...[...washers, ...nuts].map(item => item.instance)].map(item => item.id));
+      const half = { ...both, instances: both.instances.filter(item => !gone.has(item.id)), mates: both.mates.filter(mate => mate.ends.every(end => !gone.has(end.instanceId))) };
+      expect(screwsOf(half)).toHaveLength(1);
+      expect(screwsOf(fastened(half)).map(([, holes]) => holes).sort()).toEqual(pairs);
+    });
+
+    it('puts no screw in a wide opening a pin passes or in the relief behind its own hole', () => {
+      const relieved = pinHole(outline('Base', 'XY', [[0, 0], [40, 0], [40, 20], [0, 20]], 20), [0, 0, 1], [10, 10, 20], DOWEL, 12);
+      const under = evaluate(relieved).solid!.faces.find(face => face.normal?.[2] === -1)!;
+      const base = add(relieved, 'hole', { face: under.ref, at: toFaceUV([10, 10, 0], under.normal!), diameterMm: 9, depthMm: 8 });
+      expect(evaluate(base).failure).toBeNull();
+      const stack = doweled(), top = stack.parts[1];
+      const assembly = fastened({ ...stack, parts: [base, top], instances: [place(base, 'base', true), { ...place(top, 'top'), positionMm: [0, 0, 20] }] });
+      expect(pinsOf(assembly)).toHaveLength(1);
+      expect(screwsOf(assembly)).toEqual([]);
+
+      const hinge = clevis(), [fork, tongue] = hinge.parts;
+      const loose = { ...tongue, features: tongue.features.map(feature => feature.kind === 'hole' ? { ...feature, diameterMm: 9, standard: undefined } : feature) };
+      const pinned = fastened({ ...hinge, parts: [fork, loose] });
+      expect(pinsOf(pinned)).toHaveLength(1);
+      expect(screwsOf(pinned)).toEqual([]);
+    });
+
+    it('does not say every hole is filled while one beside the dowel matches no screw', () => {
+      const pinned = fastened(doweled());
+      expect(() => proposeStandardParts(beside(pinned, plate('Bracket', { diameterMm: 14 }), [100]), rebuilt))
+        .toThrow('Every hole made for a pin already has its library pin. Not fastened, no standard clearance size matches: 1 × Ø14 mm.');
+    });
   });
 
   it('refits a dowel to the stack it sits in once another of its parts has moved away', () => {

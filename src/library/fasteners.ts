@@ -593,6 +593,20 @@ function pinRuns(line: Stack): PinRun[] {
   }
   return found;
 }
+/** The length of a line a pin fills, with its holes, and the components they are in. */
+interface PinFill { low: number; high: number; parts: string[] }
+/** The holes of a line that its pins leave for screws, in the stacks the pins part them into. A pin takes every
+ * opening along its length, and a wider one in a part it holds that only carries its own hole on. */
+function besidePins(line: Stack, pins: PinFill[]): Stack[] {
+  const left = line.spans.filter(span => !pins.some(({ low, high, parts }) => span.high > low && span.low < high
+    || !span.standard && !span.threads && parts.includes(span.instanceId) && span.high > low - DOWEL_GAP_MM && span.low < high + DOWEL_GAP_MM));
+  const sections = new Map<number, Stack['spans']>();
+  for (const span of left) {
+    const below = pins.filter(pin => pin.low < span.low).length;
+    sections.set(below, [...sections.get(below) ?? [], span]);
+  }
+  return [...sections.values()].map(spans => ({ ...line, spans }));
+}
 /** What goes in the holes of one pin: the pin, where it sits along the line, and the component that keeps it. */
 interface PinChoice {
   item: LibraryItem; standard: PinHoleStandard; asked: Span; held: Span[];
@@ -643,18 +657,24 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
   interface Group { choice: Choice; seats: Seat[]; nutSeats: Seat[]; grips: number[]; why: string[]; holes: JointMemory['holes'][]; lone: number }
   const groups = new Map<string, Group>();
   const unmatched = new Map<number, number>();
-  let fitted = 0, pinned = 0;
+  let fitted = 0, pinned = 0, unsuited = 0;
   const pinGroups = new Map<string, { choice: PinChoice; seats: Seat[]; holes: JointMemory['holes'][]; why: string[]; lone: number }>();
   const noPin: string[] = [];
-  for (const line of stacks(assembly, rebuilt)) {
-    const onLine = taken.filter(item => item.direction.dot(line.direction) > 1 - 1e-6 && item.foot.distanceTo(line.foot) <= LINE_TOLERANCE_MM);
-    const pinHoles = pinRuns(line);
-    for (const run of pinHoles) {
-      if (onLine.some(item => run.held.some(span => span.high > item.low + REACH_MM && span.low < item.high - REACH_MM))) {
+  const inHoles = (line: Stack, spans: Span[]) => taken.filter(item => item.direction.dot(line.direction) > 1 - 1e-6 && item.foot.distanceTo(line.foot) <= LINE_TOLERANCE_MM
+    && spans.some(span => span.high > item.low + REACH_MM && span.low < item.high - REACH_MM));
+  const forScrews = stacks(assembly, rebuilt).flatMap(line => {
+    const fills: PinFill[] = [];
+    for (const run of pinRuns(line)) {
+      const placed = inHoles(line, run.held), choice = placed.length ? undefined : byPin(run);
+      const ends = choice && typeof choice !== 'string' ? [{ low: choice.at - choice.item.lengthMm!, high: choice.at }] : placed;
+      fills.push({
+        low: Math.min(...[...run.held, ...ends].map(end => end.low)), high: Math.max(...[...run.held, ...ends].map(end => end.high)),
+        parts: run.held.map(span => span.instanceId),
+      });
+      if (!choice) {
         pinned++;
         continue;
       }
-      const choice = byPin(run);
       if (typeof choice === 'string') {
         if (!noPin.includes(choice)) noPin.push(choice);
         continue;
@@ -666,17 +686,22 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
       if (new Set(choice.held.map(span => span.instanceId)).size === 1) group.lone++;
       pinGroups.set(choice.item.itemId, group);
     }
-    if (pinHoles.length) continue;
+    return besidePins(line, fills);
+  });
+  for (const line of forScrews) {
     const choice = line.spans.some(span => span.standard || span.threads) ? byReference(line, nameOf) : byDiameter(line);
     if (!choice && !line.spans.some(span => clearanceThread(span.diameterMm))) {
       for (const span of line.spans) unmatched.set(tidy(span.diameterMm), (unmatched.get(tidy(span.diameterMm)) ?? 0) + 1);
       continue;
     }
-    if (onLine.length) {
+    if (inHoles(line, line.spans).length) {
       fitted++;
       continue;
     }
-    if (!choice) continue;
+    if (!choice) {
+      unsuited++;
+      continue;
+    }
     const { screw, washer, nut, clamped, tap, direction, low, high, grip } = choice;
     const key = `${screw.itemId}:${Boolean(tap)}`;
     const group = groups.get(key) ?? { choice, seats: [], nutSeats: [], grips: [], why: [], holes: [], lone: 0 };
@@ -704,7 +729,7 @@ function fastenerProposals(assembly: AssemblyDocument, rebuilt?: Rebuilt): Propo
   const others = [...unmatched].map(([diameter, count]) => `${count} × Ø${diameter}`).join(', ');
   const skipped = [...others ? [`Not fastened, no standard clearance size matches: ${others} mm.`] : [], ...noPin];
   if (!groups.size && !pinGroups.size) {
-    throw Error(noPin.length ? noPin.join(' ') : pinned ? 'Every hole already has its library screw or pin.' : fitted ? 'Every standard clearance hole already has a library screw.'
+    throw Error(noPin.length ? noPin.join(' ') : pinned ? [others || unsuited ? 'Every hole made for a pin already has its library pin.' : 'Every hole already has its library screw or pin.', ...skipped].join(' ') : fitted ? 'Every standard clearance hole already has a library screw.'
       : `No standard screw clearance holes (M3 to M8, or a hole made for a standard screw or pin) were found in the custom parts.${others ? ` Holes found: ${others} mm.` : ''}`);
   }
   const groupId = identity();
