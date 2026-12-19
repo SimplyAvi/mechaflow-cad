@@ -57,10 +57,12 @@ Numbers can be changed in the proposal while it waits, or under **Forearm cuff**
 
 ### Relief over marked points
 
-A **bony point** marked in the table and under the cuff gets a 22 mm opening through the liner and the shell, over that place only. A strap slot moves along to stay clear of it, and a vent that would run into it is left out. The panel says on screen what became of each marked point:
+A **bony point** marked in the table and under the cuff gets a round opening 22 mm across through the liner and the shell, cut square to the skin over that place only. Round the arm it opens a little more where the arm curves, never over 27.5 mm. Each is a sketch and a cut on a plane of its own, which two guide lines place. A strap slot moves along to stay clear of it, and a vent that would run into it is left out. The panel says on screen what became of each marked point:
 
 - Sore spots, scars and other points get no opening; have a clinician check them.
 - A point outside the cuff, inside the open top, or on the thumb or little-finger side of an arm that has not been said to be left or right gets no opening, and the panel says which and why.
+- Where the arm curves too tightly for an opening that size, none is cut.
+- A point in or within 3 mm of the opening over one higher in the table gets none of its own, so a bump marked twice is cut once and the openings never join up.
 - There is never relief at the **base of the thumb**: it lies past the wrist crease, where nothing is measured.
 
 The design keeps where the openings are, as it keeps the other sizes, but no point's name or kind.

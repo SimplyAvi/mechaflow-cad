@@ -1,12 +1,12 @@
 // @vitest-environment node
 /* The cuff is ordinary geometry: its shape, built here by the real kernel. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { type AroundArm, type MeasuredReference } from '../precision/documents';
+import { type AroundArm, type BodyReading, type MeasuredReference } from '../precision/documents';
 import { closedProfile } from '../precision/profile';
 import { profileOf } from '../precision/sketchGeometry';
 import { armShape, AROUND_STEPS, ovalPoint } from './armShape';
 import { CUFF_DEFAULTS, FLARE_LENGTH_MM, FLARE_MM, NO_THUMB_RELIEF, RELIEF_MM, reliefNotes, cuffLayout, cuffRecord, type CuffRole, type CuffSettings } from './cuff';
-import { startKernel, measured, piece, built } from './cuffTestSupport';
+import { startKernel, measured, reading, piece, built } from './cuffTestSupport';
 
 beforeAll(startKernel);
 
@@ -92,6 +92,41 @@ describe('the shape of a forearm cuff', { timeout: 60_000 }, () => {
     for (let i = 0; i < open.positions.length; i += 3) {
       const [x, y, z] = [open.positions[i]!, open.positions[i + 1]!, open.positions[i + 2]!];
       if (y > 0) expect(Math.hypot(x - 20, z - height)).toBeGreaterThan(RELIEF_MM / 2 - 0.05);
+    }
+  });
+
+  // Both lower diagonals at one distance, on an adult's wrist and on a child's arm.
+  it.each(([
+    ['an adult wrist', [reading('a', 10, 176, 62), reading('b', 80, 176, 62)]],
+    ['a child’s arm', [reading('a', 10, 120, 42), reading('b', 130, 120, 42)]],
+  ] as [string, BodyReading[]][]).flatMap(([name, readings]) => (['shell', 'liner'] as const).map(role => [role, name, readings] as const)))('keeps the %s under the middle of %s between reliefs on both lower diagonals', (role, _name, readings) => {
+    const reference: MeasuredReference = { ...measured, readings, points: [point('p', 'bony', 'One', 45, 'under-little'), point('q', 'bony', 'Two', 45, 'under-thumb')] };
+    const part = piece(role, { ventMm: 0, straps: 0 }, reference), solid = built(part), lift = cuffRecord(part)!.liftMm;
+    // How far round the arm the material leaves open at 45 mm, from slices through the mesh there.
+    const angles: number[] = [];
+    let radius = 0;
+    for (let i = 0; i < solid.indices.length; i += 3) {
+      const corners = [0, 1, 2].map(k => [0, 1, 2].map(axis => solid.positions[solid.indices[i + k]! * 3 + axis]!));
+      const cross = corners.flatMap((a, k) => {
+        const b = corners[(k + 1) % 3]!;
+        if ((a[0]! < 45.01) === (b[0]! < 45.01)) return [];
+        const t = (45.01 - a[0]!) / (b[0]! - a[0]!);
+        return [[a[1]! + t * (b[1]! - a[1]!), a[2]! + t * (b[2]! - a[2]!) - lift] as const];
+      });
+      if (cross.length < 2) continue;
+      for (let k = 0; k <= 20; k++) {
+        const u = cross[0]![0] + (cross[1]![0] - cross[0]![0]) * k / 20, v = cross[0]![1] + (cross[1]![1] - cross[0]![1]) * k / 20;
+        if (v < 0) { angles.push(Math.atan2(u, -v)); radius = Math.max(radius, Math.hypot(u, v)); }
+      }
+    }
+    angles.sort((a, b) => a - b);
+    const gaps = angles.slice(1).map((to, i) => ({ from: angles[i]!, to })).filter(gap => gap.to - gap.from > 0.2);
+    expect(gaps).toHaveLength(2);
+    expect(gaps[0]!.to).toBeLessThan(-0.1);
+    expect(gaps[1]!.from).toBeGreaterThan(0.1);
+    for (const gap of gaps) {
+      expect((gap.to - gap.from) * radius).toBeGreaterThan(RELIEF_MM - 2);
+      expect((gap.to - gap.from) * radius).toBeLessThan(RELIEF_MM * 1.5);
     }
   });
 

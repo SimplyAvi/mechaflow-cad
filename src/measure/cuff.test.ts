@@ -2,15 +2,15 @@
 /* Where everything on a cuff goes, its proposal and updating it, through the real proposal commands. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { openDocument, saveDocument } from '../precision/documentFile';
-import { newAssembly, resolvePart, type AssemblyDocument, type MeasuredReference } from '../precision/documents';
+import { newAssembly, resolvePart, type AroundArm, type AssemblyDocument, type MeasuredReference } from '../precision/documents';
 import { removeInstance } from '../precision/mates';
 import { acceptProposals, editProposal, rejectProposal } from '../precision/proposals';
 import { loadSketchSolver } from '../precision/sketchSolver';
 import { AXIS_HEIGHT_MM } from './armShape';
-import { CUFF_DEFAULTS, RELIEF_MM, cuffLayout, cuffPlan, cuffRecord, isCuffEdited, pendingCuffOutdated, placedCuff, proposeCuff, updateCuff, type CuffSettings } from './cuff';
+import { CUFF_DEFAULTS, RELIEF_MM, cuffLayout, cuffPlan, cuffRecord, isCuffEdited, pendingCuffOutdated, placedCuff, proposeCuff, reliefNotes, updateCuff, type CuffSettings } from './cuff';
 import { withReference } from './reference';
 import { wornIn } from './worn';
-import { startKernel, measured, arm, piece, built, proposals, accept, accepted, parts, change, settingsOf } from './cuffTestSupport';
+import { startKernel, measured, reading, arm, piece, built, proposals, accept, accepted, parts, change, settingsOf } from './cuffTestSupport';
 
 beforeAll(startKernel);
 
@@ -24,7 +24,7 @@ describe('a forearm cuff', () => {
     const marked: MeasuredReference = { ...measured, points: [{ id: 'p', kind: 'bony', name: 'Ulna', distanceMm: atMm, around: 'little' }] };
     const layout = cuffLayout(marked, { ...CUFF_DEFAULTS, straps: 0 });
     const relief = layout.reliefs[0]!;
-    expect(relief.axis).toBe('y');
+    expect(layout.reliefs).toHaveLength(1);
     for (const x of vents(layout.side)) {
       expect(Math.hypot(x - relief.atMm, layout.side[0]!.heightMm - relief.heightMm)).toBeGreaterThanOrEqual((RELIEF_MM + CUFF_DEFAULTS.ventMm) / 2 + 3 - 1e-6);
     }
@@ -32,6 +32,36 @@ describe('a forearm cuff', () => {
     expect(vents(layout.side).filter(x => x < atMm).length).toBeGreaterThan(0);
     expect(vents(layout.side).filter(x => x > atMm).length).toBeGreaterThan(0);
     expect(vents(layout.bottom)).toEqual(vents(cuffLayout(measured, { ...CUFF_DEFAULTS, straps: 0 }).bottom));
+  });
+
+  const bony = (id: string, distanceMm: number, around: AroundArm) => ({ id, kind: 'bony' as const, name: id, distanceMm, around });
+
+  it('leaves out an underside vent that a relief on the lower diagonal would run into', () => {
+    // A child's arm, where a diagonal opening comes within a few millimetres of the middle.
+    const child: MeasuredReference = { ...measured, readings: [reading('a', 10, 120, 42), reading('b', 130, 120, 42)] };
+    const settings = { ...CUFF_DEFAULTS, straps: 0 };
+    const usual = cuffLayout(child, settings).bottom.flatMap(row => Array.from({ length: row.count }, (_, i) => row.firstMm + i * row.spacingMm));
+    const layout = cuffLayout({ ...child, points: [bony('Ulna', usual[1]!, 'under-little')] }, settings);
+    expect(layout.reliefs).toHaveLength(1);
+    expect(layout.bottom.flatMap(row => Array.from({ length: row.count }, (_, i) => row.firstMm + i * row.spacingMm))).toEqual(usual.filter((_, i) => i !== 1));
+  });
+
+  it('cuts one relief for a bump marked twice, and says so', () => {
+    const marked: MeasuredReference = { ...measured, points: [bony('Knob', 60, 'little'), bony('Again', 60, 'little'), bony('Near', 75, 'little'), bony('Far', 90, 'little')] };
+    const layout = cuffLayout(marked, CUFF_DEFAULTS), notes = reliefNotes(marked, CUFF_DEFAULTS, layout);
+    expect(layout.reliefs.map(relief => relief.atMm)).toEqual([60, 90]);
+    expect(notes[1]).toContain('Again at 60 mm is in or right beside the relief opening over another marked point');
+    expect(notes[2]).toContain('Near at 75 mm is in or right beside');
+  });
+
+  it('cuts no relief where the opening is already clear of the place, or where the arm curves too tightly', () => {
+    const wide = { ...CUFF_DEFAULTS, openingPercent: 90, straps: 0 };
+    const round: MeasuredReference = { ...measured, readings: [reading('a', 10, 232, 74), reading('b', 130, 232, 74)], points: [bony('Ridge', 70, 'top-little')] };
+    expect(cuffLayout(round, wide).reliefs).toEqual([]);
+    expect(reliefNotes(round, wide, cuffLayout(round, wide))[0]).toContain('Ridge at 70 mm is in the opening');
+    const flat: MeasuredReference = { ...measured, readings: [reading('a', 10, 130, 52), reading('b', 130, 130, 52)], points: [bony('Edge', 70, 'under-little')] };
+    expect(cuffLayout(flat, CUFF_DEFAULTS).reliefs).toEqual([]);
+    expect(reliefNotes(flat, CUFF_DEFAULTS, cuffLayout(flat, CUFF_DEFAULTS))[0]).toContain('curves too tightly');
   });
 
   it('moves a strap clear of a relief opening', () => {

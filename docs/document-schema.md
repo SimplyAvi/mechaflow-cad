@@ -243,7 +243,7 @@ Some analysis records live in the free-form `metadata` of the component or assem
 | `worn` | a copied part or assembly | `true` in a copy that left its measurements behind, or of a part a worn assembly uses. Nothing clears it | [measuring](measuring.md#before-anyone-wears-it) |
 | `pinRulesCheck` | an assembly | the fingerprint of the wiring the voltage and pin rules were last checked against | [voltage and pin rules](checks.md#voltage-and-pin-rules) |
 
-A part also keeps design records in `metadata` (versions `2.33` and `2.40`). Unlike the analysis records above, a reader may not ignore them: a held hole rebuilds somewhere else when its edge moves, and a forearm cuff is a part that is worn. So they came with a new `schema_version`.
+A part also keeps design records in `metadata` (versions `2.33` and `2.41`). Unlike the analysis records above, a reader may not ignore them: a held hole rebuilds somewhere else when its edge moves, and a forearm cuff is a part that is worn. So they came with a new `schema_version`.
 
 | Key | On | Holds |
 | --- | --- | --- |
