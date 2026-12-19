@@ -105,6 +105,44 @@ export const isProfileClosed = (sketch: SketchFeature): boolean => {
   }
 };
 
+const lineOf = (sketch: SketchFeature, id: string): [UV, UV] => {
+  const line = entityOf(sketch, id);
+  if (line?.kind !== 'line') throw Error('Missing sketch line.');
+  return [pointUv(sketch, line.start), pointUv(sketch, line.end)];
+};
+
+/** How far `uv` stands off a line run on for ever: positive to the left of start to end. */
+export function offLine(sketch: SketchFeature, line: string, uv: UV): number {
+  const [a, b] = lineOf(sketch, line);
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  return (dx * (uv[1] - a[1]) - dy * (uv[0] - a[0])) / Math.hypot(dx, dy);
+}
+
+/** Where a line, run on for ever, comes nearest `uv`. */
+function footOnLine(sketch: SketchFeature, line: string, uv: UV): UV {
+  const [a, b] = lineOf(sketch, line);
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const t = ((uv[0] - a[0]) * dx + (uv[1] - a[1]) * dy) / (dx * dx + dy * dy);
+  return [a[0] + dx * t, a[1] + dy * t];
+}
+
+/** The two places a distance is measured between. Between lines, they are taken halfway along
+ * what the two run side by side, or halfway across the gap between their ends. */
+export function distanceEnds(sketch: SketchFeature, item: Extract<SketchDimension, { kind: 'distance' | 'point-line' | 'line-line' }>): [UV, UV] {
+  if (item.kind === 'distance') return [pointUv(sketch, item.start), pointUv(sketch, item.end)];
+  if (item.kind === 'point-line') {
+    const at = pointUv(sketch, item.point);
+    return [at, footOnLine(sketch, item.line, at)];
+  }
+  const [a, b] = lineOf(sketch, item.a), [c, d] = lineOf(sketch, item.b);
+  const along = (uv: UV) => (uv[0] - a[0]) * (b[0] - a[0]) + (uv[1] - a[1]) * (b[1] - a[1]);
+  const low = Math.max(Math.min(along(a), along(b)), Math.min(along(c), along(d)));
+  const high = Math.min(Math.max(along(a), along(b)), Math.max(along(c), along(d)));
+  const t = (low + high) / 2 / along(b);
+  const on = footOnLine(sketch, item.b, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+  return [on, footOnLine(sketch, item.a, on)];
+}
+
 /** Start angle and signed sweep of an arc, counter-clockwise positive. */
 export function arcAngles(sketch: SketchFeature, arc: Extract<SketchEntity, { kind: 'arc' }>): { start: number; sweep: number } {
   const a = pointUv(sketch, arc.start), b = pointUv(sketch, arc.end), c = pointUv(sketch, arc.center);
@@ -199,6 +237,8 @@ export function elementNames(sketch: SketchFeature): Map<string, string> {
 export function refsOf(item: SketchConstraint | SketchDimension): string[] {
   switch (item.kind) {
     case 'distance': return [item.start, item.end];
+    case 'point-line': return [item.point, item.line];
+    case 'line-line': return [item.a, item.b];
     case 'diameter': return [item.entityId];
     case 'angle': return [item.a, item.b];
     default: return item.refs ?? [];

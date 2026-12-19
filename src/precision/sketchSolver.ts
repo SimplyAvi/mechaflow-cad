@@ -2,7 +2,7 @@ import type { Algorithm, GcsWrapper, SketchPrimitive, SolveStatus } from '@salus
 import solverWasm from '@salusoft89/planegcs/dist/planegcs_dist/planegcs.wasm?url';
 import { ORIGIN, type SketchConstraint, type SketchDimension, type SketchEntity, type SketchFeature } from './documents';
 import { satisfied } from './sketchConstraints';
-import { arcAngles, elementKind, elementNames, entityEnds, entityOf, entityPoints, joinedPoints, pointUv, radiusOf, refsOf } from './sketchGeometry';
+import { arcAngles, elementKind, elementNames, entityEnds, entityOf, entityPoints, joinedPoints, offLine, pointUv, radiusOf, refsOf } from './sketchGeometry';
 
 /* The 2D constraint solver: FreeCAD's PlaneGCS compiled to WebAssembly
  * (LGPL-2.0-or-later, see docs/sketch-solver.md). This file is its only importer. */
@@ -89,6 +89,9 @@ function translate(sketch: SketchFeature, item: Item, join: (id: string) => stri
       const prop = item.axis === 'u' ? 'x' : 'y';
       return [{ type: 'difference', param1: { o_id: item.start, prop }, param2: { o_id: item.end, prop }, difference: item.valueMm }];
     }
+    case 'point-line': return [{ type: 'p2l_distance', p_id: item.point, l_id: item.line, distance: item.valueMm }];
+    // One end stands off the other line; `constraintSystem` adds that the two stay parallel.
+    case 'line-line': return [{ type: 'p2l_distance', p_id: line(item.b).start, l_id: item.a, distance: item.valueMm }];
     case 'diameter': return entity(item.entityId).kind === 'circle'
       ? [{ type: 'circle_diameter', c_id: item.entityId, diameter: item.valueMm }]
       : [{ type: 'arc_diameter', a_id: item.entityId, diameter: item.valueMm }];
@@ -162,6 +165,20 @@ function run(gcs: GcsWrapper, list: SketchPrimitive[], algorithm: Algorithm = pl
   };
 }
 
+/** Everything the solver is told. A distance between two lines also keeps them parallel, said
+ * only where the rest does not already: said twice, the sketch would count as over-defined. */
+function constraintSystem(gcs: GcsWrapper, sketch: SketchFeature, skip: ReadonlySet<string>): SketchPrimitive[] {
+  const list = primitives(sketch, skip);
+  for (const item of sketch.dimensions) {
+    if (item.kind !== 'line-line' || skip.has(item.id)) continue;
+    const parallel: SketchPrimitive = { id: `${CONSTRAINT}1:${item.id}`, type: 'parallel', l1_id: item.a, l2_id: item.b };
+    const before = run(gcs, list).dof;
+    const after = run(gcs, [...list, parallel]);
+    if (after.dof < before || after.conflicting.includes(item.id)) list.push(parallel);
+  }
+  return list;
+}
+
 function solved(gcs: GcsWrapper, sketch: SketchFeature): SketchFeature {
   gcs.apply_solution();
   const next = structuredClone(sketch);
@@ -214,7 +231,7 @@ function determined(gcs: GcsWrapper, sketch: SketchFeature, skip: ReadonlySet<st
     sketch.entities.forEach(entity => radii.add(entity.id));
     return { points, radii, loose: () => new Map<string, Loose[]>() };
   }
-  const list = primitives(sketch, skip);
+  const list = constraintSystem(gcs, sketch, skip);
   const left = (...extra: Untagged[]) => run(gcs, [...list, ...extra.map((item, i) => ({ ...item, id: `${PROBE}:${i}` } as SketchPrimitive))]).dof;
   const pinned = (extra: Untagged) => left(extra) === dof;
   // Points nothing refers to are free; skip the work of proving it.
@@ -268,7 +285,7 @@ function analyzeWith(gcs: GcsWrapper, input: SketchFeature): SketchAnalysis {
   let result: Run | undefined;
   // A second and third method rescue large changes the first cannot converge on.
   for (const algorithm of [planegcs.Algorithm.DogLeg, planegcs.Algorithm.LevenbergMarquardt, planegcs.Algorithm.BFGS]) {
-    result = run(gcs, primitives(input, none), algorithm);
+    result = run(gcs, constraintSystem(gcs, input, none), algorithm);
     if (result.status !== planegcs.SolveStatus.Failed || result.conflicting.length) break;
   }
   const { conflicting, redundant } = result!;
@@ -290,7 +307,7 @@ function analyzeWith(gcs: GcsWrapper, input: SketchFeature): SketchAnalysis {
   const over = conflicting.length > 0 || redundant.length > 0 || problem !== undefined;
   const skip = new Set([...conflicting, ...redundant]);
   // Freedom left among the constraints that agree.
-  const dof = over ? run(gcs, primitives(sketch, skip)).dof : result!.dof;
+  const dof = over ? run(gcs, constraintSystem(gcs, sketch, skip)).dof : result!.dof;
   const { points, radii, loose } = problem ? { points: new Set([ORIGIN]), radii: new Set<string>(), loose: () => new Map<string, Loose[]>() } : determined(gcs, sketch, skip, dof);
 
   const elements = new Map<string, DefinitionState>();
@@ -319,10 +336,22 @@ function analyzeWith(gcs: GcsWrapper, input: SketchFeature): SketchAnalysis {
   };
 }
 
+/** The solver holds a distance to a line from either side of it. A drag may not carry what is
+ * dimensioned across the line, where the value would read the same and mean the mirror image. */
+function sameSides(before: SketchFeature, after: SketchFeature): boolean {
+  const side = (sketch: SketchFeature, item: SketchDimension) => {
+    if (item.kind === 'point-line') return Math.sign(offLine(sketch, item.line, pointUv(sketch, item.point)));
+    if (item.kind !== 'line-line') return 0;
+    const other = entityOf(sketch, item.b) as Extract<SketchEntity, { kind: 'line' }>;
+    return Math.sign(offLine(sketch, item.a, pointUv(sketch, other.start)));
+  };
+  return after.dimensions.every(item => side(before, item) === side(after, item));
+}
+
 /** Temporary constraints pull without taking a degree of freedom, so whatever the
  * sketch already fixes wins over the pointer. */
 function dragWith(gcs: GcsWrapper, sketch: SketchFeature, pull: Pull): SketchFeature | null {
-  const list = primitives(sketch, new Set());
+  const list = constraintSystem(gcs, sketch, new Set());
   for (const [id, [x, y]] of pull.points ?? []) {
     list.push({ id: `drag:x:${id}`, type: 'coordinate_x', p_id: id, x, temporary: true });
     list.push({ id: `drag:y:${id}`, type: 'coordinate_y', p_id: id, y, temporary: true });
@@ -330,11 +359,11 @@ function dragWith(gcs: GcsWrapper, sketch: SketchFeature, pull: Pull): SketchFea
   if (pull.radius) list.push({ id: 'drag:radius', type: 'circle_radius', c_id: pull.radius[0], radius: pull.radius[1], temporary: true });
   if (run(gcs, list).status === planegcs.SolveStatus.Failed) return null;
   const next = solved(gcs, sketch);
-  return !collapsed(next) && [...next.constraints, ...next.dimensions].every(item => satisfied(next, item)) ? next : null;
+  return !collapsed(next) && sameSides(sketch, next) && [...next.constraints, ...next.dimensions].every(item => satisfied(next, item)) ? next : null;
 }
 
 function independentWith(gcs: GcsWrapper, sketch: SketchFeature, groups: Item[][]): number[] {
-  const list = primitives(sketch, new Set());
+  const list = constraintSystem(gcs, sketch, new Set());
   const join = joinedPoints(sketch);
   let dof = run(gcs, list).dof;
   return groups.map(group => {

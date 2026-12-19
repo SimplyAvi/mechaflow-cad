@@ -303,6 +303,7 @@ export const vehicle: Journey = {
     shared.threeStarts('car'),
     shared.layoutMachine('car'),
     shared.fullyDefine('car'),
+    shared.lineDimensions('car'),
     shared.ownDesign('car'),
     shared.optionalPurpose('car'),
     shared.loft('car', 'Body shell'),

@@ -1,5 +1,5 @@
 import { identity, ORIGIN, type ConstraintKind, type SketchConstraint, type SketchDimension, type SketchEntity, type SketchFeature } from './documents';
-import { elementKind, entityEnds, entityOf, joinedPoints, pointUv, radiusOf, type ElementKind } from './sketchGeometry';
+import { distanceEnds, elementKind, entityEnds, entityOf, joinedPoints, offLine, pointUv, radiusOf, type ElementKind } from './sketchGeometry';
 
 /* Which constraints and dimensions make sense for which elements. The ribbon asks
  * before offering a command; document loading asks before trusting a file. */
@@ -54,11 +54,16 @@ export function satisfied(sketch: SketchFeature, item: SketchConstraint | Sketch
   const entity = (id: string) => entityOf(sketch, id)!;
   const line = (id: string) => entity(id) as Extract<SketchEntity, { kind: 'line' }>;
   const along = (id: string) => vector(line(id).start, line(id).end);
-  const offLine = (point: string, id: string) => Math.abs(cross(along(id), vector(line(id).start, point))) / size(along(id));
+  const off = (point: string, id: string) => Math.abs(offLine(sketch, id, pointUv(sketch, point)));
   const near = (actual: number, wanted: number) => Math.abs(actual - wanted) <= MET * Math.max(1, Math.abs(wanted));
 
   switch (item.kind) {
     case 'distance': return near(item.axis ? vector(item.start, item.end)[item.axis === 'u' ? 0 : 1] : size(vector(item.start, item.end)), item.valueMm);
+    case 'point-line': return near(off(item.point, item.line), item.valueMm);
+    case 'line-line': {
+      const [a, b] = [along(item.a), along(item.b)];
+      return Math.abs(cross(a, b)) / (size(a) * size(b)) <= MET && near(off(line(item.b).start, item.a), item.valueMm);
+    }
     case 'diameter': return near(radiusOf(sketch, entity(item.entityId)) * 2, item.valueMm);
     case 'angle': {
       const [a, b] = [along(item.a), along(item.b)];
@@ -70,7 +75,7 @@ export function satisfied(sketch: SketchFeature, item: SketchConstraint | Sketch
       const [point, target] = item.refs;
       if (elementKind(sketch, target) === 'point') return size(vector(point, target)) <= MET;
       const curve = entity(target);
-      return curve.kind === 'line' ? offLine(point, target) <= MET : near(size(vector(curve.center, point)), radiusOf(sketch, curve));
+      return curve.kind === 'line' ? off(point, target) <= MET : near(size(vector(curve.center, point)), radiusOf(sketch, curve));
     }
     case 'horizontal':
     case 'vertical': {
@@ -90,7 +95,7 @@ export function satisfied(sketch: SketchFeature, item: SketchConstraint | Sketch
     case 'tangent': {
       const [a, b] = item.refs.map(entity);
       const radius = radiusOf(sketch, b);
-      if (a.kind === 'line') return near(offLine((b as Extract<SketchEntity, { kind: 'arc' | 'circle' }>).center, a.id), radius);
+      if (a.kind === 'line') return near(off((b as Extract<SketchEntity, { kind: 'arc' | 'circle' }>).center, a.id), radius);
       const centers = size(vector(a.center, (b as Extract<SketchEntity, { kind: 'arc' | 'circle' }>).center));
       return near(centers, radiusOf(sketch, a) + radius) || near(centers, Math.abs(radiusOf(sketch, a) - radius));
     }
@@ -144,7 +149,14 @@ function measureAngle(sketch: SketchFeature, a: string, b: string) {
   return { flipA, flipB, sign: (degrees < 0 ? -1 : 1) as 1 | -1, valueDeg: Math.abs(degrees) };
 }
 
-/** The dimension the selection asks for, carrying the value measured now. */
+/** Lines within this of each other's direction are taken to be parallel: their distance is
+ * what is measured, not the angle between them. */
+const PARALLEL_DEG = 0.5;
+/** Nearer than this and there is no distance to dimension. */
+const APART_MM = 1e-6;
+
+/** The dimension the selection asks for, carrying the value measured now; none when the
+ * selection has no size, as a point on the line it was picked with has not. */
 export function measureDimension(sketch: SketchFeature, selection: string[]): SketchDimension | null {
   const kinds = selection.map(id => elementKind(sketch, id));
   const distance = (start: string, end: string): SketchDimension => {
@@ -159,8 +171,22 @@ export function measureDimension(sketch: SketchFeature, selection: string[]): Sk
   }
   if (selection.length !== 2) return null;
   if (kinds[0] === 'point' && kinds[1] === 'point') return distance(selection[0], selection[1]);
-  if (kinds[0] === 'line' && kinds[1] === 'line') return { id: identity(), kind: 'angle', a: selection[0], b: selection[1], ...measureAngle(sketch, selection[0], selection[1]) };
-  return null;
+  if (kinds[0] === 'line' && kinds[1] === 'line') {
+    const [a, b] = selection;
+    const angle = measureAngle(sketch, a, b);
+    if (angle.valueDeg >= PARALLEL_DEG && angle.valueDeg <= 180 - PARALLEL_DEG) return { id: identity(), kind: 'angle', a, b, ...angle };
+    const between: SketchDimension = { id: identity(), kind: 'line-line', a, b, valueMm: 0 };
+    const [from, to] = distanceEnds(sketch, between);
+    const valueMm = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    return valueMm > APART_MM ? { ...between, valueMm } : null;
+  }
+  // A point and a line, in either order.
+  const [point, line] = kinds[0] === 'point' ? selection : [selection[1], selection[0]];
+  if (elementKind(sketch, point) !== 'point' || elementKind(sketch, line) !== 'line') return null;
+  const join = joinedPoints(sketch);
+  if (entityEnds(entityOf(sketch, line)!).map(join).includes(join(point))) return null;
+  const valueMm = Math.abs(offLine(sketch, line, pointUv(sketch, point)));
+  return valueMm > APART_MM ? { id: identity(), kind: 'point-line', point, line, valueMm } : null;
 }
 
 /** An existing dimension of the same thing, so editing replaces it rather than stacking. */
@@ -169,6 +195,8 @@ export function sameDimension(sketch: SketchFeature, wanted: SketchDimension): S
   return sketch.dimensions.find(item =>
     item.kind === 'distance' && wanted.kind === 'distance' ? item.axis === wanted.axis && pair(item.start, item.end, wanted.start, wanted.end)
       : item.kind === 'angle' && wanted.kind === 'angle' ? pair(item.a, item.b, wanted.a, wanted.b)
+        : item.kind === 'line-line' && wanted.kind === 'line-line' ? pair(item.a, item.b, wanted.a, wanted.b)
+          : item.kind === 'point-line' && wanted.kind === 'point-line' ? item.point === wanted.point && item.line === wanted.line
         : item.kind === 'diameter' && wanted.kind === 'diameter' && item.entityId === wanted.entityId);
 }
 

@@ -547,25 +547,26 @@ describe('drawing freely, dimensioning with a tool', () => {
     expectAt(20, -12);
   });
 
-  it('keeps the first pick and says so when a pair has no dimension yet', async () => {
+  it('keeps the first pick and says so when a pair has no distance to give', async () => {
     const names = () => browser().getAllByRole('button', { pressed: true }).map(item => item.textContent);
     await rectangle();
     command('Circle');
     at(20, 15);
     at(24, 15);
     command('Dimension');
-    expect(screen.getByText('Click a line, circle or arc for its size, two points for a distance, or two lines for an angle.')).toBeVisible();
+    expect(screen.getByText('Click a line, circle or arc for its size, or two points or lines for a distance or angle.')).toBeVisible();
 
-    // The bottom edge, then the circle's center, then the parallel top edge.
+    // The bottom edge, then the circle's rim, then a corner that ends the edge itself.
     at(35, 5);
-    expect(screen.getByText(/or a second line for the angle/)).toBeVisible();
+    expect(screen.getByText(/a point or second line to measure to/)).toBeVisible();
     const first = names();
     expect(first).toHaveLength(1);
-    for (const [u, v] of [[20, 15], [35, 25]]) {
-      at(u, v);
-      expect(screen.getByRole('alert')).toHaveTextContent('A distance to a line or to the edge of a circle or arc is not supported yet. Your first pick is kept');
-      expect(names()).toEqual(first);
-    }
+    at(24, 15);
+    expect(screen.getByRole('alert')).toHaveTextContent('A distance to the edge of a circle or arc is not supported yet. Pick its center instead. Your first pick is kept');
+    expect(names()).toEqual(first);
+    at(5, 5);
+    expect(screen.getByRole('alert')).toHaveTextContent('These already touch, so there is no distance between them. Your first pick is kept');
+    expect(names()).toEqual(first);
     // The first pick still works: it is the 40 mm edge that gets its value.
     at(25, -8);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -573,29 +574,73 @@ describe('drawing freely, dimensioning with a tool', () => {
     submit('Distance (mm)', '40');
     expect(labels()).toEqual(['40 mm']);
 
-    // The other way round, a point stays picked past an edge and takes a second point.
-    at(20, 15);
-    expect(screen.getByText('Click a second point for the distance between them.')).toBeVisible();
-    at(45, 10);
-    expect(screen.getByRole('alert')).toHaveTextContent('not supported yet');
-    at(5, 15);
-    expect(screen.getByRole('alert')).toHaveTextContent('not supported yet');
-    at(5, 5);
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    at(8, 12);
-    // From (20, 15) to (5, 5): the square root of 15² + 10².
-    expect(screen.getByLabelText('Distance (mm)')).toHaveValue('18.0278');
-    click('Close editor');
-
     // Escape lets go of the pick and the message, and keeps the tool.
-    fireEvent.keyDown(document.body, { key: 'Escape' });
     at(35, 5);
-    at(20, 15);
+    at(24, 15);
     expect(screen.getByRole('alert')).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(browser().queryAllByRole('button', { pressed: true })).toEqual([]);
     expect(screen.getByText('Dimension: Esc to stop')).toBeInTheDocument();
+  });
+
+  it('dimensions a point off a line and the gap between parallel lines, and drives both', async () => {
+    const uv = (id: string) => sketch().points.find(point => point.id === id)!.uv;
+    const across = () => corners()[1][0] - corners()[0][0];
+    const offLeft = () => uv((sketch().entities.at(-1) as { center: string }).center)[0] - uv(sketch().points[0].id)[0];
+    await rectangle();
+    command('Circle');
+    at(20, 15);
+    at(24, 15);
+    command('Dimension');
+
+    // The center first, then the left edge: 15 mm as drawn.
+    at(20, 15);
+    expect(screen.getByText('Click a second point, or a line, for the distance to it.')).toBeVisible();
+    at(5, 20);
+    at(12, 30);
+    expect(screen.getByLabelText('Distance (mm)')).toHaveValue('15');
+    submit('Distance (mm)', '12');
+    expect(sketch().dimensions.map(item => item.kind)).toEqual(['point-line']);
+    expect(offLeft()).toBeCloseTo(12);
+    expect(labels()).toEqual(['12 mm']);
+
+    // The left edge, then the right one: parallel, so their distance and no angle.
+    at(corners()[0][0], 20);
+    at(corners()[1][0], 20);
+    at(25, 32);
+    expect(Number((screen.getByLabelText('Distance (mm)') as HTMLInputElement).value)).toBeCloseTo(uv(sketch().points[1].id)[0] - uv(sketch().points[0].id)[0], 3);
+    submit('Distance (mm)', '50');
+    expect(sketch().dimensions.map(item => item.kind)).toEqual(['point-line', 'line-line']);
+    expect(across()).toBe(50);
+    expect(offLeft()).toBeCloseTo(12);
+    expect(definition()).not.toHaveTextContent('Over-defined');
+
+    // Both read as distances, and either is changed by clicking it.
+    const rows = () => browser().getAllByRole('button', { name: /^Distance/ }).map(item => item.textContent);
+    expect(rows()).toEqual([expect.stringMatching(/^Distance 12 mm · Center of Circle 1, Line 4$/), 'Distance 50 mm · Line 4, Line 2']);
+    fireEvent.click(browser().getByRole('button', { name: /^Distance 50 mm/ }));
+    submit('Distance (mm)', '30');
+    expect(across()).toBe(30);
+    expect(sketch().dimensions).toHaveLength(2);
+    fireEvent.click(undoButton());
+    expect(across()).toBe(50);
+
+    // Removing one lets the geometry be.
+    fireEvent.click(browser().getByRole('button', { name: /^Remove Distance 12 mm/ }));
+    expect(labels()).toEqual(['50 mm']);
+  });
+
+  it('gives a distance to a line from the list and the Dimension command, without the pointer', async () => {
+    await rectangle();
+    command('Select');
+    pick('Origin');
+    pick('Line 2');
+    command('Dimension');
+    expect(screen.getByLabelText('Distance (mm)')).toHaveValue('45');
+    submit('Distance (mm)', '60');
+    expect(labels()).toEqual(['60 mm']);
+    expect(corners()[1][0]).toBe(60);
   });
 
   it('gives the shape under way the size typed for it', async () => {
@@ -778,6 +823,33 @@ describe('fully defining a sketch when asked', () => {
     at(50, 25);
   };
   const rows = ['Point 1 across: 10 mm from the origin', 'Point 1 up: 5 mm from the origin', 'Length: 40 mm', 'Length: 20 mm'];
+
+  it('counts distances to lines, draws them and offers only what they leave', async () => {
+    await rectangle();
+    command('Circle');
+    at(20, 15);
+    at(24, 15);
+    command('Dimension');
+    const place = (first: [number, number], second: [number, number], spot: [number, number]) => {
+      at(...first);
+      at(...second);
+      at(...spot);
+      fireEvent.submit(screen.getByLabelText('Distance (mm)').closest('form')!);
+    };
+    // The center off the left and bottom edges, then the rectangle's width and height.
+    place([20, 15], [10, 20], [14, 30]);
+    place([20, 15], [35, 5], [55, 10]);
+    place([10, 20], [50, 20], [30, 32]);
+    place([35, 5], [35, 25], [60, 15]);
+    command('Fully define');
+    // Left over: the corner's place across and up, and the circle's size.
+    expect(inPanel().getAllByRole('listitem')).toHaveLength(3);
+    expect(labels().filter(text => text.endsWith(' mm')).length).toBeGreaterThanOrEqual(4);
+    click('Keep all as drawn');
+    expect(inPanel().getByRole('status')).toHaveTextContent('Fully defined');
+    expect(sketch().dimensions.filter(item => item.kind === 'point-line')).toHaveLength(2);
+    expect(sketch().dimensions.filter(item => item.kind === 'line-line')).toHaveLength(2);
+  });
 
   it('waits to be asked, then lists what is free and draws it on the sketch', async () => {
     await rectangle();

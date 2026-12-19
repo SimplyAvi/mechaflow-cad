@@ -3,7 +3,7 @@ import { ORIGIN, type SketchConstraint, type SketchFeature } from './documents';
 import { constraintProblem, measureDimension, withConstraint, withDimension } from './sketchConstraints';
 import { addPoint, deleteElements, newDraft, newSketch, removeItem, type Draft, type DrawTool } from './sketchDraft';
 import { loadSketchSolver, type SketchSolver } from './sketchSolver';
-import { pointUv, radiusOf } from './sketchGeometry';
+import { offLine, pointUv, radiusOf } from './sketchGeometry';
 import type { UV } from './profile';
 
 let solver: SketchSolver;
@@ -207,5 +207,117 @@ describe('dragging free geometry', () => {
     expect(radius(solver.drag(sketch, { radius: [circle, 8] })!)).toBeCloseTo(8);
     const sized = dimension(sketch, [circle], 10);
     expect(radius(solver.drag(sized, { radius: [circle, 8] }) ?? sized)).toBeCloseTo(5);
+  });
+});
+
+describe('distances to lines', () => {
+  const side = (sketch: SketchFeature, line: string, point: string) => offLine(sketch, line, pointUv(sketch, point));
+  const state = (sketch: SketchFeature) => {
+    const analysis = solver.analyze(sketch);
+    return [analysis.state, analysis.dof, analysis.problem, analysis.conflicting, analysis.redundant];
+  };
+  /** A 60 by 40 rectangle, its corner on the origin, with a circle inside. */
+  const plate = () => {
+    const sketch = draw('circle', [[10, 25], [14, 25]], draw('rectangle', [[0, 0], [60, 40]])).sketch;
+    const [bottom, right, top, left] = lines(sketch);
+    return { sketch, bottom, right, top, left, center: (sketch.entities.at(-1) as { center: string }).center };
+  };
+
+  it('places a point off two edges and follows an edge that moves', () => {
+    const { sketch: drawn, bottom, right, left, center } = plate();
+    let sketch = dimension(drawn, [center, left], 12);
+    sketch = dimension(sketch, [bottom, center], 8);
+    expect(sketch.dimensions.map(item => item.kind)).toEqual(['point-line', 'point-line']);
+    expect(pointUv(sketch, center)).toEqual([12, 8]);
+    sketch = dimension(sketch, [bottom], 80);
+    sketch = dimension(sketch, [right], 30);
+    sketch = dimension(sketch, [curves(sketch)[0]], 6);
+    expect(state(sketch)).toEqual(['full', 0, undefined, [], []]);
+    expect(pointUv(sketch, center)).toEqual([12, 8]);
+  });
+
+  it('holds a point on the side of the line it was drawn, however the value changes', () => {
+    const { sketch: drawn, left, center } = plate();
+    for (const value of [0.5, 55, 500, 3]) {
+      const sketch = dimension(dimension(drawn, [center, left], 50), [center, left], value);
+      expect(pointUv(sketch, center)[0] - pointUv(sketch, sketch.points[0].id)[0]).toBeCloseTo(value);
+      expect(Math.sign(side(sketch, left, center))).toBe(Math.sign(side(drawn, left, center)));
+    }
+  });
+
+  it('does not let a drag carry a point to the other side of its line', () => {
+    // Nothing holds the line or the point, so either could be pulled across the other.
+    const loose = draw('circle', [[30, 10], [32, 10]], { ...draw('line', [[10, 0], [60, 0]]), chain: null }).sketch;
+    const [line] = lines(loose);
+    const { center } = loose.entities[1] as { center: string };
+    const sketch = dimension(loose, [center, line], 10);
+    const { start, end } = sketch.entities[0] as { start: string; end: string };
+    for (const [id, to] of [[center, [100, -100]], [start, [100, -100]], [start, [60, 60]], [end, [10, 60]]] as [string, [number, number]][]) {
+      const dragged = solver.drag(sketch, { points: [[id, to]] });
+      if (dragged) expect(side(dragged, line, center)).toBeCloseTo(10);
+    }
+    // On its own side it still goes where it is pulled.
+    expect(side(solver.drag(sketch, { points: [[center, [45, 10]]] })!, line, center)).toBeCloseTo(10);
+  });
+
+  it('dimensions from a slanted line, past its ends and from the origin', () => {
+    const slanted = draw('line', [[10, 0], [40, 30]]).sketch;
+    const [line] = lines(slanted);
+    const sketch = dimension(slanted, [ORIGIN, line], 20);
+    expect(Math.abs(side(sketch, line, ORIGIN))).toBeCloseTo(20);
+    expect(solver.analyze(sketch).dof).toBe(solver.analyze(slanted).dof - 1);
+  });
+
+  it('sizes a rectangle between its sides without saying twice that they are parallel', () => {
+    const { sketch: drawn, bottom, right, top, left } = plate();
+    let sketch = dimension(drawn, [left, right], 90);
+    expect(sketch.dimensions[0].kind).toBe('line-line');
+    sketch = dimension(sketch, [top, bottom], 25);
+    expect(state(sketch).slice(0, 1)).toEqual(['under']);
+    expect(state(sketch).slice(2)).toEqual([undefined, [], []]);
+    expect(length(sketch, bottom)).toBeCloseTo(90);
+    expect(length(sketch, right)).toBeCloseTo(25);
+  });
+
+  it('keeps two loose lines parallel, and lets go of that when the dimension goes', () => {
+    const two = draw('line', [[0, 0], [40, 10]], { ...draw('line', [[0, 20], [40, 30]]), chain: null }).sketch;
+    const [a, b] = lines(two);
+    const free = solver.analyze(two).dof;
+    const sketch = dimension(two, [a, b], 15);
+    // The distance and the direction: two of its freedoms.
+    expect(state(sketch)).toEqual(['under', free - 2, undefined, [], []]);
+    const [c, d] = [sketch.entities[0], sketch.entities[1]] as { start: string; end: string }[];
+    for (const point of [c.start, c.end]) expect(Math.abs(side(sketch, b, point))).toBeCloseTo(15);
+    // Turning one line turns the other with it.
+    const turned = solver.drag(sketch, { points: [[d.end, [30, 45]]] })!;
+    const along = ({ start, end }: { start: string; end: string }) => Math.atan2(pointUv(turned, end)[1] - pointUv(turned, start)[1], pointUv(turned, end)[0] - pointUv(turned, start)[0]);
+    expect(Math.abs(Math.sin(along(c) - along(d)))).toBeLessThan(1e-6);
+    expect(solver.analyze(removeItem({ sketch, chain: null, pending: [] }, sketch.dimensions[0].id).sketch).dof).toBe(free);
+  });
+
+  it('marks a distance that repeats or contradicts a size as over-defined', () => {
+    const { sketch: drawn, bottom, right, left } = plate();
+    const sized = dimension(drawn, [bottom], 80);
+    const twice = solver.analyze(withDimension(sized, measureDimension(sized, [left, right])!, 80));
+    expect([twice.state, twice.redundant.length + twice.conflicting.length]).toEqual(['over', 1]);
+    const against = solver.analyze(withDimension(sized, measureDimension(sized, [left, right])!, 70));
+    expect(against.state).toBe('over');
+    expect(against.conflicting.length).toBeGreaterThan(0);
+  });
+
+  it('measures nothing for a point on the line or lines that lie on each other', () => {
+    const { sketch, bottom, left } = plate();
+    const [first] = sketch.points;
+    expect(measureDimension(sketch, [first.id, bottom])).toBeNull();
+    expect(measureDimension(sketch, [ORIGIN, left])).toBeNull();
+    expect(measureDimension(sketch, [bottom, left])?.kind).toBe('angle');
+    expect(measureDimension(sketch, [bottom, curves(sketch)[0]])).toBeNull();
+  });
+
+  it('takes a deleted line or point with its distance', () => {
+    const { sketch: drawn, right, left, center } = plate();
+    const sketch = dimension(dimension(drawn, [center, left], 12), [left, right], 70);
+    expect(deleteElements({ sketch, chain: null, pending: [] }, [left]).sketch.dimensions).toEqual([]);
+    expect(deleteElements({ sketch, chain: null, pending: [] }, [curves(sketch)[0]]).sketch.dimensions.map(item => item.kind)).toEqual(['line-line']);
   });
 });

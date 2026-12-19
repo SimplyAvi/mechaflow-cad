@@ -3086,6 +3086,75 @@ export const fullyDefine = (id: string): Step => ({
   },
 });
 
+/** Hold a hole off two edges and size a plate between its sides, then drive it all by those values. */
+export const lineDimensions = (id: string): Step => ({
+  id: `${id}.line-dimensions`,
+  title: 'Dimension a point off a line and the distance between parallel lines, and drive the solid by them',
+  run: async (context) => {
+    const { page, expect } = context;
+    const sketch = await beginSketch(context, 'Rectangle');
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    await expect(viewport).toHaveAttribute('data-scene-ready', 'true');
+    await page.waitForTimeout(600);
+    const box = (await viewport.boundingBox())!;
+    const at = (x: number, y: number): [number, number] => [box.x + box.width * x, box.y + box.height * y];
+    await page.mouse.move(...at(0.32, 0.25));
+    await page.mouse.down();
+    await page.mouse.move(...at(0.58, 0.58), { steps: 8 });
+    await page.mouse.up();
+    await page.getByRole('button', { name: 'Circle', exact: true }).click();
+    await page.mouse.click(...at(0.41, 0.38));
+    await page.mouse.click(...at(0.44, 0.38));
+    await expect(sketch.state).toContainText('Under-defined · 7 sizes or positions left');
+
+    await page.getByRole('button', { name: 'Dimension', exact: true }).click();
+    const value = page.getByRole('textbox', { name: /^Distance/ });
+    const center: [number, number] = [0.41, 0.38], left: [number, number] = [0.32, 0.48], right: [number, number] = [0.58, 0.48];
+    const bottom: [number, number] = [0.5, 0.58], top: [number, number] = [0.5, 0.25];
+    // Each is picked and put down, and Enter keeps it as drawn.
+    for (const [first, second, spot] of [[center, left, [0.36, 0.17]], [center, bottom, [0.68, 0.48]], [left, right, [0.45, 0.7]], [bottom, top, [0.76, 0.4]]] as const) {
+      await page.mouse.click(...at(...first));
+      await page.mouse.click(...at(...second));
+      await page.mouse.click(...at(spot[0], spot[1]));
+      await expect(value).toBeFocused();
+      await value.press('Enter');
+      await expect(value).toHaveCount(0);
+    }
+    await expect(sketch.state).toContainText('Under-defined · 3 sizes or positions left');
+
+    // What is left is offered, and keeping it all over-defines nothing.
+    await page.getByRole('button', { name: 'Fully define', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Fully define' });
+    await expect(panel.getByRole('listitem')).toHaveCount(3);
+    await panel.getByRole('button', { name: 'Keep all as drawn' }).click();
+    await expect(panel.getByRole('status').first()).toContainText('Fully defined');
+    await panel.getByRole('button', { name: 'Close Fully define' }).click();
+
+    // Each value drives the shape, chosen from the list by what it lies between.
+    const set = async (row: RegExp, field: RegExp, next: number) => {
+      await sketch.elements.getByRole('button', { name: row }).click();
+      await page.getByRole('textbox', { name: field }).fill(String(next));
+      await page.getByRole('textbox', { name: field }).press('Enter');
+    };
+    const between = (subjects: string) => new RegExp(`^Distance [\\d.]+ mm · ${subjects}$`);
+    await set(between('Line 4, Line 2'), /^Distance/, 60);
+    await set(between('Line [13], Line [13]'), /^Distance/, 40);
+    await set(between('Center of Circle 1, Line 4'), /^Distance/, 12);
+    await set(between('Center of Circle 1, Line [13]'), /^Distance/, 8);
+    await set(/^Diameter /, /^Diameter/, 10);
+    await expect(sketch.state).toContainText('Fully defined');
+
+    await page.getByRole('button', { name: 'Finish sketch' }).first().click();
+    await page.getByRole('button', { name: 'Extrude' }).first().click();
+    await page.getByRole('textbox', { name: /Extrusion depth/ }).fill('10');
+    await page.getByRole('button', { name: 'Create extrusion' }).click();
+    // 60 × 40 × 10 less a 10 mm hole.
+    await expect(page.getByRole('region', { name: 'Selected solid' })).toContainText(/Volume\s*23,214\.6 mm³/);
+
+    await leaveForCockpit(context);
+  },
+});
+
 /** A new sketch on XY in the new workspace, with one drawing tool chosen. */
 const beginSketch = async (context: StepContext, tool: 'Rectangle' | 'Circle') => {
   const { page, expect } = context;

@@ -101,6 +101,7 @@
     "car.intent",
     "car.intent-card-fits",
     "car.layout",
+    "car.line-dimensions",
     "car.loft",
     "car.mass-budget",
     "car.optional-purpose",
