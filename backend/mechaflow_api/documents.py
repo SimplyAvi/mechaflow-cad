@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.35"
+DOCUMENT_SCHEMA_VERSION = "2.36"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -37,6 +37,7 @@ _MAX_METADATA_DEPTH = 40
 Text = Annotated[str, Field(min_length=1, max_length=4096, pattern=r"\S")]
 Coordinate = Annotated[float, Field(ge=-_MAX_LENGTH_MM, le=_MAX_LENGTH_MM)]
 Length = Annotated[float, Field(gt=0, le=_MAX_LENGTH_MM)]
+Positive = Annotated[float, Field(gt=0, le=_MAX_LENGTH_MM)]
 Vec2 = Annotated[list[Coordinate], Field(min_length=2, max_length=2)]
 Vec3 = Annotated[list[Coordinate], Field(min_length=3, max_length=3)]
 Size3 = Annotated[list[Length], Field(min_length=3, max_length=3)]
@@ -499,7 +500,7 @@ PinGrade = Literal["hardened", "St", "A1"]
 
 
 class PinReference(DocumentModel):
-    """An industry-standard dowel or clevis pin: what it is and its size (2.35). Its dimensions and
+    """An industry-standard dowel or clevis pin: what it is and its size (2.36). Its dimensions and
     strength come from the standard's table in the frontend, never from the document."""
 
     component: Literal["pin"]
@@ -540,7 +541,7 @@ class HoleStandard(DocumentModel):
 
 
 class PinShearCheck(DocumentModel):
-    """The load across a pin that the designer states for a hole (2.35)."""
+    """The load across a pin that the designer states for a hole (2.36)."""
 
     shear_n: Annotated[float, Field(ge=0, le=1e9)]
     planes: Annotated[int, Field(ge=1, le=8)] | None
@@ -549,7 +550,7 @@ class PinShearCheck(DocumentModel):
 
 
 class PinHoleStandard(DocumentModel):
-    """The pin a hole is made for (2.35). A null length is whatever suits what the pin joins."""
+    """The pin a hole is made for (2.36). A null length is whatever suits what the pin joins."""
 
     component: Literal["pin"]
     type: PinType
@@ -561,7 +562,7 @@ class PinHoleStandard(DocumentModel):
 
 
 class FastenerFeature(DocumentModel):
-    """The solid of a standard screw or pin modelled as its own part (2.30; pins 2.35)."""
+    """The solid of a standard screw or pin modelled as its own part (2.30; pins 2.36)."""
 
     id: Text
     kind: Literal["fastener"]
@@ -661,7 +662,75 @@ class ThreadFeature(DocumentModel):
     metadata: Metadata
 
 
-ModifierFeature = CutFeature | HoleFeature | FilletFeature | ChamferFeature | PatternFeature | ThreadFeature
+class KeyReference(DocumentModel):
+    """A standard parallel key. Its section and keyseat depths are read from the standard's table by the
+    diameter of the shaft or bore it is cut in."""
+
+    component: Literal["key"]
+    standard: Literal["din6885", "asme-b17.1"]
+    form: Literal["A", "B"]
+    length_mm: Length
+    grade: Literal["C45+C", "E295GC+C", "S235JRC+C"]
+
+
+class KeyCheck(DocumentModel):
+    """The torque stated across a key, with any strength known better than the default."""
+
+    torque_nm: float = Field(ge=0, le=1e9)
+    key_strength_mpa: Positive = Field(default=None)
+    strength_mpa: Positive = Field(default=None)
+    mating_strength_mpa: Positive = Field(default=None)
+
+
+class KeywayFeature(DocumentModel):
+    """A keyseat for a standard key in a round shaft or along a round bore (2.35)."""
+
+    id: Text
+    kind: Literal["keyway"]
+    name: Text
+    face: FaceReference
+    # Cut in a bore: a hub's keyseat, whose key comes with the shaft's keyway.
+    bore: Literal[True] = Field(default=None)
+    at_mm: float = Field(ge=0, le=_MAX_LENGTH_MM)
+    from_far_end: bool = Field(default=None)
+    angle_deg: float = Field(ge=-360, le=360)
+    standard: KeyReference
+    check: KeyCheck = Field(default=None)
+    metadata: Metadata
+
+
+class RingReference(DocumentModel):
+    """A standard retaining ring, sized by the diameter of the shaft its groove is cut in."""
+
+    component: Literal["retaining-ring"]
+    standard: Literal["din471"]
+
+
+class RingCheck(DocumentModel):
+    """The axial load stated against a retaining ring."""
+
+    axial_n: float = Field(ge=0, le=1e9)
+    abutment: Literal["sharp", "chamfered"]
+    strength_mpa: Positive = Field(default=None)
+
+
+class RingGrooveFeature(DocumentModel):
+    """A groove for a standard retaining ring round a shaft (2.35). ``at_mm`` is the edge margin."""
+
+    id: Text
+    kind: Literal["ring-groove"]
+    name: Text
+    face: FaceReference
+    at_mm: float = Field(ge=0, le=_MAX_LENGTH_MM)
+    from_far_end: bool = Field(default=None)
+    standard: RingReference
+    check: RingCheck = Field(default=None)
+    metadata: Metadata
+
+
+ModifierFeature = (
+    CutFeature | HoleFeature | FilletFeature | ChamferFeature | PatternFeature | ThreadFeature | KeywayFeature | RingGrooveFeature
+)
 
 
 PartFeature = Annotated[
@@ -761,9 +830,6 @@ class Limit(DocumentModel):
     # Null means the user entered the value.
     source: LimitSource | None
     note: Text = Field(default=None)
-
-
-Positive = Annotated[float, Field(gt=0, le=_MAX_LENGTH_MM)]
 
 
 class NumberLimit(Limit):
@@ -1394,7 +1460,7 @@ def _feature_faces(feature: Any) -> list[FaceReference]:
     def of(base: Any) -> list[FaceReference]:
         return [base.face] if isinstance(base, FacePlaneBase) else []
 
-    if isinstance(feature, HoleFeature | ThreadFeature):
+    if isinstance(feature, HoleFeature | ThreadFeature | KeywayFeature | RingGrooveFeature):
         return [feature.face]
     if isinstance(feature, FilletFeature | ChamferFeature):
         return [face for edge in feature.edges for face in edge.faces]
@@ -1597,7 +1663,7 @@ class ShearPlane(DocumentModel):
 
     count: Annotated[int, Field(ge=1, le=8)] | None
     through: Literal["threads", "shank"]
-    # Optional (2.35): a pin's shear strength of the designer's own, in place of the table's.
+    # Optional (2.36): a pin's shear strength of the designer's own, in place of the table's.
     strength_mpa: Annotated[float, Field(gt=0, le=1e5)] = Field(default=None)
 
 
@@ -2151,7 +2217,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.35"] = Field(alias="schema_version")
+    schema_version: Literal["2.36"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2281,8 +2347,9 @@ def upgrade_document(data: Any) -> Any:
     from edges and a sketch may record its snap relations, joins and dimension places, all in metadata. A held hole
     rebuilds differently, so a reader without that must refuse the file. Version 2.34 added countersunk screws and
     inch hex, pan and set screws, a hole's optional counterbore or countersink ``seat`` and the cone section of a
-    stack primitive. Version 2.35 added dowel and clevis pins beside screws and a pin's stated shear strength. Every
-    change is deterministic, so a part and the copy pinned inside an assembly stay identical.
+    stack primitive, and 2.35 the keyway and ring groove features. Version 2.36 added dowel and clevis pins beside
+    screws and a pin's stated shear strength. Every change is deterministic, so a part and the copy pinned inside an
+    assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

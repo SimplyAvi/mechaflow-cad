@@ -189,6 +189,8 @@
 /* Four copies of one thing, and a screw's slanted flights. */
 .glyph-pattern { border: 0; background: radial-gradient(circle at center, var(--pw-blue) 2.2px, transparent 2.7px) 0 0 / 5.5px 5.5px; }
 .glyph-thread { background: repeating-linear-gradient(-30deg, var(--pw-blue) 0 1.5px, transparent 1.5px 3.5px); }
+.glyph-keyway { border-radius: 50%; background: linear-gradient(var(--pw-blue), var(--pw-blue)) center top / 4px 5px no-repeat; }
+.glyph-ring-groove { background: linear-gradient(90deg, var(--pw-blue) 0 30%, transparent 30% 55%, var(--pw-blue) 55%); }
 .tree-row.is-failed .tree-detail { color: #8a4c06; font-weight: 600; }
 .tree-row.is-failed .tree-glyph { border-color: var(--pw-amber); }
 .precision-app .tree-empty { margin: 8px 4px 0; color: var(--pw-muted); font-size: 12px; }
@@ -1076,6 +1078,7 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .panel-shear { margin-top: 8px; scroll-margin-bottom: 56px; }
 .panel-shear summary { min-height: 28px; cursor: pointer; line-height: 28px; }
 .panel-shear .panel-field { margin-top: 0; }
+.panel-shear .panel-field + .panel-field { margin-top: 8px; }
 .panel-shear .panel-pair { margin-top: 8px; }
 /* A list choice, and the button that lets the next click in the view make it. */
 .panel-aimed { display: flex; align-items: flex-end; gap: 6px; margin-top: 8px; }

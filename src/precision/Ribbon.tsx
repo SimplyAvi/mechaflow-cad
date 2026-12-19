@@ -25,7 +25,7 @@ const columns = (size: CommandSize, ids: CommandId[]) =>
 const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] => ({
   features: [
     { label: 'Add material', large: ['extrude', 'revolve'], medium: ['editDepth'] },
-    { label: 'Remove material', large: ['cut'], medium: ['hole', 'thread', 'fasteners'] },
+    { label: 'Remove material', large: ['cut'], medium: ['hole', 'thread', 'keyway', 'ringGroove', 'fasteners'] },
     { label: 'Pattern', medium: ['linearPattern', 'circularPattern', 'mirror'] },
     { label: 'Edges', medium: ['fillet', 'chamfer'] },
     { label: 'Reference', medium: ['datumPlane', 'connector'] },
@@ -116,7 +116,7 @@ export function Ribbon({ commands, modeling, singleKeys, onExplain }: RibbonProp
   const toFix = commands.checks.badge;
 
   const documentBar = <div key="bar" className="document-bar">
-    {!sketching && barGroup('Document', ['newDesign', 'newPart', 'newAssembly', 'newScrew', 'newPin', 'open', 'save', 'download'])}
+    {!sketching && barGroup('Document', ['newDesign', 'newPart', 'newAssembly', 'newScrew', 'newPin', 'newShaft', 'open', 'save', 'download'])}
     {barGroup('Edit', ['undo', 'redo'])}
     {!sketching && <>
       {barGroup('Automate', ['propose', 'proposals', 'partTree'])}

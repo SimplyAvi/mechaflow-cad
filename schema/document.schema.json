@@ -2373,7 +2373,7 @@
     },
     "FastenerFeature": {
       "additionalProperties": false,
-      "description": "The solid of a standard screw or pin modelled as its own part (2.30; pins 2.35).",
+      "description": "The solid of a standard screw or pin modelled as its own part (2.30; pins 2.36).",
       "properties": {
         "id": {
           "maxLength": 4096,
@@ -2486,9 +2486,11 @@
                   "fillet": "#/$defs/FilletFeature",
                   "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
+                  "keyway": "#/$defs/KeywayFeature",
                   "pattern": "#/$defs/PatternFeature",
                   "plane": "#/$defs/PlaneFeature",
                   "revolve": "#/$defs/RevolveFeature",
+                  "ring-groove": "#/$defs/RingGrooveFeature",
                   "sketch": "#/$defs/SketchFeature",
                   "thread": "#/$defs/ThreadFeature"
                 },
@@ -2530,6 +2532,12 @@
                 },
                 {
                   "$ref": "#/$defs/ThreadFeature"
+                },
+                {
+                  "$ref": "#/$defs/KeywayFeature"
+                },
+                {
+                  "$ref": "#/$defs/RingGrooveFeature"
                 }
               ]
             },
@@ -2551,9 +2559,11 @@
                   "fillet": "#/$defs/FilletFeature",
                   "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
+                  "keyway": "#/$defs/KeywayFeature",
                   "pattern": "#/$defs/PatternFeature",
                   "plane": "#/$defs/PlaneFeature",
                   "revolve": "#/$defs/RevolveFeature",
+                  "ring-groove": "#/$defs/RingGrooveFeature",
                   "sketch": "#/$defs/SketchFeature",
                   "thread": "#/$defs/ThreadFeature"
                 },
@@ -2595,6 +2605,12 @@
                 },
                 {
                   "$ref": "#/$defs/ThreadFeature"
+                },
+                {
+                  "$ref": "#/$defs/KeywayFeature"
+                },
+                {
+                  "$ref": "#/$defs/RingGrooveFeature"
                 }
               ]
             },
@@ -3304,6 +3320,170 @@
         "safetyFactor"
       ],
       "title": "InstanceDemand",
+      "type": "object"
+    },
+    "KeyCheck": {
+      "additionalProperties": false,
+      "description": "The torque stated across a key, with any strength known better than the default.",
+      "properties": {
+        "torqueNm": {
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Torquenm",
+          "type": "number"
+        },
+        "keyStrengthMpa": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Keystrengthmpa",
+          "type": "number"
+        },
+        "strengthMpa": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Strengthmpa",
+          "type": "number"
+        },
+        "matingStrengthMpa": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Matingstrengthmpa",
+          "type": "number"
+        }
+      },
+      "required": [
+        "torqueNm"
+      ],
+      "title": "KeyCheck",
+      "type": "object"
+    },
+    "KeyReference": {
+      "additionalProperties": false,
+      "description": "A standard parallel key. Its section and keyseat depths are read from the standard's table by the\ndiameter of the shaft or bore it is cut in.",
+      "properties": {
+        "component": {
+          "const": "key",
+          "title": "Component",
+          "type": "string"
+        },
+        "standard": {
+          "enum": [
+            "din6885",
+            "asme-b17.1"
+          ],
+          "title": "Standard",
+          "type": "string"
+        },
+        "form": {
+          "enum": [
+            "A",
+            "B"
+          ],
+          "title": "Form",
+          "type": "string"
+        },
+        "lengthMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Lengthmm",
+          "type": "number"
+        },
+        "grade": {
+          "enum": [
+            "C45+C",
+            "E295GC+C",
+            "S235JRC+C"
+          ],
+          "title": "Grade",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "standard",
+        "form",
+        "lengthMm",
+        "grade"
+      ],
+      "title": "KeyReference",
+      "type": "object"
+    },
+    "KeywayFeature": {
+      "additionalProperties": false,
+      "description": "A keyseat for a standard key in a round shaft or along a round bore (2.35).",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "keyway",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "face": {
+          "$ref": "#/$defs/FaceReference"
+        },
+        "bore": {
+          "const": true,
+          "default": null,
+          "title": "Bore",
+          "type": "boolean"
+        },
+        "atMm": {
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Atmm",
+          "type": "number"
+        },
+        "fromFarEnd": {
+          "default": null,
+          "title": "Fromfarend",
+          "type": "boolean"
+        },
+        "angleDeg": {
+          "maximum": 360,
+          "minimum": -360,
+          "title": "Angledeg",
+          "type": "number"
+        },
+        "standard": {
+          "$ref": "#/$defs/KeyReference"
+        },
+        "check": {
+          "$ref": "#/$defs/KeyCheck",
+          "default": null
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "face",
+        "atMm",
+        "angleDeg",
+        "standard",
+        "metadata"
+      ],
+      "title": "KeywayFeature",
       "type": "object"
     },
     "Layout": {
@@ -4975,9 +5155,11 @@
                 "fillet": "#/$defs/FilletFeature",
                 "hole": "#/$defs/HoleFeature",
                 "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
+                "keyway": "#/$defs/KeywayFeature",
                 "pattern": "#/$defs/PatternFeature",
                 "plane": "#/$defs/PlaneFeature",
                 "revolve": "#/$defs/RevolveFeature",
+                "ring-groove": "#/$defs/RingGrooveFeature",
                 "sketch": "#/$defs/SketchFeature",
                 "thread": "#/$defs/ThreadFeature"
               },
@@ -5019,6 +5201,12 @@
               },
               {
                 "$ref": "#/$defs/ThreadFeature"
+              },
+              {
+                "$ref": "#/$defs/KeywayFeature"
+              },
+              {
+                "$ref": "#/$defs/RingGrooveFeature"
               }
             ]
           },
@@ -5467,7 +5655,7 @@
     },
     "PinHoleStandard": {
       "additionalProperties": false,
-      "description": "The pin a hole is made for (2.35). A null length is whatever suits what the pin joins.",
+      "description": "The pin a hole is made for (2.36). A null length is whatever suits what the pin joins.",
       "properties": {
         "component": {
           "const": "pin",
@@ -5538,7 +5726,7 @@
     },
     "PinReference": {
       "additionalProperties": false,
-      "description": "An industry-standard dowel or clevis pin: what it is and its size (2.35). Its dimensions and\nstrength come from the standard's table in the frontend, never from the document.",
+      "description": "An industry-standard dowel or clevis pin: what it is and its size (2.36). Its dimensions and\nstrength come from the standard's table in the frontend, never from the document.",
       "properties": {
         "component": {
           "const": "pin",
@@ -5588,7 +5776,7 @@
     },
     "PinShearCheck": {
       "additionalProperties": false,
-      "description": "The load across a pin that the designer states for a hole (2.35).",
+      "description": "The load across a pin that the designer states for a hole (2.36).",
       "properties": {
         "shearN": {
           "maximum": 1000000000.0,
@@ -6263,6 +6451,123 @@
         "metadata"
       ],
       "title": "RevolveFeature",
+      "type": "object"
+    },
+    "RingCheck": {
+      "additionalProperties": false,
+      "description": "The axial load stated against a retaining ring.",
+      "properties": {
+        "axialN": {
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Axialn",
+          "type": "number"
+        },
+        "abutment": {
+          "enum": [
+            "sharp",
+            "chamfered"
+          ],
+          "title": "Abutment",
+          "type": "string"
+        },
+        "strengthMpa": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Strengthmpa",
+          "type": "number"
+        }
+      },
+      "required": [
+        "axialN",
+        "abutment"
+      ],
+      "title": "RingCheck",
+      "type": "object"
+    },
+    "RingGrooveFeature": {
+      "additionalProperties": false,
+      "description": "A groove for a standard retaining ring round a shaft (2.35). ``at_mm`` is the edge margin.",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "ring-groove",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "face": {
+          "$ref": "#/$defs/FaceReference"
+        },
+        "atMm": {
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Atmm",
+          "type": "number"
+        },
+        "fromFarEnd": {
+          "default": null,
+          "title": "Fromfarend",
+          "type": "boolean"
+        },
+        "standard": {
+          "$ref": "#/$defs/RingReference"
+        },
+        "check": {
+          "$ref": "#/$defs/RingCheck",
+          "default": null
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "face",
+        "atMm",
+        "standard",
+        "metadata"
+      ],
+      "title": "RingGrooveFeature",
+      "type": "object"
+    },
+    "RingReference": {
+      "additionalProperties": false,
+      "description": "A standard retaining ring, sized by the diameter of the shaft its groove is cut in.",
+      "properties": {
+        "component": {
+          "const": "retaining-ring",
+          "title": "Component",
+          "type": "string"
+        },
+        "standard": {
+          "const": "din471",
+          "title": "Standard",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "standard"
+      ],
+      "title": "RingReference",
       "type": "object"
     },
     "RouteWaypoint": {
@@ -7595,7 +7900,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.35",
+      "const": "2.36",
       "title": "Schema Version",
       "type": "string"
     },

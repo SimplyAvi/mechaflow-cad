@@ -4,14 +4,15 @@
 
 import type { BomLine } from '../library/bom';
 import { categoryLabels, type Category } from '../library/catalog';
+import { shaftPartLabels, type ShaftPartKind } from '../library/shaftStandards';
 import type { HarnessLine } from '../precision/harness';
 import { distanceKm } from '../shops/estimate';
 import type { Coordinates, Shop } from '../shops/schema';
 import { storeTypeOf, type StoreType } from '../shops/storeTypes';
 
 /** What a design buys: a library part's category, or the harness's wire and connectors, which are bought by the length and the piece. */
-export type BuyKind = Category | 'wire' | 'connector';
-export const buyKindLabels: Readonly<Record<BuyKind, string>> = { ...categoryLabels, wire: 'Wire', connector: 'Connectors' };
+export type BuyKind = Category | ShaftPartKind | 'wire' | 'connector';
+export const buyKindLabels: Readonly<Record<BuyKind, string>> = { ...categoryLabels, ...shaftPartLabels, wire: 'Wire', connector: 'Connectors' };
 
 /** What each kind of standard part is usually sold by, as general guidance and not as stock. */
 export const mayBeSoldAt: Readonly<Record<BuyKind, { types: readonly StoreType[]; note: string; words: readonly string[] }>> = {
@@ -19,6 +20,8 @@ export const mayBeSoldAt: Readonly<Record<BuyKind, { types: readonly StoreType[]
   nut: { types: ['hardware', 'diy', 'trade'], note: 'Sold with the matching screws and bolts.', words: ['nut', 'fastener', 'bolt'] },
   washer: { types: ['hardware', 'diy', 'trade'], note: 'Sold with the matching screws and bolts.', words: ['washer', 'fastener'] },
   pin: { types: ['hardware', 'trade'], note: 'A hardware shop may hold a few sizes; an engineering or fastener supplier stocks the standard range.', words: ['pin', 'fastener'] },
+  key: { types: ['trade', 'hardware'], note: 'Key stock is sold by the length and cut to size; bearing and power-transmission suppliers also sell cut keys.', words: ['key stock', 'keystock', 'bearing', 'power transmission'] },
+  'retaining-ring': { types: ['trade', 'hardware'], note: 'Retaining rings (circlips) are sold by fastener and bearing suppliers, by the piece or in assortments; fitting them takes circlip pliers.', words: ['circlip', 'retaining ring', 'fastener', 'bearing'] },
   bearing: { types: ['trade', 'hardware'], note: 'Trade and industrial suppliers are the usual place; a hardware store may carry a few common sizes.', words: ['bearing'] },
   cable: { types: ['trade', 'hardware'], note: 'Wire rope and braided cord are sold by the length; a marine, rigging or hardware supplier cuts them and may fit the ends.', words: ['rope', 'rigging', 'wire', 'marine'] },
   motor: { types: ['trade', 'electronics'], note: 'Stepper and servo motors are usually bought from a trade or electronics supplier rather than a hardware store.', words: ['motor'] },
@@ -47,7 +50,7 @@ export interface BuyGroup {
   note: string;
 }
 
-const order: readonly BuyKind[] = ['screw', 'nut', 'washer', 'pin', 'bearing', 'cable', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'wire', 'connector'];
+const order: readonly BuyKind[] = ['screw', 'nut', 'washer', 'pin', 'key', 'retaining-ring', 'bearing', 'cable', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'wire', 'connector'];
 
 /** The standard parts and the harness of a design, grouped by what they are. Wire is told by its gauge and colour, connectors by type and pins. */
 export function buyGroups(standard: readonly BomLine[], harness: readonly HarnessLine[] = []): BuyGroup[] {

@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.35",
+  "schema_version": "2.36",
   "document": {
     "kind": "assembly",
     "id": "81003817-bf4e-4060-9e00-a80cca407ef4",

@@ -7,7 +7,9 @@ import { trustLabels } from '../analysis/registry';
 import { analyzeDesign, type DesignAnalyses } from '../analysis/run';
 import { requirementText } from '../intent/brief';
 import { asLoaded } from '../library/shearPlanes';
-import { billOfMaterials } from '../library/bom';
+import { billOfMaterials, isShaftPart } from '../library/bom';
+import { componentSources } from '../library/standards';
+import { keySourceId, ringSourceId } from '../library/shaftStandards';
 import { itemFor, sharedView, type LibraryView } from '../library/view';
 import { checkSelection, checkText } from '../library/selection';
 import { shortName, stateLabels } from '../references/links';
@@ -391,6 +393,10 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
   // Standard parts
   heading(2, 'Standard parts and selection checks');
   const bought = designs.flatMap(design => billOfMaterials(design, library, rebuilt).lines.filter(line => line.kind === 'standard').map(line => {
+    if (isShaftPart(line)) {
+      const source = componentSources.find(item => item.id === (line.category === 'retaining-ring' ? ringSourceId : keySourceId(line.designation.startsWith('ASME') ? 'asme-b17.1' : 'din6885')));
+      return [design.name, String(line.quantity), line.name, line.designation, 'Judged with its shaft', 'See Checks', source ? { text: `${source.issuingBody}: ${source.title}`, href: source.url } : 'No source'];
+    }
     const loaded = asLoaded(design, library, rebuilt);
     const placed = design.instances.filter(instance => {
       const part = resolvePart(design, instance.reference);

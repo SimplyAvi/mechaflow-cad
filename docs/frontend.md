@@ -70,11 +70,11 @@ A slim bar under the header holds the commands of the whole document, and the ri
 
 Every command has an icon and one of three sizes: the main command of a group is large, with its label under the icon; the rest sit two high with the label beside it; the drawing tools and sketch relations, and Open, Save, Download, Undo and Redo on the command bar and Fit, Tree and References on the view bar, are icons alone, named in their tooltip and accessible name. **Show labels on all tools**, under Help, puts the words back on those too, for whoever reads rather than knows the shapes; it is kept with the browser or desktop profile. On a narrow screen, which has no tooltips, every command shows its label and the bar and ribbon scroll sideways in one row, ribbon first. The icons are [Lucide](https://lucide.dev) (ISC, [notice](../public/licenses/lucide.txt)); the few CAD actions Lucide lacks are drawn on the same grid and stroke in `cadIcons.ts`. Icons of commands that draw, constrain, or make or change solid geometry are blue, the others graphite.
 
-The command bar holds New design, New part, New assembly, [New screw](standard-parts.md#a-hole-made-for-a-screw), [New pin](standard-parts.md#pins), Open, Save and Download; Undo and Redo; Propose, Proposals and Part tree; Standard parts (parts only; an assembly has it on its tab), 2D drawing and Sourcing; and the Learning switch. A sketch leaves only Undo, Redo and Learning there. Fit, Tree and References are on the bar over the view beside the standard views, and the unit system and display units are in the status bar.
+The command bar holds New design, New part, New assembly, [New screw](standard-parts.md#a-hole-made-for-a-screw), [New pin](standard-parts.md#pins), [New shaft](shafts.md), Open, Save and Download; Undo and Redo; Propose, Proposals and Part tree; Standard parts (parts only; an assembly has it on its tab), 2D drawing and Sourcing; and the Learning switch. A sketch leaves only Undo, Redo and Learning there. Fit, Tree and References are on the bar over the view beside the standard views, and the unit system and display units are in the status bar.
 
 With nothing open, commands that have nothing to act on are left out rather than greyed, as are tabs that would be empty. Otherwise a command that cannot run stays, and says why.
 
-The ribbon opens the tab for the next step: Sketch for an empty part or an open sketch, Features once there is something to build on, Assembly for an assembly. A tab picked by hand stays until the document or that next step changes. A face or edge selected in the view is taken as the start of a new Hole, Thread, Datum plane, Fillet or Chamfer.
+The ribbon opens the tab for the next step: Sketch for an empty part or an open sketch, Features once there is something to build on, Assembly for an assembly. A tab picked by hand stays until the document or that next step changes. A face or edge selected in the view is taken as the start of a new Hole, Thread, Keyway, Ring groove, Datum plane, Fillet or Chamfer.
 
 ### Planes, patterns and threads
 
@@ -85,6 +85,8 @@ The ribbon opens the tab for the next step: Sketch for an empty part or an open 
 **Linear pattern**, **Circular pattern** and **Mirror** copy cuts, holes and other patterns. Choose what to copy by ticking it or clicking it on the model. A linear pattern runs along X, Y, Z or a straight edge, optionally in a second direction; a circular one turns about X, Y, Z or a round face; a mirror reflects about a plane or a flat face. The outlines of the copies are drawn before the feature is made. Every copy must remove material, or the panel says which one does not. A pattern makes at most 200 copies in all, counting every copy of a pattern it copies.
 
 **Thread** records a cosmetic thread on a hole or shaft: a standard size (ISO metric coarse and fine, UNC, UNF) and its length, full or measured from either end. The size a hole was drilled to be tapped for is offered first. The thread is drawn on the model and called out on the [2D drawing](drawings.md); the solid and its exports keep the drilled or turned diameter.
+
+**Keyway** and **Ring groove** cut a seat for a standard parallel key or retaining ring into a round shaft (or, for a keyway, a bore), sized by its diameter, and say whether it takes a stated load. See [shafts](shafts.md).
 
 All of these stay in the feature tree: double-click to edit, and what is built on a feature must be removed before it.
 

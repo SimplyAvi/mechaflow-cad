@@ -5,6 +5,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { kernelPart, type KernelEvaluation, type KernelPart, type MeshTolerance } from '../kernel/types';
 import { usd } from '../library/catalog';
+import type { Rebuilt } from '../precision/partSolid';
 import type { LibraryView } from '../library/view';
 import { isPrintSetup, type CadDocument, type PartDocument } from '../precision/documents';
 import { needsKernel } from '../precision/partSolid';
@@ -66,6 +67,8 @@ export interface SourcingViewProps {
   openProject: () => Promise<ProjectDirectory>;
   shared: (() => ProjectDirectory) | null;
   library: LibraryView;
+  /** The built solids of the open design, which size its shafts' keys and rings. */
+  rebuilt?: Rebuilt;
   evaluate: (part: KernelPart) => Promise<KernelEvaluation>;
   /** The solid with its drawing views and STEP file. */
   packetSolid: (part: KernelPart) => Promise<KernelEvaluation>;
@@ -75,7 +78,7 @@ export interface SourcingViewProps {
   today: string;
 }
 
-export function SourcingView({ documents, activeId, openProject, shared, library, evaluate, packetSolid, meshSolid, onOpenPart, onClose, today }: SourcingViewProps) {
+export function SourcingView({ documents, activeId, openProject, shared, library, rebuilt, evaluate, packetSolid, meshSolid, onOpenPart, onClose, today }: SourcingViewProps) {
   const view = useRef<HTMLDivElement>(null);
   useEffect(() => { view.current?.focus({ preventScroll: true }); }, []);
   const choices = useSourcingPlan(openProject);
@@ -96,7 +99,7 @@ export function SourcingView({ documents, activeId, openProject, shared, library
   const designs = sourcingDocuments(documents);
   const [designId, setDesignId] = useState(activeId);
   const design = designs.find(item => item.id === designId) ?? designs[0];
-  const needs: DesignNeeds = design ? designNeeds(design, documents, library) : { custom: [], notModeled: [], standard: [], harness: [], unroutedRuns: 0, unchosen: [] };
+  const needs: DesignNeeds = design ? designNeeds(design, documents, library, rebuilt) : { custom: [], notModeled: [], standard: [], harness: [], unroutedRuns: 0, unchosen: [] };
 
   const needed = choices.plan.neededWithinDays ?? null;
   const rows: Row[] = needs.custom.map(item => {

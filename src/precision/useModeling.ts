@@ -3,6 +3,7 @@ import { Vector3 } from 'three';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import { pinGradeName, pinTypes } from '../library/pinStandards';
 import { standardName, seatMade } from '../library/standards';
+import { keyStandardNames } from '../library/shaftStandards';
 import type { GeometryKernel } from '../kernel/client';
 import { edgeKey, faceKey, fromFaceUV, heldPositions, holdCenter, sameDirection, type EdgeDatum } from '../kernel/references';
 import { kernelPart, type KernelFace, type KernelPart, type KernelSolid } from '../kernel/types';
@@ -93,6 +94,9 @@ export function featureDetail(feature: AuthoredFeature | SweptFeature, units: Au
   }
   if (feature.kind === 'plane') return feature.definition.kind === 'offset' ? `Offset ${length(feature.definition.offsetMm)}` : 'Through 3 points';
   if (feature.kind === 'thread') return `${feature.designation}, ${feature.lengthMm === null ? 'full length' : `${length(feature.lengthMm)} long`}`;
+  // The tree shows what comes before the comma, so that is the short of it.
+  if (feature.kind === 'keyway') return `${length(feature.standard.lengthMm)} key, ${keyStandardNames[feature.standard.standard]} form ${feature.standard.form}`;
+  if (feature.kind === 'ring-groove') return `DIN 471, groove ${length(feature.atMm)} from the end`;
   if (feature.kind === 'pattern') {
     const { layout } = feature;
     if (layout.kind === 'mirror') return 'Mirrored';
@@ -623,8 +627,9 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     setPreselected(null);
     if (preselected.type === 'face') {
       const face = kernelFace(exactTopology, preselected.key);
-      // Only a face the feature can start from: round for a thread, flat for the others.
-      if (face && (editor.draft.kind === 'thread' ? face.cylinder : face.normal)) editor.chooseFace(face, undefined, exactTopology);
+      // Only a face the feature can start from: round for a thread or a shaft's features, flat for the others.
+      const round = editor.draft.kind === 'thread' || editor.draft.kind === 'keyway' || editor.draft.kind === 'ring-groove';
+      if (face && (round ? face.cylinder : face.normal)) editor.chooseFace(face, undefined, exactTopology);
     } else {
       const edge = kernelEdge(exactTopology, preselected.edge);
       if (edge?.ref) editor.toggleEdge(edge.ref, exactTopology);
@@ -697,7 +702,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       return;
     }
     const picked = !featureId && base && selected && element ? preselect(selected.feature, element.key, base.id) : null;
-    const wants = kind === 'hole' || kind === 'plane' || kind === 'thread' ? 'face' : kind === 'fillet' || kind === 'chamfer' ? 'edge' : null;
+    const wants = kind === 'hole' || kind === 'plane' || kind === 'thread' || kind === 'keyway' || kind === 'ring-groove' ? 'face' : kind === 'fillet' || kind === 'chamfer' ? 'edge' : null;
     setPreselected(picked?.type === wants ? picked : null);
     const chosen = selection?.kind === 'feature' ? selection.id : undefined;
     setPanel(null);
@@ -712,6 +717,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   /** A standard screw as a new part, with its panel open to size it. */
   const newScrew = () => editor.openFastener(documents.createFastener('screw'));
   const newPin = () => editor.openFastener(documents.createFastener('pin'));
+  const newShaft = () => documents.createShaft();
   /** The revolve panel turns the waiting sketch, or reopens a revolve already made. */
   const openRevolve = (featureId?: string | null) => {
     if (!part) return;
@@ -1321,7 +1327,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     evaluate: kernel.check,
     write,
     selection, selected, element, select, filter, setFilter, feature,
-    editor, openFeature, newScrew, newPin, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
+    editor, openFeature, newScrew, newPin, newShaft, closeFeature, submitFeature, removeFeature, startCut, discardSketch,
     connector, openConnector, places,
     /** Whether the open panel takes faces or edges of the exact solid, which is `topology` once built. */
     picksTopology: pickJob !== null,

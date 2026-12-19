@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.35';
+export const DOCUMENT_SCHEMA_VERSION = '2.36';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -52,7 +52,7 @@ export interface ScrewReference {
   lengthMm: number;
   grade: ScrewGrade;
 }
-/** The kinds of pin a design can reference (2.35): an ISO 8734 hardened dowel pin, an ISO 2338 dowel pin and an ISO 2341 clevis pin. */
+/** The kinds of pin a design can reference (2.36): an ISO 8734 hardened dowel pin, an ISO 2338 dowel pin and an ISO 2341 clevis pin. */
 export type PinType = 'dowel-hardened' | 'dowel' | 'clevis';
 export type PinGrade = 'hardened' | 'St' | 'A1';
 /** An industry-standard pin: what it is and its size. Its dimensions and strength come from the
@@ -95,7 +95,7 @@ export interface PinShearCheck {
   /** The shear strength of the pin's steel, where the designer has a better figure than the table's. */
   strengthMpa?: number;
 }
-/** The pin a hole is made for (2.35). The hole's diameter is the pin's nominal one, and its fit sets the tolerance. */
+/** The pin a hole is made for (2.36). The hole's diameter is the pin's nominal one, and its fit sets the tolerance. */
 export interface PinHoleStandard extends Omit<PinReference, 'lengthMm'> {
   /** Null is whatever length suits what the pin joins. */
   lengthMm: number | null;
@@ -105,6 +105,39 @@ export interface PinHoleStandard extends Omit<PinReference, 'lengthMm'> {
 export type HoleStandard = ScrewHoleStandard | PinHoleStandard;
 export const isPinHole = (standard: HoleStandard | undefined): standard is PinHoleStandard => standard?.component === 'pin';
 export const isScrewHole = (standard: HoleStandard | undefined): standard is ScrewHoleStandard => standard?.component === 'screw';
+/** The standard a parallel key and its keyseats are sized by: DIN 6885 (metric) or ASME B17.1 (inch). */
+export type KeyStandard = 'din6885' | 'asme-b17.1';
+export type KeyForm = 'A' | 'B';
+export type KeySteel = 'C45+C' | 'E295GC+C' | 'S235JRC+C';
+/** A standard parallel key (2.35). Its section and keyseat depths come from the standard's table by the
+ * diameter of the shaft or bore it is cut in (`library/shaftStandards.ts`), never from the document. */
+export interface KeyReference {
+  component: 'key';
+  standard: KeyStandard;
+  /** A has rounded ends, B square ones. */
+  form: KeyForm;
+  lengthMm: number;
+  grade: KeySteel;
+}
+/** The torque stated across a key, with any strength the designer knows better than the default. */
+export interface KeyCheck {
+  torqueNm: number;
+  keyStrengthMpa?: number;
+  /** Yield strength of the part the keyway is cut in, in place of its material's. */
+  strengthMpa?: number;
+  /** Yield strength of the hub on a shaft's keyway, or of the shaft in a bore's. */
+  matingStrengthMpa?: number;
+}
+/** A standard retaining ring (2.35), sized by the diameter of the shaft its groove is cut in. */
+export interface RingReference { component: 'retaining-ring'; standard: 'din471' }
+/** The axial load stated against a retaining ring. */
+export interface RingCheck {
+  axialN: number;
+  /** Whether what presses on the ring has a sharp edge or a chamfer at it. */
+  abutment: 'sharp' | 'chamfered';
+  /** Yield strength of the shaft, in place of its material's. */
+  strengthMpa?: number;
+}
 export type PartFeature = SketchFeature
   | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
   | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata }
@@ -159,8 +192,25 @@ export type ModifierFeature =
   | { id: string; kind: 'chamfer'; name: string; edges: EdgeReference[]; distanceMm: number; metadata: Metadata }
   /** Copies of earlier cuts, holes and patterns. */
   | { id: string; kind: 'pattern'; name: string; sources: string[]; layout: PatternLayout; metadata: Metadata }
-  | ThreadFeature;
-const modifierKinds: ReadonlySet<PartFeature['kind']> = new Set<ModifierFeature['kind']>(['cut', 'hole', 'fillet', 'chamfer', 'pattern', 'thread']);
+  | ThreadFeature
+  | KeywayFeature
+  | RingGrooveFeature;
+/** A keyseat for a standard key, cut in a round shaft or along a round bore (2.35). On a shaft it starts
+ * `atMm` from an end of the round face, measured like a thread's length; along a bore it runs the whole
+ * face. `angleDeg` turns it about the axis from the top. */
+export interface KeywayFeature {
+  id: string; kind: 'keyway'; name: string; face: FaceReference;
+  /** Cut in a bore: a hub's keyseat, whose key comes with the shaft's keyway. */
+  bore?: true;
+  atMm: number; fromFarEnd?: boolean; angleDeg: number; standard: KeyReference; check?: KeyCheck; metadata: Metadata;
+}
+/** A groove for a standard retaining ring round a shaft (2.35). `atMm` is the edge margin: from an end
+ * of the round face to the groove. */
+export interface RingGrooveFeature {
+  id: string; kind: 'ring-groove'; name: string; face: FaceReference;
+  atMm: number; fromFarEnd?: boolean; standard: RingReference; check?: RingCheck; metadata: Metadata;
+}
+const modifierKinds: ReadonlySet<PartFeature['kind']> = new Set<ModifierFeature['kind']>(['cut', 'hole', 'fillet', 'chamfer', 'pattern', 'thread', 'keyway', 'ring-groove']);
 export const isModifier = (feature: PartFeature): feature is ModifierFeature => modifierKinds.has(feature.kind);
 
 const planeBaseRefs = (base: PlaneBase): string[] => [base.kind === 'face' ? base.face.featureId : base.planeId];
@@ -169,7 +219,7 @@ export function featureFaces(feature: PartFeature): FaceReference[] {
   const of = (base: PlaneBase) => base.kind === 'face' ? [base.face] : [];
   switch (feature.kind) {
     case 'sketch': return feature.face ? [feature.face] : [];
-    case 'hole': case 'thread': return [feature.face];
+    case 'hole': case 'thread': case 'keyway': case 'ring-groove': return [feature.face];
     case 'fillet': case 'chamfer': return feature.edges.flatMap(edge => edge.faces);
     case 'plane': return feature.definition.kind === 'offset' ? of(feature.definition.from)
       : feature.definition.points.flatMap(point => point.kind === 'corner' ? point.faces : []);
@@ -462,7 +512,7 @@ export interface ShearPlane {
   /** How many planes cut the screw or pin; null counts the parts it holds. */
   count: number | null;
   through: 'threads' | 'shank';
-  /** A pin's shear strength, where the designer has a better figure than the table's (2.35). */
+  /** A pin's shear strength, where the designer has a better figure than the table's (2.36). */
   strengthMpa?: number;
 }
 export interface AssemblyInstance {

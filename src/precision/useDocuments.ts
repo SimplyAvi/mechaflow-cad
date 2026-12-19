@@ -4,7 +4,7 @@ import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
 import { editDocument, parseDocument, saveDocument } from './documentFile';
 import { canonicalJson, nativeExtension, newAssembly, newPart, type AssemblyDocument, type CadDocument, type DesignBrief, type DocumentFile, type PartDocument } from './documents';
-import { firstPin, firstScrew, newFastenerPart } from './partAuthoring';
+import { firstPin, firstScrew, newFastenerPart, newShaftPart } from './partAuthoring';
 import { encode, MAX_FILE_BYTES, ProjectError, type ProjectDirectory } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
 import type { DesktopProjectBridge } from './desktopProjectDirectory';
@@ -315,6 +315,10 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       const part = newFastenerPart(component === 'pin' ? firstPin : firstScrew);
       start(saveDocument(part), true);
       return part;
+    },
+    /** A shaft as an ordinary part, ready for its keyway and ring grooves. */
+    createShaft() {
+      start(saveDocument(newShaftPart(nextName('Shaft'))), true);
     },
     /** A new assembly with a first change already made, so Undo takes it back. */
     startAssembly(build: (blank: AssemblyDocument) => AssemblyDocument, label: string, message: string) {

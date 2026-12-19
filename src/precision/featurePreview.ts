@@ -1,6 +1,7 @@
 /* What the open feature panel marks on the model: what has been chosen, and what it will make. */
 import { edgeKey, faceKey, fromFaceUV } from '../kernel/references';
 import type { KernelSolid } from '../kernel/types';
+import { keySeat, ringSize } from '../library/shaftStandards';
 import type { AuthoringUnit } from '../types';
 import { typedLength } from '../units/typedLength';
 import type { PartDocument, PlaneBase, PlanePoint } from './documents';
@@ -10,6 +11,7 @@ import type { PlaneFrame, Vec3 } from './model';
 import { patternTransforms, transformPoint } from './patterns';
 import { partMiddle } from './partSolid';
 import { framePoint, normalFrame, offsetFrame, planeKeyOf, pointsFrame, squareOver } from './planes';
+import { keywayOutline, roundSurfaces, shaftCircle, shaftFrame, surfaceRef } from './shaftSeat';
 import { threadLines, threadOn, threadSize } from './threads';
 import { noHighlight, type Highlight } from './TopologyScene';
 
@@ -110,6 +112,28 @@ export function featurePreview(draft: FeatureDraft, context: PreviewContext, hov
       loops = [helix, circle];
     }
     return { faces: [...draft.face ? [faceKey(draft.face)] : [], ...hovered.faces], edges: [], loops };
+  }
+  if (draft.kind === 'keyway' || draft.kind === 'ring-groove') {
+    const surface = draft.face && solid && roundSurfaces(solid, context.part).find(item => item.key === faceKey(draft.face!));
+    const loops: Vec3[][] = [];
+    const at = typedLength(draft.at, units);
+    if (surface && draft.kind === 'ring-groove') {
+      const ring = ringSize(surface.cylinder.radiusMm * 2);
+      if (ring && at >= 0) {
+        const frame = shaftFrame(surface.cylinder, draft.fromFarEnd);
+        loops.push(shaftCircle(frame, at), shaftCircle(frame, at + ring.grooveWidthMm));
+      }
+    } else if (surface && draft.kind === 'keyway') {
+      const seat = keySeat(draft.keyStandard, surface.cylinder.radiusMm * 2);
+      const angle = draft.angle.trim() ? Number(draft.angle) : NaN;
+      const length = typedLength(draft.length, units);
+      // A bore's keyseat runs its whole length, and lies inside it, where an outline would not show.
+      if (seat && !surface.cylinder.internal && at >= 0 && length > 0 && Number.isFinite(angle)) {
+        loops.push(keywayOutline(shaftFrame(surface.cylinder, draft.fromFarEnd, angle), at, length, seat.widthMm, draft.form === 'A'));
+      }
+    }
+    const shown = surface ? solid!.faces.filter(face => faceKey(surfaceRef(face.ref)) === surface.key).map(face => faceKey(face.ref)) : [];
+    return { faces: [...shown, ...hovered.faces], edges: [], ...loops.length && { loops } };
   }
   if (draft.kind === 'pattern') {
     const sources = copiedWith(context.part, draft.sources);

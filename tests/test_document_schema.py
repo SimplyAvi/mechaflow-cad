@@ -721,16 +721,16 @@ def test_planes_patterns_and_threads_round_trip_and_a_2_26_document_opens_withou
     assert dump_document(read_document(earlier))["schema_version"] == DOCUMENT_SCHEMA_VERSION
 
 
-@pytest.mark.parametrize("version", ["2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34"])
+@pytest.mark.parametrize("version", ["2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35"])
 def test_an_earlier_document_with_planes_patterns_and_threads_opens_unchanged_as_the_current_version(version: str) -> None:
     saved = load("referenced.mfpart.json")
     opened = dump_document(read_document({**saved, "schema_version": version}))
     assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
-@pytest.mark.parametrize("version", ["2.29", "2.30", "2.31", "2.32", "2.33", "2.34"])
+@pytest.mark.parametrize("version", ["2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35"])
 def test_an_earlier_part_with_sketches_on_faces_and_revolves_opens_unchanged_as_the_current_version(version: str) -> None:
-    """2.30 to 2.35 add only optional fields, a feature kind and metadata records, so each step from 2.29 changes the number alone."""
+    """2.30 to 2.36 add only optional fields, feature kinds and metadata records, so each step from 2.29 changes the number alone."""
     saved = load("modeled.mfpart.json")
     opened = dump_document(read_document({**saved, "schema_version": version}))
     assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
@@ -747,15 +747,21 @@ def test_a_2_33_part_opens_as_the_current_version_and_keeps_the_records_2_33_add
     assert dump_document(read_document({**saved, "schema_version": "2.33"})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 
 
-def test_a_2_34_counterbored_hole_opens_unchanged_as_2_35() -> None:
-    """2.35 adds only pins beside screws, so the step from 2.34, and from 2.33, changes the number alone."""
+def test_a_2_34_counterbored_hole_opens_unchanged_as_2_36() -> None:
+    """2.36 adds only pins beside screws, so a screw's hole from 2.34 or 2.33 changes the number alone."""
     saved = load("featured.mfpart.json")
     hole = next(feature for feature in saved["document"]["features"] if feature["kind"] == "hole")
     screw = {"component": "screw", "type": "socket-head", "thread": "M5x0.8", "grade": "8.8", "lengthMm": None, "fit": "normal", "check": {"shearN": 250, "planes": 2, "through": "threads"}}
     for version, standard in (("2.34", {**screw, "seat": "counterbore"}), ("2.33", screw)):
         hole["standard"] = standard
         opened = dump_document(read_document({**saved, "schema_version": version}))
-        assert opened == {**saved, "schema_version": "2.35"}
+        assert opened == {**saved, "schema_version": "2.36"}
+
+
+def test_a_2_35_shaft_with_its_keyway_and_ring_groove_opens_unchanged_as_2_36() -> None:
+    saved = load("shafted.mfpart.json")
+    opened = dump_document(read_document({**saved, "schema_version": "2.35"}))
+    assert opened == {**saved, "schema_version": "2.36"}
 
 
 def test_a_hole_made_for_a_pin_is_kept_and_an_unknown_pin_is_refused() -> None:
@@ -773,6 +779,18 @@ def test_a_hole_made_for_a_pin_is_kept_and_an_unknown_pin_is_refused() -> None:
 def test_invalid_planes_patterns_and_threads_are_rejected(case: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         read_document(patched(load("referenced.mfpart.json"), case["set"]))
+
+
+def test_a_shaft_keeps_its_keyway_and_ring_groove() -> None:
+    saved = load("shafted.mfpart.json")
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+
+
+@pytest.mark.parametrize("case", load("invalid-shaft-cases.json"), ids=lambda case: case["name"])
+def test_invalid_keyways_and_ring_grooves_are_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("shafted.mfpart.json"), case["set"]))
 
 
 def test_the_documented_schema_versions_are_the_ones_the_reader_accepts() -> None:
@@ -801,7 +819,7 @@ def test_a_brief_may_record_requirements_with_nothing_said_and_an_earlier_docume
     schema_validator().validate(saved)
     assert dump_document(read_document(saved)) == saved
 
-    for version in ("2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34"):
+    for version in ("2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35"):
         earlier = copy.deepcopy(saved)
         earlier["schema_version"] = version
         assert dump_document(read_document(earlier)) == saved
