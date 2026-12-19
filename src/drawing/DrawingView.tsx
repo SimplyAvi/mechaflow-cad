@@ -81,9 +81,9 @@ export function DrawingView({ part, worn = null, draw, onChange, onExported, onC
   part: PartDocument;
   draw: (part: KernelPart) => Promise<KernelEvaluation>;
   onChange: (drawing: DrawingSetup, label: string) => void;
-  /** A file was downloaded, so the part can say when its copy of the drawing goes out of date. */
   /** For a worn part: no file is made until it is ticked. */
   worn?: WornGate | null;
+  /** A file was downloaded, so the part can say when its copy of the drawing goes out of date. */
   onExported: (kind: ExportKind, file: string) => void;
   onClose: () => void;
   undo: Command;
