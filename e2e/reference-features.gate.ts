@@ -249,6 +249,7 @@ test('a counterbored hole takes its screw sunk with no washer, and countersunk a
       await page.getByRole('button', { name: 'Create extrusion' }).click();
       await command(page, 'Hole');
       await choose(page, 'Start face', 'Top face');
+      await openExactValues(page);
     };
     const made = async (name: string) => {
       await page.getByRole('button', { name: 'Create hole' }).click();
