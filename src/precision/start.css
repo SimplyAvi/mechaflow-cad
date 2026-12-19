@@ -47,6 +47,6 @@
   .precision-app .start button { transition: none; }
 }
 
-/* The sentence is an extra here, so its button does not outweigh the three starts. */
+/* The sentence is an extra here, so its button does not outweigh the four starts. */
 .start .start-describe form.intent-ask button.intent-primary { border-color: var(--pw-line); background: white; color: var(--pw-graphite); }
 .start .start-describe form.intent-ask button.intent-primary:hover { background: #e7edf3; filter: none; }
