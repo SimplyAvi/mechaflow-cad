@@ -1,4 +1,4 @@
-// Where a design starts: three ways in, none of which asks anything first, and requirements
+// Where a design starts: four ways in, none of which asks anything first, and requirements
 // that any design can be given. See docs/frontend.md.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
