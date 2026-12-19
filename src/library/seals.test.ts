@@ -1,7 +1,8 @@
 /* Seal sizes, the groove each one wants and whether a ring is squeezed and stretched within limits.
  * The expected figures are read from the two cited documents, not from the code. */
 import { describe, expect, it } from 'vitest';
-import type { GroovePlacement, SealReference } from '../precision/documents';
+import { newPart, type GroovePlacement, type SealReference } from '../precision/documents';
+import { draftOf, fittingSeal, grooveSpec, type GrooveDraft } from '../precision/featureDraft';
 import { componentSources } from './standards';
 import { as568Sizes, glandFor, grooveOf, grooveProblem, judgeGroove, measureText, sealForSurface, sealName, sealSize } from './seals';
 
@@ -94,6 +95,23 @@ describe('checking a groove', () => {
     expect(judgeGroove({ seal: dash('214'), placement: face, squeeze: { minPercent: 28, maxPercent: 35 } }, null)!.state).toBe('fail');
   });
 
+  it('keeps a blank squeeze limit on the standard of whatever seal is chosen', () => {
+    // Parker's face seal is 20-30%; Trelleborg's 7 mm ring 13-20%.
+    const squeeze = { minPercent: 12 };
+    expect(grooveOf({ seal: dash('214'), placement: face, squeeze })!.squeezePct).toEqual([12, 30]);
+    expect(grooveOf({ seal: metric(7, 100), placement: face, squeeze })!.squeezePct).toEqual([12, 20]);
+    expect(grooveProblem({ seal: dash('214'), placement: face, squeeze: { minPercent: 35 } })).toBe('The least squeeze must be under the most.');
+  });
+
+  it('passes a ring in a groove left at the diameter that suits it, whatever its width', () => {
+    for (const pressure of ['internal', 'external'] as const) {
+      for (const widthIn of [0.1825, 0.1875, 0.19]) {
+        const judged = measures({ seal: dash('214'), placement: { ...face, pressure }, widthMm: widthIn * 25.4 });
+        expect([pressure, widthIn, judged.fit.ok, Math.abs(judged.fit.percent)]).toEqual([pressure, widthIn, true, 0]);
+      }
+    }
+  });
+
   it('checks the stretch over a shaft against its diameter', () => {
     // A 30 mm shaft: the floor is 30 - 2 x 2.781 = 24.438, under the 24.994 ring.
     const loose = measures({ seal: dash('214'), placement: round }, { diameterMm: 30, internal: false });
@@ -138,6 +156,33 @@ describe('choosing a ring for a shaft or bore', () => {
         expect(judgeGroove({ seal: chosen, placement: round }, surface)!.state).toBe('pass');
       }
     }
+  });
+});
+
+it('picks the ring for the depth and gap typed, not the published ones', () => {
+  // A 60 mm shaft grooved 4 deep has a 52 mm floor: -227 (53.57) is loose on it, -226 (50.39) is stretched 3.2%.
+  const surface = { diameterMm: 60, internal: false };
+  expect(sealForSurface(dash('227'), surface)).toEqual(dash('227'));
+  expect(sealForSurface(dash('227'), surface, { depthMm: 4 })).toEqual(dash('226'));
+});
+
+describe('what the groove panel saves', () => {
+  const draft = (patch: Partial<GrooveDraft>): GrooveDraft => ({ ...draftOf('seal-groove', newPart('Plate'), undefined, 'mm') as GrooveDraft, series: 'as568', dash: '214', ...patch });
+
+  it('keeps only the squeeze limit that was typed, and shows the other blank again', () => {
+    const spec = grooveSpec(draft({ squeezeMin: '25' }), 'mm');
+    expect(spec.squeeze).toEqual({ minPercent: 25 });
+    const saved = { ...spec, id: 'seal', kind: 'seal-groove' as const, name: 'Seal groove 1', face: { featureId: 'base', face: 'end' }, metadata: {} };
+    expect(draftOf('seal-groove', newPart('Plate'), saved, 'mm')).toMatchObject({ squeezeMin: '25', squeezeMax: '' });
+    expect(grooveSpec(draft({ squeezeMax: '28' }), 'mm').squeeze).toEqual({ maxPercent: 28 });
+    expect(grooveSpec(draft({}), 'mm')).not.toHaveProperty('squeeze');
+    expect(() => grooveSpec(draft({ squeezeMin: '120' }), 'mm')).toThrow('squeeze limits in percent');
+  });
+
+  it('suggests a ring for the depth as typed', () => {
+    const surface = { diameterMm: 60, internal: false };
+    expect(fittingSeal(draft({ depth: '' }), 'mm', surface)).toEqual(dash('227'));
+    expect(fittingSeal(draft({ depth: '4' }), 'mm', surface)).toEqual(dash('226'));
   });
 });
 

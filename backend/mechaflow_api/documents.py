@@ -750,12 +750,12 @@ class RoundGroove(DocumentModel):
 
 
 class SqueezeLimits(DocumentModel):
-    min_percent: Annotated[float, Field(ge=0, le=100)]
-    max_percent: Annotated[float, Field(ge=0, le=100)]
+    min_percent: Annotated[float, Field(ge=0, le=100)] = Field(default=None)
+    max_percent: Annotated[float, Field(ge=0, le=100)] = Field(default=None)
 
     @model_validator(mode="after")
     def check_order(self) -> SqueezeLimits:
-        if self.min_percent >= self.max_percent:
+        if self.min_percent is not None and self.max_percent is not None and self.min_percent >= self.max_percent:
             raise ValueError("the least squeeze is under the most")
         return self
 

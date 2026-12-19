@@ -138,17 +138,22 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
   if (!solid) return [];
   const feature = part.features.find(item => item.id === holeId), dims = feature && holeSeat(feature);
   const lines: { foot: Vector3; axis: Vector3; spans: { low: number; high: number; faces: string[] }[] }[] = [];
+  const walls = solid.faces.filter(face => madeBy(face.ref, 'wall', holeId));
+  // A seal groove in the wall parts it in two, but it is still one wall: the groove's floor spans the gap.
+  const grooves = new Set(part.features.flatMap(item => item.kind === 'seal-groove' && madeBy(item.face, 'wall', holeId) ? [item.id] : []));
+  const floors = new Set(solid.faces.filter(face => grooves.has(face.ref.featureId)));
   // The hole itself comes before its copies, so the first span is the one it was drilled at.
-  for (const face of [...solid.faces].sort((a, b) => Number(a.ref.face.includes('@')) - Number(b.ref.face.includes('@')))) {
+  for (const face of [...walls.sort((a, b) => Number(a.ref.face.includes('@')) - Number(b.ref.face.includes('@'))), ...floors]) {
     const cylinder = face.cylinder;
-    if (!cylinder?.internal || !madeBy(face.ref, 'wall', holeId)) continue;
+    if (!cylinder?.internal) continue;
     const axis = upward(new Vector3(...cylinder.direction).normalize());
     const ends = [cylinder.fromMm, cylinder.toMm].map(along => new Vector3(...unit(cylinder.point, cylinder.direction, along)));
     const foot = ends[0].clone().addScaledVector(axis, -ends[0].dot(axis));
     let line = lines.find(item => item.axis.dot(axis) > 1 - 1e-6 && item.foot.distanceTo(foot) <= LINE_TOLERANCE_MM);
+    if (!line && floors.has(face)) continue;
     if (!line) lines.push(line = { foot, axis, spans: [] });
     const [low, high] = ends.map(end => end.dot(axis)).sort((a, b) => a - b);
-    line.spans.push({ low, high, faces: [unsplit(faceKey(face.ref))] });
+    line.spans.push({ low, high, faces: floors.has(face) ? [] : [unsplit(faceKey(face.ref))] });
   }
   // A seat that breaks an edge has its middle off its own axis, so each belongs to the line nearest it.
   const offLine = ({ foot, axis }: Pick<(typeof lines)[number], 'foot' | 'axis'>, at: Vector3) => at.clone().addScaledVector(axis, -at.dot(axis)).distanceTo(foot);

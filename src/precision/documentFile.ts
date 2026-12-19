@@ -174,7 +174,7 @@ function part(doc: PartDocument): void {
       if (!sealSize(f.seal)) fail(f.seal.series === 'as568' ? `There is no AS568-${f.seal.dash} O-ring in the table.` : 'That seal cross-section is not in the table.');
       if (f.seal.series === 'cord' && f.placement.on === 'round') fail('A cord gasket sits on a flat face.');
       if (f.placement.on === 'face' && f.placement.path.shape === 'rectangle' && f.seal.series !== 'cord') fail('A rectangular groove takes cord.');
-      if (f.squeeze && f.squeeze.minPercent >= f.squeeze.maxPercent) fail('The least squeeze is under the most.');
+      if (f.squeeze?.minPercent !== undefined && f.squeeze.maxPercent !== undefined && f.squeeze.minPercent >= f.squeeze.maxPercent) fail('The least squeeze is under the most.');
     }
     for (const sketchId of sketchesUsedBy(f)) {
       const source = priorSketches.get(sketchId);

@@ -6,7 +6,7 @@
  * (or the centerline of a round part). Sizes that are not positions (diameters, radii,
  * depths, blends) are callouts. So every position is reached exactly once: a dimension
  * that closes a loop over-dimensions the part, and a position no chain reaches is missing. */
-import { grooveOf, sealName } from '../library/seals';
+import { centerlineMm, grooveOf, sealName } from '../library/seals';
 import { followsStandard, seatMade, type SeatDims } from '../library/standards';
 import { lengthFromMm } from '../lib/visualAuthoring';
 import { faceKey, madeBy, unsplit } from '../kernel/references';
@@ -234,12 +234,17 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
     const groove = grooveOf(seal);
     if (!walls.length || !groove) continue;
     const full = walls.filter(isFull), [first] = full.length ? full : walls;
-    const diameters = full.map(round => `Ø${length(round.radius * 2)}`).join(' / ');
-    const text = seal.placement.on === 'round' ? `SEAL GROOVE ${diameters} × ${length(groove.widthMm)} WIDE, ${sealName(seal.seal)}`
-      : `SEAL GROOVE ${seal.placement.path.shape === 'circle' ? diameters : `${length(groove.widthMm)} WIDE`} × ${length(groove.depthMm)} DEEP, ${sealName(seal.seal)}`;
+    const { placement } = seal, path = placement.on === 'face' ? placement.path : null;
+    // Both walls of a band about its center line, given as a diameter or a radius.
+    const across = (sign: 'Ø' | 'R', middle: number, width: number) => `${sign}${length(middle + width)} / ${sign}${length(middle - width)}`;
+    const size = placement.on === 'round' ? `Ø${length(first.radius * 2)} × ${length(groove.widthMm)} WIDE`
+      : placement.path.shape === 'circle' ? `${across('Ø', centerlineMm(placement.path, placement.pressure, groove)!, groove.widthMm)} × ${length(groove.depthMm)} DEEP`
+        : `${length(groove.widthMm)} WIDE × ${length(groove.depthMm)} DEEP, CORNERS ${across('R', placement.path.cornerRadiusMm, groove.widthMm / 2)}`;
+    const text = `SEAL GROOVE ${size}, ${sealName(seal.seal)}`;
     callouts.push({ id: `seal:${seal.id}`, kind: 'diameter', text, anchors: [full.length ? center(first) : first.mid], radius: first.radius, axis: first.axis });
-    // The groove's center is located as a hole's is.
-    holes.push(...full.filter(round => round.concave).slice(0, 1));
+    // A round groove's center is located as a hole's is, and a rectangle's corners as any other arc.
+    if (path?.shape === 'rectangle') arcs.push(...walls);
+    else holes.push(...walls.filter(round => round.concave).slice(0, 1));
   }
   for (const feature of features) {
     if (feature.kind !== 'fillet' && feature.kind !== 'chamfer') continue;

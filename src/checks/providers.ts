@@ -518,6 +518,11 @@ const sealGrooves: CheckProvider = {
         show: floor ? { kind: 'face', partId: part.id, instanceId, faceKey: faceKey(floor.ref) } as const : { kind: 'design' } as const,
         source: grooveOf(feature)?.gland.basis ?? 'Seal tables',
       };
+      const brokenBy = solid?.brokenGrooves.find(item => item.featureId === feature.id)?.brokenBy;
+      if (brokenBy) {
+        const { name } = part.features.find(item => item.id === brokenBy)!;
+        return [{ ...base, state: 'fail', why: `${name} cuts into this groove or fills part of it, so the groove is no longer whole and cannot seal all round.`, fix: `Move ${name} clear of the groove, or move the groove.` }];
+      }
       if (!floor || !judged) return [{ ...base, state: 'not-checked', why: 'The groove is not built, so its seal is not judged.', fix: 'Open the part and see why the groove does not rebuild.' }];
       const failed = judged.measures.filter(item => !item.ok);
       return [{

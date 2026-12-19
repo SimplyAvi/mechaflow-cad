@@ -3,13 +3,18 @@
  * bore, and refused where any of the groove would miss the part. */
 import { OcctKernel } from 'occt-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
+import { runChecks } from '../checks/run';
+import { shearPlanesAsDrawn, holesOf } from '../library/fasteners';
 import { judgeGroove } from '../library/seals';
+import { sharedView } from '../library/view';
 import { planDimensions } from '../drawing/dimensions';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import { newPart, type GroovePlacement, type PartDocument, type SealGrooveFeature, type SealReference, type SketchFeature } from '../precision/documents';
 import { extrudeSketch, featureName, putModifier, sketchOf } from '../precision/partAuthoring';
 import { addPoint, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
-import { geometryOf } from '../test/drawingParts';
+import { add, geometryOf } from '../test/drawingParts';
+import { METRIC } from '../units/units';
 import { evaluatePart } from './evaluate';
 import { faceKey } from './references';
 import { kernelPart, type KernelFace, type KernelSolid } from './types';
@@ -41,6 +46,19 @@ const topOf = (solid: KernelSolid): KernelFace => solid.faces.find(face => face.
 const roundOf = (solid: KernelSolid, internal: boolean): KernelFace => solid.faces.find(face => face.cylinder?.internal === internal)!;
 const groove = (part: PartDocument, face: KernelFace, seal: SealReference, placement: GroovePlacement, extra: Partial<SealGrooveFeature> = {}): PartDocument =>
   putModifier(part, { id: 'seal', kind: 'seal-groove', name: featureName(part, 'seal-groove'), face: face.ref, seal, placement, metadata: {}, ...extra });
+const baseId = (part: PartDocument) => part.features.find(item => item.kind === 'extrude')!.id;
+/** A round boss on the middle of the disc's `face`. */
+function boss(part: PartDocument, radius: number, face: string, depthMm: number): PartDocument {
+  const sketch = newSketch({ featureId: baseId(part), face });
+  const drawn = finishSketch(part, addPoint(addPoint(newDraft(sketch), [0, 0], 'circle'), [radius, 0], 'circle').sketch);
+  return extrudeSketch(drawn, drawn.features.at(-1)!.id, depthMm);
+}
+/** A slot 16 wide and 5 deep down the side of the 60 mm disc at +X. */
+function keyway(part: PartDocument): PartDocument {
+  const sketch = newSketch(part.datumPlanes.find(item => item.plane === 'XY')!.id);
+  const drawn = finishSketch(part, addPoint(addPoint(newDraft(sketch), [25, -8], 'rectangle'), [40, 8], 'rectangle').sketch);
+  return putModifier(drawn, { id: 'keyway', kind: 'cut', name: 'Keyway', sketchId: drawn.features.at(-1)!.id, depthMm: null, metadata: {} });
+}
 const onFace: GroovePlacement = { on: 'face', at: [0, 0], path: { shape: 'circle' }, pressure: 'internal' };
 const removed = (part: PartDocument, before: PartDocument) => solidOf(before).volumeMm3 - solidOf(part).volumeMm3;
 const ring = (outer: number, inner: number, height: number) => Math.PI / 4 * (outer ** 2 - inner ** 2) * height;
@@ -119,10 +137,113 @@ describe('a groove round a shaft or in a bore', () => {
   });
 });
 
+describe('a groove with no wall to hold its ring', () => {
+  const wide: SealReference = { series: 'as568', dash: '227' };
+
+  it('is refused flush with the open end of a shaft, and cut just inside it', () => {
+    const part = disc(), side = roundOf(solidOf(part), false);
+    // 4.75 wide: at 2.375 the groove's edge is the shaft's end, at 3 it leaves a wall 0.625 thick.
+    for (const fromFarEnd of [false, true]) {
+      const { failure, solid } = evaluatePart(kernel, kernelPart(groove(part, side, wide, { on: 'round', offsetMm: 2.375, fromFarEnd })));
+      expect(failure?.message).toBe('The groove has no whole wall where this face ends. Move it in from the end.');
+      expect(solid!.grooves).toEqual([]);
+      solidOf(groove(part, side, wide, { on: 'round', offsetMm: 3, fromFarEnd }));
+    }
+  });
+
+  it('is cut flush against a shoulder, which is its wall', () => {
+    // A 40 mm boss on the 60 mm disc: the disc's top is the shoulder.
+    const part = boss(disc(), 20, 'end', 15);
+    const shaft = solidOf(part).faces.find(face => face.cylinder && Math.abs(face.cylinder.radiusMm - 20) < 1e-6)!;
+    const grooved = groove(part, shaft, { series: 'as568', dash: '221' }, { on: 'round', offsetMm: 2.375, fromFarEnd: shaft.cylinder!.direction[2] < 0 });
+    expect(removed(grooved, part)).toBeCloseTo(ring(40, 40 - 2 * 2.781, 4.75), 2);
+  });
+
+  it('is refused on a face where it would reach the rim', () => {
+    const part = disc(), top = topOf(solidOf(part)), cord: SealReference = { series: 'cord', crossSectionMm: 2.65 };
+    const at = (diameterMm: number) => evaluatePart(kernel, kernelPart(groove(part, top, cord, { ...onFace, path: { shape: 'circle', diameterMm } }))).failure;
+    // 3.8 wide on a 60 mm face.
+    expect(at(56.2)?.message).toContain('The groove runs off the face');
+    expect(at(56)).toBeNull();
+  });
+
+  it('is refused over a hole far smaller than the groove', () => {
+    const part = disc(), holed = add(part, 'hole', { face: topOf(solidOf(part)).ref, at: [21, 0], diameterMm: 0.3, depthMm: null });
+    const grooved = groove(holed, topOf(solidOf(holed)), { series: 'cord', crossSectionMm: 2.65 }, { ...onFace, path: { shape: 'circle', diameterMm: 42 } });
+    expect(evaluatePart(kernel, kernelPart(grooved)).failure?.message).toContain('The groove runs off the face');
+  });
+});
+
+describe('a groove a later feature reaches', () => {
+  const seal: SealReference = { series: 'metric', crossSectionMm: 2.65, insideDiameterMm: 20 };
+  // Center line 21.5 across, 3.8 wide and 2 deep.
+  const grooved = () => { const part = disc(); return groove(part, topOf(solidOf(part)), seal, onFace); };
+  const check = (part: PartDocument) => {
+    const solid = solidOf(part);
+    return runChecks({
+      document: part, units: METRIC, library: sharedView, rebuilt: () => ({ solid, revision: '' }), safetyFactor: requiredSafetyFactor(null), stated: statedNeeds(part, null),
+      facesOf: () => ({ faces: [], known: { keys: new Set() }, solid: null }), solvedRun: () => undefined, parts: [{ part, instanceId: null }], partChecks: new Map(), unchosen: 0,
+    }).checks.find(item => item.id.startsWith('seal-groove:'))!;
+  };
+  const drilled = (at: [number, number]) => {
+    const part = grooved();
+    return add(part, 'hole', { face: { featureId: baseId(part), face: 'start' }, at, diameterMm: 2, depthMm: null });
+  };
+
+  it('fails when a hole is drilled through its floor, and names the hole', () => {
+    const found = check(drilled([10.75, 0]));
+    expect(found.state).toBe('fail');
+    expect(found.why).toContain('Hole 1 cuts into this groove');
+    expect(found.fix).toBe('Move Hole 1 clear of the groove, or move the groove.');
+  });
+
+  it('fails when a hole only nicks its wall', () => {
+    // The outer wall is at 12.65; this hole reaches in to 12.5.
+    expect(check(drilled([13.5, 0])).state).toBe('fail');
+  });
+
+  it('passes beside a hole that stays clear of it', () => {
+    expect(check(drilled([0, 0])).state).toBe('pass');
+    expect(check(drilled([20, 0])).state).toBe('pass');
+  });
+
+  it('fails when a boss covers it', () => {
+    expect(check(boss(grooved(), 20, 'end#1', 5)).state).toBe('fail');
+  });
+
+  it('passes with its own edges rounded', () => {
+    const part = grooved();
+    const mouth = solidOf(part).edges.filter(edge => edge.ref!.faces.some(face => face.face.startsWith('wall')) && edge.ref!.faces.some(face => face.face.startsWith('end')));
+    expect(mouth).toHaveLength(2);
+    expect(check(add(part, 'fillet', { edges: mouth.map(edge => edge.ref), radiusMm: 0.2 })).state).toBe('pass');
+  });
+
+  it('fails round a shaft too, when a keyway crosses it', () => {
+    const plain = disc(), part = groove(plain, roundOf(solidOf(plain), false), { series: 'as568', dash: '227' }, { on: 'round', offsetMm: 10 });
+    expect(check(part).state).toBe('pass');
+    expect(check(keyway(part))).toMatchObject({ state: 'fail', why: expect.stringContaining('Keyway') });
+  });
+});
+
+describe('a groove in the bore of a screw hole', () => {
+  const hole = (part: PartDocument) => add(part, 'hole', { face: topOf(solidOf(part)).ref, at: [0, 0], diameterMm: 22, depthMm: null });
+  const rebuilt = (part: PartDocument) => ({ solid: solidOf(part), revision: '' });
+
+  it('leaves it one hole, cut by one shear plane', () => {
+    const part = hole(disc());
+    const grooved = groove(part, roundOf(solidOf(part), true), { series: 'metric', crossSectionMm: 2.65, insideDiameterMm: 20 }, { on: 'round', offsetMm: 10 });
+    expect(solidOf(grooved).faces.filter(face => face.ref.face.startsWith('wall#'))).not.toHaveLength(0);
+    expect(shearPlanesAsDrawn(grooved, grooved.features.at(-2)!.id, rebuilt)).toBe(1);
+    const holes = holesOf(grooved, rebuilt);
+    expect(holes).toHaveLength(1);
+    expect(holes[0].lengthMm).toBeCloseTo(20, 6);
+  });
+});
+
 it('saves a grooved part and opens it unchanged', () => {
   const part = disc();
   const grooved = groove(part, topOf(solidOf(part)), { series: 'cord', crossSectionMm: 3.55 },
-    { ...onFace, path: { shape: 'circle', diameterMm: 40 } }, { depthMm: 2.6, squeeze: { minPercent: 20, maxPercent: 30 } });
+    { ...onFace, path: { shape: 'circle', diameterMm: 40 } }, { depthMm: 2.6, squeeze: { minPercent: 20 } });
   const opened = openDocument(JSON.parse(JSON.stringify(saveDocument(grooved)))).document as PartDocument;
   expect(opened.features).toEqual(grooved.features);
   expect(solidOf(opened).faces.map(face => faceKey(face.ref))).toContain('seal/floor');
@@ -143,5 +264,22 @@ describe('a drawing of a grooved part', () => {
     const part = disc();
     const grooved = groove(part, roundOf(solidOf(part), false), { series: 'as568', dash: '227' }, { on: 'round', offsetMm: 10 });
     expect(calloutsOf(grooved)).toEqual(['SEAL GROOVE Ø54.44 × 4.75 WIDE, AS568-227 O-ring', 'Ø60']);
+  });
+
+  it('keeps the diameters of a groove a keyway interrupts', () => {
+    const part = disc(), solid = solidOf(part);
+    const round = keyway(groove(part, roundOf(solid, false), { series: 'as568', dash: '227' }, { on: 'round', offsetMm: 10 }));
+    expect(calloutsOf(round)).toContain('SEAL GROOVE Ø54.44 × 4.75 WIDE, AS568-227 O-ring');
+    const face = keyway(groove(part, topOf(solid), { series: 'cord', crossSectionMm: 2.65 }, { ...onFace, path: { shape: 'circle', diameterMm: 50 } }));
+    expect(calloutsOf(face)).toContain('SEAL GROOVE Ø53.8 / Ø46.2 × 2 DEEP, O-ring cord Ø2.65 mm');
+  });
+
+  it('gives the corner radii of a rectangular groove, and where its round ends are', () => {
+    const part = disc(), top = topOf(solidOf(part)), cord: SealReference = { series: 'cord', crossSectionMm: 2.65 };
+    const rectangle = groove(part, top, cord, { ...onFace, path: { shape: 'rectangle', lengthMm: 30, widthMm: 20, cornerRadiusMm: 6 } });
+    expect(calloutsOf(rectangle)).toContain('SEAL GROOVE 3.8 WIDE × 2 DEEP, CORNERS R7.9 / R4.1, O-ring cord Ø2.65 mm');
+    const slot = groove(part, top, cord, { ...onFace, path: { shape: 'rectangle', lengthMm: 30, widthMm: 12, cornerRadiusMm: 6 } });
+    const { stations } = planDimensions({ geometry: geometryOf(kernel, slot), features: slot.features, units: 'mm', setup: { hidden: [], added: [], tolerances: [] } });
+    expect(stations[0].map(item => Number(item.value.toFixed(3)))).toEqual(expect.arrayContaining([-9, 9]));
   });
 });

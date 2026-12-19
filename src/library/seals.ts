@@ -11,6 +11,8 @@ const EPSILON = 1e-6;
 
 /** The most of a groove a ring may fill: Parker asks for at least a tenth left empty (handbook 3.7). */
 export const MAX_FILL_PERCENT = 90;
+/** The least of a wall or floor that counts as being there: it only tells a wall from none. */
+export const MIN_WALL_MM = 0.01;
 /** Below this inside diameter both makers say the usual stretch cannot always be held. */
 export const SMALL_RING_MM = 20;
 
@@ -135,7 +137,7 @@ export function grooveOf({ seal, placement, depthMm, widthMm, gapMm, squeeze }: 
   const gap = gapMm ?? gland.gapMm;
   return {
     size, gland, gapMm: gap, depthMm: depthMm ?? round(gland.depthMm - gap, 3), widthMm: widthMm ?? gland.widthMm,
-    squeezePct: squeeze ? [squeeze.minPercent, squeeze.maxPercent] : gland.squeezePct,
+    squeezePct: [squeeze?.minPercent ?? gland.squeezePct[0], squeeze?.maxPercent ?? gland.squeezePct[1]],
     typed: { depth: depthMm !== undefined, width: widthMm !== undefined, gap: gapMm !== undefined, squeeze: squeeze !== undefined },
   };
 }
@@ -145,7 +147,7 @@ export function grooveOf({ seal, placement, depthMm, widthMm, gapMm, squeeze }: 
 export function centerlineMm(path: Extract<SealPath, { shape: 'circle' }>, pressure: 'internal' | 'external', { size, widthMm }: Groove): number | null {
   if (path.diameterMm !== undefined) return path.diameterMm;
   if (size.insideDiameterMm === null) return null;
-  return round(pressure === 'internal' ? size.insideDiameterMm + 2 * size.crossSectionMm - widthMm : size.insideDiameterMm + widthMm, 3);
+  return pressure === 'internal' ? size.insideDiameterMm + 2 * size.crossSectionMm - widthMm : size.insideDiameterMm + widthMm;
 }
 
 /** How long the groove's center line is: the length of cord a gasket takes. */
@@ -165,10 +167,10 @@ export function grooveProblem(spec: GrooveSpec): string | null {
   if (path.shape === 'circle') {
     const center = centerlineMm(path, placement.pressure, groove);
     if (center === null) return 'Give the groove a diameter.';
-    return center > groove.widthMm ? null : 'The groove is wider than its ring: it has no inner wall. Choose a larger diameter.';
+    return center > groove.widthMm + 2 * MIN_WALL_MM ? null : 'The groove is wider than its ring: it has no inner wall. Choose a larger diameter.';
   }
   if (seal.series !== 'cord') return 'A rectangular path takes cord. Choose cord gasket, or a round groove for a ring.';
-  if (!(path.cornerRadiusMm > groove.widthMm / 2)) return 'The corner radius must be over half the groove width, so the inner corner stays round.';
+  if (!(path.cornerRadiusMm > groove.widthMm / 2 + MIN_WALL_MM)) return 'The corner radius must be over half the groove width, so the inner corner stays round.';
   if (2 * path.cornerRadiusMm > Math.min(path.lengthMm, path.widthMm)) return 'The corners are larger than the rectangle. Lower the corner radius.';
   return null;
 }
@@ -269,10 +271,11 @@ export function measureText({ name, percent, min, max, margin, ok }: SealMeasure
 
 /** The ring of the same kind that suits a shaft or bore: one within the usual fit, nearest 2% of stretch
  * or interference. AS568 steps are coarse, so where none is within it, the nearest is given and the check
- * says so. A metric ring keeps its section and takes a new inside diameter; cord is left as it is. */
-export function sealForSurface(seal: SealReference, surface: SealSurface): SealReference {
+ * says so. A metric ring keeps its section and takes a new inside diameter; cord is left as it is. `typed` is
+ * the depth and gap the designer gave the groove in place of the published ones. */
+export function sealForSurface(seal: SealReference, surface: SealSurface, typed: Pick<GrooveSpec, 'depthMm' | 'gapMm'> = {}): SealReference {
   if (seal.series === 'cord') return seal;
-  const groove = grooveOf({ seal, placement: { on: 'round', offsetMm: 0 } });
+  const groove = grooveOf({ seal, placement: { on: 'round', offsetMm: 0 }, ...typed });
   if (!groove) return seal;
   const bottom = surface.diameterMm + (surface.internal ? 2 : -2) * groove.depthMm;
   const section = groove.size.crossSectionMm;

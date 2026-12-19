@@ -3,13 +3,13 @@
  * (`kernel/assembly.ts`); the holes are read from the triangles that are drawn, as the snap is.
  * Nothing here is saved: a result is of the assembly as it stood, and says so when it no longer is. */
 
-import { Matrix4, Vector3, type BufferGeometry } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { kernelPart, type AssemblyComponent, type AssemblyEvaluation, type AssemblyOptions } from '../kernel/types';
 import { resolvePart, type AssemblyDocument } from './documents';
 import { poseMatrix } from './mates';
-import { createGeometry, type Vec3 } from './model';
+import type { SolidFeature, Vec3 } from './model';
 import { solidFeature, type Rebuilt } from './partSolid';
-import { placeTarget, targetsOfMesh, type LocalTarget, type Target } from './snap';
+import { matingRounds, placeTarget, type LocalTarget, type Target } from './snap';
 
 export interface FitParty { instanceId: string; name: string }
 
@@ -81,12 +81,10 @@ export function fitComponents(assembly: AssemblyDocument): AssemblyComponent[] {
 
 const targetsKept = new Map<string, LocalTarget[]>();
 const KEPT = 64;
-function holesOf(versionId: string, geometry: () => BufferGeometry): LocalTarget[] {
+function holesOf(versionId: string, feature: SolidFeature): LocalTarget[] {
   const kept = targetsKept.get(versionId);
   if (kept) return kept;
-  const built = geometry();
-  const holes = targetsOfMesh(built).filter(target => target.kind === 'round' && target.hole);
-  built.dispose();
+  const holes = matingRounds(feature).filter(target => target.hole);
   targetsKept.set(versionId, holes);
   if (targetsKept.size > KEPT) targetsKept.delete(targetsKept.keys().next().value!);
   return holes;
@@ -109,7 +107,7 @@ export function placedHoles(assembly: AssemblyDocument, rebuilt: Rebuilt): { hol
     // A rebuilt solid has its own revision; the part's version decides the plain ones.
     const key = feature.kind === 'mesh' ? `${part.versionId}:${feature.revision}` : part.versionId;
     const matrix = poseMatrix(instance);
-    for (const local of holesOf(key, () => createGeometry(feature))) {
+    for (const local of holesOf(key, feature)) {
       holes.push({ target: placeTarget(local, matrix, instance.id) as Target & { kind: 'round' }, name: instance.name });
     }
   }

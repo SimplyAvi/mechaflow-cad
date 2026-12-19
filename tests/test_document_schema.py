@@ -909,7 +909,9 @@ def _sealed(**changes: Any) -> dict[str, Any]:
      "squeeze": {"minPercent": 20, "maxPercent": 30},
      "placement": {"on": "face", "at": [0, 0], "pressure": "external",
                    "path": {"shape": "rectangle", "lengthMm": 40, "widthMm": 20, "cornerRadiusMm": 6}}},
-], ids=["face groove", "round groove", "cord gasket with its own figures"])
+    {"squeeze": {"minPercent": 25}},
+    {"squeeze": {"maxPercent": 28}},
+], ids=["face groove", "round groove", "cord gasket with its own figures", "only the least squeeze", "only the most squeeze"])
 def test_a_seal_groove_is_kept_as_saved(changes: dict[str, Any]) -> None:
     saved = _sealed(**changes)
     schema_validator().validate(saved)

@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3, type BufferGeometry } from 'three';
-import type { Vec3 } from './model';
+import { createGeometry, type SolidFeature, type Vec3 } from './model';
 
 /*
  * What a part can be joined by when it is picked or dropped: its flat faces, its round ones (a
@@ -163,6 +163,18 @@ export function targetsOfMesh(geometry: BufferGeometry): LocalTarget[] {
   }
   targets.push(...straightEdges(faces, corners, byEdge, point, indices));
   return targets;
+}
+
+/** The round faces of a solid that another part can be made to fit. A seal groove's floor and walls are round too,
+ * but hold only its ring, so they are left out. */
+export function matingRounds(feature: SolidFeature): RoundTarget[] {
+  const geometry = createGeometry(feature);
+  const rounds = targetsOfMesh(geometry).filter((target): target is RoundTarget => target.kind === 'round');
+  geometry.dispose();
+  if (feature.kind !== 'mesh') return rounds;
+  const seals = new Set(feature.history.features.flatMap(item => item.kind === 'seal-groove' ? [item.id] : []));
+  const grooves = feature.solid.faces.filter(face => seals.has(face.ref.featureId));
+  return rounds.filter(({ triangles: [first] }) => !grooves.some(face => first >= face.triangleStart && first < face.triangleStart + face.triangleCount));
 }
 
 /** The straight edges where two flat faces meet. Pieces of one line between the same two faces are one edge. */

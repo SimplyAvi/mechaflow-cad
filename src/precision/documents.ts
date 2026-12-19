@@ -127,7 +127,7 @@ export interface SealGrooveFeature {
   depthMm?: number; widthMm?: number;
   /** The room between this part and the one it seals against. */
   gapMm?: number;
-  squeeze?: { minPercent: number; maxPercent: number };
+  squeeze?: { minPercent?: number; maxPercent?: number };
   metadata: Metadata;
 }
 export type PartFeature = SketchFeature
@@ -660,7 +660,7 @@ export interface LayoutPoint {
   fixed?: boolean;
   joint?: LayoutJoint;
 }
-/** A link between two points, or an envelope standing centerd on one. */
+/** A link between two points, or an envelope standing centred on one. */
 export type LayoutShape =
   | { kind: 'link'; from: string; to: string; widthMm: number; thicknessMm: number }
   | { kind: 'box'; atId: string; sizeMm: Vec3 };

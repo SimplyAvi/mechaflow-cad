@@ -9,7 +9,7 @@ import type { EvolutionData, OcctKernel, ShapeHandle } from 'occt-wasm';
 import { isBoss, type EdgeReference, type FaceReference, type KeywayFeature, type LoftFeature, type PartFeature, type PlaneBase, type PlanePoint, type RingGrooveFeature, type SealGrooveFeature, type SketchFeature, type ThreadFeature } from '../precision/documents';
 import { keyProblem, keySeat, ringProblem, ringSize } from '../library/shaftStandards';
 import { joinCylinders, materialAlong, shaftFrame, shaftPoint, type ShaftFrame } from '../precision/shaftSeat';
-import { centerlineMm, grooveOf, grooveProblem } from '../library/seals';
+import { centerlineMm, grooveOf, grooveProblem, MIN_WALL_MM } from '../library/seals';
 import { sectionCorners, type PlaneFrame, type Vec3 } from '../precision/model';
 import { followsStandard, overallLength, referenceProblem, screwDims, screwTypes, seatDims, seatProblem, threadInfo, type SeatDims } from '../library/standards';
 import { checkCopies, edgeDirection, patternTransforms, type PatternReferences, type Transform } from '../precision/patterns';
@@ -21,7 +21,7 @@ import { threadFits, threadOn } from '../precision/threads';
 import { drawingGeometry, extrusionNormal } from './drawing';
 import { pairClosest } from './pairing';
 import { edgeKey, faceAxes, faceKey, fromFaceUV, heldPositions, holdCenter, madeBy, toFaceUV, unsplit } from './references';
-import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelGroove, KernelPart, KernelSeat, KernelSolid, KernelThread, MeshTolerance } from './types';
+import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelBrokenGroove, KernelGroove, KernelPart, KernelSeat, KernelSolid, KernelThread, MeshTolerance } from './types';
 
 const HASHES = 2 ** 30;
 /** TopAbs_ShapeEnum value of a face in the indexed history lists. */
@@ -293,10 +293,14 @@ interface Build {
   seats: CutSeat[];
   /** The round faces radial seal grooves were cut in. */
   grooves: KernelGroove[];
+  gauges: GrooveGauge[];
 }
 /** A seat as it was cut, with the round face it is in, the name of its floor, and the frame a keyway was measured along. */
 interface CutSeat { seat: Omit<KernelSeat, 'faceKey'>; face: FaceReference; floor: string; frame?: ShaftFrame }
-const newBuild = (part: KernelPart): Build => ({ part, frames: datumFrames(part), makers: new Map(), holes: {}, seats: [], grooves: [] });
+/** A seal groove with a thin skin of the walls and floor round it: while the groove is whole, `heldMm3` of it is
+ * material. A cut into the groove's walls or floor leaves less, and a boss in or over it more. */
+interface GrooveGauge { featureId: string; shape: ShapeHandle; heldMm3: number; brokenBy: string | null }
+const newBuild = (part: KernelPart): Build => ({ part, frames: datumFrames(part), makers: new Map(), holes: {}, seats: [], grooves: [], gauges: [] });
 
 function sketchFor(build: Build, sketchId: string): { sketch: SketchFeature; frame: PlaneFrame; profile: ProfileOutline } {
   const sketch = build.part.features.find((feature): feature is SketchFeature => feature.kind === 'sketch' && feature.id === sketchId);
@@ -903,6 +907,9 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
 
 /* Seal grooves */
 
+/** How far a groove's shape reaches out of the face it opens onto. */
+const OPENING_MM = 0.001;
+
 /** A closed outline as a wire: a circle, or a rounded rectangle whose sides run along `u` and `v`. */
 function outline(kernel: OcctKernel, center: Vec3, frame: { normal: Vec3; u: Vec3; v: Vec3 }, shape: { radius: number } | { length: number; width: number; radius: number }): { wire: ShapeHandle; area: number } {
   if (!('length' in shape)) return { wire: kernel.makeWire([kernel.makeCircleEdge(xyz(center), xyz(frame.normal), shape.radius)]), area: Math.PI * shape.radius ** 2 };
@@ -941,7 +948,7 @@ function cutSealGroove(kernel: OcctKernel, build: Build, feature: SealGrooveFeat
   if (problem) throw new FeatureError(problem);
   const groove = grooveOf(feature)!, target = findFace(kernel, solid, feature.face), { placement } = feature;
   const { depthMm, widthMm } = groove;
-  let made: { tool: Named; volume: number }, miss: string;
+  let made: { tool: Named; volume: number }, lined: typeof made, opening: ShapeHandle, miss: string, radial: KernelGroove | null = null;
   if (placement.on === 'face') {
     if (kernel.surfaceType(target) !== 'plane') throw new FeatureError('This groove goes on a flat face. Choose one, or place the groove round a shaft or bore.');
     const normal = planarNormal(kernel, target);
@@ -952,7 +959,10 @@ function cutSealGroove(kernel: OcctKernel, build: Build, feature: SealGrooveFeat
       if (path.shape === 'rectangle') return outline(kernel, center, frame, { length: path.lengthMm + offset * 2, width: path.widthMm + offset * 2, radius: path.cornerRadiusMm + offset });
       return outline(kernel, center, frame, { radius: centerlineMm(path, placement.pressure, groove)! / 2 + offset });
     };
-    made = ringTool(kernel, side(widthMm / 2), side(-widthMm / 2), add([0, 0, 0], normal, -depthMm), feature.id, 'flat');
+    const ring = (skin: number) => ringTool(kernel, side(widthMm / 2 + skin), side(-widthMm / 2 - skin), add([0, 0, 0], normal, -depthMm - skin), feature.id, 'flat');
+    made = ring(0);
+    lined = ring(MIN_WALL_MM);
+    opening = kernel.translate(made.tool.shape, ...add([0, 0, 0], normal, OPENING_MM));
     miss = 'The groove runs off the face or is deeper than the part. Move it, make the part thicker or use a smaller seal.';
   } else {
     const cylinder = cylinderOf(kernel, target);
@@ -963,28 +973,50 @@ function cutSealGroove(kernel: OcctKernel, build: Build, feature: SealGrooveFeat
       throw new FeatureError(`The groove runs off the end of this ${Number((toMm - fromMm).toFixed(3))} mm long face. Move it in from the end.`);
     }
     const floor = radiusMm + (internal ? depthMm : -depthMm);
-    if (!(floor > 0)) throw new FeatureError('The groove is deeper than the shaft is thick.');
-    const start = add(point, direction, center - widthMm / 2);
+    if (!(floor > MIN_WALL_MM)) throw new FeatureError('The groove is deeper than the shaft is thick.');
     const frame = { normal: direction, ...faceAxes(direction) };
+    const ring = (skin: number, past: number) => {
+      const start = add(point, direction, center - widthMm / 2 - skin);
+      const open = radiusMm + (internal ? -past : past), bottom = floor + (internal ? skin : -skin);
+      return ringTool(kernel, outline(kernel, start, frame, { radius: Math.max(open, bottom) }), outline(kernel, start, frame, { radius: Math.min(open, bottom) }), add([0, 0, 0], direction, widthMm + skin * 2), feature.id, 'curved');
+    };
     // Just past the face it opens onto, so no film of material is left over it.
-    const open = radiusMm + (internal ? -0.001 : 0.001);
-    made = ringTool(kernel, outline(kernel, start, frame, { radius: Math.max(open, floor) }), outline(kernel, start, frame, { radius: Math.min(open, floor) }), add([0, 0, 0], direction, widthMm), feature.id, 'curved');
+    made = ring(0, OPENING_MM);
+    lined = ring(MIN_WALL_MM, 0);
+    opening = made.tool.shape;
     // What the ring should take out of the part: the band between the face and the groove floor.
     made.volume = Math.PI * Math.abs(radiusMm ** 2 - floor ** 2) * widthMm;
-    miss = internal
+    const atEnd = center - widthMm / 2 < fromMm + MIN_WALL_MM || center + widthMm / 2 > toMm - MIN_WALL_MM;
+    miss = atEnd ? 'The groove has no whole wall where this face ends. Move it in from the end.' : internal
       ? 'The groove breaks out of the wall round this bore, or crosses another cut. Move it or use a thinner ring.'
       : 'The groove crosses another cut. Move it along the shaft.';
-    build.grooves.push({ featureId: feature.id, diameterMm: radiusMm * 2, internal });
+    radial = { featureId: feature.id, diameterMm: radiusMm * 2, internal };
   }
-  const before = kernel.getVolume(solid.shape);
   const next = removeMaterial(kernel, solid, made.tool, feature.id, miss);
-  if (before - kernel.getVolume(next.shape) < made.volume * 0.999) throw new FeatureError(miss);
+  const gauge: GrooveGauge = { featureId: feature.id, shape: kernel.fuse(lined.tool.shape, opening), heldMm3: lined.volume - made.volume, brokenBy: null };
+  if (!holds(gauge, heldBy(kernel, gauge, next))) throw new FeatureError(miss);
+  build.gauges.push(gauge);
+  if (radial) build.grooves.push(radial);
   return next;
+}
+
+const heldBy = (kernel: OcctKernel, gauge: GrooveGauge, solid: Named): number => kernel.getVolume(kernel.common(gauge.shape, solid.shape));
+const holds = (gauge: GrooveGauge, heldMm3: number): boolean => Math.abs(heldMm3 - gauge.heldMm3) <= gauge.heldMm3 * 1e-7;
+
+/** Mark each earlier groove this feature cut into or filled. Rounding a groove's own edges leaves it whole. */
+function checkGrooves(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Named): void {
+  for (const gauge of build.gauges) {
+    if (gauge.featureId === feature.id || gauge.brokenBy) continue;
+    const held = heldBy(kernel, gauge, solid);
+    const trimmed = (feature.kind === 'fillet' || feature.kind === 'chamfer') && feature.edges.some(edge => edge.faces.some(face => face.featureId === gauge.featureId));
+    if (!trimmed && !holds(gauge, held)) gauge.brokenBy = feature.id;
+    gauge.heldMm3 = held;
+  }
 }
 
 /* Display data */
 
-function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], seats: KernelSeat[], grooves: KernelGroove[], tolerance?: MeshTolerance): KernelSolid {
+function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], seats: KernelSeat[], grooves: KernelGroove[], brokenGrooves: KernelBrokenGroove[], tolerance?: MeshTolerance): KernelSolid {
   const box = kernel.getBoundingBox(solid.shape, false);
   const size = Math.hypot(box.xmax - box.xmin, box.ymax - box.ymin, box.zmax - box.zmin);
   const mesh = kernel.meshShape(solid.shape, tolerance
@@ -1023,7 +1055,7 @@ function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], sea
     edges.push({ ref: edge.ref, points, midpoint: edge.midpoint, lengthMm: edge.length, materialSides });
   });
   return {
-    positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faceData, edges, corners: cornerTable(kernel, solid), threads, seats, grooves,
+    positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faceData, edges, corners: cornerTable(kernel, solid), threads, seats, grooves, brokenGrooves,
     volumeMm3: kernel.getVolume(solid.shape), areaMm2: kernel.getSurfaceArea(solid.shape),
     bounds: [[box.xmin, box.ymin, box.zmin], [box.xmax, box.ymax, box.zmax]],
   };
@@ -1040,22 +1072,27 @@ function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named, frames: B
 
 /** Apply a part's features one after another. A feature that fails stops the build there, and
  * the solid returned is the last good one. Nothing is freed: the caller owns every shape. */
-export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named | null; failure: KernelEvaluation['failure']; frames: Build['frames']; holes: Build['holes']; built: number; seats: CutSeat[]; grooves: KernelGroove[] } {
+export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named | null; failure: KernelEvaluation['failure']; frames: Build['frames']; holes: Build['holes']; built: number; seats: CutSeat[]; grooves: KernelGroove[]; brokenGrooves: KernelBrokenGroove[] } {
   const build = newBuild(part);
   let solid: Named | null = null, built = 0;
+  const done = (failure: KernelEvaluation['failure']) => ({
+    solid, failure, frames: build.frames, holes: build.holes, built, seats: build.seats, grooves: build.grooves,
+    brokenGrooves: build.gauges.flatMap(({ featureId, brokenBy }) => brokenBy ? [{ featureId, brokenBy }] : []),
+  });
   for (const feature of part.features) {
     try {
-      solid = apply(kernel, build, feature, solid);
+      const next = apply(kernel, build, feature, solid);
+      if (next && next !== solid) checkGrooves(kernel, build, feature, next);
+      solid = next;
     } catch (cause) {
       const message = cause instanceof FeatureError ? cause.message
         : cause instanceof Error && !('code' in cause) ? cause.message
           : 'The geometry kernel could not build this feature.';
-      // A groove that failed to cut left nothing to judge.
-      return { solid, failure: { featureId: feature.id, message }, frames: build.frames, holes: build.holes, built, seats: build.seats, grooves: build.grooves.filter(item => item.featureId !== feature.id) };
+      return done({ featureId: feature.id, message });
     }
     built++;
   }
-  return { solid, failure: null, frames: build.frames, holes: build.holes, built, seats: build.seats, grooves: build.grooves };
+  return done(null);
 }
 
 /** Rebuild a part from its features. A feature that fails stops the rebuild there,
@@ -1063,10 +1100,10 @@ export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named
  * `brep` also writes that solid out, from the same build its faces are read from. */
 export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, drawing = false, step = false, tolerance }: EvaluateOptions = {}): KernelEvaluation {
   try {
-    const { solid, failure, frames, holes, built, seats, grooves } = buildSolid(kernel, part);
+    const { solid, failure, frames, holes, built, seats, grooves, brokenGrooves } = buildSolid(kernel, part);
     const datums = new Set(part.datumPlanes.map(plane => plane.id));
     return {
-      solid: solid ? describe(kernel, solid, threadMarks(kernel, part, solid, built), seatMarks(kernel, solid, seats), grooves, tolerance) : null, failure,
+      solid: solid ? describe(kernel, solid, threadMarks(kernel, part, solid, built), seatMarks(kernel, solid, seats), grooves, brokenGrooves, tolerance) : null, failure,
       planes: Object.fromEntries([...frames].filter(([id]) => !datums.has(id))),
       holes,
       ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}),

@@ -3,14 +3,14 @@
 import { useMemo } from 'react';
 import { faceAxes, faceKey } from '../kernel/references';
 import {
-  as568Sizes, cordSections, glandFor, grooveOf, grooveProblem, judgeGroove, measureText, metricSections, sealForSurface, sealName,
+  as568Sizes, cordSections, glandFor, grooveOf, grooveProblem, judgeGroove, measureText, metricSections, sealName,
   type SealJudgement, type SealSurface,
 } from '../library/seals';
 import type { SealReference } from './documents';
 import { componentSources } from '../library/standards';
 import { lengthFieldText } from '../units/typedLength';
 import type { AuthoringUnit } from '../types';
-import { draftSeal, grooveSpec, type GrooveDraft } from './featureDraft';
+import { draftSeal, fittingSeal, grooveSpec, type GrooveDraft } from './featureDraft';
 import { axisName } from './FeatureDraftFields';
 import { faceLabels } from './topologyLabels';
 import { noHighlight } from './TopologyScene';
@@ -51,8 +51,7 @@ export function SealGrooveFields({ modeling, draft }: { modeling: Modeling; draf
   // so another kind or thickness of ring takes the size that fits.
   const kind = (patch: Partial<Pick<GrooveDraft, 'series' | 'section'>>) => {
     if (draft.sized || !surface) { editor.change(patch); return; }
-    const next = draftSeal({ ...draft, ...patch }, units);
-    editor.change({ ...patch, ...ringPatch(sealForSurface(next, surface), units) });
+    editor.change({ ...patch, ...ringPatch(fittingSeal({ ...draft, ...patch }, units, surface), units) });
   };
   const size = (patch: Partial<Pick<GrooveDraft, 'dash' | 'inside'>>) => editor.change({ ...patch, sized: true });
   const field = (label: string, value: string, change: (value: string) => void, placeholder?: string) => <label className="panel-field">{label}
@@ -126,7 +125,7 @@ export function SealGrooveFields({ modeling, draft }: { modeling: Modeling; draf
         {field('Most squeeze (%)', draft.squeezeMax, squeezeMax => editor.change({ squeezeMax }), gland ? `${gland.squeezePct[1]} standard` : '')}
       </div>
     </fieldset>
-    {judged ? <Judgement modeling={modeling} judged={judged} draft={draft} surface={surface} />
+    {judged && spec ? <Judgement modeling={modeling} judged={judged} draft={draft} spec={spec} surface={surface} />
       : <p className="panel-note" role="status">{problem || (draft.on === 'round' ? 'Choose the shaft or bore to check the seal.' : '')}</p>}
     {gland && <Source gland={gland} units={units} />}
   </>;
@@ -143,11 +142,12 @@ function Verdict({ judged }: { judged: SealJudgement }) {
   </div>;
 }
 
-function Judgement({ modeling, judged, draft, surface }: { modeling: Modeling; judged: SealJudgement; draft: GrooveDraft; surface: SealSurface | null }) {
+function Judgement({ modeling, judged, draft, spec, surface }: { modeling: Modeling; judged: SealJudgement; draft: GrooveDraft; spec: ReturnType<typeof grooveSpec>; surface: SealSurface | null }) {
   const { units, editor } = modeling;
-  const seal = draftSeal(draft, units);
-  const fits = surface && judged.measures.some(item => item.id === 'stretch' && !item.ok) ? sealForSurface(seal, surface) : null;
-  const other = fits && JSON.stringify(fits) !== JSON.stringify(seal) ? fits : null;
+  const loose = (found: SealJudgement | null) => found?.measures.some(item => item.id === 'stretch' && !item.ok);
+  const fits = surface && loose(judged) ? fittingSeal(draft, units, surface) : null;
+  // No size of this thickness may fit, and one that fails as well is not offered.
+  const other = fits && !loose(judgeGroove({ ...spec, seal: fits }, surface)) ? fits : null;
   return <div className="seal-check">
     <ul aria-label="Seal limits">{judged.measures.map(item => <li key={item.id} className={item.ok ? '' : 'panel-problem'}>{measureText(item)}{item.fix && ` ${item.fix}`}</li>)}</ul>
     {other && <button type="button" className="panel-aim" onClick={() => editor.change({ sized: true, ...ringPatch(other, units) })}>Use the {sealName(other)}</button>}

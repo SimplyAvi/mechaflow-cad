@@ -8,7 +8,7 @@ import type {
   EdgeReference, FaceReference, GroovePlacement, HoleStandard, KeyCheck, KeyForm, KeyStandard, KeySteel, KeywayFeature, LoftFeature, ModifierFeature, PartDocument, PartFeature, PatternLayout, PlaneBase, PlaneFeature, PlanePoint,
   RevolveFeature, RingCheck, RingGrooveFeature, ScrewReference, SealGrooveFeature, SealReference, ShearCheck, WorldAxis,
 } from './documents';
-import { cordSections, glandFor, grooveProblem, metricSections, sealForSurface } from '../library/seals';
+import { cordSections, grooveProblem, metricSections, sealForSurface, type SealSurface } from '../library/seals';
 import { followsStandard, holeDiameterMm, screwName } from '../library/standards';
 import { bearingLengthMm, keyLengthsMm, keySeat, ringMarginsMm, ringSize } from '../library/shaftStandards';
 import { LOFT_PROFILES } from './documents';
@@ -129,7 +129,7 @@ function grooveDraft(feature: SealGrooveFeature | undefined, units: AuthoringUni
     length: text(rectangle?.lengthMm ?? 40), rectWidth: text(rectangle?.widthMm ?? 30), corner: text(rectangle?.cornerRadiusMm ?? 6),
     pressure: face?.pressure ?? 'internal', offset: text(round?.offsetMm ?? 5), fromFarEnd: round?.fromFarEnd === true,
     depth: text(feature?.depthMm), grooveWidth: text(feature?.widthMm), gap: text(feature?.gapMm),
-    squeezeMin: feature?.squeeze ? String(feature.squeeze.minPercent) : '', squeezeMax: feature?.squeeze ? String(feature.squeeze.maxPercent) : '',
+    squeezeMin: String(feature?.squeeze?.minPercent ?? ''), squeezeMax: String(feature?.squeeze?.maxPercent ?? ''),
   };
 }
 
@@ -142,6 +142,15 @@ export function draftSeal(draft: GrooveDraft, units: AuthoringUnit, original?: S
   const crossSectionMm = offered.reduce((best, item) => Math.abs(item - wanted) < Math.abs(best - wanted) ? item : best);
   return draft.series === 'cord' ? { series: 'cord', crossSectionMm }
     : { series: 'metric', crossSectionMm, insideDiameterMm: typedLength(draft.inside, units, original?.series === 'metric' ? original.insideDiameterMm : undefined) };
+}
+
+/** The ring that fits a shaft or bore in the groove as it is typed so far. */
+export function fittingSeal(draft: GrooveDraft, units: AuthoringUnit, surface: SealSurface): SealReference {
+  const typed = (value: string) => {
+    const mm = typedLength(value, units);
+    return value.trim() && Number.isFinite(mm) && mm >= 0 ? mm : undefined;
+  };
+  return sealForSurface(draftSeal(draft, units), surface, { depthMm: typed(draft.depth), gapMm: typed(draft.gap) });
 }
 
 /** The groove the panel describes, whether or not a face is chosen yet. Throws what is missing or wrong. */
@@ -171,15 +180,14 @@ export function grooveSpec(draft: GrooveDraft, units: AuthoringUnit, held?: Seal
       } : { shape: 'circle', ...optional('diameterMm', draft.diameter, 'a groove diameter', face?.path.shape === 'circle' ? face.path.diameterMm : undefined) },
     };
   }
-  let squeeze: SealGrooveFeature['squeeze'];
-  if (draft.squeezeMin.trim() || draft.squeezeMax.trim()) {
-    const standard = glandFor(seal, draft.on)?.squeezePct;
-    const [minPercent, maxPercent] = [draft.squeezeMin, draft.squeezeMax].map((value, i) => value.trim() ? Number(value) : standard?.[i] ?? NaN);
-    if (!(minPercent >= 0 && maxPercent <= 100 && minPercent < maxPercent)) throw Error('Enter the squeeze limits in percent, the least under the most.');
-    squeeze = { minPercent, maxPercent };
-  }
+  const percent = <Key extends 'minPercent' | 'maxPercent'>(key: Key, value: string) => {
+    if (!value.trim()) return {};
+    if (!(Number(value) >= 0 && Number(value) <= 100)) throw Error('Enter the squeeze limits in percent, the least under the most.');
+    return { [key]: Number(value) } as Record<Key, number>;
+  };
+  const squeeze: NonNullable<SealGrooveFeature['squeeze']> = { ...percent('minPercent', draft.squeezeMin), ...percent('maxPercent', draft.squeezeMax) };
   return {
-    seal, placement, ...squeeze && { squeeze },
+    seal, placement, ...Object.keys(squeeze).length > 0 && { squeeze },
     ...optional('depthMm', draft.depth, 'a groove depth', held?.depthMm), ...optional('widthMm', draft.grooveWidth, 'a groove width', held?.widthMm),
     ...optional('gapMm', draft.gap, 'a gap', held?.gapMm, true),
   };
@@ -476,7 +484,7 @@ export function pickedFace(draft: FeatureDraft, part: PartDocument, solid: Kerne
       const next: GrooveDraft = { ...draft, face: face.ref, on: 'round', ...moved && { offset: lengthFieldText((toMm - fromMm) / 2, units) } };
       // A new groove takes the ring that fits this shaft or bore, until one is chosen.
       if (draft.sized) return { draft: next };
-      const seal = sealForSurface(draftSeal(next, units), { diameterMm: radiusMm * 2, internal });
+      const seal = fittingSeal(next, units, { diameterMm: radiusMm * 2, internal });
       return { draft: { ...next, ...seal.series === 'as568' && { dash: seal.dash }, ...seal.series === 'metric' && { inside: lengthFieldText(seal.insideDiameterMm, units) } } };
     }
     if (!face.normal) return { problem: 'A seal groove goes in a flat face, or round a shaft or bore.' };

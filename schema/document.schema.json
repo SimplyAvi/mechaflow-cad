@@ -7643,22 +7643,20 @@
       "additionalProperties": false,
       "properties": {
         "minPercent": {
+          "default": null,
           "maximum": 100,
           "minimum": 0,
           "title": "Minpercent",
           "type": "number"
         },
         "maxPercent": {
+          "default": null,
           "maximum": 100,
           "minimum": 0,
           "title": "Maxpercent",
           "type": "number"
         }
       },
-      "required": [
-        "minPercent",
-        "maxPercent"
-      ],
       "title": "SqueezeLimits",
       "type": "object"
     },

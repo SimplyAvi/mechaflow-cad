@@ -68,7 +68,7 @@ Either may carry a `check`: a key's `torqueNm`, or a ring's `axialN` and `abutme
 
 ### Seal grooves
 
-A `seal-groove` is a modifier on the `face` it is cut in. Its `seal` is a reference: `series: 'as568'` with a `dash`, `series: 'metric'` with `crossSectionMm` and `insideDiameterMm`, or `series: 'cord'` with `crossSectionMm`. Its `placement` is `on: 'face'`, with its center `at`, a `path` (`circle`, with an optional `diameterMm`, or `rectangle` with `lengthMm`, `widthMm` and `cornerRadiusMm`, which takes cord) and the `pressure` side (`internal` or `external`); or `on: 'round'`, with `offsetMm` from one end of a shaft or bore to the middle of the groove and an optional `fromFarEnd`. `depthMm`, `widthMm`, `gapMm` and `squeeze` (`minPercent`, `maxPercent`) are only there when typed over: what is left out is read from the seal's table, so a groove follows its seal (see [seal grooves](seals.md)).
+A `seal-groove` is a modifier on the `face` it is cut in. Its `seal` is a reference: `series: 'as568'` with a `dash`, `series: 'metric'` with `crossSectionMm` and `insideDiameterMm`, or `series: 'cord'` with `crossSectionMm`. Its `placement` is `on: 'face'`, with its center `at`, a `path` (`circle`, with an optional `diameterMm`, or `rectangle` with `lengthMm`, `widthMm` and `cornerRadiusMm`, which takes cord) and the `pressure` side (`internal` or `external`); or `on: 'round'`, with `offsetMm` from one end of a shaft or bore to the middle of the groove and an optional `fromFarEnd`. `depthMm`, `widthMm`, `gapMm` and `squeeze` (`minPercent`, `maxPercent`, either without the other) are only there when typed over: what is left out is read from the seal's table, so a groove follows its seal (see [seal grooves](seals.md)).
 
 ## Process setup
 
