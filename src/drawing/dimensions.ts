@@ -6,10 +6,10 @@
  * (or the centerline of a round part). Sizes that are not positions (diameters, radii,
  * depths, blends) are callouts. So every position is reached exactly once: a dimension
  * that closes a loop over-dimensions the part, and a position no chain reaches is missing. */
-import { centerlineMm, grooveBlendMm, grooveOf, sealName } from '../library/seals';
+import { centerlineMm, grooveOf, grooveSpan, sealName, wholeWalls, type GrooveSpan } from '../library/seals';
 import { followsStandard, seatMade, type SeatDims } from '../library/standards';
 import { lengthFromMm } from '../lib/visualAuthoring';
-import { faceKey, madeBy, unsplit } from '../kernel/references';
+import { faceKey, madeBy, sameCopy, unsplit } from '../kernel/references';
 import type { DrawingAxis, DrawingSetup, FaceReference, HoleStandard, PartFeature, SealGrooveFeature } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import type { AuthoringUnit } from '../types';
@@ -137,40 +137,25 @@ export interface PlanInput {
 }
 
 const heightOf = (plane: Extract<DrawingSurface, { kind: 'plane' }>): number => plane.offset * Math.sign(plane.normal[axisOf(plane.normal)]);
-/** Where a groove round a shaft or bore starts and ends along it, from one of its flat walls and its width. */
-function grooveEnds(surfaces: DrawingSurface[], seal: SealGrooveFeature, floor: Round): [number, number] | null {
+/** Where a groove round a shaft or bore lies along it, from its floor and one of its flat walls. */
+function spanOf(surfaces: DrawingSurface[], features: PartFeature[], seal: SealGrooveFeature, floor: Round): GrooveSpan | null {
   const wall = surfaces.find(surface => surface.kind === 'plane' && surface.ref.featureId === seal.id && axisOf(surface.normal) === floor.axis);
-  const groove = grooveOf(seal);
-  if (wall?.kind !== 'plane' || !groove) return null;
-  const at = heightOf(wall);
-  return floor.from + floor.to > 2 * at ? [at, at + groove.widthMm] : [at - groove.widthMm, at];
+  return wall?.kind === 'plane' ? grooveSpan(seal, features, (floor.from + floor.to) / 2, heightOf(wall)) : null;
 }
 
-/** A shaft or bore with a seal groove round it is still one face: the pieces either side of the groove's floor
- * are one round again, also where blends on the groove's edges stand between them and the floor. A groove flush
- * against a shoulder or a hole's floor has one piece, which runs on to there. */
-function wholeFaces(surfaces: DrawingSurface[], features: PartFeature[]): Round[] {
+/** The rounds of a part, with each shaft or bore that has seal grooves round it as one again. */
+function wholeRounds(surfaces: DrawingSurface[], features: PartFeature[]): Round[] {
   const found = rounds(surfaces);
-  const whole = found.map(round => ({ ...round }));
-  for (const seal of features) {
-    if (seal.kind !== 'seal-groove' || seal.placement.on !== 'round') continue;
-    const face = unsplit(faceKey(seal.face)), reach = grooveBlendMm(features, seal.id);
-    for (const floor of found.filter(round => round.featureId === seal.id)) {
-      const beside = (gap: (item: Round) => number) => whole.find(item => item.axis === floor.axis && item.concave === floor.concave
-        && item.faces.some(ref => unsplit(faceKey(ref)) === face) && item.point.every((value, i) => i === floor.axis || same(value, floor.point[i]))
-        && gap(item) >= -TOLERANCE && gap(item) <= reach + TOLERANCE);
-      const before = beside(item => floor.from - item.to), after = beside(item => item.from - floor.to);
-      if (!before || !after) {
-        const ends = grooveEnds(surfaces, seal, floor);
-        if (ends && before) before.to = ends[1];
-        if (ends && after) after.from = ends[0];
-        continue;
-      }
-      Object.assign(before, { to: after.to, faces: [...before.faces, ...after.faces], key: before.key < after.key ? before.key : after.key });
-      whole.splice(whole.indexOf(after), 1);
-    }
-  }
-  return whole;
+  const seals = features.filter(feature => feature.kind === 'seal-groove').filter(seal => seal.placement.on === 'round');
+  return [...new Set(seals.map(seal => unsplit(faceKey(seal.face))))].reduce((all, face) => {
+    const isPiece = (round: Round) => round.faces.some(ref => unsplit(faceKey(ref)) === face);
+    const grooves = seals.filter(seal => unsplit(faceKey(seal.face)) === face)
+      .flatMap(seal => found.filter(round => round.featureId === seal.id).flatMap(floor => spanOf(surfaces, features, seal, floor) ?? []));
+    const walls = wholeWalls(all.filter(isPiece).map(round => ({ low: round.from, high: round.to, round })), grooves);
+    return [...all.filter(round => !isPiece(round)), ...walls.map(({ low, high, pieces }): Round => ({
+      ...pieces[0].round, from: low, to: high, faces: pieces.flatMap(({ round }) => round.faces), key: pieces.map(({ round }) => round.key).sort()[0],
+    }))];
+  }, found);
 }
 
 export function planDimensions({ geometry, features, units, setup }: PlanInput): DimensionPlan {
@@ -180,7 +165,7 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
   // A seal groove is called out as a groove, not as the holes and bosses its walls look like.
   const seals = features.filter(feature => feature.kind === 'seal-groove');
   const grooveWalls: Round[] = [];
-  const all = wholeFaces(surfaces, features).filter(round => {
+  const all = wholeRounds(surfaces, features).filter(round => {
     const wall = seals.some(seal => seal.id === round.featureId);
     if (wall) grooveWalls.push(round);
     return !wall;
@@ -223,11 +208,9 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
     return thread ? `${thread.designation.replace('x', '×')}/${thread.lengthMm ?? 'full'}` : '';
   };
 
-  const within = (plane: Extract<DrawingSurface, { kind: 'plane' }>, round: Round) =>
-    plane.vertices.every(vertex => Math.hypot(...vertex.map((value, i) => i === round.axis ? 0 : value - round.point[i])) <= round.radius + TOLERANCE);
-  // Holes: alike ones share a callout. A floor of the same feature, no wider than the hole, makes it blind.
-  const floorsOf = (round: Round) => surfaces.filter(surface => surface.kind === 'plane' && surface.ref.featureId === round.featureId && surface.ref.face.startsWith('floor')
-    && axisOf(surface.normal) === round.axis && [round.from, round.to].some(end => same(end, heightOf(surface))) && within(surface, round));
+  // Holes: alike ones share a callout. A floor the same cut made at either end makes a hole blind.
+  const floorsOf = (round: Round) => surfaces.filter(surface => surface.kind === 'plane' && surface.ref.face.startsWith('floor') && round.faces.some(face => sameCopy(face, surface.ref))
+    && axisOf(surface.normal) === round.axis && [round.from, round.to].some(end => same(end, heightOf(surface))));
   // The floor of a face groove or a counterbore is given by the depth in its callout, not dimensioned again.
   const floors = new Set<DrawingSurface>(surfaces.filter(surface => surface.kind === 'plane'
     && (sunk.has(faceKey(surface.ref)) || (surface.ref.face.startsWith('floor') && seals.some(seal => seal.id === surface.ref.featureId)))));
@@ -271,11 +254,11 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
     callouts.push({ id: `seal:${seal.id}`, kind: 'diameter', text, anchors: [full.length ? center(first) : first.mid], radius: first.radius, axis: first.axis });
     if (placement.on === 'round') {
       // One wall places the groove, as its width is called out; none does where it is flush with another face.
-      const ends = grooveEnds(surfaces, seal, first);
-      const flush = surfaces.some(surface => surface.kind === 'plane' && !isBlend(surface) && axisOf(surface.normal) === first.axis && ends?.some(end => same(end, heightOf(surface)))
-        && !seals.some(item => item.id === surface.ref.featureId) && (!floors.has(surface) || (surface.ref.featureId === seal.face.featureId && within(surface, first))));
+      const span = spanOf(surfaces, features, seal, first);
+      const flush = surfaces.some(surface => surface.kind === 'plane' && !isBlend(surface) && axisOf(surface.normal) === first.axis && span && [span.low, span.high].some(end => same(end, heightOf(surface)))
+        && !seals.some(item => item.id === surface.ref.featureId) && (!floors.has(surface) || sameCopy(surface.ref, seal.face)));
       for (const surface of surfaces) {
-        if (surface.kind === 'plane' && surface.ref.featureId === seal.id && ends && (flush || !same(heightOf(surface), ends[0]))) floors.add(surface);
+        if (surface.kind === 'plane' && surface.ref.featureId === seal.id && span && (flush || !same(heightOf(surface), span.low))) floors.add(surface);
       }
     }
     // A round groove's center is located as a hole's is, and a rectangle's corners as any other arc.

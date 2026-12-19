@@ -423,11 +423,37 @@ describe('a drawing of a grooved part', () => {
       && Math.abs(Math.hypot(edge.points[0] - 30, edge.points[1] - 30) - radius) < 1e-3 && edge.points[2] > 20.1).map(edge => edge.ref!);
     const floorRim = solidOf(flush).edges.filter(edge => Math.abs(Math.hypot(edge.points[0] - 30, edge.points[1] - 30) - 13) < 1e-3 && Math.abs(edge.points[2] - 20) < 1e-3 && edge.ref).map(edge => edge.ref!);
     expect([rim(11), rim(13), floorRim].map(edges => edges.length)).toEqual([1, 1, 1]);
-    for (const grooved of [flush, add(flush, 'fillet', { edges: rim(11), radiusMm: 0.2 }), add(flush, 'fillet', { edges: [...rim(11), ...rim(13), ...floorRim], radiusMm: 0.3 })]) {
+    const rounded = [flush, add(flush, 'fillet', { edges: rim(11), radiusMm: 0.2 }), add(flush, 'fillet', { edges: [...rim(11), ...rim(13), ...floorRim], radiusMm: 0.3 })];
+    for (const grooved of rounded) {
+      expect(holesOf(grooved, value => ({ solid: solidOf(value), revision: '' })).map(item => Number(item.lengthMm.toFixed(6)))).toEqual([20]);
       expect(calloutsOf(grooved).filter(text => text.includes('Ø22'))).toEqual(['Ø22 × 20 DEEP']);
       // The hole's depth and the groove's width are called out, so neither is dimensioned again.
       expect(heightsOf(grooved)).toEqual([0, 40]);
       expect(planOf(grooved).findings).toEqual([]);
+    }
+    // A boss anywhere joins the hole's floor and the groove's wall beside it into one face.
+    for (const grooved of rounded) {
+      const bossed = boss(grooved, 4, 'end', 5, [50, 50]);
+      expect(calloutsOf(bossed).filter(text => text.includes('Ø22'))).toEqual(['Ø22 × 20 DEEP']);
+      expect(heightsOf(bossed)).toEqual([0, 40, 45]);
+      expect(planOf(bossed).findings).toEqual([]);
+    }
+  });
+
+  it('places a groove round an island by the floor of its pocket, whose depth is called out', () => {
+    const block = extruded('Block', { rectangle: [60, 60] }, 40);
+    const outer = addPoint(addPoint(newDraft(newSketch(topFace(kernel, block))), [30, 30], 'circle'), [55, 30], 'circle');
+    const drawn = finishSketch(block, addPoint(addPoint(outer, [30, 30], 'circle'), [41, 30], 'circle').sketch);
+    const part = add(drawn, 'cut', { sketchId: drawn.features.at(-1)!.id, depthMm: 20 });
+    expect(calloutsOf(part)).toEqual(['Ø22', 'Ø50 × 20 DEEP']);
+    const island = roundOf(solidOf(part), false);
+    const grooved = groove(part, island, { ...small, insideDiameterMm: 17.4 }, { on: 'round', offsetMm: 1.8, fromFarEnd: island.cylinder!.direction[2] < 0 });
+    const [rim] = solidOf(grooved).faces.filter(face => face.normal?.[2] === 1 && Math.abs(face.center[2] - 40) < 1e-6).sort((a, b) => b.areaMm2 - a.areaMm2);
+    for (const value of [grooved, boss(grooved, 2, rim.ref.face, 5, [4, 4])]) {
+      expect(calloutsOf(value)).toEqual(expect.arrayContaining(['Ø22', 'Ø50 × 20 DEEP']));
+      expect(heightsOf(value)).not.toContain(20);
+      expect(heightsOf(value)).not.toContain(23.6);
+      expect(planOf(value).findings).toEqual([]);
     }
   });
 

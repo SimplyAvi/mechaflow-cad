@@ -19,7 +19,7 @@ import { WIRE_PASSAGE } from '../precision/wirePassage';
 import { itemById, items, type LibraryItem } from './catalog';
 import { clearanceThread, holeFor, holeSize, holeSizes, tappingThread } from './holeSizes';
 import { libraryPartDocument } from './part';
-import { grooveBlendMm } from './seals';
+import { grooveSpan, wholeWalls, type GrooveSpan } from './seals';
 import {
   designationOfKey, fitLabels, followsHole, followsStandard, isThreadedFit, referenceFor, referenceProblem, lengthsFor, lengthText, nutItemId, screwDims, screwItemId, screwOfItemId, seatMade, seriesOf, threadKey, washerItemId, type SeatDims,
 } from './standards';
@@ -138,13 +138,10 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
   const solid = rebuilt?.(part)?.solid;
   if (!solid) return [];
   const feature = part.features.find(item => item.id === holeId), dims = feature && holeSeat(feature);
-  const lines: { foot: Vector3; axis: Vector3; spans: { low: number; high: number; reach: number; faces: string[] }[] }[] = [];
+  const lines: { foot: Vector3; axis: Vector3; pieces: { low: number; high: number; face: string }[]; grooves: GrooveSpan[] }[] = [];
   const walls = solid.faces.filter(face => madeBy(face.ref, 'wall', holeId));
-  // A seal groove in the wall parts it in two, but it is still one wall: the groove's floor spans the gap,
-  // less what blends on the groove's edges take.
-  const grooves = new Set(part.features.flatMap(item => item.kind === 'seal-groove' && madeBy(item.face, 'wall', holeId) ? [item.id] : []));
-  const reaches = new Map([...grooves].map(id => [id, grooveBlendMm(part.features, id)]));
-  const floors = new Set(solid.faces.filter(face => grooves.has(face.ref.featureId)));
+  const seals = new Map(part.features.flatMap(item => item.kind === 'seal-groove' && madeBy(item.face, 'wall', holeId) ? [[item.id, item] as const] : []));
+  const floors = solid.faces.filter(face => seals.has(face.ref.featureId));
   // The hole itself comes before its copies, so the first span is the one it was drilled at.
   for (const face of [...walls.sort((a, b) => Number(a.ref.face.includes('@')) - Number(b.ref.face.includes('@'))), ...floors]) {
     const cylinder = face.cylinder;
@@ -153,31 +150,30 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
     const ends = [cylinder.fromMm, cylinder.toMm].map(along => new Vector3(...unit(cylinder.point, cylinder.direction, along)));
     const foot = ends[0].clone().addScaledVector(axis, -ends[0].dot(axis));
     let line = lines.find(item => item.axis.dot(axis) > 1 - 1e-6 && item.foot.distanceTo(foot) <= LINE_TOLERANCE_MM);
-    if (!line && floors.has(face)) continue;
-    if (!line) lines.push(line = { foot, axis, spans: [] });
     const [low, high] = ends.map(end => end.dot(axis)).sort((a, b) => a - b);
-    line.spans.push({ low, high, reach: floors.has(face) ? reaches.get(face.ref.featureId)! : 0, faces: floors.has(face) ? [] : [unsplit(faceKey(face.ref))] });
+    const seal = seals.get(face.ref.featureId);
+    if (seal) {
+      const side = solid.faces.find(item => item.ref.featureId === seal.id && item.normal);
+      const span = side && grooveSpan(seal, part.features, (low + high) / 2, new Vector3(...side.center).dot(axis));
+      if (span) line?.grooves.push(span);
+      continue;
+    }
+    if (!line) lines.push(line = { foot, axis, pieces: [], grooves: [] });
+    line.pieces.push({ low, high, face: unsplit(faceKey(face.ref)) });
   }
   // A seat that breaks an edge has its middle off its own axis, so each belongs to the line nearest it.
   const offLine = ({ foot, axis }: Pick<(typeof lines)[number], 'foot' | 'axis'>, at: Vector3) => at.clone().addScaledVector(axis, -at.dot(axis)).distanceTo(foot);
   const middles = dims ? solid.faces.filter(face => madeBy(face.ref, 'seat', holeId)).map(face => new Vector3(...face.center)) : [];
   return lines.flatMap(line => {
-    const { foot, axis, spans } = line;
-    const merged: typeof spans = [];
-    for (const span of spans.sort((a, b) => a.low - b.low)) {
-      const last = merged[merged.length - 1];
-      if (last && span.low - span.reach <= last.high + last.reach + 1e-6) {
-        if (span.high > last.high) Object.assign(last, { high: span.high, reach: span.reach });
-        last.faces.push(...span.faces);
-      } else merged.push(span);
-    }
+    const { foot, axis } = line;
+    const whole = wholeWalls(line.pieces, line.grooves);
     // The seats on this line, by how far along it the middle of each lies. Each belongs to the wall nearest it.
     const past = ({ low, high }: { low: number; high: number }, along: number) => Math.max(low - along, along - high);
     const seats = middles.filter(at => offLine(line, at) <= Math.min(dims!.diameterMm / 2, ...lines.map(other => offLine(other, at)))).map(at => at.dot(axis));
-    return merged.map(({ low, high, faces }): Wall => {
-      const own = seats.filter(along => past({ low, high }, along) <= Math.min(dims!.depthMm, ...merged.map(span => past(span, along))) + 1e-6);
+    return whole.map(({ low, high, pieces }): Wall => {
+      const own = seats.filter(along => past({ low, high }, along) <= Math.min(dims!.depthMm, ...whole.map(span => past(span, along))) + 1e-6);
       const seatEnds = [...new Set(own.map(along => along > high ? 'high' as const : 'low' as const))];
-      return { from: foot.clone().addScaledVector(axis, low).toArray() as Vec3, axis: axis.toArray() as Vec3, lengthMm: high - low, faces, seatEnds };
+      return { from: foot.clone().addScaledVector(axis, low).toArray() as Vec3, axis: axis.toArray() as Vec3, lengthMm: high - low, faces: pieces.map(piece => piece.face), seatEnds };
     });
   });
 }

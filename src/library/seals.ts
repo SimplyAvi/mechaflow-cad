@@ -146,18 +146,38 @@ export function grooveOf({ seal, placement, depthMm, widthMm, gapMm, squeeze }: 
   };
 }
 
-/** How far blends on a groove's own edges can part the groove's floor from the round face beside it: each may
- * take its size from both. */
-export function grooveBlendMm(features: PartFeature[], grooveId: string): number {
-  const made = new Set([grooveId]);
-  let reach = 0;
+/** A groove along the shaft or bore it is cut in, and how far blends on its edges may part it from that round face. */
+export interface GrooveSpan { low: number; high: number; reachMm: number }
+
+/** Where a groove lies along its shaft or bore, from a point of its floor and one of its flat walls. */
+export function grooveSpan(seal: SealGrooveFeature, features: PartFeature[], floorAtMm: number, wallAtMm: number): GrooveSpan | null {
+  const groove = grooveOf(seal);
+  if (!groove) return null;
+  const low = floorAtMm > wallAtMm ? wallAtMm : wallAtMm - groove.widthMm;
+  const made = new Set([seal.id]);
+  let reachMm = 0;
   for (const feature of features) {
     if (feature.kind !== 'fillet' && feature.kind !== 'chamfer') continue;
     if (!feature.edges.some(edge => edge.faces.some(face => made.has(face.featureId)))) continue;
     made.add(feature.id);
-    reach += 2 * (feature.kind === 'fillet' ? feature.radiusMm : feature.distanceMm);
+    reachMm += feature.kind === 'fillet' ? feature.radiusMm : feature.distanceMm;
   }
-  return reach;
+  return { low, high: low + groove.widthMm, reachMm };
+}
+
+/** The whole walls of a shaft or bore along its axis, in order: grooves in it part its faces, not its wall, and a
+ * groove flush against a shoulder or a hole's floor is the end of the wall. Any other gap parts two walls. */
+export function wholeWalls<T extends { low: number; high: number }>(pieces: T[], grooves: GrooveSpan[]): { low: number; high: number; pieces: T[] }[] {
+  const walls: (GrooveSpan & { pieces: T[] })[] = [];
+  const spans = [...pieces.map(piece => ({ low: piece.low, high: piece.high, reachMm: 0, pieces: [piece] })), ...grooves.map(groove => ({ ...groove, pieces: [] }))];
+  for (const span of spans.sort((a, b) => a.low - b.low)) {
+    const last = walls[walls.length - 1];
+    if (last && span.low - span.reachMm <= last.high + last.reachMm + EPSILON) {
+      if (span.high > last.high) Object.assign(last, { high: span.high, reachMm: span.reachMm });
+      last.pieces.push(...span.pieces);
+    } else walls.push(span);
+  }
+  return walls.filter(wall => wall.pieces.length);
 }
 
 /** The diameter of a round face groove's center line: what was typed, else the one that seats the ring
