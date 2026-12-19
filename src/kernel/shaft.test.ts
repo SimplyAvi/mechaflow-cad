@@ -15,7 +15,7 @@ import { extrudeSketch, newShaftPart, putModifier, sketchOf } from '../precision
 import { roundSurfaces } from '../precision/shaftSeat';
 import { addPoint, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
 import { add, extruded, geometryOf } from '../test/drawingParts';
-import { toFaceUV } from './references';
+import { faceKey, toFaceUV } from './references';
 import { evaluatePart } from './evaluate';
 import { kernelPart, type KernelSolid } from './types';
 
@@ -191,11 +191,12 @@ describe('retaining ring grooves', () => {
 });
 
 describe('a round surface with a gap in it', () => {
-  const entry = (part: PartDocument) => runChecks({
-    document: part, units: METRIC, library: sharedView, rebuilt: item => ({ solid: solidOf(item), revision: 'one' }),
+  const checked = (part: PartDocument) => runChecks({
+    document: part, units: METRIC, library: sharedView, rebuilt: item => ({ solid: evaluate(item).solid!, revision: 'one' }),
     safetyFactor: { value: 1, basis: 'set' }, stated: new Map(), facesOf: () => ({ faces: [], solid: null, known: { building: true } }),
     solvedRun: () => undefined, parts: [{ part, instanceId: null }], partChecks: new Map(), unchosen: 0,
-  }).checks.find(check => check.id.startsWith('shaft-loads:') && check.id.endsWith(':seat') || check.id.endsWith(':second'));
+  }).checks;
+  const entry = (part: PartDocument) => checked(part).find(check => check.id.startsWith('shaft-loads:') && check.id.endsWith(':seat') || check.id.endsWith(':second'));
   const row = (part: PartDocument, name: string) => entry(part)!.figures!.rows.find(item => item.name === name)!;
   const bored = (part: PartDocument) => {
     const face = solidOf(part).faces.filter(item => item.normal && item.normal[0] > 0.99).sort((a, b) => b.center[0] - a.center[0])[0];
@@ -249,6 +250,32 @@ describe('a round surface with a gap in it', () => {
       expect(entry(part)).toMatchObject({ state: 'pass' });
       expect(row(part, 'Key shear').share).toBeCloseTo(share, 6);
     }
+  });
+
+  it('shows each cut by a face the finished solid has', () => {
+    const shaft = newShaftPart('Shaft'), face = surfaceOf(shaft), axialN = 100;
+    const ringed = groove(shaft, { face, check: { axialN, abutment: 'sharp' } });
+    const keyed = groove(groove(keyway(shaft, { face, check: { torqueNm: 40 } }), { face }), { id: 'far', face, fromFarEnd: true });
+    const full = keyway(shaft, { face, atMm: 0, angleDeg: 180, check: { torqueNm: 40 } }, { lengthMm: 100 });
+    for (const part of [ringed, keyed, full]) {
+      const solid = solidOf(part);
+      for (const seat of solid.seats!) expect(solid.faces.find(item => faceKey(item.ref) === seat.faceKey)?.ref.featureId).toBe(seat.featureId);
+    }
+    // The floor of a keyseat 20 to 45 mm in from the end at x = 100, 6.5 up from the axis.
+    const solid = solidOf(keyed), floor = solid.faces.find(item => faceKey(item.ref) === solid.seats!.find(seat => seat.featureId === 'seat')!.faceKey)!;
+    [67.5, 0, 6.5].forEach((value, i) => expect(floor.center[i]).toBeCloseTo(value, 6));
+    const hub = hubKey(ears(), 50), hinge = solidOf(hub);
+    expect(hinge.faces.find(item => faceKey(item.ref) === hinge.seats![0].faceKey)?.ref.featureId).toBe('seat');
+  });
+
+  it('shows a cut that is not built by the shaft it was placed on', () => {
+    const shaft = newShaftPart('Shaft'), face = surfaceOf(shaft);
+    const part = keyway(groove(shaft, { face }), { face, atMm: 90, check: { torqueNm: 40 } });
+    const { solid, failure } = evaluate(part), row = entry(part)!;
+    expect(failure?.featureId).toBe('seat');
+    expect(row.state).toBe('not-checked');
+    const { faceKey: shown } = row.show as { faceKey: string };
+    expect(solid!.faces.find(item => faceKey(item.ref) === shown)?.cylinder).toMatchObject({ radiusMm: 10 });
   });
 
   it('asks for the edge margin beside an earlier groove too', () => {

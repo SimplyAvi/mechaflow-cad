@@ -8,7 +8,7 @@
 import type { EvolutionData, OcctKernel, ShapeHandle } from 'occt-wasm';
 import type { EdgeReference, FaceReference, KeywayFeature, PartFeature, PlaneBase, PlanePoint, RingGrooveFeature, SketchFeature, ThreadFeature } from '../precision/documents';
 import { keyProblem, keySeat, ringProblem, ringSize } from '../library/shaftStandards';
-import { joinCylinders, materialAlong, shaftFrame, shaftPoint, surfaceRef, type ShaftFrame } from '../precision/shaftSeat';
+import { joinCylinders, materialAlong, shaftFrame, shaftPoint, type ShaftFrame } from '../precision/shaftSeat';
 import { sectionCorners, type PlaneFrame, type Vec3 } from '../precision/model';
 import { followsStandard, overallLength, referenceProblem, screwDims, screwTypes, seatDims, seatProblem, threadInfo, type SeatDims } from '../library/standards';
 import { checkCopies, edgeDirection, patternTransforms, type PatternReferences, type Transform } from '../precision/patterns';
@@ -277,8 +277,8 @@ interface Build {
   /** The keyways and ring grooves cut so far. */
   seats: CutSeat[];
 }
-/** A seat as it was cut, with the round face and the frame a keyway was measured along. */
-interface CutSeat { seat: KernelSeat; keyed?: { face: FaceReference; frame: ShaftFrame } }
+/** A seat as it was cut, with the round face it is in, the name of its floor, and the frame a keyway was measured along. */
+interface CutSeat { seat: Omit<KernelSeat, 'faceKey'>; face: FaceReference; floor: string; frame?: ShaftFrame }
 const newBuild = (part: KernelPart): Build => ({ part, frames: datumFrames(part), makers: new Map(), holes: {}, seats: [] });
 
 function sketchFor(build: Build, sketchId: string): { sketch: SketchFeature; frame: PlaneFrame; profile: ProfileOutline } {
@@ -530,8 +530,13 @@ function roundPieces(kernel: OcctKernel, solid: Named, ref: FaceReference): Kern
 }
 
 /** The seats as the finished solid leaves them: a key bears only on what later features kept of its surface. */
-const seatMarks = (kernel: OcctKernel, solid: Named, seats: CutSeat[]): KernelSeat[] => seats.map(({ seat, keyed }) => keyed
-  ? { ...seat, material: materialAlong(keyed.frame, piecesOf(kernel, solid, keyed.face).flatMap(face => cylinderOf(kernel, face) ?? [])) } : seat);
+const seatMarks = (kernel: OcctKernel, solid: Named, seats: CutSeat[]): KernelSeat[] => seats.map(({ seat, face, floor, frame }) => {
+  const named = (ref: FaceReference) => solid.names.find(name => unsplit(faceKey(name)) === unsplit(faceKey(ref)));
+  return {
+    ...seat, faceKey: faceKey(named({ featureId: seat.featureId, face: floor }) ?? named(face) ?? face),
+    ...frame && { material: materialAlong(frame, piecesOf(kernel, solid, face).flatMap(item => cylinderOf(kernel, item) ?? [])) },
+  };
+});
 
 const mm = (value: number) => Number(value.toFixed(3));
 
@@ -583,8 +588,8 @@ function cutKeyway(kernel: OcctKernel, build: Build, solid: Named, feature: Keyw
   }
   const next = removeMaterial(kernel, solid, tool, feature.id, 'The keyway misses the solid.');
   build.seats.push({
-    seat: { featureId: feature.id, diameterMm: mm(radiusMm * 2), material: materialAlong(frame, pieces), internal, faceKey: faceKey(surfaceRef(feature.face)) },
-    keyed: { face: feature.face, frame },
+    seat: { featureId: feature.id, diameterMm: mm(radiusMm * 2), material: materialAlong(frame, pieces), internal },
+    face: feature.face, floor: internal ? 'floor' : 'start', frame,
   });
   return next;
 }
@@ -602,7 +607,7 @@ function cutGroove(kernel: OcctKernel, build: Build, solid: Named, feature: Ring
   const circle = (radius: number) => kernel.makeCircleEdge(centre, xyz(frame.along), radius);
   const tool = sweptLoop(kernel, [circle(cylinder.radiusMm + 0.1), circle(ring.grooveDiameterMm / 2)], ['outer', 'floor'], add([0, 0, 0], frame.along, ring.grooveWidthMm), feature.id, 1);
   const next = removeMaterial(kernel, solid, tool, feature.id, 'The groove misses the solid.');
-  build.seats.push({ seat: { featureId: feature.id, diameterMm: mm(diameterMm), material: materialAlong(frame, pieces), internal: false, faceKey: faceKey(surfaceRef(feature.face)) } });
+  build.seats.push({ seat: { featureId: feature.id, diameterMm: mm(diameterMm), material: materialAlong(frame, pieces), internal: false }, face: feature.face, floor: 'floor' });
   return next;
 }
 

@@ -46,7 +46,7 @@ export interface KernelSeat {
   material: Span[];
   /** In a bore rather than on a shaft. */
   internal: boolean;
-  /** The round face it is in. */
+  /** A face of the finished solid to show it by: its floor, or the round face it is in where the floor is gone. */
   faceKey: string;
 }
 /** A corner of the solid, where three or more faces meet. */

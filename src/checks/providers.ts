@@ -10,7 +10,7 @@ import { shearPlanesAsDrawn } from '../library/fasteners';
 import { followsHole, followsStandard, screwName, screwOfItemId, shearPerPlaneN } from '../library/standards';
 import { judgeKey, judgeRing, KEY_SOURCE, partYield, RING_SOURCE } from '../library/shaftCheck';
 import { keyName, keySeat, ringName } from '../library/shaftStandards';
-import { faceKey } from '../kernel/references';
+import { faceKey, unsplit } from '../kernel/references';
 import { holeSize } from '../library/holeSizes';
 import { hasNuts, holeTakes, jointsOf, misfits, missingHoles, placeAgain, threadsFitting, twoWays, wantedHole, type Joint } from '../library/joints';
 import { holeFitNotes, lowerFirst } from '../library/holeFit';
@@ -481,11 +481,12 @@ const shaftLoads: CheckProvider = {
   run({ parts, units, rebuilt, safetyFactor }) {
     return parts.flatMap(({ part, instanceId }) => part.features.flatMap((feature): CheckEntry[] => {
       if (feature.kind !== 'keyway' && feature.kind !== 'ring-groove') return [];
-      const seat = rebuilt(part)?.solid.seats?.find(item => item.featureId === feature.id);
+      const solid = rebuilt(part)?.solid, seat = solid?.seats?.find(item => item.featureId === feature.id);
+      const surface = solid?.faces.find(face => unsplit(faceKey(face.ref)) === unsplit(faceKey(feature.face)))?.ref ?? feature.face;
       const stated = feature.kind === 'keyway' ? Boolean(feature.check?.torqueNm) : Boolean(feature.check?.axialN);
       const base = {
         id: `shaft-loads:${part.id}:${feature.id}`, needs: ['safety-factor'] as NeedId[], components: instanceId ? [instanceId] : [],
-        show: { kind: 'face', partId: part.id, instanceId, faceKey: seat?.faceKey ?? faceKey(feature.face) } as const,
+        show: { kind: 'face', partId: part.id, instanceId, faceKey: seat?.faceKey ?? faceKey(surface) } as const,
         source: feature.kind === 'keyway' ? KEY_SOURCE : RING_SOURCE,
       };
       const what = feature.kind === 'keyway' ? 'key' : 'retaining ring';
