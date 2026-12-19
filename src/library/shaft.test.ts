@@ -48,6 +48,7 @@ describe('parallel keys', () => {
     expect(result.figures!.rows.map(row => row.name)).toEqual(['Key shear', 'Shaft keyseat bearing', 'Hub keyseat bearing']);
     result.figures!.rows.forEach((row, i) => expect(row.share).toBeCloseTo(80 / [shear, shaft, hub][i], 9));
     expect(result.why).toContain('times the load');
+    expect(result.figures!.rows[0].note).toContain('19 mm of key, all of it in the hub');
   });
 
   it('fails inside the factor and past the limit, and says which limit is weakest', () => {
@@ -74,6 +75,7 @@ describe('a key longer than its hub', () => {
     expect(judged(15)).toMatchObject({ state: 'fail', fix: expect.stringContaining('longer hub') });
     expect(judged(15).figures!.rows.find(row => row.name === 'Hub keyseat bearing')!.share).toBeCloseTo(150 / 93.75, 9);
     expect(judged(100).state).toBe('pass');
+    expect(judged(100).figures!.rows[0].note).not.toContain('hub');
   });
 });
 

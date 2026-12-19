@@ -39,7 +39,7 @@ const TOLERANCE = 1e-9;
 interface Limit { name: string; limit: number; note: string }
 
 /** The verdict on a load against its limits. `missing` names a limit that could not be worked out. */
-function judge(units: Units, quantity: 'force' | 'torque', load: number, factor: number, limits: Limit[], missing: string | null, words: { load: string; holds: string; fails: string }): Judgement {
+function judge(units: Units, quantity: 'force' | 'torque', load: number, factor: number, limits: Limit[], missing: string | null, words: { holds: string; fails: string }): Judgement {
   const text = (value: number) => units.text(quantity, value);
   const rows: CheckFigure[] = limits.map(item => ({
     name: item.name, takes: text(load * factor), limit: text(item.limit), share: item.limit > 0 ? load * factor / item.limit : Infinity, note: item.note,
@@ -82,7 +82,7 @@ export function judgeKey({ units, factor, diameterMm, surfaceLengthMm, internal,
   const torque = (forceN: number) => forceN * diameterMm / 2000;
   const mpa = (value: number) => units.text('stress', value);
   const long = units.text('length', length);
-  const limits: Limit[] = [{ name: 'Key shear', limit: torque(shearYield.share * keyMpa * seat.widthMm * length), note: `${long} of key, ${mpa(keyMpa)} yield` }];
+  const limits: Limit[] = [{ name: 'Key shear', limit: torque(shearYield.share * keyMpa * seat.widthMm * length), note: `${long} of key${internal ? '' : ', all of it in the hub'}, ${mpa(keyMpa)} yield` }];
   for (const [name, contact, strength] of [['Shaft keyseat bearing', seat.shaftContactMm, shaft], ['Hub keyseat bearing', seat.hubContactMm, hub]] as const) {
     if (!strength) continue;
     limits.push({
@@ -92,7 +92,7 @@ export function judgeKey({ units, factor, diameterMm, surfaceLengthMm, internal,
   }
   const ownName = internal ? 'hub' : 'shaft';
   const missing = partMpa ? null : `This ${ownName} has no yield strength, so the bearing on its keyseat is not judged. Give the part a material, or state its strength.`;
-  const result = judge(units, 'torque', check.torqueNm, factor, limits, missing, { load: 'torque', holds: 'The key holds', fails: 'The key fails' });
+  const result = judge(units, 'torque', check.torqueNm, factor, limits, missing, { holds: 'The key holds', fails: 'The key fails' });
   return {
     ...result,
     ...result.state === 'fail' && { fix: `Use a longer ${length < surfaceLengthMm ? 'key' : ownName}, a larger shaft, a stronger material, or lower the torque.` },
@@ -133,7 +133,7 @@ export function judgeRing({ units, factor, diameterMm, surfaceLengthMm, atMm, ch
     });
   }
   const missing = strength ? null : 'This shaft has no yield strength, so its groove is not judged. Give the part a material, or state its strength.';
-  const result = judge(units, 'force', check.axialN, factor, limits, missing, { load: 'axial load', holds: 'The ring holds', fails: 'The ring or its groove fails' });
+  const result = judge(units, 'force', check.axialN, factor, limits, missing, { holds: 'The ring holds', fails: 'The ring or its groove fails' });
   return {
     ...result,
     ...close && { state: 'fail' as const, why: [close, result.state === 'fail' ? result.why : ''].filter(Boolean).join(' ') },

@@ -29,7 +29,7 @@ For shafts only. Choose the shaft: the DIN 471 ring for its diameter gives the g
 
 Each panel asks, when wanted, for the load, and says **Pass** or **Fail** with the weakest limit and how many times the load it takes. The same rows appear in the [Checks](checks.md) panel with each limit's share. A load passes only if, times the project's required safety factor, it is within every limit.
 
-**Key**, under a torque `T` on a diameter `d`, so a force `2T/d` at the surface. `l` is the key's straight length (length less width for form A, the length for form B), and no more than the length of the round surface it is in, so a key longer than its hub is judged over the hub. `b` is its width:
+**Key**, under a torque `T` on a diameter `d`, so a force `2T/d` at the surface. `l` is the key's straight length (length less width for form A, the length for form B). For a keyway in a bore it is no more than the bore's length, so a key longer than its hub is judged over the hub. For a keyway in a shaft the hub's length is not known: the hub is taken to cover the whole straight length. `b` is the key's width:
 
 - shear: `0.577 × Re(key) × b × l`;
 - shaft keyseat bearing: `l ×` the depth the key bears on in the shaft `× min(Re(key), Re(shaft))`;
@@ -39,7 +39,7 @@ The key's yield strength is the chosen key steel's for its height, or one you st
 
 **Ring**, under an axial load: the DIN 471 capacity of the ring, against a sharp-edged face or a chamfered one (up to the chamfer listed), and of the groove, which is the published figure at a 200 MPa yield point scaled to the shaft's yield strength. The published capacities hold no safety factor; the project's is applied. A groove closer to either end of its round surface than the edge margin **Fails**, with or without a load.
 
-**Not counted:** the shaft's own strength in torsion and bending, the stress raised by a keyseat or groove, fatigue, shock, reversing loads, a key's load-bearing length limit on long keys, and rings on spinning shafts above their rated speed.
+**Not counted:** a hub shorter than the key where the keyway is in the shaft, the shaft's own strength in torsion and bending, the stress raised by a keyseat or groove, fatigue, shock, reversing loads, a key's load-bearing length limit on long keys, and rings on spinning shafts above their rated speed.
 
 ## Buying them
 
