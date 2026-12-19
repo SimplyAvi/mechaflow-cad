@@ -1311,7 +1311,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     ...[...processChecks.values()].map(item => item.state === 'checked' ? `${item.findings.map(finding => finding.state).join('')}${item.size?.check?.status ?? ''}` : item.state),
     ...[...distinct.map(item => item.part), ...checkTrials].map(item => {
       const made = modeling.builds(item);
-      return !made ? '' : 'unavailable' in made ? `unavailable ${made.unavailable}` : made.failure ?? 'built';
+      return `${item.versionId} ${!made ? '' : 'unavailable' in made ? `unavailable ${made.unavailable}` : made.failure ?? 'built'}`;
     }),
   ].join() : '';
   const statedFor = useMemo(() => activeDocument ? statedNeeds(activeDocument, charter) : new Map<string, StatedNeed>(), [activeDocument, charter]);

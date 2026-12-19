@@ -27,8 +27,8 @@ const status = () => screen.getByRole('contentinfo');
 let occt: OcctKernel;
 beforeAll(async () => { occt = await OcctKernel.init(); });
 
-/** A plate with a Ø6 hole `fromEdge` mm from one side, and a clevis pin in it, asked to become a Ø10 one. */
-async function askForTen(fromEdge: number, createKernel: () => GeometryKernel = inProcessKernel) {
+/** Open a plate with a Ø6 hole `fromEdge` mm from one side and a clevis pin in it, and show the check of that pin. */
+async function openPinned(fromEdge: number, createKernel: () => GeometryKernel = inProcessKernel) {
   const plate = drilled(occt, extruded('Plate', { rectangle: [40, 30] }, 5), [[20, fromEdge, 6, null]]);
   const pin = libraryPartDocument(pinItemId({ component: 'pin', type: 'clevis', diameterMm: 6, lengthMm: 20, grade: 'St' }));
   const hole = plate.features.find(feature => feature.kind === 'hole')!;
@@ -49,7 +49,12 @@ async function askForTen(fromEdge: number, createKernel: () => GeometryKernel = 
   fireEvent.click(within(tree).getAllByRole('button', { name: /^Hinge pin/ })[0]);
   command('Standard parts');
   fireEvent.click(within(screen.getByRole('complementary', { name: 'Standard parts' })).getByRole('button', { name: 'Check' }));
-  fireEvent.change(await screen.findByRole('combobox', { name: 'Pin size' }), { target: { value: '10' } });
+  await screen.findByRole('combobox', { name: 'Pin size' });
+}
+/** The same pin, asked to become a Ø10 one. */
+async function askForTen(...plate: Parameters<typeof openPinned>) {
+  await openPinned(...plate);
+  fireEvent.change(screen.getByRole('combobox', { name: 'Pin size' }), { target: { value: '10' } });
   await waitFor(() => {
     fireEvent.click(screen.getByRole('button', { name: 'Review the change' }));
     expect(status()).not.toHaveTextContent('still being built');
@@ -57,11 +62,39 @@ async function askForTen(fromEdge: number, createKernel: () => GeometryKernel = 
 }
 const accept = () => screen.queryByRole('button', { name: 'Accept' });
 
-describe('a pin size asked for by hand', () => {
-  beforeEach(() => {
-    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    HTMLDialogElement.prototype.close = function () { this.open = false; };
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+});
+
+describe('a pin size offered by its check', () => {
+  it('is offered again when the load goes back to one whose size was already tried', async () => {
+    await openPinned(15);
+    const load = (newtons: string) => {
+      const field = screen.getByRole('textbox', { name: /Shear load/ });
+      fireEvent.change(field, { target: { value: newtons } });
+      fireEvent.submit(field.closest('form')!);
+    };
+    const offer = (size: number) => ({ name: new RegExp(`^Review: change the pin to Ø${size} mm`) });
+    const offered = (size: number) => screen.findByRole('button', offer(size), { timeout: 5000 });
+    // One plane of a St pin at 240 MPa and a safety factor of 2: Ø10 takes 9.4 kN, Ø12 13.6 kN.
+    load('8000');
+    fireEvent.click(commands().getByRole('tab', { name: /^Analyze/ }));
+    command('Checks');
+    await offered(10);
+    fireEvent.click(commands().getByRole('tab', { name: /^Assembly/ }));
+    command('Standard parts');
+    load('12000');
+    fireEvent.click(commands().getByRole('tab', { name: /^Analyze/ }));
+    command('Checks');
+    await offered(12);
+    command('Undo');
+    // At once, since its parts are already built: a later refresh of the library would work the checks out afresh.
+    expect(screen.getByRole('button', offer(10))).toBeVisible();
   });
+});
+
+describe('a pin size asked for by hand', () => {
 
   it('is put up for review where the hole keeps its wall', async () => {
     await askForTen(10);

@@ -310,8 +310,8 @@ function roundWalls(faces: KernelFace[]): RoundWall[] {
   return walls;
 }
 
-/** Whether a wall goes all the way round its axis, on no side less than half as deep as on another. A mouth in a round
- * shaft or a tube is deeper on some sides than on others; a hole that breaks out of its part has a side with no wall. */
+/** Whether a wall goes all the way round its axis. It may be deeper on some sides than on others, as at a mouth in a round
+ * shaft or where another hole crosses it; a hole that breaks out of its part has a side with no wall. */
 function goesRound(solid: KernelSolid, { foot, axis, faces }: RoundWall): boolean {
   const turn = Math.PI * 2, across = new Vector3(...(Math.abs(axis.z) < 0.9 ? [0, 0, 1] : [1, 0, 0]) as Vec3).cross(axis).normalize(), side = axis.clone().cross(across);
   const wrapped = (angle: number) => angle - turn * Math.round(angle / turn);
@@ -334,11 +334,10 @@ function goesRound(solid: KernelSolid, { foot, axis, faces }: RoundWall): boolea
     return met.length === 2 ? sum + Math.abs(met[1] - met[0]) : sum;
   }, 0);
   // Between two corners that follow one another no edge starts or ends, so one reading speaks for that side.
-  const depths = angles.flatMap((angle, i) => {
+  return angles.every((angle, i) => {
     const next = angles[i + 1] ?? angles[0] + turn;
-    return next - angle > 1e-4 ? [depthAt((angle + next) / 2)] : [];
+    return next - angle <= 1e-4 || depthAt((angle + next) / 2) > 0;
   });
-  return Math.min(...depths) * 2 >= Math.max(...depths);
 }
 
 /** Whether the solid of a revised part keeps a closed wall round each of these holes, as they were before it, and round

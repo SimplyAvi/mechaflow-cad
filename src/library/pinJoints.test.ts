@@ -794,15 +794,30 @@ describe('placing a pin in the holes made for it', () => {
       expect(takesAcross(crossed(circles('Tube', 10, 9)), 10)).toBe(true);
     });
 
-    it('takes a wider hole beside a low step it only nicks, and refuses one that the step leaves a thin ring of', () => {
-      // 20 mm thick by the hole, with the end beyond y = 14 cut down to `step` mm: the Ø10 hole at y = 10 reaches y = 15.
-      const stepped = (step: number) => {
-        const block = outline('Stepped', 'YZ', [[0, 0], [30, 0], [30, step], [14, step], [14, 20], [0, 20]], 20);
-        const x = evaluate(block).solid!.faces.find(face => face.normal?.[2] === 1)!.center[0];
-        return pinHole(block, [0, 0, 1], [x, 10, 20], PIN);
-      };
-      expect(refusal(stepped(15), 10)).toBeNull();
-      expect(refusal(stepped(2), 10)).toContain('would break out of the side of Stepped');
+    it('takes a wider or a narrower hole where a smaller one crosses it halfway down, which leaves its wall closed above and below', () => {
+      const plate = pinHole(outline('Plate', 'XY', [[0, 0], [40, 0], [40, 30], [0, 30]], 8), [0, 0, 1], [20, 15, 8], PIN);
+      const side = evaluate(plate).solid!.faces.find(face => face.normal?.[1] === -1)!;
+      const greased = add(plate, 'hole', { face: side.ref, at: toFaceUV([20, 0, 4], side.normal!), diameterMm: 5, depthMm: 15 });
+      expect(evaluate(greased).failure).toBeNull();
+      expect([5, 8, 10].map(size => refusal(greased, size))).toEqual([null, null, null]);
+    });
+
+    it.each([[true, false], [false, true]])('a second hole near a slot, drawn equal to the pin hole: %s, so a Ø10 pin is offered: %s', (equal, offered) => {
+      const part = { ...newFastenerPart(firstPin), name: 'Base', features: [], body: null } as PartDocument, plane = part.datumPlanes.find(item => item.plane === 'XY')!.id;
+      const loop = (corners: [number, number][]) => closeLoop(corners.reduce((value, uv) => addPoint(value, uv, 'line'), newDraft(newSketch(plane)))).sketch;
+      const { sketch } = ([[10, 15], [13, 15], [30, 15], [33, 15]] as [number, number][]).reduce((value, uv) => addPoint(value, uv, 'circle'), newDraft(loop([[0, 0], [45, 0], [45, 30], [0, 30]])));
+      const round = sketch.entities.filter(entity => entity.kind === 'circle').map(entity => entity.id);
+      const drawn = finishSketch(part, equal ? { ...sketch, constraints: [...sketch.constraints, { id: 'same', kind: 'equal', refs: [round[0], round[1]] }] } : sketch);
+      // The slot starts 4 mm from the middle of the second hole: clear of a Ø6 hole, and inside a Ø10 one.
+      const slotted = finishSketch(extrudeSketch(drawn, sketchOf(drawn)!.id, 5), loop([[34, 5], [38, 5], [38, 25], [34, 25]]));
+      const base = add(slotted, 'cut', { sketchId: slotted.features.at(-1)!.id, depthMm: null });
+      expect(evaluate(base).failure).toBeNull();
+      const cover = pinHole(outline('Cover', 'XY', [[0, 0], [20, 0], [20, 30], [0, 30]], 5), [0, 0, 1], [10, 15, 5], PIN);
+      const assembly = fastened({ ...newAssembly('Covered'), parts: [base, cover], instances: [place(base, 'base', true), { ...place(cover, 'cover'), positionMm: [0, 0, 5] }] });
+      expect(pinsOf(assembly).map(joint => joint.holes.map(hole => hole.partName).sort())).toEqual([['Base', 'Cover']]);
+      const row = pinRow(loaded(assembly, 8000));
+      expect((row.remedies ?? []).map(remedy => remedy.label)).toEqual(offered ? ['Review: change the pin to Ø10 mm'] : []);
+      if (!offered) expect(row.fix).toContain('A Ø10 mm hole would break out of the side of Base');
     });
 
     it('refuses a sketched hole that would reach past the outline it is drawn in', () => {

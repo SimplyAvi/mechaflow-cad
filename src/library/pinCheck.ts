@@ -12,7 +12,7 @@ import type { Vec3 } from '../precision/model';
 import type { Units } from '../units/units';
 import { listed, shearSentence } from './bolts';
 import { itemById, type LibraryItem } from './catalog';
-import { dowelEnd, dowelRuns, holeKey, holeSeat, holesOf, keepsWalls, withHoleDiameter } from './fasteners';
+import { dowelEnd, dowelRuns, holeGroup, holeKey, holeSeat, holesOf, keepsWalls, withHoleDiameter } from './fasteners';
 import { closure, repinned, withReference } from './joints';
 import { libraryPartDocument } from './part';
 import { pinDiameters, pinDims, pinGradeName, pinLengths, pinShearBasis, pinShearMpa, pinShearPerPlaneN, pinTypeName } from './pinStandards';
@@ -294,7 +294,7 @@ export function resizePins(assembly: AssemblyDocument, jointIds: string[], diame
     if (seat) throw Error(`The hole in ${hole.partName} has a ${seat.kind}, which a Ø${mm(diameterMm)} mm pin hole does not keep. Change the hole's type in ${hole.partName} first.`);
     if (standard) entry.after = withReference(entry.after, hole.ref, standard);
     entry.after = withHoleDiameter(entry.after, hole.ref, diameterMm);
-    entry.holes.push(holeKey(hole.ref));
+    entry.holes = [...new Set([...entry.holes, ...[hole.ref, ...holeGroup(before, hole.ref)].map(holeKey)])];
     revised.set(before.versionId, entry);
   };
   const seen = new Set<string>();
