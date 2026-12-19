@@ -68,7 +68,7 @@ describe('a bore seat', () => {
     expect(removed(blank, seated)).toBeCloseTo(Math.PI * (11 ** 2 * 7 + 10 ** 2 * 13), 2);
     const solid = solidOf(seated);
     expect(solid.seats).toEqual([{
-      featureId: 'pocket', diameterMm: 22, material: [{ fromMm: 0, toMm: 7 }], internal: true, bearsMm: 7, shoulder: { diameterMm: 20, behindMm: 13, whole: true }, faceKey: expect.any(String),
+      featureId: 'pocket', diameterMm: 22, material: [{ fromMm: 0, toMm: 7 }], internal: true, bearsMm: 7, shoulder: { diameterMm: 20, behindMm: 13, whole: true }, suits: ['625', '6000', '6200'], faceKey: expect.any(String),
     }]);
     const shoulder = solid.faces.find(face => face.ref.featureId === 'pocket' && face.ref.face === 'shoulder')!;
     expect(shoulder.center[2]).toBeCloseTo(13, 6);
@@ -400,6 +400,30 @@ describe('a bearing joined to a seat', () => {
     expect(offers(13, '608', 'bearing-6000zz', 12)).toBe(0);
     expect(offers(15, '608', 'bearing-6000zz', 12)).toBe(1);
     expect(offers(15, '6000', 'bearing-608zz', 13)).toBe(1);
+  });
+
+  it('offers a bearing only where the housing is wide enough and has a shoulder for it', () => {
+    const block = (widthMm: number, at: [number, number]) => bore(extruded('Block', { rectangle: [widthMm, 40] }, 20), '608', { at });
+    const offers = (part: PartDocument, itemId: string, at: Vec3) => (notes(bearingOn(part, itemId, at))[0].remedies ?? []).length;
+    expect(offers(block(25, [12.5, 20]), 'bearing-6000zz', [12.5, 20, 12])).toBe(0);
+    expect(offers(block(40, [12.5, 20]), 'bearing-6000zz', [12.5, 20, 12])).toBe(0);
+    expect(offers(block(40, [20, 20]), 'bearing-6000zz', [20, 20, 12])).toBe(1);
+    // A later Ø2 hole across the block, outside the Ø22 pocket but within Ø26 at the new shoulder's depth.
+    const wide = block(40, [20, 20]);
+    const side = solidOf(wide).faces.find(face => face.normal?.[1] === -1)!.ref;
+    const notched = add(wide, 'hole', { face: side, at: toFaceUV([32.2, 0, 13], [0, -1, 0]), diameterMm: 2, depthMm: null });
+    expect(offers(notched, 'bearing-6000zz', [20, 20, 12])).toBe(0);
+    // A Ø34 flange 7 mm thick on a Ø20 shank: a 625 stands in it, a 608 would have no shoulder.
+    const shank = extruded('Bushing', { circle: 10 }, 13), top = topFace(kernel, shank);
+    const flanged = editDocument(shank, draft => {
+      draft.features.push(
+        { id: 'rim', kind: 'sketch', name: 'Rim', planeId: null, face: top, points: [{ id: 'center', uv: [0, 0] }], entities: [{ id: 'edge', kind: 'circle', center: 'center', radius: 17 }], dimensions: [], constraints: [], metadata: {} },
+        { id: 'flange', kind: 'extrude', name: 'Flange', sketchId: 'rim', depthMm: 7, metadata: {} },
+      );
+    });
+    const bushed = bore(flanged, '625', { at: [0, 0] });
+    expect(failureOf(bushed)).toBeUndefined();
+    expect(offers(bushed, 'bearing-608zz', [0, 0, 13])).toBe(0);
   });
 
   it('offers a smaller journal past its own ring groove, from either end, but not over a hole too wide for it', () => {

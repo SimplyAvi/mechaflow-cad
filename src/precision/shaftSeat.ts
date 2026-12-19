@@ -77,7 +77,7 @@ export function joinSpans(spans: Span[]): Span[] {
 }
 
 /** Where the pieces of a round surface are along its frame. */
-export const materialAlong = ({ start, along }: Pick<ShaftFrame, 'start' | 'along'>, pieces: KernelCylinder[]): Span[] => joinSpans(pieces.map(piece => {
+export const materialAlong = ({ start, along }: ShaftFrame, pieces: KernelCylinder[]): Span[] => joinSpans(pieces.map(piece => {
   const [a, b] = [piece.fromMm, piece.toMm].map(mm => dot(add(add(piece.point, start, -1), piece.direction, mm), along));
   return { fromMm: Math.min(a, b), toMm: Math.max(a, b) };
 }));
