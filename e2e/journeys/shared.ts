@@ -4024,6 +4024,7 @@ export const loft = (id: string, part: string): Step => ({
       await page.getByRole('region', { name: 'Sketch' }).getByRole('button', { name: plane, exact: true }).click();
       await button('Rectangle').click();
       for (const corner of [-half, half]) {
+        await openCoordinates(page);
         await page.getByRole('textbox', { name: /Point U/ }).fill(String(corner));
         await page.getByRole('textbox', { name: /Point V/ }).fill(String(corner));
         await button('Add point').click();
@@ -4053,6 +4054,7 @@ export const loft = (id: string, part: string): Step => ({
     await page.getByRole('tab', { name: 'Features' }).click();
     await button('Hole').click();
     await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+    await openExactValues(page);
     await page.getByRole('textbox', { name: /Diameter/ }).fill('6');
     await button('Create hole').click();
     await status('Hole made');

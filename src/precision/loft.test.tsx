@@ -34,6 +34,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setFilter() {}
   fit() {}
   setExploded() {}
+  pin() { return () => {}; }
   dispose() {}
 } }));
 
@@ -47,6 +48,7 @@ const status = () => screen.getByRole('contentinfo');
 const shownSolid = () => (spies.setParts.mock.lastCall![0] as { feature: { kind: string; solid?: { volumeMm3: number } }; ghost?: boolean }[])[0];
 const volume = () => shownSolid().feature.solid!.volumeMm3;
 const addPoint = (u: number, v: number) => {
+  if (!screen.queryByLabelText('Point U (mm)')) press('Enter coordinates', 'Sketch');
   fill('Point U (mm)', String(u));
   fill('Point V (mm)', String(v));
   press('Add point', 'Sketch');
