@@ -11,13 +11,19 @@ import type { Journey } from './types';
  * and between 540 s and 702 s on the runner), plus 30 s for the two journeys that run the part solver for real, which
  * the laptop had no solver for. To refresh a figure, take the journey's time from a slow CI run and divide it by its
  * steps.
+ *
+ * The arm, car and forearm figures are refreshed from the slowest of the CI runs of 2026-12-19. The arm's are its
+ * steps' times in runs 50525470288 (`arm`, and the two steps it gave to `arm-wire`) and 50552676080 (the rest), the
+ * car's is from run 50548478082. The forearm's cuff step has run once, at 30 s on a middling runner, so it is
+ * counted at 1.4 times that, beside the slowest 17 s and 22 s of the other two.
  */
 export const SLOW_STEP_SECONDS: Record<string, number> = {
-  arm: 7,
-  'arm-make': 13.5,
+  arm: 7.5,
+  'arm-wire': 18.5,
+  'arm-make': 24,
   hand: 6.2,
-  car: 4.2,
-  forearm: 19,
+  car: 4.7,
+  forearm: 27,
 };
 
 /**
