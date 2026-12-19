@@ -37,7 +37,7 @@ The lines are the rows' distances; a row without one gets the suggested distance
 | From above | 60° or more | any |
 | Each side, from opposite sides | 18° to 50° (30° is asked for) | no more than 25° from straight across |
 
-The app asks for 30° because a side photo from there says more about how deep the arm is than one from 45°: one mark a little off changes the way round by about 40% less (table below). The accepted range is the same as before. In simulations with marks about 1 mm off, side angles of 20° to 35° measured best and 50° clearly worse, but narrowing the range would refuse more hand-held photos; aiming at 30°, about 1 set in 11 was refused for its angle already. Toward 18° expect to mark more edges yourself, especially with a dark table showing.
+The app asks for 30° because a side photo from there says more about how deep the arm is than one from 45°: one mark a little off changes the way round by about 40% less (table below). In simulations with marks about 1 mm off, side angles of 20° to 35° measured best and 50° clearly worse, but narrowing the range would refuse more hand-held photos; aiming at 30°, about 1 set in 11 was refused for its angle already. Toward 18° expect to mark more edges yourself, especially with a dark table showing.
 
 The sides are checked against the sheet when the photos are added, and against the arm's own direction once both dots are marked. Steeper, or further along the arm, the photos say too little about how deep the arm is.
 
@@ -87,7 +87,7 @@ The lines filled were within 1 mm across and around. The dark arm's missing line
 
 #### Darker skin
 
-Dark skin is close in colour to a dark table and to the ink of the printed squares, so it has more lines marked "not found" than light skin does. Drag those marks onto the edge with the magnifier.
+Dark skin is close in colour to a dark table and to the ink of the printed squares, so it has more lines marked "not found" than light skin does. A plain white table, or [white well out to both sides](#white-round-the-arm), leaves fewer. Drag those marks onto the edge with the magnifier.
 
 Real photos will be worse: shadows, sleeves, hair and a table the colour of skin upset the edge guess, and an arm is not a perfect oval. Before relying on it, try it on a can or bottle and compare with a tape, then check a few lines of the arm by tape. The [test rings](#test-rings) are the final check.
 

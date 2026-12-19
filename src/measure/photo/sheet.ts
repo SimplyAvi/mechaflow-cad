@@ -4,7 +4,6 @@ import type { Mark, Sheet } from '../../drawing/sheet';
 import { toPdf } from '../../drawing/pdf';
 import { CHECK_BAR_MM, MARKER_MM, PAGES, SHEET_LENGTH_MM, SHEET_MARKERS, SHEET_WIDTH_MM, type Paper } from './layout';
 
-
 export function sheetPage(paper: Paper): Sheet {
   const page = PAGES[paper];
   const left = (page.width - SHEET_WIDTH_MM) / 2, top = (page.height - SHEET_LENGTH_MM) / 2;
