@@ -25,9 +25,9 @@ Circles inside a sketch's outline are holes in its extrusion or cut, as in the d
 
 A feature is checked by the kernel before it is added to the document. It must produce one valid solid, a cut, hole, keyway, ring groove or copy must remove material, a fillet or chamfer must change the volume, and a thread must fit the hole or shaft it is on. A hole dimensioned from one edge is rebuilt off that edge, and from two where both distances are met (`metadata.holePosition` records one edge by itself, or a list of two), and the place it was built is written back to the part's recorded hole position, as part of the same undo step, so fastener and joint checks read it there; saving waits for that. It fails if an edge is gone, or if the two have become parallel. If a later edit breaks a feature, the rebuild stops there: the tree marks it, says why, and shows the solid as it was before that feature.
 
-## Bosses, revolves and sketches on faces
+## Bosses, revolves, lofts and sketches on faces
 
-The first extrude or revolve of a part makes its solid. Each later one is built the same way, fused to the solid and simplified, so faces that now lie on one surface become one face, named by the earlier feature. It is refused when it does not touch the solid or adds no volume.
+The first extrude, revolve or loft of a part makes its solid. Each later one is built the same way, fused to the solid and simplified, so faces that now lie on one surface become one face, named by the earlier feature. It is refused when it does not touch the solid or adds no volume.
 
 A revolve turns its profile about a line of its sketch, out of the sketch plane the way an extrusion would go. The profile must stay on one side of the line. A full turn has no `start` or `end` cap, and an edge lying on the axis sweeps no face.
 
@@ -86,7 +86,7 @@ A thread is cosmetic. The kernel checks that the size fits the hole or shaft and
 | Stable identifiers | The same names after changing depth, hole diameter and sketch dimensions (solved by the sketch solver), and across repeated rebuilds |
 | Refusals | A tool that misses, a cut that would split the part, an oversize blend and a missing reference each say why |
 
-`src/kernel/referenceFeatures.test.ts` checks planes, mirrors, patterns, polygons and threads the same way, and `src/precision/referenceFeatures.test.tsx` drives them through the workspace.
+`src/kernel/referenceFeatures.test.ts` checks planes, mirrors, patterns, polygons and threads the same way, and `src/precision/referenceFeatures.test.tsx` drives them through the workspace. `src/kernel/loft.test.ts` checks lofts, and the `car.loft` gate step makes and drills one in a real browser.
 
 `src/precision/features.test.tsx` and `bosses.test.tsx` drive the cut, hole, fillet, chamfer, boss, revolve and sketch-on-face flows through the workspace, including undo, redo and face selection, and the `arm.kernel-features` and `arm.boss-revolve` steps of the [design acceptance gate](design-acceptance-gate.md) do it in a real browser against the production build, including a save, a reload and a depth edit.
 
