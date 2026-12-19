@@ -1,6 +1,6 @@
 # Geometry kernel
 
-The 3D workspace builds bosses, revolves, cuts, holes, keyways, ring grooves, fillets, chamfers, mirrors and patterns as exact B-rep solids with OpenCascade, compiled to WebAssembly and run in a web worker. This page records the F6 spike: what was proved, how faces and edges are named, what it costs and where it stops.
+The 3D workspace builds bosses, revolves, lofts, cuts, holes, keyways, ring grooves, fillets, chamfers, mirrors and patterns as exact B-rep solids with OpenCascade, compiled to WebAssembly and run in a web worker. This page records the F6 spike: what was proved, how faces and edges are named, what it costs and where it stops.
 
 **Result: the approach meets the spike's acceptance**, so the four ribbon commands are enabled.
 
@@ -15,7 +15,7 @@ The 3D workspace builds bosses, revolves, cuts, holes, keyways, ring grooves, fi
 
 The document stays the source of truth. It stores features and references, never meshes or kernel shapes, so a saved part is rebuilt when it is opened.
 
-The kernel is downloaded only when it is needed: when a part has a plane, a feature that changes the solid, a revolve, a second extrusion or a sketch on a face, or when one of those panels opens, or a sketch is started on a solid. A part that is one plain extrusion is drawn without it.
+The kernel is downloaded only when it is needed: when a part has a plane, a feature that changes the solid, a revolve, a loft, a second extrusion or a sketch on a face, or when one of those panels opens, or a sketch is started on a solid. A part that is one plain extrusion is drawn without it.
 
 FreeCAD remains the backend's analysis-preparation worker. It does not take part in modeling.
 
@@ -25,11 +25,13 @@ Circles inside a sketch's outline are holes in its extrusion or cut, as in the d
 
 A feature is checked by the kernel before it is added to the document. It must produce one valid solid, a cut, hole, keyway, ring groove or copy must remove material, a fillet or chamfer must change the volume, and a thread must fit the hole or shaft it is on. A hole dimensioned from one edge is rebuilt off that edge, and from two where both distances are met (`metadata.holePosition` records one edge by itself, or a list of two), and the place it was built is written back to the part's recorded hole position, as part of the same undo step, so fastener and joint checks read it there; saving waits for that. It fails if an edge is gone, or if the two have become parallel. If a later edit breaks a feature, the rebuild stops there: the tree marks it, says why, and shows the solid as it was before that feature.
 
-## Bosses, revolves and sketches on faces
+## Bosses, revolves, lofts and sketches on faces
 
-The first extrude or revolve of a part makes its solid. Each later one is built the same way, fused to the solid and simplified, so faces that now lie on one surface become one face, named by the earlier feature. It is refused when it does not touch the solid or adds no volume.
+The first extrude, revolve or loft of a part makes its solid. Each later one is built the same way, fused to the solid and simplified, so faces that now lie on one surface become one face, named by the earlier feature. It is refused when it does not touch the solid or adds no volume.
 
 A revolve turns its profile about a line of its sketch, out of the sketch plane the way an extrusion would go. The profile must stay on one side of the line. A full turn has no `start` or `end` cap, and an edge lying on the axis sweeps no face.
+
+A loft blends through one outline per sketch with OpenCascade's smooth (B-spline) loft. Circle holes are blended the same way, paired with the next profile's holes so that the total squared distance between centres is least, whatever order they were drawn in, and cut from the result, so every profile needs the same number. Profiles on one plane are refused, as are parallel profiles listed out of order: both give a solid the kernel calls valid but that has no volume or passes through itself. Profiles on planes at angles are not checked for that. When outlines have different numbers of edges, such as a square and a circle, the kernel splits walls to match.
 
 A sketch on a face takes its plane from the solid as it stands at that point of the history: U runs to the right and V up as seen from outside, along the part's own axes, from the part origin dropped onto the face. Caps and straight walls of an extrusion can also be placed without the kernel (`src/precision/planes.ts`), which is what ports and hole callouts use; the rebuild reports where each face sketch ended up.
 
@@ -43,8 +45,8 @@ A **face** is `{featureId, face}`: the feature that made it, and a name within t
 
 | Name | Face |
 | --- | --- |
-| `start`, `end` | The two caps of an extrusion, or of a revolve under a full turn; the two side walls of a ring groove; `start` alone, the bottom of a keyway on a shaft |
-| `side:<sketch entity>` | The wall swept from one sketch line, arc or circle |
+| `start`, `end` | The two caps of an extrusion, of a revolve under a full turn, or of a loft (its first and last profile); the two side walls of a ring groove; `start` alone, the bottom of a keyway on a shaft |
+| `side:<sketch entity>` | The wall swept from one sketch line, arc or circle. In a loft, the entity of the profile drawn earliest, so names stay when profiles are reordered or added |
 | `wall` | A hole's cylinder |
 | `seat`, `seat-floor` | A hole's counterbore or countersink, and the flat bottom of a counterbore. Such a hole is one profile turned about its axis |
 | `floor` | The bottom of a blind cut or hole, a keyway in a bore or a ring groove |
@@ -84,7 +86,7 @@ A thread is cosmetic. The kernel checks that the size fits the hole or shaft and
 | Stable identifiers | The same names after changing depth, hole diameter and sketch dimensions (solved by the sketch solver), and across repeated rebuilds |
 | Refusals | A tool that misses, a cut that would split the part, an oversize blend and a missing reference each say why |
 
-`src/kernel/referenceFeatures.test.ts` checks planes, mirrors, patterns, polygons and threads the same way, and `src/precision/referenceFeatures.test.tsx` drives them through the workspace.
+`src/kernel/referenceFeatures.test.ts` checks planes, mirrors, patterns, polygons and threads the same way, and `src/precision/referenceFeatures.test.tsx` drives them through the workspace. `src/kernel/loft.test.ts` checks lofts, and the `car.loft` gate step makes and drills one in a real browser.
 
 `src/precision/features.test.tsx` and `bosses.test.tsx` drive the cut, hole, fillet, chamfer, boss, revolve and sketch-on-face flows through the workspace, including undo, redo and face selection, and the `arm.kernel-features` and `arm.boss-revolve` steps of the [design acceptance gate](design-acceptance-gate.md) do it in a real browser against the production build, including a save, a reload and a depth edit.
 
@@ -153,9 +155,9 @@ It is a young package from a single maintainer. Only `src/kernel/` imports it, s
 
 - One solid per part. Bosses are joined to it, and there is no shell or multi-body.
 - A sketch sits on a datum plane, a plane of the part's own or a flat face of the solid. A blind cut from a plane is measured along its normal, or against it, and one from a face into the part; a hole starts on any flat face.
-- Patterns and mirrors copy cuts, holes and patterns, not bosses, revolves, fillets, chamfers, threads, keyways or ring grooves.
+- Patterns and mirrors copy cuts, holes and patterns, not bosses, revolves, lofts, fillets, chamfers, threads, keyways or ring grooves.
 - A thread is not cut into the solid, so STEP, STL and 3MF files and the weight show the drilled or turned diameter.
-- Faces of a revolved solid are placed by the kernel only, so ports bound to them keep their saved frames and the hole callouts a [screw change](standard-parts.md#a-screw-and-its-holes) lists read circles and round cuts of the first extrusion only; hole features are listed wherever they are. A later boss that only the kernel can place, or that can no longer be swept, is not known to cover any of those holes, so a hole it covers may still get a callout.
+- Faces of a revolved or lofted solid are placed by the kernel only, so ports bound to them keep their saved frames and the hole callouts a [screw change](standard-parts.md#a-screw-and-its-holes) lists read circles and round cuts of the first extrusion only; hole features are listed wherever they are. A later boss that only the kernel can place, or that can no longer be swept, is not known to cover any of those holes, so a hole it covers may still get a callout.
 - Imported box and cylinder primitives have no exact solid and cannot be modified.
 - Split-face numbers follow position. If an edit moves the pieces past each other, `#1` and `#2` swap.
 - Deleting a sketch edge and drawing it again gives it a new identity. Features on the old face report it as missing rather than guess.

@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.36"
+DOCUMENT_SCHEMA_VERSION = "2.37"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -339,6 +339,16 @@ class RevolveFeature(DocumentModel):
     metadata: Metadata
 
 
+class LoftFeature(DocumentModel):
+    """A smooth blend through closed sketches on separate planes, in the order listed (2.36)."""
+
+    id: Text
+    kind: Literal["loft"]
+    name: Text
+    sketch_ids: Annotated[list[Text], Field(min_length=2, max_length=50)]
+    metadata: Metadata
+
+
 class BoxPrimitive(DocumentModel):
     kind: Literal["box"]
     size: Size3
@@ -500,7 +510,7 @@ PinGrade = Literal["hardened", "St", "A1"]
 
 
 class PinReference(DocumentModel):
-    """An industry-standard dowel or clevis pin: what it is and its size (2.36). Its dimensions and
+    """An industry-standard dowel or clevis pin: what it is and its size (2.37). Its dimensions and
     strength come from the standard's table in the frontend, never from the document."""
 
     component: Literal["pin"]
@@ -541,7 +551,7 @@ class HoleStandard(DocumentModel):
 
 
 class PinShearCheck(DocumentModel):
-    """The load across a pin that the designer states for a hole (2.36)."""
+    """The load across a pin that the designer states for a hole (2.37)."""
 
     shear_n: Annotated[float, Field(ge=0, le=1e9)]
     planes: Annotated[int, Field(ge=1, le=8)] | None
@@ -550,7 +560,7 @@ class PinShearCheck(DocumentModel):
 
 
 class PinHoleStandard(DocumentModel):
-    """The pin a hole is made for (2.36). A null length is whatever suits what the pin joins."""
+    """The pin a hole is made for (2.37). A null length is whatever suits what the pin joins."""
 
     component: Literal["pin"]
     type: PinType
@@ -562,7 +572,7 @@ class PinHoleStandard(DocumentModel):
 
 
 class FastenerFeature(DocumentModel):
-    """The solid of a standard screw or pin modelled as its own part (2.30; pins 2.36)."""
+    """The solid of a standard screw or pin modelled as its own part (2.30; pins 2.37)."""
 
     id: Text
     kind: Literal["fastener"]
@@ -734,7 +744,8 @@ ModifierFeature = (
 
 
 PartFeature = Annotated[
-    SketchFeature | ExtrudeFeature | RevolveFeature | ImportedPrimitiveFeature | FastenerFeature | PlaneFeature | ModifierFeature,
+    SketchFeature | ExtrudeFeature | RevolveFeature | LoftFeature | ImportedPrimitiveFeature | FastenerFeature | PlaneFeature
+    | ModifierFeature,
     Field(discriminator="kind")
 ]
 
@@ -1454,6 +1465,14 @@ class OnePiece(DocumentModel):
     reason: str = Field(max_length=500)
 
 
+def _sketches_used_by(feature: Any) -> list[str]:
+    """The sketches a feature is built from: none, one, or a loft's profiles."""
+
+    if isinstance(feature, ExtrudeFeature | RevolveFeature | CutFeature):
+        return [feature.sketch_id]
+    return list(feature.sketch_ids) if isinstance(feature, LoftFeature) else []
+
+
 def _feature_faces(feature: Any) -> list[FaceReference]:
     """The faces a feature is placed on or built from."""
 
@@ -1539,7 +1558,7 @@ class PartDocument(DocumentModel):
         used_sketches: set[str] = set()
         made: set[str] = set()  # features that make faces, in history order
         sources: set[str] = set()  # cuts, holes and patterns, which can be copied
-        solid: ExtrudeFeature | RevolveFeature | ImportedPrimitiveFeature | FastenerFeature | None = None
+        solid: ExtrudeFeature | RevolveFeature | LoftFeature | ImportedPrimitiveFeature | FastenerFeature | None = None
         planes = set(plane_ids)  # datum planes, then each plane feature as it is made
         for feature in self.features:
             if isinstance(feature, SketchFeature):
@@ -1555,13 +1574,13 @@ class PartDocument(DocumentModel):
                 _check_plane_feature(feature, planes, sketches)
                 planes.add(feature.id)
                 continue
-            if isinstance(feature, ExtrudeFeature | RevolveFeature | CutFeature):
-                source = sketches.get(feature.sketch_id)
+            for sketch_id in _sketches_used_by(feature):
+                source = sketches.get(sketch_id)
                 if source is None:
                     raise ValueError("a feature must depend on an earlier sketch")
-                if feature.sketch_id in used_sketches:
+                if sketch_id in used_sketches:
                     raise ValueError("a sketch drives one feature")
-                used_sketches.add(feature.sketch_id)
+                used_sketches.add(sketch_id)
                 source.check_closed_loop()
                 if isinstance(feature, RevolveFeature) and not any(
                     entity.id == feature.axis_id and isinstance(entity, SketchLine) for entity in source.entities
@@ -1571,14 +1590,14 @@ class PartDocument(DocumentModel):
                 if solid is not None:
                     raise ValueError("an imported primitive is a part's only solid")
                 solid = feature
-            elif isinstance(feature, ExtrudeFeature | RevolveFeature):
+            elif isinstance(feature, ExtrudeFeature | RevolveFeature | LoftFeature):
                 # The first one makes the solid, and each later one adds to it.
                 if isinstance(solid, ImportedPrimitiveFeature | FastenerFeature):
                     raise ValueError("an imported primitive or a standard screw or pin cannot be added to")
                 solid = solid or feature
             else:
-                if not isinstance(solid, ExtrudeFeature | RevolveFeature):
-                    raise ValueError("cut, hole, fillet and chamfer need an earlier extrusion or revolve")
+                if not isinstance(solid, ExtrudeFeature | RevolveFeature | LoftFeature):
+                    raise ValueError("cut, hole, fillet and chamfer need an earlier extrusion, revolve or loft")
                 if isinstance(feature, PatternFeature):
                     if len(set(feature.sources)) != len(feature.sources) or not set(feature.sources) <= sources:
                         raise ValueError("a pattern copies earlier cuts, holes and patterns")
@@ -1663,7 +1682,7 @@ class ShearPlane(DocumentModel):
 
     count: Annotated[int, Field(ge=1, le=8)] | None
     through: Literal["threads", "shank"]
-    # Optional (2.36): a pin's shear strength of the designer's own, in place of the table's.
+    # Optional (2.37): a pin's shear strength of the designer's own, in place of the table's.
     strength_mpa: Annotated[float, Field(gt=0, le=1e5)] = Field(default=None)
 
 
@@ -2217,7 +2236,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.36"] = Field(alias="schema_version")
+    schema_version: Literal["2.37"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2347,9 +2366,9 @@ def upgrade_document(data: Any) -> Any:
     from edges and a sketch may record its snap relations, joins and dimension places, all in metadata. A held hole
     rebuilds differently, so a reader without that must refuse the file. Version 2.34 added countersunk screws and
     inch hex, pan and set screws, a hole's optional counterbore or countersink ``seat`` and the cone section of a
-    stack primitive, and 2.35 the keyway and ring groove features. Version 2.36 added dowel and clevis pins beside
-    screws and a pin's stated shear strength. Every change is deterministic, so a part and the copy pinned inside an
-    assembly stay identical.
+    stack primitive, 2.35 the keyway and ring groove features, and 2.36 the loft feature. Version 2.37 added dowel
+    and clevis pins beside screws and a pin's stated shear strength. Every change is deterministic, so a part and
+    the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

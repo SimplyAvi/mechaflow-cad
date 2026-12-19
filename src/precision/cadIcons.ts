@@ -132,6 +132,14 @@ export const RevolveIcon = createLucideIcon('cad-revolve', [
   ['path', { d: 'm17 13 3 2 1-3', key: 'head' }],
 ]);
 
+/* Two profiles on spaced planes, and the blend between them. */
+export const LoftIcon = createLucideIcon('cad-loft', [
+  ['ellipse', { cx: '12', cy: '5', rx: '4', ry: '2', key: 'top' }],
+  ['ellipse', { cx: '12', cy: '18', rx: '9', ry: '3', key: 'bottom' }],
+  ['path', { d: 'M8 5c0 6-5 8-5 13', key: 'left' }],
+  ['path', { d: 'M16 5c0 6 5 8 5 13', key: 'right' }],
+]);
+
 export const CenterlineIcon = createLucideIcon('cad-centerline', [
   ['path', { d: 'M3 21 9 15', key: 'long-start' }],
   ['path', { d: 'm11 13 2-2', key: 'short' }],

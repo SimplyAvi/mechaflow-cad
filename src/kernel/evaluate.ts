@@ -6,7 +6,7 @@
  * history carries that name through later features. An edge is named by the two
  * faces it separates. See docs/geometry-kernel.md. */
 import type { EvolutionData, OcctKernel, ShapeHandle } from 'occt-wasm';
-import { isScrewHole, type EdgeReference, type FaceReference, type KeywayFeature, type PartFeature, type PinReference, type PlaneBase, type PlanePoint, type RingGrooveFeature, type ScrewReference, type SketchFeature, type ThreadFeature } from '../precision/documents';
+import { isBoss, isScrewHole, type EdgeReference, type FaceReference, type KeywayFeature, type LoftFeature, type PartFeature, type PinReference, type PlaneBase, type PlanePoint, type RingGrooveFeature, type ScrewReference, type SketchFeature, type ThreadFeature } from '../precision/documents';
 import { keyProblem, keySeat, ringProblem, ringSize } from '../library/shaftStandards';
 import { joinCylinders, materialAlong, shaftFrame, shaftPoint, type ShaftFrame } from '../precision/shaftSeat';
 import { sectionCorners, type PlaneFrame, type Vec3 } from '../precision/model';
@@ -19,6 +19,7 @@ import { revolveAxis } from '../precision/revolve';
 import { profileOf } from '../precision/sketchGeometry';
 import { threadFits, threadOn } from '../precision/threads';
 import { drawingGeometry, extrusionNormal } from './drawing';
+import { pairClosest } from './pairing';
 import { edgeKey, faceAxes, faceKey, fromFaceUV, heldPositions, holdCenter, madeBy, toFaceUV, unsplit } from './references';
 import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSeat, KernelSolid, KernelThread, MeshTolerance } from './types';
 
@@ -73,8 +74,9 @@ function disambiguate(kernel: OcctKernel, shape: ShapeHandle, names: FaceReferen
 
 /* Profiles and prisms */
 
-/** A profile's face in a plane, lifted `offset` along the plane normal, with its edges and their entity ids. */
-function profileFace(kernel: OcctKernel, frame: PlaneFrame, profile: ProfileOutline, offset: number) {
+/** A profile's edges in a plane, lifted `offset` along the plane normal, with their entity ids,
+ * split into the outline and the circular holes through it. */
+function profileEdges(kernel: OcctKernel, frame: PlaneFrame, profile: ProfileOutline, offset: number) {
   closedProfile(profile); // refuses crossings and degenerate loops with a readable reason
   const at = ([u, v]: readonly [number, number]): Vec3 => framePoint(frame, u, v, offset);
   const points = new Map(profile.points.map(point => [point.id, point.uv]));
@@ -95,24 +97,36 @@ function profileFace(kernel: OcctKernel, frame: PlaneFrame, profile: ProfileOutl
   const circles = profile.entities.flatMap((entity, i) => entity.kind === 'circle' ? [{ radius: entity.radius, edge: edges[i] }] : []);
   const rim = circles.length === edges.length ? circles.reduce((best, next) => next.radius > best.radius ? next : best).edge : null;
   const holes = circles.map(circle => circle.edge).filter(edge => edge !== rim);
-  const outline = kernel.makeFace(kernel.makeWire(rim === null ? edges.filter(edge => !holes.includes(edge)) : [rim]));
-  const face = holes.length ? kernel.addHolesInFace(outline, holes.map(edge => kernel.makeWire([edge]))) : outline;
-  return { face, edges, ids: profile.entities.map(entity => entity.id) };
+  const outline = rim === null ? edges.filter(edge => !holes.includes(edge)) : [rim];
+  return { edges, ids: profile.entities.map(entity => entity.id), outline, holes };
+}
+
+/** A profile as one face of its plane, holes and all. */
+function profileFace(kernel: OcctKernel, frame: PlaneFrame, profile: ProfileOutline, offset: number) {
+  const { edges, ids, outline, holes } = profileEdges(kernel, frame, profile, offset);
+  const filled = kernel.makeFace(kernel.makeWire(outline));
+  const face = holes.length ? kernel.addHolesInFace(filled, holes.map(edge => kernel.makeWire([edge]))) : filled;
+  return { face, edges, ids };
 }
 
 type Loop = ReturnType<typeof profileFace>;
 
-/** Name the solid swept from a profile: its caps, and one wall per entity. */
-function swept(kernel: OcctKernel, loop: Loop, history: EvolutionData, featureId: string, caps: { start: string; end: string }, wall: (id: string) => string): Named {
-  // The wire may copy and reorder edges, so each one is matched back to its entity by shape.
+/** The entity id of each edge of `shape`. A wire or face may copy and reorder the edges it was
+ * built from, so each one is matched back to its entity by shape. */
+function entityIds(kernel: OcctKernel, shape: ShapeHandle, edges: ShapeHandle[], ids: string[]): string[] {
   const signature = (edge: ShapeHandle) => ({ center: tuple(kernel.getLinearCenterOfMass(edge)), length: kernel.getLength(edge) });
-  const sources = loop.edges.map(signature);
-  const entityOf = kernel.getSubShapes(loop.face, 'edge').map(edge => {
+  const sources = edges.map(signature);
+  return kernel.getSubShapes(shape, 'edge').map(edge => {
     const { center, length } = signature(edge);
     const match = sources.findIndex(source => distance(source.center, center) < 1e-6 && Math.abs(source.length - length) < 1e-6);
     if (match < 0) throw new FeatureError('The kernel lost track of a profile edge.');
-    return loop.ids[match];
+    return ids[match];
   });
+}
+
+/** Name the solid swept from a profile: its caps, and one wall per entity. */
+function swept(kernel: OcctKernel, loop: Loop, history: EvolutionData, featureId: string, caps: { start: string; end: string }, wall: (id: string) => string): Named {
+  const entityOf = entityIds(kernel, loop.face, loop.edges, loop.ids);
   const names: FaceReference[] = [];
   const name = (position: number, face: string) => { names[position] = { featureId, face }; };
   history.firstShapeIndexed.forEach(position => name(position, caps.start));
@@ -540,6 +554,89 @@ function seatedTool(kernel: OcctKernel, featureId: string, center: Vec3, inward:
   return onlySolid(kernel, shape, names);
 }
 
+/* Lofts */
+
+/** One closed loop of a profile, as a loft takes it. */
+interface Section { wire: ShapeHandle; ids: string[] }
+
+/** Blend smoothly through one loop of each profile. Each wall is named after the entity it starts
+ * from on the profile that comes first in `rank`, so reordering or adding profiles keeps names. */
+function blend(kernel: OcctKernel, sections: Section[], rank: number[], featureId: string): Named {
+  const refused = 'The kernel could not blend these profiles. Check that they are in order and that none twists against the next.';
+  let history: EvolutionData;
+  try {
+    history = kernel.loftWithHistory(sections.map(section => section.wire), true, false, [], HASHES);
+  } catch {
+    throw new FeatureError(refused);
+  }
+  const names: FaceReference[] = [];
+  const name = (position: number, face: string) => { names[position] = { featureId, face }; };
+  history.firstShapeIndexed.forEach(position => name(position, 'start'));
+  history.lastShapeIndexed.forEach(position => name(position, 'end'));
+  for (const record of [...records(history.edgeGeneratedIndexed)].sort((a, b) => rank[a.input] - rank[b.input])) {
+    for (const position of record.faces) names[position] ??= { featureId, face: `side:${sections[record.input].ids[record.index]}` };
+  }
+  const count = faces(kernel, history.result).length;
+  for (let i = 0; i < count; i++) if (!names[i]) throw new FeatureError('The kernel could not name every face it made.');
+  if (!(kernel.getVolume(history.result) > 1e-6)) throw new FeatureError(refused);
+  return { shape: history.result, names };
+}
+
+/** A loft's solid: the outlines blended, less each hole blended through the same profiles. */
+function lofted(kernel: OcctKernel, build: Build, feature: LoftFeature): Named {
+  const profiles = feature.sketchIds.map(id => {
+    const { sketch, frame, profile } = sketchFor(build, id);
+    closedProfile(profile);
+    const loops = profileEdges(kernel, frame, profile, 0);
+    const section = (edges: ShapeHandle[]): Section => {
+      const wire = kernel.makeWire(edges);
+      return { wire, ids: entityIds(kernel, wire, loops.edges, loops.ids) };
+    };
+    return {
+      sketch, frame,
+      outline: section(loops.outline),
+      holes: loops.holes.map(edge => ({ section: section([edge]), center: tuple(kernel.getLinearCenterOfMass(edge)) }))
+        .sort((a, b) => a.center[0] - b.center[0] || a.center[1] - b.center[1] || a.center[2] - b.center[2]),
+    };
+  });
+  checkLoftPlanes(profiles);
+  const [first] = profiles;
+  const uneven = profiles.find(item => item.holes.length !== first.holes.length);
+  if (uneven) {
+    const holes = (item: typeof first) => `${item.sketch.name} has ${item.holes.length || 'no'} ${item.holes.length === 1 ? 'hole' : 'holes'}`;
+    throw new FeatureError(`Every profile needs the same number of holes: ${holes(first)} and ${holes(uneven)}.`);
+  }
+  const history = build.part.features.map(item => item.id);
+  const rank = profiles.map(item => history.indexOf(item.sketch.id));
+  const outer = blend(kernel, profiles.map(item => item.outline), rank, feature.id);
+  let solid = onlySolid(kernel, outer.shape, outer.names);
+  const chains = first.holes.map(hole => [hole]);
+  for (const { holes } of profiles.slice(1)) {
+    const next = pairClosest(chains.map(chain => chain[chain.length - 1].center), holes.map(hole => hole.center));
+    chains.forEach((chain, i) => chain.push(holes[next[i]]));
+  }
+  for (const chain of chains) {
+    solid = removeMaterial(kernel, solid, blend(kernel, chain.map(hole => hole.section), rank, feature.id), feature.id, 'A hole through these profiles removes nothing.');
+  }
+  return solid;
+}
+
+/** Profiles need a plane each, and parallel ones have to come in order: a blend that turns back passes through itself. */
+function checkLoftPlanes(profiles: { sketch: SketchFeature; frame: PlaneFrame }[]): void {
+  const parallel = (a: Vec3, b: Vec3) => Math.abs(dot(a, b)) > 1 - 1e-9;
+  profiles.forEach((profile, i) => {
+    const same = profiles.slice(i + 1).find(other => parallel(profile.frame.n, other.frame.n)
+      && Math.abs(dot(add(other.frame.origin, profile.frame.origin, -1), profile.frame.n)) < 1e-6);
+    if (same) throw new FeatureError(`${profile.sketch.name} and ${same.sketch.name} are on the same plane. Put each profile on its own plane.`);
+  });
+  const { n } = profiles[0].frame;
+  if (!profiles.every(profile => parallel(profile.frame.n, n))) return;
+  const heights = profiles.map(profile => dot(profile.frame.origin, n));
+  const sense = Math.sign(heights[1] - heights[0]);
+  const turned = heights.findIndex((height, i) => i > 1 && Math.sign(height - heights[i - 1]) !== sense);
+  if (turned >= 0) throw new FeatureError(`${profiles[turned].sketch.name} is out of order. List the profiles as their planes follow one another.`);
+}
+
 /* Keyways and retaining ring grooves */
 
 /** The faces a round surface is in, more than one where something split it. */
@@ -726,6 +823,10 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
     const made = onlySolid(kernel, built.shape, built.names);
     return solid ? addMaterial(kernel, build.part, solid, made, feature.id) : made;
   }
+  if (feature.kind === 'loft') {
+    const made = lofted(kernel, build, feature);
+    return solid ? addMaterial(kernel, build.part, solid, made, feature.id) : made;
+  }
   if (feature.kind === 'imported-primitive') throw new FeatureError('Imported primitives have no exact solid yet.');
   if (feature.kind === 'fastener') {
     if (solid) throw new FeatureError(`A standard ${feature.standard.component} is the whole part.`);
@@ -885,7 +986,7 @@ function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], sea
 
 /** The views of the finished solid, turned to suit how it was extruded and cut. */
 function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named, frames: Build['frames']) {
-  const base = part.features.find(feature => feature.kind === 'extrude' || feature.kind === 'revolve');
+  const base = part.features.find(isBoss);
   const sketch = base?.kind === 'extrude' ? part.features.find((feature): feature is SketchFeature => feature.id === base.sketchId) : undefined;
   const frame = sketch ? frames.get(planeKeyOf(sketch)) : undefined;
   const cuts = new Set(part.features.flatMap(feature => feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'pattern' || feature.kind === 'keyway' ? [feature.id] : []));

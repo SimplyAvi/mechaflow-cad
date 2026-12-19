@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.36';
+export const DOCUMENT_SCHEMA_VERSION = '2.37';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -52,7 +52,7 @@ export interface ScrewReference {
   lengthMm: number;
   grade: ScrewGrade;
 }
-/** The kinds of pin a design can reference (2.36): an ISO 8734 hardened dowel pin, an ISO 2338 dowel pin and an ISO 2341 clevis pin. */
+/** The kinds of pin a design can reference (2.37): an ISO 8734 hardened dowel pin, an ISO 2338 dowel pin and an ISO 2341 clevis pin. */
 export type PinType = 'dowel-hardened' | 'dowel' | 'clevis';
 export type PinGrade = 'hardened' | 'St' | 'A1';
 /** An industry-standard pin: what it is and its size. Its dimensions and strength come from the
@@ -95,7 +95,7 @@ export interface PinShearCheck {
   /** The shear strength of the pin's steel, where the designer has a better figure than the table's. */
   strengthMpa?: number;
 }
-/** The pin a hole is made for (2.36). The hole's diameter is the pin's nominal one, and its fit sets the tolerance. */
+/** The pin a hole is made for (2.37). The hole's diameter is the pin's nominal one, and its fit sets the tolerance. */
 export interface PinHoleStandard extends Omit<PinReference, 'lengthMm'> {
   /** Null is whatever length suits what the pin joins. */
   lengthMm: number | null;
@@ -142,6 +142,7 @@ export type PartFeature = SketchFeature
   | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
   | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata }
   | RevolveFeature
+  | LoftFeature
   | PlaneFeature
   | { id: string; kind: 'fastener'; name: string; standard: ScrewReference | PinReference; metadata: Metadata }
   | ModifierFeature;
@@ -149,12 +150,18 @@ export type ExtrudeFeature = Extract<PartFeature, { kind: 'extrude' }>;
 /** A sketch turned about one of its own lines, counter to nothing stored: it sweeps out of the
  * sketch plane toward the side an extrusion would go. */
 export interface RevolveFeature { id: string; kind: 'revolve'; name: string; sketchId: string; axisId: string; angleDeg: number; metadata: Metadata }
-/** A feature that adds material from a sketch: the part's solid starts with one, and each later one adds to it. */
-export type SweptFeature = ExtrudeFeature | RevolveFeature;
-export const isSwept = (feature: PartFeature): feature is SweptFeature => feature.kind === 'extrude' || feature.kind === 'revolve';
-/** The sketch a feature is built from, when it is built from one. */
-export const sketchUsedBy = (feature: PartFeature): string | null =>
-  feature.kind === 'extrude' || feature.kind === 'revolve' || feature.kind === 'cut' ? feature.sketchId : null;
+/** A smooth blend through two or more closed sketches on separate planes, in the order listed. */
+export interface LoftFeature { id: string; kind: 'loft'; name: string; sketchIds: string[]; metadata: Metadata }
+/** The most profiles one loft blends through. */
+export const LOFT_PROFILES = 50;
+/** A feature that adds material from sketches: the part's solid starts with one, and each later one adds to it. */
+export type BossFeature = ExtrudeFeature | RevolveFeature | LoftFeature;
+export const isBoss = (feature: PartFeature): feature is BossFeature =>
+  feature.kind === 'extrude' || feature.kind === 'revolve' || feature.kind === 'loft';
+/** The sketches a feature is built from: none, one, or a loft's profiles in order. */
+export const sketchesUsedBy = (feature: PartFeature): string[] =>
+  feature.kind === 'extrude' || feature.kind === 'revolve' || feature.kind === 'cut' ? [feature.sketchId]
+    : feature.kind === 'loft' ? feature.sketchIds : [];
 
 /** What a plane is offset from: a datum plane or earlier plane feature, or a flat face. */
 export type PlaneBase = { kind: 'plane'; planeId: string } | { kind: 'face'; face: FaceReference };
@@ -236,8 +243,7 @@ export function featureFaces(feature: PartFeature): FaceReference[] {
 export function featureRefs(feature: PartFeature): string[] {
   const refs = featureFaces(feature).map(face => face.featureId);
   if (feature.kind === 'sketch' && feature.planeId !== null) refs.push(feature.planeId);
-  const sketchId = sketchUsedBy(feature);
-  if (sketchId) refs.push(sketchId);
+  refs.push(...sketchesUsedBy(feature));
   if (feature.kind === 'pattern') {
     refs.push(...feature.sources);
     if (feature.layout.kind === 'mirror') refs.push(...planeBaseRefs(feature.layout.about));
@@ -512,7 +518,7 @@ export interface ShearPlane {
   /** How many planes cut the screw or pin; null counts the parts it holds. */
   count: number | null;
   through: 'threads' | 'shank';
-  /** A pin's shear strength, where the designer has a better figure than the table's (2.36). */
+  /** A pin's shear strength, where the designer has a better figure than the table's (2.37). */
   strengthMpa?: number;
 }
 export interface AssemblyInstance {

@@ -6,7 +6,7 @@
 import type { KernelFace } from '../kernel/types';
 import { faceKey } from '../kernel/references';
 import { excessText, sizeCheck } from '../print/printerFit';
-import { isMoldSetup, isPrintSetup, isSwept, type LimitSource, type MachineProfile, type ManufacturingSetup, type PartDocument } from './documents';
+import { isMoldSetup, isPrintSetup, isBoss, type LimitSource, type MachineProfile, type ManufacturingSetup, type PartDocument } from './documents';
 import { createGeometry, type Vec3 } from './model';
 import { profileEntities } from './sketchGeometry';
 import { needsKernel, solidFeature, type Rebuilt } from './partSolid';
@@ -76,7 +76,7 @@ function facesAt(solid: CheckedSolid, triangles: number[]): string[] {
 /** The round holes the part's own features make, with the depth where the model states it. */
 export function roundHoles(part: PartDocument): { diameterMm: number; depthMm: number | null }[] {
   const extrude = part.features.find(feature => feature.id === part.body?.featureId);
-  if (!extrude || !isSwept(extrude)) return [];
+  if (!extrude || !isBoss(extrude)) return [];
   // How deep a through hole goes is stated only by the first extrusion it goes through.
   const depth = extrude.kind === 'extrude' ? extrude.depthMm : null;
   return part.features.flatMap(feature => {

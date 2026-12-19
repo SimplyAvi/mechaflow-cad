@@ -304,5 +304,6 @@ export const vehicle: Journey = {
     shared.layoutMachine('car'),
     shared.ownDesign('car'),
     shared.optionalPurpose('car'),
+    shared.loft('car', 'Body shell'),
   ],
 };

@@ -7,6 +7,7 @@ import PrecisionWorkspace from './PrecisionWorkspace';
 import { SavedDocuments } from './savedDocuments';
 import type { SceneEvents } from './SceneController';
 import { loadSketchSolver } from './sketchSolver';
+import { solidTopology } from './topology';
 import type { SketchPresentation } from './SketchScene';
 import type { RevolveShown } from './RevolveLayer';
 import type { Highlight } from './TopologyScene';
@@ -215,6 +216,21 @@ describe('sketching on a face, adding bosses and revolving in the workspace', ()
     await waitFor(() => expect(top()).toBeInTheDocument());
     press('Sketch on this face', 'Selected face');
     expect(await screen.findByRole('heading', { name: 'Sketch on Top face' })).toBeInTheDocument();
+  });
+
+  it('starts on the face already selected while another sketch waits', async () => {
+    await workspace();
+    plate();
+    await sketchOn('Top face');
+    circle(10, 15, 5);
+    expect(screen.getByRole('region', { name: 'Next step' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Faces' }));
+    const solid = shownSolid() as unknown as { id: string; feature: Parameters<typeof solidTopology>[0] };
+    act(() => events().onSelect(solid.id, solidTopology(solid.feature).faces.find(face => face.label === 'Front face')!.key));
+    press('Sketch on this face', 'Selected face');
+    expect(await screen.findByRole('heading', { name: 'Sketch on Front face' })).toBeInTheDocument();
+    circle(20, 5, 2);
+    expect(tree().getAllByRole('button', { name: /^Sketch [23]/ })).toHaveLength(2);
   });
 
   it('turns a sketch about a centerline, sets the angle from the handle or the field, and edits it again', async () => {

@@ -2373,7 +2373,7 @@
     },
     "FastenerFeature": {
       "additionalProperties": false,
-      "description": "The solid of a standard screw or pin modelled as its own part (2.30; pins 2.36).",
+      "description": "The solid of a standard screw or pin modelled as its own part (2.30; pins 2.37).",
       "properties": {
         "id": {
           "maxLength": 4096,
@@ -2487,6 +2487,7 @@
                   "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
                   "keyway": "#/$defs/KeywayFeature",
+                  "loft": "#/$defs/LoftFeature",
                   "pattern": "#/$defs/PatternFeature",
                   "plane": "#/$defs/PlaneFeature",
                   "revolve": "#/$defs/RevolveFeature",
@@ -2505,6 +2506,9 @@
                 },
                 {
                   "$ref": "#/$defs/RevolveFeature"
+                },
+                {
+                  "$ref": "#/$defs/LoftFeature"
                 },
                 {
                   "$ref": "#/$defs/ImportedPrimitiveFeature"
@@ -2560,6 +2564,7 @@
                   "hole": "#/$defs/HoleFeature",
                   "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
                   "keyway": "#/$defs/KeywayFeature",
+                  "loft": "#/$defs/LoftFeature",
                   "pattern": "#/$defs/PatternFeature",
                   "plane": "#/$defs/PlaneFeature",
                   "revolve": "#/$defs/RevolveFeature",
@@ -2578,6 +2583,9 @@
                 },
                 {
                   "$ref": "#/$defs/RevolveFeature"
+                },
+                {
+                  "$ref": "#/$defs/LoftFeature"
                 },
                 {
                   "$ref": "#/$defs/ImportedPrimitiveFeature"
@@ -3870,6 +3878,57 @@
       "title": "LinearLayout",
       "type": "object"
     },
+    "LoftFeature": {
+      "additionalProperties": false,
+      "description": "A smooth blend through closed sketches on separate planes, in the order listed (2.36).",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "loft",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "sketchIds": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 2,
+          "title": "Sketchids",
+          "type": "array"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "sketchIds",
+        "metadata"
+      ],
+      "title": "LoftFeature",
+      "type": "object"
+    },
     "MachineLimits": {
       "additionalProperties": false,
       "description": "What one machine or shop can make. A limit it does not state is not checked.",
@@ -5156,6 +5215,7 @@
                 "hole": "#/$defs/HoleFeature",
                 "imported-primitive": "#/$defs/ImportedPrimitiveFeature",
                 "keyway": "#/$defs/KeywayFeature",
+                "loft": "#/$defs/LoftFeature",
                 "pattern": "#/$defs/PatternFeature",
                 "plane": "#/$defs/PlaneFeature",
                 "revolve": "#/$defs/RevolveFeature",
@@ -5174,6 +5234,9 @@
               },
               {
                 "$ref": "#/$defs/RevolveFeature"
+              },
+              {
+                "$ref": "#/$defs/LoftFeature"
               },
               {
                 "$ref": "#/$defs/ImportedPrimitiveFeature"
@@ -5655,7 +5718,7 @@
     },
     "PinHoleStandard": {
       "additionalProperties": false,
-      "description": "The pin a hole is made for (2.36). A null length is whatever suits what the pin joins.",
+      "description": "The pin a hole is made for (2.37). A null length is whatever suits what the pin joins.",
       "properties": {
         "component": {
           "const": "pin",
@@ -5726,7 +5789,7 @@
     },
     "PinReference": {
       "additionalProperties": false,
-      "description": "An industry-standard dowel or clevis pin: what it is and its size (2.36). Its dimensions and\nstrength come from the standard's table in the frontend, never from the document.",
+      "description": "An industry-standard dowel or clevis pin: what it is and its size (2.37). Its dimensions and\nstrength come from the standard's table in the frontend, never from the document.",
       "properties": {
         "component": {
           "const": "pin",
@@ -5776,7 +5839,7 @@
     },
     "PinShearCheck": {
       "additionalProperties": false,
-      "description": "The load across a pin that the designer states for a hole (2.36).",
+      "description": "The load across a pin that the designer states for a hole (2.37).",
       "properties": {
         "shearN": {
           "maximum": 1000000000.0,
@@ -7900,7 +7963,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.36",
+      "const": "2.37",
       "title": "Schema Version",
       "type": "string"
     },

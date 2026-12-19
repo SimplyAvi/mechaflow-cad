@@ -1,0 +1,223 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.37",
+  "document": {
+    "kind": "part",
+    "id": "lofted",
+    "definitionId": "modeled-def",
+    "revision": 1,
+    "versionId": "lofted-1",
+    "name": "Lofted transition",
+    "units": "mm",
+    "metadata": {},
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "datumPlanes": [
+      {
+        "id": "lofted-XY",
+        "name": "XY",
+        "plane": "XY"
+      },
+      {
+        "id": "lofted-XZ",
+        "name": "XZ",
+        "plane": "XZ"
+      },
+      {
+        "id": "lofted-YZ",
+        "name": "YZ",
+        "plane": "YZ"
+      }
+    ],
+    "features": [
+      {
+        "id": "wrist",
+        "kind": "sketch",
+        "name": "Sketch",
+        "planeId": "lofted-XY",
+        "points": [
+          {
+            "id": "wrist-p0",
+            "uv": [
+              -20,
+              -20
+            ]
+          },
+          {
+            "id": "wrist-p1",
+            "uv": [
+              20,
+              -20
+            ]
+          },
+          {
+            "id": "wrist-p2",
+            "uv": [
+              20,
+              20
+            ]
+          },
+          {
+            "id": "wrist-p3",
+            "uv": [
+              -20,
+              20
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "wrist-e0",
+            "kind": "line",
+            "start": "wrist-p0",
+            "end": "wrist-p1"
+          },
+          {
+            "id": "wrist-e1",
+            "kind": "line",
+            "start": "wrist-p1",
+            "end": "wrist-p2"
+          },
+          {
+            "id": "wrist-e2",
+            "kind": "line",
+            "start": "wrist-p2",
+            "end": "wrist-p3"
+          },
+          {
+            "id": "wrist-e3",
+            "kind": "line",
+            "start": "wrist-p3",
+            "end": "wrist-p0"
+          }
+        ],
+        "dimensions": [],
+        "constraints": [],
+        "metadata": {}
+      },
+      {
+        "id": "mid",
+        "kind": "plane",
+        "name": "Plane 1",
+        "definition": {
+          "kind": "offset",
+          "from": {
+            "kind": "plane",
+            "planeId": "lofted-XY"
+          },
+          "offsetMm": 30
+        },
+        "metadata": {}
+      },
+      {
+        "id": "middle",
+        "kind": "sketch",
+        "name": "Sketch 2",
+        "planeId": "mid",
+        "points": [
+          {
+            "id": "middle-c",
+            "uv": [
+              0,
+              0
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "middle-rim",
+            "kind": "circle",
+            "center": "middle-c",
+            "radius": 18
+          }
+        ],
+        "dimensions": [],
+        "constraints": [],
+        "metadata": {}
+      },
+      {
+        "id": "far",
+        "kind": "plane",
+        "name": "Plane 2",
+        "definition": {
+          "kind": "offset",
+          "from": {
+            "kind": "plane",
+            "planeId": "lofted-XY"
+          },
+          "offsetMm": 60
+        },
+        "metadata": {}
+      },
+      {
+        "id": "elbow",
+        "kind": "sketch",
+        "name": "Sketch 3",
+        "planeId": "far",
+        "points": [
+          {
+            "id": "elbow-c",
+            "uv": [
+              0,
+              0
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "elbow-rim",
+            "kind": "circle",
+            "center": "elbow-c",
+            "radius": 25
+          }
+        ],
+        "dimensions": [],
+        "constraints": [],
+        "metadata": {}
+      },
+      {
+        "id": "loft-1",
+        "kind": "loft",
+        "name": "Loft",
+        "sketchIds": [
+          "wrist",
+          "middle",
+          "elbow"
+        ],
+        "metadata": {}
+      },
+      {
+        "id": "hole-1",
+        "kind": "hole",
+        "name": "Hole 1",
+        "face": {
+          "featureId": "loft-1",
+          "face": "end"
+        },
+        "at": [
+          0,
+          0
+        ],
+        "diameterMm": 8,
+        "depthMm": null,
+        "metadata": {}
+      }
+    ],
+    "body": {
+      "id": "lofted-body",
+      "featureId": "loft-1",
+      "color": "#356caa"
+    },
+    "ports": [],
+    "material": null,
+    "source": {
+      "kind": "custom"
+    },
+    "proposals": []
+  },
+  "metadata": {},
+  "extensions": {}
+}

@@ -7,11 +7,11 @@ import {
 import { analysisProblem } from '../analysis/run';
 import {
   ArcIcon, CenterlineIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon,
-  LayoutLinkIcon, LinearPatternIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, PinIcon, ScrewIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, ShaftIcon, VerticalIcon,
+  LayoutLinkIcon, LinearPatternIcon, LoftIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, PinIcon, ScrewIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, ShaftIcon, VerticalIcon,
 } from './cadIcons';
 import type { StandardView } from './camera';
 import { isStandardPart, type ConstraintKind } from './documents';
-import { isRemovable } from './partAuthoring';
+import { isRemovable, profileChoices } from './partAuthoring';
 import type { Shortcut } from './keyboard';
 import type { SelectionFilter } from './SceneController';
 import { constraintKinds } from './sketchConstraints';
@@ -60,7 +60,7 @@ const constraintIcons: Record<ConstraintKind, LucideIcon> = {
 /** Commands on the open document. With none open they are absent. */
 const onDocument = [
   'save', 'download', 'partTree', 'drawing', 'newSketch', 'editSketch', 'startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon',
-  'extrude', 'revolve', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
+  'extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
   'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit',
 ] as const;
 
@@ -159,9 +159,10 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
   const needSolid = needPart || locked || noScene
     || (!base && (fastener ? `A standard ${fastener} is changed by its size. Edit it in the tree.` : part!.body ? 'This imported solid has no exact geometry to change yet.' : 'Extrude a sketch first.'));
   const imported = Boolean(part?.body) && !base && !fastener;
-  /** Extrude and revolve take a finished sketch nothing has used; on a solid, they add to it. */
-  const needSketch = needPart || locked || (fastener && `A standard ${fastener} cannot be added to.`) || (imported && 'An imported solid cannot be added to yet.')
-    || (!openSketch && (base ? 'Draw another sketch first, on a plane or a face.' : 'Finish a closed sketch first.'));
+  /** Extrude, revolve and loft add material: to nothing, or to a solid modeled here. */
+  const needAddable = needPart || locked || (fastener && `A standard ${fastener} cannot be added to.`) || (imported && 'An imported solid cannot be added to yet.');
+  /** Extrude and revolve take a finished sketch nothing has used. */
+  const needSketch = needAddable || (!openSketch && (base ? 'Draw another sketch first, on a plane or a face.' : 'Finish a closed sketch first.'));
   const open = modeling.editor.draft;
   const editing = open?.kind === 'pattern' ? open.layout : open?.kind;
   /** A selected feature that Delete and its summary act on. */
@@ -177,8 +178,9 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     label, icon: toolIcons[name], shortcuts: [{ key }], hint: name === 'select' ? 'Select geometry' : `Draw with ${label.toLowerCase()}`,
     geometry: name !== 'select', pressed: Boolean(drawing) && tool === name, reason: notDrawing, run: () => modeling.chooseTool(name),
   });
+  // A sketch waiting to be used does not stop another: a loft takes several.
   const sketchRefused = needPart || unready || noScene || (fastener && `A standard ${fastener} cannot be sketched on.`)
-    || (openSketch ? `Use ${openSketch.name} first: extrude${part!.body ? ', revolve or cut' : ' or revolve'} it, or edit it.` : imported && 'Imported solids cannot be sketched on yet.');
+    || (imported && 'Imported solids cannot be sketched on yet.');
   // A sketch tool picked outside a sketch starts one, with that tool in hand.
   const startWith = (name: SketchTool, label: string): Command => ({
     label, icon: toolIcons[name], hint: `Start a sketch with the ${label.toLowerCase()} tool`, geometry: true,
@@ -327,7 +329,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     cancelSketch: { icon: X, label: 'Cancel', hint: 'Discard this sketch', reason: !sketching && 'No sketch is open.', run: modeling.cancel },
 
     extrude: {
-      icon: ExtrudeIcon, label: 'Extrude', hint: 'Add material along a finished sketch', shortcuts: [{ key: 'e' }], geometry: true, primary: Boolean(sketch) && !part?.body, expanded: panel === 'extrude',
+      icon: ExtrudeIcon, label: 'Extrude', hint: 'Add material along a finished sketch', shortcuts: [{ key: 'e' }], geometry: true, primary: Boolean(sketch) && !part?.body && !editing, expanded: panel === 'extrude',
       reason: needSketch,
       run: () => modeling.openPanel('extrude'),
     },
@@ -335,6 +337,11 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       icon: RevolveIcon, label: 'Revolve', hint: 'Add material by turning a finished sketch about a line in it', geometry: true, expanded: editing === 'revolve',
       reason: needSketch || noScene,
       run: () => modeling.openFeature('revolve'),
+    },
+    loft: {
+      icon: LoftIcon, label: 'Loft', hint: 'Add material by blending closed sketches drawn on spaced planes', geometry: true, expanded: editing === 'loft',
+      reason: needAddable || noScene || (profileChoices(part!, null).length < 2 && 'A loft blends two or more profiles: draw closed sketches on spaced planes first.'),
+      run: () => modeling.openFeature('loft'),
     },
     editDepth: {
       // E extrudes a waiting sketch; otherwise it edits the depth.

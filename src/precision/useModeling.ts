@@ -13,15 +13,16 @@ import { placesOn, useConnectorEditor } from './useConnectorEditor';
 import type { AuthoringUnit } from '../types';
 import { documentSolids, needsKernel } from './documentAdapter';
 import { sharedView, type LibraryView } from '../library/view';
-import { isSwept, resolvePart, type FaceReference, type ModifierFeature, type PartDocument, type SweptFeature, isStandardPart } from './documents';
+import { isBoss, resolvePart, type FaceReference, type LoftFeature, type ModifierFeature, type PartDocument, type BossFeature, isStandardPart } from './documents';
 import type { DraftKind } from './featureDraft';
 import { featurePreview } from './featurePreview';
 import { partMiddle } from './partSolid';
+import { loftOrder } from './loft';
 import { normalFrame, planeFramesOf, planeKeyOf, squareOver } from './planes';
 import { mateTree } from './mates';
 import { featureSize, type PlaneFrame, type SketchPlane, type SolidPart, type Vec3 } from './model';
 import {
-  extrudeSketch, modeledBase, openSketch, partVisibility, putModifier, removeSketch, setExtrusionDepth, setPartVisibility, settleHoles, sketchOf, sketchesOf,
+  extrudeSketch, modeledBase, openSketch, partVisibility, profileChoices, putModifier, removeSketch, setExtrusionDepth, setPartVisibility, settleHoles, sketchOf, sketchesOf, waitingSketches,
   type VisibilityTarget,
 } from './partAuthoring';
 import { axisChoices, revolveAxis, revolveSweep, sweepGuide } from './revolve';
@@ -83,10 +84,11 @@ export const sizeText = (part: SolidPart, units: AuthoringUnit) =>
   `${featureSize(part.feature).map(value => lengthText(value, units)).join(' × ')} ${units}`;
 
 /** A feature's size in one line. */
-export function featureDetail(feature: AuthoredFeature | SweptFeature, units: AuthoringUnit): string {
+export function featureDetail(feature: AuthoredFeature | BossFeature, units: AuthoringUnit): string {
   const length = (valueMm: number) => `${lengthText(valueMm, units)} ${units}`;
   if (feature.kind === 'extrude') return length(feature.depthMm);
   if (feature.kind === 'revolve') return `${feature.angleDeg}°`;
+  if (feature.kind === 'loft') return `${feature.sketchIds.length} profiles`;
   if (feature.kind === 'fastener') {
     const { standard } = feature;
     if (standard.component === 'pin') return `${pinTypes[standard.type].standard}, ${pinGradeName(standard.grade)}`;
@@ -275,12 +277,13 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     setWriting(null);
   }
 
-  // The sketch commands act on: the one picked, else one waiting to be used, else the first.
-  const openOne = part && openSketch(part);
+  // The waiting sketch an extrude, revolve or cut takes: the one picked, else the newest.
+  const openOne = part && ((selection?.kind === 'sketch' ? waitingSketches(part).find(item => item.id === selection.id) : undefined) ?? openSketch(part));
   // What cuts, holes, blends and face sketches work on: the solid's first feature, if modeled here.
   const base = part && modeledBase(part);
   // Choosing where to draw, and there is a solid with faces to draw on.
   const choosingFace = Boolean(base && session && !session.editing && !session.draft?.sketch.points.length && !session.draft?.pending.length);
+  // The sketch commands act on: the one picked, else one waiting to be used, else the first.
   const sketch = part && (sketchesOf(part).find(item => selection?.kind === 'sketch' && item.id === selection.id) ?? openOne ?? sketchOf(part));
 
   const withFitNote: WithFitNote = (made, said) => joinSaid(made, said, library, rebuilt, unitsFor(system ?? DEFAULT_UNIT_SYSTEM));
@@ -289,13 +292,13 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const holding = placement.assembly;
 
   // Parts with cuts, holes or blends are rebuilt by the geometry kernel.
-  const picking = editor.draft && editor.draft.kind !== 'cut' && editor.draft.kind !== 'revolve' && editor.draft.kind !== 'fastener' ? editor.draft : null;
+  const picking = editor.draft && editor.draft.kind !== 'cut' && editor.draft.kind !== 'revolve' && editor.draft.kind !== 'loft' && editor.draft.kind !== 'fastener' ? editor.draft : null;
   // A study binds to named faces and process rules are checked on them, so those parts are built by the kernel too.
   const studied = studying?.instanceId;
   const jobs = useMemo(() => {
     const list: KernelJob[] = [];
     const exact = (used: PartDocument, instanceId: string | null) => needsKernel(used)
-      || (used.features.some(isSwept) && !isStandardPart(used)
+      || (used.features.some(isBoss) && !isStandardPart(used)
         && (Boolean(used.manufacturing) || Boolean(document && (studyFor(document, instanceId) || studied === instanceId))));
     if (part && exact(part, null)) list.push({ id: part.id, part: kernelPart(part) });
     if (document?.kind === 'assembly') {
@@ -388,7 +391,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   /** A part's named faces, and whether they are known yet, for binding and checking studies. */
   const facesOf = (used: PartDocument): StudyFaces => {
     // An imported primitive has no named faces to lose.
-    if (!used.features.some(isSwept)) return { faces: [], known: { keys: new Set() }, solid: null };
+    if (!used.features.some(isBoss)) return { faces: [], known: { keys: new Set() }, solid: null };
     const rebuild = rebuilds[jobs.findIndex(item => item.id === (document?.kind === 'part' ? used.id : used.versionId))];
     if (!rebuild || rebuild.status === 'building') return { faces: [], known: { building: true }, solid: null };
     if (rebuild.status === 'unavailable') return { faces: [], known: { problem: 'Faces cannot be read because the geometry kernel is not running.' }, solid: null };
@@ -435,10 +438,11 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const shown = documentSolids(displayed, rebuilt);
     const inHand = placement.carried?.instanceId;
     if (inHand) return shown.map(item => item.id === inHand ? { ...item, carried: true } : item);
-    // Solid while its faces are there to be chosen, see-through once something is drawn over it.
-    return sketching && session.draft ? shown.map(item => ({ ...item, ghost: true })) : shown;
+    // Solid while its faces are there to be chosen, see-through once something is drawn over it,
+    // or while a loft's profiles are chosen from inside it.
+    return (sketching && session.draft) || editor.draft?.kind === 'loft' ? shown.map(item => ({ ...item, ghost: true })) : shown;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- exactKey stands for the kernel's solids.
-  }, [displayed, sketching, drawingOnSolid, Boolean(session?.draft), exactKey, editor.draft === null, connector.draft === null]);
+  }, [displayed, sketching, drawingOnSolid, Boolean(session?.draft), exactKey, editor.draft === null, editor.draft?.kind === 'loft', connector.draft === null]);
 
   const selected = selection?.kind === 'solid' ? solids.find(solid => solid.id === selection.id) : undefined;
   const element = useMemo(() => {
@@ -701,10 +705,14 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       openRevolve(featureId);
       return;
     }
+    if (kind === 'loft') {
+      openLoft(featureId);
+      return;
+    }
     const picked = !featureId && base && selected && element ? preselect(selected.feature, element.key, base.id) : null;
     const wants = kind === 'hole' || kind === 'plane' || kind === 'thread' || kind === 'keyway' || kind === 'ring-groove' ? 'face' : kind === 'fillet' || kind === 'chamfer' ? 'edge' : null;
     setPreselected(picked?.type === wants ? picked : null);
-    const chosen = selection?.kind === 'feature' ? selection.id : undefined;
+    const chosen = kind === 'cut' ? openOne?.id : selection?.kind === 'feature' ? selection.id : undefined;
     setPanel(null);
     setProblem('');
     setPreview(noHighlight);
@@ -730,10 +738,23 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     setPreview(noHighlight);
     if (!featureId) setSelection(null);
     connector.close();
-    editor.openRevolve({
+    editor.openFrom({
       kind: 'revolve', id: made?.id ?? null, sketchId: source.id,
       axisId: made?.axisId ?? (frame && axisChoices(source, frame)[0]) ?? '', angle: String(made?.angleDeg ?? 360),
     });
+    kernel.retry();
+  };
+
+  /** The loft panel blends the waiting sketches, or reopens a loft already made. */
+  const openLoft = (featureId?: string | null) => {
+    if (!part) return;
+    const made = part.features.find((item): item is LoftFeature => item.id === featureId && item.kind === 'loft');
+    setPanel(null);
+    setProblem('');
+    setPreview(noHighlight);
+    if (!featureId) setSelection(null);
+    connector.close();
+    editor.openFrom({ kind: 'loft', id: made?.id ?? null, sketchIds: made?.sketchIds ?? loftOrder(waitingSketches(part), frames) });
     kernel.retry();
   };
 
@@ -1171,12 +1192,14 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     }
     const next = finishSketch(part, settled);
     documents.apply(next, session!.editing ? 'Edit sketch' : 'Sketch');
-    const waiting = openSketch(next)?.id === settled.id;
+    const waiting = waitingSketches(next).some(item => item.id === settled.id);
     setSelection(next.body && !waiting ? { kind: 'solid', id: next.body.id } : { kind: 'sketch', id: settled.id });
-    end(!next.body ? 'Sketch finished. Extrude it to make a solid, or revolve it.'
+    end(!next.body ? waitingSketches(next).length > 1 ? 'Sketch finished. Loft blends the waiting profiles, or extrude or revolve this one.'
+      : 'Sketch finished. Extrude it to make a solid, or revolve it.'
       : !waiting ? 'Sketch updated and the solid rebuilt.'
         : session!.forCut ? 'Sketch finished. Set how far to cut.' : 'Sketch finished. Extrude it to add material, revolve it or cut it.');
-    if (next.body && waiting && session!.forCut) editor.open('cut');
+    // `part` does not hold the sketch yet, so the panel is told which it is.
+    if (next.body && waiting && session!.forCut) editor.open('cut', null, settled.id);
   });
 
   /** Create the waiting sketch's extrusion, or change the depth of one already made. A
@@ -1238,6 +1261,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     return { sketch: source, choices, preview };
   }, [part, frames, revolveDraft?.sketchId, revolveDraft?.axisId, revolveDraft?.angle]); // eslint-disable-line react-hooks/exhaustive-deps -- only these of the draft matter.
 
+  const loftDraft = editor.draft?.kind === 'loft' ? editor.draft : null;
+
   /** What the scene draws over the solids. */
   const presentation = useMemo((): SketchPresentation => {
     if (!part) return emptyPresentation;
@@ -1274,10 +1299,13 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     // A plane that nothing is drawn on yet stays in view. Choosing faces needs an uncluttered model.
     const own = editor.draft ? [] : Object.keys(placed).filter(id => id !== chosen && shown.plane(id));
     // Picking faces and edges needs an uncluttered model.
+    // While a loft is set up its chosen profiles are lit, and the others it could take are in view.
+    const offered = new Set(loftDraft ? profileChoices(part, loftDraft.id).map(item => item.id) : []);
     const sketches = picking ? [] : sketchesOf(part).flatMap(item => {
-      const highlighted = (selection?.kind === 'sketch' && selection.id === item.id) || revolveDraft?.sketchId === item.id;
+      const highlighted = loftDraft ? loftDraft.sketchIds.includes(item.id)
+        : (selection?.kind === 'sketch' && selection.id === item.id) || revolveDraft?.sketchId === item.id;
       const key = planeKeyOf(item);
-      if (!frames.has(key) || (!highlighted && !shown.sketch(item.id))) return [];
+      if (!frames.has(key) || (!highlighted && !offered.has(item.id) && !shown.sketch(item.id))) return [];
       return [{ plane: keyOf(key), sketch: item, highlighted, states: Object.fromEntries(analyses.get(item.id)?.elements ?? []) }];
     });
     return {
@@ -1287,7 +1315,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       sketches,
       selection: revolveDraft ? [revolveDraft.axisId] : [],
     };
-  }, [part, session, selection, previewPlane, analysis, analyses, picked, tool, polygon, frames, planes, dragged, unplaced, units, solver, editor.draft === null, picking === null, revolveDraft?.sketchId, revolveDraft?.axisId]); // eslint-disable-line react-hooks/exhaustive-deps -- only whether picking matters.
+  }, [part, session, selection, previewPlane, analysis, analyses, picked, tool, polygon, frames, planes, dragged, unplaced, units, solver, editor.draft === null, picking === null, revolveDraft?.sketchId, revolveDraft?.axisId, loftDraft?.sketchIds]); // eslint-disable-line react-hooks/exhaustive-deps -- only whether picking matters.
 
   /** The dimension being entered, as it is drawn. One that is new or put somewhere else waits
    * where it was put until its value is taken. */
@@ -1301,10 +1329,10 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   /** Dimension values shown on the sketch itself. */
   const labels = useMemo(() => {
     const onSketch = presentation.sketches.find(item => presentation.mode === 'draw' || item.highlighted);
-    const kept = onSketch && !revolveDraft ? sketchLabels(presentation.frames?.[onSketch.plane] ?? onSketch.plane as SketchPlane, onSketch.sketch, units, analysis) : [];
+    const kept = onSketch && !revolveDraft && !loftDraft ? sketchLabels(presentation.frames?.[onSketch.plane] ?? onSketch.plane as SketchPlane, onSketch.sketch, units, analysis) : [];
     const waiting = editing?.waiting;
     return waiting ? [...kept.filter(label => label.id !== waiting.id), waiting] : kept;
-  }, [presentation, units, analysis, editing, revolveDraft === null]); // eslint-disable-line react-hooks/exhaustive-deps -- only whether revolving matters.
+  }, [presentation, units, analysis, editing, revolveDraft === null, loftDraft === null]); // eslint-disable-line react-hooks/exhaustive-deps -- only whether revolving or lofting matters.
 
   /** The size shown on the selected solid. */
   const dimension = useMemo((): DimensionContent | null => {
