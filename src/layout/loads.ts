@@ -99,6 +99,8 @@ function carriedBy(assembly: AssemblyDocument, layout: Layout, pointId: string, 
       if (mount?.standInId === undefined) out.missing.push(instance.name);
       continue;
     }
+    // A mass stated for a stand-in counts until its part has been weighed: an estimate never replaces it.
+    if (part.measuredMassKg === undefined && layout.standIns.some(item => item.id === mount?.standInId && item.massKg !== undefined)) continue;
     if (mount?.standInId !== undefined) weighed.add(mount.standInId);
     if (itemFor(part, library)?.category === 'motor') out.motors.push(instance.name);
     out.masses.push({ name: instance.name, kg, at: partCenter(part, instance, rebuilt) });

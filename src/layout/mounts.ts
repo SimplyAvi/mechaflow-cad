@@ -10,7 +10,7 @@ import {
   canonicalJson, resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutPoint, type Mate,
 } from '../precision/documents';
 import {
-  dropInstance, dropUnusedParts, driveMates, frameIn, matrixPose, mateValues, poseMatrix, releaseFollowers, type JointValues, type Pose,
+  dropInstance, dropUnusedParts, driveMates, frameIn, groupOf, matrixPose, mateValues, poseMatrix, releaseFollowers, type JointValues, type Pose,
 } from '../precision/mates';
 import type { Vec3 } from '../precision/model';
 import { partExtent, type Rebuilt } from '../precision/partSolid';
@@ -35,6 +35,13 @@ export function mountOf(instance: AssemblyInstance): Mount | null {
   if (typeof record?.standInId === 'string') return { standInId: record.standInId, drawn };
   return null;
 }
+
+/** Whether a component no joint moves stays where it is when dragged: it, or something mated to it, is anchored or on the layout. */
+export const staysPut = (assembly: AssemblyDocument, instanceId: string): boolean => {
+  const group = groupOf(assembly, instanceId);
+  return assembly.instances.some(item => group.includes(item.id) && (item.grounded || mountOf(item)));
+};
+
 export const bodyOf = (assembly: AssemblyDocument, standInId: string): AssemblyInstance | undefined =>
   assembly.instances.find(item => mountOf(item)?.standInId === standInId);
 export const mountedAt = (assembly: AssemblyDocument, pointId: string): AssemblyInstance[] =>

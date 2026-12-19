@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box3, Matrix4, Vector3 } from 'three';
 import { editDocument } from './documentFile';
 import { layoutOf, pointOf } from '../layout/geometry';
-import { mountJoints, mountOf, mountOn } from '../layout/mounts';
+import { mountJoints, mountOf, mountOn, staysPut } from '../layout/mounts';
 import type { LibraryView } from '../library/view';
 import type { WithFitNote } from '../library/holeFit';
 import { referenceTo, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument } from './documents';
@@ -200,14 +200,9 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     return joint && { joint, drag: { dofs: movableDofs(joint.mate), ...jointFrame(assembly, joint) } };
   };
 
-  /** Whether a component no joint moves stays where it is when dragged: it, or something mated to it, is anchored or on the layout. */
-  const stays = (on: AssemblyDocument, instanceId: string): boolean => {
-    const group = groupOf(on, instanceId);
-    return on.instances.some(item => group.includes(item.id) && (item.grounded || mountOf(item)));
-  };
   /** The joints of the layout a component can be dragged to: one that stands on a joint, or that nothing holds. */
   const mountsFor = (on: AssemblyDocument, instanceId: string): string[] =>
-    mountOf(on.instances.find(item => item.id === instanceId)!) || !(drivenJoint(on, instanceId) || stays(on, instanceId)) ? mountJoints(on, instanceId) : [];
+    mountOf(on.instances.find(item => item.id === instanceId)!) || !(drivenJoint(on, instanceId) || staysPut(on, instanceId)) ? mountJoints(on, instanceId) : [];
 
   return {
     library,
@@ -390,7 +385,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       if (stopping) return rangeDrag(instanceId)?.drag ?? null;
       if (!assembly) return null;
       const mounts = jointsShown ? mountsFor(assembly, instanceId) : [], more = mounts.length > 0 && { mounts };
-      const drag = jointOf(instanceId)?.drag ?? null, staying = !drag && stays(assembly, instanceId);
+      const drag = jointOf(instanceId)?.drag ?? null, staying = !drag && staysPut(assembly, instanceId);
       if (staying && !more) return null;
       stopMotion();
       carrying.current = null;
@@ -401,7 +396,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     /** Whether a drag from this component would move something. Changes nothing. */
     dragHover(instanceId: string, jointsShown = false): boolean {
       if (stopping) return rangeDrag(instanceId) !== null;
-      return Boolean(assembly && (drivenJoint(assembly, instanceId) || !stays(assembly, instanceId) || (jointsShown && mountsFor(assembly, instanceId).length)));
+      return Boolean(assembly && (drivenJoint(assembly, instanceId) || !staysPut(assembly, instanceId) || (jointsShown && mountsFor(assembly, instanceId).length)));
     },
     drag(instanceId: string, moved: JointValues) {
       if (stopping) {
@@ -440,7 +435,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
         select();
         return;
       }
-      if (stays(assembly, instanceId)) {
+      if (staysPut(assembly, instanceId)) {
         setPending({
           base: assembly, next: assembly, label: '', returns: true,
           hint: `${moving} stays here. Drag it onto another joint to mount it there.`,

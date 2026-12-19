@@ -152,6 +152,23 @@ describe('what each joint has to give', () => {
     expect(load(weighed, shoulder).need!.weightNm - load(assembly, shoulder).need!.weightNm).toBeCloseTo(STANDARD_GRAVITY * 0.35, 5);
   });
 
+  it.each(['link', 'box'] as const)('keeps the stated mass of a %s when it becomes a part, until the part is weighed', kind => {
+    const { assembly, fore, shoulder, tip } = arm();
+    const boxed = addBox(assembly, { pointId: tip });
+    const [id, start, middleMm] = kind === 'box' ? [boxed.standInId, boxed.assembly, 350] : [fore, assembly, 275];
+    const bare = kind === 'box' ? barKg(200) * 0.1 + barKg(150) * 0.275 : barKg(200) * 0.1;
+    const expected = (kg: number) => STANDARD_GRAVITY * (bare + kg * middleMm / 1000);
+    const stated = turnIntoPart(updateStandIn(start, id, { massKg: 2 }), id).assembly;
+    expect(load(stated, shoulder).need!.weightNm).toBeCloseTo(expected(2), 5);
+    expect(load(updateStandIn(stated, id, { massKg: 5 }), shoulder).need!.weightNm).toBeCloseTo(expected(5), 5);
+    const part = resolvePart(stated, bodyOf(stated, id)!.reference);
+    expect(part.measuredMassKg).toBeUndefined();
+
+    const onScales = editDocument(part, draft => { draft.measuredMassKg = 3; });
+    const measured = followParts(stated, () => onScales).assembly;
+    expect(load(measured, shoulder).need!.weightNm).toBeCloseTo(expected(3), 5);
+  });
+
   it('lets a tension cable hold some of the load', () => {
     const { assembly, shoulder, elbow } = arm();
     const post = addPoint(assembly, [0, 0, 300], { fixed: true });

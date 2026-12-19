@@ -461,6 +461,10 @@ describe('placing an inserted part', () => {
     expect(events().onDragHover(id, false)).toBe(false);
     expect(events().onDragStart(id, false)).toBeNull();
     expect(events().onDragStart(id, true)).toMatchObject({ free: true, carried: [id], mounts: [second!.id] });
+    // What is said of it before it is dragged is what dragging it does.
+    act(() => events().onHover(id));
+    expect(screen.getByRole('status', { name: 'Relationship' })).toHaveTextContent(/is held in place by the layout$/);
+    act(() => events().onHover(null));
     away(id);
     expect(at(id)).toEqual([...first!.at]);
 

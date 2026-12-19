@@ -33,7 +33,8 @@ In a design with a [part tree](document-schema.md#system-tree), its groups are l
 
 The panel gives each turning joint the torque it must hold, and each sliding joint the force, from the drawing as it is now. It is the same rough static estimate as [motor torque](motor-torque.md) makes for a mated joint, with these differences:
 
-- A link without a part or a stated mass is weighed from its size as solid PLA, and the panel says which. An envelope is weighed only when its mass is stated.
+- A link without a part or a stated mass is weighed from its size as solid PLA, and the panel says which. An envelope without a part is weighed only when its mass is stated.
+- A mass stated for a stand-in still counts after **Turn into part**, at the middle of the stand-in, and changing it still changes the torque. The part's own estimate never replaces it; only a measured weight entered for the part does, and the panel then says so. The stated mass is not recorded as the part's weight, so the assembly's weight and the Checks panel still use the part's own figure. Without a stated mass, the part's own weight counts.
 - A cable pulls with its stated tension over frictionless pulleys. It is taken as drawn and with the load held level on the drawn side, and the worse of the two is used, so it can lower or raise a joint's torque. The joint is held both with the payload and without it, since a cable or counterweight set for the payload can be the worse load empty-handed. A slack cable changes nothing.
 - The payload, cycle time and reach come from the design's requirements. The payload is held at the farthest point carried, or at a longer stated reach for the base joint.
 

@@ -185,5 +185,11 @@ describe('the layout panel', () => {
     press(/^Link 1/, within(panel()).getByRole('region', { name: 'Stand-ins' }));
     type('Length (mm)', '300');
     expect(within(panel()).getByRole('button', { name: 'Open part' })).toBeVisible();
+    // A mass stated for the link still sets what the joint needs, and the panel says for how long.
+    type('Mass (kg)', '2');
+    const atTwo = joints()[0];
+    expect(panel()).toHaveTextContent('until the part has a measured weight');
+    type('Mass (kg)', '5');
+    expect(joints()[0]).not.toBe(atTwo);
   });
 });

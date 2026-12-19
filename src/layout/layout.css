@@ -44,7 +44,7 @@
 .precision-app .layout-link { min-height: 28px; margin-top: 4px; padding: 2px 0; color: var(--pw-blue); text-align: left; text-decoration: underline; }
 
 /* Names and torques beside the drawing. */
-.layout-labels { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.layout-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .layout-label { position: absolute; top: 0; left: 0; padding: 0 6px; border: 1px solid var(--pw-line); border-radius: 4px; background: #ffffffeb; color: var(--pw-graphite); font-size: 11px; line-height: 17px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .layout-label.is-pass { border-color: #17a673; color: #0d5a40; }
 .layout-label.is-fail { border-color: var(--pw-over); color: var(--pw-over); font-weight: 600; }

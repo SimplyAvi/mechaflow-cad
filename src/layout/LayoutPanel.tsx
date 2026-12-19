@@ -3,7 +3,7 @@
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import { useId, type KeyboardEvent, type ReactNode } from 'react';
 import { verdictText } from '../library/motorTorque';
-import type { AssemblyDocument, LayoutPoint, StandIn, SystemNode } from '../precision/documents';
+import { resolvePart, type AssemblyDocument, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import type { Quantity, Units } from '../units/units';
 import {
@@ -293,6 +293,7 @@ function StandInDetail({ item, assembly, session, units, locked, onOpenPart }: {
   const { change } = session;
   const layout = session.layout!;
   const placed = bodyOf(assembly, item.id);
+  const measuredKg = placed && resolvePart(assembly, placed.reference).measuredMassKg;
   const group = assembly.nodes.find(node => node.id === item.nodeId), free = undrawnGroups(assembly);
   const rename = (name: string) => change(current => updateStandIn(current, item.id, { name }), 'Rename stand-in', `Renamed to ${name}.`);
   return <Selected title={item.name} removeLabel={`Delete ${item.name}`} locked={locked} onRemove={session.remove}>
@@ -322,5 +323,8 @@ function StandInDetail({ item, assembly, session, units, locked, onOpenPart }: {
         : <button type="button" className="is-primary" disabled={locked} onClick={() => session.turnInto(item.id)}>Turn into part</button>}
     </div>
     {placed && <p className="layout-note">Its part follows the stand-in: {isLink(item) ? 'changing the length changes the part.' : 'it stays on this envelope.'}</p>}
+    {placed && item.massKg !== undefined && <p className="layout-note">{measuredKg === undefined
+      ? 'The joints count the mass stated here until the part has a measured weight.'
+      : `The joints count the part's measured weight, ${units.text('mass', measuredKg)}, instead of the mass stated here.`}</p>}
   </Selected>;
 }

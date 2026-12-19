@@ -87,7 +87,8 @@ export class LayoutLayer {
   constructor(private canvas: HTMLCanvasElement) {
     this.root.className = 'layout-labels';
     this.root.setAttribute('aria-hidden', 'true');
-    canvas.parentElement!.append(this.root);
+    // Right after the canvas, so panels and bars paint over it.
+    canvas.after(this.root);
   }
 
   private line(points: Vec3[], color: string, width: number, dashed = false): void {
