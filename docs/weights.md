@@ -8,8 +8,8 @@ Every part, subassembly and assembly in the 3D workspace shows a weight together
 | --- | --- | --- |
 | Solid | A part of your own with a material, and no 3D printing chosen: the process is still *not decided*, or it is resin, powder, machined or molded | exact volume × density |
 | Printed estimate | The part's chosen process is FDM printing | the shell and infill the print estimate lays (`printedMaterial.ts`, a 1.2 mm solid shell and the infill share inside, without support), × density. The solid figure is shown beside it; at 100% infill they are the same and nothing is shown beside |
-| Published | A standard part, or a standard screw or pin made with New screw or New pin | the mass its library version publishes. None published means no weight, and the part is named as left out |
-| Estimated | A standard screw, nut or washer the library has no published mass for | its simplified shape as solid steel, which the library works out (source `mechaflow-estimate`). It is never labelled *Published* |
+| Published | A standard part, or a standard screw made with New screw | the mass its library version publishes. None published means no weight, and the part is named as left out |
+| Estimated | A standard screw, nut or washer the library has no published mass for, and every dowel and clevis pin | its simplified shape as solid steel, which the library works out (source `mechaflow-estimate`). It is never labelled *Published* |
 | Measured | You typed what the real part weighs (`measuredMassKg` on the part document, [schema](document-schema.md)) | what you typed, labelled *Measured*. It replaces any estimate, needs no material, and the calculated figure is kept beside it |
 
 A part whose process has not been decided is never assumed to be printed. Choosing the process, or the analysis recommending one, changes the basis from solid to printed estimate; the study panel's gravity load still applies the modeled solid, which the reason it gives says.

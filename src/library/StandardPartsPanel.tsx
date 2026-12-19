@@ -457,11 +457,11 @@ function PinSize({ joint, alike, locked, onChange }: { joint: PinJoint; alike: P
   const id = useId();
   const [diameterMm, setDiameter] = useState(joint.reference.diameterMm);
   const [all, setAll] = useState(false);
-  const holes = joint.holes.map(hole => `a Ø${units.text('length', hole.diameterMm)} hole in ${hole.partName}`);
+  const holes = joint.holes.filter(hole => hole.aligned).map(hole => `a Ø${units.text('length', hole.diameterMm)} hole in ${hole.partName}`);
   const same = diameterMm === joint.reference.diameterMm && !pinSizesAsked(joint).length && joint.holes.every(hole => Math.abs(hole.diameterMm - diameterMm) < 1e-3);
   return <section className="parts-joint" aria-labelledby={`${id}-title`}>
     <h4 id={`${id}-title`}>Joint</h4>
-    <p className="parts-basis">{joint.holes.length ? `Through ${holes.join(', ')}.` : 'No hole of your own parts lies on this pin.'}</p>
+    <p className="parts-basis">{holes.length ? `Through ${holes.join(', ')}.` : 'No hole of your own parts lies on this pin.'}</p>
     <div className="parts-joint-form">
       <label>
         <span>Pin size</span>
@@ -552,7 +552,8 @@ function CheckView({ assembly, placed, joints, pins, library, motor, selectedId,
   const item = chosen.item;
   // A screw's or pin's stated shear load is judged across the planes that cut it here.
   const loaded = asLoaded(assembly, library, motor.rebuilt);
-  const result = item && checkSelection(loaded(chosen.instance, item), chosen.instance.demand);
+  const rated = item && loaded(chosen.instance, item);
+  const result = rated && checkSelection(rated, chosen.instance.demand);
   const joint = joints.find(found => found.id === chosen.instance.id);
   const pin = pins.find(found => found.id === chosen.instance.id);
   const gripper = gripperOf(assembly);
@@ -570,7 +571,7 @@ function CheckView({ assembly, placed, joints, pins, library, motor, selectedId,
     </ul>
     <section className="parts-check" aria-label={`Selection check for ${chosen.instance.name}`}>
       <h3>{chosen.instance.name}</h3>
-      {item && result ? <>
+      {item && rated && result ? <>
         <p className="parts-basis">{item.designation}. State what the design asks of this one; leave the rest empty.</p>
         {joint && <JointSize key={`${joint.id}:${joint.thread}:${joint.holes.map(hole => hole.diameterMm).join()}`} joint={joint} locked={locked} onChange={onChangeScrews}
           alike={joints.filter(other => other.item.itemId === joint.item.itemId)} />}
@@ -599,10 +600,10 @@ function CheckView({ assembly, placed, joints, pins, library, motor, selectedId,
         </div>
         <p className="parts-basis">
           A comparison with published ratings, not a certification. Each load is taken on its own: combined loads, fatigue, thread engagement and joint stiffness are not checked.
-          {item.ratings.some(rating => rating.stall) && ' A stall figure cannot be held continuously.'}
+          {rated.ratings.some(rating => rating.stall) && ' A stall figure cannot be held continuously.'}
         </p>
-        {item.ratings.length > 0 && <details className="parts-basis"><summary>Rating sources</summary>
-          <ul>{item.ratings.map(rating => <li key={rating.label}>{rating.label}, {amount(rating.quantity, rating.limit, units)}: {units.prose(rating.basis)} {!rating.stated && <Source id={rating.sourceId} library={library} />}</li>)}</ul>
+        {rated.ratings.length > 0 && <details className="parts-basis"><summary>Rating sources</summary>
+          <ul>{rated.ratings.map(rating => <li key={rating.label}>{rating.label}, {amount(rating.quantity, rating.limit, units)}: {units.prose(rating.basis)} {!rating.stated && <Source id={rating.sourceId} library={library} />}</li>)}</ul>
         </details>}
       </> : <p className="parts-basis">{isUnchosen(chosen.part)
         ? 'No library part is chosen for this one, so there is no rating to check it against. Choose one from its node in the system tree.'

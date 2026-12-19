@@ -121,7 +121,7 @@ Dowel and clevis pins are in the same reference as the screws (`pins` in `data/s
 - **Load** is the one stated on the placed pin (**Standard parts, Check**), else the one stated on its hole, else the weight of what comes loose without the joint plus the brief's payload, as for [a sized joint](#sizing-a-joint), taken all as shear. That estimate does not count forces that hold a part against turning, from a link or an actuator, and the row says so.
 - **Not checked:** bending of the pin, crushing or tearing of the holes, the split pin, wear and fatigue.
 
-The row also fails where the pin and a hole disagree: a hole narrower than the pin, wider than a dowel or more than 0.5 mm over a clevis pin, made for another kind of pin, or not reached; and where a clevis pin is too short for its split pin. Where the holes are another size the pin comes in, the row offers to change the pin to it, and **Standard parts, Check** has a **Pin size** control for any change. Either puts one review in the queue that resizes the holes in every part the pins go through, swaps the pins, and so changes the drawing callouts.
+The row also fails where the pin and a hole disagree: a hole narrower than the pin, wider than a dowel or more than 0.5 mm over a clevis pin, made for another kind of pin, not reached, or no longer in line with the pin because it or its part was moved; and where a clevis pin is too short for its split pin. Where the holes are another size the pin comes in, the row offers to change the pin to it, and **Standard parts, Check** has a **Pin size** control for any change. Either puts one review in the queue that resizes the holes in every part the pins go through, swaps the pins, and so changes the drawing callouts.
 
 ## Sizes of joined parts
 

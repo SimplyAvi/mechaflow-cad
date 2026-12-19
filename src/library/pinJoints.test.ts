@@ -7,7 +7,7 @@ import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
 import type { CheckInput } from '../checks/types';
 import materials from '../../schema/materials.json';
 import { evaluatePart } from '../kernel/evaluate';
-import { Matrix4 } from 'three';
+import { Euler, Matrix4, Vector3 } from 'three';
 import { toFaceUV } from '../kernel/references';
 import { kernelPart } from '../kernel/types';
 import { openDocument, saveDocument } from '../precision/documentFile';
@@ -314,6 +314,35 @@ describe('placing a pin in the holes made for it', () => {
     };
     expect(reported(assembly)).toMatchObject({ href: expect.stringContaining('http') });
     expect(reported(setShearPlane(assembly, pinsOf(assembly)[0].id, { count: null, through: 'shank', strengthMpa: 500 }))).toBe('Shear strength as you stated it');
+  });
+
+  it.each([
+    ['its part moves aside', { positionMm: [0, 0, 5] as Vec3 }],
+    ['its part is tilted', { rotationRad: [0, 0.2, 0] as Vec3 }],
+  ])('fails a pin that no longer lines up with its hole once %s', (_, moved) => {
+    const assembly = loaded(fastened(clevis()), 100), [{ id }] = pinsOf(assembly);
+    expect(pinRow(assembly)).toMatchObject({ state: 'pass' });
+    const shifted = { ...assembly, instances: assembly.instances.map(instance => instance.id === 'tongue' ? { ...instance, ...moved } : instance) };
+    const row = pinRow(shifted);
+    expect(row).toMatchObject({ state: 'fail' });
+    expect(row.why).toContain('is not in line with its hole in Tongue.');
+    expect(row.why).toContain('across 1 shear plane against');
+    expect(row.fix).toContain('back in line with the pin');
+    expect(() => proposePinSize(shifted, [id], 8, sharedView, rebuilt)).toThrow('is not in line with its hole in Tongue');
+  });
+
+  it('fails a pin whose hole is moved in its part, and not one whose part turns about it', () => {
+    const assembly = loaded(fastened(clevis()), 100), tongue = assembly.parts.find(part => part.name === 'Tongue')!;
+    const edited = { ...tongue, versionId: 'tongue-2', features: tongue.features.map(feature => feature.kind === 'hole' ? { ...feature, at: [feature.at[0] + 2, feature.at[1]] as [number, number] } : feature) };
+    const moved = { ...assembly, parts: [...assembly.parts, edited], instances: assembly.instances.map(instance => instance.id === 'tongue' ? { ...instance, reference: referenceTo(edited) } : instance) };
+    expect(evaluate(edited).failure).toBeNull();
+    expect(pinRow(moved)).toMatchObject({ state: 'fail' });
+    expect(pinRow(moved).why).toContain('is not in line with its hole in Tongue.');
+
+    const [joint] = pinsOf(assembly), center = new Vector3(...joint.pin.positionMm), turn = new Euler(0.4, 0, 0);
+    const turned = { ...assembly, instances: assembly.instances.map(instance => instance.id === 'tongue'
+      ? { ...instance, rotationRad: [0.4, 0, 0] as Vec3, positionMm: center.clone().sub(center.clone().applyEuler(turn)).toArray() as Vec3 } : instance) };
+    expect(pinRow(turned)).toMatchObject({ state: 'pass' });
   });
 
   it('keeps a hole made for a larger pin in the joint, and fails it', () => {

@@ -50,16 +50,21 @@ export function pinMisfits(joint: PinJoint): string[] {
       list.push(`${hole.partName} has a Ø${mm(hole.diameterMm)} mm hole, ${head ? `loose on a Ø${mm(diameterMm)} mm pin` : `wider than the Ø${mm(diameterMm)} mm dowel, which therefore does not locate it`}.`);
     }
   }
-  const beyond = holes.filter(hole => head ? hole.low < -(lengthMm - head.splitHoleFromEndMm) + head.splitHoleMm / 2 - SAME_MM : false);
-  if (beyond.length) list.push(`${pin.name} is too short for its split pin to clear ${[...new Set(beyond.map(hole => hole.partName))].join(' and ')}.`);
+  const names = (found: PinJointHole[]) => [...new Set(found.map(hole => hole.partName))];
+  const aside = names(holes.filter(hole => !hole.aligned)), inLine = holes.filter(hole => hole.aligned);
+  if (aside.length) list.push(`${pin.name} is not in line with its hole in ${aside.join(' and ')}.`);
+  const beyond = inLine.filter(hole => head ? hole.low < -(lengthMm - head.splitHoleFromEndMm) + head.splitHoleMm / 2 - SAME_MM : false);
+  if (beyond.length) list.push(`${pin.name} is too short for its split pin to clear ${names(beyond).join(' and ')}.`);
   const reached = new Set(pinSpans(joint).map(hole => hole.instanceId));
-  const unreached = [...new Set(holes.filter(hole => !reached.has(hole.instanceId)).map(hole => hole.partName))];
+  const unreached = names(inLine.filter(hole => !reached.has(hole.instanceId)));
   if (unreached.length) list.push(`${pin.name} does not reach into ${unreached.join(' or ')}.`);
   return list;
 }
 
-/** The sizes this kind of pin comes in that the holes of a joint are drilled to, other than its own. */
+/** The sizes this kind of pin comes in that the holes of a joint are drilled to, other than its own. None while a
+ * hole is out of line, which no size settles. */
 export function pinSizesAsked(joint: PinJoint): number[] {
+  if (joint.holes.some(hole => !hole.aligned)) return [];
   const sizes = joint.holes.map(hole => hole.diameterMm).filter(size => Math.abs(size - joint.reference.diameterMm) > SAME_MM);
   return [...new Set(sizes)].filter(size => pinDiameters(joint.reference.type).includes(size));
 }
@@ -143,7 +148,8 @@ export function judgePins(assembly: AssemblyDocument, { rebuilt, library = share
     const why = [...misfits.map(text => units.prose(text)), unjoined, loading.caution, sentence].filter(Boolean).join(' ');
     const state = misfits.length || shears ? 'fail' : shearN === undefined ? 'not-checked' : 'pass';
     const fix = misfits.length
-      ? base.remedySizes.length ? 'Change the pin to the size its holes are, or open the part and set the hole to the pin. The review changes the pin, the holes and their drawings together.'
+      ? holes.some(hole => !hole.aligned) ? 'Move the part or its hole back in line with the pin, or remove this pin and add fasteners again.'
+        : base.remedySizes.length ? 'Change the pin to the size its holes are, or open the part and set the hole to the pin. The review changes the pin, the holes and their drawings together.'
         : 'Open the part and set the hole to this pin, or change the pin in the part that names it, then add fasteners again.'
       : shears ? `Use a larger pin or a stronger steel, let it cross more shear planes, or lower the load.`
         : shearN === undefined ? 'State the load across this pin in Standard parts, on the pin, or on its hole.' : undefined;
@@ -183,6 +189,8 @@ export function proposePinSize<T extends CadDocument>(document: T, jointIds: str
   const joints = closure(assembly, all, chosen as PinJoint[]);
   const absent = joints.find(joint => joint.missing.length);
   if (absent) throw Error(`The hole ${absent.pin.name} goes through in ${absent.missing.join(' and ')} is not there, or is still being built.`);
+  const aside = joints.flatMap(joint => joint.holes.filter(hole => !hole.aligned).map(hole => ({ joint, hole })))[0];
+  if (aside) throw Error(`${aside.joint.pin.name} is not in line with its hole in ${aside.hole.partName}. Line them up first, or remove the pin and add fasteners again.`);
 
   const revised = new Map<string, { before: PartDocument; after: PartDocument }>();
   const retarget = (hole: PinJointHole) => {

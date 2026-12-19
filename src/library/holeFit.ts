@@ -251,7 +251,7 @@ export function holeFitNotes(assembly: AssemblyDocument, view: LibraryView = sha
   if (!notes.length) return notes;
   const placed = [
     ...jointsOf(assembly, view, rebuilt).map(({ screw, holes }) => ({ fastener: screw, holes })),
-    ...pinJointsOf(assembly, view, rebuilt).map(({ pin, holes }) => ({ fastener: pin, holes })),
+    ...pinJointsOf(assembly, view, rebuilt).map(({ pin, holes }) => ({ fastener: pin, holes: holes.filter(hole => hole.aligned) })),
   ];
   return notes.filter(note => {
     const mate = assembly.mates.find(item => item.id === note.mateId)!, base = assembly.instances.find(item => item.id === note.instanceIds[0])!;

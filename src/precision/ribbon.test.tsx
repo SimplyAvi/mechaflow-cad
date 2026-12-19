@@ -40,14 +40,14 @@ describe('icon ribbon', () => {
     expect(view.getByRole('button', { name: 'Fit' })).toHaveAccessibleDescription(/Nothing to fit yet/);
   });
 
-  it('says why nothing is drawn on a standard screw', async () => {
+  it.each(['screw', 'pin'])('says why nothing is drawn on a standard %s', async kind => {
     await open();
-    press('New screw');
+    press(`New ${kind}`);
     fireEvent.click(commands().getByRole('tab', { name: 'Sketch' }));
-    expect(button('New sketch')).toHaveAccessibleDescription(/A standard screw cannot be sketched on\./);
+    expect(button('New sketch')).toHaveAccessibleDescription(new RegExp(`A standard ${kind} cannot be sketched on\\.`));
     fireEvent.click(commands().getByRole('tab', { name: 'Features' }));
-    expect(button('Extrude')).toHaveAccessibleDescription(/A standard screw cannot be added to\./);
-    expect(button('Cut')).toHaveAccessibleDescription(/A standard screw is changed by its size\./);
+    expect(button('Extrude')).toHaveAccessibleDescription(new RegExp(`A standard ${kind} cannot be added to\\.`));
+    expect(button('Cut')).toHaveAccessibleDescription(new RegExp(`A standard ${kind} is changed by its size\\.`));
   });
 
   it('sizes each command by how it is used, every one with an icon and its name', async () => {

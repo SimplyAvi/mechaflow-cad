@@ -182,11 +182,11 @@ function part(doc: PartDocument): void {
       }
       if (f.kind === 'cut' || f.kind === 'hole' || f.kind === 'pattern') copyable.add(f.id);
     } else if (f.kind === 'imported-primitive' || f.kind === 'fastener') {
-      if (solid) fail('An imported primitive or a standard screw is a part’s only solid.');
+      if (solid) fail('An imported primitive or a standard screw or pin is a part’s only solid.');
       solid = f;
     } else {
       // The first one makes the solid, and each later one adds to it.
-      if (solid?.kind === 'imported-primitive' || solid?.kind === 'fastener') fail('An imported primitive or a standard screw cannot be added to.');
+      if (solid?.kind === 'imported-primitive' || solid?.kind === 'fastener') fail('An imported primitive or a standard screw or pin cannot be added to.');
       solid ??= f;
     }
     // A cosmetic thread makes no face of its own.

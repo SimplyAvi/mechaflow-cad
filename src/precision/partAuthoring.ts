@@ -56,7 +56,8 @@ export function putBoss(part: PartDocument, feature: SweptFeature): PartDocument
       draft.features[at] = structuredClone(feature);
       return;
     }
-    if (draft.features.some(item => item.kind === 'fastener')) throw Error('A standard screw cannot be added to.');
+    const fastener = draft.features.find(item => item.kind === 'fastener');
+    if (fastener) throw Error(`A standard ${fastener.standard.component} cannot be added to.`);
     if (draft.body && !modeledBase(draft)) throw Error('An imported solid cannot be added to.');
     const source = sketchIn(draft, feature.sketchId);
     const user = draft.features.find(item => sketchUsedBy(item) === source.id);

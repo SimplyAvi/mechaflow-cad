@@ -1489,7 +1489,7 @@ class PartDocument(DocumentModel):
             elif isinstance(feature, ExtrudeFeature | RevolveFeature):
                 # The first one makes the solid, and each later one adds to it.
                 if isinstance(solid, ImportedPrimitiveFeature | FastenerFeature):
-                    raise ValueError("an imported primitive or a standard screw cannot be added to")
+                    raise ValueError("an imported primitive or a standard screw or pin cannot be added to")
                 solid = solid or feature
             else:
                 if not isinstance(solid, ExtrudeFeature | RevolveFeature):
