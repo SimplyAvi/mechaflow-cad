@@ -75,7 +75,12 @@ const MATE_TONES = { snap: '#17a673', hover: '#2f7fd8', picked: '#e09a2b' } as c
 export type MateTone = keyof typeof MATE_TONES;
 
 /** A part carried across the view: how far, and what it would mate to where it is now. */
-export interface FreeMove { translation: Vec3; snap: Candidate | null }
+export interface FreeMove {
+  translation: Vec3;
+  snap: Candidate | null;
+  /** The layout joint under the pointer, which it would stand on. */
+  mount?: string;
+}
 
 /** The two ends of a straight edge in the world. */
 function edgeEnds({ center, direction, lengthMm }: EdgeTarget): [Vector3, Vector3] {
@@ -1047,7 +1052,7 @@ export class SceneController {
     const found = id ? this.events.onDragStart?.(id) : null;
     if (!id || !found) return;
     this.drag = 'free' in found
-      ? { kind: 'free', id, start, active: false, move: this.carry(id, start, found.carried) }
+      ? { kind: 'free', id, start, active: false, move: this.carry(id, start, found) }
       : { kind: 'joint', id, start, active: false, move: jointDrag(found, this.camera, { width: this.width, height: this.height }, start) };
     this.controls.enabled = false;
     this.canvas.setPointerCapture?.(event.pointerId);
@@ -1069,7 +1074,7 @@ export class SceneController {
   }
 
   /** A solid being carried across the view, parallel to the screen: how far it has gone, and what it snaps to. */
-  private carry(id: string, start: Point, carried: string[]): (to: Point, snap: boolean) => FreeMove {
+  private carry(id: string, start: Point, { carried, mounts }: FreeDrag): (to: Point, snap: boolean) => FreeMove {
     this.solids.updateMatrixWorld(true);
     const mesh = this.meshOf(id)!, matrix = mesh.matrixWorld.clone();
     const mine = this.localTargets(mesh);
@@ -1087,6 +1092,8 @@ export class SceneController {
     return (to, snap) => {
       const now = at(to);
       const delta = first && now ? now.sub(first) : new Vector3();
+      const joint = snap && mounts ? this.layout.pointAt(to, this.camera, true) : null;
+      if (joint) return { translation: delta.toArray(), snap: null, mount: joint.id };
       if (!snap || !mine.length || !others.length) return { translation: delta.toArray(), snap: null };
       const moved = new Matrix4().makeTranslation(delta.x, delta.y, delta.z).multiply(matrix);
       const reach = Math.max(2, SNAP_PIXELS * this.mmPerPixel());

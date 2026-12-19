@@ -20,7 +20,7 @@ const NO_POINTS: string[] = [];
 
 export type LayoutTool = 'select' | 'link' | 'box' | 'cable';
 export const toolHints: Record<LayoutTool, string> = {
-  select: 'Drag a point to reshape. Drag a motor from Standard parts onto a joint to mount it.',
+  select: 'Drag a point to reshape. Drag a motor from Standard parts onto a joint to mount it, or a part already here to move it there.',
   link: 'Click where a link starts and where it ends. Keep clicking to carry the chain on. Esc ends it.',
   box: 'Click a point, or an empty spot, to stand an envelope there.',
   cable: 'Click the points the cable runs through, in order. Enter finishes it, Esc drops it.',

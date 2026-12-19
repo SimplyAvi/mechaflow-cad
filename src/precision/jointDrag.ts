@@ -6,7 +6,13 @@ import type { Vec3 } from './model';
 export interface DragJoint { dofs: Dof[]; origin: Vec3; axis: Vec3; xAxis: Vec3; followPartId?: string }
 export interface Point { x: number; y: number }
 /** Dragging a part that no joint holds: it is carried, and everything mated to it with it. */
-export interface FreeDrag { free: true; carried: string[] }
+export interface FreeDrag {
+  free: true;
+  /** What it does not snap to: what moves with it, or everything when it can only go to a joint. */
+  carried: string[];
+  /** It can be put on a joint of the layout. */
+  mounts?: boolean;
+}
 
 /** Radians per pixel when the rotation plane is seen edge-on. */
 const EDGE_ON_RADIANS_PER_PIXEL = 0.01;

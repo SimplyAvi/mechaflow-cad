@@ -400,6 +400,42 @@ describe('placing an inserted part', () => {
     expect(spies.setPlacing).toHaveBeenLastCalledWith(expect.objectContaining({ mounts }));
   });
 
+  it('mounts a placed part dragged onto a joint, moves it to another, and puts it back when let go elsewhere', async () => {
+    await workspace();
+    command('Layout');
+    const layout = within(screen.getByRole('complementary', { name: 'Layout' }));
+    fireEvent.click(layout.getByRole('button', { name: 'Add a first link' }));
+    fireEvent.click(layout.getByRole('button', { name: /^Add link from/ }));
+    const [first, second] = (spies.setLayout.mock.lastCall![0] as LayoutView).points;
+    command('Standard parts');
+    fireEvent.change(panel().getByRole('searchbox', { name: 'Search parts' }), { target: { value: 'stepper' } });
+    fireEvent.click(panel().getByRole('option', { name: /NEMA 17/ }));
+    fireEvent.click(panel().getByRole('button', { name: 'Insert' }));
+    act(() => events().onPlaceDrop({ positionMm: [500, 300, 0], snap: null }));
+    const at = () => [...drawn()[0]!.position], { id } = drawn()[0]!, loose = at();
+    const dragTo = (mount?: string) => {
+      expect(events().onDragHover(id)).toBe(true);
+      expect(events().onDragStart(id)).toMatchObject({ free: true, mounts: true });
+      act(() => events().onFreeDrag(id, { translation: [7, 0, 0], snap: null, ...mount && { mount } }));
+    };
+    dragTo(first!.id);
+    expect(screen.getByRole('status', { name: 'Mate preview' })).toHaveTextContent('Release to mount on Joint 1.');
+    act(() => events().onDragEnd(true));
+    expect(at()).toEqual([...first!.at]);
+    expect(announced()).toHaveTextContent('on Joint 1.');
+    dragTo(second!.id);
+    act(() => events().onDragEnd(true));
+    expect(at()).toEqual([...second!.at]);
+    dragTo();
+    expect(at()).not.toEqual([...second!.at]);
+    act(() => events().onDragEnd(true));
+    expect(at()).toEqual([...second!.at]);
+    undo();
+    expect(at()).toEqual([...first!.at]);
+    undo();
+    expect(at()).toEqual(loose);
+  });
+
   it('still undoes an accepted tree node whose motor was dropped on a joint', async () => {
     await workspace({ assembly: false });
     fireEvent.click(within(screen.getByRole('group', { name: 'Document' })).getByRole('button', { name: 'New design…' }));

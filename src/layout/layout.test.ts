@@ -8,8 +8,9 @@ import { parseDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, resolvePart, type AssemblyDocument, type PartDocument, type SketchFeature } from '../precision/documents';
 import { addMate, driveMates, jointFrame, mateTree, mateValues, removeInstance, removeMate, setGrounded, setMateLimits } from '../precision/mates';
 import { partExtent } from '../precision/partSolid';
-import { proposalsOf, reopenProposal } from '../precision/proposals';
+import { acceptProposal, proposalsOf, reopenProposal } from '../precision/proposals';
 import { STANDARD_GRAVITY } from '../precision/studies';
+import { componentBounds } from '../precision/useAssembly';
 import { node, tree } from '../test/armFixtures';
 import { addBox, addCable, addLink, addPoint, movePoint, removePoint, removeStandIn, reorderStandIn, setLinkLength, undrawnGroups, updateCable, updatePoint, updateStandIn } from './edit';
 import { layoutOf, linkLengthMm, pointOf, standInOf, isLink } from './geometry';
@@ -74,6 +75,23 @@ describe('drawing a layout', () => {
     const { assembly, fore, upper, elbow } = arm();
     expect(layoutOf(reorderStandIn(assembly, fore, -1)).standIns.map(item => item.id)).toEqual([fore, upper]);
     expect(removePoint(assembly, elbow).layout).toBeUndefined();
+  });
+
+  it('keeps a cable that ran out over a deleted pulley and back only while it still has two points', () => {
+    const { assembly, shoulder, elbow, tip, fore } = arm();
+    const looped = addCable(assembly, [shoulder, tip, shoulder, elbow]).assembly;
+    expect(layoutOf(removePoint(looped, tip)).cables[0]!.via).toEqual([shoulder, elbow]);
+    expect(layoutOf(removePoint(addCable(assembly, [shoulder, tip, shoulder]).assembly, tip)).cables).toEqual([]);
+    expect(layoutOf(removeStandIn(looped, fore)).cables[0]!.via).toEqual([shoulder, tip, shoulder, elbow]);
+  });
+
+  it('fixes no later point to the ground, even while nothing is fixed', () => {
+    const { assembly, shoulder, tip } = arm();
+    const loose = updatePoint(assembly, shoulder, { fixed: false });
+    const fixed = (current: AssemblyDocument) => layoutOf(current).points.filter(point => point.fixed);
+    expect(fixed(addLink(loose, { pointId: tip }, { atMm: [500, 0, 100] }).assembly)).toEqual([]);
+    expect(fixed(addBox(loose, { atMm: [0, 0, 400] }).assembly)).toEqual([]);
+    expect(fixed(addBox(newAssembly('Machine'), { atMm: [0, 0, 50] }).assembly)).toHaveLength(1);
   });
 
   it('draws toward the chain too: the joint goes where the links meet, and a length moves the free end', () => {
@@ -148,6 +166,34 @@ describe('what each joint has to give', () => {
     // Pulled harder than the arm weighs, the motor has to hold the arm down against the cable.
     const tight = load(addCable(post.assembly, [post.pointId, elbow], 5).assembly, shoulder);
     expect(tight.need!.totalNm - tight.need!.accelerationNm).toBeCloseTo(1 / Math.SQRT2 - before.need!.weightNm, 4);
+  });
+
+  it('leaves what a joint needs alone while its cable is slack, and holds it without the payload too', () => {
+    // A 1 kg counterweight 200 mm behind the shoulder, and a 0.5 kg payload held 400 mm in front of it.
+    const first = addLink(newAssembly('Machine'), { atMm: [0, 0, 100] }, { atMm: [400, 0, 100] });
+    const shoulder = layoutOf(first.assembly).points[0]!.id, hand = first.toId;
+    const weighed = updateStandIn(first.assembly, first.standInId, { massKg: 1e-9 });
+    const back = addLink(weighed, { pointId: shoulder }, { atMm: [-200, 0, 100] });
+    const loaded = addBox(updateStandIn(back.assembly, back.standInId, { massKg: 1e-9 }), { pointId: back.toId });
+    const balanced = updateStandIn(loaded.assembly, loaded.standInId, { massKg: 1, sizeMm: [10, 10, 10] });
+    const post = addPoint(balanced, [0, 0, 500], { fixed: true });
+    const given = context({ payload: [0.5, 'kg'] });
+    const held = (current: AssemblyDocument) => { const { need, cableNm } = load(current, shoulder, given); return { nm: need!.totalNm - need!.accelerationNm, cableNm }; };
+    const g = STANDARD_GRAVITY, bare = held(post.assembly);
+    expect(bare.nm).toBeCloseTo(0.2 * g + 0.5 * 0.4 * g, 6);
+    const strung = (tensionN: number) => held(addCable(post.assembly, [post.pointId, hand], tensionN).assembly);
+    expect(strung(0)).toEqual({ nm: bare.nm, cableNm: 0 });
+    // At 45 degrees, 20 N lifts the hand with 20/√2 N at 0.4 m, the way the counterweight already pulls.
+    expect(strung(20).nm).toBeCloseTo(0.2 * g + 0.4 * 20 / Math.SQRT2, 4);
+  });
+
+  it('keeps a slide’s force the same with a slack cable, and counts a cable that outpulls it empty', () => {
+    const { assembly, shoulder, upper, fore, elbow } = arm();
+    const lift = updatePoint(updateStandIn(updateStandIn(assembly, upper, { massKg: 1 }), fore, { massKg: 1 }), shoulder, { joint: { kind: 'slides', axis: [0, 0, 1] } });
+    const post = addPoint(lift, [200, 0, 500], { fixed: true });
+    const force = (tensionN: number) => load(addCable(post.assembly, [post.pointId, elbow], tensionN).assembly, shoulder, context({ payload: [3, 'kg'] })).forceN!;
+    expect(force(0)).toBeCloseTo(5 * STANDARD_GRAVITY, 6);
+    expect(force(5 * STANDARD_GRAVITY)).toBeCloseTo(3 * STANDARD_GRAVITY, 4);
   });
 
   it('says why a joint held from two sides, or by nothing, is not worked out', () => {
@@ -305,6 +351,43 @@ describe('what stands on the layout', () => {
     expect(made.instances.find(item => item.id === motor.id)!.metadata.motorDrive).toMatchObject({ gearRatio: 10, mateId: jointAt(made, shoulder).id });
   });
 
+  it('gives a geared motor the new mate when the part it turns is made again', () => {
+    const { assembly, upper, shoulder } = arm();
+    const motor = onJoint(turnIntoPart(assembly, upper).assembly, MOTOR, shoulder);
+    const geared = setGearRatio(motor.assembly, motor.id, 10), was = jointAt(geared, shoulder).id;
+    const again = turnIntoPart(removeInstance(geared, bodyOf(geared, upper)!.id), upper).assembly;
+    expect(jointAt(again, shoulder).id).not.toBe(was);
+    const drive = (current: AssemblyDocument) => current.instances.find(item => item.id === motor.id)!.metadata.motorDrive;
+    expect(drive(again)).toMatchObject({ gearRatio: 10, mateId: jointAt(again, shoulder).id });
+    const stale = editDocument(again, draft => { (draft.instances.find(item => item.id === motor.id)!.metadata.motorDrive as { mateId: string }).mateId = was; });
+    expect(drive(setGearRatio(stale, motor.id, 5))).toMatchObject({ gearRatio: 5, mateId: jointAt(again, shoulder).id });
+  });
+
+  it('moves a motor to another joint with its gear ratio, driving that joint and leaving the first', () => {
+    const { assembly, upper, shoulder, elbow } = threeParts();
+    const motor = onJoint(assembly, MOTOR, shoulder);
+    const moved = mountOn(setGearRatio(motor.assembly, motor.id, 10), motor.id, elbow, true);
+    const at = moved.instances.find(item => item.id === motor.id)!;
+    expect(at.positionMm).toEqual([200, 0, 100]);
+    expect(at.metadata.motorDrive).toMatchObject({ gearRatio: 10, mateId: moved.mates.find(mate => mate.kind === 'revolute' && mate.metadata.layoutJoint === elbow)!.id });
+    expect(load(moved, shoulder).motor).toBeNull();
+    expect(load(moved, elbow)).toMatchObject({ gearRatio: 10, motor: { id: motor.id } });
+    expect(bodyOf(moved, upper)!.grounded).toBe(true);
+    expect(mateTree(moved).loops).toEqual([]);
+  });
+
+  it('stands another part on a joint by its middle, without the limits of the joint it left', () => {
+    const { assembly, shoulder, elbow } = threeParts();
+    const bearing = onJoint(assembly, 'bearing-608zz', elbow);
+    const mate = bearing.assembly.mates.find(item => item.ends[1].instanceId === bearing.id)!;
+    const turned = driveMates(setMateLimits(bearing.assembly, mate.id, { translationMm: null, rotationRad: [-1, 1] }), { [mate.id]: { rz: 0.5 } });
+    const motor = onJoint(turned, MOTOR, shoulder);
+    const moved = mountOn(motor.assembly, bearing.id, shoulder, true);
+    const { min, max } = componentBounds(moved, bearing.id);
+    [0, 0, 100].forEach((value, i) => expect((min.getComponent(i) + max.getComponent(i)) / 2).toBeCloseTo(value, 3));
+    expect(moved.mates.find(item => item.ends[1].instanceId === bearing.id)).toMatchObject({ kind: 'revolute', limits: null, ends: [{ instanceId: motor.id }, {}], metadata: { layoutJoint: shoulder } });
+  });
+
   it('renames a mate with its joint, and leaves a name the user gave it', () => {
     const { assembly, elbow, wrist } = threeParts();
     const renamed = updatePoint(assembly, elbow, { name: 'Elbow' });
@@ -330,6 +413,13 @@ describe('what stands on the layout', () => {
     expect(back.instances.map(item => item.id)).not.toContain(id);
     expect(back.mates).toEqual([]);
     expect(bodyOf(back, drawn.standInId)!.grounded).toBe(true);
+    // Accepted again, it stands on the joint as that is now, in place of any motor put there since.
+    const other = onJoint(movePoint(back, shoulder, [50, 0, 300]), MOTOR, shoulder);
+    const again = acceptProposal(other.assembly, proposal.id);
+    expect(again.instances.find(item => item.id === id)!.positionMm).toEqual([50, 0, 300]);
+    expect(load(again, shoulder).motor!.id).toBe(id);
+    expect(again.instances.map(item => item.id)).not.toContain(other.id);
+    expect(reopenProposal(again, proposal.id).instances.map(item => item.id)).not.toContain(id);
   });
 
   it('leaves an anchored base it is mated to by hand where it is, and off the load', () => {

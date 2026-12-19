@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box3, Matrix4, Vector3 } from 'three';
 import { editDocument } from './documentFile';
+import { layoutOf, pointOf } from '../layout/geometry';
+import { canMount, mountOf, mountOn, moveWith } from '../layout/mounts';
 import type { LibraryView } from '../library/view';
 import type { WithFitNote } from '../library/holeFit';
 import { referenceTo, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument } from './documents';
@@ -100,7 +102,13 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : undefined;
   // A preview belongs to the document it was made from, so an edit or Undo under it discards it.
-  const [pending, setPending] = useState<{ base: AssemblyDocument; next: AssemblyDocument; label: string; snap?: SnapPlan; stop?: number } | null>(null);
+  const [pending, setPending] = useState<{
+    base: AssemblyDocument; next: AssemblyDocument; label: string; snap?: SnapPlan; stop?: number;
+    /** What letting go does, and what is said once it is done. */
+    hint?: string; message?: string;
+    /** Letting go here changes nothing. */
+    returns?: boolean;
+  } | null>(null);
   const preview = pending && pending.base === assembly ? pending : null;
   const [joined, setJoined] = useState<Joined | null>(null);
   if (joined && joined.after !== assembly) setJoined(null);
@@ -192,6 +200,13 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     return joint && { joint, drag: { dofs: movableDofs(joint.mate), ...jointFrame(assembly, joint) } };
   };
 
+  /** Whether dragging a component takes it to a joint of the layout: one that stands on a joint, or that no joint moves. */
+  const mountable = (instanceId: string): boolean => Boolean(assembly && canMount(assembly, instanceId)
+    && (mountOf(assembly.instances.find(item => item.id === instanceId)!) || !drivenJoint(assembly, instanceId)));
+  /** Whether a component stays where it is unless it is put on another joint. */
+  const staying = (on: AssemblyDocument, instanceId: string): boolean =>
+    mountOf(on.instances.find(item => item.id === instanceId)!) !== null || carryRefusal(on, instanceId) !== null;
+
   return {
     library,
     assembly,
@@ -257,8 +272,8 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     cancelRange() { setRanging(null); setPending(null); },
     /** Faces, holes and edges are being clicked to mate: the one chosen first, or null before any. Undefined when not mating. */
     matePick: mating ? firstPick : undefined,
-    /** Where a dragged part would mate if it were let go now, said in a line. */
-    snapping: preview?.snap?.text ?? null,
+    /** What a dragged part would mate to or stand on if it were let go now, said in a line. */
+    snapping: preview?.snap?.text ?? preview?.hint ?? null,
 
     /** The kinematic preview in progress, or null. */
     motion: running && {
@@ -371,6 +386,11 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     dragStart(instanceId: string): DragJoint | FreeDrag | null {
       // While a range is being set, only what that joint moves is dragged.
       if (stopping) return rangeDrag(instanceId)?.drag ?? null;
+      if (assembly && mountable(instanceId)) {
+        stopMotion();
+        carrying.current = null;
+        return { free: true, carried: staying(assembly, instanceId) ? assembly.instances.map(item => item.id) : groupOf(assembly, instanceId), mounts: true };
+      }
       const drag = jointOf(instanceId)?.drag ?? null;
       if (drag) { stopMotion(); return drag; }
       // A part no joint moves and nothing anchors is carried, with what is mated to it.
@@ -382,7 +402,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     /** Whether a drag from this component would move something. Changes nothing. */
     dragHover(instanceId: string): boolean {
       if (stopping) return rangeDrag(instanceId) !== null;
-      return Boolean(assembly && (drivenJoint(assembly, instanceId) || !carryRefusal(assembly, instanceId)));
+      return Boolean(assembly && (mountable(instanceId) || drivenJoint(assembly, instanceId) || !carryRefusal(assembly, instanceId)));
     },
     drag(instanceId: string, moved: JointValues) {
       if (stopping) {
@@ -399,13 +419,36 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       show(mate.id, movedValues(mateValues(assembly, mate), moved, reversed));
       selectMate(mate.id);
     },
-    /** A part carried across the view, snapping to the geometry it is dropped onto. */
+    /** A part carried across the view, snapping to the geometry or the layout joint it is dropped onto. */
     freeDrag(instanceId: string, move: FreeMove) {
       if (!assembly) return;
       const translate = new Matrix4().makeTranslation(...move.translation);
       // A pair that cannot be mated is not offered, so what is shown is what releasing does.
       const snap = move.snap && !mateRefusal(assembly, move.snap.base.instanceId, instanceId) ? move.snap : null;
       const moving = placeName(assembly, instanceId);
+      const select = () => {
+        if (carrying.current === instanceId) return;
+        carrying.current = instanceId;
+        selectSolid(instanceId);
+      };
+      const standsOn = mountOf(assembly.instances.find(item => item.id === instanceId)!)?.pointId;
+      const joint = move.mount !== undefined && move.mount !== standsOn ? pointOf(layoutOf(assembly), move.mount) : undefined;
+      if (joint) {
+        attempt(() => setPending({
+          base: assembly, next: mountOn(assembly, instanceId, joint.id, true, rebuilt), label: `Mount ${moving}`,
+          hint: `Release to mount on ${joint.name}.`, message: `Mounted ${moving} on ${joint.name}.`,
+        }));
+        select();
+        return;
+      }
+      if (staying(assembly, instanceId)) {
+        setPending({
+          base: assembly, next: { ...assembly, instances: moveWith(assembly, new Map([[instanceId, translate]])) }, label: '', returns: true,
+          hint: `Release on a joint to mount ${moving} there. Anywhere else it goes back.`,
+        });
+        select();
+        return;
+      }
       let plan: SnapPlan | undefined;
       if (snap) {
         const pair: PickedPair = { moving: snap.moving, base: snap.base, fit: { transform: snap.fit.transform.clone().multiply(translate), frame: snap.fit.frame } };
@@ -417,16 +460,13 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
         label: plan ? `Mate ${moving} to ${placeName(assembly, plan.pair.base.instanceId)}` : `Move ${moving}`,
         snap: plan,
       });
-      if (carrying.current !== instanceId) {
-        carrying.current = instanceId;
-        selectSolid(instanceId);
-      }
+      select();
     },
     dragEnd(commit: boolean, at: Point | null = null) {
       const current = preview;
       setPending(null);
       carrying.current = null;
-      if (!commit || !current) return;
+      if (!commit || !current || current.returns) return;
       attempt(() => {
         if (current.stop !== undefined && stopping) {
           const { mateId, on, stops } = stopping, mate = on.mates.find(item => item.id === mateId)!;
@@ -445,7 +485,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
           if (after?.kind === 'assembly') setRanging({ mateId, on: after, stops: both, moved });
           return;
         }
-        if (!current.snap) { documents.apply(current.next, current.label); return; }
+        if (!current.snap) { documents.apply(current.next, current.label, current.message); return; }
         join(current.base, current.snap.pair, at);
       });
     },

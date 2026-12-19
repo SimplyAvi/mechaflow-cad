@@ -67,6 +67,42 @@ describe('the layout panel', () => {
     expect(reach()).toBeCloseTo(before + 100, 1);
   });
 
+  it('shows the stored figure, name or ratio again when the typed one is refused', async () => {
+    await layOut();
+    press('Add a first link');
+    const shown = (label: string) => (within(panel()).getByRole('textbox', { name: label }) as HTMLInputElement).value;
+    for (const [label, refused] of [['Length (mm)', '0.5'], ['Width (mm)', '0'], ['Name', 'x'.repeat(5000)]] as const) {
+      const stored = shown(label);
+      type(label, refused);
+      expect(shown(label)).toBe(stored);
+    }
+    press(/^Joint 1/);
+    fireEvent.click(within(panel()).getAllByRole('button', { name: /^Mount .* on Joint 1$/ })[0]!);
+    const ratio = shown('Gear ratio on Joint 1 (:1)');
+    type('Gear ratio on Joint 1 (:1)', '20000');
+    expect(shown('Gear ratio on Joint 1 (:1)')).toBe(ratio);
+  });
+
+  it('is not worked on in the view while it is not drawn there', async () => {
+    await layOut();
+    press('Add a first link');
+    press(/^Add link from/);
+    for (const joint of ['Joint 1', 'Joint 2']) {
+      press(new RegExp(`^${joint}`));
+      fireEvent.click(within(panel()).getAllByRole('button', { name: new RegExp(`^Mount .* on ${joint}$`) })[0]!);
+    }
+    press('Link');
+    const worked = () => expect(scene.setLayout).toHaveBeenLastCalledWith(expect.objectContaining({ points: expect.any(Array) }), expect.objectContaining({ editable: true, drawing: true }));
+    worked();
+    const show = within(panel()).getByRole('checkbox', { name: 'Show the layout in the view' });
+    fireEvent.click(show);
+    expect(scene.setLayout).toHaveBeenLastCalledWith(null, expect.objectContaining({ editable: false, drawing: false }));
+    fireEvent.click(show);
+    worked();
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('button', { name: /^Explode/ }));
+    expect(scene.setLayout).toHaveBeenLastCalledWith(null, expect.objectContaining({ editable: false, drawing: false }));
+  });
+
   it('reshapes, rejoints, reorders and deletes anything it drew', async () => {
     await layOut();
     press('Add a first link');

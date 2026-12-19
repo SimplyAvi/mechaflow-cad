@@ -18,7 +18,7 @@ import { componentBounds } from '../precision/useAssembly';
 import {
   beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, linkLengthMm, positionOf, stretchedReachMm,
 } from './geometry';
-import { asDrawn, carriersOf, isMotor, LAYOUT_JOINT, mountedAt, mountOf, turningMateAt } from './mounts';
+import { asDrawn, carriersOf, hasMate, isMotor, LAYOUT_JOINT, mountedAt, mountOf, turningMateAt } from './mounts';
 import { STAND_IN_MATERIAL } from './parts';
 
 export interface LoadContext {
@@ -161,33 +161,34 @@ function turning(assembly: AssemblyDocument, layout: Layout, point: LayoutPoint,
   const weightNm = moment.length() * STANDARD_GRAVITY;
 
   const cables = pulls(layout, carried.holds);
-  let staticNm = weightNm + payloadNm;
-  if (cables.length) {
-    // The load as one arm: the masses, and the payload out toward the farthest point.
-    const load = moment.clone().addScaledVector(far.lengthSq() ? far.clone().normalize() : new Vector3(), (payloadKg ?? 0) * leverM);
-    const heading = load.lengthSq() > 1e-12 ? load.clone().normalize() : far.clone().normalize();
-    const side = new Vector3().crossVectors(axis, UP);
-    const cableNm = (turn: Quaternion) => cables.reduce((sum, pull) => {
-      const on = pull.on.clone().sub(origin).applyQuaternion(turn).add(origin);
-      const force = pull.toward.clone().sub(on).normalize().multiplyScalar(pull.tensionN);
-      return sum + axis.dot(on.sub(origin).multiplyScalar(0.001).cross(force));
-    }, 0);
-    const gravityNm = (arm: Vector3) => STANDARD_GRAVITY * axis.dot(new Vector3().crossVectors(arm, UP.clone().negate()));
-    // As it is drawn, and held level on the side it is drawn toward.
-    const poses = [Math.abs(gravityNm(load) + cableNm(new Quaternion()))];
-    if (side.lengthSq() > 1e-6) {
-      side.normalize();
-      for (const sign of [1, -1]) {
-        const level = side.clone().multiplyScalar(sign), leaning = heading.dot(level);
-        if (leaning < -0.1) continue;
-        const angle = Math.atan2(axis.dot(new Vector3().crossVectors(heading, level)), leaning);
-        const turn = new Quaternion().setFromAxisAngle(axis, angle);
-        const gravity = gravityNm(level.clone().multiplyScalar(load.length()));
-        poses.push(Math.abs(gravity + cableNm(turn)));
-      }
-    } else poses.push(Math.abs(cableNm(new Quaternion())) + weightNm + payloadNm);
-    staticNm = Math.max(...poses);
-  }
+  const outward = far.clone().normalize();
+  const headingOf = (arm: Vector3) => arm.lengthSq() > 1e-12 ? arm.clone().normalize() : outward;
+  // A cable set for the payload can be the worse load without it, so both are held.
+  const held = [
+    { nm: weightNm, heading: headingOf(moment) },
+    { nm: weightNm + payloadNm, heading: headingOf(moment.clone().addScaledVector(outward, (payloadKg ?? 0) * leverM)) },
+  ];
+  const side = new Vector3().crossVectors(axis, UP), level = side.lengthSq() > 1e-6;
+  side.normalize();
+  const cableTorque = (turn: Quaternion) => cables.reduce((sum, pull) => {
+    const on = pull.on.clone().sub(origin).applyQuaternion(turn).add(origin);
+    const force = pull.toward.clone().sub(on).normalize().multiplyScalar(pull.tensionN);
+    return sum + axis.dot(on.sub(origin).multiplyScalar(0.001).cross(force));
+  }, 0);
+  const falling = (arm: Vector3) => axis.dot(new Vector3().crossVectors(arm, UP.clone().negate()));
+  const asDrawnNm = cableTorque(new Quaternion());
+  // As it is drawn, and held level on the side it is drawn toward.
+  const staticNm = Math.max(...held.flatMap(({ nm, heading }) => {
+    const poses = [Math.abs(nm * falling(heading) + asDrawnNm)];
+    if (!level) return [...poses, Math.abs(asDrawnNm) + nm];
+    for (const sign of [1, -1]) {
+      const toward = side.clone().multiplyScalar(sign), leaning = heading.dot(toward);
+      if (leaning < -0.1) continue;
+      const turn = new Quaternion().setFromAxisAngle(axis, Math.atan2(axis.dot(new Vector3().crossVectors(heading, toward)), leaning));
+      poses.push(Math.abs(Math.sign(falling(toward)) * nm + cableTorque(turn)));
+    }
+    return poses;
+  }));
 
   const mate = assembly.mates.find(item => item.metadata[LAYOUT_JOINT] === point.id && item.kind === 'revolute');
   const { spanRad, span, cycleS, cycle, moveS, accelerationRadS2 } = swingOf({ limits: mate?.limits ?? null, drive: mate?.drive }, context.needs);
@@ -199,16 +200,16 @@ function turning(assembly: AssemblyDocument, layout: Layout, point: LayoutPoint,
     inertiaKgM2: inertia, spanRad, span, cycleS, cycle, accelerationRadS2,
     speedRpm: 2 * spanRad / moveS * 60 / (2 * Math.PI), speed: 'move', vertical: Math.abs(axis.z) > 0.99,
   };
-  return { need, cableNm: staticNm - weightNm - payloadNm, cables: [...new Set(cables.map(pull => pull.name))] };
+  return { need, cableNm: staticNm - (weightNm + payloadNm), cables: [...new Set(cables.map(pull => pull.name))] };
 }
 
 /** The force that holds a sliding joint where it is: gravity and the cables, along its axis. */
 function sliding(layout: Layout, point: LayoutPoint, carried: Carried, context: LoadContext) {
   const axis = new Vector3(...point.joint!.axis).normalize();
-  const kg = carried.masses.reduce((sum, mass) => sum + mass.kg, kilograms(stated(context.needs, 'payload')) ?? 0);
+  const emptyKg = carried.masses.reduce((sum, mass) => sum + mass.kg, 0), loadedKg = emptyKg + (kilograms(stated(context.needs, 'payload')) ?? 0);
   const cables = pulls(layout, carried.holds);
   const along = cables.reduce((sum, pull) => sum + axis.dot(pull.toward.clone().sub(pull.on).normalize()) * pull.tensionN, 0);
-  return { forceN: Math.abs(along - kg * STANDARD_GRAVITY * axis.z), cables: [...new Set(cables.map(pull => pull.name))] };
+  return { forceN: Math.max(...[emptyKg, loadedKg].map(kg => Math.abs(along - kg * STANDARD_GRAVITY * axis.z))), cables: [...new Set(cables.map(pull => pull.name))] };
 }
 
 /** The motor mounted on a point, which drives it when the point is a joint. */
@@ -225,7 +226,7 @@ export function setGearRatio(assembly: AssemblyDocument, instanceId: string, gea
   if (!instance || pointId === undefined) throw Error('That motor is no longer on a joint.');
   // Until parts meet at the joint there is no mate to name.
   const drive = motorDriveOf(instance) ?? { mateId: '', efficiency: DEFAULT_GEAR_EFFICIENCY, checked: null };
-  return setMotorDrive(assembly, instanceId, { ...drive, mateId: drive.mateId || (turningMateAt(assembly, pointId) ?? ''), gearRatio });
+  return setMotorDrive(assembly, instanceId, { ...drive, mateId: hasMate(assembly, drive.mateId) ? drive.mateId : turningMateAt(assembly, pointId) ?? '', gearRatio });
 }
 
 /** Every joint of the layout with what it has to give. */

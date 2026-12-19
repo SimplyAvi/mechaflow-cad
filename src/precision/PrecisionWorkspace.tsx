@@ -1092,8 +1092,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     library: assembling.library, safetyFactor: safetyFactor.value, units: quantities, open: layoutOpen, onSelect: () => modeling.select(null),
   });
   const layoutKey = JSON.stringify([drawing.view, layoutOpen, drawing.drawing, drawing.through]);
-  const showLayout = useEffectEvent(() => scene.current?.setLayout(sketching || exploded ? null : drawing.view,
-    { editable: layoutOpen && !carried, drawing: layoutOpen && drawing.drawing, through: drawing.through }));
+  const showLayout = useEffectEvent(() => {
+    const view = sketching || exploded ? null : drawing.view, worked = layoutOpen && view !== null;
+    scene.current?.setLayout(view, { editable: worked && !carried, drawing: worked && drawing.drawing, through: drawing.through });
+  });
   const holding = Boolean(carried);
   useEffect(() => {
     showLayout();

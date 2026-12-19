@@ -24,7 +24,7 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLab
       <dt>Start a design</dt>
       <dd>Sketch a part, lay out a machine (an empty assembly with the drawing tools ready) or use a starter, which records what it assumes and proposes a part plan. Saying what you are building is optional and records the requirements on a blank assembly, each marked as yours, inferred or assumed. An assembly also takes requirements of your own under Add a requirement.</dd>
       <dt>Lay out a machine</dt>
-      <dd>Layout, on the Assembly tab, draws the machine before its parts: links with joints where they meet, envelopes and tension cables, any number of each. Drag a point to reshape it and watch what each joint needs. Drag a motor from Standard parts onto a joint to mount it, and Turn into part starts a part from a link that stays its length. The torques are a rough static estimate.</dd>
+      <dd>Layout, on the Assembly tab, draws the machine before its parts: links with joints where they meet, envelopes and tension cables, any number of each. Drag a point to reshape it and watch what each joint needs. Drag a motor from Standard parts onto a joint to mount it, drag it to another joint to move it, and Turn into part starts a part from a link that stays its length. The torques are a rough static estimate.</dd>
       <dt>Projects</dt>
       <dd>The project menu beside the title switches, creates and closes projects. Each keeps its own documents. Closing one moves it to Recent and deletes nothing; Undo straight afterwards reopens it.</dd>
       <dt>Cross-reference requirements</dt>

@@ -13,6 +13,7 @@ import {
   dropInstance, dropUnusedParts, driveMates, frameIn, matrixPose, mateValues, poseMatrix, releaseFollowers, type JointValues, type Pose,
 } from '../precision/mates';
 import type { Vec3 } from '../precision/model';
+import { partExtent, type Rebuilt } from '../precision/partSolid';
 import { isLink, layoutOf, linksAt, otherEnd, pointOf, standInFrame, standInOf, type Link } from './geometry';
 
 /** Where a component stands on the layout: at a point, or as the part of a stand-in. `drawn` is its
@@ -70,7 +71,7 @@ export function carriersOf(assembly: AssemblyDocument): Map<string, string> {
 }
 
 /** Each component moved as the mounted one it goes with is. */
-function moveWith(assembly: AssemblyDocument, moves: ReadonlyMap<string, Matrix4>): AssemblyInstance[] {
+export function moveWith(assembly: AssemblyDocument, moves: ReadonlyMap<string, Matrix4>): AssemblyInstance[] {
   const carriers = carriersOf(assembly);
   return assembly.instances.map(item => {
     const by = moves.get(carriers.get(item.id) ?? '');
@@ -111,18 +112,46 @@ export function motorPose(atMm: Vec3, axis: Vec3): Matrix4 {
   return new Matrix4().makeRotationFromQuaternion(turn).setPosition(new Vector3(...atMm));
 }
 
-/** Stand a component on a layout point, and mate what now meets there. With `place`, it is a motor that
- * is also moved there. A joint is driven by one motor, so a motor takes the place of the one that was there. */
-export function mountOn(assembly: AssemblyDocument, instanceId: string, pointId: string, place = false): AssemblyDocument {
+/** Where a component stands on a point: a motor by its shaft, anything else with its middle there, turned as it is. */
+function standingPose(assembly: AssemblyDocument, instance: AssemblyInstance, from: Pose, point: LayoutPoint, rebuilt?: Rebuilt): Pose {
+  if (isMotor(assembly, instance)) return matrixPose(motorPose(point.atMm, point.joint?.axis ?? [0, 0, 1]));
+  const extent = partExtent(resolvePart(assembly, instance.reference), rebuilt), turn = new Matrix4().extractRotation(poseMatrix(from));
+  const middle = extent ? new Vector3(...extent.min).add(new Vector3(...extent.max)).multiplyScalar(0.5) : new Vector3();
+  return matrixPose(turn.setPosition(new Vector3(...point.atMm).sub(middle.applyMatrix4(turn))));
+}
+
+/** A joint is driven by one motor, so a motor takes the place of the one that was there. */
+function replaceMotor(draft: AssemblyDocument, instance: AssemblyInstance, pointId: string): void {
+  if (!isMotor(draft, instance)) return;
+  for (const other of mountedAt(draft, pointId)) if (other.id !== instance.id && isMotor(draft, other)) dropInstance(draft, other.id);
+}
+
+/** Whether a component can be put on a joint as it is: not a stand-in's part, and not held by a mate the
+ * user made or joined by one to something that stays where it is. */
+export function canMount(assembly: AssemblyDocument, instanceId: string): boolean {
+  const instance = assembly.instances.find(item => item.id === instanceId);
+  if (!instance || mountOf(instance)?.standInId !== undefined || !layoutOf(assembly).points.some(point => point.joint)) return false;
+  const byHand = assembly.mates.filter(mate => mate.metadata[LAYOUT_JOINT] === undefined);
+  if (byHand.some(mate => mate.ends[1].instanceId === instanceId)) return false;
+  const reached = new Set([instanceId]);
+  for (const id of reached) for (const { ends } of byHand) if (ends.some(end => end.instanceId === id)) ends.forEach(end => reached.add(end.instanceId));
+  return assembly.instances.every(item => item.id === instanceId || !reached.has(item.id) || (!item.grounded && !mountOf(item)));
+}
+
+/** Stand a component on a layout point, from wherever it was, and mate what now meets there. With `place`,
+ * it is also moved there, with what is mated to it. */
+export function mountOn(assembly: AssemblyDocument, instanceId: string, pointId: string, place = false, rebuilt?: Rebuilt): AssemblyDocument {
   return editDocument(assembly, draft => {
     const instance = draft.instances.find(item => item.id === instanceId);
     const point = pointOf(layoutOf(draft), pointId);
     if (!instance || !point) throw Error('That joint is no longer in the layout.');
-    if (isMotor(draft, instance)) {
-      for (const other of mountedAt(draft, pointId)) if (other.id !== instanceId && isMotor(draft, other)) dropInstance(draft, other.id);
+    replaceMotor(draft, instance, pointId);
+    const { positionMm, rotationRad } = place ? standingPose(draft, instance, instance, point, rebuilt) : instance;
+    instance.metadata[MOUNT] = { pointId, drawn: { positionMm, rotationRad } } satisfies Mount;
+    if (place) {
+      const by = poseMatrix({ positionMm, rotationRad }).multiply(poseMatrix(instance).invert());
+      draft.instances = moveWith(draft, new Map([[instanceId, by]])).map(item => item.id === instanceId ? { ...item, positionMm, rotationRad } : item);
     }
-    if (place) Object.assign(instance, matrixPose(motorPose(point.atMm, point.joint?.axis ?? [0, 0, 1])));
-    instance.metadata[MOUNT] = { pointId, drawn: { positionMm: instance.positionMm, rotationRad: instance.rotationRad } } satisfies Mount;
     settleLayout(draft, assembly);
   });
 }
@@ -188,6 +217,8 @@ function jointsOf(assembly: AssemblyDocument): LayoutJoints {
 export const turningMateAt = (assembly: AssemblyDocument, pointId: string): string | undefined =>
   assembly.mates.find(mate => mate.metadata[LAYOUT_JOINT] === pointId && mate.kind === 'revolute')?.id;
 
+export const hasMate = (assembly: AssemblyDocument, mateId: string): boolean => assembly.mates.some(mate => mate.id === mateId);
+
 /** Bring the layout's mates and anchors in line with what stands on it now, and say where each of its
  * joints was left. Only what the change affects is touched: a mate the user took off stays off, and a
  * part they anchored or released stays so. */
@@ -196,8 +227,11 @@ function syncJoints(draft: AssemblyDocument, before: AssemblyDocument): Record<s
   const old = new Map(before.mates.filter(mate => mate.metadata[LAYOUT_JOINT] !== undefined).map(mate => [mate.ends[1].instanceId, mate]));
   const values: Record<string, Partial<JointValues>> = {};
   const kept = draft.mates.filter(mate => mate.metadata[LAYOUT_JOINT] === undefined);
+  const mountedTo = (assembly: AssemblyDocument) => new Map(assembly.instances.map(item => [item.id, mountOf(item)?.pointId]));
+  const from = mountedTo(before), to = mountedTo(draft);
   for (const { base, moving, point, kind } of now.joints.values()) {
-    const mate = old.get(moving.id);
+    // A component moved to another joint leaves the old joint's limits and name behind.
+    const mate = from.get(moving.id) === to.get(moving.id) ? old.get(moving.id) : undefined;
     if (!mate && was.joints.get(moving.id)?.point.id === point.id) continue;
     const named = mate && pointOf(layoutOf(before), mate.metadata[LAYOUT_JOINT] as string)?.name === point.name;
     let name = named ? mate.name : point.name;
@@ -216,10 +250,12 @@ function syncJoints(draft: AssemblyDocument, before: AssemblyDocument): Record<s
   const stood = new Set(before.instances.filter(mountOf).map(item => item.id));
   for (const item of draft.instances) {
     if (mountOf(item) && (!stood.has(item.id) || was.grounded.has(item.id) !== now.grounded.has(item.id))) item.grounded = now.grounded.has(item.id);
-    // A motor geared before there were parts to mate learns here which mate it drives.
-    const drive = motorDriveOf(item), pointId = mountOf(item)?.pointId;
-    const mateId = drive && !drive.mateId && pointId !== undefined && turningMateAt(draft, pointId);
-    if (mateId) item.metadata[MOTOR_DRIVE] = { ...drive, mateId };
+    // A motor drives the joint it is on, so it follows when it is moved or when that joint gets another mate.
+    const drive = motorDriveOf(item), pointId = to.get(item.id);
+    if (!drive || pointId === undefined) continue;
+    const at = (mates: Mate[]) => mates.find(mate => mate.id === drive.mateId)?.metadata[LAYOUT_JOINT];
+    if (hasMate(draft, drive.mateId) && from.get(item.id) === pointId && at(before.mates) === at(draft.mates)) continue;
+    item.metadata[MOTOR_DRIVE] = { ...drive, mateId: turningMateAt(draft, pointId) ?? '' };
   }
   return values;
 }
@@ -268,11 +304,21 @@ export function settleLayout(draft: AssemblyDocument, before: AssemblyDocument):
   if (!draft.layout && !before.layout) return;
   const from = layoutOf(before), to = layoutOf(draft);
   const moves = new Map<string, Matrix4>();
+  const known = new Set(before.instances.map(item => item.id));
   for (const instance of draft.instances) {
     const mount = mountOf(instance);
     if (!mount) continue;
     const gone = mount.standInId !== undefined ? !standInOf(to, mount.standInId) : !pointOf(to, mount.pointId);
     if (gone) { delete instance.metadata[MOUNT]; continue; }
+    // One that comes back stands on its point as it is drawn now, not as it was when it left.
+    if (mount.pointId !== undefined && !known.has(instance.id)) {
+      if (!draft.instances.includes(instance)) continue;
+      replaceMotor(draft, instance, mount.pointId);
+      const drawn = standingPose(draft, instance, mount.drawn, pointOf(to, mount.pointId)!);
+      Object.assign(instance, drawn);
+      instance.metadata[MOUNT] = { pointId: mount.pointId, drawn } satisfies Mount;
+      continue;
+    }
     const by = movement(from, to, mount);
     if (!by) continue;
     // What a test drag did to the component is done again to where it now stands.

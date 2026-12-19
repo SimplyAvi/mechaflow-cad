@@ -26,10 +26,10 @@ function Figure({ label, quantity, value, units, disabled, empty, onApply }: {
   const apply = (field: HTMLInputElement) => {
     const typed = field.value.trim();
     if (typed === shown) return;
-    if (!typed && empty !== undefined) return onApply(null);
     const read = units.read(quantity, typed, value ?? undefined);
-    if (read.ok) onApply(read.value);
-    else field.value = shown;
+    if (!typed && empty !== undefined) onApply(null);
+    else if (read.ok) onApply(read.value);
+    field.value = shown;
   };
   return <label className="layout-field" htmlFor={id}>
     <span>{label} ({units.unit(quantity)})</span>
@@ -48,7 +48,7 @@ function Name({ label, value, disabled, onApply }: { label: string; value: strin
   const apply = (field: HTMLInputElement) => {
     const typed = field.value.trim();
     if (typed && typed !== value) onApply(typed);
-    else field.value = value;
+    field.value = value;
   };
   return <label className="layout-field is-wide" htmlFor={id}>
     <span>{label}</span>
@@ -284,7 +284,7 @@ function applyRatio(field: HTMLInputElement, was: number, onRatio: (ratio: numbe
   const typed = Number(field.value.trim());
   if (typed === was) return;
   if (Number.isFinite(typed) && typed >= 1) onRatio(typed);
-  else field.value = String(was);
+  field.value = String(was);
 }
 
 function StandInDetail({ item, assembly, session, units, locked, onOpenPart }: {

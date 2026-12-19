@@ -26,8 +26,9 @@ function nextName(items: { name: string }[], label: string): string {
   return `${label} ${Math.max(0, ...used) + 1}`;
 }
 
+/** The first point of a layout is fixed to the ground. */
 function newPoint(layout: Layout, atMm: Vec3, more: Partial<LayoutPoint> = {}): LayoutPoint {
-  const point: LayoutPoint = { id: identity(), name: nextName(layout.points, 'Point'), atMm: tidyVec(atMm), ...more };
+  const point: LayoutPoint = { id: identity(), name: nextName(layout.points, 'Point'), atMm: tidyVec(atMm), ...!layout.points.length && { fixed: true as const }, ...more };
   layout.points.push(point);
   return point;
 }
@@ -42,14 +43,13 @@ function makeJoint(layout: Layout, point: LayoutPoint, axis: Vec3, kind: 'turns'
 export type End = { pointId: string } | { atMm: Vec3 };
 
 /** Draw a link, either way along a chain. A joint turning about `axis` goes where it meets the end of
- * another link, and at its end nearer the ground when nothing is there yet. The first point of a
- * layout is fixed to the ground. */
+ * another link, and at its end nearer the ground when nothing is there yet. */
 export function addLink(assembly: AssemblyDocument, from: End, to: End, axis: Vec3 = AXES.Y): { assembly: AssemblyDocument; standInId: string; toId: string } {
   const standInId = identity();
   let toId = '';
   const next = changeLayout(assembly, layout => {
     const at = (end: End) => {
-      if (!('pointId' in end)) return newPoint(layout, end.atMm, layout.points.some(point => point.fixed) ? {} : { fixed: true });
+      if (!('pointId' in end)) return newPoint(layout, end.atMm);
       const found = pointOf(layout, end.pointId);
       if (!found) throw Error('That point is no longer in the layout.');
       return found;
@@ -77,7 +77,7 @@ export function addBox(assembly: AssemblyDocument, at: End, sizeMm: Vec3 = DEFAU
   const standInId = identity();
   const next = changeLayout(assembly, layout => {
     // The first thing of a layout rests on the ground, so its middle is half its height up.
-    const point = 'pointId' in at ? pointOf(layout, at.pointId) : newPoint(layout, at.atMm, layout.points.some(item => item.fixed) ? {} : { fixed: true });
+    const point = 'pointId' in at ? pointOf(layout, at.pointId) : newPoint(layout, at.atMm);
     if (!point) throw Error('That point is no longer in the layout.');
     layout.standIns.push({ id: standInId, name: nextName(layout.standIns, 'Box'), shape: { kind: 'box', atId: point.id, sizeMm } });
   });
@@ -189,7 +189,7 @@ function clear(layout: Layout, standInIds: ReadonlySet<string>, pointIds: Readon
     for (const id of item.shape.kind === 'link' ? [item.shape.from, item.shape.to] : [item.shape.atId]) if (!used(id) && !anchored(id)) gone.add(id);
   }
   layout.points = layout.points.filter(point => !gone.has(point.id));
-  layout.cables = layout.cables.map(cable => ({ ...cable, via: cable.via.filter((id, i, all) => !gone.has(id) && id !== all[i - 1]) }))
+  layout.cables = layout.cables.map(cable => ({ ...cable, via: cable.via.filter(id => !gone.has(id)).filter((id, i, left) => id !== left[i - 1]) }))
     .filter(cable => cable.via.length >= 2);
   // With nothing drawn and nothing run between them, loose points say nothing.
   if (!layout.standIns.length && !layout.cables.length) layout.points = [];
