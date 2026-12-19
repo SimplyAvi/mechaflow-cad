@@ -100,7 +100,7 @@ The Hole panel names the screw a hole is for: a **screw** (socket head or button
 
 ## Sizes of joined parts
 
-A [mate](document-schema.md#mates) only lines two axes up. What it joins is also checked for size (`src/library/holeFit.ts`), however it was joined: picked, dropped or made in the Mate form.
+A [mate](document-schema.md#mates) only lines two axes up. What it joins is also checked for size (`src/library/holeFit.ts`), however it was joined: picked, dropped, [placed over it](frontend.md#placing-a-part) or made in the Mate form.
 
 | Joined | Suits when |
 | --- | --- |
