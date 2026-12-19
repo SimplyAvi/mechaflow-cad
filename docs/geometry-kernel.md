@@ -11,7 +11,7 @@ The 3D workspace builds bosses, revolves, lofts, cuts, holes, keyways, ring groo
 | `src/kernel/evaluate.ts` | Rebuilds a part's features in order, names faces and edges, and returns meshes. Frees every kernel shape before returning. |
 | `src/kernel/worker.ts`, `client.ts` | The worker and the renderer's side of it. A worker that dies or hangs (30 s to evaluate, 120 s to load) is replaced on the next request. |
 | `src/kernel/assembly.ts` | One request for a whole assembly: builds each component's exact solid, moves it into place, compares every pair whose boxes meet (`common` volume above 0.5 mm³ is an overlap, touching is not), and writes the STEP file. 120 s limit. |
-| `src/precision/useKernel.ts` | Which parts need building, a small cache, and the loading and error states. |
+| `src/precision/useKernel.ts` | Which parts need building, a cache of every solid in use and a few recent ones, and the loading and error states. |
 
 The document stays the source of truth. It stores features and references, never meshes or kernel shapes, so a saved part is rebuilt when it is opened.
 
@@ -23,7 +23,7 @@ Creating, editing and removing a feature are each one step on the workspace's un
 
 Circles inside a sketch's outline are holes in its extrusion or cut, as in the display mesh, and each hole's wall is named after its circle.
 
-A feature is checked by the kernel before it is added to the document. It must produce one valid solid, a cut, hole, keyway, ring groove, bearing seat or copy must remove material, a fillet or chamfer must change the volume, and a thread must fit the hole or shaft it is on. A hole dimensioned from one edge is rebuilt off that edge, and from two where both distances are met (`metadata.holePosition` records one edge by itself, or a list of two), and the place it was built is written back to the part's recorded hole position, as part of the same undo step, so fastener and joint checks read it there; saving waits for that. It fails if an edge is gone, or if the two have become parallel. If a later edit breaks a feature, the rebuild stops there: the tree marks it, says why, and shows the solid as it was before that feature.
+A feature is checked by the kernel before it is added to the document. It must produce one valid solid, a cut, hole, keyway, ring groove, bearing seat or copy must remove material, a fillet or chamfer must change the volume, and a thread must fit the hole or shaft it is on. A hole, or a bearing seat's bore, dimensioned from one edge is rebuilt off that edge, and from two where both distances are met (`metadata.holePosition` records one edge by itself, or a list of two), and the place it was built is written back to the part's recorded hole position, as part of the same undo step, so fastener and joint checks read it there; saving waits for that. It fails if an edge is gone, or if the two have become parallel. If a later edit breaks a feature, the rebuild stops there: the tree marks it, says why, and shows the solid as it was before that feature.
 
 ## Bosses, revolves, lofts and sketches on faces
 
