@@ -1,6 +1,6 @@
 # Geometry kernel
 
-The 3D workspace builds bosses, revolves, cuts, holes, fillets, chamfers, mirrors and patterns as exact B-rep solids with OpenCascade, compiled to WebAssembly and run in a web worker. This page records the F6 spike: what was proved, how faces and edges are named, what it costs and where it stops.
+The 3D workspace builds bosses, revolves, cuts, holes, keyways, ring grooves, fillets, chamfers, mirrors and patterns as exact B-rep solids with OpenCascade, compiled to WebAssembly and run in a web worker. This page records the F6 spike: what was proved, how faces and edges are named, what it costs and where it stops.
 
 **Result: the approach meets the spike's acceptance**, so the four ribbon commands are enabled.
 
@@ -23,7 +23,7 @@ Creating, editing and removing a feature are each one step on the workspace's un
 
 Circles inside a sketch's outline are holes in its extrusion or cut, as in the display mesh, and each hole's wall is named after its circle.
 
-A feature is checked by the kernel before it is added to the document. It must produce one valid solid, a cut, hole or copy must remove material, a fillet or chamfer must change the volume, and a thread must fit the hole or shaft it is on. A hole dimensioned from one edge is rebuilt off that edge, and from two where both distances are met (`metadata.holePosition` records one edge by itself, or a list of two), and the place it was built is written back to the part's recorded hole position, as part of the same undo step, so fastener and joint checks read it there; saving waits for that. It fails if an edge is gone, or if the two have become parallel. If a later edit breaks a feature, the rebuild stops there: the tree marks it, says why, and shows the solid as it was before that feature.
+A feature is checked by the kernel before it is added to the document. It must produce one valid solid, a cut, hole, keyway, ring groove or copy must remove material, a fillet or chamfer must change the volume, and a thread must fit the hole or shaft it is on. A hole dimensioned from one edge is rebuilt off that edge, and from two where both distances are met (`metadata.holePosition` records one edge by itself, or a list of two), and the place it was built is written back to the part's recorded hole position, as part of the same undo step, so fastener and joint checks read it there; saving waits for that. It fails if an edge is gone, or if the two have become parallel. If a later edit breaks a feature, the rebuild stops there: the tree marks it, says why, and shows the solid as it was before that feature.
 
 ## Bosses, revolves and sketches on faces
 
@@ -47,7 +47,8 @@ A **face** is `{featureId, face}`: the feature that made it, and a name within t
 | `side:<sketch entity>` | The wall swept from one sketch line, arc or circle |
 | `wall` | A hole's cylinder |
 | `seat`, `seat-floor` | A hole's counterbore or countersink, and the flat bottom of a counterbore. Such a hole is one profile turned about its axis |
-| `floor` | The bottom of a blind cut or hole |
+| `floor` | The bottom of a blind cut or hole, a keyway or a ring groove |
+| `side-a`, `side-b`, `end-a`, `end-b` | The long walls of a keyway, and its ends on a shaft |
 | `blend:<edge>` | The fillet or chamfer surface that replaced that edge |
 | `corner` | Where several blends meet |
 | `boss` | Fallback for a face joining a boss creates that no history record explains |
@@ -152,7 +153,7 @@ It is a young package from a single maintainer. Only `src/kernel/` imports it, s
 
 - One solid per part. Bosses are joined to it, and there is no shell or multi-body.
 - A sketch sits on a datum plane, a plane of the part's own or a flat face of the solid. A blind cut from a plane is measured along its normal, or against it, and one from a face into the part; a hole starts on any flat face.
-- Patterns and mirrors copy cuts, holes and patterns, not bosses, revolves, fillets, chamfers or threads.
+- Patterns and mirrors copy cuts, holes and patterns, not bosses, revolves, fillets, chamfers, threads, keyways or ring grooves.
 - A thread is not cut into the solid, so STEP, STL and 3MF files and the weight show the drilled or turned diameter.
 - Faces of a revolved solid are placed by the kernel only, so ports bound to them keep their saved frames and the hole callouts a [screw change](standard-parts.md#a-screw-and-its-holes) lists read circles and round cuts of the first extrusion only; hole features are listed wherever they are. A later boss that only the kernel can place, or that can no longer be swept, is not known to cover any of those holes, so a hole it covers may still get a callout.
 - Imported box and cylinder primitives have no exact solid and cannot be modified.

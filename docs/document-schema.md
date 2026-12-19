@@ -60,6 +60,12 @@ A `fastener` feature is a standard screw modeled as its own part. It is the whol
 
 A placed screw may carry a `shearPlane`: `count` (`null` to count them from the joint) and `through`.
 
+### Keyways and ring grooves
+
+A `keyway` and a `ring-groove` each name a round `face`, the distance `atMm` from one end of it (`fromFarEnd` for the other) and a `standard`: a reference, as for a screw, that holds no section or groove sizes (see [shafts](shafts.md)). A keyway's reference has `component: 'key'`, its `standard`, `form`, `lengthMm` and steel `grade`; `angleDeg` turns it about the axis, and `bore: true` marks a hub's keyseat, which runs the whole bore whatever `atMm` says. A ring groove's has `component: 'retaining-ring'` and its `standard`.
+
+Either may carry a `check`: a key's `torqueNm`, or a ring's `axialN` and `abutment` (`sharp` or `chamfered`), with any yield strengths stated in place of the defaults.
+
 ## Process setup
 
 `manufacturing` is optional on a part, and a standard part has none; a part of your own library keeps the one it was saved with. Every form has `process` and `buildDirection`, a unit vector in the part's coordinates: up from the print bed, the tool direction, the sheet normal or the mold's pull.

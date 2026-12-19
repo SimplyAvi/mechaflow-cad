@@ -89,7 +89,7 @@
         "name": "Keyway 1",
         "face": {
           "featureId": "body",
-          "face": "side/round"
+          "face": "side:round"
         },
         "atMm": 20,
         "angleDeg": 0,
@@ -112,7 +112,7 @@
         "name": "Ring groove 1",
         "face": {
           "featureId": "body",
-          "face": "side/round"
+          "face": "side:round"
         },
         "atMm": 1.5,
         "fromFarEnd": true,

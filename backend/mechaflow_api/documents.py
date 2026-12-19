@@ -796,8 +796,6 @@ class Limit(DocumentModel):
     note: Text = Field(default=None)
 
 
-
-
 class NumberLimit(Limit):
     value: Positive
 

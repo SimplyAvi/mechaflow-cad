@@ -75,7 +75,7 @@ const verbs: Record<Exclude<DraftKind, 'pattern'>, Verbs> = {
 };
 export const verbsFor = (draft: FeatureDraft): Verbs => verbs[draft.kind === 'pattern' ? draft.layout : draft.kind];
 
-/** The features a pattern can copy: the ones that remove material. */
+/** The features a pattern can copy: cuts, holes and other patterns. */
 export const copyable = (feature: PartFeature): boolean => feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'pattern';
 /** The chosen features and everything a chosen pattern copies, which goes with it. */
 export function copiedWith(part: PartDocument, sources: string[]): Set<string> {
