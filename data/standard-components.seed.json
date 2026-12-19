@@ -19,7 +19,16 @@
     { "id": "andrews-iso3506", "issuingBody": "Andrews Fasteners", "identifier": "ISO 3506-1 figures", "title": "Mechanical properties for austenitic stainless steel", "url": "https://andrewsfasteners.uk/standards/mechanical-properties-for-austenitic-stainless-steel/", "retrievedOn": "2026-12-18", "summary": "Minimum tensile strength and 0.2% proof stress of property classes 70 and 80." },
     { "id": "en1993-1-8", "issuingBody": "ArcelorMittal", "identifier": "EN 1993-1-8 Table 3.4", "title": "Shear resistance of bolts, Orange Book design notes", "url": "https://orangebook.arcelormittal.com/fr/node/170", "retrievedOn": "2026-12-18", "summary": "Shear resistance per plane: 0.6 of tensile strength for classes 4.6 and 8.8 through the thread and for any class through the plain shank, 0.5 for 4.8, 5.8 and 10.9 through the thread." },
     { "id": "roymech-threads", "issuingBody": "Roymech", "identifier": "Screw thread calculations", "title": "Thread shear area", "url": "https://roymech.org/Useful_Tables/Screws/Thread_Calcs.html", "retrievedOn": "2026-12-18", "summary": "Thread shear area 0.5 π × pitch diameter × length of engagement." },
-    { "id": "tr-plastics", "issuingBody": "TR Fastenings", "identifier": "Plas-Tech 30 installation guide", "title": "Hole sizes for thread forming screws in plastics", "url": "https://www.trfastenings.com/Knowledge-Base/Fasteners-for-Plastic/Plas-Tech-30-installation-guide", "retrievedOn": "2026-12-18", "summary": "Guideline hole of 0.8 of the screw diameter in ABS and ABS/PC." }
+    { "id": "tr-plastics", "issuingBody": "TR Fastenings", "identifier": "Plas-Tech 30 installation guide", "title": "Hole sizes for thread forming screws in plastics", "url": "https://www.trfastenings.com/Knowledge-Base/Fasteners-for-Plastic/Plas-Tech-30-installation-guide", "retrievedOn": "2026-12-18", "summary": "Guideline hole of 0.8 of the screw diameter in ABS and ABS/PC." },
+    { "id": "wf-iso10642", "issuingBody": "Westfield Fasteners", "identifier": "ISO 10642 figures", "title": "Hexagon socket countersunk head screws, dimensions", "url": "https://www.westfieldfasteners.co.uk/Standards/ScrewBolt-SHCsk-M.html", "retrievedOn": "2026-12-19", "summary": "Theoretical sharp head diameter, head height and socket size of metric countersunk socket screws, whose heads give them reduced loadability." },
+    { "id": "fasten-b183-2a", "issuingBody": "Fasten.it", "identifier": "ASME B18.3 Table 2A", "title": "Hexagon socket flat countersunk head cap screws, inch series", "url": "https://www.fasten.it/en/norms/norm/asme_b18.3_table_2a", "retrievedOn": "2026-12-19", "summary": "Theoretical sharp head diameter, head height and socket size of inch countersunk socket screws." },
+    { "id": "openspindle-csk", "issuingBody": "OpenSpindle", "identifier": "Countersink reference", "title": "Countersink and counterbore chart, inch and metric screws", "url": "https://openspindle.com/reference/countersink-chart", "retrievedOn": "2026-12-19", "summary": "Countersunk heads are 82 degrees inch and 90 degrees metric; for a flush head, countersink to the sharp head diameter." },
+    { "id": "fasten-b1821-6", "issuingBody": "Fasten.it", "identifier": "ASME B18.2.1 Table 6", "title": "Hex cap screws, inch series", "url": "https://www.fasten.it/en/norms/norm/asme_b18.2.1_table_6", "retrievedOn": "2026-12-19", "summary": "Width across flats and head height of inch hex cap screws." },
+    { "id": "boltport-b1863", "issuingBody": "Boltport Fasteners", "identifier": "ASME B18.6.3 figures", "title": "Slotted pan head machine screws, inch series", "url": "https://boltport.com/standards/asme-b18.6.3/slotted-pan-head-machine-screws/", "retrievedOn": "2026-12-19", "summary": "Largest head diameter and head height of inch pan head machine screws." },
+    { "id": "aft-setscrew", "issuingBody": "AFT Fasteners", "identifier": "ASME B18.3 and ASTM F912 figures", "title": "Socket set screws, dimensions and material", "url": "https://www.aftfasteners.com/socket-set-screws-dimensions-mechanical-properties/", "retrievedOn": "2026-12-19", "summary": "Hex key size of inch socket set screws. Their material is alloy steel to a hardness, with no published tensile strength." },
+    { "id": "aft-hexnut", "issuingBody": "AFT Fasteners", "identifier": "ASME B18.2.2 figures", "title": "Finished hex nuts, dimensions", "url": "https://www.aftfasteners.com/finished-hex-nuts-dimensions-technical-information/", "retrievedOn": "2026-12-19", "summary": "Largest width across flats and thickness of inch hex nuts." },
+    { "id": "aft-j429", "issuingBody": "AFT Fasteners", "identifier": "SAE J429 figures", "title": "Bolt grade marking chart, inch steel bolts", "url": "https://www.aftfasteners.com/content/Technical%20Guides/Grades%20of%20Bolts%20-%20Bolt%20Grade%20Marking%20Chart%20_%20AFT%20Fasteners.pdf", "retrievedOn": "2026-12-19", "summary": "Minimum proof load and tensile strength of SAE J429 grades 2, 5 and 8 from 1/4 in up." },
+    { "id": "calibr-cbore", "issuingBody": "Calibr", "identifier": "DIN 974-1 and ASME B18.3 figures", "title": "Counterbore size chart for socket head screws", "url": "https://calibr.pro/tables/counterbore-size-chart/", "retrievedOn": "2026-12-19", "summary": "Counterbore diameter and depth for socket head cap screws: DIN 974-1 row 1 metric, the ASME B18.3 appendix inch." }
   ],
   "metric": {
     "lengthsMm": [3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100],
@@ -50,6 +59,9 @@
     "nutsIn": {
       "#2": [0.188, 0.066], "#4": [0.25, 0.098], "#6": [0.312, 0.114], "#8": [0.344, 0.13], "#10": [0.375, 0.13], "1/4": [0.438, 0.193], "5/16": [0.562, 0.225], "3/8": [0.625, 0.257]
     },
+    "hexNutsIn": {
+      "1/4": [0.438, 0.226], "5/16": [0.5, 0.273], "3/8": [0.562, 0.337], "7/16": [0.688, 0.385], "1/2": [0.75, 0.448]
+    },
     "washersIn": {
       "#2": [0.094, 0.25, 0.02], "#4": [0.125, 0.312, 0.032], "#6": [0.156, 0.375, 0.049], "#8": [0.188, 0.438, 0.049], "#10": [0.219, 0.5, 0.049],
       "1/4": [0.312, 0.734, 0.065], "5/16": [0.375, 0.875, 0.083], "3/8": [0.438, 1, 0.083], "7/16": [0.5, 1.25, 0.083], "1/2": [0.562, 1.375, 0.109]
@@ -59,6 +71,16 @@
     "socket-head": {
       "label": "Socket head cap screw", "standard": { "metric": "ISO 4762", "inch": "ASME B18.3" }, "sourceIds": { "metric": "eu-iso4762", "inch": "aft-shcs" },
       "head": "socket", "grades": { "metric": ["8.8", "10.9", "12.9", "A2-70", "A4-80"], "inch": ["A574", "18-8"] },
+      "counterbore": {
+        "standard": { "metric": "DIN 974-1", "inch": "ASME B18.3" }, "sourceId": "calibr-cbore",
+        "metric": {
+          "M3": [6.5, 3.4], "M4": [8, 4.4], "M5": [10, 5.4], "M6": [11, 6.4], "M8": [15, 8.6], "M10": [18, 10.6], "M12": [20, 12.6], "M16": [26, 16.6], "M20": [33, 20.6]
+        },
+        "inch": {
+          "#2": [0.1875, 0.086], "#4": [0.21875, 0.112], "#6": [0.28125, 0.138], "#8": [0.3125, 0.164], "#10": [0.375, 0.19],
+          "1/4": [0.4375, 0.25], "5/16": [0.53125, 0.312], "3/8": [0.625, 0.375], "7/16": [0.71875, 0.438], "1/2": [0.8125, 0.5]
+        }
+      },
       "metric": {
         "M1.6": [3, 1.6, 1.5], "M2": [3.8, 2, 1.5], "M2.5": [4.5, 2.5, 2], "M3": [5.5, 3, 2.5], "M4": [7, 4, 3], "M5": [8.5, 5, 4], "M6": [10, 6, 5],
         "M8": [13, 8, 6], "M10": [16, 10, 8], "M12": [18, 12, 10], "M16": [24, 16, 14], "M20": [30, 20, 17]
@@ -79,21 +101,45 @@
         "1/4": [0.437, 0.132, 0.15625], "5/16": [0.547, 0.166, 0.1875], "3/8": [0.656, 0.199, 0.21875], "1/2": [0.875, 0.265, 0.3125]
       }
     },
+    "countersunk": {
+      "label": "Countersunk socket head screw", "standard": { "metric": "ISO 10642", "inch": "ASME B18.3" }, "sourceIds": { "metric": "wf-iso10642", "inch": "fasten-b183-2a" },
+      "head": "countersunk", "grades": { "metric": ["10.9", "8.8", "A2-70"], "inch": ["18-8"] },
+      "countersink": { "angleDeg": { "metric": 90, "inch": 82 }, "sourceId": "openspindle-csk" },
+      "metric": {
+        "M2": [4.7, 1.35, 1.3], "M2.5": [5.88, 1.69, 1.5], "M3": [6.72, 1.86, 2], "M4": [8.96, 2.48, 2.5], "M5": [11.2, 3.1, 3], "M6": [13.44, 3.72, 4],
+        "M8": [17.92, 4.96, 5], "M10": [22.4, 6.2, 6], "M12": [26.88, 7.44, 8], "M16": [33.6, 8.8, 10], "M20": [40.32, 10.16, 12]
+      },
+      "inch": {
+        "#2": [0.197, 0.064, 0.05], "#4": [0.255, 0.083, 0.0625], "#6": [0.307, 0.097, 0.078125], "#8": [0.359, 0.112, 0.09375], "#10": [0.411, 0.127, 0.125],
+        "1/4": [0.531, 0.161, 0.15625], "5/16": [0.656, 0.198, 0.1875], "3/8": [0.781, 0.234, 0.21875], "7/16": [0.844, 0.234, 0.25], "1/2": [0.938, 0.251, 0.3125]
+      }
+    },
     "hex": {
-      "label": "Hex head bolt", "standard": { "metric": "ISO 4017" }, "sourceIds": { "metric": "eu-iso4017" },
-      "head": "hex", "grades": { "metric": ["8.8", "4.6", "5.8", "10.9", "A2-70", "A4-80"] },
+      "label": "Hex head bolt", "standard": { "metric": "ISO 4017", "inch": "ASME B18.2.1" }, "sourceIds": { "metric": "eu-iso4017", "inch": "fasten-b1821-6" },
+      "head": "hex", "grades": { "metric": ["8.8", "4.6", "5.8", "10.9", "A2-70", "A4-80"], "inch": ["J429-5", "J429-2", "J429-8", "18-8"] },
+      "inch": {
+        "1/4": [0.438, 0.156], "5/16": [0.5, 0.203], "3/8": [0.562, 0.234], "7/16": [0.625, 0.281], "1/2": [0.75, 0.313]
+      },
       "metric": {
         "M3": [5.5, 2], "M4": [7, 2.8], "M5": [8, 3.5], "M6": [10, 4], "M8": [13, 5.3], "M10": [16, 6.4], "M12": [18, 7.5], "M16": [24, 10], "M20": [30, 12.5]
       }
     },
     "pan-head": {
-      "label": "Pan head machine screw", "standard": { "metric": "ISO 7045" }, "sourceIds": { "metric": "eu-iso7045" },
-      "head": "round", "grades": { "metric": ["4.8", "A2-70"] },
+      "label": "Pan head machine screw", "standard": { "metric": "ISO 7045", "inch": "ASME B18.6.3" }, "sourceIds": { "metric": "eu-iso7045", "inch": "boltport-b1863" },
+      "head": "round", "grades": { "metric": ["4.8", "A2-70"], "inch": ["18-8"] },
+      "inch": {
+        "#2": [0.167, 0.053], "#4": [0.219, 0.068], "#6": [0.27, 0.082], "#8": [0.322, 0.096], "#10": [0.373, 0.11],
+        "1/4": [0.492, 0.144], "5/16": [0.615, 0.178], "3/8": [0.74, 0.212], "7/16": [0.863, 0.247], "1/2": [0.987, 0.281]
+      },
       "metric": { "M2": [4, 1.6], "M2.5": [5, 2], "M3": [6, 2.4], "M4": [8, 3.1], "M5": [10, 3.8], "M6": [12, 4.6], "M8": [16, 6] }
     },
     "set": {
-      "label": "Set screw", "standard": { "metric": "ISO 4026" }, "sourceIds": { "metric": "eu-iso4026" },
-      "head": "none", "grades": { "metric": ["45H"] },
+      "label": "Set screw", "standard": { "metric": "ISO 4026", "inch": "ASME B18.3" }, "sourceIds": { "metric": "eu-iso4026", "inch": "aft-setscrew" },
+      "head": "none", "grades": { "metric": ["45H"], "inch": ["F912"] },
+      "inch": {
+        "#2": [0, 0, 0.035], "#4": [0, 0, 0.05], "#6": [0, 0, 0.0625], "#8": [0, 0, 0.078125], "#10": [0, 0, 0.09375],
+        "1/4": [0, 0, 0.125], "5/16": [0, 0, 0.15625], "3/8": [0, 0, 0.1875], "7/16": [0, 0, 0.21875], "1/2": [0, 0, 0.25]
+      },
       "metric": { "M3": [0, 0, 1.5], "M4": [0, 0, 2], "M5": [0, 0, 2.5], "M6": [0, 0, 3], "M8": [0, 0, 4], "M10": [0, 0, 5], "M12": [0, 0, 6] }
     },
     "self-tapping": {
@@ -115,6 +161,10 @@
     "A4-80": { "label": "A4-80 stainless", "tensileMpa": 800, "proofMpa": 600, "proofName": "0.2% proof stress", "threadShear": 0.5, "sourceId": "andrews-iso3506" },
     "A574": { "label": "ASTM A574 alloy steel", "tensileMpa": 1241, "proofMpa": 1117, "proofName": "minimum yield strength", "threadShear": 0.5, "sourceId": "aft-shcs" },
     "18-8": { "label": "18-8 stainless", "tensileMpa": 551, "proofMpa": 207, "proofName": "minimum yield strength", "threadShear": 0.5, "sourceId": "aft-shcs" },
+    "J429-2": { "label": "SAE J429 grade 2 steel", "tensileMpa": 510, "proofMpa": 379, "threadShear": 0.5, "sourceId": "aft-j429" },
+    "J429-5": { "label": "SAE J429 grade 5 steel", "tensileMpa": 827, "proofMpa": 586, "threadShear": 0.5, "sourceId": "aft-j429" },
+    "J429-8": { "label": "SAE J429 grade 8 steel", "tensileMpa": 1034, "proofMpa": 827, "threadShear": 0.5, "sourceId": "aft-j429" },
+    "F912": { "label": "ASTM F912 alloy steel", "threadShear": 0.5, "sourceId": "aft-setscrew" },
     "45H": { "label": "Class 45H steel", "threadShear": 0.5, "sourceId": "eu-iso4026" },
     "tapping": { "label": "Hardened tapping screw steel", "threadShear": 0.5, "sourceId": "eu-iso1481" }
   }

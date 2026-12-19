@@ -41,9 +41,11 @@ A failing joint suggests what would carry it. For the library's listed socket he
 
 - the smallest larger screw with the same number of screws, with a button that queues one review for it ([choosing a screw](standard-parts.md#a-screw-and-its-holes)) which resizes the holes, hardware and drawings together;
 - the smallest number of the same screws, spread the same way;
-- where the head presses on the plastic alone, a washer under it.
+- where the head presses on the plastic alone and is not sunk in a seat, a washer under it.
 
 Where nothing in the library carries it, the row says so and suggests spreading the load over more screws, moving it closer to the joint, or holding the part another way.
+
+Where a head or nut has nothing to press on because it is [out of its seat, inside a part or over a countersink](standard-parts.md#counterbores-and-countersinks), the row says how to seat it instead.
 
 Any other failing joint is advised in words only: a larger or stronger screw, a longer thread engagement, or more screws.
 

@@ -49,9 +49,13 @@ function SideView({ item, outline, frame, shade }: { item: LibraryItem; outline:
     {outline.slabs.map((slab, index) => {
       const x = cx - slab.widthMm * scale / 2, w = slab.widthMm * scale, top = y(slab.z1), h = (slab.z1 - slab.z0) * scale;
       const round = slab.shape !== 'box' && slab.shape !== 'square';
+      const narrow = (slab.fromMm ?? 0) * scale / 2;
+      const cone = slab.fromMm === undefined ? null : `${x},${top} ${x + w},${top} ${cx + narrow},${top + h} ${cx - narrow},${top + h}`;
       return <g key={index}>
-        <rect x={x} y={top} width={w} height={h} fill={item.color} />
-        {round && <rect x={x} y={top} width={w} height={h} fill={`url(#${shade})`} stroke="none" />}
+        {cone ? <><polygon points={cone} fill={item.color} /><polygon points={cone} fill={`url(#${shade})`} stroke="none" /></> : <>
+          <rect x={x} y={top} width={w} height={h} fill={item.color} />
+          {round && <rect x={x} y={top} width={w} height={h} fill={`url(#${shade})`} stroke="none" />}
+        </>}
         {item.category === 'screw' && index === 0 && <g stroke={INK} strokeOpacity="0.4" strokeWidth="0.8">
           {Array.from({ length: Math.max(0, Math.floor(h / 3.2) - 1) }, (_, tick) => {
             const at = top + 3.2 * (tick + 1);

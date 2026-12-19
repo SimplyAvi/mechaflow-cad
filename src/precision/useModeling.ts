@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { lengthFieldText, typedLength } from '../units/typedLength';
-import { standardName } from '../library/standards';
+import { standardName, seatMade } from '../library/standards';
 import type { GeometryKernel } from '../kernel/client';
 import { edgeKey, faceKey, fromFaceUV, heldPositions, holdCenter, sameDirection, type EdgeDatum } from '../kernel/references';
 import { kernelPart, type KernelFace, type KernelPart, type KernelSolid } from '../kernel/types';
@@ -102,7 +102,9 @@ export function featureDetail(feature: AuthoredFeature | SweptFeature, units: Au
     return feature.kind === 'fillet' ? `R ${length(feature.radiusMm)}, ${edges}` : `${length(feature.distanceMm)}, ${edges}`;
   }
   const depth = feature.depthMm === null ? 'through' : `${length(feature.depthMm)} deep`;
-  return feature.kind === 'hole' ? `⌀ ${length(feature.diameterMm)}, ${depth}` : depth.replace(/^t/, 'T');
+  if (feature.kind !== 'hole') return depth.replace(/^t/, 'T');
+  const seat = seatMade(feature.diameterMm, feature.standard);
+  return `⌀ ${length(feature.diameterMm)}, ${depth}${seat ? `, ${seat.kind}` : ''}`;
 }
 
 /** Short identities for kernel solids, so the scene can tell when one has changed. */

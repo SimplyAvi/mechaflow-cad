@@ -16,11 +16,11 @@ import { printMaterial } from '../precision/printing';
 import { FDM_SHELL_MM } from '../precision/printedMaterial';
 import type { Units } from '../units/units';
 import { items, type LibraryItem } from './catalog';
-import { nutFor, threadWithin, washerFor, widest } from './fasteners';
+import { nutFor, seatFaces, threadWithin, washerFor, widest } from './fasteners';
 import { holeSizes } from './holeSizes';
 import { acrossPlanes, designationOfKey, otherThread, screwOfItemId, stripCapacityN, typeName } from './standards';
 import { planesOf, shearLoading, spansOf, type Span } from './shearPlanes';
-import { jointsOf, missingHoles, type Joint } from './joints';
+import { flatFace, jointsOf, missingHoles, offFace, pastNut, placeAgain, type Joint } from './joints';
 import { checkSelection, type Check } from './selection';
 import { analyzeFasteners, type JointAnalysis, type Unsized } from './sizing';
 import { sharedView, type LibraryView } from './view';
@@ -116,6 +116,11 @@ interface Contact {
   strength: Strength | string;
   /** Whether a washer sits on this side. */
   washer: boolean;
+  /** The head is in a counterbore or countersink of this hole. */
+  seated?: boolean;
+  /** It presses around the mouth of a countersink, as wide as `holeMm`, or is `apart` from the face it should bear on: how to put that right. */
+  fix?: string;
+  apart?: boolean;
 }
 
 const zAxis = (instance: AssemblyInstance) => new Vector3(0, 0, 1).applyEuler(new Euler(...instance.rotationRad, 'XYZ'));
@@ -127,18 +132,23 @@ function contactsOf(assembly: AssemblyDocument, joint: Joint, all: Span[]): Cont
   const spans = all.filter(span => span.clamped);
   if (!spans.length) return [];
   const top = spans.reduce((best, span) => span.high > best.high ? span : best);
-  const bottom = spans.reduce((best, span) => span.low < best.low ? span : best);
+  const bottom = spans.filter(span => !pastNut(joint, span)).sort((a, b) => a.low - b.low).at(0);
   const side = (washers: Joint['washers']) => washers[0];
   // A washer under the head sits a thickness below it; one under the nut, about a screw's length.
   const headWasher = side(joint.washers.filter(entry => at(entry.instance).sub(head).dot(axis) > -length / 2));
   const nutWasher = side(joint.washers.filter(entry => at(entry.instance).sub(head).dot(axis) <= -length / 2));
-  const contact = (end: Contact['end'], span: (typeof spans)[number], via: Contact['via'], ring: LibraryItem, washer: boolean): Contact => ({
-    end, via, washer, instanceId: span.owner.id, partName: span.owner.name, holeMm: span.diameterMm, ringMm: widest(ring),
-    thicknessMm: span.high - span.low, strength: strengthOf(span.part, span.owner.name),
-  });
+  const countersunk = screwOfItemId(joint.item.itemId)?.type === 'countersunk', off = offFace(joint);
+  const contact = (end: Contact['end'], span: (typeof spans)[number], via: Contact['via'], ring: LibraryItem, washer: boolean): Contact => {
+    const seated = seatFaces(span, end === 'head' ? 1 : -1), mouth = seated && span.seat!.kind === 'countersink' && !(via === 'head' && countersunk);
+    return {
+      end, via, washer, instanceId: span.owner.id, partName: span.owner.name, holeMm: mouth ? span.seat!.diameterMm : span.diameterMm, ringMm: widest(ring),
+      // A countersink's cone is not material the head can pull through; a counterbore is already outside the span.
+      thicknessMm: span.high - span.low - (span.seat?.kind === 'countersink' ? span.seat.depthMm * span.seat.at.length : 0), ...seated && { seated }, ...off[end] ? { apart: true, fix: `To seat it, ${placeAgain(joint)}` } : mouth && { fix: end === 'nut' ? flatFace(joint, span) : `Open ${span.partName} and set its hole's type to Clearance.` }, strength: strengthOf(span.part, span.owner.name),
+    };
+  };
   return [
     contact('head', top, headWasher ? 'washer' : 'head', headWasher ? headWasher.item : joint.item, Boolean(headWasher)),
-    ...joint.nuts.length ? [contact('nut', bottom, nutWasher ? 'washer' : 'nut', nutWasher ? nutWasher.item : joint.nuts[0].item, Boolean(nutWasher))] : [],
+    ...joint.nuts.length && bottom ? [contact('nut', bottom, nutWasher ? 'washer' : 'nut', nutWasher ? nutWasher.item : joint.nuts[0].item, Boolean(nutWasher))] : [],
   ];
 }
 
@@ -168,7 +178,7 @@ function usesWith(base: { count: number; axialN: number; shearN: number; factor:
   for (const contact of base.contacts) {
     if (typeof contact.strength === 'string') continue;
     const kind = contact.end === 'head' ? (contact.washer || washer ? washerFor(thread) : item) : (contact.washer ? washerFor(thread) : nutFor(thread));
-    const result = pressed(contact, contact.strength, axialN, base.factor, widest(kind), size.holeMm);
+    const result = pressed(contact, contact.strength, axialN, base.factor, widest(kind), contact.fix ? Math.max(size.holeMm, contact.holeMm) : size.holeMm);
     shares.push(result.bearingShare, result.shearShare);
   }
   return Math.max(...shares);
@@ -189,7 +199,8 @@ function suggestions(base: Parameters<typeof usesWith>[0], thread: string, hasHe
   let more: number | undefined;
   for (let count = base.count + 1; count <= MOST_SCREWS && more === undefined; count++) if (usesWith(base, thread, count, hasHeadWasher) <= SUGGESTED_SHARE) more = count;
   if (more !== undefined) options.push(`${more} × ${thread} instead of ${base.count}, spread the same way (uses ${percent(usesWith(base, thread, more, hasHeadWasher))})`);
-  if (!hasHeadWasher && base.contacts.some(contact => contact.end === 'head' && typeof contact.strength !== 'string')
+  // A head sunk into a seat takes no washer.
+  if (!hasHeadWasher && base.contacts.some(contact => contact.end === 'head' && !contact.seated && typeof contact.strength !== 'string')
     && usesWith(base, thread, base.count, true) <= SUGGESTED_SHARE) {
     options.push(`an ${thread} washer under the head, which widens the area it presses on (uses ${percent(usesWith(base, thread, base.count, true))})`);
   }
@@ -256,8 +267,8 @@ function judgeJoint(assembly: AssemblyDocument, analysis: JointAnalysis, names: 
     for (const contact of record ? contactsOf(assembly, record, spans) : []) {
       const key = `${contact.instanceId}/${contact.end}`;
       const kept = merged.get(key);
-      // The smaller ring or the thinner wall is the weaker.
-      if (!kept || contact.ringMm < kept.ringMm || contact.thicknessMm < kept.thicknessMm) merged.set(key, contact);
+      // The smaller ring or the thinner wall is the weaker, and one that is not on a flat face weaker still.
+      if (!kept || contact.fix && !kept.fix || Boolean(contact.fix) === Boolean(kept.fix) && (contact.ringMm < kept.ringMm || contact.thicknessMm < kept.thicknessMm)) merged.set(key, contact);
     }
   }
   const contacts = [...merged.values()];
@@ -308,9 +319,9 @@ function judgeJoint(assembly: AssemblyDocument, analysis: JointAnalysis, names: 
     const name = `${contact.partName} under the ${contact.via}`;
     const group = `Material under the screws: a ${ROUGH_LABEL}`;
     const ring = `Ø${units.text('length', contact.ringMm)} ${contact.via} on a Ø${units.text('length', contact.holeMm)} hole`;
-    if (result.area <= 0) {
+    if (result.area <= 0 || contact.apart) {
       links.push({ name: `${name} (nothing to press on)`, share: Infinity });
-      rows.push({ name: `${name}: nothing to press on`, takes: '', limit: '', share: Infinity, group, note: `${ring}: the ${contact.via} is no wider than the hole` });
+      rows.push({ name: `${name}: nothing to press on`, takes: '', limit: '', share: Infinity, group, note: contact.apart ? `The ${contact.via} is not on the face it should bear on` : `${ring}: the ${contact.via} is no wider than the hole` });
       continue;
     }
     const note = `${contact.strength.label}, ${units.text('length', contact.thicknessMm)} thick, ${ring}`;
@@ -350,7 +361,9 @@ function judgeJoint(assembly: AssemblyDocument, analysis: JointAnalysis, names: 
   const hasHeadWasher = contacts.some(contact => contact.end === 'head' && contact.washer);
   // Other sizes and counts are only worked out for the priced socket heads, through the thread, with no tapped hole.
   const listedScrews = !tapped.size && loaded.every(entry => !entry.record?.missing.length && entry.screw.item.itemId.startsWith('iso4762-') && entry.through === 'threads');
+  const covering = contacts.find(contact => contact.fix && (contact.apart || contact.ringMm <= contact.holeMm));
   const advice = !over.length ? null
+    : covering ? { fix: covering.fix!, threads: [] }
     : listedScrews ? suggestions(base, threads.length === 1 ? threads[0] : threads.sort((a, b) => sizeOrder(b) - sizeOrder(a))[0], hasHeadWasher)
       : { fix: 'Use a larger or stronger screw (change it on the hole, then add fasteners again), a longer thread engagement, or more screws to share the load.', threads: [] };
   const fix = advice?.fix ?? (state === 'not-checked' ? `Give ${load.unweighed.length ? listed(load.unweighed) : 'each part'} a material, or model what is missing, so the whole load is known.` : undefined);

@@ -35,6 +35,19 @@ function bodiesOf(features: readonly PartFeature[], sources: readonly string[]):
   return keys(sources);
 }
 
+/** Where `points` of one cut or hole end up in each body it makes, itself first. Throws where a pattern of it cannot be placed by `refs`. */
+export function bodiesAt(features: readonly PartFeature[], featureId: string, points: Vec3[], refs: PatternReferences): Vec3[][] {
+  const placed = (ids: readonly string[]): Map<string, Vec3[]> => new Map(ids.flatMap((id): [string, Vec3[]][] => {
+    const feature = features.find(item => item.id === id);
+    if (feature?.kind !== 'pattern') return id === featureId ? [[id, points]] : [];
+    const inner = [...placed(feature.sources)];
+    if (!inner.length) return [];
+    return [...inner, ...patternTransforms(feature.layout, refs).flatMap((matrix, i) =>
+      inner.map(([key, at]): [string, Vec3[]] => [`${key}@${i + 1}.${id}`, at.map(point => transformPoint(matrix, point))]))];
+  }));
+  return [...placed([featureId, ...features.flatMap(item => item.kind === 'pattern' ? [item.id] : [])]).values()];
+}
+
 /** Throws when a pattern of `tools` bodies would make more copies than a part can carry. */
 export function checkCopies(tools: number, copies: number): void {
   if (tools * copies > MAX_COPIES) throw Error(`A pattern makes at most ${MAX_COPIES} copies in all, and this one makes ${tools * copies}. Copy fewer features or lower the count.`);
