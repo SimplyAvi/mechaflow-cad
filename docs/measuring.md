@@ -21,7 +21,7 @@ The arm has the palm down. Also recorded are which arm, the posture, the date, n
 1. **Print the marker sheet** (A4 or US Letter, at 100%) and type what its 100 mm bar measures with a ruler. A sheet that printed a little off size is allowed for; one more than 20% off is refused.
 2. **Set up the arm**: bare, palm down, resting along the middle of the sheet, with a pen dot or small sticker on the back of the wrist at the crease and a second one a hand's length or more toward the elbow.
 3. **Take three photos** with one phone at one zoom: from above, and from each side, straight across the forearm, looking down at 45° or a little less. The arm must not move between them. Add each one by taking it there and then or choosing one already taken. The app reads the printed squares, works out where the phone was and says what is wrong with a photo it cannot use and which way to move the phone ([accepted angles](#accepted-angles)).
-4. **Mark the photos**: click the two dots in each. The app then guesses the arm's two edges at every line in every photo; drag each mark onto the edge, or select it and use the arrow keys (Shift for ten steps). An edge the app could not find starts as a square mark with a "?", and counts for nothing until you move it. A magnifier follows the mark in hand, and the fitted ovals are drawn on the photo.
+4. **Mark the photos**: click the two dots in each. The app then guesses the arm's two edges at every line in every photo; drag each mark onto the edge, or select it and use the arrow keys (Shift for ten steps). An edge the app could not find, or whose colours it cannot tell apart ([darker skin](#darker-skin)), starts as a square mark with a "?", and counts for nothing until you move it. A magnifier follows the mark in hand, and the fitted ovals are drawn on the photo.
 5. **Compare and fill**: the photos' sizes are shown beside the table's before anything is filled.
 
 The lines are the rows' distances; a row without one gets the suggested distance. Each size in the table is marked **tape** (typed) or **photo**. A typed size is never replaced by a photo: where the two are more than 8 mm apart, the row says to take that reading again. Clear a typed size first to have the photos fill it.
@@ -47,7 +47,7 @@ The sides are checked against the sheet when the photos are added, and against t
 | 5 mm | 9 mm around | 17 mm around |
 | 8 mm | 15 mm around | 28 mm around |
 
-So check every mark with the magnifier, and check a few lines by tape.
+This holds for the app's own guesses too: something the colour of the sheet's paper against the arm, such as a white sleeve, can be taken for its edge. So check every mark with the magnifier, and check a few lines by tape.
 
 **Photos are used, then discarded.** Only pixels are read from each file: its name, date, camera and location are never read. Nothing of a photo is saved, and closing the panel lets them go; the table keeps the distance, the width, the way round and which of them the photos gave.
 
@@ -55,13 +55,23 @@ So check every mark with the magnifier, and check a few lines by tape.
 
 Tested only on **rendered** photos of objects of known size, with oval cross-sections, which the method assumes. No real photo has been tested.
 
-| Object | Edges | Width, worst | Around, worst |
+The edges are as the app guessed them, none corrected. Each forearm was read at 16 distances from 0 to 195 mm and the can at 11 from 5 to 143 mm, some of them beside a pen dot.
+
+| Object | Width, worst filled | Around, worst filled | Lines not filled |
 | --- | --- | --- | --- |
-| 66 mm can, 3 MP | as the app guessed them | 0.3 mm | 1.1 mm |
-| Forearm, 3 MP and 12 MP | as the app guessed them | 0.6 mm | 1.1 mm |
-| Forearm, arm moved about 3 mm between photos | as the app guessed them | 0.3 mm | 2.2 mm |
-| Forearm, side photos at 50° | as the app guessed them | 0.5 mm | 3.5 mm, and 33 mm at one line, which was flagged and not filled |
-| Forearm, side photos at 50° and 25° from straight across | as the app guessed them | 0.5 mm | 4.1 mm |
+| 66 mm can, 3 MP, bar typed as 100 mm or 97 mm | 0.4 mm | 1.1 mm | none |
+| Forearm, 3 MP and 12 MP | 0.6 mm | 1.2 mm | none |
+| Forearm, arm moved about 3 mm before one side photo | 0.4 mm | 2.7 mm | none |
+| Forearm, side photos at 25° down | 0.5 mm | 1.2 mm | 4 of 16 |
+| Forearm, side photos at 50° down | 0.6 mm | 1.9 mm | none |
+| Forearm, side photos at 50° down and 25° from straight across the sheet | 0.7 mm | 5.7 mm | none |
+| Forearm, dark skin | 0.4 mm | 0.7 mm | 8 of 16 |
+
+In the steep, slanted photos the sizes over 4 mm out were not flagged: the marks were on the edges, and it is the angle that says too little.
+
+#### Darker skin
+
+The app finds an edge by colour: skin on one side, the sheet's paper or ink on the other. Where skin is nearly as close in colour to what is beside it as paper is, the edge counts as not found. On the rendered dark arm (RGB 92, 62, 48) on a blue-grey table, that was the near edge in one side photo at every line tried from 105 mm on, where the table shows beyond the sheet; a wood-coloured table did the same to light skin. Those lines are not filled until you drag the marks onto the edge. A plain white table, or white paper round the sheet, avoids it: on one, the same arm was read in full.
 
 Real photos will be worse: shadows, sleeves, hair and a table the colour of skin upset the edge guess, and an arm is not a perfect oval. Before relying on it, try it on a can or bottle and compare with a tape, then check a few lines of the arm by tape. The [test rings](#test-rings) are the final check.
 

@@ -26,20 +26,21 @@ function photograph(object: TestObject, plan: Shot[], { bar = 100 } = {}) {
   }));
   const placed = placeDots(cameras, dots.map(pair => pair[0]!), dots.map(pair => pair[1]!));
   if ('problem' in placed) throw Error(placed.problem);
-  return { photos, views, cameras, errorPx, dots, placed };
+  return { photos, views, cameras, errorPx, dots, placed, printed: bar / 100 };
 }
 type Photographed = ReturnType<typeof photograph>;
 
-/** The fits with the edges as first guessed, or placed where they truly are. */
-function measure(object: TestObject, plan: Shot[], { photos, views, cameras, dots, placed }: Photographed, lines: number[], edges: 'guessed' | 'true') {
+/** The fits with the edges as first guessed, or placed where they truly are. On a sheet whose bar was
+ * typed as other than 100 mm, the object is that much larger or smaller too. */
+function measure(object: TestObject, plan: Shot[], { photos, views, cameras, dots, placed, printed }: Photographed, lines: number[], edges: 'guessed' | 'true') {
   const marked = plan.map((shot, i) => edges === 'guessed'
-    ? guessEdges({ photo: photos[i]!, camera: cameras[i]!, markers: views[i]!.markers, dots: placed, wrist: dots[i]![0]!, elbow: dots[i]![1]!, printed: 1 }, lines)
+    ? guessEdges({ photo: photos[i]!, camera: cameras[i]!, markers: views[i]!.markers, dots: placed, wrist: dots[i]![0]!, elbow: dots[i]![1]!, printed }, lines)
       .map(pair => pair?.flatMap(mark => mark.found ? [mark.at] : []) ?? null)
-    : lines.map(at => edgePlaces(object, shot, at).map(point => seenAt(shot, point))));
+    : lines.map(at => edgePlaces(object, shot, at / printed).map(point => seenAt(shot, point))));
   const input: Line[] = lines.map((at, k) => ({ id: String(at), distanceMm: at, edges: marked.map(photo => photo[k] ?? []) }));
   return fitLines(cameras, placed.frame, input).map(fit => {
-    const { halfWidth, halfDepth } = sizeAt(object, fit.distanceMm);
-    return { ...fit, widthOff: fit.widthMm - 2 * halfWidth, aroundOff: fit.circumferenceMm - aroundOval(halfWidth, halfDepth) };
+    const { halfWidth, halfDepth } = sizeAt(object, fit.distanceMm / printed);
+    return { ...fit, widthOff: fit.widthMm - 2 * halfWidth * printed, aroundOff: fit.circumferenceMm - aroundOval(halfWidth, halfDepth) * printed };
   });
 }
 
@@ -66,6 +67,27 @@ describe('measuring from photos, on objects of known size', () => {
       expect(Math.abs(fit.widthOff)).toBeLessThan(1);
       expect(Math.abs(fit.aroundOff)).toBeLessThan(2);
     }
+  }, 60_000);
+
+  it.each([100, 97])('reads the can beside its pen dot too, with the bar at %d mm', bar => {
+    const plan = shots(), seen = photograph(CAN, plan, { bar });
+    const fits = measure(CAN, plan, seen, [120, 130, 135, 139], 'guessed');
+    expect(fits).toHaveLength(4);
+    expect(worst(fits.map(fit => fit.widthOff))).toBeLessThan(1);
+    expect(worst(fits.map(fit => fit.aroundOff))).toBeLessThan(2);
+  }, 60_000);
+
+  it.each([
+    ['dark', [92, 62, 48]],
+    ['very dark', [50, 36, 30]],
+  ] as const)('fills no wrong size for %s skin, as near the table in colour as the paper is', (_, skin) => {
+    const arm: TestObject = { ...FOREARM, skin: [...skin] };
+    const plan = shots(), seen = photograph(arm, plan);
+    // Against the sheet the edges are plain, and these lines are still read.
+    const fits = measure(arm, plan, seen, [15, 40, 60, 105, 120, 135, 150, 165, 180, 195], 'guessed').filter(fit => fit.missMm <= DISAGREE_MM);
+    expect(fits.map(fit => fit.distanceMm)).toEqual(expect.arrayContaining([15, 40, 60]));
+    expect(worst(fits.map(fit => fit.widthOff))).toBeLessThan(1.5);
+    expect(worst(fits.map(fit => fit.aroundOff))).toBeLessThan(4);
   }, 60_000);
 
   it('allows for a sheet the printer shrank, by what its bar measures', () => {
