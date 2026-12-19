@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.35"
+DOCUMENT_SCHEMA_VERSION = "2.36"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -115,6 +115,8 @@ class DistanceDimension(DocumentModel):
     start: Text
     end: Text
     value_mm: Length
+    # With an axis, only across (u) or up (v) the sketch: end stands value_mm further along it than start (2.36).
+    axis: Literal["u", "v"] = Field(default=None)
 
 
 class DiameterDimension(DocumentModel):
@@ -217,7 +219,10 @@ class SketchFeature(DocumentModel):
         if isinstance(dimension, DistanceDimension):
             if dimension.start not in points or dimension.end not in points or dimension.start == dimension.end:
                 raise dangling
-            measured, wanted = math.dist(points[dimension.start], points[dimension.end]), dimension.value_mm
+            start, end = points[dimension.start], points[dimension.end]
+            index = {"u": 0, "v": 1}.get(dimension.axis)
+            measured = math.dist(start, end) if index is None else end[index] - start[index]
+            wanted = dimension.value_mm
             allowed = _SOLVED_MM * max(1.0, wanted)
         elif isinstance(dimension, DiameterDimension):
             entity = entities.get(dimension.entity_id)
@@ -2179,7 +2184,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.35"] = Field(alias="schema_version")
+    schema_version: Literal["2.36"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2309,8 +2314,8 @@ def upgrade_document(data: Any) -> Any:
     from edges and a sketch may record its snap relations, joins and dimension places, all in metadata. A held hole
     rebuilds differently, so a reader without that must refuse the file. Version 2.34 added countersunk screws and
     inch hex, pan and set screws, a hole's optional counterbore or countersink ``seat`` and the cone section of a
-    stack primitive, and 2.35 the keyway and ring groove features. Every change is deterministic, so a part and the
-    copy pinned inside an assembly stay identical.
+    stack primitive, and 2.35 the keyway and ring groove features. Version 2.36 added a distance dimension's
+    optional ``axis``. Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

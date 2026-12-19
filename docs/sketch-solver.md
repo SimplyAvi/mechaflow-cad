@@ -5,8 +5,9 @@ The 3D workspace solves sketch constraints with [planegcs](https://github.com/Sa
 ## What it does
 
 - Constraints: coincident, horizontal, vertical, parallel, perpendicular, equal, tangent.
-- Driving dimensions: distance, diameter, angle.
+- Driving dimensions: distance (straight, or with an `axis` only across or up), diameter, angle.
 - Definition state per sketch and per element: under-defined (with the degrees of freedom left, worded as sizes or positions left), fully defined, or over-defined. Conflicting and repeated constraints both count as over-defined. No state blocks finishing or extruding a sketch.
+- What is still free: `analyze` also reports, per point and circle, whether it can move across, move up or change size (`loose`), and `independent` picks, from ranked alternatives, constraints and dimensions that each take one more degree of freedom without repeating or contradicting another. [Fully define](frontend.md#3d-workspace) is built on both (`fullyDefine.ts`), so what it suggests can be taken in any order without over-defining the sketch.
 - Dragging free geometry: `drag` pulls points, or the radius of a circle nothing else sizes, with temporary constraints, so constraints and dimensions hold and whatever is already fixed stays put.
 
 ## Behaviour to know before changing it
@@ -17,7 +18,7 @@ The 3D workspace solves sketch constraints with [planegcs](https://github.com/Sa
 - Tangency between curves that share an end needs its own constraint form; the general one does not hold there.
 - Arcs run counterclockwise from start to end. Clockwise arcs are passed with their ends swapped.
 
-`sketchSolver.test.ts` covers degrees of freedom and conflicts against the real solver.
+`sketchSolver.test.ts` covers degrees of freedom and conflicts, and `fullyDefine.test.ts` the suggestions, against the real solver.
 
 ## Why this library
 

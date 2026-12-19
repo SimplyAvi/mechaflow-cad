@@ -96,6 +96,7 @@
     "car.decomposes",
     "car.electric",
     "car.fabrication",
+    "car.fully-define",
     "car.intent",
     "car.intent-card-fits",
     "car.layout",

@@ -6,7 +6,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.35';
+export const DOCUMENT_SCHEMA_VERSION = '2.36';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -21,9 +21,11 @@ export const ORIGIN = 'origin';
 export type ConstraintKind = 'coincident' | 'horizontal' | 'vertical' | 'parallel' | 'perpendicular' | 'equal' | 'tangent';
 /** `refs` name points and entities in the order the kind reads them. */
 export interface SketchConstraint { id: string; kind: ConstraintKind; refs: string[] }
+export type SketchAxis = 'u' | 'v';
 /** Driving dimensions: the solver moves geometry to honour them. */
 export type SketchDimension =
-  | { id: string; kind: 'distance'; start: string; end: string; valueMm: number }
+  // With an axis, only across (`u`) or up (`v`) the sketch: `end` stands `valueMm` further along it than `start`.
+  | { id: string; kind: 'distance'; start: string; end: string; valueMm: number; axis?: SketchAxis }
   | { id: string; kind: 'diameter'; entityId: string; valueMm: number }
   // From line a to line b, each read start to end unless flipped. `sign` is the turn direction.
   | { id: string; kind: 'angle'; a: string; b: string; flipA: boolean; flipB: boolean; sign: 1 | -1; valueDeg: number };

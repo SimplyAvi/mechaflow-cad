@@ -1,7 +1,7 @@
 import { Vector3, type OrthographicCamera } from 'three';
 import type { ConstraintKind } from './documents';
 import type { Vec3 } from './model';
-import type { RelationMark, SketchLabel } from './sketchLabels';
+import type { MarkKind, RelationMark, SketchLabel } from './sketchLabels';
 
 /** What follows the pointer while drawing: the size so far, and what a click would tie to. */
 export interface CursorNote { at: Vec3; text: string; relation: ConstraintKind | 'on-edge' | null }
@@ -15,7 +15,7 @@ export interface LabelEvents {
 
 const SVG = 'http://www.w3.org/2000/svg';
 /** 16 by 16, drawn with the current color. */
-const GLYPHS: Record<ConstraintKind | 'on-edge', string> = {
+const GLYPHS: Record<MarkKind, string> = {
   horizontal: 'M3 8H13',
   vertical: 'M8 3V13',
   coincident: 'M8 8m-4.5 0a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0M8 8h.01',
@@ -24,6 +24,10 @@ const GLYPHS: Record<ConstraintKind | 'on-edge', string> = {
   perpendicular: 'M8 3V12M3 12H13',
   equal: 'M3 6H13M3 10H13',
   tangent: 'M2 4H14M8 4m-4 4a4 4 0 1 0 8 0a4 4 0 1 0 -8 0',
+  'free-across': 'M2 8H14M4.5 5.5L2 8L4.5 10.5M11.5 5.5L14 8L11.5 10.5',
+  'free-up': 'M8 2V14M5.5 4.5L8 2L10.5 4.5M5.5 11.5L8 14L10.5 11.5',
+  'free-both': 'M2 8H14M8 2V14M4 6L2 8L4 10M12 6L14 8L12 10M6 4L8 2L10 4M6 12L8 14L10 12',
+  'free-size': 'M4 12L12 4M7.5 4H12V8.5M4 7.5V12H8.5',
 };
 
 const shape = (className: string, d = ''): SVGPathElement => {
@@ -33,7 +37,7 @@ const shape = (className: string, d = ''): SVGPathElement => {
   return path;
 };
 
-function glyph(kind: ConstraintKind | 'on-edge'): SVGSVGElement {
+function glyph(kind: MarkKind): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 16 16');
   svg.append(shape('relation-glyph', GLYPHS[kind]));
@@ -101,7 +105,7 @@ export class LabelLayer {
   }
 
   private look(label: SketchLabel): string {
-    return `is-${label.state}${label === this.preview || label.waiting ? ' is-preview' : ''}`;
+    return `is-${label.state}${label === this.preview || label.waiting ? ' is-preview' : ''}${label.ghost ? ' is-ghost' : ''}${label.active ? ' is-active' : ''}`;
   }
 
   private sync(): void {
@@ -119,13 +123,13 @@ export class LabelLayer {
         this.root.append(element);
       }
       element.className = `sketch-label ${this.look(label)}`;
+      element.title = label.ghost ? 'Suggested, as drawn. Click to find it in the list.' : 'Edit this dimension, or drag to move it';
       element.textContent = label.text;
     }
   }
 
   private value(id: string): HTMLDivElement {
     const element = document.createElement('div');
-    element.title = 'Edit this dimension, or drag to move it';
     const local = (event: PointerEvent) => {
       const rect = this.canvas.getBoundingClientRect();
       return { x: event.clientX - rect.x, y: event.clientY - rect.y };
@@ -133,6 +137,8 @@ export class LabelLayer {
     element.addEventListener('pointerdown', event => {
       if (event.button !== 0) return;
       event.preventDefault();
+      // A suggestion stays where it is offered.
+      if (element.classList.contains('is-ghost')) { this.dragged = false; return; }
       this.dragged = false;
       this.held = { id, x: event.clientX, y: event.clientY, moved: false };
       element.setPointerCapture?.(event.pointerId);
@@ -189,8 +195,10 @@ export class LabelLayer {
       const { x, y } = project(relation.at);
       const key = `${Math.round(x / 12)}:${Math.round(y / 12)}`;
       const beside = taken.get(key) ?? 0;
-      taken.set(key, beside + 1);
-      place(this.marks[i], x + 12 + beside * 17, y + 12);
+      if (!relation.kind.startsWith('free-')) taken.set(key, beside + 1);
+      // An arrow of what is free sits above and left of its point, clear of the relations.
+      if (relation.kind.startsWith('free-')) place(this.marks[i], x - 12, y - 12);
+      else place(this.marks[i], x + 12 + beside * 17, y + 12);
     });
     if (this.cursor) {
       const { x, y } = project(this.cursor.at);

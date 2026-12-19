@@ -25,10 +25,17 @@ export interface SketchLabel {
   arrows: { tip: Vec3; tail: Vec3 }[];
   /** Put down, but its value not taken yet: drawn as a preview. */
   waiting?: boolean;
+  /** Only suggested by Fully define: drawn dashed, and clicking it finds its row. */
+  ghost?: boolean;
+  /** The suggestion pointed at, in its list or here. */
+  active?: boolean;
 }
 
-/** A relation shown as a small mark beside the geometry it holds. */
-export interface RelationMark { id: string; kind: ConstraintKind | 'on-edge'; at: Vec3 }
+/** What a mark on the drawing says: a relation the geometry holds, or, while Fully define
+ * is open, which way it can still go. */
+export type MarkKind = ConstraintKind | 'on-edge' | 'free-across' | 'free-up' | 'free-both' | 'free-size';
+/** A small mark beside the geometry it is about. */
+export interface RelationMark { id: string; kind: MarkKind; at: Vec3 }
 
 const format = (value: number) => new Intl.NumberFormat('en-US', { maximumSignificantDigits: 6 }).format(value);
 const degrees = (value: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value);
@@ -47,7 +54,7 @@ const unit = (a: UV): UV => {
 };
 
 /** The middle of the drawing, and how far a dimension stands off it when not placed. */
-function frame(sketch: SketchFeature): { middle: UV; reach: number } {
+export function frame(sketch: SketchFeature): { middle: UV; reach: number } {
   const points = sketch.entities.flatMap(entity => samples(sketch, entity));
   if (!points.length) return { middle: [0, 0], reach: 10 };
   const u = points.map(point => point[0]), v = points.map(point => point[1]);
@@ -113,7 +120,7 @@ function placements(sketch: SketchFeature): Record<string, unknown> {
   const held = sketch.metadata.dimensionPlacement;
   return held && typeof held === 'object' && !Array.isArray(held) ? held as Record<string, unknown> : {};
 }
-function placementOf(sketch: SketchFeature, id: string): UV | null {
+export function placementOf(sketch: SketchFeature, id: string): UV | null {
   const held = placements(sketch)[id];
   return Array.isArray(held) && held.length === 2 && held.every(Number.isFinite) ? held as unknown as UV : null;
 }
@@ -133,6 +140,20 @@ interface Drawn { at: UV; lines: UV[][]; arrows: { tip: UV; tail: UV }[] }
 function draw(sketch: SketchFeature, dimension: SketchDimension, placed: UV | null, shape: ReturnType<typeof frame>): Drawn {
   const { middle, reach } = shape;
   const origin = dimensionOrigin(sketch, dimension);
+  if (dimension.kind === 'distance' && dimension.axis) {
+    // Across or up only: the dimension line runs along that axis, clear of both points.
+    const a = pointUv(sketch, dimension.start), b = pointUv(sketch, dimension.end);
+    const i = dimension.axis === 'u' ? 0 : 1, j = 1 - i;
+    const on = (along: number, aside: number): UV => i ? [aside, along] : [along, aside];
+    const level = placed ? origin[j] + placed[j] : Math.min(a[j], b[j]) - reach;
+    const value = origin[i] + (placed ? placed[i] : 0);
+    const from = on(a[i], level), to = on(b[i], level), at = on(value, level);
+    const low = Math.min(a[i], b[i]), high = Math.max(a[i], b[i]);
+    // A value dragged past an end carries the dimension line out to it.
+    const line = value > high ? [on(low, level), at] : value < low ? [at, on(high, level)] : [from, to];
+    const beyond = (point: UV) => on(point[i], level + Math.sign(level - point[j] || -1) * reach * 0.15);
+    return { at, lines: [line, [a, beyond(a)], [b, beyond(b)]], arrows: [{ tip: from, tail: to }, { tip: to, tail: from }] };
+  }
   if (dimension.kind === 'distance') {
     const a = pointUv(sketch, dimension.start), b = pointUv(sketch, dimension.end);
     const along = unit(minus(b, a));

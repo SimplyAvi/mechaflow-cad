@@ -14,6 +14,7 @@ import type { SketchAnalysis } from './sketchSolver';
 import type { Documents } from './useDocuments';
 import { lengthText, type Modeling } from './useModeling';
 import { FeatureDraftPanel, FeatureSummary } from './FeaturePanel';
+import { FullyDefinePanel } from './FullyDefinePanel';
 import { noHighlight } from './TopologyScene';
 
 /* The panel over the bottom-right of the viewport: whatever the current step needs. */
@@ -30,7 +31,7 @@ function Problem({ modeling }: { modeling: Modeling }) {
 }
 
 /** The sketch's definition state, spoken when it changes. */
-function Definition({ analysis }: { analysis: SketchAnalysis }) {
+export function Definition({ analysis }: { analysis: SketchAnalysis }) {
   const { state, dof, conflicting, problem, sketch } = analysis;
   if (!sketch.points.length) return null;
   const detail = state === 'under' ? `${dof} ${dof === 1 ? 'size or position' : 'sizes or positions'} left`
@@ -44,7 +45,7 @@ function Definition({ analysis }: { analysis: SketchAnalysis }) {
   </p>;
 }
 
-function SolverStatus({ modeling }: { modeling: Modeling }) {
+export function SolverStatus({ modeling }: { modeling: Modeling }) {
   if (modeling.solverStatus === 'loading') return <p className="panel-note" role="status">Loading the constraint solver…</p>;
   if (modeling.solverStatus === 'failed') return <div className="panel-problem" role="alert">
     <p>The constraint solver could not start. You can still draw; constraints are not being applied.</p>
@@ -215,7 +216,7 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy, onResize }: {
   onResize: (offer: HoleOffer) => void;
 }) {
   const { sketching, panel, selected, element, selectedMate, assembling, units, part, sketch, openSketch, selection, select, editor, feature, failure } = modeling;
-  if (sketching) return <SketchPanel modeling={modeling} />;
+  if (sketching) return modeling.defining.open ? <FullyDefinePanel modeling={modeling} onDone={onDone} /> : <SketchPanel modeling={modeling} />;
   if (modeling.connector.draft) return <ConnectorDraftPanel modeling={modeling} onDone={onDone} onClose={() => { modeling.connector.close(); onDone(); }} />;
   if (editor.draft) return <FeatureDraftPanel modeling={modeling} onDone={onDone} onClose={() => { modeling.closeFeature(); onDone(); }} />;
 

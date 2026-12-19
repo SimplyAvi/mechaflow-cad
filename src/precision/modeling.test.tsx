@@ -750,3 +750,192 @@ describe('drawing freely, dimensioning with a tool', () => {
     expect(depth).toHaveValue('3');
   });
 });
+
+describe('fully defining a sketch when asked', () => {
+  beforeEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+  });
+
+  const at = (u: number, v: number) => act(() => events().onSketchPoint([u, v], 1));
+  const sketch = () => sketchShown().sketches.at(-1)!.sketch;
+  const panel = () => screen.queryByRole('region', { name: 'Fully define' });
+  const inPanel = () => within(panel()!);
+  const rowButton = (action: string, row: RegExp) => inPanel().getByRole('button', { name: new RegExp(`^${action}: .*${row.source}`) });
+  const state = () => inPanel().getAllByRole('status')[0];
+  const offered = () => [...panel()!.querySelectorAll('.define-row p')].map(item => item.textContent);
+  const drawn = () => spies.setSketchLabels.mock.lastCall![0] as SketchLabel[];
+  const ghosts = () => drawn().filter(label => label.ghost);
+  const undoButton = () => commands().getByRole('button', { name: 'Undo' });
+  const shiftD = () => fireEvent.keyDown(document.body, { key: 'D', shiftKey: true });
+  const escape = () => fireEvent.keyDown(document.body, { key: 'Escape' });
+  /** A 40 x 20 rectangle drawn off the origin with the pointer. */
+  const rectangle = async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    click('XY');
+    command('Rectangle');
+    at(10, 5);
+    at(50, 25);
+  };
+  const rows = ['Point 1 across: 10 mm from the origin', 'Point 1 up: 5 mm from the origin', 'Length: 40 mm', 'Length: 20 mm'];
+
+  it('waits to be asked, then lists what is free and draws it on the sketch', async () => {
+    await rectangle();
+    expect(panel()).not.toBeInTheDocument();
+    expect(ghosts()).toEqual([]);
+    expect(sketchShown().glow).toBe(false);
+
+    command('Fully define');
+    expect(state()).toHaveTextContent('Under-defined · 4 sizes or positions left');
+    expect(offered()).toEqual(rows);
+    expect(ghosts().map(label => label.text)).toEqual(['10 mm', '5 mm', '40 mm', '20 mm']);
+    expect(ghosts().every(label => label.lines.length > 0)).toBe(true);
+    // What is free glows, with an arrow at each point for the way it can go.
+    expect(sketchShown().glow).toBe(true);
+    expect(sketchShown().relations.filter(mark => mark.kind === 'free-both')).toHaveLength(4);
+    expect(sketch().dimensions).toEqual([]);
+    expect(commands().getByRole('button', { name: 'Fully define' })).toHaveAttribute('aria-pressed', 'true');
+    expect(inPanel().getByRole('button', { name: 'Keep all as drawn' })).toHaveFocus();
+  });
+
+  it('keeps one as drawn, leaves one free and keeps all the rest, each one undo step', async () => {
+    await rectangle();
+    shiftD();
+    fireEvent.click(rowButton('Keep as drawn', /Length: 40 mm/));
+    expect(sketch().dimensions).toMatchObject([{ kind: 'distance', valueMm: 40 }]);
+    expect(state()).toHaveTextContent('3 sizes or positions left');
+    expect(offered()).toEqual(rows.filter(row => row !== 'Length: 40 mm'));
+    expect(undoButton()).toHaveAccessibleDescription(/Undo Keep as drawn/);
+    // The keyboard goes on to the row that took its place.
+    expect(document.activeElement).toHaveAccessibleName(/^Keep as drawn: /);
+
+    fireEvent.click(rowButton('Skip', /Point 1 up/));
+    expect(inPanel().getByText('Left free')).toBeVisible();
+    expect(ghosts().map(label => label.text)).toEqual(['10 mm', '20 mm']);
+    fireEvent.click(inPanel().getByRole('button', { name: 'Keep all as drawn' }));
+    expect(sketch().dimensions).toHaveLength(3);
+    expect(state()).toHaveTextContent('1 size or position left');
+    expect(offered()).toEqual(['Point 1 up: 5 mm from the origin']);
+    expect(inPanel().getByRole('button', { name: 'Keep all as drawn' })).toBeDisabled();
+    expect(undoButton()).toHaveAccessibleDescription(/Undo Keep all as drawn/);
+
+    fireEvent.click(inPanel().getByRole('button', { name: /^Suggest again: / }));
+    fireEvent.click(inPanel().getByRole('button', { name: 'Keep all as drawn' }));
+    expect(state()).toHaveTextContent('Fully defined');
+    expect(offered()).toEqual([]);
+    expect(ghosts()).toEqual([]);
+    expect(sketchShown().glow).toBe(true);
+    expect(sketchShown().relations.filter(mark => mark.kind.startsWith('free-'))).toEqual([]);
+    expect(labels().sort()).toEqual(['10 mm', '20 mm', '40 mm', '5 mm']);
+    expect(browser().getByRole('button', { name: /^Edit: Across 10 mm|^Across 10 mm/ })).toBeVisible();
+
+    fireEvent.click(undoButton());
+    expect(offered()).toEqual(['Point 1 up: 5 mm from the origin']);
+  });
+
+  it('takes a typed value in the box on the drawing, and moves the sketch to it', async () => {
+    await rectangle();
+    command('Fully define');
+    fireEvent.click(rowButton('Type value', /Point 1 across/));
+    const value = screen.getByLabelText('Across (mm)');
+    expect(value).toHaveValue('10');
+    // The suggestion it replaces is not drawn twice.
+    expect(drawn().filter(label => label.text === '10 mm')).toHaveLength(1);
+    fireEvent.change(value, { target: { value: '15' } });
+    fireEvent.submit(value.closest('form')!);
+    // The width is not held yet, so only the left edge moves and the width offered follows it.
+    expect(sketch().points.map(point => point.uv[0])).toEqual([15, 50, 50, 15]);
+    expect(offered()).toContain('Length: 35 mm');
+    expect(state()).toHaveTextContent('3 sizes or positions left');
+    expect(document.activeElement).toHaveAccessibleName(/^Keep as drawn: /);
+
+    // Escape in the box closes the box alone, and a second one the list.
+    fireEvent.click(rowButton('Type value', /Length: 20 mm/));
+    escape();
+    expect(screen.queryByLabelText('Distance (mm)')).not.toBeInTheDocument();
+    expect(panel()).toBeInTheDocument();
+    expect(document.activeElement).toHaveAccessibleName(/^Keep as drawn: .*Length: 20 mm/);
+    escape();
+    expect(panel()).not.toBeInTheDocument();
+  });
+
+  it('measures from the origin or the nearest edges, and links the drawing and the list', async () => {
+    await rectangle();
+    command('Circle');
+    at(20, 15);
+    at(24, 15);
+    command('Fully define');
+    expect(offered()).toContain('Position across: 10 mm from the left edge');
+    fireEvent.change(inPanel().getByLabelText('Measure from'), { target: { value: 'origin' } });
+    expect(offered()).toContain('Position across: 20 mm from the origin');
+
+    const item = rowButton('Keep as drawn', /Size: Ø 8 mm/).closest('li')!;
+    const circle = sketch().entities.find(entity => entity.kind === 'circle')!;
+    fireEvent.pointerEnter(item);
+    expect(sketchShown().selection).toContain(circle.id);
+    const lit = () => ghosts().filter(label => label.active).map(label => label.text);
+    expect(lit()).toEqual(['Ø 8 mm']);
+    fireEvent.pointerLeave(item);
+    expect(lit()).toEqual([]);
+
+    // Clicking a dashed value goes to its row.
+    act(() => events().onLabel(ghosts().find(label => label.text === 'Ø 8 mm')!.id));
+    expect(document.activeElement).toBe(rowButton('Keep as drawn', /Size: Ø 8 mm/));
+    expect(item).toHaveClass('is-active');
+    expect(screen.queryByRole('form', { name: 'Dimension' })).not.toBeInTheDocument();
+  });
+
+  it('never gets in the way: closing adds nothing, and drawing, dragging and finishing carry on', async () => {
+    await rectangle();
+    command('Fully define');
+    click('Close Fully define');
+    expect(panel()).not.toBeInTheDocument();
+    expect(sketch().dimensions).toEqual([]);
+    expect(ghosts()).toEqual([]);
+
+    // Open, free geometry still drags, and the values offered follow it.
+    command('Fully define');
+    act(() => { expect(events().onSketchDragStart([50, 25], 1)).toBe(true); });
+    act(() => events().onSketchDrag([60, 30]));
+    act(() => events().onSketchDragEnd(true));
+    expect(offered()).toContain('Length: 50 mm');
+
+    // A drawing tool closes it, and so does the key that opened it.
+    command('Line');
+    expect(panel()).not.toBeInTheDocument();
+    shiftD();
+    expect(panel()).toBeInTheDocument();
+    shiftD();
+    expect(panel()).not.toBeInTheDocument();
+
+    command('Fully define');
+    command('Finish sketch');
+    expect(panel()).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Next step' })).toBeVisible();
+    // It is the command's alone: coming back to the sketch opens nothing.
+    ribbonTab('Sketch');
+    command('Edit sketch');
+    expect(panel()).not.toBeInTheDocument();
+  });
+
+  it('says so when the sketch contradicts itself, and offers nothing until it does not', async () => {
+    await rectangle();
+    command('Select');
+    for (const [line, length] of [['Line 1', '40'], ['Line 3', '50']]) {
+      pick(line);
+      command('Dimension');
+      enterLength('Distance (mm)', length, 'Apply dimension');
+      command('Select');
+    }
+    command('Fully define');
+    expect(state()).toHaveTextContent('Over-defined');
+    expect(offered()).toEqual([]);
+    expect(inPanel().getByText(/Remove the constraint or dimension/)).toBeVisible();
+    fireEvent.click(browser().getByRole('button', { name: 'Remove Distance 50 mm · Line 3' }));
+    expect(offered()).toEqual(rows.filter(row => row !== 'Length: 40 mm'));
+  });
+});

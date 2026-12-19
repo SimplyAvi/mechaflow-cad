@@ -30,6 +30,8 @@ export interface SketchPresentation {
   frames?: Record<string, PlaneFrame>;
   /** Elements chosen for a constraint. */
   selection: string[];
+  /** While Fully define is open, what is still free glows. */
+  glow?: boolean;
   /** A shape being placed, for the rubber-band preview. */
   pending: { tool: DrawTool; anchors: UV[]; polygon?: PolygonShape } | null;
   /** Constraints marked on the sketch being drawn. */
@@ -139,6 +141,12 @@ export class SketchScene {
       const state = stateOf(entity.id), selected = chosen.has(entity.id), guide = isConstruction(entity);
       // A centerline reads as one by its long dashes, whatever its state.
       const centerline = guide && entity.kind === 'line';
+      if (drawing && this.current.glow && state === 'under') {
+        const halo = stroke(plane, samples(sketch, entity), { color: stateColors.under, width: 10 });
+        halo.material.opacity = 0.22;
+        halo.renderOrder = 0.5;
+        this.drawn.add(halo);
+      }
       this.drawn.add(stroke(plane, samples(sketch, entity), {
         color: selected || highlighted ? SELECTED : stateColors[state],
         width: selected ? 4.5 : state === 'over' ? 3 : centerline ? 1.5 : guide ? 1 : 2,

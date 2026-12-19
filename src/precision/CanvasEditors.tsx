@@ -41,8 +41,9 @@ function DimensionBox({ modeling, scene, target, at, onDone }: { modeling: Model
     // A refused value keeps the keyboard, so the next thing typed corrects it.
     if (modeling.applyDimension(units === '°' ? value.trim() ? Number(value) : NaN : typedLength(value, units as AuthoringUnit, initial))) onDone();
   };
+  const name = target.kind === 'distance' && target.axis ? (target.axis === 'u' ? 'Across' : 'Up') : dimensionLabels[target.kind];
   return <form ref={held} className="canvas-box" data-workspace-overlay="true" aria-label="Dimension" onSubmit={send}>
-    <label>{dimensionLabels[target.kind]} ({units})
+    <label>{name} ({units})
       <input name="length" autoFocus inputMode="decimal" value={value} onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} />
     </label>
     <button type="submit" className="is-primary" aria-label="Apply dimension" title="Apply dimension (Enter)">✓</button>
