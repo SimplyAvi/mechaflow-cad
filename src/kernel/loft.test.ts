@@ -114,6 +114,41 @@ describe('lofts', () => {
     expect(evaluate(loft(uneven.part, uneven.ids)).failure?.message).toBe('Every profile needs the same number of holes: Profile at 0 has 1 hole and Profile at 40 has no holes.');
   });
 
+  it('runs each hole to its own place on the next profile, whatever order they were drawn in', () => {
+    const bored = (z: number, ...centers: Point[]) => (part: PartDocument) => {
+      const made = square(part, z, 30);
+      const sketch = made.part.features.find((item): item is SketchFeature => item.id === made.id)!;
+      const id = ([u, v]: Point) => `${z}:${u},${v}`;
+      return {
+        part: replaceSketch(made.part, {
+          ...sketch,
+          points: [...sketch.points, ...centers.map(uv => ({ id: `center-${id(uv)}`, uv }))],
+          entities: [...sketch.entities, ...centers.map(uv => ({ id: `bore-${id(uv)}`, kind: 'circle' as const, center: `center-${id(uv)}`, radius: 3 }))],
+        }),
+        id: made.id,
+      };
+    };
+    const along = (z: number, ...us: number[]) => bored(z, ...us.map((u): Point => [u, 0]));
+    const volume = (...make: Parameters<typeof profiles>) => {
+      const { part, ids } = profiles(...make);
+      return solidOf(loft(part, ids)).volumeMm3;
+    };
+    // Holes that shift sideways together keep their area at every height, so the bores take πr²h each.
+    const left = (bores: number) => 40 * (3600 - bores * Math.PI * 9);
+    expect(volume(along(0, 0, 10), along(40, 8, 18))).toBeCloseTo(left(2), 2);
+    expect(volume(along(0, 10, 0), along(40, 8, 18))).toBeCloseTo(left(2), 2);
+    expect(volume(along(0, 10, 0), along(40, 18, 8))).toBeCloseTo(left(2), 2);
+    expect(volume(along(0, 0, -20, -10), along(20, -12, 8, -2), along(40, 6, -4, 16))).toBeCloseTo(left(3), 2);
+
+    // A quarter turn pairs equally well either way, and still does not follow the drawing order.
+    const wall = (...starts: Point[]) => {
+      const { part, ids } = profiles(bored(0, ...starts), bored(40, [0, 10], [0, -10]));
+      return named(solidOf(loft(part, ids)), 'side:bore-0:10,0').center;
+    };
+    const [a, b] = [wall([10, 0], [-10, 0]), wall([-10, 0], [10, 0])];
+    a.forEach((value, axis) => expect(b[axis]).toBeCloseTo(value, 6));
+  });
+
   it('adds to a solid it touches', () => {
     const { part, ids } = profiles(p => square(p, 0, 20), p => square(p, 10, 20), p => square(p, 30, 10));
     const base = putBoss(part, { id: 'base', kind: 'extrude', name: 'Extrude', sketchId: ids[0], depthMm: 10, metadata: {} });

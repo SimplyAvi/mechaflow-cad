@@ -18,6 +18,7 @@ import { revolveAxis } from '../precision/revolve';
 import { profileOf } from '../precision/sketchGeometry';
 import { threadFits, threadOn } from '../precision/threads';
 import { drawingGeometry, extrusionNormal } from './drawing';
+import { pairClosest } from './pairing';
 import { edgeKey, faceAxes, faceKey, fromFaceUV, heldPositions, holdCenter, madeBy, toFaceUV, unsplit } from './references';
 import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSeat, KernelSolid, KernelThread, MeshTolerance } from './types';
 
@@ -556,7 +557,8 @@ function lofted(kernel: OcctKernel, build: Build, feature: LoftFeature): Named {
     return {
       sketch, frame,
       outline: section(loops.outline),
-      holes: loops.holes.map(edge => ({ section: section([edge]), center: tuple(kernel.getLinearCenterOfMass(edge)) })),
+      holes: loops.holes.map(edge => ({ section: section([edge]), center: tuple(kernel.getLinearCenterOfMass(edge)) }))
+        .sort((a, b) => a.center[0] - b.center[0] || a.center[1] - b.center[1] || a.center[2] - b.center[2]),
     };
   });
   checkLoftPlanes(profiles);
@@ -570,17 +572,13 @@ function lofted(kernel: OcctKernel, build: Build, feature: LoftFeature): Named {
   const rank = profiles.map(item => history.indexOf(item.sketch.id));
   const outer = blend(kernel, profiles.map(item => item.outline), rank, feature.id);
   let solid = onlySolid(kernel, outer.shape, outer.names);
-  // Each hole runs on to the nearest one left on the next profile.
-  const left = profiles.map(item => [...item.holes]);
-  for (const hole of first.holes) {
-    let from = hole.center;
-    const chain = [hole.section, ...left.slice(1).map(holes => {
-      const nearest = holes.reduce((best, next) => distance(next.center, from) < distance(best.center, from) ? next : best);
-      holes.splice(holes.indexOf(nearest), 1);
-      from = nearest.center;
-      return nearest.section;
-    })];
-    solid = removeMaterial(kernel, solid, blend(kernel, chain, rank, feature.id), feature.id, 'A hole through these profiles removes nothing.');
+  const chains = first.holes.map(hole => [hole]);
+  for (const { holes } of profiles.slice(1)) {
+    const next = pairClosest(chains.map(chain => chain[chain.length - 1].center), holes.map(hole => hole.center));
+    chains.forEach((chain, i) => chain.push(holes[next[i]]));
+  }
+  for (const chain of chains) {
+    solid = removeMaterial(kernel, solid, blend(kernel, chain.map(hole => hole.section), rank, feature.id), feature.id, 'A hole through these profiles removes nothing.');
   }
   return solid;
 }

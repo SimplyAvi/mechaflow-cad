@@ -248,7 +248,7 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy, onResize }: {
         ? <div><dt>Area</dt><dd>{format(element.value * lengthFromMm(1, units) ** 2)} {units}²</dd></div>
         : <div><dt>Length</dt><dd>{lengthText(element.value, units)} {units}</dd></div>}
     </dl>
-    {element.type === 'face' && element.flat && modeling.base && !openSketch && <div className="panel-actions">
+    {element.type === 'face' && element.flat && modeling.base && <div className="panel-actions">
       <button type="button" onClick={() => modeling.startSketch()}>Sketch on this face</button>
     </div>}
   </section>;
