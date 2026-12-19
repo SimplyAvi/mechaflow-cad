@@ -491,7 +491,7 @@ describe('the forearm cuff', () => {
     expect(panel()).toHaveTextContent('No relief at the base of the thumb');
     propose();
     expect(queue()).toHaveTextContent('2 to review');
-    expect(await screen.findByText('Dashed blue is proposed, not built', {}, { timeout: 15000 })).toBeInTheDocument();
+    expect(await screen.findByText('Dashed blue is proposed, not built', {}, { timeout: 60_000 })).toBeInTheDocument();
     measureArm();
     expect(panel()).toHaveTextContent('A cuff is waiting in Proposals.');
     // A corrected reading leaves the waiting cuff behind, until it is drawn again.
@@ -529,7 +529,7 @@ describe('the forearm cuff', () => {
     await waitFor(() => expect(name).toHaveValue('Forearm cuff shell'));
     fireEvent.click(await screen.findByRole('button', { name: 'Export STL or 3MF' }));
     const print = await screen.findByRole('region', { name: 'Print file of Forearm cuff shell' });
-    await within(print).findByText('Watertight and manifold', {}, { timeout: 15000 });
+    await within(print).findByText('Watertight and manifold', {}, { timeout: 60_000 });
     expect(button('Download STL', print)).toBeDisabled();
     expect(print).toHaveTextContent('Design draft, not a medical device.');
     fireEvent.click(within(print).getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }));

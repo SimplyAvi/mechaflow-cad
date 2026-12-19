@@ -42,7 +42,7 @@ gh run download <run-id> -n python-validation-logs
 ## What keeps a failure explainable
 
 - The design gate runs one journey to a job, so a slow journey cannot take the others' time, and `Design acceptance gate` is a last job that fails if any of them did (the branch rule requires it by that name). Its journey jobs are named `Gate journey - ...`; the retry reads those, not the summing job. See `docs/design-acceptance-gate.md#time-limits`.
-- The frontend tests run in four parallel parts (`Frontend tests - part N of 4`, vitest's `--shard`) beside `Frontend lint, build and smokes`. `Frontend, smoke, and captain desktop smoke` is a last job that fails if any of them did, required by that name and treated by the retry like the gate's. When a part nears its limit, add a part.
+- The frontend tests run in five parallel parts (`Frontend tests - part N of 5`, vitest's `--shard`) beside `Frontend lint, build and smokes`. `Frontend, smoke, and captain desktop smoke` is a last job that fails if any of them did, required by that name and treated by the retry like the gate's. When a part nears its limit, add a part.
 - Every step has `timeout-minutes`, set well above its usual time. A stuck step then fails by name while the job can still upload its logs. Give a new step one too, and do not raise a job's limit to hide a slow step.
 - System packages are installed through `.github/actions/apt-install`. It caches the downloaded files, limits each download attempt and falls back to a second mirror, because a slow Ubuntu mirror has taken over 11 minutes for under 100 MB.
 - `pytest` runs with `-v`, so each test is named before it runs, lists the 15 slowest, and fails any single test after 120 s with its stack (`PYTEST_TIMEOUT`).
