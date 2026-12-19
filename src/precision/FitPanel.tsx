@@ -16,10 +16,12 @@ import '../print/print.css';
 
 type Exported = { state: 'saving' } | { state: 'saved'; file: AssemblyFile; done: string | null } | { state: 'failed'; message: string };
 
-export function FitPanel({ assembly, worn = null, state, entries, report, focus, kernel, announce, onCheck, onShow, onClose }: {
+export function FitPanel({ assembly, worn, gate, state, entries, report, focus, kernel, announce, onCheck, onShow, onClose }: {
   assembly: AssemblyDocument;
+  /** The assembly is worn, so its STEP file carries the clinician note. */
+  worn: boolean;
   /** For an assembly holding worn parts: no STEP file is made until it is ticked. */
-  worn?: WornGate | null;
+  gate: WornGate | null;
   state: FitState;
   /** The fit checks of the Checks panel, as they read now. */
   entries: CheckEntry[];
@@ -38,7 +40,7 @@ export function FitPanel({ assembly, worn = null, state, entries, report, focus,
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
   const verb = window.mechaflowProject ? 'Save' : 'Download';
   const wornReason = useId();
-  const blockedBy = worn && !worn.checked ? wornReason : undefined;
+  const blockedBy = gate && !gate.checked ? wornReason : undefined;
   const mine = exported?.key === assembly.versionId ? exported.result : null;
 
   const save = async () => {
@@ -46,7 +48,7 @@ export function FitPanel({ assembly, worn = null, state, entries, report, focus,
     const record = (result: Exported) => setExported({ key, result });
     record({ state: 'saving' });
     try {
-      const file = await assemblyStepFile(kernel, assembly, worn !== null);
+      const file = await assemblyStepFile(kernel, assembly, worn);
       const done = await saveFile(file.name, file.bytes, 'model/step');
       if (done) announce(done);
       record({ state: 'saved', file, done });
@@ -82,10 +84,10 @@ export function FitPanel({ assembly, worn = null, state, entries, report, focus,
         {notes.length ? <>
           <p><strong>Before you send this on</strong></p>
           <ul>{notes.map(note => <li key={note.text} className={`is-${note.state}`}>{note.text}</li>)}</ul>
-          <p className="study-reason">{worn ? 'None of these stops the file.' : 'The file is still made.'} This only says what has not been shown to be right.</p>
+          <p className="study-reason">{gate ? 'None of these stops the file.' : 'The file is still made.'} This only says what has not been shown to be right.</p>
         </> : <p className="study-reason">Every check passes.</p>}
       </div>
-      {worn && <WornCheck gate={worn} reasonId={wornReason} />}
+      {gate && <WornCheck gate={gate} reasonId={wornReason} />}
       <div className="print-actions">
         <button type="button" disabled={mine?.state === 'saving' || assembly.instances.length === 0 || Boolean(blockedBy)} aria-describedby={blockedBy} onClick={() => void save()}>{verb} STEP</button>
       </div>

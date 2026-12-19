@@ -38,7 +38,7 @@ No file of a worn part is made until **A clinician will check this before anyone
 | --- | --- |
 | [3MF and STL](3d-printing.md), and the slicer | The note in the 3MF description, a short one in the STL header and the first line of text G-code. Binary G-code has no room for it, and the panel says so |
 | [2D drawing](drawings.md): PDF, DXF, SVG | The note on the sheet |
-| [Assembly STEP](assembly-fit.md) | The note as a comment |
+| [Assembly STEP](assembly-fit.md) | The note as a comment. With only bought parts in the assembly the file still carries it, but the tick is not asked for |
 | [Quote packet](sourcing.md) | The note on the drawing, in the part's notes and in the STEP file |
 
 Lists of what to buy and wire do not make anything worn, so they carry the note without asking for the tick:

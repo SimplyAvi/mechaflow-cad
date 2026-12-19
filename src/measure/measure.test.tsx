@@ -6,6 +6,7 @@ import PrecisionWorkspace from '../precision/PrecisionWorkspace';
 import { parseDocument } from '../precision/documentFile';
 import { inProcessKernel } from '../test/inProcessKernel';
 import { memoryProject } from '../test/memoryDirectory';
+import { placeInHand } from '../test/placing';
 import type { SlicerApi } from '../print/slicerApi';
 import type { MeasureView } from './view';
 import { WORN_NOTE } from './worn';
@@ -337,6 +338,26 @@ describe('measuring an arm', () => {
     fireEvent.click(button('Materials', parts));
     fireEvent.click(button('Download CSV', parts));
     expect((await file(0)).trimEnd().split('\r\n').at(-1)).toContain(WORN_NOTE);
+  });
+
+  it('puts the note in the STEP file of a worn assembly of bought parts only, without asking for the tick', async () => {
+    await workspace();
+    const file = downloads();
+    await measureSomething();
+    fill(1, 15, 165, 58);
+    fireEvent.click(screen.getByRole('button', { name: 'Standard parts' }));
+    const parts = screen.getByRole('complementary', { name: 'Standard parts' });
+    fireEvent.click(within(parts).getByRole('option', { name: /608ZZ/ }));
+    for (const x of [0, 100]) {
+      fireEvent.click(button('Insert', parts));
+      placeInHand(x);
+    }
+    tab(/^Analyze/);
+    fireEvent.click(command('Check fit'));
+    const fit = await screen.findByRole('region', { name: 'Assembly fit' });
+    expect(within(fit).queryByRole('checkbox')).not.toBeInTheDocument();
+    fireEvent.click(button('Download STEP', fit));
+    expect(await file(0)).toContain(WORN_NOTE);
   });
 
   it('removes the measurements, which Undo brings back', async () => {
