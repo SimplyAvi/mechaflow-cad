@@ -239,7 +239,7 @@ function determined(gcs: GcsWrapper, sketch: SketchFeature, skip: ReadonlySet<st
     if (entity.kind === 'circle' && pinned({ type: 'circle_radius', c_id: entity.id, radius: entity.radius })) radii.add(entity.id);
   }
   const loose = () => {
-    const found = new Map(moves), values = new Map<string, Untagged[]>();
+    const join = joinedPoints(sketch), found = new Map(moves), values = new Map<string, Untagged[]>();
     for (const entity of sketch.entities) {
       const ends = entityPoints(entity);
       if (entity.kind === 'circle' ? radii.has(entity.id) : ends.every(id => points.has(id))) continue;
@@ -253,7 +253,7 @@ function determined(gcs: GcsWrapper, sketch: SketchFeature, skip: ReadonlySet<st
       if (!moves.has(point.id) || !touched.has(point.id)) continue;
       const place = placeOf(point);
       if (left(...place) !== dof - 1) continue;
-      const follows = sketch.entities.some(entity => entityPoints(entity).includes(point.id)
+      const follows = sketch.entities.some(entity => entityPoints(entity).some(id => join(id) === join(point.id))
         && values.get(entity.id)?.some(value => left(value, ...place) === left(value)));
       if (follows) found.delete(point.id);
     }

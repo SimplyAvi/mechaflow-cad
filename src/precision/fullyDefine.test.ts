@@ -64,6 +64,27 @@ describe('what would finish a sketch', () => {
     expect(marks(angled)).toEqual([['free-size', [10, 10, 0]]]);
   });
 
+  it('marks a corner joined by a constraint like one drawn in a single run', () => {
+    const swinging = (sketch: SketchFeature): SketchFeature => {
+      const [arm] = sketch.entities as Extract<SketchFeature['entities'][number], { kind: 'line' }>[];
+      return { ...sketch, dimensions: [{ id: 'length', kind: 'distance', start: arm.start, end: arm.end, valueMm: 50 }] };
+    };
+    const shared = swinging(draw(['line', [0, 0], [30, 40], [90, 70]]));
+    const apart = draw(['line', [0, 0], [30, 40]], ['line', [35, 45], [90, 70]]);
+    const [arm, other] = apart.entities as Extract<SketchFeature['entities'][number], { kind: 'line' }>[];
+    const joined = swinging({
+      ...apart,
+      points: apart.points.map(point => point.id === other.start ? { ...point, uv: [30, 40] as [number, number] } : point),
+      constraints: [...apart.constraints, { id: 'join', kind: 'coincident', refs: [other.start, arm.end] }],
+    });
+    for (const sketch of [shared, joined]) {
+      expect(solver.analyze(sketch).dof).toBe(3);
+      expect(marks(sketch)).toEqual([
+        ['free-both', [90, 70, 0]], ['free-angle', [20, 26.7, 0]], ['free-size', [50, 50, 0]], ['free-angle', [70, 60, 0]],
+      ]);
+    }
+  });
+
   it('marks the size of an arc whose radius is free, and the angle of one that can only turn', () => {
     const drawn = draw(['arc', [30, 0], [0, 30], [30 * Math.SQRT1_2, 30 * Math.SQRT1_2]]);
     const arc = drawn.entities[0] as Extract<SketchFeature['entities'][number], { kind: 'arc' }>;
