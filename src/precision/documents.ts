@@ -1,3 +1,4 @@
+import { carryMarks, withoutMark } from '../measure/share';
 import type { AuthoringUnit } from '../types';
 import type { SolveResult } from '../solver/api';
 import type { ManagedReference } from './managedPaths';
@@ -738,11 +739,11 @@ export function insertPart(assembly: AssemblyDocument, part: PartDocument, posit
   if (!part.body) throw Error('Insert requires a saved part with a solid body.');
   const next = structuredClone(assembly), snapshot = structuredClone(part);
   const existing = next.parts.find(p => p.id === part.id && p.versionId === part.versionId);
-  if (existing && canonicalJson(existing) !== canonicalJson(snapshot)) throw Error('Conflicting content for the same pinned part version.');
+  if (existing && !sameDocument(existing, snapshot)) throw Error('Conflicting content for the same pinned part version.');
   if (!existing) next.parts.push(snapshot);
   next.instances.push({ id: identity(), name: part.name, reference: referenceTo(part), positionMm: [...positionMm], rotationRad: [...rotationRad], grounded: false, metadata: {} });
   next.revision++; next.versionId = identity();
-  return next;
+  return carryMarks(next, snapshot);
 }
 export interface PartEdit {
   assemblyId: string; assemblyVersionId: string; instanceId: string;
@@ -768,6 +769,8 @@ export function applyPartEdit(assembly: AssemblyDocument, edit: PartEdit, savedP
 export function saveRevision<T extends CadDocument>(draft: T): T {
   const next = structuredClone(draft); next.revision++; next.versionId = identity(); return next;
 }
+/** Whether two copies hold the same thing. One may be marked as worn and the other not. */
+export const sameDocument = (a: CadDocument, b: CadDocument): boolean => canonicalJson(withoutMark(a)) === canonicalJson(withoutMark(b));
 // Object-key ordering must not turn identical imported metadata into a false version conflict.
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, item: unknown) => item && typeof item === 'object' && !Array.isArray(item)

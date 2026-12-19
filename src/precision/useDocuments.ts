@@ -3,7 +3,7 @@ import { emptyStack, record, redoStep, undoStep } from './commandStack';
 import { designName } from '../intent/brief';
 import { documentSolids } from './documentAdapter';
 import { editDocument, parseDocument, saveDocument } from './documentFile';
-import { canonicalJson, nativeExtension, newAssembly, newPart, type AssemblyDocument, type CadDocument, type DesignBrief, type DocumentFile, type PartDocument } from './documents';
+import { canonicalJson, nativeExtension, newAssembly, newPart, sameDocument, type AssemblyDocument, type CadDocument, type DesignBrief, type DocumentFile, type PartDocument } from './documents';
 import { firstScrew, newScrewPart, newShaftPart } from './partAuthoring';
 import { encode, MAX_FILE_BYTES, ProjectError, type ProjectDirectory } from './projectDirectory';
 import { sampleAssemblyDocument } from './sampleAssembly';
@@ -14,7 +14,7 @@ import { proposeSystemTree } from './systemTree';
 import { systemTemplateFor } from './systemTemplates';
 import { atRisk, saveState, worthCopying, type DocumentTab } from './documentTab';
 import { prepareDocumentSave, SavedDocuments, type SavedDocument } from './savedDocuments';
-import { withoutMeasurements } from '../measure/share';
+import { carryMarks, withoutMeasurements } from '../measure/share';
 import { keepWorn } from '../measure/worn';
 import { projectDocuments } from './decisions';
 import { RecoveryDrafts, type Draft } from './recoveryDrafts';
@@ -176,6 +176,25 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
   const changed = () => onUserChange?.();
   const start = (file: DocumentFile, scratch?: true) => { changed(); show({ file, saved: null, token: null, history: emptyStack(), ...scratch && { scratch } }); setNotice(''); };
   const replace = (next: DocumentTab) => setTabs(current => current.map(tab => idOf(tab) === idOf(next) ? next : tab));
+  /** Show an opened file: the copy already here when it holds the same, else the file as a tab of its own.
+   * Returns what to say about it. */
+  const showFile = (file: DocumentFile, name: string): string => {
+    const { document } = file;
+    const same = (other: DocumentFile) => sameFile({ ...other, document }, file) && sameDocument(other.document, document);
+    const open = tabs.find(tab => idOf(tab) === document.id);
+    if (open && !same(open.file)) throw Error(`A different copy of ${open.file.document.name} is already open. Close it first.`);
+    const stored = savedDocuments.find(item => item.file.document.id === document.id);
+    const here = open ?? (stored && same(stored.file) ? savedTab(stored) : null);
+    if (!here) {
+      show({ file, saved: file, token: null, history: emptyStack() });
+      return `Opened ${name}.`;
+    }
+    const marked = (entry: { label: string; state: CadDocument }) => ({ ...entry, state: carryMarks(entry.state, document) });
+    const next: DocumentTab = { ...here, file: fileWith(here, carryMarks(here.file.document, document)), history: { past: here.history.past.map(marked), future: here.history.future.map(marked) } };
+    show(next);
+    replace(next);
+    return next.file === here.file ? `Opened ${name}.` : `Opened ${name}. It is marked as worn. Save to keep the mark.`;
+  };
   const travel = (step: typeof undoStep<CadDocument>, verb: string) => {
     // A save in flight would overwrite the result with what it wrote.
     const move = active && !saving.current ? step(active.history, active.file.document) : null;
@@ -432,12 +451,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
         if (source.size > MAX_FILE_BYTES) throw Error('Native document exceeds 10 MB.');
         const file = parseDocument(await source.text());
         documentSolids(file.document); // Refuse a document that cannot be displayed before showing it.
-        const same = (other: DocumentFile) => canonicalJson(other) === canonicalJson(file);
-        const open = tabs.find(tab => idOf(tab) === file.document.id);
-        if (open && !same(open.file)) throw Error(`A different copy of ${open.file.document.name} is already open. Close it first.`);
-        const stored = savedDocuments.find(item => item.file.document.id === file.document.id);
-        show(open ?? (stored && same(stored.file) ? savedTab(stored) : { file, saved: file, token: null, history: emptyStack() }));
-        setNotice(`Opened ${source.name}.`);
+        setNotice(showFile(file, source.name));
       } catch (cause) { setNotice(''); setError(`Could not open ${source.name}. ${reason(cause)}`); }
       finally { setBusy(false); }
     },
@@ -453,10 +467,7 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
         if (!selection) return;
         const file = parseDocument(new TextDecoder().decode(selection.bytes));
         documentSolids(file.document);
-        const open = tabs.find(tab => idOf(tab) === file.document.id);
-        if (open && canonicalJson(open.file) !== canonicalJson(file)) throw Error(`A different copy of ${file.document.name} is already open. Close it first.`);
-        show(open ?? { file, saved: file, token: null, history: emptyStack() });
-        setNotice(`Opened ${selection.filename}.`);
+        setNotice(showFile(file, selection.filename));
       } catch (cause) { setError(`Could not open the selected document. ${reason(cause)}`); }
       finally { setBusy(false); }
     },

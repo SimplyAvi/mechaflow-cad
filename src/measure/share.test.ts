@@ -4,7 +4,8 @@ import { layoutFiles, projectLayout } from '../library/layout';
 import { userRecord } from '../library/records';
 import { libraryView } from '../library/view';
 import { openDocument, parseDocument, saveDocument } from '../precision/documentFile';
-import { insertPart, newAssembly, newPart, referenceTo, type AssemblyDocument, type BodyReading, type PartDocument } from '../precision/documents';
+import { insertPart, newAssembly, newPart, referenceTo, saveRevision, type AssemblyDocument, type BodyReading, type PartDocument } from '../precision/documents';
+import { followPart } from '../precision/nodeParts';
 import { SavedDocuments } from '../precision/savedDocuments';
 import { memoryProject } from '../test/memoryDirectory';
 import { Workspace } from '../workspace/workspace';
@@ -87,6 +88,28 @@ describe('a copy made to be shared', () => {
     const { bytes } = await exportBundle({ projectId: id, name: 'Arm', charter: null, directory, shared: libraryView() });
     const bundled = (await readBundle(bytes)).documents[0]!.document as AssemblyDocument;
     expect(insertPart(bundled, part).instances).toHaveLength(2);
+  });
+
+  it.each([['before', true], ['after', false]])('is the same part version when it left %s the arm was measured, and stays worn', (_when, partFirst) => {
+    const cuff: PartDocument = { ...ringPart('m', { id: 'a', distanceMm: 15, circumferenceMm: 165, widthMm: 58 }, 'Cuff'), metadata: {} };
+    const plain = insertPart(newAssembly('Holder'), cuff), arm = insertPart(withReference(newAssembly('Arm'), reference), cuff);
+    const early = { part: keepWorn(cuff, [plain, cuff]), holder: keepWorn(plain, [plain, cuff]) };
+    const late = { part: keepWorn(cuff, [arm, plain, cuff]), holder: keepWorn(plain, [arm, plain, cuff]) };
+    const joined = partFirst ? insertPart(late.holder, early.part) : insertPart(early.holder, late.part);
+    expect(joined.instances).toHaveLength(2);
+    expect(joined.parts).toHaveLength(1);
+    expect(wornIn([joined])(joined)).toBe(true);
+    expect(() => insertPart(late.holder, { ...early.part, name: 'Another' })).toThrow('Conflicting content');
+  });
+
+  it('stays worn when a component moves to a saved version that has no mark', () => {
+    const cuff: PartDocument = { ...ringPart('m', { id: 'a', distanceMm: 15, circumferenceMm: 165, widthMm: 58 }, 'Cuff'), metadata: {} };
+    const arm = withReference(newAssembly('Arm'), reference), holder = insertPart(newAssembly('Holder'), cuff);
+    const shared = structuredClone(keepWorn(holder, [insertPart(arm, cuff), holder])), newer = saveRevision(cuff);
+    shared.instances[0]!.reference = referenceTo(newer);
+    followPart(shared, newer, () => false);
+    expect(shared.parts.map(part => part.versionId)).toEqual([newer.versionId]);
+    expect(wornIn([shared])(shared)).toBe(true);
   });
 
   it('leaves out a table with nothing typed in it without calling the copy worn', () => {

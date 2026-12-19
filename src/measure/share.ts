@@ -35,6 +35,27 @@ export const holdsMeasurements = (document: CadDocument): boolean =>
 export const WORN_MARK = 'worn';
 export const markWorn = <T extends CadDocument>(document: T): T => ({ ...document, metadata: { ...document.metadata, [WORN_MARK]: true } });
 
+const isMarked = (document: CadDocument): boolean => document.metadata[WORN_MARK] === true;
+
+/** The document with no mark on it or on any part in it. The mark says where a copy has been, so it
+ * does not tell one version's content from another's. */
+export function withoutMark<T extends CadDocument>(document: T): T {
+  const unmarked = <D extends CadDocument>(item: D): D => {
+    const { [WORN_MARK]: _mark, ...metadata } = item.metadata;
+    return { ...item, metadata };
+  };
+  return withParts(unmarked(document), unmarked);
+}
+
+/** The document with every mark in it or in `from` on all it holds of the same part or design, so a
+ * copy that stays in place of a marked one is still worn. */
+export function carryMarks<T extends CadDocument>(document: T, from: CadDocument): T {
+  const ids = new Set([document, ...partsIn(document), from, ...partsIn(from)].filter(isMarked).map(item => item.id));
+  if (!ids.size) return document;
+  const mark = <D extends CadDocument>(item: D): D => ids.has(item.id) && !isMarked(item) ? markWorn(item) : item;
+  return withParts(mark(document), mark);
+}
+
 /** The document itself without the measured reference, marked as worn when anything was measured. */
 export function unmeasured<T extends CadDocument>(document: T): T {
   if (!document.measuredReference) return document;
