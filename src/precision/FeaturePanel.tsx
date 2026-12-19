@@ -171,8 +171,9 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
         <p>The geometry kernel is not running. {kernelError}</p>
         <button type="button" onClick={retryKernel}>Retry</button>
       </div>}
-      {editor.problem && <p className="panel-problem" role="alert">{editor.problem}</p>}
       <div className="panel-actions">
+        {/* Kept with the buttons, which stay in view: a long form would leave the reason below the fold. */}
+        {editor.problem && <p className="panel-problem" role="alert">{editor.problem}</p>}
         <button type="button" onClick={onClose}>Cancel</button>
         <button type="submit" className="is-primary" disabled={editor.checking || noAxis || (needsTopology && !topology)} aria-busy={editor.checking}>
           {editor.checking ? 'Checking…' : existing ? 'Apply' : verbs.create}

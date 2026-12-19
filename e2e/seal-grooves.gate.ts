@@ -50,6 +50,19 @@ test('O-ring grooves are sized from the seal, checked, and reopened', async ({ p
     await page.getByRole('button', { name: 'Cut groove' }).click();
     await expect(tree(page).getByRole('button', { name: /^Seal groove 1\s*,\s*20 × 2\.65/ })).toBeVisible();
 
+    // A ring too big for the face is refused, and the reason is on screen beside the button that was pressed.
+    await command(page, 'Seal groove');
+    await choose(page, 'Groove in', 'Top face');
+    await page.getByLabel('Inside diameter (mm)').fill('56');
+    const cut = page.getByRole('button', { name: 'Cut groove' });
+    await cut.click();
+    const refusal = panel(page, 'Seal groove').getByRole('alert');
+    await expect(refusal).toContainText('runs off the face');
+    await expect(refusal).toBeInViewport({ ratio: 1 });
+    await expect(cut).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath('refused-groove.png') });
+    await page.getByRole('button', { name: 'Close editor' }).click();
+
     // Round the shaft, from the keyboard: the ring that fits is chosen for it.
     await command(page, 'Seal groove');
     await page.getByRole('combobox', { name: 'Seal', exact: true }).selectOption('as568');
