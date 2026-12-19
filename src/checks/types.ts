@@ -9,7 +9,7 @@ import type { CadDocument } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
 import type { LibraryView } from '../library/view';
 import type { Category } from '../library/catalog';
-import type { HoleOffer } from '../library/holeFit';
+import type { FitOffer } from '../library/holeFit';
 import type { PartCheck } from '../precision/useChecks';
 import type { FitResult } from '../precision/fit';
 import type { WireFitResult } from '../precision/wireFit';
@@ -67,7 +67,7 @@ export type Detail = { kind: 'findings'; versionId: string; instanceId: string |
 /** A fix the check can put in the review queue instead of only describing. Nothing changes until it is accepted. */
 export interface Remedy {
   label: string;
-  action: { kind: 'joint-thread'; jointIds: string[]; thread: string } | { kind: 'pin-size'; jointIds: string[]; diameterMm: number } | { kind: 'hole-size'; offer: HoleOffer };
+  action: { kind: 'joint-thread'; jointIds: string[]; thread: string } | { kind: 'pin-size'; jointIds: string[]; diameterMm: number } | { kind: 'hole-size'; offer: FitOffer };
 }
 
 /** One line of a check's working: what it takes against what it can take, with the share used. */

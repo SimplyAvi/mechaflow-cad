@@ -9,7 +9,7 @@ import type { KernelSolid, KernelThread } from '../kernel/types';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { fitCamera, orientCamera, resizeCamera, type StandardView } from './camera';
+import { fitCamera, orientCamera, resizeCamera, showHeight, type StandardView } from './camera';
 import type { EdgeReference, FaceReference } from './documents';
 import { RevolveLayer, type RevolveShown } from './RevolveLayer';
 import { jointDrag, type DragJoint, type FreeDrag, type Point } from './jointDrag';
@@ -193,6 +193,9 @@ export interface SceneEvents {
   onPlaceAim?: (aim: Aim) => void;
   /** The view was clicked with a part in hand. */
   onPlaceDrop?: (aim: Aim) => void;
+  /** Where the pointer is on the floor with something to be put down there, and the click that puts it. */
+  onFloorAim?: (atMm: Vec3) => void;
+  onFloorPick?: (atMm: Vec3) => void;
   /** The layout was clicked: on a point, on a line, or, while drawing, anywhere. */
   onLayoutClick?: (hit: { pointId: string | null; lineId: string | null; atMm: Vec3 }) => void;
   /** Where the pointer is while drawing on the layout, or null off the view. */
@@ -275,6 +278,7 @@ export class SceneController {
   private markLayer: StudyMarkLayer;
   private joint: ReturnType<typeof jointMarker> | null = null;
   private hovered: string | null = null;
+  private floorPlacing = false;
   private relation: RelationView | null = null;
   private freedom: Group | null = null;
   private links: Group | null = null;
@@ -407,6 +411,7 @@ export class SceneController {
     this.canvas.dataset.sceneReady = 'false';
     // Where the selection can be grabbed belongs to the frame drawn; until the next one it is not known.
     delete this.canvas.dataset.grabPoint;
+    delete this.canvas.dataset.centerPoint;
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
@@ -454,12 +459,28 @@ export class SceneController {
     return { x: (at.x + 1) * this.width / 2, y: (1 - at.y) * this.height / 2 };
   };
 
-  /** Where the selected solid can be picked up, in canvas pixels, for tests to drive. */
+  /** Where the selected solid can be picked up, in canvas pixels, for tests to drive: its middle as seen,
+   * or, where a hole or gap goes through the middle, a point a little to one side of it. */
   private reportGrabPoint(): void {
     const mesh = this.meshes.find(item => item.userData.partId === this.selected);
-    const center = mesh && new Box3().setFromObject(mesh).getCenter(new Vector3()).project(this.camera);
-    const point = center && { x: (center.x + 1) * this.width / 2, y: (1 - center.y) * this.height / 2 };
-    if (point && this.hitAt(point) === this.selected) this.canvas.dataset.grabPoint = `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
+    let point: Point | undefined;
+    if (mesh) {
+      const box = new Box3().setFromObject(mesh);
+      const onScreen = (at: Vector3): Point => {
+        const seen = at.clone().project(this.camera);
+        return { x: (seen.x + 1) * this.width / 2, y: (1 - seen.y) * this.height / 2 };
+      };
+      const center = onScreen(box.getCenter(new Vector3()));
+      this.canvas.dataset.centerPoint = `${center.x.toFixed(1)},${center.y.toFixed(1)}`;
+      const corners = [0, 1, 2, 3, 4, 5, 6, 7].map(i => onScreen(new Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z)));
+      const reach = (of: (corner: Point) => number) => (Math.max(...corners.map(of)) - Math.min(...corners.map(of))) / 8;
+      const [dx, dy] = [reach(corner => corner.x), reach(corner => corner.y)];
+      point = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]
+        .map(([x, y]) => ({ x: center.x + x! * dx, y: center.y + y! * dy }))
+        .find(spot => this.hitAt(spot) === this.selected);
+    }
+    if (!mesh) delete this.canvas.dataset.centerPoint;
+    if (point) this.canvas.dataset.grabPoint = `${point.x.toFixed(1)},${point.y.toFixed(1)}`;
     else delete this.canvas.dataset.grabPoint;
   }
 
@@ -692,7 +713,7 @@ export class SceneController {
 
   /** The pointer over nothing in particular: a crosshair while a click would put or choose something. */
   private idleCursor(): string {
-    return this.placing || this.matePick || this.pinning || this.sketchPlacing ? 'crosshair' : '';
+    return this.floorPlacing || this.placing || this.matePick || this.pinning || this.sketchPlacing ? 'crosshair' : '';
   }
 
   /** Mark the pinned point, or nothing. */
@@ -875,6 +896,26 @@ export class SceneController {
     const met = ray.ray.intersectPlane(new Plane().setFromNormalAndCoplanarPoint(normal, through), new Vector3()) ?? through.clone();
     const at = met.toArray().map((value, i) => normal.getComponent(i) ? through.getComponent(i) : Math.round(value / 5) * 5 || 0);
     return at as unknown as Vec3;
+  }
+
+  /** While something is to be put on the floor, the pointer carries it and a click puts it there. */
+  setFloorPlacing(on: boolean): void {
+    if (on === this.floorPlacing) return;
+    this.floorPlacing = on;
+    this.setHovered(null);
+    this.canvas.style.cursor = this.idleCursor();
+  }
+
+  /** Where on the floor a point on the page is, to the nearest 10 mm. Seen near edge-on the floor cannot be
+   * pointed at, so it is where the upright plane facing the viewer through the origin meets it. */
+  floorAt(clientX: number, clientY: number): Vec3 | null {
+    const rect = this.canvas.getBoundingClientRect();
+    const forward = this.camera.getWorldDirection(new Vector3());
+    const normal = Math.abs(forward.z) >= 0.2 ? new Vector3(0, 0, 1) : Math.abs(forward.y) >= Math.abs(forward.x) ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
+    const ray = this.ray({ x: clientX - rect.x, y: clientY - rect.y });
+    ray.ray.origin.addScaledVector(ray.ray.direction, -1e5);
+    const met = ray.ray.intersectPlane(new Plane(normal, 0), new Vector3());
+    return met && [Math.round(met.x / 10) * 10 || 0, Math.round(met.y / 10) * 10 || 0, 0];
   }
 
   private layoutHit(point: Point): { pointId: string | null; lineId: string | null; atMm: Vec3 } {
@@ -1071,11 +1112,8 @@ export class SceneController {
   /** Show an area `heightMm` tall centred on a point, keeping the viewing direction: the room to
    * draw a machine in, before there is anything to fit. */
   showArea(center: Vec3, heightMm: number): void {
-    const shift = new Vector3(...center).sub(this.controls.target);
-    this.controls.target.add(shift);
-    this.camera.position.add(shift);
-    this.camera.zoom = (this.camera.top - this.camera.bottom) / heightMm;
-    this.camera.updateProjectionMatrix();
+    this.controls.target.set(...center);
+    showHeight(this.camera, this.controls.target, heightMm, this.controls.minZoom);
     this.controls.update();
     this.invalidate();
   }
@@ -1191,7 +1229,7 @@ export class SceneController {
     if (this.joinsFinger(event) || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
     if (this.sketch.mode === 'draw') { this.press(event); return; }
     // An exploded view is a presentation, so its parts are not where the joints are.
-    if (this.sketch.mode !== 'view' || this.explosion !== 0 || this.matePick || this.pinning || this.placing) return;
+    if (this.sketch.mode !== 'view' || this.explosion !== 0 || this.matePick || this.pinning || this.placing || this.floorPlacing) return;
     const start = this.local(event);
     // A point is taken hold of with any tool: a drag moves it, and a press that does not move is still a click.
     const held = this.layoutMode.editable ? this.layout.pointAt(start, this.camera) : null;
@@ -1445,7 +1483,7 @@ export class SceneController {
 
   /** Say which component is looked at, once per change. Nothing is, while clicks mean something else. */
   private setHovered(id: string | null): void {
-    const looking = this.sketch.mode === 'view' && this.explosion === 0 && !this.matePick && !this.placing && !this.pinning && !this.picking && !this.overlay;
+    const looking = this.sketch.mode === 'view' && this.explosion === 0 && !this.matePick && !this.placing && !this.floorPlacing && !this.pinning && !this.picking && !this.overlay;
     const next = looking ? id : null;
     if (next === this.hovered) return;
     this.hovered = next;
@@ -1495,6 +1533,11 @@ export class SceneController {
     if (this.stroke) { this.stroking(point); return; }
     if (!this.drag) {
       if (event.buttons) { this.events.onProbe?.(null); return; }
+      if (this.floorPlacing) {
+        const at = this.floorAt(event.clientX, event.clientY);
+        if (at) this.events.onFloorAim?.(at);
+        return;
+      }
       // Holding Alt places without snapping, as it does for a drag.
       if (this.placing) { this.aimPlace(point, !event.altKey); return; }
       if (this.sketch.mode === 'view' && this.layoutMode.editable) {
@@ -1620,6 +1663,11 @@ export class SceneController {
     // A drag is navigation, not a pick.
     if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
     const point = this.local(event), ray = this.ray(point);
+    if (this.floorPlacing) {
+      const at = this.floorAt(event.clientX, event.clientY);
+      if (at) this.events.onFloorPick?.(at);
+      return;
+    }
     if (this.layoutMode.editable && this.sketch.mode === 'view' && !this.placing && !this.matePick && !this.pinning) {
       const hit = this.layoutHit(point);
       if (this.layoutMode.drawing || hit.pointId || hit.lineId) { this.events.onLayoutClick?.(hit); return; }

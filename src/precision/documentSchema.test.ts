@@ -8,6 +8,8 @@ import featured from '../../tests/fixtures/documents/featured.mfpart.json';
 import referenced from '../../tests/fixtures/documents/referenced.mfpart.json';
 import shafted from '../../tests/fixtures/documents/shafted.mfpart.json';
 import invalidShaftCases from '../../tests/fixtures/documents/invalid-shaft-cases.json';
+import seated from '../../tests/fixtures/documents/seated.mfpart.json';
+import invalidSeatCases from '../../tests/fixtures/documents/invalid-seat-cases.json';
 import invalidFeatureCases from '../../tests/fixtures/documents/invalid-feature-cases.json';
 import invalidModelingCases from '../../tests/fixtures/documents/invalid-modeling-cases.json';
 import invalidLoftCases from '../../tests/fixtures/documents/invalid-loft-cases.json';
@@ -177,12 +179,27 @@ describe('documents shared with the backend', () => {
     expect(() => openDocument(patched(modeled, set as Record<string, unknown>))).toThrow();
   });
 
-  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
+  it('keeps a part with a bearing journal and a bearing bore', () => {
+    const file = openDocument(seated);
+    expect(file).toEqual(seated);
+    expect(saveDocument(file.document, file)).toEqual(seated);
+  });
+
+  it.each(invalidSeatCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(seated, set as unknown as Record<string, unknown>))).toThrow();
+  });
+
+  // 2.42 adds only the bearing seat feature, so a 2.41 file changes its number alone.
+  it('opens a 2.41 shaft unchanged as the current version', () => {
+    expect(openDocument({ ...shafted, schema_version: '2.41' })).toEqual({ ...shafted, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
+  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
     expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   // Every step since 2.29 adds only optional fields, feature kinds and metadata records, so it changes the number alone.
-  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
+  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
     expect(openDocument({ ...modeled, schema_version: version })).toEqual({ ...modeled, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
@@ -220,14 +237,31 @@ describe('documents shared with the backend', () => {
     expect(openDocument({ ...lofted, schema_version: '2.36' })).toEqual({ ...lofted, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
+  const reading = { id: 'r1', distanceMm: 60, circumferenceMm: 190, widthMm: 66, method: null };
+  const measured = (extra: object = {}) => ({
+    ...referenced,
+    document: { ...referenced.document, measuredReference: { id: 'm1', kind: 'forearm', arm: 'right', readings: [{ ...reading, ...extra }], points: [], posture: '', takenOn: '', notes: '' } },
+  });
+
+  it('opens a 2.40 measured arm unchanged as the current version, with no photo values', () => {
+    expect(openDocument({ ...measured(), schema_version: '2.40' })).toEqual({ ...measured(), schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
+  it('keeps what photos made of a line, and which of its sizes are theirs', () => {
+    const file = measured({ photo: { distanceMm: 60, circumferenceMm: 182, widthMm: 66, used: ['width'] } });
+    expect(openDocument(file)).toEqual(file);
+    expect(() => openDocument(measured({ photo: { distanceMm: 60, circumferenceMm: 182, widthMm: 66, used: ['depth'] } }))).toThrow();
+    expect(() => openDocument(measured({ photo: { distanceMm: 60, widthMm: 66, used: [] } }))).toThrow();
+  });
+
   it('opens a 2.37 part with its measured arm unchanged as the current version', () => {
     const measuredReference = { id: 'arm', kind: 'forearm', arm: 'left', posture: '', takenOn: '', notes: '', points: [], readings: [{ id: 'r', distanceMm: 15, circumferenceMm: 165, widthMm: 58, method: 'calipers' }] };
     const measured = { ...lofted, document: { ...lofted.document, measuredReference } };
     expect(openDocument({ ...measured, schema_version: '2.37' })).toEqual({ ...measured, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
-  it('opens a 2.40 part unchanged as the current version, which a cuff record needs', () => {
-    expect(openDocument({ ...featured, schema_version: '2.40' })).toEqual({ ...featured, schema_version: '2.41' });
+  it('opens a 2.42 part unchanged as the current version, which a cuff record needs', () => {
+    expect(openDocument({ ...featured, schema_version: '2.42' })).toEqual({ ...featured, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   it.each(invalidLoftCases)('rejects $name', ({ set }) => {

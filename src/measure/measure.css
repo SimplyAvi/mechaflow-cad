@@ -29,6 +29,8 @@
 .measure-table thead td { width: 30px; }
 .measure-table td { padding: 0 4px 0 0; vertical-align: top; }
 .measure-table td input { width: 100%; }
+.measure-from { display: block; padding: 1px 1px 0; color: var(--pw-muted); font-size: 10px; letter-spacing: 0.04em; }
+.measure-from[data-from="photo"] { color: var(--pw-blue); font-weight: 600; }
 .measure-table td:last-child { padding-right: 0; }
 .measure-table tbody { border-top: 1px solid var(--pw-line); }
 .measure-table tbody tr:first-child td { padding-top: 6px; }
@@ -39,6 +41,7 @@
 .measure-taken label { display: flex; align-items: center; gap: 6px; color: var(--pw-muted); font-size: 11px; }
 .precision-app .measure-taken select { height: 26px; min-height: 26px; padding: 1px 4px; font-size: 11px; }
 .precision-app .measure-taken p { flex-basis: 100%; }
+.precision-app .measure-taken p.measure-retake { padding: 4px 8px; border-left: 3px solid var(--pw-over); background: #fdf1ef; }
 
 .precision-app button.measure-icon { display: grid; place-items: center; width: 28px; min-height: 30px; padding: 0; color: var(--pw-muted); }
 .measure-icon svg { width: 15px; height: 15px; }

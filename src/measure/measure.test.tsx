@@ -3,18 +3,20 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PrecisionWorkspace from '../precision/PrecisionWorkspace';
-import { parseDocument } from '../precision/documentFile';
+import { parseDocument, saveDocument } from '../precision/documentFile';
+import { newAssembly } from '../precision/documents';
 import { inProcessKernel } from '../test/inProcessKernel';
 import { memoryProject } from '../test/memoryDirectory';
 import { placeInHand } from '../test/placing';
 import type { SlicerApi } from '../print/slicerApi';
+import { newReference, withReference } from './reference';
 import type { MeasureView } from './view';
 import { WORN_NOTE } from './worn';
 
 const scene = vi.hoisted(() => ({ view: null as unknown }));
 vi.mock('../precision/SceneController', () => ({ SceneController: class {
   setParts() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setFilter() {} setSketchLabels() {} setGlyphs() {}
-  setPicking() {} setPoses() {} setGhosts() {} setJoint() {} setMatePicking() {} setPlacing() {} setLayout() {} showArea() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
+  setPicking() {} setPoses() {} setGhosts() {} setJoint() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} showArea() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
   setResult() {} setStudyMarks() {} setWiring() {} setRelations() {} setRevolve() {} reveal() {} setExploded() {} fit() {} dispose() {}
   setMeasure(view: unknown) { scene.view = view; }
 } }));
@@ -358,6 +360,33 @@ describe('measuring an arm', () => {
     expect(within(fit).queryByRole('checkbox')).not.toBeInTheDocument();
     fireEvent.click(button('Download STEP', fit));
     expect(await file(0)).toContain(WORN_NOTE);
+  });
+
+  it('marks each size as tape or photo, and says where a typed one is too far from the photos', async () => {
+    const reference = newReference('2026-12-19');
+    Object.assign(reference.readings[0]!, {
+      distanceMm: 15, circumferenceMm: 165, widthMm: 60,
+      photo: { distanceMm: 15, circumferenceMm: 163, widthMm: 60, used: ['width'] },
+    });
+    await workspace();
+    const saved = JSON.stringify(saveDocument(withReference(newAssembly('Photographed arm'), reference)));
+    fireEvent.change(screen.getByLabelText('Document file'), { target: { files: [new File([saved], 'arm.mfassembly.json')] } });
+    await waitFor(() => expect(screen.getByLabelText('Document name')).toHaveValue('Photographed arm'));
+    fireEvent.click(command('Measure arm'));
+    expect(field('Reading 1, around')).toHaveAccessibleDescription('tape');
+    expect(field('Reading 1, width')).toHaveAccessibleDescription('photo');
+    expect(panel()).not.toHaveTextContent('Take this reading again');
+    type('Reading 1, width', '69');
+    expect(field('Reading 1, width')).toHaveAccessibleDescription('tape');
+    expect(panel()).toHaveTextContent('You typed 69 mm wide and the photos say 60 mm. Take this reading again.');
+  });
+
+  it('opens photo measuring from the panel, and closes it again', async () => {
+    await workspace();
+    await measureSomething();
+    fireEvent.click(button('Measure from photos…'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Close photo measuring' }));
+    expect(screen.queryByRole('dialog', { name: 'Measure from photos' })).not.toBeInTheDocument();
   });
 
   it('removes the measurements, which Undo brings back', async () => {

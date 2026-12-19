@@ -35,7 +35,7 @@ It includes mocked orchestration data for:
 3. Choose working units in Design mode. Values are displayed in the selected units while project JSON stores millimeter geometry for backend consistency.
 4. Create parts from the canvas CAD tool palette or primitive palette, then label the selected part and edit length, width, height, XYZ position, rotation, material, process, parent, and joint type.
 5. Place motors, connector blocks, electronics, and tool plates, then route visible harness polylines between parts. These routes persist as connector, wire segment, route, and BOM data but remain review-required for real electrical and CAD validation.
-6. Answer `What are you building?` with a sentence and click `Start design`. The app offers kinds of arm, hand or car, ending in `Something else`, shows the requirements it read, and `Create blank design` starts a project with no parts; choosing a kind is optional. Each requirement is marked as yours, inferred, or assumed. The 3D workspace offers the same entry under three equal starts, on its start screen and under `New design…` (see [starting a design](workspace.md#starting-a-design)). Domain templates live in `src/intent/templates.ts`.
+6. Answer `What are you building?` with a sentence and click `Start design`. The app offers kinds of arm, hand or car, ending in `Something else`, shows the requirements it read, and `Create blank design` starts a project with no parts; choosing a kind is optional. Each requirement is marked as yours, inferred, or assumed. The 3D workspace offers the same entry under four equal starts, on its start screen and under `New design…` (see [starting a design](workspace.md#starting-a-design)). Domain templates live in `src/intent/templates.ts`.
 7. Add reference photos or images with upload or drag/drop. Images are treated as local reference metadata only in this slice. The UI does not claim photo-to-CAD reconstruction, FEA, supplier quotes, or electrical validation.
 8. Use the left sidebar to open an existing `.mfcad.json` project through the offline client path, local desktop mock, or backend, reopen the recent project, or load one of the repository-local ready examples.
 9. Stay in Design mode for model tree, part selection, and authoring tools. Switch to Analysis for solver readiness and job queue, Manufacturing for BOM, make or buy paths, wiring and electronics, Reports for advisory reports and project import/export, and Backend for API handoff details.
@@ -82,7 +82,7 @@ The command bar holds New design, New part, New assembly, [New screw](standard-p
 
 With nothing open, commands that have nothing to act on are left out rather than greyed, as are tabs that would be empty. Otherwise a command that cannot run stays, and says why.
 
-The ribbon opens the tab for the next step: Sketch for an empty part or an open sketch, Features once there is something to build on, Assembly for an assembly. A tab picked by hand stays until the document or that next step changes. A face or edge selected in the view is taken as the start of a new Hole, Seal groove, Thread, Keyway, Ring groove, Datum plane, Fillet or Chamfer.
+The ribbon opens the tab for the next step: Sketch for an empty part or an open sketch, Features once there is something to build on, Assembly for an assembly. A tab picked by hand stays until the document or that next step changes. A face or edge selected in the view is taken as the start of a new Hole, Seal groove, Thread, Keyway, Ring groove, Bearing seat, Datum plane, Fillet or Chamfer.
 
 ### Planes, patterns and threads
 
@@ -97,6 +97,8 @@ The ribbon opens the tab for the next step: Sketch for an empty part or an open 
 **Thread** records a cosmetic thread on a hole or shaft: a standard size (ISO metric coarse and fine, UNC, UNF) and its length, full or measured from either end. The size a hole was drilled to be tapped for is offered first. The thread is drawn on the model and called out on the [2D drawing](drawings.md); the solid and its exports keep the drilled or turned diameter.
 
 **Keyway** and **Ring groove** cut a seat for a standard parallel key or retaining ring into a round shaft (or, for a keyway, a bore), sized by its diameter, and say whether it takes a stated load. See [shafts](shafts.md).
+
+**Bearing seat** cuts a bore with a shoulder in a flat face, or a journal on a shaft, sized and fitted for a standard ball bearing. See [bearing seats](bearing-seats.md).
 
 All of these stay in the feature tree: double-click to edit, and what is built on a feature must be removed before it.
 

@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.41';
+export const DOCUMENT_SCHEMA_VERSION = '2.43';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -165,6 +165,19 @@ export interface SealGrooveFeature {
   squeeze?: { minPercent?: number; maxPercent?: number };
   metadata: Metadata;
 }
+
+/** A standard deep groove ball bearing (2.42), by the basic designation its shield and seal variants share:
+ * "608". Its sizes and the seat's come from the cited tables (`library/bearingSeats.ts`), never from the document. */
+export interface BearingReference { component: 'bearing'; designation: string }
+/** Which ring turns under the load, which decides how tight each side of the bearing is fitted. */
+export type BearingTurns = 'shaft' | 'housing';
+/** The loads stated on a bearing seat, with a housing or shaft strength where the material's is not wanted. */
+export interface BearingSeatCheck {
+  radialN: number;
+  axialN: number;
+  /** Yield strength of the part the seat is in, in place of its material's. */
+  strengthMpa?: number;
+}
 export type PartFeature = SketchFeature
   | { id: string; kind: 'extrude'; name: string; sketchId: string; depthMm: number; metadata: Metadata }
   | { id: string; kind: 'imported-primitive'; name: string; primitive: PrimitiveFeature; metadata: Metadata }
@@ -229,7 +242,7 @@ export type ModifierFeature =
   | ThreadFeature
   | KeywayFeature
   | RingGrooveFeature
-  | SealGrooveFeature;
+  | SealGrooveFeature | BearingSeatFeature;
 /** A keyseat for a standard key, cut in a round shaft or along a round bore (2.35). On a shaft it starts
  * `atMm` from an end of the round face, measured like a thread's length; along a bore it runs the whole
  * face. `angleDeg` turns it about the axis from the top. */
@@ -245,7 +258,19 @@ export interface RingGrooveFeature {
   id: string; kind: 'ring-groove'; name: string; face: FaceReference;
   atMm: number; fromFarEnd?: boolean; standard: RingReference; check?: RingCheck; metadata: Metadata;
 }
-const modifierKinds: ReadonlySet<PartFeature['kind']> = new Set<ModifierFeature['kind']>(['cut', 'hole', 'fillet', 'chamfer', 'pattern', 'thread', 'keyway', 'ring-groove', 'seal-groove']);
+/** The seat a standard bearing sits in (2.42): a bore with a shoulder in a flat face, or a journal turned
+ * on the end of a round shaft, whose step is the shoulder. */
+export type BearingSeatFeature = {
+  id: string; kind: 'bearing-seat'; name: string; face: FaceReference;
+  rotating: BearingTurns; standard: BearingReference; check?: BearingSeatCheck; metadata: Metadata;
+} & (
+  /** `at` is the centre on the flat face, as a hole's is. The bore through the shoulder goes right through,
+   * or to `depthMm` from the face. */
+  | { seat: 'bore'; at: [number, number]; depthMm?: number }
+  /** `atMm` is how far the journal runs past the bearing, from an end of the round face, measured as a keyway's is. */
+  | { seat: 'shaft'; atMm: number; fromFarEnd?: boolean }
+);
+const modifierKinds: ReadonlySet<PartFeature['kind']> = new Set<ModifierFeature['kind']>(['cut', 'hole', 'fillet', 'chamfer', 'pattern', 'thread', 'keyway', 'ring-groove', 'seal-groove', 'bearing-seat']);
 export const isModifier = (feature: PartFeature): feature is ModifierFeature => modifierKinds.has(feature.kind);
 
 const planeBaseRefs = (base: PlaneBase): string[] => [base.kind === 'face' ? base.face.featureId : base.planeId];
@@ -254,7 +279,7 @@ export function featureFaces(feature: PartFeature): FaceReference[] {
   const of = (base: PlaneBase) => base.kind === 'face' ? [base.face] : [];
   switch (feature.kind) {
     case 'sketch': return feature.face ? [feature.face] : [];
-    case 'hole': case 'thread': case 'keyway': case 'ring-groove': case 'seal-groove': return [feature.face];
+    case 'hole': case 'thread': case 'keyway': case 'ring-groove': case 'seal-groove': case 'bearing-seat': return [feature.face];
     case 'fillet': case 'chamfer': return feature.edges.flatMap(edge => edge.faces);
     case 'plane': return feature.definition.kind === 'offset' ? of(feature.definition.from)
       : feature.definition.points.flatMap(point => point.kind === 'corner' ? point.faces : []);
@@ -311,9 +336,17 @@ export interface Proposal<C = PartChange | AssemblyChange> {
   requires: string[];
   changes: C[];
 }
-/** How the width of a reading was taken. Around is always a tape. */
+/** How a typed width was taken. A typed way round is always a tape. */
 export type ReadingMethod = 'calipers' | 'books' | 'ruler' | 'estimate';
-/** One cross-section of a limb, as measured. A value not typed yet is null. */
+/** What photos made of one line, kept beside the reading so the tape can be checked against it
+ * (2.41). The photos themselves are never kept. */
+export interface PhotoReading {
+  /** The line the photos were measured at: the numbers say nothing about any other. */
+  distanceMm: number; circumferenceMm: number; widthMm: number;
+  /** Which of the reading's two sizes are the photos'; the others were typed. */
+  used: ('around' | 'width')[];
+}
+/** One cross-section of a limb, as measured. A value not measured yet is null. */
 export interface BodyReading {
   id: string;
   /** Along the arm from the wrist crease. */
@@ -321,6 +354,7 @@ export interface BodyReading {
   circumferenceMm: number | null;
   widthMm: number | null;
   method: ReadingMethod | null;
+  photo?: PhotoReading;
 }
 export type BodyPointKind = 'bony' | 'sore' | 'scar' | 'other';
 /** Where round the arm, with the palm down: `top` is the back of the forearm. */

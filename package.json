@@ -24,7 +24,7 @@
     "test:watch": "vitest",
     "gate": "playwright test",
     "gate:promote": "GATE_PROMOTE=1 playwright test e2e/ratchet.gate.ts",
-    "video:check": "VIDEO_RECORD=0 playwright test -c playwright.video.config.ts",
+    "video:check": "VIDEO_RECORD=0 playwright test -c playwright.video.config.ts && node scripts/video/covers.mjs",
     "video": "playwright test -c playwright.video.config.ts",
     "lint": "oxlint src e2e playwright.config.ts playwright.video.config.ts --react-plugin --deny-warnings",
     "smoke": "node --experimental-vm-modules scripts/smoke-local.mjs",
@@ -35,6 +35,7 @@
   },
   "dependencies": {
     "@salusoft89/planegcs": "^1.3.0",
+    "@techstark/opencv-js": "4.12.0-release.1",
     "ajv": "^8.20.0",
     "lucide-react": "^1.94.0",
     "occt-wasm": "5.27.0",

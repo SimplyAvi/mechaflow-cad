@@ -543,6 +543,185 @@
       "title": "Assumption",
       "type": "object"
     },
+    "BearingReference": {
+      "additionalProperties": false,
+      "description": "A standard deep groove ball bearing by the basic designation its shield and seal variants share.",
+      "properties": {
+        "component": {
+          "const": "bearing",
+          "title": "Component",
+          "type": "string"
+        },
+        "designation": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Designation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "component",
+        "designation"
+      ],
+      "title": "BearingReference",
+      "type": "object"
+    },
+    "BearingSeatCheck": {
+      "additionalProperties": false,
+      "description": "The loads stated on a bearing seat.",
+      "properties": {
+        "radialN": {
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Radialn",
+          "type": "number"
+        },
+        "axialN": {
+          "maximum": 1000000000.0,
+          "minimum": 0,
+          "title": "Axialn",
+          "type": "number"
+        },
+        "strengthMpa": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Strengthmpa",
+          "type": "number"
+        }
+      },
+      "required": [
+        "radialN",
+        "axialN"
+      ],
+      "title": "BearingSeatCheck",
+      "type": "object"
+    },
+    "BearingSeatFeature": {
+      "additionalProperties": false,
+      "description": "The seat a standard bearing sits in (2.42). ``rotating`` is the side that turns under the load, which\ndecides the fits. A ``bore`` with a shoulder is at ``at`` on a flat face, and the bore behind the\nshoulder goes through, or to ``depth_mm``. A ``shaft`` journal runs ``at_mm`` past the bearing.",
+      "else": {
+        "properties": {
+          "at": false,
+          "depthMm": false
+        },
+        "required": [
+          "atMm"
+        ]
+      },
+      "if": {
+        "properties": {
+          "seat": {
+            "const": "bore"
+          }
+        }
+      },
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "bearing-seat",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Name",
+          "type": "string"
+        },
+        "face": {
+          "$ref": "#/$defs/FaceReference"
+        },
+        "seat": {
+          "enum": [
+            "bore",
+            "shaft"
+          ],
+          "title": "Seat",
+          "type": "string"
+        },
+        "rotating": {
+          "enum": [
+            "shaft",
+            "housing"
+          ],
+          "title": "Rotating",
+          "type": "string"
+        },
+        "standard": {
+          "$ref": "#/$defs/BearingReference"
+        },
+        "at": {
+          "default": null,
+          "items": {
+            "maximum": 100000,
+            "minimum": -100000,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "At",
+          "type": "array"
+        },
+        "depthMm": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Depthmm",
+          "type": "number"
+        },
+        "atMm": {
+          "default": null,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Atmm",
+          "type": "number"
+        },
+        "fromFarEnd": {
+          "default": null,
+          "title": "Fromfarend",
+          "type": "boolean"
+        },
+        "check": {
+          "$ref": "#/$defs/BearingSeatCheck",
+          "default": null
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "face",
+        "seat",
+        "rotating",
+        "standard",
+        "metadata"
+      ],
+      "then": {
+        "properties": {
+          "atMm": false,
+          "fromFarEnd": false
+        },
+        "required": [
+          "at"
+        ]
+      },
+      "title": "BearingSeatFeature",
+      "type": "object"
+    },
     "Body": {
       "additionalProperties": false,
       "description": "Identity of the derived solid. Meshes and faces are rebuilt from features, never stored.",
@@ -741,6 +920,10 @@
             }
           ],
           "title": "Method"
+        },
+        "photo": {
+          "$ref": "#/$defs/PhotoReading",
+          "default": null
         }
       },
       "required": [
@@ -2756,6 +2939,7 @@
             {
               "discriminator": {
                 "mapping": {
+                  "bearing-seat": "#/$defs/BearingSeatFeature",
                   "chamfer": "#/$defs/ChamferFeature",
                   "cut": "#/$defs/CutFeature",
                   "extrude": "#/$defs/ExtrudeFeature",
@@ -2823,6 +3007,9 @@
                 },
                 {
                   "$ref": "#/$defs/SealGrooveFeature"
+                },
+                {
+                  "$ref": "#/$defs/BearingSeatFeature"
                 }
               ]
             },
@@ -2837,6 +3024,7 @@
             {
               "discriminator": {
                 "mapping": {
+                  "bearing-seat": "#/$defs/BearingSeatFeature",
                   "chamfer": "#/$defs/ChamferFeature",
                   "cut": "#/$defs/CutFeature",
                   "extrude": "#/$defs/ExtrudeFeature",
@@ -2904,6 +3092,9 @@
                 },
                 {
                   "$ref": "#/$defs/SealGrooveFeature"
+                },
+                {
+                  "$ref": "#/$defs/BearingSeatFeature"
                 }
               ]
             },
@@ -5596,6 +5787,7 @@
           "items": {
             "discriminator": {
               "mapping": {
+                "bearing-seat": "#/$defs/BearingSeatFeature",
                 "chamfer": "#/$defs/ChamferFeature",
                 "cut": "#/$defs/CutFeature",
                 "extrude": "#/$defs/ExtrudeFeature",
@@ -5663,6 +5855,9 @@
               },
               {
                 "$ref": "#/$defs/SealGrooveFeature"
+              },
+              {
+                "$ref": "#/$defs/BearingSeatFeature"
               }
             ]
           },
@@ -6111,6 +6306,50 @@
         "count"
       ],
       "title": "PatternRun",
+      "type": "object"
+    },
+    "PhotoReading": {
+      "additionalProperties": false,
+      "description": "What photos made of one line (2.41). The photos themselves are never kept.",
+      "properties": {
+        "distanceMm": {
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Distancemm",
+          "type": "number"
+        },
+        "circumferenceMm": {
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Circumferencemm",
+          "type": "number"
+        },
+        "widthMm": {
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Widthmm",
+          "type": "number"
+        },
+        "used": {
+          "items": {
+            "enum": [
+              "around",
+              "width"
+            ],
+            "type": "string"
+          },
+          "maxItems": 2,
+          "title": "Used",
+          "type": "array"
+        }
+      },
+      "required": [
+        "distanceMm",
+        "circumferenceMm",
+        "widthMm",
+        "used"
+      ],
+      "title": "PhotoReading",
       "type": "object"
     },
     "PinHoleStandard": {
@@ -8553,7 +8792,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.41",
+      "const": "2.43",
       "title": "Schema Version",
       "type": "string"
     },

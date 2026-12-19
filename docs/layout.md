@@ -4,6 +4,16 @@ A layout is a machine drawn before its parts are: links as lines, joints as poin
 
 **Lay out a machine** on the start screen opens a new assembly with the Layout panel open, the Link tool in hand and the view from the front. In any other assembly, **Layout** on the Assembly tab opens the panel.
 
+## Starters
+
+A starter is a machine already drawn, to change as you like. The industrial arm is the first: a fixed bay for the electronics, and a column that turns, pitches at the shoulder, elbow and wrist and carries a gripper envelope. It chooses no motors, so how many there are, and where, is the designer's to decide, as is every joint: points, links and envelopes are moved, renamed, added and deleted like any others, at any time, and every step undoes.
+
+- **Drag** its card from the **Starters** section of the Layout panel into the view. It is shown, with what each joint needs, as it is carried, and lands where it is dropped on the floor.
+- **Add** takes it in hand without dragging: click the floor where it goes, or move it with the arrow keys (10 mm, 1 mm with Shift) and press Enter or **Place**. Escape or **Cancel** lets it go.
+- **Use a starter** on the start screen, then **Industrial pick-and-place**, opens a design with its requirements, its proposed part plan and this drawing already in it. One Undo takes the drawing back.
+
+A starter is sized to the design's reach requirement, or drawn for 800 mm; the electronics bay keeps its size and its place on the floor beside the base. An edit or another command puts a starter in hand away. A second one stands clear of the first. Its links and envelopes stand for the matching groups of the part plan where the design has one. Starters are data: the `starter` of a template in `data/system-templates.json`, read by `src/precision/systemTemplates.ts`.
+
 ## Drawing
 
 | Tool | What a click does |

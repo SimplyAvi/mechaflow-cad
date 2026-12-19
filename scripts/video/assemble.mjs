@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// Turns each episode's raw take, timeline and narration into an MP4 with captions.
+// Turns each episode's raw take, timeline and narration into an MP4 with captions, opening on a
+// title card that is also its cover art (covers.mjs).
 //   node scripts/video/assemble.mjs [--out video-out]
 // A clip at <out>/inserts/<step id>.mp4 is played after that step, before the next.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { renderCard, thumbnailProblems } from './covers.mjs';
 
 const flag = process.argv.indexOf('--out');
 const out = resolve(flag > 0 ? process.argv[flag + 1] : 'video-out');
@@ -68,6 +70,18 @@ for (const [episode, name] of Object.entries(titles)) {
     if (step) cues.push(...captions(step.narration, elapsed, seconds(narration)));
     elapsed += seconds(clip);
   };
+  // The title card comes first, over the last frame of the step the script names for it.
+  const { title, cover } = script[episode];
+  const pictured = steps.findIndex((step) => step.id === cover.step);
+  if (pictured < 0) throw new Error(`${episode}: step ${cover.step}, named for the title card, is not in the recording.`);
+  const frame = join(out, 'work', `${episode}-frame.png`);
+  const card = join(out, 'work', `${episode}-card.png`);
+  ffmpeg(['-ss', (zero + (steps[pictured + 1]?.start ?? steps[pictured].end) - 0.3).toFixed(3), '-i', raw, '-frames:v', '1', frame]);
+  await renderCard({ frame, number: Object.keys(titles).indexOf(episode) + 1, of: Object.keys(titles).length, title, line: cover.line, out: card });
+  const opening = join(out, 'work', `${episode}-card.mp4`);
+  ffmpeg(['-loop', '1', '-framerate', '25', '-i', card, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', '2.5', ...encode, opening]);
+  add(opening);
+
   for (const [index, step] of steps.entries()) {
     const from = zero + (index === 0 ? Math.max(0, step.start) : step.start);
     const to = zero + (steps[index + 1]?.start ?? step.end);
@@ -96,7 +110,10 @@ for (const [episode, name] of Object.entries(titles)) {
   writeFileSync(srt, cues.map((cue, i) => `${i + 1}\n${stamp(cue.start)} --> ${stamp(cue.end)}\n${cue.text}\n`).join('\n'));
   const video = join(out, `${name}.mp4`);
   // The captions travel inside the file too, as a track the player can switch off.
-  ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-i', srt, '-map', '0', '-map', '1', '-c', 'copy', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng', '-movflags', '+faststart', video]);
+  ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-i', srt, '-i', card, '-map', '0', '-map', '1', '-map', '2',
+    '-c', 'copy', '-c:v:1', 'png', '-disposition:v:1', 'attached_pic', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng', '-movflags', '+faststart', video]);
+  const problems = thumbnailProblems(video);
+  if (problems.length) throw new Error(`${video} ${problems.join(', ')}.`);
   console.log(`${episode}: ${video} (${(seconds(video) / 60).toFixed(1)} min, ${steps.length} steps)`);
 }
 rmSync(join(out, 'work'), { recursive: true, force: true });

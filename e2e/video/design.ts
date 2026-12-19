@@ -1,11 +1,23 @@
 /* Episode 1, Design: from the first sentence to a modeled base plate. */
+import type { Locator, Page } from '@playwright/test';
 import { workspacePath } from '../gate/environment';
-import { documentCommand, expectRecorded, featureTree, nodePanel, openCoordinates, openExactValues, saveDocumentNamed, treeNode, viewCommand } from '../journeys/shared';
+import { documentCommand, expectRecorded, featureTree, nodePanel, openExactValues, saveDocumentNamed, treeNode, viewCommand } from '../journeys/shared';
 import { beat, rest, said, scrollAlong, scrollThrough, type, type Actions } from './film';
 import { armPlanCounts, armPlanParts, armPlanSize } from './plan';
 
 const purpose = 'An industrial pick-and-place arm with a two-finger gripper for a classroom in Europe, 1 kg payload, 0.5 m reach, budget 300 euros';
 const sentence = 'An industrial pick-and-place arm with a two-finger gripper, 1 kg payload, 0.5 m reach';
+
+const viewportOf = (page: Page): Locator => page.getByRole('application', { name: '3D viewport' });
+const layoutPanel = (page: Page): Locator => page.getByRole('complementary', { name: 'Layout' });
+const layoutJoints = (page: Page): Locator => layoutPanel(page).getByRole('region', { name: 'Joints' }).getByRole('listitem');
+
+/** Where the layout's points are on the page, in the order they were drawn. */
+const layoutPoints = async (page: Page): Promise<{ x: number; y: number }[]> => {
+  const box = (await viewportOf(page).boundingBox())!;
+  const drawn = JSON.parse(await viewportOf(page).getAttribute('data-layout-points') ?? '{}') as Record<string, [number, number]>;
+  return Object.values(drawn).map(([x, y]) => ({ x: box.x + x, y: box.y + y }));
+};
 
 export const project = 'Gripper arm';
 export const assembly = 'Pick-and-place arm';
@@ -115,6 +127,72 @@ export const design: Actions = {
       await expect(await treeNode(page, 'Cable harness')).toBeInViewport();
     },
   },
+  S05c: {
+    actions: async ({ page }) => {
+      await documentCommand(page, 'Layout').click();
+      const panel = layoutPanel(page);
+      const card = panel.getByRole('region', { name: 'Starter layouts' }).getByRole('listitem').filter({ hasText: 'Industrial arm' });
+      await card.scrollIntoViewIfNeeded();
+      await said(page, 0.3);
+      const view = (await viewportOf(page).boundingBox())!;
+      await card.dragTo(viewportOf(page), { targetPosition: { x: view.width * 0.4, y: view.height * 0.75 } });
+      await beat(page);
+      // Seen from the front, with all of it in view.
+      await page.getByRole('button', { name: 'Front', exact: true }).click();
+      await viewCommand(page, 'Fit').click();
+      await layoutJoints(page).first().scrollIntoViewIfNeeded();
+      await said(page, 0.8);
+    },
+    check: async ({ page, expect }) => {
+      // The column and three joints, and no motor chosen for anyone.
+      await expect(layoutJoints(page)).toHaveCount(4);
+      await expect(layoutJoints(page).filter({ hasText: 'No motor' })).toHaveCount(4);
+    },
+  },
+  S05d: {
+    actions: async (context) => {
+      const { page, expect } = context;
+      // A motor goes on the joint it is dropped on.
+      await documentCommand(page, 'Standard parts').click();
+      const parts = page.getByRole('complementary', { name: 'Standard parts' });
+      await type(parts.getByRole('searchbox', { name: 'Search parts' }), 'NEMA 17 stepper');
+      const elbow = (await layoutPoints(page))[2]!;
+      const box = (await viewportOf(page).boundingBox())!;
+      await parts.getByRole('option', { name: /NEMA 17/ }).first().dragTo(viewportOf(page), { targetPosition: { x: elbow.x - box.x, y: elbow.y - box.y } });
+      await expect((await featureTree(page)).getByRole('button', { name: /^NEMA 17/ })).toHaveCount(1);
+      await documentCommand(page, 'Layout').click();
+      const panel = layoutPanel(page);
+      await expect(layoutJoints(page).filter({ hasText: 'No motor' })).toHaveCount(3);
+      await said(page, 0.3);
+      // A tension wire, clicked from the foot of the column over the elbow to the tool end.
+      await panel.getByRole('button', { name: 'Cable', exact: true }).click();
+      const points = await layoutPoints(page);
+      for (const index of [0, 2, 4]) {
+        await page.mouse.click(points[index]!.x, points[index]!.y);
+        await beat(page, 500);
+      }
+      await panel.getByRole('button', { name: 'Finish cable' }).click();
+      await said(page, 0.5);
+      // One joint fewer.
+      await layoutJoints(page).filter({ hasText: 'Wrist' }).getByRole('button', { name: /^Wrist/ }).click();
+      await panel.getByRole('button', { name: 'Delete Wrist' }).click();
+      await expect(layoutJoints(page)).toHaveCount(3);
+      await said(page, 0.68);
+    },
+    check: async (context) => {
+      const { page, expect } = context;
+      // Changed our mind: Undo takes back the joint, the wire, the motor and then the starter itself.
+      for (let step = 0; step < 4; step += 1) {
+        await documentCommand(page, 'Undo').click();
+        await beat(page, 700);
+      }
+      await expect.poll(async () => (await layoutPoints(page)).length).toBe(0);
+      await expect((await featureTree(page)).getByRole('button', { name: /^NEMA 17/ })).toHaveCount(0);
+      await layoutPanel(page).getByRole('button', { name: 'Close layout' }).click();
+      await saveDocumentNamed(context, assembly);
+      await rest(page);
+    },
+  },
   S06: {
     actions: async ({ page }) => {
       await (await treeNode(page, 'Base plate')).click();
@@ -132,26 +210,35 @@ export const design: Actions = {
     },
   },
   S07: {
-    actions: async ({ page }) => {
+    actions: async ({ page, expect }) => {
       await documentCommand(page, 'New sketch').click();
       await page.getByRole('group', { name: 'Sketch plane' }).getByRole('button', { name: 'XY' }).click();
       await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
-      for (const [u, v] of [[0, 0], [60, 45]]) {
-        await openCoordinates(page);
-        await type(page.getByRole('textbox', { name: /Point U/ }), String(u));
-        await type(page.getByRole('textbox', { name: /Point V/ }), String(v));
-        await page.getByRole('button', { name: 'Add point' }).click();
+      // The view turns to face the plane, and points are read through where it ends up.
+      await expect(viewportOf(page)).toHaveAttribute('data-scene-ready', 'true');
+      await page.waitForTimeout(700);
+      const box = (await viewportOf(page).boundingBox())!;
+      const panel = (await page.getByRole('region', { name: 'Sketch', exact: true }).boundingBox())!;
+      // The origin is in the middle of the drawing area the sketch panel leaves clear.
+      const origin = { x: (box.x + panel.x) / 2, y: box.y + box.height / 2 };
+      const at = (right: number, up: number): [number, number] => [origin.x + right, origin.y - up];
+      // Drawn by hand, from the origin out to roughly the size wanted.
+      await page.mouse.move(...at(0, 0));
+      await page.mouse.down();
+      await page.mouse.move(...at(170, 110), { steps: 12 });
+      await page.mouse.up();
+      await expect(page.getByRole('region', { name: 'Sketch', exact: true }).getByRole('status')).toContainText('2 sizes or positions left');
+      await said(page, 0.45);
+      // The Dimension tool: pick a side, then click where its value goes.
+      await page.getByRole('button', { name: 'Dimension', exact: true }).click();
+      for (const [side, label, length] of [[at(85, 0), at(85, -55), '100'], [at(0, 55), at(-55, 55), '80']] as const) {
+        await page.mouse.click(...side);
+        await page.mouse.click(...label);
+        await type(page.getByRole('textbox', { name: /^Distance/ }), length);
+        await page.getByRole('textbox', { name: /^Distance/ }).press('Enter');
         await beat(page);
       }
-      const elements = page.getByRole('navigation', { name: 'Sketch elements' });
-      for (const [line, length] of [['Line 1', '100'], ['Line 2', '80']]) {
-        await page.getByRole('button', { name: 'Select', exact: true }).click();
-        await elements.getByRole('button', { name: new RegExp(`^${line}\\b`) }).click();
-        await page.getByRole('button', { name: 'Dimension', exact: true }).click();
-        await type(page.getByRole('textbox', { name: /Distance/ }), length!);
-        await page.getByRole('button', { name: 'Apply dimension' }).click();
-        await beat(page);
-      }
+      await page.keyboard.press('Escape');
     },
     check: async ({ page, expect }) => {
       await expect(page.getByRole('region', { name: 'Sketch', exact: true }).getByRole('status')).toContainText('Fully defined');
@@ -168,7 +255,19 @@ export const design: Actions = {
     actions: async (context) => {
       const { page } = context;
       await page.getByRole('button', { name: 'Extrude' }).first().click();
-      await type(page.getByRole('textbox', { name: /Extrusion depth/ }), '8');
+      const depth = page.getByRole('textbox', { name: /Extrusion depth/ });
+      const before = await depth.inputValue();
+      // Framing the preview moves the view once.
+      await page.waitForTimeout(700);
+      // Pulled on the model, then set to the exact figure.
+      const grip = (await page.getByRole('slider', { name: 'Depth handle' }).boundingBox())!;
+      await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 60, { steps: 12 });
+      await page.mouse.up();
+      await context.expect(depth).not.toHaveValue(before);
+      await said(page, 0.35);
+      await type(depth, '8');
       await page.getByRole('button', { name: 'Create extrusion' }).click();
       await beat(page);
       await saveDocumentNamed(context, 'Base plate');
@@ -184,7 +283,12 @@ export const design: Actions = {
     actions: async (context) => {
       const { page } = context;
       await documentCommand(page, 'Hole').click();
-      await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: 'Top face' });
+      await said(page, 0.15);
+      // Clicked onto the top face, then set to the middle exactly.
+      const view = (await viewportOf(page).boundingBox())!;
+      await page.mouse.click(view.x + view.width / 2, view.y + view.height / 2);
+      await context.expect(page.getByRole('combobox', { name: 'Start face' }).locator('option:checked')).toHaveText('Top face');
+      await said(page, 0.35);
       await openExactValues(page);
       await type(page.getByRole('textbox', { name: /Center X/ }), '50');
       await type(page.getByRole('textbox', { name: /Center Y/ }), '40');

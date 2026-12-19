@@ -122,7 +122,7 @@ export function setExtrusionDepth(part: PartDocument, featureId: string, depthMm
 }
 
 type AuthoredKind = ModifierFeature['kind'] | BossFeature['kind'] | 'plane' | 'fastener';
-const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', loft: 'Loft', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern', fastener: 'Screw', keyway: 'Keyway', 'ring-groove': 'Ring groove', 'seal-groove': 'Seal groove' };
+const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', loft: 'Loft', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern', fastener: 'Screw', keyway: 'Keyway', 'ring-groove': 'Ring groove', 'seal-groove': 'Seal groove', 'bearing-seat': 'Bearing seat' };
 export const patternNames: Record<PatternLayout['kind'], string> = { linear: 'Linear pattern', circular: 'Circular pattern', mirror: 'Mirror' };
 
 /** "Hole 2": numbered past the highest one so far, so a removed name is not reused. The
@@ -180,14 +180,18 @@ export function putModifier(part: PartDocument, feature: ModifierFeature | Plane
   });
 }
 
+/** A feature placed at a point of a flat face, which edges can hold there: a hole, or a bearing's bore. */
+export type PlacedFeature = Extract<PartFeature, { kind: 'hole' }> | Extract<PartFeature, { seat: 'bore' }>;
+export const isPlaced = (feature: PartFeature): feature is PlacedFeature => feature.kind === 'hole' || (feature.kind === 'bearing-seat' && feature.seat === 'bore');
+
 /** The part with each hole that an edge holds recorded where the kernel built it, so whatever
  * reads its position finds the hole there. The part itself when they already agree, to what a
  * length field can show. */
 export function settleHoles(part: PartDocument, holes: KernelEvaluation['holes']): PartDocument {
-  const moved = (feature: PartFeature) => feature.kind === 'hole' && Boolean(holes[feature.id]?.some((value, i) => Math.abs(value - feature.at[i]) > 1e-4));
+  const moved = (feature: PartFeature) => isPlaced(feature) && Boolean(holes[feature.id]?.some((value, i) => Math.abs(value - feature.at[i]) > 1e-4));
   if (!part.features.some(moved)) return part;
   return editDocument(part, draft => {
-    for (const feature of draft.features) if (feature.kind === 'hole' && moved(feature)) feature.at = [...holes[feature.id]];
+    for (const feature of draft.features) if (isPlaced(feature) && moved(feature)) feature.at = [...holes[feature.id]];
   });
 }
 

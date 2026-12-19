@@ -8,7 +8,7 @@ const licenses = [['LICENSE_LGPL_21.txt', 'LGPL 2.1'], ['OCCT_LGPL_EXCEPTION.txt
 const groups: { title: string; ids: (keyof Commands)[] }[] = [
   { title: 'Documents and edits', ids: ['undo', 'redo', 'save', 'open', 'help'] },
   { title: 'Sketch tools', ids: ['newSketch', 'editSketch', 'select', 'line', 'rectangle', 'circle', 'arc', 'centerline', 'polygon', 'coordinates', 'dimension', 'fullyDefine', 'delete', 'closeProfile', 'finishSketch'] },
-  { title: 'Features', ids: ['extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane'] },
+  { title: 'Features', ids: ['extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'bearingSeat', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane'] },
   { title: 'View and selection', ids: ['fit', 'tree', 'references', 'parts', 'explode', 'visibility', 'filterBody', 'filterFace', 'filterEdge'] },
 ];
 
@@ -77,6 +77,8 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLab
       <dd><a href="https://lucide.dev" target="_blank" rel="noreferrer">Lucide</a>, ISC, with a few CAD glyphs of our own. <a href="/licenses/lucide.txt" target="_blank" rel="noreferrer">License and notices</a>.</dd>
       <dt>Constraint solver</dt>
       <dd>FreeCAD's PlaneGCS through <a href="https://github.com/Salusoft89/planegcs" target="_blank" rel="noreferrer">planegcs</a>, LGPL 2.0 or later. <a href="/licenses/planegcs.txt" target="_blank" rel="noreferrer">License and notices</a>.</dd>
+      <dt>Photo measuring</dt>
+      <dd><a href="https://opencv.org" target="_blank" rel="noreferrer">OpenCV</a>, Apache 2.0, through <a href="https://github.com/TechStark/opencv-js" target="_blank" rel="noreferrer">opencv-js</a>. It runs on this computer. <a href="/licenses/opencv.txt" target="_blank" rel="noreferrer">License and notices</a>.</dd>
       <dt>Geometry kernel</dt>
       <dd>This app uses facilities of the Open CASCADE Technology software, LGPL 2.1 with exception, through <a href="https://github.com/andymai/occt-wasm" target="_blank" rel="noreferrer">occt-wasm</a>. {licenses.map(([file, name], i) =>
         <Fragment key={file}>{i > 0 && ', '}<a href={`/licenses/occt-wasm/${file}`} target="_blank" rel="noreferrer">{name}</a></Fragment>)}.</dd>

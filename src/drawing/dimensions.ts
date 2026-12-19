@@ -6,6 +6,7 @@
  * (or the centerline of a round part). Sizes that are not positions (diameters, radii,
  * depths, blends) are callouts. So every position is reached exactly once: a dimension
  * that closes a loop over-dimensions the part, and a position no chain reaches is missing. */
+import { bearingSeatSize, seatFit } from '../library/bearingSeats';
 import { centerlineMm, grooveOf, grooveSpan, sealName, wholeWalls, type GrooveSpan } from '../library/seals';
 import { followsStandard, seatMade, type SeatDims } from '../library/standards';
 import { lengthFromMm } from '../lib/visualAuthoring';
@@ -116,6 +117,10 @@ const seatText = (seat: SeatDims | undefined, units: AuthoringUnit, both: boolea
 export const holeCalloutText = (count: number, diameterMm: number, units: AuthoringUnit, blindMm: number | null = null, thread?: NamedThread, seat?: SeatDims, both = false): string =>
   `${roundCalloutText(count, diameterMm, units, blindMm === null ? ' THRU' : ` × ${figure(blindMm, units)} DEEP`, thread, true)}${seatText(seat, units, both)}`;
 
+/** The callout of `count` alike faces a bearing bears in: the size with its fit class, a bore's depth, and any thread. */
+export const seatCalloutText = (count: number, diameterMm: number, fit: string, designation: string, units: AuthoringUnit, deepMm: number | null = null, thread?: NamedThread): string =>
+  `${times(count)}Ø${figure(diameterMm, units)} ${fit}${deepMm === null ? '' : ` × ${figure(deepMm, units)} DEEP`}, ${designation} SEAT${thread ? `, ${thread.designation.replace('x', '×')}${thread.lengthMm === null ? '' : ` × ${figure(thread.lengthMm, units)}`} THREAD` : ''}`;
+
 export interface NamedThread { designation: string; lengthMm: number | null }
 /** The thread a hole carries by being tapped for a standard screw. */
 export const threadMade = ({ diameterMm, standard }: { diameterMm: number; standard?: HoleStandard }): NamedThread | undefined =>
@@ -208,20 +213,42 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
     return thread ? `${thread.designation.replace('x', '×')}/${thread.lengthMm ?? 'full'}` : '';
   };
 
-  // Holes: alike ones share a callout. A floor the same cut made at either end makes a hole blind.
-  const floorsOf = (round: Round) => surfaces.filter(surface => surface.kind === 'plane' && surface.ref.face.startsWith('floor') && round.faces.some(face => sameCopy(face, surface.ref))
+  // The face a bearing bears in is called out with its fit and the bearing it is for.
+  const fitted = new Map<Round, { designation: string; fit: string }>();
+  for (const feature of features) {
+    if (feature.kind !== 'bearing-seat') continue;
+    const size = bearingSeatSize(feature.standard.designation);
+    if (!size) continue;
+    const face = feature.seat === 'bore' ? 'bore' : 'journal';
+    for (const round of all) {
+      if (round.faces.some(ref => madeBy(ref, face, feature.id))) fitted.set(round, { designation: size.designation, fit: seatFit(size, feature.seat, feature.rotating).name });
+    }
+  }
+
+  // Holes: alike ones share a callout. A floor the same cut made at either end makes a hole blind, and a
+  // bearing's bore stops at its shoulder.
+  const floorsOf = (round: Round) => surfaces.filter(surface => surface.kind === 'plane' && surface.ref.face.startsWith(fitted.has(round) ? 'shoulder' : 'floor') && round.faces.some(face => sameCopy(face, surface.ref))
     && axisOf(surface.normal) === round.axis && [round.from, round.to].some(end => same(end, heightOf(surface))));
+  // The bore behind a bearing's shoulder is drilled from the face, so its depth is measured from the outer end
+  // of the bearing's bore.
+  const blindDepth = (round: Round): number | null => {
+    if (!floorsOf(round).length) return null;
+    const along = fitted.has(round) ? [round] : [round, ...[...fitted.keys()].filter(bore => bore.axis === round.axis && bore.faces.some(a => round.faces.some(b => sameCopy(a, b))))];
+    return Math.max(...along.map(item => item.to)) - Math.min(...along.map(item => item.from)) + (seats.get(round)?.dims.depthMm ?? 0);
+  };
   // Faces a callout's sizes already give, so not dimensioned again: first the floors of face grooves and counterbores.
   const floors = new Set<DrawingSurface>(surfaces.filter(surface => surface.kind === 'plane'
     && (sunk.has(faceKey(surface.ref)) || (surface.ref.face.startsWith('floor') && seals.some(seal => seal.id === surface.ref.featureId)))));
   for (const group of groups(holes, round => {
-    const under = floorsOf(round);
-    under.forEach(floor => floors.add(floor));
-    return `${round.axis}/${round.radius.toFixed(5)}/${under.length ? (round.to - round.from).toFixed(5) : 'thru'}/${threadName(round)}/${seatText(seats.get(round)?.dims, units, seats.get(round)?.ends.size === 2)}`;
+    floorsOf(round).forEach(floor => floors.add(floor));
+    const bearing = fitted.get(round);
+    return `${round.axis}/${round.radius.toFixed(5)}/${blindDepth(round)?.toFixed(5) ?? 'thru'}/${threadName(round)}/${seatText(seats.get(round)?.dims, units, seats.get(round)?.ends.size === 2)}/${bearing ? `${bearing.fit} ${bearing.designation}` : ''}`;
   })) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
     const seat = seats.get(first);
-    const text = holeCalloutText(group.length, first.radius * 2, units, floorsOf(first).length ? first.to - first.from + (seat?.dims.depthMm ?? 0) : null, threadOf(first), seat?.dims, seat?.ends.size === 2);
+    const bearing = fitted.get(first), deepMm = blindDepth(first);
+    const text = bearing ? seatCalloutText(group.length, first.radius * 2, bearing.fit, bearing.designation, units, deepMm, threadOf(first))
+      : holeCalloutText(group.length, first.radius * 2, units, deepMm, threadOf(first), seat?.dims, seat?.ends.size === 2);
     const circle = spine && boltCircle(group, spine);
     if (spine && circle) {
       group.forEach(round => onCircle.add(round));
@@ -231,9 +258,11 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
       callouts.push({ id: `dia:${first.key}`, kind: 'diameter', text, anchors: group.map(center), radius: first.radius, axis: first.axis });
     }
   }
-  for (const group of groups(bosses, round => `${round.axis}/${round.radius.toFixed(5)}/${threadName(round)}`)) {
+  for (const group of groups(bosses, round => `${round.axis}/${round.radius.toFixed(5)}/${threadName(round)}/${fitted.get(round)?.designation ?? ''}/${fitted.get(round)?.fit ?? ''}`)) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));
-    callouts.push({ id: `dia:${first.key}`, kind: 'diameter', text: roundCalloutText(group.length, first.radius * 2, units, '', threadOf(first), false), anchors: group.map(center), radius: first.radius, axis: first.axis });
+    const bearing = fitted.get(first);
+    const text = bearing ? seatCalloutText(group.length, first.radius * 2, bearing.fit, bearing.designation, units, null, threadOf(first)) : roundCalloutText(group.length, first.radius * 2, units, '', threadOf(first), false);
+    callouts.push({ id: `dia:${first.key}`, kind: 'diameter', text, anchors: group.map(center), radius: first.radius, axis: first.axis });
   }
   for (const group of groups(arcs, round => `${round.axis}/${round.radius.toFixed(5)}/${round.concave}`)) {
     const [first] = [...group].sort((a, b) => a.key.localeCompare(b.key));

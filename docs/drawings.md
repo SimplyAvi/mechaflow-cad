@@ -19,6 +19,7 @@ Sizes are callouts, given once each:
 
 - holes, grouped when alike, with `THRU` or a depth, and the [counterbore or countersink](standard-parts.md#counterbores-and-countersinks) they start with;
 - threaded holes and shafts by their designation (`M5×0.8 THRU`), with the thread length and the drilled diameter when the thread is shorter than the hole;
+- the faces a bearing bears in with their fit and the bearing, as `Ø22 H7 × 7 DEEP, 608 SEAT` or `Ø8 js5, 608 SEAT`, and any thread on them ([bearing seats](bearing-seats.md)); a blind bore behind the shoulder is a hole, its depth measured from the face;
 - equally spaced holes on a circle about a round part's centerline, as one callout with the circle's diameter in place of positions;
 - seal grooves, each with its size and seal ([what is given](seals.md#the-check));
 - bosses (diameter), arcs (radius), and the radius or distance of each fillet and chamfer feature.

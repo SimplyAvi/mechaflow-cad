@@ -1,0 +1,102 @@
+/* Measuring from photos: a wide sheet over the workspace, its steps along the top and the photo
+ * taking the room. It uses the workspace's own lines and colours. */
+.precision-dialog.photo-dialog { width: min(1120px, calc(100vw - 32px)); height: min(860px, calc(100dvh - 32px)); padding: 0; font-size: 13px; overflow: hidden; }
+.photo-dialog[open] { display: flex; flex-direction: column; }
+.photo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 12px 20px; border-bottom: 1px solid var(--pw-line); }
+.precision-app .photo-head h2 { margin: 0; }
+.precision-app .photo-head .panel-close { margin-left: auto; }
+.photo-steps { display: flex; flex-wrap: wrap; gap: 4px 16px; order: 3; flex-basis: 100%; margin: 0; padding: 0; list-style: none; color: var(--pw-muted); }
+.precision-app .photo-steps li { margin: 0; }
+.photo-steps li { display: flex; align-items: center; gap: 6px; }
+.photo-steps li span { display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--pw-line); border-radius: 50%; font-size: 11px; font-variant-numeric: tabular-nums; }
+.photo-steps li[data-done] span { border-color: var(--pw-blue); color: var(--pw-blue); }
+.photo-steps li[aria-current] { color: var(--pw-graphite); font-weight: 600; }
+.photo-steps li[aria-current] span { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+
+.photo-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px; }
+.precision-app .photo-body h3 { margin: 0 0 6px; color: var(--pw-graphite); font-size: 13px; font-weight: 600; }
+.precision-app .photo-dialog p { margin: 4px 0; }
+.precision-app .photo-dialog .photo-quiet { color: var(--pw-muted); font-size: 12px; }
+.precision-app .photo-dialog .photo-problem { color: #9d2316; }
+.precision-app .photo-dialog .photo-good { padding: 8px 10px; border-left: 3px solid var(--pw-blue); background: #eef4fb; color: var(--pw-graphite); }
+.precision-app .photo-dialog [role="status"]:empty { display: none; }
+
+.precision-app .photo-dialog button:not(.photo-handle, .panel-close) { min-height: 32px; padding: 3px 12px; border: 1px solid var(--pw-line); background: white; }
+.precision-app .photo-dialog button.primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .photo-dialog button.primary:hover:not(:disabled) { background: #3a4b60; }
+.precision-app .photo-dialog button[aria-pressed="true"] { border-color: var(--pw-blue); background: #dce8f4; color: #174f8a; font-weight: 600; }
+
+.photo-setup { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px 32px; }
+.photo-setup ul { margin: 6px 0 10px; padding-left: 18px; }
+.photo-setup li + li { margin-top: 6px; }
+.photo-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.photo-bar { display: flex; flex-direction: column; gap: 4px; margin-top: 16px; font-weight: 600; }
+.photo-bar input { box-sizing: border-box; width: 160px; min-height: 32px; padding: 3px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: inherit; font: inherit; font-weight: 400; }
+.photo-bar input::placeholder { color: #66758a; }
+.photo-bar input[aria-invalid="true"] { border-color: var(--pw-over); background: #fdf1ef; }
+
+.photo-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.photo-slot { display: flex; flex-direction: column; align-items: flex-start; padding: 12px; border: 1px dashed #b9c5d2; border-radius: 8px; }
+.photo-slot[data-state="ready"] { border-style: solid; border-color: var(--pw-blue); }
+.photo-slot[data-state="bad"] { border-style: solid; border-color: var(--pw-over); }
+.photo-file { position: relative; display: inline-flex; margin: 8px 0; }
+.photo-file span { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border: 1px solid var(--pw-line); border-radius: 6px; background: white; font-weight: 600; }
+.photo-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.photo-file:hover span { background: #e7edf3; }
+.photo-file:focus-within span { outline: 2px solid var(--pw-blue); outline-offset: 2px; }
+.photo-thumb { max-width: 100%; height: auto; border-radius: 6px; }
+
+.photo-marking { display: flex; flex-direction: column; min-height: 100%; }
+.photo-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Takes what the photo leaves and scrolls within it, so no length of text changes the layout. */
+.photo-notes { flex: 1 0 130px; margin-top: 6px; overflow: auto; }
+.photo-say { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 32px; }
+.photo-stage { --photo-height: max(260px, calc(min(860px, 100dvh - 32px) - 350px)); position: relative; display: flex; justify-content: center; margin-top: 6px; }
+.photo-frame { position: relative; touch-action: none; user-select: none; }
+.photo-frame[data-picking] { cursor: crosshair; }
+.photo-frame canvas, .photo-frame svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.photo-frame svg { overflow: visible; pointer-events: none; }
+.photo-frame polyline { fill: none; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.photo-guide { stroke: #ffffffb0; stroke-dasharray: 5 4; }
+.photo-oval { stroke: #ffd400; }
+.photo-doubt { stroke: #ff5a45; stroke-dasharray: 6 3; }
+
+/* A mark is a small ring with its middle open, inside a larger space to take hold of. */
+.precision-app .photo-dialog button.photo-handle { position: absolute; width: 24px; height: 24px; min-height: 0; margin: -12px 0 0 -12px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: grab; touch-action: none; }
+.precision-app .photo-dialog button.photo-handle:hover:not(:disabled) { background: #ffffff33; }
+.photo-handle::after { content: ''; position: absolute; inset: 6px; border: 2px solid #ffd400; border-radius: 50%; box-shadow: 0 0 0 1px #16202c, inset 0 0 0 1px #16202c; }
+.photo-handle.is-dot::after { inset: 4px; border-color: #35d7ff; }
+.photo-handle[data-tone="1"]::after { border-color: #7dff6a; }
+.photo-handle[data-tone="2"]::after { border-color: #ff9d2e; }
+.photo-handle[data-tone="3"]::after { border-color: #ff7ad9; }
+.photo-handle[data-tone="4"]::after { border-color: #ffffff; }
+/* One still to be put on an edge is a square with a question mark. */
+.photo-handle[data-unfound]::after { content: '?'; inset: 2px; display: grid; place-items: center; border-style: dashed; border-radius: 3px; background: #16202c; color: #ffffff; font-size: 12px; font-weight: 700; line-height: 1; }
+.precision-app .photo-dialog button.photo-handle:focus-visible { outline: 3px solid #ffffff; outline-offset: 0; box-shadow: 0 0 0 5px var(--pw-blue); }
+
+.photo-loupe { position: absolute; top: 8px; display: flex; flex-direction: column; border: 2px solid var(--pw-graphite); border-radius: 8px; background: var(--pw-graphite); overflow: hidden; pointer-events: none; }
+.photo-loupe[hidden] { display: none; }
+.photo-loupe[data-side="left"] { left: 8px; }
+.photo-loupe[data-side="right"] { right: 8px; }
+.photo-loupe canvas { display: block; width: 168px; height: 168px; }
+.photo-loupe span { max-width: 168px; padding: 3px 6px; color: white; font-size: 11px; }
+
+.photo-review table { width: 100%; margin: 10px 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.photo-review caption { margin-bottom: 4px; color: var(--pw-muted); font-size: 12px; text-align: left; }
+.photo-review th, .photo-review td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--pw-line); text-align: left; vertical-align: top; }
+.photo-review thead th { color: var(--pw-muted); font-size: 11px; font-weight: 600; }
+.photo-review tr[data-flag] td:last-child { color: #9d2316; font-weight: 600; }
+
+.photo-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 20px; border-top: 1px solid var(--pw-line); }
+.photo-foot .dialog-actions { margin: 0 0 0 auto; }
+.photo-leave { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.precision-app .photo-leave p { margin: 0 auto 0 0; font-weight: 600; }
+
+@media (max-width: 760px) {
+  .precision-dialog.photo-dialog { width: calc(100vw - 8px); max-width: none; height: calc(100dvh - 8px); max-height: none; }
+  .photo-head, .photo-body, .photo-foot { padding-left: 12px; padding-right: 12px; }
+  .photo-stage { --photo-height: 52dvh; }
+  .photo-review { overflow-x: auto; }
+  .photo-loupe canvas { width: 112px; height: 112px; }
+  .photo-loupe span { max-width: 112px; }
+}

@@ -1,6 +1,6 @@
 import { Box3, OrthographicCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { boxCorners, fitCamera, orientCamera, resizeCamera, viewDirections, type StandardView } from './camera';
+import { boxCorners, fitCamera, orientCamera, resizeCamera, showHeight, viewDirections, type StandardView } from './camera';
 
 function zUpCamera() {
   const camera = new OrthographicCamera();
@@ -33,6 +33,22 @@ describe('Z-up orthographic camera', () => {
     resizeCamera(camera, 1);
     expect(camera.top).toBe(top);
     expect(camera.right).toBe(top);
+  });
+
+  it.each([320, 1080, 2250, 9000])('shows an area %s mm tall whole, without zooming out past the limit', height => {
+    const camera = zUpCamera();
+    fitCamera(camera, bounds, 1.5);
+    const center = new Vector3(100, 0, height / 2), direction = camera.getWorldDirection(new Vector3());
+    showHeight(camera, center, height, 0.15);
+    camera.updateMatrixWorld();
+    expect(center.clone().project(camera).setZ(0).length()).toBeLessThan(1e-9);
+    expect(camera.getWorldDirection(new Vector3()).distanceTo(direction)).toBeLessThan(1e-9);
+    // Half the area up the screen is its top edge.
+    const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    expect(center.clone().addScaledVector(up, height / 2).project(camera).y).toBeCloseTo(1, 6);
+    // What stands a whole area toward the viewer, or away, is not cut off.
+    for (const side of [-1, 1]) expect(Math.abs(center.clone().addScaledVector(direction, side * height).project(camera).z)).toBeLessThan(1);
+    expect(camera.zoom).toBeGreaterThanOrEqual(0.15);
   });
 
   it('rejects empty bounds and invalid viewports', () => {

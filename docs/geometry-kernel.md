@@ -1,6 +1,6 @@
 # Geometry kernel
 
-The 3D workspace builds bosses, revolves, lofts, cuts, holes, keyways, ring grooves, seal grooves, fillets, chamfers, mirrors and patterns as exact B-rep solids with OpenCascade, compiled to WebAssembly and run in a web worker. This page records the F6 spike: what was proved, how faces and edges are named, what it costs and where it stops.
+The 3D workspace builds bosses, revolves, lofts, cuts, holes, keyways, ring grooves, seal grooves, bearing seats, fillets, chamfers, mirrors and patterns as exact B-rep solids with OpenCascade, compiled to WebAssembly and run in a web worker. This page records the F6 spike: what was proved, how faces and edges are named, what it costs and where it stops.
 
 **Result: the approach meets the spike's acceptance**, so the four ribbon commands are enabled.
 
@@ -11,7 +11,7 @@ The 3D workspace builds bosses, revolves, lofts, cuts, holes, keyways, ring groo
 | `src/kernel/evaluate.ts` | Rebuilds a part's features in order, names faces and edges, and returns meshes. Frees every kernel shape before returning. |
 | `src/kernel/worker.ts`, `client.ts` | The worker and the renderer's side of it. A worker that dies or hangs (30 s to evaluate, 120 s to load) is replaced on the next request. |
 | `src/kernel/assembly.ts` | One request for a whole assembly: builds each component's exact solid, moves it into place, compares every pair whose boxes meet (`common` volume above 0.5 mm³ is an overlap, touching is not), and writes the STEP file. 120 s limit. |
-| `src/precision/useKernel.ts` | Which parts need building, a small cache, and the loading and error states. |
+| `src/precision/useKernel.ts` | Which parts need building, a cache of every solid in use and a few recent ones, and the loading and error states. |
 
 The document stays the source of truth. It stores features and references, never meshes or kernel shapes, so a saved part is rebuilt when it is opened.
 
@@ -23,7 +23,7 @@ Creating, editing and removing a feature are each one step on the workspace's un
 
 Circles inside a sketch's outline are holes in its extrusion or cut, as in the display mesh, and each hole's wall is named after its circle.
 
-A feature is checked by the kernel before it is added to the document. It must produce one valid solid, a cut, hole, keyway, ring groove or copy must remove material, the whole of a [seal groove](seals.md) must lie in the part, a fillet or chamfer must change the volume, and a thread must fit the hole or shaft it is on. A hole dimensioned from one edge is rebuilt off that edge, and from two where both distances are met (`metadata.holePosition` records one edge by itself, or a list of two), and the place it was built is written back to the part's recorded hole position, as part of the same undo step, so fastener and joint checks read it there; saving waits for that. It fails if an edge is gone, or if the two have become parallel. If a later edit breaks a feature, the rebuild stops there: the tree marks it, says why, and shows the solid as it was before that feature.
+A feature is checked by the kernel before it is added to the document. It must produce one valid solid, a cut, hole, keyway, ring groove, bearing seat or copy must remove material, the whole of a [seal groove](seals.md) must lie in the part, a fillet or chamfer must change the volume, and a thread must fit the hole or shaft it is on. A hole, or a bearing seat's bore, dimensioned from one edge is rebuilt off that edge, and from two where both distances are met (`metadata.holePosition` records one edge by itself, or a list of two), and the place it was built is written back to the part's recorded hole position, as part of the same undo step, so fastener and joint checks read it there; saving waits for that. It fails if an edge is gone, or if the two have become parallel. If a later edit breaks a feature, the rebuild stops there: the tree marks it, says why, and shows the solid as it was before that feature.
 
 ## Bosses, revolves, lofts and sketches on faces
 
@@ -47,9 +47,11 @@ A **face** is `{featureId, face}`: the feature that made it, and a name within t
 | --- | --- |
 | `start`, `end` | The two caps of an extrusion, of a revolve under a full turn, or of a loft (its first and last profile); the two side walls of a ring groove; `start` alone, the bottom of a keyway on a shaft |
 | `side:<sketch entity>` | The wall swept from one sketch line, arc or circle. In a loft, the entity of the profile drawn earliest, so names stay when profiles are reordered or added |
-| `wall` | A hole's cylinder, or a side wall of a seal groove |
+| `wall` | A hole's cylinder, a side wall of a seal groove, or the bore behind a bearing seat's shoulder |
+| `bore`, `journal` | Where a bearing bears in its seat. A seat is one profile turned about its axis |
+| `shoulder`, `collar`, `step` | What stops the bearing; and, on a shaft wider than the shoulder may be, the collar it is on and the step behind that |
 | `seat`, `seat-floor` | A hole's counterbore or countersink, and the flat bottom of a counterbore. Such a hole is one profile turned about its axis |
-| `floor` | The bottom of a blind cut or hole, a keyway in a bore, a ring groove or a seal groove |
+| `floor` | The bottom of a blind cut or hole, the blind bore behind a bearing seat's shoulder, a keyway in a bore, a ring groove or a seal groove |
 | `side-a`, `side-b`, `end-a`, `end-b` | The long walls of a keyway, and its ends on a shaft |
 | `blend:<edge>` | The fillet or chamfer surface that replaced that edge |
 | `corner` | Where several blends meet |
@@ -155,7 +157,7 @@ It is a young package from a single maintainer. Only `src/kernel/` imports it, s
 
 - One solid per part. Bosses are joined to it, and there is no shell or multi-body.
 - A sketch sits on a datum plane, a plane of the part's own or a flat face of the solid. A blind cut from a plane is measured along its normal, or against it, and one from a face into the part; a hole starts on any flat face.
-- Patterns and mirrors copy cuts, holes and patterns, not bosses, revolves, lofts, fillets, chamfers, threads, keyways, ring grooves or seal grooves.
+- Patterns and mirrors copy cuts, holes and patterns, not bosses, revolves, lofts, fillets, chamfers, threads, keyways, ring grooves, seal grooves or bearing seats.
 - A thread is not cut into the solid, so STEP, STL and 3MF files and the weight show the drilled or turned diameter.
 - Faces of a revolved or lofted solid are placed by the kernel only, so ports bound to them keep their saved frames and the hole callouts a [screw change](standard-parts.md#a-screw-and-its-holes) lists read circles and round cuts of the first extrusion only; hole features are listed wherever they are. A later boss that only the kernel can place, or that can no longer be swept, is not known to cover any of those holes, so a hole it covers may still get a callout.
 - Imported box and cylinder primitives have no exact solid and cannot be modified.

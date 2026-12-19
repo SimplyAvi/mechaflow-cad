@@ -1,6 +1,6 @@
 # Measuring an arm
 
-A forearm typed in from a tape measure, kept as a reference to design around, with printed rings to check it against the person and a padded cuff proposed from it.
+A forearm typed in from a tape measure or [read from three photos](#measuring-from-photos), kept as a reference to design around, with printed rings to check it against the person and a padded cuff proposed from it.
 
 **Design draft only, not a medical device.** A clinician must check fit, skin and joint movement before anyone wears something made from these numbers. Stop if it hurts, or if the skin is still red 20 minutes after taking it off. Ask a clinician first if there are numb areas, sores or swelling.
 
@@ -13,6 +13,67 @@ A forearm typed in from a tape measure, kept as a reference to design around, wi
 Each row is one cross-section: how far it is from the wrist crease, the way round it by tape, the width across, and how the width was taken. Five rows from just above the wrist to below the elbow are enough for most forearms. Values are typed in the workspace's units and every keystroke is in the document at once; Undo takes back one field.
 
 The arm has the palm down. Also recorded are which arm, the posture, the date, notes and **marked points** (bony points, sore spots, scars), each a distance from the wrist and one of eight places round the arm. Thumb and little-finger sides need the arm to be chosen.
+
+## Measuring from photos
+
+**Measure from photos…**, under the table, fills the same table from three photos. Everything runs on this computer.
+
+1. **Print the marker sheet** (A4 or US Letter, at 100%) and type what its 100 mm bar measures with a ruler. A sheet that printed a little off size is allowed for; one more than 20% off is refused.
+2. **Set up the arm**: bare, palm down, resting along the middle of the sheet, with a pen dot or small sticker on the back of the wrist at the crease and a second one a hand's length or more toward the elbow.
+3. **Take three photos** with one phone at one zoom: from above, and from each side, straight across the forearm, looking down at 45° or a little less. The arm must not move between them. Add each one by taking it there and then or choosing one already taken. The app reads the printed squares, works out where the phone was and says what is wrong with a photo it cannot use and which way to move the phone ([accepted angles](#accepted-angles)).
+4. **Mark the photos**: click the two dots in each. The app then guesses the arm's two edges at every line in every photo; drag each mark onto the edge, or select it and use the arrow keys (Shift for ten steps). An edge the app could not find, or whose colours it cannot tell apart ([darker skin](#darker-skin)), starts as a square mark with a "?", and counts for nothing until you move it. A magnifier follows the mark in hand, and the fitted ovals are drawn on the photo.
+5. **Compare and fill**: the photos' sizes are shown beside the table's before anything is filled.
+
+The lines are the rows' distances; a row without one gets the suggested distance. Each size in the table is marked **tape** (typed) or **photo**. A typed size is never replaced by a photo: where the two are more than 8 mm apart, the row says to take that reading again. Clear a typed size first to have the photos fill it.
+
+**Movement check.** The three lines of sight to each dot meet at one point only if the arm stayed still. If they miss by more than 2.5 mm, nothing is filled.
+
+**What a line needs to be filled.** Both its edges, found by the app or placed by you, in all three photos, and all six agreeing with one oval to 4 mm. Two photos are not enough: an oval can bend to fit wrong marks in two without showing it. A line that is out of a photo is not filled; the app says which photo to take again.
+
+### Accepted angles
+
+| Photo | Looking down | Along the arm |
+| --- | --- | --- |
+| From above | 60° or more | any |
+| Each side, from opposite sides | 18° to 50° | no more than 25° from straight across |
+
+The sides are checked against the sheet when the photos are added, and against the arm's own direction once both dots are marked. Steeper, or further along the arm, the photos say too little about how deep the arm is.
+
+**What the checks cannot see.** One edge marked a few millimetres off changes the way round by about a centimetre, and the lines of sight still agree to 4 mm. Worst case of one wrong mark that was filled without a warning, on the rendered forearm's five lines:
+
+| One mark off by | Sides at 45°, straight across | Every photo near its limit |
+| --- | --- | --- |
+| 3 mm | 5 mm around | 11 mm around |
+| 5 mm | 9 mm around | 17 mm around |
+| 8 mm | 15 mm around | 28 mm around |
+
+This holds for the app's own guesses too: something the colour of the sheet's paper against the arm, such as a white sleeve, can be taken for its edge. So check every mark with the magnifier, and check a few lines by tape.
+
+**Photos are used, then discarded.** Only pixels are read from each file: its name, date, camera and location are never read. Nothing of a photo is saved, and closing the panel lets them go; the table keeps the distance, the width, the way round and which of them the photos gave.
+
+### Accuracy
+
+Tested only on **rendered** photos of objects of known size, with oval cross-sections, which the method assumes. No real photo has been tested.
+
+The edges are as the app guessed them, none corrected. Each forearm was read at 16 distances from 0 to 195 mm and the can at 11 from 5 to 143 mm, some of them beside a pen dot.
+
+| Object | Width, worst filled | Around, worst filled | Lines not filled |
+| --- | --- | --- | --- |
+| 66 mm can, 3 MP, bar typed as 100 mm or 97 mm | 0.4 mm | 1.1 mm | none |
+| Forearm, 3 MP and 12 MP | 0.6 mm | 1.2 mm | none |
+| Forearm, arm moved about 3 mm before one side photo | 0.4 mm | 2.7 mm | none |
+| Forearm, side photos at 25° down | 0.5 mm | 1.2 mm | 4 of 16 |
+| Forearm, side photos at 50° down | 0.6 mm | 1.9 mm | none |
+| Forearm, side photos at 50° down and 25° from straight across the sheet | 0.7 mm | 5.7 mm | none |
+| Forearm, dark skin | 0.4 mm | 0.7 mm | 8 of 16 |
+
+In the steep, slanted photos the sizes over 4 mm out were not flagged: the marks were on the edges, and it is the angle that says too little.
+
+#### Darker skin
+
+The app finds an edge by colour: skin on one side, the sheet's paper or ink on the other. Where skin is nearly as close in colour to what is beside it as paper is, the edge counts as not found. On the rendered dark arm (RGB 92, 62, 48) on a blue-grey table, that was the near edge in one side photo at every line tried from 105 mm on, where the table shows beyond the sheet; a wood-coloured table did the same to light skin. Those lines are not filled until you drag the marks onto the edge. A plain white table, or white paper round the sheet, avoids it: on one, the same arm was read in full.
+
+Real photos will be worse: shadows, sleeves, hair and a table the colour of skin upset the edge guess, and an arm is not a perfect oval. Before relying on it, try it on a can or bottle and compare with a tape, then check a few lines of the arm by tape. The [test rings](#test-rings) are the final check.
 
 ## What is drawn
 
@@ -112,4 +173,8 @@ The readable [folder copies](part-libraries.md) and parts saved to your own libr
 
 ## Code
 
-`src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `cuff.ts` (the cuff, its proposal and updating it), `handEdits.ts` (whether a made part was edited by hand), `worn.ts` (what is worn, the clinician tick and the note in files), `share.ts` (what leaves the project), `MeasurePanel.tsx`, `CuffSection.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).
+`src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `cuff.ts` (the cuff, its proposal and updating it), `handEdits.ts` (whether a made part was edited by hand), `worn.ts` (what is worn, the clinician tick and the note in files), `share.ts` (what leaves the project), `photoValues.ts` (photo and tape in the table), `MeasurePanel.tsx`, `CuffSection.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).
+
+`src/measure/photo/`: `layout.ts` and `sheet.ts` (the marker sheet and its PDF), `vision.ts` (finding the squares and solving the camera with OpenCV, in `vision.worker.ts`), `fit.ts` (the dots, the movement check and the ovals), `viewpoint.ts` (the accepted angles), `outline.ts` (the first guess at the edges) and `PhotoDialog.tsx`. `testScene.ts` renders the test photos and shares none of the camera or fitting code.
+
+OpenCV comes from `@techstark/opencv-js` 4.12.0 (both Apache-2.0; notices in `public/licenses/opencv.txt`, linked from Help). It is a separate file of about 11 MB, loaded only when a photo is added. The marker patterns are the first ten of its `DICT_4X4_50` dictionary.
