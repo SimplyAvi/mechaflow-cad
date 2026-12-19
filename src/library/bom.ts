@@ -7,6 +7,7 @@ import { isBought, isStandardPart, resolvePart, type AssemblyDocument } from '..
 import type { HarnessLine } from '../precision/harness';
 import { processes } from '../precision/processRules';
 import { isUnchosen } from './part';
+import { keyName, keySeat, keyStandardNames, keySteels, ringName, type ShaftPartKind } from './shaftStandards';
 import { itemFor, sharedView, type LibraryView } from './view';
 import type { Category, Price } from './catalog';
 import { checkSelection, verdictLabels } from './selection';
@@ -15,15 +16,15 @@ export interface BomLine {
   key: string;
   name: string;
   kind: 'standard' | 'custom';
-  /** What a standard part is (screw, bearing, motor); null for your own parts. */
-  category: Category | null;
+  /** What a standard part is (screw, bearing, motor, a shaft's key or ring); null for your own parts. */
+  category: Category | ShaftPartKind | null;
   designation: string;
   /** For your own parts, how and from what each is to be made. Null for bought ones. */
   made: { process: string | null; material: string | null } | null;
   quantity: number;
   price: Price | null;
   totalUsd: number | null;
-  /** For standard parts: the worst selection check among the placements. */
+  /** For standard parts: the worst selection check among the placements. A shaft's key or ring is judged with its shaft. */
   check: string;
 }
 export interface Bom {
@@ -70,6 +71,7 @@ export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = 
     }
     groups.set(key, group);
   }
+  for (const [key, { line, quantity }] of shaftParts(assembly, rebuilt)) groups.set(key, { line, quantity, verdicts: [], cautions: new Set() });
   const lines = [...groups.values()]
     .map(({ line, quantity, verdicts, cautions }): BomLine => ({
       ...line, quantity,
@@ -86,6 +88,34 @@ export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = 
     unpricedQuantity: unpriced.reduce((sum, line) => sum + line.quantity, 0),
   };
 }
+
+export const isShaftPart = (line: BomLine): boolean => line.category === 'key' || line.category === 'retaining-ring';
+
+/** The keys and retaining rings the placed parts' shafts take: one key for each keyway in a shaft (a hub's
+ * keyseat takes the same key), and one ring for each groove. Their sizes are the shaft's, so a line is
+ * sized once its part is built. */
+function shaftParts(assembly: AssemblyDocument, rebuilt: Rebuilt | undefined) {
+  const found = new Map<string, { line: Omit<BomLine, 'quantity' | 'totalUsd' | 'check'>; quantity: number }>();
+  const add = (category: ShaftPartKind, name: string, designation: string) => {
+    const key = `${category}:${name}:${designation}`;
+    const entry = found.get(key) ?? { line: { key, name, kind: 'standard' as const, category, designation, made: null, price: null }, quantity: 0 };
+    entry.quantity++;
+    found.set(key, entry);
+  };
+  for (const instance of assembly.instances) {
+    const part = resolvePart(assembly, instance.reference);
+    for (const feature of part.features) {
+      if (feature.kind !== 'ring-groove' && (feature.kind !== 'keyway' || feature.bore)) continue;
+      const diameterMm = rebuilt?.(part)?.solid.seats?.find(seat => seat.featureId === feature.id)?.diameterMm;
+      if (feature.kind === 'ring-groove') add('retaining-ring', diameterMm === undefined ? ringName(0) : ringName(diameterMm), designationFor(diameterMm, 'DIN 471'));
+      else add('key', keyName(feature.standard, diameterMm === undefined ? undefined : keySeat(feature.standard.standard, diameterMm)),
+        designationFor(diameterMm, `${keyStandardNames[feature.standard.standard]}, ${keySteels[feature.standard.grade].label}`));
+    }
+  }
+  return found;
+}
+/** The standard a line is to, saying so where its shaft is not built and the size is not known. */
+const designationFor = (diameterMm: number | undefined, standard: string) => diameterMm === undefined ? `${standard}, sized by its shaft` : standard;
 
 /** A spreadsheet must not run a part's name as a formula. */
 const cell = (value: string | number): string => {

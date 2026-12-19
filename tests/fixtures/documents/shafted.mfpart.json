@@ -1,0 +1,147 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.35",
+  "document": {
+    "kind": "part",
+    "id": "drive-shaft",
+    "definitionId": "drive-shaft-definition",
+    "revision": 1,
+    "versionId": "drive-shaft-v1",
+    "name": "Drive shaft",
+    "units": "mm",
+    "metadata": {},
+    "origin": [
+      0,
+      0,
+      0
+    ],
+    "datumPlanes": [
+      {
+        "id": "plane-xy",
+        "name": "XY",
+        "plane": "XY"
+      },
+      {
+        "id": "plane-xz",
+        "name": "XZ",
+        "plane": "XZ"
+      },
+      {
+        "id": "plane-yz",
+        "name": "YZ",
+        "plane": "YZ"
+      }
+    ],
+    "features": [
+      {
+        "id": "outline",
+        "kind": "sketch",
+        "name": "Sketch",
+        "planeId": "plane-yz",
+        "points": [
+          {
+            "id": "centre",
+            "uv": [
+              0,
+              0
+            ]
+          }
+        ],
+        "entities": [
+          {
+            "id": "round",
+            "kind": "circle",
+            "center": "centre",
+            "radius": 10
+          }
+        ],
+        "dimensions": [
+          {
+            "id": "across",
+            "kind": "diameter",
+            "entityId": "round",
+            "valueMm": 20
+          }
+        ],
+        "constraints": [
+          {
+            "id": "on-origin",
+            "kind": "coincident",
+            "refs": [
+              "centre",
+              "origin"
+            ]
+          }
+        ],
+        "metadata": {}
+      },
+      {
+        "id": "body",
+        "kind": "extrude",
+        "name": "Extrude",
+        "sketchId": "outline",
+        "depthMm": 100,
+        "metadata": {}
+      },
+      {
+        "id": "seat",
+        "kind": "keyway",
+        "name": "Keyway 1",
+        "face": {
+          "featureId": "body",
+          "face": "side:round"
+        },
+        "atMm": 20,
+        "angleDeg": 0,
+        "standard": {
+          "component": "key",
+          "standard": "din6885",
+          "form": "A",
+          "lengthMm": 25,
+          "grade": "C45+C"
+        },
+        "check": {
+          "torqueNm": 40,
+          "matingStrengthMpa": 250
+        },
+        "metadata": {}
+      },
+      {
+        "id": "groove",
+        "kind": "ring-groove",
+        "name": "Ring groove 1",
+        "face": {
+          "featureId": "body",
+          "face": "side:round"
+        },
+        "atMm": 1.5,
+        "fromFarEnd": true,
+        "standard": {
+          "component": "retaining-ring",
+          "standard": "din471"
+        },
+        "check": {
+          "axialN": 2000,
+          "abutment": "sharp"
+        },
+        "metadata": {}
+      }
+    ],
+    "body": {
+      "id": "shaft-body",
+      "featureId": "body",
+      "color": "#8a9099"
+    },
+    "ports": [],
+    "material": {
+      "materialId": "mat-low-carbon-steel",
+      "name": "Low-carbon steel"
+    },
+    "source": {
+      "kind": "custom"
+    },
+    "proposals": []
+  },
+  "metadata": {},
+  "extensions": {}
+}

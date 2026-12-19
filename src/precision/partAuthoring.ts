@@ -1,6 +1,7 @@
 import type { KernelEvaluation } from '../kernel/types';
 import { editDocument } from './documentFile';
-import { featureRefs, identity, isModifier, isSwept, newPart, sketchUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type ScrewReference, type SketchFeature, type SweptFeature } from './documents';
+import { materialOptions } from './massProperties';
+import { ORIGIN, featureRefs, identity, isModifier, isSwept, newPart, sketchUsedBy, type ModifierFeature, type PartDocument, type PartFeature, type PatternLayout, type PlaneFeature, type ScrewReference, type SketchFeature, type SweptFeature } from './documents';
 import { screwName } from '../library/standards';
 import { closedProfile } from './profile';
 import { profileOf } from './sketchGeometry';
@@ -83,7 +84,7 @@ export function setExtrusionDepth(part: PartDocument, featureId: string, depthMm
 }
 
 type AuthoredKind = ModifierFeature['kind'] | SweptFeature['kind'] | 'plane' | 'fastener';
-const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern', fastener: 'Screw' };
+const kindNames: Record<AuthoredKind, string> = { extrude: 'Extrude', revolve: 'Revolve', cut: 'Cut', hole: 'Hole', fillet: 'Fillet', chamfer: 'Chamfer', plane: 'Plane', thread: 'Thread', pattern: 'Pattern', fastener: 'Screw', keyway: 'Keyway', 'ring-groove': 'Ring groove' };
 export const patternNames: Record<PatternLayout['kind'], string> = { linear: 'Linear pattern', circular: 'Circular pattern', mirror: 'Mirror' };
 
 /** "Hole 2": numbered past the highest one so far, so a removed name is not reused. The
@@ -106,6 +107,25 @@ export function newScrewPart(standard: ScrewReference): PartDocument {
   const name = capitalized(screwName(standard)), featureId = identity();
   return editDocument(newPart(name), draft => {
     draft.features = [{ id: featureId, kind: 'fastener', name, standard: { ...standard }, metadata: {} }];
+    draft.body = { id: identity(), featureId, color: '#8a9099' };
+  });
+}
+
+/** An ordinary part to put keyways and ring grooves in: a 20 mm steel shaft 100 mm long, lying along X.
+ * Its diameter is a sketch dimension and its length an extrusion, both changed like any other. */
+export function newShaftPart(name: string): PartDocument {
+  const steel = materialOptions.find(item => item.materialId === 'mat-low-carbon-steel')!;
+  return editDocument(newPart(name), draft => {
+    const plane = draft.datumPlanes.find(item => item.plane === 'YZ')!.id;
+    const sketchId = identity(), circleId = identity(), centerId = identity(), featureId = identity();
+    draft.material = { materialId: steel.materialId, name: steel.name };
+    draft.features = [
+      { id: sketchId, kind: 'sketch', name: 'Sketch', planeId: plane, points: [{ id: centerId, uv: [0, 0] }], entities: [{ id: circleId, kind: 'circle', center: centerId, radius: 10 }],
+        dimensions: [{ id: identity(), kind: 'diameter', entityId: circleId, valueMm: 20 }],
+        // Held on the origin, so changing the diameter leaves the axis where it is.
+        constraints: [{ id: identity(), kind: 'coincident', refs: [centerId, ORIGIN] }], metadata: {} },
+      { id: featureId, kind: 'extrude', name: 'Extrude', sketchId, depthMm: 100, metadata: {} },
+    ];
     draft.body = { id: identity(), featureId, color: '#8a9099' };
   });
 }

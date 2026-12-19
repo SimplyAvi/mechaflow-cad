@@ -7,7 +7,7 @@ import {
 import { analysisProblem } from '../analysis/run';
 import {
   ArcIcon, CenterlineIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon,
-  LayoutLinkIcon, LinearPatternIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, ScrewIcon, TangentIcon, TensionCableIcon, ThreadIcon, VerticalIcon,
+  LayoutLinkIcon, LinearPatternIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, ScrewIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, ShaftIcon, VerticalIcon,
 } from './cadIcons';
 import type { StandardView } from './camera';
 import { isStandardPart, type ConstraintKind } from './documents';
@@ -60,7 +60,7 @@ const constraintIcons: Record<ConstraintKind, LucideIcon> = {
 /** Commands on the open document. With none open they are absent. */
 const onDocument = [
   'save', 'download', 'partTree', 'drawing', 'newSketch', 'editSketch', 'startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon',
-  'extrude', 'revolve', 'editDepth', 'cut', 'hole', 'thread', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
+  'extrude', 'revolve', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
   'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit',
 ] as const;
 
@@ -227,6 +227,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     newDesign: { icon: FilePlus, label: 'New design…', reason: locked, run: onNewDesign },
     newPart: { icon: Box, label: 'New part', reason: locked, run: () => documents.create('part') },
     newScrew: { icon: ScrewIcon, label: 'New screw', hint: 'A standard screw or bolt as a part of its own', reason: locked, run: modeling.newScrew },
+    newShaft: { icon: ShaftIcon, label: 'New shaft', hint: 'A round steel shaft as a part of its own, for keyways and ring grooves', reason: locked, run: modeling.newShaft },
     newAssembly: { icon: Boxes, label: 'New assembly', reason: locked, run: () => documents.create('assembly') },
     open: { icon: FolderOpen, label: 'Open…', shortcuts: [{ key: 'o', mod: true }], reason: locked, run: onOpen },
     save: {
@@ -349,6 +350,8 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       reason: needPart || locked || noScene, run: () => modeling.openFeature('plane'),
     },
     thread: onSolid('Thread', ThreadIcon, 'thread', 'A cosmetic thread on a hole or shaft, recorded with its standard size', () => modeling.openFeature('thread')),
+    keyway: onSolid('Keyway', KeywayIcon, 'keyway', 'A seat for a standard parallel key in a shaft or bore, with a key shear check', () => modeling.openFeature('keyway')),
+    ringGroove: onSolid('Ring groove', RingGrooveIcon, 'ring-groove', 'A groove for a standard retaining ring round a shaft, with an axial load check', () => modeling.openFeature('ring-groove')),
     linearPattern: patterned('Linear pattern', LinearPatternIcon, 'linear', 'Copy cuts and holes along one or two directions'),
     circularPattern: patterned('Circular pattern', CircularPatternIcon, 'circular', 'Copy cuts and holes around an axis'),
     mirror: patterned('Mirror', FlipHorizontal2, 'mirror', 'Copy cuts and holes to the other side of a plane or face'),

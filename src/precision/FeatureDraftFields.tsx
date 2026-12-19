@@ -19,7 +19,7 @@ export function Field({ label, value, onChange, autoFocus }: { label: string; va
 const baseKey = (base: PlaneBase) => base.kind === 'plane' ? base.planeId : faceKey(base.face);
 
 /** Faces of the solid as it stood before this feature, with the words for them. */
-function useFaces(modeling: Modeling) {
+export function useFaces(modeling: Modeling) {
   const { topology, part } = modeling;
   return useMemo(() => topology && part ? faceLabels(topology, part) : [], [topology, part]);
 }
@@ -230,6 +230,8 @@ export const clickHint = (draft: FeatureDraft): string => {
     case 'hole': return 'Click a flat face to place the hole';
     case 'plane': return draft.mode === 'offset' ? 'Click a flat face to offset from it' : 'Click near a corner to put the plane through it';
     case 'thread': return 'Click a hole or shaft to thread it';
+    case 'keyway': return 'Click a shaft or bore to cut the keyway in';
+    case 'ring-groove': return 'Click a shaft to groove it';
     case 'pattern': return draft.aim === 'along' || draft.aim === 'along2' ? 'Click a straight edge to run along'
       : draft.aim === 'around' ? 'Click a round face to turn about' : draft.aim === 'about' ? 'Click a flat face to mirror about'
         : 'Click a cut or hole to copy it';

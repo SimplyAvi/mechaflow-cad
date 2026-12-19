@@ -6,7 +6,9 @@
  * history carries that name through later features. An edge is named by the two
  * faces it separates. See docs/geometry-kernel.md. */
 import type { EvolutionData, OcctKernel, ShapeHandle } from 'occt-wasm';
-import type { EdgeReference, FaceReference, PartFeature, PlaneBase, PlanePoint, SketchFeature, ThreadFeature } from '../precision/documents';
+import type { EdgeReference, FaceReference, KeywayFeature, PartFeature, PlaneBase, PlanePoint, RingGrooveFeature, SketchFeature, ThreadFeature } from '../precision/documents';
+import { keyProblem, keySeat, ringProblem, ringSize } from '../library/shaftStandards';
+import { joinCylinders, materialAlong, shaftFrame, shaftPoint, type ShaftFrame } from '../precision/shaftSeat';
 import { sectionCorners, type PlaneFrame, type Vec3 } from '../precision/model';
 import { followsStandard, overallLength, referenceProblem, screwDims, screwTypes, seatDims, seatProblem, threadInfo, type SeatDims } from '../library/standards';
 import { checkCopies, edgeDirection, patternTransforms, type PatternReferences, type Transform } from '../precision/patterns';
@@ -17,7 +19,7 @@ import { profileOf } from '../precision/sketchGeometry';
 import { threadFits, threadOn } from '../precision/threads';
 import { drawingGeometry, extrusionNormal } from './drawing';
 import { edgeKey, faceAxes, faceKey, fromFaceUV, heldPositions, holdCenter, madeBy, toFaceUV, unsplit } from './references';
-import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid, KernelThread, MeshTolerance } from './types';
+import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSeat, KernelSolid, KernelThread, MeshTolerance } from './types';
 
 const HASHES = 2 ** 30;
 /** TopAbs_ShapeEnum value of a face in the indexed history lists. */
@@ -272,8 +274,12 @@ interface Build {
   makers: Map<string, ToolMaker>;
   /** Where each hole dimensioned from an edge was put. */
   holes: KernelEvaluation['holes'];
+  /** The keyways and ring grooves cut so far. */
+  seats: CutSeat[];
 }
-const newBuild = (part: KernelPart): Build => ({ part, frames: datumFrames(part), makers: new Map(), holes: {} });
+/** A seat as it was cut, with the round face it is in, the name of its floor, and the frame a keyway was measured along. */
+interface CutSeat { seat: Omit<KernelSeat, 'faceKey'>; face: FaceReference; floor: string; frame?: ShaftFrame }
+const newBuild = (part: KernelPart): Build => ({ part, frames: datumFrames(part), makers: new Map(), holes: {}, seats: [] });
 
 function sketchFor(build: Build, sketchId: string): { sketch: SketchFeature; frame: PlaneFrame; profile: ProfileOutline } {
   const sketch = build.part.features.find((feature): feature is SketchFeature => feature.kind === 'sketch' && feature.id === sketchId);
@@ -496,6 +502,115 @@ function seatedTool(kernel: OcctKernel, featureId: string, center: Vec3, inward:
   return onlySolid(kernel, shape, names);
 }
 
+/* Keyways and retaining ring grooves */
+
+/** The faces a round surface is in, more than one where something split it. */
+function piecesOf(kernel: OcctKernel, solid: Named, ref: FaceReference): ShapeHandle[] {
+  const handles = faces(kernel, solid.shape);
+  return solid.names.flatMap((name, i) => name.featureId === ref.featureId && unsplit(name.face) === unsplit(ref.face) ? [handles[i]] : []);
+}
+
+/** The pieces of the round surface a reference names. */
+function roundPieces(kernel: OcctKernel, solid: Named, ref: FaceReference): KernelCylinder[] {
+  const pieces = piecesOf(kernel, solid, ref);
+  if (!pieces.length) throw new FeatureError('The face this feature was placed on no longer exists.');
+  const cylinders = pieces.flatMap(face => cylinderOf(kernel, face) ?? []);
+  const turns = pieces.map(face => { const { uMin, uMax } = kernel.uvBounds(face); return uMax - uMin; });
+  const sameAxis = (a: KernelCylinder, b: KernelCylinder) => {
+    const off = add(b.point, a.point, -1);
+    return Math.hypot(...add(off, a.direction, -dot(off, a.direction))) < 1e-6 && Math.abs(dot(a.direction, b.direction)) > 1 - 1e-9;
+  };
+  // A fillet is a cylinder too, but only part of the way round: what counts is how far round the pieces side by side go.
+  const turn = Math.max(...cylinders.map(piece => {
+    const middle = (piece.fromMm + piece.toMm) / 2;
+    return cylinders.reduce((sum, item, i) => sameAxis(piece, item) && item.fromMm < middle && item.toMm > middle ? sum + turns[i] : sum, 0);
+  }));
+  if (cylinders.length !== pieces.length || turn < Math.PI * 1.5) throw new FeatureError('This goes on a round shaft or bore.');
+  return cylinders;
+}
+
+/** The seats as the finished solid leaves them: a key bears only on what later features kept of its surface. */
+const seatMarks = (kernel: OcctKernel, solid: Named, seats: CutSeat[]): KernelSeat[] => seats.map(({ seat, face, floor, frame }) => {
+  const named = (ref: FaceReference) => solid.names.find(name => unsplit(faceKey(name)) === unsplit(faceKey(ref)));
+  return {
+    ...seat, faceKey: faceKey(named({ featureId: seat.featureId, face: floor }) ?? named(face) ?? face),
+    ...frame && { material: materialAlong(frame, piecesOf(kernel, solid, face).flatMap(item => cylinderOf(kernel, item) ?? [])) },
+  };
+});
+
+const mm = (value: number) => Number(value.toFixed(3));
+
+/** A solid swept from a closed loop, its walls named by the loop's entities. */
+function sweptLoop(kernel: OcctKernel, edges: ShapeHandle[], ids: string[], along: Vec3, featureId: string, holes: number = 0): Named {
+  const wire = (items: ShapeHandle[]) => kernel.makeWire(items);
+  const outline = kernel.makeFace(wire(edges.slice(0, edges.length - holes)));
+  const face = holes ? kernel.addHolesInFace(outline, edges.slice(edges.length - holes).map(edge => wire([edge]))) : outline;
+  return prism(kernel, { face, edges, ids }, along, featureId, { start: 'start', end: 'end' }, id => id);
+}
+
+function cutKeyway(kernel: OcctKernel, build: Build, solid: Named, feature: KeywayFeature): Named {
+  const pieces = roundPieces(kernel, solid, feature.face), cylinder = joinCylinders(pieces);
+  const { radiusMm, internal } = cylinder;
+  const { standard, form, lengthMm } = feature.standard;
+  const seat = keySeat(standard, radiusMm * 2);
+  if (!seat) throw new FeatureError(keyProblem(standard, radiusMm * 2)!);
+  const frame = shaftFrame(cylinder, feature.fromFarEnd, feature.angleDeg);
+  const half = seat.widthMm / 2, side = Math.sqrt(radiusMm ** 2 - half ** 2);
+  const line = (a: Vec3, b: Vec3) => kernel.makeLineEdge(xyz(a), xyz(b));
+  let tool: Named;
+  if (internal) {
+    // Broached the whole length of the bore.
+    const inner = side - 0.1;
+    const corner = (t: number, r: number) => shaftPoint(frame, 0, t, r);
+    const corners = [corner(-half, inner), corner(half, inner), corner(half, seat.hubFloorMm), corner(-half, seat.hubFloorMm)];
+    tool = sweptLoop(kernel, corners.map((point, i) => line(point, corners[(i + 1) % 4])), ['inner', 'side-a', 'floor', 'side-b'], add([0, 0, 0], frame.along, frame.lengthMm), feature.id);
+  } else {
+    const from = feature.atMm, to = from + lengthMm;
+    if (to > frame.lengthMm + 1e-6) throw new FeatureError(`The keyway ends ${mm(to)} mm along a surface that is ${mm(frame.lengthMm)} mm long. Shorten the key or move it toward the end.`);
+    if (form === 'A' && lengthMm <= seat.widthMm) throw new FeatureError(`A form A key is longer than it is wide: this one is ${mm(seat.widthMm)} mm wide.`);
+    if (seat.shaftFloorMm <= 0) throw new FeatureError('The keyseat is deeper than the shaft.');
+    const point = (s: number, t: number) => shaftPoint(frame, s, t, seat.shaftFloorMm);
+    let edges: ShapeHandle[], ids: string[];
+    if (form === 'A') {
+      edges = [
+        line(point(from + half, -half), point(to - half, -half)),
+        kernel.makeArcEdge(xyz(point(to - half, -half)), xyz(point(to, 0)), xyz(point(to - half, half))),
+        line(point(to - half, half), point(from + half, half)),
+        kernel.makeArcEdge(xyz(point(from + half, half)), xyz(point(from, 0)), xyz(point(from + half, -half))),
+      ];
+      ids = ['side-a', 'end-b', 'side-b', 'end-a'];
+    } else {
+      const corners = [point(from, -half), point(to, -half), point(to, half), point(from, half)];
+      edges = corners.map((corner, i) => line(corner, corners[(i + 1) % 4]));
+      ids = ['side-a', 'end-b', 'side-b', 'end-a'];
+    }
+    tool = sweptLoop(kernel, edges, ids, add([0, 0, 0], frame.out, radiusMm + 0.1 - seat.shaftFloorMm), feature.id);
+  }
+  const next = removeMaterial(kernel, solid, tool, feature.id, 'The keyway misses the solid.');
+  build.seats.push({
+    seat: { featureId: feature.id, diameterMm: mm(radiusMm * 2), material: materialAlong(frame, pieces), internal },
+    face: feature.face, floor: internal ? 'floor' : 'start', frame,
+  });
+  return next;
+}
+
+function cutGroove(kernel: OcctKernel, build: Build, solid: Named, feature: RingGrooveFeature): Named {
+  const pieces = roundPieces(kernel, solid, feature.face), cylinder = joinCylinders(pieces);
+  if (cylinder.internal) throw new FeatureError('This ring groove goes round a shaft. Rings for bores are not in the table.');
+  const diameterMm = cylinder.radiusMm * 2;
+  const ring = ringSize(diameterMm);
+  if (!ring) throw new FeatureError(ringProblem(diameterMm)!);
+  const frame = shaftFrame(cylinder, feature.fromFarEnd);
+  const from = feature.atMm, to = from + ring.grooveWidthMm;
+  if (to > frame.lengthMm + 1e-6) throw new FeatureError(`The groove ends ${mm(to)} mm along a surface that is ${mm(frame.lengthMm)} mm long. Move it toward the end.`);
+  const centre = xyz(shaftPoint(frame, from, 0, 0));
+  const circle = (radius: number) => kernel.makeCircleEdge(centre, xyz(frame.along), radius);
+  const tool = sweptLoop(kernel, [circle(cylinder.radiusMm + 0.1), circle(ring.grooveDiameterMm / 2)], ['outer', 'floor'], add([0, 0, 0], frame.along, ring.grooveWidthMm), feature.id, 1);
+  const next = removeMaterial(kernel, solid, tool, feature.id, 'The groove misses the solid.');
+  build.seats.push({ seat: { featureId: feature.id, diameterMm: mm(diameterMm), material: materialAlong(frame, pieces), internal: false }, face: feature.face, floor: 'floor' });
+  return next;
+}
+
 /** A standard screw: its shank running down -Z from under the head, the head above, and its hex socket.
  * A dome or a cross recess is not modeled, and a socket is drawn half the head's height deep. */
 function screwSolid(kernel: OcctKernel, feature: Extract<PartFeature, { kind: 'fastener' }>): Named {
@@ -582,6 +697,8 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
     checkThread(kernel, solid, feature);
     return solid;
   }
+  if (feature.kind === 'keyway') return cutKeyway(kernel, build, solid, feature);
+  if (feature.kind === 'ring-groove') return cutGroove(kernel, build, solid, feature);
   if (feature.kind === 'pattern') {
     // A copied pattern brings what it copies, so a tool reached twice is used once.
     const originals: ToolMaker = (against, pad) => [...new Map(feature.sources.flatMap(id => {
@@ -681,7 +798,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
 
 /* Display data */
 
-function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], tolerance?: MeshTolerance): KernelSolid {
+function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], seats: KernelSeat[], tolerance?: MeshTolerance): KernelSolid {
   const box = kernel.getBoundingBox(solid.shape, false);
   const size = Math.hypot(box.xmax - box.xmin, box.ymax - box.ymin, box.zmax - box.zmin);
   const mesh = kernel.meshShape(solid.shape, tolerance
@@ -720,7 +837,7 @@ function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], tol
     edges.push({ ref: edge.ref, points, midpoint: edge.midpoint, lengthMm: edge.length, materialSides });
   });
   return {
-    positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faceData, edges, corners: cornerTable(kernel, solid), threads,
+    positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faceData, edges, corners: cornerTable(kernel, solid), threads, seats,
     volumeMm3: kernel.getVolume(solid.shape), areaMm2: kernel.getSurfaceArea(solid.shape),
     bounds: [[box.xmin, box.ymin, box.zmin], [box.xmax, box.ymax, box.zmax]],
   };
@@ -731,13 +848,13 @@ function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named, frames: B
   const base = part.features.find(feature => feature.kind === 'extrude' || feature.kind === 'revolve');
   const sketch = base?.kind === 'extrude' ? part.features.find((feature): feature is SketchFeature => feature.id === base.sketchId) : undefined;
   const frame = sketch ? frames.get(planeKeyOf(sketch)) : undefined;
-  const cuts = new Set(part.features.flatMap(feature => feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'pattern' ? [feature.id] : []));
+  const cuts = new Set(part.features.flatMap(feature => feature.kind === 'cut' || feature.kind === 'hole' || feature.kind === 'pattern' || feature.kind === 'keyway' ? [feature.id] : []));
   return drawingGeometry(kernel, solid.shape, solid.names, frame ? extrusionNormal(frame.n) : null, cuts);
 }
 
 /** Apply a part's features one after another. A feature that fails stops the build there, and
  * the solid returned is the last good one. Nothing is freed: the caller owns every shape. */
-export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named | null; failure: KernelEvaluation['failure']; frames: Build['frames']; holes: Build['holes']; built: number } {
+export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named | null; failure: KernelEvaluation['failure']; frames: Build['frames']; holes: Build['holes']; built: number; seats: CutSeat[] } {
   const build = newBuild(part);
   let solid: Named | null = null, built = 0;
   for (const feature of part.features) {
@@ -747,11 +864,11 @@ export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named
       const message = cause instanceof FeatureError ? cause.message
         : cause instanceof Error && !('code' in cause) ? cause.message
           : 'The geometry kernel could not build this feature.';
-      return { solid, failure: { featureId: feature.id, message }, frames: build.frames, holes: build.holes, built };
+      return { solid, failure: { featureId: feature.id, message }, frames: build.frames, holes: build.holes, built, seats: build.seats };
     }
     built++;
   }
-  return { solid, failure: null, frames: build.frames, holes: build.holes, built };
+  return { solid, failure: null, frames: build.frames, holes: build.holes, built, seats: build.seats };
 }
 
 /** Rebuild a part from its features. A feature that fails stops the rebuild there,
@@ -759,10 +876,10 @@ export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named
  * `brep` also writes that solid out, from the same build its faces are read from. */
 export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, drawing = false, step = false, tolerance }: EvaluateOptions = {}): KernelEvaluation {
   try {
-    const { solid, failure, frames, holes, built } = buildSolid(kernel, part);
+    const { solid, failure, frames, holes, built, seats } = buildSolid(kernel, part);
     const datums = new Set(part.datumPlanes.map(plane => plane.id));
     return {
-      solid: solid ? describe(kernel, solid, threadMarks(kernel, part, solid, built), tolerance) : null, failure,
+      solid: solid ? describe(kernel, solid, threadMarks(kernel, part, solid, built), seatMarks(kernel, solid, seats), tolerance) : null, failure,
       planes: Object.fromEntries([...frames].filter(([id]) => !datums.has(id))),
       holes,
       ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}),

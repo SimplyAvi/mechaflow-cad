@@ -120,6 +120,8 @@ Every kind but self-tapping comes in inch sizes: socket head, button head and co
 
 **New screw** makes a standard screw or bolt as a part of its own, built from the same table, so it can be exported and inserted like any part. Its shape comes from its size alone: nothing is sketched on it, cut from it or added to it, and it has no 2D drawing because it is bought. Placed in an assembly it is listed under Buy and checked like a screw from the library. Its process is never asked for, and its weight is the library's, labelled *Published* or [*Estimated*](weights.md#basis).
 
+Shaft keys and retaining rings work the same way, a reference and a cited table, but are cut into the shaft instead of placed as parts: see [shafts](shafts.md).
+
 ## Sizes of joined parts
 
 A [mate](document-schema.md#mates) only lines two axes up. What it joins is also checked for size (`src/library/holeFit.ts`), however it was joined: picked, dropped, [placed over it](frontend.md#placing-a-part) or made in the Mate form.

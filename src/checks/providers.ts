@@ -8,7 +8,9 @@ import { judgeBolts, ROUGH_LABEL, shearSentence } from '../library/bolts';
 import { asLoaded, planesCaution } from '../library/shearPlanes';
 import { shearPlanesAsDrawn } from '../library/fasteners';
 import { followsHole, followsStandard, screwName, screwOfItemId, shearPerPlaneN } from '../library/standards';
-import { faceKey } from '../kernel/references';
+import { judgeKey, judgeRing, KEY_SOURCE, partYield, RING_SOURCE } from '../library/shaftCheck';
+import { keyName, keySeat, ringName } from '../library/shaftStandards';
+import { faceKey, unsplit } from '../kernel/references';
 import { holeSize } from '../library/holeSizes';
 import { hasNuts, holeTakes, jointsOf, misfits, missingHoles, placeAgain, threadsFitting, twoWays, wantedHole, type Joint } from '../library/joints';
 import { holeFitNotes, lowerFirst } from '../library/holeFit';
@@ -472,6 +474,34 @@ const holeShear: CheckProvider = {
   },
 };
 
+/* A keyway or a ring groove against the torque or axial load stated for it: the key's shear and keyseat
+ * bearing, the ring's and its groove's published capacity. A groove too near the end is reported anyway. */
+const shaftLoads: CheckProvider = {
+  id: 'shaft-loads',
+  run({ parts, units, rebuilt, safetyFactor }) {
+    return parts.flatMap(({ part, instanceId }) => part.features.flatMap((feature): CheckEntry[] => {
+      if (feature.kind !== 'keyway' && feature.kind !== 'ring-groove') return [];
+      const solid = rebuilt(part)?.solid, seat = solid?.seats?.find(item => item.featureId === feature.id);
+      const surface = solid?.faces.find(face => unsplit(faceKey(face.ref)) === unsplit(faceKey(feature.face)))?.ref ?? feature.face;
+      const stated = feature.kind === 'keyway' ? Boolean(feature.check?.torqueNm) : Boolean(feature.check?.axialN);
+      const base = {
+        id: `shaft-loads:${part.id}:${feature.id}`, needs: ['safety-factor'] as NeedId[], components: instanceId ? [instanceId] : [],
+        show: { kind: 'face', partId: part.id, instanceId, faceKey: seat?.faceKey ?? faceKey(surface) } as const,
+        source: feature.kind === 'keyway' ? KEY_SOURCE : RING_SOURCE,
+      };
+      const what = feature.kind === 'keyway' ? 'key' : 'retaining ring';
+      if (!seat) return stated ? [{ ...base, title: `${part.name}, ${feature.name}: ${what}`, state: 'not-checked', why: `The ${feature.name.toLowerCase()} is not built, so its ${what} is not judged.` }] : [];
+      const judged = feature.kind === 'keyway'
+        ? feature.check && judgeKey({ units, factor: safetyFactor.value, diameterMm: seat.diameterMm, material: seat.material, atMm: feature.atMm, internal: seat.internal, reference: feature.standard, check: feature.check, own: partYield(part) })
+        : judgeRing({ units, factor: safetyFactor.value, diameterMm: seat.diameterMm, material: seat.material, atMm: feature.atMm, check: feature.check, own: partYield(part) });
+      if (!judged) return [];
+      const name = feature.kind === 'keyway' ? keyName(feature.standard, keySeat(feature.standard.standard, seat.diameterMm)) : ringName(seat.diameterMm);
+      // A groove that is only too near the end was not judged against a factor.
+      return [{ ...base, title: `${part.name}, ${feature.name}: ${name}`, ...judged, needs: judged.figures ? base.needs : [] }];
+    }));
+  },
+};
+
 /* Every screwed joint against what it carries: each screw's tension and shear, and the material under its head,
  * washer and nut, at the project's required safety factor. Worked out from the design as it is, so it is never
  * older than the design. The material figures are a rough estimate and say so. */
@@ -653,4 +683,4 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
   }];
 }
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];
+export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, shaftLoads, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];

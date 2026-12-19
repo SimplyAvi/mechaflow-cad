@@ -2,6 +2,7 @@
  * parts to buy. Read from the documents each time; nothing is recorded here. */
 
 import { billOfMaterials, type BomLine } from '../library/bom';
+import type { Rebuilt } from '../precision/partSolid';
 import { isUnchosen } from '../library/part';
 import type { LibraryView } from '../library/view';
 import { isBought, resolvePart, type CadDocument, type PartDocument } from '../precision/documents';
@@ -37,7 +38,7 @@ export const sourcingDocuments = (documents: CadDocument[]): CadDocument[] => [
   ...documents.filter(document => document.kind === 'part' && !isBought(document)),
 ];
 
-export function designNeeds(design: CadDocument, documents: CadDocument[], library?: LibraryView): DesignNeeds {
+export function designNeeds(design: CadDocument, documents: CadDocument[], library?: LibraryView, rebuilt?: Rebuilt): DesignNeeds {
   if (design.kind === 'part') {
     const custom = isBought(design) ? [] : [{ key: design.versionId, part: design, placed: 1, newer: null }];
     return { custom: design.body ? custom : [], notModeled: design.body || !custom.length ? [] : [design.name], standard: [], harness: [], unroutedRuns: 0, unchosen: [] };
@@ -65,7 +66,7 @@ export function designNeeds(design: CadDocument, documents: CadDocument[], libra
     else custom.set(model.placeable.versionId, { key: model.placeable.versionId, part: model.placeable, placed: 0, newer: null });
   }
 
-  const standard = billOfMaterials(design, library).lines.filter(line => line.kind === 'standard');
+  const standard = billOfMaterials(design, library, rebuilt).lines.filter(line => line.kind === 'standard');
   const { lines: harness, unrouted: unroutedRuns } = harnessBill(design);
   return { custom: [...custom.values()].sort((a, b) => a.part.name.localeCompare(b.part.name)), notModeled, standard, harness, unroutedRuns, unchosen };
 }
