@@ -288,6 +288,76 @@ function widened(hole: Hole, below: number, above: number): Hole {
   };
 }
 
+interface RoundWall { foot: Vector3; axis: Vector3; low: number; high: number; faces: KernelFace[] }
+
+/** The walls these round faces make, each in one unbroken stretch of its axis. */
+function roundWalls(faces: KernelFace[]): RoundWall[] {
+  const walls: RoundWall[] = [];
+  const pieces = faces.flatMap((face): RoundWall[] => {
+    const { cylinder } = face;
+    if (!cylinder?.internal) return [];
+    const axis = upward(new Vector3(...cylinder.direction).normalize());
+    const ends = [cylinder.fromMm, cylinder.toMm].map(along => new Vector3(...unit(cylinder.point, cylinder.direction, along)));
+    const [low, high] = ends.map(end => end.dot(axis)).sort((a, b) => a - b);
+    return [{ foot: ends[0].clone().addScaledVector(axis, -ends[0].dot(axis)), axis, low, high, faces: [face] }];
+  });
+  for (const piece of pieces.sort((a, b) => a.low - b.low)) {
+    const wall = walls.find(item => item.axis.dot(piece.axis) > 1 - 1e-6 && item.foot.distanceTo(piece.foot) <= LINE_TOLERANCE_MM && piece.low <= item.high + 1e-6);
+    if (!wall) { walls.push(piece); continue; }
+    wall.high = Math.max(wall.high, piece.high);
+    wall.faces.push(...piece.faces);
+  }
+  return walls;
+}
+
+/** Whether a wall goes all the way round its axis, on no side less than half as deep as on another. A mouth in a round
+ * shaft or a tube is deeper on some sides than on others; a hole that breaks out of its part has a side with no wall. */
+function goesRound(solid: KernelSolid, { foot, axis, faces }: RoundWall): boolean {
+  const turn = Math.PI * 2, across = new Vector3(...(Math.abs(axis.z) < 0.9 ? [0, 0, 1] : [1, 0, 0]) as Vec3).cross(axis).normalize(), side = axis.clone().cross(across);
+  const wrapped = (angle: number) => angle - turn * Math.round(angle / turn);
+  // The wall unrolled: each triangle by the angle of its first corner, and its corners by their angle past that one.
+  const triangles = faces.flatMap(face => Array.from({ length: face.triangleCount }, (_, i) => {
+    const corners = [0, 1, 2].map(corner => {
+      const point = new Vector3().fromArray(solid.positions, solid.indices[(face.triangleStart + i) * 3 + corner] * 3), out = point.clone().sub(foot);
+      return { angle: Math.atan2(out.dot(side), out.dot(across)), along: point.dot(axis) };
+    });
+    return { angle: corners[0].angle, corners: corners.map(({ angle, along }) => ({ past: wrapped(angle - corners[0].angle), along })) };
+  }));
+  const angles = triangles.flatMap(({ angle, corners }) => corners.map(({ past }) => angle + past - turn * Math.floor((angle + past) / turn))).sort((a, b) => a - b);
+  if (!angles.length) return false;
+  const depthAt = (angle: number) => triangles.reduce((sum, triangle) => {
+    const past = wrapped(angle - triangle.angle);
+    const met = triangle.corners.flatMap((a, i) => {
+      const b = triangle.corners[(i + 1) % 3];
+      return (a.past - past) * (b.past - past) < 0 ? [a.along + (b.along - a.along) * (past - a.past) / (b.past - a.past)] : [];
+    });
+    return met.length === 2 ? sum + Math.abs(met[1] - met[0]) : sum;
+  }, 0);
+  // Between two corners that follow one another no edge starts or ends, so one reading speaks for that side.
+  const depths = angles.flatMap((angle, i) => {
+    const next = angles[i + 1] ?? angles[0] + turn;
+    return next - angle > 1e-4 ? [depthAt((angle + next) / 2)] : [];
+  });
+  return Math.min(...depths) * 2 >= Math.max(...depths);
+}
+
+/** Whether the solid of a revised part keeps a closed wall round each of these holes, as they were before it, and round
+ * every other wall and copy made with them. */
+export function keepsWalls(revised: PartDocument, holes: Hole[], solid: KernelSolid): boolean {
+  return holes.every(hole => {
+    const { featureId, face } = wallFace(revised, hole.ref);
+    const walls = roundWalls(solid.faces.filter(item => madeBy(item.ref, face, featureId)));
+    const stretches = hole.built ?? [{ fromMm: 0, toMm: hole.lengthMm }];
+    return walls.every(wall => goesRound(solid, wall)) && stretches.every(({ fromMm, toMm }) => {
+      const ends = [fromMm, toMm].map(along => new Vector3(...unit(hole.from, hole.axis, along)));
+      return walls.some(({ foot, axis, low, high }) => {
+        const [from, to] = ends.map(end => end.dot(axis)).sort((a, b) => a - b);
+        return ends.every(end => end.clone().addScaledVector(axis, -end.dot(axis)).distanceTo(foot) <= LINE_TOLERANCE_MM) && from < high && to > low;
+      });
+    });
+  });
+}
+
 /** How many planes would cut a screw through this hole, as its own part draws it. A hole through two
  * walls, such as the ears of a U-shaped bracket, holds another part between them: two planes. Null until it is built. */
 export function shearPlanesAsDrawn(part: PartDocument, holeId: string, rebuilt: Rebuilt | undefined): number | null {

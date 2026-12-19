@@ -5,7 +5,7 @@ import { IntentFrontDoor } from '../intent/IntentFrontDoor';
 import { AddRequirement, RequirementList } from '../intent/RequirementList';
 import { proposeStandardParts } from '../library/fasteners';
 import { proposeThreadChange } from '../library/joints';
-import { proposePinSize, resizePins } from '../library/pinCheck';
+import { holesRefused, proposePinSize, resizePins } from '../library/pinCheck';
 import { kernelPart } from '../kernel/types';
 import { proposeFit, seatTrials, type FitOffer } from '../library/holeFit';
 import { SafetyFactorContext } from './safetyFactorContext';
@@ -1139,17 +1139,23 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const proposeFasteners = () => queueStandard('Propose standard parts', document => proposeStandardParts(document, assembling.rebuilt));
   const changeScrews = (jointIds: string[], thread: string) => queueStandard('Change screw size', document => proposeThreadChange(document, jointIds, thread, assembling.library, assembling.rebuilt));
   const checkingPins = useRef(false);
-  /** A pin size is put up for review only once every part it would change builds with it. */
+  /** A pin size is put up for review only once every part it would change can take its holes. */
   const changePins = async (jointIds: string[], diameterMm: number) => {
     const asked = activeDocument;
     if (checkingPins.current) return;
     if (asked?.kind === 'assembly') {
       checkingPins.current = true;
       try {
-        for (const { after } of resizePins(asked, jointIds, diameterMm, assembling.library, assembling.rebuilt).revised.values()) {
-          documents.announce(quantities.prose(`Checking that ${after.name} builds with a Ø${diameterMm} mm hole…`));
-          const { solid, failure } = await modeling.evaluate(kernelPart(after));
-          if (failure || !solid) return documents.announce(quantities.prose(`With a Ø${diameterMm} mm hole, ${after.name} does not build. ${failure?.message ?? ''} Nothing was changed.`));
+        for (const revision of resizePins(asked, jointIds, diameterMm, assembling.library, assembling.rebuilt).revised.values()) {
+          documents.announce(quantities.prose(`Checking that ${revision.after.name} can take a Ø${diameterMm} mm hole…`));
+          let made: Awaited<ReturnType<typeof modeling.evaluate>>;
+          try {
+            made = await modeling.evaluate(kernelPart(revision.after));
+          } catch (cause) {
+            return documents.announce(`The pin size could not be checked because the geometry kernel is not running. ${cause instanceof Error ? cause.message : String(cause)} Nothing was changed.`);
+          }
+          const refused = holesRefused(revision, diameterMm, { solid: made.solid, failure: made.failure?.message ?? null }, assembling.rebuilt);
+          if (refused) return documents.announce(quantities.prose(`${refused} Nothing was changed.`));
         }
       } catch (cause) {
         return documents.announce(cause instanceof Error ? cause.message : String(cause));
@@ -1303,7 +1309,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       return studied ? Object.keys(modeling.facesOf(studied.part).known)[0] : '';
     }),
     ...[...processChecks.values()].map(item => item.state === 'checked' ? `${item.findings.map(finding => finding.state).join('')}${item.size?.check?.status ?? ''}` : item.state),
-    ...[...distinct.map(item => item.part), ...checkTrials].map(item => JSON.stringify(modeling.builds(item))),
+    ...[...distinct.map(item => item.part), ...checkTrials].map(item => {
+      const made = modeling.builds(item);
+      return !made ? '' : 'unavailable' in made ? `unavailable ${made.unavailable}` : made.failure ?? 'built';
+    }),
   ].join() : '';
   const statedFor = useMemo(() => activeDocument ? statedNeeds(activeDocument, charter) : new Map<string, StatedNeed>(), [activeDocument, charter]);
   const layoutOpen = side === 'layout' && assembling.assembly !== undefined && !sketching;

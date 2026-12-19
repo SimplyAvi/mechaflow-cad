@@ -418,11 +418,10 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const builds = (used: PartDocument) => {
     const rebuild = checked.find(item => item.id === used.versionId)?.rebuild
       ?? rebuilds[jobs.findIndex(item => item.id === (document?.kind === 'part' ? used.id : used.versionId))];
-    // A kernel that cannot build it has ended too: nothing is offered on the strength of a build that never happened.
-    if (rebuild?.status === 'unavailable') return { failure: rebuild.message };
+    if (rebuild?.status === 'unavailable') return { unavailable: rebuild.message };
     if (rebuild?.status !== 'ready') return null;
     const { solid, failure } = rebuild.evaluation;
-    return { failure: failure?.message ?? (solid ? null : 'It has no solid.') };
+    return { solid, failure: failure?.message ?? null };
   };
   /** A part's named faces, and whether they are known yet, for binding and checking studies. */
   const facesOf = (used: PartDocument): StudyFaces => {
