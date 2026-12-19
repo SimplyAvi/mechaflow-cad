@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { type AroundArm, type BodyReading, type MeasuredReference } from '../precision/documents';
 import { closedProfile } from '../precision/profile';
 import { profileOf } from '../precision/sketchGeometry';
-import { armShape, AROUND_STEPS, ovalPoint } from './armShape';
+import { armShape, AROUND_STEPS, ovalOf, ovalPoint } from './armShape';
 import { CUFF_DEFAULTS, FLARE_LENGTH_MM, FLARE_MM, NO_THUMB_RELIEF, RELIEF_MM, reliefNotes, cuffLayout, cuffRecord, type CuffRole, type CuffSettings } from './cuff';
 import { startKernel, measured, reading, piece, built } from './cuffTestSupport';
 
@@ -35,6 +35,19 @@ function standOff(positions: ArrayLike<number>, liftMm: number): number[] {
     found.push(inside ? -nearest : nearest);
   }
   return found;
+}
+
+/** The lines where a solid's mesh crosses a distance along the arm, across and up from its middle line. */
+function slice(solid: { positions: ArrayLike<number>; indices: ArrayLike<number> }, atMm: number, liftMm: number): [[number, number], [number, number]][] {
+  return Array.from({ length: solid.indices.length / 3 }, (_, i) => {
+    const corners = [0, 1, 2].map(k => [0, 1, 2].map(axis => solid.positions[solid.indices[i * 3 + k]! * 3 + axis]!));
+    return corners.flatMap((a, k) => {
+      const b = corners[(k + 1) % 3]!;
+      if ((a[0]! < atMm) === (b[0]! < atMm)) return [];
+      const t = (atMm - a[0]!) / (b[0]! - a[0]!);
+      return [[a[1]! + t * (b[1]! - a[1]!), a[2]! + t * (b[2]! - a[2]!) - liftMm] as [number, number]];
+    });
+  }).filter((cross): cross is [[number, number], [number, number]] => cross.length === 2);
 }
 
 // The real kernel takes several seconds a build, more on a busy runner.
@@ -77,6 +90,27 @@ describe('the shape of a forearm cuff', { timeout: 60_000 }, () => {
     expect(solid.faces.filter(face => face.ref.featureId === rounded.id).length).toBeGreaterThanOrEqual(24);
   });
 
+  // A wrist bump too near the end for a section of its own, and a slim arm read at more places than the blend follows.
+  it.each(([
+    ['a bump near the wrist end', [reading('a', 15, 176, 60), reading('b', 27, 192, 67), reading('c', 45, 180, 61), reading('d', 105, 220, 72)]],
+    ['bumps near both ends', [reading('a', 15, 176, 60), reading('b', 30, 190, 66), reading('c', 95, 222, 76), reading('d', 110, 215, 71)]],
+    ['readings every 13 mm', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => reading(`m${i}`, 15 + i * 13, 150 + i * 7 + i % 2 * 3, 53 + i * 2 + i % 2))],
+  ] as [string, BodyReading[]][]))('is nowhere inside the arm as measured at any reading: %s', (_name, readings) => {
+    const part = piece('liner', { ventMm: 0, straps: 0 }, { ...measured, readings }), solid = built(part), lift = cuffRecord(part)!.liftMm;
+    for (const { distanceMm, circumferenceMm, widthMm } of readings.slice(1, -1)) {
+      const oval = ovalOf(widthMm!, circumferenceMm!);
+      // How far past the oval's furthest line a point is, over every direction: below zero, it is inside.
+      const outside = ([u, v]: [number, number]) => Math.max(...Array.from({ length: 360 }, (_, k) => {
+        const direction = k * Math.PI / 180, [a, b] = ovalPoint(oval, direction);
+        return (u - a) * Math.cos(direction) + (v - b) * Math.sin(direction);
+      }));
+      const points = slice(solid, distanceMm! + 1e-3, lift).flat();
+      expect(points.length).toBeGreaterThan(20);
+      // The mesh cuts corners by a few hundredths.
+      expect([distanceMm, Math.min(...points.map(outside))]).toEqual([distanceMm, expect.toSatisfy((least: number) => least > -0.1)]);
+    }
+  });
+
   const point = (id: string, kind: 'bony' | 'sore', name: string, distanceMm: number, around: AroundArm) => ({ id, kind, name, distanceMm, around });
   const marked: MeasuredReference = { ...measured, points: [
     point('p', 'bony', 'Knob', 40, 'little'), point('q', 'sore', 'Graze', 100, 'thumb'), point('r', 'bony', 'Elbow tip', 250, 'underneath'), point('t', 'bony', 'Ridge', 100, 'top'),
@@ -114,6 +148,14 @@ describe('the shape of a forearm cuff', { timeout: 60_000 }, () => {
       expect(solid.faces.some(face => face.ref.featureId === `cuff-${role}/relief-edges`)).toBe(true);
     });
 
+  it.each(['shell', 'liner'] as const)('cuts the relief through the %s where an edge of it cannot be rounded', role => {
+    const reference: MeasuredReference = { ...measured, readings: [reading('a', 10, 148, 56), reading('b', 130, 148, 56)], points: [point('p', 'bony', 'Knob', 70, 'little')] };
+    const solid = built(piece(role, { ventMm: 0, straps: 0, openingPercent: 50 }, reference)), cut = `cuff-${role}/relief1`;
+    expect(solid.faces.some(face => face.ref.featureId === cut)).toBe(true);
+    const square = solid.edges.filter(edge => edge.ref!.faces.some(face => face.featureId === cut) && edge.ref!.faces.some(face => face.featureId === `cuff-${role}/loft`));
+    expect(square.length).toBeGreaterThan(0);
+  });
+
   // Both lower diagonals at one distance, on an adult's wrist and on a child's arm.
   it.each(([
     ['an adult wrist', [reading('a', 10, 176, 62), reading('b', 80, 176, 62)]],
@@ -124,17 +166,9 @@ describe('the shape of a forearm cuff', { timeout: 60_000 }, () => {
     // How far round the arm the material leaves open at 45 mm, from slices through the mesh there.
     const angles: number[] = [];
     let radius = 0;
-    for (let i = 0; i < solid.indices.length; i += 3) {
-      const corners = [0, 1, 2].map(k => [0, 1, 2].map(axis => solid.positions[solid.indices[i + k]! * 3 + axis]!));
-      const cross = corners.flatMap((a, k) => {
-        const b = corners[(k + 1) % 3]!;
-        if ((a[0]! < 45.01) === (b[0]! < 45.01)) return [];
-        const t = (45.01 - a[0]!) / (b[0]! - a[0]!);
-        return [[a[1]! + t * (b[1]! - a[1]!), a[2]! + t * (b[2]! - a[2]!) - lift] as const];
-      });
-      if (cross.length < 2) continue;
+    for (const cross of slice(solid, 45.01, lift)) {
       for (let k = 0; k <= 20; k++) {
-        const u = cross[0]![0] + (cross[1]![0] - cross[0]![0]) * k / 20, v = cross[0]![1] + (cross[1]![1] - cross[0]![1]) * k / 20;
+        const u = cross[0][0] + (cross[1][0] - cross[0][0]) * k / 20, v = cross[0][1] + (cross[1][1] - cross[0][1]) * k / 20;
         if (v < 0) { angles.push(Math.atan2(u, -v)); radius = Math.max(radius, Math.hypot(u, v)); }
       }
     }

@@ -95,14 +95,16 @@ Print them, slip them on, and correct the table where one is tight or loose. **U
 
 The cuff then joins the [proposal queue](frontend.md#proposals), drawn in dashed blue round the arm before anything is built. It needs two complete readings. From a part document it goes into a new assembly that holds a copy of the measurements. It arrives as two parts, each accepted or turned down on its own:
 
-- **The shell**, a stiff PETG trough: a loft through rounded bands at both ends, at the readings between and no more than 50 mm apart, open along the top, with vent holes in its sides and floor and a slot for each strap end.
+- **The shell**, a stiff PETG trough: a loft through rounded bands at both ends, at the readings between and no more than about 50 mm apart on most arms, open along the top, with vent holes in its sides and floor and a slot for each strap end.
 - **The liner**, soft TPU that fills the gap between the arm and the shell, printed standing on its end so it can be washed. **Foam** instead is a part to cut by hand, with nothing to print. A cuff is always padded: there is no choice of none.
 
 Both **flare** out by 2 mm over the last 24 mm at each end, and their end edges are rounded, by up to 3 mm, as the edges of the opening are.
 
 Accepted, they are ordinary parts (sketches, planes, a loft, cuts, patterns and fillets) to open, edit and export like any other. Because of the rounded ends a full cuff takes some seconds to build.
 
-The inside is the arm's oval pushed out by the gap, each section drawn as four arcs that join at the diagonals. Between the flared ends it follows the measured surface to within about 1 mm, so it can stand off the arm by up to that much more or less than the gap. It never reaches past the first or last reading.
+The inside is the arm's oval pushed out by the gap, each section drawn as four arcs that join at the diagonals, just wide enough to go round the arm as measured there. Between the flared ends it follows the measured surface to within about 1 mm on an arm that tapers evenly, so it can stand off the arm by up to that much more or less than the gap. Where readings jump up and down it can be further off between them. It never reaches past the first or last reading.
+
+A cuff has at most eight sections. A reading less than 29 mm from an end of the cuff, or one more than the sections can take, gets none of its own. The sections either side of it are widened where needed, so the cuff is never drawn inside the arm as measured at a reading, but it may stand further off there. The proposal's reasons, and the cuff's numbers once it is accepted, say which readings these are.
 
 | Number | Starts as | Means |
 | --- | --- | --- |
@@ -118,12 +120,12 @@ Numbers can be changed in the proposal while it waits, or under **Forearm cuff**
 
 ### Relief over marked points
 
-A **bony point** marked in the table and under the cuff gets a round opening 22 mm across through the liner and the shell, cut square to the skin over that place only, with its edges rounded by up to 1 mm. It is closed all the way round and well inside the cuff: no relief is ever cut through an end or the edge of the opening. Round the arm it opens a little more where the arm curves, never over 27.5 mm. Each is a sketch and a cut on a plane of its own, which two guide lines place. A strap slot moves along to stay clear of it, and a vent that would run into it is left out. Now and then one is 23.5 or 25 mm across, where one of 22 mm would have no edge the kernel could be told to round. The panel says on screen what became of each marked point. The proposal's reasons also say how many places got none for one of the first three reasons below, naming none. Pad around such a spot or have a clinician check it.
+A **bony point** marked in the table and under the cuff gets a round opening 22 mm across through the liner and the shell, cut square to the skin over that place only, with its edges rounded by up to 1 mm. It is closed all the way round and well inside the cuff: no relief is ever cut through an end or the edge of the opening. Round the arm it opens a little more where the arm curves, never over 27.5 mm. Each is a sketch and a cut on a plane of its own, which two guide lines place. A strap slot moves along to stay clear of it, and a vent that would run into it is left out. Now and then an edge of one has no wall the kernel could be told to round it from. It is cut all the same with that edge left square, and the panel and the proposal's reasons say to **smooth it by hand before wear**. The panel says on screen what became of each marked point. The proposal's reasons also say how many places got none for one of the first three reasons below, naming none. Pad around such a spot or have a clinician check it.
 
 - A place where an opening would leave less than 8 mm of the cuff to the wrist end, the elbow end or the edge of the opening along the top gets none, so the cuff is left whole there.
 - A place where the straps asked for would then have no clear slot gets none: the straps are kept. Fewer or narrower straps may give it one.
 - Where the arm curves too tightly for an opening that size, none is cut.
-- Sore spots, scars and other points get no opening; have a clinician check them.
+- Sore spots, scars and other points under the cuff get no opening; have a clinician check them.
 - A point outside the cuff, inside the open top, or on the thumb or little-finger side of an arm that has not been said to be left or right gets no opening, and the panel says which and why.
 - A point in or within 3 mm of the opening over one higher in the table gets none of its own, so a bump marked twice is cut once and the openings never join up.
 - There is never relief at the **base of the thumb**: it lies past the wrist crease, where nothing is measured.

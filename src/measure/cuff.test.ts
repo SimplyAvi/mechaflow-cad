@@ -133,6 +133,44 @@ describe('a forearm cuff', () => {
     expect(reasons).not.toMatch(/Ulna|Radius|bony/i);
   });
 
+  it('says which readings have no section of their own, on screen and in the reasons', () => {
+    const bump = [reading('a', 15, 176, 60), reading('b', 27, 192, 67), reading('c', 45, 180, 61), reading('d', 105, 220, 72)];
+    const reference: MeasuredReference = { ...measured, readings: bump };
+    const layout = cuffLayout(reference, CUFF_DEFAULTS);
+    expect(layout.stations.map(station => station.atMm)).not.toContain(27);
+    expect(layout.notes.join()).toContain('No section of its own for the reading at 27 mm');
+    const [shell] = proposals(proposeCuff(withReference(newAssembly('Arm'), reference)));
+    expect(shell!.rationale.join()).toContain('No section of its own for the reading at 27 mm');
+    expect(cuffLayout(measured, CUFF_DEFAULTS).notes).toEqual([]);
+    // One every 15 mm is more than the blend can follow: those left out are said, and none is lost.
+    const many: MeasuredReference = { ...measured, readings: Array.from({ length: 13 }, (_, i) => reading(`m${i}`, 15 + i * 15, 176 + i * 9, 62 + i * 2.4)) };
+    const close = cuffLayout(many, CUFF_DEFAULTS), noted = close.notes.join();
+    for (const { distanceMm } of many.readings) {
+      expect(close.stations.some(station => station.atMm === distanceMm)).toBe(!noted.includes(` ${distanceMm} mm`));
+    }
+  });
+
+  it('keeps a 22 mm relief whose edges cannot all be rounded, and says to smooth them by hand', () => {
+    const reference: MeasuredReference = { ...measured, readings: [reading('a', 10, 148, 56), reading('b', 130, 148, 56)], points: [bony('Ulna', 70, 'little')] };
+    const layout = cuffLayout(reference, { ...CUFF_DEFAULTS, openingPercent: 50 });
+    expect(layout.reliefs).toHaveLength(1);
+    expect(reliefNotes(reference, layout)[0]).toBe('Relief opening cut over Ulna at 70 mm. Not all its edges could be rounded: smooth them by hand before wear.');
+    const proposed = proposeCuff(withReference(newAssembly('Arm'), reference));
+    const reasons = proposals(editProposal(proposed, proposals(proposed)[0]!.id, { 'cuff.opening': '50' }))[0]!.rationale.join('\n');
+    expect(reasons).toContain('1 relief opening of 22 mm, with edges rounded where they can be');
+    expect(reasons).toContain('1 relief opening has edges that could not be rounded. Smooth them by hand before wear.');
+  });
+
+  it('says of a sore spot what it says of a bony one where nothing covers it or it cannot be placed', () => {
+    const sore = (around: AroundArm, distanceMm = 100) => ({ id: around, kind: 'sore' as const, name: 'Graze', distanceMm, around });
+    const note = (reference: MeasuredReference, settings = CUFF_DEFAULTS) => reliefNotes(reference, cuffLayout(reference, settings))[0];
+    expect(note({ ...measured, points: [sore('top')] })).toContain('is in the opening, so nothing covers it');
+    expect(note({ ...measured, points: [sore('top-little')] }, { ...CUFF_DEFAULTS, openingPercent: 90 })).toContain('is in the opening, so nothing covers it');
+    expect(note({ ...measured, points: [sore('top-little')] }, { ...CUFF_DEFAULTS, openingPercent: 40 })).toContain('is under the cuff and gets no relief opening');
+    expect(note({ ...measured, arm: null, points: [sore('thumb')] })).toContain('cannot be placed');
+    expect(note({ ...measured, arm: null, points: [sore('underneath')] })).toContain('is under the cuff');
+  });
+
   it('refuses one strap too wide for the cuff in words of one strap', () => {
     expect(() => cuffLayout(measured, { ...CUFF_DEFAULTS, straps: 1, strapWidthMm: 50, toMm: 75 }))
       .toThrow('A strap 50 mm wide does not fit on a 60 mm cuff. Use a narrower one.');
@@ -218,6 +256,10 @@ describe('the cuff proposal', () => {
     expect(() => editProposal(proposed, shell!.id, { 'cuff.liner': 'None' })).toThrow(/Liner must be one of Soft TPU, Foam\./);
     expect(proposals(editProposal(thick, shell!.id, { 'cuff.liner': 'Foam' })).map(item => item.title)).toEqual(['Forearm cuff shell', 'Cuff liner, 3 mm foam']);
     expect(() => editProposal(proposed, shell!.id, { 'cuff.to': 400 })).toThrow(/cannot reach past the readings/);
+    for (const blank of ['', '  ']) {
+      expect(() => editProposal(proposed, shell!.id, { 'cuff.straps': blank })).toThrow('Straps must be a number.');
+      expect(() => editProposal(proposed, shell!.id, { 'cuff.opening': blank })).toThrow('Opening, % of arm width must be a number.');
+    }
   });
 
   it('is remade from a changed table while it waits, keeping the numbers already set', () => {

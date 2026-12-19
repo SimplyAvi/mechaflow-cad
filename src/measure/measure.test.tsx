@@ -82,6 +82,21 @@ describe('measuring an arm', () => {
     expect(screen.queryByRole('region', { name: 'This assembly is empty' })).not.toBeInTheDocument();
   });
 
+  it('drops the old line on a marked point once it can be placed, though another reads the same', async () => {
+    await workspace();
+    await measureSomething();
+    fill(1, 15, 165, 58);
+    fill(2, 195, 262, 93);
+    fireEvent.click(button('Mark a point'));
+    fireEvent.click(button('Mark a point'));
+    const lines = () => within(within(panel()).getByRole('list', { name: 'Relief over marked points' })).getAllByRole('listitem').map(item => item.textContent);
+    const before = lines();
+    expect(before.filter(line => line!.includes('cannot be placed'))).toHaveLength(2);
+    type('Point 1, distance from wrist', '250');
+    expect(lines()).toHaveLength(before.length);
+    expect(lines().filter(line => line!.includes('cannot be placed'))).toHaveLength(1);
+  });
+
   it('marks a number that cannot be right, and keeps what was typed', async () => {
     await workspace();
     await measureSomething();

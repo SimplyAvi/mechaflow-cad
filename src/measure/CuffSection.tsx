@@ -36,7 +36,7 @@ const waitingSettings = (document: CadDocument): CuffSettings | undefined => doc
 function Reliefs({ reference, settings }: { reference: MeasuredReference; settings: CuffSettings }) {
   let notes: string[];
   try { notes = reliefNotes(reference, cuffLayout(reference, settings)); } catch { return null; }
-  return <ul className="measure-relief" aria-label="Relief over marked points">{notes.map(note => <li key={note}>{note}</li>)}</ul>;
+  return <ul className="measure-relief" aria-label="Relief over marked points">{notes.map((note, i) => <li key={i}>{note}</li>)}</ul>;
 }
 
 /** Asked every time before a cuff is proposed. */

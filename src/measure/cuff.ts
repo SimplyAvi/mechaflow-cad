@@ -60,6 +60,11 @@ export const CUFF_MIN_LENGTH_MM = 60;
 const STATION_MM = 50;
 /** Interpolated sections this near an end would make the blend crease. */
 const NEAR_END_MM = 5;
+/** Through this many sections or fewer the kernel's blend is the one curve that passes through them
+ * all, so `bandAlong` knows where it goes. Through more it swings out between them. */
+const MOST_SECTIONS = 8;
+/** More than `bandAlong` is out by against the kernel's blend on any arm that does not zigzag. */
+const BLEND_ERROR_MM = 0.1;
 /** Wall left between a vent or slot and the ends of the cuff, the opening or each other. */
 const END_WEB_MM = 8;
 const SLOT_HEIGHT_MM = 4;
@@ -88,9 +93,6 @@ const RELIEF_ROUND_MOST_MM = 1;
 /** A wall of the band names a relief's rounded edge only where the relief reaches at least this far
  * into it, and stops at least this far short of crossing it from side to side, radians. */
 const WALL_MARGIN = Math.PI / 120;
-/** The sizes a relief is tried at. The wider ones are only for the rare place where one the usual
- * size all but spans a wall of the band, so no wall certainly carries its edge. */
-const RELIEF_SIZES_MM = [RELIEF_MM, RELIEF_MM + 1.5, RELIEF_MM + 3];
 
 const mm = (value: number) => `${Number(value.toFixed(1))} mm`;
 const tidy = (value: number) => Number(value.toFixed(3));
@@ -113,10 +115,10 @@ const QUARTER = Math.PI / 2;
 /** The least turn of an edge's own corner of the band, radians. */
 const LEAST_TURN = Math.PI / 45;
 
-/** The cuff's own oval for a section: the same width and depth as the arm's, with the four arcs
- * meeting at 45 degrees in every section. The arm's ovals move their joins between a flat section
- * and a deep one, and a blend through joins that move bulges and dips by several millimetres. */
-export function cuffOval({ halfWidth: a, halfDepth: b }: Oval): Oval {
+/** The cuff's own oval of a width and depth, with the four arcs meeting at 45 degrees in every section.
+ * The arm's ovals move their joins between a flat section and a deep one, and a blend through joins
+ * that move bulges and dips by several millimetres. */
+function bandOval(a: number, b: number): Oval {
   const shift = (a - b) / (2 - Math.SQRT2);
   const arc = (centerU: number, centerV: number, radius: number, quarter: number): Arc =>
     ({ centerU, centerV, radius, from: (quarter - 0.5) * QUARTER, to: (quarter + 0.5) * QUARTER });
@@ -124,6 +126,17 @@ export function cuffOval({ halfWidth: a, halfDepth: b }: Oval): Oval {
     halfWidth: a, halfDepth: b,
     arcs: [arc(shift, 0, a - shift, 0), arc(0, -shift, b + shift, 1), arc(-shift, 0, a - shift, 2), arc(0, shift, b + shift, 3)],
   };
+}
+
+/** The cuff's oval that just goes round a measured one. They differ most between their joins. */
+function ovalRound(arm: Oval): Oval {
+  const own = bandOval(arm.halfWidth, arm.halfDepth);
+  const reach = (oval: Oval, direction: number) => {
+    const { centerU, centerV, radius } = arcFacing(oval, direction);
+    return centerU * Math.cos(direction) + centerV * Math.sin(direction) + radius;
+  };
+  const short = Math.max(0, ...Array.from({ length: 41 }, (_, i) => (35 + i / 2) * Math.PI / 180).map(direction => reach(arm, direction) - reach(own, direction)));
+  return bandOval(arm.halfWidth + short, arm.halfDepth + short);
 }
 
 /** The two bands of a section, liner then shell, as distances out from the skin's oval. */
@@ -223,10 +236,12 @@ export interface VentRow { firstMm: number; count: number; spacingMm: number; he
  * cuff. `direction` is the way the place faces; `acrossMm` and `heightMm` are where it is on the
  * skin, from the arm's middle line. */
 export interface Relief extends Place {
-  diameterMm: number;
-  /** For each piece, a wall of its band on its inner and outer face that the opening's edge is on. */
+  /** For each piece, a wall of its band that the opening's edge is on, for its inner and its outer
+   * face. An edge with no such wall is left out, and stays square. */
   walls: Record<CuffRole, string[]>;
 }
+/** Whether some edge of a relief is left for the user to smooth. */
+const leftSquare = ({ walls }: Relief): boolean => walls.liner.length + walls.shell.length < 4;
 /** Where a relief is cut: how far along, the way it faces, and where on the skin. */
 interface Place { atMm: number; direction: number; acrossMm: number; heightMm: number }
 
@@ -251,9 +266,6 @@ export interface CuffLayout {
 export type PointFate =
   | { fate: 'relief'; relief: Relief }
   | { fate: 'wrist' | 'elbow' | 'opening' | 'open' | 'outside' | 'unplaced' | 'tight' | 'beside' | 'strap' | 'other' };
-
-/** The cuff's oval at a distance along the arm, at the nearest reading for one a rounding past it. */
-const ovalNear = (shape: ArmShape, atMm: number): Oval => cuffOval(shape.sectionAt(Math.min(shape.toMm, Math.max(shape.fromMm, atMm)))!);
 
 /** A point of a section from a relief's middle: how far round the arm, upward, and how far out. */
 function fromRelief({ direction, acrossMm, heightMm }: Place, [u, v]: readonly [number, number]): { upMm: number; outMm: number } {
@@ -281,83 +293,78 @@ function facingAt(oval: Oval, place: Place, upMm: number, outMm: number): number
 function clearOf(relief: Relief, points: readonly Vec3[], webMm: number): boolean {
   return points.every(([x, u, v]) => {
     const { upMm, outMm } = fromRelief(relief, [u, v]);
-    return outMm < -relief.diameterMm / 2 || Math.hypot(x - relief.atMm, upMm) >= relief.diameterMm / 2 + webMm;
+    return outMm < -RELIEF_MM / 2 || Math.hypot(x - relief.atMm, upMm) >= RELIEF_MM / 2 + webMm;
   });
 }
 
 /** For the inner and outer face of a piece's band, a wall that the edge of a relief is certainly on:
  * one it reaches well into and does not cross from side to side, which would leave two walls of other
- * names. The kernel carries a rounding on round the whole edge from any one of them. Null if some
- * face has no such wall. */
-function reliefWalls(place: Place, radius: number, oval: Oval, edge: number, pieceBands: [number, number]): string[] | null {
+ * names. The kernel carries a rounding on round the whole edge from any one of them. A face with no
+ * such wall is left out. */
+function reliefWalls(place: Place, oval: Oval, edge: number, pieceBands: [number, number]): string[] {
   const stops = bandStops(edge);
   const turned = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
   // The relief's own direction, counted as the band's stops are.
   const middle = place.direction + 2 * Math.PI * Math.round(((stops[0]! + stops.at(-1)!) / 2 - place.direction) / (2 * Math.PI));
-  const walls = (['in', 'out'] as const).map((side, face) => {
-    const reach = [-radius, radius].map(upMm => facingAt(oval, place, upMm, pieceBands[face]!));
-    if (reach.includes(null)) return null;
+  return (['in', 'out'] as const).flatMap((side, face) => {
+    const reach = [-RELIEF_MM / 2, RELIEF_MM / 2].map(upMm => facingAt(oval, place, upMm, pieceBands[face]!));
+    if (reach.includes(null)) return [];
     const [a, b] = reach.map(direction => middle + turned(middle, direction!)).sort((x, y) => x - y) as [number, number];
-    let found: string | null = null, most = WALL_MARGIN;
+    let found: string[] = [], most = WALL_MARGIN;
     stops.slice(1).forEach((to, i) => {
       const from = stops[i]!, overlap = Math.min(b, to) - Math.max(a, from);
-      if (overlap >= most && (from < a - WALL_MARGIN || to > b + WALL_MARGIN)) [found, most] = [`${side}${i}`, overlap];
+      if (overlap >= most && (from < a - WALL_MARGIN || to > b + WALL_MARGIN)) [found, most] = [[`${side}${i}`], overlap];
     });
-    return found as string | null;
+    return found;
   });
-  return walls.some(wall => wall === null) ? null : walls as string[];
 }
 
-/** The relief over a place, or why there is none. One that would leave less than END_WEB_MM of the
- * cuff to an end or to the opening is not cut, so no thin strip or sharp point is ever left. */
-function reliefOver(place: Place, shape: ArmShape, settings: CuffSettings, fromMm: number, toMm: number): PointFate {
-  const left = Math.cos(place.direction) < 0;
+/** What becomes of a marked place under the cuff: the relief over a bony one, or why there is none. One
+ * that would leave less than END_WEB_MM of the cuff to an end or to the opening is not cut, so no
+ * thin strip or sharp point is ever left. */
+function reliefOver(place: Place, bony: boolean, band: Band, settings: CuffSettings, fromMm: number, toMm: number): PointFate {
+  const left = Math.cos(place.direction) < 0, radius = RELIEF_MM / 2;
   const section = (atMm: number) => {
-    const oval = ovalNear(shape, atMm), flareMm = flareAt(atMm, fromMm, toMm), edge = openingDirection(oval, settings, flareMm);
+    const { oval, flareMm } = band.at(atMm), edge = openingDirection(oval, settings, flareMm);
     const facing = left ? Math.PI - edge : edge, turn = Math.atan2(Math.sin(facing - place.direction), Math.cos(facing - place.direction));
     return { oval, rim: edge, edge: place.direction + turn, covered: left ? turn < 0 : turn > 0, pieces: bands(settings, flareMm) };
   };
   const here = section(place.atMm);
-  // How far up the middle of each piece's rounded edge is: well below the place, and it is in the opening.
-  if (here.pieces.some(([inner, outer]) => fromRelief(place, ovalPoint(here.oval, here.edge, (inner + outer) / 2)).upMm < RELIEF_BITE_MM - RELIEF_MM / 2)) return { fate: 'open' };
-  const around = [-RELIEF_MM / 2, RELIEF_MM / 2].map(upMm => facingAt(here.oval, place, upMm, 0));
+  // How far up the middle of each piece's rounded edge is.
+  const rims = here.pieces.map(([inner, outer]) => ({ upMm: fromRelief(place, ovalPoint(here.oval, here.edge, (inner + outer) / 2)).upMm, round: (outer - inner) / 2 }));
+  if (!bony) return { fate: rims.every(({ upMm, round }) => upMm + round < 0) ? 'open' : 'other' };
+  if (rims.some(({ upMm }) => upMm < RELIEF_BITE_MM - radius)) return { fate: 'open' };
+  const around = [-radius, radius].map(upMm => facingAt(here.oval, place, upMm, 0));
   if (around.includes(null) || wayRound(here.oval, around[0]!, around[1]!, 0) > RELIEF_AROUND_MM) return { fate: 'tight' };
-  for (const diameterMm of RELIEF_SIZES_MM) {
-    const radius = diameterMm / 2;
-    if (place.atMm - fromMm < radius + END_WEB_MM) return { fate: 'wrist' };
-    if (toMm - place.atMm < radius + END_WEB_MM) return { fate: 'elbow' };
-    const thin = [-radius, 0, radius].map(off => section(place.atMm + off)).some(at => at.pieces.some(([inner, outer]) => {
-      const top = facingAt(at.oval, place, radius, inner);
-      if (top === null || !at.covered || (left ? top <= at.edge : top >= at.edge)) return true;
-      return wayRound(at.oval, top, at.edge, inner) + (outer - inner) / 2 < END_WEB_MM;
-    }));
-    if (thin) return { fate: 'opening' };
-    const [liner, shell] = here.pieces.map(piece => reliefWalls(place, radius, here.oval, here.rim, piece));
-    if (liner && shell) return { fate: 'relief', relief: { ...place, diameterMm, walls: { liner, shell } } };
-  }
-  return { fate: 'tight' };
+  if (place.atMm - fromMm < radius + END_WEB_MM) return { fate: 'wrist' };
+  if (toMm - place.atMm < radius + END_WEB_MM) return { fate: 'elbow' };
+  const thin = [-radius, 0, radius].map(off => section(place.atMm + off)).some(at => at.pieces.some(([inner, outer]) => {
+    const top = facingAt(at.oval, place, radius, inner);
+    if (top === null || !at.covered || (left ? top <= at.edge : top >= at.edge)) return true;
+    return wayRound(at.oval, top, at.edge, inner) + (outer - inner) / 2 < END_WEB_MM;
+  }));
+  if (thin) return { fate: 'opening' };
+  const [liner, shell] = here.pieces.map(piece => reliefWalls(place, here.oval, here.rim, piece)) as [string[], string[]];
+  return { fate: 'relief', relief: { ...place, walls: { liner, shell } } };
 }
 
 /** What becomes of each marked point, in the table's order: an earlier relief keeps its place, and
  * the straps keep theirs, so a relief that `strapsFit` says would leave a slot nowhere to go is not cut. */
-function pointFates(reference: MeasuredReference, shape: ArmShape, settings: CuffSettings, fromMm: number, toMm: number, strapsFit: (reliefs: readonly Relief[]) => boolean): PointFate[] {
+function pointFates(reference: MeasuredReference, band: Band, settings: CuffSettings, fromMm: number, toMm: number, strapsFit: (reliefs: readonly Relief[]) => boolean): PointFate[] {
   const reliefs: Relief[] = [];
   return reference.points.map((point): PointFate => {
     if (point.distanceMm === null) return { fate: 'unplaced' };
     if (point.distanceMm < fromMm - 1e-6 || point.distanceMm > toMm + 1e-6) return { fate: 'outside' };
-    if (point.kind !== 'bony') return { fate: 'other' };
     const direction = directionAround(point.around, reference.arm);
     if (direction === null) return { fate: 'unplaced' };
     if (point.around === 'top') return { fate: 'open' };
-    const [u, v] = ovalPoint(ovalNear(shape, point.distanceMm), direction);
-    const found = reliefOver({ atMm: point.distanceMm, direction, acrossMm: tidy(u), heightMm: tidy(v) }, shape, settings, fromMm, toMm);
+    const [u, v] = ovalPoint(band.at(point.distanceMm).oval, direction);
+    const found = reliefOver({ atMm: point.distanceMm, direction, acrossMm: tidy(u), heightMm: tidy(v) }, point.kind === 'bony', band, settings, fromMm, toMm);
     if (found.fate !== 'relief') return found;
     const { relief } = found, middle = ({ atMm, acrossMm, heightMm }: Relief): Vec3 => [atMm, acrossMm, heightMm];
-    const meets = (other: Relief) => {
-      const [mine, theirs] = [relief.diameterMm / 2 + RELIEF_WEB_MM, other.diameterMm / 2 + RELIEF_WEB_MM];
-      return Math.hypot(...middle(relief).map((value, i) => value - middle(other)[i]!)) < relief.diameterMm / 2 + theirs
-        || !clearOf(other, [middle(relief)], mine) || !clearOf(relief, [middle(other)], theirs);
-    };
+    const apart = RELIEF_MM / 2 + RELIEF_WEB_MM;
+    const meets = (other: Relief) => Math.hypot(...middle(relief).map((value, i) => value - middle(other)[i]!)) < RELIEF_MM / 2 + apart
+      || !clearOf(other, [middle(relief)], apart) || !clearOf(relief, [middle(other)], apart);
     if (reliefs.some(meets)) return { fate: 'beside' };
     if (!strapsFit([...reliefs, relief])) return { fate: 'strap' };
     reliefs.push(relief);
@@ -380,23 +387,24 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
   const notes: string[] = [];
   const { gapMm, wallMm, openingPercent, ventMm, straps: strapCount } = settings;
   const share = openingPercent / 100;
-  const stations = stationsAlong(shape, fromMm, toMm).map(([atMm, flareMm]) => {
-    const oval = ovalNear(shape, atMm);
-    return { atMm, flareMm, oval, edge: openingDirection(oval, settings, flareMm) };
-  });
+  const band = bandAlong(shape, fromMm, toMm);
+  const stations = band.sections.map(section => ({ ...section, edge: openingDirection(section.oval, settings, section.flareMm) }));
+  if (band.unused.length) {
+    const [are, each] = band.unused.length === 1 ? ['reading', 'it'] : ['readings', 'each of them'];
+    notes.push(`No section of its own for the ${are} at ${band.unused.map(mm).join(' and ')}: too near an end of the cuff, or more readings than the blend can follow. The sections beside ${each} are widened where needed, so the cuff is not drawn inside ${each} but may stand further off the arm there.`);
+  }
   const liftMm = tidy(Math.max(...stations.map(item => item.oval.halfDepth + item.flareMm)) + gapMm + wallMm);
   const length = toMm - fromMm;
   /** How low the opening's edge comes at a distance along the arm, `outMm` out from the skin. */
   const edgeHeight = (atMm: number, outMm: number): number => {
-    const oval = ovalNear(shape, atMm);
-    const flare = flareAt(atMm, fromMm, toMm);
+    const { oval, flareMm: flare } = band.at(atMm);
     return ovalPoint(oval, openingDirection(oval, settings, flare), outMm + flare)[1];
   };
 
   /** Where a hole cut through the sides at a height, or through underneath at a distance across, meets
    * the skin and the outside of the shell, on both sides of the arm. */
   const pierced = (through: 'sides' | 'underneath', atMm: number, value: number): Vec3[] => {
-    const oval = ovalNear(shape, atMm), flare = flareAt(atMm, fromMm, toMm);
+    const { oval, flareMm: flare } = band.at(atMm);
     const [axis, top] = through === 'sides' ? [1, QUARTER] as const : [0, 0] as const;
     return [flare, flare + gapMm + wallMm].flatMap(outMm => {
       let low = -QUARTER, high: number = top;
@@ -423,7 +431,7 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
       const at = (atMm: number): Strap => {
         // Below the lowest the opening's edge comes anywhere along the slot.
         const topMm = tidy(Math.min(...[-slot / 2, 0, slot / 2].map(off => edgeHeight(atMm + off, gapMm))) - EDGE_WEB_MM);
-        const around = ovalAround(ovalNear(shape, atMm));
+        const around = ovalAround(band.at(atMm).oval);
         return { atMm: tidy(atMm), topMm, bottomMm: tidy(topMm - SLOT_HEIGHT_MM), lengthMm: Math.ceil((around / 2 + 120) / 10) * 10 };
       };
       const usual = strapCount === 1 ? (fromMm + toMm) / 2 : first + (last - first) * i / (strapCount - 1);
@@ -440,7 +448,7 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
     }
     return straps;
   };
-  const fates = pointFates(reference, shape, settings, fromMm, toMm, reliefs => strapsClearOf(reliefs) !== null);
+  const fates = pointFates(reference, band, settings, fromMm, toMm, reliefs => strapsClearOf(reliefs) !== null);
   const reliefs = fates.flatMap(found => found.fate === 'relief' ? [found.relief] : []);
   // Every relief kept left the straps a place, and with none they always have one.
   const straps = strapsClearOf(reliefs)!;
@@ -505,7 +513,7 @@ export function reliefNotes(reference: MeasuredReference, layout: CuffLayout): s
     const where = point.distanceMm === null ? name : `${name} at ${mm(point.distanceMm)}`;
     const found = layout.fates[i]!;
     const pad = 'Pad around that spot or have a clinician check it.';
-    if (found.fate === 'relief') return `Relief opening cut over ${where}.`;
+    if (found.fate === 'relief') return `Relief opening cut over ${where}.${leftSquare(found.relief) ? ' Not all its edges could be rounded: smooth them by hand before wear.' : ''}`;
     if (found.fate === 'wrist' || found.fate === 'elbow' || found.fate === 'opening') {
       const reached = found.fate === 'opening' ? 'the edge of the opening along the top' : `the ${found.fate} end of the cuff`;
       return `${where} gets no relief opening: one there would reach ${reached}, so the cuff is left whole. ${pad}`;
@@ -529,16 +537,81 @@ function flareAt(atMm: number, fromMm: number, toMm: number): number {
   return near >= FLARE_LENGTH_MM ? 0 : FLARE_MM * (1 - Math.max(0, near) / FLARE_LENGTH_MM) ** 2;
 }
 
-/** The sections and the flare of each: the ends and where their flare starts, the readings between,
- * and enough more that no two are far apart. */
-function stationsAlong(shape: ArmShape, fromMm: number, toMm: number): [number, number][] {
+/** Where the sections are: the ends and where their flare starts, the readings between, and enough
+ * more that no two are far apart, up to MOST_SECTIONS. */
+function sectionsAlong(shape: ArmShape, fromMm: number, toMm: number): number[] {
   const inner = fromMm + FLARE_LENGTH_MM, outer = toMm - FLARE_LENGTH_MM;
   const marks = [inner, ...shape.readings.map(reading => reading.distanceMm).filter(at => at > inner + NEAR_END_MM && at < outer - NEAR_END_MM), outer];
-  const along = marks.slice(1).flatMap((next, i) => {
-    const start = marks[i]!, count = Math.ceil((next - start) / STATION_MM);
-    return Array.from({ length: count }, (_, k) => start + (next - start) * k / count);
-  });
-  return [fromMm, ...along, outer, toMm].map(at => [tidy(at), tidy(flareAt(at, fromMm, toMm))]);
+  // With too many, the readings closest between two others go first.
+  while (marks.length > MOST_SECTIONS - 2) {
+    const room = marks.slice(2).map((next, i) => next - marks[i]!);
+    marks.splice(room.indexOf(Math.min(...room)) + 1, 1);
+  }
+  for (let step = STATION_MM; ; step *= 1.1) {
+    const along = marks.slice(1).flatMap((next, i) => {
+      const start = marks[i]!, count = Math.ceil((next - start) / step);
+      return Array.from({ length: count }, (_, k) => start + (next - start) * k / count);
+    });
+    if (along.length + 3 <= MOST_SECTIONS) return [fromMm, ...along, outer, toMm].map(tidy);
+  }
+}
+
+interface Section { atMm: number; flareMm: number; oval: Oval }
+/** The band along the cuff, as the kernel blends it through its sections. */
+interface Band {
+  sections: Section[];
+  at: (atMm: number) => Omit<Section, 'atMm'>;
+  /** The readings inside the cuff with no section of their own. */
+  unused: number[];
+}
+
+/** The sections of the cuff, and the band between them. Each goes round the arm as measured there. A
+ * reading with no section of its own widens the two beside it until the band goes round it too. */
+function bandAlong(shape: ArmShape, fromMm: number, toMm: number): Band {
+  const along = sectionsAlong(shape, fromMm, toMm), flares = along.map(atMm => tidy(flareAt(atMm, fromMm, toMm)));
+  const round = (atMm: number) => ovalRound(shape.sectionAt(Math.min(shape.toMm, Math.max(shape.fromMm, atMm)))!);
+  const ovals = along.map(round), widths = ovals.map(oval => oval.halfWidth), depths = ovals.map(oval => oval.halfDepth);
+
+  const blend = (values: readonly number[], share: readonly number[]) => values.reduce((sum, value, i) => sum + value * share[i]!, 0);
+  /** How much of each section is in the band at a distance along the arm. The kernel's one curve
+   * through them all is drawn against the way its points go from section to section. */
+  const shares = (atMm: number): number[] => {
+    const way = along.map(() => 0);
+    for (let i = 1; i < along.length; i++) {
+      const [x, u, v] = [along, widths, depths].map(values => values[i]! - values[i - 1]!) as [number, number, number], flare = flares[i]! - flares[i - 1]!;
+      way[i] = way[i - 1]! + Math.sqrt(x ** 2 + ((u + flare) ** 2 + (v + flare) ** 2) / 2);
+    }
+    const at = (place: number) => way.map((own, i) => way.reduce((share, other, j) => j === i ? share : share * (place - other) / (own - other), 1));
+    const next = Math.max(1, along.findIndex(own => own >= atMm || own === along.at(-1)));
+    let low = way[next - 1]!, high = way[next]!;
+    for (let i = 0; i < 40; i++) {
+      const middle = (low + high) / 2;
+      if (blend(along, at(middle)) < atMm) low = middle;
+      else high = middle;
+    }
+    return at(high);
+  };
+
+  const unused = shape.readings.map(reading => reading.distanceMm).filter(at => at > fromMm && at < toMm && !along.some(own => Math.abs(own - at) < 1e-3));
+  const wanted = unused.map(atMm => ({ atMm, next: along.findIndex(own => own > atMm), oval: round(atMm) }));
+  /** How far inside a reading the band is, across and up. */
+  const short = ({ atMm, oval }: typeof wanted[number], share = shares(atMm)) => [[widths, oval.halfWidth], [depths, oval.halfDepth]]
+    .map(([sizes, least]) => Math.max(0, least as number + BLEND_ERROR_MM - blend(sizes as number[], share) - blend(flares, share))) as [number, number];
+  const widen = (sections: readonly number[], [across, up]: readonly [number, number]) => sections.forEach(i => { widths[i]! += across; depths[i]! += up; });
+  for (let pass = 0; pass < 10; pass++) for (const reading of wanted) {
+    const share = shares(reading.atMm), both = share[reading.next - 1]! + share[reading.next]!, [across, up] = short(reading, share);
+    widen([reading.next - 1, reading.next], [across / both, up / both]);
+  }
+  // Widening one pair can narrow the band at another reading. Widening all alike cannot.
+  const rest = wanted.map(reading => short(reading));
+  widen([...along.keys()], [Math.max(0, ...rest.map(([across]) => across)), Math.max(0, ...rest.map(([, up]) => up))]);
+  return {
+    unused, sections: along.map((atMm, i) => ({ atMm, flareMm: flares[i]!, oval: bandOval(widths[i]!, depths[i]!) })),
+    at: atMm => {
+      const share = shares(Math.min(along.at(-1)!, Math.max(along[0]!, atMm)));
+      return { flareMm: blend(flares, share), oval: bandOval(blend(widths, share), blend(depths, share)) };
+    },
+  };
 }
 
 /* The parts */
@@ -591,9 +664,9 @@ function cuffShape(part: PartDocument, role: CuffRole, settings: CuffSettings, l
   // Last, so a vent or slot already there never leaves a relief with nothing to remove.
   const rounded: EdgeReference[] = [];
   layout.reliefs.forEach((relief, i) => {
-    const { atMm, direction, acrossMm, heightMm, diameterMm } = relief;
+    const { atMm, direction, acrossMm, heightMm } = relief;
     const name = `Relief ${i + 1}`, key = `relief${i + 1}`;
-    const [c, s] = [Math.cos(direction), Math.sin(direction)], half = diameterMm / 2;
+    const [c, s] = [Math.cos(direction), Math.sin(direction)], half = RELIEF_MM / 2;
     // Square to the skin, starting inside the arm. The plane goes through the same line at both ends.
     const at = (along: number): [number, number] => [tidy(acrossMm - half * c - along * s), tidy(layout.liftMm + heightMm - half * s + along * c)];
     const line = [at(-half), at(half)] as const;
@@ -604,7 +677,7 @@ function cuffShape(part: PartDocument, role: CuffRole, settings: CuffSettings, l
     const planeId = id(`${key}-plane`);
     const frame = pointsFrame([0, ...line[0]], [0, ...line[1]], [layout.toMm, ...line[0]]);
     const center = frameUv(frame, [atMm, acrossMm, layout.liftMm + heightMm]).map(tidy) as [number, number];
-    const sketch = circleSketch(id(`${key}-sketch`), `${name} outline`, planeId, center, diameterMm);
+    const sketch = circleSketch(id(`${key}-sketch`), `${name} outline`, planeId, center, RELIEF_MM);
     const hole = { featureId: id(key), face: `side:${sketch.entities[0]!.id}` };
     rounded.push(...relief.walls[role].map((wall): EdgeReference =>
       ({ faces: [{ featureId: loft, face: `side:${id('section1')}/${wall}` }, hole], index: 0 })));
@@ -613,7 +686,7 @@ function cuffShape(part: PartDocument, role: CuffRole, settings: CuffSettings, l
       sketch,
       {
         id: id(key), kind: 'cut', name, sketchId: sketch.id, metadata: {},
-        depthMm: tidy(diameterMm + FLARE_MM + gapMm + wallMm), ...frame.n[1] * c + frame.n[2] * s < 0 && { reversed: true },
+        depthMm: tidy(RELIEF_MM + FLARE_MM + gapMm + wallMm), ...frame.n[1] * c + frame.n[2] * s < 0 && { reversed: true },
       });
   });
   if (rounded.length) {
@@ -669,7 +742,7 @@ function shellRationale(settings: CuffSettings, layout: CuffLayout): string[] {
   const holes = (rows: VentRow[]) => rows.reduce((sum, row) => sum + row.count, 0);
   const vents = holes(layout.bottom) + 2 * holes(layout.side);
   const reliefs = layout.reliefs.length;
-  const across = [...new Set(layout.reliefs.map(relief => relief.diameterMm))].sort((a, b) => a - b).map(mm).join(' and ');
+  const square = layout.reliefs.filter(leftSquare).length;
   /** A line for the marked places with no relief for one reason. It names none: the design is saved. */
   const without = (fates: PointFate['fate'][], why: string) => {
     const count = layout.fates.filter(found => fates.includes(found.fate)).length;
@@ -681,7 +754,8 @@ function shellRationale(settings: CuffSettings, layout: CuffLayout): string[] {
     `Both ends flare out by ${mm(FLARE_MM)} over the last ${mm(FLARE_LENGTH_MM)}, and their edges are rounded.`,
     ...layout.straps.length ? [`${layout.straps.length} ${layout.straps.length === 1 ? 'strap' : 'straps'}: cut hook-and-loop strap ${mm(settings.strapWidthMm)} wide, about ${layout.straps.map(strap => mm(strap.lengthMm)).join(' and ')} long. They should release before they dig in.`] : ['No strap slots, so nothing holds it on the arm.'],
     vents ? `${vents} vents of ${mm(settings.ventMm)}, clear of the ends, the opening and the strap slots.` : 'No vents.',
-    reliefs ? `${reliefs} relief ${reliefs === 1 ? 'opening' : 'openings'} of ${across}, with rounded edges, where the table marks places to keep clear.` : 'No relief openings are cut.',
+    reliefs ? `${reliefs} relief ${reliefs === 1 ? 'opening' : 'openings'} of ${mm(RELIEF_MM)}, ${square ? 'with edges rounded where they can be' : 'with rounded edges'}, where the table marks places to keep clear.` : 'No relief openings are cut.',
+    ...square ? [`${square} relief ${square === 1 ? 'opening has edges' : 'openings have edges'} that could not be rounded. Smooth them by hand before wear.`] : [],
     ...without(['wrist', 'elbow', 'opening'], 'one there would reach an end of the cuff or the opening'),
     ...without(['strap'], 'one there would leave no room for the strap slots'),
     ...without(['tight'], 'the arm curves too tightly there'),
@@ -721,7 +795,8 @@ function read(given: GivenValues, reference: MeasuredReference) {
   };
   const number = (name: string, label: string, fallback: number, unit: 'mm' | null): number => {
     // A count typed in the proposal's form arrives as text.
-    const value = Number(take(name, label, fallback, unit));
+    const typed = take(name, label, fallback, unit);
+    const value = typeof typed === 'string' && !typed.trim() ? Number.NaN : Number(typed);
     if (!Number.isFinite(value)) throw Error(`${label} must be a number.`);
     return value;
   };
