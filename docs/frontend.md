@@ -145,7 +145,7 @@ Each component, and each modeled part, can have a [study](document-schema.md#stu
 
 ### Design tree
 
-The left panel is one **Design tree** with a tab strip, and one tab shows at a time under it so none pushes another out of sight. **Tree** is what the open document is made of: for a part its features, for an assembly its components (a custom part opens to its features with Right or its arrow, and Left closes it), then its fasteners (the standard screws, nuts and washers), then its mates. **Plan** is the system tree the design was broken down into, and comes forward when a breakdown is accepted. **Requirements** are what the design has to meet. A document that has no plan and no requirements shows the Tree alone, without tabs. Each document keeps the tab it was left on. The strip of open documents above the workspace is labelled **Open**. A row's end is left free for a check result.
+The left panel is one **Design tree** with a tab strip, and one tab shows at a time under it so none pushes another out of sight. **Tree** is what the open document is made of: for a part its features, for an assembly its components (a custom part opens to its features with Right or its arrow, and Left closes it), then its fasteners (the standard screws, pins, nuts and washers), then its mates. **Plan** is the system tree the design was broken down into, and comes forward when a breakdown is accepted. **Requirements** are what the design has to meet. A document that has no plan and no requirements shows the Tree alone, without tabs. Each document keeps the tab it was left on. The strip of open documents above the workspace is labelled **Open**. A row's end is left free for a check result.
 
 ### Part tree
 

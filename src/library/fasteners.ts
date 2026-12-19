@@ -274,7 +274,7 @@ export function withHoleDiameter(part: PartDocument, ref: HoleRef, diameterMm: n
     const feature = next.features.find(item => item.id === ref.featureId)!;
     if (feature.kind === 'hole') {
       feature.diameterMm = diameterMm;
-      // A size the referenced screw does not ask for is the designer's own.
+      // A size the referenced screw or pin does not ask for is the designer's own.
       if (feature.standard && !followsStandard(diameterMm, feature.standard)) delete feature.standard;
     }
     else if (feature.kind === 'cut') edit(feature.sketchId, next.features.flatMap(item => item.kind === 'sketch' && item.id === feature.sketchId ? item.entities.flatMap(entity => entity.kind === 'circle' ? [entity.id] : []) : []));
@@ -725,7 +725,7 @@ const NEAR_MM = 0.6;
 function holeProposals(part: PartDocument): Proposal[] {
   const groupId = identity();
   const list = part.features.flatMap(feature => {
-    // A hole made for a standard screw, or threaded for one, is already the size it should be.
+    // A hole made for a standard screw or pin, or threaded for a screw, is already the size it should be.
     if (feature.kind !== 'hole' || holeStandard(feature) || threadsOn(part, [{ kind: 'hole', featureId: feature.id }]).length || clearanceThread(feature.diameterMm) || tappingThread(feature.diameterMm)) return [];
     const [thread, gap] = Object.entries(holeSizes)
       .map(([name, size]) => [name, Math.abs(size.holeMm - feature.diameterMm)] as const)

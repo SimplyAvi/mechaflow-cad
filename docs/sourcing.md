@@ -31,6 +31,7 @@ For the standard parts a design places, and the wire and connectors of its wirin
 | Part | May be sold at |
 | --- | --- |
 | Screws, nuts, washers | hardware stores, home-improvement stores, trade suppliers |
+| Pins | hardware stores, trade suppliers |
 | Bearings | trade suppliers, hardware stores |
 | Motors | trade suppliers, electronics suppliers (a stepper or servo is rarely a hardware-store item) |
 | Controller boards, stepper drivers, DC-DC converters | electronics suppliers |
