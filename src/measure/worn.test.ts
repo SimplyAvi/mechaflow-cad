@@ -136,7 +136,7 @@ describe('a file of a worn part', () => {
     const sheet = makeDrawing(part, drawing!, '2026-12-19', part.units, true).sheet;
     // Wrapped over several lines on the sheet.
     for (const text of [toDxf(sheet), toSvg(sheet, part.name)]) {
-      expect(text).toContain('Design draft. A clinician must');
+      expect(text).toContain('Design draft, not a medical device. A clinician must');
       expect(text).toContain('after taking it off.');
     }
     const packet = buildPacket([{ part, worn: true, quantity: 1, tolerancePlusMinusMm: null, neededWithinDays: null, geometry: drawing!, step: step!, stl: null, problem: null }], '2026-12-19');

@@ -93,6 +93,34 @@
     "note": "Use supplier data or coupon tests before load-bearing analysis."
   },
   {
+    "materialId": "mat-tpu-generic",
+    "name": "Generic TPU flexible filament",
+    "densityKgM3": 1210.0,
+    "elasticModulusGpa": 0.07,
+    "yieldStrengthMpa": null,
+    "maxServiceTempC": null,
+    "heatDeflectionTempC": null,
+    "tensileStrengthMpa": 30.0,
+    "poissonRatio": 0.45,
+    "processes": [
+      "additive_fdm"
+    ],
+    "note": "About Shore 95A. Softness and strength differ a lot between filaments: use the supplier's datasheet. No claim is made about contact with skin."
+  },
+  {
+    "materialId": "mat-eva-foam-generic",
+    "name": "Generic EVA foam sheet",
+    "densityKgM3": 100.0,
+    "elasticModulusGpa": 0.002,
+    "yieldStrengthMpa": null,
+    "maxServiceTempC": null,
+    "heatDeflectionTempC": null,
+    "tensileStrengthMpa": null,
+    "poissonRatio": 0.3,
+    "processes": [],
+    "note": "Padding cut by hand. Densities and softness differ a lot between sheets. No claim is made about contact with skin. Foam does not stay linear as it is squashed, so a stress or deflection analysis of it means little."
+  },
+  {
     "materialId": "mat-sla-resin-generic",
     "name": "Generic standard SLA resin",
     "densityKgM3": 1180.0,

@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.40';
+export const DOCUMENT_SCHEMA_VERSION = '2.41';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }

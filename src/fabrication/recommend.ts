@@ -120,10 +120,11 @@ function standard(id: keyof typeof data.standards, text: string): Cited {
 
 /* The material */
 
-type Family = 'aluminum' | 'mild-steel' | 'alloy-steel' | 'filament' | 'resin' | 'nylon-powder' | 'molded-plastic' | 'cast-metal' | 'laminate';
+type Family = 'aluminum' | 'mild-steel' | 'alloy-steel' | 'filament' | 'soft-filament' | 'resin' | 'nylon-powder' | 'molded-plastic' | 'cast-metal' | 'laminate';
 const families: Record<string, Family> = {
   'mat-aluminum-6061-t6': 'aluminum', 'mat-low-carbon-steel': 'mild-steel', 'mat-alloy-steel-4140': 'alloy-steel',
   'mat-pla-generic': 'filament', 'mat-petg-generic': 'filament', 'mat-carbon-fiber-nylon': 'filament',
+  'mat-tpu-generic': 'soft-filament',
   'mat-sla-resin-generic': 'resin', 'mat-pa12-sls': 'nylon-powder', 'mat-fr4-generic': 'laminate',
 };
 const catalogProcesses: Record<string, ProcessId> = {
@@ -254,6 +255,11 @@ function heatTreatment(subject: Subject): Recommendation {
         rejected: { anneal: `It changes the size of holes and fits. Consider it only if the part must hold its shape${limit}.` },
       });
     }
+    case 'soft-filament': return pick('none', {
+      why: 'The part is used as printed.',
+      basis: [thumb('Flexible prints are used as printed; heat can distort them.')],
+      rejected: { anneal: 'Heat can distort a soft part and change how it fits.' },
+    });
     case 'resin': return pick('post-cure', {
       why: 'A resin print has not reached its properties until it is post-cured.',
       basis: [published('formlabs-cure', 'A printed part reaches its full mechanical properties only after post-curing with light and heat.')],
@@ -350,6 +356,11 @@ function finish(subject: Subject): Recommendation {
       basis: [thumb('Printed parts work as printed; sanding or paint is for looks.')],
       rejected: { 'bead-blast': 'Softens printed edges and does little for the part.' },
     });
+    case 'soft-filament': return pick('as-made', {
+      why: 'Remove the supports and use it as printed.',
+      basis: [thumb('Trim strings and support marks; a soft part is not sanded smooth.')],
+      rejected: { 'bead-blast': 'Tears and roughens a soft surface.' },
+    });
     case 'resin': return pick('as-made', {
       why: 'Sand off the support marks; no coating is needed.',
       basis: [thumb('Resin prints are used as printed once supports are cleaned up.')],
@@ -445,7 +456,7 @@ function processAdvice(part: PartDocument, family: Family, sizes: Vec3 | null): 
     recommendation('process', chosen, name, why, basis, rejected);
   const tooling = 'Needs a mold or pattern, which small quantities do not pay back.';
 
-  if (family === 'filament' || family === 'resin' || family === 'nylon-powder') {
+  if (family === 'filament' || family === 'soft-filament' || family === 'resin' || family === 'nylon-powder') {
     const chosen = allowed[0];
     const profile = defaultProfile(chosen as 'fdm');
     const volume = profile.limits.buildVolumeMm!;
@@ -483,6 +494,7 @@ export function recommend(part: PartDocument, facts: FabricationFacts): Advice {
   const none = (problem: string): Advice => ({ process: part.manufacturing?.process ?? null, processAdvice: null, steps: [], problem });
   const family = familyOf(part);
   if (!family) {
+    if (part.material?.materialId === 'mat-eva-foam-generic') return none(`${part.material.name} is cut by hand, so there is no process or finish to recommend.`);
     return none(part.material
       ? `There are no recommendations for ${part.material.name}. Choose a catalog material.`
       : 'Set the part’s material first: every recommendation depends on it.');

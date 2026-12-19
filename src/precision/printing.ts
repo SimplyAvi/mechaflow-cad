@@ -16,7 +16,11 @@ import { buildFit, overhangs, volumeAndArea } from './printChecks';
 import { filamentMm3 } from './printedMaterial';
 import { isMoldProcess, machineFor, moldRules } from './processRules';
 
-interface MaterialAssumption { usdPerKg: number[]; acrossStrength: number; acrossStiffness: number }
+interface MaterialAssumption {
+  usdPerKg: number[]; acrossStrength: number; acrossStiffness: number;
+  /** How fast filament goes down, as a share of the process's usual flow: a soft one is slower. */
+  flowShare?: number;
+}
 export interface ProcessProfile {
   name: string;
   shortName: string;
@@ -176,13 +180,14 @@ export function estimatePrint(part: PartDocument, solid: CheckedSolid): PrintEst
   if (setup.process === 'fdm') {
     const deposit = filamentMm3(volumeMm3, areaMm2, setup.infillPercent) + support;
     const [low, high] = profile.depositMm3PerS!;
-    const flow = setup.layerHeightMm / FLOW_LAYER_MM;
+    const share = profile.materials[materialOf(part)?.materialId ?? '']?.flowShare ?? 1;
+    const flow = share * setup.layerHeightMm / FLOW_LAYER_MM;
     printed = [deposit, deposit];
     const overhead = profile.motionOverhead ?? [1, 1];
     seconds = range(end => (deposit / ([high, low][end] * flow) + layers * perLayer[end]) * overhead[end] + warmUp[end] * 60);
     how = [
       `About ${cm3(deposit)} of filament laid: a ${mm(profile.shellMm!)} solid shell, ${setup.infillPercent}% infill inside and ${supportText(support)}.`,
-      `${low} to ${high} mm³/s at ${FLOW_LAYER_MM} mm layers, in proportion to layer height, plus ${perLayer[0]} to ${perLayer[1]} s a layer and ${warmUp[0]} to ${warmUp[1]} min to heat and level.`,
+      `${low} to ${high} mm³/s at ${FLOW_LAYER_MM} mm layers, in proportion to layer height${share < 1 ? `, at ${share * 100}% of that for this soft filament` : ''}, plus ${perLayer[0]} to ${perLayer[1]} s a layer and ${warmUp[0]} to ${warmUp[1]} min to heat and level.`,
       `Path-time allowance is ${overhead[0]}× to ${overhead[1]}× for perimeter and infill motion, travel and acceleration limits that a volume-only flow calculation cannot see.`,
     ];
   } else {

@@ -1,12 +1,15 @@
 /* The measurement sheet beside the model: a row for each cross-section of the arm, the points to
- * keep clear of, and the test rings that check the numbers on the person. The arm in the view is
- * drawn from it as it is typed. */
+ * keep clear of, the test rings that check the numbers on the person, and the cuff made to them. The
+ * arm in the view is drawn from it as it is typed. */
 import { Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { AroundArm, BodyPoint, BodyPointKind, BodyReading, CadDocument, PartDocument, ReadingMethod } from '../precision/documents';
 import type { Units } from '../units/units';
 import { armShape, drawableReadings, pointPlace, readingState, type ArmShape } from './armShape';
 import { aroundNames, methodNames, newPoint, newReading, pointKindNames, SUGGESTED_DISTANCES_MM } from './reference';
+import type { CuffSettings } from './cuff';
+import { CuffSection } from './CuffSection';
+import { AskReplace, LengthField } from './fields';
 import { placedRings, RING, ringPlan } from './testRings';
 import { WORN_NOTE } from './worn';
 import type { MeasureSession } from './useMeasure';
@@ -35,11 +38,14 @@ interface Props {
   locked: boolean;
   onMakeRings: (replaceEdited: boolean) => void;
   onOpenRing: (part: PartDocument) => void;
+  onProposeCuff: () => void;
+  onReviewCuff: () => void;
+  onUpdateCuff: (settings: CuffSettings, replaceEdited: boolean) => void;
   onRemove: () => void;
   onClose: () => void;
 }
 
-export function MeasurePanel({ session, document, documents, units, locked, onMakeRings, onOpenRing, onRemove, onClose }: Props) {
+export function MeasurePanel({ session, document, documents, units, locked, onMakeRings, onOpenRing, onProposeCuff, onReviewCuff, onUpdateCuff, onRemove, onClose }: Props) {
   const { reference, change, endField, focused, setFocused } = session;
   const id = useId();
   // A row taken off screen never says it lost the focus.
@@ -102,7 +108,7 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
             : found.state === 'incomplete' && !typing ? `Not drawn yet: needs ${found.missing.join(' and ')}.` : '';
           const field = (key: 'distanceMm' | 'circumferenceMm' | 'widthMm', label: string, name: 'distance' | 'around' | 'width', placeholder?: string) =>
             <td>
-              <Measure label={`${row}, ${label}`} value={reading[key]} units={units} disabled={locked} placeholder={placeholder}
+              <LengthField label={`${row}, ${label}`} value={reading[key]} units={units} disabled={locked} placeholder={placeholder}
                 invalid={invalid === name} describedBy={note ? message : undefined}
                 onType={value => set(reading.id, key, value)} onLeave={endField} />
             </td>;
@@ -146,6 +152,8 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
       <p className="measure-drawn" role="status">{drawnText(shape, units)}</p>
 
       <Rings document={document} documents={documents} session={session} units={units} ready={ready} locked={locked} onMakeRings={onMakeRings} onOpenRing={onOpenRing} />
+      <CuffSection reference={reference} document={document} documents={documents} units={units} locked={locked} ready={ready}
+        onPropose={onProposeCuff} onReview={onReviewCuff} onUpdate={onUpdateCuff} onOpenPart={onOpenRing} />
 
       <section aria-labelledby={`${id}-points`}>
         <h3 id={`${id}-points`}>Marked points</h3>
@@ -168,7 +176,7 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
               </div>
               <div className="measure-point-place">
                 <label>From wrist ({unit})
-                  <Measure label={`${name}, distance from wrist`} value={point.distanceMm} units={units} disabled={locked}
+                  <LengthField label={`${name}, distance from wrist`} value={point.distanceMm} units={units} disabled={locked}
                     onType={value => setPoint(point.id, draft => { draft.distanceMm = value; }, 'Place point', 'distance')} onLeave={endField} />
                 </label>
                 <label>Where round the arm
@@ -218,32 +226,6 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
   </aside>;
 }
 
-/** A length typed into a cell, stored in millimetres as it is typed. What cannot be read stays in
- * the field, marked, and is not stored. */
-function Measure({ label, value, units, disabled, invalid, placeholder, describedBy, onType, onLeave }: {
-  label: string; value: number | null; units: Units; disabled: boolean; invalid?: boolean; placeholder?: string; describedBy?: string;
-  onType: (mm: number | null) => void; onLeave: () => void;
-}) {
-  /** What is in the field while it differs from the stored number as written. */
-  const [draft, setDraft] = useState<{ text: string; stored: number | null } | null>(null);
-  // The stored number changing under the field, by Undo or a new unit, replaces what was typed.
-  if (draft && draft.stored !== value) setDraft(null);
-  // No finer than a tape reads, so a reading taken in the other unit is not a string of figures.
-  const text = draft?.text ?? (value === null ? '' : String(Number(Number(units.value('length', value)).toFixed(units.system === 'us' ? 3 : 1))));
-  const read = text.trim() ? units.parse('length', text) : null;
-  const unreadable = read !== null && (!read.ok || read.value < 0);
-  return <input type="text" inputMode="decimal" autoComplete="off" aria-label={label} value={text} placeholder={placeholder} disabled={disabled}
-    aria-invalid={invalid || unreadable || undefined} aria-describedby={describedBy}
-    onChange={event => {
-      const typed = event.target.value;
-      const next = typed.trim() ? units.parse('length', typed) : null;
-      const stored = !typed.trim() ? null : next?.ok && next.value >= 0 && next.value <= 100000 ? next.value : value;
-      setDraft({ text: typed, stored });
-      if (stored !== value) onType(stored);
-    }}
-    onBlur={() => { if (!unreadable) setDraft(null); onLeave(); }} />;
-}
-
 /** Making the test rings, and keeping them in step with the table. */
 function Rings({ document, documents, session, units, ready, locked, onMakeRings, onOpenRing }: {
   document: CadDocument; documents: readonly CadDocument[]; session: MeasureSession; units: Units; ready: number; locked: boolean;
@@ -255,9 +237,7 @@ function Rings({ document, documents, session, units, ready, locked, onMakeRings
   const plan = document.kind === 'assembly' ? ringPlan(document, reference, documents) : null;
   const changes = plan ? plan.missing.length + plan.stale.length + plan.orphaned.length : 0;
   const [asking, setAsking] = useState(false);
-  const question = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (asking) question.current?.querySelector('button')?.focus(); }, [asking]);
   const answer = (replaceEdited: boolean | null) => {
     setAsking(false);
     if (replaceEdited !== null) onMakeRings(replaceEdited);
@@ -285,14 +265,7 @@ function Rings({ document, documents, session, units, ready, locked, onMakeRings
     {!ready && <p className="measure-note">Each complete reading makes one ring.</p>}
     {rings.length > 0 && !changes && <p className="measure-note">The rings match the table.</p>}
     {rings.length > 0 && <p className="measure-note">Open a ring, then use Print file to save it for the printer.</p>}
-    {asking && plan && <div ref={question} className="measure-ask" role="group" aria-labelledby={`${id}-ask`}
-      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); answer(null); } }}>
-      <p id={`${id}-ask`}>{plural(plan.edited.length, 'ring')} you edited by hand no longer match{plan.edited.length === 1 ? 'es' : ''} the table: {plan.edited.map(ring => ring.instance.name).join(', ')}.</p>
-      <div className="measure-actions">
-        <button type="button" onClick={() => answer(false)}>Keep my edits</button>
-        <button type="button" onClick={() => answer(true)}>Replace them too</button>
-        <button type="button" onClick={() => answer(null)}>Cancel</button>
-      </div>
-    </div>}
+    {asking && plan && <AskReplace onAnswer={answer}
+      question={`${plural(plan.edited.length, 'ring')} you edited by hand no longer match${plan.edited.length === 1 ? 'es' : ''} the table: ${plan.edited.map(ring => ring.instance.name).join(', ')}.`} />}
   </section>;
 }

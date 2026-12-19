@@ -34,7 +34,7 @@
         "minWallMm": { "value": 0.8, "source": "hubs-3dp" },
         "maxOverhangDeg": { "value": 45, "source": "hubs-fdm" }
       },
-      "materials": ["mat-pla-generic", "mat-petg-generic", "mat-carbon-fiber-nylon"]
+      "materials": ["mat-pla-generic", "mat-petg-generic", "mat-tpu-generic", "mat-carbon-fiber-nylon"]
     },
     {
       "id": "prusa-mk4s",
@@ -47,7 +47,7 @@
         "minWallMm": { "value": 0.8, "source": "hubs-3dp" },
         "maxOverhangDeg": { "value": 45, "source": "hubs-fdm", "note": "Prusa states up to 75° with this printer’s cooling and print profiles. 45° is the general design rule." }
       },
-      "materials": ["mat-pla-generic", "mat-petg-generic", "mat-carbon-fiber-nylon"]
+      "materials": ["mat-pla-generic", "mat-petg-generic", "mat-tpu-generic", "mat-carbon-fiber-nylon"]
     },
     {
       "id": "prusa-mini-plus",
@@ -60,7 +60,7 @@
         "minWallMm": { "value": 0.8, "source": "hubs-3dp" },
         "maxOverhangDeg": { "value": 45, "source": "hubs-fdm" }
       },
-      "materials": ["mat-pla-generic", "mat-petg-generic", "mat-carbon-fiber-nylon"]
+      "materials": ["mat-pla-generic", "mat-petg-generic", "mat-tpu-generic", "mat-carbon-fiber-nylon"]
     },
     {
       "id": "generic-sla",

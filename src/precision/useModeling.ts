@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
+import { pendingProposals } from './proposals';
 import { lengthFieldText, typedLength } from '../units/typedLength';
 import { pinGradeName, pinTypes } from '../library/pinStandards';
 import { standardName, seatMade } from '../library/standards';
@@ -316,6 +317,11 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       for (const instance of assembly.instances) {
         const used = resolvePart(assembly, instance.reference);
         if (exact(used, instance.id) && !list.some(job => job.id === used.versionId)) list.push({ id: used.versionId, part: kernelPart(used) });
+      }
+      // What a waiting proposal would add is drawn before it is accepted, so it is built too.
+      for (const used of pendingProposals(document).flatMap(proposal => proposal.changes)
+        .flatMap(change => 'collection' in change && change.collection === 'parts' && !change.before && change.after ? [change.after] : [])) {
+        if (needsKernel(used) && !list.some(job => job.id === used.versionId)) list.push({ id: used.versionId, part: kernelPart(used) });
       }
     }
     return list;

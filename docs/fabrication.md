@@ -45,7 +45,7 @@ is a CNC milled 6061 aluminium part, not heat treated, Type II anodized and lase
 | Position | Codes |
 | --- | --- |
 | Process | `FDM`, `SLA`, `SLS`, `CNC`, `SHT` sheet metal, `CAST` sand casting, `MOLD` injection molding, `PCB` |
-| Material | `AL6061`, `LCS` low-carbon steel, `ST4140`, `PLA`, `PETG`, `PACF` carbon fiber nylon, `RESIN`, `PA12`, `FR4`. A casting or molding names its feedstock: `CASTAL`, `GIRON`, `CSTEEL`, `BRASS`, `ABS`, `POM`, `PA`, `PC`, `PE`, `PP` |
+| Material | `AL6061`, `LCS` low-carbon steel, `ST4140`, `PLA`, `PETG`, `PACF` carbon fiber nylon, `RESIN`, `PA12`, `TPU`, `EVA` foam, `FR4`. A casting or molding names its feedstock: `CASTAL`, `GIRON`, `CSTEEL`, `BRASS`, `ABS`, `POM`, `PA`, `PC`, `PE`, `PP` |
 | Heat treatment | `0` none, `QT` quench and temper, `CH` case harden, `PCU` post-cure, `ANN` anneal |
 | Finish | `0` as made, `AN2` anodize, `AN3` hard anodize, `BOX` black oxide, `ZN` zinc plate, `PC` powder coat, `BB` media blast |
 | Marking | `0` none, `LM` laser, `EN` engraved, `MI` modeled in |

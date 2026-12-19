@@ -10,7 +10,7 @@ Only the choice, as the part's [`manufacturing`](document-schema.md#process-setu
 
 ## Estimate assumptions
 
-`data/print-processes.seed.json` holds, per process: the usual layer heights, the materials it uses with their price range and how much weaker they are across layers, and the time and machine-rate ranges. They are starting assumptions, not measurements of any printer, material or service. Stiffness, strength and Poisson's ratio within a layer come from the backend material catalog through `schema/materials.json`.
+`data/print-processes.seed.json` holds, per process: the usual layer heights, the materials it uses with their price range and how much weaker they are across layers, and the time and machine-rate ranges. A soft filament also names the share of the usual flow it prints at (`flowShare`), so its time is longer. They are starting assumptions, not measurements of any printer, material or service. Stiffness, strength and Poisson's ratio within a layer come from the backend material catalog through `schema/materials.json`.
 
 ## Time and cost
 

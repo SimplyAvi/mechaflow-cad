@@ -342,12 +342,20 @@ function markBroken(kernel: OcctKernel, build: Build, what: 'skin' | 'opening', 
   }
 }
 
+/** A solid's volume, worked out once: on a curved solid it takes longer than the cut that made it. */
+const volumes = new WeakMap<Named, number>();
+function volumeOf(kernel: OcctKernel, solid: Named): number {
+  const known = volumes.get(solid) ?? kernel.getVolume(solid.shape);
+  volumes.set(solid, known);
+  return known;
+}
+
 function subtract(kernel: OcctKernel, solid: Named, tool: Named, featureId: string, miss: string): Named {
-  const before = kernel.getVolume(solid.shape);
+  const before = volumeOf(kernel, solid);
   const history = kernel.cutWithHistory(solid.shape, tool.shape, [...hashes(kernel, solid.shape), ...hashes(kernel, tool.shape)], HASHES);
   const names = inherit(kernel, [solid, tool], history, () => ({ featureId, face: 'cut' }));
   const next = onlySolid(kernel, history.result, names);
-  if (!(before - kernel.getVolume(next.shape) > before * 1e-9)) throw new FeatureError(miss);
+  if (!(before - volumeOf(kernel, next) > before * 1e-9)) throw new FeatureError(miss);
   checkSeat(kernel, solid, next, tool);
   return next;
 }
@@ -1101,7 +1109,7 @@ function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], sea
   });
   return {
     positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faceData, edges, corners: cornerTable(kernel, solid), threads, seats, grooves, brokenGrooves,
-    volumeMm3: kernel.getVolume(solid.shape), areaMm2: kernel.getSurfaceArea(solid.shape),
+    volumeMm3: volumeOf(kernel, solid), areaMm2: kernel.getSurfaceArea(solid.shape),
     bounds: [[box.xmin, box.ymin, box.zmin], [box.xmax, box.ymax, box.zmax]],
   };
 }
