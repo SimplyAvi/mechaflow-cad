@@ -216,8 +216,8 @@ describe('documents shared with the backend', () => {
     expect(openDocument({ ...featured, schema_version: '2.25' })).toEqual(featured);
   });
 
-  it('opens a 2.35 part as 2.36 with only its version changed', () => {
-    expect(openDocument({ ...featured, schema_version: '2.35' })).toEqual({ ...featured, schema_version: '2.36' });
+  it('opens a 2.37 part as 2.38 with only its version changed', () => {
+    expect(openDocument({ ...featured, schema_version: '2.37' })).toEqual({ ...featured, schema_version: '2.38' });
   });
 
   it.each(invalidCases)('rejects $name', ({ set }) => {

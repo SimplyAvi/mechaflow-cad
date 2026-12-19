@@ -918,9 +918,9 @@ def test_a_seal_groove_is_kept_as_saved(changes: dict[str, Any]) -> None:
     assert dump_document(read_document(saved)) == saved
 
 
-def test_a_2_35_part_opens_as_2_36_with_only_its_version_changed() -> None:
+def test_a_2_37_part_opens_as_2_38_with_only_its_version_changed() -> None:
     saved = load("featured.mfpart.json")
-    assert dump_document(read_document({**saved, "schema_version": "2.35"})) == {**saved, "schema_version": "2.36"}
+    assert dump_document(read_document({**saved, "schema_version": "2.37"})) == {**saved, "schema_version": "2.38"}
 
 
 @pytest.mark.parametrize("changes", [
