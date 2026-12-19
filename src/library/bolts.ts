@@ -20,7 +20,7 @@ import { nutFor, seatFaces, threadWithin, washerFor, widest } from './fasteners'
 import { holeSizes } from './holeSizes';
 import { acrossPlanes, designationOfKey, otherThread, screwOfItemId, stripCapacityN, typeName } from './standards';
 import { planesOf, shearLoading, spansOf, type Span } from './shearPlanes';
-import { flatFace, jointsOf, missingHoles, offFace, placeAgain, type Joint } from './joints';
+import { flatFace, jointsOf, missingHoles, offFace, pastNut, placeAgain, type Joint } from './joints';
 import { checkSelection, type Check } from './selection';
 import { analyzeFasteners, type JointAnalysis, type Unsized } from './sizing';
 import { sharedView, type LibraryView } from './view';
@@ -132,7 +132,7 @@ function contactsOf(assembly: AssemblyDocument, joint: Joint, all: Span[]): Cont
   const spans = all.filter(span => span.clamped);
   if (!spans.length) return [];
   const top = spans.reduce((best, span) => span.high > best.high ? span : best);
-  const bottom = spans.reduce((best, span) => span.low < best.low ? span : best);
+  const bottom = spans.filter(span => !pastNut(joint, span)).sort((a, b) => a.low - b.low).at(0);
   const side = (washers: Joint['washers']) => washers[0];
   // A washer under the head sits a thickness below it; one under the nut, about a screw's length.
   const headWasher = side(joint.washers.filter(entry => at(entry.instance).sub(head).dot(axis) > -length / 2));
@@ -148,7 +148,7 @@ function contactsOf(assembly: AssemblyDocument, joint: Joint, all: Span[]): Cont
   };
   return [
     contact('head', top, headWasher ? 'washer' : 'head', headWasher ? headWasher.item : joint.item, Boolean(headWasher)),
-    ...joint.nuts.length ? [contact('nut', bottom, nutWasher ? 'washer' : 'nut', nutWasher ? nutWasher.item : joint.nuts[0].item, Boolean(nutWasher))] : [],
+    ...joint.nuts.length && bottom ? [contact('nut', bottom, nutWasher ? 'washer' : 'nut', nutWasher ? nutWasher.item : joint.nuts[0].item, Boolean(nutWasher))] : [],
   ];
 }
 

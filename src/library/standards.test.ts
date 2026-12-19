@@ -1159,6 +1159,55 @@ describe('a plate made thicker than it was when its screw was placed', () => {
   });
 });
 
+describe('hardware held in a slot across its hole', () => {
+  /** A 20 mm block with an M5 hole along Z, and a slot from 8 to 13 mm up it that is cut in from the side across the hole. */
+  const slotted = (made: 'circle' | 'hole') => {
+    const blank = outline('Block', 'XY', [[0, 0], [80, 0], [80, 20], [0, 20]], 20), base = sketchOf(blank)!;
+    const bored = made === 'hole' ? screwHole(blank, [0, 0, 1], [10, 10, 20], M5)
+      : finishSketch(blank, addPoint(addPoint(newDraft(base), [10, 10], 'circle'), [12.75, 10], 'circle').sketch);
+    const side = evaluate(bored).solid!.faces.find(item => item.normal?.[1] === -1)!, frame = normalFrame(side.normal!, side.center);
+    const corners: Vec3[] = [[-1, 0, 8], [30, 0, 8], [30, 0, 13], [-1, 0, 13]];
+    const drawn = closeLoop(corners.reduce((value, point) => addPoint(value, frameUv(frame, point), 'line'), newDraft(newSketch(side.ref)))).sketch;
+    const sketched = finishSketch(bored, drawn), part = add(sketched, 'cut', { sketchId: sketched.features.at(-1)!.id, depthMm: null });
+    const bores = evaluate(part).solid!.faces.flatMap(item => item.cylinder?.internal ? [Math.abs(item.cylinder.toMm - item.cylinder.fromMm)] : []);
+    expect(bores.sort((a, b) => a - b).map(value => Number(value.toFixed(6)))).toEqual([7, 8]);
+    return part;
+  };
+  /** The block with a 10 mm plate on the side away from what the slot holds, and its hardware moved to the heights given. */
+  const held = (made: 'circle' | 'hole', plateZ: number, heights: (joint: ReturnType<typeof jointOf>) => Record<string, number>) => {
+    const block = slotted(made), [plate] = stacked(M5, M5, [10], 10).parts;
+    const placed = acceptAll(proposeStandardParts({ ...newAssembly('Stack'), parts: [block, plate], instances: [place(block, 'block', true), { ...place(plate, 'plate'), positionMm: [0, 0, plateZ] }] }, rebuilt));
+    expect(row(placed, 'joint:')).toMatchObject({ state: 'pass' });
+    const to = heights(jointOf(placed));
+    return { ...placed, instances: placed.instances.map(item => item.id in to ? { ...item, positionMm: [10, 10, to[item.id]] as Vec3 } : item) };
+  };
+  const resized = (assembly: AssemblyDocument) => jointOf(acceptAll(proposeThreadChange(assembly, [jointOf(assembly).id], 'M6', sharedView, rebuilt)));
+  const bolted = (assembly: AssemblyDocument) => row(carrying(assembly, 1), 'bolt:')!.figures!.rows.map(item => item.name).join();
+
+  it.each(['circle', 'hole'] as const)('passes with a nut against the upper side of the slot across a %s, and keeps it there when the size changes', made => {
+    // The M5 nut is 4.7 mm high and the M6 one 5.2 mm (ISO 4032).
+    const captive = held(made, 20, joint => ({ [joint.nuts[0].instance.id]: 8.3 }));
+    expect(row(captive, 'joint:')).toMatchObject({ state: 'pass' });
+    expect(bolted(captive)).not.toContain('nothing to press on');
+    expect(resized(captive).nuts[0].instance.positionMm[2]).toBeCloseTo(7.8, 6);
+  });
+
+  it.each(['circle', 'hole'] as const)('passes with a head on the lower side of the slot across a %s, and keeps it there when the size changes', made => {
+    // The M5 washer is 1 mm thick and the M6 one 1.6 mm (ISO 7089).
+    const captive = held(made, -10, joint => ({ [joint.washers[0].instance.id]: 8, [joint.screw.id]: 9 }));
+    expect(row(captive, 'joint:')).toMatchObject({ state: 'pass' });
+    expect(bolted(captive)).not.toContain('nothing to press on');
+    expect(resized(captive).screw.positionMm[2]).toBeCloseTo(9.6, 6);
+  });
+
+  it.each(['circle', 'hole'] as const)('still fails with a nut inside the wall past the slot across a %s, and a change of size brings it out', made => {
+    const buried = held(made, 20, joint => ({ [joint.nuts[0].instance.id]: 0.3 }));
+    expect(row(buried, 'joint:')).toMatchObject({ state: 'fail', why: expect.stringContaining('5 mm inside Block') });
+    expect(bolted(buried)).toContain('Block under the nut: nothing to press on');
+    expect(resized(buried).nuts[0].instance.positionMm[2]).toBeCloseTo(-5.2, 6);
+  });
+});
+
 describe('a hole with a seat at each end', () => {
   it.each([['from the top', 0], ['turned over', Math.PI]] as const)('takes a countersunk screw flush %s', (_, turn) => {
     const made = stacked(M5, SUNK, [10], 10), assembly = swapped(made, [made.parts[0], mirrored(made.parts[1])]);

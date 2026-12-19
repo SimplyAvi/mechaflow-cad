@@ -55,9 +55,9 @@ export const holeKey = (ref: HoleRef): string =>
  * mouths where a mirrored copy gives the other end one too.
  * A countersink is part of the hole's length, since a countersunk head is inside it; a counterbore is not,
  * since a head sits on its floor.
- * `built` is where its wall starts and ends in the finished solid, measured the same way, when that is known: a recess cut
+ * `built` is each piece of its wall in the finished solid, measured the same way, when that is known: a recess or slot cut
  * around a sketched hole leaves less of it. */
-export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; standard?: HoleStandard; threads?: { designation: string; fromMm: number; toMm: number }[]; seat?: SeatDims & { atMm: number[] }; built?: { fromMm: number; toMm: number } }
+export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; standard?: HoleStandard; threads?: { designation: string; fromMm: number; toMm: number }[]; seat?: SeatDims & { atMm: number[] }; built?: { fromMm: number; toMm: number }[] }
 /** `seatEnds` are the ends of the wall its hole's seat is at. */
 type Wall = Pick<Hole, 'from' | 'axis' | 'lengthMm'> & { faces: string[]; seatEnds: ('low' | 'high')[] };
 
@@ -174,18 +174,19 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
   });
 }
 
-/** Where the wall of a sketched or cut hole starts and ends in the finished solid: one plain extrusion is that solid, and any
+/** The pieces of the wall of a sketched or cut hole in the finished solid: one plain extrusion is that solid, and any
  * other part is read once it is rebuilt. A pattern's copies of the hole lie on other lines. */
-function builtSpan(part: PartDocument, hole: Hole, rebuilt: Rebuilt | undefined): Hole['built'] {
-  if (!needsKernel(part)) return { fromMm: 0, toMm: hole.lengthMm };
+function builtWalls(part: PartDocument, hole: Hole, rebuilt: Rebuilt | undefined): Hole['built'] {
+  if (!needsKernel(part)) return [{ fromMm: 0, toMm: hole.lengthMm }];
   const { featureId, face } = wallFace(part, hole.ref), axis = new Vector3(...hole.axis), from = new Vector3(...hole.from);
-  const ends = (rebuilt?.(part)?.solid.faces ?? []).flatMap(item => {
+  const pieces = (rebuilt?.(part)?.solid.faces ?? []).flatMap(item => {
     const { cylinder } = item;
     if (!cylinder?.internal || !madeBy(item.ref, face, featureId)) return [];
     const points = [cylinder.fromMm, cylinder.toMm].map(along => new Vector3(...unit(cylinder.point, cylinder.direction, along)).sub(from));
-    return points.every(point => point.clone().cross(axis).length() <= LINE_TOLERANCE_MM) ? points.map(point => point.dot(axis)) : [];
+    const [fromMm, toMm] = points.map(point => point.dot(axis)).sort((a, b) => a - b);
+    return points.every(point => point.clone().cross(axis).length() <= LINE_TOLERANCE_MM) ? [{ fromMm, toMm }] : [];
   });
-  return ends.length ? { fromMm: Math.min(...ends), toMm: Math.max(...ends) } : undefined;
+  return pieces.length ? pieces : undefined;
 }
 
 /** How many planes would cut a screw through this hole, as its own part draws it. A hole through two
@@ -208,7 +209,7 @@ export function holesOf(part: PartDocument, rebuilt?: Rebuilt): Hole[] {
   if (isStandardPart(part)) return [];
   const holes = extrusionHoles(part).map((hole): Hole => {
     const wall = { ...hole, faces: [faceKey(wallFace(part, hole.ref))], seatEnds: [] };
-    const built = hole.ref.kind === 'hole' ? undefined : builtSpan(part, hole, rebuilt);
+    const built = hole.ref.kind === 'hole' ? undefined : builtWalls(part, hole, rebuilt);
     return { ...hole, ...madeFor(part, wall, [wall], hole.standard), ...built && { built } };
   });
   for (const feature of part.features) {
@@ -220,7 +221,7 @@ export function holesOf(part: PartDocument, rebuilt?: Rebuilt): Hole[] {
     holes.splice(0, holes.length, ...others, ...walls.map((wall, span): Hole => {
       const hole: Hole = { from: wall.from, axis: wall.axis, lengthMm: wall.lengthMm, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id, ...span && { span } }, ...madeFor(part, wall, walls, standard) };
       const whole = seat && wall.seatEnds.length ? seated(hole, seat, wall.seatEnds) : hole;
-      return { ...whole, built: { fromMm: 0, toMm: whole.lengthMm } };
+      return { ...whole, built: [{ fromMm: 0, toMm: whole.lengthMm }] };
     }));
   }
   return holes;
@@ -349,7 +350,7 @@ export function canHold(screw: ScrewSize, hole: Pick<Hole, 'diameterMm' | 'stand
 }
 
 /** A hole on a screw's line, from `low` to `high` along it, where it is threaded and where each of its seats opens. */
-export interface LineHole { instanceId: string; partVersionId: string; low: number; high: number; diameterMm: number; standard?: HoleStandard; threads?: { designation: string; low: number; high: number }[]; seat?: SeatDims & { at: number[] }; built?: { low: number; high: number } }
+export interface LineHole { instanceId: string; partVersionId: string; low: number; high: number; diameterMm: number; standard?: HoleStandard; threads?: { designation: string; low: number; high: number }[]; seat?: SeatDims & { at: number[] }; built?: { low: number; high: number }[] }
 /** Whether a seat of a hole opens toward `sign` along the line, so a head coming from there sits in it. */
 export const seatFaces = (hole: Pick<LineHole, 'low' | 'high' | 'seat'>, sign: 1 | -1): boolean =>
   Boolean(hole.seat?.at.some(at => (at - (hole.low + hole.high) / 2) * sign > 0));
@@ -377,7 +378,7 @@ export function lineSpan(hole: Hole, at: (point: Vector3) => number): Pick<LineH
   return {
     ...between(0, hole.lengthMm), ...hole.threads && { threads: hole.threads.map(({ designation, fromMm, toMm }) => ({ designation, ...between(fromMm, toMm) })) },
     ...hole.seat && { seat: { ...seat as SeatDims, at: atMm.map(value => between(value).low) } },
-    ...hole.built && { built: between(hole.built.fromMm, hole.built.toMm) },
+    ...hole.built && { built: hole.built.map(({ fromMm, toMm }) => between(fromMm, toMm)) },
   };
 }
 /** How much of a hole's thread lies between `low` and `high`. One that records no thread is taken to have it all along. */
