@@ -10,6 +10,7 @@ import { judgeGroove } from '../library/seals';
 import { referenceFor, seatDims } from '../library/standards';
 import { sharedView } from '../library/view';
 import { planDimensions } from '../drawing/dimensions';
+import { makeDrawing } from '../drawing/drawing';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import { newPart, type GroovePlacement, type HoleStandard, type PartDocument, type SealGrooveFeature, type SealReference, type SketchFeature } from '../precision/documents';
 import { extrudeSketch, featureName, putModifier, sketchOf } from '../precision/partAuthoring';
@@ -540,5 +541,30 @@ describe('a drawing of a grooved part', () => {
     expect(across(rectangle)).toEqual([[-16.9, 16.9], [-11.9, 11.9]]);
     expect(across(slot)).toEqual([[-9, 9], [-7.9, 7.9]]);
     for (const value of [rectangle, slot]) expect(planOf(value).findings).toEqual([]);
+  });
+
+  it('points a callout at the groove, whether or not a wall of it runs full circle', () => {
+    const block = extruded('Block', { rectangle: [80, 60] }, 12), part = disc(), cord: SealReference = { series: 'cord', crossSectionMm: 2.65 };
+    const blockTop = solidOf(block).faces.find(face => face.normal?.[2] === 1)!;
+    const circle = groove(part, topOf(solidOf(part)), cord, { ...onFace, path: { shape: 'circle', diameterMm: 50 } });
+    // Half the straight runs of each path, and its corner radius; a circle has no straight runs.
+    for (const [value, [x, y], radius] of [
+      [groove(block, blockTop, cord, { ...onFace, at: [40, 30], path: { shape: 'rectangle', lengthMm: 60, widthMm: 40, cornerRadiusMm: 8 } }), [22, 12], 8],
+      [circle, [0, 0], 25],
+      [keyway(circle), [0, 0], 25],
+    ] as const) {
+      const { scale, marks } = makeDrawing(value, geometryOf(kernel, value), '2026-01-02').sheet;
+      const label = marks.flatMap(mark => mark.kind === 'text' && mark.text.startsWith('SEAL GROOVE') ? [mark] : [])[0];
+      // The label's underline starts where the leader from the arrow's tip ends.
+      const lines = marks.flatMap(mark => mark.kind === 'line' && mark.layer === 'dimension' ? [mark] : []);
+      const underline = lines.find(({ a, b }) => a[1] === b[1] && a[0] < label.at[0] && b[0] > label.at[0] && Math.abs(a[1] - label.at[1]) < 1)!;
+      const [tip] = lines.filter(line => line !== underline && line.b[0] === underline.a[0] && line.b[1] === underline.a[1]).map(line => line.a);
+      const walls = marks.flatMap(mark => mark.kind === 'arc' && mark.layer === 'visible' && Math.abs(mark.r / scale - radius - 1.9) < 1e-3 ? [mark.c] : []);
+      const middle = [0, 1].map(i => (Math.min(...walls.map(c => c[i])) + Math.max(...walls.map(c => c[i]))) / 2);
+      // Both walls of the 3.8 wide groove are 1.9 from its path.
+      const out = [x, y].map((half, i) => Math.abs(tip[i] - middle[i]) / scale - half);
+      const fromPath = Math.hypot(...out.map(value => Math.max(value, 0))) + Math.min(Math.max(...out), 0) - radius;
+      expect(Math.abs(fromPath)).toBeCloseTo(1.9, 3);
+    }
   });
 });

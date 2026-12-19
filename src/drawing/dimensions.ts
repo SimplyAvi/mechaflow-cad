@@ -251,7 +251,8 @@ export function planDimensions({ geometry, features, units, setup }: PlanInput):
       : placement.path.shape === 'circle' ? `${across('Ø', centerlineMm(placement.path, placement.pressure, groove)!, groove.widthMm)} × ${length(groove.depthMm)} DEEP`
         : `${length(groove.widthMm)} WIDE × ${length(groove.depthMm)} DEEP, CORNERS ${across('R', placement.path.cornerRadiusMm, groove.widthMm / 2)}`;
     const text = `SEAL GROOVE ${size}, ${sealName(seal.seal)}`;
-    callouts.push({ id: `seal:${seal.id}`, kind: 'diameter', text, anchors: [full.length ? center(first) : first.mid], radius: first.radius, axis: first.axis });
+    // With no wall full round, the arrow points at a spot on a wall, not at a circle about a center.
+    callouts.push({ id: `seal:${seal.id}`, kind: 'diameter', text, anchors: [full.length ? center(first) : first.mid], radius: full.length ? first.radius : 0, axis: first.axis });
     if (placement.on === 'round') {
       // One wall places the groove, as its width is called out; none does where it is flush with another face.
       const span = spanOf(surfaces, features, seal, first);
