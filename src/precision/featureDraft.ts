@@ -13,7 +13,7 @@ import { followsStandard, holeDiameterMm, screwName } from '../library/standards
 import { bearingLengthMm, keyLengthsMm, keySeat, ringMarginsMm, ringSize } from '../library/shaftStandards';
 import { LOFT_PROFILES } from './documents';
 import type { PlaneFrame, Vec3 } from './model';
-import { materialAlong, roundSurfaces, shaftFrame, surfaceRef, type RoundSurface } from './shaftSeat';
+import { cutsSeat, materialAlong, roundSurfaces, shaftFrame, surfaceRef, type RoundSurface } from './shaftSeat';
 import { featureName, openSketch } from './partAuthoring';
 import { partMiddle } from './partSolid';
 import { checkCopies, copiesOf, edgeDirection, toolCount } from './patterns';
@@ -499,7 +499,7 @@ export function pickedFace(draft: FeatureDraft, part: PartDocument, solid: Kerne
   }
   if (draft.kind === 'keyway' || draft.kind === 'ring-groove') {
     const maker = part.features.find(item => item.id === face.ref.featureId);
-    if (maker?.kind === 'keyway' || maker?.kind === 'ring-groove') return { problem: 'Click the round surface of the shaft or bore itself.' };
+    if (maker && cutsSeat(maker)) return { problem: 'Click the round surface of the shaft or bore itself.' };
     // A surface an earlier groove split is picked whole.
     const surfaces = solid ? roundSurfaces(solid, part) : [];
     const whole = surfaces.find(item => item.key === faceKey(surfaceRef(face.ref)));
