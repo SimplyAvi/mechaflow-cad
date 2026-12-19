@@ -1323,7 +1323,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
         selection: pointed.length ? [...picked, ...pointed] : picked,
         glow: defining.open,
         pending: isDrawTool(tool) ? { tool, anchors: [...from, ...pending], ...tool === 'polygon' ? { polygon } : {} } : null,
-        relations: [...relationMarks(sessionFrame!, drawn, solver ? heldRelations(drawn) : []), ...defining.open && analysis && !dragged ? freedomMarks(sessionFrame!, drawn, analysis.loose) : []],
+        relations: [...relationMarks(sessionFrame!, drawn, solver ? heldRelations(drawn) : []), ...defining.open && analysis?.state === 'under' && !dragged ? freedomMarks(sessionFrame!, drawn, analysis.loose) : []],
         placing: unplaced, units, tool,
       };
     }

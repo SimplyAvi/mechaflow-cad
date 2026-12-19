@@ -966,7 +966,11 @@ describe('fully defining a sketch when asked', () => {
     expect(state()).toHaveTextContent('Over-defined');
     expect(offered()).toEqual([]);
     expect(inPanel().getByText(/Remove the constraint or dimension/)).toBeVisible();
+    // Nor does the drawing call anything free while its own constraints disagree.
+    const free = () => sketchShown().relations.filter(mark => mark.kind.startsWith('free-'));
+    expect(free()).toEqual([]);
     fireEvent.click(browser().getByRole('button', { name: 'Remove Distance 50 mm · Line 3' }));
     expect(offered()).toEqual(rows.filter(row => row !== 'Length: 40 mm'));
+    expect(free()).not.toEqual([]);
   });
 });
