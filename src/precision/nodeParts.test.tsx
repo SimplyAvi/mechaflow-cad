@@ -136,17 +136,20 @@ async function workspace(assembly: AssemblyDocument) {
 async function modelBlock(name: string) {
   command('New sketch');
   click('XY');
+  // Searching the whole workspace for each field is slow.
+  const sketch = within(screen.getByRole('region', { name: 'Sketch' }));
   for (const [u, v] of [[0, 0], [40, 0], [40, 20], [0, 20]]) {
-    if (!screen.queryByLabelText('Point U (mm)')) click('Enter coordinates', 'Sketch');
-    fireEvent.change(screen.getByLabelText('Point U (mm)'), { target: { value: String(u) } });
-    fireEvent.change(screen.getByLabelText('Point V (mm)'), { target: { value: String(v) } });
-    click('Add point', 'Sketch');
+    if (!sketch.queryByLabelText('Point U (mm)')) fireEvent.click(sketch.getByRole('button', { name: 'Enter coordinates' }));
+    fireEvent.change(sketch.getByLabelText('Point U (mm)'), { target: { value: String(u) } });
+    fireEvent.change(sketch.getByLabelText('Point V (mm)'), { target: { value: String(v) } });
+    fireEvent.click(sketch.getByRole('button', { name: 'Add point' }));
   }
-  click('Close profile', 'Sketch');
+  fireEvent.click(sketch.getByRole('button', { name: 'Close profile' }));
   command('Finish sketch');
   command('Extrude');
-  fireEvent.change(screen.getByLabelText('Extrusion depth (mm)'), { target: { value: '12' } });
-  click('Create extrusion');
+  const feature = within(screen.getByRole('region', { name: 'Feature' }));
+  fireEvent.change(feature.getByLabelText('Extrusion depth (mm)'), { target: { value: '12' } });
+  fireEvent.click(feature.getByRole('button', { name: 'Create extrusion' }));
   command('Save');
   await waitFor(() => expect(screen.getByText(`Saved ${name} · revision 2`)).toBeInTheDocument());
 }

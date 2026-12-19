@@ -54,8 +54,8 @@ export default defineConfig(({ mode, command }) => {
       environment: 'jsdom',
       setupFiles: './src/test/setup.ts',
       globals: true,
-      // Whole-workspace renders take about a second each, several times that on a loaded runner.
-      testTimeout: 30_000,
+      // Tests that walk the whole workspace take up to 8 s alone, and four times that on a loaded runner.
+      testTimeout: 60_000,
     },
   };
 });
