@@ -13,7 +13,7 @@ A layout is a machine drawn before its parts are: links as lines, joints as poin
 | Envelope | Stands a box, for a motor bay, a battery, a payload or anything else that takes up room. |
 | Cable | Picks the points a cable runs through, in order. Enter or **Finish cable** ends it; the middle points are its pulleys. |
 
-With any tool a point is dragged to reshape the machine, and the reach and torques follow while it moves. The machine's reach, stretched out, heads the list of joints whatever is selected. Escape steps back one thing: the drawing in progress, then the tool, then the selection.
+With any tool a point is dragged to reshape the machine, and the reach and torques follow while it moves. The machine's reach, stretched out, heads the list of joints whatever is selected. Escape steps back one thing: the drawing in progress, then the tool, then the selection. Picking a mate, setting a range or placing a part takes the pointer until it is done; choosing a layout tool ends any of them.
 
 The panel does the same by keyboard: **Add a link**, **Add anchor point**, and fields for every point's name, position, joint (rigid, or turning or sliding on X, Y or Z) and fixing, every stand-in's size and mass, and every cable's tension. A link's length changes about its end nearer the ground. The stand-ins list is the plan of the machine and can be reordered.
 

@@ -41,6 +41,8 @@ interface Host {
   open: boolean;
   /** Something of the layout was picked, so whatever else is selected lets go: there is one selection. */
   onSelect: () => void;
+  /** A tool was picked up, so any other command in progress in the view is over. */
+  onTool: () => void;
 }
 
 /** A torque as a label says it. */
@@ -49,7 +51,7 @@ export const torqueLabel = (units: Units, nm: number): string =>
 export const jointFigure = (load: JointLoad, units: Units): string =>
   load.need ? torqueLabel(units, load.need.totalNm) : load.forceN !== null ? units.fixed('force', load.forceN, { digits: 3 }) : 'not worked out';
 
-export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, library, safetyFactor, units, open, onSelect }: Host) {
+export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, library, safetyFactor, units, open, onSelect, onTool }: Host) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : undefined;
   const id = assembly?.id ?? null;
@@ -128,6 +130,7 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
   const stopDrawing = () => { setFrom(null); setVia([]); setHover(null); };
   const chooseTool = (next: LayoutTool) => {
     stopDrawing();
+    onTool();
     setTool(next);
     setHidden(false);
   };

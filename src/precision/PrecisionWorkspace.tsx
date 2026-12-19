@@ -1090,16 +1090,18 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const drawing = useLayout({
     documents, shown: assembling.shown, preview: assembling.showChange, attempt: modeling.attempt, needs: statedFor, rebuilt: assembling.rebuilt,
     library: assembling.library, safetyFactor: safetyFactor.value, units: quantities, open: layoutOpen, onSelect: () => modeling.select(null),
+    onTool: () => { placement.cancel(); assembling.stopMotion(); assembling.cancelMate(); assembling.cancelRange(); },
   });
   const layoutKey = JSON.stringify([drawing.view, layoutOpen, drawing.drawing, drawing.through]);
+  // One command has the pointer: the layout gives way to a part in hand, a mate being picked and a range being set.
+  const yielding = Boolean(carried || assembling.mating || (assembling.ranging && assembling.ranging.stops.length < 2));
   const showLayout = useEffectEvent(() => {
-    const view = sketching || exploded ? null : drawing.view, worked = layoutOpen && view !== null;
-    scene.current?.setLayout(view, { editable: worked && !carried, drawing: worked && drawing.drawing, through: drawing.through });
+    const view = sketching || exploded ? null : drawing.view, worked = layoutOpen && view !== null && !yielding;
+    scene.current?.setLayout(view && yielding ? { ...view, preview: null } : view, { editable: worked, drawing: worked && drawing.drawing, through: drawing.through });
   });
-  const holding = Boolean(carried);
   useEffect(() => {
     showLayout();
-  }, [layoutKey, sketching, exploded, holding]);
+  }, [layoutKey, sketching, exploded, yielding]);
   // Picking a part or a mate lets go of what was selected in the layout, so Delete takes the newer pick.
   const releaseLayout = useEffectEvent(() => drawing.select(null));
   useEffect(() => {

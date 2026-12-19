@@ -9,14 +9,14 @@ import type { SolidPart } from './model';
 import { PART_DRAG } from './placeSources';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import { SavedDocuments } from './savedDocuments';
-import type { SceneEvents } from './SceneController';
+import type { LayoutMode, SceneEvents } from './SceneController';
 import { fitTargets, type Target } from './snap';
 
-const spies = vi.hoisted(() => ({ events: null as unknown, fail: false, setParts: vi.fn(), setPoses: vi.fn(), setPlacing: vi.fn(), setLayout: vi.fn(), aimClient: vi.fn() }));
+const spies = vi.hoisted(() => ({ events: null as unknown, fail: false, setParts: vi.fn(), setPoses: vi.fn(), setPlacing: vi.fn(), setLayout: vi.fn(), setMatePicking: vi.fn(), aimClient: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { if (spies.fail) throw Error('WebGL'); spies.events = events; }
   setParts = spies.setParts; setPoses = spies.setPoses; setPlacing = spies.setPlacing; setLayout = spies.setLayout; aimClient = spies.aimClient;
-  setSelected() {} setGhosts() {} setMatePicking() {} setPinning() {} setPin() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {}
+  setSelected() {} setGhosts() {} setMatePicking = spies.setMatePicking; setPinning() {} setPin() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {}
   setStudyMarks() {} setWiring() {} setPicking() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {}
   setFilter() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
 } }));
@@ -485,6 +485,50 @@ describe('placing an inserted part', () => {
     act(() => events().onFreeDrag(id, { translation: [0, 0, 0], snap: null, mount: second!.id }));
     act(() => events().onDragEnd(true));
     expect(at(id)).toEqual([...second!.at]);
+  });
+
+  it('gives the view to one command at a time: a layout tool, a mate, a range or a part in hand', async () => {
+    await workspace();
+    take(/^Base/);
+    act(() => events().onPlaceDrop({ positionMm: [0, 0, 0], snap: null }));
+    take(/^Link/);
+    act(() => events().onPlaceDrop({ positionMm: [0, 0, 300], snap: null }));
+    const [baseId, linkId] = ['Base', 'Link'].map(name => drawn().find(part => part.name.startsWith(name))!.id);
+    command('Layout');
+    const layout = within(screen.getByRole('complementary', { name: 'Layout' }));
+    const tool = () => fireEvent.click(layout.getByRole('button', { name: 'Link' }));
+    const worked = () => { const { editable, drawing } = spies.setLayout.mock.lastCall![1] as LayoutMode; return [editable, drawing]; };
+    const rubber = () => (spies.setLayout.mock.lastCall![0] as LayoutView).preview;
+    tool();
+    expect(worked()).toEqual([true, true]);
+    act(() => events().onLayoutClick({ pointId: null, lineId: null, atMm: [0, 0, 500] }));
+    act(() => events().onLayoutHover({ pointId: null, atMm: [100, 0, 500] }));
+    expect(rubber()).not.toBeNull();
+
+    command('Mate');
+    expect(spies.setMatePicking).toHaveBeenLastCalledWith(null);
+    expect([worked(), rubber()]).toEqual([[false, false], null]);
+    tool();
+    expect(spies.setMatePicking).toHaveBeenLastCalledWith(undefined);
+    expect(worked()).toEqual([true, true]);
+
+    const edge = (instanceId: string, z: number): Target => ({ kind: 'edge', instanceId, center: [0, 0, z], direction: [1, 0, 0], lengthMm: 100, triangles: [], normals: [[0, 1, 0], [0, 0, 1]] });
+    command('Mate');
+    act(() => events().onMatePick(edge(linkId, 300), { x: 10, y: 10 }));
+    act(() => events().onMatePick(edge(baseId, 10), { x: 20, y: 20 }));
+    expect(worked()).toEqual([true, true]);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Joint' })).getByRole('button', { name: 'Set range by dragging' }));
+    expect(screen.getByRole('group', { name: 'Joint range' })).toBeVisible();
+    expect(worked()).toEqual([false, false]);
+    tool();
+    expect(screen.queryByRole('group', { name: 'Joint range' })).not.toBeInTheDocument();
+    expect(worked()).toEqual([true, true]);
+
+    take(/^Link/);
+    expect(worked()).toEqual([false, false]);
+    tool();
+    expect(screen.queryByRole('region', { name: /^Placing/ })).not.toBeInTheDocument();
+    expect(worked()).toEqual([true, true]);
   });
 
   it('still tries the joint a mounted part turns on, and leaves an anchored part to the camera', async () => {
