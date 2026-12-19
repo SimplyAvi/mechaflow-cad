@@ -6,6 +6,9 @@ import { jointLoads } from '../layout/loads';
 import { mountOn } from '../layout/mounts';
 import { turnIntoPart } from '../layout/parts';
 import { newAssembly, type AssemblyDocument } from '../precision/documents';
+import { addMate, setMateLimits } from '../precision/mates';
+import { STANDARD_GRAVITY } from '../precision/studies';
+import { componentBounds } from '../precision/useAssembly';
 import { unitsFor } from '../units/units';
 import { itemById } from './catalog';
 import { motorDriveOf } from './driveRecord';
@@ -30,6 +33,11 @@ function arm() {
   const shoulder = layoutOf(cabled).points[0]!.id;
   const added = insertItem(cabled, 'motor-nema17-17hs19-2004s1'), motorId = added.instances.at(-1)!.id;
   return { assembly: mountOn(added, motorId, shoulder, true), motorId, shoulder, upper: first.standInId };
+}
+/** A 608ZZ bearing, mated by hand to the end of the motor's shaft by its near face. */
+function handMated(assembly: AssemblyDocument, motorId: string, kind: 'revolute' | 'fastened') {
+  const added = insertItem(assembly, 'bearing-608zz'), partId = added.instances.at(-1)!.id;
+  return { ...addMate(added, { kind, axis: 'Y', limits: null, base: { instanceId: motorId, anchorId: '+Z' }, moving: { instanceId: partId, anchorId: '-X' } }), partId };
 }
 const motorOf = (assembly: AssemblyDocument, id: string) => assembly.instances.find(item => item.id === id)!;
 const panel = (assembly: AssemblyDocument, shoulder: string) => jointLoads(assembly, context).find(item => item.pointId === shoulder)!;
@@ -68,5 +76,51 @@ describe('the motor check of a joint of the layout', () => {
     expect(judgeMotor(checked, motorOf(checked, motorId), context).state).toBe('pass');
     const heavier = updateStandIn(checked, upper, { massKg: 4 });
     expect(judgeMotor(heavier, motorOf(heavier, motorId), context).state).toBe('out-of-date');
+  });
+
+  it.each([
+    ['turned by a mate made by hand counts', 'revolute' as const, 0.0122],
+    ['only fastened to the motor does not count', 'fastened' as const, 0],
+  ])('asks the same as the Layout panel where a part %s', (_, kind, countedKg) => {
+    const { assembly, motorId, shoulder } = arm();
+    const { assembly: mated, mateId, partId } = handMated(assembly, motorId, kind);
+    const { max } = componentBounds(mated, partId);
+    const before = panel(assembly, shoulder).need!, shown = panel(mated, shoulder).need!;
+    // NSK publishes 12.2 g for a 608ZZ. The shaft is at x = 0 and the part starts there, so its middle is half its length out.
+    expect(shown.weightNm - before.weightNm).toBeCloseTo(countedKg * STANDARD_GRAVITY * max.x / 2000, 6);
+    expect(shown.beyondKg - before.beyondKg).toBeCloseTo(countedKg, 9);
+    if (kind === 'fastened') return;
+    const found = motorNeed(mated, motorOf(mated, motorId), mateId, context);
+    if (!found.ok) throw new Error(found.why);
+    expect(found.need.totalNm).toBeCloseTo(shown.totalNm, 9);
+    expect(found.need.beyond).toEqual(shown.beyond);
+  });
+
+  it('takes the swing from the mate asked about, so a check moved to another joint stays current', () => {
+    const { assembly, motorId, shoulder, upper } = arm();
+    const elbow = layoutOf(assembly).points[1]!.id, fore = layoutOf(assembly).standIns[1]!.id;
+    const made = turnIntoPart(turnIntoPart(assembly, upper).assembly, fore).assembly;
+    const mateAt = (pointId: string) => made.mates.find(mate => mate.metadata.layoutJoint === pointId)!.id;
+    const limited = setMateLimits(setMateLimits(made, mateAt(shoulder), { translationMm: null, rotationRad: [-0.25, 0.25] }), mateAt(elbow), { translationMm: null, rotationRad: [-1, 1] });
+    const gearing = { gearRatio: 100, efficiency: 0.9 };
+    // Told it drives the elbow, a motor on the shoulder leaves the shoulder its own limits.
+    const onElbow = setMotorDrive(limited, motorId, { mateId: mateAt(elbow), ...gearing, checked: null });
+    expect(panel(onElbow, shoulder).need!.spanRad).toBeCloseTo(0.5, 9);
+    expect(judgeMotor(onElbow, motorOf(onElbow, motorId), context).need!.spanRad).toBeCloseTo(2, 9);
+    // Checked against the shoulder while the elbow is still what is recorded.
+    const found = motorNeed(onElbow, motorOf(onElbow, motorId), mateAt(shoulder), context);
+    if (!found.ok) throw new Error(found.why);
+    expect(found.need.spanRad).toBeCloseTo(0.5, 9);
+    const drive = { mateId: mateAt(shoulder), ...gearing };
+    const fingerprint = fingerprintOf(found.need, drive, itemById('motor-nema17-17hs19-2004s1')!);
+    const saved = setMotorDrive(onElbow, motorId, { ...drive, checked: { fingerprint, requiredNm: found.need.totalNm } });
+    expect(judgeMotor(saved, motorOf(saved, motorId), context).state).toBe('pass');
+  });
+
+  it('takes the limits of a mate made by hand at the joint on its first check', () => {
+    const { assembly, motorId } = arm();
+    const { assembly: mated, mateId } = handMated(assembly, motorId, 'revolute');
+    const limited = setMateLimits(mated, mateId, { translationMm: null, rotationRad: [-1, 1] });
+    expect(motorNeed(limited, motorOf(limited, motorId), mateId, context)).toMatchObject({ ok: true, need: { spanRad: 2, span: 'limits' } });
   });
 });

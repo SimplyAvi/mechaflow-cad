@@ -10,7 +10,8 @@ import {
   canonicalJson, resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutPoint, type Mate,
 } from '../precision/documents';
 import {
-  dropInstance, dropUnusedParts, driveMates, frameIn, groupOf, matrixPose, mateValues, poseMatrix, releaseFollowers, type JointValues, type Pose,
+  dropInstance, dropUnusedParts, driveMates, frameIn, groupOf, jointFrame, mateDofs, mateTree, matrixPose, mateValues, movedBy, poseMatrix, releaseFollowers,
+  type JointValues, type Pose,
 } from '../precision/mates';
 import type { Vec3 } from '../precision/model';
 import { partExtent, type Rebuilt } from '../precision/partSolid';
@@ -253,6 +254,26 @@ function jointsOf(assembly: AssemblyDocument): LayoutJoints {
 /** The mate a motor mounted at a point turns, once parts meet there. */
 export const turningMateAt = (assembly: AssemblyDocument, pointId: string): string | undefined =>
   assembly.mates.find(mate => mate.metadata[LAYOUT_JOINT] === pointId && mate.kind === 'revolute')?.id;
+
+/** The turning mates made by hand about a joint of the layout, in an assembly that stands as it is drawn, with
+ * the joint each is at and what it turns. One is at the nearest joint whose axis it shares, when it is made at
+ * that point or on something standing there: a motor's shaft ends off the point, along the axis. */
+export function handJoints(assembly: AssemblyDocument): { mate: Mate; pointId: string; turns: string[] }[] {
+  const layout = layoutOf(assembly), tree = mateTree(assembly), carriers = carriersOf(assembly);
+  return tree.joints.flatMap(joint => {
+    const { mate, parentId } = joint;
+    if (mate.metadata[LAYOUT_JOINT] !== undefined || !mateDofs(mate.kind).includes('rz')) return [];
+    const frame = jointFrame(assembly, joint), origin = new Vector3(...frame.origin), axis = new Vector3(...frame.axis).normalize();
+    const base = assembly.instances.find(item => item.id === carriers.get(parentId)), mount = base && mountOf(base);
+    const from = (point: LayoutPoint) => origin.distanceTo(new Vector3(...point.atMm));
+    const [at] = layout.points.filter(point => point.joint?.kind === 'turns'
+      && Math.abs(axis.dot(new Vector3(...point.joint.axis).normalize())) > 0.999
+      && new Vector3(...point.atMm).sub(origin).projectOnPlane(axis).length() < 1
+      && (from(point) < 1 || mount?.pointId === point.id || linksAt(layout, point.id).some(link => link.id === mount?.standInId)))
+      .sort((a, b) => from(a) - from(b));
+    return at ? [{ mate, pointId: at.id, turns: movedBy(tree, joint) }] : [];
+  });
+}
 
 export const hasMate = (assembly: AssemblyDocument, mateId: string): boolean => assembly.mates.some(mate => mate.id === mateId);
 

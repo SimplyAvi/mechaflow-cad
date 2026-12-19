@@ -1,13 +1,11 @@
 /* Each placed motor against the joint it drives, as the Checks panel and Standard parts show it. A joint of a
  * layout is worked out from the drawing, the same figures the Layout panel gives it; a joint made by mating
  * parts is worked out from those parts. See docs/motor-torque.md. */
-import { Vector3 } from 'three';
 import type { StatedNeed } from '../checks/types';
 import { jointLoadFor } from '../layout/loads';
 import { layoutOf, pointOf } from '../layout/geometry';
-import { asDrawn, LAYOUT_JOINT, mountOf, turningMateAt } from '../layout/mounts';
-import { resolvePart, type AssemblyDocument, type AssemblyInstance, type LayoutPoint, type Mate } from '../precision/documents';
-import { jointFrame, mateTree } from '../precision/mates';
+import { asDrawn, handJoints, LAYOUT_JOINT, mountOf, turningMateAt } from '../layout/mounts';
+import { resolvePart, type AssemblyDocument, type AssemblyInstance, type LayoutPoint } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
 import type { Units } from '../units/units';
 import { motorDriveOf } from './driveRecord';
@@ -38,24 +36,14 @@ export interface MotorContext {
   safetyFactor: number;
 }
 
-/** Whether a mate made by hand turns about the joint drawn at a point. */
-function madeAt(assembly: AssemblyDocument, mate: Mate, point: LayoutPoint): boolean {
-  const drawn = asDrawn(assembly), joint = mateTree(drawn).joints.find(item => item.mate.id === mate.id);
-  if (!joint || !point.joint) return false;
-  const { origin, axis } = jointFrame(drawn, joint);
-  return new Vector3(...origin).distanceTo(new Vector3(...point.atMm)) < 1
-    && Math.abs(new Vector3(...axis).normalize().dot(new Vector3(...point.joint.axis).normalize())) > 0.999;
-}
-
 /** The turning joint of the layout a motor drives when it drives the mate `mateId`: where that mate was made, or
- * where the motor is mounted when it names no mate yet or one made by hand right there. */
+ * where the motor is mounted when it names no mate yet. */
 function layoutPointFor(assembly: AssemblyDocument, instance: AssemblyInstance, mateId: string): LayoutPoint | null {
-  const layout = layoutOf(assembly), mate = assembly.mates.find(item => item.id === mateId), made = mate?.metadata[LAYOUT_JOINT];
-  const at = typeof made === 'string' ? made : mountOf(instance)?.pointId;
-  const point = at === undefined ? undefined : pointOf(layout, at);
-  if (point?.joint?.kind !== 'turns') return null;
-  if (typeof made === 'string' || !mateId) return point;
-  return mate && madeAt(assembly, mate, point) ? point : null;
+  const made = assembly.mates.find(item => item.id === mateId)?.metadata[LAYOUT_JOINT];
+  const at = !mateId ? mountOf(instance)?.pointId
+    : typeof made === 'string' ? made : handJoints(asDrawn(assembly)).find(item => item.mate.id === mateId)?.pointId;
+  const point = at === undefined ? undefined : pointOf(layoutOf(assembly), at);
+  return point?.joint?.kind === 'turns' ? point : null;
 }
 
 type MotorNeed = Need & { /** Stand-ins weighed from their size, as solid PLA. */ estimated?: string[] };
@@ -64,7 +52,7 @@ type MotorNeed = Need & { /** Stand-ins weighed from their size, as solid PLA. *
 export function motorNeed(assembly: AssemblyDocument, instance: AssemblyInstance, mateId: string, context: Omit<MotorContext, 'units'>): MotorNeed {
   const point = layoutPointFor(assembly, instance, mateId);
   if (point) {
-    const load = jointLoadFor(assembly, point.id, instance, context)!;
+    const load = jointLoadFor(assembly, point.id, instance, mateId, context)!;
     if (load.pending.length) return { ok: false, why: `${load.pending[0]} is still being built, so its weight is not known yet.` };
     const mate = assembly.mates.find(item => item.id === mateId);
     if (load.need) return { ok: true, need: { ...load.need, mateId, jointName: mate?.name ?? point.name }, estimated: load.estimated };
@@ -110,7 +98,7 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
 
   if (unnamed) {
     return say('not-checked', ['Not recorded yet: these are the figures of the joint it is mounted on.', ...body], {
-      ...base, fix: turningMateAt(assembly, unnamed.id) ? 'Check the motor in Standard parts, Check, to record it.'
+      ...base, fix: turningMateAt(assembly, unnamed.id) || handJoints(asDrawn(assembly)).some(item => item.pointId === unnamed.id) ? 'Check the motor in Standard parts, Check, to record it.'
         : `Turn a stand-in that ${unnamed.name} moves into a part, then check the motor in Standard parts, Check.`,
     });
   }

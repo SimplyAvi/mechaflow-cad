@@ -9,7 +9,7 @@ import { editDocument } from '../precision/documentFile';
 import { graspWorld } from '../precision/grasp';
 import { resolvePart, type AssemblyDocument, type Mate } from '../precision/documents';
 import { massPending, partCenter, partMassKg } from '../precision/massProperties';
-import { jointFrame, mateDofs, mateTree } from '../precision/mates';
+import { jointFrame, mateDofs, mateTree, movedBy } from '../precision/mates';
 import type { Rebuilt } from '../precision/partSolid';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { componentBounds } from '../precision/useAssembly';
@@ -164,8 +164,7 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
   const joint = tree.joints.find(item => item.mate.id === mateId);
   if (!joint) return { ok: false, why: `${mate.name} is in a closed loop of mates, or joins nothing that is grounded, so what hangs beyond it is not worked out.` };
 
-  const beyondIds = [joint.childId];
-  for (let i = 0; i < beyondIds.length; i++) beyondIds.push(...tree.joints.filter(item => item.parentId === beyondIds[i]).map(item => item.childId));
+  const beyondIds = movedBy(tree, joint);
   const { origin, axis: axisArray } = jointFrame(assembly, joint);
   const at = new Vector3(...origin), axis = new Vector3(...axisArray).normalize();
   const across = (point: Vector3) => {

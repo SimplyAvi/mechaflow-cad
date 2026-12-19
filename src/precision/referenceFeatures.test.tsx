@@ -225,6 +225,27 @@ describe('planes, patterns, polygons and threads in the workspace', () => {
     expect(screen.getByRole('region', { name: 'Plane' })).toBeVisible();
   });
 
+  it('says why a checked change could not be applied, and leaves the part as it was', async () => {
+    let astray = false;
+    await workspace(() => {
+      const kernel = inProcessKernel();
+      return { ...kernel, evaluate: async (part, options) => {
+        const result = await kernel.evaluate(part, options);
+        // A position no document can hold, so recording it is refused after the check has passed.
+        return astray ? { ...result, holes: Object.fromEntries(part.features.map(item => [item.id, [Infinity, 0] as [number, number]])) } : result;
+      } };
+    });
+    plate();
+    command('Hole');
+    await choose('Start face', /^Top face/);
+    fill('Center X (mm)', '20');
+    fill('Diameter (mm)', '4.2');
+    astray = true;
+    press('Create hole', 'Hole');
+    expect(await region('Hole').findByRole('alert')).not.toBeEmptyDOMElement();
+    expect(tree().queryByRole('button', { name: /^Hole 1/ })).toBeNull();
+  });
+
   it('patterns a hole and mirrors it, picking in the view or from the lists', async () => {
     await workspace();
     plate();

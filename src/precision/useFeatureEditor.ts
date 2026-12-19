@@ -87,10 +87,12 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
   const commit = async (kernel: Kernel, candidate: PartDocument, featureId: string, label: string, done: string): Promise<'here' | 'elsewhere' | null> => {
     const run = { panel: opened.current, label };
     running.current = run;
+    let settled = false;
     const settle = () => {
       if (running.current !== run) return false;
       running.current = null;
       setChecking(false);
+      settled = true;
       return true;
     };
     const refuse = (reason: string) => {
@@ -114,7 +116,7 @@ export function useFeatureEditor(documents: Documents, part: PartDocument | unde
       close();
       return 'here';
     } catch (cause) {
-      return settle() ? refuse(cause instanceof Error ? cause.message : String(cause)) : null;
+      return settled || settle() ? refuse(cause instanceof Error ? cause.message : String(cause)) : null;
     }
   };
 

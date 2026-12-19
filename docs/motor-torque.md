@@ -18,7 +18,7 @@ Standard parts, **Check**, select the motor: **What it drives** holds
 
 ## What the joint needs
 
-A joint of a [layout](layout.md#what-each-joint-needs) is worked out from the drawing, so the check and the Layout panel give one figure: stated masses, stand-ins with no part yet and [tension cables](layout.md#tension-cables) are counted as described there, and the check names the stand-ins it weighed from their size. A joint made by hand on a joint of the layout, where the motor is mounted, is worked out the same way.
+A joint of a [layout](layout.md#what-each-joint-needs) is worked out from the drawing, so the check and the Layout panel give one figure: stated masses, stand-ins with no part yet and [tension cables](layout.md#tension-cables) are counted as described there, and the check names the stand-ins it weighed from their size. A turning mate made by hand at a joint of the layout, on its axis and either at its point or on something standing there, such as the motor, is worked out the same way: what it turns, and everything that hangs from that, is added to what the drawing puts on the joint, in the panel and in the check. The angle range, limits and turning speed are those of the mate the motor drives. Where the layout cannot work that joint out, because nothing holds it or it is held from both sides, a mate made by hand there is worked out from its parts as below.
 
 For any other joint, one made by mating parts, all three parts are worked out about the joint's axis, in the joint's own frame, from what is beyond the joint: the component it turns and everything that hangs from it through mates.
 
