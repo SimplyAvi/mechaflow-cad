@@ -232,6 +232,18 @@ export function updateCable(assembly: AssemblyDocument, cableId: string, patch: 
   });
 }
 
+/** Set what a cable is made of, a figure at a time. With nothing stated it has no cable chosen. */
+export function updateRope(assembly: AssemblyDocument, cableId: string, patch: Patch<CableRope>): AssemblyDocument {
+  return changeLayout(assembly, layout => {
+    const cable = layout.cables.find(item => item.id === cableId);
+    if (!cable) throw Error('That cable is no longer in the layout.');
+    const rope: CableRope = cable.rope ?? {};
+    patched(rope, patch);
+    if (Object.keys(rope).length) cable.rope = rope;
+    else delete cable.rope;
+  });
+}
+
 /** Set what a cable runs over, or is held by, at one of its points. */
 export function updateFitting(assembly: AssemblyDocument, cableId: string, pointId: string, patch: Patch<Omit<CableFitting, 'pointId'>>): AssemblyDocument {
   return changeLayout(assembly, layout => {

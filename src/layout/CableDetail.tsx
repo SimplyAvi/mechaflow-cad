@@ -10,7 +10,7 @@ import {
   CONSTRUCTIONS, constructionOf, DEFAULT_CABLE_FACTOR, DEFAULT_TERMINATION_SHARE, efficiencyOf, fittingAt, frictionOf, heldAt, kindOf, ropeSource,
   STRENGTH_SOURCE_ID, totalLoadAt,
 } from './cables';
-import { ropeOf, updateCable, updateFitting, type CablePatch } from './edit';
+import { ropeOf, updateCable, updateFitting, updateRope, type CablePatch } from './edit';
 import { Figure, Name, Plain, Selected } from './fields';
 import { pointOf } from './geometry';
 import { leftOutOf, type JointLoad } from './loads';
@@ -38,7 +38,7 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
   const judged = judgeCable(layout, cable, units, safetyFactor);
   const force = (value: number) => units.text('force', Math.round(value * 10) / 10);
   const set = (patch: CablePatch, label: string, message: string) => change(current => updateCable(current, cable.id, patch), label, message);
-  const rope = (part: NonNullable<LayoutCable['rope']>) => set({ rope: { ...cable.rope, ...part } }, 'Set cable', `Set what ${cable.name} is made of.`);
+  const rope = (patch: Parameters<typeof updateRope>[2]) => change(current => updateRope(current, cable.id, patch), 'Set cable', `Set what ${cable.name} is made of.`);
   const listed = cables.find(item => item.itemId === cable.rope?.itemId);
   const crossed = loads.flatMap(load => load.holds.filter(hold => hold.cableId === cable.id).map(hold => ({ load, hold, what: load.missing.length ? `what is weighed on ${load.name}` : load.name })));
   const tag = judged.state === 'pass' ? 'is-pass' : judged.state === 'fail' ? 'is-fail' : '';
@@ -71,9 +71,9 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
     </label>
     <div className="layout-fields">
       <Figure label="Diameter" quantity="length" value={cable.rope?.diameterMm ?? null} units={units} disabled={locked} empty="not stated"
-        onApply={value => rope({ diameterMm: value ?? undefined })} />
+        onApply={value => rope({ diameterMm: value })} />
       <Figure label="Breaking" quantity="force" value={cable.rope?.breakingN ?? null} units={units} disabled={locked} empty="not stated"
-        onApply={value => rope({ breakingN: value ?? undefined })} />
+        onApply={value => rope({ breakingN: value })} />
       {!listed && <label className="layout-field" htmlFor={`${id}-made`}>
         <span>Made of</span>
         <select id={`${id}-made`} value={cable.rope?.construction ?? 'other'} disabled={locked} onChange={event => rope({ construction: event.target.value as CableConstruction })}>

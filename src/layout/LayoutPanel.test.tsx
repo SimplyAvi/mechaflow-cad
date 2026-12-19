@@ -213,6 +213,32 @@ describe('the layout panel', () => {
     expect(within(panel()).queryByRole('status', { name: 'Cable 1 strength' })).toBeNull();
   });
 
+  it('clears a figure of the cable that was typed or chosen', async () => {
+    await layOut();
+    press('Add a first link');
+    press(/^Cable$/);
+    press('Run through Point 2');
+    press('Run through Joint 1');
+    press('Finish cable');
+    const shown = (label: string) => (within(panel()).getByRole('textbox', { name: label }) as HTMLInputElement).value;
+    const made = () => within(panel()).getByRole('combobox', { name: 'Cable, from Standard parts' }) as HTMLSelectElement;
+    for (const label of ['Diameter (mm)', 'Breaking (N)']) {
+      type(label, '3');
+      expect(shown(label)).toBe('3');
+      expect(made().value).toBe('own');
+      type(label, '');
+      expect(shown(label)).toBe('');
+      expect(made().value).toBe('');
+    }
+    fireEvent.change(made(), { target: { value: 'cable-ss-7x19-3-32' } });
+    const diameter = shown('Diameter (mm)');
+    type('Breaking (N)', '');
+    expect(shown('Breaking (N)')).toBe('');
+    expect(shown('Diameter (mm)')).toBe(diameter);
+    expect(made().value).toBe('cable-ss-7x19-3-32');
+    expect(within(panel()).getByRole('status', { name: 'Cable 1 strength' })).toHaveTextContent('No breaking strength is known');
+  });
+
   it('says what the holding tension leaves out while something carried has no mass', async () => {
     await layOut();
     press('Add a first link');
