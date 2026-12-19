@@ -1,6 +1,6 @@
 # Geometry kernel
 
-The 3D workspace builds bosses, revolves, lofts, cuts, holes, keyways, ring grooves, fillets, chamfers, mirrors and patterns as exact B-rep solids with OpenCascade, compiled to WebAssembly and run in a web worker. This page records the F6 spike: what was proved, how faces and edges are named, what it costs and where it stops.
+The 3D workspace builds bosses, revolves, lofts, cuts, holes, keyways, ring grooves, seal grooves, fillets, chamfers, mirrors and patterns as exact B-rep solids with OpenCascade, compiled to WebAssembly and run in a web worker. This page records the F6 spike: what was proved, how faces and edges are named, what it costs and where it stops.
 
 **Result: the approach meets the spike's acceptance**, so the four ribbon commands are enabled.
 
@@ -47,9 +47,9 @@ A **face** is `{featureId, face}`: the feature that made it, and a name within t
 | --- | --- |
 | `start`, `end` | The two caps of an extrusion, of a revolve under a full turn, or of a loft (its first and last profile); the two side walls of a ring groove; `start` alone, the bottom of a keyway on a shaft |
 | `side:<sketch entity>` | The wall swept from one sketch line, arc or circle. In a loft, the entity of the profile drawn earliest, so names stay when profiles are reordered or added |
-| `wall` | A hole's cylinder |
+| `wall` | A hole's cylinder, or a side wall of a seal groove |
 | `seat`, `seat-floor` | A hole's counterbore or countersink, and the flat bottom of a counterbore. Such a hole is one profile turned about its axis |
-| `floor` | The bottom of a blind cut or hole, a keyway in a bore or a ring groove |
+| `floor` | The bottom of a blind cut or hole, a keyway in a bore, a ring groove or a seal groove |
 | `side-a`, `side-b`, `end-a`, `end-b` | The long walls of a keyway, and its ends on a shaft |
 | `blend:<edge>` | The fillet or chamfer surface that replaced that edge |
 | `corner` | Where several blends meet |
