@@ -65,4 +65,3 @@ If any answer is unclear, keep the candidate optional or mark it `uncertain` in 
 - Commercial use, redistribution and modification: allowed, keeping the notices, which ship in `public/licenses/opencv.txt` and are linked from Help. No reciprocal or noncommercial terms.
 - Runs locally, needs no account, key or paid service.
 - Reviewed 2026-12-19 by a MechaFlow CAD coding agent.
-

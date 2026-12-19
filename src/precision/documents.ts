@@ -313,7 +313,6 @@ export interface Proposal<C = PartChange | AssemblyChange> {
 }
 /** How a typed width was taken. A typed way round is always a tape. */
 export type ReadingMethod = 'calipers' | 'books' | 'ruler' | 'estimate';
-/** One cross-section of a limb, as measured. A value not typed yet is null. */
 /** What photos made of one line, kept beside the reading so the tape can be checked against it
  * (2.41). The photos themselves are never kept. */
 export interface PhotoReading {
@@ -322,6 +321,7 @@ export interface PhotoReading {
   /** Which of the reading's two sizes are the photos'; the others were typed. */
   used: ('around' | 'width')[];
 }
+/** One cross-section of a limb, as measured. A value not measured yet is null. */
 export interface BodyReading {
   id: string;
   /** Along the arm from the wrist crease. */
