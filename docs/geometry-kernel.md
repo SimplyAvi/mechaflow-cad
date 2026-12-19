@@ -155,7 +155,7 @@ It is a young package from a single maintainer. Only `src/kernel/` imports it, s
 
 - One solid per part. Bosses are joined to it, and there is no shell or multi-body.
 - A sketch sits on a datum plane, a plane of the part's own or a flat face of the solid. A blind cut from a plane is measured along its normal, or against it, and one from a face into the part; a hole starts on any flat face.
-- Patterns and mirrors copy cuts, holes and patterns, not bosses, revolves, lofts, fillets, chamfers, threads, keyways or ring grooves.
+- Patterns and mirrors copy cuts, holes and patterns, not bosses, revolves, lofts, fillets, chamfers, threads, keyways, ring grooves or seal grooves.
 - A thread is not cut into the solid, so STEP, STL and 3MF files and the weight show the drilled or turned diameter.
 - Faces of a revolved or lofted solid are placed by the kernel only, so ports bound to them keep their saved frames and the hole callouts a [screw change](standard-parts.md#a-screw-and-its-holes) lists read circles and round cuts of the first extrusion only; hole features are listed wherever they are. A later boss that only the kernel can place, or that can no longer be swept, is not known to cover any of those holes, so a hole it covers may still get a callout.
 - Imported box and cylinder primitives have no exact solid and cannot be modified.
