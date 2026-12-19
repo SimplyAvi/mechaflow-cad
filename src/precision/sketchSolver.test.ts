@@ -181,3 +181,31 @@ describe('each constraint moves the geometry', () => {
     expect([empty.sketch.points, empty.sketch.constraints]).toEqual([[], []]);
   });
 });
+
+describe('dragging free geometry', () => {
+  const rectangle = () => draw('rectangle', [[5, 5], [45, 25]]).sketch;
+  const uvs = (sketch: SketchFeature) => sketch.points.map(point => point.uv.map(value => Math.round(value * 1000) / 1000));
+
+  it('moves a corner and keeps the relations', () => {
+    const sketch = rectangle();
+    const moved = solver.drag(sketch, { points: [[sketch.points[2].id, [55, 30]]] })!;
+    expect(uvs(moved)).toEqual([[5, 5], [55, 5], [55, 30], [5, 30]]);
+  });
+
+  it('leaves a dimensioned size alone', () => {
+    const drawn = rectangle();
+    const sketch = dimension(drawn, [lines(drawn)[0]], 40);
+    const moved = solver.drag(sketch, { points: [[sketch.points[2].id, [55, 30]]] })!;
+    expect(length(moved, lines(moved)[0])).toBeCloseTo(40);
+    expect(length(moved, lines(moved)[1])).toBeCloseTo(25);
+  });
+
+  it('resizes a circle by its rim until the diameter is dimensioned', () => {
+    const sketch = draw('circle', [[10, 10], [15, 10]]).sketch;
+    const [circle] = curves(sketch);
+    const radius = (drawn: SketchFeature) => radiusOf(drawn, drawn.entities.find(entity => entity.id === circle)!);
+    expect(radius(solver.drag(sketch, { radius: [circle, 8] })!)).toBeCloseTo(8);
+    const sized = dimension(sketch, [circle], 10);
+    expect(radius(solver.drag(sized, { radius: [circle, 8] }) ?? sized)).toBeCloseTo(5);
+  });
+});

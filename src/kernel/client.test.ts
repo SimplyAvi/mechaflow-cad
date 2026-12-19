@@ -3,7 +3,7 @@ import { createWorkerKernel } from './client';
 import type { KernelPart, KernelRequest, KernelResponse } from './types';
 
 const part: KernelPart = { datumPlanes: [], features: [] };
-const empty = { solid: null, failure: null, planes: {} };
+const empty = { solid: null, failure: null, planes: {}, holes: {} };
 
 /** A worker that answers when told to. */
 class FakeWorker {

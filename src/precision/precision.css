@@ -378,7 +378,7 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .task-panel dt { color: var(--pw-muted); }
 .task-panel dd { margin: 0; text-align: right; }
 .plane-buttons, .panel-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.precision-app .plane-buttons button, .precision-app .panel-actions button, .precision-app .point-form button, .precision-app .length-form button { border-color: var(--pw-line); }
+.precision-app .plane-buttons button, .precision-app .panel-actions button, .precision-app .point-form button { border-color: var(--pw-line); }
 .precision-app .task-panel button.is-primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
 .precision-app .task-panel button.is-primary:hover:not(:disabled) { background: #3a4b60; }
 .plane-buttons button, .panel-actions button { flex: 1; }
@@ -388,7 +388,8 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .task-panel label { display: block; color: var(--pw-muted); font-size: 12px; }
 .task-panel input:not([type="checkbox"]) { box-sizing: border-box; display: block; width: 100%; min-height: 34px; margin-top: 2px; padding: 4px 8px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; font-size: 13px; }
 .task-panel .panel-check { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-.length-form button { width: 100%; margin-top: 8px; }
+.precision-app .task-panel .panel-toggle { width: 100%; margin-top: 8px; border-color: var(--pw-line); }
+.precision-app .task-panel .panel-toggle[aria-expanded="true"] { background: #e7edf3; }
 .precision-app .task-panel .panel-note { color: var(--pw-muted); font-size: 11px; }
 .precision-app .task-panel .panel-problem { margin-top: 8px; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; }
 
@@ -398,6 +399,7 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .is-full .state-mark { border-color: var(--pw-full); background: var(--pw-full); }
 .is-over .state-mark { border-color: var(--pw-over); background: var(--pw-over); border-radius: 0; }
 .precision-app .task-panel .definition { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; padding: 5px 8px; border-radius: 5px; background: #eaf2fc; font-size: 12px; }
+.definition-detail { flex-basis: 100%; padding-left: 14px; }
 .precision-app .task-panel .definition.is-full { background: #e6e9ed; }
 .precision-app .task-panel .definition.is-over { background: #fbe9e7; color: #8f1d12; }
 
@@ -421,6 +423,52 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .face-choice label { flex: 1; min-width: 0; }
 .precision-app .face-choice button { flex: none; border-color: var(--pw-line); }
 .sketch-label.is-over { border-color: var(--pw-over); color: var(--pw-over); }
+.sketch-label { touch-action: none; user-select: none; }
+.sketch-label.is-preview { border-color: var(--pw-blue); border-style: dashed; color: var(--pw-blue); pointer-events: none; }
+.sketch-dimension-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+.dimension-line { fill: none; stroke: #54667a; stroke-width: 1.2; }
+.dimension-arrow { fill: #54667a; }
+.dimension-line.is-over { stroke: var(--pw-over); }
+.dimension-arrow.is-over { fill: var(--pw-over); }
+.dimension-line.is-preview { stroke: var(--pw-blue); }
+.dimension-arrow.is-preview { fill: var(--pw-blue); }
+/* What holds a curve, marked beside it. */
+.sketch-relation { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 15px; height: 15px; border: 1px solid #9fb7a8; border-radius: 3px; background: #eef6f0e6; color: #1f6b45; }
+.sketch-relation svg, .sketch-cursor svg { width: 11px; height: 11px; }
+.relation-glyph { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.sketch-cursor { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 4px; width: max-content; padding: 1px 6px; border-radius: 4px; background: #263444e6; color: white; font-size: 12px; font-variant-numeric: tabular-nums; }
+.sketch-cursor[hidden] { display: none; }
+
+/* The box being typed in says the size; the note under the cursor would only hide behind it. */
+.precision-app:has(.canvas-box.is-entry) .sketch-cursor { visibility: hidden; }
+
+/* Values entered on the model itself. */
+.canvas-box { position: absolute; top: 0; left: 0; z-index: 4; display: flex; align-items: flex-end; gap: 4px; width: max-content; max-width: calc(100% - 8px); box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--pw-blue); border-radius: 7px; background: var(--pw-surface); box-shadow: 0 4px 14px #1f2d3d26; }
+.canvas-box label { display: block; color: var(--pw-muted); font-size: 12px; }
+.canvas-box input { box-sizing: border-box; display: block; width: 104px; min-height: 30px; margin-top: 2px; padding: 3px 7px; border: 1px solid #b9c5d2; border-radius: 5px; background: white; color: var(--pw-graphite); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
+.precision-app .canvas-box button { min-width: 30px; min-height: 30px; padding: 2px 8px; border-color: var(--pw-line); }
+.precision-app .canvas-box button.is-primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .canvas-box button.is-primary:hover:not(:disabled) { background: #3a4b60; }
+.precision-app .canvas-box .panel-close { font-size: 18px; }
+.canvas-box.is-depth { display: block; width: 190px; }
+.precision-app .canvas-box h2 { font-size: 13px; }
+.canvas-box.is-depth input { width: 100%; }
+.precision-app .canvas-box.is-depth form button { width: 100%; margin-top: 6px; }
+.precision-app .canvas-box.is-depth .panel-heading button { min-height: 26px; }
+.precision-app .canvas-box .panel-problem { margin-top: 6px; padding-left: 8px; border-left: 3px solid var(--pw-amber); color: #8a4c06; font-size: 12px; }
+.canvas-box.is-chip { display: block; padding: 3px 7px; }
+.canvas-box.is-chip label { display: flex; align-items: center; gap: 4px; color: var(--pw-graphite); font-weight: 600; }
+.canvas-box.is-chip input { width: 58px; min-height: 26px; margin: 0; }
+/* The ring stays off the symbol before the field and the unit after it. */
+.precision-app .canvas-box.is-chip input:focus-visible { outline-offset: -1px; }
+.precision-app .canvas-box.is-chip .panel-problem { max-width: 220px; margin-top: 4px; }
+/* The depth is pulled along its axis; a hole is carried across its face. */
+.canvas-handle { position: absolute; top: 0; left: 0; z-index: 3; width: 26px; height: 26px; box-sizing: border-box; border: 2px solid white; border-radius: 50%; background: var(--pw-blue); box-shadow: 0 0 0 1px var(--pw-blue), 0 2px 8px #1f2d3d40; cursor: ns-resize; touch-action: none; }
+.canvas-handle::before { content: ''; position: absolute; inset: 5px 8px; border-top: 5px solid white; border-bottom: 5px solid white; border-inline: 3px solid transparent; border-radius: 1px; box-sizing: border-box; }
+.canvas-handle.is-move { width: 26px; background: #225f9f33; cursor: move; }
+.canvas-handle.is-move::before { inset: 8px; border: 0; border-radius: 50%; background: var(--pw-blue); }
+/* The tool in hand, named over the view until it is put down. */
+.tool-chip { position: absolute; top: 10px; left: 50%; z-index: 4; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 4px 12px; border: 1px solid var(--pw-blue); border-radius: 999px; background: var(--pw-surface); color: var(--pw-blue); font-size: 12px; font-weight: 600; pointer-events: none; }
 
 .projected-dimensions { position: absolute; inset: 0; pointer-events: none; }
 .projected-dimensions[hidden] { display: none; }
@@ -1038,6 +1086,8 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 .precision-app .feature-form .panel-actions button, .precision-app .panel-problem button { border-color: var(--pw-line); }
 .precision-app .feature-form button[aria-busy="true"] { cursor: progress; }
 /* Apply and Cancel stay in reach however far a short window makes the panel scroll. */
+.exact-values { margin-top: 8px; }
+.exact-values summary { min-height: 28px; cursor: pointer; color: var(--pw-blue); font-size: 12px; line-height: 28px; }
 .feature-form .panel-actions { position: sticky; bottom: -12px; margin-bottom: -12px; padding: 4px 0 12px; background: var(--pw-surface); }
 .precision-building { position: absolute; top: 56px; left: 12px; padding: 5px 10px; border: 1px solid var(--pw-line); border-radius: 999px; background: var(--pw-surface); color: var(--pw-muted); font-size: 12px; }
 

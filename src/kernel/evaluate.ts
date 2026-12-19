@@ -16,7 +16,7 @@ import { revolveAxis } from '../precision/revolve';
 import { profileOf } from '../precision/sketchGeometry';
 import { threadFits, threadOn } from '../precision/threads';
 import { drawingGeometry, extrusionNormal } from './drawing';
-import { edgeKey, faceKey, fromFaceUV, madeBy, unsplit } from './references';
+import { edgeKey, faceKey, fromFaceUV, heldPositions, holdCenter, madeBy, toFaceUV, unsplit } from './references';
 import type { EvaluateOptions, KernelCorner, KernelCylinder, KernelEdge, KernelEvaluation, KernelFace, KernelPart, KernelSolid, KernelThread, MeshTolerance } from './types';
 
 const HASHES = 2 ** 30;
@@ -26,6 +26,7 @@ const xyz = ([x, y, z]: Vec3) => ({ x, y, z });
 const tuple = (p: { x: number; y: number; z: number }): Vec3 => [p.x, p.y, p.z];
 const add = (a: Vec3, b: Vec3, scale = 1): Vec3 => [a[0] + b[0] * scale, a[1] + b[1] * scale, a[2] + b[2] * scale];
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const distance = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** Deterministic order for otherwise equal names: by position, x then y then z. */
 const byPosition = (a: Vec3, b: Vec3): number => {
@@ -186,6 +187,48 @@ function edgeTable(kernel: OcctKernel, solid: Named) {
   return table;
 }
 
+/** Finds an edge of the solid among a face's own, which run the way that face goes round. */
+function faceEdges(kernel: OcctKernel, face: ShapeHandle): (edge: ShapeHandle) => ShapeHandle | undefined {
+  const byHash = new Map<number, ShapeHandle[]>();
+  for (const item of kernel.getSubShapes(face, 'edge')) {
+    const hash = kernel.hashCode(item, HASHES), alike = byHash.get(hash);
+    if (alike) alike.push(item); else byHash.set(hash, [item]);
+  }
+  return edge => byHash.get(kernel.hashCode(edge, HASHES))?.find(item => kernel.isSame(item, edge));
+}
+
+/** The direction to the material beside a straight edge, along the flat face `edgeOn` looks in. */
+function localMaterialSide(kernel: OcctKernel, edgeOn: ReturnType<typeof faceEdges>, edge: ShapeHandle, normal: Vec3): Vec3 | null {
+  const vertices = kernel.getSubShapes(edge, 'vertex').map(vertex => tuple(kernel.vertexPosition(vertex)));
+  if (vertices.length < 2) return null;
+  const a = toFaceUV(vertices[0], normal), b = toFaceUV(vertices[1], normal);
+  const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(span > 1e-6)) return null;
+  const faceEdge = edgeOn(edge);
+  if (!faceEdge) return null;
+  const tangent = vertices[1].map((value, i) => (value - vertices[0][i]) * (kernel.shapeOrientation(faceEdge) === 'forward' ? 1 : -1)) as unknown as Vec3;
+  const length = Math.hypot(...tangent);
+  return length > 1e-6 ? cross(normal, tangent).map(value => value / length) as unknown as Vec3 : null;
+}
+
+/** Where a hole's center is on its face: at its own position, or off the edges that hold it. */
+function holeCenter(kernel: OcctKernel, solid: Named, feature: Extract<PartFeature, { kind: 'hole' }>, normal: Vec3, face: ShapeHandle): [number, number] {
+  const held = heldPositions(feature.metadata);
+  if (!held.length) return feature.at;
+  const table = edgeTable(kernel, solid), edgeOn = faceEdges(kernel, face);
+  const center = holdCenter(feature.at, held.map(({ edge: ref, distanceMm }) => {
+    const edge = table.find(item => item.ref && edgeKey(item.ref) === edgeKey(ref));
+    const inward = edge && localMaterialSide(kernel, edgeOn, edge.shape, normal);
+    const [a, b] = edge ? kernel.getSubShapes(edge.shape, 'vertex').map(vertex => tuple(kernel.vertexPosition(vertex))) : [];
+    if (!edge || !inward || Math.abs(distance(a, b) - edge.length) > 1e-4 * Math.max(1, edge.length)) {
+      throw new FeatureError('The straight edge this hole is dimensioned from is no longer on its face. Move the hole, or dimension it from another edge.');
+    }
+    return { start: toFaceUV(a, normal), toward: toFaceUV(inward, normal), distanceMm };
+  }));
+  if (!center) throw new FeatureError('The two edges this hole is dimensioned from are now parallel, so they no longer set its position. Move the hole, then dimension it again.');
+  return center;
+}
+
 /* Corners and round faces */
 
 /** Every corner of a solid, named by the faces that meet there. */
@@ -227,8 +270,10 @@ interface Build {
   /** Every plane placed so far, datum planes first. */
   frames: Map<string, PlaneFrame>;
   makers: Map<string, ToolMaker>;
+  /** Where each hole dimensioned from an edge was put. */
+  holes: KernelEvaluation['holes'];
 }
-const newBuild = (part: KernelPart): Build => ({ part, frames: datumFrames(part), makers: new Map() });
+const newBuild = (part: KernelPart): Build => ({ part, frames: datumFrames(part), makers: new Map(), holes: {} });
 
 function sketchFor(build: Build, sketchId: string): { sketch: SketchFeature; frame: PlaneFrame; profile: ProfileOutline } {
   const sketch = build.part.features.find((feature): feature is SketchFeature => feature.kind === 'sketch' && feature.id === sketchId);
@@ -525,7 +570,10 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
     const target = findFace(kernel, solid, feature.face);
     if (kernel.surfaceType(target) !== 'plane') throw new FeatureError('A hole starts on a flat face.');
     const normal = planarNormal(kernel, target);
-    const center = fromFaceUV(feature.at, normal, tuple(kernel.getSurfaceCenterOfMass(target)));
+    const faceCenter = tuple(kernel.getSurfaceCenterOfMass(target));
+    const at = holeCenter(kernel, solid, feature, normal, target);
+    if (heldPositions(feature.metadata).length) build.holes[feature.id] = at;
+    const center = fromFaceUV(at, normal, faceCenter);
     const inward = add([0, 0, 0], normal, -1);
     const make: ToolMaker = (against, pad) => {
       const [low] = reach(kernel, against.shape, normal);
@@ -598,6 +646,7 @@ function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], tol
   });
   const lines = kernel.wireframe(solid.shape, { source: 'triangulation' });
   const table = new Map(edgeTable(kernel, solid).map(edge => [edge.position, edge]));
+  const flat = new Map(faceData.flatMap(({ ref, normal }, i) => normal ? [[faceKey(ref), { normal, edgeOn: faceEdges(kernel, handles[i]) }] as const] : []));
   const edges: KernelEdge[] = [];
   lines.edgeGroupsIndexed.forEach((position, group) => {
     const edge = table.get(position);
@@ -605,7 +654,13 @@ function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], tol
     if (!edge?.ref) return;
     // Each edge's run is reported in array elements, not in points.
     const [start, count] = [lines.edgeGroups[group * 3], lines.edgeGroups[group * 3 + 1]];
-    edges.push({ ref: edge.ref, points: lines.points.slice(start, start + count), midpoint: edge.midpoint, lengthMm: edge.length });
+    const points = lines.points.slice(start, start + count);
+    const materialSides = edge.ref.faces.flatMap(face => {
+      const on = flat.get(faceKey(face));
+      const inward = on && localMaterialSide(kernel, on.edgeOn, edge.shape, on.normal);
+      return inward ? [{ face, inward }] : [];
+    });
+    edges.push({ ref: edge.ref, points, midpoint: edge.midpoint, lengthMm: edge.length, materialSides });
   });
   return {
     positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faceData, edges, corners: cornerTable(kernel, solid), threads,
@@ -625,7 +680,7 @@ function drawingOf(kernel: OcctKernel, part: KernelPart, solid: Named, frames: B
 
 /** Apply a part's features one after another. A feature that fails stops the build there, and
  * the solid returned is the last good one. Nothing is freed: the caller owns every shape. */
-export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named | null; failure: KernelEvaluation['failure']; frames: Build['frames']; built: number } {
+export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named | null; failure: KernelEvaluation['failure']; frames: Build['frames']; holes: Build['holes']; built: number } {
   const build = newBuild(part);
   let solid: Named | null = null, built = 0;
   for (const feature of part.features) {
@@ -635,11 +690,11 @@ export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named
       const message = cause instanceof FeatureError ? cause.message
         : cause instanceof Error && !('code' in cause) ? cause.message
           : 'The geometry kernel could not build this feature.';
-      return { solid, failure: { featureId: feature.id, message }, frames: build.frames, built };
+      return { solid, failure: { featureId: feature.id, message }, frames: build.frames, holes: build.holes, built };
     }
     built++;
   }
-  return { solid, failure: null, frames: build.frames, built };
+  return { solid, failure: null, frames: build.frames, holes: build.holes, built };
 }
 
 /** Rebuild a part from its features. A feature that fails stops the rebuild there,
@@ -647,11 +702,12 @@ export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named
  * `brep` also writes that solid out, from the same build its faces are read from. */
 export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, drawing = false, step = false, tolerance }: EvaluateOptions = {}): KernelEvaluation {
   try {
-    const { solid, failure, frames, built } = buildSolid(kernel, part);
+    const { solid, failure, frames, holes, built } = buildSolid(kernel, part);
     const datums = new Set(part.datumPlanes.map(plane => plane.id));
     return {
       solid: solid ? describe(kernel, solid, threadMarks(kernel, part, solid, built), tolerance) : null, failure,
       planes: Object.fromEntries([...frames].filter(([id]) => !datums.has(id))),
+      holes,
       ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}),
       // A part that stopped part way is not the part to make, so it is neither drawn nor sent.
       ...(step && solid && !failure ? { step: kernel.exportStep(solid.shape) } : {}),

@@ -12,6 +12,8 @@ import { framePoint } from './planes';
 export interface Highlight {
   faces: string[];
   edges: string[];
+  /** Edges a change would make, as polylines, shown before it is confirmed. */
+  preview?: readonly (readonly Vec3[])[];
   /** Outline of the hole being placed. */
   circle?: { center: Vec3; normal: Vec3; radius: number };
   /** Outlines of the copies or the thread being previewed. */
@@ -23,8 +25,12 @@ export interface Highlight {
 }
 export const noHighlight: Highlight = { faces: [], edges: [] };
 export type Pick = { kind: 'face'; face: FaceReference; point: Vec3 } | { kind: 'edge'; edge: EdgeReference };
+/** What a click chooses; with both, an edge near the pointer is taken before the face under it. */
+export type PickKind = 'face' | 'edge' | 'face-or-edge';
 
 const MARK = '#e8890c';
+/** The blue of a proposal: shown, not built yet. */
+const PREVIEW = '#1459a6';
 const PICK_PIXELS = 7;
 
 /** Highlights and picking on the one exact solid whose faces or edges are being chosen. */
@@ -46,6 +52,10 @@ export class TopologyScene {
         new PointsMaterial({ color: MARK, size: 12, sizeAttenuation: false, depthTest: false, transparent: true }));
       dots.renderOrder = 3;
       this.group.add(dots);
+    }
+    if (highlight.preview?.length) {
+      const segments = highlight.preview.flatMap(path => path.slice(1).flatMap((point, i) => [...path[i], ...point]));
+      if (segments.length) this.line(segments, PREVIEW, 1.75);
     }
     if (!solid) return;
     const positions = new BufferAttribute(solid.positions, 3), normals = new BufferAttribute(solid.normals, 3);
@@ -106,24 +116,25 @@ export class TopologyScene {
   }
 
   /** The face or edge under the ray. Edges behind the visible surface are not offered. */
-  pick(ray: Raycaster, surface: Mesh | null, kind: 'face' | 'edge', millimetresPerPixel: number): Pick | null {
+  pick(ray: Raycaster, surface: Mesh | null, kind: PickKind, millimetresPerPixel: number): Pick | null {
     if (!this.solid || !surface) return null;
     const front = ray.intersectObject(surface, false)[0];
-    if (kind === 'face') {
-      const triangle = front?.faceIndex;
-      if (triangle === undefined || triangle === null) return null;
-      const face = this.solid.faces.find(item => triangle >= item.triangleStart && triangle < item.triangleStart + item.triangleCount);
-      return face ? { kind: 'face', face: face.ref, point: front.point.toArray() as Vec3 } : null;
+    if (kind !== 'face') {
+      const tolerance = PICK_PIXELS * millimetresPerPixel;
+      ray.params.Line = { threshold: tolerance };
+      this.group.updateMatrixWorld(true);
+      const nearRay = new Vector3();
+      const hit = ray.intersectObjects(this.targets, false)
+        .filter(item => !front || item.distance <= front.distance + tolerance)
+        .map(item => ({ edge: item.object.userData.edge as EdgeReference, off: ray.ray.closestPointToPoint(item.point, nearRay).distanceTo(item.point) }))
+        .sort((a, b) => a.off - b.off)[0];
+      if (hit?.edge) return { kind: 'edge', edge: hit.edge };
+      if (kind === 'edge') return null;
     }
-    const tolerance = PICK_PIXELS * millimetresPerPixel;
-    ray.params.Line = { threshold: tolerance };
-    this.group.updateMatrixWorld(true);
-    const nearRay = new Vector3();
-    const hit = ray.intersectObjects(this.targets, false)
-      .filter(item => !front || item.distance <= front.distance + tolerance)
-      .map(item => ({ edge: item.object.userData.edge as EdgeReference, off: ray.ray.closestPointToPoint(item.point, nearRay).distanceTo(item.point) }))
-      .sort((a, b) => a.off - b.off)[0];
-    return hit?.edge ? { kind: 'edge', edge: hit.edge } : null;
+    const triangle = front?.faceIndex;
+    if (triangle === undefined || triangle === null) return null;
+    const face = this.solid.faces.find(item => triangle >= item.triangleStart && triangle < item.triangleStart + item.triangleCount);
+    return face ? { kind: 'face', face: face.ref, point: front.point.toArray() as Vec3 } : null;
   }
 
   clear(): void {

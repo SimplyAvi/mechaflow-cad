@@ -7,7 +7,8 @@ import { edgeLabels, faceLabels } from './topologyLabels';
 import { cutsBackward, verbsFor, type FeatureDraft } from './featureDraft';
 import { Field, PatternFields, PlaneFields, planeText, ThreadFields } from './FeatureDraftFields';
 import { FastenerFields, HoleScrew } from './ScrewFields';
-import { featureDetail, type Modeling } from './useModeling';
+import { edgeDistance } from './useFeatureEditor';
+import { featureDetail, lengthText, type Modeling } from './useModeling';
 import { noHighlight } from './TopologyScene';
 
 /* The feature panels, and the summary of a feature already made. */
@@ -40,6 +41,15 @@ function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
   const faces = useMemo(() => topology && part ? faceLabels(topology, part).filter(face => face.item.surface === 'plane') : [], [topology, part]);
   const chosen = faces.find(face => draft.face && face.key === faceKey(draft.face));
   const axes = chosen?.item.normal ? faceAxes(chosen.item.normal) : null;
+  // The edges the hole's position can be dimensioned from: straight, and along its face.
+  const chosenKey = draft.face ? faceKey(draft.face) : null;
+  const straight = useMemo(() => {
+    const face = topology?.faces.find(item => item.surface === 'plane' && faceKey(item.ref) === chosenKey);
+    return topology && part && face?.normal
+      ? edgeLabels(topology, part, units).filter(edge => edge.item.ref?.faces.some(ref => faceKey(ref) === chosenKey) && edgeDistance(edge.item, face.normal!, [0, 0], face.ref)) : [];
+  }, [topology, part, units, chosenKey]);
+  const holds = draft.held.map(({ edge, distanceMm }) =>
+    `${lengthText(Math.abs(distanceMm), units)} ${units} from ${straight.find(item => item.key === edgeKey(edge))?.label ?? 'an edge that is gone'}`);
   return <>
     <label className="panel-field">Start face
       <select value={chosen?.key ?? ''} onBlur={() => setPreview(noHighlight)}
@@ -48,13 +58,24 @@ function HoleFields({ modeling, draft }: { modeling: Modeling; draft: Extract<Fe
         {faces.map(face => <option key={face.key} value={face.key}>{face.label}</option>)}
       </select>
     </label>
-    <p className="panel-note">Or click a flat face in the view: the hole goes where you click.</p>
-    <div className="panel-pair">
-      <Field label={`Center ${axes ? axisName(axes.u, 'U') : 'U'} (${units})`} value={draft.u} onChange={u => editor.change({ u })} />
-      <Field label={`Center ${axes ? axisName(axes.v, 'V') : 'V'} (${units})`} value={draft.v} onChange={v => editor.change({ v })} />
-    </div>
-    <HoleScrew key={draft.id ?? 'new'} modeling={modeling} draft={draft} />
-    <Field label={`Diameter (${units})`} value={draft.diameter} onChange={diameter => editor.change({ diameter })} />
+    <p className="panel-note">Or click a flat face in the view: the hole goes where you click. Drag it to move it, type its size beside it, and click one or two edges to dimension its position from them.</p>
+    {holds.length > 0 && <p className="panel-note" role="status">Held {holds.join(' and ')}.{draft.replaced && ' The last edge took the place of one that is parallel to it or gone.'}</p>}
+    {/* A new hole needs none of these; one being changed is here for its numbers. */}
+    <details className="exact-values" open={Boolean(draft.id)}>
+      <summary>Exact values</summary>
+      <div className="panel-pair">
+        <Field label={`Center ${axes ? axisName(axes.u, 'U') : 'U'} (${units})`} value={draft.u} onChange={u => editor.change({ u })} />
+        <Field label={`Center ${axes ? axisName(axes.v, 'V') : 'V'} (${units})`} value={draft.v} onChange={v => editor.change({ v })} />
+      </div>
+      {straight.length > 0 && <label className="panel-field">Dimension from edge
+        <select value="" onChange={event => { const edge = straight.find(item => item.key === event.target.value); if (edge) modeling.measureHoleFrom(edge.item.ref!); }}>
+          <option value="" disabled>Choose an edge</option>
+          {straight.map(edge => <option key={edge.key} value={edge.key}>{edge.label}</option>)}
+        </select>
+      </label>}
+      <HoleScrew key={draft.id ?? 'new'} modeling={modeling} draft={draft} />
+      <Field label={`Diameter (${units})`} value={draft.diameter} onChange={diameter => editor.change({ diameter })} />
+    </details>
     <Depth modeling={modeling} draft={draft} from="Measured into the part from the start face." />
   </>;
 }
@@ -140,7 +161,7 @@ export function FeatureDraftPanel({ modeling, onClose, onDone }: { modeling: Mod
       <h2>{existing ? `Edit ${existing.name}` : verbs.title}</h2>
       <button type="button" className="panel-close" aria-label="Close editor" onClick={onClose}>×</button>
     </div>
-    <form ref={form} className="feature-form" onSubmit={send} noValidate>
+    <form ref={form} id="feature-form" className="feature-form" onSubmit={send} noValidate>
       {fields}
       {kernelError && <div role="alert" className="panel-problem">
         <p>The geometry kernel is not running. {kernelError}</p>

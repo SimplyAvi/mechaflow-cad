@@ -40,6 +40,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   fit() {}
   reveal() {}
   uncover() {}
+  pin() { return () => {}; }
   dispose() {}
 } }));
 

@@ -11,7 +11,7 @@ import { loadSketchSolver } from './sketchSolver';
 
 const spies = vi.hoisted(() => ({
   events: null as unknown,
-  setParts: vi.fn(), setView: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setRevolve: vi.fn(), setGlyphs: vi.fn(), setRelations: vi.fn(), setPicking: vi.fn(),
+  setParts: vi.fn(), setView: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setRevolve: vi.fn(), setGlyphs: vi.fn(), setRelations: vi.fn(), setPicking: vi.fn(), reveal: vi.fn(),
 }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
@@ -29,7 +29,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setRelations = spies.setRelations;
   setPicking = spies.setPicking;
   fit() {}
-  reveal() {}
+  reveal = spies.reveal;
   setExploded() {}
   setPoses() {}
   setJoint() {}
@@ -38,6 +38,9 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setCenterOfMass() {} setGraspPoint() {}
   setResult() {}
   setStudyMarks() {}
+  pin() { return () => {}; }
+  /** Seen from the side, with Z up the screen at ten pixels to the millimetre. */
+  project([x, , z]: [number, number, number]) { return { x: x * 10, y: -z * 10 }; }
   dispose() {}
 } }));
 
@@ -59,6 +62,7 @@ const row = (name: string | RegExp) => tree().getByRole('button', { name });
 const status = () => screen.getByRole('contentinfo');
 const unavailable = (name: string) => expect(commands().getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
 const addPoint = (u: number, v: number) => {
+  if (!screen.queryByLabelText('Point U (mm)')) fireEvent.click(screen.getByRole('button', { name: 'Enter coordinates' }));
   fireEvent.change(screen.getByLabelText('Point U (mm)'), { target: { value: String(u) } });
   fireEvent.change(screen.getByLabelText('Point V (mm)'), { target: { value: String(v) } });
   click('Add point');
@@ -147,6 +151,56 @@ describe('sketch and extrude a part', () => {
     expect(screen.getByRole('region', { name: 'Selected solid' })).toHaveTextContent('Depth12 mm');
   });
 
+  it('leaves the camera alone while a first depth is typed and confirmed', async () => {
+    await workspace();
+    sketchRectangle();
+    command('Finish sketch');
+    command('Extrude');
+    expect(spies.setView).toHaveBeenLastCalledWith('isometric');
+    spies.setView.mockClear();
+    spies.reveal.mockClear();
+    const drafted = () => (spies.setParts.mock.lastCall![0] as unknown[]).length;
+    for (const [text, solids] of [['', 0], ['0', 0], ['0.', 0], ['0.5', 1]] as const) {
+      fireEvent.change(screen.getByLabelText('Extrusion depth (mm)'), { target: { value: text } });
+      expect(drafted()).toBe(solids);
+    }
+    expect(spies.reveal).not.toHaveBeenCalled();
+    click('Create extrusion');
+    expect(row(/Extrude, ?0.5 mm/)).toHaveAttribute('aria-current', 'true');
+    expect(spies.setView).not.toHaveBeenCalled();
+    // Keeps the angle, and refits only a solid that outgrew the view.
+    expect(spies.reveal).toHaveBeenCalledOnce();
+  });
+
+  it('offers a typed size only while typing a number would set one', async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    click('XZ');
+    const offered = () => screen.queryByText(/Type a size for an exact one/) !== null;
+    const typeDigit = () => fireEvent.keyDown(document.body, { key: '5' });
+    const boxOpen = () => screen.queryByRole('form', { name: 'Exact size' }) !== null;
+
+    command('Rectangle');
+    expect(screen.getByText(/^Click or drag to draw.*Alt-drag to orbit/)).toBeVisible();
+    expect(offered()).toBe(false);
+    typeDigit();
+    expect(boxOpen()).toBe(false);
+    act(() => events().onSketchPoint([0, 0], 2));
+    expect(offered()).toBe(true);
+    typeDigit();
+    expect(boxOpen()).toBe(true);
+    act(() => events().onSketchPoint([40, 20], 2));
+    expect(offered()).toBe(false);
+
+    command('Centerline');
+    act(() => events().onSketchPoint([60, 0], 2));
+    expect(screen.getByText(/^Click or drag to draw.*Alt-drag to orbit/)).toBeVisible();
+    expect(offered()).toBe(false);
+    typeDigit();
+    expect(boxOpen()).toBe(false);
+  });
+
   it('keeps the tree and the viewport selection together', async () => {
     await workspace();
     extrudedPart();
@@ -179,13 +233,13 @@ describe('sketch and extrude a part', () => {
     command('Rectangle');
     addPoint(0, 0);
     addPoint(60, 20);
-    expect(definition()).toHaveTextContent('Under-defined · 2 degrees of freedom');
+    expect(definition()).toHaveTextContent('Under-defined · 2 sizes or positions left');
     command('Select');
     pick('Line 1');
     expect(browser().getByRole('button', { name: /^Line 1/ })).toHaveAttribute('aria-pressed', 'true');
     command('Dimension');
     enterLength('Distance (mm)', '80', 'Apply dimension');
-    expect(definition()).toHaveTextContent('1 degree of freedom');
+    expect(definition()).toHaveTextContent('1 size or position left');
     expect(browser().getByRole('button', { name: /^Line 1, ?fully defined$/ })).toBeVisible();
     expect(browser().getByRole('button', { name: /^Line 2, ?under-defined$/ })).toBeVisible();
     pick('Line 2');
@@ -226,7 +280,7 @@ describe('sketch and extrude a part', () => {
     expect(commands().getByRole('button', { name: 'Parallel' })).toHaveAccessibleDescription('Select two lines.');
     pick('Line 1');
     command('Horizontal');
-    expect(definition()).toHaveTextContent('1 degree of freedom');
+    expect(definition()).toHaveTextContent('1 size or position left');
     pick('Line 1');
     command('Vertical');
     expect(screen.getByRole('alert')).toHaveTextContent('collapse Line 1');
@@ -268,8 +322,10 @@ describe('sketch and extrude a part', () => {
     expect(solid).toHaveTextContent('Depth30 mm');
 
     command('Edit depth');
-    enterLength('Extrusion depth (mm)', '-1', 'Apply depth');
-    expect(screen.getByRole('alert')).toHaveTextContent('canonical millimetre value');
+    for (const refused of ['-1', '0', '100001', '']) {
+      enterLength('Extrusion depth (mm)', refused, 'Apply depth');
+      expect(screen.getByRole('alert')).toHaveTextContent('Depth must be greater than zero and at most 100,000 mm.');
+    }
     expect(row(/Extrude, ?30 mm/)).toBeVisible();
   });
 
@@ -401,5 +457,296 @@ describe('sketch and extrude a part', () => {
     fireEvent.click(tree());
     expect(screen.queryByRole('navigation', { name: 'Feature tree' })).not.toBeInTheDocument();
     expect(tree()).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('drawing freely, dimensioning with a tool', () => {
+  const at = (u: number, v: number) => act(() => events().onSketchPoint([u, v], 1));
+  const sketch = () => sketchShown().sketches.at(-1)!.sketch;
+  const corners = () => sketch().points.map(point => point.uv.map(value => Math.round(value)));
+  const submit = (label: string, value: string) => {
+    const field = screen.getByLabelText(label);
+    fireEvent.change(field, { target: { value } });
+    fireEvent.submit(field.closest('form')!);
+    return field;
+  };
+  const undoButton = () => commands().getByRole('button', { name: 'Undo' });
+  const rectangle = async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    click('XY');
+    command('Rectangle');
+    at(5, 5);
+    at(45, 25);
+  };
+
+  it('draws with no number fields and keeps what was drawn level and upright', async () => {
+    await rectangle();
+    expect(screen.queryByLabelText('Point U (mm)')).not.toBeInTheDocument();
+    expect(sketch().constraints.map(item => item.kind).sort()).toEqual(['horizontal', 'horizontal', 'vertical', 'vertical']);
+    expect(definition()).toHaveTextContent('Under-defined · 4 sizes or positions left');
+    expect(sketchShown().relations).toHaveLength(4);
+  });
+
+  it('opens the coordinate form on its key, ready to type in', async () => {
+    await rectangle();
+    fireEvent.keyDown(document.body, { key: 'u' });
+    expect(screen.getByLabelText('Point U (mm)')).toHaveFocus();
+  });
+
+  it('places a dimension by picking an edge and a spot, keeping the size as drawn', async () => {
+    await rectangle();
+    command('Dimension');
+    expect(screen.getByText('Dimension: Esc to stop')).toBeInTheDocument();
+    at(25, 5);
+    at(25, -8);
+    const value = screen.getByLabelText('Distance (mm)');
+    expect(value).toHaveValue('40');
+    fireEvent.submit(value.closest('form')!);
+    expect(labels()).toEqual(['40 mm']);
+    expect(definition()).toHaveTextContent('3 sizes or positions left');
+    // The tool stays in hand for the next one.
+    expect(commands().getByRole('button', { name: 'Dimension' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps a new dimension drawn where it was put while its value box is open', async () => {
+    const drawn = () => spies.setSketchLabels.mock.lastCall![0] as SketchLabel[];
+    const expectAt = (u: number, v: number) => {
+      expect(drawn()[0].anchor[0]).toBeCloseTo(u, 6);
+      expect(drawn()[0].anchor[1]).toBeCloseTo(v, 6);
+      expect(drawn()[0].arrows).toHaveLength(2);
+    };
+    await rectangle();
+    command('Dimension');
+    at(25, 5);
+    at(25, -8);
+    expect(labels()).toEqual(['40 mm']);
+    expectAt(25, -8);
+    // It is only a preview: closing the box takes it away, and the sketch never had it.
+    expect(sketch().dimensions).toHaveLength(0);
+    click('Close editor');
+    expect(labels()).toEqual([]);
+
+    // Two square edges: the corner of their crossing that was clicked stays drawn.
+    // The first edge is still picked.
+    at(45, 15);
+    at(35, 12);
+    expect(labels()).toEqual(['90°']);
+    expectAt(35, 12);
+    click('Close editor');
+    expect(labels()).toEqual([]);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+
+    // One already there, put somewhere else, is drawn once, at its new place.
+    at(25, 5);
+    at(25, -8);
+    submit('Distance (mm)', '40');
+    at(25, 5);
+    at(20, -12);
+    expect(labels()).toEqual(['40 mm']);
+    expectAt(20, -12);
+    submit('Distance (mm)', '40');
+    expect(labels()).toEqual(['40 mm']);
+    expectAt(20, -12);
+  });
+
+  it('keeps the first pick and says so when a pair has no dimension yet', async () => {
+    const names = () => browser().getAllByRole('button', { pressed: true }).map(item => item.textContent);
+    await rectangle();
+    command('Circle');
+    at(20, 15);
+    at(24, 15);
+    command('Dimension');
+    expect(screen.getByText('Click a line, circle or arc for its size, two points for a distance, or two lines for an angle.')).toBeVisible();
+
+    // The bottom edge, then the circle's center, then the parallel top edge.
+    at(35, 5);
+    expect(screen.getByText(/or a second line for the angle/)).toBeVisible();
+    const first = names();
+    expect(first).toHaveLength(1);
+    for (const [u, v] of [[20, 15], [35, 25]]) {
+      at(u, v);
+      expect(screen.getByRole('alert')).toHaveTextContent('A distance to a line or to the edge of a circle or arc is not supported yet. Your first pick is kept');
+      expect(names()).toEqual(first);
+    }
+    // The first pick still works: it is the 40 mm edge that gets its value.
+    at(25, -8);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Distance (mm)')).toHaveValue('40');
+    submit('Distance (mm)', '40');
+    expect(labels()).toEqual(['40 mm']);
+
+    // The other way round, a point stays picked past an edge and takes a second point.
+    at(20, 15);
+    expect(screen.getByText('Click a second point for the distance between them.')).toBeVisible();
+    at(45, 10);
+    expect(screen.getByRole('alert')).toHaveTextContent('not supported yet');
+    at(5, 15);
+    expect(screen.getByRole('alert')).toHaveTextContent('not supported yet');
+    at(5, 5);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    at(8, 12);
+    // From (20, 15) to (5, 5): the square root of 15² + 10².
+    expect(screen.getByLabelText('Distance (mm)')).toHaveValue('18.0278');
+    click('Close editor');
+
+    // Escape lets go of the pick and the message, and keeps the tool.
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    at(35, 5);
+    at(20, 15);
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(browser().queryAllByRole('button', { pressed: true })).toEqual([]);
+    expect(screen.getByText('Dimension: Esc to stop')).toBeInTheDocument();
+  });
+
+  it('gives the shape under way the size typed for it', async () => {
+    await rectangle();
+    command('Circle');
+    at(20, 15);
+    fireEvent.keyDown(document.body, { key: '1' });
+    const size = screen.getByLabelText('Diameter (mm)');
+    expect(size).toHaveValue('1');
+    fireEvent.change(size, { target: { value: '12' } });
+    click('Place shape');
+    expect(labels()).toEqual(['Ø 12 mm']);
+  });
+
+  it('drags free geometry as one undo step', async () => {
+    await rectangle();
+    command('Select');
+    act(() => { expect(events().onSketchDragStart([45, 25], 1)).toBe(true); });
+    act(() => events().onSketchDrag([55, 30]));
+    act(() => events().onSketchDragEnd(true));
+    expect(corners()).toEqual([[5, 5], [55, 5], [55, 30], [5, 30]]);
+    expect(undoButton()).toHaveAccessibleDescription(/Undo Drag/);
+    fireEvent.click(undoButton());
+    expect(corners()).toEqual([[5, 5], [45, 5], [45, 25], [5, 25]]);
+  });
+
+  it('moves a circle of a set size by its edge, and sizes one that has none', async () => {
+    await rectangle();
+    command('Circle');
+    at(20, 15);
+    fireEvent.keyDown(document.body, { key: '6' });
+    click('Place shape');
+    at(35, 15);
+    at(38, 15);
+    command('Select');
+    const circles = () => sketch().entities.flatMap(entity => entity.kind === 'circle' ? [[...sketch().points.find(point => point.id === entity.center)!.uv, entity.radius]] : []);
+    const pull = (from: [number, number], to: [number, number]) => {
+      act(() => { expect(events().onSketchDragStart(from, 0.5)).toBe(true); });
+      act(() => events().onSketchDrag(to));
+      act(() => events().onSketchDragEnd(true));
+    };
+    pull([23, 15], [26, 17]);
+    expect(circles()).toEqual([[23, 17, 3], [35, 15, 3]]);
+    pull([38, 15], [40, 15]);
+    expect(circles()).toEqual([[23, 17, 3], [35, 15, 5]]);
+  });
+
+  it('draws the whole shape when a drag starts and ends between two renders', async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    click('XY');
+    command('Rectangle');
+    act(() => {
+      events().onSketchPoint([5, 5], 1);
+      events().onSketchPoint([45, 25], 1);
+    });
+    expect(corners()).toEqual([[5, 5], [45, 5], [45, 25], [5, 25]]);
+  });
+
+  it('moves a line without changing its length, whatever its coordinates', async () => {
+    await workspace();
+    command('New part');
+    command('New sketch');
+    click('XY');
+    addPoint(0.4, 3);
+    addPoint(10.6, 3);
+    command('Select');
+    act(() => { expect(events().onSketchDragStart([5, 3], 1)).toBe(true); });
+    act(() => events().onSketchDrag([6.2, 3]));
+    act(() => events().onSketchDragEnd(true));
+    expect(sketch().points.map(point => point.uv)).toEqual([[1.4, 3], [11.6, 3]]);
+  });
+
+  it('keeps the center of a polygon on the edge it was put on, and lets it turn', async () => {
+    await rectangle();
+    command('Polygon');
+    at(25, 25.2);
+    at(31, 25);
+    const { entities, constraints } = sketch();
+    const ring = entities.find(entity => entity.kind === 'circle')!, upper = entities[2];
+    const onto = constraints.filter(item => item.kind === 'coincident' && item.refs[1] === upper.id);
+    expect(onto.map(item => item.refs[0])).toEqual([ring.kind === 'circle' && ring.center]);
+    // Only the rectangle's own four sides are held level or upright.
+    expect(constraints.filter(item => item.kind === 'horizontal' || item.kind === 'vertical')).toHaveLength(4);
+    expect(sketchShown().relations.filter(mark => mark.kind === 'on-edge').length).toBeGreaterThan(0);
+  });
+
+  it('keeps the keyboard in a box whose value was refused, and gives it back once one is taken', async () => {
+    await rectangle();
+    command('Circle');
+    at(20, 15);
+    fireEvent.keyDown(document.body, { key: '0' });
+    expect(submit('Diameter (mm)', '0')).toHaveFocus();
+    submit('Diameter (mm)', '6');
+    expect(screen.getByLabelText('3D viewport')).toHaveFocus();
+
+    command('Dimension');
+    at(25, 5);
+    at(25, -8);
+    expect(submit('Distance (mm)', '0')).toHaveFocus();
+    submit('Distance (mm)', '40');
+    expect(screen.getByLabelText('3D viewport')).toHaveFocus();
+
+    command('Finish sketch');
+    command('Extrude');
+    expect(submit('Extrusion depth (mm)', '0')).toHaveFocus();
+    submit('Extrusion depth (mm)', '4');
+    expect(screen.getByLabelText('3D viewport')).toHaveFocus();
+  });
+
+  it('sets the depth on a handle that also answers the arrow keys', async () => {
+    await rectangle();
+    command('Finish sketch');
+    command('Extrude');
+    const handle = screen.getByRole('slider', { name: 'Depth handle' });
+    const depth = Number(handle.getAttribute('aria-valuenow'));
+    fireEvent.keyDown(handle, { key: 'ArrowUp' });
+    expect(screen.getByLabelText('Extrusion depth (mm)')).toHaveValue(String(depth + 1));
+    click('Create extrusion');
+    expect(row(/^Extrude/)).toHaveTextContent(`${depth + 1} mm`);
+  });
+
+  it('leaves the depth alone on a click of its handle, and never thickens a thin part by pulling it in', async () => {
+    await rectangle();
+    command('Finish sketch');
+    command('Extrude');
+    const handle = screen.getByRole('slider', { name: 'Depth handle' });
+    const depth = screen.getByLabelText('Extrusion depth (mm)');
+    const pull = (up: number) => {
+      fireEvent.pointerDown(handle, { clientX: 100, clientY: 100 });
+      fireEvent.pointerMove(handle, { clientX: 100, clientY: 100 - up });
+      fireEvent.pointerUp(handle);
+    };
+    fireEvent.change(depth, { target: { value: '12.5' } });
+    pull(1);
+    expect(depth).toHaveValue('12.5');
+    pull(25);
+    expect(depth).toHaveValue('15');
+
+    fireEvent.change(depth, { target: { value: '0.5' } });
+    expect(Number(handle.getAttribute('aria-valuemin'))).toBeLessThanOrEqual(0.5);
+    fireEvent.keyDown(handle, { key: 'ArrowDown' });
+    expect(depth).toHaveValue('0.5');
+    pull(-20);
+    expect(depth).toHaveValue('0.5');
+    pull(25);
+    expect(depth).toHaveValue('3');
   });
 });

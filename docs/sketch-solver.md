@@ -6,7 +6,8 @@ The 3D workspace solves sketch constraints with [planegcs](https://github.com/Sa
 
 - Constraints: coincident, horizontal, vertical, parallel, perpendicular, equal, tangent.
 - Driving dimensions: distance, diameter, angle.
-- Definition state per sketch and per element: under-defined (with the degrees of freedom left), fully defined, or over-defined. Conflicting and repeated constraints both count as over-defined.
+- Definition state per sketch and per element: under-defined (with the degrees of freedom left, worded as sizes or positions left), fully defined, or over-defined. Conflicting and repeated constraints both count as over-defined. No state blocks finishing or extruding a sketch.
+- Dragging free geometry: `drag` pulls points, or the radius of a circle nothing else sizes, with temporary constraints, so constraints and dimensions hold and whatever is already fixed stays put.
 
 ## Behaviour to know before changing it
 

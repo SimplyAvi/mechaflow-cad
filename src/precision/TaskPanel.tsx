@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { lengthFieldText, typedLength } from '../units/typedLength';
+import { typedLength } from '../units/typedLength';
 import { stateNames } from './SketchBrowser';
 import { analysisRefusal, studyFor, subjectOf } from './studies';
 import { lengthFromMm } from '../lib/visualAuthoring';
@@ -8,9 +8,8 @@ import type { HoleOffer } from '../library/holeFit';
 import { ConnectorDraftPanel, ConnectorSummary } from './ConnectorPanel';
 import type { AuthoringUnit } from '../types';
 import { featureSize, volumeMm3, type SolidPart } from './model';
-import type { SketchDimension } from './documents';
-import { canCloseLoop, MAX_SIDES, MIN_SIDES, SKETCH_SNAP_TEXT, type Draft, type PolygonShape, type SketchTool } from './sketchDraft';
-import { elementNames, isProfileClosed, profileEntities } from './sketchGeometry';
+import { canCloseLoop, isDrawTool, MAX_SIDES, MIN_SIDES, SKETCH_SNAP_TEXT, type Draft, type PolygonShape, type SketchTool } from './sketchDraft';
+import { elementKind, elementNames, isProfileClosed, profileEntities } from './sketchGeometry';
 import type { SketchAnalysis } from './sketchSolver';
 import type { Documents } from './useDocuments';
 import { lengthText, type Modeling } from './useModeling';
@@ -26,69 +25,22 @@ const sizeNames = (part: SolidPart) => part.feature.kind === 'extrusion' || part
   : part.feature.kind === 'mesh' ? ['Size X', 'Size Y', 'Size Z']
     : ['Local X', 'Local Y', 'Local Z'];
 
-/** One length, entered in display units and handed on in millimeters; or an angle in degrees. */
-function LengthForm({ label, submit, initial, units, onSubmit }: {
-  label: string; submit: string; initial: number; units: AuthoringUnit | '°'; onSubmit: (value: number) => void;
-}) {
-  const [value, setValue] = useState(() => units === '°' ? String(Number(initial.toFixed(4))) : lengthFieldText(initial, units));
-  const send = (event: FormEvent) => {
-    event.preventDefault();
-    // A length may carry a unit of either system; one left as it was shown stays what it was.
-    onSubmit(units === '°' ? value.trim() ? Number(value) : NaN : typedLength(value, units, initial));
-  };
-  return <form className="length-form" onSubmit={send}>
-    <label>{label} ({units})
-      <input name="length" autoFocus inputMode="decimal" value={value} onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} />
-    </label>
-    <button type="submit" className="is-primary">{submit}</button>
-  </form>;
-}
-
 function Problem({ modeling }: { modeling: Modeling }) {
   return modeling.problem ? <p className="panel-problem" role="alert">{modeling.problem}</p> : null;
-}
-
-function Heading({ title, onClose }: { title: string; onClose: () => void }) {
-  return <div className="panel-heading">
-    <h2>{title}</h2>
-    <button type="button" className="panel-close" aria-label="Close editor" onClick={onClose}>×</button>
-  </div>;
-}
-
-/** Extrusion depth, whichever the ribbon or the on-model size opened. */
-function DepthEditor({ modeling, onClose }: { modeling: Modeling; onClose: () => void }) {
-  const { units, panel, editor } = modeling;
-  const edited = panel === 'depth' ? modeling.extrusion : undefined;
-  return <>
-    <Heading title={edited ? 'Edit depth' : 'Extrude'} onClose={onClose} />
-    <LengthForm key={edited?.id ?? 'new'} label="Extrusion depth" submit={edited ? 'Apply depth' : 'Create extrusion'}
-      initial={edited?.depthMm ?? 10} units={units} onSubmit={value => void modeling.extrude(value)} />
-    {editor.checking && <p className="panel-note" role="status">Checking…</p>}
-    {editor.problem && <p className="panel-problem" role="alert">{editor.problem}</p>}
-  </>;
-}
-
-const dimensionLabels = { distance: 'Distance', diameter: 'Diameter', angle: 'Angle' } as const;
-
-function DimensionEditor({ modeling, target, onClose }: { modeling: Modeling; target: SketchDimension; onClose: () => void }) {
-  return <>
-    <Heading title="Dimension" onClose={onClose} />
-    <LengthForm key={target.id} label={dimensionLabels[target.kind]} submit="Apply dimension"
-      initial={target.kind === 'angle' ? target.valueDeg : target.valueMm}
-      units={target.kind === 'angle' ? '°' : modeling.units} onSubmit={modeling.applyDimension} />
-  </>;
 }
 
 /** The sketch's definition state, spoken when it changes. */
 function Definition({ analysis }: { analysis: SketchAnalysis }) {
   const { state, dof, conflicting, problem, sketch } = analysis;
   if (!sketch.points.length) return null;
-  const detail = state === 'under' ? `${dof} ${dof === 1 ? 'degree' : 'degrees'} of freedom`
+  const detail = state === 'under' ? `${dof} ${dof === 1 ? 'size or position' : 'sizes or positions'} left`
     : state === 'over' ? (problem ?? (conflicting.length ? 'conflicting constraints' : 'a constraint repeats others')) : '';
   const name = stateNames[state];
   return <p className={`definition is-${state}`} role="status">
     <span className="state-mark" aria-hidden="true" />
-    <strong>{name[0].toUpperCase() + name.slice(1)}</strong>{detail && ` · ${detail}`}
+    <strong>{name[0].toUpperCase() + name.slice(1)}</strong>
+    {/* The detail takes its own line; the separator is only for reading the two as one. */}
+    {detail && <><span className="sr-only"> · </span><span className="definition-detail">{detail}</span></>}
   </p>;
 }
 
@@ -102,9 +54,15 @@ function SolverStatus({ modeling }: { modeling: Modeling }) {
 }
 
 /** What the current tool expects next. */
-function nextStep(draft: Draft, tool: SketchTool, { acrossFlats }: PolygonShape): string {
+function nextStep(draft: Draft, tool: SketchTool, picked: string[], placing: boolean, { acrossFlats }: PolygonShape): string {
   const { chain, pending, sketch } = draft;
-  if (tool === 'select') return 'Click geometry to select it, then choose a constraint or Dimension.';
+  if (tool === 'select') return 'Click geometry to select it, then choose a constraint or Dimension. Drag blue geometry to move it.';
+  if (tool === 'dimension') {
+    const only = picked.length === 1 ? elementKind(sketch, picked[0]) : null;
+    if (only === 'point') return 'Click a second point for the distance between them.';
+    if (placing) return only === 'line' ? 'Click where the value goes, or a second line for the angle between them.' : 'Click where the value goes.';
+    return 'Click a line, circle or arc for its size, two points for a distance, or two lines for an angle.';
+  }
   if (tool === 'centerline') return pending.length ? 'Place the other end of the centerline.' : 'Place one end of the centerline.';
   if (tool === 'rectangle') return pending.length ? 'Place the opposite corner.' : 'Place one corner.';
   if (tool === 'polygon') return pending.length ? (acrossFlats ? 'Place the middle of a side.' : 'Place a corner.') : 'Place the center.';
@@ -113,7 +71,7 @@ function nextStep(draft: Draft, tool: SketchTool, { acrossFlats }: PolygonShape)
     const step = pending.length + (chain ? 1 : 0);
     return step === 0 ? 'Place the start of the arc.' : step === 1 ? 'Place the end of the arc.' : 'Place a point the arc passes through.';
   }
-  if (!chain) return isProfileClosed(sketch) ? 'Loop closed. Finish the sketch.' : `Click the ${sketch.face ? 'face' : 'plane'} to place the first point, or enter U and V.`;
+  if (!chain) return isProfileClosed(sketch) ? 'Loop closed. Finish the sketch.' : `Click or drag on the ${sketch.face ? 'face' : 'plane'} to draw.`;
   return chain.first === chain.last ? 'Start point placed. Add the next point.'
     : 'Add points, then close the loop: click the start point or use Close profile.';
 }
@@ -167,13 +125,21 @@ function PolygonOptions({ modeling }: { modeling: Modeling }) {
   </div>;
 }
 
-function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () => void }) {
-  const { session, draft, units, tool, panel, target, picked, analysis, choosingFace, faceChoices } = modeling;
+function SketchPanel({ modeling }: { modeling: Modeling }) {
+  const { session, draft, units, tool, picked, analysis, unplaced, coordinates, setCoordinates, canType, choosingFace, faceChoices } = modeling;
   const [u, setU] = useState('0');
   const [v, setV] = useState('0');
   // While nothing is being typed, undo in these fields means undo the last point.
   const [typing, setTyping] = useState(false);
   const firstPlane = useRef<HTMLButtonElement>(null);
+  // Asked for by its key, the form takes the keyboard; opened by its button, focus stays there.
+  const firstCoordinate = useRef<HTMLInputElement>(null);
+  const answered = useRef(modeling.coordinatesAsked);
+  useEffect(() => {
+    if (answered.current === modeling.coordinatesAsked) return;
+    answered.current = modeling.coordinatesAsked;
+    firstCoordinate.current?.focus({ preventScroll: true });
+  }, [modeling.coordinatesAsked]);
   const choosingPlane = !session!.editing && !session!.planeId;
   const plane = modeling.planes.find(item => item.planeId === session!.planeId);
   const planeLabel = session!.face?.name ?? plane?.label;
@@ -188,6 +154,7 @@ function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () =>
   const names = draft && picked.length ? elementNames(draft.sketch) : null;
   // Construction circles guide the shape and are not edges of it.
   const edges = draft ? profileEntities(draft.sketch).length : 0;
+  const drawing = isDrawTool(tool);
 
   return <section className="task-panel" data-workspace-overlay="true" aria-label="Sketch">
     <div className="panel-heading">
@@ -204,24 +171,25 @@ function SketchPanel({ modeling, onClose }: { modeling: Modeling; onClose: () =>
     {!draft ? <p>{choosingFace ? 'Click a plane or a flat face in the view, or choose one above.' : 'Click a plane in the viewport, or use a button above.'}</p> : <>
       {analysis && <Definition analysis={analysis} />}
       <SolverStatus modeling={modeling} />
-      {panel === 'dimension' && target ? <DimensionEditor modeling={modeling} target={target} onClose={onClose} /> : <>
-        <p className="panel-progress">{nextStep(draft, tool, modeling.polygon)}</p>
-        {tool === 'polygon' && <PolygonOptions modeling={modeling} />}
-        {tool === 'select'
-          ? <p className="panel-note">{names ? `Selected: ${picked.map(id => names.get(id)).join(', ')}` : 'Nothing selected. The sketch list offers the same choices.'}</p>
-          : <>
-            <form className="point-form" onSubmit={add}>
-              <label>U ({units})<input name="point-u" aria-label={`Point U (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={u} onChange={event => { setTyping(true); setU(event.target.value); }} /></label>
-              <label>V ({units})<input name="point-v" aria-label={`Point V (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={v} onChange={event => { setTyping(true); setV(event.target.value); }} /></label>
-              <button type="submit">Add point</button>
-            </form>
-            <p className="panel-note">{edges} {edges === 1 ? 'edge' : 'edges'} · {SKETCH_SNAP_TEXT}</p>
-          </>}
-        <div className="panel-actions">
-          <button type="button" disabled={!canCloseLoop(draft)} onClick={modeling.closeProfile}>Close profile</button>
-          <button type="button" className="is-primary" disabled={!edges} onClick={modeling.finish}>Finish sketch</button>
-        </div>
+      <p className="panel-progress">{nextStep(draft, tool, modeling.picked, Boolean(unplaced), modeling.polygon)}</p>
+      {tool === 'polygon' && <PolygonOptions modeling={modeling} />}
+      {drawing ? <>
+        {canType && <p className="panel-note">Type a number to set an exact size.</p>}
+        <p className="panel-note">{edges} {edges === 1 ? 'edge' : 'edges'} · {SKETCH_SNAP_TEXT}</p>
+        <button type="button" className="panel-toggle" aria-expanded={coordinates} aria-keyshortcuts="u" onClick={() => setCoordinates(!coordinates)}>Enter coordinates</button>
+        {coordinates && <form className="point-form" onSubmit={add}>
+          <label>U ({units})<input ref={firstCoordinate} name="point-u" aria-label={`Point U (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={u} onFocus={event => event.target.select()} onChange={event => { setTyping(true); setU(event.target.value); }} /></label>
+          <label>V ({units})<input name="point-v" aria-label={`Point V (${units})`} data-app-undo={typing ? undefined : ''} inputMode="decimal" value={v} onChange={event => { setTyping(true); setV(event.target.value); }} /></label>
+          <button type="submit">Add point</button>
+        </form>}
+      </> : <>
+        <p className="panel-note">{names ? `Selected: ${picked.map(id => names.get(id)).join(', ')}` : 'Nothing selected. The sketch list offers the same choices.'}</p>
+        {unplaced && <button type="button" className="panel-toggle" onClick={modeling.dimensionTool}>Place dimension</button>}
       </>}
+      <div className="panel-actions">
+        <button type="button" disabled={!canCloseLoop(draft)} onClick={modeling.closeProfile}>Close profile</button>
+        <button type="button" className="is-primary" disabled={!edges} onClick={modeling.finish}>Finish sketch</button>
+      </div>
     </>}
     <Problem modeling={modeling} />
   </section>;
@@ -247,8 +215,7 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy, onResize }: {
   onResize: (offer: HoleOffer) => void;
 }) {
   const { sketching, panel, selected, element, selectedMate, assembling, units, part, sketch, openSketch, selection, select, editor, feature, failure } = modeling;
-  const close = () => { modeling.openPanel(null); onDone(); };
-  if (sketching) return <SketchPanel modeling={modeling} onClose={close} />;
+  if (sketching) return <SketchPanel modeling={modeling} />;
   if (modeling.connector.draft) return <ConnectorDraftPanel modeling={modeling} onDone={onDone} onClose={() => { modeling.connector.close(); onDone(); }} />;
   if (editor.draft) return <FeatureDraftPanel modeling={modeling} onDone={onDone} onClose={() => { modeling.closeFeature(); onDone(); }} />;
 
@@ -263,10 +230,8 @@ export function TaskPanel({ modeling, documents, onDone, onUsedBy, onResize }: {
     <Problem modeling={modeling} />
   </section>;
 
-  if (panel === 'depth' || panel === 'extrude') return <section className="task-panel" data-workspace-overlay="true" aria-label="Feature">
-    <DepthEditor modeling={modeling} onClose={close} />
-    <Problem modeling={modeling} />
-  </section>;
+  // The depth is entered on the model itself.
+  if (panel === 'depth' || panel === 'extrude') return null;
 
   if (feature && feature.kind !== 'sketch') return <FeatureSummary modeling={modeling} onDone={onDone} />;
   if (selection?.kind === 'port') return <ConnectorSummary modeling={modeling} portId={selection.id} onDone={onDone} />;

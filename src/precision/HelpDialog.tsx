@@ -7,7 +7,7 @@ const licenses = [['LICENSE_LGPL_21.txt', 'LGPL 2.1'], ['OCCT_LGPL_EXCEPTION.txt
 
 const groups: { title: string; ids: (keyof Commands)[] }[] = [
   { title: 'Documents and edits', ids: ['undo', 'redo', 'save', 'open', 'help'] },
-  { title: 'Sketch tools', ids: ['newSketch', 'editSketch', 'select', 'line', 'rectangle', 'circle', 'arc', 'centerline', 'polygon', 'dimension', 'delete', 'closeProfile', 'finishSketch'] },
+  { title: 'Sketch tools', ids: ['newSketch', 'editSketch', 'select', 'line', 'rectangle', 'circle', 'arc', 'centerline', 'polygon', 'coordinates', 'dimension', 'delete', 'closeProfile', 'finishSketch'] },
   { title: 'Features', ids: ['extrude', 'revolve', 'editDepth', 'cut', 'hole', 'thread', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane'] },
   { title: 'View and selection', ids: ['fit', 'tree', 'references', 'parts', 'explode', 'visibility', 'filterBody', 'filterFace', 'filterEdge'] },
 ];
@@ -32,7 +32,7 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLab
       <dt>Use standard parts</dt>
       <dd>Standard parts holds screws, nuts, washers, bearings and motors with their published ratings. Insert one, state what the design asks of it under Check, and read the bill of materials. Add fasteners proposes screws for the clearance holes you have, and Size fasteners records the load on each screwed joint on its screws. Checks already judges every screwed joint by itself, from the weight and payload: the screws, and the material under their heads, a rough estimate. A check compares numbers; it does not certify a design.</dd>
       <dt>Model a part</dt>
-      <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude or Revolve. Circles inside the outline cut holes. Once there is a solid, a new sketch can also start on any flat face of it: click the face, or choose it from the list.</dd>
+      <dd>New part, New sketch, pick a datum plane, draw one closed loop or a circle, Finish, then Extrude or Revolve. Circles inside the outline cut holes. Once there is a solid, a new sketch can also start on any flat face of it: click the face, or choose it from the list. Draw roughly: nothing needs a size to be drawn or extruded. Pull the handle on the model to set the depth, or type it beside the handle.</dd>
       <dt>3D print a part</dt>
       <dd>On a part, choose a Manufacturing process, then Print setup and checks: the printer, which way up, whether it fits (add the printers you have with their build volumes, and a part too large is shown with what you can do), thin walls and overhangs, and time and cost as ranges with what they assume, and the ways up compared. An estimate is not a quote, and a clean check does not promise a good print.</dd>
       <dt>Send it to a printer</dt>
@@ -43,10 +43,12 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLab
       <dd>Recommend fabrication, on a part with a material, proposes its process, heat treatment, finish and marking, each with its reason and what it rests on. Fabrication lookup, in the header, lists every custom part by its process label and says what each code means. The advice is a starting point, not an analysis.</dd>
       <dt>Proposals</dt>
       <dd>Propose… turns a description into changes for you to review. Accept, edit or reject each one; its card can undo that decision, and Undo steps back through decisions like any other edit. Dashed blue in the view is not built yet, and no proposed size has been analyzed.</dd>
-      <dt>Constrain a sketch</dt>
-      <dd>Choose Select, pick geometry in the view or the list, then a constraint or Dimension. Blue can still move, dark is fully defined, dashed red is over-defined.</dd>
+      <dt>Draw freely</dt>
+      <dd>Click or drag to draw. Clicks snap to points, edges, level and upright, and a line drawn level or upright, or a point put on an edge, stays that way. Type a number while a line, rectangle or circle is under way to set its exact size. Enter coordinates places points by number, without a pointer. With Select, drag blue geometry to move it; dark geometry holds still.</dd>
+      <dt>Size and constrain a sketch</dt>
+      <dd>Dimension is a tool: click a line, circle or arc for its size, two points for a distance, or two lines for an angle, then click where the value goes. A distance to a line is not supported yet. Enter keeps the size as drawn, or type another. Drag a value to move it, click it to change it. For constraints, choose Select, pick geometry in the view or the list, then the constraint. Blue can still move, dark is fully defined, dashed red is over-defined.</dd>
       <dt>Change a solid</dt>
-      <dd>The Features tab groups tools by what they do: Extrude and Revolve add material, the first making the solid and each later one joined to it, Cut and Hole remove it, Fillet and Chamfer change edges. Cut removes a sketched profile; draw it on the Sketch tab, or start with Cut. Hole, Fillet and Chamfer take the face or edge already selected, or one you click or choose from a list. Double-click a feature in the tree to edit it.</dd>
+      <dd>The Features tab groups tools by what they do: Extrude and Revolve add material, the first making the solid and each later one joined to it, Cut and Hole remove it, Fillet and Chamfer change edges. Cut removes a sketched profile; draw it on the Sketch tab, or start with Cut. Hole, Fillet and Chamfer take the face or edge already selected, or one you click or choose from a list, and show the result before you keep it. A hole lands where you click at a default size: drag it, and type its size beside it, or open Exact values. Double-click a feature in the tree to edit it.</dd>
       <dt>Assemble parts</dt>
       <dd>New assembly, then Insert component. The first component is anchored: it stays put. Drag any other part onto another to join them, or choose Mate and click a face, hole or straight edge on each; the part turns to fit, and the chip at the pointer offers what the joint can be: Rests on, Turns about this hole, Slides along this edge, or Fixed. Set range by dragging takes a turning or sliding joint to each end stop. The Mate form does the same by exact points from the keyboard. Right-click a part to anchor it. Drag a mated part to move its joint, or select the mate and use its slider or exact value. Undo takes back each step, and Delete removes the selected mate or component. Point at a part, or at a row of the tree, to see what goes with it, how it can still move and which mates join it; dragging it tries that out. Only open chains are solved, and joints are not checked for collisions as they move.</dd>
       <dt>Check how parts fit</dt>
@@ -56,7 +58,7 @@ export function HelpDialog({ commands, dialog, singleKeys, onSingleKeys, toolLab
       <dt>Motion</dt>
       <dd>Each component is Anchor (it does not move), Static (held to its parent), Driven (an actuator moves it) or Free (it moves passively or floats). Set it with Motion role, or Motion on a mate. A driven mate records speed and range; a motor that drives it is checked against them. Preview motion sweeps every driven and free joint and saves nothing: no forces or collisions.</dd>
       <dt>Pointer</dt>
-      <dd>Drag orbits, Shift-drag or right-drag pans, scroll zooms, click selects. Click a cube face for that view, or an on-model value to edit it.</dd>
+      <dd>Drag orbits (Alt-drag while drawing), Shift-drag or right-drag pans, scroll zooms, click selects. Click a cube face for that view, or an on-model value to edit it.</dd>
       <dt>Keyboard, with the viewport focused</dt>
       <dd>Arrows pan, Shift + arrows orbit, + and - zoom, [ and ] step through whatever the selection filter allows.</dd>
       <dt>Keyboard, elsewhere</dt>

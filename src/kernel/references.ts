@@ -13,6 +13,33 @@ export const madeBy = (ref: FaceReference, base: string, featureId: string): boo
 };
 export const edgeKey = (edge: EdgeReference): string => `${edge.faces.map(faceKey).sort().join('|')}|${edge.index}`;
 
+/** An edge a hole's position is dimensioned from, and how far off it the hole stands:
+ * positive toward the material beside that edge, negative to the other side. */
+export interface HeldPosition { edge: EdgeReference; distanceMm: number }
+const isHeld = (value: Partial<HeldPosition> | null | undefined): value is HeldPosition =>
+  Boolean(value) && Number.isFinite(value!.distanceMm) && Array.isArray(value!.edge?.faces) && Number.isInteger(value!.edge.index);
+/** The dimensions that hold a hole, from its metadata: one, recorded by itself, or a list of two. */
+export function heldPositions(metadata: Record<string, unknown>): HeldPosition[] {
+  const recorded = metadata.holePosition;
+  const held = (Array.isArray(recorded) ? recorded : [recorded]) as (Partial<HeldPosition> | undefined)[];
+  return held.length <= 2 && held.every(isHeld) ? held : [];
+}
+
+/** A straight edge on its face, in U and V: a point of it, and the direction to the material beside it. */
+export interface EdgeDatum { start: [number, number]; toward: [number, number] }
+const crossing = (a: EdgeDatum, b: EdgeDatum): number => a.toward[0] * b.toward[1] - a.toward[1] * b.toward[0];
+export const sameDirection = (a: EdgeDatum, b: EdgeDatum): boolean => Math.abs(crossing(a, b)) < 1e-4;
+/** Where a center at `at` goes to stand at its distance from each edge: straight off one, or where
+ * two distances meet. Null for two edges that run the same way. */
+export function holdCenter(at: readonly [number, number], [first, second]: (EdgeDatum & { distanceMm: number })[]): [number, number] | null {
+  const short = ({ start, toward, distanceMm }: typeof first) => distanceMm - (at[0] - start[0]) * toward[0] - (at[1] - start[1]) * toward[1];
+  const a = short(first);
+  if (!second) return [at[0] + first.toward[0] * a, at[1] + first.toward[1] * a];
+  if (sameDirection(first, second)) return null;
+  const b = short(second), across = crossing(first, second);
+  return [at[0] + (a * second.toward[1] - b * first.toward[1]) / across, at[1] + (b * first.toward[0] - a * second.toward[0]) / across];
+}
+
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: Vec3): Vec3 => { const length = Math.hypot(...a); return [a[0] / length, a[1] / length, a[2] / length]; };

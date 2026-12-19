@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.32"
+DOCUMENT_SCHEMA_VERSION = "2.33"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -2094,7 +2094,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.32"] = Field(alias="schema_version")
+    schema_version: Literal["2.33"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2220,8 +2220,10 @@ def upgrade_document(data: Any) -> Any:
     added sketches on faces, construction lines, revolves and more than one extrusion, and 2.30
     added the optional standard screw a hole is made for, the fastener feature and a component's
     shear planes. Version 2.31 added the optional assembly ``layout``, and 2.32 the optional cable ``rope``, its end
-    strength, design factor and pulley and anchor ``fittings``. Every change is
-    deterministic, so a part and the copy pinned inside an assembly stay identical.
+    strength, design factor and pulley and anchor ``fittings``. Version 2.33 changes no shape: a hole may be held
+    from edges and a sketch may record its snap relations, joins and dimension places, all in metadata. A held hole
+    rebuilds differently, so a reader without that must refuse the file. Every change is deterministic, so a part
+    and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

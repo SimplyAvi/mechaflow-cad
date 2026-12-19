@@ -20,6 +20,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
     spies.events = events;
   }
   setGhosts() {}
+  pin() { return () => {}; }
   setWiring() {}
   setParts = spies.setParts;
   setView = spies.setView;

@@ -21,12 +21,23 @@ export interface SketchAnalysis {
   redundant: string[];
   /** State of every point and entity, by id. */
   elements: Map<string, DefinitionState>;
+  /** Circles whose radius the constraints already fix. */
+  sized: ReadonlySet<string>;
   /** Why the constraints could not be applied, when they could not. */
   problem?: string;
 }
 
+/** Where a drag is pulling: points to where the pointer would put them, or a circle's radius. */
+export interface Pull {
+  points?: [id: string, to: [number, number]][];
+  radius?: [entityId: string, valueMm: number];
+}
+
 export interface SketchSolver {
   analyze: (sketch: SketchFeature) => SketchAnalysis;
+  /** The sketch with its free geometry moved as far towards the pull as its constraints
+   * allow, or null when they cannot be kept. */
+  drag: (sketch: SketchFeature, pull: Pull) => SketchFeature | null;
 }
 
 type Item = SketchConstraint | SketchDimension;
@@ -243,10 +254,24 @@ function analyzeWith(gcs: GcsWrapper, input: SketchFeature): SketchAnalysis {
 
   const empty = !sketch.entities.length && !sketch.points.length;
   return {
-    sketch, conflicting, redundant, elements, problem,
+    sketch, conflicting, redundant, elements, sized: radii, problem,
     state: over ? 'over' : !empty && dof === 0 ? 'full' : 'under',
     dof: Math.max(0, dof),
   };
+}
+
+/** Temporary constraints pull without taking a degree of freedom, so whatever the
+ * sketch already fixes wins over the pointer. */
+function dragWith(gcs: GcsWrapper, sketch: SketchFeature, pull: Pull): SketchFeature | null {
+  const list = primitives(sketch, new Set());
+  for (const [id, [x, y]] of pull.points ?? []) {
+    list.push({ id: `drag:x:${id}`, type: 'coordinate_x', p_id: id, x, temporary: true });
+    list.push({ id: `drag:y:${id}`, type: 'coordinate_y', p_id: id, y, temporary: true });
+  }
+  if (pull.radius) list.push({ id: 'drag:radius', type: 'circle_radius', c_id: pull.radius[0], radius: pull.radius[1], temporary: true });
+  if (run(gcs, list).status === planegcs.SolveStatus.Failed) return null;
+  const next = solved(gcs, sketch);
+  return !collapsed(next) && [...next.constraints, ...next.dimensions].every(item => satisfied(next, item)) ? next : null;
 }
 
 let locate: (() => string) | undefined = () => solverWasm;
@@ -279,6 +304,7 @@ export function loadSketchSolver(): Promise<SketchSolver> {
         }
         return analysis;
       },
+      drag: (sketch, pull) => dragWith(gcs, sketch, pull),
     };
     return loaded;
   })().catch(cause => {

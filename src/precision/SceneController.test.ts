@@ -4,6 +4,12 @@ import { SceneController, type ViewOrientation } from './SceneController';
 import type { SolidPart } from './model';
 import type { SketchFeature } from './documents';
 import { emptyPresentation } from './SketchScene';
+import { addPoint, finishSketch, newDraft, newSketch } from './sketchDraft';
+import { newPart } from './documents';
+import { extrudeSketch, sketchOf } from './partAuthoring';
+import { kernelPart } from '../kernel/types';
+import { inProcessKernel } from '../test/inProcessKernel';
+import { noHighlight } from './TopologyScene';
 import type { Aim } from './placement';
 
 const rendered = vi.hoisted(() => ({ scene: null as unknown }));
@@ -75,6 +81,46 @@ describe('scene controller', () => {
     w.events.onSelect.mockClear();
     const start = w.screen([40, 0, 10]);
     w.click(start, { clientX: start.clientX + 60, clientY: start.clientY });
+    expect(w.events.onSelect).not.toHaveBeenCalled();
+    w.scene.dispose();
+  });
+
+  it('keeps a face click made before the exact solid is built, and takes it once it is', async () => {
+    // A 40 x 30 x 10 plate from the origin: shown from its dimensions first, then as the kernel's solid.
+    const empty = newPart('Plate');
+    const drawn = [[0, 0], [40, 30]].reduce((draft, uv) => addPoint(draft, uv as [number, number], 'rectangle'), newDraft(newSketch(empty.datumPlanes.find(item => item.plane === 'XY')!.id)));
+    const sketched = finishSketch(empty, drawn.sketch);
+    const part = extrudeSketch(sketched, sketchOf(sketched)!.id, 10);
+    const { solid } = await inProcessKernel().evaluate(kernelPart(part));
+    const early: SolidPart = { ...plate('plate', 20), position: [20, 15, 5] };
+    const exact: SolidPart = { ...early, position: [0, 0, 0], feature: { kind: 'mesh', revision: 'built', solid: solid!, history: part } };
+    const onPickFace = vi.fn(), w = workspace();
+    Object.assign(w.events, { onPickFace });
+    w.scene.setParts([early]);
+    w.scene.fit();
+    w.flush();
+
+    w.scene.setPicking('face', noHighlight, false);
+    w.click(w.screen([12, 8, 10]));
+    expect(w.events.onSelect).not.toHaveBeenCalled();
+    expect(onPickFace).not.toHaveBeenCalled();
+    // The view may be turned while waiting; the click stays where it was made.
+    w.scene.setView('top');
+    w.flush();
+    w.scene.setParts([exact]);
+    w.scene.setPicking('face', noHighlight, true);
+    expect(onPickFace).toHaveBeenCalledTimes(1);
+    const [face, at] = onPickFace.mock.lastCall!;
+    expect(solid!.faces.find(item => item.ref.face === face.face)!.normal![2]).toBeCloseTo(1);
+    [12, 8, 10].forEach((value, i) => expect(at[i]).toBeCloseTo(value, 3));
+    // It is taken once, and not at all when the tool was put away first.
+    w.scene.setPicking('face', noHighlight, true);
+    expect(onPickFace).toHaveBeenCalledTimes(1);
+    w.scene.setPicking('face', noHighlight, false);
+    w.click(w.screen([12, 8, 10]));
+    w.scene.setPicking(null, noHighlight, false);
+    w.scene.setPicking('face', noHighlight, true);
+    expect(onPickFace).toHaveBeenCalledTimes(1);
     expect(w.events.onSelect).not.toHaveBeenCalled();
     w.scene.dispose();
   });
@@ -247,7 +293,7 @@ describe('scene controller', () => {
   it('takes plane and point clicks while sketching, without selecting solids', () => {
     const w = workspace();
     w.scene.setParts([]);
-    w.scene.setSketch({ mode: 'pick-plane', planes: ['XY'], activePlane: null, sketches: [], selection: [], pending: null });
+    w.scene.setSketch({ ...emptyPresentation, mode: 'pick-plane', planes: ['XY'], activePlane: null, sketches: [], selection: [], pending: null });
     w.scene.setView('top');
     w.flush();
     expect(w.canvas.style.cursor).toBe('crosshair');
@@ -258,7 +304,7 @@ describe('scene controller', () => {
       id: 's', kind: 'sketch', name: 'Sketch', planeId: 'p', dimensions: [], constraints: [], metadata: {},
       points: [{ id: 'a', uv: [0, 0] }, { id: 'b', uv: [40, 0] }], entities: [{ id: 'ab', kind: 'line', start: 'a', end: 'b' }],
     };
-    w.scene.setSketch({ mode: 'draw', planes: ['XY'], activePlane: 'XY', sketches: [{ plane: 'XY', sketch, highlighted: false, states: {} }], selection: [], pending: null });
+    w.scene.setSketch({ ...emptyPresentation, mode: 'draw', planes: ['XY'], activePlane: 'XY', sketches: [{ plane: 'XY', sketch, highlighted: false, states: {} }], selection: [], pending: null });
     w.flush();
     // The click reports where it landed on the plane and how close counts as a hit.
     w.click(w.screen([40.3, 19.8, 0]));
@@ -266,6 +312,25 @@ describe('scene controller', () => {
     expect(uv).toEqual([expect.closeTo(40.3, 6), expect.closeTo(19.8, 6)]);
     expect(tolerance).toBeGreaterThan(0);
     expect(tolerance).toBeLessThan(10);
+    w.events.onSketchPoint.mockClear();
+    const arcPoints: [number, number][] = [];
+    w.events.onSketchPoint.mockImplementation(uv => arcPoints.push(uv));
+    w.scene.setSketch({ ...emptyPresentation, mode: 'draw', planes: ['XY'], activePlane: 'XY', sketches: [{ plane: 'XY', sketch, highlighted: false, states: {} }], selection: [], pending: { tool: 'arc', anchors: [] }, tool: 'arc' });
+    const arcStart = w.screen([0, 0, 0]), arcEnd = w.screen([20, 20, 0]);
+    w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...arcStart, button: 0 }));
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...arcEnd, buttons: 1 }));
+    w.canvas.dispatchEvent(new MouseEvent('pointerup', { ...arcEnd, button: 0 }));
+    w.click(w.screen([10, 25, 0]));
+    expect(arcPoints).toHaveLength(3);
+    const drawn = arcPoints.reduce((draft, point) => addPoint(draft, point, 'arc'), newDraft(sketch));
+    expect(drawn.sketch.entities.filter(entity => entity.kind === 'arc')).toHaveLength(1);
+    // A polygon drags from its center to a corner, like the other tools.
+    w.events.onSketchPoint.mockClear();
+    w.scene.setSketch({ ...emptyPresentation, mode: 'draw', planes: ['XY'], activePlane: 'XY', sketches: [{ plane: 'XY', sketch, highlighted: false, states: {} }], selection: [], pending: { tool: 'polygon', anchors: [] }, tool: 'polygon' });
+    w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...arcStart, button: 0 }));
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { ...arcEnd, buttons: 1 }));
+    w.canvas.dispatchEvent(new MouseEvent('pointerup', { ...arcEnd, button: 0 }));
+    expect(w.events.onSketchPoint).toHaveBeenCalledTimes(2);
     w.events.onSelect.mockClear();
     w.press('Escape');
     w.press(']');
@@ -279,12 +344,12 @@ describe('scene controller', () => {
       id: 's', kind: 'sketch', name: 'Sketch', planeId: 'p', dimensions: [], constraints: [], metadata: {},
       points: [{ id: 'a', uv: [0, 0] }, { id: 'b', uv: [900, 0] }], entities: [{ id: 'ab', kind: 'line', start: 'a', end: 'b' }],
     };
-    w.scene.setSketch({ mode: 'view', planes: ['XY'], activePlane: null, sketches: [], selection: [], pending: null });
+    w.scene.setSketch({ ...emptyPresentation, mode: 'view', planes: ['XY'], activePlane: null, sketches: [], selection: [], pending: null });
     w.click(w.screen([40, 0, 10]));
     expect(w.events.onSelect).toHaveBeenLastCalledWith('right');
     expect(w.events.onSketchPoint).not.toHaveBeenCalled();
     w.scene.setParts([]);
-    w.scene.setSketch({ mode: 'view', planes: [], activePlane: null, sketches: [{ plane: 'XY', sketch, highlighted: true, states: {} }], selection: [], pending: null });
+    w.scene.setSketch({ ...emptyPresentation, mode: 'view', planes: [], activePlane: null, sketches: [{ plane: 'XY', sketch, highlighted: true, states: {} }], selection: [], pending: null });
     w.scene.setView('top');
     w.flush();
     expect(w.screen([900, 0, 0]).clientX).toBeLessThan(1200);
@@ -317,6 +382,91 @@ describe('scene controller', () => {
     expect(w.events.onDragEnd).toHaveBeenLastCalledWith(true);
     expect(w.events.onSelect).not.toHaveBeenCalled();
     expect(camera()).toBe(before);
+    w.scene.dispose();
+  });
+
+  /** Touches as a browser reports them: a finger is primary only if no other was down when it landed. */
+  const fingers = (canvas: HTMLCanvasElement) => {
+    const down = new Map<number, boolean>();
+    return (type: 'pointerdown' | 'pointermove' | 'pointerup', pointerId: number, clientX: number, clientY = 400) => {
+      if (type === 'pointerdown') down.set(pointerId, down.size === 0);
+      const isPrimary = down.get(pointerId)!;
+      if (type === 'pointerup') down.delete(pointerId);
+      canvas.dispatchEvent(new PointerEvent(type, { pointerId, isPrimary, pointerType: 'touch', clientX, clientY, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, bubbles: true }));
+    };
+  };
+
+  it.each(['geometry in a sketch', 'a jointed part'])('pinches when the second finger lands on %s and the first on nothing', target => {
+    const w = workspace();
+    const onSketchDragStart = vi.fn(([u]: [number, number]) => Math.abs(u - 40) < 5), onSketchDragEnd = vi.fn();
+    Object.assign(w.events, { onSketchDragStart, onSketchDragEnd });
+    if (target !== 'a jointed part') w.scene.setSketch({ ...emptyPresentation, mode: 'draw', planes: ['XY'], activePlane: 'XY', tool: 'select' });
+    w.scene.setView('top');
+    w.flush();
+    const touch = fingers(w.canvas);
+    const scale = () => w.screen([10, 0, 0]).clientX - w.screen([0, 0, 0]).clientX;
+    const before = scale(), on = w.screen([40, 0, 10]).clientX, away = w.screen([0, 0, 0]).clientX;
+    touch('pointerdown', 21, away);
+    touch('pointerdown', 22, on);
+    touch('pointermove', 22, on + (on - away));
+    w.flush();
+    const spread = scale();
+    expect(spread).toBeGreaterThan(before * 1.5);
+    // The second finger lifted and put down on it again still joins the first.
+    touch('pointerup', 22, on + (on - away));
+    const again = w.screen([40, 0, 10]).clientX;
+    touch('pointerdown', 23, again);
+    touch('pointermove', 23, again + (again - away));
+    touch('pointerup', 23, again + (again - away));
+    touch('pointerup', 21, away);
+    w.flush();
+    expect(scale()).toBeGreaterThan(spread * 1.2);
+    expect(onSketchDragEnd).not.toHaveBeenCalledWith(true);
+    expect(w.events.onDrag).not.toHaveBeenCalled();
+    expect(w.events.onSelect).not.toHaveBeenCalled();
+    // One finger alone still takes hold of it.
+    w.scene.fit();
+    w.flush();
+    const alone = w.screen([40, 0, 10]);
+    touch('pointerdown', 24, alone.clientX, alone.clientY);
+    touch('pointermove', 24, alone.clientX + 40, alone.clientY);
+    touch('pointerup', 24, alone.clientX + 40, alone.clientY);
+    expect(target === 'a jointed part' ? w.events.onDragEnd : onSketchDragEnd).toHaveBeenLastCalledWith(true);
+    w.scene.dispose();
+  });
+
+  it('gives two fingers to the camera while drawing, and ignores a second one once a shape is under way', () => {
+    const w = workspace();
+    w.scene.setSketch({ ...emptyPresentation, mode: 'draw', planes: ['XY'], activePlane: 'XY', pending: { tool: 'line', anchors: [] }, tool: 'line' });
+    w.scene.setView('top');
+    w.flush();
+    const touch = fingers(w.canvas);
+    const scale = () => w.screen([10, 0, 0]).clientX - w.screen([0, 0, 0]).clientX;
+    const before = scale();
+    touch('pointerdown', 11, 500);
+    touch('pointerdown', 12, 600);
+    touch('pointermove', 11, 400);
+    touch('pointermove', 12, 700);
+    touch('pointerup', 12, 700);
+    touch('pointerup', 11, 400);
+    w.flush();
+    expect(w.events.onSketchPoint).not.toHaveBeenCalled();
+    // The fingers ended three times as far apart.
+    expect(scale()).toBeGreaterThan(before * 1.5);
+
+    const zoomed = scale();
+    touch('pointerdown', 13, 500);
+    touch('pointermove', 13, 540);
+    touch('pointerdown', 14, 700);
+    touch('pointermove', 14, 800);
+    touch('pointerup', 14, 800);
+    touch('pointermove', 13, 560);
+    touch('pointerup', 13, 560);
+    w.flush();
+    expect(w.events.onSketchPoint).toHaveBeenCalledTimes(2);
+    expect(scale()).toBeCloseTo(zoomed, 6);
+    const [[from], [to]] = w.events.onSketchPoint.mock.calls as [[number, number]][];
+    expect((to[0] - from[0]) * zoomed / 10).toBeCloseTo(60, 3);
     w.scene.dispose();
   });
 
