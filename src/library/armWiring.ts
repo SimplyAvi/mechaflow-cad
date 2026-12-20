@@ -11,7 +11,7 @@ import { connectPins, netOf, pinKey, updateNet } from '../precision/wiring';
 import { ratingOf, type LibraryItem } from './catalog';
 import { electricalPorts, hasRoleKeys, pinRolesOf, ratingWithRole, unreadableText } from './roles';
 import { itemFor, sharedView, type LibraryView } from './view';
-import { isArmDesign, roleHolders, roleLabels } from './wiringRoles';
+import { isArmDesign, roleHolders, roleLabels, SENSOR_ROLES } from './wiringRoles';
 
 /** The places in the plan a part can have, each found by its role tag. */
 export type Role = WiringRole;
@@ -114,8 +114,7 @@ interface Spec {
   key: string; name: string; signal: SignalType; gaugeAwg: number; load: Load; why: string; ends: End[];
 }
 
-/** The two motion sensors of a wrist control. A design that has neither is asked nothing about them. */
-const SENSOR_ROLES = ['hand-sensor', 'forearm-sensor'] as const;
+/** A design that has neither motion sensor is asked nothing about them. */
 const hasSensors = (parts: Map<Role, Wired>): boolean => SENSOR_ROLES.some(role => parts.has(role));
 
 const TRUNK_AWG = 18, MOTOR_AWG = 20, SERVO_AWG = 20, COIL_AWG = 20, SIGNAL_AWG = 24;

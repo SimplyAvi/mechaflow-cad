@@ -162,7 +162,8 @@ export function removeWristControl(assembly: AssemblyDocument): AssemblyDocument
 }
 
 /** Whether the two sensors can be read: each has supply and ground, both share a data and a clock net that goes on to
- * another part, and only the forearm sensor's address pin is pulled high, so the two answer at different addresses. */
+ * another part, and only the forearm sensor's address pin is pulled high, so the two answer at different addresses.
+ * Those are the only two addresses such a board has, so a third one on the same data net clashes with one of them. */
 export function sensorsWired(assembly: AssemblyDocument, { handSensorId: hand, forearmSensorId: forearm }: WristControl): boolean {
   const instance = (id: string): AssemblyInstance => assembly.instances.find(item => item.id === id)!;
   const netAt = (id: string, role: string): Net | undefined => {
@@ -176,5 +177,7 @@ export function sensorsWired(assembly: AssemblyDocument, { handSensorId: hand, f
   });
   const high = (id: string): boolean => Boolean(netAt(id, 'i2c-address')?.pins
     .some(pin => roleOfPin(assembly, instance(pin.instanceId), pin) === 'logic-out'));
-  return powered && onBus && high(forearm) && !high(hand);
+  const third = netAt(hand, 'i2c-data')?.pins.some(pin => pin.instanceId !== hand && pin.instanceId !== forearm
+    && pinsWithRole(assembly, instance(pin.instanceId), 'i2c-address').length > 0);
+  return powered && onBus && !third && high(forearm) && !high(hand);
 }

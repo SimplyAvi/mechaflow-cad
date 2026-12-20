@@ -39,7 +39,9 @@ export function RoleSelect({ assembly, target, name, value, fitting = [], id, la
     const moved = swapped ? ` ${listed(from)} took its place as the other sensor.`
       : from.length ? ` ${listed(from)} no longer ${from.length === 1 ? 'is' : 'are'}.` : '';
     const ended = before && !after ? ' The wrist control is removed: it needs both sensor roles.' : '';
-    apply(() => next, `Wiring role of ${name}`, `${role ? `${name} is wired as ${labels[role]}.${moved}` : `${name} has no wiring role.`}${ended}`);
+    const pins = (of: AssemblyDocument) => of.nets.reduce((sum, net) => sum + net.pins.length, 0);
+    const unwired = pins(next) < pins(assembly) ? ' The sensor wires planned for the old roles came off: wire again.' : '';
+    apply(() => next, `Wiring role of ${name}`, `${role ? `${name} is wired as ${labels[role]}.${moved}` : `${name} has no wiring role.`}${ended}${unwired}`);
   };
   return <select id={id} aria-label={label} aria-describedby={describedBy} disabled={disabled} value={value ?? ''}
     onChange={event => choose(event.target.value ? event.target.value as WiringRole : null)}>

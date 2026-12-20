@@ -32,7 +32,9 @@ Which sensor is which is their [wiring role](wiring-electronics.md#wiring-roles)
 
 With the sensors placed, the Wiring panel's [Wire the arm](wiring-electronics.md#wiring-the-whole-arm) joins them to the controller: its 5 V and ground to each, and one I2C bus (data and clock) that both sit on. The forearm sensor's address pin is pulled high from the hand sensor's 3.3 V output, so the two answer at different addresses (`0x6B` and `0x6A`) on the one bus. The pins the plan leaves alone are marked unused with a reason.
 
-The panel says **Both sensors are wired** once each has supply and ground, both share one data net and one clock net with another part, and only the forearm sensor's address pin is pulled high from a 3.3 V output. Wires made by hand under **Connect** are held to the same. Swapping the two sensors after wiring them leaves the address pulled high on the wrong one: remove that net, then wire again.
+The panel says **Both sensors are wired** once each has supply and ground, both share one data net and one clock net with another part, only the forearm sensor's address pin is pulled high from a 3.3 V output, and no third sensor board is on the data net, since the board has only the two addresses. Wires made by hand under **Connect** are held to the same.
+
+When a sensor role moves after wiring, the wires **Wire the arm** ran for the old roles come off in the same step: the address wire when the two swap, and all of a board's when it is no longer a sensor. Press **Wire the arm** again to run them for the new roles. Wires made by hand stay as they are.
 
 ## Trying it
 

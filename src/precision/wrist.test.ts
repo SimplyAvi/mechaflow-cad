@@ -8,8 +8,9 @@ import { sharedView } from '../library/view';
 import { roleHolder, setWiringRole } from '../library/wiringRoles';
 import { placedArm, tree } from '../test/armFixtures';
 import { openDocument, saveDocument } from './documentFile';
-import { DOCUMENT_SCHEMA_VERSION, newAssembly, type AssemblyDocument, type WristControl } from './documents';
+import { DOCUMENT_SCHEMA_VERSION, newAssembly, type AssemblyDocument, type WiringRole, type WristControl } from './documents';
 import { mateValues, removeInstance } from './mates';
+import { connectPins } from './wiring';
 import {
   addWristControl, jawNow, radians, readWrist, removeWristControl, sensorsWired,
   setWristControl, stepWrist, WRIST_DEFAULTS, WRIST_SENSOR_ITEM, wristDrive, wristPose, type WristState,
@@ -163,6 +164,48 @@ describe('wiring the sensors on the arm', () => {
     const alone: AssemblyDocument = { ...assembly, nets: assembly.nets.map(net => net.id === data.id
       ? { ...net, pins: net.pins.filter(end => [handSensorId, forearmSensorId].includes(end.instanceId)) } : net) };
     expect(ok(alone)).toBe(false);
+  });
+
+  it('can be wired again after a sensor role moves, to one board at each address', () => {
+    const first = insertItem(wired(), WRIST_SENSOR_ITEM), third = first.instances.at(-1)!.id;
+    const { handSensorId: hand, forearmSensorId: forearm } = first.wristControl!;
+    const on = (assembly: AssemblyDocument, id: string, pin: string) =>
+      assembly.nets.find(net => net.pins.some(end => end.instanceId === id && end.pin === pin));
+    const moves: [string, WiringRole, string, string][] = [
+      [forearm, 'hand-sensor', forearm, hand], [hand, 'forearm-sensor', forearm, hand], [third, 'hand-sensor', third, forearm], [third, 'forearm-sensor', hand, third],
+    ];
+    for (const [id, role, newHand, newForearm] of moves) {
+      const moved = setWiringRole(first, { instanceId: id }, role);
+      expect(sensorsWired(moved, moved.wristControl!)).toBe(false);
+      const again = wireTheArm(moved, sharedView);
+      expect(again.wristControl).toMatchObject({ handSensorId: newHand, forearmSensorId: newForearm });
+      expect(sensorsWired(again, again.wristControl!)).toBe(true);
+      expect(on(again, newForearm, 'D0')!.pins.map(end => [end.instanceId, end.pin])).toEqual([[newHand, '3Vo'], [newForearm, 'D0']]);
+      expect(on(again, newHand, 'D0')).toBeUndefined();
+      expect(again.unusedPins!.find(end => end.instanceId === newHand && end.pin === 'D0')?.reason).toMatch(/0x6A/);
+      expect(pinCoverage(again).filter(row => row.state === 'open')).toEqual([]);
+      const spare = [hand, forearm, third].find(item => item !== newHand && item !== newForearm)!;
+      expect(again.nets.flatMap(net => net.pins).filter(end => end.instanceId === spare)).toEqual([]);
+    }
+  });
+
+  it('takes a sensor off the bus with its role, so a new wrist control can be wired', () => {
+    const first = wired(), cleared = setWiringRole(first, { instanceId: first.wristControl!.handSensorId }, null);
+    const again = wireTheArm(addWristControl(cleared), sharedView);
+    expect(sensorsWired(again, again.wristControl!)).toBe(true);
+  });
+
+  it('is not wired while a third board shares the bus, and keeps wires made by hand when a role moves', () => {
+    const first = wired(), byHand: AssemblyDocument = { ...first, nets: first.nets.map(net => ({ ...net, metadata: {} })) };
+    const spare = insertItem(byHand, WRIST_SENSOR_ITEM), third = spare.instances.at(-1)!.id;
+    const moved = setWiringRole(spare, { instanceId: third }, 'hand-sensor');
+    expect(moved.nets).toEqual(spare.nets);
+    const bus = connectPins(spare, (['SDA', 'SCL'] as const).map(pin => {
+      const from = spare.nets.flatMap(net => net.pins).find(end => end.instanceId === first.wristControl!.handSensorId && end.pin === pin)!;
+      return [from, { ...from, instanceId: third }];
+    }));
+    expect(sensorsWired(spare, spare.wristControl!)).toBe(true);
+    expect(sensorsWired(bus, bus.wristControl!)).toBe(false);
   });
 
   it('leaves no pin open and breaks no pin rule', () => {
