@@ -25,8 +25,9 @@ interface Props {
   titles: readonly string[];
   /** The same, in a word or two. */
   names: readonly string[];
-  /** The other side photo, if there is one, so the next is asked for from across the arm. */
-  across: Photo | null;
+  /** Gives the other side photo, if there is one, so the next is asked for from across the arm. A function,
+   * because React's development build reads through every pixel of a photo passed as a changed prop. */
+  across: () => Photo | null;
   barMm: number;
   printed: number;
   engine: () => Vision;
@@ -78,7 +79,7 @@ export function LiveCapture({ queue, titles, names, across, barMm, printed, engi
     setTaken(shot);
     onCapture(shot, photo, markers, camera);
   });
-  const otherPhoto = useEffectEvent(() => shot === 0 ? null : across);
+  const otherPhoto = useEffectEvent(() => shot === 0 ? null : across());
   const sheetScale = useEffectEvent(() => printed);
 
   useEffect(() => {

@@ -261,7 +261,7 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
         </div>
       </div>}
 
-      {live && <LiveCapture queue={queue} titles={SHOTS.map(shot => shot.title)} names={SHOTS.map(shot => shot.short)} across={otherSlot?.state === 'ready' ? otherSlot.photo : null}
+      {live && <LiveCapture queue={queue} titles={SHOTS.map(shot => shot.title)} names={SHOTS.map(shot => shot.short)} across={() => otherSlot?.state === 'ready' ? otherSlot.photo : null}
         barMm={barMm!} printed={printed} engine={engine} open={sample?.camera ?? camera} simulated={sample !== undefined} cameraId={cameraId} onCameraId={setCameraId} onCapture={addCapture}
         onUpload={() => setQueue([])} />}
 
