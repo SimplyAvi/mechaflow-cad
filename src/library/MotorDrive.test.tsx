@@ -33,7 +33,7 @@ function design(joined = true): AssemblyDocument {
     }).assembly;
   }
   assembly = insertItem(assembly, 'motor-nema17-17hs19-2004s1');
-  return { ...assembly, brief: { statement: 'An arm', templateId: null, requirements: [
+  return { ...assembly, brief: { statement: 'A gripper', templateId: 'hand-robot', requirements: [
     { id: 'payload', label: 'Payload', value: 1, unit: 'kg', provenance: 'user-stated' },
     { id: 'reach', label: 'Reach', value: 0.5, unit: 'm', provenance: 'user-stated' },
   ] } };

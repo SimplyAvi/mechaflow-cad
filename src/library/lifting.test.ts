@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import type { StatedNeed } from '../checks/types';
+import { addLink, updateStandIn } from '../layout/edit';
+import { bodyOf } from '../layout/mounts';
+import { turnIntoPart } from '../layout/parts';
+import { jointLoads } from '../layout/loads';
+import { newReference } from '../measure/reference';
+import { setGraspPoint } from '../precision/grasp';
+import { newAssembly, type AssemblyDocument, type MeasuredReference } from '../precision/documents';
+import { STANDARD_GRAVITY } from '../precision/studies';
+import { unitsFor } from '../units/units';
+import { LIFT_LB, personArm, pounds } from './lifting';
+import { liftLines, liftStatusText, personText } from './motorTorque';
+import { sharedView } from './view';
+
+const units = unitsFor('metric');
+const contextWith = (payloadKg: number) => ({
+  needs: new Map([['payload', { id: 'payload', value: payloadKg, unit: 'kg' } as unknown as StatedNeed]]),
+  rebuilt: () => null, library: sharedView, safetyFactor: 2,
+});
+
+/* Winter, table 4.1 and figure 4.1, for a 70 kg, 1.7 m adult, worked here and not read from the code. */
+const upperArm = { kg: 0.028 * 70, length: 0.186 * 1.7 }, forearm = { kg: 0.016 * 70, length: 0.146 * 1.7 }, hand = { kg: 0.006 * 70, length: 0.108 * 1.7 };
+const grip = 0.506 * hand.length;
+/** How far behind the load each segment's centre of mass is, m. */
+const forearmBack = grip + (1 - 0.430) * forearm.length;
+const upperArmBack = grip + forearm.length + (1 - 0.436) * upperArm.length;
+
+/** A person's arm drawn level: shoulder, elbow 316 mm out and the hand 657 mm out, with stated link masses. */
+function humanArm(templateId: string | null = 'arm-human'): AssemblyDocument {
+  const start = { ...newAssembly('Arm'), brief: { statement: '', templateId, requirements: [] } };
+  const upper = addLink(start, { atMm: [0, 0, 300] }, { atMm: [316, 0, 300] });
+  const lower = addLink(upper.assembly, { pointId: upper.toId }, { atMm: [657, 0, 300] });
+  return updateStandIn(updateStandIn(lower.assembly, upper.standInId, { massKg: 0.4 }), lower.standInId, { massKg: 0.3 });
+}
+const measured = (scale: number): MeasuredReference => {
+  const reference = newReference('2026-12-19');
+  const sizes: [number, number, number][] = [[15, 170, 58], [105, 230, 76], [195, 265, 88]];
+  return { ...reference, readings: sizes.map(([distanceMm, circumferenceMm, widthMm], i) => ({ ...reference.readings[i]!, distanceMm, circumferenceMm: circumferenceMm * scale, widthMm: widthMm * scale })) };
+};
+
+describe('lifting for a person', () => {
+  it('works each joint out from the load in the hand and the arm beyond that joint', () => {
+    const [shoulder, elbow] = jointLoads(humanArm(), contextWith(2)).map(load => load.need!);
+    const load = 25 * 0.45359237;
+
+    const shoulderArm = upperArm.kg * (0.657 - upperArmBack) + forearm.kg * (0.657 - forearmBack) + hand.kg * 0.657;
+    expect(shoulder!.lift!.loadNm).toBeCloseTo(load * STANDARD_GRAVITY * 0.657, 9);
+    expect(shoulder!.lift!.armNm).toBeCloseTo(shoulderArm * STANDARD_GRAVITY, 9);
+    expect(shoulder!.lift!.weightNm).toBeCloseTo((0.4 * 0.158 + 0.3 * 0.4865) * STANDARD_GRAVITY, 9);
+    // No cycle time is stated, so 5 s is assumed, over a quarter turn: 16 × span / cycle².
+    const inertia = 0.4 * 0.158 ** 2 + 0.3 * 0.4865 ** 2 + upperArm.kg * (0.657 - upperArmBack) ** 2 + forearm.kg * (0.657 - forearmBack) ** 2 + (hand.kg + load) * 0.657 ** 2;
+    expect(shoulder!.lift!.accelerationNm).toBeCloseTo(inertia * 16 * (Math.PI / 2) / 25, 9);
+    expect(shoulder!.totalNm).toBeCloseTo((0.4 * 0.158 + 0.3 * 0.4865 + shoulderArm + load * 0.657) * STANDARD_GRAVITY + shoulder!.lift!.accelerationNm, 9);
+
+    // The elbow carries the forearm and hand: the upper arm is nearer the shoulder than it is.
+    expect(elbow!.lift!.segments.map(segment => segment.name)).toEqual(['forearm', 'hand']);
+    expect(elbow!.lift!.armNm).toBeCloseTo((forearm.kg * (0.341 - forearmBack) + hand.kg * 0.341) * STANDARD_GRAVITY, 9);
+
+    // 20 lb is shown beside the 25 lb the motor is judged on.
+    const lighter = jointLoads(humanArm(), contextWith(2))[0]!.need!.lift!.lighterNm;
+    expect(shoulder!.totalNm - lighter).toBeCloseTo(5 * 0.45359237 * 0.657 * (STANDARD_GRAVITY + 0.657 * 16 * (Math.PI / 2) / 25), 9);
+    expect(shoulder!.designNm).toBeLessThan(lighter);
+  });
+
+  it('says how the figure is reached', () => {
+    const need = jointLoads(humanArm(), contextWith(2))[0]!.need!;
+    expect(liftLines(need.lift!, need, units)).toEqual([
+      'Load in the hand: 25 lb (11.3 kg) at 657 mm from Joint 1 = 73.1 N·m.',
+      "The person's arm: upper arm 1.96 kg at 138 mm, forearm 1.12 kg at 423 mm, hand 420 g at 657 mm = 9.99 N·m.",
+      "The design's own parts: 2.05 N·m.",
+      expect.stringMatching(/^Speeding it up: /),
+      expect.stringMatching(/^Lifting 25 lb takes .* N·m at Joint 1; 20 lb would take .* N·m\.$/),
+    ]);
+    expect(personText(need.lift!, units)).toContain('a 70 kg, 1.7 m adult is assumed');
+    const us = unitsFor('us');
+    expect(liftLines(need.lift!, need, us)[0]).toMatch(/^Load in the hand: 25 lb at /);
+    expect(personText(need.lift!, us)).not.toMatch(/ kg| m /);
+  });
+
+  it('keeps the design’s own payload case where that one asks more', () => {
+    const need = jointLoads(humanArm(), contextWith(40))[0]!.need!;
+    expect(need.totalNm).toBe(need.designNm);
+    expect(need.designNm).toBeGreaterThan(need.lift!.totalNm);
+    expect(pounds(LIFT_LB)).toBeCloseTo(11.34, 2);
+  });
+
+  it('is applied to every arm, briefed or not, and not to a hand or a car unless it is drawn round a measured arm', () => {
+    const lifts = (assembly: AssemblyDocument) => jointLoads(assembly, contextWith(2))[0]!.need!.lift;
+    for (const kind of ['arm-human', 'arm-industrial', null]) expect(lifts(humanArm(kind)), String(kind)).toMatchObject({ basis: 'default', bodyKg: 70 });
+    for (const kind of ['hand-anatomical', 'hand-robot', 'car-combustion', 'car-electric']) {
+      expect(lifts(humanArm(kind)), kind).toBeNull();
+      expect(lifts({ ...humanArm(kind), measuredReference: measured(1) })!.basis).toBe('measured');
+    }
+  });
+
+  it('says whether lifting is counted at a joint of an arm, and nothing of it for a hand', () => {
+    const need = (assembly: AssemblyDocument) => jointLoads(assembly, contextWith(2)).map(load => load.need!);
+    expect(liftStatusText(need(humanArm(null))[0]!)).toBe('The 25 lb lifting case is included: a person holding 25 lb in the hand, and their own arm.');
+    expect(liftStatusText(need(humanArm('hand-robot'))[0]!)).toBeNull();
+    // Held on the upper arm, the load hangs from the shoulder and not from the elbow.
+    const drawn = humanArm(null), upper = drawn.layout!.standIns[0]!.id, made = turnIntoPart(drawn, upper).assembly;
+    const [shoulder, elbow] = need(setGraspPoint(made, { instanceId: bodyOf(made, upper)!.id, atMm: [0, 0, 0], basis: 'entered' }));
+    expect(shoulder!.lift).not.toBeNull();
+    expect(elbow!.lift).toBeNull();
+    expect(liftStatusText(elbow!)).toMatch(/^The 25 lb lifting case is not included at this joint, so a Pass here does not cover lifting\. The grasp point is on .*, which is not beyond it\.$/);
+  });
+
+  it('weighs the person from the measured forearm, and assumes an adult without one', () => {
+    expect(personArm()).toMatchObject({ basis: 'default', bodyKg: 70 });
+    const small = personArm(measured(0.8)), large = personArm(measured(1.1));
+    const forearmKg = (arm: ReturnType<typeof personArm>) => arm.segments.find(segment => segment.name === 'forearm')!.kg;
+    // Sections scaled by 1.1 both ways hold 1.21 times as much.
+    expect(forearmKg(large) / forearmKg(personArm(measured(1)))).toBeCloseTo(1.21, 2);
+    expect(forearmKg(small)).toBeLessThan(forearmKg(large));
+    expect(large.bodyKg).toBeCloseTo(forearmKg(large) / 0.016, 9);
+    // Three sections of a middling adult forearm come to about the published 1.6% of 70 kg.
+    expect(forearmKg(personArm(measured(1)))).toBeGreaterThan(0.8);
+    expect(forearmKg(personArm(measured(1)))).toBeLessThan(1.4);
+  });
+});

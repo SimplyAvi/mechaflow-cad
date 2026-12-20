@@ -34,7 +34,8 @@ const bar = (name: string, made = false): PartDocument => {
 };
 const stated = (id: string, label: string, value: number, unit: string | null): DesignBrief['requirements'][number] =>
   ({ id, label, value, unit, provenance: 'user-stated' });
-const brief = (...requirements: DesignBrief['requirements']): DesignBrief => ({ statement: 'A pick-and-place arm', templateId: null, requirements });
+/** Briefed as a hand, which is not worked out for a person lifting, so that only the design's own loads count. */
+const brief = (...requirements: DesignBrief['requirements']): DesignBrief => ({ statement: 'A gripper on an arm', templateId: 'hand-robot', requirements });
 
 /** A grounded base, an arm hanging from it by a revolute joint about `axis`, and a motor not yet attached to anything. */
 function arm(options: { made?: boolean; axis?: 'X' | 'Y' | 'Z'; requirements?: DesignBrief['requirements'] } = {}) {
@@ -166,6 +167,19 @@ describe('a motor through a gear ratio', () => {
     const judged = judgeMotor(made, made.instances.find(entry => entry.id === motor)!, context(made));
     expect(judged.state).toBe('pass');
     expect(judged.why).toMatch(/through 30:1 at 90% efficiency: 15\.9 N·m, \d+% to spare/);
+  });
+
+  it('holds the motor of an arm to lifting 25 lb, whether or not a brief says it is one', () => {
+    const { assembly, mate, motor } = arm({ made: true });
+    for (const templateId of [null, 'arm-industrial', 'arm-human']) {
+      const lifting = { ...assembly, brief: { ...assembly.brief!, templateId } };
+      const made = checked(lifting, motor, mate, 30), judged = judgeMotor(made, made.instances.find(entry => entry.id === motor)!, context(made));
+      // 25 lb at the stated half metre is 55.6 N·m before the arm, against the 15.9 N·m that carries the 1 kg payload.
+      expect(judged.need!.lift!.loadNm).toBeCloseTo(25 * 0.45359237 * G * 0.5, 6);
+      expect(judged.state).toBe('fail');
+      expect(judged.lines.join(' ')).toContain('No measured arm, so a 70 kg, 1.7 m adult is assumed.');
+      expect(judged.fix).toMatch(/^No library motor carries it even through 100:1; this one would need at least 2\d\d:1\. Shorten the reach/);
+    }
   });
 
   it('asks for the smallest reduction that would carry it', () => {

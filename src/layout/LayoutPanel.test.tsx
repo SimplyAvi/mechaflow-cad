@@ -6,7 +6,7 @@ import { memoryProject } from '../test/memoryDirectory';
 import PrecisionWorkspace from '../precision/PrecisionWorkspace';
 import type { SceneEvents } from '../precision/SceneController';
 import { sharedView } from '../library/view';
-import { newAssembly } from '../precision/documents';
+import { newAssembly, type AssemblyDocument } from '../precision/documents';
 import type { StatedNeed } from '../checks/types';
 import { unitsFor } from '../units/units';
 import { CableDetail } from './CableDetail';
@@ -242,13 +242,13 @@ describe('the layout panel', () => {
     expect(within(panel()).getByRole('region', { name: 'Stand-ins' })).toBeVisible();
     // The tension that holds the joint is offered, and using it is one Undo step.
     const crossed = () => within(panel()).getByRole('region', { name: 'Joints Cable 1 crosses' });
-    expect(crossed()).toHaveTextContent(/Holding it with no motor, as drawn, takes [\d.]+ N/);
+    expect(crossed()).toHaveTextContent(/Holding it with no motor, as drawn with 25 lb in the hand and the person's arm, takes [\d.]+ N/);
     const tension = () => (within(panel()).getByRole('textbox', { name: 'Tension (N)' }) as HTMLInputElement).value;
     const before = tension();
     // The tension offered is one figure, in the sentence, on the button and once set.
     const offered = /takes ([\d.]+) N\./.exec(crossed().textContent!)![1]!;
     expect(within(crossed()).getByRole('button', { name: /^Set Cable 1 to/ })).toHaveTextContent(`Use ${offered} N`);
-    press(/^Set Cable 1 to .* to hold Joint 1 as drawn$/, crossed());
+    press(/^Set Cable 1 to .* to hold Joint 1 as drawn with 25 lb in the hand and the person's arm$/, crossed());
     expect(tension()).not.toBe(before);
     expect(tension()).toBe(offered);
     undo();
@@ -314,10 +314,11 @@ describe('the layout panel', () => {
   it('says the holding tension is for the payload carried, where there is one', () => {
     const arm = addLink(newAssembly('Machine'), { atMm: [0, 0, 100] }, { atMm: [300, 0, 100] });
     const post = addPoint(arm.assembly, [0, 0, 400], { fixed: true });
-    const { assembly } = addCable(post.assembly, [post.pointId, arm.toId], 1);
+    const cabled = addCable(post.assembly, [post.pointId, arm.toId], 1).assembly;
+    const assembly = { ...cabled, brief: { statement: '', templateId: 'hand-robot', requirements: [] } };
     const layout = assembly.layout!;
-    const crossed = (needs: Map<string, StatedNeed>) => {
-      const loads = jointLoads(assembly, { needs, rebuilt: () => null, library: sharedView, safetyFactor: 1 });
+    const crossed = (needs: Map<string, StatedNeed>, drawn: AssemblyDocument = assembly) => {
+      const loads = jointLoads(drawn, { needs, rebuilt: () => null, library: sharedView, safetyFactor: 1 });
       const shown = render(<CableDetail cable={layout.cables[0]!} session={{ layout, loads, safetyFactor: 1, change: vi.fn(), remove: vi.fn() } as unknown as LayoutSession} units={unitsFor('metric')} locked={false} />);
       const text = screen.getByRole('region', { name: 'Joints Cable 1 crosses' }).textContent;
       const button = screen.getByRole('button', { name: /^Set Cable 1 to/ }).getAttribute('aria-label');
@@ -330,6 +331,11 @@ describe('the layout panel', () => {
     const empty = crossed(new Map());
     expect(empty.text).not.toContain('payload');
     expect(empty.button).toMatch(/to hold Joint 1 as drawn$/);
+    // For an arm the tension is for a person lifting, whatever payload is stated, and so is what the cables take off.
+    const lifting = crossed(new Map([['payload', { id: 'payload', value: 0.5, unit: 'kg' } as unknown as StatedNeed]]), { ...assembly, brief: { statement: '', templateId: null, requirements: [] } });
+    expect(lifting.button).toMatch(/to hold Joint 1 as drawn with 25 lb in the hand and the person's arm$/);
+    expect(lifting.text).toContain('or without that load, the motor makes up');
+    expect(lifting.text).not.toContain('payload');
   });
 
   it('says what the holding tension leaves out while something carried has no mass', async () => {
@@ -346,7 +352,7 @@ describe('the layout panel', () => {
     press('Finish cable');
     const crossed = () => within(panel()).getByRole('region', { name: 'Joints Cable 1 crosses' });
     expect(crossed()).toHaveTextContent('This counts only what has been weighed. Left out, no mass yet: Box 1.');
-    expect(within(crossed()).getByRole('button', { name: /^Set Cable 1 to .* to hold what is weighed on Joint 1 as drawn$/ })).toBeVisible();
+    expect(within(crossed()).getByRole('button', { name: /^Set Cable 1 to .* to hold what is weighed on Joint 1 as drawn with 25 lb in the hand and the person's arm$/ })).toBeVisible();
     press(/^Box 1/, within(panel()).getByRole('region', { name: 'Stand-ins' }));
     type('Mass (kg)', '1');
     press(/^Cable 1/, within(panel()).getByRole('region', { name: 'Cables' }));

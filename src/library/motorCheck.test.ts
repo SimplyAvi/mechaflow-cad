@@ -22,9 +22,11 @@ const context: MotorContext = {
   rebuilt: () => null, library: sharedView, units: unitsFor('metric'), safetyFactor: 2,
 };
 
+/** A design briefed as a hand, which is not worked out for a person lifting, so that only its own loads count. */
+const ownLoads = (name: string): AssemblyDocument => ({ ...newAssembly(name), brief: { statement: '', templateId: 'hand-robot', requirements: [] } });
 /** A motor on the shoulder of a two-link arm, strung to a post. The upper link has a stated mass. */
 function arm() {
-  const first = addLink(newAssembly('Machine'), { atMm: [0, 0, 100] }, { atMm: [200, 0, 100] });
+  const first = addLink(ownLoads('Machine'), { atMm: [0, 0, 100] }, { atMm: [200, 0, 100] });
   const second = addLink(first.assembly, { pointId: first.toId }, { atMm: [350, 0, 100] });
   const boxed = addBox(updateStandIn(second.assembly, first.standInId, { massKg: 2 }), { pointId: second.toId });
   const weighed = updateStandIn(boxed.assembly, boxed.standInId, { massKg: 0.05 });

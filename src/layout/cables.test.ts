@@ -26,6 +26,8 @@ const units = unitsFor('metric');
 const POUND_FORCE = 4.4482216152605;
 const context: LoadContext = { needs: new Map(), rebuilt: () => null, library: sharedView, safetyFactor: 1 };
 const withPayload = (kg: number): LoadContext => ({ ...context, needs: new Map([['payload', { id: 'payload', value: kg, unit: 'kg' } as unknown as StatedNeed]]) });
+/** A design briefed as a hand, which is not worked out for a person lifting, so that only its own loads count. */
+const ownLoads = (name: string): AssemblyDocument => ({ ...newAssembly(name), brief: { statement: '', templateId: 'hand-robot', requirements: [] } });
 const rope = (id: string) => ropeOf(itemById(id)!);
 
 /** Fixed points and one cable through them, in order. */
@@ -182,7 +184,7 @@ describe('whether a cable holds', () => {
 
 /** A 200 mm arm along X on a shoulder, with a 1 kg link and a cable to a post. */
 function tendonArm(postZ = 300, tensionN = 1) {
-  const first = addLink(newAssembly('Machine'), { atMm: [0, 0, 100] }, { atMm: [200, 0, 100] });
+  const first = addLink(ownLoads('Machine'), { atMm: [0, 0, 100] }, { atMm: [200, 0, 100] });
   const post = addPoint(first.assembly, [0, 0, postZ], { fixed: true });
   const cabled = addCable(post.assembly, [post.pointId, first.toId], tensionN);
   const assembly = { ...cabled.assembly, layout: { ...cabled.assembly.layout!, standIns: cabled.assembly.layout!.standIns.map(item => ({ ...item, massKg: 1 })) } };
@@ -214,7 +216,7 @@ describe('a cable and the joint it crosses', () => {
   });
 
   it('sets a payload off against a counterweight in that tension', () => {
-    const front = addLink(newAssembly('Machine'), { atMm: [0, 0, 100] }, { atMm: [300, 0, 100] });
+    const front = addLink(ownLoads('Machine'), { atMm: [0, 0, 100] }, { atMm: [300, 0, 100] });
     const shoulder = layoutOf(front.assembly).points[0]!.id;
     const back = addLink(updateStandIn(front.assembly, front.standInId, { massKg: 0.2 }), { pointId: shoulder }, { atMm: [-150, 0, 100] });
     const tail = addBox(updateStandIn(back.assembly, back.standInId, { massKg: 1e-9 }), { pointId: back.toId });
@@ -230,6 +232,14 @@ describe('a cable and the joint it crosses', () => {
     const { assembly, shoulder } = tendonArm(-100);
     expect(at(assembly, shoulder).holds[0]!.tensionN).toBeNull();
     expect(at(assembly, shoulder).cableNm).toBeGreaterThan(0);
+  });
+
+  it('gives what the cable takes off the lifting case where a person lifting asks more', () => {
+    const { assembly, shoulder } = tendonArm(300, 50);
+    const human = { ...assembly, brief: { statement: '', templateId: 'arm-human', requirements: [] } };
+    // 50 N at 45 degrees, 200 mm out: it outpulls the bare arm, so the motor holds that down, but helps it lift 25 lb.
+    expect(at(assembly, shoulder).cableNm).toBeGreaterThan(0);
+    expect(at(human, shoulder).cableNm).toBeCloseTo(-50 * 0.2 / Math.SQRT2, 4);
   });
 
   it('counts the cable in the check of the motor mounted on that joint', () => {
@@ -259,7 +269,7 @@ describe('a cable and the joint it crosses', () => {
   });
 
   it('hangs the payload on the side of the grasp point, though a tail reaches farther the other way', () => {
-    const front = addLink(newAssembly('Machine'), { atMm: [0, 0, 100] }, { atMm: [200, 0, 100] });
+    const front = addLink(ownLoads('Machine'), { atMm: [0, 0, 100] }, { atMm: [200, 0, 100] });
     const shoulder = layoutOf(front.assembly).points[0]!.id;
     const back = addLink(front.assembly, { pointId: shoulder }, { atMm: [-400, 0, 100] });
     const motor = insertItem(back.assembly, 'motor-nema17-17hs19-2004s1');

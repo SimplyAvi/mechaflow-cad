@@ -1,7 +1,8 @@
 /* The Layout panel: what each joint needs, and every point, stand-in and cable as a row that can be
  * edited. It is the keyboard path for everything the view does by pointer. */
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
-import { verdictText } from '../library/motorTorque';
+import { liftLines, liftStatusText, personText, verdictText } from '../library/motorTorque';
+import { positionText } from '../library/travel';
 import { resolvePart, type AssemblyDocument, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import type { Units } from '../units/units';
@@ -110,6 +111,7 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
             </button>
           </li>)}
         </ul>
+        <LiftingNote loads={loads} />
         <p className="layout-note">A rough static estimate with each arm held level, not a dynamic analysis. Stand-ins without a mass are weighed as solid PLA.</p>
       </section>}
 
@@ -205,6 +207,16 @@ function CableState({ judged: { state, caution } }: { judged: CableJudgement }) 
   return <span className={`layout-tag ${state === 'pass' ? 'is-pass' : 'is-fail'}`}>{state === 'fail' ? 'Fails' : caution ? 'Holds - read first' : 'Holds'}</span>;
 }
 
+/** Whether the list's verdicts count a person lifting, for an arm. */
+function LiftingNote({ loads }: { loads: JointLoad[] }) {
+  const judged = loads.filter(load => load.verdict && load.need!.forPerson);
+  if (!judged.length) return null;
+  const lifting = judged.filter(load => load.need!.lift).length;
+  if (lifting === judged.length) return <p className="layout-note">These motor verdicts include the 25 lb lifting case.</p>;
+  return <p className="layout-note is-warning">{lifting ? 'The 25 lb lifting case is included at only some of these joints: select a joint to see.'
+    : 'The 25 lb lifting case is not included at these joints: select a joint to see why.'}</p>;
+}
+
 function JointState({ load }: { load: JointLoad }) {
   if (load.why || load.kind === 'slides') return null;
   if (!load.motor) return <span className="layout-tag">No motor</span>;
@@ -228,12 +240,21 @@ function JointDetail({ load, units, locked, onMount, onRatio, onBrowse }: {
   return <div className="layout-joint">
     <dl>
       <div><dt>Needs at its worst pose</dt><dd>{torqueLabel(units, need.totalNm)}</dd></div>
+      {need.lift && <div><dt>With the design's own payload only</dt><dd>{torqueLabel(units, need.designNm)}</dd></div>}
+      {!need.lift && <>
       <div><dt>Weight beyond ({units.text('mass', need.beyondKg)})</dt><dd>{torqueLabel(units, need.weightNm)}</dd></div>
       {need.payloadKg ? <div><dt>{need.payloadOnJoint ? `Payload at ${units.text('length', need.leverM * 1000)}` : `Payload, held on ${need.graspName}`}</dt><dd>{torqueLabel(units, need.payloadNm)}</dd></div> : null}
       {load.cables.length > 0 && <div><dt>{load.cables.join(', ')}</dt><dd>{load.cableNm < 0 ? '−' : '+'}{torqueLabel(units, Math.abs(load.cableNm))}</dd></div>}
       <div><dt>Speeding up</dt><dd>{torqueLabel(units, need.accelerationNm)}</dd></div>
+      </>}
       <div><dt>Reach, stretched out</dt><dd>{units.text('length', load.reachMm)}</dd></div>
     </dl>
+    {need.slides.length > 0 && <p className="layout-note">Worst with {positionText(need.slides, units)}.</p>}
+    {need.lift && <section className="layout-lift" aria-label={`Lifting at ${load.name}`}>
+      <h3>Lifting for a person</h3>
+      <ul>{liftLines(need.lift, need, units).map(line => <li key={line}>{line}</li>)}</ul>
+      <p className="layout-note">{personText(need.lift, units)}</p>
+    </section>}
     {leftOut}
     {load.motor && <label className="layout-field is-wide">
       <span>Gear ratio on {load.name} (:1)</span>
@@ -241,6 +262,7 @@ function JointDetail({ load, units, locked, onMount, onRatio, onBrowse }: {
         onBlur={event => applyRatio(event.currentTarget, load.gearRatio, onRatio)}
         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); applyRatio(event.currentTarget, load.gearRatio, onRatio); } }} />
     </label>}
+    {need.forPerson && <p className={`layout-note ${need.lift ? '' : 'is-warning'}`}>{liftStatusText(need)}</p>}
     {load.verdict && <p className={`layout-note ${load.state === 'pass' ? '' : 'is-warning'}`}>{load.item!.name}: {load.state === 'not-checked' && 'holds so far, not counting what has no mass. '}{verdictText(load.verdict, need, units)}</p>}
     {load.state !== 'pass' && <>
       <p className="layout-note">{load.candidates.length ? load.missing.length ? 'Motors that would carry what is weighed so far:' : 'Motors that would carry it:' : 'No library motor carries it, even geared. Shorten the reach, lighten what hangs beyond, or add a counterweight or cable.'}</p>

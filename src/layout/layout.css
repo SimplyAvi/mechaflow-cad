@@ -39,6 +39,10 @@
 .layout-joint dt { color: var(--pw-muted); }
 .layout-joint dd { margin: 0; text-align: right; white-space: nowrap; }
 .layout-joint dl div:first-child dt, .layout-joint dl div:first-child dd { color: var(--pw-graphite); font-weight: 600; }
+/* How the lifting figure is reached, one line for each thing that adds to it. */
+.layout-lift ul { margin: 6px 0; padding: 0; list-style: none; }
+.layout-lift li { padding: 2px 0; }
+.layout-lift li:last-child { font-weight: 600; }
 .layout-motors { margin: 0; padding: 0; list-style: none; }
 .layout-motors li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; }
 /* The words beside a button wrap; its label stays on one line. */
