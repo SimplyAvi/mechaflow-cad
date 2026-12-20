@@ -1,8 +1,8 @@
 /* Measuring from photos, in four steps: print the marker sheet, add three photos of the arm on it
  * (taken live with the computer's camera, or chosen as files), correct the dots and outlines drawn
  * over them, and compare with the tape before the table is filled. The photos are held only while
- * this is open: closing it discards them. For a sample arm the photos arrive drawn, with the dots
- * marked, and are compared with its true sizes. */
+ * this is open: closing it discards them. A sample arm's photos arrive drawn, or are taken by a
+ * simulated phone, with the dots marked, and are compared with its true sizes. */
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import type { MeasuredReference } from '../../precision/documents';
 import { saveFile } from '../../print/saveFile';
@@ -53,7 +53,7 @@ interface Props {
   vision?: () => Vision;
   decode?: (file: Blob) => Promise<Photo>;
   camera?: OpenFeed;
-  /** A sample arm's photos, added as the dialog opens. */
+  /** A sample arm's photos, added as the dialog opens, and the simulated phone over it. No others are taken. */
   sample?: SamplePhotos;
 }
 
@@ -110,16 +110,15 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
   const angles = cameras && errorPx && ready ? photoProblems(cameras, errorPx, ready.map(slot => slot.photo)) : null;
   const usable = cameras !== null && angles !== null && angles.every(problem => !problem);
 
-  /** Empties a slot for another photo, and forgets what was marked on the last. */
+  /** Empties a slot for another photo, and forgets what was marked on the last. A sample's dots are known. */
   const replace = (index: number) => {
     const choice = ++chosen.current[index]!;
-    setDots(now => now.map((pair, i): Pair => i === index ? [null, null] : pair));
+    setDots(now => now.map((pair, i): Pair => i === index ? sample?.dots(index) ?? [null, null] : pair));
     setEdited(now => Object.fromEntries(Object.entries(now).filter(([key]) => !key.startsWith(`${index}:`))));
     return (slot: Slot) => { if (chosen.current[index] === choice) setSlots(now => now.map((item, i) => i === index ? slot : item)); };
   };
 
-  const addPhoto = async (index: number, file: Blob | undefined) => {
-    if (!file) return;
+  const addPhoto = async (index: number, file: Blob) => {
     const set = replace(index), choice = chosen.current[index];
     set({ state: 'reading' });
     try {
@@ -138,20 +137,14 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
   /** Adds the sample's photos one after another, each through the same steps as one the user adds. */
   const addSample = useEffectEvent(async (wanted: () => boolean) => {
     for (const index of SHOTS.keys()) {
-      const before = chosen.current[index];
+      if (!wanted()) return;
       try {
         const file = await sample!.file(index);
-        // A photo the user chose meanwhile is left as it is.
-        if (!wanted() || chosen.current[index] !== before) continue;
-        const added = addPhoto(index, file);
-        const choice = chosen.current[index];
-        setDots(now => now.map((pair, i): Pair => i === index && chosen.current[i] === choice ? sample!.dots(i) : pair));
-        await added;
+        if (!wanted()) return;
+        await addPhoto(index, file);
       } catch (cause) {
-        if (wanted() && chosen.current[index] === before) {
-          const reason = cause instanceof Error ? cause.message : 'The sample photo could not be drawn.';
-          setSlots(now => now.map((slot, i) => i === index ? { state: 'bad', reason } : slot));
-        }
+        if (!wanted()) return;
+        replace(index)({ state: 'bad', reason: cause instanceof Error ? cause.message : 'The sample photo could not be drawn.' });
       }
     }
   });
@@ -183,7 +176,7 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
   const fits = useMemo(() => arm && cameras && guesses ? fitMarked(cameras, arm, lines, edge) : [], [arm, cameras, guesses, lines, edge]);
 
   const addCapture = (shot: Shot, photo: Photo, markers: FoundMarker[], from: string) => {
-    replace(shot)({ state: 'ready', photo, markers, cameraId: from });
+    replace(shot)({ state: 'ready', photo, markers, cameraId: sample ? undefined : from });
     setQueue(queue.filter(item => item !== shot));
     setVersion(now => now + 1);
   };
@@ -269,18 +262,19 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
       </div>}
 
       {live && <LiveCapture queue={queue} titles={SHOTS.map(shot => shot.title)} names={SHOTS.map(shot => shot.short)} across={otherSlot?.state === 'ready' ? otherSlot.photo : null}
-        barMm={barMm!} printed={printed} engine={engine} open={camera} cameraId={cameraId} onCameraId={setCameraId} onCapture={addCapture}
+        barMm={barMm!} printed={printed} engine={engine} open={sample?.camera ?? camera} simulated={sample !== undefined} cameraId={cameraId} onCameraId={setCameraId} onCapture={addCapture}
         onUpload={() => setQueue([])} />}
 
       {step === 1 && !live && <>
         {mixed && <p className="photo-problem" role="alert">These photos come from different cameras, or from both files and the camera. Take all three with the same camera, or the sizes can come out wrong.</p>}
-        {!sample && (!ready || current) && slots.every(slot => slot.state !== 'reading') && <div className="live-offer">
+        {(sample ? ready && current : !ready || current) && slots.every(slot => slot.state !== 'reading') && <div className="live-offer">
           <div>
-            <h3>Take them with the camera</h3>
-            <p>The app watches the printed squares, says where to move the phone and takes each photo itself. Use an iPhone as this computer’s camera, or a webcam.</p>
+            <h3>{sample ? 'See the live camera guidance' : 'Take them with the camera'}</h3>
+            <p>{sample ? 'A simulated phone is held over this same arm. The app watches the printed squares, says where to move the phone and takes each photo itself, as it would with your camera.'
+              : 'The app watches the printed squares, says where to move the phone and takes each photo itself. Use an iPhone as this computer’s camera, or a webcam.'}</p>
           </div>
-          <button type="button" className={refused.length ? 'primary' : undefined} onClick={() => setQueue([...wantedShots])}>{wantedShots.length < SHOTS.length ? 'Retake with the camera' : ready ? 'Retake all three with the camera' : 'Start the camera'}</button>
-          <p className="photo-quiet">Or upload photos instead, below.</p>
+          <button type="button" className={refused.length ? 'primary' : undefined} onClick={() => setQueue([...wantedShots])}>{sample ? 'Start the simulated camera' : wantedShots.length < SHOTS.length ? 'Retake with the camera' : ready ? 'Retake all three with the camera' : 'Start the camera'}</button>
+          <p className="photo-quiet">{sample ? 'Or go on with the photos drawn below.' : 'Or upload photos instead, below.'}</p>
         </div>}
         <div className="photo-slots">
           {SHOTS.map((shot, i) => {
@@ -288,11 +282,15 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
             return <section key={shot.title} className="photo-slot" data-state={problem ? 'bad' : slot.state} aria-label={shot.title}>
               <h3>{shot.title}</h3>
               <p className="photo-quiet">{shot.hint}</p>
-              <label className="photo-file">
+              {!sample && <label className="photo-file">
                 <span>{slot.state === 'empty' ? 'Add photo' : 'Replace photo'}</span>
                 <input type="file" accept="image/*" aria-label={`Photo ${shot.title.toLowerCase()}`}
-                  onChange={event => { void addPhoto(i, event.target.files?.[0]); event.target.value = ''; }} />
-              </label>
+                  onChange={event => {
+                    const file = event.target.files?.[0];
+                    if (file) void addPhoto(i, file);
+                    event.target.value = '';
+                  }} />
+              </label>}
               {slot.state === 'ready' && <Thumbnail photo={slot.photo} label={shot.title} />}
               <p role="status">{slot.state === 'reading' ? 'Finding the sheet…' : slot.state === 'ready' && !problem ? `${slot.markers.length} of ${SHEET_MARKERS.length} squares read`
                 : slot.state === 'empty' && sample ? 'Drawing this photo…' : ''}</p>

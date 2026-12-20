@@ -63,7 +63,7 @@ describe('measuring an arm', () => {
     fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Try with a sample arm' }));
     const chooser = screen.getByRole('dialog', { name: 'Try with a sample arm' });
     expect(within(chooser).getAllByRole('listitem')).toHaveLength(24);
-    fireEvent.click(within(chooser).getByRole('button', { name: /^Sample arm 03: Right arm/ }));
+    fireEvent.click(within(chooser).getByRole('button', { name: /^Sample arm 03: Woman’s right arm/ }));
     const photos = await screen.findByRole('dialog', { name: 'Measure from photos' });
     expect(within(photos).getByText(/drawn by computer, not taken of a person/)).toBeVisible();
     expect(screen.queryByRole('dialog', { name: 'Try with a sample arm' })).toBeNull();
@@ -81,6 +81,28 @@ describe('measuring an arm', () => {
     fill(2, 105, 203, 73);
     fireEvent.click(within(panel()).getByRole('button', { name: 'Go to the forearm cuff' }));
     expect(within(panel()).getByRole('button', { name: 'Propose forearm cuff' })).toHaveFocus();
+  });
+
+  it('keeps each design with the sample arm it was started from', async () => {
+    await workspace();
+    const start = async (arm: RegExp) => {
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Try with a sample arm' })).getByRole('button', { name: arm }));
+      const photos = await screen.findByRole('dialog', { name: 'Measure from photos' });
+      await within(photos).findAllByText('This browser cannot draw the sample photos.');
+      fireEvent.click(within(photos).getByRole('button', { name: 'Close photo measuring' }));
+      fireEvent.click(within(photos).getByRole('button', { name: 'Discard and close' }));
+    };
+    fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Try with a sample arm' }));
+    await start(/^Sample arm 03/);
+    fireEvent.click(screen.getByRole('button', { name: 'New design…' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'New design' })).getByRole('button', { name: 'Try with a sample arm' }));
+    await start(/^Sample arm 05/);
+
+    fireEvent.click(document(/^Sample arm 03\b/));
+    if (!screen.queryByRole('complementary', { name: 'Measure' })) command('Measure arm');
+    expect(screen.queryByRole('dialog', { name: 'Measure from photos' })).toBeNull();
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Measure from photos…' }));
+    expect(within(screen.getByRole('dialog', { name: 'Measure from photos' })).getByText(/drawn by computer, not taken of a person/)).toBeVisible();
   });
 
   beforeEach(() => {

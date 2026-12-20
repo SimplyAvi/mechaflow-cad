@@ -36,6 +36,8 @@ export function sampleArmSuite(part: number): void {
     it.each(named(arms))('%s is measured and given a cuff: %s', async (_id, _name, arm) => {
       const run = await measured(arm);
       expect(run.problems).toEqual([]);
+      // Each photo is one the live guidance would take by itself.
+      expect(run.guidance).toEqual(['still', 'still', 'still']);
       expect(run.moved).toBe(false);
       const filled = run.lines.filter(line => line.aroundMm !== null);
       expect(filled.length).toBeGreaterThanOrEqual(3);

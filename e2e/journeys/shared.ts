@@ -5,6 +5,7 @@ import { armPlanSize } from '../video/plan';
 import { PAGES } from '../../src/measure/photo/layout';
 import { aroundOval, dotPlaces, edgePlaces, FOREARM, onSheet, render, seenAt, shots, sizeAt } from '../../src/measure/photo/scene';
 import { SIDE_ASKED } from '../../src/measure/photo/viewpoint';
+import { SAMPLE_ARMS, sampleObject, sampleShots, trueSize } from '../../src/measure/sample/arms';
 import { toPng } from '../gate/png';
 import { cockpitPath, workspacePath } from '../gate/environment';
 import {
@@ -929,18 +930,30 @@ export const forearmCuff = (id: string): Step => ({
 
 export const sampleArm = (id: string): Step => ({
   id: `${id}.sample-arm`,
-  title: 'A sample arm chosen from the start questions draws its own three photos, reads them against its true sizes, fills the table and points on to the forearm cuff',
+  title: 'A sample arm chosen from the start questions draws its own three photos, has them taken again by a simulated phone that does what the live guidance asks, reads them against its true sizes, fills the table and points on to the forearm cuff',
   run: async (context) => {
     const { page, expect } = context;
     await openWorkspace(context);
     const dialog = await newDesign(context);
     await dialog.getByRole('button', { name: 'Try with a sample arm' }).click();
-    await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: 'Start with an average arm' }).click();
+    await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: 'Start with an average man’s arm' }).click();
     const photos = page.getByRole('dialog', { name: 'Measure from photos' });
     await expect(photos).toContainText('drawn by computer, not taken of a person');
     // Three photos are drawn one after another in the browser, which on a slow runner takes longer than one wait.
     await expect(photos.getByText(/of 10 squares read/)).toHaveCount(3, { timeout: 60_000 });
+    await expect(photos.locator('input[type="file"]'), 'a photo of another arm cannot be put beside these sizes').toHaveCount(0);
     const next = photos.getByRole('button', { name: 'Next' });
+    await expect(next).toBeEnabled();
+
+    await photos.getByRole('button', { name: 'Start the simulated camera' }).click();
+    const says = (photo: string, text: string) => expect(photos.getByRole('region', { name: photo }).getByText(text, { exact: true })).toBeVisible({ timeout: 30_000 });
+    await says('Photo 1 of 3: From above', 'Move over the arm');
+    await page.screenshot({ path: context.outputPath('sample-live-aiming.png') });
+    await says('Photo 2 of 3: From one side', 'Move toward the wrist');
+    await page.screenshot({ path: context.outputPath('sample-live-side.png') });
+    await says('Photo 3 of 3: From the other side', 'Go to the other side');
+    await says('Photo 3 of 3: From the other side', 'Hold still');
+    await expect(photos.getByText(/of 10 squares read/)).toHaveCount(3, { timeout: 30_000 });
     await next.click();
     await expect(photos.getByRole('group', { name: /with its marks/ }).first()).toBeVisible();
     await next.click();
@@ -6635,7 +6648,7 @@ export const measureLive = (id: string): Step => ({
   title: 'With the computer\u2019s camera the app says which way to move the phone, takes each of the three photos itself once it is well placed and still, fills the table from them, and keeps nothing of the picture',
   run: async (context) => {
     const { page, expect } = context;
-    // The camera is a canvas showing rendered pictures of an arm of known size, as a media stream.
+    // The camera is a canvas showing rendered pictures of a sample arm, as a media stream.
     await page.addInitScript(() => {
       const canvas = document.createElement('canvas');
       canvas.width = 1600;
@@ -6653,11 +6666,12 @@ export const measureLive = (id: string): Step => ({
       };
       navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput', deviceId: 'simulated', label: 'Simulated phone', groupId: '' } as MediaDeviceInfo];
     });
-    const [above, one, other] = shots(1600 / 2016, SIDE_ASKED);
+    const arm = SAMPLE_ARMS.find(({ id: armId }) => armId === 'arm-12')!, object = sampleObject(arm);
+    const [above, one, other] = sampleShots(arm).map((shot) => ({ ...shot, width: 1600, height: 1200, focalPx: shot.focalPx * 1600 / shot.width }));
     // The first side is first seen from too high and toward the elbow end.
     const plan = { above: above!, high: { ...one!, elevation: 55 }, endOn: { ...one!, azimuth: -55 }, one: one!, other: other! };
     const pictures = Object.fromEntries(Object.entries(plan).map(([name, shot], index) => [
-      name, `data:image/png;base64,${toPng(render(FOREARM, shot, { seed: 11 + index, page: PAGES.a3, samples: 1 }), '').toString('base64')}`,
+      name, `data:image/png;base64,${toPng(render(object, shot, { seed: 11 + index, page: PAGES[arm.photo.paper], samples: 1 }), '').toString('base64')}`,
     ]));
     const point = (name: keyof typeof plan) => page.evaluate((picture) => (window as unknown as { simulatedPhone: SimulatedPhone }).simulatedPhone.point(picture), pictures[name]!);
     const cameraOff = () => page.evaluate(() => (window as unknown as { simulatedTracks: MediaStreamTrack[] }).simulatedTracks.every((track) => track.readyState === 'ended'));
@@ -6704,7 +6718,7 @@ export const measureLive = (id: string): Step => ({
 
     const frame = photos.getByRole('group', { name: /with its marks/ });
     for (const shot of [above!, one!, other!]) {
-      for (const dot of dotPlaces(FOREARM)) {
+      for (const dot of dotPlaces(object, shot.slid)) {
         const [u, v] = seenAt(shot, dot);
         const [left, top, width, height] = (await frame.locator('svg').getAttribute('viewBox'))!.split(' ').map(Number) as [number, number, number, number];
         const box = (await frame.boundingBox())!;
@@ -6716,10 +6730,10 @@ export const measureLive = (id: string): Step => ({
     await photos.getByRole('button', { name: 'Fill the table' }).click();
     const field = (name: string) => panel.getByRole('textbox', { name, exact: true });
     for (const [index, atMm] of [15, 60, 105, 150].entries()) {
-      const { halfWidth, halfDepth } = sizeAt(FOREARM, atMm);
+      const truth = trueSize(arm, atMm);
       await expect(field(`Reading ${index + 1}, width`)).not.toHaveValue('');
-      expect(Math.abs(Number(await field(`Reading ${index + 1}, width`).inputValue()) - 2 * halfWidth)).toBeLessThanOrEqual(2);
-      expect(Math.abs(Number(await field(`Reading ${index + 1}, around`).inputValue()) - aroundOval(halfWidth, halfDepth))).toBeLessThanOrEqual(4);
+      expect(Math.abs(Number(await field(`Reading ${index + 1}, width`).inputValue()) - truth.widthMm)).toBeLessThanOrEqual(2);
+      expect(Math.abs(Number(await field(`Reading ${index + 1}, around`).inputValue()) - truth.circumferenceMm)).toBeLessThanOrEqual(4);
     }
 
     const name = await page.getByRole('textbox', { name: 'Document name' }).inputValue();

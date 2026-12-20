@@ -31,7 +31,7 @@
   "arms": [
     {
       "id": "arm-01",
-      "name": "Left arm, very short, very slim",
+      "name": "Woman’s left arm, very short, very slim",
       "sex": "female",
       "side": "left",
       "lengthPercentile": 1,
@@ -184,7 +184,7 @@
     },
     {
       "id": "arm-02",
-      "name": "Right arm, very short, very slim",
+      "name": "Man’s right arm, very short, very slim",
       "sex": "male",
       "side": "right",
       "lengthPercentile": 5,
@@ -337,7 +337,7 @@
     },
     {
       "id": "arm-03",
-      "name": "Right arm, very short, very slim",
+      "name": "Woman’s right arm, very short, very slim",
       "sex": "female",
       "side": "right",
       "lengthPercentile": 5,
@@ -496,7 +496,7 @@
     },
     {
       "id": "arm-04",
-      "name": "Left arm, very short, average girth",
+      "name": "Man’s left arm, very short, average girth",
       "sex": "male",
       "side": "left",
       "lengthPercentile": 5,
@@ -649,7 +649,7 @@
     },
     {
       "id": "arm-05",
-      "name": "Left arm, very short, average girth",
+      "name": "Woman’s left arm, very short, average girth",
       "sex": "female",
       "side": "left",
       "lengthPercentile": 5,
@@ -802,7 +802,7 @@
     },
     {
       "id": "arm-06",
-      "name": "Right arm, average length, very slim",
+      "name": "Man’s right arm, average length, very slim",
       "sex": "male",
       "side": "right",
       "lengthPercentile": 50,
@@ -955,7 +955,7 @@
     },
     {
       "id": "arm-07",
-      "name": "Right arm, average length, very slim",
+      "name": "Woman’s right arm, average length, very slim",
       "sex": "female",
       "side": "right",
       "lengthPercentile": 50,
@@ -1114,7 +1114,7 @@
     },
     {
       "id": "arm-08",
-      "name": "Left arm, short, slim",
+      "name": "Man’s left arm, short, slim",
       "sex": "male",
       "side": "left",
       "lengthPercentile": 25,
@@ -1267,7 +1267,7 @@
     },
     {
       "id": "arm-09",
-      "name": "Left arm, short, slim",
+      "name": "Woman’s left arm, short, slim",
       "sex": "female",
       "side": "left",
       "lengthPercentile": 25,
@@ -1420,7 +1420,7 @@
     },
     {
       "id": "arm-10",
-      "name": "Right arm, short, thick",
+      "name": "Man’s right arm, short, thick",
       "sex": "male",
       "side": "right",
       "lengthPercentile": 25,
@@ -1573,7 +1573,7 @@
     },
     {
       "id": "arm-11",
-      "name": "Right arm, short, thick",
+      "name": "Woman’s right arm, short, thick",
       "sex": "female",
       "side": "right",
       "lengthPercentile": 25,
@@ -1732,7 +1732,7 @@
     },
     {
       "id": "arm-12",
-      "name": "Left arm, average length, average girth",
+      "name": "Man’s left arm, average length, average girth",
       "sex": "male",
       "side": "left",
       "lengthPercentile": 50,
@@ -1885,7 +1885,7 @@
     },
     {
       "id": "arm-13",
-      "name": "Left arm, average length, average girth",
+      "name": "Woman’s left arm, average length, average girth",
       "sex": "female",
       "side": "left",
       "lengthPercentile": 50,
@@ -2038,7 +2038,7 @@
     },
     {
       "id": "arm-14",
-      "name": "Right arm, long, slim",
+      "name": "Man’s right arm, long, slim",
       "sex": "male",
       "side": "right",
       "lengthPercentile": 75,
@@ -2191,7 +2191,7 @@
     },
     {
       "id": "arm-15",
-      "name": "Right arm, long, slim",
+      "name": "Woman’s right arm, long, slim",
       "sex": "female",
       "side": "right",
       "lengthPercentile": 75,
@@ -2350,7 +2350,7 @@
     },
     {
       "id": "arm-16",
-      "name": "Left arm, long, thick",
+      "name": "Man’s left arm, long, thick",
       "sex": "male",
       "side": "left",
       "lengthPercentile": 75,
@@ -2503,7 +2503,7 @@
     },
     {
       "id": "arm-17",
-      "name": "Left arm, average length, very thick",
+      "name": "Woman’s left arm, average length, very thick",
       "sex": "female",
       "side": "left",
       "lengthPercentile": 50,
@@ -2656,7 +2656,7 @@
     },
     {
       "id": "arm-18",
-      "name": "Right arm, average length, very thick",
+      "name": "Man’s right arm, average length, very thick",
       "sex": "male",
       "side": "right",
       "lengthPercentile": 50,
@@ -2809,7 +2809,7 @@
     },
     {
       "id": "arm-19",
-      "name": "Right arm, very long, average girth",
+      "name": "Woman’s right arm, very long, average girth",
       "sex": "female",
       "side": "right",
       "lengthPercentile": 95,
@@ -2968,7 +2968,7 @@
     },
     {
       "id": "arm-20",
-      "name": "Left arm, very long, average girth",
+      "name": "Man’s left arm, very long, average girth",
       "sex": "male",
       "side": "left",
       "lengthPercentile": 95,
@@ -3121,7 +3121,7 @@
     },
     {
       "id": "arm-21",
-      "name": "Left arm, long, thick",
+      "name": "Woman’s left arm, long, thick",
       "sex": "female",
       "side": "left",
       "lengthPercentile": 75,
@@ -3274,7 +3274,7 @@
     },
     {
       "id": "arm-22",
-      "name": "Right arm, very long, very thick",
+      "name": "Man’s right arm, very long, very thick",
       "sex": "male",
       "side": "right",
       "lengthPercentile": 95,
@@ -3427,7 +3427,7 @@
     },
     {
       "id": "arm-23",
-      "name": "Right arm, very long, very thick",
+      "name": "Woman’s right arm, very long, very thick",
       "sex": "female",
       "side": "right",
       "lengthPercentile": 95,
@@ -3586,7 +3586,7 @@
     },
     {
       "id": "arm-24",
-      "name": "Left arm, very long, very thick",
+      "name": "Man’s left arm, very long, very thick",
       "sex": "male",
       "side": "left",
       "lengthPercentile": 99,

@@ -161,7 +161,8 @@ def arm(number: int, sex: str, length_percentile: int, girth_percentile: int) ->
 
     return {
         "id": f"arm-{number:02d}",
-        "name": f"{side.capitalize()} arm, {words(length_percentile, 'short', 'average length', 'long')}, "
+        # The sizes' words are against others of the same sex, so the name says which.
+        "name": f"{'Woman' if sex == 'female' else 'Man'}’s {side} arm, {words(length_percentile, 'short', 'average length', 'long')}, "
         f"{words(girth_percentile, 'slim', 'average girth', 'thick')}",
         "sex": sex,
         "side": side,
@@ -214,7 +215,7 @@ def build() -> dict:
 
 
 def render(data: dict) -> str:
-    return json.dumps(data, indent=2) + "\n"
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
 if __name__ == "__main__":

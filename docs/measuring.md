@@ -8,7 +8,7 @@ A forearm typed in from a tape measure or [read from three photos](#measuring-fr
 
 **Measure something**, beside the other [starts](workspace.md#starting-a-design), opens an empty assembly with five blank readings. **Measure arm** on the Assembly, Features or Sketch tab opens the measurements of any design, or an empty table if it has none. The design is not changed until something is typed.
 
-**Try with a sample arm**, under the starts, walks through measuring and the cuff on a [simulated arm](sample-arms.md), with its photos drawn by computer.
+**Try with a sample arm**, under the starts, walks through measuring and the cuff on a [simulated arm](sample-arms.md), with its photos drawn by computer and a simulated phone that follows the live guidance.
 
 ## The readings
 
@@ -211,6 +211,6 @@ The readable [folder copies](part-libraries.md) and parts saved to your own libr
 
 `src/measure/photo/`: `layout.ts` and `sheet.ts` (the marker sheet, its papers and its PDF), `PhotoPlaces.tsx` (the drawing of where the phone goes), `feed.ts` (the computer's camera), `guide.ts` (what to tell the person holding the phone, and whether the picture is still), `LiveCapture.tsx` (the live screen), `vision.ts` (finding the squares and solving the camera with OpenCV, in `vision.worker.ts`), `fit.ts` (the dots, the movement check and the ovals), `viewpoint.ts` (the accepted angles), `outline.ts` (the first guess at the edges), `reading.ts` (the steps from marked photos to sizes) and `PhotoDialog.tsx`. `scene.ts` renders the photos of the tests and the sample arms and shares none of the camera or fitting code.
 
-`src/measure/sample/`: the [sample arms](sample-arms.md), their chooser and the worker that draws their photos.
+`src/measure/sample/`: the [sample arms](sample-arms.md), their chooser, the worker that draws their photos and the simulated phone (`phone.ts`).
 
 OpenCV comes from `@techstark/opencv-js` 4.12.0 (both Apache-2.0; notices in `public/licenses/opencv.txt`, linked from Help). It is a separate file of about 11 MB, loaded only when a photo is added or the camera is started. The marker patterns are the first ten of its `DICT_4X4_50` dictionary.

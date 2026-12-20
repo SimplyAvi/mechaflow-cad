@@ -15,9 +15,12 @@ import { cuffLayout, cuffRecord, proposeCuff, type CuffLayout, type CuffRole, ty
 import { applyPhotos, photoLines } from '../measure/photoValues';
 import { withReference } from '../measure/reference';
 import { agreedFits, filledValues, fitMarked, guessAll, photoProblems, placeArm } from '../measure/photo/reading';
-import { findMarkers, ready, solveCameras, type OpenCv } from '../measure/photo/vision';
+import { advise, shrink, type Move, type Shot } from '../measure/photo/guide';
+import { stanceOf } from '../measure/photo/viewpoint';
+import { findMarkers, poseOf, ready, solveCameras, type OpenCv } from '../measure/photo/vision';
 import { sizeAt } from '../measure/photo/scene';
-import { SAMPLE_BAR_MM, sampleDots, sampleObject, samplePhoto, sampleReference, trueSize, type SampleArm } from '../measure/sample/arms';
+import { AIMING, SAMPLE_BAR_MM, sampleDots, sampleObject, samplePhoto, trueSize, type SampleArm } from '../measure/sample/arms';
+import { sampleReference } from '../measure/sample/reference';
 import { newAssembly, resolvePart, type AssemblyDocument, type MeasuredReference, type Proposal } from '../precision/documents';
 import { findingsFor } from '../precision/findings';
 import { acceptProposals } from '../precision/proposals';
@@ -38,6 +41,8 @@ export interface MeasuredArm {
   reference: MeasuredReference;
   /** Anything that would have asked for a photo again. */
   problems: string[];
+  /** What the live guidance says of each photo in turn. */
+  guidance: Move[];
   moved: boolean;
   lines: LineResult[];
   /** The furthest the drawn arm is from the true one, between its first and last reading. */
@@ -52,6 +57,11 @@ export async function measureSampleArm(arm: SampleArm): Promise<MeasuredArm> {
   });
   const views = photos.map(({ photo, markers }) => ({ width: photo.width, height: photo.height, markers }));
   const { cameras, errorPx } = solveCameras(cv, views, SAMPLE_BAR_MM);
+  const aimed = photos.map(({ photo }) => {
+    const view = { ...AIMING, markers: findMarkers(cv, shrink(photo, AIMING.width, AIMING.height)) };
+    return { ...view, camera: poseOf(cv, view, SAMPLE_BAR_MM) };
+  });
+  const guidance = aimed.map((view, i) => advise(i as Shot, view, i === 2 && aimed[1]!.camera ? stanceOf(aimed[1]!.camera).side : 0).move);
   const marked = [0, 1, 2].map(index => sampleDots(arm, index));
   const { dots, angles } = placeArm(cameras, marked);
   if ('problem' in dots) throw Error(`${arm.id}: ${dots.problem}`);
@@ -77,6 +87,7 @@ export async function measureSampleArm(arm: SampleArm): Promise<MeasuredArm> {
   return {
     reference,
     problems: [...photoProblems(cameras, errorPx, views), ...angles].filter(Boolean),
+    guidance,
     moved: dots.moved,
     lines: lines.map(({ distanceMm }) => {
       const truth = trueSize(arm, distanceMm), fit = agreed.find(item => item.distanceMm === distanceMm);

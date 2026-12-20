@@ -113,7 +113,8 @@ import { HelpDialog } from './HelpDialog';
 import { isTextEntry, matchesShortcut, type Shortcut } from './keyboard';
 import { Ribbon } from './Ribbon';
 import { StartChoices } from './StartChoices';
-import { sampleReference, type SampleArm } from '../measure/sample/arms';
+import type { SampleArm } from '../measure/sample/arms';
+import { sampleReference } from '../measure/sample/reference';
 import { SampleArmDialog } from '../measure/sample/SampleArmDialog';
 import { workspaceCommands, type Command } from './commands';
 import { UnitSelects } from './UnitSelects';
@@ -930,16 +931,19 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
   /** The assembly just made to measure in, until its panel is open. */
   const [measureId, setMeasureId] = useState<string | null>(null);
-  /** Whether a sample arm is being chosen, and the designs started from one, with whether its photos are still to open. */
+  /** Whether a sample arm is being chosen, the arm each design of this session was started from, and the design whose photos are still to open. */
   const [trying, setTrying] = useState(false);
-  const [sampled, setSampled] = useState<{ documentId: string; armId: string; open: boolean } | null>(null);
+  const [sampled, setSampled] = useState<ReadonlyMap<string, string>>(new Map());
+  const [photosFor, setPhotosFor] = useState<string | null>(null);
   const startSample = (arm: SampleArm) => {
     setTrying(false);
     const documentId = documents.startAssembly(blank => withReference({ ...blank, name: documents.freeName(`Sample arm ${arm.id.slice(4)}`) }, sampleReference(arm, localDay())), 'Add measurements', '');
-    setSampled({ documentId, armId: arm.id, open: true });
+    setSampled(current => new Map(current).set(documentId, arm.id));
+    setPhotosFor(documentId);
     setMeasureId(documentId);
   };
-  const photosOpened = useCallback(() => setSampled(current => current && { ...current, open: false }), []);
+  const sampledArm = activeDocument && sampled.get(activeDocument.id);
+  const photosOpened = useCallback(() => setPhotosFor(null), []);
   const beginMeasuring = useEffectEvent(() => {
     setMeasureId(null);
     showMeasure();
@@ -2056,7 +2060,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching}
         onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)}
         onProposeCuff={proposeForearmCuff} onReviewCuff={reviewCuff} onUpdateCuff={updateForearmCuff} onRemove={removeMeasured} onClose={closeMeasure}
-        sample={sampled && sampled.documentId === activeDocument!.id ? { armId: sampled.armId, open: sampled.open, onOpened: photosOpened } : undefined} />}
+        sample={sampledArm ? { armId: sampledArm, open: photosFor === activeDocument!.id, onOpened: photosOpened } : undefined} />}
       {trying && <SampleArmDialog units={quantities} onChoose={startSample} onClose={() => setTrying(false)} />}
       {layoutOpen && <LayoutPanel session={drawing} assembly={assembling.shown!} units={quantities} locked={sketching} onClose={closeLayout}
         onDragStarter={dragStarter} onAddStarter={addStarterLayout}

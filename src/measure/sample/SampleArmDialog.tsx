@@ -6,8 +6,8 @@ import { SAMPLE_ARMS, sampleTitle, type SampleArm } from './arms';
 import './sample.css';
 
 const BY_SIZE = [...SAMPLE_ARMS].sort((a, b) => a.forearmCircumferenceMm - b.forearmCircumferenceMm || a.forearmLengthMm - b.forearmLengthMm);
-/** The arm offered first: of average length and girth. */
-const AVERAGE = SAMPLE_ARMS.find(arm => arm.lengthPercentile === 50 && arm.girthPercentile === 50)!;
+/** The arm offered first: of average length and girth for a man. */
+const AVERAGE = SAMPLE_ARMS.find(arm => arm.sex === 'male' && arm.lengthPercentile === 50 && arm.girthPercentile === 50)!;
 /* One frame for every arm, in millimetres: from the longest fingertips to the longest elbow. */
 const FROM = -225, TO = 355, HALF = 70;
 
@@ -19,8 +19,8 @@ export function SampleArmDialog({ units, onChoose, onClose }: { units: Units; on
     <div className="sample-head">
       <h2 id={`${id}-title`}>Try with a sample arm</h2>
       <button type="button" className="panel-close" aria-label="Close the sample arms" onClick={onClose}>×</button>
-      <p id={`${id}-about`}>No photos of your own needed. Each of these {SAMPLE_ARMS.length} forearms is simulated from published adult body sizes, not a real person. Its three photos are drawn for you and measured the same way yours would be.</p>
-      <button type="button" className="sample-average" autoFocus onClick={() => onChoose(AVERAGE)}>Start with an average arm</button>
+      <p id={`${id}-about`}>No photos of your own needed. Each of these {SAMPLE_ARMS.length} forearms is simulated from published adult body sizes, not a real person. Its three photos are drawn for you and measured the same way yours would be. A woman’s arm is called short or long, slim or thick among women’s arms, and a man’s among men’s.</p>
+      <button type="button" className="sample-average" autoFocus onClick={() => onChoose(AVERAGE)}>Start with an average man’s arm</button>
     </div>
     <ul className="sample-list" aria-label="Sample arms, smallest round first">
       {BY_SIZE.map(arm => <li key={arm.id}>

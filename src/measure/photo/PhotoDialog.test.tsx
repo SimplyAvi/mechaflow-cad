@@ -355,6 +355,7 @@ describe('trying a sample arm', () => {
       const { halfWidth, halfDepth } = sizeAt(FOREARM, atMm);
       return { widthMm: 2 * halfWidth, circumferenceMm: aroundOval(halfWidth, halfDepth) };
     },
+    camera: vi.fn(),
     dispose: vi.fn(),
   });
   const openSample = (given = sample()) => {
@@ -369,8 +370,9 @@ describe('trying a sample arm', () => {
     const { onFill, view, given } = openSample();
     expect(screen.getByText(/drawn by computer, not taken of a person/)).toBeVisible();
     await waitFor(() => expect(next()).toBeEnabled(), { timeout: 20_000 });
-    // No camera is offered: a real photo would be judged against the drawn arm's sizes.
-    expect(screen.queryByRole('button', { name: /camera/i })).toBeNull();
+    // Only the simulated camera is offered, and no file: a real photo would be judged against the drawn arm's sizes.
+    expect(screen.getAllByRole('button', { name: /camera/i }).map(item => item.textContent)).toEqual(['Start the simulated camera']);
+    expect(screen.queryByLabelText('Photo from above')).toBeNull();
     fireEvent.click(next());
     expect(screen.getByRole('button', { name: /Above/ })).toHaveTextContent('✓');
     expect(screen.getByRole('button', { name: /Side 2/ })).toHaveTextContent('✓');
@@ -385,15 +387,35 @@ describe('trying a sample arm', () => {
     expect(given.dispose).toHaveBeenCalled();
   }, 60_000);
 
-  it('says so in the photo’s place when one cannot be drawn, and takes a photo of the user’s there', async () => {
+  it('says so in the photo’s place when one cannot be drawn, and will not go on without it', async () => {
     openSample(sample(async index => {
       if (index === 1) throw Error('The sample photo could not be drawn.');
       return new File([''], names[index]!);
     }));
     const side = screen.getByRole('region', { name: 'From one side' });
     expect(await within(side).findByText('The sample photo could not be drawn.', {}, { timeout: 20_000 })).toBeVisible();
+    expect(await within(screen.getByRole('region', { name: 'From the other side' })).findByText(/of 10 squares read/, {}, { timeout: 20_000 })).toBeVisible();
     expect(next()).toBeDisabled();
-    add('from one side', 'one');
-    await waitFor(() => expect(next()).toBeEnabled(), { timeout: 20_000 });
+    expect(screen.queryByRole('button', { name: /camera/i })).toBeNull();
   }, 60_000);
+
+  it('draws no more photos once it is closed, whether one was being drawn or read', async () => {
+    let refuse = (_cause: Error) => {};
+    const drawing = vi.fn(() => new Promise<Blob>((_resolve, reject) => { refuse = reject; }));
+    const first = openSample(sample(drawing));
+    await waitFor(() => expect(drawing).toHaveBeenCalledTimes(1));
+    first.view.unmount();
+    await act(async () => refuse(Error('Photo measuring was closed.')));
+    expect(drawing).toHaveBeenCalledTimes(1);
+
+    let read = (_photo: RenderedPhoto) => {};
+    const file = vi.fn(async () => new Blob());
+    const decode = vi.fn(() => new Promise<RenderedPhoto>(resolve => { read = resolve; }));
+    const second = render(<PhotoDialog reference={newReference('2026-12-19')} units={unitsFor('metric')} onFill={vi.fn()} onClose={vi.fn()} sample={sample(file)}
+      vision={() => ({ find: vi.fn(), look: vi.fn(), solve: vi.fn(), dispose: vi.fn() })} decode={decode} />);
+    await waitFor(() => expect(decode).toHaveBeenCalledTimes(1));
+    second.unmount();
+    await act(async () => read(photoNamed('blank')));
+    expect(file).toHaveBeenCalledTimes(1);
+  });
 });

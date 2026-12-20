@@ -267,6 +267,10 @@ jobs:
             name: measured forearm, test rings and photos
             limit_minutes: 3
             step_minutes: 5
+          - journey: forearm-sample
+            name: sample forearm, drawn and live photos
+            limit_minutes: 3
+            step_minutes: 5
           - journey: ratchet
             name: ratchet, workspace scroll and reference features
             limit_minutes: 3
