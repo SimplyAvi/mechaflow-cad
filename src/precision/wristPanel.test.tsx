@@ -10,6 +10,7 @@ import { driveMates } from './mates';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import type { SceneEvents } from './SceneController';
 import { SavedDocuments } from './savedDocuments';
+import { dropOnto, type Target } from './snap';
 
 const spies = vi.hoisted(() => ({ events: null as unknown, setSelected: vi.fn(), drawn: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
@@ -155,6 +156,36 @@ describe('wrist control in the workspace', () => {
     expectJawDrawn(SHUT);
   });
 
+  it.each([[40, WIDE, false], [0, SHUT, true]] as const)(
+    'with the wrist at %i°, joins a part dropped on a jaw only where the design has that jaw', async (angle, turn, joins) => {
+      await gripperWorkspace();
+      open();
+      fireEvent.click(panel().getByRole('button', { name: 'Add wrist control' }));
+      fireEvent.click(panel().getByRole('button', { name: 'Hand sensor' }));
+      const sensor = spies.setSelected.mock.lastCall![0] as string;
+      const drawn = (id: string) => (spies.drawn.mock.lastCall![0] as SolidPart[]).find(part => part.id === id)!.position;
+      const from = [...drawn(sensor)];
+      moveWrist(angle);
+      await waitFor(() => expectJawDrawn(turn), { timeout: 3000 });
+      const { id: jaw } = leftJaw(fixture()), [x, y, z] = drawn(jaw);
+      const face = (instanceId: string, center: readonly [number, number, number], up: 1 | -1): Target => ({
+        instanceId, kind: 'face', triangles: [], center: [...center], normal: [0, 0, up], u: [1, 0, 0], v: [0, 1, 0], halfU: 5, halfV: 5, areaMm2: 100,
+      });
+      const view = spies.events as Required<SceneEvents>;
+      act(() => { view.onDragStart(sensor); });
+      act(() => { view.onFreeDrag(sensor, { translation: [10, 0, 0], snap: dropOnto([face(sensor, [from[0] + 10, from[1], from[2]], -1)], face(jaw, [x, y, z + 10], 1)) }); });
+      expectJawDrawn(turn);
+      if (!joins) expect(drawn(sensor)).toEqual([from[0] + 10, from[1], from[2]].map(value => expect.closeTo(value)));
+      act(() => { view.onDragEnd(true, { x: 5, y: 5 }); });
+      expectJawDrawn(turn);
+      expect(/Hand sensor rests on Left jaw/.test(screen.getByRole('contentinfo').textContent!)).toBe(joins);
+      const offJaw = drawn(sensor).map((value, axis) => value - drawn(jaw)[axis]);
+      fireEvent.click(panel().getByRole('button', { name: 'Close wrist control' }));
+      expectJawDrawn(SHUT);
+      if (joins) expect(drawn(sensor).map((value, axis) => value - drawn(jaw)[axis])).toEqual(offJaw.map(value => expect.closeTo(value)));
+      else expect(drawn(sensor)).toEqual([from[0] + 10, from[1], from[2]].map(value => expect.closeTo(value)));
+    });
+
   it.each([[40, 'open', WIDE], [-40, 'closed', SHUT]] as const)(
     'leaves a part-way-open gripper as saved until the wrist crosses a threshold: %i° says %s', async (angle, then, turn) => {
       await gripperWorkspace(turned(HALF));
@@ -174,7 +205,13 @@ describe('wrist control in the workspace', () => {
       await waitFor(() => expectJawDrawn(turn));
     });
 
-  it('follows the design until the wrist asks for something, then keeps what it asked for', async () => {
+  const limitTo = (degrees: number) => {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Rotation limit minimum' }), { target: { value: '0' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Rotation limit maximum' }), { target: { value: String(degrees) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply limits' }));
+  };
+
+  it('follows the design until the wrist asks for something', async () => {
     const limitless = fixture();
     limitless.mates.find(mate => mate.name === 'Revolute 1')!.limits = null;
     await gripperWorkspace(turned(HALF, limitless));
@@ -182,11 +219,6 @@ describe('wrist control in the workspace', () => {
     open();
     fireEvent.click(panel().getByRole('button', { name: 'Add wrist control' }));
     expect(panel().getByText(/The pinion has no limits/)).toBeInTheDocument();
-    const limitTo = (degrees: number) => {
-      fireEvent.change(screen.getByRole('textbox', { name: 'Rotation limit minimum' }), { target: { value: '0' } });
-      fireEvent.change(screen.getByRole('textbox', { name: 'Rotation limit maximum' }), { target: { value: String(degrees) } });
-      fireEvent.click(screen.getByRole('button', { name: 'Apply limits' }));
-    };
     limitTo(90);
     await settle();
     expect(hand()).toHaveTextContent('Hand part open');
@@ -196,7 +228,13 @@ describe('wrist control in the workspace', () => {
     await settle();
     expect(hand()).toHaveTextContent('Hand open');
     expectJawDrawn(HALF);
+  });
 
+  it('keeps what the wrist asked for when the range changes', async () => {
+    await gripperWorkspace(turned(HALF));
+    fireEvent.click(screen.getByRole('button', { name: /^Revolute 1/ }));
+    open();
+    fireEvent.click(panel().getByRole('button', { name: 'Add wrist control' }));
     moveWrist(-40);
     await waitFor(() => expectJawDrawn(SHUT));
     moveWrist(0);

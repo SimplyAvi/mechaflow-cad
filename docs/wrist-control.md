@@ -44,7 +44,7 @@ The preview starts with the wrist level and the gripper as the design has it. A 
 
 With reduced motion turned on in the system, the jaws jump instead of moving.
 
-While the panel is open the pinion and jaws are the wrist's, so they cannot be dragged; other parts, the sensors among them, can still be picked in the view. Moving the wrist saves nothing. Adding the control, changing its figures and removing it are edits, each one Undo.
+While the panel is open the pinion and jaws are the wrist's, so they cannot be dragged; other parts, the sensors among them, can still be picked in the view. A part dragged over one the wrist has moved does not join it, because the design has that one somewhere else. Moving the wrist saves nothing. Adding the control, changing its figures and removing it are edits, each one Undo.
 
 ## What this does not do
 

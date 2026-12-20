@@ -171,6 +171,12 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   /** The parts the wrist preview is moving, which the pointer does not take hold of while it does. */
   const wristHolds = (instanceId: string): boolean => Boolean(assembly && driven
     && (driven.gripper.jawIds.includes(instanceId) || drivenJoint(assembly, instanceId)?.mate.id === driven.gripper.pinionMateId));
+  /** Whether the wrist preview shows a part somewhere other than where the design has it. */
+  const wristMoved = (instanceId: string): boolean => {
+    if (!wristPosed || !assembly) return false;
+    const [seen, saved] = [wristPosed, assembly].map(of => poseMatrix(of.instances.find(item => item.id === instanceId)!).elements);
+    return seen.some((value, at) => Math.abs(value - saved[at]) > 1e-6);
+  };
   const ticking = Boolean(control && driven && wristShown);
   useEffect(() => {
     if (!ticking || !control || !driven) return;
@@ -489,8 +495,9 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     freeDrag(instanceId: string, move: FreeMove) {
       if (!assembly) return;
       const translate = new Matrix4().makeTranslation(...move.translation);
-      // A pair that cannot be mated is not offered, so what is shown is what releasing does.
-      const snap = move.snap && !mateRefusal(assembly, move.snap.base.instanceId, instanceId) ? move.snap : null;
+      // A pair that cannot be mated is not offered, nor a part seen where the design does not have it, so what is
+      // shown is what releasing does.
+      const snap = move.snap && !wristMoved(move.snap.base.instanceId) && !mateRefusal(assembly, move.snap.base.instanceId, instanceId) ? move.snap : null;
       const moving = placeName(assembly, instanceId);
       const select = () => {
         if (carrying.current === instanceId) return;

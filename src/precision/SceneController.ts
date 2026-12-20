@@ -1269,7 +1269,6 @@ export class SceneController {
     const mesh = this.meshOf(id)!, matrix = mesh.matrixWorld.clone();
     const mine = this.localTargets(mesh);
     const rest = this.pickable().filter(item => !carried.includes(item.userData.partId as string));
-    const others = rest.flatMap(item => this.worldTargets(item));
     const hit = this.ray(start).intersectObject(mesh, false)[0];
     const plane = new Plane().setFromNormalAndCoplanarPoint(this.camera.getWorldDirection(new Vector3()), hit?.point ?? mesh.getWorldPosition(new Vector3()));
     const at = (point: Point) => {
@@ -1282,7 +1281,9 @@ export class SceneController {
     return (to, snap) => {
       const now = at(to);
       const delta = first && now ? now.sub(first) : new Vector3();
-      if (!snap || !mine.length || !others.length) return { translation: delta.toArray(), snap: null };
+      if (!snap || !mine.length || !rest.length) return { translation: delta.toArray(), snap: null };
+      this.solids.updateMatrixWorld(true);
+      const others = rest.flatMap(item => this.worldTargets(item));
       const moved = new Matrix4().makeTranslation(delta.x, delta.y, delta.z).multiply(matrix);
       const reach = Math.max(2, SNAP_PIXELS * this.mmPerPixel());
       return { translation: delta.toArray(), snap: snapAt(mine.map(target => placeTarget(target, moved, id)), others, this.targetUnder(to, rest), { distanceMm: reach }) };

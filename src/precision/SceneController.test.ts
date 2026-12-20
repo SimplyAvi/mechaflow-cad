@@ -614,6 +614,24 @@ describe('scene controller', () => {
     w.scene.dispose();
   });
 
+  it('snaps a carried part to where another one is now, not to where it was when the drag began', () => {
+    const w = workspace(), onFreeDrag = vi.fn();
+    Object.assign(w.events, { onFreeDrag });
+    w.events.onDragStart.mockImplementation(() => ({ free: true, carried: ['right'] }) as never);
+    w.scene.setView('top');
+    w.flush();
+    const from = w.screen([40, 0, 10]), to = w.screen([41, 0, 10]);
+    w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...from, button: 0 }));
+    // The left plate's far side comes to x = 21, just short of the right plate's near side once that has moved.
+    w.scene.setPoses([{ id: 'left', position: [1, 0, 5], rotation: [0, 0, 0], separation: [0, 0, 50] }]);
+    w.flush();
+    w.canvas.dispatchEvent(new MouseEvent('pointermove', { clientX: to.clientX + 8, clientY: to.clientY }));
+    const { base } = onFreeDrag.mock.lastCall![1].snap;
+    expect(base).toMatchObject({ instanceId: 'left', kind: 'face' });
+    expect(base.center[0]).toBeCloseTo(21);
+    w.scene.dispose();
+  });
+
   it('tries a mounted part’s joint until it is over another one, and says whether joints are in view', () => {
     const w = workspace(), onFreeDrag = vi.fn();
     Object.assign(w.events, { onFreeDrag });
