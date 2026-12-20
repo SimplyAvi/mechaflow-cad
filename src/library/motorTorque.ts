@@ -50,7 +50,7 @@ export interface TorqueNeed {
   payloadNm: number;
   /** Torque to speed the move up, N·m. */
   accelerationNm: number;
-  /** All three, before the safety factor, N·m. */
+  /** The larger of the design's own case and a person lifting, before the safety factor, N·m. */
   totalNm: number;
   beyondKg: number;
   beyond: string[];
