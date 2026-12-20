@@ -519,17 +519,19 @@ describe('scene controller', () => {
     .map(mesh => [mesh.userData.partId, mesh.material.color.getHexString()]));
   const move = (canvas: HTMLCanvasElement, at: { clientX: number; clientY: number }) => canvas.dispatchEvent(new MouseEvent('pointermove', at));
 
+  const markedParts = (w: ReturnType<typeof workspace>) => {
+    w.flush();
+    const found: string[] = [];
+    (rendered.scene as Scene).traverse(item => {
+      if ((item as Mesh).isMesh && item.parent?.userData.partId && ((item as Mesh).material as MeshBasicMaterial).opacity === 0.85) found.push(item.parent.userData.partId as string);
+    });
+    return found.sort();
+  };
+
   it('marks both faces of the mate a part in hand is held to, until it is held to none', () => {
     const w = workspace(), aims: Aim[] = [];
     Object.assign(w.events, { onPlaceAim: (aim: Aim) => aims.push(aim) });
-    const marked = () => {
-      w.flush();
-      const found: string[] = [];
-      (rendered.scene as Scene).traverse(item => {
-        if ((item as Mesh).isMesh && item.parent?.userData.partId && ((item as Mesh).material as MeshBasicMaterial).opacity === 0.85) found.push(item.parent.userData.partId as string);
-      });
-      return found.sort();
-    };
+    const marked = () => markedParts(w);
     const parts = [plate('left', -40), { ...plate('right', 40), carried: true }];
     w.scene.setParts(parts);
     w.scene.setPlacing({ id: 'right', turn: [0, 0, 0, 1], snap: null, aimed: true });
@@ -629,6 +631,23 @@ describe('scene controller', () => {
     const { base } = onFreeDrag.mock.lastCall![1].snap;
     expect(base).toMatchObject({ instanceId: 'left', kind: 'face' });
     expect(base.center[0]).toBeCloseTo(21);
+    w.scene.dispose();
+  });
+
+  it('marks the snap of a carried part only while letting go would join it', () => {
+    const w = workspace(), onFreeDrag = vi.fn();
+    Object.assign(w.events, { onFreeDrag });
+    w.events.onDragStart.mockImplementation(() => ({ free: true, carried: ['right'] }) as never);
+    w.scene.setView('top');
+    w.flush();
+    const from = w.screen([40, 0, 10]), to = w.screen([1, 0, 10]);
+    w.canvas.dispatchEvent(new MouseEvent('pointerdown', { ...from, button: 0 }));
+    for (const joins of [false, true, false]) {
+      onFreeDrag.mockReturnValue(joins);
+      move(w.canvas, to);
+      expect(onFreeDrag.mock.lastCall![1].snap.base.instanceId).toBe('left');
+      expect(markedParts(w)).toEqual(joins ? ['left', 'right'] : []);
+    }
     w.scene.dispose();
   });
 

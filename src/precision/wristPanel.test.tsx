@@ -173,7 +173,9 @@ describe('wrist control in the workspace', () => {
       });
       const view = spies.events as Required<SceneEvents>;
       act(() => { view.onDragStart(sensor); });
-      act(() => { view.onFreeDrag(sensor, { translation: [10, 0, 0], snap: dropOnto([face(sensor, [from[0] + 10, from[1], from[2]], -1)], face(jaw, [x, y, z + 10], 1)) }); });
+      let marks: boolean | undefined;
+      act(() => { marks = view.onFreeDrag(sensor, { translation: [10, 0, 0], snap: dropOnto([face(sensor, [from[0] + 10, from[1], from[2]], -1)], face(jaw, [x, y, z + 10], 1)) }); });
+      expect(marks).toBe(joins);
       expectJawDrawn(turn);
       if (!joins) expect(drawn(sensor)).toEqual([from[0] + 10, from[1], from[2]].map(value => expect.closeTo(value)));
       act(() => { view.onDragEnd(true, { x: 5, y: 5 }); });

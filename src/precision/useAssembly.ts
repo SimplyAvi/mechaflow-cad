@@ -491,9 +491,10 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       selectMate(mate.id);
       carrying.current = null;
     },
-    /** A part carried across the view, snapping to the geometry or the layout joint it is dropped onto. */
-    freeDrag(instanceId: string, move: FreeMove) {
-      if (!assembly) return;
+    /** A part carried across the view, snapping to the geometry or the layout joint it is dropped onto.
+     * Returns whether releasing it there mates it, which is when the view marks the snap. */
+    freeDrag(instanceId: string, move: FreeMove): boolean {
+      if (!assembly) return false;
       const translate = new Matrix4().makeTranslation(...move.translation);
       // A pair that cannot be mated is not offered, nor a part seen where the design does not have it, so what is
       // shown is what releasing does.
@@ -511,7 +512,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
           hint: `Release to mount on ${joint.name}.`, message: `Mounted ${moving} on ${joint.name}.`,
         }));
         select();
-        return;
+        return false;
       }
       if (staysPut(assembly, instanceId)) {
         setPending({
@@ -519,7 +520,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
           hint: `${moving} stays here. Drag it onto another joint to mount it there.`,
         });
         select();
-        return;
+        return false;
       }
       let plan: SnapPlan | undefined;
       if (snap) {
@@ -533,6 +534,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
         snap: plan,
       });
       select();
+      return plan !== undefined;
     },
     dragEnd(commit: boolean, at: Point | null = null) {
       const current = preview;

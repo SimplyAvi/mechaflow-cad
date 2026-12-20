@@ -177,8 +177,9 @@ export interface SceneEvents {
   onDragHover?: (id: string, jointsShown?: boolean) => boolean;
   /** Motion since the drag began. */
   onDrag?: (id: string, moved: JointValues) => void;
-  /** How far a carried solid has gone since the drag began, and what it would snap to. */
-  onFreeDrag?: (id: string, move: FreeMove) => void;
+  /** How far a carried solid has gone since the drag began, and what it would snap to. Returns whether letting go
+   * would join it there. */
+  onFreeDrag?: (id: string, move: FreeMove) => boolean;
   /** A face, hole or edge was clicked while mates are being picked, at a point in canvas pixels. */
   onMatePick?: (target: Target, at: Point) => void;
   /** A point on a part was clicked while a point is being pinned: the component, and where, in the world. */
@@ -1605,8 +1606,7 @@ export class SceneController {
     }
     if (this.drag.kind === 'free') {
       const move = this.drag.move(point, !event.altKey);
-      this.showSnap(move.snap);
-      this.events.onFreeDrag?.(this.drag.id, move);
+      this.showSnap(this.events.onFreeDrag?.(this.drag.id, move) ? move.snap : null);
     } else this.events.onDrag?.(this.drag.id, this.drag.move(point));
   };
 
