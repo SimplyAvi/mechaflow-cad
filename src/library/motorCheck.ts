@@ -4,7 +4,7 @@
 import type { StatedNeed } from '../checks/types';
 import { jointLoadFor } from '../layout/loads';
 import { layoutOf, pointOf } from '../layout/geometry';
-import { asDrawn, handJoints, LAYOUT_JOINT, mountOf, turningMateAt } from '../layout/mounts';
+import { handJoints, LAYOUT_JOINT, mountOf, standing, turningMateAt } from '../layout/mounts';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type LayoutPoint } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
 import type { Units } from '../units/units';
@@ -44,7 +44,7 @@ export interface MotorContext {
 function layoutPointFor(assembly: AssemblyDocument, instance: AssemblyInstance, mateId: string): LayoutPoint | null {
   const made = assembly.mates.find(item => item.id === mateId)?.metadata[LAYOUT_JOINT];
   const at = !mateId ? mountOf(instance)?.pointId
-    : typeof made === 'string' ? made : handJoints(asDrawn(assembly)).find(item => item.mate.id === mateId)?.pointId;
+    : typeof made === 'string' ? made : handJoints(standing(assembly).assembly).find(item => item.mate.id === mateId)?.pointId;
   const point = at === undefined ? undefined : pointOf(layoutOf(assembly), at);
   return point?.joint?.kind === 'turns' ? point : null;
 }
@@ -118,7 +118,7 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
 
   if (unnamed) {
     return say('not-checked', ['Not recorded yet: these are the figures of the joint it is mounted on.', ...body], {
-      ...base, fix: turningMateAt(assembly, unnamed.id) || handJoints(asDrawn(assembly)).some(item => item.pointId === unnamed.id) ? 'Check the motor in Standard parts, Check, to record it.'
+      ...base, fix: turningMateAt(assembly, unnamed.id) || handJoints(standing(assembly).assembly).some(item => item.pointId === unnamed.id) ? 'Check the motor in Standard parts, Check, to record it.'
         : `Turn a stand-in that ${unnamed.name} moves into a part, then check the motor in Standard parts, Check.`,
     });
   }

@@ -22,7 +22,7 @@ import { cableForceAlong, cablesAcross, holdingTorque, type CableHold, type Held
 import {
   beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, linkLengthMm, pointOf, positionOf, stretchedReachMm,
 } from './geometry';
-import { asDrawn, carriersOf, handJoints, hasMate, holdersOf, isMotor, LAYOUT_JOINT, mountedAt, mountOf, offDrawing, turningMateAt } from './mounts';
+import { carriersOf, handJoints, hasMate, isMotor, LAYOUT_JOINT, mountedAt, mountOf, standing, turningMateAt, under, type Standing } from './mounts';
 import { STAND_IN_MATERIAL } from './parts';
 
 export interface LoadContext {
@@ -89,9 +89,9 @@ interface Carried {
 const movedAt = (assembly: AssemblyDocument, pointId: string) => mountedAt(assembly, pointId).filter(item => !isMotor(assembly, item));
 
 /** Everything that moves with a joint, in an assembly that stands as it is drawn, with what the mates made by hand
- * at it turn. `layout` has the points where they stand, `drawing` where they are drawn. The joint's `driver` is not counted, wherever it is mounted. */
-function carriedBy(assembly: AssemblyDocument, layout: Layout, drawing: Layout, pointId: string, links: ReadonlySet<string>, points: ReadonlySet<string>, context: LoadContext, turned: ReadonlySet<string>, driver?: string): Carried {
-  const { rebuilt, library } = context;
+ * at it turn. The joint's `driver` is not counted, wherever it is mounted. */
+function carriedBy({ assembly, drawing, offDrawing }: Standing, pointId: string, links: ReadonlySet<string>, points: ReadonlySet<string>, context: LoadContext, turned: ReadonlySet<string>, driver?: string): Carried {
+  const { rebuilt, library } = context, layout = layoutOf(assembly);
   const holds = (id: string) => points.has(id);
   const out: Carried = { masses: [], missing: [], estimated: [], motors: [], pending: [], reach: [...points].map(id => ({ id, at: positionOf(layout, id) })), grasp: null, ids: new Set() };
   const moved = new Set(movedAt(assembly, pointId).map(item => item.id));
@@ -110,8 +110,8 @@ function carriedBy(assembly: AssemblyDocument, layout: Layout, drawing: Layout, 
   if (holder && (carriedIds.includes(holder.id) || assembly.instances.some(item => item.id === carriers.get(holder.id) && mountOf(item)))) {
     out.grasp = { id: holder.id, at: new Vector3(...graspAt), name: holder.name, onJoint: carriedIds.includes(holder.id) };
   }
-  const weighed = new Set<string>(), holders = holdersOf(assembly);
-  const standing = (standInId: string, at: Vector3) => at.applyMatrix4(offDrawing(assembly, holders.get(standInId)));
+  const weighed = new Set<string>();
+  const placed = (standInId: string, at: Vector3) => at.applyMatrix4(offDrawing(standInId));
   for (const id of carriedIds) {
     const instance = assembly.instances.find(item => item.id === id)!;
     const part = resolvePart(assembly, instance.reference);
@@ -136,7 +136,7 @@ function carriedBy(assembly: AssemblyDocument, layout: Layout, drawing: Layout, 
     if (weighed.has(item.id)) continue;
     if (isLink(item)) {
       if (!links.has(item.id) && !bodies.has(item.id)) continue;
-      const middle = standing(item.id, positionOf(drawing, item.shape.from).add(positionOf(drawing, item.shape.to)).multiplyScalar(0.5));
+      const middle = placed(item.id, positionOf(drawing, item.shape.from).add(positionOf(drawing, item.shape.to)).multiplyScalar(0.5));
       let kg = item.massKg;
       if (kg === undefined) {
         kg = linkLengthMm(drawing, item) * item.shape.widthMm * item.shape.thicknessMm * 1e-9 * STAND_IN_MATERIAL.densityKgM3;
@@ -145,29 +145,20 @@ function carriedBy(assembly: AssemblyDocument, layout: Layout, drawing: Layout, 
       out.masses.push({ id: item.id, name: item.name, kg, at: middle });
     } else if (isBox(item)) {
       if (!holds(item.shape.atId) && !bodies.has(item.id)) continue;
-      out.reach.push(...boxCorners(drawing, item).map(at => ({ id: item.id, at: standing(item.id, at) })));
+      out.reach.push(...boxCorners(drawing, item).map(at => ({ id: item.id, at: placed(item.id, at) })));
       if (item.massKg === undefined) out.missing.push(item.name);
-      else out.masses.push({ id: item.id, name: item.name, kg: item.massKg, at: standing(item.id, positionOf(drawing, item.shape.atId)) });
+      else out.masses.push({ id: item.id, name: item.name, kg: item.massKg, at: placed(item.id, positionOf(drawing, item.shape.atId)) });
     }
   }
   return out;
 }
 
 /** The slides that move part of what a joint turns: those that slide on something it carries. Each takes along
- * what it moves through mates, and the points, stand-ins and loose components that go with any of that. */
-function travelsBeyond(assembly: AssemblyDocument, layout: Layout, carried: Carried, travels: readonly Travel[]): Travel[] {
-  const holders = holdersOf(assembly), items = [...assembly.instances, ...layout.points, ...layout.standIns].map(item => item.id);
-  return travels.filter(travel => carried.ids.has(travel.baseId)).map(travel => {
-    const goesAlong = (id: string) => {
-      const seen = new Set<string>();
-      for (let at: string | undefined = id; at !== undefined && !seen.has(at); at = holders.get(at)) {
-        if (travel.moves.has(at)) return true;
-        seen.add(at);
-      }
-      return false;
-    };
-    return { ...travel, moves: new Set(items.filter(goesAlong)) };
-  });
+ * all that rides on what it moves. */
+function travelsBeyond({ assembly, drawing, rides }: Standing, carried: Carried, travels: readonly Travel[]): Travel[] {
+  const ids = [...assembly.instances, ...drawing.points, ...drawing.standIns].map(item => item.id);
+  return travels.filter(travel => carried.ids.has(travel.baseId))
+    .map(travel => ({ ...travel, moves: new Set(ids.filter(id => under(rides, id).some(at => travel.moves.has(at)))) }));
 }
 
 function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Layout, point: LayoutPoint, carried: Carried, points: ReadonlySet<string>, context: LoadContext, travels: readonly Travel[]) {
@@ -232,7 +223,8 @@ export function setGearRatio(assembly: AssemblyDocument, instanceId: string, gea
 
 /** One joint of a layout that stands as drawn, with what it has to give. `asked` is the motor
  * asking and the mate it would turn, where that is not what the motor mounted on the joint records. */
-function loadOn(assembly: AssemblyDocument, layout: Layout, drawing: Layout, point: LayoutPoint & { joint: NonNullable<LayoutPoint['joint']> }, context: LoadContext, travels: readonly Travel[], asked?: { driver: AssemblyInstance; mateId: string }): JointLoad {
+function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<LayoutPoint['joint']> }, context: LoadContext, travels: readonly Travel[], asked?: { driver: AssemblyInstance; mateId: string }): JointLoad {
+  const { assembly, drawing } = stands, layout = layoutOf(assembly);
   const mounted = motorAt(assembly, point.id, context.library);
   const motor = asked?.driver ?? mounted?.instance;
   const drive = motor && motorDriveOf(motor);
@@ -244,7 +236,7 @@ function loadOn(assembly: AssemblyDocument, layout: Layout, drawing: Layout, poi
   if (!beyond.ok) return { ...load, why: beyond.why };
   const byHand = handJoints(assembly).filter(item => item.pointId === point.id);
   if (!beyond.links.size && !movedAt(assembly, point.id).length && !byHand.length) return { ...load, why: `Nothing hangs from ${point.name} yet, so nothing ${point.joint.kind === 'turns' ? 'turns about' : 'slides on'} it.` };
-  const carried = carriedBy(assembly, layout, drawing, point.id, beyond.links, beyond.points, context, new Set(byHand.flatMap(item => item.turns)), motor?.id);
+  const carried = carriedBy(stands, point.id, beyond.links, beyond.points, context, new Set(byHand.flatMap(item => item.turns)), motor?.id);
   load.cableIds = cablesAcross(layout, beyond.points).map(cable => cable.id);
   load.reachMm = stretchedReachMm(drawing, point.id, beyond.links);
   load.estimated = carried.estimated;
@@ -254,7 +246,7 @@ function loadOn(assembly: AssemblyDocument, layout: Layout, drawing: Layout, poi
   // The mate the motor turns says how far and how fast, when it is at this joint; else the one the layout made here.
   const mates = [...assembly.mates.filter(item => item.metadata[LAYOUT_JOINT] === point.id && item.kind === 'revolute'), ...byHand.map(item => item.mate)];
   const mateId = asked ? asked.mateId : drive?.mateId;
-  Object.assign(load, turning(mates.find(item => item.id === mateId) ?? mates[0], assembly, layout, point, carried, beyond.points, context, travelsBeyond(assembly, layout, carried, travels)));
+  Object.assign(load, turning(mates.find(item => item.id === mateId) ?? mates[0], assembly, layout, point, carried, beyond.points, context, travelsBeyond(stands, carried, travels)));
   if (!load.need) return load;
   const efficiency = drive?.efficiency ?? DEFAULT_GEAR_EFFICIENCY;
   const factor = Math.max(motor?.demand?.safetyFactor ?? 0, context.safetyFactor);
@@ -268,12 +260,12 @@ function loadOn(assembly: AssemblyDocument, layout: Layout, drawing: Layout, poi
 
 /** Every joint of the layout with what it has to give. */
 export function jointLoads(current: AssemblyDocument, context: LoadContext): JointLoad[] {
-  const assembly = asDrawn(current), layout = layoutOf(assembly), travels = travelsOf(assembly, context.rebuilt);
-  return layout.points.flatMap(point => point.joint ? [loadOn(assembly, layout, layoutOf(current), { ...point, joint: point.joint }, context, travels)] : []);
+  const stands = standing(current), travels = travelsOf(stands.assembly, context.rebuilt);
+  return layoutOf(stands.assembly).points.flatMap(point => point.joint ? [loadOn(stands, { ...point, joint: point.joint }, context, travels)] : []);
 }
 
 /** What the motor `driver` is asked for at one joint of the layout to turn the mate `mateId` there, or null when the point is no joint. */
 export function jointLoadFor(current: AssemblyDocument, pointId: string, driver: AssemblyInstance, mateId: string, context: LoadContext): JointLoad | null {
-  const assembly = asDrawn(current), layout = layoutOf(assembly), point = pointOf(layout, pointId);
-  return point?.joint ? loadOn(assembly, layout, layoutOf(current), { ...point, joint: point.joint }, context, travelsOf(assembly, context.rebuilt), { driver, mateId }) : null;
+  const stands = standing(current), point = pointOf(layoutOf(stands.assembly), pointId);
+  return point?.joint ? loadOn(stands, { ...point, joint: point.joint }, context, travelsOf(stands.assembly, context.rebuilt), { driver, mateId }) : null;
 }

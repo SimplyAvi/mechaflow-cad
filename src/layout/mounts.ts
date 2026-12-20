@@ -88,73 +88,115 @@ const moved = (item: AssemblyInstance, by: Matrix4 | undefined): AssemblyInstanc
 
 const slides = (mate: Mate): boolean => mateDofs(mate.kind).some(dof => dof !== 'rz');
 
-/** What each stand-in and point of the layout goes with when something slides, by id. A stand-in goes with its part;
- * one with no part, with the part its joint slides, else with the point it hangs from. A point goes with the link
- * that leads to it. A mounted component nothing is mated under, and what hangs from it, goes as it is drawn. */
-export function holdersOf(assembly: AssemblyDocument): Map<string, string> {
+/** The one thing that each component, point and stand-in rides on, by id: whatever moves that moves it too.
+ * A component rides on the one it is mated to, nearer the ground; one that nothing is mated under, on what it is drawn
+ * on. A stand-in rides on its part, or with no part on what its near point carries. A point rides on the link that
+ * leads to it, and the first point of a chain on the part standing there that is nearest the ground. */
+function ridesOf(assembly: AssemblyDocument): Map<string, string> {
   const layout = layoutOf(assembly), parents = parentEnds(layout, madeEnds(assembly)), links = layout.standIns.filter(isLink);
-  const atPoint = (pointId: string): string | undefined => {
-    const incoming = links.find(link => parents.has(link.id) && parents.get(link.id) !== pointId && otherEnd(link, parents.get(link.id)!) === pointId);
-    return incoming && (bodyOf(assembly, incoming.id)?.id ?? beyond(parents.get(incoming.id)!));
+  const tree = mateTree(assembly), order = new Map(tree.joints.map((joint, i) => [joint.childId, i]));
+  const rides = new Map(tree.joints.map(joint => [joint.childId, joint.parentId]));
+  const nearest = (items: AssemblyInstance[]) => [...items].sort((a, b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1))[0]?.id;
+  const bodies = (items: Layout['standIns']) => items.flatMap(item => bodyOf(assembly, item.id) ?? []);
+  const from = (pointId: string) => links.filter(link => parents.get(link.id) === pointId);
+  // What a sliding joint moves rides on the first part it slides, a link's before any other.
+  const beyond = (pointId: string): string => {
+    const slid = new Set(assembly.mates.filter(mate => mate.metadata[LAYOUT_JOINT] === pointId && slides(mate)).map(mate => mate.ends[1].instanceId));
+    return [...bodies(from(pointId)), ...mountedAt(assembly, pointId)].find(item => slid.has(item.id))?.id ?? pointId;
   };
-  const beyond = (pointId: string): string | undefined => {
-    const sliding = assembly.mates.filter(mate => mate.metadata[LAYOUT_JOINT] === pointId && slides(mate)).map(mate => mate.ends[1].instanceId);
-    return sliding.find(id => links.some(link => bodyOf(assembly, link.id)?.id === id)) ?? sliding[0] ?? atPoint(pointId);
+  const drawnOn = (item: Layout['standIns'][number]): string | undefined => {
+    if (item.shape.kind === 'box') return item.shape.atId;
+    const near = parents.get(item.id);
+    return near === undefined ? undefined : beyond(near);
   };
-  const above = (item: Layout['standIns'][number]) => isLink(item) ? parents.has(item.id) ? beyond(parents.get(item.id)!) : undefined
-    : item.shape.kind === 'box' ? atPoint(item.shape.atId) : undefined;
-  const holders = new Map<string, string>();
-  const hold = (id: string, holder: string | undefined) => { if (holder !== undefined) holders.set(id, holder); };
-  for (const point of layout.points) hold(point.id, atPoint(point.id));
-  for (const item of layout.standIns) hold(item.id, bodyOf(assembly, item.id)?.id ?? above(item));
-  const tree = mateTree(assembly), held = new Set(tree.joints.map(joint => joint.childId));
-  for (const item of assembly.instances) {
-    const mount = mountOf(item), group = tree.groups.get(item.id)!;
-    if (!mount || held.has(item.id)) continue;
-    const standIn = mount.standInId !== undefined ? standInOf(layout, mount.standInId) : undefined;
-    const holder = mount.pointId === undefined ? standIn && above(standIn) : isMotor(assembly, item) ? atPoint(mount.pointId) : beyond(mount.pointId);
-    if (holder === undefined || group.includes(holder)) continue;
-    for (const id of group) holders.set(id, id === item.id ? holder : item.id);
+  const ride = (id: string, on: string | undefined) => { if (on !== undefined) rides.set(id, on); };
+  for (const item of layout.standIns) ride(item.id, bodyOf(assembly, item.id)?.id ?? drawnOn(item));
+  for (const { id } of layout.points) {
+    const incoming = links.find(link => parents.has(link.id) && parents.get(link.id) !== id && otherEnd(link, parents.get(link.id)!) === id);
+    const mounted = mountedAt(assembly, id), boxes = layout.standIns.filter(item => item.shape.kind === 'box' && item.shape.atId === id);
+    ride(id, incoming?.id ?? nearest([...mounted.filter(item => isMotor(assembly, item)), ...bodies([...from(id), ...boxes]), ...mounted]));
   }
-  return holders;
+  for (const item of assembly.instances) {
+    const mount = mountOf(item);
+    if (!mount || order.has(item.id)) continue;
+    const standIn = mount.standInId === undefined ? undefined : standInOf(layout, mount.standInId);
+    const on = mount.pointId === undefined ? standIn && drawnOn(standIn) : isMotor(assembly, item) ? mount.pointId : beyond(mount.pointId);
+    const group = tree.groups.get(item.id)!;
+    if (on !== undefined && !under(rides, on).some(id => group.includes(id))) rides.set(item.id, on);
+  }
+  return rides;
 }
 
-/** How far a mounted component stands from where it is drawn. */
-export function offDrawing(assembly: AssemblyDocument, instanceId: string | undefined): Matrix4 {
-  const item = assembly.instances.find(other => other.id === instanceId), mount = item && mountOf(item);
-  return mount && !near(poseMatrix(item), poseMatrix(mount.drawn)) ? poseMatrix(item).multiply(poseMatrix(mount.drawn).invert()) : new Matrix4();
+/** Something and all it rides on, down to the ground. */
+export function under(rides: ReadonlyMap<string, string>, id: string): string[] {
+  const chain = new Set<string>();
+  for (let at: string | undefined = id; at !== undefined && !chain.has(at); at = rides.get(at)) chain.add(at);
+  return [...chain];
+}
+
+/** An assembly as its drawing has it. */
+export interface Standing {
+  /** With its components, and the points of its layout, where they stand. */
+  assembly: AssemblyDocument;
+  /** The layout as it is drawn. */
+  drawing: Layout;
+  rides: ReadonlyMap<string, string>;
+  /** How far a point or stand-in stands from where it is drawn: as far as what it rides on. */
+  offDrawing: (id: string) => Matrix4;
 }
 
 /** The assembly as its drawing has it, whatever its joints were dragged to: every mate that moves at its zero, or the
- * nearest value its limits allow, and what is on the layout where it is drawn. What is beyond a slide stands where
- * the slide puts it, which is off the drawing when it is held static there or was made there, and the points go along. */
-export function asDrawn(current: AssemblyDocument): AssemblyDocument {
+ * nearest value its limits allow, and what is on the layout where it is drawn. A slide puts what it moves where its
+ * mates say, which is off the drawing when it is held static there or was made there, and all that rides on that goes
+ * as far. */
+export function standing(current: AssemblyDocument): Standing {
   const assembly = driveMates(current, Object.fromEntries(current.mates.map(mate => [mate.id, { tx: 0, ty: 0, tz: 0, rz: 0 }])));
-  const items = new Map(assembly.instances.map(item => [item.id, item])), carriers = carriersOf(assembly);
-  const drawn = (id: string) => poseMatrix(mountOf(items.get(id)!)!.drawn);
-  const moves = new Map(assembly.instances.map(({ id }) => {
-    const carrier = carriers.get(id);
-    return [id, carrier !== undefined && mountOf(items.get(carrier)!) ? drawn(carrier).multiply(poseMatrix(items.get(carrier)!).invert()) : new Matrix4()];
-  }));
-  const beyond = new Set<string>();
-  for (const { mate, parentId, childId } of mateTree(assembly).joints) {
-    if (!beyond.has(parentId) && !slides(mate)) continue;
-    beyond.add(childId);
-    const by = moves.get(parentId)!;
-    moves.set(childId, mate.metadata[LAYOUT_JOINT] === undefined || slides(mate) ? by
-      : by.clone().multiply(poseMatrix(items.get(parentId)!)).multiply(drawn(parentId).invert()).multiply(drawn(childId)).multiply(poseMatrix(items.get(childId)!).invert()));
-  }
-  const placed = { ...assembly, instances: assembly.instances.map(item => moved(item, moves.get(item.id))) };
-  if (!assembly.layout) return placed;
-  const holders = holdersOf(placed);
-  const points = assembly.layout.points.map(point => {
-    const off = offDrawing(placed, holders.get(point.id));
+  const items = new Map(assembly.instances.map(item => [item.id, item])), carriers = carriersOf(assembly), rides = ridesOf(assembly);
+  const joints = new Map(mateTree(assembly).joints.map(joint => [joint.childId, joint]));
+  const pose = (id: string) => poseMatrix(items.get(id)!);
+  const drawn = (id: string) => { const item = items.get(id), mount = item && mountOf(item); return mount ? poseMatrix(mount.drawn) : null; };
+
+  const offs = new Map<string, Matrix4>(), moves = new Map<string, Matrix4>();
+  /** How far something stands from where it is drawn. */
+  const offDrawing = (id: string): Matrix4 => {
+    const known = offs.get(id);
+    if (known) return known.clone();
+    offs.set(id, new Matrix4());
+    const place = drawn(id), on = rides.get(id);
+    const off = place ? moveOf(id).multiply(pose(id)).multiply(place.invert()) : on === undefined || items.has(id) ? new Matrix4() : offDrawing(on);
+    offs.set(id, near(off, new Matrix4()) ? new Matrix4() : off);
+    return offs.get(id)!.clone();
+  };
+  /** What brings a component from where its mates alone put it to where it stands. */
+  const moveOf = (id: string): Matrix4 => {
+    const known = moves.get(id);
+    if (known) return known.clone();
+    // The nearest component under it that is on the layout, or the last, and whether it slides on that.
+    let base = id, slid = false;
+    do {
+      const joint = joints.get(base);
+      if (!joint) break;
+      slid ||= slides(joint.mate);
+      base = joint.parentId;
+    } while (!drawn(base));
+    const place = drawn(id), on = rides.get(id), carrier = carriers.get(id);
+    const toDrawing = (at: string, off: Matrix4) => off.multiply(drawn(at)!).multiply(pose(at).invert());
+    const move = base !== id && (slid || !place) ? moveOf(base)
+      : place ? toDrawing(id, base !== id ? offDrawing(base) : on === undefined ? new Matrix4() : offDrawing(on))
+        : carrier !== undefined && drawn(carrier) ? toDrawing(carrier, new Matrix4()) : new Matrix4();
+    moves.set(id, move);
+    return move.clone();
+  };
+
+  const instances = assembly.instances.map(item => moved(item, moveOf(item.id)));
+  const points = assembly.layout?.points.map(point => {
+    const off = offDrawing(point.id);
     return {
       ...point, atMm: new Vector3(...point.atMm).applyMatrix4(off).toArray(),
       ...point.joint && { joint: { ...point.joint, axis: new Vector3(...point.joint.axis).transformDirection(off).toArray() } },
     };
   });
-  return { ...placed, layout: { ...assembly.layout, points } };
+  return { assembly: { ...assembly, instances, ...points && { layout: { ...assembly.layout!, points } } }, drawing: layoutOf(assembly), rides, offDrawing };
 }
 
 /** The movement that takes a mounted component from the old layout to the new one, or null when nothing it stands on moved. */
