@@ -1,6 +1,7 @@
-/* Measuring from photos, in four steps: print the marker sheet, add three photos of the arm on it,
- * correct the dots and outlines drawn over them, and compare with the tape before the table is
- * filled. The photos are held only while this is open: closing it discards them. */
+/* Measuring from photos, in four steps: print the marker sheet, add three photos of the arm on it
+ * (taken live with the computer's camera, or chosen as files), correct the dots and outlines drawn
+ * over them, and compare with the tape before the table is filled. The photos are held only while
+ * this is open: closing it discards them. */
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import type { MeasuredReference } from '../../precision/documents';
 import { saveFile } from '../../print/saveFile';
@@ -8,6 +9,9 @@ import type { Units } from '../../units/units';
 import { disagreements, isFromPhoto, photoLines, RETAKE_MM, type Line, type PhotoValue } from '../photoValues';
 import { project, type Camera, type Pixel, type V3 } from './camera';
 import { createWorkerVision, decodePhoto, type Vision } from './client';
+import { openFeed, type OpenFeed } from './feed';
+import type { Shot } from './guide';
+import { LiveCapture } from './LiveCapture';
 import { DISAGREE_MM, fitLines, placeDots, type Dots, type LineFit } from './fit';
 import { guessEdges, lineAcross, REACH_MM, type EdgeMark } from './outline';
 import { PhotoStage, type Crop, type Handle, type Stroke } from './PhotoStage';
@@ -35,7 +39,7 @@ type Slot =
   | { state: 'empty' }
   | { state: 'reading' }
   | { state: 'bad'; reason: string }
-  | { state: 'ready'; photo: Photo; markers: FoundMarker[] };
+  | { state: 'ready'; photo: Photo; markers: FoundMarker[]; /** The camera that took it here, none for a file. */ cameraId?: string };
 type Pair = [Pixel | null, Pixel | null];
 const NO_DOTS = (): Pair[] => SHOTS.map(() => [null, null]);
 
@@ -47,9 +51,10 @@ interface Props {
   /** How photos are read and worked through; a test gives its own. */
   vision?: () => Vision;
   decode?: (file: Blob) => Promise<Photo>;
+  camera?: OpenFeed;
 }
 
-export function PhotoDialog({ reference, units, onFill, onClose, vision = createWorkerVision, decode = decodePhoto }: Props) {
+export function PhotoDialog({ reference, units, onFill, onClose, vision = createWorkerVision, decode = decodePhoto, camera = openFeed }: Props) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState(0);
@@ -62,6 +67,9 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
   const [edited, setEdited] = useState<Readonly<Record<string, Pixel>>>({});
   const [leaving, setLeaving] = useState(false);
   const [sheetNote, setSheetNote] = useState('');
+  /** The photos the camera is still to take, in the order it takes them; none while it is off. */
+  const [queue, setQueue] = useState<Shot[]>([]);
+  const [cameraId, setCameraId] = useState<string>();
 
   const worker = useRef<Vision | null>(null);
   const engine = () => worker.current ??= vision();
@@ -100,13 +108,18 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
     ? 'The squares do not line up. Lay the sheet flat and take it again at the same zoom.' : problem) : null;
   const usable = cameras !== null && angles !== null && angles.every(problem => !problem);
 
-  const addPhoto = async (index: number, file: File | undefined) => {
-    if (!file) return;
+  /** Empties a slot for another photo, and forgets what was marked on the last. */
+  const replace = (index: number) => {
     const choice = ++chosen.current[index]!;
-    const set = (slot: Slot) => { if (chosen.current[index] === choice) setSlots(now => now.map((item, i) => i === index ? slot : item)); };
-    set({ state: 'reading' });
     setDots(now => now.map((pair, i): Pair => i === index ? [null, null] : pair));
     setEdited(now => Object.fromEntries(Object.entries(now).filter(([key]) => !key.startsWith(`${index}:`))));
+    return (slot: Slot) => { if (chosen.current[index] === choice) setSlots(now => now.map((item, i) => i === index ? slot : item)); };
+  };
+
+  const addPhoto = async (index: number, file: File | undefined) => {
+    if (!file) return;
+    const set = replace(index), choice = chosen.current[index];
+    set({ state: 'reading' });
     try {
       const photo = await decode(file);
       if (chosen.current[index] !== choice) return;
@@ -138,6 +151,22 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
   const fits = useMemo(() => arm && cameras && guesses ? fitLines(cameras, arm.frame, lines.map((line, k) => ({
     ...line, edges: SHOTS.map((_, i) => [edge(i, k, 0), edge(i, k, 1)].flatMap(mark => mark?.found ? [mark.at] : [])),
   }))) : [], [arm, cameras, guesses, lines, edge]);
+
+  const addCapture = (shot: Shot, photo: Photo, markers: FoundMarker[], from: string) => {
+    replace(shot)({ state: 'ready', photo, markers, cameraId: from });
+    setQueue(queue.filter(item => item !== shot));
+    setVersion(now => now + 1);
+  };
+
+  /** The photos are worked through with one focal length, so they should all come from one camera. */
+  const mixed = new Set(slots.flatMap(slot => slot.state === 'ready' ? [slot.cameraId ?? null] : [])).size > 1;
+  /** The photos not yet there or not usable. */
+  const refused = slots.flatMap((slot, i) => slot.state !== 'ready' || angles?.[i] || armAngles?.[i] ? [i as Shot] : []);
+  /** What the camera would take: those, or all three again when none is refused by itself or they come from different cameras. */
+  const wantedShots: readonly Shot[] = refused.length && !(ready && mixed) ? refused : [0, 1, 2];
+  const live = step === 1 && queue.length > 0;
+  /** The other side photo, when the camera is about to take one of the two. */
+  const otherSlot = live && queue[0] !== 0 && !queue.includes(queue[0] === 1 ? 2 : 1) ? slots[queue[0] === 1 ? 2 : 1] : undefined;
 
   const agreed = fits.filter(fit => fit.missMm <= DISAGREE_MM);
   const canFill = arm !== null && !arm.moved && agreed.length > 0;
@@ -208,7 +237,20 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
         </div>
       </div>}
 
-      {step === 1 && <>
+      {live && <LiveCapture queue={queue} titles={SHOTS.map(shot => shot.title)} names={SHOTS.map(shot => shot.short)} across={otherSlot?.state === 'ready' ? otherSlot.photo : null}
+        barMm={barMm!} printed={printed} engine={engine} open={camera} cameraId={cameraId} onCameraId={setCameraId} onCapture={addCapture}
+        onUpload={() => setQueue([])} />}
+
+      {step === 1 && !live && <>
+        {mixed && <p className="photo-problem" role="alert">These photos come from different cameras, or from both files and the camera. Take all three with the same camera, or the sizes can come out wrong.</p>}
+        {(!ready || current) && slots.every(slot => slot.state !== 'reading') && <div className="live-offer">
+          <div>
+            <h3>Take them with the camera</h3>
+            <p>The app watches the printed squares, says where to move the phone and takes each photo itself. Use an iPhone as this computer’s camera, or a webcam.</p>
+          </div>
+          <button type="button" className={refused.length ? 'primary' : undefined} onClick={() => setQueue([...wantedShots])}>{wantedShots.length < SHOTS.length ? 'Retake with the camera' : ready ? 'Retake all three with the camera' : 'Start the camera'}</button>
+          <p className="photo-quiet">Or upload photos instead, below.</p>
+        </div>}
         <div className="photo-slots">
           {SHOTS.map((shot, i) => {
             const slot = slots[i]!, problem = slot.state === 'bad' ? slot.reason : angles?.[i] || armAngles?.[i] || '';
@@ -243,11 +285,11 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
         <button type="button" autoFocus onClick={() => setLeaving(false)}>Keep working</button>
         <button type="button" onClick={onClose}>Discard and close</button>
       </div> : <>
-        <p className="photo-quiet" id={`${id}-blocked`} role="status">{blocked}</p>
+        <p className="photo-quiet" id={`${id}-blocked`} role="status">{live ? '' : blocked}</p>
         <div className="dialog-actions">
-          {step > 0 && <button type="button" onClick={() => setStep(step - 1)}>Back</button>}
+          {step > 0 && <button type="button" onClick={() => { setQueue([]); setStep(step - 1); }}>Back</button>}
           {step < 3
-            ? <button type="button" className="primary" disabled={blocked !== ''} aria-describedby={`${id}-blocked`} onClick={() => setStep(step + 1)}>Next</button>
+            ? <button type="button" className="primary" disabled={live || blocked !== ''} aria-describedby={`${id}-blocked`} onClick={() => setStep(step + 1)}>Next</button>
             : <button type="button" className="primary" disabled={!canFill} onClick={() => {
               onFill(agreed.map(({ id: line, distanceMm, widthMm, circumferenceMm }) => ({ id: line, distanceMm, widthMm, circumferenceMm })));
               onClose();

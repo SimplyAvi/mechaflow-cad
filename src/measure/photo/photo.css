@@ -108,7 +108,54 @@
 .photo-leave { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
 .precision-app .photo-leave p { margin: 0 auto 0 0; font-weight: 600; }
 
+/* Offering the camera, above the three places for chosen files. */
+.live-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin-bottom: 14px; padding: 12px 14px; border-left: 3px solid var(--pw-blue); border-radius: 0 8px 8px 0; background: #eef4fb; }
+.live-offer > div { flex: 1 1 320px; }
+.precision-app .live-offer h3 { margin: 0; }
+.precision-app .photo-dialog .live-offer > p { flex-basis: 100%; margin: 0; }
+
+/* The live picture takes the room, with what to do beside it, large enough to read from where the
+ * phone is held. */
+.live { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; min-height: 100%; --live-height: max(240px, calc(min(860px, 100dvh - 32px) - 210px)); }
+.live-view { display: flex; align-items: flex-start; justify-content: center; min-width: 0; }
+.live-frame { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: var(--live-height); border: 3px solid var(--pw-graphite); border-radius: 10px; background: #16202c; overflow: hidden; transition: border-color 0.15s; }
+.live-frame[data-ready] { border-color: #1f8a4c; }
+.live-frame video, .live-frame svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.live-frame video { object-fit: contain; }
+.live-frame svg { pointer-events: none; }
+.live-frame polygon { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.live-sheet { stroke: #35d7ff; stroke-width: 3px; }
+.live-square { stroke: #ffd400; stroke-width: 2px; }
+.live-frame[data-ready] .live-sheet { stroke: #5ee08f; }
+.precision-app .photo-dialog .live-taken { position: absolute; top: 10px; left: 50%; margin: 0; padding: 6px 12px; transform: translateX(-50%); border-radius: 999px; background: #1f6f41; color: white; font-weight: 600; white-space: nowrap; animation: live-taken 0.25s ease-out; }
+@keyframes live-taken { from { opacity: 0; transform: translate(-50%, -8px); } }
+
+.live-side { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.live-shots { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; padding: 0; list-style: none; color: var(--pw-muted); font-size: 11px; }
+.precision-app .live-shots li { display: flex; align-items: center; gap: 4px; margin: 0; }
+.live-shots li span { display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--pw-line); border-radius: 50%; }
+.live-shots li[data-state="now"] { color: var(--pw-graphite); font-weight: 600; }
+.live-shots li[data-state="now"] span { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.live-shots li[data-state="done"] span { border-color: #1f8a4c; color: #1f6f41; }
+.precision-app .live-side h3 { margin: 4px 0 0; }
+.live-instruction { box-sizing: border-box; width: 100%; min-height: 116px; padding: 10px 12px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; transition: background-color 0.15s, border-color 0.15s; }
+.live-instruction[data-ready] { border-color: #1f8a4c; background: #e9f6ee; }
+.precision-app .photo-dialog .live-say { margin: 0; color: var(--pw-graphite); font-size: 24px; font-weight: 700; line-height: 1.2; }
+.precision-app .photo-dialog .live-why { color: var(--pw-muted); }
+.live-hold { height: 6px; margin-top: 8px; border-radius: 3px; overflow: hidden; }
+.live-hold:has(span) { background: var(--pw-line); }
+.live-hold span { display: block; height: 100%; background: #1f8a4c; transform-origin: left; animation: live-hold linear forwards; }
+@keyframes live-hold { from { transform: scaleX(0); } }
+.live-camera { display: flex; flex-direction: column; gap: 4px; width: 100%; font-weight: 600; }
+.live-camera select { min-height: 32px; max-width: 100%; font: inherit; font-weight: 400; }
+
+@media (prefers-reduced-motion: reduce) {
+  .live-frame, .live-instruction { transition: none; }
+  .precision-app .photo-dialog .live-taken, .live-hold span { animation: none; }
+}
+
 @media (max-width: 760px) {
+  .live { grid-template-columns: minmax(0, 1fr); --live-height: 46dvh; }
   .precision-dialog.photo-dialog { width: calc(100vw - 8px); max-width: none; height: calc(100dvh - 8px); max-height: none; }
   .photo-head, .photo-body, .photo-foot { padding-left: 12px; padding-right: 12px; }
   .photo-stage { --photo-height: 52dvh; }

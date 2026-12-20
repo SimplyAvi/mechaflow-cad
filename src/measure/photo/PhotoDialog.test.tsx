@@ -54,7 +54,7 @@ function open(change: (reference: MeasuredReference) => void = () => {}) {
   reference.readings[2]!.circumferenceMm = 240;
   const calls = { onFill: vi.fn(), onClose: vi.fn(), dispose: vi.fn() };
   const view = render(<PhotoDialog reference={reference} units={unitsFor('metric')} onFill={calls.onFill} onClose={calls.onClose}
-    vision={() => ({ find: async photo => findMarkers(cv, photo), solve: async (views, bar) => solveCameras(cv, views, bar), dispose: calls.dispose })}
+    vision={() => ({ find: async photo => findMarkers(cv, photo), look: vi.fn(), solve: async (views, bar) => solveCameras(cv, views, bar), dispose: calls.dispose })}
     decode={async file => photoNamed((file as File).name)} />);
   return { reference, ...calls, view };
 }
@@ -329,7 +329,7 @@ describe('measuring from photos', () => {
 
   it('lets go of a photo still being read when it closes, and starts no worker for it', async () => {
     let read = (_photo: RenderedPhoto) => {};
-    const made = vi.fn(() => ({ find: vi.fn(), solve: vi.fn(), dispose: vi.fn() }));
+    const made = vi.fn(() => ({ find: vi.fn(), look: vi.fn(), solve: vi.fn(), dispose: vi.fn() }));
     const view = render(<PhotoDialog reference={newReference('2026-12-19')} units={unitsFor('metric')} onFill={vi.fn()} onClose={vi.fn()}
       vision={made} decode={() => new Promise<RenderedPhoto>(resolve => { read = resolve; })} />);
     toPhotos();

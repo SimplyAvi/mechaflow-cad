@@ -1,11 +1,16 @@
 /* The window's side of photo measuring: reading a chosen file into pixels, and asking the worker
  * about them. Everything stays on this computer. */
 
+import type { Camera } from './camera';
 import type { Photo, Solved, View, FoundMarker } from './vision';
 import type { VisionRequest, VisionResponse } from './vision.worker';
 
+/** What one frame of a live picture shows: the squares, and roughly where the phone is. */
+export interface Seen { markers: FoundMarker[]; camera: Camera | null }
+
 export interface Vision {
   find(photo: Photo): Promise<FoundMarker[]>;
+  look(photo: Photo, barMm: number): Promise<Seen>;
   solve(views: View[], barMm: number): Promise<Solved>;
   dispose(): void;
 }
@@ -22,7 +27,7 @@ export function createWorkerVision(spawn: () => Worker = () => new Worker(new UR
     worker = null;
     for (const [id, settle] of [...pending]) settle({ id, ok: false, message });
   };
-  const request = <T>(body: { kind: 'find'; photo: Photo } | { kind: 'solve'; views: View[]; barMm: number }) => new Promise<T>((resolve, reject) => {
+  const request = <T>(body: { kind: 'find'; photo: Photo } | { kind: 'look'; photo: Photo; barMm: number } | { kind: 'solve'; views: View[]; barMm: number }) => new Promise<T>((resolve, reject) => {
     if (typeof Worker === 'undefined') {
       reject(Error('This browser cannot measure from photos.'));
       return;
@@ -44,13 +49,14 @@ export function createWorkerVision(spawn: () => Worker = () => new Worker(new UR
   });
   return {
     find: photo => request({ kind: 'find', photo }),
+    look: (photo, barMm) => request({ kind: 'look', photo, barMm }),
     solve: (views, barMm) => request({ kind: 'solve', views, barMm }),
     dispose: () => stop('Photo measuring was closed.'),
   };
 }
 
 /** Longer sides than this are scaled down: it is already a finer picture than the sizes need. */
-const LONGEST_PX = 4096;
+export const LONGEST_PX = 4096;
 
 /** The pixels of a chosen image file, turned the way it was held. Only pixels come out: the file's
  * name, date, camera and place are never read. */

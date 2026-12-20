@@ -114,6 +114,7 @@
     "car.unsupported",
     "car.workspace-intent",
     "forearm.measure-arm",
+    "forearm.measure-live",
     "forearm.measure-photos",
     "hand.analysis",
     "hand.asks-kind",
