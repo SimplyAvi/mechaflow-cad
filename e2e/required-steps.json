@@ -115,6 +115,7 @@
     "car.workspace-intent",
     "forearm.cuff",
     "forearm.measure-arm",
+    "forearm.measure-live",
     "forearm.measure-photos",
     "hand.analysis",
     "hand.asks-kind",

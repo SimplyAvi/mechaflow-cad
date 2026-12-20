@@ -1327,8 +1327,8 @@ export const partPictures = (id: string): Step => ({
 
     // Browsing is by picture: each option shows its part, and a list is one press away.
     await expect(parts.getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(options).toHaveCount(123);
-    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(123);
+    await expect(options).toHaveCount(128);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(128);
 
     // Words people use find parts the catalog names differently.
     for (const [words, name] of [
@@ -6394,6 +6394,26 @@ export const powerBudget = (id: string, sentence: string, kind: RegExp): Step =>
   },
 });
 
+/** Every address outside this computer that the page asks for from now on. */
+function requestsElsewhere(page: StepContext['page']): string[] {
+  const elsewhere: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (/^https?:$/.test(url.protocol) && !['127.0.0.1', 'localhost'].includes(url.hostname)) elsewhere.push(url.href);
+  });
+  return elsewhere;
+}
+
+/** Downloads the open design with its body measurements and gives what the file holds. */
+async function downloadMeasured(page: StepContext['page'], name: string): Promise<string> {
+  await documentCommand(page, 'Download').click();
+  const question = page.getByRole('dialog', { name: `Download ${name}` });
+  await question.getByRole('checkbox', { name: 'Include body measurements' }).check();
+  const download = page.waitForEvent('download');
+  await question.getByRole('button', { name: 'Download' }).click();
+  return readFileSync(await (await download).path(), 'utf8');
+}
+
 export const measurePhotos = (id: string): Step => ({
   id: `${id}.measure-photos`,
   title: 'An arm measured from three photos of it on the printed sheet fills the table beside the tape, asks again where the two disagree, and keeps the numbers and nothing of the photos',
@@ -6419,11 +6439,7 @@ export const measurePhotos = (id: string): Step => ({
       const { halfWidth, halfDepth } = sizeAt(FOREARM, atMm);
       return { width: 2 * halfWidth, around: aroundOval(halfWidth, halfDepth) };
     };
-    const elsewhere: string[] = [];
-    page.on('request', (request) => {
-      const url = new URL(request.url());
-      if (/^https?:$/.test(url.protocol) && !['127.0.0.1', 'localhost'].includes(url.hostname)) elsewhere.push(url.href);
-    });
+    const elsewhere = requestsElsewhere(page);
 
     await openWorkspace(context);
     const dialog = await newDesign(context);
@@ -6528,15 +6544,115 @@ export const measurePhotos = (id: string): Step => ({
     await documentCommand(page, 'Measure arm').click();
     await expect(panel.locator('[data-from="photo"]')).toHaveCount(8);
 
-    await documentCommand(page, 'Download').click();
-    const question = page.getByRole('dialog', { name: `Download ${name}` });
-    await question.getByRole('checkbox', { name: 'Include body measurements' }).check();
-    const download = page.waitForEvent('download');
-    await question.getByRole('button', { name: 'Download' }).click();
-    const kept = readFileSync(await (await download).path(), 'utf8');
+    const kept = await downloadMeasured(page, name);
     expect(kept).toContain('"used"');
     expect(kept).not.toContain('51.5007');
     expect(kept).not.toContain('arm-photo');
+    expect(kept.length).toBeLessThan(20_000);
+    expect(elsewhere).toEqual([]);
+  },
+});
+
+/** What a test says to the simulated phone in the page. */
+type SimulatedPhone = { point: (picture: string) => Promise<void> };
+
+export const measureLive = (id: string): Step => ({
+  id: `${id}.measure-live`,
+  title: 'With the computer\u2019s camera the app says which way to move the phone, takes each of the three photos itself once it is well placed and still, fills the table from them, and keeps nothing of the picture',
+  run: async (context) => {
+    const { page, expect } = context;
+    // The camera is a canvas showing rendered pictures of an arm of known size, as a media stream.
+    await page.addInitScript(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1600;
+      canvas.height = 1200;
+      let shown: HTMLImageElement | null = null;
+      const draw = () => { if (shown) canvas.getContext('2d')!.drawImage(shown, 0, 0, canvas.width, canvas.height); };
+      setInterval(draw, 66);
+      const phone: SimulatedPhone = { point: async (picture) => { const image = new Image(); image.src = picture; await image.decode(); shown = image; draw(); } };
+      const tracks: MediaStreamTrack[] = [];
+      Object.assign(window, { simulatedPhone: phone, simulatedTracks: tracks });
+      navigator.mediaDevices.getUserMedia = async () => {
+        const stream = canvas.captureStream(15);
+        tracks.push(...stream.getTracks());
+        return stream;
+      };
+      navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput', deviceId: 'simulated', label: 'Simulated phone', groupId: '' } as MediaDeviceInfo];
+    });
+    const [above, one, other] = shots(1600 / 2016, SIDE_ASKED);
+    // The first side is first seen from too high and toward the elbow end.
+    const plan = { above: above!, high: { ...one!, elevation: 55 }, endOn: { ...one!, azimuth: -55 }, one: one!, other: other! };
+    const pictures = Object.fromEntries(Object.entries(plan).map(([name, shot], index) => [
+      name, `data:image/png;base64,${toPng(render(FOREARM, shot, { seed: 11 + index, page: PAGES.a3, samples: 1 }), '').toString('base64')}`,
+    ]));
+    const point = (name: keyof typeof plan) => page.evaluate((picture) => (window as unknown as { simulatedPhone: SimulatedPhone }).simulatedPhone.point(picture), pictures[name]!);
+    const cameraOff = () => page.evaluate(() => (window as unknown as { simulatedTracks: MediaStreamTrack[] }).simulatedTracks.every((track) => track.readyState === 'ended'));
+    const elsewhere = requestsElsewhere(page);
+
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Measure something' }).click();
+    const panel = page.getByRole('complementary', { name: 'Measure' });
+    await panel.getByRole('button', { name: 'Measure from photos\u2026' }).click();
+    const photos = page.getByRole('dialog', { name: 'Measure from photos' });
+    await photos.getByRole('textbox').fill('100');
+    const next = photos.getByRole('button', { name: 'Next' });
+    await next.click();
+    await page.screenshot({ path: context.outputPath('live-offer.png') });
+
+    await photos.getByRole('button', { name: 'Start the camera' }).click();
+    await point('endOn');
+    const instruction = (text: string) => expect(photos.getByRole('region', { name: /^Photo \d of 3/ }).getByText(text, { exact: true })).toBeVisible();
+    await instruction('Move over the arm');
+    await expect(photos.getByTestId('sheet-outline')).toBeAttached();
+    await page.screenshot({ path: context.outputPath('live-above-aiming.png') });
+    await point('above');
+    await expect(photos.getByRole('heading', { name: 'Photo 2 of 3: From one side' })).toBeVisible();
+    await point('high');
+    await instruction('Lower the phone');
+    await page.screenshot({ path: context.outputPath('live-side-lower.png') });
+    await point('endOn');
+    await instruction('Move toward the wrist');
+    await page.screenshot({ path: context.outputPath('live-side-wrist.png') });
+    await point('one');
+    await instruction('Hold still');
+    await page.screenshot({ path: context.outputPath('live-side-still.png') });
+    await expect(photos.getByRole('heading', { name: 'Photo 3 of 3: From the other side' })).toBeVisible();
+    await instruction('Go to the other side');
+    await page.screenshot({ path: context.outputPath('live-side-across.png') });
+    await point('other');
+
+    await expect(photos.getByText(/of 10 squares read/)).toHaveCount(3);
+    await expect(next).toBeEnabled();
+    expect(await cameraOff(), 'the camera is let go once the photos are taken').toBe(true);
+    await page.screenshot({ path: context.outputPath('live-taken.png') });
+    await next.click();
+
+    const frame = photos.getByRole('group', { name: /with its marks/ });
+    for (const shot of [above!, one!, other!]) {
+      for (const dot of dotPlaces(FOREARM)) {
+        const [u, v] = seenAt(shot, dot);
+        const [left, top, width, height] = (await frame.locator('svg').getAttribute('viewBox'))!.split(' ').map(Number) as [number, number, number, number];
+        const box = (await frame.boundingBox())!;
+        await page.mouse.click(box.x + (u - left) / width * box.width, box.y + (v - top) / height * box.height);
+      }
+    }
+    await next.click();
+    await expect(photos.getByText('Movement check passed')).toBeVisible();
+    await photos.getByRole('button', { name: 'Fill the table' }).click();
+    const field = (name: string) => panel.getByRole('textbox', { name, exact: true });
+    for (const [index, atMm] of [15, 60, 105, 150].entries()) {
+      const { halfWidth, halfDepth } = sizeAt(FOREARM, atMm);
+      await expect(field(`Reading ${index + 1}, width`)).not.toHaveValue('');
+      expect(Math.abs(Number(await field(`Reading ${index + 1}, width`).inputValue()) - 2 * halfWidth)).toBeLessThanOrEqual(2);
+      expect(Math.abs(Number(await field(`Reading ${index + 1}, around`).inputValue()) - aroundOval(halfWidth, halfDepth))).toBeLessThanOrEqual(4);
+    }
+
+    const name = await page.getByRole('textbox', { name: 'Document name' }).inputValue();
+    await saveDocumentNamed(context, name);
+    const kept = await downloadMeasured(page, name);
+    expect(kept).toContain('"used"');
+    expect(kept).not.toContain('data:image');
     expect(kept.length).toBeLessThan(20_000);
     expect(elsewhere).toEqual([]);
   },

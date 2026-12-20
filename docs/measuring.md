@@ -16,11 +16,11 @@ The arm has the palm down. Also recorded are which arm, the posture, the date, n
 
 ## Measuring from photos
 
-**Measure from photos…**, under the table, fills the same table from three photos. Everything runs on this computer.
+**Measure from photos…**, under the table, fills the same table from three photos. Everything runs on this computer. A [stand](photo-stand.md) you can build holds the phone in the three places; it is not needed.
 
 1. **Print the marker sheet** at 100% and type what its 100 mm bar measures with a ruler. A sheet that printed a little off size is allowed for; one more than 20% off is refused. It needs [white well out to both sides](#white-round-the-arm): print it on A3 or Tabloid, or print it on A4 or US Letter and lay a sheet of white paper along each long side, edge to edge, without covering the squares.
 2. **Set up the arm**: bare, palm down, resting along the middle of the sheet, with a pen dot or small sticker on the back of the wrist at the crease and a second one a hand's length or more toward the elbow.
-3. **Take three photos** with one phone at one zoom: from above, and from each side, straight across the forearm, about **30° up from the table**, with the arm and the squares from the wrist end to the elbow end in view. A small drawing on the first step shows the three places. The arm must not move between them. Add each one by taking it there and then or choosing one already taken. The app reads the printed squares, works out where the phone was and says what is wrong with a photo it cannot use and which way to move the phone ([accepted angles](#accepted-angles)).
+3. **Take three photos** with one phone at one zoom: from above, and from each side, straight across the forearm, about **30° up from the table**, with the arm and the squares from the wrist end to the elbow end in view. A small drawing on the first step shows the three places. The arm must not move between them. Either let the app take them [with the computer's camera](#taking-the-photos-with-the-camera), or choose photo files already taken. The app reads the printed squares, works out where the phone was and says what is wrong with a photo it cannot use and which way to move the phone ([accepted angles](#accepted-angles)).
 4. **Mark the photos**: click the two dots in each. The app then guesses the arm's two edges at every line in every photo; drag each mark onto the edge, or select it and use the arrow keys (Shift for ten steps). An edge the app could not find, or whose colours it cannot tell apart ([darker skin](#darker-skin)), starts as a square mark with a "?", and counts for nothing until you move it. A magnifier follows the mark in hand, and the fitted ovals are drawn on the photo.
 5. **Compare and fill**: the photos' sizes are shown beside the table's before anything is filled.
 
@@ -37,6 +37,8 @@ The lines are the rows' distances; a row without one gets the suggested distance
 | From above | 60° or more | any |
 | Each side, from opposite sides | 18° to 50° (30° is asked for) | no more than 25° from straight across |
 
+[With the camera](#taking-the-photos-with-the-camera) the limits for taking a photo are a few degrees inside these.
+
 The app asks for 30° because a side photo from there says more about how deep the arm is than one from 45°: one mark a little off changes the way round by about 40% less (table below). In simulations with marks about 1 mm off, side angles of 20° to 35° measured best and 50° clearly worse, but narrowing the range would refuse more hand-held photos; aiming at 30°, about 1 set in 11 was refused for its angle already. Toward 18° expect to mark more edges yourself, especially with a dark table showing.
 
 The sides are checked against the sheet when the photos are added, and against the arm's own direction once both dots are marked. Steeper, or further along the arm, the photos say too little about how deep the arm is.
@@ -52,6 +54,18 @@ The sides are checked against the sheet when the photos are added, and against t
 This holds for the app's own guesses too: something the colour of the sheet's paper against the arm, such as a white sleeve, can be taken for its edge. So check every mark with the magnifier, and check a few lines by tape.
 
 **Photos are used, then discarded.** Only pixels are read from each file: its name, date, camera and location are never read. Nothing of a photo is saved, and closing the panel lets them go; the table keeps the distance, the width, the way round and which of them the photos gave.
+
+### Taking the photos with the camera
+
+**Start the camera**, on the second step, uses a camera of this computer: a webcam, or an iPhone the Mac offers as one, picked under **Camera**. The browser asks before the camera is used. Turn off Center Stage and other video effects, which reframe the picture, and keep one zoom for all three.
+
+The picture shows the sheet's outline and the squares it has read. One instruction at a time says what to do, such as **Lower the phone** or **Move toward the wrist**. The second side photo is asked for from across the table. When the angle is right, the forearm's part of the sheet is in the picture and nothing has moved for half a second, the photo takes itself and the next one is asked for. After the third the camera is let go and the photos are where chosen files would be, to be checked the same way; **Retake with the camera** takes again only those the checks refuse. When none is refused by itself, or the three come from different cameras or from both files and the camera, **Retake all three with the camera** takes the whole set again. Use it too when the arm moved or a photo is blurred or badly lit. **Upload photos instead** stops the camera at any time.
+
+The three photos should come from one camera. The app warns when they come from different cameras, or from both files and the camera, because the sizes can then come out wrong. It keeps them all and lets you go on.
+
+The angle is read from one frame and can be a few degrees out, so a photo takes itself only from inside the [accepted angles](#accepted-angles): 68° or more down from above, and 23° to 44° down and within 18° of straight across for a side. Frames are read in memory and dropped; the only ones kept are the three photos, as long as the panel is open.
+
+Tried only with a **simulated camera** showing rendered pictures. No real camera, phone or hand has been tried, including an iPhone as a Mac's camera in the browser or the desktop app. A camera's picture has fewer pixels than a phone's photo, so expect more marks to need placing by hand than with [photo files](#accuracy) (in the investigation's renders, pictures 1280 pixels wide left many more lines unfilled than 1920).
 
 ### Accuracy
 
@@ -193,6 +207,6 @@ The readable [folder copies](part-libraries.md) and parts saved to your own libr
 
 `src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `cuff.ts` (the cuff, its proposal and updating it), `handEdits.ts` (whether a made part was edited by hand), `worn.ts` (what is worn, the clinician tick and the note in files), `share.ts` (what leaves the project), `photoValues.ts` (photo and tape in the table), `MeasurePanel.tsx`, `CuffSection.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).
 
-`src/measure/photo/`: `layout.ts` and `sheet.ts` (the marker sheet, its papers and its PDF), `PhotoPlaces.tsx` (the drawing of where the phone goes), `vision.ts` (finding the squares and solving the camera with OpenCV, in `vision.worker.ts`), `fit.ts` (the dots, the movement check and the ovals), `viewpoint.ts` (the accepted angles), `outline.ts` (the first guess at the edges) and `PhotoDialog.tsx`. `testScene.ts` renders the test photos and shares none of the camera or fitting code.
+`src/measure/photo/`: `layout.ts` and `sheet.ts` (the marker sheet, its papers and its PDF), `PhotoPlaces.tsx` (the drawing of where the phone goes), `feed.ts` (the computer's camera), `guide.ts` (what to tell the person holding the phone, and whether the picture is still), `LiveCapture.tsx` (the live screen), `vision.ts` (finding the squares and solving the camera with OpenCV, in `vision.worker.ts`), `fit.ts` (the dots, the movement check and the ovals), `viewpoint.ts` (the accepted angles), `outline.ts` (the first guess at the edges) and `PhotoDialog.tsx`. `testScene.ts` renders the test photos and shares none of the camera or fitting code.
 
-OpenCV comes from `@techstark/opencv-js` 4.12.0 (both Apache-2.0; notices in `public/licenses/opencv.txt`, linked from Help). It is a separate file of about 11 MB, loaded only when a photo is added. The marker patterns are the first ten of its `DICT_4X4_50` dictionary.
+OpenCV comes from `@techstark/opencv-js` 4.12.0 (both Apache-2.0; notices in `public/licenses/opencv.txt`, linked from Help). It is a separate file of about 11 MB, loaded only when a photo is added or the camera is started. The marker patterns are the first ten of its `DICT_4X4_50` dictionary.

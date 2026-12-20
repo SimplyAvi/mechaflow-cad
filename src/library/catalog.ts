@@ -76,12 +76,33 @@ export interface Source {
   id: string; issuingBody: string; identifier: string; title: string; url: string; retrievedOn: string; summary: string;
 }
 export type ElectronicsCategory = 'controller' | 'driver' | 'supply' | 'converter' | 'estop' | 'relay' | 'limit-switch' | 'fuse';
-export type Category = 'screw' | 'nut' | 'washer' | 'pin' | 'insert' | 'rivet' | 'spring' | 'coupling' | 'bearing' | 'cable' | 'motor' | ElectronicsCategory;
+/** Frame stock, a catch, and the envelope of a thing a design holds. */
+export type HardwareCategory = 'extrusion' | 'plunger' | 'phone';
+export type Category = 'screw' | 'nut' | 'washer' | 'pin' | 'insert' | 'rivet' | 'spring' | 'coupling' | 'bearing' | 'cable' | 'motor' | ElectronicsCategory | HardwareCategory;
+/** The loads it makes sense to state for each kind of part. A part with none and no rating has nothing to be checked against. */
+export const loadsAsked: Record<Category, LoadQuantity[]> = {
+  screw: ['axialN', 'shearN', 'temperatureC'],
+  nut: ['axialN'],
+  pin: ['shearN', 'temperatureC'],
+  insert: ['axialN', 'temperatureC'],
+  rivet: ['shearN', 'axialN'],
+  spring: ['axialN'],
+  coupling: ['torqueNm', 'speedRpm'],
+  washer: ['axialN'],
+  bearing: ['radialN', 'axialN', 'speedRpm'],
+  cable: ['axialN'],
+  motor: ['torqueNm', 'speedRpm', 'radialN', 'axialN', 'temperatureC'],
+  extrusion: [], plunger: [], phone: [],
+  // What makes an arm run is rated for a temperature; its voltage, current and power are read from the ratings, not stated as a load.
+  controller: ['temperatureC'], driver: ['temperatureC'], supply: ['temperatureC'], converter: ['temperatureC'],
+  estop: ['temperatureC'], relay: ['temperatureC'], 'limit-switch': ['temperatureC'], fuse: ['temperatureC'],
+};
 export const categoryLabels: Record<Category, string> = {
   screw: 'Screws', nut: 'Nuts', washer: 'Washers', pin: 'Pins', insert: 'Threaded inserts', rivet: 'Blind rivets', spring: 'Die springs', coupling: 'Shaft couplings',
   bearing: 'Bearings', cable: 'Tension cables', motor: 'Motors',
   controller: 'Controller boards', driver: 'Stepper drivers', supply: 'Power supplies', converter: 'DC-DC converters',
   estop: 'Emergency stops', relay: 'Relays', 'limit-switch': 'Limit switches', fuse: 'Fuses',
+  extrusion: 'Extrusions', plunger: 'Ball plungers', phone: 'Phones',
 };
 /** The parts that make an arm run rather than hold it together: boards, supplies, switches and protection. */
 export const electronicsCategories: readonly ElectronicsCategory[] = ['controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse'];
@@ -350,15 +371,19 @@ function motors(): LibraryItem[] {
   });
 }
 
-interface ElectronicsData {
+type Envelope = { kind: 'box'; sizeMm: number[]; note?: string } | { kind: 'stack'; baseMm: number; sections: [shape: 'circle' | 'hexagon' | 'square', sizeMm: number, lengthMm: number, boreMm?: number][]; note?: string };
+/** A part recorded as an envelope with its facts, mass and price. */
+interface EnvelopePartData {
   itemId: string; version: string; category: string; name: string; designation: string;
   massG: number | null; massSourceId: string | null;
-  envelope: { kind: 'box'; sizeMm: number[]; note?: string } | { kind: 'stack'; baseMm: number; sections: [shape: 'circle' | 'hexagon' | 'square', sizeMm: number, lengthMm: number, boreMm?: number][]; note?: string };
+  envelope: Envelope;
   facts: [string, string][];
-  ratings: Rating[];
-  connectors: (Omit<LibraryConnector, 'pinout' | 'atMm' | 'directionAxis'> & { pinout: string; atMm: number[]; directionAxis: number[] })[];
   sourceIds: string[];
   price: PriceData | null;
+}
+interface ElectronicsData extends EnvelopePartData {
+  ratings: Rating[];
+  connectors: (Omit<LibraryConnector, 'pinout' | 'atMm' | 'directionAxis'> & { pinout: string; atMm: number[]; directionAxis: number[] })[];
 }
 const BOARD = '#2f6b57', SUPPLY = '#8d98a6', SWITCH = '#3b4656', STOP = '#c0392b', FUSE = '#d4a017', RELAY = '#2b4a7a';
 const electronicsColor: Record<ElectronicsCategory, string> = {
@@ -366,25 +391,24 @@ const electronicsColor: Record<ElectronicsCategory, string> = {
 };
 const vec3 = (values: number[]): Vec3 => [values[0], values[1], values[2]];
 const sizeText = (sizeMm: number[]) => `${sizeMm.join(' × ')} mm`;
+const envelopeGeometry = (envelope: Envelope): PrimitiveFeature => envelope.kind === 'box'
+  ? { kind: 'box', size: vec3(envelope.sizeMm) }
+  : stack(envelope.baseMm, ...envelope.sections);
+const envelopeFacts = (envelope: Envelope): [string, string][] => [
+  ['Envelope', envelope.kind === 'box' ? sizeText(envelope.sizeMm) : envelope.sections.map(([shape, size, length]) => `${shape === 'circle' ? 'Ø' : ''}${size}${shape === 'square' ? ' square' : ''} × ${length} mm`).join(', then ')],
+  ...envelope.note ? [['Envelope basis', envelope.note] as [string, string]] : [],
+];
 
 /** Boards, supplies, switches and protection. Each carries its connectors, with the pins the maker's own page or drawing
  * gives, and a simplified envelope: a box centred on the origin, or a panel part drawn from its mounting plane. */
 function electronics(): LibraryItem[] {
   return (data.electronics as unknown as ElectronicsData[]).map((part): LibraryItem => {
-    const { envelope } = part;
-    const geometry: PrimitiveFeature = envelope.kind === 'box'
-      ? { kind: 'box', size: vec3(envelope.sizeMm) }
-      : stack(envelope.baseMm, ...envelope.sections);
     const category = part.category as ElectronicsCategory;
     return withSources({
       itemId: part.itemId, version: part.version, category,
       name: part.name, designation: part.designation,
-      facts: [
-        ['Envelope', envelope.kind === 'box' ? sizeText(envelope.sizeMm) : envelope.sections.map(([shape, size, length]) => `${shape === 'circle' ? 'Ø' : ''}${size}${shape === 'square' ? ' square' : ''} × ${length} mm`).join(', then ')],
-        ...envelope.note ? [['Envelope basis', envelope.note] as [string, string]] : [],
-        ...part.facts,
-      ],
-      geometry,
+      facts: [...envelopeFacts(part.envelope), ...part.facts],
+      geometry: envelopeGeometry(part.envelope),
       connectors: part.connectors.map((connector): LibraryConnector => ({
         ...connector, pinout: connector.pinout as LibraryConnector['pinout'], atMm: vec3(connector.atMm), directionAxis: vec3(connector.directionAxis),
       })),
@@ -397,7 +421,27 @@ function electronics(): LibraryItem[] {
   });
 }
 
-export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...listedPinItems(), ...listedFittingItems(), ...bearings(), ...cables(), ...motors(), ...electronics()];
+const hardwareColor: Record<HardwareCategory, string> = { extrusion: '#b9c0c8', plunger: '#3b4656', phone: '#1f2733' };
+
+/** Frame stock, ball plungers and phones: what a stand or a rig is built from and holds, with nothing rated. */
+function hardware(): LibraryItem[] {
+  return (data.hardware as unknown as EnvelopePartData[]).map((part): LibraryItem => {
+    const category = part.category as HardwareCategory;
+    return withSources({
+      itemId: part.itemId, version: part.version, category,
+      name: part.name, designation: part.designation,
+      facts: [...envelopeFacts(part.envelope), ...part.facts],
+      geometry: envelopeGeometry(part.envelope),
+      color: hardwareColor[category],
+      ratings: [],
+      price: price(part.price),
+      mass: part.massG === null ? null : massOf(part.massG, part.massSourceId!),
+      sourceIds: part.sourceIds,
+    });
+  });
+}
+
+export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...listedPinItems(), ...listedFittingItems(), ...bearings(), ...cables(), ...motors(), ...electronics(), ...hardware()];
 const byId = new Map(items.map(item => [item.itemId, item]));
 
 /** A hobby servo: a motor with a signal pin. A version that predates the recorded kind is told by its id. */

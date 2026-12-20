@@ -3,7 +3,7 @@
  * and the printer fit of a part, and the weight of the placed parts. None of them does a
  * calculation of its own beyond comparing against the project's required safety factor. */
 
-import { itemById, quantities, type Category, type Quantity as RatingQuantity } from '../library/catalog';
+import { itemById, loadsAsked, quantities, type Category, type Quantity as RatingQuantity } from '../library/catalog';
 import { fittingRows } from '../library/fittings';
 import { judgeBolts, ROUGH_LABEL, shearSentence } from '../library/bolts';
 import { asLoaded, planesCaution } from '../library/shearPlanes';
@@ -134,7 +134,7 @@ const ratings: CheckProvider = {
       const own = ownRow[item.category];
       const demand = own && instance.demand ? { ...instance.demand, [own]: undefined } : instance.demand;
       if (!demand || (Object.keys(demand) as (keyof typeof demand)[]).every(key => key === 'safetyFactor' || demand[key] === undefined)) {
-        if (!own) unstated.push(instance.name);
+        if (!own && (loadsAsked[item.category].length || item.ratings.length)) unstated.push(instance.name);
         continue;
       }
       // The project's factor is the least asked; a part may have been given a higher one.
