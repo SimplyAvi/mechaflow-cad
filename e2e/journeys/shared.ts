@@ -6398,3 +6398,99 @@ export const measurePhotos = (id: string): Step => ({
     expect(elsewhere).toEqual([]);
   },
 });
+
+/** What a test says to the simulated phone in the page. */
+type SimulatedPhone = { point: (picture: string) => Promise<void> };
+
+export const measureLive = (id: string): Step => ({
+  id: `${id}.measure-live`,
+  title: 'With the computer\u2019s camera the app says which way to move the phone, takes each of the three photos itself once it is well placed and still, fills the table from them, and keeps nothing of the picture',
+  run: async (context) => {
+    const { page, expect } = context;
+    // The camera is a canvas showing rendered pictures of an arm of known size, as a media stream.
+    await page.addInitScript(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1600;
+      canvas.height = 1200;
+      let shown: HTMLImageElement | null = null;
+      const draw = () => { if (shown) canvas.getContext('2d')!.drawImage(shown, 0, 0, canvas.width, canvas.height); };
+      setInterval(draw, 66);
+      const phone: SimulatedPhone = { point: async (picture) => { const image = new Image(); image.src = picture; await image.decode(); shown = image; draw(); } };
+      const tracks: MediaStreamTrack[] = [];
+      Object.assign(window, { simulatedPhone: phone, simulatedTracks: tracks });
+      navigator.mediaDevices.getUserMedia = async () => {
+        const stream = canvas.captureStream(15);
+        tracks.push(...stream.getTracks());
+        return stream;
+      };
+      navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput', deviceId: 'simulated', label: 'Simulated phone', groupId: '' } as MediaDeviceInfo];
+    });
+    const [above, one, other] = shots(1600 / 2016, SIDE_ASKED);
+    // The first side is first seen from too high and toward the elbow end.
+    const plan = { above: above!, high: { ...one!, elevation: 55 }, endOn: { ...one!, azimuth: -55 }, one: one!, other: other! };
+    const pictures = Object.fromEntries(Object.entries(plan).map(([name, shot], index) => [
+      name, `data:image/png;base64,${toPng(render(FOREARM, shot, { seed: 11 + index, page: PAGES.a3, samples: 1 }), '').toString('base64')}`,
+    ]));
+    const point = (name: keyof typeof plan) => page.evaluate((picture) => (window as unknown as { simulatedPhone: SimulatedPhone }).simulatedPhone.point(picture), pictures[name]!);
+    const cameraOff = () => page.evaluate(() => (window as unknown as { simulatedTracks: MediaStreamTrack[] }).simulatedTracks.every((track) => track.readyState === 'ended'));
+
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Measure something' }).click();
+    const panel = page.getByRole('complementary', { name: 'Measure' });
+    await panel.getByRole('button', { name: 'Measure from photos\u2026' }).click();
+    const photos = page.getByRole('dialog', { name: 'Measure from photos' });
+    await photos.getByRole('textbox').fill('100');
+    const next = photos.getByRole('button', { name: 'Next' });
+    await next.click();
+    await page.screenshot({ path: context.outputPath('live-offer.png') });
+
+    await photos.getByRole('button', { name: 'Start the camera' }).click();
+    await point('endOn');
+    const instruction = (text: string) => expect(photos.getByRole('region', { name: /^Photo \d of 3/ }).getByText(text, { exact: true })).toBeVisible();
+    await instruction('Move over the arm');
+    await expect(photos.getByTestId('sheet-outline')).toBeAttached();
+    await page.screenshot({ path: context.outputPath('live-above-aiming.png') });
+    await point('above');
+    await expect(photos.getByRole('heading', { name: 'Photo 2 of 3: From one side' })).toBeVisible();
+    await point('high');
+    await instruction('Lower the phone');
+    await page.screenshot({ path: context.outputPath('live-side-lower.png') });
+    await point('endOn');
+    await instruction('Move toward the wrist');
+    await page.screenshot({ path: context.outputPath('live-side-wrist.png') });
+    await point('one');
+    await instruction('Hold still');
+    await page.screenshot({ path: context.outputPath('live-side-still.png') });
+    await expect(photos.getByRole('heading', { name: 'Photo 3 of 3: From the other side' })).toBeVisible();
+    await instruction('Go to the other side');
+    await page.screenshot({ path: context.outputPath('live-side-across.png') });
+    await point('other');
+
+    await expect(photos.getByText(/of 10 squares read/)).toHaveCount(3);
+    await expect(next).toBeEnabled();
+    expect(await cameraOff(), 'the camera is let go once the photos are taken').toBe(true);
+    await page.screenshot({ path: context.outputPath('live-taken.png') });
+    await next.click();
+
+    const frame = photos.getByRole('group', { name: /with its marks/ });
+    for (const shot of [above!, one!, other!]) {
+      for (const dot of dotPlaces(FOREARM)) {
+        const [u, v] = seenAt(shot, dot);
+        const [left, top, width, height] = (await frame.locator('svg').getAttribute('viewBox'))!.split(' ').map(Number) as [number, number, number, number];
+        const box = (await frame.boundingBox())!;
+        await page.mouse.click(box.x + (u - left) / width * box.width, box.y + (v - top) / height * box.height);
+      }
+    }
+    await next.click();
+    await expect(photos.getByText('Movement check passed')).toBeVisible();
+    await photos.getByRole('button', { name: 'Fill the table' }).click();
+    const field = (name: string) => panel.getByRole('textbox', { name, exact: true });
+    for (const [index, atMm] of [15, 60, 105, 150].entries()) {
+      const { halfWidth, halfDepth } = sizeAt(FOREARM, atMm);
+      await expect(field(`Reading ${index + 1}, width`)).not.toHaveValue('');
+      expect(Math.abs(Number(await field(`Reading ${index + 1}, width`).inputValue()) - 2 * halfWidth)).toBeLessThanOrEqual(2);
+      expect(Math.abs(Number(await field(`Reading ${index + 1}, around`).inputValue()) - aroundOval(halfWidth, halfDepth))).toBeLessThanOrEqual(4);
+    }
+  },
+});

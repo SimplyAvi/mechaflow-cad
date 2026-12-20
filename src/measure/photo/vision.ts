@@ -1,7 +1,7 @@
-/* The two things OpenCV does here: finding the printed squares in a photo, and working out where
- * the phone was for each of the three. It runs in a worker in the app (`vision.worker.ts`). */
+/* What OpenCV does here: finding the printed squares in a photo or a live frame, and working out
+ * where the phone was. It runs in a worker in the app (`vision.worker.ts`). */
 
-import { project, type Camera, type Pixel } from './camera';
+import { project, type Camera, type Pixel, type V3 } from './camera';
 import { BAR_LIMITS_MM, CHECK_BAR_MM, SHEET_MARKERS } from './layout';
 
 /** A photo's pixels. Nothing else of the file is kept: no name, date or place. */
@@ -114,6 +114,49 @@ function solveOnce(cv: OpenCv, views: readonly View[], barMm: number): Solved {
       throw Error('The camera could not be worked out from these photos.');
     }
     return { cameras, errorPx: views.map((_, v) => errors.data64F[v]! / scales[v]!) };
+  } finally {
+    held.forEach(item => item.delete());
+  }
+}
+
+/** The focal lengths a live frame is tried at, as shares of its longer side: a phone's main camera is
+ * about 0.7, a narrow webcam about 1. */
+const LIVE_FOCALS = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3], USUAL_FOCAL = 0.8;
+
+/** Roughly where the phone is for one frame of a live picture: quick, and near enough to say which way
+ * to move it. The photos kept are solved together, with `solveCameras`. Null with too few squares. */
+export function poseOf(cv: OpenCv, view: View, barMm: number): Camera | null {
+  if (view.markers.length < FEWEST_MARKERS) return null;
+  const held: { delete(): void }[] = [];
+  const hold = <T extends { delete(): void }>(item: T): T => (held.push(item), item);
+  try {
+    const printed = barMm / CHECK_BAR_MM, long = Math.max(view.width, view.height);
+    const centre: Pixel = [(view.width - 1) / 2, (view.height - 1) / 2];
+    const sheet = view.markers.flatMap(marker => SHEET_MARKERS[marker.id]!.corners.map(([x, y]): V3 => [x * printed, y * printed, 0]));
+    const seen = view.markers.flatMap(marker => marker.corners);
+    const object = hold(cv.matFromArray(sheet.length, 1, cv.CV_32FC3, sheet.flat()));
+    const image = hold(cv.matFromArray(seen.length, 1, cv.CV_32FC2, seen.flat()));
+    const distortion = hold(cv.Mat.zeros(5, 1, cv.CV_64F));
+    let best: { camera: Camera; score: number } | null = null;
+    for (const focal of LIVE_FOCALS) {
+      const matrix = hold(cv.matFromArray(3, 3, cv.CV_64F, [long * focal, 0, centre[0], 0, long * focal, centre[1], 0, 0, 1]));
+      const turned = hold(new cv.Mat()), moved = hold(new cv.Mat()), rotation = hold(new cv.Mat());
+      if (!cv.solvePnP(object, image, matrix, distortion, turned, moved)) continue;
+      cv.Rodrigues(turned, rotation);
+      const camera: Camera = {
+        focalPx: long * focal, centre, k1: 0,
+        rotation: Array.from(rotation.data64F as Float64Array),
+        translation: [moved.data64F[0], moved.data64F[1], moved.data64F[2]],
+      };
+      const off = sheet.reduce((sum, place, i) => {
+        const at = project(camera, place);
+        return sum + (at ? (at[0] - seen[i]![0]) ** 2 + (at[1] - seen[i]![1]) ** 2 : long * long);
+      }, 0);
+      // Seen from straight above every focal length fits, so the usual one is preferred.
+      const score = Math.sqrt(off / sheet.length) * (1 + 0.1 * Math.abs(Math.log(focal / USUAL_FOCAL)));
+      if (Number.isFinite(score) && (!best || score < best.score)) best = { camera, score };
+    }
+    return best?.camera ?? null;
   } finally {
     held.forEach(item => item.delete());
   }
