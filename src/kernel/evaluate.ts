@@ -1292,21 +1292,20 @@ function meshArea(positions: ArrayLike<number>, indices: ArrayLike<number>): num
   return area;
 }
 
+/** A part's solid meshed for a print file, from what was read of it. A print file is made of triangles, so its mesh
+ * leaves out what only the view reads: on blended surfaces each face's centre and area take the kernel longer than the
+ * mesh does. */
+function printMesh(kernel: OcctKernel, shape: ShapeHandle, tolerance: MeshTolerance, read: ReadSolid): KernelSolid {
+  const { positions, normals, indices } = kernel.meshShape(shape, { linearDeflection: tolerance.linearMm, angularDeflection: tolerance.angularRad });
+  return { positions, normals, indices, faces: [], edges: [], corners: [], ...read, areaMm2: meshArea(positions, indices) };
+}
+
 function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], seats: KernelSeat[], grooves: KernelGroove[], brokenGrooves: KernelBrokenGroove[], tolerance?: MeshTolerance): KernelSolid {
   const box = kernel.getBoundingBox(solid.shape, false);
   const size = Math.hypot(box.xmax - box.xmin, box.ymax - box.ymin, box.zmax - box.zmin);
-  const mesh = kernel.meshShape(solid.shape, tolerance
-    ? { linearDeflection: tolerance.linearMm, angularDeflection: tolerance.angularRad }
-    : { linearDeflection: Math.max(0.005, size * 0.0005), angularDeflection: 0.2 });
   const bounds: [Vec3, Vec3] = [[box.xmin, box.ymin, box.zmin], [box.xmax, box.ymax, box.zmax]];
-  // A print file is made of triangles, so a mesh for one leaves out what only the view reads. On blended surfaces
-  // each face's centre and area take the kernel longer than the mesh does.
-  if (tolerance) {
-    return {
-      positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: [], edges: [], corners: [], threads, seats, grooves, brokenGrooves,
-      volumeMm3: volumeOf(kernel, solid), areaMm2: meshArea(mesh.positions, mesh.indices), bounds,
-    };
-  }
+  if (tolerance) return printMesh(kernel, solid.shape, tolerance, { threads, seats, grooves, brokenGrooves, volumeMm3: volumeOf(kernel, solid), bounds });
+  const mesh = kernel.meshShape(solid.shape, { linearDeflection: Math.max(0.005, size * 0.0005), angularDeflection: 0.2 });
   const handles = faces(kernel, solid.shape);
   // The kernel reports each face's run in indices, three to a triangle.
   const triangles = new Map<number, [number, number]>();
@@ -1377,17 +1376,52 @@ export function buildSolid(kernel: OcctKernel, part: KernelPart): { solid: Named
   return done(null);
 }
 
+/* Solids kept for print files */
+
+/** What a print mesh carries besides its triangles. */
+type ReadSolid = Pick<KernelSolid, 'threads' | 'seats' | 'grooves' | 'brokenGrooves' | 'volumeMm3' | 'bounds'>;
+/** What a build leaves for its part's print file: the exact solid written out, and what was read from it. */
+type BuiltSolid = Pick<KernelEvaluation, 'failure' | 'planes' | 'holes'> & { brep: Uint8Array; read: ReadSolid };
+/** By the part's features, oldest first. */
+export type BuiltSolids = Map<string, BuiltSolid>;
+/** A full forearm cuff writes out to under half a megabyte. */
+const BUILT_BYTES = 32 * 1024 * 1024;
+
+function keep(built: BuiltSolids, key: string, solid: BuiltSolid): void {
+  built.delete(key);
+  built.set(key, solid);
+  let bytes = [...built.values()].reduce((sum, item) => sum + item.brep.length, 0);
+  for (const [old, item] of built) {
+    if (bytes <= BUILT_BYTES || old === key) break;
+    built.delete(old);
+    bytes -= item.brep.length;
+  }
+}
+
 /** Rebuild a part from its features. A feature that fails stops the rebuild there,
  * and the solid returned is the last good one. All shapes are freed before returning.
- * `brep` also writes that solid out, from the same build its faces are read from. */
-export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, drawing = false, step = false, tolerance }: EvaluateOptions = {}): KernelEvaluation {
+ * `brep` also writes that solid out, from the same build its faces are read from.
+ * With `built`, a rebuild leaves its solid there, and a print mesh of the same part is made from it. */
+export function evaluatePart(kernel: OcctKernel, part: KernelPart, { brep = false, drawing = false, step = false, tolerance }: EvaluateOptions = {}, built?: BuiltSolids): KernelEvaluation {
+  const key = built ? JSON.stringify(part) : '';
   try {
-    const { solid, failure, frames, holes, built, seats, grooves, brokenGrooves } = buildSolid(kernel, part);
+    const kept = tolerance && built?.get(key);
+    if (kept) {
+      const { failure, planes, holes, read } = kept;
+      return { solid: printMesh(kernel, kernel.fromBREPBinary(kept.brep), tolerance, read), failure, planes, holes };
+    }
+    const { solid, failure, frames, holes, built: applied, seats, grooves, brokenGrooves } = buildSolid(kernel, part);
     const datums = new Set(part.datumPlanes.map(plane => plane.id));
+    const planes = Object.fromEntries([...frames].filter(([id]) => !datums.has(id)));
+    // Written out before it is meshed for the screen, so a print mesh made from it is the one a fresh build gives.
+    const written = built && solid && !tolerance ? kernel.toBREPBinary(solid.shape) : null;
+    const described = solid ? describe(kernel, solid, threadMarks(kernel, part, solid, applied), seatMarks(kernel, solid, seats), grooves, brokenGrooves, tolerance) : null;
+    if (written && described) {
+      const { threads, seats, grooves, brokenGrooves, volumeMm3, bounds } = described;
+      keep(built!, key, { brep: written, read: { threads, seats, grooves, brokenGrooves, volumeMm3, bounds }, failure, planes, holes });
+    }
     return {
-      solid: solid ? describe(kernel, solid, threadMarks(kernel, part, solid, built), seatMarks(kernel, solid, seats), grooves, brokenGrooves, tolerance) : null, failure,
-      planes: Object.fromEntries([...frames].filter(([id]) => !datums.has(id))),
-      holes,
+      solid: described, failure, planes, holes,
       ...(brep && solid ? { brep: kernel.toBREP(solid.shape) } : {}),
       // A part that stopped part way is not the part to make, so it is neither drawn nor sent.
       ...(step && solid && !failure ? { step: kernel.exportStep(solid.shape) } : {}),

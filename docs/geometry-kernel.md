@@ -15,6 +15,8 @@ The 3D workspace builds bosses, revolves, lofts, cuts, holes, keyways, ring groo
 
 The document stays the source of truth. It stores features and references, never meshes or kernel shapes, so a saved part is rebuilt when it is opened.
 
+A [print file](slicing.md#the-mesh) does not build its part a second time. The worker writes each rebuilt solid out as binary BREP and keeps it (32 MB at most, oldest dropped first), and a print mesh of the same features reads it back, which takes milliseconds and gives the triangles a fresh build would. While the rebuild is still under way, `client.ts` holds the print mesh's request until it is done, so the mesh's 30 s limit does not run through that build. A worker that was restarted has nothing kept and builds the part again.
+
 The kernel is downloaded only when it is needed: when a part has a plane, a feature that changes the solid, a revolve, a loft, a second extrusion or a sketch on a face, or when one of those panels opens, or a sketch is started on a solid. A part that is one plain extrusion is drawn without it.
 
 FreeCAD remains the backend's analysis-preparation worker. It does not take part in modeling.

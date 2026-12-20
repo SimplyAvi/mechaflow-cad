@@ -63,6 +63,38 @@ describe('the kernel worker client', () => {
     expect(workers).toHaveLength(2);
   });
 
+  it('asks for a print mesh only once its part’s rebuild is done, so the wait is not on the mesh’s time limit', async () => {
+    const asked: KernelRequest[] = [];
+    const holds = (request: KernelRequest, worker: FakeWorker) => {
+      if ('part' in request && !request.part) worker.reply(request.id);
+      else asked.push(request);
+    };
+    const { client, workers } = kernel(holds);
+    const other: KernelPart = { datumPlanes: [], features: [], ...{ name: 'other' } };
+    const tolerance = { linearMm: 0.05, angularRad: 0.2 };
+    const settled = () => new Promise(resolve => setTimeout(resolve));
+    const rebuilt = client.evaluate(part);
+    const meshed = client.evaluate(part, { tolerance });
+    const elsewhere = client.evaluate(other, { tolerance });
+    await settled();
+    expect(asked.map(request => 'tolerance' in request)).toEqual([false, true]);
+    workers[0].reply(asked[0].id);
+    await settled();
+    expect(asked).toHaveLength(3);
+    for (const request of asked.slice(1)) workers[0].reply(request.id);
+    await expect(Promise.all([rebuilt, meshed, elsewhere])).resolves.toEqual([empty, empty, empty]);
+  });
+
+  it('starts no new worker for a print mesh that was waiting when the workspace closed', async () => {
+    const { client, workers } = kernel((request, worker) => { if ('part' in request && !request.part) worker.reply(request.id); });
+    const rebuilt = expect(client.evaluate(part)).rejects.toThrow('The workspace closed.');
+    const meshed = expect(client.evaluate(part, { tolerance: { linearMm: 0.05, angularRad: 0.2 } })).rejects.toThrow('The workspace closed.');
+    await new Promise(resolve => setTimeout(resolve));
+    client.dispose();
+    await Promise.all([rebuilt, meshed]);
+    expect(workers).toHaveLength(1);
+  });
+
   it('says when the browser cannot run it at all', async () => {
     const { client } = kernel(works);
     vi.stubGlobal('Worker', undefined);

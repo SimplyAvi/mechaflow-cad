@@ -4,10 +4,12 @@ import { OcctKernel } from 'occt-wasm';
 import createModule from 'occt-wasm/dist/occt-wasm.js';
 import wasmUrl from 'occt-wasm/dist/occt-wasm.wasm?url';
 import { evaluateAssembly } from './assembly';
-import { evaluatePart } from './evaluate';
+import { evaluatePart, type BuiltSolids } from './evaluate';
 import type { KernelRequest, KernelResponse } from './types';
 
 let kernel: Promise<{ instance: OcctKernel; loadMs: number }> | null = null;
+/** The solids this worker has built, so a print file does not build its part again. */
+const built: BuiltSolids = new Map();
 const load = () => {
   if (!kernel) {
     const started = performance.now();
@@ -28,7 +30,7 @@ self.onmessage = async ({ data }: MessageEvent<KernelRequest>) => {
         [...assembly.overlaps, ...assembly.wireHits ?? []].flatMap(found => [found.positions.buffer, found.indices.buffer]));
       return;
     }
-    const evaluation = data.part ? evaluatePart(instance, data.part, data) : null;
+    const evaluation = data.part ? evaluatePart(instance, data.part, data, built) : null;
     const solid = evaluation?.solid;
     send({ id: data.id, ok: true, evaluation, loadMs, evaluateMs: performance.now() - started },
       solid ? [solid.positions.buffer, solid.normals.buffer, solid.indices.buffer] : []);
