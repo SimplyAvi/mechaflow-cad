@@ -431,6 +431,66 @@ describe('the torque of a design with a slide', () => {
       }
     });
 
+    /** An anchored motor, and a 1 kg, 300 mm link drawn from a joint `awayMm` along X from the motor's middle, put on it by hand. */
+    function onAnchored(awayMm: number, rail: { heldMm: number; how: 'static' | 'limited' } | null, mate: Slide = planar('Y', [-100, 50]), bracket = false) {
+      let assembly = insertItem(newAssembly('Anchored'), 'motor-nema17-17hs19-2004s1');
+      const motorId = assembly.instances[0]!.id;
+      const anchor = (current: AssemblyDocument, id: string, grounded: boolean) => ({ ...current, instances: current.instances.map(item => item.id === id ? { ...item, grounded } : item) });
+      assembly = anchor(assembly, motorId, !rail);
+      const [x, y, z] = componentBounds(assembly, motorId, () => null).getCenter(new Vector3()).toArray();
+      if (rail) {
+        const plated = insertItem(assembly, 'bearing-6000zz'), plateId = plated.instances.at(-1)!.id;
+        const railed = addMate(anchor(plated, plateId, true), { ...slider(null), base: { instanceId: plateId, anchorId: 'center' }, moving: { instanceId: motorId, anchorId: 'center' } });
+        assembly = rail.how === 'limited' ? setMateLimits(railed.assembly, railed.mateId, { translationMm: [rail.heldMm, rail.heldMm], rotationRad: null })
+          : setMateMotion(driveMates(railed.assembly, { [railed.mateId]: { tz: rail.heldMm } }), railed.mateId, 'static');
+      }
+      const link = addLink(assembly, { atMm: [x! + awayMm, y!, z!] }, { atMm: [x! + awayMm + 300, y!, z!] });
+      const made = turnIntoPart(updateStandIn(link.assembly, link.standInId, { massKg: 1 }), link.standInId);
+      let current = anchor(made.assembly, made.instanceId, false), movingId = made.instanceId;
+      if (bracket) {
+        const added = insertItem(current, 'bearing-608zz');
+        movingId = added.instances.at(-1)!.id;
+        current = addMate(added, { kind: 'fastened', axis: 'Y', limits: null, base: { instanceId: movingId, anchorId: 'center' }, moving: { instanceId: made.instanceId, anchorId: '-X' } }).assembly;
+      }
+      const mated = addMate(current, { ...mate, base: { instanceId: motorId, anchorId: 'center' }, moving: { instanceId: movingId, anchorId: bracket ? 'center' : '-X' } });
+      return { assembly: setMotorDrive(mated.assembly, motorId, { mateId: mated.mateId, gearRatio: 1, efficiency: 0.9, checked: null }), motorId, mateId: mated.mateId };
+    }
+
+    it.each<[string, number, Parameters<typeof onAnchored>[1], boolean]>([
+      ['at the motor', 0, null, false], ['0.5 mm off it', 0.5, null, false], ['20 mm off it', 20, null, false], ['100 mm off it', -100, null, false],
+      ['at a motor held static on a rail', 0, { heldMm: 120, how: 'static' }, false], ['at a motor limited to one place on a rail', 0, { heldMm: 120, how: 'limited' }, false],
+      ['where that motor stands', 120, { heldMm: 120, how: 'limited' }, false], ['off a motor it is held to by a bracket', 20, null, true],
+    ])('tries its slide with the joint drawn %s', (_name, awayMm, rail, bracket) => {
+      const { assembly, motorId, mateId } = onAnchored(awayMm, rail, undefined, bracket);
+      // The middle is made 150 mm out and goes 50 mm farther, and 100 mm down.
+      const weight = STANDARD_GRAVITY * Math.hypot(0.2, 0.1);
+      for (const place of [{}, { tx: -60, ty: -100 }, { tx: 50, ty: 20 }]) {
+        const current = driveMates(assembly, { [mateId]: place }), need = shoulder(current).need!;
+        // A bracket weighs about 12 g.
+        expect(Math.abs(need.weightNm - weight)).toBeLessThan(bracket ? 0.03 : 1e-3);
+        expect(need.slides).toHaveLength(2);
+        expect(judged(current, motorId).need!.totalNm).toBeCloseTo(need.totalNm, 6);
+      }
+    });
+
+    it('turns about the motor where the slide cannot come back to it', () => {
+      for (const awayMm of [0, 60]) {
+        const { assembly, motorId } = onAnchored(awayMm, null, planar('Y', [80, 100]));
+        const { weightNm } = shoulder(assembly).need!;
+        // The middle is made 150 mm out, and goes 100 mm farther and 100 mm across.
+        expect(weightNm).toBeCloseTo(STANDARD_GRAVITY * Math.hypot(0.25, 0.1), 4);
+        expect(judged(assembly, motorId).need!.weightNm).toBeCloseTo(weightNm, 6);
+      }
+    });
+
+    it('reads a hinge the same wherever its joint is drawn', () => {
+      for (const awayMm of [0, 100]) {
+        const { assembly, motorId } = onAnchored(awayMm, null, { kind: 'revolute', axis: 'Y', limits: null });
+        expect(shoulder(assembly).need!.weightNm).toBeCloseTo(STANDARD_GRAVITY * 0.15, 4);
+        expect(judged(assembly, motorId).need!.weightNm).toBeCloseTo(STANDARD_GRAVITY * 0.15, 4);
+      }
+    });
+
     it('leaves the joint on what the mate is made on, where no motor is mounted there', () => {
       const based = insertItem(newAssembly('Table'), 'bearing-6000zz'), baseId = based.instances[0]!.id;
       const anchored = { ...based, instances: based.instances.map(item => ({ ...item, grounded: true })) };

@@ -22,7 +22,7 @@ import { cableForceAlong, cablesAcross, holdingTorque, type CableHold, type Held
 import {
   beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, linkLengthMm, pointOf, positionOf, stretchedReachMm,
 } from './geometry';
-import { carriersOf, handJoints, hasMate, isMotor, LAYOUT_JOINT, mountedAt, mountOf, standing, turningMateAt, under, type Standing } from './mounts';
+import { carriersOf, hasMate, isMotor, LAYOUT_JOINT, mountedAt, mountOf, standing, turningMateAt, under, type Standing } from './mounts';
 import { STAND_IN_MATERIAL } from './parts';
 
 export interface LoadContext {
@@ -233,7 +233,7 @@ function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<Layo
   };
   const beyond = beyondOf(layout, point.id);
   if (!beyond.ok) return { ...load, why: beyond.why };
-  const byHand = handJoints(assembly).filter(item => item.pointId === point.id);
+  const byHand = stands.handJoints.filter(item => item.pointId === point.id);
   if (!beyond.links.size && !movedAt(assembly, point.id).length && !byHand.length) return { ...load, why: `Nothing hangs from ${point.name} yet, so nothing ${point.joint.kind === 'turns' ? 'turns about' : 'slides on'} it.` };
   const carried = carriedBy(stands, point.id, beyond.links, beyond.points, context, new Set(byHand.flatMap(item => item.turns)), motor?.id);
   load.cableIds = cablesAcross(layout, beyond.points).map(cable => cable.id);
