@@ -25,6 +25,9 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
   let loading: Promise<void> | null = null;
   let nextId = 0;
   const pending = new Map<number, (response: KernelResponse) => void>();
+  /** Rebuilds under way, by part. */
+  const rebuilding = new Map<string, Promise<unknown>>();
+  let disposed = false;
 
   const stop = (message: string) => {
     worker?.terminate();
@@ -64,12 +67,30 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
     return loading;
   };
 
+  const evaluate = async (part: KernelPart, options: EvaluateOptions | undefined, key: string) => {
+    await load();
+    // A print mesh is made from the solid its part's rebuild leaves in the worker, so it is not asked for until that
+    // rebuild is done: its time limit then covers the mesh, not the build ahead of it.
+    if (options?.tolerance && rebuilding.has(key)) {
+      await rebuilding.get(key)!.catch(() => {});
+      if (disposed) throw Error('The workspace closed.');
+      await load();
+    }
+    const response = await request({ part, ...options }, EVALUATE_TIMEOUT_MS);
+    return ('evaluation' in response ? response.evaluation : null)!;
+  };
+
   return {
     load,
-    evaluate: async (part, options) => {
-      await load();
-      const response = await request({ part, ...options }, EVALUATE_TIMEOUT_MS);
-      return ('evaluation' in response ? response.evaluation : null)!;
+    evaluate: (part, options) => {
+      const key = JSON.stringify(part);
+      const result = evaluate(part, options, key);
+      if (!options) {
+        rebuilding.set(key, result);
+        const done = () => { if (rebuilding.get(key) === result) rebuilding.delete(key); };
+        result.then(done, done);
+      }
+      return result;
     },
     evaluateAssembly: async (components, options) => {
       await load();
@@ -77,6 +98,9 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
       if (!('assembly' in response)) throw Error('The geometry kernel answered with something else.');
       return response.assembly;
     },
-    dispose: () => stop('The workspace closed.'),
+    dispose: () => {
+      disposed = true;
+      stop('The workspace closed.');
+    },
   };
 }
