@@ -576,7 +576,7 @@ interface Band {
  * never does, the closest is taken. */
 export function bandAlong(shape: ArmShape, fromMm: number, toMm: number): Band {
   const round = (atMm: number) => ovalRound(shape.sectionAt(Math.min(shape.toMm, Math.max(shape.fromMm, atMm)))!);
-  const places = Array.from({ length: Math.ceil(toMm - fromMm) + 1 }, (_, i) => Math.min(toMm, fromMm + i));
+  const places = [...Array.from({ length: Math.ceil(toMm - fromMm - 1e-6) }, (_, i) => fromMm + i), toMm];
   const ovals = places.map(round);
   const arm: Arm = { round, sizes: [smoothThrough(places, ovals.map(oval => oval.halfWidth)), smoothThrough(places, ovals.map(oval => oval.halfDepth))] };
   const inner = fromMm + FLARE_LENGTH_MM, outer = toMm - FLARE_LENGTH_MM;
@@ -946,17 +946,16 @@ export function proposeCuff(assembly: AssemblyDocument): AssemblyDocument {
   return { ...assembly, metadata, proposals: [...kept, ...added] as AssemblyDocument['proposals'], revision: assembly.revision + 1, versionId: identity() };
 }
 
-/** Whether the waiting proposal was drawn from other readings or numbers than the table gives now. */
+/** Whether the table as it is now would change the waiting proposal: its shape, or the reasons it gives. */
 export function pendingCuffOutdated(assembly: AssemblyDocument): boolean {
   const waiting = proposalsIn(assembly).filter(item => item.status === 'pending');
   if (!waiting.length) return false;
-  const drawn = (proposals: Proposal[]) => proposals.flatMap(item => item.changes).flatMap(change =>
-    'collection' in change && change.collection === 'parts' && change.after ? [cuffRecord(change.after)?.drawn ?? ''] : []).sort();
+  const content = (proposal: Proposal) => canonicalJson([proposal.rationale, proposal.changes.flatMap(change =>
+    'collection' in change && change.collection === 'parts' && change.after ? [cuffRecord(change.after)?.drawn ?? ''] : [])]);
   try {
-    const now = drawn(proposalsIn(proposeCuff(assembly)).filter(item => item.status === 'pending'));
-    const was = drawn(waiting);
+    const now = proposalsIn(proposeCuff(assembly)).filter(item => item.status === 'pending').map(content);
     // A part of it accepted or rejected already is left out of the comparison.
-    return !was.every(digest => now.includes(digest));
+    return !waiting.every(item => now.includes(content(item)));
   } catch {
     return true;
   }

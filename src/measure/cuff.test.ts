@@ -14,6 +14,8 @@ import { startKernel, measured, reading, arm, piece, built, proposals, accept, a
 
 beforeAll(startKernel);
 
+const bony = (id: string, distanceMm: number, around: AroundArm) => ({ id, kind: 'bony' as const, name: id, distanceMm, around });
+
 describe('a forearm cuff', () => {
   it('leaves out a vent that would run into a relief opening, so the two never meet', () => {
     const vents = (rows: { firstMm: number; count: number; spacingMm: number }[]) =>
@@ -33,8 +35,6 @@ describe('a forearm cuff', () => {
     expect(vents(layout.side).filter(x => x > atMm).length).toBeGreaterThan(0);
     expect(vents(layout.bottom)).toEqual(vents(cuffLayout(measured, { ...CUFF_DEFAULTS, straps: 0 }).bottom));
   });
-
-  const bony = (id: string, distanceMm: number, around: AroundArm) => ({ id, kind: 'bony' as const, name: id, distanceMm, around });
 
   it('leaves out an underside vent that a relief on the lower diagonal would run into', () => {
     // A child's arm, where a diagonal opening comes within a few millimetres of the middle.
@@ -219,6 +219,12 @@ describe('a forearm cuff', () => {
     }
   });
 
+  it.each([[10.3, 128.3], [10.4, 70.4], [3.3, 128.3], [2.4, 65.4]])('draws an even arm read at %s and %s mm', (first, last) => {
+    const layout = cuffLayout({ ...measured, readings: [reading('a', first, 176, 62), reading('b', last, 220, 72)] }, { ...CUFF_DEFAULTS, straps: 0 });
+    expect([layout.fromMm, layout.toMm]).toEqual([first, last]);
+    expect(layout.strayMm).toBeLessThan(1);
+  });
+
   it('opens in the sketch editor as it was made', async () => {
     const solver = await loadSketchSolver();
     const relieved = { ...measured, points: [bony('Side', 60, 'little'), bony('Top', 120, 'top-thumb')] };
@@ -306,6 +312,19 @@ describe('the cuff proposal', () => {
     expect(proposals(again)).toHaveLength(2);
     expect(proposals(again)[0]!.source.parameters.find(item => item.name === 'cuff.wall')).toMatchObject({ value: 3, basis: 'edited' });
     expect(pendingCuffOutdated(again)).toBe(false);
+  });
+
+  it('is out of date when a new mark changes only its reasons', () => {
+    const proposed = proposeCuff(arm());
+    const marked = (name: string) => withReference(proposed, { ...measured, points: [bony(name, 25, 'little')] });
+    const drawn = (assembly: AssemblyDocument) => parts(accept(assembly)).map(part => cuffRecord(part)!.drawn);
+    expect(pendingCuffOutdated(marked('Ulna'))).toBe(true);
+    const again = proposeCuff(marked('Ulna'));
+    expect(drawn(again)).toEqual(drawn(proposed));
+    expect(proposals(again)[0]!.rationale.join()).toContain('1 place marked to keep clear gets no relief opening');
+    expect(pendingCuffOutdated(again)).toBe(false);
+    expect(pendingCuffOutdated(withReference(again, { ...measured, points: [bony('Renamed', 25, 'little')] }))).toBe(false);
+    expect(pendingCuffOutdated(withReference(again, measured))).toBe(true);
   });
 
   it('saves no marked point’s name or kind with the design', () => {
