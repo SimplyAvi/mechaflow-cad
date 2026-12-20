@@ -56,7 +56,7 @@ Every length the library shows or takes goes through the shared [units module](u
 
 Inserting an item (the first component of an assembly is grounded, unless it has a [layout](layout.md#motors-and-parts)) adds a part with `source: {kind: "library", libraryId, itemId, version}` to the assembly, and an instance that places it. Ratings, mass and price are not written into the document; the project keeps them in its pinned copy of that version.
 
-**Check** records an instance's `demand` (axial, shear, radial, torque, speed, temperature, and a safety factor on loads). The margin is worked out when shown (`src/library/selection.ts`) and never stored. A quantity with no published rating is reported as unchecked, never as passing. A check compares numbers; it does not certify a design.
+**Check** records an instance's `demand` (axial, shear, radial, torque, speed, temperature, and a safety factor on loads). The margin is worked out when shown (`src/library/selection.ts`) and never stored. A quantity with no published rating is reported as unchecked, never as passing. An extrusion, a ball plunger and a phone have no ratings here, so they ask for no load and the Checks panel does not list them as missing one. A check compares numbers; it does not certify a design.
 
 **Materials** is the bill of materials (`src/library/bom.ts`), with bought parts apart from made ones: quantities, prices where recorded, the check result, how many pieces the total leaves out, and a CSV download.
 

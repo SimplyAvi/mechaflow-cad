@@ -37,6 +37,8 @@ For the standard parts a design places, and the wire and connectors of its wirin
 | Die springs | trade suppliers |
 | Shaft couplings | trade suppliers, electronics suppliers |
 | Bearings | trade suppliers, hardware stores |
+| Extrusions | trade suppliers, electronics suppliers |
+| Ball plungers | trade suppliers |
 | Motors | trade suppliers, electronics suppliers (a stepper or servo is rarely a hardware-store item) |
 | Controller boards, stepper drivers, DC-DC converters | electronics suppliers |
 | Power supplies, relays | electronics suppliers, electrical suppliers |
