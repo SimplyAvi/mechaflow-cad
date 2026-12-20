@@ -53,6 +53,10 @@ export interface WristSim extends WristState {
   jaw: number;
 }
 
+/** Whether the wrist is where it asks for the hand it has: lowered far enough, or raised there for long enough. */
+export const wristAsked = (control: WristControl, { wristRad, hand }: WristSim): boolean =>
+  wristRad <= control.closeBelowRad + 1e-9 || (wristRad >= control.openAboveRad - 1e-9 && hand === 'open');
+
 /** `passedS` later with the wrist held where it is. The jaws cross their whole travel in `travelS`; 0 jumps them. */
 export function stepWrist(control: WristControl, sim: WristSim, passedS: number, travelS: number): WristSim {
   const state = readWrist(control, sim, sim.wristRad, passedS);
@@ -110,7 +114,10 @@ export function jawNow(assembly: AssemblyDocument, drive: WristDrive): number {
 }
 
 /** What the hand is taken to be with the jaws there. */
-export const handAt = (jaw: number): Hand => jaw >= 1 - 1e-6 ? 'open' : jaw <= 1e-6 ? 'closed' : 'part open';
+const handAt = (jaw: number): Hand => jaw >= 1 - 1e-6 ? 'open' : jaw <= 1e-6 ? 'closed' : 'part open';
+
+/** The preview with the gripper where the design has it. */
+export const asSaved = (sim: Pick<WristSim, 'wristRad' | 'raisedS'>, jaw: number): WristSim => ({ ...sim, hand: handAt(jaw), jaw });
 
 /* ---- The record ---- */
 

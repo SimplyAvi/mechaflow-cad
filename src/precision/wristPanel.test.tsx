@@ -31,8 +31,7 @@ const gap = () => panel().getByText(/^Jaws .* apart\.$/).textContent;
 
 const fixture = () => openDocument(saved).document as AssemblyDocument;
 /** The gripper with its pinion turned: 0 closed, a quarter turn open. */
-const turned = (rz: number) => {
-  const design = fixture();
+const turned = (rz: number, design = fixture()) => {
   return driveMates(design, { [design.mates.find(mate => mate.name === 'Revolute 1')!.id]: { rz } });
 };
 const [SHUT, HALF, WIDE] = [0, Math.PI / 4, Math.PI / 2];
@@ -174,4 +173,36 @@ describe('wrist control in the workspace', () => {
       await waitFor(() => expect(hand()).toHaveTextContent(`Hand ${then}`), { timeout: 3000 });
       await waitFor(() => expectJawDrawn(turn));
     });
+
+  it('follows the design until the wrist asks for something, then keeps what it asked for', async () => {
+    const limitless = fixture();
+    limitless.mates.find(mate => mate.name === 'Revolute 1')!.limits = null;
+    await gripperWorkspace(turned(HALF, limitless));
+    fireEvent.click(screen.getByRole('button', { name: /^Revolute 1/ }));
+    open();
+    fireEvent.click(panel().getByRole('button', { name: 'Add wrist control' }));
+    expect(panel().getByText(/The pinion has no limits/)).toBeInTheDocument();
+    const limitTo = (degrees: number) => {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Rotation limit minimum' }), { target: { value: '0' } });
+      fireEvent.change(screen.getByRole('textbox', { name: 'Rotation limit maximum' }), { target: { value: String(degrees) } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply limits' }));
+    };
+    limitTo(90);
+    await settle();
+    expect(hand()).toHaveTextContent('Hand part open');
+    expectJawDrawn(HALF);
+    // The same turn is now the end of the range.
+    limitTo(45);
+    await settle();
+    expect(hand()).toHaveTextContent('Hand open');
+    expectJawDrawn(HALF);
+
+    moveWrist(-40);
+    await waitFor(() => expectJawDrawn(SHUT));
+    moveWrist(0);
+    limitTo(60);
+    await settle();
+    expect(hand()).toHaveTextContent('Hand closed');
+    expectJawDrawn(SHUT);
+  });
 });
