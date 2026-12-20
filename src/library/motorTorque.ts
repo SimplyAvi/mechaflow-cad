@@ -89,6 +89,8 @@ export interface TorqueNeed {
   designNm: number;
   /** A person lifting with the arm, where the design is for one. The larger of the two cases is `totalNm`. */
   lift: LiftCase | null;
+  /** Whether the design is one a person lifts with, at this joint or not. */
+  forPerson: boolean;
   /** Where the slides that bear on the figures stand: the worst place of their travel. */
   slides: SlidePosition[];
 }
@@ -244,7 +246,7 @@ export function figuresOf(chain: Chain, shift: Shift = unshifted) {
   }
   return {
     ...payload, outward, moment, beyondKg, inertiaKgM2: inertia + (payloadKg ? payloadKg * payload.leverM ** 2 : 0), weightNm, accelerationNm,
-    cableNm: staticNm - (weightNm + payload.payloadNm), designNm, lift, totalNm: Math.max(designNm, lift?.totalNm ?? 0),
+    cableNm: staticNm - (weightNm + payload.payloadNm), designNm, lift, forPerson: person !== null, totalNm: Math.max(designNm, lift?.totalNm ?? 0),
   };
 }
 
@@ -413,13 +415,23 @@ export const torqueText = (units: Units, value: number): string =>
 
 const segmentNames: Record<SegmentName, string> = { 'upper arm': 'upper arm', forearm: 'forearm', hand: 'hand' };
 
+/** Whether the figures count a person lifting, said wherever a motor is judged, so a Pass without it is not read as
+ * covering it. */
+export function liftStatusText(need: TorqueNeed): string {
+  if (need.lift) return `The ${LIFT_LB} lb lifting case is included: a person holding ${LIFT_LB} lb in the hand, and their own arm.`;
+  const missing = `The ${LIFT_LB} lb lifting case is not included${need.forPerson ? ' at this joint' : ''}, so a Pass here does not cover lifting.`;
+  return need.forPerson ? `${missing} The grasp point is on ${need.graspName}, which is not beyond it.`
+    : `${missing} It is worked out only for a human or prosthetic arm, and for a design with a measured arm.`;
+}
+
 /** How the lifting figure is reached, a line for each thing that adds to it. */
 export function liftLines(lift: LiftCase, need: TorqueNeed, units: Units): string[] {
   const torque = (value: number) => torqueText(units, value);
   const length = (metres: number) => units.text('length', Math.round(metres * 1000));
   const mass = (kg: number) => units.text('mass', Math.round(kg * 100) / 100);
   return [
-    `Load in the hand: ${LIFT_LB} lb (${mass(lift.loadKg)}) at ${length(lift.leverM)} from ${need.jointName} = ${torque(lift.loadNm)}.`,
+    // In US customary units the mass is the pounds already said.
+    `Load in the hand: ${LIFT_LB} lb${units.system === 'metric' ? ` (${mass(lift.loadKg)})` : ''} at ${length(lift.leverM)} from ${need.jointName} = ${torque(lift.loadNm)}.`,
     lift.segments.length
       ? `The person's arm: ${lift.segments.map(segment => `${segmentNames[segment.name]} ${mass(segment.kg)} at ${length(segment.leverM)}`).join(', ')} = ${torque(lift.armNm)}.`
       : "The person's arm: none of it is farther out than this joint.",
@@ -431,9 +443,13 @@ export function liftLines(lift: LiftCase, need: TorqueNeed, units: Units): strin
 }
 
 /** Who was assumed to be lifting. */
-export const personText = (lift: LiftCase, units: Units): string => lift.basis === 'measured'
-  ? `The forearm is weighed from the measured arm, which makes the body about ${units.text('mass', Math.round(lift.bodyKg))}; lengths are a ${DEFAULT_ADULT.statureM} m adult's. Segment figures from Winter, table 4.1.`
-  : `No measured arm, so a ${units.text('mass', DEFAULT_ADULT.massKg)}, ${DEFAULT_ADULT.statureM} m adult is assumed. Segment figures from Winter, table 4.1.`;
+export function personText(lift: LiftCase, units: Units): string {
+  const stature = units.prose(`${DEFAULT_ADULT.statureM} m`);
+  const who = lift.basis === 'measured'
+    ? `The forearm is weighed from the measured arm, which makes the body about ${units.text('mass', Math.round(lift.bodyKg))}; arm lengths are those of a ${stature} adult.`
+    : `No measured arm, so a ${units.text('mass', DEFAULT_ADULT.massKg)}, ${stature} adult is assumed.`;
+  return `${who} Segment figures from Winter, table 4.1.`;
+}
 
 /** What the joint needs, in a sentence: the three parts and what they add to. */
 export function needText(need: TorqueNeed, units: Units): string {

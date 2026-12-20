@@ -7,7 +7,7 @@ import { newAssembly, type AssemblyDocument, type MeasuredReference } from '../p
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { unitsFor } from '../units/units';
 import { LIFT_LB, personArm, pounds } from './lifting';
-import { liftLines, personText } from './motorTorque';
+import { liftLines, liftStatusText, personText } from './motorTorque';
 import { sharedView } from './view';
 
 const units = unitsFor('metric');
@@ -70,6 +70,9 @@ describe('lifting for a person', () => {
       expect.stringMatching(/^Lifting 25 lb takes .* N·m at Joint 1; 20 lb would take .* N·m\.$/),
     ]);
     expect(personText(need.lift!, units)).toContain('a 70 kg, 1.7 m adult is assumed');
+    const us = unitsFor('us');
+    expect(liftLines(need.lift!, need, us)[0]).toMatch(/^Load in the hand: 25 lb at /);
+    expect(personText(need.lift!, us)).not.toMatch(/ kg| m /);
   });
 
   it('keeps the design’s own payload case where that one asks more', () => {
@@ -85,6 +88,12 @@ describe('lifting for a person', () => {
     expect(lifts(humanArm('arm-industrial'))).toBeNull();
     expect(lifts(humanArm(null))).toBeNull();
     expect(lifts({ ...humanArm(null), measuredReference: measured(1) })!.basis).toBe('measured');
+  });
+
+  it('says on the motor check and in the panel’s words whether lifting is counted', () => {
+    const need = (assembly: AssemblyDocument) => jointLoads(assembly, contextWith(2))[0]!.need!;
+    expect(liftStatusText(need(humanArm()))).toBe('The 25 lb lifting case is included: a person holding 25 lb in the hand, and their own arm.');
+    expect(liftStatusText(need(humanArm('arm-industrial')))).toBe('The 25 lb lifting case is not included, so a Pass here does not cover lifting. It is worked out only for a human or prosthetic arm, and for a design with a measured arm.');
   });
 
   it('weighs the person from the measured forearm, and assumes an adult without one', () => {

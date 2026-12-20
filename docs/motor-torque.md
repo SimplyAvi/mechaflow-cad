@@ -43,7 +43,7 @@ A mate held Static does not slide, and is taken where it is held. A sliding join
 
 ### Lifting for a person
 
-A human or prosthetic arm (the brief's kind), or a design with a [measured arm](measuring.md), is also worked out with a person lifting with it: **25 lb (11.3 kg) in the hand, and the person's own arm** (`src/library/lifting.ts`). Each motor is judged on the larger of this and the design's own payload case, with the same safety factor, and the figure for 20 lb is shown beside it.
+A human or prosthetic arm (the brief's kind), or a design with a [measured arm](measuring.md), is also worked out with a person lifting with it. No other design is. The case is: **25 lb (11.3 kg) in the hand, and the person's own arm** (`src/library/lifting.ts`). Each motor is judged on the larger of this and the design's own payload case, with the same safety factor, and the figure for 20 lb is shown beside it.
 
 The load hangs where the payload does (the grasp point, stated reach or farthest point, as above), at distance `L` from the joint's axis. The person's arm is laid back from the hand along that lever, so each joint carries what is farther out than itself:
 
@@ -57,7 +57,14 @@ The load hangs where the payload does (the grasp point, stated reach or farthest
 
 Without a measured arm the person is a 70 kg, 1.7 m adult. With one (at least two complete readings), the forearm is weighed from its measured sections, taking the first and last to carry on to the wrist and elbow, and the other segments keep their published share of the body that forearm implies. A measured arm records no elbow, so segment lengths stay the default adult's, except that the forearm is as long as the farthest reading where that is longer.
 
-The Layout panel and the motor's check write the sum out: the load and its lever, each segment's mass and lever, the design's own parts, any cable, the allowance to speed it up, the total, the 20 lb total, and the safety factor against the motor.
+The Layout panel and the motor's check say whether the 25 lb lifting case is included, so that a Pass without it is not read as covering lifting. There is no switch for it, which leaves two gaps:
+
+- **A shared or exported file without the measured arm.** Such a file leaves the measured arm out unless it is included ([measuring](measuring.md)). A design that is not briefed as a human or prosthetic arm then loses the lifting case in that file, and a motor too small for it can read Pass.
+- **A layout drawn by hand with no brief** is not worked out for lifting. Start it from **New design…** as a human or prosthetic arm, or type the measured arm into it.
+
+At a joint the payload does not hang from (a grasp point that is not beyond it) the lifting case is not applied either, and the check says so.
+
+Where it applies, the Layout panel and the motor's check write the sum out: the load and its lever, each segment's mass and lever, the design's own parts, any cable, the allowance to speed it up, the total, the 20 lb total, and the safety factor against the motor.
 
 ### The gripper, and the motors, in the weight
 

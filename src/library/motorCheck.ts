@@ -10,7 +10,7 @@ import type { Rebuilt } from '../precision/partSolid';
 import type { Units } from '../units/units';
 import { motorDriveOf } from './driveRecord';
 import {
-  candidates, DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, judge, liftLines, listed, needText, personText, ratioText, speedText, torqueNeed, torqueText,
+  candidates, DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, judge, liftLines, liftStatusText, listed, needText, personText, ratioText, speedText, torqueNeed, torqueText,
   verdictText, type Candidate, type MotorState, type Need, type TorqueNeed, type Verdict,
 } from './motorTorque';
 import { positionText } from './travel';
@@ -20,8 +20,10 @@ export type { MotorState };
 export interface MotorJudgement {
   state: MotorState;
   why: string;
-  /** `why` in the sentences it is made of, for a place with room to set them apart. */
+  /** `why` in the sentences it is made of, for a place with room to set them apart. It also holds `working`. */
   lines: string[];
+  /** How a lifting figure was reached, for a place that folds it away. */
+  working?: { source: string; steps: string[] };
   fix?: string;
   need?: TorqueNeed;
   verdict?: Verdict;
@@ -66,7 +68,12 @@ export function motorNeed(assembly: AssemblyDocument, instance: AssemblyInstance
 /** The motor of one component against the joint it drives, as a state a check can show.
  * `candidates` come with it so that a failing motor can be answered with what would do. */
 export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstance, context: MotorContext): MotorJudgement {
-  const say = (state: MotorState, lines: string[], more: Partial<MotorJudgement> = {}): MotorJudgement => ({ state, why: lines.join(' '), lines, ...more });
+  let steps: string[] = [];
+  const say = (state: MotorState, lines: string[], more: Partial<MotorJudgement> = {}): MotorJudgement => ({
+    state, why: lines.filter(line => !steps.includes(line)).join(' '), lines,
+    ...lines.some(line => steps.includes(line)) && { working: { source: 'A rough static estimate of a person lifting, from published body segment figures', steps } },
+    ...more,
+  });
   const item = itemFor(resolvePart(assembly, instance.reference), context.library);
   if (!item || item.category !== 'motor') return say('not-checked', ['This is not a library motor.']);
   const drive = motorDriveOf(instance);
@@ -87,14 +94,20 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
   const { units } = context;
   const from = candidates(need, gearing.efficiency, factor);
   const base = { need, verdict, candidates: from };
+  const lifting = need.lift ? liftLines(need.lift, need, units) : [];
+  const person = need.lift ? [personText(need.lift, units)] : [];
+  // Everything but the lifting total is its working.
+  steps = [...lifting.slice(0, -1), ...person];
+  // The verdict follows the case it judges: the lifting sum, or the design's own where that asks more.
+  const judgedSum = verdictText(verdict, need, units), lifts = need.lift !== null && need.lift.totalNm >= need.designNm;
   const body = [
-    ...need.lift ? [
-      ...liftLines(need.lift, need, units),
-      ...need.slides.length ? [`Worst with ${positionText(need.slides, units)}.`] : [],
-      personText(need.lift, units),
-    ] : [],
+    liftStatusText(need),
+    ...lifting,
+    ...need.lift && need.slides.length ? [`Worst with ${positionText(need.slides, units)}.`] : [],
+    ...lifts ? [judgedSum] : [],
+    ...person,
     needText(need, units),
-    verdictText(verdict, need, units),
+    ...lifts ? [] : [judgedSum],
     ...need.missing.length ? [`Left out, no mass yet: ${listed(need.missing)}.`] : [],
     ...found.estimated?.length ? [`Weighed from their size, as solid PLA: ${listed(found.estimated)}.`] : [],
     'The motor\u2019s own weight is not added to the joint it drives; another motor beyond the joint is.',

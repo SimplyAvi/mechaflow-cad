@@ -327,7 +327,7 @@ const motors: CheckProvider = {
       const judged = judgeMotor(document, instance, { needs: input.stated, rebuilt: input.rebuilt, library, units, safetyFactor: input.safetyFactor.value });
       entries.push({
         id: `motor:${instance.id}`, title: `${instance.name}: torque for the joint it drives`, state: judged.state, why: judged.why,
-        ...judged.fix && { fix: judged.fix },
+        ...judged.fix && { fix: judged.fix }, ...judged.working && { working: judged.working },
         // The payload and the cycle time are what the torque is worked out from, so the motor is what judges them.
         needs: judged.state === 'not-checked' ? [] : ['payload', 'cycle-time', 'safety-factor'], components: [instance.id],
         show: { kind: 'motor', instanceId: instance.id },
