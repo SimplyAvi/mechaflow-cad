@@ -18,6 +18,7 @@ What is assumed and not measured by anyone:
 
 - ANSUR II measured soldiers, who are on average fitter and younger than adults at large.
 - The forearm girth is the survey's flexed one, a little more than a relaxed arm resting on a table.
+- Wrist size and body mass are taken at the same percentile as the girth, and hand size at the same percentile as the length.
 - Between the wrist and the widest part the girth follows one assumed taper.
 - Every section is an oval, its depth over width rising from about 0.70 at the wrist to about 0.85 near the elbow.
 
