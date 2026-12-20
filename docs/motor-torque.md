@@ -37,7 +37,7 @@ A slider or planar mate (and the slide of a cylindrical mate) is dragged to test
 - **Sliders on one pinion** move together, so they are tried as one travel: the pinion's turn, with each slider stopping at its own limits.
 - **With more than 4,096 combinations** (13 or more slides that move on their own, or about 5 with a cable; a planar mate counts as two), the joint is said to be not worked out, and its motor is Not checked, never Pass. Setting the slides that stay put to Static brings the number down.
 
-A slide, made by hand or by the layout, takes along everything it carries: the parts mated to what slides, their stand-ins and the masses stated for them, and the points, envelopes and cable ends drawn beyond a link that slides.
+A slide, made by hand or by the layout, takes along everything it carries: the parts mated to what slides, their stand-ins and the masses stated for them, and the points, envelopes and cable ends drawn beyond a link that slides. Each thing goes with the one part it stands on, so where a sliding joint moves several parts, each takes only its own. What a slide carries is measured from where its mates put it, not from where it is drawn or has been dragged to.
 
 Each joint can have its worst at a different place, and the result says where: `Slider 1 at 100 mm (at the end of its travel limit)`, as the mate's own Travel value.
 

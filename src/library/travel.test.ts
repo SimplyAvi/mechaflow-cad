@@ -1,18 +1,20 @@
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { StatedNeed } from '../checks/types';
 import { addBox, addCable, addLink, addPoint, updatePoint, updateStandIn } from '../layout/edit';
-import { layoutOf } from '../layout/geometry';
+import { AXES, layoutOf } from '../layout/geometry';
 import { jointLoads } from '../layout/loads';
-import { asDrawn, bodyOf, mountOn } from '../layout/mounts';
+import { bodyOf, mountOn } from '../layout/mounts';
 import { turnIntoPart } from '../layout/parts';
 import { newAssembly, type AssemblyDocument, type Mate } from '../precision/documents';
 import { graspWorld, setGraspPoint } from '../precision/grasp';
-import { addMate, driveMates, mateValues, removeMate, setMateLimits, type MateInput } from '../precision/mates';
+import { addMate, driveMates, removeMate, setMateLimits, type MateInput } from '../precision/mates';
 import { setMateCoupling, setMateMotion } from '../precision/motion';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { unitsFor } from '../units/units';
 import { judgeMotor, motorNeed, type MotorContext } from './motorCheck';
 import { setMotorDrive, torqueNeed } from './motorTorque';
+import { componentBounds } from '../precision/useAssembly';
 import { insertItem } from './part';
 import { positionText } from './travel';
 import { sharedView } from './view';
@@ -209,15 +211,12 @@ describe('the torque of a design with a slide', () => {
   /** `assembly` with the mate the layout made for a part replaced by a slider along X, made by hand where the part is drawn. */
   function slidByHand(assembly: AssemblyDocument, baseId: string, movingId: string) {
     const made = assembly.mates.find(mate => mate.ends[1].instanceId === movingId)!;
-    const at = (id: string) => assembly.instances.find(item => item.id === id)!.positionMm;
-    const offsetMm = at(movingId).map((value, i) => value - at(baseId)[i]!) as unknown as MateInput['offsetMm'];
+    const at = (id: string) => componentBounds(assembly, id, () => null).getCenter(new Vector3());
+    const offsetMm = at(movingId).sub(at(baseId)).toArray();
     const free = removeMate(assembly, made.id);
     const released = { ...free, instances: free.instances.map(item => item.id === movingId ? { ...item, grounded: false } : item) };
     const centred = (id: string) => ({ instanceId: id, anchorId: 'center' });
-    const slid = addMate(released, { ...slider([0, 200]), base: centred(baseId), moving: centred(movingId), offsetMm });
-    // Zero is where the part is drawn.
-    const mate = slid.assembly.mates.find(item => item.id === slid.mateId)!, drawn = mateValues(asDrawn(slid.assembly), mate).tz;
-    return setMateLimits(slid.assembly, slid.mateId, { translationMm: [drawn, drawn + 200], rotationRad: null });
+    return addMate(released, { ...slider([0, 200]), base: centred(baseId), moving: centred(movingId), offsetMm }).assembly;
   }
   const staticNm = (assembly: AssemblyDocument) => { const { need } = jointLoads(assembly, bare)[0]!; return need!.totalNm - need!.accelerationNm; };
 
@@ -241,5 +240,90 @@ describe('the torque of a design with a slide', () => {
     const slid = slidByHand(made, bodyOf(made, first.standInId)!.id, bodyOf(made, second.standInId)!.id);
     // 1 kg drawn 400 mm out goes to 600 mm, with the cable from 300 mm above the shoulder on the same point.
     expect(staticNm(slid)).toBeCloseTo(STANDARD_GRAVITY * 0.6 - 5 * 0.3 * 0.6 / Math.hypot(0.3, 0.6), 4);
+  });
+
+  const slid = (assembly: AssemblyDocument, values: Partial<Record<'tx' | 'ty' | 'tz', number>>, name = 'Slider 1') =>
+    driveMates(assembly, { [assembly.mates.find(mate => mate.name === name)!.id]: values });
+  const weightNm = (assembly: AssemblyDocument) => jointLoads(assembly, bare)[0]!.need!.weightNm;
+
+  /** A weightless 300 mm link on a shoulder and a 100 mm link of 1 kg drawn beyond it, with a bearing that slides on the first
+   * between them: the second is fastened to the bearing. */
+  function carriage(slide: Slide) {
+    const first = addLink(newAssembly('Carriage'), { atMm: [0, 0, 300] }, { atMm: [300, 0, 300] });
+    const second = addLink(updateStandIn(first.assembly, first.standInId, { massKg: 1e-9 }), { pointId: first.toId }, { atMm: [400, 0, 300] });
+    const post = addPoint(updateStandIn(second.assembly, second.standInId, { massKg: 1 }), [0, 0, 600], { fixed: true });
+    let made = post.assembly;
+    for (const id of [first.standInId, second.standInId]) made = turnIntoPart(made, id).assembly;
+    const firstId = bodyOf(made, first.standInId)!.id, secondId = bodyOf(made, second.standInId)!.id;
+    const free = insertItem(removeMate(made, made.mates.find(mate => mate.ends[1].instanceId === secondId)!.id), 'bearing-608zz'), bearingId = free.instances.at(-1)!.id;
+    const loose = { ...free, instances: free.instances.map(item => item.id === secondId ? { ...item, grounded: false } : item) };
+    const centred = (instanceId: string) => ({ instanceId, anchorId: 'center' });
+    // The bearing is made in the middle of the first link, 150 mm out, and the second link's middle 250 mm past it.
+    const slidden = addMate(loose, { ...slide, base: centred(firstId), moving: centred(bearingId) });
+    const { assembly } = addMate(slidden.assembly, { kind: 'fastened', axis: 'X', limits: null, base: centred(bearingId), moving: centred(secondId), offsetMm: [250, 0, 0] });
+    return { assembly, postId: post.pointId, tipId: second.toId, mateId: slidden.mateId };
+  }
+
+  it('reads the same with a part between two drawn links, wherever the slide under it is dragged', () => {
+    const { assembly, postId, tipId } = carriage(slider([0, 200]));
+    // The 1 kg is made 400 mm out and goes to 600 mm; the bearing, about 12 g, from 150 to 350 mm.
+    expect(weightNm(assembly)).toBeGreaterThan(STANDARD_GRAVITY * 0.6);
+    expect(weightNm(assembly)).toBeLessThan(STANDARD_GRAVITY * (0.6 + 0.02 * 0.35));
+    const cabled = addCable(assembly, [postId, tipId], 5).assembly;
+    for (const tz of [50, 150, 200]) {
+      expect(weightNm(slid(assembly, { tz }))).toBeCloseTo(weightNm(assembly), 6);
+      expect(jointLoads(slid(cabled, { tz }), context)[0]!.need!.totalNm).toBeCloseTo(jointLoads(cabled, context)[0]!.need!.totalNm, 6);
+    }
+    // The payload hangs from the far corner of what is carried, 50 mm past the middle of the second link.
+    expect(jointLoads(slid(assembly, { tz: 150 }), context)[0]!.need!.leverM).toBeCloseTo(Math.hypot(0.65, 0.005), 2);
+  });
+
+  it('does the same on a planar mate', () => {
+    const { assembly } = carriage({ kind: 'planar', axis: 'Z', limits: { translationMm: [-40, 60], rotationRad: null } });
+    expect(weightNm(assembly)).toBeGreaterThan(STANDARD_GRAVITY * 0.46);
+    for (const values of [{ tx: -40, ty: 30 }, { tx: 60, ty: -40 }]) expect(weightNm(slid(assembly, values, 'Planar 1'))).toBeCloseTo(weightNm(assembly), 6);
+  });
+
+  it('takes what a static slide carries where it is held, its drawn points and cable end too', () => {
+    const { assembly, postId, tipId, mateId } = carriage(slider([0, 200]));
+    const held = setMateMotion(slid(addCable(assembly, [postId, tipId], 5).assembly, { tz: 120 }), mateId, 'static');
+    const { need } = jointLoads(held, bare)[0]!;
+    expect(need!.slides).toEqual([]);
+    const bearingNm = need!.weightNm - STANDARD_GRAVITY * 0.52;
+    expect(bearingNm).toBeGreaterThan(0);
+    expect(bearingNm).toBeLessThan(STANDARD_GRAVITY * 0.02 * 0.27);
+    // The second link's far end is 50 mm past its middle, 570 mm out.
+    expect(need!.totalNm - need!.accelerationNm).toBeCloseTo(need!.weightNm - 5 * 0.3 * 0.57 / Math.hypot(0.3, 0.57), 4);
+  });
+
+  /** A weightless 300 mm link, a joint that slides along X at its end, and beyond that a 100 mm link of 1 kg and a bearing on the joint. */
+  function shared() {
+    const first = addLink(newAssembly('Shared'), { atMm: [0, 0, 300] }, { atMm: [300, 0, 300] });
+    const second = addLink(updateStandIn(first.assembly, first.standInId, { massKg: 1e-9 }), { pointId: first.toId }, { atMm: [400, 0, 300] });
+    let assembly = updatePoint(updateStandIn(second.assembly, second.standInId, { massKg: 1 }), first.toId, { joint: { kind: 'slides', axis: AXES.X } });
+    for (const id of [first.standInId, second.standInId]) assembly = turnIntoPart(assembly, id).assembly;
+    const added = insertItem(assembly, 'bearing-608zz'), bearingId = added.instances.at(-1)!.id;
+    assembly = mountOn(added, bearingId, first.toId, true);
+    const mateOf = (id: string) => assembly.mates.find(mate => mate.ends[1].instanceId === id)!;
+    return { assembly, link: mateOf(bodyOf(assembly, second.standInId)!.id), bearing: mateOf(bearingId) };
+  }
+
+  it('moves each part of a sliding joint by its own slide, once', () => {
+    const { assembly, link, bearing } = shared();
+    const limited = (current: AssemblyDocument, mate: Mate) => setMateLimits(current, mate.id, { translationMm: [0, 100], rotationRad: null });
+    const both = limited(limited(assembly, link), bearing), onlyBearing = limited(assembly, bearing);
+    const near = (current: AssemblyDocument, middleM: number, leverM: number) => {
+      const { need } = jointLoads(current, context)[0]!;
+      // The bearing is about 12 g, at most 400 mm out.
+      expect(need!.weightNm).toBeGreaterThan(STANDARD_GRAVITY * middleM);
+      expect(need!.weightNm).toBeLessThan(STANDARD_GRAVITY * (middleM + 0.02 * 0.4));
+      expect(need!.leverM).toBeCloseTo(leverM, 2);
+    };
+    for (const drive of [{}, { [link.id]: { tz: 100 } }, { [link.id]: { tz: 30 }, [bearing.id]: { tz: 80 } }]) {
+      near(driveMates(both, drive), 0.45, 0.5);
+      // With no travel stated for the link's own mate it stays where it is drawn, dragged or not. The rim of the bearing,
+      // 22 mm across and 400 mm out, then reaches farthest.
+      near(driveMates(onlyBearing, drive), 0.35, 0.411);
+    }
   });
 });

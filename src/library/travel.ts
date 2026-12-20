@@ -82,25 +82,25 @@ export function travelsOf(assembly: AssemblyDocument, rebuilt?: Rebuilt): Travel
         return [Math.min(0, current + low - middle), Math.max(0, current + high - middle)];
       };
       // A slide the layout made stands where it is drawn unless a travel is stated for it.
-      const own = statedTravel(mate) ?? (turn || mate.metadata[MADE_BY_LAYOUT] !== undefined ? null : { range: staysOn(), basis: 'face' as const });
+      const own = statedTravel(mate) ?? (turn || (pinion && mate.metadata[MADE_BY_LAYOUT] !== undefined) ? null
+        : { range: mate.metadata[MADE_BY_LAYOUT] !== undefined ? [0, 0] as Range : staysOn(), basis: 'face' as const });
       return { link, mate, dof, current, step, moves, pinion, turn, own, mmPer: mate.coupling ? coupledTravelMm(mate.coupling, 1) : 1 };
     });
   });
 
   /** How far a pinion turns: its own range, else as far as the travel stated for its racks takes it or, with
-   * none stated, as far as all of them stay on. */
-  const turnOf = (pinion: Mate): Range | null => {
+   * none stated, as far as all of them stay on. Racks of the layout alone stand where they are drawn. */
+  const turnOf = (pinion: Mate): Range => {
     const racks = slides.filter(slide => slide.pinion === pinion);
     if (racks[0]!.turn) return racks[0]!.turn;
     const turns = (stated: boolean) => racks.flatMap(({ own, mmPer }) => own && (own.basis !== 'face') === stated ? [ordered(own.range[0] / mmPer, own.range[1] / mmPer)] : []);
     const said = turns(true), kept = turns(false);
     if (said.length) return [Math.min(...said.map(([low]) => low)), Math.max(...said.map(([, high]) => high))];
-    return kept.length ? [Math.max(...kept.map(([low]) => low)), Math.min(...kept.map(([, high]) => high))] : null;
+    return kept.length ? [Math.max(...kept.map(([low]) => low)), Math.min(...kept.map(([, high]) => high))] : [0, 0];
   };
   const name = (id: string) => assembly.instances.find(item => item.id === id)!.name;
   return slides.flatMap(({ link, mate, dof, current, step, moves, pinion, own, mmPer }): Travel[] => {
-    const range = pinion ? turnOf(pinion) : own?.range;
-    if (!range) return [];
+    const range = pinion ? turnOf(pinion) : own!.range;
     const limits = mate.limits?.translationMm ?? [-Infinity, Infinity] as const;
     const [from, to] = ordered(range[0] * mmPer, range[1] * mmPer).map(value => within(value, limits)) as Range;
     if (same(from, to) && same(from, current)) return [];
