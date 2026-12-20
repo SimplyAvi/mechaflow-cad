@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { SHEET_MARKERS } from './layout';
-import { seenAt, shots, type Shot } from './testScene';
+import { seenAt, shots, type Shot } from './scene';
 import { SIDE_ASKED, viewProblems } from './viewpoint';
 import { ready, solveCameras, type OpenCv } from './vision';
 

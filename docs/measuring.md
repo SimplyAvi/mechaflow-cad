@@ -8,6 +8,8 @@ A forearm typed in from a tape measure or [read from three photos](#measuring-fr
 
 **Measure something**, beside the other [starts](workspace.md#starting-a-design), opens an empty assembly with five blank readings. **Measure arm** on the Assembly, Features or Sketch tab opens the measurements of any design, or an empty table if it has none. The design is not changed until something is typed.
 
+**Try with a sample arm**, under the starts, walks through measuring and the cuff on a [simulated arm](sample-arms.md), with its photos drawn by computer.
+
 ## The readings
 
 Each row is one cross-section: how far it is from the wrist crease, the way round it by tape, the width across, and how the width was taken. Five rows from just above the wrist to below the elbow are enough for most forearms. Values are typed in the workspace's units and every keystroke is in the document at once; Undo takes back one field.
@@ -207,6 +209,8 @@ The readable [folder copies](part-libraries.md) and parts saved to your own libr
 
 `src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `cuff.ts` (the cuff, its proposal and updating it), `handEdits.ts` (whether a made part was edited by hand), `worn.ts` (what is worn, the clinician tick and the note in files), `share.ts` (what leaves the project), `photoValues.ts` (photo and tape in the table), `MeasurePanel.tsx`, `CuffSection.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).
 
-`src/measure/photo/`: `layout.ts` and `sheet.ts` (the marker sheet, its papers and its PDF), `PhotoPlaces.tsx` (the drawing of where the phone goes), `feed.ts` (the computer's camera), `guide.ts` (what to tell the person holding the phone, and whether the picture is still), `LiveCapture.tsx` (the live screen), `vision.ts` (finding the squares and solving the camera with OpenCV, in `vision.worker.ts`), `fit.ts` (the dots, the movement check and the ovals), `viewpoint.ts` (the accepted angles), `outline.ts` (the first guess at the edges) and `PhotoDialog.tsx`. `testScene.ts` renders the test photos and shares none of the camera or fitting code.
+`src/measure/photo/`: `layout.ts` and `sheet.ts` (the marker sheet, its papers and its PDF), `PhotoPlaces.tsx` (the drawing of where the phone goes), `feed.ts` (the computer's camera), `guide.ts` (what to tell the person holding the phone, and whether the picture is still), `LiveCapture.tsx` (the live screen), `vision.ts` (finding the squares and solving the camera with OpenCV, in `vision.worker.ts`), `fit.ts` (the dots, the movement check and the ovals), `viewpoint.ts` (the accepted angles), `outline.ts` (the first guess at the edges), `reading.ts` (the steps from marked photos to sizes) and `PhotoDialog.tsx`. `scene.ts` renders the photos of the tests and the sample arms and shares none of the camera or fitting code.
+
+`src/measure/sample/`: the [sample arms](sample-arms.md), their chooser and the worker that draws their photos.
 
 OpenCV comes from `@techstark/opencv-js` 4.12.0 (both Apache-2.0; notices in `public/licenses/opencv.txt`, linked from Help). It is a separate file of about 11 MB, loaded only when a photo is added or the camera is started. The marker patterns are the first ten of its `DICT_4X4_50` dictionary.

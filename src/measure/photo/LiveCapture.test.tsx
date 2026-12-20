@@ -10,7 +10,7 @@ import type { Vision } from './client';
 import type { Feed, OpenFeed } from './feed';
 import { PAGES } from './layout';
 import { PhotoDialog } from './PhotoDialog';
-import { FOREARM, render as photograph, shots, type RenderedPhoto, type Shot } from './testScene';
+import { FOREARM, render as photograph, shots, type RenderedPhoto, type Shot } from './scene';
 import { findMarkers, poseOf, ready, solveCameras, type OpenCv } from './vision';
 
 let cv: OpenCv;

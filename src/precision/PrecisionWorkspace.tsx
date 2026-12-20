@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { starterBrief, withRequirement } from '../intent/brief';
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
@@ -113,6 +113,8 @@ import { HelpDialog } from './HelpDialog';
 import { isTextEntry, matchesShortcut, type Shortcut } from './keyboard';
 import { Ribbon } from './Ribbon';
 import { StartChoices } from './StartChoices';
+import { sampleReference, type SampleArm } from '../measure/sample/arms';
+import { SampleArmDialog } from '../measure/sample/SampleArmDialog';
 import { workspaceCommands, type Command } from './commands';
 import { UnitSelects } from './UnitSelects';
 import { SelectionFilterBar, ViewBar } from './ViewportBars';
@@ -928,6 +930,16 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
   /** The assembly just made to measure in, until its panel is open. */
   const [measureId, setMeasureId] = useState<string | null>(null);
+  /** Whether a sample arm is being chosen, and the designs started from one, with whether its photos are still to open. */
+  const [trying, setTrying] = useState(false);
+  const [sampled, setSampled] = useState<{ documentId: string; armId: string; open: boolean } | null>(null);
+  const startSample = (arm: SampleArm) => {
+    setTrying(false);
+    const documentId = documents.startAssembly(blank => withReference({ ...blank, name: documents.freeName(`Sample arm ${arm.id.slice(4)}`) }, sampleReference(arm, localDay())), 'Add measurements', '');
+    setSampled({ documentId, armId: arm.id, open: true });
+    setMeasureId(documentId);
+  };
+  const photosOpened = useCallback(() => setSampled(current => current && { ...current, open: false }), []);
   const beginMeasuring = useEffectEvent(() => {
     setMeasureId(null);
     showMeasure();
@@ -1908,6 +1920,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           {!designing && startChoices}
           <div className="empty-actions">
             <button type="button" onClick={() => { documents.openSample(); focusViewport(); }}>Sample assembly</button>
+            <button type="button" onClick={() => setTrying(true)}>Try with a sample arm</button>
             <button type="button" onClick={() => setProposing(true)}>Propose…</button>
           </div>
         </section>}
@@ -2042,7 +2055,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onWiring={() => { setSide('wiring'); if (!roomForTree()) setTreeOpen(false); }} onClose={closeWrist} />}
       {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching}
         onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)}
-        onProposeCuff={proposeForearmCuff} onReviewCuff={reviewCuff} onUpdateCuff={updateForearmCuff} onRemove={removeMeasured} onClose={closeMeasure} />}
+        onProposeCuff={proposeForearmCuff} onReviewCuff={reviewCuff} onUpdateCuff={updateForearmCuff} onRemove={removeMeasured} onClose={closeMeasure}
+        sample={sampled && sampled.documentId === activeDocument!.id ? { armId: sampled.armId, open: sampled.open, onOpened: photosOpened } : undefined} />}
+      {trying && <SampleArmDialog units={quantities} onChoose={startSample} onClose={() => setTrying(false)} />}
       {layoutOpen && <LayoutPanel session={drawing} assembly={assembling.shown!} units={quantities} locked={sketching} onClose={closeLayout}
         onDragStarter={dragStarter} onAddStarter={addStarterLayout}
         onBrowseMotors={() => openParts('library')}
@@ -2075,6 +2090,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       <h2 id="design-title">New design</h2>
       {designing && startChoices}
       <div className="dialog-actions">
+        <button type="button" onClick={() => { designDialog.current?.close(); setTrying(true); }}>Try with a sample arm</button>
         <button type="button" className="dialog-cancel" onClick={() => designDialog.current?.close()}>Cancel</button>
       </div>
     </dialog>

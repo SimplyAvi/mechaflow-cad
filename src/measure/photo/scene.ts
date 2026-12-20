@@ -1,6 +1,7 @@
-/* Test support: photos of an object of known size lying on the marker sheet, rendered by casting a
- * ray through every pixel. It shares only the sheet's layout with the app, none of its camera or
- * fitting code, so the two cannot agree by sharing a mistake. Not part of the app. */
+/* Photos of an object of known size lying on the marker sheet, rendered by casting a ray through
+ * every pixel: the tests' photos and the sample arms'. It shares only the sheet's layout with the
+ * app's measuring, none of its camera or fitting code, so the two cannot agree by sharing a
+ * mistake. */
 
 import { CHECK_BAR_MM, MARKER_MM, PAGES, SHEET_LENGTH_MM, SHEET_MARKERS } from './layout';
 
@@ -58,6 +59,8 @@ export interface Shot {
   /** Degrees round the sheet: -90 looks from its -y side, 90 from its +y side. */
   azimuth: number;
   distanceMm: number;
+  /** Degrees the phone is tipped from level. */
+  roll?: number;
   width: number; height: number; focalPx: number; k1?: number;
   /** How far the object has slid on the sheet for this photo. */
   slid?: [number, number];
@@ -89,8 +92,11 @@ function aim(shot: Shot) {
   const forward = normal([target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]);
   // The sheet's length runs across the photo, held level.
   const sideways: Vec = [-Math.sin(round), Math.cos(round), 0];
-  const right = normal([-sideways[0], -sideways[1], -sideways[2]]);
-  const below = normal(cross(forward, right));
+  const level = normal([-sideways[0], -sideways[1], -sideways[2]]);
+  const under = normal(cross(forward, level));
+  const tip = (shot.roll ?? 0) * Math.PI / 180;
+  const right: Vec = [0, 1, 2].map(i => level[i]! * Math.cos(tip) + under[i]! * Math.sin(tip)) as Vec;
+  const below: Vec = [0, 1, 2].map(i => under[i]! * Math.cos(tip) - level[i]! * Math.sin(tip)) as Vec;
   return { eye, forward, right, below };
 }
 
@@ -167,7 +173,6 @@ export function render(object: TestObject, shot: Shot, { samples = 2, noise = 3,
   const k1 = shot.k1 ?? 0;
   let state = seed;
   const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
-
   const colourOf = (u: number, v: number): Rgb => {
     let nu = u, nv = v;
     for (let i = 0; k1 && i < 6; i++) {

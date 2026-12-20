@@ -58,6 +58,31 @@ function downloads() {
 }
 
 describe('measuring an arm', () => {
+  it('starts a design from a sample arm, with its side and marked points, and opens its photos', async () => {
+    await workspace();
+    fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Try with a sample arm' }));
+    const chooser = screen.getByRole('dialog', { name: 'Try with a sample arm' });
+    expect(within(chooser).getAllByRole('listitem')).toHaveLength(24);
+    fireEvent.click(within(chooser).getByRole('button', { name: /^Sample arm 03: Right arm/ }));
+    const photos = await screen.findByRole('dialog', { name: 'Measure from photos' });
+    expect(within(photos).getByText(/drawn by computer, not taken of a person/)).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Try with a sample arm' })).toBeNull();
+    expect(document(/^Sample arm 03\b/)).toBeVisible();
+    expect(within(panel()).getByRole('radio', { name: 'Right' })).toBeChecked();
+    expect(within(panel()).getByRole('textbox', { name: 'Point 1, name' })).toHaveValue('Wrist bone');
+    // This browser has no workers, so each photo says why it is not there.
+    expect((await within(photos).findAllByText('This browser cannot draw the sample photos.')).length).toBe(3);
+    fireEvent.click(within(photos).getByRole('button', { name: 'Close photo measuring' }));
+    fireEvent.click(within(photos).getByRole('button', { name: 'Discard and close' }));
+    expect(screen.queryByRole('dialog', { name: 'Measure from photos' })).toBeNull();
+    // Once two readings draw the arm, the panel points on to the cuff, further down.
+    expect(within(panel()).queryByRole('button', { name: 'Go to the forearm cuff' })).toBeNull();
+    fill(1, 15, 145, 54);
+    fill(2, 105, 203, 73);
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Go to the forearm cuff' }));
+    expect(within(panel()).getByRole('button', { name: 'Propose forearm cuff' })).toHaveFocus();
+  });
+
   beforeEach(() => {
     vi.unstubAllGlobals();
     window.localStorage.clear();

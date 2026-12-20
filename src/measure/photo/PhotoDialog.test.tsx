@@ -7,7 +7,7 @@ import type { MeasuredReference } from '../../precision/documents';
 import { unitsFor } from '../../units/units';
 import { newReference } from '../reference';
 import { PhotoDialog } from './PhotoDialog';
-import { dotPlaces, edgePlaces, FOREARM, onSheet, render as photograph, seenAt, shots, type RenderedPhoto, type Shot, type TestObject } from './testScene';
+import { aroundOval, dotPlaces, edgePlaces, FOREARM, onSheet, render as photograph, seenAt, shots, sizeAt, type RenderedPhoto, type Shot, type TestObject } from './scene';
 import { findMarkers, ready, solveCameras, type OpenCv } from './vision';
 
 let cv: OpenCv;
@@ -344,4 +344,56 @@ describe('measuring from photos', () => {
     fireEvent.click(button('Close photo measuring'));
     expect(onClose).toHaveBeenCalled();
   });
+});
+
+describe('trying a sample arm', () => {
+  const names = ['above', 'one', 'other'];
+  const sample = (file: (index: number) => Promise<Blob> = async index => new File([''], names[index]!)) => ({
+    file,
+    dots: (index: number) => dotPlaces(FOREARM).map(place => seenAt(plan[names[index]!]!, place)) as [[number, number], [number, number]],
+    truth: (atMm: number) => {
+      const { halfWidth, halfDepth } = sizeAt(FOREARM, atMm);
+      return { widthMm: 2 * halfWidth, circumferenceMm: aroundOval(halfWidth, halfDepth) };
+    },
+    dispose: vi.fn(),
+  });
+  const openSample = (given = sample()) => {
+    const onFill = vi.fn();
+    const view = render(<PhotoDialog reference={newReference('2026-12-19')} units={unitsFor('metric')} onFill={onFill} onClose={() => {}} sample={given}
+      vision={() => ({ find: async photo => findMarkers(cv, photo), look: vi.fn(), solve: async (views, bar) => solveCameras(cv, views, bar), dispose: () => {} })}
+      decode={async file => photoNamed((file as File).name)} />);
+    return { onFill, view, given };
+  };
+
+  it('adds the photos and marks the dots itself, and fills the table beside the true sizes', async () => {
+    const { onFill, view, given } = openSample();
+    expect(screen.getByText(/drawn by computer, not taken of a person/)).toBeVisible();
+    await waitFor(() => expect(next()).toBeEnabled(), { timeout: 20_000 });
+    // No camera is offered: a real photo would be judged against the drawn arm's sizes.
+    expect(screen.queryByRole('button', { name: /camera/i })).toBeNull();
+    fireEvent.click(next());
+    expect(screen.getByRole('button', { name: /Above/ })).toHaveTextContent('✓');
+    expect(screen.getByRole('button', { name: /Side 2/ })).toHaveTextContent('✓');
+    fireEvent.click(next());
+    expect(screen.getByRole('columnheader', { name: 'True: around' })).toBeVisible();
+    expect(screen.getByText(/the way round read from the photos is within/)).toBeVisible();
+    fireEvent.click(button('Fill the table'));
+    const values = onFill.mock.calls[0]![0] as { distanceMm: number; circumferenceMm: number }[];
+    expect(values.length).toBeGreaterThanOrEqual(4);
+    for (const value of values) expect(Math.abs(value.circumferenceMm - given.truth(value.distanceMm).circumferenceMm)).toBeLessThan(6);
+    view.unmount();
+    expect(given.dispose).toHaveBeenCalled();
+  }, 60_000);
+
+  it('says so in the photo’s place when one cannot be drawn, and takes a photo of the user’s there', async () => {
+    openSample(sample(async index => {
+      if (index === 1) throw Error('The sample photo could not be drawn.');
+      return new File([''], names[index]!);
+    }));
+    const side = screen.getByRole('region', { name: 'From one side' });
+    expect(await within(side).findByText('The sample photo could not be drawn.', {}, { timeout: 20_000 })).toBeVisible();
+    expect(next()).toBeDisabled();
+    add('from one side', 'one');
+    await waitFor(() => expect(next()).toBeEnabled(), { timeout: 20_000 });
+  }, 60_000);
 });

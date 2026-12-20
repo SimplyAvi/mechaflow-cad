@@ -3,7 +3,7 @@ import type { Locator } from '@playwright/test';
 import type { Step, StepContext } from '../gate/types';
 import { armPlanSize } from '../video/plan';
 import { PAGES } from '../../src/measure/photo/layout';
-import { aroundOval, dotPlaces, edgePlaces, FOREARM, onSheet, render, seenAt, shots, sizeAt } from '../../src/measure/photo/testScene';
+import { aroundOval, dotPlaces, edgePlaces, FOREARM, onSheet, render, seenAt, shots, sizeAt } from '../../src/measure/photo/scene';
 import { SIDE_ASKED } from '../../src/measure/photo/viewpoint';
 import { toPng } from '../gate/png';
 import { cockpitPath, workspacePath } from '../gate/environment';
@@ -924,6 +924,33 @@ export const forearmCuff = (id: string): Step => ({
     await expect(parts).not.toContainText('edited by hand');
     await expect(wall).toHaveValue('3');
     await expect(update).toBeDisabled();
+  },
+});
+
+export const sampleArm = (id: string): Step => ({
+  id: `${id}.sample-arm`,
+  title: 'A sample arm chosen from the start questions draws its own three photos, reads them against its true sizes, fills the table and points on to the forearm cuff',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Try with a sample arm' }).click();
+    await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: 'Start with an average arm' }).click();
+    const photos = page.getByRole('dialog', { name: 'Measure from photos' });
+    await expect(photos).toContainText('drawn by computer, not taken of a person');
+    // Three photos are drawn one after another in the browser, which on a slow runner takes longer than one wait.
+    await expect(photos.getByText(/of 10 squares read/)).toHaveCount(3, { timeout: 60_000 });
+    const next = photos.getByRole('button', { name: 'Next' });
+    await next.click();
+    await expect(photos.getByRole('group', { name: /with its marks/ }).first()).toBeVisible();
+    await next.click();
+    await expect(photos).toContainText('This sample arm’s true sizes are known');
+    await expect(photos.getByRole('columnheader', { name: 'True: around' })).toBeVisible();
+    await photos.getByRole('button', { name: 'Fill the table' }).click();
+    const panel = page.getByRole('complementary', { name: 'Measure' });
+    await expect(panel.getByRole('textbox', { name: 'Reading 5, around', exact: true })).toHaveValue(/^\d+$/);
+    await panel.getByRole('button', { name: 'Go to the forearm cuff' }).click();
+    await expect(panel.getByRole('button', { name: 'Propose forearm cuff' })).toBeFocused();
   },
 });
 

@@ -6,7 +6,7 @@ import type { Pixel } from './camera';
 import { DISAGREE_MM, fitLines, placeDots, type Line } from './fit';
 import { PAGES, type Paper } from './layout';
 import { guessEdges } from './outline';
-import { aroundOval, CAN, dotPlaces, edgePlaces, FOREARM, render, seenAt, shots, sizeAt, type RenderOptions, type Shot, type TestObject } from './testScene';
+import { aroundOval, CAN, dotPlaces, edgePlaces, FOREARM, render, seenAt, shots, sizeAt, type RenderOptions, type Shot, type TestObject } from './scene';
 import { SIDE_ASKED } from './viewpoint';
 import { findMarkers, ready, solveCameras, type OpenCv } from './vision';
 

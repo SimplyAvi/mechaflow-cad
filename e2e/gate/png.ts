@@ -1,7 +1,7 @@
 /* A rendered photo as a PNG file for a journey to hand to the app, carrying a line of text the way
  * a phone's photo carries where it was taken. */
 import { crc32, deflateSync } from 'node:zlib';
-import type { RenderedPhoto } from '../../src/measure/photo/testScene';
+import type { RenderedPhoto } from '../../src/measure/photo/scene';
 
 export function toPng({ width, height, data }: RenderedPhoto, note: string): Buffer {
   const chunk = (name: string, body: Buffer) => {

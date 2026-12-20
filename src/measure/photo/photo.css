@@ -13,6 +13,8 @@
 .photo-steps li[aria-current] { color: var(--pw-graphite); font-weight: 600; }
 .photo-steps li[aria-current] span { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
 
+.precision-app .photo-dialog .photo-sample { margin: 0; padding: 8px 20px; border-bottom: 1px solid var(--pw-line); background: #eef4fb; color: var(--pw-graphite); font-size: 12px; }
+
 .photo-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px; }
 .precision-app .photo-body h3 { margin: 0 0 6px; color: var(--pw-graphite); font-size: 13px; font-weight: 600; }
 .precision-app .photo-dialog p { margin: 4px 0; }
