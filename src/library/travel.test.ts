@@ -8,7 +8,7 @@ import { bodyOf, mountOn } from '../layout/mounts';
 import { turnIntoPart } from '../layout/parts';
 import { newAssembly, type AssemblyDocument, type Mate } from '../precision/documents';
 import { graspWorld, setGraspPoint } from '../precision/grasp';
-import { addMate, driveMates, removeMate, setMateLimits, type MateInput } from '../precision/mates';
+import { addMate, driveMates, poseMatrix, removeMate, setMateLimits, type MateInput } from '../precision/mates';
 import { setMateCoupling, setMateMotion } from '../precision/motion';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { unitsFor } from '../units/units';
@@ -505,6 +505,73 @@ describe('the torque of a design with a slide', () => {
       }
       const still = setMateMotion(driveMates(mated.assembly, { [mated.mateId]: { tx: 0, ty: 50 } }), mated.mateId, 'static');
       expect(weightNm(still)).toBeCloseTo(STANDARD_GRAVITY * 0.2, 4);
+    });
+  });
+
+  describe('a hinge made by hand with slides beside it', () => {
+    type Held = 'static' | 'limited' | 'free';
+    /** A motor on an anchored base at X 300 turns a 300 mm link of 1 kg, or a bearing, about Y. With `slides`, the motor
+     * slides along X on its base, the load on a bracket the motor turns, or both. 2.5 kg hangs from the middle of the load. */
+    function hinged(base: 'link' | 'plate', load: 'link' | 'bearing', slides: { base: boolean; moving: boolean }, held: Held, v: number) {
+      let assembly = newAssembly('Hinged'), motorId = '', loadId = '';
+      const last = () => assembly.instances.at(-1)!.id;
+      const ground = (id: string, grounded: boolean) => { assembly = { ...assembly, instances: assembly.instances.map(item => item.id === id ? { ...item, grounded } : item) }; };
+      const links: string[] = [];
+      let from: Parameters<typeof addLink>[1] = { atMm: [300, 0, 300] }, baseId = '';
+      if (base === 'link') {
+        const first = addLink(assembly, { atMm: [0, 0, 300] }, { atMm: [300, 0, 300] });
+        assembly = updateStandIn(first.assembly, first.standInId, { massKg: 1e-9 }); links.push(first.standInId); from = { pointId: first.toId };
+      }
+      if (load === 'link') {
+        const next = addLink(assembly, from, { atMm: [600, 0, 300] });
+        assembly = updateStandIn(next.assembly, next.standInId, { massKg: 1 }); links.push(next.standInId);
+      }
+      const made = links.map(id => { const part = turnIntoPart(assembly, id); assembly = part.assembly; return part.instanceId; });
+      for (const mate of assembly.mates) assembly = removeMate(assembly, mate.id);
+      if (base === 'link') baseId = made[0]!;
+      else { assembly = insertItem(assembly, 'bearing-6000zz'); baseId = last(); }
+      if (load === 'link') loadId = made.at(-1)!;
+      else { assembly = insertItem(assembly, 'bearing-608zz'); loadId = last(); }
+      for (const { id } of assembly.instances) ground(id, id === baseId);
+      assembly = insertItem(assembly, 'motor-nema17-17hs19-2004s1'); motorId = last(); ground(motorId, false);
+      assembly = insertItem(assembly, 'bearing-608zz'); const bracketId = last(); ground(bracketId, false);
+      const slid: string[] = [];
+      const join = (on: string, onAt: string, id: string, at: string, slide: boolean) => {
+        const mated = addMate(assembly, { ...slide ? slider(held === 'limited' ? [v, v] : [-100, 100]) : { kind: 'fastened', axis: 'X', limits: null } as Slide, base: { instanceId: on, anchorId: onAt }, moving: { instanceId: id, anchorId: at } });
+        assembly = mated.assembly;
+        if (slide) slid.push(mated.mateId);
+      };
+      join(baseId, base === 'link' ? '+X' : 'center', motorId, 'center', slides.base);
+      const hinge = addMate(assembly, { kind: 'revolute', axis: 'Y', limits: null, base: { instanceId: motorId, anchorId: 'center' }, moving: { instanceId: bracketId, anchorId: 'center' } });
+      assembly = hinge.assembly;
+      join(bracketId, 'center', loadId, load === 'link' ? '-X' : 'center', slides.moving);
+      for (const id of slid) {
+        assembly = driveMates(assembly, { [id]: { tz: v } });
+        if (held === 'static') assembly = setMateMotion(assembly, id, 'static');
+      }
+      const { positionMm, rotationRad } = assembly.instances.find(({ id }) => id === loadId)!;
+      const middle = componentBounds(assembly, loadId, () => null).getCenter(new Vector3()).applyMatrix4(poseMatrix({ positionMm, rotationRad }).invert()).toArray();
+      assembly = setGraspPoint(assembly, { instanceId: loadId, atMm: middle, basis: 'entered' });
+      return { assembly: setMotorDrive(assembly, motorId, { mateId: hinge.mateId, gearRatio: 1, efficiency: 0.9, checked: null }), motorId };
+    }
+
+    describe.each<['link' | 'plate', 'link' | 'bearing']>([['link', 'link'], ['plate', 'link'], ['link', 'bearing'], ['plate', 'bearing']])('on a %s, turning a %s', (base, load) => {
+      it.each([
+        ['under the hinge', { base: true, moving: false }], ['beyond the hinge', { base: false, moving: true }], ['on both sides', { base: true, moving: true }], ['on neither', { base: false, moving: false }],
+      ])('has the lever of its own place with a slide %s', (_name, slides) => {
+        const out = load === 'link' ? 0.15 : 0;
+        for (const held of ['static', 'limited', 'free'] as const) for (const v of [50, 0, -50]) {
+          const { assembly, motorId } = hinged(base, load, slides, held, v);
+          // Only a slide beyond the hinge changes its lever: where it is held, or 100 mm out where it is free.
+          const lever = out + (!slides.moving ? 0 : held === 'free' ? 0.1 : v / 1000);
+          const label = `${held} at ${v}`, need = judged(assembly, motorId).need!;
+          expect(need.payloadNm, label).toBeCloseTo(2.5 * STANDARD_GRAVITY * Math.abs(lever), 4);
+          // The load's 1 kg is stated for its stand-in; the bracket and a bearing are about 12 g each.
+          if (load === 'link') expect(Math.abs(need.weightNm - STANDARD_GRAVITY * lever), label).toBeLessThan(0.03);
+          const atJoint = jointLoads(assembly, context).find(item => item.need && Math.abs(item.need.payloadNm - need.payloadNm) < 1e-6);
+          if (load === 'link') expect(atJoint, label).toBeDefined();
+        }
+      });
     });
   });
 });

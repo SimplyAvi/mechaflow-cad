@@ -153,11 +153,11 @@ function carriedBy({ assembly, drawing, offDrawing }: Standing, pointId: string,
   return out;
 }
 
-/** The slides that bear on a joint of the layout. Each takes along all that rides on what it moves. */
-function travelsAt({ assembly, drawing, rides }: Standing, pointId: string, carried: Carried, travels: readonly Travel[]): Travel[] {
+/** The slides that bear on a joint of the layout, whose place goes with `jointId`. Each takes along all that rides on what it moves. */
+function travelsAt({ assembly, drawing, rides }: Standing, jointId: string, carried: Carried, travels: readonly Travel[]): Travel[] {
   const ids = [...assembly.instances, ...drawing.points, ...drawing.standIns].map(item => item.id);
   const along = travels.map(travel => ({ ...travel, moves: new Set(ids.filter(id => under(rides, id).some(at => travel.moves.has(at)))) }));
-  return bearingOn(along, carried.ids, pointId);
+  return bearingOn(along, carried.ids, jointId);
 }
 
 function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Layout, point: LayoutPoint, carried: Carried, points: ReadonlySet<string>, context: LoadContext, travels: readonly Travel[]) {
@@ -245,7 +245,9 @@ function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<Layo
   // The mate the motor turns says how far and how fast, when it is at this joint; else the one the layout made here.
   const mates = [...assembly.mates.filter(item => item.metadata[LAYOUT_JOINT] === point.id && item.kind === 'revolute'), ...byHand.map(item => item.mate)];
   const mateId = asked ? asked.mateId : drive?.mateId;
-  Object.assign(load, turning(mates.find(item => item.id === mateId) ?? mates[0], assembly, layout, point, carried, beyond.points, context, travelsAt(stands, point.id, carried, travels)));
+  const mate = mates.find(item => item.id === mateId) ?? mates[0], hinge = byHand.find(item => item.mate === mate);
+  const about = hinge ? { ...point, atMm: hinge.atMm, joint: { ...point.joint, axis: hinge.axis } } : point;
+  Object.assign(load, turning(mate, assembly, layout, about, carried, beyond.points, context, travelsAt(stands, hinge?.baseId ?? point.id, carried, travels)));
   if (!load.need) return load;
   const efficiency = drive?.efficiency ?? DEFAULT_GEAR_EFFICIENCY;
   const factor = Math.max(motor?.demand?.safetyFactor ?? 0, context.safetyFactor);

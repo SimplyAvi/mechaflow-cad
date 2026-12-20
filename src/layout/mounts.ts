@@ -89,48 +89,42 @@ const moved = (item: AssemblyInstance, by: Matrix4 | undefined): AssemblyInstanc
 const slides = (mate: Mate): boolean => mateDofs(mate.kind).some(dof => dof !== 'rz');
 
 /** A turning mate made by hand about a joint of the layout. */
-export interface HandJoint {
-  mate: Mate;
+interface HandMate {
   pointId: string;
   /** The component it turns on, and those it turns. */
   baseId: string;
   turns: string[];
-  /** What takes the joint from the drawing to where the mates put it, and the component whose place says so. */
+  /** What takes the joint from the drawing to where the mates were made. */
   place: Matrix4;
-  placedBy: string;
 }
+/** One with the place it turns about, which goes with the component it turns on. */
+export interface HandJoint extends Omit<HandMate, 'place'> { mate: Mate; atMm: Vec3; axis: Vec3 }
 
-/** The turning mates made by hand about the joints of the layout, in an assembly with its mates at their zero. A mate
- * is compared with the joints in the drawing, where the parts on either side of it are drawn, so it does not matter
- * where the parts have been brought to. One is at the nearest joint whose axis it shares, when it is made at that
- * point or on something standing there: a motor's shaft ends off the point, along the axis. Where its two sides are
- * drawn apart, it is at a joint of each, that of the side it turns on first. */
-function handJointsOf(assembly: AssemblyDocument): HandJoint[] {
-  const layout = layoutOf(assembly), tree = mateTree(assembly), carriers = carriersOf(assembly);
-  const items = new Map(assembly.instances.map(item => [item.id, item]));
+/** The turning mates made by hand about the joints of the layout, in an assembly with every mate as it was made. Each is
+ * compared with the joints where the parts on either side of it are drawn. One is at the nearest joint whose axis it
+ * shares, when it is made at that point or on something standing there: a motor's shaft ends off the point, along the
+ * axis. Where its two sides are drawn apart, it is at a joint of each, that of the side it turns on first. */
+function handMatesOf(made: AssemblyDocument): HandMate[] {
+  const layout = layoutOf(made), tree = mateTree(made), carriers = carriersOf(made);
+  const items = new Map(made.instances.map(item => [item.id, item]));
   return tree.joints.flatMap(joint => {
     const { mate, parentId } = joint;
     if (mate.metadata[LAYOUT_JOINT] !== undefined || !mateDofs(mate.kind).includes('rz')) return [];
-    const frame = jointFrame(assembly, joint), origin = new Vector3(...frame.origin), axis = new Vector3(...frame.axis).normalize();
-    const slid = origin.clone().sub(new Vector3(...jointFrame(assembly, { ...joint, reversed: !joint.reversed }).origin));
+    const frame = jointFrame(made, joint), origin = new Vector3(...frame.origin), axis = new Vector3(...frame.axis).normalize();
     const turns = movedBy(tree, joint), carrier = carriers.get(parentId);
-    const side = (id: string | undefined, by: Vector3) => {
+    const drawn = [carrier !== undefined && turns.includes(carrier) ? undefined : carrier, turns.find(id => mountOf(items.get(id)!))].flatMap(id => {
       const item = id === undefined ? undefined : items.get(id), mount = item && mountOf(item);
-      return mount ? [{ placedBy: item.id, mount, place: new Matrix4().makeTranslation(by).multiply(poseMatrix(item)).multiply(poseMatrix(mount.drawn).invert()) }] : [];
-    };
-    const drawn = [
-      ...side(carrier !== undefined && turns.includes(carrier) ? undefined : carrier, new Vector3()),
-      ...side(turns.find(id => mountOf(items.get(id)!)), slid),
-    ];
-    const found = new Map<string, HandJoint>();
-    for (const { placedBy, place, mount } of drawn.length ? drawn : [{ placedBy: parentId, place: new Matrix4(), mount: null }]) {
+      return mount ? [{ mount, place: poseMatrix(item).multiply(poseMatrix(mount.drawn).invert()) }] : [];
+    });
+    const found = new Map<string, HandMate>();
+    for (const { place, mount } of drawn.length ? drawn : [{ place: new Matrix4(), mount: null }]) {
       const from = (point: LayoutPoint) => origin.distanceTo(new Vector3(...point.atMm).applyMatrix4(place));
       const [at] = layout.points.filter(point => point.joint?.kind === 'turns'
         && Math.abs(axis.dot(new Vector3(...point.joint.axis).transformDirection(place))) > 0.999
         && new Vector3(...point.atMm).applyMatrix4(place).sub(origin).projectOnPlane(axis).length() < 1
         && (from(point) < 1 || mount?.pointId === point.id || linksAt(layout, point.id).some(link => link.id === mount?.standInId)))
         .sort((a, b) => from(a) - from(b));
-      if (at && !found.has(at.id)) found.set(at.id, { mate, pointId: at.id, baseId: parentId, turns, place, placedBy });
+      if (at && !found.has(at.id)) found.set(at.id, { pointId: at.id, baseId: parentId, turns, place });
     }
     return [...found.values()];
   });
@@ -141,7 +135,7 @@ function handJointsOf(assembly: AssemblyDocument): HandJoint[] {
  * on. A stand-in rides on its part, or with no part on what its near point carries. A point rides on the link that
  * leads to it, and the first point of a chain on the part standing there that is nearest the ground. Where a mate made
  * by hand turns that link or part about the point, the point rides on what it turns on. */
-function ridesOf(assembly: AssemblyDocument, handJoints: readonly HandJoint[]): Map<string, string> {
+function ridesOf(assembly: AssemblyDocument, handMates: readonly HandMate[]): Map<string, string> {
   const layout = layoutOf(assembly), parents = parentEnds(layout, madeEnds(assembly)), links = layout.standIns.filter(isLink);
   const tree = mateTree(assembly), order = new Map(tree.joints.map((joint, i) => [joint.childId, i]));
   const rides = new Map(tree.joints.map(joint => [joint.childId, joint.parentId]));
@@ -165,7 +159,7 @@ function ridesOf(assembly: AssemblyDocument, handJoints: readonly HandJoint[]): 
     const mounted = mountedAt(assembly, id), boxes = layout.standIns.filter(item => item.shape.kind === 'box' && item.shape.atId === id);
     const first = nearest([...mounted.filter(item => isMotor(assembly, item)), ...bodies([...from(id), ...boxes]), ...mounted]);
     const on = incoming ? bodyOf(assembly, incoming.id)?.id : first;
-    const turned = on === undefined ? undefined : handJoints.find(item => item.pointId === id && item.turns.includes(on));
+    const turned = on === undefined ? undefined : handMates.find(item => item.pointId === id && item.turns.includes(on));
     ride(id, turned?.baseId ?? incoming?.id ?? first);
   }
   for (const item of assembly.instances) {
@@ -202,13 +196,15 @@ export interface Standing {
 /** The assembly as its drawing has it, whatever its joints were dragged to: every mate that moves at its zero, or the
  * nearest value its limits allow, and what is on the layout where it is drawn. A slide puts what it moves where its
  * mates say, which is off the drawing when it is held static there or was made there, and all that rides on that goes
- * as far. */
+ * as far. What turns on something is turned as it is drawn, about where its mate puts it. */
 export function standing(current: AssemblyDocument): Standing {
-  const assembly = driveMates(current, Object.fromEntries(current.mates.map(mate => [mate.id, { tx: 0, ty: 0, tz: 0, rz: 0 }])));
+  const zeros = Object.fromEntries(current.mates.map(mate => [mate.id, { tx: 0, ty: 0, tz: 0, rz: 0 }]));
+  const assembly = driveMates(current, zeros);
+  const made = driveMates({ ...current, mates: current.mates.map(({ coupling: _coupling, ...mate }) => ({ ...mate, limits: null, motion: null })) }, zeros);
   const items = new Map(assembly.instances.map(item => [item.id, item])), carriers = carriersOf(assembly);
-  const handJoints = handJointsOf(assembly), rides = ridesOf(assembly, handJoints);
+  const handMates = handMatesOf(made), rides = ridesOf(assembly, handMates);
   const joints = new Map(mateTree(assembly).joints.map(joint => [joint.childId, joint]));
-  const pose = (id: string) => poseMatrix(items.get(id)!);
+  const pose = (id: string) => poseMatrix(items.get(id)!), madePose = (id: string) => poseMatrix(made.instances.find(item => item.id === id)!);
   const drawn = (id: string) => { const item = items.get(id), mount = item && mountOf(item); return mount ? poseMatrix(mount.drawn) : null; };
 
   const offs = new Map<string, Matrix4>(), moves = new Map<string, Matrix4>();
@@ -217,8 +213,9 @@ export function standing(current: AssemblyDocument): Standing {
     const known = offs.get(id);
     if (known) return known.clone();
     offs.set(id, new Matrix4());
-    const place = drawn(id), on = rides.get(id), turned = handJoints.find(item => item.pointId === id && item.baseId === on);
-    const off = turned ? moveOf(turned.placedBy).multiply(turned.place) : place ? moveOf(id).multiply(pose(id)).multiply(place.invert()) : on === undefined || items.has(id) ? new Matrix4() : offDrawing(on);
+    const place = drawn(id), on = rides.get(id), turned = handMates.find(item => item.pointId === id && item.baseId === on);
+    const off = turned ? moveOf(turned.baseId).multiply(pose(turned.baseId)).multiply(madePose(turned.baseId).invert()).multiply(turned.place)
+      : place ? moveOf(id).multiply(pose(id)).multiply(place.invert()) : on === undefined || items.has(id) ? new Matrix4() : offDrawing(on);
     offs.set(id, near(off, new Matrix4()) ? new Matrix4() : off);
     return offs.get(id)!.clone();
   };
@@ -236,8 +233,12 @@ export function standing(current: AssemblyDocument): Standing {
     } while (!drawn(base));
     const place = drawn(id), on = rides.get(id), carrier = carriers.get(id);
     const toDrawing = (at: string, off: Matrix4) => off.multiply(drawn(at)!).multiply(pose(at).invert());
+    const joined = (to: Matrix4) => {
+      const joint = joints.get(id)!, at = new Vector3(...jointFrame(assembly, joint).origin);
+      return new Matrix4().makeTranslation(at.clone().applyMatrix4(moveOf(joint.parentId)).sub(at.applyMatrix4(to))).multiply(to);
+    };
     const move = base !== id && (slid || !place) ? moveOf(base)
-      : place ? toDrawing(id, base !== id ? offDrawing(base) : on === undefined ? new Matrix4() : offDrawing(on))
+      : place ? base !== id ? joined(toDrawing(id, offDrawing(base))) : toDrawing(id, on === undefined ? new Matrix4() : offDrawing(on))
         : carrier !== undefined && drawn(carrier) ? toDrawing(carrier, new Matrix4()) : new Matrix4();
     moves.set(id, move);
     return move.clone();
@@ -251,7 +252,12 @@ export function standing(current: AssemblyDocument): Standing {
       ...point.joint && { joint: { ...point.joint, axis: new Vector3(...point.joint.axis).transformDirection(off).toArray() } },
     };
   });
-  return { assembly: { ...assembly, instances, ...points && { layout: { ...assembly.layout!, points } } }, drawing: layoutOf(assembly), rides, handJoints, offDrawing };
+  const stood = { ...assembly, instances };
+  const handJoints = handMates.map(({ place: _place, ...item }): HandJoint => {
+    const joint = joints.get(item.turns[0]!)!, { origin, axis } = jointFrame(stood, joint);
+    return { ...item, mate: joint.mate, atMm: origin, axis };
+  });
+  return { assembly: { ...stood, ...points && { layout: { ...assembly.layout!, points } } }, drawing: layoutOf(assembly), rides, handJoints, offDrawing };
 }
 
 /** The movement that takes a mounted component from the old layout to the new one, or null when nothing it stands on moved. */
