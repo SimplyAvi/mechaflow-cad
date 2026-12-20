@@ -16,6 +16,8 @@ import { componentBounds } from '../precision/useAssembly';
 import { toStored, type Units } from '../units/units';
 import { items, type LibraryItem, type Rating } from './catalog';
 import { MOTOR_DRIVE, type MotorDrive } from './driveRecord';
+import { carriedSegments, DEFAULT_ADULT, LIFT_LB, LIGHTER_LIFT_LB, liftsForAPerson, personArm, pounds, type PersonArm, type SegmentName } from './lifting';
+import { atWorst, travelsOf, unshifted, positionText, type Shift, type SlidePosition } from './travel';
 import { itemFor, type LibraryView } from './view';
 
 /** A gearbox is taken to lose a tenth of the torque unless the user says otherwise. */
@@ -83,6 +85,32 @@ export interface TorqueNeed {
   cableNm: number;
   /** The names of the cables that pull across the joint. */
   cables: string[];
+  /** The design's own load case: its parts, its payload, the cables and the move. */
+  designNm: number;
+  /** A person lifting with the arm, where the design is for one. The larger of the two cases is `totalNm`. */
+  lift: LiftCase | null;
+  /** Where the slides that bear on the figures stand: the worst place of their travel. */
+  slides: SlidePosition[];
+}
+
+/** A person holding a load in the hand, at the joint: see `lifting.ts`. */
+export interface LiftCase {
+  loadKg: number;
+  /** The load's distance from the joint axis, m, and its torque. */
+  leverM: number;
+  loadNm: number;
+  /** The segments of the person's arm farther out than the joint, and their torque together. */
+  segments: { name: SegmentName; kg: number; leverM: number }[];
+  armNm: number;
+  /** The design's own parts, the pull of its cables and the allowance to speed this load up. */
+  weightNm: number;
+  cableNm: number;
+  accelerationNm: number;
+  totalNm: number;
+  /** The same with the lighter load shown beside it. */
+  lighterNm: number;
+  basis: PersonArm['basis'];
+  bodyKg: number;
 }
 
 export type Need = { ok: true; need: TorqueNeed } | { ok: false; why: string };
@@ -141,13 +169,83 @@ export function payloadAbout(payloadKg: number | null, grasp: Grasp | null, acro
   };
 }
 
-/** What a cabled joint is held with: a cable set for the payload can be the worse load without it, so both. `moment` is in kg·m. */
-export function heldLoads(moment: Vector3, payloadNm: number, outward: Vector3): Held[] {
+/** What a cabled joint is held with: a cable set for the payload can be the worse load without it, so both.
+ * `moment` is in kg·m; `emptyNm` is what it weighs with nothing in the hand, where that is more than its length. */
+function heldLoads(moment: Vector3, payloadNm: number, outward: Vector3, emptyNm = moment.length() * STANDARD_GRAVITY): Held[] {
   const empty = moment.clone().multiplyScalar(STANDARD_GRAVITY);
   return [
-    { nm: empty.length(), moment: empty, outward },
-    { nm: empty.length() + payloadNm, moment: empty.clone().addScaledVector(outward, payloadNm), outward },
+    { nm: emptyNm, moment: empty, outward },
+    { nm: emptyNm + payloadNm, moment: empty.clone().addScaledVector(outward, payloadNm), outward },
   ];
+}
+
+/** What turns about a joint, as it stands: what `figuresOf` works the torque out from. Positions are world, mm. */
+export interface Chain {
+  origin: Vector3;
+  axis: Vector3;
+  masses: { id: string; kg: number; at: Vector3 }[];
+  /** The farthest points of what is carried, for the lever of a payload with no grasp point. */
+  reach: { id: string; at: Vector3 }[];
+  grasp: (Grasp & { id: string }) | null;
+  payloadKg: number | null;
+  /** The stated reach, at the base of the chain only, m. */
+  reachM: number | null;
+  accelerationRadS2: number;
+  /** The arm of the person who lifts with it, or null. */
+  person: PersonArm | null;
+  /** The torque that holds these loads: gravity, with the layout's cables where it has them. */
+  hold: (held: Held[]) => number;
+}
+
+/** The torques of a chain with its slides moved by `shift`. The lever is held level, the worst pose of the
+ * joint turning: every mass pulling the same way. */
+export function figuresOf(chain: Chain, shift: Shift = unshifted) {
+  const { axis, origin, payloadKg, person, accelerationRadS2 } = chain;
+  const across = (point: Vector3) => {
+    const arm = point.clone().sub(origin);
+    return arm.addScaledVector(axis, -arm.dot(axis));
+  };
+  const moment = new Vector3();
+  let beyondKg = 0, inertia = 0;
+  for (const mass of chain.masses) {
+    const arm = across(mass.at.clone().add(shift(mass.id))).multiplyScalar(0.001);
+    beyondKg += mass.kg;
+    moment.addScaledVector(arm, mass.kg);
+    inertia += mass.kg * arm.lengthSq();
+  }
+  const farthest = chain.reach.reduce((best, point) => {
+    const arm = across(point.at.clone().add(shift(point.id)));
+    return arm.length() > best.length() ? arm : best;
+  }, new Vector3());
+  const grasp = chain.grasp && { ...chain.grasp, at: chain.grasp.at.clone().add(shift(chain.grasp.id)) };
+  const about = (kg: number | null) => payloadAbout(kg, grasp, across, farthest, chain.reachM);
+  const { outward, ...payload } = about(payloadKg);
+  const weightNm = moment.length() * STANDARD_GRAVITY;
+  const accelerationNm = (inertia + (payloadKg ? payloadKg * payload.leverM ** 2 : 0)) * accelerationRadS2;
+  const staticNm = chain.hold(heldLoads(moment, payload.payloadNm, outward));
+  const designNm = staticNm + accelerationNm;
+
+  let lift: LiftCase | null = null;
+  // A person lifts where the payload hangs, so a joint the payload does not hang from lifts nothing.
+  if (person && payload.payloadOnJoint) {
+    const lifted = (kg: number) => {
+      const { leverM, payloadNm: loadNm } = about(kg);
+      const segments = carriedSegments(person, leverM);
+      const armMoment = segments.reduce((sum, segment) => sum + segment.kg * segment.leverM, 0);
+      const armNm = armMoment * STANDARD_GRAVITY;
+      const held = chain.hold(heldLoads(moment.clone().addScaledVector(outward, armMoment), loadNm, outward, weightNm + armNm));
+      const speeding = (inertia + segments.reduce((sum, segment) => sum + segment.kg * segment.leverM ** 2, 0) + kg * leverM ** 2) * accelerationRadS2;
+      return {
+        loadKg: kg, leverM, loadNm, segments: segments.map(({ name, kg: segmentKg, leverM: segmentLever }) => ({ name, kg: segmentKg, leverM: segmentLever })),
+        armNm, weightNm, cableNm: held - (weightNm + armNm + loadNm), accelerationNm: speeding, totalNm: held + speeding,
+      };
+    };
+    lift = { ...lifted(pounds(LIFT_LB)), lighterNm: lifted(pounds(LIGHTER_LIFT_LB)).totalNm, basis: person.basis, bodyKg: person.bodyKg };
+  }
+  return {
+    ...payload, outward, moment, beyondKg, inertiaKgM2: inertia + (payloadKg ? payloadKg * payload.leverM ** 2 : 0), weightNm, accelerationNm,
+    cableNm: staticNm - (weightNm + payload.payloadNm), designNm, lift, totalNm: Math.max(designNm, lift?.totalNm ?? 0),
+  };
 }
 
 /** The torque a joint made by mating parts has to give, worked out from those parts as they are now. `driver` is the
@@ -166,16 +264,10 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
 
   const beyondIds = movedBy(tree, joint);
   const { origin, axis: axisArray } = jointFrame(assembly, joint);
-  const at = new Vector3(...origin), axis = new Vector3(...axisArray).normalize();
-  const across = (point: Vector3) => {
-    const arm = point.clone().sub(at);
-    return arm.addScaledVector(axis, -arm.dot(axis));
-  };
+  const axis = new Vector3(...axisArray).normalize();
 
-  const moment = new Vector3();
-  let beyondKg = 0, inertia = 0, farthestMm = 0;
+  const masses: Chain['masses'] = [], reach: Chain['reach'] = [];
   const beyond: string[] = [], missing: string[] = [], motorsBeyond: string[] = [];
-  let farthest = new Vector3();
   for (const id of beyondIds) {
     if (id === driver) continue;
     const instance = assembly.instances.find(item => item.id === id)!;
@@ -183,41 +275,36 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
     if (massPending(part, rebuilt)) return { ok: false, why: `${instance.name} is still being built, so its weight is not known yet.` };
     const kg = part.body ? partMassKg(part, rebuilt, library) : null;
     const { min, max } = componentBounds(assembly, id, rebuilt);
-    for (let corner = 0; corner < 8; corner++) {
-      const arm = across(new Vector3(corner & 1 ? max.x : min.x, corner & 2 ? max.y : min.y, corner & 4 ? max.z : min.z));
-      if (arm.length() > farthestMm) [farthest, farthestMm] = [arm, arm.length()];
-    }
+    for (let corner = 0; corner < 8; corner++) reach.push({ id, at: new Vector3(corner & 1 ? max.x : min.x, corner & 2 ? max.y : min.y, corner & 4 ? max.z : min.z) });
     if (kg === null) { missing.push(instance.name); continue; }
-    const arm = across(partCenter(part, instance, rebuilt)).multiplyScalar(0.001);
     beyond.push(instance.name);
     if (itemFor(part, library)?.category === 'motor') motorsBeyond.push(instance.name);
-    beyondKg += kg;
-    moment.addScaledVector(arm, kg);
-    inertia += kg * arm.lengthSq();
+    masses.push({ id, kg, at: partCenter(part, instance, rebuilt) });
   }
 
   const payloadKg = kilograms(stated(needs, 'payload'));
   const graspAt = graspWorld(assembly);
   const holder = graspAt ? assembly.instances.find(item => item.id === assembly.graspPoint!.instanceId)! : null;
   const atBase = !tree.joints.some(item => item.childId === joint.parentId);
-  const { outward: _outward, ...payload } = payloadAbout(payloadKg, holder && { at: new Vector3(...graspAt!), name: holder.name, onJoint: beyondIds.includes(holder.id) },
-    across, farthest, atBase ? metres(stated(needs, 'reach')) : null);
-  const { payloadNm } = payload;
-  if (payloadKg) inertia += payloadKg * payload.leverM ** 2;
-  // The lever is held level, the worst pose of the joint turning: every mass pulling the same way.
-  const weightNm = moment.length() * STANDARD_GRAVITY;
   const { spanRad, span, cycleS, cycle, moveS, accelerationRadS2 } = swingOf(mate, needs);
-  const accelerationNm = inertia * accelerationRadS2;
+  const chain: Chain = {
+    origin: new Vector3(...origin), axis, masses, reach,
+    grasp: holder && { id: holder.id, at: new Vector3(...graspAt!), name: holder.name, onJoint: beyondIds.includes(holder.id) },
+    payloadKg, reachM: atBase ? metres(stated(needs, 'reach')) : null, accelerationRadS2,
+    person: liftsForAPerson(assembly) ? personArm(assembly.measuredReference) : null,
+    hold: held => Math.max(...held.map(load => load.nm)),
+  };
+  const travels = travelsOf(assembly, rebuilt).filter(travel => beyondIds.includes(travel.baseId));
+  const { result, at: slides } = atWorst(travels, shift => figuresOf(chain, shift), figures => figures.totalNm);
+  const { outward: _outward, moment: _moment, ...figures } = result;
   const driven = mate.drive?.rotationRadPerS ?? null;
   const peakRadPerS = driven !== null && driven > 0 ? driven : 2 * spanRad / moveS;
 
   return {
     ok: true,
     need: {
-      mateId, jointName: mate.name, weightNm, ...payload, accelerationNm, totalNm: weightNm + payloadNm + accelerationNm,
-      cableNm: 0, cables: [],
-      beyondKg, beyond, missing, payloadKg, motorsBeyond,
-      inertiaKgM2: inertia, spanRad, span, cycleS, cycle, accelerationRadS2,
+      mateId, jointName: mate.name, ...figures, slides, cables: [],
+      beyond, missing, payloadKg, motorsBeyond, spanRad, span, cycleS, cycle, accelerationRadS2,
       speedRpm: peakRadPerS * 60 / (2 * Math.PI), speed: driven !== null && driven > 0 ? 'stated' : 'move',
       vertical: Math.abs(axis.z) > 0.99,
     },
@@ -306,6 +393,8 @@ export function fingerprintOf(need: TorqueNeed, drive: Pick<MotorDrive, 'mateId'
     round(need.weightNm), round(need.payloadNm), round(need.accelerationNm), round(need.speedRpm), need.missing.length,
     // Only where a cable changes the torque, so a figure recorded without one still matches.
     ...pulls(need) ? [round(need.cableNm)] : [],
+    // Likewise only where a person lifts with it.
+    ...need.lift ? [round(need.lift.totalNm)] : [],
   ]);
 }
 
@@ -321,6 +410,30 @@ export const speedText = (rpm: number) => `${sig(rpm, 3)} rpm`;
 /** A torque in the project's base unit, with one too small to read as a decimal said so rather than in powers of ten. */
 export const torqueText = (units: Units, value: number): string =>
   value > 0 && value < 0.001 ? `under ${units.fixed('torque', 0.001, { digits: 1 })}` : units.fixed('torque', value, { digits: 3 });
+
+const segmentNames: Record<SegmentName, string> = { 'upper arm': 'upper arm', forearm: 'forearm', hand: 'hand' };
+
+/** How the lifting figure is reached, a line for each thing that adds to it. */
+export function liftLines(lift: LiftCase, need: TorqueNeed, units: Units): string[] {
+  const torque = (value: number) => torqueText(units, value);
+  const length = (metres: number) => units.text('length', Math.round(metres * 1000));
+  const mass = (kg: number) => units.text('mass', Math.round(kg * 100) / 100);
+  return [
+    `Load in the hand: ${LIFT_LB} lb (${mass(lift.loadKg)}) at ${length(lift.leverM)} from ${need.jointName} = ${torque(lift.loadNm)}.`,
+    lift.segments.length
+      ? `The person's arm: ${lift.segments.map(segment => `${segmentNames[segment.name]} ${mass(segment.kg)} at ${length(segment.leverM)}`).join(', ')} = ${torque(lift.armNm)}.`
+      : "The person's arm: none of it is farther out than this joint.",
+    `The design's own parts: ${torque(lift.weightNm)}.`,
+    ...Math.abs(lift.cableNm) > 1e-6 ? [lift.cableNm < 0 ? `Held by ${listed(need.cables)}: less ${torque(-lift.cableNm)}.` : `Pull of ${listed(need.cables)}: ${torque(lift.cableNm)} more.`] : [],
+    `Speeding it up: ${torque(lift.accelerationNm)}.`,
+    `Lifting ${LIFT_LB} lb takes ${torque(lift.totalNm)} at ${need.jointName}; ${LIGHTER_LIFT_LB} lb would take ${torque(lift.lighterNm)}.`,
+  ];
+}
+
+/** Who was assumed to be lifting. */
+export const personText = (lift: LiftCase, units: Units): string => lift.basis === 'measured'
+  ? `The forearm is weighed from the measured arm, which makes the body about ${units.text('mass', Math.round(lift.bodyKg))}; lengths are a ${DEFAULT_ADULT.statureM} m adult's. Segment figures from Winter, table 4.1.`
+  : `No measured arm, so a ${units.text('mass', DEFAULT_ADULT.massKg)}, ${DEFAULT_ADULT.statureM} m adult is assumed. Segment figures from Winter, table 4.1.`;
 
 /** What the joint needs, in a sentence: the three parts and what they add to. */
 export function needText(need: TorqueNeed, units: Units): string {
@@ -339,7 +452,9 @@ export function needText(need: TorqueNeed, units: Units): string {
       : `${torque(need.cableNm)} more for the pull of ${listed(need.cables)}`],
     `${torque(need.accelerationNm)} to speed it up (${sig(need.spanRad * 180 / Math.PI)}° ${need.span === 'assumed' ? 'assumed' : 'of travel'} in half of the ${sig(need.cycleS)} s cycle${need.cycle === 'assumed' ? ', assumed' : ''})`,
   ];
-  return `${need.jointName} needs ${torque(need.totalNm)} at its worst pose: ${parts.join(', ')}.`;
+  const where = need.slides.length ? `, with ${positionText(need.slides, units)}` : '';
+  const design = `${need.jointName} needs ${torque(need.lift ? need.designNm : need.totalNm)} at its worst pose${where}: ${parts.join(', ')}.`;
+  return need.lift ? `With the design's own payload, ${design}` : design;
 }
 
 /** What the motor gives, and how it falls short or has room, in a sentence. */

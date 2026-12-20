@@ -1,7 +1,8 @@
 /* The Layout panel: what each joint needs, and every point, stand-in and cable as a row that can be
  * edited. It is the keyboard path for everything the view does by pointer. */
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
-import { verdictText } from '../library/motorTorque';
+import { liftLines, personText, verdictText } from '../library/motorTorque';
+import { positionText } from '../library/travel';
 import { resolvePart, type AssemblyDocument, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import type { Units } from '../units/units';
@@ -228,12 +229,21 @@ function JointDetail({ load, units, locked, onMount, onRatio, onBrowse }: {
   return <div className="layout-joint">
     <dl>
       <div><dt>Needs at its worst pose</dt><dd>{torqueLabel(units, need.totalNm)}</dd></div>
+      {need.lift && <div><dt>With the design's own payload only</dt><dd>{torqueLabel(units, need.designNm)}</dd></div>}
+      {!need.lift && <>
       <div><dt>Weight beyond ({units.text('mass', need.beyondKg)})</dt><dd>{torqueLabel(units, need.weightNm)}</dd></div>
       {need.payloadKg ? <div><dt>{need.payloadOnJoint ? `Payload at ${units.text('length', need.leverM * 1000)}` : `Payload, held on ${need.graspName}`}</dt><dd>{torqueLabel(units, need.payloadNm)}</dd></div> : null}
       {load.cables.length > 0 && <div><dt>{load.cables.join(', ')}</dt><dd>{load.cableNm < 0 ? '−' : '+'}{torqueLabel(units, Math.abs(load.cableNm))}</dd></div>}
       <div><dt>Speeding up</dt><dd>{torqueLabel(units, need.accelerationNm)}</dd></div>
+      </>}
       <div><dt>Reach, stretched out</dt><dd>{units.text('length', load.reachMm)}</dd></div>
     </dl>
+    {need.slides.length > 0 && <p className="layout-note">Worst with {positionText(need.slides, units)}.</p>}
+    {need.lift && <section className="layout-lift" aria-label={`Lifting at ${load.name}`}>
+      <h3>Lifting for a person</h3>
+      <ul>{liftLines(need.lift, need, units).map(line => <li key={line}>{line}</li>)}</ul>
+      <p className="layout-note">{personText(need.lift, units)}</p>
+    </section>}
     {leftOut}
     {load.motor && <label className="layout-field is-wide">
       <span>Gear ratio on {load.name} (:1)</span>

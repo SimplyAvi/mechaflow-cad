@@ -1,0 +1,93 @@
+/* The lifting load case: a person holds 25 lb in the hand, and the motors have to lift that and the
+ * person's own arm. The arm's segments are placed back from the hand along each joint's lever, so a joint
+ * carries only what is farther from it than its axis: the wrist the hand, the elbow the forearm and hand,
+ * the shoulder the upper arm too. See docs/motor-torque.md.
+ *
+ * Segment figures: D. A. Winter, Biomechanics and Motor Control of Human Movement, 4th ed. (Wiley, 2009),
+ * table 4.1 (after Dempster, 1955): each segment's mass as a share of body mass, its centre of mass as a
+ * share of its length from the joint nearer the body, and the forearm's density. Segment lengths as shares
+ * of stature are figure 4.1 of the same book (after Drillis and Contini, 1966). */
+import { armShape, ovalPoint, type Oval } from '../measure/armShape';
+import type { AssemblyDocument, MeasuredReference } from '../precision/documents';
+
+const KG_PER_LB = 0.45359237;
+/** The load the motors are sized for, and the lighter one shown beside it. */
+export const LIFT_LB = 25;
+export const LIGHTER_LIFT_LB = 20;
+export const pounds = (lb: number): number => lb * KG_PER_LB;
+
+export type SegmentName = 'upper arm' | 'forearm' | 'hand';
+/** `mass` of body mass, `centre` of the segment's length from the joint nearer the body, `length` of stature. */
+export const SEGMENTS: Record<SegmentName, { mass: number; centre: number; length: number }> = {
+  'upper arm': { mass: 0.028, centre: 0.436, length: 0.186 },
+  forearm: { mass: 0.016, centre: 0.430, length: 0.146 },
+  hand: { mass: 0.006, centre: 0.506, length: 0.108 },
+};
+/** Who is assumed where nothing is measured. */
+export const DEFAULT_ADULT = { massKg: 70, statureM: 1.7 };
+const FOREARM_KG_PER_LITRE = 1.13;
+/** Points round a section its area is measured with. */
+const AROUND = 72;
+
+export interface Segment {
+  name: SegmentName;
+  kg: number;
+  lengthM: number;
+  /** How far the segment's centre of mass is back from the load in the hand, towards the shoulder. */
+  behindLoadM: number;
+}
+
+export interface PersonArm {
+  /** The body the segment masses are shares of. */
+  bodyKg: number;
+  /** The forearm was weighed from the design's measured arm, or everything is the default adult. */
+  basis: 'measured' | 'default';
+  segments: Segment[];
+}
+
+const areaMm2 = (oval: Oval): number => {
+  const points = Array.from({ length: AROUND }, (_, i) => ovalPoint(oval, i * 2 * Math.PI / AROUND));
+  return Math.abs(points.reduce((sum, [u, v], i) => { const [x, y] = points[(i + 1) % AROUND]!; return sum + u * y - x * v; }, 0)) / 2;
+};
+
+/** The whole forearm's mass from its measured sections, and its length. The readings stop short of both
+ * ends, so the first and last section are taken to carry on to the wrist and the elbow. A measured arm
+ * records no elbow, so its length is the default adult's unless the readings reach farther. */
+function measuredForearm(reference: MeasuredReference, defaultLengthM: number): { kg: number; lengthM: number } | null {
+  const shape = armShape(reference.readings);
+  if (!shape || shape.readings.length < 2) return null;
+  const lengthMm = Math.max(defaultLengthM * 1000, shape.toMm), slices = 100, step = lengthMm / slices;
+  let volumeMm3 = 0;
+  for (let i = 0; i < slices; i++) volumeMm3 += areaMm2(shape.sectionAt(Math.min(shape.toMm, Math.max(shape.fromMm, (i + 0.5) * step)))!) * step;
+  return { kg: volumeMm3 * 1e-6 * FOREARM_KG_PER_LITRE, lengthM: lengthMm / 1000 };
+}
+
+/** Whether a person lifts with this design: it is a human or prosthetic arm, or is drawn round a measured one. */
+export const liftsForAPerson = (assembly: AssemblyDocument): boolean =>
+  assembly.brief?.templateId === 'arm-human' || assembly.measuredReference !== undefined;
+
+/** The arm of the person who lifts: from the design's measured forearm where there is one. */
+export function personArm(reference?: MeasuredReference): PersonArm {
+  const lengthOf = (name: SegmentName) => SEGMENTS[name].length * DEFAULT_ADULT.statureM;
+  const forearm = reference ? measuredForearm(reference, lengthOf('forearm')) : null;
+  // The other segments keep their published share of the body the measured forearm comes from.
+  const bodyKg = forearm ? forearm.kg / SEGMENTS.forearm.mass : DEFAULT_ADULT.massKg;
+  const lengthM = { 'upper arm': lengthOf('upper arm'), forearm: forearm?.lengthM ?? lengthOf('forearm'), hand: lengthOf('hand') };
+  // The load sits at the hand's centre of mass, its distance from the wrist.
+  const gripM = SEGMENTS.hand.centre * lengthM.hand;
+  const behindLoadM: Record<SegmentName, number> = {
+    hand: 0,
+    forearm: gripM + (1 - SEGMENTS.forearm.centre) * lengthM.forearm,
+    'upper arm': gripM + lengthM.forearm + (1 - SEGMENTS['upper arm'].centre) * lengthM['upper arm'],
+  };
+  return {
+    bodyKg, basis: forearm ? 'measured' : 'default',
+    segments: (['upper arm', 'forearm', 'hand'] as const).map(name => ({
+      name, kg: SEGMENTS[name].mass * bodyKg, lengthM: lengthM[name], behindLoadM: behindLoadM[name],
+    })),
+  };
+}
+
+/** The segments a joint carries with the load at `loadLeverM` from its axis, each at its own lever. */
+export const carriedSegments = (arm: PersonArm, loadLeverM: number): (Segment & { leverM: number })[] =>
+  arm.segments.map(segment => ({ ...segment, leverM: loadLeverM - segment.behindLoadM })).filter(segment => segment.leverM > 0);

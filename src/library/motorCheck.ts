@@ -10,9 +10,10 @@ import type { Rebuilt } from '../precision/partSolid';
 import type { Units } from '../units/units';
 import { motorDriveOf } from './driveRecord';
 import {
-  candidates, DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, judge, listed, needText, ratioText, speedText, torqueNeed, torqueText,
+  candidates, DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, judge, liftLines, listed, needText, personText, ratioText, speedText, torqueNeed, torqueText,
   verdictText, type Candidate, type MotorState, type Need, type TorqueNeed, type Verdict,
 } from './motorTorque';
+import { positionText } from './travel';
 import { itemFor, type LibraryView } from './view';
 
 export type { MotorState };
@@ -87,6 +88,11 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
   const from = candidates(need, gearing.efficiency, factor);
   const base = { need, verdict, candidates: from };
   const body = [
+    ...need.lift ? [
+      ...liftLines(need.lift, need, units),
+      ...need.slides.length ? [`Worst with ${positionText(need.slides, units)}.`] : [],
+      personText(need.lift, units),
+    ] : [],
     needText(need, units),
     verdictText(verdict, need, units),
     ...need.missing.length ? [`Left out, no mass yet: ${listed(need.missing)}.`] : [],
