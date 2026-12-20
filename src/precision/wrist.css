@@ -15,6 +15,7 @@
 .precision-app .wrist-hand { display: inline-block; padding: 2px 12px; border: 1px solid; border-radius: 999px; font-size: 14px; font-weight: 600; transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease; }
 .precision-app .wrist-hand.is-closed { border-color: #e2b778; background: #fbf0df; color: #7a4305; }
 .precision-app .wrist-hand.is-open { border-color: #9cc0e6; background: #e3effb; color: #174f8a; }
+.precision-app .wrist-hand.is-part-open { border-color: #b9c5d2; background: #edf0f4; color: var(--pw-graphite); }
 .wrist-picture { display: block; width: 100%; max-height: 124px; margin-top: 4px; }
 .wrist-limb { fill: #dfe5ec; stroke: var(--pw-graphite); stroke-width: 1.5; }
 .wrist-sensor { fill: #2f6b57; }

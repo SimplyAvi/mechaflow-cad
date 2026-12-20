@@ -29,7 +29,8 @@ export const WRIST_HOLD_LIMITS = { min: 0, max: 5 };
 /** How far the preview's wrist bends each way, degrees. */
 export const WRIST_REACH = 70;
 
-export type Hand = 'open' | 'closed';
+/** 'part open' is a gripper saved between its two ends that the wrist has not yet asked anything of. */
+export type Hand = 'open' | 'closed' | 'part open';
 export interface WristState {
   /** What the gripper has been told to be. */
   hand: Hand;
@@ -43,7 +44,7 @@ export function readWrist(control: WristControl, state: WristState, wristRad: nu
   if (wristRad <= control.closeBelowRad + 1e-9) return { hand: 'closed', raisedS: 0 };
   if (wristRad < control.openAboveRad - 1e-9) return { hand: state.hand, raisedS: 0 };
   const raisedS = state.raisedS + passedS;
-  return state.hand === 'open' || raisedS >= control.openHoldS - 1e-9 ? { hand: 'open', raisedS: 0 } : { hand: 'closed', raisedS };
+  return state.hand === 'open' || raisedS >= control.openHoldS - 1e-9 ? { hand: 'open', raisedS: 0 } : { hand: state.hand, raisedS };
 }
 
 /** What the preview holds: the wrist, what it has asked for, and where the jaws have got to (0 closed, 1 open). */
@@ -52,10 +53,14 @@ export interface WristSim extends WristState {
   jaw: number;
 }
 
+/** Whether the wrist is where it asks for the hand it has: lowered far enough, or raised there for long enough. */
+export const wristAsked = (control: WristControl, { wristRad, hand }: WristSim): boolean =>
+  wristRad <= control.closeBelowRad + 1e-9 || (wristRad >= control.openAboveRad - 1e-9 && hand === 'open');
+
 /** `passedS` later with the wrist held where it is. The jaws cross their whole travel in `travelS`; 0 jumps them. */
 export function stepWrist(control: WristControl, sim: WristSim, passedS: number, travelS: number): WristSim {
   const state = readWrist(control, sim, sim.wristRad, passedS);
-  const target = state.hand === 'open' ? 1 : 0;
+  const target = state.hand === 'open' ? 1 : state.hand === 'closed' ? 0 : sim.jaw;
   const most = travelS > 0 ? passedS / travelS : 1;
   return { ...state, wristRad: sim.wristRad, jaw: sim.jaw + Math.min(most, Math.max(-most, target - sim.jaw)) };
 }
@@ -107,6 +112,12 @@ export function jawNow(assembly: AssemblyDocument, drive: WristDrive): number {
   const closed = slide(wristPose(assembly, drive, 0)), open = slide(wristPose(assembly, drive, 1));
   return open === closed ? 0 : Math.min(1, Math.max(0, (slide(assembly) - closed) / (open - closed)));
 }
+
+/** What the hand is taken to be with the jaws there. */
+const handAt = (jaw: number): Hand => jaw >= 1 - 1e-6 ? 'open' : jaw <= 1e-6 ? 'closed' : 'part open';
+
+/** The preview with the gripper where the design has it. */
+export const asSaved = (sim: Pick<WristSim, 'wristRad' | 'raisedS'>, jaw: number): WristSim => ({ ...sim, hand: handAt(jaw), jaw });
 
 /* ---- The record ---- */
 

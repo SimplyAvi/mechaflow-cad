@@ -111,10 +111,10 @@ export function WristPanel({ assembly, assembling, onSelect, onWiring, onClose }
         <button type="button" className="is-primary" onClick={() => assembling.addWrist()}>Add wrist control</button>
       </section> : <>
         {drive && sim ? <section className="wrist-try" aria-label="Try the wrist">
-          <p className={`wrist-hand is-${sim.hand}`} role="status">Hand {sim.hand}</p>
+          <p className={`wrist-hand is-${sim.hand.replace(' ', '-')}`} role="status">Hand {sim.hand}</p>
           <WristPicture sim={sim} />
           <p className="wrist-sentence">{wristSentence(control, sim)}</p>
-          <div className={sim.hand === 'closed' && sim.raisedS > 0 ? 'wrist-hold is-counting' : 'wrist-hold'} aria-hidden="true">
+          <div className={sim.hand !== 'open' && sim.raisedS > 0 ? 'wrist-hold is-counting' : 'wrist-hold'} aria-hidden="true">
             <span style={{ width: `${control.openHoldS > 0 ? Math.min(1, sim.raisedS / control.openHoldS) * 100 : 0}%` }} />
           </div>
           <label className="wrist-slider">

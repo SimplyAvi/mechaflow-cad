@@ -177,8 +177,9 @@ export interface SceneEvents {
   onDragHover?: (id: string, jointsShown?: boolean) => boolean;
   /** Motion since the drag began. */
   onDrag?: (id: string, moved: JointValues) => void;
-  /** How far a carried solid has gone since the drag began, and what it would snap to. */
-  onFreeDrag?: (id: string, move: FreeMove) => void;
+  /** How far a carried solid has gone since the drag began, and what it would snap to. Returns whether letting go
+   * would join it there. */
+  onFreeDrag?: (id: string, move: FreeMove) => boolean;
   /** A face, hole or edge was clicked while mates are being picked, at a point in canvas pixels. */
   onMatePick?: (target: Target, at: Point) => void;
   /** A point on a part was clicked while a point is being pinned: the component, and where, in the world. */
@@ -1269,7 +1270,6 @@ export class SceneController {
     const mesh = this.meshOf(id)!, matrix = mesh.matrixWorld.clone();
     const mine = this.localTargets(mesh);
     const rest = this.pickable().filter(item => !carried.includes(item.userData.partId as string));
-    const others = rest.flatMap(item => this.worldTargets(item));
     const hit = this.ray(start).intersectObject(mesh, false)[0];
     const plane = new Plane().setFromNormalAndCoplanarPoint(this.camera.getWorldDirection(new Vector3()), hit?.point ?? mesh.getWorldPosition(new Vector3()));
     const at = (point: Point) => {
@@ -1282,7 +1282,9 @@ export class SceneController {
     return (to, snap) => {
       const now = at(to);
       const delta = first && now ? now.sub(first) : new Vector3();
-      if (!snap || !mine.length || !others.length) return { translation: delta.toArray(), snap: null };
+      if (!snap || !mine.length || !rest.length) return { translation: delta.toArray(), snap: null };
+      this.solids.updateMatrixWorld(true);
+      const others = rest.flatMap(item => this.worldTargets(item));
       const moved = new Matrix4().makeTranslation(delta.x, delta.y, delta.z).multiply(matrix);
       const reach = Math.max(2, SNAP_PIXELS * this.mmPerPixel());
       return { translation: delta.toArray(), snap: snapAt(mine.map(target => placeTarget(target, moved, id)), others, this.targetUnder(to, rest), { distanceMm: reach }) };
@@ -1604,8 +1606,7 @@ export class SceneController {
     }
     if (this.drag.kind === 'free') {
       const move = this.drag.move(point, !event.altKey);
-      this.showSnap(move.snap);
-      this.events.onFreeDrag?.(this.drag.id, move);
+      this.showSnap(this.events.onFreeDrag?.(this.drag.id, move) ? move.snap : null);
     } else this.events.onDrag?.(this.drag.id, this.drag.move(point));
   };
 
