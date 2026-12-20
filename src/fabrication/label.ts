@@ -73,7 +73,7 @@ export function decodeLabel(label: string): Segment[] {
 
 /** Whether a part's material is a circuit board laminate, which has its own process. */
 export const isLaminate = (materialId: string | undefined): boolean =>
-  Boolean(materials.find(item => item.materialId === materialId)?.processes.includes('pcb_fabrication'));
+  Boolean((materials.find(item => item.materialId === materialId)?.processes as string[] | undefined)?.includes('pcb_fabrication'));
 
 /** What the part itself records: only what has been decided. */
 export function labelValues(part: PartDocument): LabelValues {

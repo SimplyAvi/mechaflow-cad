@@ -38,7 +38,7 @@ const recorded: shared.Recorded[] = [
 ];
 const industrial = /industrial/i;
 
-/** The first half of the arm: stating it, modeling and joining its parts, the library and the checks on them, and the study. */
+/** The first part of the arm: stating it, modeling and joining its parts, the library and the checks on them, and the study. */
 export const robotArm: Journey = {
   id: 'arm',
   title: 'Industrial pick-and-place arm: model, join and check',
@@ -105,7 +105,6 @@ export const robotArm: Journey = {
     shared.harness('arm', 'Shoulder motor', 'Controller'),
     shared.wireSolids('arm', 'Shoulder motor'),
     shared.wirePassage('arm', 'Controller', 'Shoulder motor'),
-    shared.wireHeat('arm', 'Heat controller', 'Heat motor'),
     shared.saveAndReopen('arm', parts),
     shared.analyzePart('arm', 'Shoulder'),
     shared.keepModeling('arm', parts, { name: 'Cable bracket', shape: 'Bracket' }),
@@ -120,23 +119,37 @@ export const robotArm: Journey = {
 };
 
 /**
- * The second half of the arm, which CI runs as a job of its own: the whole arm wired, the printed parts, the gripper in
- * the hand, then where to buy and the project charter. Every step here starts its own design from the brief, so
- * none needs what the first half left behind.
+ * The second part of the arm, which CI runs as a job of its own: its electronics wired and checked, then the
+ * printed parts. Every step here starts its own design, so none needs what another journey left behind.
  */
-export const robotArmMake: Journey = {
-  id: 'arm-make',
-  title: 'Industrial pick-and-place arm: wire, print, grip and source',
+export const robotArmWire: Journey = {
+  id: 'arm-wire',
+  title: 'Industrial pick-and-place arm: wire and print',
   steps: [
     shared.armWiring('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
     shared.wiringByRole('arm'),
     shared.pinRules('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
+    shared.wireHeat('arm', 'Heat controller', 'Heat motor'),
+    shared.driverCheck('arm'),
+    shared.stopCheck('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
+    shared.powerBudget('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
     shared.printProcess('arm', 'Elbow'),
     shared.printFile('arm', 'Elbow'),
     shared.unitSystem('arm', 'Wrist'),
     shared.partWeights('arm', 'Cover'),
     shared.learningMode('arm', 'Link'),
     shared.processLimits('arm', 'Elbow'),
+  ],
+};
+
+/**
+ * The last part of the arm, also a job of its own: the gripper in the hand, then labels, drawings, where to buy, the
+ * report and the project charter. It needs nothing from the other two; the grip check reads the gripper built before it.
+ */
+export const robotArmMake: Journey = {
+  id: 'arm-make',
+  title: 'Industrial pick-and-place arm: grip and source',
+  steps: [
     shared.gripperInHand('arm', sentence, industrial),
     shared.gripCheck('arm'),
     shared.motorWithGripper('arm', sentence, industrial),
@@ -147,9 +160,6 @@ export const robotArmMake: Journey = {
     shared.nearbyStores('arm', 'Elbow'),
     shared.electronicsShops('arm'),
     shared.budgetRate('arm'),
-    shared.driverCheck('arm'),
-    shared.stopCheck('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
-    shared.powerBudget('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
     shared.rationaleReport('arm', 'Elbow'),
     shared.projectCharter('arm', {
       name: 'Classroom arm',

@@ -5,5 +5,5 @@ import * as shared from './shared';
 export const forearm: Journey = {
   id: 'forearm',
   title: 'A forearm measured for something worn',
-  steps: [shared.measureArm('forearm'), shared.measurePhotos('forearm'), shared.measureLive('forearm')],
+  steps: [shared.measureArm('forearm'), shared.measurePhotos('forearm'), shared.measureLive('forearm'), shared.forearmCuff('forearm')],
 };

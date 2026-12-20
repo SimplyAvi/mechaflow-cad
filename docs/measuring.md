@@ -1,8 +1,8 @@
 # Measuring an arm
 
-A forearm typed in from a tape measure or [read from three photos](#measuring-from-photos), kept as a reference to design around, with printed rings to check it against the person.
+A forearm typed in from a tape measure or [read from three photos](#measuring-from-photos), kept as a reference to design around, with printed rings to check it against the person and a padded cuff proposed from it.
 
-**Design draft only.** A clinician must check fit, skin and joint movement before anyone wears something made from these numbers. Stop if it hurts, or if the skin is still red 20 minutes after taking it off. Ask a clinician first if there are numb areas, sores or swelling.
+**Design draft only, not a medical device.** A clinician must check fit, skin and joint movement before anyone wears something made from these numbers. Stop if it hurts, or if the skin is still red 20 minutes after taking it off. Ask a clinician first if there are numb areas, sores or swelling.
 
 ## Starting
 
@@ -119,9 +119,59 @@ The arm is shown see-through. It is a reference, not a part: it has no weight, i
 
 Print them, slip them on, and correct the table where one is tight or loose. **Update test rings** remakes the rings whose readings changed, adds rings for new readings and removes those of removed ones. A ring edited by hand is replaced or removed only if you say so: a change to its name, shape, material, print setup or drawing counts, and so does one made in the ring's own document that the assembly has not been updated to.
 
+## Forearm cuff
+
+**Propose forearm cuff**, under the rings, first asks whether the arm or hand has **numb areas, swelling, sores or stiff joints**. Any yes sends you to a clinician, and nothing is proposed until you tick that a clinician has reviewed it and said to go ahead. The answers are asked every time, including for **Draw it again**, and are not saved or exported.
+
+The cuff then joins the [proposal queue](frontend.md#proposals), drawn in dashed blue round the arm before anything is built. It needs two complete readings. From a part document it goes into a new assembly that holds a copy of the measurements. It arrives as two parts, each accepted or turned down on its own:
+
+- **The shell**, a stiff PETG trough: a loft through rounded bands at both ends, at readings between and no more than about 50 mm apart on most arms, open along the top, with vent holes in its sides and floor and a slot for each strap end.
+- **The liner**, soft TPU that fills the gap between the arm and the shell, printed standing on its end so it can be washed. **Foam** instead is a part to cut by hand, with nothing to print. A cuff is always padded: there is no choice of none.
+
+Both **flare** out by 2 mm over the last 24 mm at each end, and their end edges are rounded, by up to 3 mm, as the edges of the opening are.
+
+Accepted, they are ordinary parts (sketches, planes, a loft, cuts, patterns and fillets) to open, edit and export like any other. Because of the rounded ends a full cuff takes some seconds to build.
+
+The inside is the arm's oval pushed out by the gap, each section drawn as four arcs that join at the diagonals, just wide enough to go round the arm as measured there. It is checked against the measured surface all along its length, between readings as well as at them, and is widened where it would come inside. On an arm that tapers evenly it stands off by the gap and no more than about 1 mm over it, besides the flare. Where readings jump up and down it can be up to 6 mm over, and the proposal's reasons say how much. Where it would be further off than that, no cuff is drawn and the app says the readings change too sharply. It never reaches past the first or last reading.
+
+A cuff has at most eight sections. A reading less than 29 mm from an end of the cuff, or one more than the sections can take, gets none of its own. Nor may one close to others: sections crowded together make the blend swing away from the arm further on, so the most crowded readings give theirs up until it keeps close. The cuff is widened where needed, so it is never drawn inside the arm as measured there, but it may stand further off. The proposal's reasons, and the cuff's numbers once it is accepted, say which readings these are.
+
+| Number | Starts as | Means |
+| --- | --- | --- |
+| Gap for the liner | 3 mm | From the skin to the inside of the shell, 1 to 15 mm |
+| Shell wall | 2.4 mm | |
+| Starts from wrist, Ends from wrist | the first and last reading | At least 60 mm apart, inside the readings |
+| Opening (% of width) | 70 | How much of the arm's width is left open along the top, measured at the nearest edge of the liner or the shell |
+| Liner | Soft TPU | Soft TPU or foam |
+| Vent size, Vent spacing | 12 mm, 32 mm | 0 for no vents |
+| Straps, Strap width | 2, 25 mm | One to start with where two do not fit, or would cost a relief opening that one keeps. A new cuff always has at least one |
+
+Numbers can be changed in the proposal while it waits, or under **Forearm cuff** in **Measure arm** afterwards. A number that cannot work is refused in words and nothing changes. **Update cuff** remakes the accepted parts in place after the table or a number changes, and adds back a part that was turned down or removed. A part edited by hand, in the assembly or in its own document, is replaced only if you say so.
+
+### Relief over marked points
+
+A **bony point** marked in the table and under the cuff gets a round opening 22 mm across through the liner and the shell, cut square to the skin over that place only, with its edges rounded by up to 1 mm. It is closed all the way round and well inside the cuff: no relief is ever cut through an end or the edge of the opening. Round the arm it opens a little more where the arm curves, never over 27.5 mm. Each is a sketch and a cut on a plane of its own, which two guide lines place. A strap slot moves along to stay clear of it, and a vent that would run into it is left out. Now and then an edge of one has no wall the kernel could be told to round it from. It is cut all the same with that edge left square, and the panel and the proposal's reasons say to **smooth it by hand before wear**. The panel says on screen what became of each marked point. The proposal's reasons also say how many places got none for one of the first three reasons below, naming none. Pad around such a spot or have a clinician check it.
+
+- A place where an opening would leave less than 8 mm of the cuff to the wrist end, the elbow end or the edge of the opening along the top gets none, so the cuff is left whole there.
+- A place where the straps asked for would then have no clear slot gets none: the straps are kept. Fewer or narrower straps may give it one.
+- Where the arm curves too tightly for an opening that size, none is cut.
+- Sore spots, scars and other points under the cuff get no opening; have a clinician check them.
+- A point outside the cuff, inside the open top, or on the thumb or little-finger side of an arm that has not been said to be left or right gets no opening, and the panel says which and why.
+- A point in or within 3 mm of the opening over one higher in the table gets none of its own, so a bump marked twice is cut once and the openings never join up.
+- There is never relief at the **base of the thumb**: it lies past the wrist crease, where nothing is measured.
+
+The design keeps where the openings are, as it keeps the other sizes, but no point's name or kind.
+
+What it does not work out:
+
+- **Skin pressure is not checked.** Nothing here works out how hard the cuff or its straps press, and no pressure is known to be safe. The [Checks panel](checks.md) says so on a row of its own.
+- **The fit of the straps.** The length given for each is half the way round the arm at its slots plus 120 mm to fasten it, rounded up to 10 mm. It is a starting length to trim.
+
+The shell prints lying down with the opening up, which is much stronger than standing on end; its curved underside then needs support, and the [printing check](3d-printing.md) reads Fail for the overhang rather than hiding it. It reads Fail for the liner too, for the tops of its vent holes as it stands on end. TPU is not rated for skin contact here, and foam's stiffness is a placeholder that makes an analysis of it mean little.
+
 ## Before anyone wears it
 
-A design that holds a measured arm is worn, once a reading, a marked point, the posture or a note is in it: the part itself or, for an assembly, every part of your own in it, wherever else in the project that part is used. Standard parts and screws are not. A test ring is worn too, and so is any assembly with a worn part in it. **Remove measurements** ends it for the design they were taken in, but not for a ring, nor for a copy or library part already marked as worn (below): that mark stays. The note above shows under the document tabs while a worn design is open.
+A design that holds a measured arm is worn, once a reading, a marked point, the posture or a note is in it: the part itself or, for an assembly, every part of your own in it, wherever else in the project that part is used. Standard parts and screws are not. A test ring and a cuff are worn too, and so is any assembly with a worn part in it. **Remove measurements** ends it for the design they were taken in, but not for a ring or a cuff, nor for a copy or library part already marked as worn (below): that mark stays. The note above shows under the document tabs while a worn design is open.
 
 No file of a worn part is made until **A clinician will check this before anyone wears it** is ticked, under the note. The tick is asked wherever one can leave as something to make:
 
@@ -151,11 +201,11 @@ Body measurements are health information. They are saved in the document, in thi
 - **Download** (browser) and **Export…** (desktop) ask when the document holds measurements.
 - **Export bundle** asks when any saved document in the project holds them.
 
-The readable [folder copies](part-libraries.md) and parts saved to your own library never carry them. Parts shaped from the measurements, such as test rings, are part of the design and still show those sizes. The project's own folder and recovery copies hold the measurements: whoever can read the folder can read them.
+The readable [folder copies](part-libraries.md) and parts saved to your own library never carry them. Parts shaped from the measurements, such as test rings and cuffs, are part of the design and still show those sizes. The project's own folder and recovery copies hold the measurements: whoever can read the folder can read them.
 
 ## Code
 
-`src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `worn.ts` (what is worn, the clinician tick and the note in files), `share.ts` (what leaves the project), `photoValues.ts` (photo and tape in the table), `MeasurePanel.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).
+`src/measure/`: `armShape.ts` (the ovals and the surface between them), `testRings.ts`, `cuff.ts` (the cuff, its proposal and updating it), `handEdits.ts` (whether a made part was edited by hand), `worn.ts` (what is worn, the clinician tick and the note in files), `share.ts` (what leaves the project), `photoValues.ts` (photo and tape in the table), `MeasurePanel.tsx`, `CuffSection.tsx` and `MeasureLayer.ts` (the view). The saved field is `measuredReference` in the [document schema](document-schema.md#measured-reference).
 
 `src/measure/photo/`: `layout.ts` and `sheet.ts` (the marker sheet, its papers and its PDF), `PhotoPlaces.tsx` (the drawing of where the phone goes), `feed.ts` (the computer's camera), `guide.ts` (what to tell the person holding the phone, and whether the picture is still), `LiveCapture.tsx` (the live screen), `vision.ts` (finding the squares and solving the camera with OpenCV, in `vision.worker.ts`), `fit.ts` (the dots, the movement check and the ovals), `viewpoint.ts` (the accepted angles), `outline.ts` (the first guess at the edges) and `PhotoDialog.tsx`. `testScene.ts` renders the test photos and shares none of the camera or fitting code.
 

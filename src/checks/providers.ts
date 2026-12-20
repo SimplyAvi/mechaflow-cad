@@ -29,6 +29,7 @@ import { checkSelection, type Check } from '../library/selection';
 import { proposeFastenerSizing, SIZING_RECIPE } from '../library/sizing';
 import { itemFor, type LibraryView } from '../library/view';
 import { isFittingHole, isInsertHole, isPinHole, resolvePart, type AssemblyDocument, type InstanceDemand } from '../precision/documents';
+import { cuffRecord } from '../measure/cuff';
 import { exportKinds, staleExports } from '../precision/exports';
 import { massRollUp } from '../precision/massProperties';
 import type { Rebuilt } from '../precision/partSolid';
@@ -781,6 +782,24 @@ function wireRows(item: WireFitResult['runs'][number], run: WireFitResult, units
   }];
 }
 
+/** A forearm cuff presses on skin, and nothing here can say how hard. It says so, rather than nothing. */
+const cuffPressure: CheckProvider = {
+  id: 'cuff-pressure',
+  run: ({ document }) => {
+    const cuffs = document.kind === 'part'
+      ? cuffRecord(document) ? [{ instanceId: null }] : []
+      : document.instances.filter(instance => cuffRecord(resolvePart(document, instance.reference))).map(instance => ({ instanceId: instance.id }));
+    if (!cuffs.length) return [];
+    const components = cuffs.flatMap(item => item.instanceId ? [item.instanceId] : []);
+    return [{
+      id: 'cuff-pressure', title: 'Pressure on the skin', state: 'not-checked', needs: [], components, source: 'Forearm cuff',
+      why: 'Nothing here works out how hard the cuff or its straps press, and no skin pressure is known to be safe.',
+      fix: 'Have a clinician check the fit. Take it off if it hurts, or if the skin is still red 20 minutes after.',
+      show: components.length ? { kind: 'component', instanceId: components[0]! } : { kind: 'design' },
+    }];
+  },
+};
+
 /* Inserts, rivets, die springs and couplings against the loads on them, and those stated on their holes. */
 const fittings: CheckProvider = {
   id: 'fittings',
@@ -790,4 +809,4 @@ const fittings: CheckProvider = {
   },
 };
 
-export const builtInChecks: readonly CheckProvider[] = [ratings, studies, screwHoles, holeFit, holeShear, pinJoints, fittings, shaftLoads, bearingSeats, sealGrooves, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];
+export const builtInChecks: readonly CheckProvider[] = [cuffPressure, ratings, studies, screwHoles, holeFit, holeShear, pinJoints, fittings, shaftLoads, bearingSeats, sealGrooves, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];

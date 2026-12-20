@@ -9355,7 +9355,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.44",
+      "const": "2.45",
       "title": "Schema Version",
       "type": "string"
     },

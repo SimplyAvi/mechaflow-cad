@@ -5,22 +5,23 @@
 import { editDocument } from '../precision/documentFile';
 import { canonicalJson, isBought, resolvePart, type AssemblyDocument, type CadDocument, type PartDocument } from '../precision/documents';
 import { digest } from '../precision/exports';
+import { cuffRecord } from './cuff';
 import { isMarked, isMeasured, markWorn, withParts } from './share';
 import { ringRecord } from './testRings';
 
-export const WORN_NOTE = 'Design draft. A clinician must check fit, skin and joint movement before anyone wears this. Stop if it hurts, or if the skin is still red 20 minutes after taking it off.';
+export const WORN_NOTE = 'Design draft, not a medical device. A clinician must check fit, skin and joint movement before anyone wears this. Stop if it hurts, or if the skin is still red 20 minutes after taking it off.';
 /** For a header with little room: an STL's is 80 bytes. */
-export const WORN_HEADER = 'MechaFlow CAD, mm. DRAFT: clinician must check before wear';
+export const WORN_HEADER = 'MechaFlow, mm. DRAFT, not a medical device: clinician must check before wear';
 export const WORN_TICK = 'A clinician will check this before anyone wears it';
 
 /** Whether the document says by itself that it is to be worn. */
 const saysWorn = (design: CadDocument): boolean => isMeasured(design.measuredReference) || isMarked(design)
-  || (design.kind === 'part' && ringRecord(design) !== null);
+  || (design.kind === 'part' && (ringRecord(design) !== null || cuffRecord(design) !== null));
 /** Every part a design uses: those pinned in it, and those modeled for its plan. */
 const usedIn = (design: AssemblyDocument): string[] => [...design.parts.map(part => part.id), ...design.nodes.flatMap(node => node.part ? [node.part.documentId] : [])];
 
 /** What is worn among a project's documents: a design that holds a measured arm, the parts of your own
- * such a design uses, those marked as worn in any copy, and test rings. Bought parts never are. */
+ * such a design uses, those marked as worn in any copy, test rings and forearm cuffs. Bought parts never are. */
 export function wornIn(documents: readonly CadDocument[]): (design: CadDocument) => boolean {
   const ids = new Set(documents.flatMap(design => {
     if (design.kind === 'part') return saysWorn(design) ? [design.id] : [];

@@ -84,6 +84,20 @@
 .measure-ask { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--pw-blue); border-radius: 6px; background: white; }
 .precision-app .measure-ask p { margin: 0; overflow-wrap: anywhere; }
 
+/* The accepted cuff's numbers, two to a row. */
+.measure-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+.measure-grid label { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; color: var(--pw-muted); font-size: 11px; }
+.measure-grid input, .precision-app .measure-grid select { width: 100%; color: var(--pw-graphite); font-size: 12px; }
+
+/* The health questions, asked before a cuff is proposed. */
+.measure-screen fieldset { display: flex; align-items: center; gap: 14px; margin: 0; padding: 0; border: 0; }
+.measure-screen legend { float: left; width: 96px; padding: 0; }
+.measure-screen label { display: flex; align-items: center; gap: 5px; min-height: 28px; cursor: pointer; }
+.measure-screen input { margin: 0; accent-color: var(--pw-blue); }
+.measure-screen .measure-screen-check { gap: 8px; font-weight: 600; }
+.measure-relief { margin: 8px 0; padding-left: 16px; color: var(--pw-muted); }
+.measure-relief li { overflow-wrap: anywhere; }
+
 .measure-points li { padding: 6px 0; border-top: 1px solid var(--pw-line); }
 .measure-point-head { display: flex; gap: 4px; }
 .precision-app .measure-point-head select { width: 112px; flex: none; }

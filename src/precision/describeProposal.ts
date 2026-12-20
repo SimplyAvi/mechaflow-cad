@@ -68,9 +68,16 @@ const portLine = (ports: Port[], kind: DiffLine['kind']): DiffLine[] =>
 const partDetail = (part: PartDocument, units: AuthoringUnit): DiffLine[] => part.source.kind === 'library' ? [
   { kind: 'add', text: `From the standard-parts library: ${itemFor(part)?.designation ?? part.source.itemId}` },
 ] : [
-  ...part.features.map(feature => ({ kind: 'add' as const, text: describeFeature(feature, part, units) })),
+  ...withoutLoftSections(part.features).map(feature => ({ kind: 'add' as const, text: describeFeature(feature, part, units) })),
   ...portLine(part.ports, 'add'),
 ];
+
+/** A loft's profiles and the planes they stand on are told by the loft's own line. */
+function withoutLoftSections(features: PartFeature[]): PartFeature[] {
+  const profiles = new Set(features.flatMap(feature => feature.kind === 'loft' ? feature.sketchIds : []));
+  const inside = new Set(features.flatMap(feature => feature.kind === 'sketch' && profiles.has(feature.id) ? [feature.id, feature.planeId] : []));
+  return features.filter(feature => !inside.has(feature.id));
+}
 
 function describeMate(mate: Mate, names: Map<string, string>): string {
   const [first, second] = mate.ends.map(end => names.get(end.instanceId) ?? 'a missing component');

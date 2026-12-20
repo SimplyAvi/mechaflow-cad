@@ -12,6 +12,7 @@ import { setProcess, setSetup } from '../precision/printing';
 import { stlBytes, threeMfBytes, transformText } from './formats';
 import { checkMesh, placedPoints, placeOnBed, printable, weld, type TriangleMesh } from './mesh';
 import { orientationAdvice, orientationsFor } from './orientation';
+import { kernelPart } from '../kernel/types';
 import { exportMesh, fileStem, meshTolerance, printFile, type PrintFile } from './printFile';
 import { sliceSettings } from './slicerApi';
 
@@ -171,6 +172,17 @@ describe('print files', () => {
     expect(printable(file.check)).toBe(true);
     expect(file.exactVolumeMm3).toBeNull();
     expectRoundTrip(file, 'Rod');
+  });
+
+  it('meshes a print file without the faces and edges only the view reads, and measures the same solid', async () => {
+    const value = fdm(part(rectangle(60, 40), 10, { holes: [{ at: [15, 20], radius: 6 }] }));
+    const shown = (await kernel.evaluate(kernelPart(value))).solid!;
+    const meshed = (await meshSolid(kernelPart(value), meshTolerance(value))).solid!;
+    expect([meshed.faces, meshed.edges, meshed.corners]).toEqual([[], [], []]);
+    expect(meshed.indices.length).toBeGreaterThan(shown.indices.length);
+    expect(meshed.volumeMm3).toBeCloseTo(60 * 40 * 10 - Math.PI * 36 * 10, 6);
+    expect(meshed.bounds).toEqual(shown.bounds);
+    expect(meshed.areaMm2 / shown.areaMm2).toBeCloseTo(1, 3);
   });
 
   it('meshes curves finer for a finer layer', async () => {

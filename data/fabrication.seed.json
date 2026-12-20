@@ -17,6 +17,8 @@
     "mat-alloy-steel-4140": "ST4140",
     "mat-pla-generic": "PLA",
     "mat-petg-generic": "PETG",
+    "mat-tpu-generic": "TPU",
+    "mat-eva-foam-generic": "EVA",
     "mat-carbon-fiber-nylon": "PACF",
     "mat-sla-resin-generic": "RESIN",
     "mat-pa12-sls": "PA12",

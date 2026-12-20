@@ -11,10 +11,14 @@ import type { Journey } from './types';
  * and between 540 s and 702 s on the runner), plus 30 s for the two journeys that run the part solver for real, which
  * the laptop had no solver for. To refresh a figure, take the journey's time from a slow CI run and divide it by its
  * steps.
+ *
+ * `arm-wire` keeps the figure its steps had when they were part of `arm-make`. `arm-make` has what is left of those
+ * steps, the slow ones: its twelve took 283 s on CI (run 50552676080), more than 13.5 s a step allows.
  */
 export const SLOW_STEP_SECONDS: Record<string, number> = {
   arm: 7,
-  'arm-make': 13.5,
+  'arm-wire': 13.5,
+  'arm-make': 24,
   hand: 6.2,
   car: 4.2,
   forearm: 19,

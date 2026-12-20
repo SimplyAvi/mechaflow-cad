@@ -2,14 +2,14 @@
  * Each is an ordinary part, a sketch of the reading's oval and a wall around it, extruded along the
  * arm, so it can be edited like any other. */
 
-import { digest } from '../precision/exports';
 import {
-  canonicalJson, identity, insertPart, newPart, resolvePart,
+  identity, insertPart, newPart, resolvePart,
   type AssemblyDocument, type AssemblyInstance, type CadDocument, type MeasuredReference, type PartDocument, type SketchEntity, type SketchFeature, type SketchPoint,
 } from '../precision/documents';
 import { removeInstance } from '../precision/mates';
 import type { Vec3 } from '../precision/model';
 import { AXIS_HEIGHT_MM, drawableReadings, ovalOf, ovalPoint, type Arc, type Complete, type Oval } from './armShape';
+import { drawnAs, madeAs } from './handEdits';
 
 export const RING = { wallMm: 2.4, lengthMm: 10, openingShare: 0.7, layerHeightMm: 0.2 } as const;
 export const RING_MATERIAL = { materialId: 'mat-petg-generic', name: 'Generic PETG printed polymer' } as const;
@@ -72,13 +72,6 @@ export function ringRecord(part: PartDocument): RingRecord | null {
   const record = part.metadata[TEST_RING] as Partial<RingRecord> | undefined;
   return record && typeof record.measurementId === 'string' && typeof record.readingId === 'string' && typeof record.drawn === 'string' && typeof record.made === 'string' ? record as RingRecord : null;
 }
-/** A digest of the shape, with a datum plane told by its direction: each part has planes of its own. */
-const drawnAs = (part: PartDocument): string => digest(canonicalJson(part.features.map(feature => feature.kind === 'sketch'
-  ? { ...feature, planeId: part.datumPlanes.find(item => item.id === feature.planeId)?.plane ?? feature.planeId } : feature)));
-const madeAs = (part: PartDocument): string => digest(canonicalJson([
-  drawnAs(part), part.name, part.body?.color ?? null, part.material, part.manufacturing ?? null, part.drawing ?? null, part.fabrication ?? [],
-  part.ports, part.studies ?? [], part.decisions ?? [], part.proposals, part.onePiece ?? null, part.measuredMassKg ?? null, part.measuredReference ?? null,
-]));
 export const isEdited = (part: PartDocument): boolean => madeAs(part) !== ringRecord(part)?.made;
 
 /** One ring for a reading, ready to print: standing on its end, along the arm. */

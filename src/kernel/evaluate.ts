@@ -345,12 +345,20 @@ function markBroken(kernel: OcctKernel, build: Build, what: 'skin' | 'opening', 
   }
 }
 
+/** A solid's volume, worked out once: on a curved solid it takes longer than the cut that made it. */
+const volumes = new WeakMap<Named, number>();
+function volumeOf(kernel: OcctKernel, solid: Named): number {
+  const known = volumes.get(solid) ?? kernel.getVolume(solid.shape);
+  volumes.set(solid, known);
+  return known;
+}
+
 function subtract(kernel: OcctKernel, solid: Named, tool: Named, featureId: string, miss: string): Named {
-  const before = kernel.getVolume(solid.shape);
+  const before = volumeOf(kernel, solid);
   const history = kernel.cutWithHistory(solid.shape, tool.shape, [...hashes(kernel, solid.shape), ...hashes(kernel, tool.shape)], HASHES);
   const names = inherit(kernel, [solid, tool], history, () => ({ featureId, face: 'cut' }));
   const next = onlySolid(kernel, history.result, names);
-  if (!(before - kernel.getVolume(next.shape) > before * 1e-9)) throw new FeatureError(miss);
+  if (!(before - volumeOf(kernel, next) > before * 1e-9)) throw new FeatureError(miss);
   checkSeat(kernel, solid, next, tool);
   return next;
 }
@@ -398,7 +406,7 @@ function planarNormal(kernel: OcctKernel, face: ShapeHandle): Vec3 {
 /** Join a new boss to the solid. Faces that now lie on one surface become one, under the
  * name the earlier feature gave it. */
 function addMaterial(kernel: OcctKernel, build: Build, solid: Named, boss: Named, featureId: string): Named {
-  const before = kernel.getVolume(solid.shape);
+  const before = volumeOf(kernel, solid);
   const fused = kernel.fuseWithHistory(solid.shape, boss.shape, [...hashes(kernel, solid.shape), ...hashes(kernel, boss.shape)], HASHES);
   if (kernel.getSubShapes(fused.result, 'solid').length > 1) {
     throw new FeatureError('This does not touch the solid. A part is one piece, so move its sketch onto the part.');
@@ -417,7 +425,7 @@ function addMaterial(kernel: OcctKernel, build: Build, solid: Named, boss: Named
     for (const position of positions) if (position >= 0) names[position] ??= name;
   }
   const next = onlySolid(kernel, merged.result, names.map(name => name ?? { featureId, face: 'boss' }));
-  if (!(kernel.getVolume(next.shape) - before > before * 1e-9)) {
+  if (!(volumeOf(kernel, next) - before > before * 1e-9)) {
     throw new FeatureError('This adds nothing: it is inside the solid already. Make it larger or move its sketch.');
   }
   markBroken(kernel, build, 'opening', boss.shape, featureId);
@@ -1150,7 +1158,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
   const refused = fillet
     ? `A ${size} mm fillet does not fit these edges. Try a smaller radius or different edges.`
     : `A ${size} mm chamfer does not fit these edges. Try a smaller distance or different edges.`;
-  const before = kernel.getVolume(solid.shape);
+  const before = volumeOf(kernel, solid);
   let history: EvolutionData;
   try {
     const handles = chosen.map(edge => edge.shape);
@@ -1171,7 +1179,7 @@ function apply(kernel: OcctKernel, build: Build, feature: PartFeature, solid: Na
   } catch {
     throw new FeatureError(refused);
   }
-  if (!(Math.abs(before - kernel.getVolume(next.shape)) > before * 1e-9)) throw new FeatureError(refused);
+  if (!(Math.abs(before - volumeOf(kernel, next)) > before * 1e-9)) throw new FeatureError(refused);
   return next;
 }
 
@@ -1273,12 +1281,32 @@ function cutSealGroove(kernel: OcctKernel, build: Build, feature: SealGrooveFeat
 
 /* Display data */
 
+/** The area of a mesh's triangles. */
+function meshArea(positions: ArrayLike<number>, indices: ArrayLike<number>): number {
+  let area = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => [0, 1, 2].map(axis => positions[indices[i + k] * 3 + axis]));
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    area += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
+  }
+  return area;
+}
+
 function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], seats: KernelSeat[], grooves: KernelGroove[], brokenGrooves: KernelBrokenGroove[], tolerance?: MeshTolerance): KernelSolid {
   const box = kernel.getBoundingBox(solid.shape, false);
   const size = Math.hypot(box.xmax - box.xmin, box.ymax - box.ymin, box.zmax - box.zmin);
   const mesh = kernel.meshShape(solid.shape, tolerance
     ? { linearDeflection: tolerance.linearMm, angularDeflection: tolerance.angularRad }
     : { linearDeflection: Math.max(0.005, size * 0.0005), angularDeflection: 0.2 });
+  const bounds: [Vec3, Vec3] = [[box.xmin, box.ymin, box.zmin], [box.xmax, box.ymax, box.zmax]];
+  // A print file is made of triangles, so a mesh for one leaves out what only the view reads. On blended surfaces
+  // each face's centre and area take the kernel longer than the mesh does.
+  if (tolerance) {
+    return {
+      positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: [], edges: [], corners: [], threads, seats, grooves, brokenGrooves,
+      volumeMm3: volumeOf(kernel, solid), areaMm2: meshArea(mesh.positions, mesh.indices), bounds,
+    };
+  }
   const handles = faces(kernel, solid.shape);
   // The kernel reports each face's run in indices, three to a triangle.
   const triangles = new Map<number, [number, number]>();
@@ -1313,8 +1341,7 @@ function describe(kernel: OcctKernel, solid: Named, threads: KernelThread[], sea
   });
   return {
     positions: mesh.positions, normals: mesh.normals, indices: mesh.indices, faces: faceData, edges, corners: cornerTable(kernel, solid), threads, seats, grooves, brokenGrooves,
-    volumeMm3: kernel.getVolume(solid.shape), areaMm2: kernel.getSurfaceArea(solid.shape),
-    bounds: [[box.xmin, box.ymin, box.zmin], [box.xmax, box.ymax, box.zmax]],
+    volumeMm3: volumeOf(kernel, solid), areaMm2: faceData.reduce((sum, face) => sum + face.areaMm2, 0), bounds,
   };
 }
 

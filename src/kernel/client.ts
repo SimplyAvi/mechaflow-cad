@@ -6,7 +6,7 @@ export interface GeometryKernel {
   /** Download and start the kernel. Safe to call again; rejects if it cannot run. */
   load(): Promise<void>;
   /** `brep` also returns the solid as BREP text, `drawing` its projected views, and
-   * `tolerance` meshes it finer than for display. */
+   * `tolerance` meshes it for a print file, finer than for display and without faces or edges. */
   evaluate(part: KernelPart, options?: EvaluateOptions): Promise<KernelEvaluation>;
   /** Build the components where they stand, then compare them or write them out as one STEP file. */
   evaluateAssembly(components: AssemblyComponent[], options: AssemblyOptions): Promise<AssemblyEvaluation>;
@@ -15,7 +15,7 @@ export interface GeometryKernel {
 
 /** Includes downloading the binary on a slow connection. */
 const LOAD_TIMEOUT_MS = 120_000;
-const EVALUATE_TIMEOUT_MS = 30_000;
+export const EVALUATE_TIMEOUT_MS = 30_000;
 /** Every pair of parts is compared, each on exact geometry. */
 const ASSEMBLY_TIMEOUT_MS = 120_000;
 const UNSUPPORTED = 'This browser cannot run the geometry kernel.';

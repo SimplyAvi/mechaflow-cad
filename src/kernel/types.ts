@@ -125,7 +125,8 @@ export interface EvaluateOptions {
   drawing?: boolean;
   /** Also return the solid as STEP text. */
   step?: boolean;
-  /** Mesh to these limits instead of the display's. */
+  /** Mesh to these limits instead of the display's, for a print file: the solid carries its triangles, volume, area and
+   * bounds, with no faces, edges or corners. */
   tolerance?: MeshTolerance;
 }
 

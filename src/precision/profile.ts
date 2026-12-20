@@ -131,11 +131,14 @@ function edgeProfile(entities: Edge[], point: (id: string) => UV): Outline {
   for (let i = 0; i < samples.length; i++) for (let j = i + 1; j < samples.length; j++) {
     if (j === i + 1 || (i === 0 && j === samples.length - 1)) continue;
     const a = samples[i], b = samples[(i + 1) % samples.length], c = samples[j], d = samples[(j + 1) % samples.length];
+    const tolerance = owners[i] === owners[j] ? 1e-9 : PROFILE_CHORD_TOLERANCE_MM * 2;
+    // Edges whose boxes are further apart than that can neither cross nor touch.
+    if (Math.min(a[0], b[0]) - Math.max(c[0], d[0]) > tolerance || Math.min(c[0], d[0]) - Math.max(a[0], b[0]) > tolerance
+      || Math.min(a[1], b[1]) - Math.max(c[1], d[1]) > tolerance || Math.min(c[1], d[1]) - Math.max(a[1], b[1]) > tolerance) continue;
     const ab = subtract(b, a), cd = subtract(d, c);
     const c1 = cross(ab, subtract(c, a)), c2 = cross(ab, subtract(d, a));
     const c3 = cross(cd, subtract(a, c)), c4 = cross(cd, subtract(b, c));
     if (c1 * c2 < 0 && c3 * c4 < 0) throw Error('Self-crossing profile is unsupported.');
-    const tolerance = owners[i] === owners[j] ? 1e-9 : PROFILE_CHORD_TOLERANCE_MM * 2;
     if (Math.min(pointDistance(a, c, d), pointDistance(b, c, d), pointDistance(c, a, b), pointDistance(d, a, b)) <= tolerance) throw Error('Self-contact or profile clearance below tessellation tolerance is unsupported.');
   }
   const bounds: [UV, UV] = [[Infinity, Infinity], [-Infinity, -Infinity]];

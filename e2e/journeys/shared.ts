@@ -853,6 +853,80 @@ export const measureArm = (id: string): Step => ({
   },
 });
 
+export const forearmCuff = (id: string): Step => ({
+  id: `${id}.cuff`,
+  title: 'A forearm cuff proposed after the health questions is drawn before it is accepted, becomes editable parts remade from its numbers, keeps a part edited by hand until told otherwise, and is not saved as a print file before the clinician tick',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Measure something' }).click();
+    const panel = page.getByRole('complementary', { name: 'Measure' });
+    // A short stretch of arm, so the cuff has few vents to cut and builds quickly.
+    for (const [index, [from, around, width]] of [['15', '165', '58'], ['80', '200', '70']].entries()) {
+      for (const [name, value] of [['distance from wrist', from], ['around', around], ['width', width]]) {
+        await panel.getByRole('textbox', { name: `Reading ${index + 1}, ${name}`, exact: true }).fill(value);
+      }
+    }
+    await expect(panel).toContainText('Skin pressure: not checked.');
+    await panel.getByRole('button', { name: 'Propose forearm cuff' }).click();
+    // Any yes holds the cuff back until a clinician has looked.
+    const propose = panel.getByRole('button', { name: 'Propose cuff' });
+    for (const concern of ['Numb areas', 'Swelling', 'Sores', 'Stiff joints']) {
+      await panel.getByRole('group', { name: concern }).getByRole('radio', { name: concern === 'Numb areas' ? 'Yes' : 'No' }).check();
+    }
+    await expect(propose).toBeDisabled();
+    await panel.getByRole('checkbox', { name: 'A clinician has reviewed this and said to go ahead' }).check();
+    await propose.click();
+
+    const queue = page.getByRole('complementary', { name: 'Proposals' });
+    await expect(page.getByText('Dashed blue is proposed, not built')).toBeVisible();
+    for (const title of ['Forearm cuff shell', 'Cuff liner, 3 mm soft TPU']) {
+      await queue.getByRole('article', { name: title }).getByRole('button', { name: 'Accept' }).click();
+    }
+    const name = await page.getByRole('textbox', { name: 'Document name' }).inputValue();
+    await ribbonTab(page, 'Assembly');
+    await documentCommand(page, 'Measure arm').click();
+    const parts = panel.getByRole('list', { name: 'Cuff parts' });
+    await expect(parts.getByRole('listitem')).toHaveCount(2);
+    const update = panel.getByRole('button', { name: 'Update cuff' });
+    const wall = panel.getByRole('textbox', { name: 'Shell wall', exact: true });
+    await expect(update).toBeDisabled();
+
+    const shell = 'Forearm cuff shell';
+    await parts.getByRole('button', { name: `Open ${shell}` }).click();
+    await page.getByRole('button', { name: 'Export STL or 3MF' }).click();
+    const printFile = page.getByRole('region', { name: `Print file of ${shell}` });
+    const stl = printFile.getByRole('button', { name: 'Download STL' });
+    await expect(printFile).toContainText('not a medical device');
+    await expect(stl).toBeDisabled();
+    await printFile.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }).check();
+    const download = page.waitForEvent('download');
+    await stl.click();
+    expect(readFileSync(await (await download).path()).subarray(0, 80).toString()).toContain('not a medical device: clinician must check before wear');
+
+    // Renamed in its own document, it is a part edited by hand.
+    const title = page.getByRole('textbox', { name: 'Document name' });
+    await title.fill('My cuff shell');
+    await title.press('Enter');
+    await saveDocumentNamed(context, 'My cuff shell');
+    await page.getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: new RegExp(`^${name}`) }).click();
+    await ribbonTab(page, 'Assembly');
+    await documentCommand(page, 'Measure arm').click();
+    await expect(parts).toContainText('edited by hand');
+    await wall.fill('3');
+    await update.click();
+    const question = panel.getByRole('group', { name: /^Edited by hand/ });
+    await question.getByRole('button', { name: 'Keep my edits' }).click();
+    await expect(parts).toContainText('edited by hand');
+    await update.click();
+    await question.getByRole('button', { name: 'Replace them too' }).click();
+    await expect(parts).not.toContainText('edited by hand');
+    await expect(wall).toHaveValue('3');
+    await expect(update).toBeDisabled();
+  },
+});
+
 export const layoutMachine = (id: string): Step => ({
   id: `${id}.layout`,
   title: 'A machine is drawn as links and joints, dragged into shape, given a motor and turned into a part that keeps its link’s length',
