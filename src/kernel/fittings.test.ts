@@ -24,6 +24,7 @@ import { newFastenerPart, newShaftPart, putModifier } from '../precision/partAut
 import type { Rebuilt } from '../precision/partSolid';
 import { acceptProposals, pendingProposals } from '../precision/proposals';
 import { roundSurfaces } from '../precision/shaftSeat';
+import { addPoint, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
 import { add, extruded, topFace } from '../test/drawingParts';
 import { METRIC } from '../units/units';
 import { evaluatePart } from './evaluate';
@@ -204,6 +205,19 @@ describe('placing them', () => {
     expect(rows(assembly, 'joint:').map(item => item.why)).toContainEqual(expect.stringContaining('threading into the insert in Base'));
   });
 
+  it.each([['blind', 9], ['through', null]] as const)('presses an insert flush with the face of a chamfered %s hole, with its thread where it is', (_name, depthMm) => {
+    const square = plate('Base', 10, { ...INSERT }, [20], depthMm);
+    const rim = solidOf(square).edges.find(edge => Math.abs(edge.midpoint[2] - 10) < 1e-6 && edge.ref?.faces.some(face => face.face === 'wall'))!;
+    const base = add(square, 'chamfer', { edges: [rim.ref!], distanceMm: 0.5 });
+    const [hole] = holesOf(base, rebuilt), [thread] = hole.threads!;
+    // The hole opens at 10 mm, and the 8.1 mm insert goes down from there.
+    expect([thread.fromMm, thread.toMm].map(mm => hole.from[2] + mm)).toEqual([expect.closeTo(1.9, 4), expect.closeTo(10, 4)]);
+    const assembly = placed(stacked(base, plate('Lid', 4, M4), 10));
+    expect(assembly.instances.find(item => item.name.includes('threaded insert'))!.positionMm[2]).toBeCloseTo(10, 4);
+    expect(jointsOf(assembly, sharedView, rebuilt).map(joint => misfits(joint))).toEqual([[]]);
+    expect(rows(assembly, 'fitting:').map(item => item.state)).not.toContain('fail');
+  });
+
   it('says when the hole is changed to another insert than the one placed', () => {
     const lower = plate('Base', 10, { ...INSERT }), upper = plate('Lid', 4, M4);
     const assembly = placed(stacked(lower, upper, 10));
@@ -327,6 +341,14 @@ describe('a placed rivet and every hole it goes through', () => {
     // Also where only the plain hole under the rivet's own ends in one.
     const under = holeAs(4.1)(block);
     expect(() => proposeStandardParts(stacked(under, plate('Cover', 2, rivet()), 20), rebuilt)).toThrow(/Block has a floor/);
+    // And where that hole is a round cut with a fillet at its floor.
+    const blank = extruded('Block', { rectangle: [60, 40] }, 20), face = topFace(kernel, blank);
+    const sketched = finishSketch(blank, addPoint(addPoint(newDraft(newSketch(face)), [20, 20], 'circle'), [22.05, 20], 'circle').sketch);
+    const cut = add(sketched, 'cut', { sketchId: sketched.features.at(-1)!.id, depthMm: 5 });
+    const rim = solidOf(cut).edges.find(edge => Math.abs(edge.midpoint[2] - 15) < 1e-6)!;
+    const rounded = add(cut, 'fillet', { edges: [rim.ref!], radiusMm: 0.5 });
+    solidOf(rounded);
+    expect(() => proposeStandardParts(stacked(rounded, plate('Cover', 2, rivet()), 20), rebuilt)).toThrow(/Block has a floor/);
   });
 
   describe('once the parts around it change', () => {

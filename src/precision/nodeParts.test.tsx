@@ -7,7 +7,7 @@ import { choosePart } from '../library/breakdown';
 import { insertItem } from '../library/part';
 import { memoryProject } from '../test/memoryDirectory';
 import { openDocument, saveDocument } from './documentFile';
-import { newAssembly, resolvePart, type AssemblyDocument } from './documents';
+import { newAssembly, resolvePart, type AssemblyDocument, type PartDocument } from './documents';
 import { designOf, newerParts, nodeModel } from './nodeParts';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import { acceptProposals, reopenProposal } from './proposals';
@@ -17,6 +17,8 @@ import { acceptableIds, proposeSystemTree } from './systemTree';
 import { removeInstance } from './mates';
 import { updateComponent } from './useAssembly';
 import { insertComponent } from './placeSources';
+import { addPoint } from '../test/workspaceSteps';
+import { extruded } from '../test/drawingParts';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
   setSelected() {} setJoint() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setParts() {} setPicking() {} setView() {}
@@ -37,6 +39,11 @@ const modeled = (assembly: AssemblyDocument, name: string, revision = 2) => {
   part.features = [{ id, kind: 'imported-primitive', name: 'Box', primitive: { kind: 'box', size: [40, 20, 10] }, metadata: {} }];
   part.body = { id: `${part.id}:body`, featureId: id, color: '#356caa' };
   return { ...part, revision, versionId: `${part.id}:v${revision}` };
+};
+/** A node's part as the workspace saves it once modeled: drawn and extruded, so its depth can be edited. */
+const drawn = (assembly: AssemblyDocument, name: string): PartDocument => {
+  const { id } = pinnedBy(assembly, name);
+  return { ...extruded(name, { rectangle: [40, 20] }, 12), id, revision: 2, versionId: `${id}:v2` };
 };
 
 describe('a tree node and its part', () => {
@@ -120,7 +127,7 @@ const select = (name: string) => fireEvent.keyDown(nodeRow(name), { key: 'Enter'
 const panel = () => screen.getByRole('region', { name: 'Selected node' });
 const card = () => screen.getByRole('region', { name: 'Active document' });
 
-async function workspace(assembly: AssemblyDocument) {
+async function workspace(assembly: AssemblyDocument, ...parts: PartDocument[]) {
   await loadSketchSolver();
   const memory = memoryProject(), documents = new SavedDocuments(memory.workspace.project('projects/my-project'));
   const mount = async () => {
@@ -128,6 +135,7 @@ async function workspace(assembly: AssemblyDocument) {
     await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
     return view;
   };
+  for (const part of parts) await documents.save(saveDocument(part), null);
   await documents.save(saveDocument(assembly), null);
   return { view: await mount(), mount, documents };
 }
@@ -136,17 +144,13 @@ async function workspace(assembly: AssemblyDocument) {
 async function modelBlock(name: string) {
   command('New sketch');
   click('XY');
-  for (const [u, v] of [[0, 0], [40, 0], [40, 20], [0, 20]]) {
-    if (!screen.queryByLabelText('Point U (mm)')) click('Enter coordinates', 'Sketch');
-    fireEvent.change(screen.getByLabelText('Point U (mm)'), { target: { value: String(u) } });
-    fireEvent.change(screen.getByLabelText('Point V (mm)'), { target: { value: String(v) } });
-    click('Add point', 'Sketch');
-  }
+  for (const [u, v] of [[0, 0], [40, 0], [40, 20], [0, 20]]) addPoint(u, v);
   click('Close profile', 'Sketch');
   command('Finish sketch');
   command('Extrude');
-  fireEvent.change(screen.getByLabelText('Extrusion depth (mm)'), { target: { value: '12' } });
-  click('Create extrusion');
+  const feature = within(screen.getByRole('region', { name: 'Feature' }));
+  fireEvent.change(feature.getByLabelText('Extrusion depth (mm)'), { target: { value: '12' } });
+  fireEvent.click(feature.getByRole('button', { name: 'Create extrusion' }));
   command('Save');
   await waitFor(() => expect(screen.getByText(`Saved ${name} · revision 2`)).toBeInTheDocument());
 }
@@ -158,32 +162,40 @@ describe('from a breakdown to placed parts', () => {
     HTMLDialogElement.prototype.close = function () { this.open = false; };
   });
 
-  it('opens a node, models it, places it and mates two of them', async () => {
-    const accepted = design();
-    const { view, mount, documents } = await workspace(accepted);
-    expect(screen.getByRole('heading', { name: 'Nothing is placed yet' })).toBeVisible();
-    for (const [name, placed] of [['Gripper body', 0], ['Finger 1 link', 1]] as const) {
-      select(name);
-      expect(within(panel()).getByRole('status')).toHaveTextContent('No geometry yet.');
-      expect(within(panel()).queryByRole('button', { name: 'Place in assembly' })).toBeNull();
-      click('Open part', 'Selected node');
-      await waitFor(() => expect(within(card()).getByRole('textbox', { name: 'Document name' })).toHaveValue(name));
-      expect(card()).toHaveTextContent('Part of Gripper');
-      expect(card()).toHaveTextContent('Not saved yet');
-      await modelBlock(name);
+  /** Open a node's part from the plan, model it, save it and place it in the assembly. */
+  async function modelAndPlace(name: string, state: 'Anchored' | 'Free') {
+    select(name);
+    expect(within(panel()).getByRole('status')).toHaveTextContent('No geometry yet.');
+    expect(within(panel()).queryByRole('button', { name: 'Place in assembly' })).toBeNull();
+    click('Open part', 'Selected node');
+    await waitFor(() => expect(within(card()).getByRole('textbox', { name: 'Document name' })).toHaveValue(name));
+    expect(card()).toHaveTextContent('Part of Gripper');
+    expect(card()).toHaveTextContent('Not saved yet');
+    await modelBlock(name);
 
-      click('Back to design', 'Active document');
-      await waitFor(() => expect(panel()).toHaveTextContent('Modeled, revision 2. Not placed yet.'));
-      expect(nodeRow(name)).toHaveTextContent('Modeled');
-      click('Place in assembly', 'Selected node');
-      placeInHand();
-      expect(tree().getByRole('button', { name: new RegExp(`^${name},\\s*${placed ? 'Free' : 'Anchored'}$`) })).toBeVisible();
-      expect(nodeRow(name)).toHaveTextContent('Placed');
-    }
+    click('Back to design', 'Active document');
+    await waitFor(() => expect(panel()).toHaveTextContent('Modeled, revision 2. Not placed yet.'));
+    expect(nodeRow(name)).toHaveTextContent('Modeled');
+    click('Place in assembly', 'Selected node');
+    placeInHand();
+    expect(tree().getByRole('button', { name: new RegExp(`^${name},\\s*${state}$`) })).toBeVisible();
+    expect(nodeRow(name)).toHaveTextContent('Placed');
+  }
+
+  it('opens a node, models it and places it', async () => {
+    await workspace(design());
+    expect(screen.getByRole('heading', { name: 'Nothing is placed yet' })).toBeVisible();
+    await modelAndPlace('Gripper body', 'Anchored');
     select('Gripper body');
     expect(panel()).toHaveTextContent('Placed in the assembly.');
     click('Select component', 'Selected node');
     expect(screen.getByRole('region', { name: 'Selected solid' })).toBeVisible();
+  });
+
+  it('models a second node, places it and mates it to the first', async () => {
+    const accepted = design(), body = drawn(accepted, 'Gripper body');
+    const { view, mount, documents } = await workspace(insertComponent(accepted, body).assembly, body);
+    await modelAndPlace('Finger 1 link', 'Free');
 
     command('Mate');
     const form = within(screen.getByRole('region', { name: 'New mate' }));
@@ -255,19 +267,9 @@ describe('from a breakdown to placed parts', () => {
   });
 
   it('marks a placed part that was edited, in the tree and the list, until it is updated', async () => {
-    const accepted = design();
-    const { documents } = await workspace(accepted);
-    const name = 'Finger 1 link';
-    select(name);
-    click('Open part', 'Selected node');
-    await waitFor(() => expect(within(card()).getByRole('textbox', { name: 'Document name' })).toHaveValue(name));
-    await modelBlock(name);
-    click('Back to design', 'Active document');
-    await waitFor(() => expect(panel()).toHaveTextContent('Modeled, revision 2.'));
-    click('Place in assembly', 'Selected node');
-    placeInHand();
-    command('Save');
-    await waitFor(() => expect(card()).toHaveTextContent('Saved'));
+    const name = 'Finger 1 link', planned = design(), link = drawn(planned, name);
+    const accepted = insertComponent(planned, link).assembly;
+    const { documents } = await workspace(accepted, link);
     // The plan and the tree each mark it, one tab at a time.
     const marks = () => screen.queryAllByText('Newer revision available');
     const updates = () => screen.queryAllByRole('button', { name: `Update to revision 3 for ${name}` });

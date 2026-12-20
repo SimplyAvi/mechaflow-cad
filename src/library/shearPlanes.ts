@@ -5,7 +5,7 @@ import type { Rebuilt } from '../precision/partSolid';
 import type { LibraryItem } from './catalog';
 import { shankReaches } from './fasteners';
 import { jointsOf, type Joint } from './joints';
-import { pinHoleCheck, pinJointsOf, pinSpans, type PinJoint } from './pinJoints';
+import { pinBearings, pinHoleCheck, pinJointsOf, type PinJoint } from './pinJoints';
 import { acrossPlanes, type ShearLoading } from './standards';
 import type { LibraryView } from './view';
 
@@ -40,7 +40,7 @@ export function shearLoading(instance: AssemblyInstance, shown: number): ShearLo
 /** How a placed pin is loaded across: its planes and strength as the designer says on the pin, else on its
  * holes, else the planes its joint shows and the table's strength. */
 export function pinLoading(instance: AssemblyInstance, joint: PinJoint | undefined): ShearLoading {
-  const stated = instance.shearPlane, check = joint && pinHoleCheck(joint), shown = joint?.holes.length ? planesOf(pinSpans(joint)) : null;
+  const stated = instance.shearPlane, check = joint && pinHoleCheck(joint), shown = joint?.holes.length ? planesOf(pinBearings(joint)) : null;
   const count = stated?.count ?? check?.planes ?? shown ?? 1, strengthMpa = stated?.strengthMpa ?? check?.strengthMpa;
   const caution = planesCaution(stated?.count ?? check?.planes, shown);
   return { count, through: 'shank', ...strengthMpa !== undefined && { strengthMpa }, ...caution && { caution } };

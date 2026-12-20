@@ -10,6 +10,7 @@ import type { Rebuilt } from '../precision/partSolid';
 import type { LibraryView } from '../library/view';
 import type { Category } from '../library/catalog';
 import type { FitOffer } from '../library/holeFit';
+import type { Builds } from '../library/pinCheck';
 import type { PartCheck } from '../precision/useChecks';
 import type { FitResult } from '../precision/fit';
 import type { WireFitResult } from '../precision/wireFit';
@@ -101,6 +102,8 @@ export interface CheckEntry {
   working?: { source: string; steps: string[] };
   /** Fixes it can propose for review. */
   remedies?: Remedy[];
+  /** Parts that have to be built before it can tell which fixes to offer. */
+  trials?: PartDocument[];
   show: ShowTarget;
   /** The needs this check bears on. */
   needs: NeedId[];
@@ -163,6 +166,8 @@ export interface CheckInput {
   units: Units;
   library: LibraryView;
   rebuilt: Rebuilt;
+  /** How the build of a part ended, a trial one included. Where absent, `rebuilt` is asked. */
+  builds?: Builds;
   /** The project's required safety factor, and whether it is the default. */
   safetyFactor: { value: number; basis: 'default' | 'set' };
   /** What the design and the project state, by requirement id. */

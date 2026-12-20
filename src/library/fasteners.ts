@@ -4,7 +4,7 @@
  * review. Joints are sized for load separately, in sizing.ts. */
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { faceKey, fromFaceUV, madeBy, unsplit } from '../kernel/references';
-import type { KernelFace } from '../kernel/types';
+import type { KernelFace, KernelSolid } from '../kernel/types';
 import { needsKernel, solidFeature, sweptExtent, type Extent } from '../precision/partSolid';
 import { profileEntities } from '../precision/sketchGeometry';
 import { editDocument } from '../precision/documentFile';
@@ -60,13 +60,17 @@ export const holeKey = (ref: HoleRef): string =>
  * A countersink is part of the hole's length, since a countersunk head is inside it; a counterbore is not,
  * since a head sits on its floor.
  * `built` is each piece of its wall in the finished solid, measured the same way, when that is known: a recess or slot cut
- * around a sketched hole leaves less of it. `bore` is shared by the walls that one hole feature, or one copy a pattern
- * makes of it, goes through. */
+ * around a sketched hole leaves less of it. Read from the solid, a hole runs out to the mouth of a chamfer or fillet on
+ * its rim, which is not part of its wall: what goes through a part is its length, and what bears or threads is `built`.
+ * `bore` is shared by the walls that one hole feature, or one copy a pattern makes of it, goes through. */
 export interface Hole { from: Vec3; axis: Vec3; lengthMm: number; diameterMm: number; ref: HoleRef; bore?: string; standard?: HoleStandard; threads?: { designation: string; fromMm: number; toMm: number }[]; seat?: SeatDims & { atMm: number[] }; built?: { fromMm: number; toMm: number }[]; open?: Opening }
 /** Which way along a hole's axis it was drilled from, and whether it ends in a floor. Read for hole features, and for blind cuts. */
 export interface Opening { mouth: 1 | -1; blind: boolean }
-/** `seatEnds` are the ends of the wall its hole's seat is at. */
-type Wall = Pick<Hole, 'from' | 'axis' | 'lengthMm'> & { faces: string[]; seatEnds: ('low' | 'high')[] };
+/** `seatEnds` are the ends of the wall its hole's seat is at, and `mouths` how far a blend of its rim runs past each end. */
+type Wall = Pick<Hole, 'from' | 'axis' | 'lengthMm'> & { faces: string[]; seatEnds: ('low' | 'high')[]; mouths: Mouths };
+type Mouths = [low: number, high: number];
+/** A piece of a hole's wall along its axis, with how far the blends of its rim reach at each end. */
+interface WallPiece { low: number; high: number; from: number; to: number }
 
 /** The screw or pin a hole feature is made for, while its diameter still follows it. */
 export const holeStandard = (feature: PartFeature): HoleStandard | undefined =>
@@ -101,7 +105,7 @@ export const threadsOn = (part: PartDocument, refs: HoleRef[]): ThreadFeature[] 
  * each runs along all the walls of its face, so one that is cut short may not reach this one. */
 function madeFor(part: PartDocument, wall: Wall, walls: Wall[], standard?: HoleStandard, open?: Opening): Pick<Hole, 'standard' | 'threads'> {
   const own = isScrewHole(standard) && isThreadedFit(standard.fit) ? { designation: standard.thread, fromMm: 0, toMm: wall.lengthMm }
-    : isInsertHole(standard) ? insertThread(standard, wall.lengthMm, open) : undefined;
+    : isInsertHole(standard) ? insertThread(standard, wall, open) : undefined;
   const features = part.features.filter((item): item is ThreadFeature => item.kind === 'thread' && wall.faces.includes(unsplit(faceKey(item.face))));
   if (!features.length) return { ...standard && { standard }, ...own && { threads: [own] } };
   const along = (point: Vec3) => dot(point, wall.axis) - dot(wall.from, wall.axis);
@@ -125,14 +129,14 @@ function madeFor(part: PartDocument, wall: Wall, walls: Wall[], standard?: HoleS
 }
 
 /** The thread an insert gives its hole: from the face it is pressed in at, as far as the insert goes. */
-function insertThread({ thread, lengthMm }: InsertHoleStandard, holeMm: number, open: Opening | undefined) {
-  const run = Math.min(lengthMm, holeMm), from = open?.mouth === 1 ? holeMm - run : 0;
+function insertThread({ thread, lengthMm }: InsertHoleStandard, { lengthMm: wallMm, mouths: [below, above] }: Wall, open: Opening | undefined) {
+  const run = Math.min(lengthMm, below + wallMm + above), from = open?.mouth === 1 ? wallMm + above - run : -below;
   return { designation: thread, fromMm: from, toMm: from + run };
 }
 
 /** Where the wall of a hole feature or a round cut is open: a floor closes one end of a blind one, and a through one
  * is taken to open onto the face it was drilled in. Undefined where the solid shows neither. */
-function openingOf(part: PartDocument, feature: { id: string; diameterMm: number; face?: FaceReference }, wall: Wall, rebuilt: Rebuilt | undefined): Opening | undefined {
+function openingOf(part: PartDocument, feature: { id: string; diameterMm: number; face?: FaceReference }, wall: Pick<Hole, 'from' | 'axis' | 'lengthMm'>, rebuilt: Rebuilt | undefined): Opening | undefined {
   const faces = rebuilt?.(part)?.solid.faces ?? [], axis = new Vector3(...wall.axis);
   const floors = faces.filter(face => madeBy(face.ref, 'floor', feature.id)).map(face => new Vector3(...face.center));
   const closed = [0, wall.lengthMm].map(along => {
@@ -170,12 +174,46 @@ function grooveAlong(part: PartDocument, faces: KernelFace[], seal: SealGrooveFe
   return side ? [grooveSpan(seal, part.features, (low + high) / 2, along(new Vector3(...side.center)))].flatMap(span => span ?? []) : [];
 }
 
+/** How far along `along` a wall face and the chamfers or fillets of its rim reach. Only a blend that widens the hole is
+ * its mouth: one at the bottom of a blind hole narrows it, and is left out. A blend's name says which walls it is off,
+ * but the walls of one hole feature share that name, so it also has to touch this one. */
+function mouthReach(solid: KernelSolid, wall: KernelFace, along: (point: Vector3) => number, [low, high]: number[]): Pick<WallPiece, 'from' | 'to'> {
+  const { point, direction, radiusMm } = wall.cylinder!;
+  const origin = new Vector3(...point), axis = new Vector3(...direction).normalize();
+  const pointsOf = (face: KernelFace) => [...solid.indices.subarray(face.triangleStart * 3, (face.triangleStart + face.triangleCount) * 3)]
+    .map(i => new Vector3().fromArray(solid.positions, i * 3));
+  const wallKey = unsplit(faceKey(wall.ref));
+  const reached = new Set([wall]), mouth = pointsOf(wall);
+  let from = low, to = high;
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const face of solid.faces) {
+      // A blend is named after the edge it replaced, which names the faces either side of it. Where one of those is a
+      // blend itself, its own name is nested there, so a blend on a blend still names the wall.
+      if (reached.has(face) || !face.ref.face.startsWith('blend:') || !face.ref.face.split(/blend:|\|/).some(side => unsplit(side) === wallKey)) continue;
+      const points = pointsOf(face);
+      if (points.some(found => found.clone().sub(origin).cross(axis).length() < radiusMm - 1e-3)) continue;
+      if (!points.some(found => mouth.some(known => known.distanceToSquared(found) < 1e-6))) continue;
+      reached.add(face);
+      mouth.push(...points);
+      grown = true;
+      // The mesh keeps single precision.
+      for (const found of points) {
+        const at = Math.round(along(found) * 1e4) / 1e4;
+        from = Math.min(from, at);
+        to = Math.max(to, at);
+      }
+    }
+  }
+  return { from, to };
+}
+
 /** The separate walls a hole feature leaves in the rebuilt solid, in order along their axes. */
 export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | undefined): Wall[] {
   const solid = rebuilt?.(part)?.solid;
   if (!solid) return [];
   const feature = part.features.find(item => item.id === holeId), dims = feature && holeSeat(feature);
-  const lines: { foot: Vector3; axis: Vector3; pieces: { low: number; high: number; face: string }[]; grooves: GrooveSpan[] }[] = [];
+  const lines: { foot: Vector3; axis: Vector3; pieces: (WallPiece & { face: string })[]; grooves: GrooveSpan[] }[] = [];
   const walls = solid.faces.filter(face => madeBy(face.ref, 'wall', holeId));
   const seals = groovesIn(part, holeId, 'wall');
   const floors = solid.faces.filter(face => seals.has(face.ref.featureId));
@@ -194,7 +232,7 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
       continue;
     }
     if (!line) lines.push(line = { foot, axis, pieces: [], grooves: [] });
-    line.pieces.push({ low, high, face: unsplit(faceKey(face.ref)) });
+    line.pieces.push({ low, high, ...mouthReach(solid, face, point => point.dot(axis), [low, high]), face: unsplit(faceKey(face.ref)) });
   }
   // A seat that breaks an edge has its middle off its own axis, so each belongs to the line nearest it.
   const offLine = ({ foot, axis }: Pick<(typeof lines)[number], 'foot' | 'axis'>, at: Vector3) => at.clone().addScaledVector(axis, -at.dot(axis)).distanceTo(foot);
@@ -208,29 +246,115 @@ export function wallsOf(part: PartDocument, holeId: string, rebuilt: Rebuilt | u
     return whole.map(({ low, high, pieces }): Wall => {
       const own = seats.filter(along => past({ low, high }, along) <= Math.min(dims!.depthMm, ...whole.map(span => past(span, along))) + 1e-6);
       const seatEnds = [...new Set(own.map(along => along > high ? 'high' as const : 'low' as const))];
-      return { from: foot.clone().addScaledVector(axis, low).toArray() as Vec3, axis: axis.toArray() as Vec3, lengthMm: high - low, faces: pieces.map(piece => piece.face), seatEnds };
+      // A seat is its own mouth.
+      const mouths: Mouths = [
+        seatEnds.includes('low') ? 0 : low - Math.min(...pieces.map(piece => piece.from)),
+        seatEnds.includes('high') ? 0 : Math.max(...pieces.map(piece => piece.to)) - high,
+      ];
+      return { from: foot.clone().addScaledVector(axis, low).toArray() as Vec3, axis: axis.toArray() as Vec3, lengthMm: high - low, faces: pieces.map(piece => piece.face), seatEnds, mouths };
     });
   });
 }
 
-/** The pieces of the wall of a sketched or cut hole in the finished solid: one plain extrusion is that solid, and any
- * other part is read once it is rebuilt. A pattern's copies of the hole lie on other lines. */
-function builtWalls(part: PartDocument, hole: Hole, rebuilt: Rebuilt | undefined): Hole['built'] {
-  if (!needsKernel(part)) return [{ fromMm: 0, toMm: hole.lengthMm }];
+/** The pieces of the wall of a sketched or cut hole in the finished solid, measured from where the hole is drawn from,
+ * with the reach of the blends on its rim. They are its own faces, so none are left where a wider hole, a slot or a
+ * failed feature took them all. A pattern's copies of the hole lie on other lines. */
+function builtWalls(part: PartDocument, hole: Hole, solid: KernelSolid): WallPiece[] {
   const { featureId, face } = wallFace(part, hole.ref), axis = new Vector3(...hole.axis), from = new Vector3(...hole.from);
-  const faces = rebuilt?.(part)?.solid.faces ?? [], seals = groovesIn(part, featureId, face);
-  const pieces: { low: number; high: number }[] = [], grooves: GrooveSpan[] = [];
-  for (const item of faces) {
+  const along = (point: Vector3) => point.clone().sub(from).dot(axis);
+  const seals = groovesIn(part, featureId, face);
+  const pieces: WallPiece[] = [], grooves: GrooveSpan[] = [];
+  for (const item of solid.faces) {
     const { cylinder } = item, seal = seals.get(item.ref.featureId);
     if (!cylinder?.internal || !seal && !madeBy(item.ref, face, featureId)) continue;
     const points = [cylinder.fromMm, cylinder.toMm].map(along => new Vector3(...unit(cylinder.point, cylinder.direction, along)).sub(from));
     if (points.some(point => point.clone().cross(axis).length() > LINE_TOLERANCE_MM)) continue;
     const [low, high] = points.map(point => point.dot(axis)).sort((a, b) => a - b);
-    if (seal) grooves.push(...grooveAlong(part, faces, seal, [low, high], point => point.sub(from).dot(axis)));
-    else pieces.push({ low, high });
+    if (seal) grooves.push(...grooveAlong(part, solid.faces, seal, [low, high], along));
+    else pieces.push({ low, high, ...mouthReach(solid, item, along, [low, high]) });
   }
   // A seal groove parts the faces of a wall, not the wall.
-  return pieces.length ? wholeWalls(pieces, grooves).map(({ low, high }) => ({ fromMm: low, toMm: high })) : undefined;
+  return wholeWalls(pieces, grooves).map(wall => ({ low: wall.low, high: wall.high, from: Math.min(...wall.pieces.map(piece => piece.from)), to: Math.max(...wall.pieces.map(piece => piece.to)) }));
+}
+
+/** A hole read as far as its wall, run out by `below` and `above` to the mouths of the blends on its rim. */
+function widened(hole: Hole, below: number, above: number): Hole {
+  if (below < 1e-6 && above < 1e-6) return hole;
+  return {
+    ...hole, from: unit(hole.from, hole.axis, -below), lengthMm: hole.lengthMm + below + above,
+    ...hole.threads && { threads: hole.threads.map(span => ({ ...span, fromMm: span.fromMm + below, toMm: span.toMm + below })) },
+    ...hole.seat && { seat: { ...hole.seat, atMm: hole.seat.atMm.map(at => at + below) } },
+    ...hole.built && { built: hole.built.map(({ fromMm, toMm }) => ({ fromMm: fromMm + below, toMm: toMm + below })) },
+  };
+}
+
+interface RoundWall { foot: Vector3; axis: Vector3; low: number; high: number; faces: KernelFace[] }
+
+/** The walls these round faces make, each in one unbroken stretch of its axis. */
+function roundWalls(faces: KernelFace[]): RoundWall[] {
+  const walls: RoundWall[] = [];
+  const pieces = faces.flatMap((face): RoundWall[] => {
+    const { cylinder } = face;
+    if (!cylinder?.internal) return [];
+    const axis = upward(new Vector3(...cylinder.direction).normalize());
+    const ends = [cylinder.fromMm, cylinder.toMm].map(along => new Vector3(...unit(cylinder.point, cylinder.direction, along)));
+    const [low, high] = ends.map(end => end.dot(axis)).sort((a, b) => a - b);
+    return [{ foot: ends[0].clone().addScaledVector(axis, -ends[0].dot(axis)), axis, low, high, faces: [face] }];
+  });
+  for (const piece of pieces.sort((a, b) => a.low - b.low)) {
+    const wall = walls.find(item => item.axis.dot(piece.axis) > 1 - 1e-6 && item.foot.distanceTo(piece.foot) <= LINE_TOLERANCE_MM && piece.low <= item.high + 1e-6);
+    if (!wall) { walls.push(piece); continue; }
+    wall.high = Math.max(wall.high, piece.high);
+    wall.faces.push(...piece.faces);
+  }
+  return walls;
+}
+
+/** Whether a wall goes all the way round its axis. It may be deeper on some sides than on others, as at a mouth in a round
+ * shaft or where another hole crosses it; a hole that breaks out of its part has a side with no wall. */
+function goesRound(solid: KernelSolid, { foot, axis, faces }: RoundWall): boolean {
+  const turn = Math.PI * 2, across = new Vector3(...(Math.abs(axis.z) < 0.9 ? [0, 0, 1] : [1, 0, 0]) as Vec3).cross(axis).normalize(), side = axis.clone().cross(across);
+  const wrapped = (angle: number) => angle - turn * Math.round(angle / turn);
+  // The wall unrolled: each triangle by the angle of its first corner, and its corners by their angle past that one.
+  const triangles = faces.flatMap(face => Array.from({ length: face.triangleCount }, (_, i) => {
+    const corners = [0, 1, 2].map(corner => {
+      const point = new Vector3().fromArray(solid.positions, solid.indices[(face.triangleStart + i) * 3 + corner] * 3), out = point.clone().sub(foot);
+      return { angle: Math.atan2(out.dot(side), out.dot(across)), along: point.dot(axis) };
+    });
+    return { angle: corners[0].angle, corners: corners.map(({ angle, along }) => ({ past: wrapped(angle - corners[0].angle), along })) };
+  }));
+  const angles = triangles.flatMap(({ angle, corners }) => corners.map(({ past }) => angle + past - turn * Math.floor((angle + past) / turn))).sort((a, b) => a - b);
+  if (!angles.length) return false;
+  const depthAt = (angle: number) => triangles.reduce((sum, triangle) => {
+    const past = wrapped(angle - triangle.angle);
+    const met = triangle.corners.flatMap((a, i) => {
+      const b = triangle.corners[(i + 1) % 3];
+      return (a.past - past) * (b.past - past) < 0 ? [a.along + (b.along - a.along) * (past - a.past) / (b.past - a.past)] : [];
+    });
+    return met.length === 2 ? sum + Math.abs(met[1] - met[0]) : sum;
+  }, 0);
+  // Between two corners that follow one another no edge starts or ends, so one reading speaks for that side.
+  return angles.every((angle, i) => {
+    const next = angles[i + 1] ?? angles[0] + turn;
+    return next - angle <= 1e-4 || depthAt((angle + next) / 2) > 0;
+  });
+}
+
+/** Whether the solid of a revised part keeps a closed wall round each of these holes, as they were before it, and round
+ * every other wall and copy made with them. */
+export function keepsWalls(revised: PartDocument, holes: Hole[], solid: KernelSolid): boolean {
+  return holes.every(hole => {
+    const { featureId, face } = wallFace(revised, hole.ref);
+    const walls = roundWalls(solid.faces.filter(item => madeBy(item.ref, face, featureId)));
+    const stretches = hole.built ?? [{ fromMm: 0, toMm: hole.lengthMm }];
+    return walls.every(wall => goesRound(solid, wall)) && stretches.every(({ fromMm, toMm }) => {
+      const ends = [fromMm, toMm].map(along => new Vector3(...unit(hole.from, hole.axis, along)));
+      return walls.some(({ foot, axis, low, high }) => {
+        const [from, to] = ends.map(end => end.dot(axis)).sort((a, b) => a - b);
+        return ends.every(end => end.clone().addScaledVector(axis, -end.dot(axis)).distanceTo(foot) <= LINE_TOLERANCE_MM) && from < high && to > low;
+      });
+    });
+  });
 }
 
 /** How many planes would cut a screw through this hole, as its own part draws it. A hole through two
@@ -246,27 +370,13 @@ export function shearPlanesAsDrawn(part: PartDocument, holeId: string, rebuilt: 
   return along.size === 0 ? null : Math.max(1, ...[...along.values()].map(walls => 2 * (walls - 1)));
 }
 
-/** What is left of a hole read from its sketch or feature once wider holes on its line are cut: the length none of
- * them takes from either end, or nothing. */
-function leftOf(hole: Hole, all: Hole[]): Hole | undefined {
-  const along = (point: Vec3) => dot(point, hole.axis) - dot(hole.from, hole.axis);
-  const covers = all.flatMap(other => {
-    const start = along(other.from), end = start + dot(other.axis, hole.axis) * other.lengthMm;
-    const aside = new Vector3(...other.from).distanceTo(new Vector3(...unit(hole.from, hole.axis, start)));
-    return other.diameterMm > hole.diameterMm + 1e-6 && Math.abs(dot(other.axis, hole.axis)) > 1 - 1e-6 && aside + hole.diameterMm / 2 <= other.diameterMm / 2 + 1e-6
-      ? [{ low: Math.min(start, end), high: Math.max(start, end) }] : [];
-  });
-  let low = 0, high = hole.lengthMm;
-  for (const cover of covers.sort((a, b) => a.low - b.low)) if (cover.low <= low + 1e-6) low = Math.max(low, cover.high);
-  for (const cover of covers.sort((a, b) => b.high - a.high)) if (cover.high >= high - 1e-6) high = Math.min(high, cover.low);
-  return high - low > 1e-6 ? { ...hole, from: unit(hole.from, hole.axis, low), lengthMm: high - low } : undefined;
-}
-
 /** The holes of a part a screw or pin can be read against. Those of its first extrusion, and
  * every hole feature, which is read from the rebuilt solid when there is one, so it is found
- * on any face of any solid, through every wall it crosses. The others are then read as far as wider holes leave them. */
+ * on any face of any solid, through every wall it crosses. Once there is a solid, the others are read
+ * from their own walls in it too, and one with no wall left there is no hole. */
 export function holesOf(part: PartDocument, rebuilt?: Rebuilt): Hole[] {
   if (isStandardPart(part)) return [];
+  const solid = rebuilt?.(part)?.solid;
   const built = part.features.flatMap(feature => {
     if (feature.kind !== 'hole') return [];
     const standard = holeStandard(feature), walls = wallsOf(part, feature.id, rebuilt), seat = holeSeat(feature);
@@ -274,16 +384,27 @@ export function holesOf(part: PartDocument, rebuilt?: Rebuilt): Hole[] {
       const open = openingOf(part, feature, wall, rebuilt);
       const hole: Hole = { from: wall.from, axis: wall.axis, lengthMm: wall.lengthMm, diameterMm: feature.diameterMm, ref: { kind: 'hole', featureId: feature.id, ...span && { span } }, bore: wall.faces[0], ...madeFor(part, wall, walls, standard, open), ...open && { open } };
       const whole = seat && wall.seatEnds.length ? seated(hole, seat, wall.seatEnds) : hole;
-      return { ...whole, built: [{ fromMm: 0, toMm: whole.lengthMm }] };
+      return widened({ ...whole, built: [{ fromMm: 0, toMm: whole.lengthMm }] }, ...wall.mouths);
     });
   });
   const drawn = extrusionHoles(part).filter(({ ref }) => !built.some(hole => ref.kind === 'hole' && hole.ref.kind === 'hole' && hole.ref.featureId === ref.featureId));
-  const left = rebuilt?.(part)?.solid ? drawn.flatMap(hole => leftOf(hole, [...drawn, ...built]) ?? []) : drawn;
-  return [...left.map((hole): Hole => {
-    const wall: Wall = { ...hole, faces: [faceKey(wallFace(part, hole.ref))], seatEnds: [] };
-    const pieces = hole.ref.kind === 'hole' ? undefined : builtWalls(part, hole, rebuilt);
-    const open = hole.ref.kind === 'cut' ? openingOf(part, { id: hole.ref.featureId, diameterMm: hole.diameterMm }, wall, rebuilt) : undefined;
-    return { ...hole, ...madeFor(part, wall, [wall], hole.standard), ...pieces && { built: pieces }, ...open && { open } };
+  return [...drawn.flatMap((hole): Hole[] => {
+    const marked = (read: Hole): Hole => {
+      const wall: Wall = { ...read, faces: [faceKey(wallFace(part, hole.ref))], seatEnds: [], mouths: [0, 0] };
+      return { ...read, ...madeFor(part, wall, [wall], read.standard) };
+    };
+    // One plain extrusion is its own solid, so its holes are whole with or without it.
+    if (!needsKernel(part)) return [marked({ ...hole, ...hole.ref.kind !== 'hole' && { built: [{ fromMm: 0, toMm: hole.lengthMm }] } })];
+    if (!solid) return [marked(hole)];
+    // A hole feature is read from its walls above, so one that left none there is gone.
+    const pieces = hole.ref.kind === 'hole' ? [] : builtWalls(part, hole, solid);
+    if (!pieces.length) return [];
+    const low = Math.min(...pieces.map(piece => piece.low)), high = Math.max(...pieces.map(piece => piece.high));
+    // The floor of a blind cut is where the cut was drawn to, which a fillet there keeps its wall short of.
+    const open = hole.ref.kind === 'cut' ? openingOf(part, { id: hole.ref.featureId, diameterMm: hole.diameterMm }, hole, rebuilt) : undefined;
+    const left = marked({ ...hole, from: unit(hole.from, hole.axis, low), lengthMm: high - low, ...open && { open } });
+    return [widened({ ...left, built: pieces.map(piece => ({ fromMm: piece.low - low, toMm: piece.high - low })) },
+      low - Math.min(...pieces.map(piece => piece.from)), Math.max(...pieces.map(piece => piece.to)) - high)];
   }), ...built];
 }
 
@@ -443,13 +564,15 @@ export function lineSpan(hole: Hole, at: (point: Vector3) => number): Pick<LineH
     ...hole.open && { open: { ...hole.open, mouth: at(new Vector3(...unit(hole.from, hole.axis, 1))) > at(new Vector3(...hole.from)) ? hole.open.mouth : -hole.open.mouth as 1 | -1 } },
   };
 }
+/** Where a hole can be threaded: where it says, else along its wall. */
+const threadable = (hole: LineHole): { low: number; high: number }[] => hole.threads ?? hole.built ?? [hole];
 /** How much of a hole's thread lies between `low` and `high`. One that records no thread is taken to have it all along. */
 export const threadWithin = (hole: LineHole, low: number, high: number): number =>
-  (hole.threads ?? [hole]).reduce((sum, span) => sum + Math.max(0, Math.min(span.high, high) - Math.max(span.low, low)), 0);
+  threadable(hole).reduce((sum, span) => sum + Math.max(0, Math.min(span.high, high) - Math.max(span.low, low)), 0);
 /** How far a screw goes into a hole, from its high end or its low one, to have `engagedMm` of its thread. */
 export function threadDepth(hole: LineHole, engagedMm: number, fromHigh = true): number {
   let depth = 0, left = engagedMm;
-  for (const [from, to] of (hole.threads ?? [hole]).map(({ low, high }) => fromHigh ? [hole.high - high, hole.high - low] : [low - hole.low, high - hole.low]).sort((a, b) => a[0] - b[0])) {
+  for (const [from, to] of threadable(hole).map(({ low, high }) => fromHigh ? [hole.high - high, hole.high - low] : [low - hole.low, high - hole.low]).sort((a, b) => a[0] - b[0])) {
     if (left <= 0) break;
     const taken = Math.min(left, to - from);
     depth = from + taken;
@@ -766,18 +889,20 @@ export function pinStacks<T extends LineHole>(pin: Pick<PinReference, 'type' | '
 /** Where the high end of a dowel of this length lies along its holes: inside them, with as much of it as can be in
  * the part that holds least of it. Undefined where it is too long, or no seat goes into every part. In the holes of
  * one part alone it has to go into every wall. */
-export function dowelEnd(holes: Pick<LineHole, 'instanceId' | 'low' | 'high'>[], lengthMm: number): number | undefined {
+export function dowelEnd(holes: Pick<LineHole, 'instanceId' | 'low' | 'high' | 'built'>[], lengthMm: number): number | undefined {
   const first = Math.min(...holes.map(hole => hole.low)) + lengthMm, high = Math.max(...holes.map(hole => hole.high));
   if (first > high + 1e-9) return undefined;
   const last = Math.max(first, high);
-  const ids = [...new Set(holes.map(hole => hole.instanceId))];
-  const parts = ids.length > 1 ? ids.map(id => holes.filter(hole => hole.instanceId === id)) : holes.map(hole => [hole]);
-  const within = (hole: typeof holes[number], end: number) => Math.max(0, Math.min(hole.high, end) - Math.max(hole.low, end - lengthMm));
+  // What holds the dowel is wall: not the slot a hole drawn through it spans, nor the chamfer at its mouth.
+  const bearing = holes.flatMap(hole => (hole.built ?? [hole]).map(({ low, high: top }) => ({ instanceId: hole.instanceId, low, high: top })));
+  const ids = [...new Set(bearing.map(wall => wall.instanceId))];
+  const parts = ids.length > 1 ? ids.map(id => bearing.filter(wall => wall.instanceId === id)) : bearing.map(wall => [wall]);
+  const within = (wall: typeof bearing[number], end: number) => Math.max(0, Math.min(wall.high, end) - Math.max(wall.low, end - lengthMm));
   const least = (end: number) => Math.min(...parts.map(walls => Math.max(...walls.map(wall => within(wall, end)))));
   // What a wall holds changes evenly between these seats, so the best seat is one of them or where two walls hold the same.
-  const marks = [first, last, ...holes.flatMap(({ low, high: top }) => [low, top, low + lengthMm, top + lengthMm])]
+  const marks = [first, last, ...bearing.flatMap(({ low, high: top }) => [low, top, low + lengthMm, top + lengthMm])]
     .filter(end => end >= first && end <= last).sort((a, b) => a - b);
-  const level = marks.slice(1).flatMap((to, i) => holes.flatMap((one, k) => holes.slice(k + 1).flatMap(other => {
+  const level = marks.slice(1).flatMap((to, i) => bearing.flatMap((one, k) => bearing.slice(k + 1).flatMap(other => {
     const from = marks[i], before = within(one, from) - within(other, from), after = within(one, to) - within(other, to);
     return before * after < 0 ? [from + (to - from) * before / (before - after)] : [];
   })));

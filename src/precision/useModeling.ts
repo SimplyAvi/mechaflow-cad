@@ -210,7 +210,7 @@ function useSolver() {
 interface Write { how: 'save' | 'download' | 'exportDevice'; includeMeasurements: boolean }
 
 /** Selection, sketching and feature editing for the active document. No rendering. */
-export function useModeling(documents: Documents, createKernel?: () => GeometryKernel, library: LibraryView = sharedView, system?: UnitSystem) {
+export function useModeling(documents: Documents, createKernel?: () => GeometryKernel, library: LibraryView = sharedView, system?: UnitSystem, checkTrials: PartDocument[] = []) {
   const document = documents.active?.file.document;
   const documentId = document?.id ?? '';
   const part = document?.kind === 'part' ? document : undefined;
@@ -329,6 +329,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   }, [document, holding, part, studied]);
   // A seat is offered to the bearing joined to it only once the part is built that way.
   const trials = useMemo(() => document?.kind === 'assembly' ? seatTrials(holding ?? document, library).map((made): KernelJob => ({ id: made.versionId, part: kernelPart(made) })) : [], [document, holding, library]);
+  // A check offers a change only once the parts it would make are built that way.
+  const trialJobs = useMemo(() => checkTrials.map((made): KernelJob => ({ id: made.versionId, part: kernelPart(made) })), [checkTrials]);
   // A connector sits on a face of the finished solid; an imported solid has no exact faces.
   const placing = connector.draft !== null && Boolean(base);
   const pickJob = useMemo(() => part && (picking || placing || choosingFace) ? { id: `${part.id}:pick`, part: picking ? partBefore(part, picking.id) : kernelPart(part) } : null, [part, picking?.id, picking?.kind, placing, choosingFace]); // eslint-disable-line react-hooks/exhaustive-deps -- typing in the panel changes nothing the kernel reads.
@@ -346,7 +348,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   }, [part, picking, units]);
   const drafted = useDrafted(candidate?.part ?? null);
   const previewJob = useMemo(() => part && drafted ? { id: `${part.id}:preview`, part: drafted } : null, [part?.id, drafted]); // eslint-disable-line react-hooks/exhaustive-deps -- only the part's identity names the job.
-  const kernel = useKernel([...jobs, ...pickJob ? [pickJob] : [], ...previewJob ? [previewJob] : [], ...trials], createKernel);
+  const kernel = useKernel([...jobs, ...pickJob ? [pickJob] : [], ...previewJob ? [previewJob] : [], ...trials, ...trialJobs], createKernel);
 
   const rebuilds = jobs.map(job => kernel.rebuild(job));
   const pickRebuild = pickJob && kernel.rebuild(pickJob);
@@ -357,6 +359,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const exactTopology = pickRebuild?.status === 'ready' ? topology : null;
   const exactSolids = rebuilds.map(rebuild => solidFrom(rebuild) ?? null);
   const tried = trials.map(job => ({ id: job.id, rebuild: kernel.rebuild(job) }));
+  const checked = trialJobs.map(job => ({ id: job.id, rebuild: kernel.rebuild(job) }));
   const all = [...rebuilds, ...pickRebuild ? [pickRebuild] : []];
   const building = all.some(rebuild => rebuild.status === 'building');
   const kernelError = all.flatMap(rebuild => rebuild.status === 'unavailable' ? [rebuild.message] : [])[0] ?? '';
@@ -410,6 +413,15 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const job = jobs.findIndex(item => item.id === (document?.kind === 'part' ? used.id : used.versionId));
     const solid = document?.kind === 'part' && topology ? topology : exactSolids[job];
     return solid ? { solid, revision: revisionOf(solid) } : null;
+  };
+  /** How the kernel's build of a part ended, once it has. */
+  const builds = (used: PartDocument) => {
+    const rebuild = checked.find(item => item.id === used.versionId)?.rebuild
+      ?? rebuilds[jobs.findIndex(item => item.id === (document?.kind === 'part' ? used.id : used.versionId))];
+    if (rebuild?.status === 'unavailable') return { unavailable: rebuild.message };
+    if (rebuild?.status !== 'ready') return null;
+    const { solid, failure } = rebuild.evaluation;
+    return { solid, failure: failure?.message ?? null };
   };
   /** A part's named faces, and whether they are known yet, for binding and checking studies. */
   const facesOf = (used: PartDocument): StudyFaces => {
@@ -1441,7 +1453,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   return {
     finished, assembling, selectedMate, highlighted, placement, place,
     document, part, units, solids, sketch, openSketch: openOne, extrusion, visibility,
-    studying, setStudying, newStudy, facesOf, exportSolid: kernel.exportSolid, meshSolid: kernel.meshSolid, drawSolid: kernel.drawSolid, packetSolid: kernel.packetSolid, evaluateAssembly: kernel.evaluateAssembly,
+    studying, setStudying, newStudy, facesOf, builds, exportSolid: kernel.exportSolid, meshSolid: kernel.meshSolid, drawSolid: kernel.drawSolid, packetSolid: kernel.packetSolid, evaluateAssembly: kernel.evaluateAssembly,
     /** Build a candidate solid without touching the document, to compare options. */
     evaluate: kernel.check,
     write,
