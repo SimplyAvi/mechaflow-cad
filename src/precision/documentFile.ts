@@ -369,6 +369,11 @@ function assembly(doc: AssemblyDocument): void {
     if (leader!.coupling) fail('The mate a slider follows is not itself a follower.');
   }
   if (doc.graspPoint && !placed.has(doc.graspPoint.instanceId)) fail('The grasp point is on a component of this assembly.');
+  if (doc.wristControl) {
+    const { handSensorId, forearmSensorId, openAboveRad, closeBelowRad } = doc.wristControl;
+    if (!placed.has(handSensorId) || !placed.has(forearmSensorId) || handSensorId === forearmSensorId) fail('A wrist control reads two different components of this assembly.');
+    if (!(openAboveRad > closeBelowRad)) fail('The wrist angle that opens the hand is above the one that closes it.');
+  }
   if (doc.layout) layout(doc.layout);
   wiring(doc, placed);
   unique(doc.nodes);

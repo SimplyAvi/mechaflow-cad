@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.45';
+export const DOCUMENT_SCHEMA_VERSION = '2.46';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -652,6 +652,8 @@ export interface InstanceDemand {
 export const WIRING_ROLES = [
   'controller', 'yaw-driver', 'elbow-driver', 'supply', 'converter', 'fuse', 'stop', 'relay',
   'yaw-end-stop', 'elbow-end-stop', 'yaw-motor', 'elbow-motor', 'servo',
+  // The two motion sensors of a wrist control (2.46).
+  'hand-sensor', 'forearm-sensor',
 ] as const;
 export type WiringRole = typeof WIRING_ROLES[number];
 export interface ShearPlane {
@@ -849,6 +851,18 @@ export interface AssemblyDocument extends DocumentBase {
   layout?: Layout;
   /** Where the gripper holds a part: what the motor check reads the payload lever from. */
   graspPoint?: GraspPoint;
+  /** The person's wrist opens and closes the gripper (2.46). */
+  wristControl?: WristControl;
+}
+/** Two motion sensors, one on the back of the hand and one on the forearm, whose angle between them is the wrist's.
+ * A wrist raised to `openAboveRad` for `openHoldS` opens the gripper, one lowered to `closeBelowRad` closes it, and
+ * between the two the gripper stays as it is. The angle is up (back of the hand toward the forearm) when positive. */
+export interface WristControl {
+  handSensorId: string;
+  forearmSensorId: string;
+  openAboveRad: number;
+  closeBelowRad: number;
+  openHoldS: number;
 }
 export type CadDocument = PartDocument | AssemblyDocument;
 export interface DocumentFile {

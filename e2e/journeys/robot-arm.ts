@@ -143,8 +143,9 @@ export const robotArmWire: Journey = {
 };
 
 /**
- * The last part of the arm, also a job of its own: the gripper in the hand, then labels, drawings, where to buy, the
- * report and the project charter. It needs nothing from the other two; the grip check reads the gripper built before it.
+ * The last part of the arm, also a job of its own: the gripper in the hand and its wrist control, then labels, drawings,
+ * where to buy, the report and the project charter. It needs nothing from the other two; the grip check and the wrist
+ * control read the gripper built before them.
  */
 export const robotArmMake: Journey = {
   id: 'arm-make',
@@ -152,6 +153,7 @@ export const robotArmMake: Journey = {
   steps: [
     shared.gripperInHand('arm', sentence, industrial),
     shared.gripCheck('arm'),
+    shared.wristControl('arm'),
     shared.motorWithGripper('arm', sentence, industrial),
     shared.fabricationLabels('arm', 'Elbow'),
     shared.partDrawing('arm', 'Elbow'),

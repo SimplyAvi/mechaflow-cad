@@ -240,14 +240,15 @@ function statedForceN(needs: ReadonlyMap<string, StatedNeed>): number | null {
   try { return toStored('force', Number(need.value), need.unit ?? 'N'); } catch { return null; }
 }
 
-/** The jaws' two gaps at the pinion's limits, mm, or why they cannot be measured. */
-function measureTravel(assembly: AssemblyDocument, gripper: Gripper, rebuilt: Rebuilt): { open: number; closed: number; range: [number, number] } | { why: string; fix: string } {
+/** The jaws at the pinion's two limits: the gap between them open and closed, and the pinion's turn at each; or why they cannot be measured. */
+export function measureTravel(assembly: AssemblyDocument, gripper: Gripper, rebuilt: Rebuilt): { open: number; closed: number; openRad: number; closedRad: number; range: [number, number] } | { why: string; fix: string } {
   if (gripper.jawIds.length !== 2) return { why: `The gripper has ${gripper.jawIds.length} jaws on the pinion; the jaw travel is worked out for two.`, fix: 'Mate two jaws to the pinion.' };
   const range = assembly.mates.find(mate => mate.id === gripper.pinionMateId)?.limits?.rotationRad ?? null;
   if (!range) return { why: 'The pinion has no limits, so how far the jaws open and close is not set.', fix: 'Give the pinion\u2019s revolute mate an angle range.' };
   try {
     const gaps = [jawGapMm(assembly, gripper, rebuilt, range[0]), jawGapMm(assembly, gripper, rebuilt, range[1])];
-    return { open: Math.max(...gaps), closed: Math.min(...gaps), range };
+    const wider = gaps[0]! > gaps[1]! ? 0 : 1;
+    return { open: gaps[wider]!, closed: gaps[1 - wider]!, openRad: range[wider]!, closedRad: range[1 - wider]!, range };
   } catch (cause) {
     return { why: cause instanceof Error ? cause.message : 'The jaws could not be measured.', fix: 'Check the mates of the jaws.' };
   }

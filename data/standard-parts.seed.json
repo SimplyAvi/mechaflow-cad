@@ -13,6 +13,9 @@
     }
   },
   "sources": [
+    { "id": "adafruit-lsm6dsox", "issuingBody": "Adafruit", "identifier": "Product 4438", "kind": "datasheet", "title": "LSM6DSOX 6 DoF accelerometer and gyroscope breakout", "url": "https://www.adafruit.com/product/4438", "retrievedOn": "2026-12-20", "summary": "Board dimensions, weight and the list price of one board." },
+    { "id": "adafruit-lsm6dsox-pinouts", "issuingBody": "Adafruit", "identifier": "LSM6DSOX guide, pinouts", "kind": "datasheet", "title": "LSM6DSOX breakout pinouts", "url": "https://learn.adafruit.com/lsm6dsox-and-ism330dhc-6-dof-imu/pinouts", "retrievedOn": "2026-12-20", "summary": "The breakout's pins, its 3 to 5 V supply, its level-shifted I2C lines with pull-ups, and the address pin: 0x6A, or 0x6B pulled high." },
+    { "id": "st-lsm6dsox", "issuingBody": "STMicroelectronics", "identifier": "DS12814 Rev 4", "kind": "datasheet", "title": "LSM6DSOX datasheet", "url": "https://www.st.com/resource/en/datasheet/lsm6dsox.pdf", "retrievedOn": "2026-12-20", "summary": "Supply current with accelerometer and gyroscope on in high-performance mode, and operating temperature range of the sensor chip." },
     { "id": "optimas-proof-load", "issuingBody": "Optimas", "identifier": "ISO metric thread proof loads", "kind": "datasheet", "title": "ISO metric thread stress areas and proof loads", "url": "https://optimas.com/technical-resources/iso-metric-thread-proof-loads/", "retrievedOn": "2026-12-16", "summary": "Stress area and property class 8.8 proof load for metric coarse threads, as published by a fastener distributor." },
     { "id": "fastenal-mechanical", "issuingBody": "Fastenal", "identifier": "Mechanical properties of metric fasteners", "kind": "datasheet", "title": "Mechanical properties of metric fasteners", "url": "https://crafter.fastenal.com/static-assets/pdfs/Mechanical_Properties_of_Metric_Fasteners.pdf", "retrievedOn": "2026-12-16", "summary": "Proof, yield and tensile strengths of metric fastener property classes." },
     { "id": "fasten-iso4762", "issuingBody": "fasten.it", "identifier": "ISO 4762 dimension table", "kind": "datasheet", "title": "Hexagon socket head cap screw dimensions (ISO 4762)", "url": "https://fasten.it/norms/norm/din_en_iso_4762", "retrievedOn": "2026-12-16", "summary": "Pitch, head diameter, head height and socket size by thread." },
@@ -638,6 +641,30 @@
       ],
       "sourceIds": ["eaton-atc-10"],
       "price": null
+    },
+    {
+      "itemId": "sensor-adafruit-lsm6dsox",
+      "version": "1",
+      "category": "sensor",
+      "name": "6-axis motion sensor breakout, accelerometer and gyroscope (Adafruit LSM6DSOX)",
+      "designation": "Adafruit 4438",
+      "massG": 1.7,
+      "massSourceId": "adafruit-lsm6dsox",
+      "envelope": { "kind": "box", "sizeMm": [25.6, 17.8, 4.6], "note": "The maker's product dimensions. The mounting holes are not recorded." },
+      "facts": [
+        ["Sensor", "STMicroelectronics LSM6DSOX: 3-axis accelerometer and 3-axis gyroscope"],
+        ["Bus", "I2C, address 0x6A, or 0x6B with D0 pulled high, so two share one bus"]
+      ],
+      "ratings": [
+        { "role": "supply-range", "quantity": "voltageV", "min": 3, "limit": 5, "label": "Supply voltage (VIN)", "basis": "The breakout's on-board regulator takes 3 to 5 V DC.", "sourceId": "adafruit-lsm6dsox-pinouts" },
+        { "quantity": "currentA", "limit": 0.00055, "label": "Sensor chip supply current", "basis": "Published figure for the chip with accelerometer and gyroscope on in high-performance mode, at 1.8 V. The breakout's regulator and pull-ups draw more, which is not published.", "sourceId": "st-lsm6dsox" },
+        { "quantity": "temperatureC", "min": -40, "limit": 85, "label": "Operating temperature of the sensor chip", "basis": "Published range of the chip. The breakout's maker gives none for the board.", "sourceId": "st-lsm6dsox" }
+      ],
+      "connectors": [
+        { "id": "header", "name": "Header", "connector": "0.1 in pin header", "pins": ["VIN", "3Vo", "GND", "SCL", "SDA", "D0", "CS", "INT1", "INT2"], "pinRoles": { "VIN": "supply", "3Vo": "logic-out", "GND": "ground", "SCL": "i2c-clock", "SDA": "i2c-data", "D0": "i2c-address", "CS": "spi-select", "INT1": "interrupt", "INT2": "interrupt" }, "pinout": "published", "basis": "The pins the maker's pinout page names for power, I2C, the address and the interrupts; its SPI data pins and second-bus pins are left out. Their order and place on the board are not recorded: they are placed at one long edge of the envelope.", "sourceId": "adafruit-lsm6dsox-pinouts", "atMm": [0, -8.9, 0], "directionAxis": [0, -1, 0] }
+      ],
+      "sourceIds": ["adafruit-lsm6dsox", "adafruit-lsm6dsox-pinouts", "st-lsm6dsox"],
+      "price": { "amountUsd": 11.95, "sourceId": "adafruit-lsm6dsox", "note": "One board, tax not included.", "retrievedOn": "2026-12-20" }
     }
   ],
   "hardware": [

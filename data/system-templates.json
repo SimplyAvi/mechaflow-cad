@@ -122,12 +122,13 @@
         ]
       },
       "wiring": {
-        "note": "How Wire the arm reads this template's electronics. `parts` names, for each role in the wiring plan, the plan node keys that have it: a node proposed under one of them, in any template, is tagged with the role (where two have one role, the first one placed wins). `pins` names the pin each wire end goes to, by pin role from the library's connectors (`role`, with `connector` to narrow it to one connector), or by the pin's own name where the template chooses it (`pin`).",
+        "note": "How Wire the arm reads this template's electronics. `parts` names, for each role in the wiring plan, the plan node keys that have it: a node proposed under one of them, in any template, is tagged with the role (where two have one role, the first one placed wins; an empty list is a part the template plans no node for). `pins` names the pin each wire end goes to, by pin role from the library's connectors (`role`, with `connector` to narrow it to one connector), or by the pin's own name where the template chooses it (`pin`).",
         "parts": {
           "controller": ["electrical/controller"], "yaw-driver": ["electrical/yaw-driver"], "elbow-driver": ["electrical/elbow-driver"],
           "supply": ["electrical/power"], "converter": ["electrical/converter"], "fuse": ["electrical/fuse"], "stop": ["electrical/stop"],
           "relay": ["electrical/relay"], "yaw-end-stop": ["electrical/yaw-end-stop"], "elbow-end-stop": ["electrical/elbow-end-stop"],
-          "yaw-motor": ["base/yaw-motor", "shoulder/motor"], "elbow-motor": ["elbow/motor"], "servo": ["gripper/drive/actuator"]
+          "yaw-motor": ["base/yaw-motor", "shoulder/motor"], "elbow-motor": ["elbow/motor"], "servo": ["gripper/drive/actuator"],
+          "hand-sensor": [], "forearm-sensor": []
         },
         "pins": {
           "controller": {
@@ -137,7 +138,8 @@
             "elbow-step": { "pin": "D4", "connector": "digital" }, "elbow-direction": { "pin": "D5", "connector": "digital" },
             "driver-reset": { "pin": "D6", "connector": "digital" }, "driver-sleep": { "pin": "D7", "connector": "digital" }, "driver-enable": { "pin": "D8", "connector": "digital" },
             "servo-signal": { "pin": "D9", "connector": "digital" },
-            "yaw-end-stop": { "pin": "A0", "connector": "power-analog" }, "elbow-end-stop": { "pin": "A1", "connector": "power-analog" }
+            "yaw-end-stop": { "pin": "A0", "connector": "power-analog" }, "elbow-end-stop": { "pin": "A1", "connector": "power-analog" },
+            "sensor-data": { "pin": "SDA", "connector": "digital" }, "sensor-clock": { "pin": "SCL", "connector": "digital" }
           },
           "yaw-driver": {
             "motor-supply": { "role": "motor-supply" }, "motor-ground": { "pin": "GND-1" }, "logic-ground": { "pin": "GND-2" }, "logic-supply": { "role": "logic-supply" },
@@ -158,7 +160,9 @@
           "converter": { "in": { "role": "rail-in" }, "out": { "role": "rail-out" }, "ground": { "role": "ground" } },
           "servo": { "supply": { "role": "supply" }, "signal": { "role": "signal" }, "ground": { "role": "ground" } },
           "yaw-end-stop": { "common": { "role": "common" }, "contact": { "role": "normally-open" } },
-          "elbow-end-stop": { "common": { "role": "common" }, "contact": { "role": "normally-open" } }
+          "elbow-end-stop": { "common": { "role": "common" }, "contact": { "role": "normally-open" } },
+          "hand-sensor": { "supply": { "role": "supply" }, "ground": { "role": "ground" }, "data": { "role": "i2c-data" }, "clock": { "role": "i2c-clock" }, "logic-out": { "role": "logic-out" } },
+          "forearm-sensor": { "supply": { "role": "supply" }, "ground": { "role": "ground" }, "data": { "role": "i2c-data" }, "clock": { "role": "i2c-clock" }, "address": { "role": "i2c-address" } }
         }
       },
       "nodes": [

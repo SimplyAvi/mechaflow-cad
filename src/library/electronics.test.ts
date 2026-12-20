@@ -17,11 +17,11 @@ const ids = (query: string, category?: ElectronicsCategory) => searchItems(query
 const one = (itemId: string): LibraryItem => itemById(itemId)!;
 
 describe('the electronics reference set', () => {
-  it('has at least one part in each of the eight categories an arm needs', () => {
+  it('has at least one part in each category: the eight an arm needs, and motion sensors for a wrist control', () => {
     for (const category of electronicsCategories) {
       expect(electronics.filter(entry => entry.category === category).length, category).toBeGreaterThan(0);
     }
-    expect(electronicsCategories).toHaveLength(8);
+    expect(electronicsCategories).toHaveLength(9);
   });
 
   it('cites a source with a link and the day it was read for every item, rating and pinout', () => {

@@ -27,7 +27,7 @@ describe('loading the library', () => {
   it('holds screws, nuts, washers, pins, bearings, motors, electronics, fittings and frame hardware, each pinned by id and version', () => {
     expect(new Set(items.map(entry => entry.category))).toEqual(new Set([
       'screw', 'nut', 'washer', 'pin', 'bearing', 'cable', 'motor',
-      'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse',
+      'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'sensor',
       'insert', 'rivet', 'spring', 'coupling',
       'extrusion', 'plunger', 'phone',
     ]));

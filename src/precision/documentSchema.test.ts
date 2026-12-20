@@ -25,6 +25,8 @@ import wired from '../../tests/fixtures/documents/wired.mfassembly.json';
 import laidOut from '../../tests/fixtures/documents/laid-out.mfassembly.json';
 import gripper from '../../tests/fixtures/documents/gripper.mfassembly.json';
 import invalidGripperCases from '../../tests/fixtures/documents/invalid-gripper-cases.json';
+import invalidWristCases from '../../tests/fixtures/documents/invalid-wrist-cases.json';
+import wristed from '../../tests/fixtures/documents/wristed.mfassembly.json';
 import seedDocuments from '../../tests/fixtures/documents/seed-project.documents.json';
 import v1Assembly from '../../tests/fixtures/documents/v1-assembly.mfassembly.json';
 import v1Part from '../../tests/fixtures/documents/v1-part.mfpart.json';
@@ -213,17 +215,30 @@ describe('documents shared with the backend', () => {
     expect(openDocument({ ...shafted, schema_version: '2.41' })).toEqual({ ...shafted, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
-  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
+  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44', '2.45'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
     expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   // Every step since 2.29 adds only optional fields, feature kinds and metadata records, so it changes the number alone.
-  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
+  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44', '2.45'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
     expect(openDocument({ ...modeled, schema_version: version })).toEqual({ ...modeled, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   it.each(invalidLineCases)('rejects $name', ({ set }) => {
     expect(() => openDocument(patched(lined, set as unknown as Record<string, unknown>))).toThrow();
+  });
+
+  it('round trips an assembly with a wrist control', () => {
+    expect(saveDocument(openDocument(wristed).document)).toEqual(wristed);
+  });
+
+  it.each(invalidWristCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(wristed, set as unknown as Record<string, unknown>))).toThrow();
+  });
+
+  // 2.46 adds only the wrist control and its two wiring roles, so an earlier file changes its number alone.
+  it.each(['2.44', '2.45'])('opens a %s gripper unchanged as the current version', version => {
+    expect(openDocument({ ...gripper, schema_version: version })).toEqual({ ...gripper, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   // 2.44 adds only the two dimensions to a line, so a 2.43 file changes its number alone.

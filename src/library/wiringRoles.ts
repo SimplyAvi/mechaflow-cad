@@ -7,8 +7,9 @@ import {
 } from '../precision/documents';
 import { nodeInstances } from '../precision/nodeParts';
 import { armTemplateNodeKeys } from '../precision/systemTemplates';
+import { pinKey, pruneWiring } from '../precision/wiring';
 import type { LibraryItem } from './catalog';
-import { pinRolesOf } from './roles';
+import { pinRolesOf, pinsWithRole } from './roles';
 
 /** Whether the design came from the industrial arm template, whose words for its own parts the wiring keeps. */
 export const isArmDesign = (assembly: AssemblyDocument): boolean => assembly.nodes.some(node => node.origin?.templateId === 'arm-industrial');
@@ -17,6 +18,7 @@ const ARM_LABELS: Record<WiringRole, string> = {
   controller: 'Controller', 'yaw-driver': 'Yaw motor driver', 'elbow-driver': 'Elbow motor driver', supply: 'Power supply', converter: 'Servo converter',
   fuse: 'Motor rail fuse', stop: 'Emergency stop', relay: 'Motor power relay', 'yaw-end-stop': 'Yaw end stop', 'elbow-end-stop': 'Elbow end stop',
   'yaw-motor': 'Yaw motor', 'elbow-motor': 'Elbow motor', servo: 'Gripper servo',
+  'hand-sensor': 'Hand motion sensor', 'forearm-sensor': 'Forearm motion sensor',
 };
 /** The same places in a design that has no yaw or elbow to speak of. */
 const LABELS: Record<WiringRole, string> = {
@@ -85,9 +87,7 @@ export function takenRoles(assembly: AssemblyDocument, target: RoleTarget): Map<
   return taken;
 }
 
-/** Tag a component or a plan node with a role, or clear it. A role is one part's: any other that had it loses it. A component that alone
- * stands for a plan node is tagged on the node, so a different library part chosen for the node keeps the role. */
-export function setWiringRole(assembly: AssemblyDocument, target: RoleTarget, role: WiringRole | null): AssemblyDocument {
+function tagRole(assembly: AssemblyDocument, target: RoleTarget, role: WiringRole | null): AssemblyDocument {
   const instance = 'instanceId' in target ? assembly.instances.find(item => item.id === target.instanceId) : undefined;
   const associated = instance ? componentNodes(assembly).get(instance.id) ?? [] : [];
   const inherited = associated.filter(item => item.wiringRole);
@@ -124,9 +124,55 @@ export function setWiringRole(assembly: AssemblyDocument, target: RoleTarget, ro
   });
 }
 
+/** The component the wiring takes for a role, by id. */
+export const roleHolder = (assembly: AssemblyDocument, role: WiringRole): string | undefined => roleHolders(assembly).get(role)?.[0]?.id;
+
+/** The two motion sensors of a wrist control. */
+export const SENSOR_ROLES = ['hand-sensor', 'forearm-sensor'] as const;
+
+/** Take off the wires Wire the arm ran for sensor roles that have moved, so it can run them again for the parts that have them now: the
+ * address wire of a sensor whose role changed, and every one of them of a part that is no sensor any more. Wires made by hand stay. */
+function dropSensorWiring(draft: AssemblyDocument, before: readonly (string | undefined)[], after: readonly (string | undefined)[]): void {
+  const changed = draft.instances.filter(item => before.includes(item.id) && before.indexOf(item.id) !== after.indexOf(item.id));
+  const ids = changed.map(item => item.id), gone = ids.filter(id => !after.includes(id));
+  for (const net of draft.nets) {
+    if (net.metadata.arm === undefined) continue;
+    const off = net.metadata.arm === 'sensor-address' ? ids : gone;
+    net.pins = net.pins.filter(pin => !off.includes(pin.instanceId));
+  }
+  const stale = new Set(changed.flatMap(item => pinsWithRole(draft, item, ['i2c-address', 'logic-out'])).map(pinKey));
+  if (draft.unusedPins) draft.unusedPins = draft.unusedPins.filter(pin => !stale.has(pinKey(pin)));
+  pruneWiring(draft);
+}
+
+/** Tag a component or a plan node with a role, or clear it. A role is one part's: any other that had it loses it. A component that alone
+ * stands for a plan node is tagged on the node, so a different library part chosen for the node keeps the role. A wrist control reads the
+ * parts with the two sensor roles, so it follows them: one sensor given the other's role swaps with it, and a sensor role left with no
+ * placed part takes the control away. The wires planned for sensor roles that move come off with them. */
+export function setWiringRole(assembly: AssemblyDocument, target: RoleTarget, role: WiringRole | null): AssemblyDocument {
+  const control = assembly.wristControl;
+  let next = tagRole(assembly, target, role);
+  const holders = (of: AssemblyDocument) => SENSOR_ROLES.map(item => roleHolder(of, item));
+  if (control) {
+    const { handSensorId, forearmSensorId } = control;
+    const [hand, forearm] = holders(next);
+    if (hand === forearmSensorId && !forearm) next = tagRole(next, { instanceId: handSensorId }, 'forearm-sensor');
+    else if (forearm === handSensorId && !hand) next = tagRole(next, { instanceId: forearmSensorId }, 'hand-sensor');
+  }
+  const before = holders(assembly), after = holders(next);
+  if (before.every((id, at) => id === after[at])) return next;
+  return editDocument(next, draft => {
+    dropSensorWiring(draft, before, after);
+    if (!control) return;
+    const [hand, forearm] = after;
+    if (hand && forearm && hand !== forearm) draft.wristControl = { ...control, handSensorId: hand, forearmSensorId: forearm };
+    else delete draft.wristControl;
+  });
+}
+
 const BY_CATEGORY: Partial<Record<LibraryItem['category'], WiringRole[]>> = {
   controller: ['controller'], driver: ['yaw-driver', 'elbow-driver'], supply: ['supply'], converter: ['converter'], fuse: ['fuse'],
-  estop: ['stop'], relay: ['relay'], 'limit-switch': ['yaw-end-stop', 'elbow-end-stop'],
+  estop: ['stop'], relay: ['relay'], 'limit-switch': ['yaw-end-stop', 'elbow-end-stop'], sensor: ['hand-sensor', 'forearm-sensor'],
 };
 
 /** The roles a library part is made for, to list first. A suggestion only: any part may be given any role. */

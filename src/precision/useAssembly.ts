@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box3, Matrix4, Vector3 } from 'three';
 import { editDocument } from './documentFile';
 import { layoutOf, pointOf } from '../layout/geometry';
 import { mountJoints, mountOf, mountOn, staysPut } from '../layout/mounts';
 import type { LibraryView } from '../library/view';
 import type { WithFitNote } from '../library/holeFit';
-import { referenceTo, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument } from './documents';
+import { referenceTo, resolvePart, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument, type WristControl } from './documents';
+import {
+  addWristControl, jawNow, removeWristControl, setWristControl, stepWrist, wristDrive, wristPose, type WristSim,
+} from './wrist';
 import { gripperOf, localPoint, midpoint, setGraspPoint } from './grasp';
 import type { DragJoint, FreeDrag, Point } from './jointDrag';
 import { atStop, fullTurn, ghostsAt, movedBy, nearerStop, rangeDof, rangeJoint, sameStop, withRange, type GhostPose } from './jointRange';
@@ -145,7 +148,42 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     });
     return () => cancelAnimationFrame(frame);
   }, [playing]);
-  const stopMotion = () => setRun(null);
+  // The wrist preview: a wrist angle, what it has asked of the gripper and where the jaws have got to. It poses the
+  // screen only, and outlives an edit, so a changed setting is felt at once.
+  const [wristRun, setWristRun] = useState<{ owner: string; sim: WristSim; instant: boolean } | null>(null);
+  const wristShown = wristRun && wristRun.owner === assembly?.id ? wristRun : null;
+  // Whatever starts to edit the assembly ends both previews, so it works on the parts where they really are.
+  const stopMotion = () => { setRun(null); setWristRun(null); };
+  const watching = wristShown !== null, jaw = wristShown?.sim.jaw ?? 0;
+  // `rebuilt` is a new function on every render: the drive is worked out again only when a solid it reads changes, or
+  // the posed assembly and the playback's clock would start over each frame.
+  const solids = watching && assembly ? assembly.instances.map(instance => rebuilt(resolvePart(assembly, instance.reference))?.revision).join() : '';
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the solids `rebuilt` hands back.
+  const drive = useMemo(() => watching && assembly ? wristDrive(assembly, rebuilt, library) : null, [watching, assembly, solids, library]);
+  const control = assembly?.wristControl;
+  const driven = drive && !('why' in drive) ? drive : null;
+  const wristPosed = useMemo(() => assembly && control && driven ? wristPose(assembly, driven, jaw) : null, [assembly, control, driven, jaw]);
+  const closeWrist = useCallback(() => setWristRun(null), []);
+  /** The parts the wrist preview is moving, which the pointer does not take hold of while it does. */
+  const wristHolds = (instanceId: string): boolean => Boolean(assembly && driven
+    && (driven.gripper.jawIds.includes(instanceId) || drivenJoint(assembly, instanceId)?.mate.id === driven.gripper.pinionMateId));
+  const ticking = Boolean(control && driven && wristShown);
+  useEffect(() => {
+    if (!ticking || !control || !driven) return;
+    let last = performance.now(), frame = requestAnimationFrame(function tick(now) {
+      // A hidden tab hands back one long frame, which must not stand in for a held wrist.
+      const passed = Math.min(0.1, Math.max(0, now - last) / 1000);
+      last = now;
+      setWristRun(current => {
+        if (!current) return current;
+        const next = stepWrist(control, current.sim, passed, current.instant ? 0 : driven.travelS);
+        const still = next.jaw === current.sim.jaw && next.hand === current.sim.hand && next.raisedS === current.sim.raisedS;
+        return still ? current : { ...current, sim: next };
+      });
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ticking, control, driven]);
   const newer = useMemo(() => assembly ? newerParts(assembly, documents.savedDocuments.map(item => item.file.document)) : new Map<string, PartDocument>(),
     [assembly, documents.savedDocuments]);
   const [owner, setOwner] = useState(document?.id);
@@ -210,7 +248,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     /** Components whose part has a newer saved version, by instance id. */
     newer,
     /** What to display: the assembly, or the drag in progress. */
-    shown: preview?.next ?? posed ?? held ?? assembly,
+    shown: preview?.next ?? posed ?? wristPosed ?? held ?? assembly,
     /** A joint is being dragged and not yet recorded. */
     moving: preview !== null,
     mating, showCenterOfMass, setShowCenterOfMass, rebuilt,
@@ -271,6 +309,31 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     matePick: mating ? firstPick : undefined,
     /** What a dragged part would mate to or stand on if it were let go now, said in a line. */
     snapping: preview?.snap?.text ?? preview?.hint ?? null,
+
+    /** The wrist control's preview while its panel is open, or null. */
+    wrist: wristShown && drive && { sim: wristShown.sim, drive },
+    /** Open the wrist preview: the gripper as it is, the wrist level. With `instant` the jaws jump. */
+    openWrist(instant: boolean) {
+      if (!assembly) return;
+      cancelPlacement();
+      stopMotion();
+      setMating(null);
+      setPending(null);
+      setJoined(null);
+      setRanging(null);
+      const found = wristDrive(assembly, rebuilt, library);
+      const jaw = 'why' in found ? 0 : jawNow(assembly, found);
+      setWristRun({ owner: assembly.id, sim: { hand: jaw >= 0.5 ? 'open' : 'closed', raisedS: 0, wristRad: 0, jaw }, instant });
+    },
+    /** Let go of the gripper. */
+    closeWrist,
+    /** Put the preview's wrist at an angle, by hand. */
+    moveWrist(wristRad: number) {
+      setWristRun(current => current && { ...current, sim: { ...current.sim, wristRad } });
+    },
+    addWrist() { edit('Add wrist control', current => addWristControl(current, rebuilt), 'Wrist control added, with a motion sensor for the hand and one for the forearm.'); },
+    removeWrist() { edit('Remove wrist control', removeWristControl, 'Wrist control and its sensors removed.'); },
+    saveWrist(next: WristControl) { edit('Edit wrist control', current => setWristControl(current, next), 'Wrist control updated.'); },
 
     /** The kinematic preview in progress, or null. */
     motion: running && {
@@ -383,11 +446,12 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     dragStart(instanceId: string, jointsShown = false): DragJoint | FreeDrag | null {
       // While a range is being set, only what that joint moves is dragged.
       if (stopping) return rangeDrag(instanceId)?.drag ?? null;
-      if (!assembly) return null;
+      if (!assembly || wristHolds(instanceId)) return null;
       const mounts = jointsShown ? mountsFor(assembly, instanceId) : [], more = mounts.length > 0 && { mounts };
       const drag = jointOf(instanceId)?.drag ?? null, staying = !drag && staysPut(assembly, instanceId);
       if (staying && !more) return null;
-      stopMotion();
+      // A wrist preview stays: this is also how a part, a sensor among them, is clicked.
+      setRun(null);
       carrying.current = null;
       if (drag) return { ...drag, ...more };
       // A part no joint moves and nothing holds is carried, with what is mated to it.
@@ -396,7 +460,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     /** Whether a drag from this component would move something. Changes nothing. */
     dragHover(instanceId: string, jointsShown = false): boolean {
       if (stopping) return rangeDrag(instanceId) !== null;
-      return Boolean(assembly && (drivenJoint(assembly, instanceId) || !staysPut(assembly, instanceId) || (jointsShown && mountsFor(assembly, instanceId).length)));
+      return Boolean(assembly && !wristHolds(instanceId) && (drivenJoint(assembly, instanceId) || !staysPut(assembly, instanceId) || (jointsShown && mountsFor(assembly, instanceId).length)));
     },
     drag(instanceId: string, moved: JointValues) {
       if (stopping) {
