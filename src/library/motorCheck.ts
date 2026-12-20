@@ -10,10 +10,10 @@ import type { Rebuilt } from '../precision/partSolid';
 import type { Units } from '../units/units';
 import { motorDriveOf } from './driveRecord';
 import {
-  candidates, DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, judge, liftLines, liftStatusText, listed, needText, personText, ratioText, speedText, torqueNeed, torqueText,
+  candidates, DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, judge, liftGoverns, liftLines, liftStatusText, listed, needText, personText, ratioText, speedText, torqueNeed, torqueText,
   verdictText, type Candidate, type MotorState, type Need, type TorqueNeed, type Verdict,
 } from './motorTorque';
-import { positionText } from './travel';
+import { HOLD_SLIDES, positionText, tooManySlides } from './travel';
 import { itemFor, type LibraryView } from './view';
 
 export type { MotorState };
@@ -59,8 +59,9 @@ export function motorNeed(assembly: AssemblyDocument, instance: AssemblyInstance
     if (load.pending.length) return { ok: false, why: `${load.pending[0]} is still being built, so its weight is not known yet.` };
     const mate = assembly.mates.find(item => item.id === mateId);
     if (load.need) return { ok: true, need: { ...load.need, mateId, jointName: mate?.name ?? point.name }, estimated: load.estimated };
-    // A joint the layout made has no other figures than the layout's, and one with too many slides has none.
-    if (load.unsettled || !mate || mate.metadata[LAYOUT_JOINT] !== undefined) return { ok: false, why: load.why! };
+    if (load.unsettled) return { ok: false, why: tooManySlides(mate?.name ?? point.name), unsettled: true };
+    // A joint the layout made has no other figures than the layout's.
+    if (!mate || mate.metadata[LAYOUT_JOINT] !== undefined) return { ok: false, why: load.why! };
   }
   return torqueNeed(assembly, mateId, context.needs, context.rebuilt, context.library, instance.id);
 }
@@ -80,12 +81,12 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
   // A motor on a joint of the layout turns it, before anything is mated there to say so.
   const unnamed = drive?.mateId ? null : layoutPointFor(assembly, instance, '');
   const found = drive?.mateId || unnamed ? motorNeed(assembly, instance, drive?.mateId ?? '', context) : null;
-  if (!found || (unnamed && !found.ok)) {
+  if (!found || (unnamed && !found.ok && !found.unsettled)) {
     return say('not-checked', ['It does not say which joint it drives, so the torque it has to give is not worked out.'], {
       fix: 'Open Standard parts, Check, choose the joint the motor drives, and check it.',
     });
   }
-  if (!found.ok) return say('not-checked', [found.why], { fix: 'Choose the joint it drives in Standard parts, Check.' });
+  if (!found.ok) return say('not-checked', [found.why], { fix: found.unsettled ? HOLD_SLIDES : 'Choose the joint it drives in Standard parts, Check.' });
   const { need } = found;
   const gearing = { gearRatio: drive?.gearRatio ?? 1, efficiency: drive?.efficiency ?? DEFAULT_GEAR_EFFICIENCY };
   const factor = Math.max(instance.demand?.safetyFactor ?? 0, context.safetyFactor);
@@ -99,7 +100,7 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
   // Everything but the lifting total is its working.
   steps = [...lifting.slice(0, -1), ...person];
   // The verdict follows the case it judges: the lifting sum, or the design's own where that asks more.
-  const judgedSum = verdictText(verdict, need, units), lifts = need.lift !== null && need.lift.totalNm >= need.designNm;
+  const judgedSum = verdictText(verdict, need, units), lifts = liftGoverns(need);
   const body = [
     liftStatusText(need),
     ...lifting,

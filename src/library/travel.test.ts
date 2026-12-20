@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { StatedNeed } from '../checks/types';
-import { addCable, addLink, addPoint, updatePoint, updateStandIn } from '../layout/edit';
+import { addBox, addCable, addLink, addPoint, updatePoint, updateStandIn } from '../layout/edit';
 import { layoutOf } from '../layout/geometry';
 import { jointLoads } from '../layout/loads';
-import { mountOn } from '../layout/mounts';
+import { asDrawn, bodyOf, mountOn } from '../layout/mounts';
 import { turnIntoPart } from '../layout/parts';
 import { newAssembly, type AssemblyDocument, type Mate } from '../precision/documents';
 import { graspWorld, setGraspPoint } from '../precision/grasp';
-import { addMate, driveMates, setMateLimits, type MateInput } from '../precision/mates';
+import { addMate, driveMates, mateValues, removeMate, setMateLimits, type MateInput } from '../precision/mates';
 import { setMateCoupling, setMateMotion } from '../precision/motion';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { unitsFor } from '../units/units';
@@ -188,7 +188,10 @@ describe('the torque of a design with a slide', () => {
     const most = withSlides(assembly, linkId, 11), over = withSlides(most, linkId, 1);
     expect(shoulder(most).need!.slides.map(item => item.valueMm)).toEqual(Array(12).fill(10));
     expect(shoulder(over)).toMatchObject({ need: null, verdict: null, state: null, why: expect.stringContaining('Too many slides') });
-    expect(judged(over, motorId)).toMatchObject({ state: 'not-checked' });
+    const told = { state: 'not-checked', why: expect.stringContaining('Too many slides'), fix: expect.stringContaining('to Static') };
+    expect(judged(over, motorId)).toMatchObject(told);
+    const named = setMotorDrive(over, motorId, { mateId: over.mates.find(mate => mate.kind === 'revolute')!.id, gearRatio: 10, efficiency: 0.9, checked: null });
+    expect(judged(named, motorId)).toMatchObject(told);
   });
 
   it('does not judge a hand-made joint without its cable when the cable makes too many to try', () => {
@@ -200,6 +203,43 @@ describe('the torque of a design with a slide', () => {
     const asked = (current: AssemblyDocument) => motorNeed(current, current.instances.find(item => item.id === motorId)!, hinge.mateId, context);
     const few = asked(hinge.assembly);
     expect(few.ok && few.need.cables).toEqual(['Cable 1']);
-    expect(asked(withSlides(hinge.assembly, turnedId, 6))).toEqual({ ok: false, why: expect.stringContaining('Too many slides') });
+    expect(asked(withSlides(hinge.assembly, turnedId, 6))).toMatchObject({ ok: false, why: expect.stringContaining('Too many slides') });
+  });
+
+  /** `assembly` with the mate the layout made for a part replaced by a slider along X, made by hand where the part is drawn. */
+  function slidByHand(assembly: AssemblyDocument, baseId: string, movingId: string) {
+    const made = assembly.mates.find(mate => mate.ends[1].instanceId === movingId)!;
+    const at = (id: string) => assembly.instances.find(item => item.id === id)!.positionMm;
+    const offsetMm = at(movingId).map((value, i) => value - at(baseId)[i]!) as unknown as MateInput['offsetMm'];
+    const free = removeMate(assembly, made.id);
+    const released = { ...free, instances: free.instances.map(item => item.id === movingId ? { ...item, grounded: false } : item) };
+    const centred = (id: string) => ({ instanceId: id, anchorId: 'center' });
+    const slid = addMate(released, { ...slider([0, 200]), base: centred(baseId), moving: centred(movingId), offsetMm });
+    // Zero is where the part is drawn.
+    const mate = slid.assembly.mates.find(item => item.id === slid.mateId)!, drawn = mateValues(asDrawn(slid.assembly), mate).tz;
+    return setMateLimits(slid.assembly, slid.mateId, { translationMm: [drawn, drawn + 200], rotationRad: null });
+  }
+  const staticNm = (assembly: AssemblyDocument) => { const { need } = jointLoads(assembly, bare)[0]!; return need!.totalNm - need!.accelerationNm; };
+
+  it('takes the mass stated for a stand-in along with its part on a slide made by hand', () => {
+    const link = addLink(newAssembly('Boxed'), { atMm: [0, 0, 300] }, { atMm: [300, 0, 300] });
+    const box = addBox(updateStandIn(link.assembly, link.standInId, { massKg: 1e-9 }), { pointId: link.toId });
+    let made = updateStandIn(box.assembly, box.standInId, { massKg: 1 });
+    for (const id of [link.standInId, box.standInId]) made = turnIntoPart(made, id).assembly;
+    const slid = slidByHand(made, bodyOf(made, link.standInId)!.id, bodyOf(made, box.standInId)!.id);
+    expect(staticNm(made)).toBeCloseTo(STANDARD_GRAVITY * 0.3, 5);
+    expect(staticNm(slid)).toBeCloseTo(STANDARD_GRAVITY * 0.5, 5);
+  });
+
+  it('takes what is drawn beyond a link along with it on a slide made by hand, a cable end included', () => {
+    const first = addLink(newAssembly('Reaching'), { atMm: [0, 0, 300] }, { atMm: [300, 0, 300] });
+    const second = addLink(updateStandIn(first.assembly, first.standInId, { massKg: 1e-9 }), { pointId: first.toId }, { atMm: [400, 0, 300] });
+    const box = addBox(updateStandIn(second.assembly, second.standInId, { massKg: 1e-9 }), { pointId: second.toId });
+    const post = addPoint(updateStandIn(box.assembly, box.standInId, { massKg: 1 }), [0, 0, 600], { fixed: true });
+    let made = addCable(post.assembly, [post.pointId, second.toId], 5).assembly;
+    for (const id of [first.standInId, second.standInId]) made = turnIntoPart(made, id).assembly;
+    const slid = slidByHand(made, bodyOf(made, first.standInId)!.id, bodyOf(made, second.standInId)!.id);
+    // 1 kg drawn 400 mm out goes to 600 mm, with the cable from 300 mm above the shoulder on the same point.
+    expect(staticNm(slid)).toBeCloseTo(STANDARD_GRAVITY * 0.6 - 5 * 0.3 * 0.6 / Math.hypot(0.3, 0.6), 4);
   });
 });

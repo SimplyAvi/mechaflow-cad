@@ -135,7 +135,8 @@ export const unshifted: Shift = () => new Vector3();
 /** The most combinations of positions tried. */
 const MOST_TRIED = 4096;
 export const tooManySlides = (jointName: string): string =>
-  `Too many slides move beyond ${jointName} to try every combination of their travels, so what it has to give is not worked out. Set the ones that stay put while it turns to Static.`;
+  `Too many slides move beyond ${jointName} to try every combination of their travels, so what it has to give is not worked out.`;
+export const HOLD_SLIDES = 'Set the slides that stay put while it turns to Static.';
 
 /** `run` with the slides where `score` of its result is largest, or null where there are too many combinations
  * to try them all. Only the ends of each travel are tried, which is exact for a score convex in the shift.

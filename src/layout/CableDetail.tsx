@@ -3,6 +3,8 @@
 import { useId } from 'react';
 import { stateLabels } from '../checks/types';
 import { items, sourceById } from '../library/catalog';
+import { LIFT_LB } from '../library/lifting';
+import { liftGoverns } from '../library/motorTorque';
 import type { CableConstruction, LayoutCable } from '../precision/documents';
 import { fromStored, toStored, type Units } from '../units/units';
 import { fittingLabels, judgeCable, degrees } from './cableCheck';
@@ -40,10 +42,16 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
   const set = (patch: CablePatch, label: string, message: string) => change(current => updateCable(current, cable.id, patch), label, message);
   const rope = (patch: Parameters<typeof updateRope>[2]) => change(current => updateRope(current, cable.id, patch), 'Set cable', `Set what ${cable.name} is made of.`);
   const listed = cables.find(item => item.itemId === cable.rope?.itemId);
-  const crossed = loads.flatMap(load => load.holds.filter(hold => hold.cableId === cable.id).map(hold => ({
-    load, hold, holdN: hold.tensionN === null || hold.tensionN < 0.05 ? null : shownUp(hold.tensionN, units), slack: hold.tensionN !== null && hold.tensionN < 0.05, what: load.missing.length ? `what is weighed on ${load.name}` : load.name, loaded: load.need!.payloadNm > 0,
-    pose: `as drawn${load.need!.payloadNm > 0 ? ' with its payload' : ''}${load.need!.slides.length ? `${load.need!.payloadNm > 0 ? ' and' : ' with'} its slides at their worst` : ''}`,
-  })));
+  const crossed = loads.flatMap(load => load.holds.filter(hold => hold.cableId === cable.id).map(hold => {
+    const need = load.need!;
+    const carrying = liftGoverns(need) ? `${LIFT_LB} lb in the hand and the person's arm` : need.payloadNm > 0 ? 'its payload' : null;
+    const withWhat = [...carrying ? [carrying] : [], ...need.slides.length ? ['its slides at their worst'] : []].join(', and ');
+    return {
+      load, holdN: hold.tensionN === null || hold.tensionN < 0.05 ? null : shownUp(hold.tensionN, units), slack: hold.tensionN !== null && hold.tensionN < 0.05,
+      what: load.missing.length ? `what is weighed on ${load.name}` : load.name, unloaded: liftGoverns(need) ? ', or without that load,' : carrying ? ', or without the payload,' : '',
+      pose: `as drawn${withWhat ? ` with ${withWhat}` : ''}`,
+    };
+  }));
   const tag = judged.state === 'pass' ? 'is-pass' : judged.state === 'fail' ? 'is-fail' : '';
 
   return <Selected title={cable.name} removeLabel={`Delete ${cable.name}`} locked={locked} onRemove={session.remove}>
@@ -94,9 +102,9 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
     {crossed.length > 0 && <section aria-label={`Joints ${cable.name} crosses`}>
       <h3>Joints it crosses</h3>
       <ul className="layout-motors">
-        {crossed.map(({ load, holdN, slack, what, loaded, pose }) => <li key={load.pointId}>
+        {crossed.map(({ load, holdN, slack, what, unloaded, pose }) => <li key={load.pointId}>
           <span><strong>{load.name}</strong>: {cablePull(load, units)} {slack ? `It needs no pull from this cable ${pose}.`
-            : holdN === null ? `This cable pulls the wrong way to hold it ${pose}.` : `Holding it with no motor, ${pose}, takes ${units.text('force', holdN)}. In any other pose${loaded ? ', or without the payload,' : ''} the motor makes up the difference.`}{load.missing.length > 0 && ` This counts only what has been weighed. ${leftOutOf(load)}`}</span>
+            : holdN === null ? `This cable pulls the wrong way to hold it ${pose}.` : `Holding it with no motor, ${pose}, takes ${units.text('force', holdN)}. In any other pose${unloaded} the motor makes up the difference.`}{load.missing.length > 0 && ` This counts only what has been weighed. ${leftOutOf(load)}`}</span>
           {holdN !== null && <button type="button" disabled={locked} aria-label={`Set ${cable.name} to ${units.text('force', holdN)} to hold ${what} ${pose}`}
             onClick={() => set({ tensionN: holdN }, 'Set tension', `Set ${cable.name} to the tension that holds ${what} ${pose}.`)}>Use {units.text('force', holdN)}</button>}
         </li>)}

@@ -316,8 +316,8 @@ describe('the layout panel', () => {
     const post = addPoint(arm.assembly, [0, 0, 400], { fixed: true });
     const { assembly } = addCable(post.assembly, [post.pointId, arm.toId], 1);
     const layout = assembly.layout!;
-    const crossed = (needs: Map<string, StatedNeed>) => {
-      const loads = jointLoads(assembly, { needs, rebuilt: () => null, library: sharedView, safetyFactor: 1 });
+    const crossed = (needs: Map<string, StatedNeed>, drawn = assembly) => {
+      const loads = jointLoads(drawn, { needs, rebuilt: () => null, library: sharedView, safetyFactor: 1 });
       const shown = render(<CableDetail cable={layout.cables[0]!} session={{ layout, loads, safetyFactor: 1, change: vi.fn(), remove: vi.fn() } as unknown as LayoutSession} units={unitsFor('metric')} locked={false} />);
       const text = screen.getByRole('region', { name: 'Joints Cable 1 crosses' }).textContent;
       const button = screen.getByRole('button', { name: /^Set Cable 1 to/ }).getAttribute('aria-label');
@@ -330,6 +330,11 @@ describe('the layout panel', () => {
     const empty = crossed(new Map());
     expect(empty.text).not.toContain('payload');
     expect(empty.button).toMatch(/to hold Joint 1 as drawn$/);
+    // For a human arm the tension is for a person lifting, whatever payload is stated, and so is what the cables take off.
+    const lifting = crossed(new Map([['payload', { id: 'payload', value: 0.5, unit: 'kg' } as unknown as StatedNeed]]), { ...assembly, brief: { statement: '', templateId: 'arm-human', requirements: [] } });
+    expect(lifting.button).toMatch(/to hold Joint 1 as drawn with 25 lb in the hand and the person's arm$/);
+    expect(lifting.text).toContain('or without that load, the motor makes up');
+    expect(lifting.text).not.toContain('payload');
   });
 
   it('says what the holding tension leaves out while something carried has no mass', async () => {

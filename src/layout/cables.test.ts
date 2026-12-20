@@ -232,6 +232,14 @@ describe('a cable and the joint it crosses', () => {
     expect(at(assembly, shoulder).cableNm).toBeGreaterThan(0);
   });
 
+  it('gives what the cable takes off the lifting case where a person lifting asks more', () => {
+    const { assembly, shoulder } = tendonArm(300, 50);
+    const human = { ...assembly, brief: { statement: '', templateId: 'arm-human', requirements: [] } };
+    // 50 N at 45 degrees, 200 mm out: it outpulls the bare arm, so the motor holds that down, but helps it lift 25 lb.
+    expect(at(assembly, shoulder).cableNm).toBeGreaterThan(0);
+    expect(at(human, shoulder).cableNm).toBeCloseTo(-50 * 0.2 / Math.SQRT2, 4);
+  });
+
   it('counts the cable in the check of the motor mounted on that joint', () => {
     const { assembly, shoulder, cableId } = tendonArm(300, 20);
     // A motor on the joint, and a bearing on it for the motor to turn.

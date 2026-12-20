@@ -115,7 +115,10 @@ export interface LiftCase {
   bodyKg: number;
 }
 
-export type Need = { ok: true; need: TorqueNeed } | { ok: false; why: string };
+/** Whether a person lifting asks more of the joint than the design's own payload does. */
+export const liftGoverns = <T extends Pick<TorqueNeed, 'lift' | 'designNm'>>(need: T): need is T & { lift: LiftCase } => need.lift !== null && need.lift.totalNm > need.designNm;
+
+export type Need = { ok: true; need: TorqueNeed } | { ok: false; why: string; /** Too many slides to try. */ unsettled?: true };
 
 export const stated = (needs: ReadonlyMap<string, StatedNeed>, id: string): StatedNeed | undefined => {
   const need = needs.get(id);
@@ -298,7 +301,7 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
   };
   const travels = travelsOf(assembly, rebuilt).filter(travel => beyondIds.includes(travel.baseId));
   const worst = atWorst(travels, shift => figuresOf(chain, shift), figures => figures.totalNm);
-  if (!worst) return { ok: false, why: tooManySlides(mate.name) };
+  if (!worst) return { ok: false, why: tooManySlides(mate.name), unsettled: true };
   const { outward: _outward, moment: _moment, ...figures } = worst.result;
   const driven = mate.drive?.rotationRadPerS ?? null;
   const peakRadPerS = driven !== null && driven > 0 ? driven : 2 * spanRad / moveS;

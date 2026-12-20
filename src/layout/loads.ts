@@ -7,11 +7,11 @@ import type { LibraryItem } from '../library/catalog';
 import { motorDriveOf } from '../library/driveRecord';
 import { itemFor, type LibraryView } from '../library/view';
 import {
-  candidates, DEFAULT_GEAR_EFFICIENCY, figuresOf, judge, kilograms, metres, setMotorDrive, stated, swingOf,
+  candidates, DEFAULT_GEAR_EFFICIENCY, figuresOf, judge, kilograms, liftGoverns, metres, setMotorDrive, stated, swingOf,
   type Candidate, type Chain, type TorqueNeed, type Verdict,
 } from '../library/motorTorque';
 import { liftsForAPerson, personArm } from '../library/lifting';
-import { atWorst, tooManySlides, travelsOf, type Shift, type Travel } from '../library/travel';
+import { atWorst, HOLD_SLIDES, tooManySlides, travelsOf, type Shift, type Travel } from '../library/travel';
 import { graspWorld } from '../precision/grasp';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutPoint, type Mate } from '../precision/documents';
 import { massPending, partCenter, partMassKg } from '../precision/massProperties';
@@ -20,7 +20,7 @@ import { STANDARD_GRAVITY } from '../precision/studies';
 import { componentBounds } from '../precision/useAssembly';
 import { cableForceAlong, cablesAcross, holdingTorque, type CableHold, type Held } from './cables';
 import {
-  beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, linkLengthMm, pointOf, positionOf, stretchedReachMm,
+  beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, linkLengthMm, linksAt, otherEnd, pointOf, positionOf, stretchedReachMm,
 } from './geometry';
 import { asDrawn, carriersOf, handJoints, hasMate, isMotor, LAYOUT_JOINT, mountedAt, mountOf, turningMateAt } from './mounts';
 import { STAND_IN_MATERIAL } from './parts';
@@ -44,7 +44,7 @@ export interface JointLoad {
   need: TorqueNeed | null;
   /** The force that holds a sliding joint, N. */
   forceN: number | null;
-  /** How much the cables add to the holding torque, N·m: below zero they help. */
+  /** How much the cables add to the holding torque of the case that governs, N·m: below zero they help. */
   cableNm: number;
   /** The names of the cables that pull across this joint. */
   cables: string[];
@@ -152,15 +152,31 @@ function carriedBy(assembly: AssemblyDocument, layout: Layout, pointId: string, 
   return out;
 }
 
-/** The slides that move part of what a joint turns: those that slide on something it carries. A slide the
- * layout made takes the stand-ins drawn beyond it along. */
-function travelsBeyond(assembly: AssemblyDocument, layout: Layout, carried: Carried, travels: readonly Travel[]): Travel[] {
+/** The slides that move part of what a joint turns: those that slide on something it carries. Each takes along
+ * what it moves through mates, and all that is drawn beyond the links among that: points, stand-ins and what is
+ * mounted there. */
+function travelsBeyond(assembly: AssemblyDocument, layout: Layout, pointId: string, points: ReadonlySet<string>, carried: Carried, travels: readonly Travel[]): Travel[] {
+  const carriers = carriersOf(assembly);
   return travels.filter(travel => carried.ids.has(travel.baseId)).map(travel => {
     const at = assembly.mates.find(mate => mate.id === travel.mateId)!.metadata[LAYOUT_JOINT];
     const beyond = typeof at === 'string' ? beyondOf(layout, at) : null;
-    if (!beyond?.ok) return travel;
-    const drawn = layout.standIns.filter(item => beyond.links.has(item.id) || (isBox(item) && beyond.points.has(item.shape.atId))).map(item => item.id);
-    return { ...travel, moves: new Set([...travel.moves, ...drawn, ...beyond.points]) };
+    const standIns = new Set(beyond?.ok ? beyond.links : []);
+    for (const item of assembly.instances) {
+      const standInId = travel.moves.has(item.id) && mountOf(item)?.standInId;
+      if (standInId) standIns.add(standInId);
+    }
+    // A point stays where it is when the joint reaches it without a link that slides.
+    const staying = new Set([pointId]);
+    for (const id of staying) for (const link of linksAt(layout, id)) if (!standIns.has(link.id)) staying.add(otherEnd(link, id));
+    const moved = new Set([...points].filter(id => !staying.has(id)));
+    for (const item of layout.standIns) {
+      if (isLink(item) ? moved.has(item.shape.from) && moved.has(item.shape.to) : isBox(item) && moved.has(item.shape.atId)) standIns.add(item.id);
+    }
+    const mounted = assembly.instances.filter(item => {
+      const carrier = assembly.instances.find(other => other.id === carriers.get(item.id)), mount = carrier && mountOf(carrier);
+      return mount && (mount.pointId !== undefined ? moved.has(mount.pointId) : standIns.has(mount.standInId));
+    }).map(item => item.id);
+    return { ...travel, moves: new Set([...travel.moves, ...standIns, ...moved, ...mounted]) };
   });
 }
 
@@ -181,9 +197,9 @@ function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Lay
     // What the cables would have to be tensioned to is read from the loads of the case that governs.
     const held: Held[][] = [];
     const figures = figuresOf({ ...chain, hold: loads => { held.push(loads); return holdingTorque(moved, origin, axis, points, loads).staticNm; } }, shift);
-    return { ...figures, moved, held: held[figures.lift && figures.lift.totalNm > figures.designNm ? 1 : 0]! };
+    return { ...figures, moved, held: held[liftGoverns(figures) ? 1 : 0]! };
   }, figures => figures.totalNm, cabled ? 3 : 0);
-  if (!worst) return { why: tooManySlides(point.name), unsettled: true };
+  if (!worst) return { why: `${tooManySlides(point.name)} ${HOLD_SLIDES}`, unsettled: true };
   const { outward: _outward, moment: _moment, held, moved, ...figures } = worst.result;
   const { cables, holds } = holdingTorque(moved, origin, axis, points, held);
 
@@ -195,7 +211,7 @@ function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Lay
     spanRad, span, cycleS, cycle, accelerationRadS2,
     speedRpm: (stateSpeed ? driven : 2 * spanRad / moveS) * 60 / (2 * Math.PI), speed: stateSpeed ? 'stated' : 'move', vertical: Math.abs(axis.z) > 0.99,
   };
-  return { need, cableNm: need.cableNm, cables, holds };
+  return { need, cableNm: liftGoverns(need) ? need.lift.cableNm : need.cableNm, cables, holds };
 }
 
 /** The force that holds a sliding joint where it is: gravity and the cables, along its axis. */
@@ -248,7 +264,7 @@ function loadOn(assembly: AssemblyDocument, layout: Layout, point: LayoutPoint &
   // The mate the motor turns says how far and how fast, when it is at this joint; else the one the layout made here.
   const mates = [...assembly.mates.filter(item => item.metadata[LAYOUT_JOINT] === point.id && item.kind === 'revolute'), ...byHand.map(item => item.mate)];
   const mateId = asked ? asked.mateId : drive?.mateId;
-  Object.assign(load, turning(mates.find(item => item.id === mateId) ?? mates[0], assembly, layout, point, carried, beyond.points, context, travelsBeyond(assembly, layout, carried, travels)));
+  Object.assign(load, turning(mates.find(item => item.id === mateId) ?? mates[0], assembly, layout, point, carried, beyond.points, context, travelsBeyond(assembly, layout, point.id, beyond.points, carried, travels)));
   if (!load.need) return load;
   const efficiency = drive?.efficiency ?? DEFAULT_GEAR_EFFICIENCY;
   const factor = Math.max(motor?.demand?.safetyFactor ?? 0, context.safetyFactor);
