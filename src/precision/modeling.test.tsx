@@ -8,6 +8,7 @@ import type { SketchPresentation } from './SketchScene';
 import type { DimensionContent } from './ProjectedDimensions';
 import type { SketchLabel } from './sketchLabels';
 import { loadSketchSolver } from './sketchSolver';
+import { addPoint } from '../test/workspaceSteps';
 
 const spies = vi.hoisted(() => ({
   events: null as unknown,
@@ -61,15 +62,10 @@ const tree = () => within(screen.getByRole('navigation', { name: 'Feature tree' 
 const row = (name: string | RegExp) => tree().getByRole('button', { name });
 const status = () => screen.getByRole('contentinfo');
 const unavailable = (name: string) => expect(commands().getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
-const addPoint = (u: number, v: number) => {
-  if (!screen.queryByLabelText('Point U (mm)')) fireEvent.click(screen.getByRole('button', { name: 'Enter coordinates' }));
-  fireEvent.change(screen.getByLabelText('Point U (mm)'), { target: { value: String(u) } });
-  fireEvent.change(screen.getByLabelText('Point V (mm)'), { target: { value: String(v) } });
-  click('Add point');
-};
 const enterLength = (label: string, value: string, submit: string) => {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  click(submit);
+  const field = screen.getByRole('textbox', { name: label });
+  fireEvent.change(field, { target: { value } });
+  fireEvent.click(within(field.closest<HTMLElement>('section, form')!).getByRole('button', { name: submit }));
 };
 
 async function workspace() {

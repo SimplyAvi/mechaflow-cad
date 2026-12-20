@@ -553,6 +553,34 @@ test('a bearing seat is sized by its bearing and follows the bearing joined to i
     await command(page, 'Bearing seat');
     await choose(page, 'Where it goes', 'Top face');
     await expect(page.getByText(/Bore ⌀ 22 mm H7 \(\+21 \/ 0 µm\), 7 mm deep, on a shoulder with a ⌀ 20 mm bore/)).toBeVisible();
+    // One press opens the load, even in a short window where the buttons lie over most of the question.
+    await page.setViewportSize({ width: 1440, height: 700 });
+    const peek = await page.getByText('Will it hold?').evaluate(node => {
+      const form = node.closest('form')!, foot = form.querySelector('.panel-actions')!, shown = 10;
+      form.parentElement!.scrollTop += node.getBoundingClientRect().top + shown - foot.getBoundingClientRect().top;
+      const { left, top } = node.getBoundingClientRect();
+      return { x: left + 20, y: top + shown / 2, shown: foot.getBoundingClientRect().top - top };
+    });
+    expect(Math.abs(peek.shown - 10)).toBeLessThan(2);
+    await page.mouse.move(peek.x, peek.y);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.getByRole('textbox', { name: 'Radial load (N)' })).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // The verdict is read where it appears: nothing lies over it, nor over the load being typed.
+    await page.getByRole('textbox', { name: 'Radial load (N)' }).fill('400');
+    const axial = page.getByRole('textbox', { name: 'Axial load on the shoulder (N)' });
+    await axial.fill('150');
+    // A new part has no material yet, which the verdict says.
+    const verdict = page.getByRole('status').filter({ hasText: /^Not checked\. This part has no yield strength/ });
+    for (const shown of [verdict, axial]) {
+      await expect(shown).toBeInViewport({ ratio: 1 });
+      // Asked again if need be: the verdict goes for a moment while the kernel builds the load just typed.
+      await expect.poll(() => shown.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        return [box.top + 2, box.bottom - 2].every(y => node.contains(document.elementFromPoint(box.left + box.width / 2, y)));
+      })).toBe(true);
+    }
     await page.screenshot({ path: testInfo.outputPath('bearing-seat-panel.png') });
     await page.getByRole('button', { name: 'Cut seat' }).click();
     await expect(tree(page).getByRole('button', { name: /^Bearing seat 1/ })).toBeVisible();

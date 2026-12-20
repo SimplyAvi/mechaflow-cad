@@ -1,7 +1,7 @@
 // The four steps of measuring from photos, with rendered photos read by the real OpenCV.
 /// <reference types="node" />
 import { createRequire } from 'node:module';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MeasuredReference } from '../../precision/documents';
 import { unitsFor } from '../../units/units';
@@ -326,6 +326,18 @@ describe('measuring from photos', () => {
     view.unmount();
     expect(dispose).toHaveBeenCalled();
   }, 60_000);
+
+  it('lets go of a photo still being read when it closes, and starts no worker for it', async () => {
+    let read = (_photo: RenderedPhoto) => {};
+    const made = vi.fn(() => ({ find: vi.fn(), solve: vi.fn(), dispose: vi.fn() }));
+    const view = render(<PhotoDialog reference={newReference('2026-12-19')} units={unitsFor('metric')} onFill={vi.fn()} onClose={vi.fn()}
+      vision={made} decode={() => new Promise<RenderedPhoto>(resolve => { read = resolve; })} />);
+    toPhotos();
+    add('from above', 'above');
+    view.unmount();
+    await act(async () => read(photoNamed('above')));
+    expect(made).not.toHaveBeenCalled();
+  });
 
   it('closes at once when no photo has been added', () => {
     const { onClose } = open();

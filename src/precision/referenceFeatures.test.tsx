@@ -10,6 +10,7 @@ import { loadSketchSolver } from './sketchSolver';
 import type { Highlight } from './TopologyScene';
 import type { SketchPresentation } from './SketchScene';
 import type { KernelSolid } from '../kernel/types';
+import { addPoint, fill } from '../test/workspaceSteps';
 
 const spies = vi.hoisted(() => ({ events: null as unknown, setParts: vi.fn(), setPicking: vi.fn(), setSketch: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
@@ -47,17 +48,10 @@ const command = (name: string) => fireEvent.click(commands().getByRole('button',
 const region = (name: string | RegExp) => within(screen.getByRole('region', { name }));
 const press = (name: string, inside: string | RegExp) => fireEvent.click(region(inside).getByRole('button', { name }));
 const tree = () => within(screen.getByRole('navigation', { name: 'Feature tree' }));
-const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const status = () => screen.getByRole('contentinfo');
 const shownSolid = () => (spies.setParts.mock.lastCall![0] as { feature: { kind: string; solid?: { volumeMm3: number } }; ghost?: boolean }[])[0];
 const volume = () => shownSolid().feature.solid!.volumeMm3;
 const picking = () => spies.setPicking.mock.lastCall as [string | null, Highlight];
-const addPoint = (u: number, v: number) => {
-  if (!screen.queryByLabelText('Point U (mm)')) press('Enter coordinates', 'Sketch');
-  fill('Point U (mm)', String(u));
-  fill('Point V (mm)', String(v));
-  press('Add point', 'Sketch');
-};
 
 async function workspace(createKernel: () => GeometryKernel = inProcessKernel) {
   const memory = memoryProject();
@@ -68,6 +62,16 @@ async function workspace(createKernel: () => GeometryKernel = inProcessKernel) {
     return view;
   };
   return { view: await mount(), mount, documents: new SavedDocuments(memory.workspace.project('projects/my-project')) };
+}
+
+/** The in-process kernel, whose answers can be held back. */
+function heldKernel() {
+  let release = () => {}, held = Promise.resolve();
+  const create = (): GeometryKernel => {
+    const kernel = inProcessKernel();
+    return { ...kernel, evaluate: async (part, options) => { await held; return kernel.evaluate(part, options); } };
+  };
+  return { create, hold: () => { held = new Promise<void>(resolve => { release = resolve; }); }, release: () => release() };
 }
 
 /** An 80 x 30 x 10 plate on XY. */
@@ -184,6 +188,56 @@ describe('planes, patterns, polygons and threads in the workspace', () => {
     // The plane stays in the tree, and can be offset further to move what is drawn on it.
     fireEvent.doubleClick(tree().getByRole('button', { name: /Plane 1/ }));
     expect(await screen.findByLabelText('Offset (mm)')).toHaveValue('10');
+  });
+
+  it('finishes a change whose check is still running when another panel opens, and says when it is cancelled', async () => {
+    const kernel = heldKernel();
+    await workspace(kernel.create);
+    plate();
+    const hole = async () => {
+      command('Hole');
+      await choose('Start face', /^Top face/);
+      fill('Center X (mm)', '20');
+      fill('Diameter (mm)', '4.2');
+    };
+    await hole();
+    kernel.hold();
+    press('Create hole', 'Hole');
+    press('Cancel', 'Hole');
+    await act(async () => kernel.release());
+    expect(status()).toHaveTextContent('Hole cancelled before it was applied.');
+    expect(tree().queryByRole('button', { name: /^Hole 1/ })).toBeNull();
+
+    await hole();
+    kernel.hold();
+    press('Create hole', 'Hole');
+    command('Datum plane');
+    await act(async () => kernel.release());
+    await created('Hole made');
+    expect(tree().getByRole('button', { name: /^Hole 1/ })).toBeVisible();
+    // The panel opened meanwhile stays open.
+    expect(screen.getByRole('region', { name: 'Plane' })).toBeVisible();
+  });
+
+  it('says why a checked change could not be applied, and leaves the part as it was', async () => {
+    let astray = false;
+    await workspace(() => {
+      const kernel = inProcessKernel();
+      return { ...kernel, evaluate: async (part, options) => {
+        const result = await kernel.evaluate(part, options);
+        // A position no document can hold, so recording it is refused after the check has passed.
+        return astray ? { ...result, holes: Object.fromEntries(part.features.map(item => [item.id, [Infinity, 0] as [number, number]])) } : result;
+      } };
+    });
+    plate();
+    command('Hole');
+    await choose('Start face', /^Top face/);
+    fill('Center X (mm)', '20');
+    fill('Diameter (mm)', '4.2');
+    astray = true;
+    press('Create hole', 'Hole');
+    expect(await region('Hole').findByRole('alert')).not.toBeEmptyDOMElement();
+    expect(tree().queryByRole('button', { name: /^Hole 1/ })).toBeNull();
   });
 
   it('patterns a hole and mirrors it, picking in the view or from the lists', async () => {

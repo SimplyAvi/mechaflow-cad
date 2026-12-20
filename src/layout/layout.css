@@ -41,6 +41,8 @@
 .layout-joint dl div:first-child dt, .layout-joint dl div:first-child dd { color: var(--pw-graphite); font-weight: 600; }
 .layout-motors { margin: 0; padding: 0; list-style: none; }
 .layout-motors li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; }
+/* The words beside a button wrap; its label stays on one line. */
+.layout-motors li > button { flex: none; white-space: nowrap; }
 .precision-app .layout-link { min-height: 28px; margin-top: 4px; padding: 2px 0; color: var(--pw-blue); text-align: left; text-decoration: underline; }
 
 /* A tension cable: its verdict, then what it runs over, folded until asked for. */

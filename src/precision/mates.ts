@@ -202,6 +202,13 @@ export function mateTree(assembly: AssemblyDocument, hold?: string): MateTree {
   return tree;
 }
 
+/** What a joint moves: the component it holds and everything that hangs from that one through mates. */
+export function movedBy(tree: MateTree, joint: Joint): string[] {
+  const moved = [joint.childId];
+  for (const id of moved) moved.push(...tree.joints.filter(item => item.parentId === id).map(item => item.childId));
+  return moved;
+}
+
 /** A slider that follows a pinion, with its travel taken from the turn of the revolute mate it names:
  * that mate's value in `turns` if it is being solved, else where it stands now. */
 function followedValues(assembly: AssemblyDocument, mate: Mate, values: JointValues, turns: ReadonlyMap<string, number>): JointValues {

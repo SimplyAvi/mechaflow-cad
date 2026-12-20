@@ -8,7 +8,7 @@ import type { CheckInput } from '../checks/types';
 import materials from '../../schema/materials.json';
 import { evaluatePart } from '../kernel/evaluate';
 import { Euler, Matrix4, Vector3 } from 'three';
-import { toFaceUV } from '../kernel/references';
+import { madeBy, toFaceUV } from '../kernel/references';
 import { kernelPart } from '../kernel/types';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import {
@@ -20,14 +20,15 @@ import type { Rebuilt } from '../precision/partSolid';
 import { addSnapMate } from '../precision/mates';
 import { acceptProposals, pendingProposals } from '../precision/proposals';
 import { addPoint, closeLoop, finishSketch, newDraft, newSketch } from '../precision/sketchDraft';
+import { frameUv, normalFrame } from '../precision/planes';
 import { add, drilled } from '../test/drawingParts';
 import { METRIC } from '../units/units';
 import { itemById } from './catalog';
-import { dowelEnd, holesOf, proposeStandardParts } from './fasteners';
+import { dowelEnd, holeKey, holesOf, keepsWalls, proposeStandardParts, withHoleDiameter } from './fasteners';
 import { holeFitNotes } from './holeFit';
 import { jointsOf } from './joints';
 import { setDemand, setShearPlane } from './part';
-import { proposePinSize } from './pinCheck';
+import { holesRefused, proposePinSize } from './pinCheck';
 import { pinJointsOf } from './pinJoints';
 import { buildReport } from '../report/rationale';
 import { analyzeFasteners } from './sizing';
@@ -42,12 +43,17 @@ beforeAll(async () => { kernel = await OcctKernel.init(); });
 
 const solids = new WeakMap<PartDocument, ReturnType<typeof evaluatePart>>();
 const evaluate = (part: PartDocument) => {
-  if (!solids.has(part)) solids.set(part, evaluatePart(kernel, kernelPart(part), { drawing: true }));
+  if (!solids.has(part)) solids.set(part, evaluatePart(kernel, kernelPart(part)));
   return solids.get(part)!;
 };
 const rebuilt: Rebuilt = part => {
-  const { solid } = evaluate(part);
-  return solid ? { solid, revision: part.versionId } : null;
+  const { solid, failure } = evaluate(part);
+  return solid ? { solid, revision: part.versionId, failure } : null;
+};
+
+const builds: NonNullable<CheckInput['builds']> = part => {
+  const { solid, failure } = evaluate(part);
+  return { solid, failure: failure?.message ?? null };
 };
 
 /** A closed outline drawn on `plane` and extruded. */
@@ -160,7 +166,7 @@ describe('a pin as its own part', () => {
     const dowel = newFastenerPart(firstPin);
     expect(dowel.name).toBe('Ø6 × 20 hardened dowel pin');
     expect(evaluate(dowel).failure).toBeNull();
-    expect(evaluate(dowel).drawing!.bounds).toEqual([[expect.closeTo(-3, 3), expect.closeTo(-3, 3), expect.closeTo(-20, 3)], [expect.closeTo(3, 3), expect.closeTo(3, 3), expect.closeTo(0, 3)]]);
+    expect(evaluatePart(kernel, kernelPart(dowel), { drawing: true }).drawing!.bounds).toEqual([[expect.closeTo(-3, 3), expect.closeTo(-3, 3), expect.closeTo(-20, 3)], [expect.closeTo(3, 3), expect.closeTo(3, 3), expect.closeTo(0, 3)]]);
 
     const pin = newFastenerPart({ component: 'pin', type: 'clevis', diameterMm: 8, lengthMm: 40, grade: 'St' });
     const { solid, failure } = evaluate(pin);
@@ -595,6 +601,278 @@ describe('placing a pin in the holes made for it', () => {
       const grown = acceptAll(proposePinSize(assembly, [joint.id], 8, sharedView, rebuilt));
       expect(pinRow(loaded(grown, 100))).toMatchObject({ state: 'pass' });
       expect(sketchOf(grown.parts.find(part => part.name === 'Lever')!)!.entities.flatMap(entity => entity.kind === 'circle' ? [entity.radius] : [])).toEqual([2]);
+    });
+  });
+
+  describe('a hole whose wall is cut back', () => {
+    const rectangle = (width: number, height: number): [number, number][] => [[0, 0], [width, 0], [width, height], [0, height]];
+    /** A 40 × 20 × 20 block with a hole, Ø4 unless said, drawn at [10, 10] in its sketch. */
+    const piloted = (name: string, diameterMm = 4): PartDocument => {
+      const part = { ...newFastenerPart(firstPin), name, features: [], body: null } as PartDocument;
+      const outer = closeLoop(rectangle(40, 20).reduce((value, uv) => addPoint(value, uv, 'line'), newDraft(newSketch(part.datumPlanes.find(item => item.plane === 'XY')!.id))));
+      const sketched = finishSketch(part, addPoint(addPoint(newDraft(outer.sketch), [10, 10], 'circle'), [10 + diameterMm / 2, 10], 'circle').sketch);
+      return extrudeSketch(sketched, sketchOf(sketched)!.id, 20);
+    };
+    /** The last hole of a part with its rims broken by `distanceMm`: those on the face at each height given. */
+    const chamfered = (part: PartDocument, heights: number[], distanceMm = 1): PartDocument => {
+      const hole = part.features.filter(item => item.kind === 'hole').at(-1)!;
+      const rims = evaluate(part).solid!.edges.filter(edge => edge.ref?.faces.some(face => madeBy(face, 'wall', hole.id)) && heights.some(z => Math.abs(edge.midpoint[2] - z) < 1e-6));
+      expect(rims).toHaveLength(heights.length);
+      const made = add(part, 'chamfer', { edges: rims.map(edge => edge.ref!), distanceMm });
+      expect(evaluate(made).failure).toBeNull();
+      return made;
+    };
+    /** A slot from 4 to 16 mm up the block, cut in from its front and stopping short of one end. */
+    const slotted = (part: PartDocument): PartDocument => {
+      const side = evaluate(part).solid!.faces.find(item => item.normal?.[1] === -1)!, frame = normalFrame(side.normal!, side.center);
+      const corners: Vec3[] = [[5, 0, 4], [41, 0, 4], [41, 0, 16], [5, 0, 16]];
+      const sketched = finishSketch(part, closeLoop(corners.reduce((value, point) => addPoint(value, frameUv(frame, point), 'line'), newDraft(newSketch(side.ref)))).sketch);
+      const made = add(sketched, 'cut', { sketchId: sketched.features.at(-1)!.id, depthMm: null });
+      expect(evaluate(made).failure).toBeNull();
+      return made;
+    };
+    const read = (part: PartDocument) => holesOf(part, rebuilt).map(hole => ({
+      diameterMm: hole.diameterMm, from: Math.round(hole.from[2] * 1e3) / 1e3, to: Math.round((hole.from[2] + hole.lengthMm) * 1e3) / 1e3,
+      wall: hole.built!.map(({ fromMm, toMm }) => [fromMm, toMm].map(value => Math.round((hole.from[2] + value) * 1e3) / 1e3)),
+    })).sort((a, b) => a.diameterMm - b.diameterMm || a.from - b.from);
+    const alone = (part: PartDocument) => fastened({ ...newAssembly('One'), parts: [part], instances: [place(part, 'base', true)] });
+
+    it.each([
+      ['on one rim', [20], [[0, 19]]],
+      ['on both rims', [0, 20], [[1, 19]]],
+    ])('reads a dowel hole drilled over a sketched pilot and chamfered %s as one hole from face to face', (_, heights, wall) => {
+      const base = chamfered(pinHole(piloted('Base'), [0, 0, 1], [10, 10, 20], DOWEL), heights);
+      expect(read(base)).toEqual([{ diameterMm: 6, from: 0, to: 20, wall }]);
+      const assembly = alone(base), [joint] = pinsOf(assembly);
+      expect([joint.reference.lengthMm, joint.holes.map(hole => hole.diameterMm)]).toEqual([20, [6]]);
+      expect(pinRow(loaded(assembly, 100))).toMatchObject({ state: 'pass' });
+    });
+
+    it('runs a hole out to the face past a fillet at its mouth, and not past one at the bottom of a blind hole', () => {
+      const bored = pinHole(outline('Base', 'XY', rectangle(40, 20), 20), [0, 0, 1], [10, 10, 20], DOWEL, 16), hole = bored.features.at(-1)!;
+      const filleted = (z: number) => {
+        const rim = evaluate(bored).solid!.edges.find(edge => edge.ref?.faces.some(face => madeBy(face, 'wall', hole.id)) && Math.abs(edge.midpoint[2] - z) < 1e-6)!;
+        return add(bored, 'fillet', { edges: [rim.ref!], radiusMm: 1 });
+      };
+      expect(read(filleted(20))).toEqual([{ diameterMm: 6, from: 4, to: 20, wall: [[4, 19]] }]);
+      expect(read(filleted(4))).toEqual([{ diameterMm: 6, from: 5, to: 20, wall: [[5, 20]] }]);
+    });
+
+    it.each([
+      ['sketched', 'top', 20, [0, 19]], ['sketched', 'bottom', 0, [1, 20]],
+      ['drilled', 'top', 20, [0, 19]], ['drilled', 'bottom', 0, [1, 20]],
+    ] as const)('runs a %s hole out to the face past a chamfer on its %s rim whose outer edge is filleted', (made, _, z, wall) => {
+      const bored = made === 'sketched' ? piloted('Base', 6) : pinHole(outline('Base', 'XY', rectangle(40, 20), 20), [0, 0, 1], [10, 10, 20], DOWEL);
+      const rimAt = (part: PartDocument, radiusMm: number) => {
+        const rims = evaluate(part).solid!.edges.filter(edge => edge.ref && [0, 1, 2].every(i => Math.abs(edge.midpoint[i] - [10, 10, z][i]) <= [radiusMm, radiusMm, 0][i] + 1e-6));
+        expect(rims).toHaveLength(1);
+        return [rims[0].ref!];
+      };
+      const broken = add(bored, 'chamfer', { edges: rimAt(bored, 3), distanceMm: 1 });
+      const base = add(broken, 'fillet', { edges: rimAt(broken, 4), radiusMm: 1 });
+      expect(evaluate(base).failure).toBeNull();
+      expect(read(base)).toEqual([{ diameterMm: 6, from: 0, to: 20, wall: [wall] }]);
+      if (made === 'drilled') expect(pinsOf(alone(base))[0].reference.lengthMm).toBe(20);
+    });
+
+    it('reads a blind hole chamfered over a through pilot as each of them where it is', () => {
+      const base = chamfered(pinHole(piloted('Base'), [0, 0, 1], [10, 10, 20], DOWEL, 16), [20]);
+      expect(read(base)).toEqual([{ diameterMm: 4, from: 0, to: 4, wall: [[0, 4]] }, { diameterMm: 6, from: 4, to: 20, wall: [[4, 19]] }]);
+      expect(pinRow(loaded(alone(base), 100))).toMatchObject({ state: 'pass' });
+    });
+
+    const sketchedAtPinSize = (): PartDocument => {
+      const part = piloted('Fork'), sketch = sketchOf(part)!;
+      return slotted({ ...part, features: part.features.map(feature => feature.id !== sketch.id ? feature : { ...sketch, entities: sketch.entities.map(entity => entity.kind === 'circle' ? { ...entity, radius: 3 } : entity) }) });
+    };
+
+    it.each([
+      // A hole feature is read as one hole for each wall it crosses, a sketched circle as one hole with both.
+      ['drilled over a sketched pilot', () => pinHole(slotted(piloted('Fork')), [0, 0, 1], [10, 10, 20], PIN), [{ diameterMm: 6, from: 0, to: 4, wall: [[0, 4]] }, { diameterMm: 6, from: 16, to: 20, wall: [[16, 20]] }]],
+      ['sketched at the size of the pin', sketchedAtPinSize, [{ diameterMm: 6, from: 0, to: 20, wall: [[0, 4], [16, 20]] }]],
+    ])('reads the two ears of a slotted fork, its hole %s, and the slot between them as open', (_, made, holes) => {
+      const fork = made();
+      expect(read(fork)).toEqual(holes);
+      // A tongue in the slot puts the pin across two planes.
+      const tongue = pinHole(outline('Tongue', 'XY', rectangle(20, 20), 12), [0, 0, 1], [10, 10, 12], PIN);
+      const assembly = fastened({ ...newAssembly('Hinge'), parts: [fork, tongue], instances: [place(fork, 'fork', true), { ...place(tongue, 'tongue'), positionMm: [0, 0, 4] }] });
+      expect(pinRow(loaded(assembly, 100))).toMatchObject({ state: 'pass', why: expect.stringContaining('across 2 shear planes') });
+    });
+
+    it('says a pin standing only in the slot does not reach the fork, whose hole is drawn right across it', () => {
+      // A 12 mm dowel, placed in a plate and then moved to stand in the fork's 12 mm slot, remembering the fork.
+      const plate = pinHole(outline('Plate', 'XY', rectangle(20, 20), 12), [0, 0, 1], [10, 10, 12], { ...DOWEL, type: 'dowel', grade: 'St' });
+      const held = fastened({ ...newAssembly('Gap'), parts: [plate], instances: [place(plate, 'plate', true)] }), [joint] = pinsOf(held);
+      expect(joint.reference.lengthMm).toBe(12);
+      const fork = sketchedAtPinSize(), [circle] = holesOf(fork, rebuilt);
+      const pin = { ...joint.pin, positionMm: [10, 10, 16] as Vec3, metadata: { joint: { hardware: [], holes: [{ instanceId: 'fork', ref: circle.ref }] } } };
+      const assembly: AssemblyDocument = { ...held, parts: [...held.parts, fork], instances: [...held.instances.filter(item => item.id !== 'plate' && item.id !== joint.id), place(fork, 'fork', true), pin] };
+      expect(pinRow(loaded(assembly, 100))).toMatchObject({ state: 'fail', why: expect.stringContaining('does not reach into Fork') });
+    });
+
+    it('takes a clevis pin through chamfered ears from face to face, and counts the chamfers in what it must pass', () => {
+      const hinge = clevis(), [fork, tongue] = hinge.parts;
+      const hole = fork.features.filter(item => item.kind === 'hole').at(-1)!;
+      const rims = evaluate(fork).solid!.edges.filter(edge => edge.ref?.faces.some(face => madeBy(face, 'wall', hole.id)) && [0, 20].some(x => Math.abs(edge.midpoint[0] - x) < 1e-6));
+      expect(rims).toHaveLength(2);
+      const broken = add(fork, 'chamfer', { edges: rims.map(edge => edge.ref!), distanceMm: 1.5 });
+      expect(evaluate(broken).failure).toBeNull();
+      // Each ear keeps its own mouth: the other ear's chamfer is not on its hole, though both are one hole feature's.
+      expect(holesOf(broken, rebuilt).map(item => [Number(item.lengthMm.toFixed(3)), ...item.built!.map(wall => Number((wall.toMm - wall.fromMm).toFixed(3)))])).toEqual([[4, 2.5], [4, 2.5]]);
+      const assembly = fastened({ ...hinge, parts: [broken, tongue], instances: [place(broken, 'fork', true), hinge.instances[1]] }), [joint] = pinsOf(assembly);
+      const plain = pinsOf(fastened(hinge))[0];
+      // The head sits on the face, not down the chamfer, and the pin is as long as through ears left square.
+      expect([joint.pin.positionMm[0], joint.reference.lengthMm]).toEqual([plain.pin.positionMm[0], plain.reference.lengthMm]);
+      expect([Math.min(...joint.holes.map(item => item.low)), Math.max(...joint.holes.map(item => item.high))]).toEqual([expect.closeTo(-20, 3), expect.closeTo(0, 3)]);
+      expect(pinRow(loaded(assembly, 100))).toMatchObject({ state: 'pass' });
+    });
+  });
+
+  describe('a pin size the parts cannot take', () => {
+    /** Three plates `width` wide, stacked, each holed for a Ø6 clevis pin, with 15 kN across it: Ø10 would carry it. */
+    const stack = (width: number) => {
+      const plates = ['Lower ear', 'Tongue', 'Upper ear'].map(name => pinHole(outline(name, 'XY', [[0, 0], [width, 0], [width, 30], [0, 30]], 5), [0, 0, 1], [width / 2, 15, 5], PIN));
+      const assembly = fastened({ ...newAssembly('Ears'), parts: plates, instances: plates.map((part, i) => ({ ...place(part, `plate-${i}`, i === 0), positionMm: [0, 0, i * 5] as Vec3 })) });
+      return loaded(assembly, 15000);
+    };
+
+    it('offers the size where every part builds with it', () => {
+      const row = pinRow(stack(20));
+      expect(row.remedies).toMatchObject([{ label: 'Review: change the pin to Ø10 mm' }]);
+      expect(row.trials!.map(part => part.name)).toEqual(['Lower ear', 'Tongue', 'Upper ear']);
+    });
+
+    it('offers no size where the hole would cut a part in two, and says so', () => {
+      const row = pinRow(stack(9));
+      expect(row).toMatchObject({ state: 'fail' });
+      expect(row.remedies).toBeUndefined();
+      expect(row.fix).toBe('No larger clevis pin fits these holes. With a Ø10 mm hole, Lower ear does not build. This would split the part into separate pieces. A part is one solid. Use a stronger steel, more shear planes or a lower load, or give the part more material around the hole.');
+    });
+
+    it('offers nothing until the parts have been built to find out', () => {
+      const assembly = stack(20);
+      const row = runChecks({ ...input(assembly), builds: part => part.versionId.includes(':pin-') ? null : builds(part) }).checks.find(item => item.id.startsWith('pin:'))!;
+      expect(row.remedies).toBeUndefined();
+      expect(row.fix).toBe('Checking whether the parts can take a Ø10 mm hole. Also possible: a stronger steel, more shear planes or a lower load.');
+      expect(row.trials).toHaveLength(3);
+    });
+
+    /** `stack`, with the holes `fromTip` mm from the end of plates 20 mm wide. */
+    const nearTip = (fromTip: number, holed = (plate: PartDocument): PartDocument => pinHole(plate, [0, 0, 1], [10, 30 - fromTip, 5], PIN)) => {
+      const plates = ['Lower ear', 'Tongue', 'Upper ear'].map(name => holed(outline(name, 'XY', [[0, 0], [20, 0], [20, 30], [0, 30]], 5)));
+      return loaded(fastened({ ...newAssembly('Ears'), parts: plates, instances: plates.map((part, i) => ({ ...place(part, `plate-${i}`, i === 0), positionMm: [0, 0, i * 5] as Vec3 })) }), 15000);
+    };
+    const BROKEN = 'No larger clevis pin fits these holes. A Ø10 mm hole would break out of the side of Lower ear, so its wall would not go all the way round the pin. Use a stronger steel, more shear planes or a lower load, or give the part more material around the hole.';
+
+    // A Ø10 hole reaches 5 mm from its middle.
+    it.each([[4, false], [4.9, false], [5.1, true], [8, true]])('a hole %s mm from the tip of its part: a Ø10 pin offered is %s', (fromTip, offered) => {
+      const row = pinRow(nearTip(fromTip));
+      expect(row).toMatchObject({ state: 'fail', why: expect.stringContaining('will shear off') });
+      expect((row.remedies ?? []).map(remedy => remedy.label)).toEqual(offered ? ['Review: change the pin to Ø10 mm'] : []);
+      if (!offered) expect(row.fix).toBe(BROKEN);
+    });
+
+    it('offers no size where one ear of a fork would lose its whole end to the hole', () => {
+      // The left ear ends 4.5 mm above the middle of the hole, the right one 10 mm above it.
+      const hinge = clevis(), short = outline('Clevis', 'XZ', [[0, 0], [20, 0], [20, 24], [16, 24], [16, 4], [4, 4], [4, 18.5], [0, 18.5]], 20);
+      const y = evaluate(short).solid!.faces.find(face => face.normal?.[0] === 1)!.center[1];
+      const fork = pinHole(short, [1, 0, 0], [20, y, 14], PIN);
+      const tongue = pinHole(outline('Tongue', 'XZ', [[4, 6], [16, 6], [16, 24], [4, 24]], 20), [1, 0, 0], [16, y, 14], PIN);
+      const row = pinRow(loaded(fastened({ ...hinge, parts: [fork, tongue], instances: [place(fork, 'fork', true), place(tongue, 'tongue')] }), 15000));
+      expect(row.remedies).toBeUndefined();
+      expect(row.fix).toContain('A Ø10 mm hole would break out of the side of Clevis');
+    });
+
+    /** What a change of the one Ø6 hole of a part to `diameterMm` is refused for. */
+    const refusal = (part: PartDocument, diameterMm: number) => {
+      const [hole] = holesOf(part, rebuilt), after = withHoleDiameter(part, hole.ref, diameterMm), { solid, failure } = evaluate(after);
+      return holesRefused({ before: part, after, holes: [holeKey(hole.ref)] }, diameterMm, { solid, failure: failure?.message ?? null }, rebuilt);
+    };
+    const circles = (name: string, outer: number, inner?: number): PartDocument => {
+      const part = { ...newFastenerPart(firstPin), name, features: [], body: null } as PartDocument;
+      const sketch = [outer, ...inner ? [inner] : []].reduce((draft, radius) => addPoint(addPoint(draft, [0, 0], 'circle'), [radius, 0], 'circle'), newDraft(newSketch(part.datumPlanes.find(item => item.plane === 'XY')!.id))).sketch;
+      const sketched = finishSketch(part, sketch);
+      return extrudeSketch(sketched, sketchOf(sketched)!.id, 40);
+    };
+    /** A round bar or tube standing on XY, with a Ø6 hole cut across it. */
+    const crossed = (part: PartDocument): PartDocument => {
+      const sketched = finishSketch(part, addPoint(addPoint(newDraft(newSketch(part.datumPlanes.find(item => item.plane === 'XZ')!.id)), [0, 20], 'circle'), [3, 20], 'circle').sketch);
+      const made = add(sketched, 'cut', { sketchId: sketched.features.at(-1)!.id, depthMm: null });
+      expect(evaluate(made).failure).toBeNull();
+      return made;
+    };
+    const takesAcross = (part: PartDocument, diameterMm: number) => {
+      const ref = { kind: 'cut' as const, featureId: part.features.at(-1)!.id }, after = withHoleDiameter(part, ref, diameterMm), { solid } = evaluate(after);
+      return keepsWalls(after, [{ from: [0, 0, 20], axis: [0, 1, 0], lengthMm: 1, diameterMm: 6, ref, built: [] }], solid!);
+    };
+
+    it('takes a wider cross hole in a round bar or a tube, whose mouths are curved but closed', () => {
+      expect(takesAcross(crossed(circles('Bar', 10)), 10)).toBe(true);
+      expect(takesAcross(crossed(circles('Tube', 10, 9)), 10)).toBe(true);
+    });
+
+    it('takes a wider or a narrower hole where a smaller one crosses it halfway down, which leaves its wall closed above and below', () => {
+      const plate = pinHole(outline('Plate', 'XY', [[0, 0], [40, 0], [40, 30], [0, 30]], 8), [0, 0, 1], [20, 15, 8], PIN);
+      const side = evaluate(plate).solid!.faces.find(face => face.normal?.[1] === -1)!;
+      const greased = add(plate, 'hole', { face: side.ref, at: toFaceUV([20, 0, 4], side.normal!), diameterMm: 5, depthMm: 15 });
+      expect(evaluate(greased).failure).toBeNull();
+      expect([5, 8, 10].map(size => refusal(greased, size))).toEqual([null, null, null]);
+    });
+
+    it.each([[true, false], [false, true]])('a second hole near a slot, drawn equal to the pin hole: %s, so a Ø10 pin is offered: %s', (equal, offered) => {
+      const part = { ...newFastenerPart(firstPin), name: 'Base', features: [], body: null } as PartDocument, plane = part.datumPlanes.find(item => item.plane === 'XY')!.id;
+      const loop = (corners: [number, number][]) => closeLoop(corners.reduce((value, uv) => addPoint(value, uv, 'line'), newDraft(newSketch(plane)))).sketch;
+      const { sketch } = ([[10, 15], [13, 15], [30, 15], [33, 15]] as [number, number][]).reduce((value, uv) => addPoint(value, uv, 'circle'), newDraft(loop([[0, 0], [45, 0], [45, 30], [0, 30]])));
+      const round = sketch.entities.filter(entity => entity.kind === 'circle').map(entity => entity.id);
+      const drawn = finishSketch(part, equal ? { ...sketch, constraints: [...sketch.constraints, { id: 'same', kind: 'equal', refs: [round[0], round[1]] }] } : sketch);
+      // The slot starts 4 mm from the middle of the second hole: clear of a Ø6 hole, and inside a Ø10 one.
+      const slotted = finishSketch(extrudeSketch(drawn, sketchOf(drawn)!.id, 5), loop([[34, 5], [38, 5], [38, 25], [34, 25]]));
+      const base = add(slotted, 'cut', { sketchId: slotted.features.at(-1)!.id, depthMm: null });
+      expect(evaluate(base).failure).toBeNull();
+      const cover = pinHole(outline('Cover', 'XY', [[0, 0], [20, 0], [20, 30], [0, 30]], 5), [0, 0, 1], [10, 15, 5], PIN);
+      const assembly = fastened({ ...newAssembly('Covered'), parts: [base, cover], instances: [place(base, 'base', true), { ...place(cover, 'cover'), positionMm: [0, 0, 5] }] });
+      expect(pinsOf(assembly).map(joint => joint.holes.map(hole => hole.partName).sort())).toEqual([['Base', 'Cover']]);
+      const row = pinRow(loaded(assembly, 8000));
+      expect((row.remedies ?? []).map(remedy => remedy.label)).toEqual(offered ? ['Review: change the pin to Ø10 mm'] : []);
+      if (!offered) expect(row.fix).toContain('A Ø10 mm hole would break out of the side of Base');
+    });
+
+    it('refuses a sketched hole that would reach past the outline it is drawn in', () => {
+      const part = { ...newFastenerPart(firstPin), name: 'Drawn', features: [], body: null } as PartDocument;
+      const corners: [number, number][] = [[0, 0], [20, 0], [20, 30], [0, 30]];
+      const outer = closeLoop(corners.reduce((value, uv) => addPoint(value, uv, 'line'), newDraft(newSketch(part.datumPlanes.find(item => item.plane === 'XY')!.id))));
+      const sketched = finishSketch(part, addPoint(addPoint(newDraft(outer.sketch), [10, 25.5], 'circle'), [13, 25.5], 'circle').sketch);
+      const drawn = extrudeSketch(sketched, sketchOf(sketched)!.id, 5);
+      expect(refusal(drawn, 8)).toBeNull();
+      expect(refusal(drawn, 10)).toMatch(/^(With a Ø10 mm hole, Drawn does not build|A Ø10 mm hole would break out of the side of Drawn)/);
+    });
+
+    it('refuses a hole that would run into the one beside it', () => {
+      const plate = pinHole(outline('Plate', 'XY', [[0, 0], [40, 0], [40, 30], [0, 30]], 5), [0, 0, 1], [10, 15, 5], PIN);
+      const pair = pinHole(plate, [0, 0, 1], [17.5, 15, 5], PIN);
+      expect(refusal(pair, 8)).toBeNull();
+      expect(refusal(pair, 10)).toContain('would break out of the side of Plate');
+    });
+
+    it('says the kernel is not running, rather than that a part does not build, and offers nothing', () => {
+      const assembly = stack(20), down = { unavailable: 'The geometry kernel stopped unexpectedly.' };
+      const row = (builds: CheckInput['builds']) => runChecks({ ...input(assembly), builds }).checks.find(item => item.id.startsWith('pin:'))!;
+      const trial = row(part => part.versionId.includes(':pin-') ? down : builds(part));
+      expect(trial.remedies).toBeUndefined();
+      expect(trial.state).toBe('fail');
+      expect(trial.fix).toBe('Whether the parts can take a Ø10 mm hole could not be checked because the geometry kernel is not running. The geometry kernel stopped unexpectedly. Ask for the size under Standard parts, Check to try again. Also possible: a stronger steel, more shear planes or a lower load.');
+      const all = row(() => down);
+      expect(all).toMatchObject({ state: 'not-checked', why: 'The hole in Lower ear cannot be read because the geometry kernel is not running. The geometry kernel stopped unexpectedly.' });
+      expect(all.fix).not.toMatch(/Undo|feature/);
+    });
+
+    it('names the part that does not build, rather than a hole to put back or a pin that holds', () => {
+      const assembly = stack(9), [joint] = pinsOf(assembly);
+      const broken = acceptAll(proposePinSize(assembly, [joint.id], 10, sharedView, rebuilt));
+      const row = pinRow(broken);
+      expect(row).toMatchObject({ state: 'not-checked', fix: 'Open Lower ear and change or remove the feature that fails, or Undo the change that broke it.' });
+      expect(row.why).toBe('Lower ear does not build, so the pin cannot be judged against its hole. This would split the part into separate pieces. A part is one solid.');
+      expect(row.remedies).toBeUndefined();
     });
   });
 

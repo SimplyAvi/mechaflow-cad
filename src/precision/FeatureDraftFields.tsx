@@ -252,3 +252,11 @@ export const planeText = (part: PartDocument, draft: Extract<FeatureDraft, { kin
   const sketch = part.features.find(feature => feature.id === draft.sketchId);
   return sketch?.kind === 'sketch' ? planeName(part, sketch.planeId) : 'sketch plane';
 };
+
+/** The buttons and the verdict stay over the foot of a long form: the field in use is scrolled clear of them. */
+export function keepClear(field: Element | null): void {
+  const form = field?.closest('.feature-form'), foot = form?.querySelector('.panel-actions'), panel = form?.parentElement;
+  if (!field || !foot || !panel || foot.contains(field)) return;
+  const over = field.getBoundingClientRect().bottom + 6 - foot.getBoundingClientRect().top;
+  if (over > 0) panel.scrollTop += over;
+}
