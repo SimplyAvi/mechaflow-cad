@@ -140,6 +140,8 @@ function Numbers({ saved, reference, assembly, documents, units, locked, onUpdat
 }) {
   const id = useId();
   const [draft, setDraft] = useState<Draft>({ ...saved, openingPercent: String(saved.openingPercent), straps: String(saved.straps) });
+  /** Labels of the fields holding text that is not a length, which the draft does not have. */
+  const [refused, setRefused] = useState<string[]>([]);
   const [asking, setAsking] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => { setDraft(current => ({ ...current, [key]: value })); setAsking(false); };
@@ -152,13 +154,20 @@ function Numbers({ saved, reference, assembly, documents, units, locked, onUpdat
     ventSpacingMm: draft.ventSpacingMm ?? Number.NaN, strapWidthMm: draft.strapWidthMm ?? Number.NaN,
     openingPercent: number(draft.openingPercent), straps: number(draft.straps),
   };
-  const { made, problem } = planned(assembly, reference, documents, settings);
+  const { made, problem } = refused.length
+    ? { made: null, problem: `${refused[0]} is not a length that can be used. Type a number like 2.8, with a point for decimals.` }
+    : planned(assembly, reference, documents, settings);
   const changes = made ? made.missing.length + made.stale.length : 0;
   const names = (items: PlacedCuff[]) => items.map(item => item.instance.name).join(', ');
 
+  const refuse = (label: string, now: boolean) => {
+    setRefused(current => current.includes(label) === now ? current : now ? [...current, label] : current.filter(item => item !== label));
+    if (now) setAsking(false);
+  };
   const length = (key: 'gapMm' | 'wallMm' | 'fromMm' | 'toMm' | 'ventMm' | 'ventSpacingMm' | 'strapWidthMm', label: string, placeholder?: string) =>
     <label>{label} ({unit})
-      <LengthField label={label} value={draft[key]} units={units} disabled={locked} placeholder={placeholder} onType={value => set(key, value)} />
+      <LengthField label={label} value={draft[key]} units={units} disabled={locked} placeholder={placeholder}
+        onType={value => set(key, value)} onRefused={now => refuse(label, now)} />
     </label>;
 
   return <form className="measure-cuff-numbers" aria-label="Cuff numbers" onSubmit={event => {

@@ -4,9 +4,11 @@ import type { Units } from '../units/units';
 
 /** A length typed into a cell, stored in millimetres as it is typed. What cannot be read stays in
  * the field, marked, and is not stored. */
-export function LengthField({ label, value, units, disabled, invalid, placeholder, describedBy, onType, onLeave }: {
+export function LengthField({ label, value, units, disabled, invalid, placeholder, describedBy, onType, onRefused, onLeave }: {
   label: string; value: number | null; units: Units; disabled: boolean; invalid?: boolean; placeholder?: string; describedBy?: string;
-  onType: (mm: number | null) => void; onLeave?: () => void;
+  onType: (mm: number | null) => void;
+  /** Whether the field now holds text that was not stored. */
+  onRefused?: (refused: boolean) => void; onLeave?: () => void;
 }) {
   /** What is in the field while it differs from the stored number as written. */
   const [draft, setDraft] = useState<{ text: string; stored: number | null } | null>(null);
@@ -21,11 +23,13 @@ export function LengthField({ label, value, units, disabled, invalid, placeholde
     onChange={event => {
       const typed = event.target.value;
       const next = typed.trim() ? units.parse('length', typed) : null;
-      const stored = !typed.trim() ? null : next?.ok && next.value >= 0 && next.value <= 100000 ? next.value : value;
+      const refused = next !== null && !(next.ok && next.value >= 0 && next.value <= 100000);
+      const stored = refused ? value : next?.ok ? next.value : null;
       setDraft({ text: typed, stored });
       if (stored !== value) onType(stored);
+      onRefused?.(refused);
     }}
-    onBlur={() => { if (!unreadable) setDraft(null); onLeave?.(); }} />;
+    onBlur={() => { if (!unreadable) { setDraft(null); onRefused?.(false); } onLeave?.(); }} />;
 }
 
 /** Before anything edited by hand is replaced. The answer is null to change nothing. */
