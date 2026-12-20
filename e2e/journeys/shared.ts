@@ -5050,6 +5050,9 @@ export const wristControl = (id: string): Step => ({
     await expect(hand).toHaveText('Hand closed');
     await expect(gap).toHaveText(shut);
 
+    // Something has to read the sensors: the arm gets its controller before it is wired.
+    await chooseForNode(context, 'Controller', /Arduino Uno/);
+    await documentCommand(page, 'Wrist control').click();
     await panel.getByRole('button', { name: 'Open Wiring' }).click();
     const section = page.getByRole('complementary', { name: 'Wiring' }).getByRole('region', { name: /The arm.s wiring/ });
     await section.getByRole('button', { name: 'Wire the arm' }).click();
