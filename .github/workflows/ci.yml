@@ -124,7 +124,7 @@ jobs:
       - name: Run frontend tests
         # In one job the whole suite took 324 to 534 s, and over the 9 minute limit on a slow runner. In four parts
         # the slowest reached 445 s and in five 327 s; with the sample arm tests five would be about 420 s, so there
-        # are seven, the slowest estimated at about 360 s, 66% of the limit. If a part grows past
+        # are seven, the slowest of which took 314 s, 58% of the limit. If a part grows past
         # 70% of it, add a part (here, in the job's name and in the command below) or split the slow files; do not
         # raise the limit.
         timeout-minutes: 9

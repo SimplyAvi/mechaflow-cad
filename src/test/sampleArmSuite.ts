@@ -18,9 +18,6 @@ const all = Boolean(process.env.SAMPLE_ARMS_ALL);
 /** The smallest arm, an average one, one with a relief opening and the largest. */
 const BUILT = ['arm-01', 'arm-12', 'arm-15', 'arm-24'];
 
-/** Building one cuff takes about half a minute on a busy machine, and a slow runner has several at once. */
-const SLOWEST_MS = 180_000;
-
 const runs = new Map<string, Promise<MeasuredArm>>();
 /** An arm is measured once, however many tests read it. */
 function measured(arm: SampleArm): Promise<MeasuredArm> {
@@ -58,7 +55,7 @@ export function sampleArmSuite(part: number): void {
       // A marked bony spot well inside the cuff gets a relief opening; the wrist bone lies before it starts.
       const within = run.reference.points.filter(point => point.distanceMm! > layout.fromMm && point.distanceMm! < layout.toMm);
       expect(layout.reliefs).toHaveLength(within.length);
-    }, SLOWEST_MS);
+    }, 60_000);
 
     const built = arms.filter(arm => all || BUILT.includes(arm.id));
     it.each(named(built))('%s has a cuff that builds and clears the true arm: %s', async (_id, _name, arm) => {
@@ -74,7 +71,7 @@ export function sampleArmSuite(part: number): void {
       // Both curved pieces need support on a printer, which the printing rules say. Nothing else fails.
       expect(checks.filter(check => check.state === 'fail').map(check => check.why)).toEqual(['1 rule to fix: overhangs.', '1 rule to fix: overhangs.']);
       if (all) console.log(tableRow(arm, run, proposed.layout, shell!.clearanceMm, liner!.clearanceMm));
-    }, SLOWEST_MS);
+    }, 60_000);
   });
 }
 
