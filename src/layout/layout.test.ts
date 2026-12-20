@@ -336,6 +336,20 @@ describe('what stands on the layout', () => {
     expect(bodyOf(changed(setGrounded(bare, bodyOf(bare, upper)!.id, false)), upper)!.grounded).toBe(false);
   });
 
+  it('keeps each joint’s settings while nothing is fixed to the ground, and when the base is fixed again', () => {
+    const { assembly, shoulder, elbow } = threeParts();
+    const motor = onJoint(assembly, MOTOR, shoulder);
+    const limited = [shoulder, elbow].reduce((current, at) => setMateLimits(current, jointAt(current, at).id, { translationMm: null, rotationRad: [-1, 1] }), motor.assembly);
+    const set = setGearRatio(limited, motor.id, 10);
+    const settings = (current: AssemblyDocument) => [current.mates, current.instances.find(item => item.id === motor.id)!.metadata.motorDrive];
+    const loose = updatePoint(set, shoulder, { fixed: false });
+    expect(settings(loose)).toEqual(settings(set));
+    expect(settings(updatePoint(loose, shoulder, { fixed: true }))).toEqual(settings(set));
+    // A part made while nothing is fixed is still mated on the side the chain already runs from.
+    const released = updatePoint(removeMate(set, jointAt(set, elbow).id), shoulder, { fixed: false });
+    expect(jointAt(released, shoulder)).toEqual(jointAt(set, shoulder));
+  });
+
   it.each([MOTOR, 'servo-mg996r'])('mounts %s at the joint with its shaft along the axis', itemId => {
     const { assembly, shoulder } = arm();
     const { positionMm, rotationRad } = onJoint(assembly, itemId, shoulder).assembly.instances[0]!;

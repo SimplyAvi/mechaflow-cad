@@ -225,7 +225,8 @@ describe('the layout panel', () => {
   it('sets up a tension cable: chosen from the library, judged, and tensioned to hold a joint', async () => {
     await layOut();
     press('Add a first link');
-    type('Mass (kg)', '1');
+    // A mass whose tension rounds down to the figure shown and up to the next one, were the two rounded apart.
+    type('Mass (kg)', '1.01');
     press('Add anchor point');
     type('Z (mm)', '600');
     press(/^Cable$/);
@@ -244,8 +245,12 @@ describe('the layout panel', () => {
     expect(crossed()).toHaveTextContent(/Holding it with no motor, as drawn, takes [\d.]+ N/);
     const tension = () => (within(panel()).getByRole('textbox', { name: 'Tension (N)' }) as HTMLInputElement).value;
     const before = tension();
+    // The tension offered is one figure, in the sentence, on the button and once set.
+    const offered = /takes ([\d.]+) N\./.exec(crossed().textContent!)![1]!;
+    expect(within(crossed()).getByRole('button', { name: /^Set Cable 1 to/ })).toHaveTextContent(`Use ${offered} N`);
     press(/^Set Cable 1 to .* to hold Joint 1 as drawn$/, crossed());
     expect(tension()).not.toBe(before);
+    expect(tension()).toBe(offered);
     undo();
     await waitFor(() => expect(tension()).toBe(before));
     // Far past what 3/32 in rope holds, the cable and its row in the list say so.

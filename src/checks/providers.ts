@@ -22,7 +22,7 @@ import { BEARING_SEAT_SOURCE, judgeBearingSeat } from '../library/bearingSeatChe
 import { bearingSeatSize } from '../library/bearingSeats';
 import { holeFitNotes, lowerFirst } from '../library/holeFit';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from '../library/loadMark';
-import { judgeMotor } from '../library/motorTorque';
+import { judgeMotor } from '../library/motorCheck';
 import { judgeCable } from '../layout/cableCheck';
 import { jointLoads, leftOutOf } from '../layout/loads';
 import { checkSelection, type Check } from '../library/selection';

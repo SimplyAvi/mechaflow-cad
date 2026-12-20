@@ -65,10 +65,15 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
 
   const worker = useRef<Vision | null>(null);
   const engine = () => worker.current ??= vision();
-  useEffect(() => () => { worker.current?.dispose(); worker.current = null; }, []);
-  useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
   /** Which choice of file each slot is on, so a slow one does not replace a later one. */
   const chosen = useRef(SHOTS.map(() => 0));
+  useEffect(() => () => {
+    // A photo still being read is let go: nothing of it is kept, and no new worker is started for it.
+    chosen.current = chosen.current.map(choice => choice + 1);
+    worker.current?.dispose();
+    worker.current = null;
+  }, []);
+  useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
 
   const lines = useMemo(() => photoLines(reference), [reference]);
   const barRead = bar.trim() ? units.parse('length', bar) : null;
@@ -104,6 +109,7 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
     setEdited(now => Object.fromEntries(Object.entries(now).filter(([key]) => !key.startsWith(`${index}:`))));
     try {
       const photo = await decode(file);
+      if (chosen.current[index] !== choice) return;
       const markers = await engine().find(photo);
       if (chosen.current[index] !== choice) return;
       set(markers.length >= FEWEST_MARKERS ? { state: 'ready', photo, markers }

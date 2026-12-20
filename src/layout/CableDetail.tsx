@@ -4,7 +4,7 @@ import { useId } from 'react';
 import { stateLabels } from '../checks/types';
 import { items, sourceById } from '../library/catalog';
 import type { CableConstruction, LayoutCable } from '../precision/documents';
-import type { Units } from '../units/units';
+import { fromStored, toStored, type Units } from '../units/units';
 import { fittingLabels, judgeCable, degrees } from './cableCheck';
 import {
   CONSTRUCTIONS, constructionOf, DEFAULT_CABLE_FACTOR, DEFAULT_TERMINATION_SHARE, efficiencyOf, fittingAt, frictionOf, heldAt, kindOf, ropeSource,
@@ -41,7 +41,7 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
   const rope = (patch: Parameters<typeof updateRope>[2]) => change(current => updateRope(current, cable.id, patch), 'Set cable', `Set what ${cable.name} is made of.`);
   const listed = cables.find(item => item.itemId === cable.rope?.itemId);
   const crossed = loads.flatMap(load => load.holds.filter(hold => hold.cableId === cable.id).map(hold => ({
-    load, hold, what: load.missing.length ? `what is weighed on ${load.name}` : load.name, loaded: load.need!.payloadNm > 0,
+    load, hold, holdN: hold.tensionN === null || hold.tensionN < 0.05 ? null : shownUp(hold.tensionN, units), slack: hold.tensionN !== null && hold.tensionN < 0.05, what: load.missing.length ? `what is weighed on ${load.name}` : load.name, loaded: load.need!.payloadNm > 0,
     pose: load.need!.payloadNm > 0 ? 'as drawn with its payload' : 'as drawn',
   })));
   const tag = judged.state === 'pass' ? 'is-pass' : judged.state === 'fail' ? 'is-fail' : '';
@@ -94,11 +94,11 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
     {crossed.length > 0 && <section aria-label={`Joints ${cable.name} crosses`}>
       <h3>Joints it crosses</h3>
       <ul className="layout-motors">
-        {crossed.map(({ load, hold, what, loaded, pose }) => <li key={load.pointId}>
-          <span><strong>{load.name}</strong>: {cablePull(load, units)} {hold.tensionN === null ? `This cable pulls the wrong way to hold it ${pose}.`
-            : hold.tensionN < 0.05 ? `It needs no pull from this cable ${pose}.` : `Holding it with no motor, ${pose}, takes ${force(hold.tensionN)}. In any other pose${loaded ? ', or without the payload,' : ''} the motor makes up the difference.`}{load.missing.length > 0 && ` This counts only what has been weighed. ${leftOutOf(load)}`}</span>
-          {hold.tensionN !== null && hold.tensionN >= 0.05 && <button type="button" disabled={locked} aria-label={`Set ${cable.name} to ${force(hold.tensionN)} to hold ${what} ${pose}`}
-            onClick={() => set({ tensionN: Math.ceil(hold.tensionN! * 10) / 10 }, 'Set tension', `Set ${cable.name} to the tension that holds ${what} ${pose}.`)}>Use {force(hold.tensionN)}</button>}
+        {crossed.map(({ load, holdN, slack, what, loaded, pose }) => <li key={load.pointId}>
+          <span><strong>{load.name}</strong>: {cablePull(load, units)} {slack ? `It needs no pull from this cable ${pose}.`
+            : holdN === null ? `This cable pulls the wrong way to hold it ${pose}.` : `Holding it with no motor, ${pose}, takes ${units.text('force', holdN)}. In any other pose${loaded ? ', or without the payload,' : ''} the motor makes up the difference.`}{load.missing.length > 0 && ` This counts only what has been weighed. ${leftOutOf(load)}`}</span>
+          {holdN !== null && <button type="button" disabled={locked} aria-label={`Set ${cable.name} to ${units.text('force', holdN)} to hold ${what} ${pose}`}
+            onClick={() => set({ tensionN: holdN }, 'Set tension', `Set ${cable.name} to the tension that holds ${what} ${pose}.`)}>Use {units.text('force', holdN)}</button>}
         </li>)}
       </ul>
     </section>}
@@ -146,6 +146,15 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
       <ul>{judged.steps.map(step => <li key={step}>{step}</li>)}</ul>
     </details>
   </Selected>;
+}
+
+/** A tension rounded up to the figure it is shown as, so the value set is the value read, and no less than asked:
+ * to a tenth of a newton or a hundredth of another unit, and to three figures from 100. */
+function shownUp(tensionN: number, units: Units): number {
+  const { unit } = units.format('force', tensionN);
+  const value = fromStored('force', tensionN, unit);
+  const scale = 10 ** Math.min(unit === 'N' ? 1 : 2, 2 - Math.floor(Math.log10(value)));
+  return Number(toStored('force', Math.ceil(value * scale - 1e-9) / scale, unit).toPrecision(12));
 }
 
 /** What all the cables across a joint do to the torque its motor has to hold. */

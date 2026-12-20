@@ -5,10 +5,8 @@ import { useId, useState, type FormEvent, type ReactElement } from 'react';
 import type { AssemblyDocument } from '../precision/documents';
 import { useUnits } from '../units/UnitsContext';
 import { motorDriveOf, type MotorDrive } from './driveRecord';
-import {
-  DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, judgeMotor, torqueNeed, turningMates,
-  type MotorContext as TorqueContext, type MotorState,
-} from './motorTorque';
+import { judgeMotor, motorNeed, type MotorContext as TorqueContext, type MotorState } from './motorCheck';
+import { DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, turningMates } from './motorTorque';
 import type { Placed } from './part';
 
 const stateNames: Record<MotorState, string> = { pass: 'Pass', fail: 'Fail', 'not-checked': 'Not checked', 'out-of-date': 'Out of date' };
@@ -56,7 +54,7 @@ export function MotorDriveSection({ assembly, placed, locked, context, onSave }:
     const efficiency = readEfficiency(values.efficiency);
     if (!values.efficiency.trim() || !(efficiency > 0 && efficiency <= 1)) return refuse('motor-efficiency', 'The efficiency is a percentage above 0 and up to 100, such as 90.');
     setProblem(null);
-    const found = torqueNeed(assembly, values.joint, context.needs, context.rebuilt, context.library, instance.id);
+    const found = motorNeed(assembly, instance, values.joint, context);
     const next: MotorDrive = {
       mateId: values.joint, gearRatio, efficiency,
       checked: found.ok ? { fingerprint: fingerprintOf(found.need, { mateId: values.joint, gearRatio, efficiency }, item), requiredNm: found.need.totalNm } : null,
