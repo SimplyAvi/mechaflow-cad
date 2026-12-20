@@ -1,0 +1,56 @@
+[
+  {
+    "name": "a distance from a point the sketch does not have",
+    "set": {
+      "/document/features/0/dimensions/0/point": "gone"
+    }
+  },
+  {
+    "name": "a distance from a curve as though it were a point",
+    "set": {
+      "/document/features/0/dimensions/0/point": "outline-e1"
+    }
+  },
+  {
+    "name": "a distance to a circle as though it were a line",
+    "set": {
+      "/document/features/0/dimensions/0/line": "outline-bore"
+    }
+  },
+  {
+    "name": "a point-to-line distance the geometry does not have",
+    "set": {
+      "/document/features/0/dimensions/0/valueMm": 21
+    }
+  },
+  {
+    "name": "a distance of nothing",
+    "set": {
+      "/document/features/0/dimensions/0/valueMm": 0
+    }
+  },
+  {
+    "name": "a distance between a line and itself",
+    "set": {
+      "/document/features/0/dimensions/2/b": "outline-e3"
+    }
+  },
+  {
+    "name": "a distance between a line and a circle",
+    "set": {
+      "/document/features/0/dimensions/2/b": "outline-bore"
+    }
+  },
+  {
+    "name": "a distance between lines that cross",
+    "set": {
+      "/document/features/0/dimensions/2/b": "outline-e0"
+    }
+  },
+  {
+    "name": "a line-to-line distance the geometry does not have",
+    "set": {
+      "/document/features/0/dimensions/2/valueMm": 81
+    }
+  }
+]

@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.43';
+export const DOCUMENT_SCHEMA_VERSION = '2.44';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -27,6 +27,10 @@ export type SketchAxis = 'u' | 'v';
 export type SketchDimension =
   // With an axis, only across (`u`) or up (`v`) the sketch: `end` stands `valueMm` further along it than `start`.
   | { id: string; kind: 'distance'; start: string; end: string; valueMm: number; axis?: SketchAxis }
+  // From a point to the nearest point of a line, run on past its ends if need be (2.44).
+  | { id: string; kind: 'point-line'; point: string; line: string; valueMm: number }
+  // Between two parallel lines; `b` is held parallel to `a` (2.44).
+  | { id: string; kind: 'line-line'; a: string; b: string; valueMm: number }
   | { id: string; kind: 'diameter'; entityId: string; valueMm: number }
   // From line a to line b, each read start to end unless flipped. `sign` is the turn direction.
   | { id: string; kind: 'angle'; a: string; b: string; flipA: boolean; flipB: boolean; sign: 1 | -1; valueDeg: number };

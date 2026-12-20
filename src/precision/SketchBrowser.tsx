@@ -11,7 +11,7 @@ const constraintNames = {
   coincident: 'Coincident', horizontal: 'Horizontal', vertical: 'Vertical', parallel: 'Parallel',
   perpendicular: 'Perpendicular', equal: 'Equal', tangent: 'Tangent',
 } as const;
-const dimensionNames = { distance: 'Distance', diameter: 'Diameter', angle: 'Angle' } as const;
+const dimensionNames = { distance: 'Distance', 'point-line': 'Distance', 'line-line': 'Distance', diameter: 'Diameter', angle: 'Angle' } as const;
 
 /** The sketch's geometry and what relates it: the keyboard path to everything the
  * viewport offers, with each element's definition state. */

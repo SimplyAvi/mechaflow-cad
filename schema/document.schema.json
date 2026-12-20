@@ -4549,6 +4549,53 @@
       "title": "LimitSource",
       "type": "object"
     },
+    "LineLineDimension": {
+      "additionalProperties": false,
+      "description": "Between two parallel lines; ``b`` is held parallel to ``a`` (2.44).",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "line-line",
+          "title": "Kind",
+          "type": "string"
+        },
+        "a": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "A",
+          "type": "string"
+        },
+        "b": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "B",
+          "type": "string"
+        },
+        "valueMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Valuemm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "a",
+        "b",
+        "valueMm"
+      ],
+      "title": "LineLineDimension",
+      "type": "object"
+    },
     "LinearLayout": {
       "additionalProperties": false,
       "properties": {
@@ -6840,6 +6887,53 @@
       "title": "PlanePlaneBase",
       "type": "object"
     },
+    "PointLineDimension": {
+      "additionalProperties": false,
+      "description": "From a point to the nearest point of a line, run on past its ends if need be (2.44).",
+      "properties": {
+        "id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "point-line",
+          "title": "Kind",
+          "type": "string"
+        },
+        "point": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Point",
+          "type": "string"
+        },
+        "line": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Line",
+          "type": "string"
+        },
+        "valueMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Valuemm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "point",
+        "line",
+        "valueMm"
+      ],
+      "title": "PointLineDimension",
+      "type": "object"
+    },
     "PointsPlane": {
       "additionalProperties": false,
       "properties": {
@@ -8197,13 +8291,21 @@
               "mapping": {
                 "angle": "#/$defs/AngleDimension",
                 "diameter": "#/$defs/DiameterDimension",
-                "distance": "#/$defs/DistanceDimension"
+                "distance": "#/$defs/DistanceDimension",
+                "line-line": "#/$defs/LineLineDimension",
+                "point-line": "#/$defs/PointLineDimension"
               },
               "propertyName": "kind"
             },
             "oneOf": [
               {
                 "$ref": "#/$defs/DistanceDimension"
+              },
+              {
+                "$ref": "#/$defs/PointLineDimension"
+              },
+              {
+                "$ref": "#/$defs/LineLineDimension"
               },
               {
                 "$ref": "#/$defs/DiameterDimension"
@@ -9253,7 +9355,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.43",
+      "const": "2.44",
       "title": "Schema Version",
       "type": "string"
     },
