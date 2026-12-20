@@ -16,7 +16,7 @@ The arm has the palm down. Also recorded are which arm, the posture, the date, n
 
 ## Measuring from photos
 
-**Measure from photos…**, under the table, fills the same table from three photos. Everything runs on this computer.
+**Measure from photos…**, under the table, fills the same table from three photos. Everything runs on this computer. A [stand](photo-stand.md) you can build holds the phone in the three places; it is not needed.
 
 1. **Print the marker sheet** at 100% and type what its 100 mm bar measures with a ruler. A sheet that printed a little off size is allowed for; one more than 20% off is refused. It needs [white well out to both sides](#white-round-the-arm): print it on A3 or Tabloid, or print it on A4 or US Letter and lay a sheet of white paper along each long side, edge to edge, without covering the squares.
 2. **Set up the arm**: bare, palm down, resting along the middle of the sheet, with a pen dot or small sticker on the back of the wrist at the crease and a second one a hand's length or more toward the elbow.

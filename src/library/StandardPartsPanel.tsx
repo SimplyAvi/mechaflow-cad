@@ -10,7 +10,7 @@ import { billOfMaterials, bomCsv, type BomLine } from './bom';
 import { asLoaded, pinLoading, planesInJoint } from './shearPlanes';
 import { unfilledNodes } from './breakdown';
 import {
-  categoryLabels, isElectrical, LIBRARY_ID, LIBRARY_NOTE, quantities, usd, type Category, type LibraryItem, type LoadQuantity,
+  categoryLabels, isElectrical, LIBRARY_ID, LIBRARY_NOTE, loadsAsked, quantities, usd, type Category, type LibraryItem, type LoadQuantity,
 } from './catalog';
 import { harnessBill } from '../precision/harness';
 import { removeInstance } from '../precision/mates';
@@ -356,23 +356,6 @@ function LibraryView({ assembly, request, ask, locked, choosing, heldVersion, on
   </>;
 }
 
-/** The loads it makes sense to state for each kind of part. */
-const asked: Record<LibraryItem['category'], LoadQuantity[]> = {
-  screw: ['axialN', 'shearN', 'temperatureC'],
-  nut: ['axialN'],
-  pin: ['shearN', 'temperatureC'],
-  insert: ['axialN', 'temperatureC'],
-  rivet: ['shearN', 'axialN'],
-  spring: ['axialN'],
-  coupling: ['torqueNm', 'speedRpm'],
-  washer: ['axialN'],
-  bearing: ['radialN', 'axialN', 'speedRpm'],
-  cable: ['axialN'],
-  motor: ['torqueNm', 'speedRpm', 'radialN', 'axialN', 'temperatureC'],
-  // What makes an arm run is rated for a temperature; its voltage, current and power are read from the ratings, not stated as a load.
-  controller: ['temperatureC'], driver: ['temperatureC'], supply: ['temperatureC'], converter: ['temperatureC'],
-  estop: ['temperatureC'], relay: ['temperatureC'], 'limit-switch': ['temperatureC'], fuse: ['temperatureC'],
-};
 /** A field's label names the unit it is read in, in the project's unit system. */
 const fieldLabel = (quantity: LoadQuantity, units: Units) => {
   const { label, unit, kind } = quantities[quantity];
@@ -384,7 +367,7 @@ function DemandForm({ placed, locked, onSave }: { placed: Placed & { item: Libra
   const id = useId();
   const units = useUnits();
   // A part's voltage, current and power are shown beside its ratings; a design does not state them as a demand.
-  const fields = [...new Set([...asked[item.category], ...item.ratings.map(rating => rating.quantity).filter((quantity): quantity is LoadQuantity => !isElectrical(quantity))])];
+  const fields = [...new Set([...loadsAsked[item.category], ...item.ratings.map(rating => rating.quantity).filter((quantity): quantity is LoadQuantity => !isElectrical(quantity))])];
   const prefill = (quantity: LoadQuantity) => {
     const stored = instance.demand?.[quantity];
     if (stored === undefined) return '';
@@ -427,6 +410,9 @@ function DemandForm({ placed, locked, onSave }: { placed: Placed & { item: Libra
       aria-invalid={problem?.field === name || undefined} aria-describedby={problem?.field === name ? `${id}-problem` : undefined}
       onChange={event => { setValues(current => ({ ...current, [name]: event.target.value })); setProblem(null); }} />
   </label>;
+
+  // With nothing to state there is no form; the result below says the part has no rating.
+  if (!fields.length) return null;
 
   return <form className="parts-demand" onSubmit={submit} noValidate aria-label={`What the design asks of ${instance.name}`}>
     {fields.map(quantity => field(quantity, fieldLabel(quantity, units)))}
@@ -610,7 +596,7 @@ function CheckView({ assembly, placed, joints, pins, library, motor, selectedId,
     <section className="parts-check" aria-label={`Selection check for ${chosen.instance.name}`}>
       <h3>{chosen.instance.name}</h3>
       {item && rated && result ? <>
-        <p className="parts-basis">{item.designation}. State what the design asks of this one; leave the rest empty.</p>
+        <p className="parts-basis">{item.designation}.{loadsAsked[item.category].length > 0 && ' State what the design asks of this one; leave the rest empty.'}</p>
         {joint && <JointSize key={`${joint.id}:${joint.thread}:${joint.holes.map(hole => hole.diameterMm).join()}`} joint={joint} locked={locked} onChange={onChangeScrews}
           alike={joints.filter(other => other.item.itemId === joint.item.itemId)} />}
         {pin && <PinSize key={`pin-size:${pin.id}:${pin.reference.diameterMm}:${pin.holes.map(hole => hole.diameterMm).join()}`} joint={pin} locked={locked} onChange={onChangePins}
