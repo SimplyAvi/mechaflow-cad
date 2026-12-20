@@ -83,6 +83,7 @@ export const robotArm: Journey = {
     shared.starterLayout('arm'),
     shared.placeTreeNodes('arm', 'A two-finger robot gripper', /robot hand or gripper/i,
       { name: 'Gripper body', size: [60, 40, 30] }, { name: 'Finger 1 link', size: [50, 10, 8] }, 'Slider'),
+    shared.electronicsPlate('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
     shared.standardParts('arm'),
     shared.partPictures('arm'),
     shared.electricalRatings('arm'),
@@ -118,7 +119,7 @@ export const robotArm: Journey = {
 };
 
 /**
- * The second part of the arm, which CI runs as a job of its own: its electronics placed, wired and checked, then the
+ * The second part of the arm, which CI runs as a job of its own: its electronics wired and checked, then the
  * printed parts. Every step here starts its own design, so none needs what another journey left behind.
  */
 export const robotArmWire: Journey = {
@@ -128,7 +129,6 @@ export const robotArmWire: Journey = {
     shared.armWiring('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
     shared.wiringByRole('arm'),
     shared.pinRules('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
-    shared.electronicsPlate('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
     shared.wireHeat('arm', 'Heat controller', 'Heat motor'),
     shared.driverCheck('arm'),
     shared.stopCheck('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),

@@ -853,9 +853,6 @@ export const measureArm = (id: string): Step => ({
   },
 });
 
-/** The cuff's curved solids take the kernel several seconds each, one after the other, and longer on a loaded runner. */
-const CUFF_BUILD = { timeout: 60_000 };
-
 export const forearmCuff = (id: string): Step => ({
   id: `${id}.cuff`,
   title: 'A forearm cuff proposed after the health questions is drawn before it is accepted, becomes editable parts remade from its numbers, keeps a part edited by hand until told otherwise, and is not saved as a print file before the clinician tick',
@@ -883,7 +880,7 @@ export const forearmCuff = (id: string): Step => ({
     await propose.click();
 
     const queue = page.getByRole('complementary', { name: 'Proposals' });
-    await expect(page.getByText('Dashed blue is proposed, not built')).toBeVisible(CUFF_BUILD);
+    await expect(page.getByText('Dashed blue is proposed, not built')).toBeVisible();
     for (const title of ['Forearm cuff shell', 'Cuff liner, 3 mm soft TPU']) {
       await queue.getByRole('article', { name: title }).getByRole('button', { name: 'Accept' }).click();
     }
@@ -901,7 +898,7 @@ export const forearmCuff = (id: string): Step => ({
     await page.getByRole('button', { name: 'Export STL or 3MF' }).click();
     const printFile = page.getByRole('region', { name: `Print file of ${shell}` });
     const stl = printFile.getByRole('button', { name: 'Download STL' });
-    await expect(printFile).toContainText('not a medical device', CUFF_BUILD);
+    await expect(printFile).toContainText('not a medical device');
     await expect(stl).toBeDisabled();
     await printFile.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }).check();
     const download = page.waitForEvent('download');

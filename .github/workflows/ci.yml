@@ -331,7 +331,7 @@ jobs:
           fi
 
       - name: Drive the design journey in a real browser
-        # Each journey is measured (e2e/gate/budget.ts): on a slow runner the arm's three parts take about 8, 4
+        # Each journey is measured (e2e/gate/budget.ts): on a slow runner the arm's three parts take about 8, 3
         # and 5 minutes and the hand 3, against limits of 12, 9, 9 and 5. The whole gate used to run in one job that took 9
         # minutes on a good runner and 12 on a slow one, against a limit of 14, which is why it failed. Do not raise
         # a limit to hide a slow journey: split the journey.

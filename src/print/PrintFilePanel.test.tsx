@@ -37,9 +37,9 @@ function slicer(over: Partial<SlicerApi> = {}) {
 }
 
 /** An L standing on the foot of its upright: the arm needs support until it is laid down. */
-async function bracket(api: SlicerApi = slicer()) {
+async function bracket(api: SlicerApi = slicer(), createKernel = inProcessKernel) {
   const memory = memoryProject();
-  render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} createKernel={inProcessKernel} createSlicer={() => api} />);
+  render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} createKernel={createKernel} createSlicer={() => api} />);
   await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
   command('New part');
   command('New sketch');
@@ -102,6 +102,22 @@ describe('the print file of a part in the workspace', () => {
     // Without a process there is nothing to slice it with, and the button says so.
     expect(panel().getByRole('button', { name: 'Slice' })).toBeDisabled();
     expect(panel().getByRole('button', { name: 'Slice' })).toHaveAccessibleDescription(/Choose FDM 3D printing/);
+  });
+
+  it('keeps the mesh when the part is renamed, and names the file after it', async () => {
+    const meshes = vi.fn();
+    await bracket(slicer(), () => {
+      const kernel = inProcessKernel();
+      return { ...kernel, evaluate: (part, options) => { if (options?.tolerance) meshes(); return kernel.evaluate(part, options); } };
+    });
+    await openPanel();
+    fireEvent.change(screen.getByLabelText('Document name'), { target: { value: 'Elbow' } });
+    fireEvent.blur(screen.getByLabelText('Document name'));
+    const renamed = region('Print file of Elbow');
+    expect(renamed.getByText('Watertight and manifold')).toBeInTheDocument();
+    fireEvent.click(renamed.getByRole('button', { name: 'Download 3MF' }));
+    await waitFor(() => expect(downloads.map(item => item.name)).toEqual(['Elbow.3mf']));
+    expect(meshes).toHaveBeenCalledTimes(1);
   });
 
   it('slices with the print setup, and drops the result once the part is turned', async () => {

@@ -4,13 +4,13 @@
 
 import { useUnits } from '../units/UnitsContext';
 import type { ExportNote } from '../checks/exportNotes';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { isPrintSetup, type PartDocument } from '../precision/documents';
 import { directionText, estimatePrint, hoursText } from '../precision/printing';
-import type { KernelEvaluation, KernelPart, MeshTolerance } from '../kernel/types';
+import { kernelPart, type KernelEvaluation, type KernelPart, type MeshTolerance } from '../kernel/types';
 import { stlBytes, threeMfBytes } from './formats';
 import { printable } from './mesh';
-import { exportMesh, fileStem, printFile, type PrintFile } from './printFile';
+import { exportMesh, fileStem, meshTolerance, printFile, type PrintFile } from './printFile';
 import { saveFile } from './saveFile';
 import { WORN_HEADER, WORN_NOTE, wornGcode, type WornGate } from '../measure/worn';
 import { WornCheck } from '../measure/WornCheck';
@@ -24,26 +24,37 @@ type Built =
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 const short = (value: number) => Number(value.toPrecision(3));
+type Exported = Awaited<ReturnType<typeof exportMesh>>;
 const count = (value: number, one: string, many = `${one}s`) => `${value.toLocaleString('en-US')} ${value === 1 ? one : many}`;
 
+/** The part's print file. Only what decides the triangles meshes it again: its name, and how it is to be printed
+ * otherwise, are read from the mesh already made. */
 function useBuilt(part: PartDocument, meshSolid: (part: KernelPart, tolerance: MeshTolerance) => Promise<KernelEvaluation>) {
+  const shape = JSON.stringify([part.id, kernelPart(part), part.body, meshTolerance(part)]);
   const key = JSON.stringify([part.id, part.name, part.features, part.body, part.manufacturing, part.material?.materialId ?? null]);
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ key: string; built: Built } | null>(null);
+  const [meshed, setMeshed] = useState<{ shape: string; exported?: Exported; failure?: string } | null>(null);
   useEffect(() => {
     let live = true;
-    const record = (built: Built) => { if (live) setResult({ key: `${attempt}${key}`, built }); };
+    const record = (found: { exported?: Exported; failure?: string }) => { if (live) setMeshed({ shape: `${attempt}${shape}`, ...found }); };
     exportMesh(part, meshSolid)
-      .then(exported => record({ state: 'ready', file: printFile(part, exported), settings: sliceSettings(part, exported.mesh) }))
-      .catch((cause: unknown) => record({ state: 'failed', message: message(cause) }));
+      .then(exported => record({ exported }))
+      .catch((cause: unknown) => record({ failure: message(cause) }));
     return () => { live = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by what decides the mesh.
+  }, [shape, attempt]);
+  const current = meshed?.shape === `${attempt}${shape}` ? meshed : null;
+  const built = useMemo((): Built => {
+    if (!current) return { state: 'building' };
+    if (!current.exported) return { state: 'failed', message: current.failure! };
+    try {
+      return { state: 'ready', file: printFile(part, current.exported), settings: sliceSettings(part, current.exported.mesh) };
+    } catch (cause) {
+      return { state: 'failed', message: message(cause) };
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by what decides the file.
-  }, [key, attempt]);
-  return {
-    built: result?.key === `${attempt}${key}` ? result.built : { state: 'building' } as Built,
-    key,
-    retry: () => setAttempt(value => value + 1),
-  };
+  }, [current, key]);
+  return { built, key, retry: () => setAttempt(value => value + 1) };
 }
 
 function MeshChecks({ file }: { file: PrintFile }) {
