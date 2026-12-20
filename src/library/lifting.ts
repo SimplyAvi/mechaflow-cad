@@ -8,6 +8,7 @@
  * share of its length from the joint nearer the body, and the forearm's density. Segment lengths as shares
  * of stature are figure 4.1 of the same book (after Drillis and Contini, 1966). */
 import { armShape, ovalPoint, type Oval } from '../measure/armShape';
+import { domains } from '../intent/templates';
 import type { AssemblyDocument, MeasuredReference } from '../precision/documents';
 
 const KG_PER_LB = 0.45359237;
@@ -62,9 +63,12 @@ function measuredForearm(reference: MeasuredReference, defaultLengthM: number): 
   return { kg: volumeMm3 * 1e-6 * FOREARM_KG_PER_LITRE, lengthM: lengthMm / 1000 };
 }
 
-/** Whether a person lifts with this design: it is a human or prosthetic arm, or is drawn round a measured one. */
-export const liftsForAPerson = (assembly: AssemblyDocument): boolean =>
-  assembly.brief?.templateId === 'arm-human' || assembly.measuredReference !== undefined;
+/** Whether the design is an arm, which has to lift what a person does: any design but one briefed as a hand or a car,
+ * and that too when it is drawn round a measured arm. */
+export const isArm = (assembly: AssemblyDocument): boolean => {
+  const domain = domains.find(({ kinds }) => kinds.some(kind => kind.templateId === assembly.brief?.templateId));
+  return domain === undefined || domain.id === 'arm' || assembly.measuredReference !== undefined;
+};
 
 /** The arm of the person who lifts: from the design's measured forearm where there is one. */
 export function personArm(reference?: MeasuredReference): PersonArm {

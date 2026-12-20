@@ -49,6 +49,8 @@ function layoutPointFor(assembly: AssemblyDocument, instance: AssemblyInstance, 
   return point?.joint?.kind === 'turns' ? point : null;
 }
 
+const said = (line: string | null): string[] => line === null ? [] : [line];
+
 type MotorNeed = Need & { /** Stand-ins weighed from their size, as solid PLA. */ estimated?: string[] };
 
 /** What the motor `instance` has to give to turn the mate `mateId`. */
@@ -102,7 +104,7 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
   // The verdict follows the case it judges: the lifting sum, or the design's own where that asks more.
   const judgedSum = verdictText(verdict, need, units), lifts = liftGoverns(need);
   const body = [
-    liftStatusText(need),
+    ...said(liftStatusText(need)),
     ...lifting,
     ...need.lift && need.slides.length ? [`Worst with ${positionText(need.slides, units)}.`] : [],
     ...lifts ? [judgedSum] : [],
@@ -141,7 +143,7 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
   }
   const fix = !verdict.torque
     ? (!from.length
-      ? `No library motor carries it even through ${ratioText(GEAR_RATIOS[GEAR_RATIOS.length - 1])}. Lower the payload, shorten the reach or lighten what hangs beyond the joint.`
+      ? `No library motor carries it even through ${ratioText(GEAR_RATIOS[GEAR_RATIOS.length - 1])}; this one would need at least ${ratioText(Math.ceil(verdict.ratioNeeded))}. ${lifts ? 'Shorten' : 'Lower the payload, shorten'} the reach or lighten what hangs beyond the joint.`
       : `Use a reduction of at least ${ratioText(Math.ceil(verdict.ratioNeeded))}, or choose one of the ${from.length} library ${from.length === 1 ? 'motor' : 'motors'} that carry it. Standard parts, Check lists them with their speed.`)
     : `Use a smaller reduction or a faster motor: the joint has to reach ${speedText(need.speedRpm)}.`;
   return say('fail', body, { ...base, fix });

@@ -196,7 +196,7 @@ export interface Standing {
 /** The assembly as its drawing has it, whatever its joints were dragged to: every mate that moves at its zero, or the
  * nearest value its limits allow, and what is on the layout where it is drawn. A slide puts what it moves where its
  * mates say, which is off the drawing when it is held static there or was made there, and all that rides on that goes
- * as far. What turns on something is turned as it is drawn, about where its mate puts it. */
+ * as far. So does a mate made by hand. */
 export function standing(current: AssemblyDocument): Standing {
   const zeros = Object.fromEntries(current.mates.map(mate => [mate.id, { tx: 0, ty: 0, tz: 0, rz: 0 }]));
   const assembly = driveMates(current, zeros);
@@ -223,22 +223,18 @@ export function standing(current: AssemblyDocument): Standing {
   const moveOf = (id: string): Matrix4 => {
     const known = moves.get(id);
     if (known) return known.clone();
-    // The nearest component under it that is on the layout, or the last, and whether it slides on that.
-    let base = id, slid = false;
+    // The nearest component under it that is on the layout, or the last, and whether its mates say where it stands on that.
+    let base = id, mated = false;
     do {
       const joint = joints.get(base);
       if (!joint) break;
-      slid ||= slides(joint.mate);
+      mated ||= slides(joint.mate) || joint.mate.metadata[LAYOUT_JOINT] === undefined;
       base = joint.parentId;
     } while (!drawn(base));
     const place = drawn(id), on = rides.get(id), carrier = carriers.get(id);
     const toDrawing = (at: string, off: Matrix4) => off.multiply(drawn(at)!).multiply(pose(at).invert());
-    const joined = (to: Matrix4) => {
-      const joint = joints.get(id)!, at = new Vector3(...jointFrame(assembly, joint).origin);
-      return new Matrix4().makeTranslation(at.clone().applyMatrix4(moveOf(joint.parentId)).sub(at.applyMatrix4(to))).multiply(to);
-    };
-    const move = base !== id && (slid || !place) ? moveOf(base)
-      : place ? base !== id ? joined(toDrawing(id, offDrawing(base))) : toDrawing(id, on === undefined ? new Matrix4() : offDrawing(on))
+    const move = base !== id && (mated || !place) ? moveOf(base)
+      : place ? toDrawing(id, base !== id ? offDrawing(base) : on === undefined ? new Matrix4() : offDrawing(on))
         : carrier !== undefined && drawn(carrier) ? toDrawing(carrier, new Matrix4()) : new Matrix4();
     moves.set(id, move);
     return move.clone();

@@ -1056,7 +1056,7 @@ export const tendonCable = (id: string): Step => ({
     // The tension that holds the joint as drawn with no motor is offered, and takes its weight.
     const joint = panel.getByRole('region', { name: 'Joints', exact: true }).getByRole('listitem').first();
     const loaded = await joint.textContent();
-    const use = panel.getByRole('region', { name: 'Joints Cable 1 crosses' }).getByRole('button', { name: /^Set Cable 1 to .* to hold Joint 1 as drawn$/ });
+    const use = panel.getByRole('region', { name: 'Joints Cable 1 crosses' }).getByRole('button', { name: /^Set Cable 1 to .* to hold Joint 1 as drawn with 25 lb in the hand and the person's arm$/ });
     // Its label is on one line, and the figure on it is the one set.
     expect((await use.boundingBox())!.height).toBeLessThan(40);
     const offered = (await use.textContent())!.replace(/^Use | N$/g, '');
@@ -1712,23 +1712,20 @@ export const motorCheck = (id: string, sentence: string, kind: RegExp): Step => 
     await drive.getByRole('combobox', { name: 'Joint it drives' }).selectOption({ index: 1 });
     await drive.getByRole('button', { name: 'Check motor torque' }).click();
 
-    // Direct drive: the NEMA 17 holds 0.59 N·m against 5 lb at 0.5 m, which alone needs about 11 N·m.
+    // Direct drive: the NEMA 17 holds 0.59 N·m. 5 lb at 0.5 m alone needs about 11 N·m, and an arm is held to lifting 25 lb.
     const result = drive.getByRole('status', { name: /^Motor torque check/ });
     await expect(result).toContainText('Fail');
     await expect(result).toContainText(/needs \d+(\.\d+)? N·m at its worst pose: .* for the 2\.27 kg payload at 500 mm, the stated reach/);
     await expect(result).toContainText(/against the motor's holding torque of 0\.59 N·m, driven direct: 0\.59 N·m, short by [\d,]+%/);
-    await expect(result).toContainText(/Use a reduction of at least \d+:1/);
-
-    // The library motors that would do, each at its smallest ratio, with the speed it gives.
-    const candidates = result.getByRole('list', { name: /Library motors with the smallest gear ratio/ });
-    await expect(candidates.getByRole('listitem').filter({ hasText: 'NEMA 17 stepper motor' })).toContainText(/\d+:1 · [\d.]+ N·m · speed not published/);
-    await expect(candidates.getByRole('listitem').filter({ hasText: 'Teknic' })).toContainText(/\d+:1 · [\d.]+ N·m · [\d.]+ rpm/);
+    await expect(result).toContainText(/Load in the hand: 25 lb \(11\.3 kg\) at 500 mm from Revolute 1 = 55\.6 N·m\./);
+    await expect(result).toContainText('No measured arm, so a 70 kg, 1.7 m adult is assumed.');
+    await expect(result).toContainText(/No library motor carries it even through 100:1; this one would need at least 2\d\d:1\./);
 
     // Through a reduction it holds.
-    await drive.getByLabel('Gear ratio (:1)').fill('100');
+    await drive.getByLabel('Gear ratio (:1)').fill('300');
     await drive.getByRole('button', { name: 'Check motor torque' }).click();
     await expect(result).toContainText('Pass');
-    await expect(result).toContainText(/through 100:1 at 90% efficiency: 53\.1 N·m, \d+% to spare/);
+    await expect(result).toContainText(/through 300:1 at 90% efficiency: 159 N·m, \d+% to spare/);
     await parts.getByRole('button', { name: 'Close standard parts' }).click();
 
     await ribbonTab(page, 'Analyze');
@@ -4990,7 +4987,7 @@ export const motorWithGripper = (id: string, sentence: string, kind: RegExp): St
       await list.getByRole('button', { name: new RegExp(`^${motor}`) }).click();
       const form = parts.getByRole('region', { name: new RegExp(`^The joint ${motor} drives$`) });
       await form.getByRole('combobox', { name: 'Joint it drives' }).selectOption({ label: await form.locator('option').filter({ hasText: joint }).first().innerText() });
-      await form.getByLabel('Gear ratio (:1)').fill('100');
+      await form.getByLabel('Gear ratio (:1)').fill('300');
       await form.getByRole('button', { name: 'Check motor torque' }).click();
       const result = form.getByRole('status', { name: /^Motor torque check/ });
       await expect(result).toContainText(/payload at [\d.,]+ mm, (read from the grasp point|the stated reach, longer than the [\d.,]+ mm to the grasp point) on Gripper body/);
@@ -5013,6 +5010,10 @@ export const motorWithGripper = (id: string, sentence: string, kind: RegExp): St
     await expect(elbow).toContainText(/counting the weight of Gripper actuator,/);
     await expect(elbow).not.toContainText(/counting the weight of [^.]*(Shoulder|Elbow) motor/);
     levers.push(await leverOf(elbow));
+    // The library motors that would lift 25 lb there, each at its smallest ratio, with the speed it gives.
+    const candidates = elbow.getByRole('list', { name: /Library motors with the smallest gear ratio/ });
+    await expect(candidates.getByRole('listitem').filter({ hasText: 'NEMA 17 stepper motor' })).toContainText(/\d+:1 · [\d.]+ N·m · speed not published/);
+    await expect(candidates.getByRole('listitem').filter({ hasText: 'Teknic' })).toContainText(/\d+:1 · [\d.]+ N·m · [\d.]+ rpm/);
     // The elbow is the upper arm's length nearer the point than the shoulder: each joint has its own distance to it.
     expect(levers[0]! - levers[1]!, 'the shoulder is farther from the grasp point by about the upper arm').toBeGreaterThan(100);
     expect(levers[0]! - levers[1]!).toBeLessThanOrEqual(120.5);

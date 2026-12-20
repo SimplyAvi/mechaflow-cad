@@ -10,10 +10,10 @@ import {
   candidates, DEFAULT_GEAR_EFFICIENCY, figuresOf, judge, kilograms, liftGoverns, metres, setMotorDrive, stated, swingOf,
   type Candidate, type Chain, type TorqueNeed, type Verdict,
 } from '../library/motorTorque';
-import { liftsForAPerson, personArm } from '../library/lifting';
+import { isArm, personArm } from '../library/lifting';
 import { atWorst, bearingOn, HOLD_SLIDES, tooManySlides, travelsOf, type Shift, type Travel } from '../library/travel';
 import { graspWorld } from '../precision/grasp';
-import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutPoint, type Mate } from '../precision/documents';
+import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutCable, type LayoutPoint, type Mate } from '../precision/documents';
 import { massPending, partCenter, partMassKg } from '../precision/massProperties';
 import type { Rebuilt } from '../precision/partSolid';
 import { STANDARD_GRAVITY } from '../precision/studies';
@@ -153,34 +153,34 @@ function carriedBy({ assembly, drawing, offDrawing }: Standing, pointId: string,
   return out;
 }
 
-/** The slides that bear on a joint of the layout, whose place goes with `jointId`. Each takes along all that rides on what it moves. */
-function travelsAt({ assembly, drawing, rides }: Standing, jointId: string, carried: Carried, travels: readonly Travel[]): Travel[] {
+/** The slides that bear on a joint of the layout, whose place goes with `jointId`, with `cables` across it. Each takes along all that rides on what it moves. */
+function travelsAt({ assembly, drawing, rides }: Standing, jointId: string, carried: Carried, cables: readonly LayoutCable[], travels: readonly Travel[]): Travel[] {
   const ids = [...assembly.instances, ...drawing.points, ...drawing.standIns].map(item => item.id);
   const along = travels.map(travel => ({ ...travel, moves: new Set(ids.filter(id => under(rides, id).some(at => travel.moves.has(at)))) }));
-  return bearingOn(along, carried.ids, jointId);
+  return bearingOn(along, [jointId, ...carried.ids, ...cables.flatMap(cable => cable.via)]);
 }
 
-function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Layout, point: LayoutPoint, carried: Carried, points: ReadonlySet<string>, context: LoadContext, travels: readonly Travel[]) {
-  const origin = new Vector3(...point.atMm), axis = new Vector3(...point.joint!.axis).normalize();
+function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Layout, point: LayoutPoint, jointId: string, carried: Carried, points: ReadonlySet<string>, context: LoadContext, travels: readonly Travel[]) {
+  const axis = new Vector3(...point.joint!.axis).normalize();
   const payloadKg = kilograms(stated(context.needs, 'payload'));
   const { spanRad, span, cycleS, cycle, moveS, accelerationRadS2 } = swingOf({ limits: mate?.limits ?? null, drive: mate?.drive }, context.needs);
   const cabled = cablesAcross(layout, points).length > 0;
   const chain: Omit<Chain, 'hold'> = {
-    origin, axis, masses: carried.masses, reach: carried.reach, grasp: carried.grasp, payloadKg, accelerationRadS2,
+    origin: { id: jointId, at: new Vector3(...point.atMm) }, axis, masses: carried.masses, reach: carried.reach, grasp: carried.grasp, payloadKg, accelerationRadS2,
     reachM: isBaseJoint(layout, point.id) ? metres(stated(context.needs, 'reach')) : null,
-    person: liftsForAPerson(assembly) ? personArm(assembly.measuredReference) : null,
+    person: isArm(assembly) ? personArm(assembly.measuredReference) : null,
   };
   const drawnAt = (shift: Shift): Layout => ({ ...layout, points: layout.points.map(item => ({ ...item, atMm: new Vector3(...item.atMm).add(shift(item.id)).toArray() })) });
   // A cable's pull changes along a slide on its own account, so places between the ends are tried too.
   const worst = atWorst(travels, shift => {
-    const moved = cabled ? drawnAt(shift) : layout;
+    const moved = cabled ? drawnAt(shift) : layout, origin = chain.origin.at.clone().add(shift(jointId));
     // What the cables would have to be tensioned to is read from the loads of the case that governs.
     const held: Held[][] = [];
     const figures = figuresOf({ ...chain, hold: loads => { held.push(loads); return holdingTorque(moved, origin, axis, points, loads).staticNm; } }, shift);
-    return { ...figures, moved, held: held[liftGoverns(figures) ? 1 : 0]! };
+    return { ...figures, moved, origin, held: held[liftGoverns(figures) ? 1 : 0]! };
   }, figures => figures.totalNm, cabled ? 3 : 0);
   if (!worst) return { why: `${tooManySlides(point.name)} ${HOLD_SLIDES}`, unsettled: true };
-  const { outward: _outward, moment: _moment, held, moved, ...figures } = worst.result;
+  const { outward: _outward, moment: _moment, held, moved, origin, ...figures } = worst.result;
   const { cables, holds } = holdingTorque(moved, origin, axis, points, held);
 
   const driven = mate?.drive?.rotationRadPerS ?? null;
@@ -247,7 +247,8 @@ function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<Layo
   const mateId = asked ? asked.mateId : drive?.mateId;
   const mate = mates.find(item => item.id === mateId) ?? mates[0], hinge = byHand.find(item => item.mate === mate);
   const about = hinge ? { ...point, atMm: hinge.atMm, joint: { ...point.joint, axis: hinge.axis } } : point;
-  Object.assign(load, turning(mate, assembly, layout, about, carried, beyond.points, context, travelsAt(stands, hinge?.baseId ?? point.id, carried, travels)));
+  const jointId = hinge?.baseId ?? point.id, bearing = travelsAt(stands, jointId, carried, cablesAcross(layout, beyond.points), travels);
+  Object.assign(load, turning(mate, assembly, layout, about, jointId, carried, beyond.points, context, bearing));
   if (!load.need) return load;
   const efficiency = drive?.efficiency ?? DEFAULT_GEAR_EFFICIENCY;
   const factor = Math.max(motor?.demand?.safetyFactor ?? 0, context.safetyFactor);

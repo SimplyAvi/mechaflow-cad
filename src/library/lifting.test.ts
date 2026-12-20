@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { StatedNeed } from '../checks/types';
 import { addLink, updateStandIn } from '../layout/edit';
+import { bodyOf } from '../layout/mounts';
+import { turnIntoPart } from '../layout/parts';
 import { jointLoads } from '../layout/loads';
 import { newReference } from '../measure/reference';
+import { setGraspPoint } from '../precision/grasp';
 import { newAssembly, type AssemblyDocument, type MeasuredReference } from '../precision/documents';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { unitsFor } from '../units/units';
@@ -82,18 +85,25 @@ describe('lifting for a person', () => {
     expect(pounds(LIFT_LB)).toBeCloseTo(11.34, 2);
   });
 
-  it('is applied to a human arm and to a design drawn round a measured one, and to no other', () => {
+  it('is applied to every arm, briefed or not, and not to a hand or a car unless it is drawn round a measured arm', () => {
     const lifts = (assembly: AssemblyDocument) => jointLoads(assembly, contextWith(2))[0]!.need!.lift;
-    expect(lifts(humanArm())).not.toBeNull();
-    expect(lifts(humanArm('arm-industrial'))).toBeNull();
-    expect(lifts(humanArm(null))).toBeNull();
-    expect(lifts({ ...humanArm(null), measuredReference: measured(1) })!.basis).toBe('measured');
+    for (const kind of ['arm-human', 'arm-industrial', null]) expect(lifts(humanArm(kind)), String(kind)).toMatchObject({ basis: 'default', bodyKg: 70 });
+    for (const kind of ['hand-anatomical', 'hand-robot', 'car-combustion', 'car-electric']) {
+      expect(lifts(humanArm(kind)), kind).toBeNull();
+      expect(lifts({ ...humanArm(kind), measuredReference: measured(1) })!.basis).toBe('measured');
+    }
   });
 
-  it('says on the motor check and in the panel’s words whether lifting is counted', () => {
-    const need = (assembly: AssemblyDocument) => jointLoads(assembly, contextWith(2))[0]!.need!;
-    expect(liftStatusText(need(humanArm()))).toBe('The 25 lb lifting case is included: a person holding 25 lb in the hand, and their own arm.');
-    expect(liftStatusText(need(humanArm('arm-industrial')))).toBe('The 25 lb lifting case is not included, so a Pass here does not cover lifting. It is worked out only for a human or prosthetic arm, and for a design with a measured arm.');
+  it('says whether lifting is counted at a joint of an arm, and nothing of it for a hand', () => {
+    const need = (assembly: AssemblyDocument) => jointLoads(assembly, contextWith(2)).map(load => load.need!);
+    expect(liftStatusText(need(humanArm(null))[0]!)).toBe('The 25 lb lifting case is included: a person holding 25 lb in the hand, and their own arm.');
+    expect(liftStatusText(need(humanArm('hand-robot'))[0]!)).toBeNull();
+    // Held on the upper arm, the load hangs from the shoulder and not from the elbow.
+    const drawn = humanArm(null), upper = drawn.layout!.standIns[0]!.id, made = turnIntoPart(drawn, upper).assembly;
+    const [shoulder, elbow] = need(setGraspPoint(made, { instanceId: bodyOf(made, upper)!.id, atMm: [0, 0, 0], basis: 'entered' }));
+    expect(shoulder!.lift).not.toBeNull();
+    expect(elbow!.lift).toBeNull();
+    expect(liftStatusText(elbow!)).toMatch(/^The 25 lb lifting case is not included at this joint, so a Pass here does not cover lifting\. The grasp point is on .*, which is not beyond it\.$/);
   });
 
   it('weighs the person from the measured forearm, and assumes an adult without one', () => {

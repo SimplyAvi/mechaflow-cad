@@ -16,7 +16,7 @@ import { componentBounds } from '../precision/useAssembly';
 import { toStored, type Units } from '../units/units';
 import { items, type LibraryItem, type Rating } from './catalog';
 import { MOTOR_DRIVE, type MotorDrive } from './driveRecord';
-import { carriedSegments, DEFAULT_ADULT, LIFT_LB, LIGHTER_LIFT_LB, liftsForAPerson, personArm, pounds, type PersonArm, type SegmentName } from './lifting';
+import { carriedSegments, DEFAULT_ADULT, LIFT_LB, LIGHTER_LIFT_LB, isArm, personArm, pounds, type PersonArm, type SegmentName } from './lifting';
 import { atWorst, bearingOn, positionText, tooManySlides, travelsOf, unshifted, type Shift, type SlidePosition } from './travel';
 import { itemFor, type LibraryView } from './view';
 
@@ -87,9 +87,9 @@ export interface TorqueNeed {
   cables: string[];
   /** The design's own load case: its parts, its payload, the cables and the move. */
   designNm: number;
-  /** A person lifting with the arm, where the design is for one. The larger of the two cases is `totalNm`. */
+  /** A person lifting with the arm, where the design is an arm and its payload hangs from this joint. The larger of the two cases is `totalNm`. */
   lift: LiftCase | null;
-  /** Whether the design is one a person lifts with, at this joint or not. */
+  /** Whether the design is an arm, so that lifting is worked out where the payload hangs from the joint. */
   forPerson: boolean;
   /** Where the slides that bear on the figures stand: the worst place of their travel. */
   slides: SlidePosition[];
@@ -186,7 +186,8 @@ function heldLoads(moment: Vector3, payloadNm: number, outward: Vector3, emptyNm
 
 /** What turns about a joint, as it stands: what `figuresOf` works the torque out from. Positions are world, mm. */
 export interface Chain {
-  origin: Vector3;
+  /** Where the joint is, and what its place goes with. */
+  origin: { id: string; at: Vector3 };
   axis: Vector3;
   masses: { id: string; kg: number; at: Vector3 }[];
   /** The farthest points of what is carried, for the lever of a payload with no grasp point. */
@@ -205,7 +206,7 @@ export interface Chain {
 /** The torques of a chain with its slides moved by `shift`. The lever is held level, the worst pose of the
  * joint turning: every mass pulling the same way. */
 export function figuresOf(chain: Chain, shift: Shift = unshifted) {
-  const { axis, origin, payloadKg, person, accelerationRadS2 } = chain;
+  const { axis, payloadKg, person, accelerationRadS2 } = chain, origin = chain.origin.at.clone().add(shift(chain.origin.id));
   const across = (point: Vector3) => {
     const arm = point.clone().sub(origin);
     return arm.addScaledVector(axis, -arm.dot(axis));
@@ -293,13 +294,13 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
   const atBase = !tree.joints.some(item => item.childId === joint.parentId);
   const { spanRad, span, cycleS, cycle, moveS, accelerationRadS2 } = swingOf(mate, needs);
   const chain: Chain = {
-    origin: new Vector3(...origin), axis, masses, reach,
+    origin: { id: joint.parentId, at: new Vector3(...origin) }, axis, masses, reach,
     grasp: holder && { id: holder.id, at: new Vector3(...graspAt!), name: holder.name, onJoint: beyondIds.includes(holder.id) },
     payloadKg, reachM: atBase ? metres(stated(needs, 'reach')) : null, accelerationRadS2,
-    person: liftsForAPerson(assembly) ? personArm(assembly.measuredReference) : null,
+    person: isArm(assembly) ? personArm(assembly.measuredReference) : null,
     hold: held => Math.max(...held.map(load => load.nm)),
   };
-  const travels = bearingOn(travelsOf(assembly, rebuilt), new Set(beyondIds), joint.parentId);
+  const travels = bearingOn(travelsOf(assembly, rebuilt), [joint.parentId, ...beyondIds]);
   const worst = atWorst(travels, shift => figuresOf(chain, shift), figures => figures.totalNm);
   if (!worst) return { ok: false, why: tooManySlides(mate.name), unsettled: true };
   const { outward: _outward, moment: _moment, ...figures } = worst.result;
@@ -419,13 +420,12 @@ export const torqueText = (units: Units, value: number): string =>
 
 const segmentNames: Record<SegmentName, string> = { 'upper arm': 'upper arm', forearm: 'forearm', hand: 'hand' };
 
-/** Whether the figures count a person lifting, said wherever a motor is judged, so a Pass without it is not read as
- * covering it. */
-export function liftStatusText(need: TorqueNeed): string {
+/** Whether the figures count a person lifting, said wherever the motor of an arm is judged, so a Pass without it is not
+ * read as covering it. Null for a hand or a car. */
+export function liftStatusText(need: TorqueNeed): string | null {
+  if (!need.forPerson) return null;
   if (need.lift) return `The ${LIFT_LB} lb lifting case is included: a person holding ${LIFT_LB} lb in the hand, and their own arm.`;
-  const missing = `The ${LIFT_LB} lb lifting case is not included${need.forPerson ? ' at this joint' : ''}, so a Pass here does not cover lifting.`;
-  return need.forPerson ? `${missing} The grasp point is on ${need.graspName}, which is not beyond it.`
-    : `${missing} It is worked out only for a human or prosthetic arm, and for a design with a measured arm.`;
+  return `The ${LIFT_LB} lb lifting case is not included at this joint, so a Pass here does not cover lifting. The grasp point is on ${need.graspName}, which is not beyond it.`;
 }
 
 /** How the lifting figure is reached, a line for each thing that adds to it. */

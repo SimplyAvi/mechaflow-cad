@@ -796,9 +796,11 @@ export const prove: Actions = {
       // The payload is held at the 500 mm the brief asks for, longer than the 285 mm to the grasp point between the jaws, and says so; the arm's own weight beyond the joint now includes the elbow motor and the gripper's servo.
       await expect(result).toContainText('Revolute 1 needs 6.3 N·m at its worst pose: 0.855 N·m for the 847 g beyond it, counting the weight of Elbow motor, Gripper actuator,');
       await expect(result).toContainText('4.9 N·m for the 1 kg payload at 500 mm, the stated reach, longer than the 285 mm to the grasp point on Gripper body, 0.541 N·m to speed it up');
-      await expect(result).toContainText("6.3 N·m × safety factor 2 = 12.6 N·m, against the motor's holding torque of 0.59 N·m, driven direct: 0.59 N·m, short by 95%");
+      // An arm is held to lifting 25 lb with the person's own arm, which asks far more than its payload.
+      await expect(result).toContainText('Lifting 25 lb takes 67.5 N·m at Revolute 1');
+      await expect(result).toContainText("67.5 N·m × safety factor 2 = 135 N·m, against the motor's holding torque of 0.59 N·m, driven direct: 0.59 N·m, short by");
       await expect(result).toContainText('The motor\u2019s own weight is not added to the joint it drives');
-      await expect(drive).toContainText('Use a reduction of at least 24:1');
+      await expect(drive).toContainText(/No library motor carries it even through 100:1; this one would need at least 25\d:1/);
     },
   },
   M1b: {
@@ -807,7 +809,7 @@ export const prove: Actions = {
       const drive = parts.getByRole('region', { name: /^The joint .* drives$/ });
       await beat(page, 800);
       await drive.getByLabel('Gear ratio (:1)').scrollIntoViewIfNeeded();
-      await type(drive.getByLabel('Gear ratio (:1)'), '30');
+      await type(drive.getByLabel('Gear ratio (:1)'), '300');
       await said(page, 0.2);
       await drive.getByRole('button', { name: 'Check motor torque' }).click();
     },
@@ -815,7 +817,7 @@ export const prove: Actions = {
       const drive = page.getByRole('complementary', { name: 'Standard parts' }).getByRole('region', { name: /^The joint .* drives$/ });
       const result = drive.getByRole('status', { name: /^Motor torque check/ });
       await expect(result).toContainText('Pass');
-      await expect(result).toContainText('through 30:1 at 90% efficiency: 15.9 N·m, 26% to spare');
+      await expect(result).toContainText('through 300:1 at 90% efficiency: 159 N·m, 18% to spare');
       await result.scrollIntoViewIfNeeded();
       await beat(page, 2500);
     },
@@ -829,7 +831,7 @@ export const prove: Actions = {
       await drive.scrollIntoViewIfNeeded();
       await said(page, 0.15);
       await drive.getByRole('combobox', { name: 'Joint it drives' }).selectOption({ label: 'Revolute 2: Upper arm link to Forearm link' });
-      await type(drive.getByLabel('Gear ratio (:1)'), '10');
+      await type(drive.getByLabel('Gear ratio (:1)'), '100');
       await said(page, 0.4);
       await drive.getByRole('button', { name: 'Check motor torque' }).click();
       await drive.getByRole('status', { name: /^Motor torque check/ }).scrollIntoViewIfNeeded();
@@ -840,7 +842,8 @@ export const prove: Actions = {
       await expect(result).toContainText('Pass');
       await expect(result).toContainText('Revolute 2 needs 2.24 N·m at its worst pose: 0.374 N·m for the 255 g beyond it');
       await expect(result).toContainText('1.78 N·m for the 1 kg payload at 182 mm, read from the grasp point on Gripper body, 0.0802 N·m to speed it up');
-      await expect(result).toContainText('2.24 N·m × safety factor 2 = 4.48 N·m, against the motor\'s holding torque of 0.59 N·m, through 10:1 at 90% efficiency: 5.31 N·m, 19% to spare');
+      await expect(result).toContainText(/Lifting 25 lb takes 22\.\d N·m at Revolute 2/);
+      await expect(result).toContainText(/against the motor's holding torque of 0\.59 N·m, through 100:1 at 90% efficiency: 53\.1 N·m, (19|20)% to spare/);
       // The elbow is nearer the grasp point than the shoulder, carries no motor, and so needs a smaller reduction.
       await expect(result).toContainText(/counting the weight of Gripper actuator, /);
       await expect(result).not.toContainText('Elbow motor,');

@@ -207,14 +207,14 @@ function CableState({ judged: { state, caution } }: { judged: CableJudgement }) 
   return <span className={`layout-tag ${state === 'pass' ? 'is-pass' : 'is-fail'}`}>{state === 'fail' ? 'Fails' : caution ? 'Holds - read first' : 'Holds'}</span>;
 }
 
-/** Whether the list's verdicts count a person lifting. */
+/** Whether the list's verdicts count a person lifting, for an arm. */
 function LiftingNote({ loads }: { loads: JointLoad[] }) {
-  const judged = loads.filter(load => load.verdict);
+  const judged = loads.filter(load => load.verdict && load.need!.forPerson);
   if (!judged.length) return null;
   const lifting = judged.filter(load => load.need!.lift).length;
   if (lifting === judged.length) return <p className="layout-note">These motor verdicts include the 25 lb lifting case.</p>;
   return <p className="layout-note is-warning">{lifting ? 'The 25 lb lifting case is included at only some of these joints: select a joint to see.'
-    : 'These motor verdicts do not include the 25 lb lifting case.'}</p>;
+    : 'The 25 lb lifting case is not included at these joints: select a joint to see why.'}</p>;
 }
 
 function JointState({ load }: { load: JointLoad }) {
@@ -262,7 +262,7 @@ function JointDetail({ load, units, locked, onMount, onRatio, onBrowse }: {
         onBlur={event => applyRatio(event.currentTarget, load.gearRatio, onRatio)}
         onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); applyRatio(event.currentTarget, load.gearRatio, onRatio); } }} />
     </label>}
-    <p className={`layout-note ${need.lift ? '' : 'is-warning'}`}>{liftStatusText(need)}</p>
+    {need.forPerson && <p className={`layout-note ${need.lift ? '' : 'is-warning'}`}>{liftStatusText(need)}</p>}
     {load.verdict && <p className={`layout-note ${load.state === 'pass' ? '' : 'is-warning'}`}>{load.item!.name}: {load.state === 'not-checked' && 'holds so far, not counting what has no mass. '}{verdictText(load.verdict, need, units)}</p>}
     {load.state !== 'pass' && <>
       <p className="layout-note">{load.candidates.length ? load.missing.length ? 'Motors that would carry what is weighed so far:' : 'Motors that would carry it:' : 'No library motor carries it, even geared. Shorten the reach, lighten what hangs beyond, or add a counterweight or cable.'}</p>

@@ -25,9 +25,11 @@ const context = (stated: Record<string, [number, string]> = {}): LoadContext => 
   rebuilt: () => null, library: sharedView, safetyFactor: 1,
 });
 
+/** A design briefed as a hand, which is not worked out for a person lifting, so that only its own loads count. */
+const ownLoads = (name: string): AssemblyDocument => ({ ...newAssembly(name), brief: { statement: '', templateId: 'hand-robot', requirements: [] } });
 /** A straight arm along X at 100 mm up: a shoulder at the origin, an elbow and a tip. */
 function arm(upper = 200, fore = 150) {
-  const first = addLink(newAssembly('Machine'), { atMm: [0, 0, 100] }, { atMm: [upper, 0, 100] });
+  const first = addLink(ownLoads('Machine'), { atMm: [0, 0, 100] }, { atMm: [upper, 0, 100] });
   const second = addLink(first.assembly, { pointId: first.toId }, { atMm: [upper + fore, 0, 100] });
   const layout = layoutOf(second.assembly);
   return { assembly: second.assembly, upper: first.standInId, fore: second.standInId, shoulder: layout.points[0]!.id, elbow: first.toId, tip: second.toId };
@@ -96,7 +98,7 @@ describe('drawing a layout', () => {
   });
 
   it('draws toward the chain too: the joint goes where the links meet, and a length moves the free end', () => {
-    const first = addLink(newAssembly('Machine'), { atMm: [0, 0, 100] }, { atMm: [200, 0, 100] });
+    const first = addLink(ownLoads('Machine'), { atMm: [0, 0, 100] }, { atMm: [200, 0, 100] });
     const second = addLink(first.assembly, { atMm: [350, 0, 100] }, { pointId: first.toId });
     const free = layoutOf(second.assembly).points.at(-1)!.id;
     expect(pointOf(layoutOf(second.assembly), first.toId)!.joint).toBeDefined();
@@ -188,7 +190,7 @@ describe('what each joint has to give', () => {
 
   it('leaves what a joint needs alone while its cable is slack, and holds it without the payload too', () => {
     // A 1 kg counterweight 200 mm behind the shoulder, and a 0.5 kg payload held 400 mm in front of it.
-    const first = addLink(newAssembly('Machine'), { atMm: [0, 0, 100] }, { atMm: [400, 0, 100] });
+    const first = addLink(ownLoads('Machine'), { atMm: [0, 0, 100] }, { atMm: [400, 0, 100] });
     const shoulder = layoutOf(first.assembly).points[0]!.id, hand = first.toId;
     const weighed = updateStandIn(first.assembly, first.standInId, { massKg: 1e-9 });
     const back = addLink(weighed, { pointId: shoulder }, { atMm: [-200, 0, 100] });

@@ -112,10 +112,10 @@ export function travelsOf(assembly: AssemblyDocument, rebuilt?: Rebuilt): Travel
   });
 }
 
-/** The slides that bear on what a joint has to give: those that move something it carries and leave the joint where it
- * is, what the joint turns on included. `joint` is what stands for its place. */
-export const bearingOn = (travels: readonly Travel[], carried: ReadonlySet<string>, joint: string): Travel[] =>
-  travels.filter(({ moves }) => !moves.has(joint) && [...moves].some(id => carried.has(id)));
+/** The slides that bear on what a joint has to give: those that move some of `parts` and leave the others, where `parts`
+ * are what the joint's place goes with, all it carries and the ends of the cables across it. */
+export const bearingOn = (travels: readonly Travel[], parts: readonly string[]): Travel[] =>
+  travels.filter(({ moves }) => parts.some(id => moves.has(id)) && !parts.every(id => moves.has(id)));
 
 /** Where one slide stands in the worst case. */
 export interface SlidePosition {
@@ -140,7 +140,7 @@ export const unshifted: Shift = () => new Vector3();
 /** The most combinations of positions tried. */
 const MOST_TRIED = 4096;
 export const tooManySlides = (jointName: string): string =>
-  `Too many slides move beyond ${jointName} to try every combination of their travels, so what it has to give is not worked out.`;
+  `Too many slides bear on ${jointName} to try every combination of their travels, so what it has to give is not worked out.`;
 export const HOLD_SLIDES = 'Set the slides that stay put while it turns to Static.';
 
 /** `run` with the slides where `score` of its result is largest, or null where there are too many combinations
