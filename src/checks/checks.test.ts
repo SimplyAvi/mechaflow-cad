@@ -50,6 +50,15 @@ function withMotor(torqueNm: number | undefined, requirements: DesignBrief['requ
   return assembly;
 }
 
+describe('a standard part with no rating', () => {
+  it('is not asked for a load, since there is nothing to compare one with', () => {
+    let assembly = insertItem(newAssembly('Stand'), 'extrusion-2020-300');
+    assembly = insertItem(assembly, 'plunger-ball-m5x12');
+    expect(runChecks(input(assembly)).checks.find(item => item.id === 'rating:none')).toBeUndefined();
+    expect(runChecks(input(insertItem(assembly, MOTOR))).checks.find(item => item.id === 'rating:none')!.title).toBe('1 standard part with no load stated');
+  });
+});
+
 describe('the motor of the episode', () => {
   it('fails a 5 N·m demand with its numbers, marks the component and counts it', () => {
     const assembly = withMotor(5, [stated('payload', 'Payload', 1, 'kg')]);

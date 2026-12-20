@@ -24,11 +24,12 @@ const reopened = <T extends AssemblyDocument | PartDocument>(document: T) =>
   openDocument(JSON.parse(JSON.stringify(saveDocument(document)))).document;
 
 describe('loading the library', () => {
-  it('holds screws, nuts, washers, pins, bearings, motors, electronics and fittings, each pinned by id and version', () => {
+  it('holds screws, nuts, washers, pins, bearings, motors, electronics, fittings and frame hardware, each pinned by id and version', () => {
     expect(new Set(items.map(entry => entry.category))).toEqual(new Set([
       'screw', 'nut', 'washer', 'pin', 'bearing', 'cable', 'motor',
       'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse',
       'insert', 'rivet', 'spring', 'coupling',
+      'extrusion', 'plunger', 'phone',
     ]));
     expect(new Set(items.map(entry => entry.itemId)).size).toBe(items.length);
     expect(items.every(entry => entry.version && entry.name && entry.designation)).toBe(true);
@@ -60,12 +61,21 @@ describe('loading the library', () => {
   it('carries a published mass, and none where the source leaves the size blank', () => {
     expect(item('iso4762-m5x16-8.8').mass).toEqual({ g: 3.45, sourceId: 'aspen-din912' });
     expect(item('motor-nema17-17hs19-2004s1').facts).toContainEqual(['Mass', '390 g']);
-    // The emergency stop, one limit switch and the fuse have no mass on the sheets used; the electronics say so rather than guess.
+    // The emergency stop, one limit switch, the fuse, the extrusion and the ball plunger have no mass on the sheets used; they say so rather than guess.
     // A cable is bought by the length, so it has no mass of its own.
     expect(items.filter(entry => entry.category === 'cable').map(entry => entry.mass)).toEqual(Array(7).fill(null));
     expect(items.filter(entry => !entry.mass && entry.category !== 'cable').map(entry => entry.itemId)).toEqual([
       'iso4762-m5x8-8.8', 'iso4762-m8x12-8.8', 'estop-maple-pbs113', 'limit-switch-pololu-1403', 'fuse-eaton-atc-10',
+      'extrusion-2020-610', 'extrusion-2020-300', 'extrusion-2020-270', 'plunger-ball-m5x12',
     ]);
+  });
+
+  it('charges the two cut extrusion pieces the price of the one length they come from', () => {
+    expect(item('extrusion-2020-300').price!.amountUsd + item('extrusion-2020-270').price!.amountUsd).toBeCloseTo(item('extrusion-2020-610').price!.amountUsd, 9);
+    expect(item('extrusion-2020-610').geometry).toMatchObject({ kind: 'stack', sections: [{ shape: 'square', sizeMm: 20, lengthMm: 610 }] });
+    expect(searchItems('2020 frame').map(entry => entry.itemId)).toContain('extrusion-2020-610');
+    expect(searchItems('spring plunger').map(entry => entry.itemId)).toEqual(['plunger-ball-m5x12']);
+    expect(searchItems('phone').map(entry => entry.itemId)).toContain('phone-envelope-large');
   });
 
   it('expands fastener families from their size tables', () => {

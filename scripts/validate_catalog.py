@@ -28,6 +28,7 @@ STANDARD_PARTS = ROOT / "data" / "standard-parts.seed.json"
 SYSTEM_TEMPLATES = ROOT / "data" / "system-templates.json"
 RATED_QUANTITIES = {"axialN", "shearN", "radialN", "torqueNm", "speedRpm", "temperatureC", "voltageV", "currentA", "powerW"}
 ELECTRICAL_QUANTITIES = {"voltageV", "currentA", "powerW"}
+HARDWARE_CATEGORIES = {"extrusion", "plunger", "phone"}
 ELECTRONICS_CATEGORIES = {"controller", "driver", "supply", "converter", "estop", "relay", "limit-switch", "fuse"}
 # A library records what a maker or distributor publishes about a part, never whether anyone has it to sell.
 STOCK_CLAIM_RE = re.compile(r"in stock|out of stock|stock level|back-?order|availability|available now|ships (today|in)|lead time", re.IGNORECASE)
@@ -316,7 +317,8 @@ def validate_standard_parts(errors: list[str]) -> None:
     electronics = object_list(library.get("electronics"), "standard electronics", errors)
     cables = object_list(library.get("cables"), "standard cables", errors)
     parts += electronics
-    item_ids = [part.get("itemId") for part in parts]
+    hardware = object_list(library.get("hardware"), "standard hardware", errors)
+    item_ids = [part.get("itemId") for part in parts + hardware]
     ensure(len(item_ids) == len(set(item_ids)), "standard parts lists an itemId twice", errors)
     for cable in cables:
         label = f"standard cable {cable.get('itemId')}"
@@ -359,6 +361,16 @@ def validate_standard_parts(errors: list[str]) -> None:
                 ensure("peak" not in rating, f"{label} rating {rating.get('label')}: only a current or power is peak", errors)
         ensure(len(rating_labels) == len(set(rating_labels)), f"{label} has two ratings with the same label", errors)
         validate_role_keys(part, label, errors)
+
+    for part in hardware:
+        label = f"standard hardware {part.get('itemId')}"
+        ensure(part.get("category") in HARDWARE_CATEGORIES, f"{label} has an unknown category: {part.get('category')}", errors)
+        check_price(part.get("price"), label)
+        check_mass(part.get("massG"), part.get("massSourceId"), label)
+        cited = string_list(part.get("sourceIds"), f"{label} sourceIds", errors)
+        ensure(bool(cited), f"{label} needs a source", errors)
+        for source_id in cited:
+            known(source_id, label)
 
     sources_by_id = {source.get("id"): source for source in library.get("sources", []) if isinstance(source, dict)}
     for part in electronics:
