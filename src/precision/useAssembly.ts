@@ -262,7 +262,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     assembly,
     /** Components whose part has a newer saved version, by instance id. */
     newer,
-    /** What to display: the assembly, or the drag in progress. */
+    /** What to display: the assembly, a preview of it moving, or the drag in progress, which the wrist preview poses too. */
     shown: wristPosed ?? preview?.next ?? posed ?? held ?? assembly,
     /** A joint is being dragged and not yet recorded. */
     moving: preview !== null,
