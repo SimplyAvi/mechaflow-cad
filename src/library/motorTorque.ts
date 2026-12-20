@@ -17,7 +17,7 @@ import { toStored, type Units } from '../units/units';
 import { items, type LibraryItem, type Rating } from './catalog';
 import { MOTOR_DRIVE, type MotorDrive } from './driveRecord';
 import { carriedSegments, DEFAULT_ADULT, LIFT_LB, LIGHTER_LIFT_LB, liftsForAPerson, personArm, pounds, type PersonArm, type SegmentName } from './lifting';
-import { atWorst, travelsOf, unshifted, positionText, type Shift, type SlidePosition } from './travel';
+import { atWorst, positionText, tooManySlides, travelsOf, unshifted, type Shift, type SlidePosition } from './travel';
 import { itemFor, type LibraryView } from './view';
 
 /** A gearbox is taken to lose a tenth of the torque unless the user says otherwise. */
@@ -297,15 +297,16 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
     hold: held => Math.max(...held.map(load => load.nm)),
   };
   const travels = travelsOf(assembly, rebuilt).filter(travel => beyondIds.includes(travel.baseId));
-  const { result, at: slides } = atWorst(travels, shift => figuresOf(chain, shift), figures => figures.totalNm);
-  const { outward: _outward, moment: _moment, ...figures } = result;
+  const worst = atWorst(travels, shift => figuresOf(chain, shift), figures => figures.totalNm);
+  if (!worst) return { ok: false, why: tooManySlides(mate.name) };
+  const { outward: _outward, moment: _moment, ...figures } = worst.result;
   const driven = mate.drive?.rotationRadPerS ?? null;
   const peakRadPerS = driven !== null && driven > 0 ? driven : 2 * spanRad / moveS;
 
   return {
     ok: true,
     need: {
-      mateId, jointName: mate.name, ...figures, slides, cables: [],
+      mateId, jointName: mate.name, ...figures, slides: worst.at, cables: [],
       beyond, missing, payloadKg, motorsBeyond, spanRad, span, cycleS, cycle, accelerationRadS2,
       speedRpm: peakRadPerS * 60 / (2 * Math.PI), speed: driven !== null && driven > 0 ? 'stated' : 'move',
       vertical: Math.abs(axis.z) > 0.99,

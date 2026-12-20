@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { StatedNeed } from '../checks/types';
-import { addLink, updateStandIn } from '../layout/edit';
+import { addCable, addLink, addPoint, updatePoint, updateStandIn } from '../layout/edit';
 import { layoutOf } from '../layout/geometry';
 import { jointLoads } from '../layout/loads';
 import { mountOn } from '../layout/mounts';
 import { turnIntoPart } from '../layout/parts';
 import { newAssembly, type AssemblyDocument, type Mate } from '../precision/documents';
 import { graspWorld, setGraspPoint } from '../precision/grasp';
-import { addMate, driveMates, type MateInput } from '../precision/mates';
+import { addMate, driveMates, setMateLimits, type MateInput } from '../precision/mates';
+import { setMateCoupling, setMateMotion } from '../precision/motion';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { unitsFor } from '../units/units';
 import { judgeMotor, motorNeed, type MotorContext } from './motorCheck';
@@ -108,5 +109,97 @@ describe('the torque of a design with a slide', () => {
     const coupled = { ...geared.assembly, mates: geared.assembly.mates.map((mate: Mate) => mate.id === mateId ? { ...mate, coupling: { mateId: geared.mateId, pinionRadiusMm: 30 } } : mate) };
     const need = shoulder(coupled).need!;
     expect(need.slides).toEqual([expect.objectContaining({ valueMm: 60, basis: 'pinion' })]);
+  });
+
+  /** The arm with a second bearing on the end of its link, and a pinion on the motor that drives the two sliders opposite ways. */
+  function jaws(turn: [number, number] | null, first: [number, number] | null = null, second: [number, number] | null = null) {
+    const { assembly, motorId, mateId } = arm(slider(first));
+    const other = insertItem(assembly, 'bearing-608zz'), otherId = other.instances.at(-1)!.id, linkId = assembly.mates.find(mate => mate.id === mateId)!.ends[0].instanceId;
+    const slid = addMate(other, { ...slider(second), base: { instanceId: linkId, anchorId: '+X' }, moving: { instanceId: otherId, anchorId: '-X' } });
+    const added = insertItem(slid.assembly, 'bearing-6000zz'), pinion = added.instances.at(-1)!.id;
+    const geared = addMate(added, { kind: 'revolute', axis: 'Z', limits: turn && { translationMm: null, rotationRad: turn }, base: { instanceId: motorId, anchorId: '+Z' }, moving: { instanceId: pinion, anchorId: '-Z' } });
+    const led = setMateCoupling(geared.assembly, mateId, { mateId: geared.mateId, pinionRadiusMm: 30 });
+    return { assembly: setMateCoupling(led, slid.mateId, { mateId: geared.mateId, pinionRadiusMm: 30, opposite: true }), turnId: geared.mateId };
+  }
+  const slidesOf = (assembly: AssemblyDocument) => shoulder(assembly).need!.slides.map(({ valueMm, basis, atEnd }) => ({ valueMm: Number(valueMm.toFixed(6)), basis, atEnd }));
+
+  it('moves two sliders on one pinion together, so one goes in as the other goes out', () => {
+    // The payload is on the first, so it goes out 30 mm × 2 rad and takes the second the same way in.
+    expect(slidesOf(jaws([-1, 2]).assembly)).toEqual([{ valueMm: 60, basis: 'pinion', atEnd: true }, { valueMm: -60, basis: 'pinion', atEnd: true }]);
+    // With no turn stated, the limits of the sliders say how far it goes.
+    expect(slidesOf(jaws(null, [0, 20], [-20, 0]).assembly)).toEqual([{ valueMm: 20, basis: 'limits', atEnd: true }, { valueMm: -20, basis: 'limits', atEnd: true }]);
+  });
+
+  it('stops a slider on a pinion at its own limit, and tries where it stops', () => {
+    const { assembly } = jaws([-1, 2], [-10, 40]);
+    expect(slidesOf(assembly)).toEqual([{ valueMm: 40, basis: 'limits', atEnd: true }, { valueMm: -40, basis: 'pinion', atEnd: false }]);
+    expect(positionText(shoulder(assembly).need!.slides, context.units)).toContain('(between the ends of its travel)');
+  });
+
+  it('holds the sliders of a pinion that is held static', () => {
+    const { assembly, turnId } = jaws([-1, 2]);
+    expect(slidesOf(setMateMotion(assembly, turnId, 'static'))).toEqual([]);
+  });
+
+  /** A weightless 300 mm link on a shoulder, a slide along X at its end, and a 100 mm link of `kg` beyond that. A cable runs
+   * from a held point at `postMm` to the far end. */
+  function strung(postMm: [number, number, number], kg: number, tensionN: number) {
+    const first = addLink(newAssembly('Strung'), { atMm: [0, 0, 300] }, { atMm: [300, 0, 300] });
+    const second = addLink(updateStandIn(first.assembly, first.standInId, { massKg: 1e-9 }), { pointId: first.toId }, { atMm: [400, 0, 300] });
+    const sliding = updatePoint(updateStandIn(second.assembly, second.standInId, { massKg: kg }), first.toId, { joint: { kind: 'slides', axis: [1, 0, 0] } });
+    const post = addPoint(sliding, postMm, { fixed: true });
+    let assembly = addCable(post.assembly, [post.pointId, second.toId], tensionN).assembly;
+    for (const id of [first.standInId, second.standInId]) assembly = turnIntoPart(assembly, id).assembly;
+    const slide = assembly.mates.find(mate => mate.kind === 'slider')!;
+    return setMateLimits(assembly, slide.id, { translationMm: [-200, 100], rotationRad: null });
+  }
+  const bare = { ...context, needs: new Map<string, StatedNeed>() };
+
+  it('moves the end of a tension cable with the slide it is beyond', () => {
+    const { need, holds } = jointLoads(strung([0, 0, 600], 1, 5), bare)[0]!;
+    expect(need!.slides).toEqual([expect.objectContaining({ valueMm: 100 })]);
+    // 1 kg at 450 mm, less a cable from 300 mm above the shoulder to a point 500 mm out.
+    const weightNm = STANDARD_GRAVITY * 0.45, leverM = 0.3 * 0.5 / Math.hypot(0.3, 0.5);
+    expect(need!.totalNm - need!.accelerationNm).toBeCloseTo(weightNm - 5 * leverM, 4);
+    expect(holds[0]!.tensionN).toBeCloseTo(weightNm / leverM, 3);
+  });
+
+  it('finds a cable pulling hardest between the ends, and does not call that an end', () => {
+    // From 300 mm out and 100 mm up, the cable's lever is longest with its far end about 333 mm out.
+    const { need } = jointLoads(strung([300, 0, 400], 1e-9, 10), bare)[0]!;
+    expect(need!.slides).toEqual([expect.objectContaining({ valueMm: -50, atEnd: false })]);
+    expect(need!.totalNm).toBeCloseTo(10 * 0.1 * 0.35 / Math.hypot(0.05, 0.1), 4);
+    expect(positionText(need!.slides, context.units)).toMatch(/ at [-\u2212]50 mm \(between the ends of its travel; the worst of the places tried\)$/);
+  });
+
+  /** `count` more bearings, each on a slide of its own. */
+  function withSlides(assembly: AssemblyDocument, on: string, count: number) {
+    let next = assembly;
+    for (let i = 0; i < count; i++) {
+      next = insertItem(next, 'bearing-608zz');
+      next = addMate(next, { ...slider([0, 10]), base: { instanceId: on, anchorId: '+X' }, moving: { instanceId: next.instances.at(-1)!.id, anchorId: '-X' } }).assembly;
+    }
+    return next;
+  }
+
+  it('does not work out a joint with more slides than it can try every combination of', () => {
+    const { assembly, motorId, mateId } = arm(slider([0, 10]));
+    const linkId = assembly.mates.find(mate => mate.id === mateId)!.ends[0].instanceId;
+    const most = withSlides(assembly, linkId, 11), over = withSlides(most, linkId, 1);
+    expect(shoulder(most).need!.slides.map(item => item.valueMm)).toEqual(Array(12).fill(10));
+    expect(shoulder(over)).toMatchObject({ need: null, verdict: null, state: null, why: expect.stringContaining('Too many slides') });
+    expect(judged(over, motorId)).toMatchObject({ state: 'not-checked' });
+  });
+
+  it('does not judge a hand-made joint without its cable when the cable makes too many to try', () => {
+    const link = addLink(newAssembly('Cabled'), { atMm: [0, 0, 300] }, { atMm: [300, 0, 300] }), pointId = layoutOf(link.assembly).points[0]!.id;
+    const post = addPoint(link.assembly, [0, 0, 600], { fixed: true });
+    const motored = insertItem(addCable(post.assembly, [post.pointId, link.toId], 5).assembly, 'motor-nema17-17hs19-2004s1'), motorId = motored.instances.at(-1)!.id;
+    const added = insertItem(mountOn(motored, motorId, pointId, true), 'bearing-6000zz'), turnedId = added.instances.at(-1)!.id;
+    const hinge = addMate(added, { kind: 'revolute', axis: 'Y', limits: null, base: { instanceId: motorId, anchorId: 'center' }, moving: { instanceId: turnedId, anchorId: 'center' } });
+    const asked = (current: AssemblyDocument) => motorNeed(current, current.instances.find(item => item.id === motorId)!, hinge.mateId, context);
+    const few = asked(hinge.assembly);
+    expect(few.ok && few.need.cables).toEqual(['Cable 1']);
+    expect(asked(withSlides(hinge.assembly, turnedId, 6))).toEqual({ ok: false, why: expect.stringContaining('Too many slides') });
   });
 });

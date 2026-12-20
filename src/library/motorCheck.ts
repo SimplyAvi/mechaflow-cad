@@ -59,8 +59,8 @@ export function motorNeed(assembly: AssemblyDocument, instance: AssemblyInstance
     if (load.pending.length) return { ok: false, why: `${load.pending[0]} is still being built, so its weight is not known yet.` };
     const mate = assembly.mates.find(item => item.id === mateId);
     if (load.need) return { ok: true, need: { ...load.need, mateId, jointName: mate?.name ?? point.name }, estimated: load.estimated };
-    // A joint the layout made has no other figures than the layout's.
-    if (!mate || mate.metadata[LAYOUT_JOINT] !== undefined) return { ok: false, why: load.why! };
+    // A joint the layout made has no other figures than the layout's, and one with too many slides has none.
+    if (load.unsettled || !mate || mate.metadata[LAYOUT_JOINT] !== undefined) return { ok: false, why: load.why! };
   }
   return torqueNeed(assembly, mateId, context.needs, context.rebuilt, context.library, instance.id);
 }

@@ -30,14 +30,22 @@ The required torque is the sum, on a joint of a layout with the pull of any [ten
 
 ### Slides: the worst of their travel
 
-A slider or planar mate (and the slide of a cylindrical mate) is dragged to test a design, so where it happens to stand says nothing about what a motor must hold. No torque figure or verdict is read from there: each slide beyond the joint is tried over its whole travel and the largest torque on that motor is kept (`src/library/travel.ts`). A slide moves things in a straight line and every term of the torque is convex in that movement, so the largest is at an end of the travel; where a tension cable crosses the joint, places between the ends are tried too. Each joint can have its worst at a different place, and the result says where: `Slider 1 at 100 mm (at the end of its travel limit)`, as the mate's own Travel value.
+A slider or planar mate (and the slide of a cylindrical mate) is dragged to test a design, so where it happens to stand says nothing about what a joint's motor must hold. No torque figure or verdict of a joint motor is read from there: the slides beyond the joint are tried over their whole travel and the largest torque on that motor is kept (`src/library/travel.ts`). The [grip check](grip-check.md) is not worked out this way: it still reads how far the grasp point is from the joint where the slides have been dragged to, so its result can change with a drag.
+
+- **With no tension cable across the joint**, every combination of the ends of the travels is tried. A slide moves things in a straight line and every term of the torque is convex in that movement, so the largest is at an end and this is exact. Where it was made is used only for a slide that changes nothing.
+- **With a tension cable across the joint**, the cable's ends and pulleys move with the slide and its pull can be worst between the ends. The ends, three places evenly between them and where the slide was made are tried in every combination. The result is the worst of those places, and says so; a place between them can be a little worse.
+- **Sliders on one pinion** move together, so they are tried as one travel: the pinion's turn, with each slider stopping at its own limits.
+- **With more than 4,096 combinations** (13 or more slides that move on their own, or about 5 with a cable; a planar mate counts as two), the joint is said to be not worked out, and its motor is Not checked, never Pass. Setting the slides that stay put to Static brings the number down.
+
+Each joint can have its worst at a different place, and the result says where: `Slider 1 at 100 mm (at the end of its travel limit)`, as the mate's own Travel value.
 
 The travel of a slide is, in this order:
 
 1. The mate's travel limits. A planar mate's limits bound both of its directions.
 2. The travel stated in its Drive.
-3. For a slider on a rack, how far its pinion's turning limits (or Drive range) take it.
-4. With none of those, as far as the middle of what slides stays on the part it slides on, and where it was made. The result says no travel limit is set.
+3. With neither, as far as the middle of what slides stays on the part it slides on, and where it was made. The result says no travel limit is set.
+
+A slider on a rack goes where its pinion's turning limits (or Drive range) take it, within the slider's own limits. A pinion with neither turns as far as the travel stated for its sliders or, with none stated, as far as all of them stay on their parts. A pinion held Static holds its sliders.
 
 A mate held Static does not slide, and is taken where it is held. A sliding joint of a layout with no limits and no Drive travel stays where it is drawn.
 

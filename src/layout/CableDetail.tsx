@@ -42,7 +42,7 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
   const listed = cables.find(item => item.itemId === cable.rope?.itemId);
   const crossed = loads.flatMap(load => load.holds.filter(hold => hold.cableId === cable.id).map(hold => ({
     load, hold, holdN: hold.tensionN === null || hold.tensionN < 0.05 ? null : shownUp(hold.tensionN, units), slack: hold.tensionN !== null && hold.tensionN < 0.05, what: load.missing.length ? `what is weighed on ${load.name}` : load.name, loaded: load.need!.payloadNm > 0,
-    pose: load.need!.payloadNm > 0 ? 'as drawn with its payload' : 'as drawn',
+    pose: `as drawn${load.need!.payloadNm > 0 ? ' with its payload' : ''}${load.need!.slides.length ? `${load.need!.payloadNm > 0 ? ' and' : ' with'} its slides at their worst` : ''}`,
   })));
   const tag = judged.state === 'pass' ? 'is-pass' : judged.state === 'fail' ? 'is-fail' : '';
 

@@ -11,7 +11,7 @@ import {
   type Candidate, type Chain, type TorqueNeed, type Verdict,
 } from '../library/motorTorque';
 import { liftsForAPerson, personArm } from '../library/lifting';
-import { atWorst, travelsOf, type Travel } from '../library/travel';
+import { atWorst, tooManySlides, travelsOf, type Shift, type Travel } from '../library/travel';
 import { graspWorld } from '../precision/grasp';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutPoint, type Mate } from '../precision/documents';
 import { massPending, partCenter, partMassKg } from '../precision/massProperties';
@@ -38,6 +38,8 @@ export interface JointLoad {
   kind: 'turns' | 'slides';
   /** Why nothing is worked out for this joint, or null. */
   why: string | null;
+  /** Whether that is for want of trying every place its slides can stand in. */
+  unsettled: boolean;
   /** The torque of a turning joint. */
   need: TorqueNeed | null;
   /** The force that holds a sliding joint, N. */
@@ -47,7 +49,7 @@ export interface JointLoad {
   /** The names of the cables that pull across this joint. */
   cables: string[];
   cableIds: string[];
-  /** The tension each of them would need to hold the joint by itself, in the pose it is drawn in. */
+  /** The tension each of them would need to hold the joint by itself, in the pose it is drawn in with the slides at their worst. */
   holds: CableHold[];
   /** How far the joint reaches with every link beyond it stretched out, mm. */
   reachMm: number;
@@ -167,26 +169,28 @@ function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Lay
   const payloadKg = kilograms(stated(context.needs, 'payload'));
   const { spanRad, span, cycleS, cycle, moveS, accelerationRadS2 } = swingOf({ limits: mate?.limits ?? null, drive: mate?.drive }, context.needs);
   const cabled = cablesAcross(layout, points).length > 0;
-  const chain: Chain = {
+  const chain: Omit<Chain, 'hold'> = {
     origin, axis, masses: carried.masses, reach: carried.reach, grasp: carried.grasp, payloadKg, accelerationRadS2,
     reachM: isBaseJoint(layout, point.id) ? metres(stated(context.needs, 'reach')) : null,
     person: liftsForAPerson(assembly) ? personArm(assembly.measuredReference) : null,
-    hold: held => holdingTorque(layout, origin, axis, points, held).staticNm,
   };
+  const drawnAt = (shift: Shift): Layout => ({ ...layout, points: layout.points.map(item => ({ ...item, atMm: new Vector3(...item.atMm).add(shift(item.id)).toArray() })) });
   // A cable's pull changes along a slide on its own account, so places between the ends are tried too.
-  const { result, at: slides } = atWorst(travels, shift => {
+  const worst = atWorst(travels, shift => {
+    const moved = cabled ? drawnAt(shift) : layout;
     // What the cables would have to be tensioned to is read from the loads of the case that governs.
     const held: Held[][] = [];
-    const figures = figuresOf({ ...chain, hold: loads => { held.push(loads); return chain.hold(loads); } }, shift);
-    return { ...figures, held: held[figures.lift && figures.lift.totalNm > figures.designNm ? 1 : 0]! };
-  }, figures => figures.totalNm, cabled ? 5 : 2);
-  const { outward: _outward, moment: _moment, held, ...figures } = result;
-  const { cables, holds } = holdingTorque(layout, origin, axis, points, held);
+    const figures = figuresOf({ ...chain, hold: loads => { held.push(loads); return holdingTorque(moved, origin, axis, points, loads).staticNm; } }, shift);
+    return { ...figures, moved, held: held[figures.lift && figures.lift.totalNm > figures.designNm ? 1 : 0]! };
+  }, figures => figures.totalNm, cabled ? 3 : 0);
+  if (!worst) return { why: tooManySlides(point.name), unsettled: true };
+  const { outward: _outward, moment: _moment, held, moved, ...figures } = worst.result;
+  const { cables, holds } = holdingTorque(moved, origin, axis, points, held);
 
   const driven = mate?.drive?.rotationRadPerS ?? null;
   const stateSpeed = driven !== null && driven > 0;
   const need: TorqueNeed = {
-    mateId: point.id, jointName: point.name, ...figures, slides, cables,
+    mateId: point.id, jointName: point.name, ...figures, slides: worst.at, cables,
     beyond: carried.masses.map(mass => mass.name), missing: carried.missing, payloadKg, motorsBeyond: carried.motors,
     spanRad, span, cycleS, cycle, accelerationRadS2,
     speedRpm: (stateSpeed ? driven : 2 * spanRad / moveS) * 60 / (2 * Math.PI), speed: stateSpeed ? 'stated' : 'move', vertical: Math.abs(axis.z) > 0.99,
@@ -227,7 +231,7 @@ function loadOn(assembly: AssemblyDocument, layout: Layout, point: LayoutPoint &
   const motor = asked?.driver ?? mounted?.instance;
   const drive = motor && motorDriveOf(motor);
   const load: JointLoad = {
-    pointId: point.id, name: point.name, kind: point.joint.kind, why: null, need: null, forceN: null, cableNm: 0, cables: [], cableIds: [], holds: [],
+    pointId: point.id, name: point.name, kind: point.joint.kind, why: null, unsettled: false, need: null, forceN: null, cableNm: 0, cables: [], cableIds: [], holds: [],
     reachMm: 0, estimated: [], missing: [], pending: [], motor: mounted?.instance ?? null, item: mounted?.item ?? null, gearRatio: 1, verdict: null, state: null, candidates: [],
   };
   const beyond = beyondOf(layout, point.id);
@@ -245,13 +249,14 @@ function loadOn(assembly: AssemblyDocument, layout: Layout, point: LayoutPoint &
   const mates = [...assembly.mates.filter(item => item.metadata[LAYOUT_JOINT] === point.id && item.kind === 'revolute'), ...byHand.map(item => item.mate)];
   const mateId = asked ? asked.mateId : drive?.mateId;
   Object.assign(load, turning(mates.find(item => item.id === mateId) ?? mates[0], assembly, layout, point, carried, beyond.points, context, travelsBeyond(assembly, layout, carried, travels)));
+  if (!load.need) return load;
   const efficiency = drive?.efficiency ?? DEFAULT_GEAR_EFFICIENCY;
   const factor = Math.max(motor?.demand?.safetyFactor ?? 0, context.safetyFactor);
   load.gearRatio = drive?.gearRatio ?? 1;
-  if (mounted?.item) load.verdict = judge(load.need!, mounted.item, { gearRatio: load.gearRatio, efficiency }, factor);
+  if (mounted?.item) load.verdict = judge(load.need, mounted.item, { gearRatio: load.gearRatio, efficiency }, factor);
   // A total with parts left out is only a floor, so it cannot say the motor holds.
   if (load.verdict) load.state = !load.verdict.passes ? 'fail' : carried.missing.length ? 'not-checked' : 'pass';
-  if (load.state !== 'pass') load.candidates = candidates(load.need!, efficiency, factor);
+  if (load.state !== 'pass') load.candidates = candidates(load.need, efficiency, factor);
   return load;
 }
 
