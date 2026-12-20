@@ -162,8 +162,8 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
   const mixed = new Set(slots.flatMap(slot => slot.state === 'ready' ? [slot.cameraId ?? null] : [])).size > 1;
   /** The photos not yet there or not usable. */
   const refused = slots.flatMap((slot, i) => slot.state !== 'ready' || angles?.[i] || armAngles?.[i] ? [i as Shot] : []);
-  /** What the camera would take: those, or all three again when none is refused by itself. */
-  const wantedShots: readonly Shot[] = refused.length ? refused : [0, 1, 2];
+  /** What the camera would take: those, or all three again when none is refused by itself or they come from different cameras. */
+  const wantedShots: readonly Shot[] = refused.length && !(ready && mixed) ? refused : [0, 1, 2];
   const live = step === 1 && queue.length > 0;
   /** The other side photo, when the camera is about to take one of the two. */
   const otherSlot = live && queue[0] !== 0 && !queue.includes(queue[0] === 1 ? 2 : 1) ? slots[queue[0] === 1 ? 2 : 1] : undefined;

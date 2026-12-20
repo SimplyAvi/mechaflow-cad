@@ -204,6 +204,26 @@ describe('taking the photos with the camera', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('both files and the camera');
   }, 60_000);
 
+  it('takes only a refused photo again, but all three once they are not from one camera', async () => {
+    const camera = simulatedCamera();
+    openDialog(camera.open);
+    const addFile = (name: string, file: string) => fireEvent.change(screen.getByLabelText(`Photo ${name}`), { target: { files: [new File([''], file)] } });
+    addFile('from above', 'above');
+    addFile('from one side', 'high');
+    addFile('from the other side', 'other');
+    expect(await within(slot('From one side')).findByText(/too steeply down/)).toBeVisible();
+    camera.point('one');
+    fireEvent.click(button('Retake with the camera'));
+    expect(within(live()).getAllByRole('listitem').map(item => item.dataset.state)).toEqual(['done', 'now', 'done']);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Take all three with the same camera');
+
+    addFile('from the other side', 'high');
+    expect(await within(slot('From the other side')).findByText(/too steeply down/)).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('Take all three with the same camera');
+    fireEvent.click(button('Retake all three with the camera'));
+    expect(within(live()).getAllByRole('listitem').map(item => item.dataset.state)).toEqual(['now', 'next', 'next']);
+  }, 60_000);
+
   it('says why the camera cannot be used, offers it again, and keeps files on offer', async () => {
     const camera = simulatedCamera();
     let refused = true;
