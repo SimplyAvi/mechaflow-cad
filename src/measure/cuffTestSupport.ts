@@ -2,6 +2,7 @@
 import { OcctKernel } from 'occt-wasm';
 import { expect } from 'vitest';
 import { evaluatePart } from '../kernel/evaluate';
+import type { KernelPart, MeshTolerance } from '../kernel/types';
 import { newAssembly, newPart, resolvePart, type AssemblyDocument, type BodyReading, type MeasuredReference, type PartDocument, type Proposal } from '../precision/documents';
 import { acceptProposals } from '../precision/proposals';
 import { CUFF_DEFAULTS, cuffLayout, cuffPart, cuffSettingsOf, placedCuff, proposeCuff, type CuffRole, type CuffSettings } from './cuff';
@@ -26,6 +27,8 @@ export const built = (part: PartDocument) => {
   expect(failure).toBeNull();
   return solid!;
 };
+/** A print file's mesh, built from the features up as the worker builds it. */
+export const meshSolid = async (part: KernelPart, tolerance: MeshTolerance) => evaluatePart(kernel, structuredClone(part), { tolerance });
 export const proposals = (assembly: AssemblyDocument) => assembly.proposals as Proposal[];
 export const accept = (assembly: AssemblyDocument) => acceptProposals(assembly, proposals(assembly).filter(item => item.status === 'pending').map(item => item.id));
 export const accepted = () => accept(proposeCuff(arm()));

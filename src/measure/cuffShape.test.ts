@@ -1,12 +1,14 @@
 // @vitest-environment node
 /* The cuff is ordinary geometry: its shape, built here by the real kernel. */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { EVALUATE_TIMEOUT_MS } from '../kernel/client';
 import { type AroundArm, type BodyReading, type MeasuredReference } from '../precision/documents';
 import { closedProfile } from '../precision/profile';
 import { profileOf } from '../precision/sketchGeometry';
+import { exportMesh, printFile } from '../print/printFile';
 import { armShape, AROUND_STEPS, ovalOf, ovalPoint } from './armShape';
 import { CUFF_DEFAULTS, FLARE_LENGTH_MM, FLARE_MM, NO_THUMB_RELIEF, RELIEF_MM, reliefNotes, cuffLayout, cuffRecord, type CuffRole, type CuffSettings } from './cuff';
-import { startKernel, measured, reading, piece, built } from './cuffTestSupport';
+import { startKernel, measured, reading, piece, built, meshSolid } from './cuffTestSupport';
 
 beforeAll(startKernel);
 
@@ -65,6 +67,19 @@ describe('the shape of a forearm cuff', { timeout: 60_000 }, () => {
     expect(min[2]).toBeGreaterThan(-0.5);
     expect(min[2]).toBeLessThan(CUFF_DEFAULTS.wallMm + 0.5);
     expect(solid.faces.some(face => face.ref.face === 'start') && solid.faces.some(face => face.ref.face === 'end')).toBe(true);
+  });
+
+  it.each(['shell', 'liner'] as const)('makes the print file of a full-length %s within the time the kernel is given', async role => {
+    const part = piece(role);
+    const started = performance.now();
+    const exported = await exportMesh(part, meshSolid);
+    expect(performance.now() - started).toBeLessThan(EVALUATE_TIMEOUT_MS);
+    const { check, exactVolumeMm3 } = printFile(part, exported);
+    expect(check).toMatchObject({ watertight: true, manifold: true, oriented: true });
+    // About 81,000 for the shell. Meshed as finely as other parts it has 344,000, and the kernel may run out of time.
+    expect(check.triangles).toBeLessThan(100_000);
+    // Coarser, but still the same solid.
+    expect(Math.abs(check.volumeMm3 / exactVolumeMm3! - 1)).toBeLessThan(0.001);
   });
 
   it.each(['shell', 'liner'] as const)('has a %s that stands off the arm by its place in the gap, and further out at its flared, rounded ends', role => {

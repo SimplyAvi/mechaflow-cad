@@ -15,7 +15,7 @@ export interface GeometryKernel {
 
 /** Includes downloading the binary on a slow connection. */
 const LOAD_TIMEOUT_MS = 120_000;
-const EVALUATE_TIMEOUT_MS = 30_000;
+export const EVALUATE_TIMEOUT_MS = 30_000;
 /** Every pair of parts is compared, each on exact geometry. */
 const ASSEMBLY_TIMEOUT_MS = 120_000;
 const UNSUPPORTED = 'This browser cannot run the geometry kernel.';

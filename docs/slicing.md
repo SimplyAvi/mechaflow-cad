@@ -4,7 +4,7 @@
 
 ## The mesh
 
-The solid is meshed again for export, to within a tenth of the layer height on curves (never coarser than 0.02 mm), or 0.01 mm for a part not set up for printing. Vertices closer than 0.0001 mm are joined.
+The solid is meshed again for export, to within a tenth of the layer height on curves (never coarser than 0.02 mm), or 0.01 mm for a part not set up for printing. The shell and liner of a [forearm cuff](measuring.md) are meshed to within 0.05 mm instead: they are curved all over, and a finer mesh of a full-length cuff can take longer than the kernel is given. Vertices closer than 0.0001 mm are joined.
 
 A part set up for printing is stood with its build direction up, turned about it only if it does not fit the printer as modeled, and centred on the bed. Otherwise it is written as modeled. A part with a feature that cannot be built is not exported.
 

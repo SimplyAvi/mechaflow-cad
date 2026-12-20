@@ -5,6 +5,7 @@ import { isModifier, isPrintSetup, type PartDocument } from '../precision/docume
 import { createGeometry, type Vec3 } from '../precision/model';
 import { buildFit, type Mesh } from '../precision/printChecks';
 import { machineFor } from '../precision/processRules';
+import { cuffRecord } from '../measure/cuff';
 import { kernelPart, type KernelEvaluation, type KernelPart, type MeshTolerance } from '../kernel/types';
 import { bounds, checkMesh, placedPoints, placeOnBed, weld, type MeshCheck, type Placement, type TriangleMesh } from './mesh';
 
@@ -19,9 +20,15 @@ export interface PrintFile {
   tolerance: MeshTolerance | null;
 }
 
+/** A forearm cuff is curved all over, and the angle between triangles decides most of their number: at 0.1 rad a
+ * full-length shell has 280,000 even at 0.05 mm, against 81,000 at 0.2 rad. The finer mesh took much of the
+ * time the kernel is given, to show less than a printed layer does. */
+const CUFF_TOLERANCE: MeshTolerance = { linearMm: 0.05, angularRad: 0.2 };
+
 /** A tenth of a layer off a curve at most, so the mesh shows no facet a print could: and
- * never coarser than 0.02 mm, nor finer than any printer here resolves. */
+ * never coarser than 0.02 mm, nor finer than any printer here resolves. A forearm cuff has its own. */
 export function meshTolerance(part: PartDocument): MeshTolerance {
+  if (cuffRecord(part)) return { ...CUFF_TOLERANCE };
   const setup = part.manufacturing;
   const linear = isPrintSetup(setup) ? setup.layerHeightMm / 10 : 0.01;
   return { linearMm: Number(Math.min(0.02, Math.max(0.002, linear)).toPrecision(3)), angularRad: 0.1 };
