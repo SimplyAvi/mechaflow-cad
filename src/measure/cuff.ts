@@ -116,6 +116,8 @@ export function settingsProblem(settings: CuffSettings): string | undefined {
   if (ventMm !== 0 && !within(ventSpacingMm, ventMm + END_WEB_MM, 200)) return `Vents are spaced ${mm(ventMm + END_WEB_MM)} to ${mm(200)} apart.`;
   if (!Number.isInteger(straps) || !within(straps, 0, 4)) return 'A cuff has 0 to 4 straps.';
   if (straps > 0 && !within(strapWidthMm, 10, 50)) return `A strap is ${mm(10)} to ${mm(50)} wide.`;
+  if (!Number.isFinite(ventSpacingMm)) return 'Vent spacing must be a number.';
+  if (!Number.isFinite(strapWidthMm)) return 'Strap width must be a number.';
   return undefined;
 }
 

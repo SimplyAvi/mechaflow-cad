@@ -394,6 +394,15 @@ describe('updating an accepted cuff', () => {
     built(parts(next)[0]!);
   });
 
+  it.each([
+    ['Vent spacing', { ventMm: 0 }, { ventSpacingMm: Number.NaN }],
+    ['Strap width', { straps: 0 }, { strapWidthMm: Number.NaN }],
+  ])('names a blank %s though nothing uses it, and saves once it is a number', (label, unused, blank) => {
+    const made = accepted();
+    expect(() => update(made, measured, { ...unused, ...blank })).toThrow(`${label} must be a number.`);
+    expect(() => openDocument(saveDocument(update(made, measured, unused)))).not.toThrow();
+  });
+
   it('keeps a part edited by hand unless the user says to replace it', () => {
     const made = accepted();
     const shell = parts(made)[0]!;
