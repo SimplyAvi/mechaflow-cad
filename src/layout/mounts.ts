@@ -91,7 +91,8 @@ const slides = (mate: Mate): boolean => mateDofs(mate.kind).some(dof => dof !== 
 /** The one thing that each component, point and stand-in rides on, by id: whatever moves that moves it too.
  * A component rides on the one it is mated to, nearer the ground; one that nothing is mated under, on what it is drawn
  * on. A stand-in rides on its part, or with no part on what its near point carries. A point rides on the link that
- * leads to it, and the first point of a chain on the part standing there that is nearest the ground. */
+ * leads to it, and the first point of a chain on the part standing there that is nearest the ground, or on what that
+ * part both slides and turns on there. */
 function ridesOf(assembly: AssemblyDocument): Map<string, string> {
   const layout = layoutOf(assembly), parents = parentEnds(layout, madeEnds(assembly)), links = layout.standIns.filter(isLink);
   const tree = mateTree(assembly), order = new Map(tree.joints.map((joint, i) => [joint.childId, i]));
@@ -111,10 +112,13 @@ function ridesOf(assembly: AssemblyDocument): Map<string, string> {
   };
   const ride = (id: string, on: string | undefined) => { if (on !== undefined) rides.set(id, on); };
   for (const item of layout.standIns) ride(item.id, bodyOf(assembly, item.id)?.id ?? drawnOn(item));
+  const byHand = handJoints(assembly);
   for (const { id } of layout.points) {
     const incoming = links.find(link => parents.has(link.id) && parents.get(link.id) !== id && otherEnd(link, parents.get(link.id)!) === id);
     const mounted = mountedAt(assembly, id), boxes = layout.standIns.filter(item => item.shape.kind === 'box' && item.shape.atId === id);
-    ride(id, incoming?.id ?? nearest([...mounted.filter(item => isMotor(assembly, item)), ...bodies([...from(id), ...boxes]), ...mounted]));
+    const first = nearest([...mounted.filter(item => isMotor(assembly, item)), ...bodies([...from(id), ...boxes]), ...mounted]);
+    const turnsHere = byHand.some(({ mate, pointId, turns }) => pointId === id && turns[0] === first && slides(mate));
+    ride(id, incoming?.id ?? (turnsHere ? rides.get(first!) : first));
   }
   for (const item of assembly.instances) {
     const mount = mountOf(item);

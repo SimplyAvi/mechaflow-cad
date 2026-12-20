@@ -400,4 +400,51 @@ describe('the torque of a design with a slide', () => {
       expect(need.leverM).toBeCloseTo(alone.leverM, 6);
     }
   });
+
+  describe('a motor that turns a planar mate', () => {
+    const planar = (axis: 'Y' | 'Z', translationMm: [number, number]): Slide => ({ kind: 'planar', axis, limits: { translationMm, rotationRad: null } });
+    const places = [{ tx: 0, ty: 0 }, { tx: 100, ty: 0 }, { tx: -200, ty: 150 }];
+
+    it.each(['parts mated to each other', 'a joint of a layout'])('tries that mate’s own slide, on %s', on => {
+      let assembly = newAssembly('Turned');
+      let pointId = '';
+      if (on === 'a joint of a layout') {
+        const link = addLink(assembly, { atMm: [0, 0, 300] }, { atMm: [50, 0, 300] });
+        assembly = updateStandIn(link.assembly, link.standInId, { massKg: 1e-9 });
+        pointId = layoutOf(assembly).points[0]!.id;
+      }
+      assembly = insertItem(assembly, 'motor-nema17-17hs19-2004s1');
+      const motorId = assembly.instances.at(-1)!.id;
+      assembly = pointId ? mountOn(assembly, motorId, pointId, true) : { ...assembly, instances: assembly.instances.map(item => ({ ...item, grounded: true })) };
+      assembly = insertItem(assembly, 'bearing-608zz');
+      const bearingId = assembly.instances.at(-1)!.id;
+      const middle = componentBounds(assembly, bearingId, () => null).getCenter(new Vector3()).sub(new Vector3(...assembly.instances.at(-1)!.positionMm)).toArray();
+      const mated = addMate(assembly, { ...planar(pointId ? 'Y' : 'Z', [-200, 200]), base: { instanceId: motorId, anchorId: 'center' }, moving: { instanceId: bearingId, anchorId: 'center' } });
+      const driven = setMotorDrive(setGraspPoint(mated.assembly, { instanceId: bearingId, atMm: middle, basis: 'entered' }), motorId, { mateId: mated.mateId, gearRatio: 1, efficiency: 0.9, checked: null });
+      // Both ways at once: 200 mm by 200 mm off the axis. Read where it is made, the payload would ask nothing.
+      const payloadNm = 2.5 * STANDARD_GRAVITY * Math.hypot(0.2, 0.2);
+      for (const place of places) {
+        const judgement = judged(driveMates(driven, { [mated.mateId]: place }), motorId);
+        expect(judgement.need!.payloadNm).toBeCloseTo(payloadNm, 4);
+        expect(judgement.need!.slides.map(item => [item.axis, Math.abs(item.valueMm)])).toEqual([['X', 200], ['Y', 200]]);
+        expect(judgement.verdict!.passes).toBe(false);
+      }
+    });
+
+    it('leaves the joint on what the mate is made on, where no motor is mounted there', () => {
+      const based = insertItem(newAssembly('Table'), 'bearing-6000zz'), baseId = based.instances[0]!.id;
+      const anchored = { ...based, instances: based.instances.map(item => ({ ...item, grounded: true })) };
+      const [x, y, z] = componentBounds(anchored, baseId, () => null).getCenter(new Vector3()).toArray();
+      const link = addLink(anchored, { atMm: [x, y, z] }, { atMm: [x + 300, y, z] });
+      const made = turnIntoPart(updateStandIn(link.assembly, link.standInId, { massKg: 1 }), link.standInId);
+      const free = { ...made.assembly, instances: made.assembly.instances.map(item => item.id === made.instanceId ? { ...item, grounded: false } : item) };
+      const mated = addMate(free, { ...planar('Y', [-100, 50]), base: { instanceId: baseId, anchorId: 'center' }, moving: { instanceId: made.instanceId, anchorId: '-X' } });
+      // The middle is made 150 mm out and goes 50 mm farther, and 100 mm down.
+      for (const place of [{}, { ty: 50 }, { tx: -60, ty: -100 }]) {
+        expect(weightNm(driveMates(mated.assembly, { [mated.mateId]: place }))).toBeCloseTo(STANDARD_GRAVITY * Math.hypot(0.2, 0.1), 4);
+      }
+      const still = setMateMotion(driveMates(mated.assembly, { [mated.mateId]: { tx: 0, ty: 50 } }), mated.mateId, 'static');
+      expect(weightNm(still)).toBeCloseTo(STANDARD_GRAVITY * 0.2, 4);
+    });
+  });
 });

@@ -112,6 +112,11 @@ export function travelsOf(assembly: AssemblyDocument, rebuilt?: Rebuilt): Travel
   });
 }
 
+/** The slides that bear on what a joint has to give: those that move something it carries and leave the joint where it
+ * is, what the joint turns on included. `joint` is what stands for its place. */
+export const bearingOn = (travels: readonly Travel[], carried: ReadonlySet<string>, joint: string): Travel[] =>
+  travels.filter(({ moves }) => !moves.has(joint) && [...moves].some(id => carried.has(id)));
+
 /** Where one slide stands in the worst case. */
 export interface SlidePosition {
   mateId: string;

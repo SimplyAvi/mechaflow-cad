@@ -11,7 +11,7 @@ import {
   type Candidate, type Chain, type TorqueNeed, type Verdict,
 } from '../library/motorTorque';
 import { liftsForAPerson, personArm } from '../library/lifting';
-import { atWorst, HOLD_SLIDES, tooManySlides, travelsOf, type Shift, type Travel } from '../library/travel';
+import { atWorst, bearingOn, HOLD_SLIDES, tooManySlides, travelsOf, type Shift, type Travel } from '../library/travel';
 import { graspWorld } from '../precision/grasp';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutPoint, type Mate } from '../precision/documents';
 import { massPending, partCenter, partMassKg } from '../precision/massProperties';
@@ -153,12 +153,11 @@ function carriedBy({ assembly, drawing, offDrawing }: Standing, pointId: string,
   return out;
 }
 
-/** The slides that move part of what a joint turns: those that slide on something it carries. Each takes along
- * all that rides on what it moves. */
-function travelsBeyond({ assembly, drawing, rides }: Standing, carried: Carried, travels: readonly Travel[]): Travel[] {
+/** The slides that bear on a joint of the layout. Each takes along all that rides on what it moves. */
+function travelsAt({ assembly, drawing, rides }: Standing, pointId: string, carried: Carried, travels: readonly Travel[]): Travel[] {
   const ids = [...assembly.instances, ...drawing.points, ...drawing.standIns].map(item => item.id);
-  return travels.filter(travel => carried.ids.has(travel.baseId))
-    .map(travel => ({ ...travel, moves: new Set(ids.filter(id => under(rides, id).some(at => travel.moves.has(at)))) }));
+  const along = travels.map(travel => ({ ...travel, moves: new Set(ids.filter(id => under(rides, id).some(at => travel.moves.has(at)))) }));
+  return bearingOn(along, carried.ids, pointId);
 }
 
 function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Layout, point: LayoutPoint, carried: Carried, points: ReadonlySet<string>, context: LoadContext, travels: readonly Travel[]) {
@@ -246,7 +245,7 @@ function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<Layo
   // The mate the motor turns says how far and how fast, when it is at this joint; else the one the layout made here.
   const mates = [...assembly.mates.filter(item => item.metadata[LAYOUT_JOINT] === point.id && item.kind === 'revolute'), ...byHand.map(item => item.mate)];
   const mateId = asked ? asked.mateId : drive?.mateId;
-  Object.assign(load, turning(mates.find(item => item.id === mateId) ?? mates[0], assembly, layout, point, carried, beyond.points, context, travelsBeyond(stands, carried, travels)));
+  Object.assign(load, turning(mates.find(item => item.id === mateId) ?? mates[0], assembly, layout, point, carried, beyond.points, context, travelsAt(stands, point.id, carried, travels)));
   if (!load.need) return load;
   const efficiency = drive?.efficiency ?? DEFAULT_GEAR_EFFICIENCY;
   const factor = Math.max(motor?.demand?.safetyFactor ?? 0, context.safetyFactor);

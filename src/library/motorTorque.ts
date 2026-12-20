@@ -17,7 +17,7 @@ import { toStored, type Units } from '../units/units';
 import { items, type LibraryItem, type Rating } from './catalog';
 import { MOTOR_DRIVE, type MotorDrive } from './driveRecord';
 import { carriedSegments, DEFAULT_ADULT, LIFT_LB, LIGHTER_LIFT_LB, liftsForAPerson, personArm, pounds, type PersonArm, type SegmentName } from './lifting';
-import { atWorst, positionText, tooManySlides, travelsOf, unshifted, type Shift, type SlidePosition } from './travel';
+import { atWorst, bearingOn, positionText, tooManySlides, travelsOf, unshifted, type Shift, type SlidePosition } from './travel';
 import { itemFor, type LibraryView } from './view';
 
 /** A gearbox is taken to lose a tenth of the torque unless the user says otherwise. */
@@ -299,7 +299,7 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
     person: liftsForAPerson(assembly) ? personArm(assembly.measuredReference) : null,
     hold: held => Math.max(...held.map(load => load.nm)),
   };
-  const travels = travelsOf(assembly, rebuilt).filter(travel => beyondIds.includes(travel.baseId));
+  const travels = bearingOn(travelsOf(assembly, rebuilt), new Set(beyondIds), joint.parentId);
   const worst = atWorst(travels, shift => figuresOf(chain, shift), figures => figures.totalNm);
   if (!worst) return { ok: false, why: tooManySlides(mate.name), unsettled: true };
   const { outward: _outward, moment: _moment, ...figures } = worst.result;
