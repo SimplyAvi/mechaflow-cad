@@ -37,6 +37,7 @@ export const mayBeSoldAt: Readonly<Record<BuyKind, { types: readonly StoreType[]
   relay: { types: ['electronics', 'electrical'], note: 'Relays are usually bought from an electronics or electrical supplier.', words: ['electronic', 'electrical', 'relay'] },
   'limit-switch': { types: ['electronics', 'electrical', 'hardware'], note: 'Limit switches are sold by electronics and electrical suppliers, and some by hardware stores.', words: ['limit switch', 'end stop', 'switch', 'electronic', 'electrical'] },
   fuse: { types: ['electrical', 'hardware', 'electronics'], note: 'Blade fuses are sold by hardware and auto parts stores and by electrical suppliers; the holder is bought with them.', words: ['fuse', 'electrical'] },
+  sensor: { types: ['electronics'], note: 'Sensor breakout boards are usually bought from an electronics supplier or a maker shop.', words: ['sensor', 'electronic', 'imu', 'accelerometer'] },
   extrusion: { types: ['trade', 'electronics'], note: 'Slotted aluminium extrusion is sold by motion, framing and maker suppliers, in set lengths or cut to order.', words: ['extrusion', 'aluminium', 'aluminum', 'profile'] },
   plunger: { types: ['trade'], note: 'Ball plungers are sold by tooling and workholding suppliers, by the piece.', words: ['plunger', 'tooling'] },
   phone: { types: ['electronics'], note: 'A phone in a design stands for one you already have.', words: ['phone', 'electronic'] },
@@ -57,7 +58,7 @@ export interface BuyGroup {
   note: string;
 }
 
-const order: readonly BuyKind[] = ['screw', 'nut', 'washer', 'pin', 'insert', 'rivet', 'spring', 'coupling', 'key', 'retaining-ring', 'bearing', 'cable', 'extrusion', 'plunger', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'wire', 'connector'];
+const order: readonly BuyKind[] = ['screw', 'nut', 'washer', 'pin', 'insert', 'rivet', 'spring', 'coupling', 'key', 'retaining-ring', 'bearing', 'cable', 'extrusion', 'plunger', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'sensor', 'wire', 'connector'];
 
 /** The standard parts and the harness of a design, grouped by what they are. Wire is told by its gauge and colour, connectors by type and pins. */
 export function buyGroups(standard: readonly BomLine[], harness: readonly HarnessLine[] = []): BuyGroup[] {

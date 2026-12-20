@@ -709,6 +709,25 @@ def test_an_invalid_pinion_coupling_or_grasp_point_is_rejected(case: dict[str, A
         read_document(patched(saved, _resolved(saved, case["set"])))
 
 
+def test_a_wrist_control_round_trips() -> None:
+    saved = load("wristed.mfassembly.json")
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+    assert saved["schema_version"] == DOCUMENT_SCHEMA_VERSION
+
+
+@pytest.mark.parametrize("case", load("invalid-wrist-cases.json"), ids=lambda case: case["name"])
+def test_an_invalid_wrist_control_is_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("wristed.mfassembly.json"), case["set"]))
+
+
+def test_a_2_44_gripper_opens_unchanged_as_the_current_version() -> None:
+    """2.46 adds only the wrist control and its two wiring roles."""
+    saved = load("gripper.mfassembly.json")
+    assert dump_document(read_document({**saved, "schema_version": "2.44"})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
+
+
 def test_planes_patterns_and_threads_round_trip_and_a_2_26_document_opens_without_them() -> None:
     saved = load("referenced.mfpart.json")
     schema_validator().validate(saved)

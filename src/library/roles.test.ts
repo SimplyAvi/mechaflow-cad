@@ -122,6 +122,8 @@ describe('the arm template wiring map, against every part that can fill it', () 
   it('wires every shipped part of a kind the arm takes, with nothing missing', () => {
     let tried = 0;
     for (const [role, keys] of Object.entries(template.wiring!.parts)) {
+      // A motion sensor fills no plan node: wrist.test.ts wires it.
+      if (!keys.length) continue;
       const node = nodeAt(keys[0]!);
       const kind = node?.item;
       if (!kind || !kinds[kind]) continue;
@@ -225,7 +227,8 @@ describe('a design pinned to the versions from before the role keys', () => {
 
   it('is the same parts as were shipped then', async () => {
     const published = versions as Record<string, string>;
-    for (const { itemId } of parts) {
+    // Motion sensors joined the library after the role keys, so there is no earlier version of one.
+    for (const { itemId } of parts.filter(item => item.category !== 'sensor')) {
       const record = earlier(itemId);
       expect(await contentHash(record), named(record.item)).toBe(published[`${itemId}@${record.version}`]);
     }

@@ -16,6 +16,10 @@ The industrial-arm (version 3) and robot-gripper (version 2) templates plan thes
 
 Add fasteners proposes the M4 screws, washers and nuts for the shared holes. The [fit check](assembly-fit.md) then passes, counting the new parts, and the [bolt check](bolt-check.md) lists the joint between the forearm and the flange, with the payload's weight and the gripper's own.
 
+## Opening it with the wrist
+
+[Wrist control](wrist-control.md) opens and closes this gripper from the wearer's wrist, read by two motion sensors.
+
 ## In the file
 
 A following slider's `coupling` and the assembly's `graspPoint` are in schema version `2.24` ([document schema](document-schema.md#rack-and-pinion-and-the-grasp-point)). A file from `2.23` opens unchanged.

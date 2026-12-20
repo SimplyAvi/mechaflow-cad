@@ -26,6 +26,7 @@ const everyday: Record<Category, string[]> = {
   relay: ['contactor', 'switching relay', 'power relay', 'electronics'],
   'limit-switch': ['end stop', 'endstop', 'micro switch', 'microswitch', 'snap-action', 'homing switch', 'bump switch', 'electronics'],
   fuse: ['blade fuse', 'circuit protection', 'overcurrent', 'automotive fuse', 'electronics'],
+  sensor: ['imu', 'accelerometer', 'gyroscope', 'gyro', 'inertial', 'tilt sensor', 'wrist sensor', 'electronics'],
   extrusion: ['2020', 'aluminium profile', 'aluminum extrusion', 't-slot', 'v-slot', 'frame'],
   plunger: ['spring plunger', 'ball catch', 'detent', 'indexing plunger', 'click'],
   phone: ['smartphone', 'iphone', 'mobile', 'camera'],

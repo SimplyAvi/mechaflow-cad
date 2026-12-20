@@ -25,6 +25,8 @@ import wired from '../../tests/fixtures/documents/wired.mfassembly.json';
 import laidOut from '../../tests/fixtures/documents/laid-out.mfassembly.json';
 import gripper from '../../tests/fixtures/documents/gripper.mfassembly.json';
 import invalidGripperCases from '../../tests/fixtures/documents/invalid-gripper-cases.json';
+import invalidWristCases from '../../tests/fixtures/documents/invalid-wrist-cases.json';
+import wristed from '../../tests/fixtures/documents/wristed.mfassembly.json';
 import seedDocuments from '../../tests/fixtures/documents/seed-project.documents.json';
 import v1Assembly from '../../tests/fixtures/documents/v1-assembly.mfassembly.json';
 import v1Part from '../../tests/fixtures/documents/v1-part.mfpart.json';
@@ -224,6 +226,19 @@ describe('documents shared with the backend', () => {
 
   it.each(invalidLineCases)('rejects $name', ({ set }) => {
     expect(() => openDocument(patched(lined, set as unknown as Record<string, unknown>))).toThrow();
+  });
+
+  it('round trips an assembly with a wrist control', () => {
+    expect(saveDocument(openDocument(wristed).document)).toEqual(wristed);
+  });
+
+  it.each(invalidWristCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(wristed, set as unknown as Record<string, unknown>))).toThrow();
+  });
+
+  // 2.46 adds only the wrist control and its two wiring roles, so a 2.44 file changes its number alone.
+  it('opens a 2.44 gripper unchanged as the current version', () => {
+    expect(openDocument({ ...gripper, schema_version: '2.44' })).toEqual({ ...gripper, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   // 2.44 adds only the two dimensions to a line, so a 2.43 file changes its number alone.

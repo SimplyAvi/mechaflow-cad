@@ -1327,8 +1327,8 @@ export const partPictures = (id: string): Step => ({
 
     // Browsing is by picture: each option shows its part, and a list is one press away.
     await expect(parts.getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(options).toHaveCount(128);
-    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(128);
+    await expect(options).toHaveCount(129);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(129);
 
     // Words people use find parts the catalog names differently.
     for (const [words, name] of [
@@ -5014,6 +5014,49 @@ export const gripCheck = (id: string): Step => ({
     await page.getByRole('toolbar', { name: 'CAD commands' }).getByRole('button', { name: /^Checks/ }).click();
     await expect(rows.filter({ hasText: 'grip force against the payload' })).toContainText('Pass');
     await expect(needs.filter({ has: page.getByRole('heading', { name: 'Grip force', exact: true }) })).toContainText('Pass');
+    await leaveWorkspace(context);
+  },
+});
+
+/** The wearer's wrist drives the gripper: two motion sensors are added and wired, and the jaws follow the wrist through
+ * the dead band and the hold. Continues in the arm `gripperInHand` saved. */
+export const wristControl = (id: string): Step => ({
+  id: `${id}.wrist-control`,
+  title: 'A wrist control adds two motion sensors that Wire the arm joins to the controller, and raising the wrist opens the jaws while lowering it closes them',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    await ribbonTab(page, 'Assembly');
+    await documentCommand(page, 'Wrist control').click();
+    const panel = page.getByRole('complementary', { name: 'Wrist control' });
+    await panel.getByRole('button', { name: 'Add wrist control' }).click();
+    await expect(panel).toContainText('Wrist up 20\u00b0 or more, held 0.5 s');
+    await expect(panel).toContainText('Wrist down 20\u00b0 or more');
+    await expect(panel.getByRole('button', { name: 'Gripper actuator', exact: true })).toBeVisible();
+    await expect(panel).toContainText('Not wired yet.');
+
+    // A raised wrist opens the hand once it has stayed up, a level one leaves it open, and a lowered one closes it.
+    const hand = panel.getByRole('status'), gap = panel.getByText(/^Jaws .* apart\.$/);
+    const wrist = panel.getByRole('slider', { name: /^Wrist angle/ });
+    await expect(hand).toHaveText('Hand closed');
+    const shut = await gap.innerText();
+    await wrist.fill('35');
+    await expect(hand).toHaveText('Hand open');
+    await expect(gap).not.toHaveText(shut);
+    await page.screenshot({ path: context.outputPath('wrist-control.png') });
+    await wrist.fill('0');
+    await expect(panel).toContainText('In between: the hand stays open.');
+    await wrist.fill('-35');
+    await expect(hand).toHaveText('Hand closed');
+    await expect(gap).toHaveText(shut);
+
+    await panel.getByRole('button', { name: 'Open Wiring' }).click();
+    const section = page.getByRole('complementary', { name: 'Wiring' }).getByRole('region', { name: /The arm.s wiring/ });
+    await section.getByRole('button', { name: 'Wire the arm' }).click();
+    await expect(section.getByRole('status')).toHaveText('Every pin that matters is connected or marked unused.');
+    await documentCommand(page, 'Wrist control').click();
+    await expect(panel).toContainText('Both sensors are wired.');
+    await panel.getByRole('button', { name: 'Close wrist control' }).click();
     await leaveWorkspace(context);
   },
 });

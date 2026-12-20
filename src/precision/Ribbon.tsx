@@ -45,7 +45,7 @@ const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] =
     { label: 'Components', large: ['insert'], medium: ['parts', 'openPart', 'removeComponent'] },
     { label: 'Position', large: ['mate'], medium: ['ground'] },
     { label: 'Fasteners', large: ['fasteners'] },
-    { label: 'Explode & motion', medium: ['explode', 'previewMotion'] },
+    { label: 'Explode & motion', medium: ['explode', 'previewMotion', 'wristControl'] },
     { label: 'Electrical', large: ['wiring'] },
     { label: 'Body', large: ['measure'] },
   ],

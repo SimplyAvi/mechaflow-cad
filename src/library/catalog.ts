@@ -75,7 +75,7 @@ export const usd = (value: number): string => new Intl.NumberFormat('en-US', {
 export interface Source {
   id: string; issuingBody: string; identifier: string; title: string; url: string; retrievedOn: string; summary: string;
 }
-export type ElectronicsCategory = 'controller' | 'driver' | 'supply' | 'converter' | 'estop' | 'relay' | 'limit-switch' | 'fuse';
+export type ElectronicsCategory = 'controller' | 'driver' | 'supply' | 'converter' | 'estop' | 'relay' | 'limit-switch' | 'fuse' | 'sensor';
 /** Frame stock, a catch, and the envelope of a thing a design holds. */
 export type HardwareCategory = 'extrusion' | 'plunger' | 'phone';
 export type Category = 'screw' | 'nut' | 'washer' | 'pin' | 'insert' | 'rivet' | 'spring' | 'coupling' | 'bearing' | 'cable' | 'motor' | ElectronicsCategory | HardwareCategory;
@@ -95,17 +95,17 @@ export const loadsAsked: Record<Category, LoadQuantity[]> = {
   extrusion: [], plunger: [], phone: [],
   // What makes an arm run is rated for a temperature; its voltage, current and power are read from the ratings, not stated as a load.
   controller: ['temperatureC'], driver: ['temperatureC'], supply: ['temperatureC'], converter: ['temperatureC'],
-  estop: ['temperatureC'], relay: ['temperatureC'], 'limit-switch': ['temperatureC'], fuse: ['temperatureC'],
+  estop: ['temperatureC'], relay: ['temperatureC'], 'limit-switch': ['temperatureC'], fuse: ['temperatureC'], sensor: ['temperatureC'],
 };
 export const categoryLabels: Record<Category, string> = {
   screw: 'Screws', nut: 'Nuts', washer: 'Washers', pin: 'Pins', insert: 'Threaded inserts', rivet: 'Blind rivets', spring: 'Die springs', coupling: 'Shaft couplings',
   bearing: 'Bearings', cable: 'Tension cables', motor: 'Motors',
   controller: 'Controller boards', driver: 'Stepper drivers', supply: 'Power supplies', converter: 'DC-DC converters',
   estop: 'Emergency stops', relay: 'Relays', 'limit-switch': 'Limit switches', fuse: 'Fuses',
-  extrusion: 'Extrusions', plunger: 'Ball plungers', phone: 'Phones',
+  sensor: 'Motion sensors', extrusion: 'Extrusions', plunger: 'Ball plungers', phone: 'Phones',
 };
 /** The parts that make an arm run rather than hold it together: boards, supplies, switches and protection. */
-export const electronicsCategories: readonly ElectronicsCategory[] = ['controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse'];
+export const electronicsCategories: readonly ElectronicsCategory[] = ['controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'sensor'];
 export const isElectronics = (category: Category): category is ElectronicsCategory => (electronicsCategories as readonly string[]).includes(category);
 
 /** Where a motor's wires leave its body, and the pins at that point. A connector's pins
@@ -387,7 +387,7 @@ interface ElectronicsData extends EnvelopePartData {
 }
 const BOARD = '#2f6b57', SUPPLY = '#8d98a6', SWITCH = '#3b4656', STOP = '#c0392b', FUSE = '#d4a017', RELAY = '#2b4a7a';
 const electronicsColor: Record<ElectronicsCategory, string> = {
-  controller: BOARD, driver: BOARD, supply: SUPPLY, converter: BOARD, estop: STOP, relay: RELAY, 'limit-switch': SWITCH, fuse: FUSE,
+  controller: BOARD, driver: BOARD, supply: SUPPLY, converter: BOARD, estop: STOP, relay: RELAY, 'limit-switch': SWITCH, fuse: FUSE, sensor: BOARD,
 };
 const vec3 = (values: number[]): Vec3 => [values[0], values[1], values[2]];
 const sizeText = (sizeMm: number[]) => `${sizeMm.join(' × ')} mm`;

@@ -457,7 +457,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(tabs()).toEqual(['Assembly*', 'Analyze']);
     expect(groups()).toEqual({
       Layout: ['Layout', 'Link', 'Envelope', 'Cable'], Components: ['Insert component', 'Standard parts', 'Open part', 'Remove'], Position: ['Mate', 'Anchor'],
-      Fasteners: ['Add fasteners'], 'Explode & motion': ['Explode', 'Preview motion'], Electrical: ['Wiring'], Body: ['Measure arm'],
+      Fasteners: ['Add fasteners'], 'Explode & motion': ['Explode', 'Preview motion', 'Wrist control'], Electrical: ['Wiring'], Body: ['Measure arm'],
     });
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
     expect(groups()).toMatchObject({ Check: ['Checks', 'Check fit', 'Size fasteners'] });

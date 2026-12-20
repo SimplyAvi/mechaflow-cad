@@ -163,6 +163,12 @@ function loadOf(context: Context, found: RailLoadPin, railV: number | null, dept
     return done('relay coil', coil.limit, coil.limit, 'rated coil current', [`${instance.name}. ${citeRating(context, coil, amps(context, coil.limit))}`]);
   }
 
+  if (item.category === 'sensor' && role === 'supply') {
+    const draw = ratingOf(item, 'currentA', 'continuous');
+    if (!draw) return done('motion sensor', null, null, '', [], [`The library gives no current for ${instance.name}`]);
+    return done('motion sensor', draw.limit, draw.limit, 'sensor chip supply current', [`${instance.name}. ${citeRating(context, draw, amps(context, draw.limit))}`]);
+  }
+
   if (item.category === 'motor') {
     const stall = ratingOf(item, 'currentA', 'stall') ?? ratingOf(item, 'currentA', 'peak');
     const running = ratingOf(item, 'currentA', 'continuous');

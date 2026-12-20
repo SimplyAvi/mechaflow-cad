@@ -452,6 +452,8 @@ export function dropInstance(draft: AssemblyDocument, instanceId: string): void 
   releaseFollowers(draft);
   forgetSnapMates(draft, removedMates);
   if (draft.graspPoint?.instanceId === instanceId) delete draft.graspPoint;
+  // A wrist control reads the angle between its two sensors, so it goes with either one.
+  if (draft.wristControl && [draft.wristControl.handSensorId, draft.wristControl.forearmSensorId].includes(instanceId)) delete draft.wristControl;
   pruneWiring(draft);
   draft.relationships = draft.relationships
     .map(item => ({ ...item, instanceIds: item.instanceIds.filter(id => id !== instanceId) }))

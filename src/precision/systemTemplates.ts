@@ -96,7 +96,8 @@ function wiringOf(value: unknown, id: string, paths: string[]): TemplateWiring {
   const wiring = record(value, `${id} wiring`, ['note', 'parts', 'pins']);
   const parts = Object.fromEntries(Object.entries(keyed(wiring.parts, `${id} wiring parts`)).map(([role, keys]) => {
     if (!(WIRING_ROLES as readonly string[]).includes(role)) fail(`${id} wiring parts name the unknown role ${role}.`);
-    const found = list(keys, `${id} wiring part ${role}`).map(key => text(key, `${id} wiring part ${role}`));
+    // No key is a part the template plans no node for, such as a motion sensor: its pins are still named.
+    const found = Array.isArray(keys) && !keys.length ? [] : list(keys, `${id} wiring part ${role}`).map(key => text(key, `${id} wiring part ${role}`));
     for (const key of found) if (!paths.includes(key)) fail(`${id} wiring part ${role} names the unknown node ${key}.`);
     return [role, found];
   }));

@@ -114,6 +114,10 @@ interface Spec {
   key: string; name: string; signal: SignalType; gaugeAwg: number; load: Load; why: string; ends: End[];
 }
 
+/** The two motion sensors of a wrist control. A design that has neither is asked nothing about them. */
+const SENSOR_ROLES = ['hand-sensor', 'forearm-sensor'] as const;
+const hasSensors = (parts: Map<Role, Wired>): boolean => SENSOR_ROLES.some(role => parts.has(role));
+
 const TRUNK_AWG = 18, MOTOR_AWG = 20, SERVO_AWG = 20, COIL_AWG = 20, SIGNAL_AWG = 24;
 /** The four phases of a stepper in the order its driver's coil pins run: the name the wire is keyed by, and the end the template names. */
 const PHASES = ['A+', 'A-', 'B+', 'B-'];
@@ -128,6 +132,8 @@ function specs(parts: Map<Role, Wired>, words: Words, labels: Record<Role, strin
   const phase = (role: Role) => rated(item(role), it => ratingOf(it, 'currentA', 'continuous'), 'rated current per phase');
   const servo = rated(item('servo'), it => ratingOf(it, 'currentA', 'stall') ?? ratingOf(it, 'currentA'), 'current at stall');
   const coilLoad = rated(item('relay'), it => ratingWithRole(it, 'coil-current'), 'coil current');
+  const sensors = hasSensors(parts);
+  const sensorEnds = (name: string) => sensors ? SENSOR_ROLES.map(role => end(role, name)) : [];
   const list: Spec[] = [
     { key: 'rail-in', name: '24 V supply', signal: 'power', gaugeAwg: TRUNK_AWG, load: rail, why: `The supply\u2019s output goes to the fuse; ${railWhy}.`, ends: [end('supply', 'out'), end('fuse', 'in')] },
     { key: 'rail-fused', name: '24 V fused', signal: 'power', gaugeAwg: TRUNK_AWG, load: rail, why: `The fuse\u2019s other blade feeds the relay\u2019s common contact and the emergency stop; ${railWhy}.`, ends: [end('fuse', 'out'), end('relay', 'common'), end('stop', 'in')] },
@@ -148,7 +154,7 @@ function specs(parts: Map<Role, Wired>, words: Words, labels: Record<Role, strin
     }));
   }
   list.push(
-    { key: 'logic-supply', name: '5 V logic', signal: 'power', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The controller\u2019s 5 V feeds the logic supply of a driver that has one pin for it.', ends: [end('controller', 'logic-5v'), end('yaw-driver', 'logic-supply'), end('elbow-driver', 'logic-supply')] },
+    { key: 'logic-supply', name: '5 V logic', signal: 'power', gaugeAwg: SIGNAL_AWG, load: assumed, why: `The controller\u2019s 5 V feeds the logic supply of a driver that has one pin for it${sensors ? ', and the two motion sensors' : ''}.`, ends: [end('controller', 'logic-5v'), end('yaw-driver', 'logic-supply'), end('elbow-driver', 'logic-supply'), ...sensorEnds('supply')] },
     { key: 'yaw-step', name: `${first.wire} step`, signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: `One pulse on STEP is one step of the ${first.motor}.`, ends: [end('controller', 'yaw-step'), end('yaw-driver', 'step')] },
     { key: 'yaw-dir', name: `${first.wire} direction`, signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: `DIR sets which way the ${first.motor} steps.`, ends: [end('controller', 'yaw-direction'), end('yaw-driver', 'direction')] },
     { key: 'elbow-step', name: `${second.wire} step`, signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: `One pulse on STEP is one step of the ${second.motor}.`, ends: [end('controller', 'elbow-step'), end('elbow-driver', 'step')] },
@@ -156,9 +162,14 @@ function specs(parts: Map<Role, Wired>, words: Words, labels: Record<Role, strin
     { key: 'driver-reset', name: 'Driver reset', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The controller releases both drivers\u2019 reset line; its program holds it high to run.', ends: [end('controller', 'driver-reset'), end('yaw-driver', 'reset'), end('elbow-driver', 'reset')] },
     { key: 'driver-sleep', name: 'Driver sleep', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The controller releases both drivers\u2019 sleep line; its program holds it high to run.', ends: [end('controller', 'driver-sleep'), end('yaw-driver', 'sleep'), end('elbow-driver', 'sleep')] },
     { key: 'driver-enable', name: 'Driver enable', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'One enable line to both drivers, so the controller can switch the motors off without the stop.', ends: [end('controller', 'driver-enable'), end('yaw-driver', 'enable'), end('elbow-driver', 'enable')] },
-    { key: 'logic-ground', name: 'Logic ground', signal: 'ground', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The drivers\u2019 logic ground and the end stops\u2019 common meet the controller\u2019s second ground pin.', ends: [end('controller', 'ground-logic'), end('yaw-driver', 'logic-ground'), end('elbow-driver', 'logic-ground'), end('yaw-end-stop', 'common'), end('elbow-end-stop', 'common')] },
+    { key: 'logic-ground', name: 'Logic ground', signal: 'ground', gaugeAwg: SIGNAL_AWG, load: assumed, why: `The drivers\u2019 logic ground and the end stops\u2019 common${sensors ? ', and the motion sensors\u2019 ground,' : ''} meet the controller\u2019s second ground pin.`, ends: [end('controller', 'ground-logic'), end('yaw-driver', 'logic-ground'), end('elbow-driver', 'logic-ground'), end('yaw-end-stop', 'common'), end('elbow-end-stop', 'common'), ...sensorEnds('ground')] },
     { key: 'yaw-end-stop', name: `${first.wire} end stop signal`, signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The end stop\u2019s normally open contact closes to ground at the end of the turn, and the controller reads it to home.', ends: [end('controller', 'yaw-end-stop'), end('yaw-end-stop', 'contact')] },
     { key: 'elbow-end-stop', name: `${second.wire} end stop signal`, signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: `The same at the end of ${second.travel}.`, ends: [end('controller', 'elbow-end-stop'), end('elbow-end-stop', 'contact')] },
+  );
+  if (sensors) list.push(
+    { key: 'sensor-data', name: 'Sensor data', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The controller reads both motion sensors over one I2C data line.', ends: [end('controller', 'sensor-data'), ...sensorEnds('data')] },
+    { key: 'sensor-clock', name: 'Sensor clock', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The I2C clock that goes with the data line.', ends: [end('controller', 'sensor-clock'), ...sensorEnds('clock')] },
+    { key: 'sensor-address', name: 'Forearm sensor address', signal: 'signal', gaugeAwg: SIGNAL_AWG, load: assumed, why: 'The forearm sensor\u2019s address pin is pulled high from the hand sensor\u2019s 3.3 V output, so the forearm sensor answers at 0x6B and the hand sensor at 0x6A.', ends: [end('hand-sensor', 'logic-out'), end('forearm-sensor', 'address')] },
   );
   return list;
 }
@@ -187,6 +198,12 @@ function unusedOf(parts: Map<Role, Wired>): PlannedUnused[] {
   leave('converter', ['power-good'], 'Power good, open drain: the controller does not read it in this plan.');
   leave('relay', ['normally-closed'], 'The normally closed contact is not used: the motor supply takes the normally open one, so it is open whenever the coil is off.');
   for (const role of ['yaw-end-stop', 'elbow-end-stop'] as const) leave(role, ['normally-closed'], 'The normally closed contact is not used: the controller reads the normally open one.');
+  for (const role of SENSOR_ROLES) {
+    leave(role, ['spi-select'], 'Chip select is for SPI: the sensors are read over I2C.');
+    leave(role, ['interrupt'], 'Interrupt output: the controller reads the sensor when it chooses to, in this plan.');
+  }
+  leave('hand-sensor', ['i2c-address'], 'Left low, so the hand sensor answers at its own address, 0x6A.');
+  leave('forearm-sensor', ['logic-out'], '3.3 V output of the board\u2019s regulator: nothing here takes power from it.');
   return result;
 }
 
@@ -225,7 +242,9 @@ export function planArmWiring(assembly: AssemblyDocument, library: LibraryView =
     });
   }
   const unused = unusedOf(parts);
-  const absent = WIRING_ROLES.filter(role => !parts.has(role)).map(role => labels[role]);
+  // The sensors are asked for once a wrist control or one of them is there.
+  const wanted = (role: Role) => !(SENSOR_ROLES as readonly Role[]).includes(role) || hasSensors(parts);
+  const absent = WIRING_ROLES.filter(role => wanted(role) && !parts.has(role)).map(role => labels[role]);
   const marked = new Set((assembly.unusedPins ?? []).map(pinKey));
   const todo = wires.filter(wire => wire.pins.length > 1 && (wire.state === 'to-wire' || wire.state === 'to-finish')).length
     + unused.filter(item => !marked.has(pinKey(item.pin)) && !netOf(assembly, item.pin)).length;

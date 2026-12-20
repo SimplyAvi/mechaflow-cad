@@ -1,0 +1,11 @@
+[
+  {"name": "a wrist control with one sensor read twice", "set": {"/document/wristControl/forearmSensorId": "15ef3f48-015d-4e10-894e-325bfd9542a0"}},
+  {"name": "a wrist control reading a component that is not there", "set": {"/document/wristControl/handSensorId": "gone"}},
+  {"name": "an opening angle below the closing angle", "set": {"/document/wristControl/openAboveRad": -0.5}},
+  {"name": "no band between opening and closing", "set": {"/document/wristControl/openAboveRad": 0.2, "/document/wristControl/closeBelowRad": 0.2}},
+  {"name": "a wrist angle no wrist reaches", "set": {"/document/wristControl/openAboveRad": 2}},
+  {"name": "a hold below zero", "set": {"/document/wristControl/openHoldS": -1}},
+  {"name": "a hold longer than anyone would wait", "set": {"/document/wristControl/openHoldS": 60}},
+  {"name": "a wrist control with no hold", "set": {"/document/wristControl": {"handSensorId": "a", "forearmSensorId": "b", "openAboveRad": 0.35, "closeBelowRad": -0.35}}},
+  {"name": "a wrist control that is not one", "set": {"/document/wristControl": null}}
+]

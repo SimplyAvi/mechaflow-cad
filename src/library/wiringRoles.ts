@@ -17,6 +17,7 @@ const ARM_LABELS: Record<WiringRole, string> = {
   controller: 'Controller', 'yaw-driver': 'Yaw motor driver', 'elbow-driver': 'Elbow motor driver', supply: 'Power supply', converter: 'Servo converter',
   fuse: 'Motor rail fuse', stop: 'Emergency stop', relay: 'Motor power relay', 'yaw-end-stop': 'Yaw end stop', 'elbow-end-stop': 'Elbow end stop',
   'yaw-motor': 'Yaw motor', 'elbow-motor': 'Elbow motor', servo: 'Gripper servo',
+  'hand-sensor': 'Hand motion sensor', 'forearm-sensor': 'Forearm motion sensor',
 };
 /** The same places in a design that has no yaw or elbow to speak of. */
 const LABELS: Record<WiringRole, string> = {
@@ -126,7 +127,7 @@ export function setWiringRole(assembly: AssemblyDocument, target: RoleTarget, ro
 
 const BY_CATEGORY: Partial<Record<LibraryItem['category'], WiringRole[]>> = {
   controller: ['controller'], driver: ['yaw-driver', 'elbow-driver'], supply: ['supply'], converter: ['converter'], fuse: ['fuse'],
-  estop: ['stop'], relay: ['relay'], 'limit-switch': ['yaw-end-stop', 'elbow-end-stop'],
+  estop: ['stop'], relay: ['relay'], 'limit-switch': ['yaw-end-stop', 'elbow-end-stop'], sensor: ['hand-sensor', 'forearm-sensor'],
 };
 
 /** The roles a library part is made for, to list first. A suggestion only: any part may be given any role. */

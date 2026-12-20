@@ -1,0 +1,708 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.46",
+  "document": {
+    "kind": "assembly",
+    "id": "81003817-bf4e-4060-9e00-a80cca407ef4",
+    "revision": 2,
+    "versionId": "8791f4a2-ccf5-4372-a81e-2b3fef4193fd",
+    "name": "Gripper",
+    "units": "mm",
+    "metadata": {},
+    "parts": [
+      {
+        "kind": "part",
+        "id": "60b6ba65-fb18-426d-ab2c-8ae72dbe9b9d",
+        "definitionId": "34308faa-4d44-467d-8a4a-d2dd7c11556a",
+        "revision": 1,
+        "versionId": "84bef807-1030-4800-9acb-9f201af3ff84",
+        "name": "Gripper body",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "6302281b-8889-41a8-be0c-9d5e5a01bb59",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "dfb7f33d-d914-4f37-b426-5ca497a1cd65",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "891c288f-00b7-4451-ad62-2fe3bf6a097e",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "60b6ba65-fb18-426d-ab2c-8ae72dbe9b9d-box",
+            "kind": "imported-primitive",
+            "name": "Box",
+            "primitive": {
+              "kind": "box",
+              "size": [
+                60,
+                40,
+                30
+              ]
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "60b6ba65-fb18-426d-ab2c-8ae72dbe9b9d-body",
+          "featureId": "60b6ba65-fb18-426d-ab2c-8ae72dbe9b9d-box",
+          "color": "#356caa"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        },
+        "proposals": []
+      },
+      {
+        "kind": "part",
+        "id": "f3504148-d281-43d9-8aba-72b159670fee",
+        "definitionId": "7b723f6b-aa40-4c3e-abeb-bb1cf561a075",
+        "revision": 1,
+        "versionId": "acfb8492-565b-4ab7-8eb6-294a51fae3ec",
+        "name": "Drive pinion",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "8bdc9a76-6156-41fc-8428-522bee7d9f44",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "4c64dbab-bbca-452c-af12-8e59f88e185b",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "b2ce7750-97b8-4f93-9cc3-f93b35298624",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "f3504148-d281-43d9-8aba-72b159670fee-box",
+            "kind": "imported-primitive",
+            "name": "Box",
+            "primitive": {
+              "kind": "box",
+              "size": [
+                16,
+                16,
+                6
+              ]
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "f3504148-d281-43d9-8aba-72b159670fee-body",
+          "featureId": "f3504148-d281-43d9-8aba-72b159670fee-box",
+          "color": "#356caa"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        },
+        "proposals": []
+      },
+      {
+        "kind": "part",
+        "id": "fda0024f-fca1-4b23-97b7-bfc679fb84f7",
+        "definitionId": "ff8b41b9-ad8a-4bf5-bfb8-6bdfe6e48abc",
+        "revision": 1,
+        "versionId": "cfb08b7c-e17a-4980-8129-d3bca29c4681",
+        "name": "Left jaw",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "1866e590-1af5-4488-bfe9-dca49ac32c14",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "51dd4132-3c94-4c55-9b69-55697cc73d7b",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "1b12db2a-8ad7-48a2-aa86-d02cb1e8fb8a",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "fda0024f-fca1-4b23-97b7-bfc679fb84f7-box",
+            "kind": "imported-primitive",
+            "name": "Box",
+            "primitive": {
+              "kind": "box",
+              "size": [
+                50,
+                8,
+                10
+              ]
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "fda0024f-fca1-4b23-97b7-bfc679fb84f7-body",
+          "featureId": "fda0024f-fca1-4b23-97b7-bfc679fb84f7-box",
+          "color": "#356caa"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        },
+        "proposals": []
+      },
+      {
+        "kind": "part",
+        "id": "6a20afe0-e930-46a4-9042-83b39c2d4b35",
+        "definitionId": "f9f9e2ec-db8c-4813-80ed-9a857c27ebf8",
+        "revision": 1,
+        "versionId": "3c0fc9c7-a483-45d7-85d5-e2e83eae8347",
+        "name": "Right jaw",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "a321c002-c7ae-483f-93f6-4e431f25427f",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "f56abe78-20d6-47a3-b8c1-1ea5eca514d1",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "f3967545-d561-4c49-85e1-e0563883fb23",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "6a20afe0-e930-46a4-9042-83b39c2d4b35-box",
+            "kind": "imported-primitive",
+            "name": "Box",
+            "primitive": {
+              "kind": "box",
+              "size": [
+                50,
+                8,
+                10
+              ]
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "6a20afe0-e930-46a4-9042-83b39c2d4b35-body",
+          "featureId": "6a20afe0-e930-46a4-9042-83b39c2d4b35-box",
+          "color": "#356caa"
+        },
+        "ports": [],
+        "material": null,
+        "source": {
+          "kind": "custom"
+        },
+        "proposals": []
+      },
+      {
+        "kind": "part",
+        "id": "mechaflow-standard:sensor-adafruit-lsm6dsox@1:part",
+        "definitionId": "mechaflow-standard:sensor-adafruit-lsm6dsox",
+        "revision": 1,
+        "versionId": "mechaflow-standard:sensor-adafruit-lsm6dsox@1:version",
+        "name": "6-axis motion sensor breakout, accelerometer and gyroscope (Adafruit LSM6DSOX)",
+        "units": "mm",
+        "metadata": {},
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "datumPlanes": [
+          {
+            "id": "mechaflow-standard:sensor-adafruit-lsm6dsox@1:XY",
+            "name": "XY",
+            "plane": "XY"
+          },
+          {
+            "id": "mechaflow-standard:sensor-adafruit-lsm6dsox@1:XZ",
+            "name": "XZ",
+            "plane": "XZ"
+          },
+          {
+            "id": "mechaflow-standard:sensor-adafruit-lsm6dsox@1:YZ",
+            "name": "YZ",
+            "plane": "YZ"
+          }
+        ],
+        "features": [
+          {
+            "id": "mechaflow-standard:sensor-adafruit-lsm6dsox@1:envelope",
+            "kind": "imported-primitive",
+            "name": "Library envelope",
+            "primitive": {
+              "kind": "box",
+              "size": [
+                25.6,
+                17.8,
+                4.6
+              ]
+            },
+            "metadata": {}
+          }
+        ],
+        "body": {
+          "id": "mechaflow-standard:sensor-adafruit-lsm6dsox@1:body",
+          "featureId": "mechaflow-standard:sensor-adafruit-lsm6dsox@1:envelope",
+          "color": "#2f6b57"
+        },
+        "ports": [
+          {
+            "id": "mechaflow-standard:sensor-adafruit-lsm6dsox@1:header",
+            "name": "Header",
+            "kind": "electrical",
+            "face": null,
+            "frame": {
+              "originMm": [
+                0,
+                -8.9,
+                0
+              ],
+              "zAxis": [
+                0,
+                -1,
+                0
+              ],
+              "xAxis": [
+                0,
+                0,
+                1
+              ]
+            },
+            "pins": [
+              "VIN",
+              "3Vo",
+              "GND",
+              "SCL",
+              "SDA",
+              "D0",
+              "CS",
+              "INT1",
+              "INT2"
+            ],
+            "connector": "0.1 in pin header",
+            "metadata": {
+              "pinout": "published",
+              "basis": "The pins the maker's pinout page names for power, I2C, the address and the interrupts; its SPI data pins and second-bus pins are left out. Their order and place on the board are not recorded: they are placed at one long edge of the envelope.",
+              "pinRoles": {
+                "VIN": "supply",
+                "3Vo": "logic-out",
+                "GND": "ground",
+                "SCL": "i2c-clock",
+                "SDA": "i2c-data",
+                "D0": "i2c-address",
+                "CS": "spi-select",
+                "INT1": "interrupt",
+                "INT2": "interrupt"
+              }
+            }
+          }
+        ],
+        "material": null,
+        "source": {
+          "kind": "library",
+          "libraryId": "mechaflow-standard",
+          "itemId": "sensor-adafruit-lsm6dsox",
+          "version": "1"
+        },
+        "proposals": []
+      }
+    ],
+    "instances": [
+      {
+        "id": "12512c94-e791-4bd8-a24a-efe3aabca7a5",
+        "name": "Gripper body",
+        "reference": {
+          "documentId": "60b6ba65-fb18-426d-ab2c-8ae72dbe9b9d",
+          "definitionId": "34308faa-4d44-467d-8a4a-d2dd7c11556a",
+          "revision": 1,
+          "versionId": "84bef807-1030-4800-9acb-9f201af3ff84"
+        },
+        "positionMm": [
+          0,
+          0,
+          0
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": true,
+        "metadata": {}
+      },
+      {
+        "id": "8a961413-065d-4d13-9a5f-a191ba7f87a7",
+        "name": "Drive pinion",
+        "reference": {
+          "documentId": "f3504148-d281-43d9-8aba-72b159670fee",
+          "definitionId": "7b723f6b-aa40-4c3e-abeb-bb1cf561a075",
+          "revision": 1,
+          "versionId": "acfb8492-565b-4ab7-8eb6-294a51fae3ec"
+        },
+        "positionMm": [
+          0,
+          0,
+          18
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "acf68394-ccf7-4cad-8ad2-bbde5efcb527",
+        "name": "Left jaw",
+        "reference": {
+          "documentId": "fda0024f-fca1-4b23-97b7-bfc679fb84f7",
+          "definitionId": "ff8b41b9-ad8a-4bf5-bfb8-6bdfe6e48abc",
+          "revision": 1,
+          "versionId": "cfb08b7c-e17a-4980-8129-d3bca29c4681"
+        },
+        "positionMm": [
+          0,
+          24,
+          0
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "fdfaa38f-8327-4d85-9329-ddb6fcdc40a7",
+        "name": "Right jaw",
+        "reference": {
+          "documentId": "6a20afe0-e930-46a4-9042-83b39c2d4b35",
+          "definitionId": "f9f9e2ec-db8c-4813-80ed-9a857c27ebf8",
+          "revision": 1,
+          "versionId": "3c0fc9c7-a483-45d7-85d5-e2e83eae8347"
+        },
+        "positionMm": [
+          0,
+          -24,
+          0
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": false,
+        "metadata": {}
+      },
+      {
+        "id": "15ef3f48-015d-4e10-894e-325bfd9542a0",
+        "name": "Hand sensor",
+        "reference": {
+          "documentId": "mechaflow-standard:sensor-adafruit-lsm6dsox@1:part",
+          "definitionId": "mechaflow-standard:sensor-adafruit-lsm6dsox",
+          "revision": 1,
+          "versionId": "mechaflow-standard:sensor-adafruit-lsm6dsox@1:version"
+        },
+        "positionMm": [
+          76.05551275463989,
+          0,
+          2.3
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": false,
+        "metadata": {},
+        "wiringRole": "hand-sensor"
+      },
+      {
+        "id": "480bda47-4eaf-49d9-bc09-d757ceb861b1",
+        "name": "Forearm sensor",
+        "reference": {
+          "documentId": "mechaflow-standard:sensor-adafruit-lsm6dsox@1:part",
+          "definitionId": "mechaflow-standard:sensor-adafruit-lsm6dsox",
+          "revision": 1,
+          "versionId": "mechaflow-standard:sensor-adafruit-lsm6dsox@1:version"
+        },
+        "positionMm": [
+          76.05551275463989,
+          40,
+          2.3
+        ],
+        "rotationRad": [
+          0,
+          0,
+          0
+        ],
+        "grounded": false,
+        "metadata": {},
+        "wiringRole": "forearm-sensor"
+      }
+    ],
+    "mates": [
+      {
+        "id": "0f65bd0f-f9bf-4ec6-b07e-93fc03c1ee53",
+        "name": "Revolute 1",
+        "kind": "revolute",
+        "ends": [
+          {
+            "instanceId": "12512c94-e791-4bd8-a24a-efe3aabca7a5",
+            "portId": null,
+            "frame": {
+              "originMm": [
+                0,
+                0,
+                15
+              ],
+              "zAxis": [
+                0,
+                0,
+                1
+              ],
+              "xAxis": [
+                1,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "instanceId": "8a961413-065d-4d13-9a5f-a191ba7f87a7",
+            "portId": null,
+            "frame": {
+              "originMm": [
+                0,
+                0,
+                -3
+              ],
+              "zAxis": [
+                0,
+                0,
+                1
+              ],
+              "xAxis": [
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        ],
+        "motion": "driven",
+        "limits": {
+          "translationMm": null,
+          "rotationRad": [
+            0,
+            1.5707963267948966
+          ]
+        },
+        "metadata": {}
+      },
+      {
+        "id": "05eb2c88-abed-4bcc-bb07-7413bfe38823",
+        "name": "Slider 1",
+        "kind": "slider",
+        "ends": [
+          {
+            "instanceId": "12512c94-e791-4bd8-a24a-efe3aabca7a5",
+            "portId": null,
+            "frame": {
+              "originMm": [
+                0,
+                20,
+                0
+              ],
+              "zAxis": [
+                0,
+                1,
+                0
+              ],
+              "xAxis": [
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          {
+            "instanceId": "acf68394-ccf7-4cad-8ad2-bbde5efcb527",
+            "portId": null,
+            "frame": {
+              "originMm": [
+                0,
+                -4,
+                0
+              ],
+              "zAxis": [
+                0,
+                1,
+                0
+              ],
+              "xAxis": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        ],
+        "motion": "driven",
+        "limits": {
+          "translationMm": [
+            0,
+            20
+          ],
+          "rotationRad": null
+        },
+        "metadata": {},
+        "coupling": {
+          "mateId": "0f65bd0f-f9bf-4ec6-b07e-93fc03c1ee53",
+          "pinionRadiusMm": 8
+        }
+      },
+      {
+        "id": "122473c6-36c6-46e4-bc81-91e6f5b0577d",
+        "name": "Slider 2",
+        "kind": "slider",
+        "ends": [
+          {
+            "instanceId": "12512c94-e791-4bd8-a24a-efe3aabca7a5",
+            "portId": null,
+            "frame": {
+              "originMm": [
+                0,
+                -20,
+                0
+              ],
+              "zAxis": [
+                0,
+                1,
+                0
+              ],
+              "xAxis": [
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          {
+            "instanceId": "fdfaa38f-8327-4d85-9329-ddb6fcdc40a7",
+            "portId": null,
+            "frame": {
+              "originMm": [
+                0,
+                4,
+                0
+              ],
+              "zAxis": [
+                0,
+                1,
+                0
+              ],
+              "xAxis": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        ],
+        "motion": "driven",
+        "limits": {
+          "translationMm": [
+            -20,
+            0
+          ],
+          "rotationRad": null
+        },
+        "metadata": {},
+        "coupling": {
+          "mateId": "0f65bd0f-f9bf-4ec6-b07e-93fc03c1ee53",
+          "pinionRadiusMm": 8,
+          "opposite": true
+        }
+      }
+    ],
+    "nets": [],
+    "routes": [],
+    "nodes": [],
+    "relationships": [],
+    "proposals": [],
+    "graspPoint": {
+      "instanceId": "12512c94-e791-4bd8-a24a-efe3aabca7a5",
+      "atMm": [
+        30,
+        20,
+        45
+      ],
+      "basis": "between-jaws"
+    },
+    "wristControl": {
+      "handSensorId": "15ef3f48-015d-4e10-894e-325bfd9542a0",
+      "forearmSensorId": "480bda47-4eaf-49d9-bc09-d757ceb861b1",
+      "openAboveRad": 0.3490658503988659,
+      "closeBelowRad": -0.3490658503988659,
+      "openHoldS": 0.5
+    }
+  },
+  "metadata": {},
+  "extensions": {}
+}

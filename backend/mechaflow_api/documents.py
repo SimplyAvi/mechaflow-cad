@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.45"
+DOCUMENT_SCHEMA_VERSION = "2.46"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43", "2.44")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43", "2.44", "2.45")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -2031,6 +2031,8 @@ class InstanceDemand(DocumentModel):
 WiringRole = Literal[
     "controller", "yaw-driver", "elbow-driver", "supply", "converter", "fuse", "stop", "relay",
     "yaw-end-stop", "elbow-end-stop", "yaw-motor", "elbow-motor", "servo",
+    # The two motion sensors of a wrist control (2.46).
+    "hand-sensor", "forearm-sensor",
 ]
 
 
@@ -2300,6 +2302,20 @@ class GraspPoint(DocumentModel):
     basis: Literal["between-jaws", "entered"]
 
 
+class WristControl(DocumentModel):
+    """Two motion sensors, on the back of the hand and on the forearm, whose angle between them opens and closes the gripper.
+
+    A wrist raised to ``open_above_rad`` for ``open_hold_s`` opens it, one lowered to ``close_below_rad`` closes it,
+    and between the two it stays as it is. The angle is positive with the back of the hand toward the forearm.
+    """
+
+    hand_sensor_id: Text
+    forearm_sensor_id: Text
+    open_above_rad: Annotated[float, Field(ge=-1.6, le=1.6)]
+    close_below_rad: Annotated[float, Field(ge=-1.6, le=1.6)]
+    open_hold_s: Annotated[float, Field(ge=0, le=5)]
+
+
 class LayoutJoint(DocumentModel):
     """What meets at a layout point moves about, or along, this unit axis."""
 
@@ -2441,6 +2457,8 @@ class AssemblyDocument(DocumentModel):
     decisions: list[Decision] = Field(default=None, max_length=1000)
     # Optional (2.24): where the gripper holds what it picks up.
     grasp_point: GraspPoint = Field(default=None)
+    # Optional (2.46): the wrist that opens and closes the gripper.
+    wrist_control: WristControl = Field(default=None)
     # Optional (2.31): the machine drawn as joint points, stand-ins and tension cables.
     layout: Layout = Field(default=None)
     # Optional (2.25): pins left unconnected on purpose, each with its reason.
@@ -2492,6 +2510,12 @@ class AssemblyDocument(DocumentModel):
                 raise ValueError("the mate a slider follows is not itself a follower")
         if self.grasp_point is not None and self.grasp_point.instance_id not in placed:
             raise ValueError("the grasp point is on a component of this assembly")
+        wrist = self.wrist_control
+        if wrist is not None:
+            if {wrist.hand_sensor_id, wrist.forearm_sensor_id} - set(placed) or wrist.hand_sensor_id == wrist.forearm_sensor_id:
+                raise ValueError("a wrist control reads two different components of this assembly")
+            if not wrist.open_above_rad > wrist.close_below_rad:
+                raise ValueError("the wrist angle that opens the hand is above the one that closes it")
         self._check_wiring(placed)
         self._check_nodes(versions)
         _check_proposals(self.proposals)
@@ -2595,7 +2619,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.45"] = Field(alias="schema_version")
+    schema_version: Literal["2.46"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2732,7 +2756,8 @@ def upgrade_document(data: Any) -> Any:
     inserts, blind rivets, die springs and jaw couplings, DIN 472 rings in bores and the coupling shaft end, and
     2.44 the ``point-line`` and ``line-line`` sketch dimensions. Version 2.45 changes no shape: a forearm cuff
     records what it was made from in metadata, which makes it a worn part, so a reader without that must refuse the
-    file. Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
+    file. Version 2.46 added the assembly's optional ``wristControl`` with the two wiring roles of its sensors.
+    Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

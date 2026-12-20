@@ -64,6 +64,7 @@ const category = (...found: Category[]) => (item: LibraryItem) => found.includes
 
 export const VOLTAGE_RULES: readonly VoltageRule[] = [
   { what: 'supply', applies: isServo, pinRoles: ['supply'], ratingRole: 'supply-range', reading: 'range' },
+  { what: 'supply', applies: category('sensor'), pinRoles: ['supply'], ratingRole: 'supply-range', reading: 'range' },
   { what: 'bus supply', applies: item => item.kind === 'industrial-servo', pinRoles: ['supply'], ratingRole: 'bus-range', reading: 'range' },
   { what: 'input', applies: category('converter'), pinRoles: ['rail-in'], ratingRole: 'input-range', reading: 'range' },
   { what: 'power input', applies: category('controller'), pinRoles: ['power-in'], ratingRole: 'input-range', reading: 'range' },
@@ -100,6 +101,7 @@ export const REQUIRED: readonly RequiredPins[] = [
   { applies: category('controller'), roles: [], oneOf: [GROUND] },
   { applies: category('driver'), roles: ['step', 'direction'], each: ['motor-supply', 'logic-supply', ...COIL_ROLES], oneOf: [GROUND] },
   { applies: category('relay'), roles: ['coil-a', 'coil-b', 'common'] },
+  { applies: category('sensor'), roles: ['supply', 'i2c-data', 'i2c-clock'], oneOf: [GROUND] },
   { applies: category('estop'), roles: ['contact-a', 'contact-b'] },
   { applies: category('fuse'), roles: ['terminal-a', 'terminal-b'] },
   { applies: category('limit-switch'), roles: ['common'] },

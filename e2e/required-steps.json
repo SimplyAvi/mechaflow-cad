@@ -91,6 +91,7 @@
     "arm.workspace-document",
     "arm.workspace-intent",
     "arm.workspace-solids",
+    "arm.wrist-control",
     "car.asks-kind",
     "car.blank-project",
     "car.cross-reference",

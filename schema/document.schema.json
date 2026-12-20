@@ -257,6 +257,10 @@
           "$ref": "#/$defs/GraspPoint",
           "default": null
         },
+        "wristControl": {
+          "$ref": "#/$defs/WristControl",
+          "default": null
+        },
         "layout": {
           "$ref": "#/$defs/Layout",
           "default": null
@@ -366,7 +370,9 @@
             "elbow-end-stop",
             "yaw-motor",
             "elbow-motor",
-            "servo"
+            "servo",
+            "hand-sensor",
+            "forearm-sensor"
           ],
           "title": "Wiringrole",
           "type": "string"
@@ -9200,7 +9206,9 @@
             "elbow-end-stop",
             "yaw-motor",
             "elbow-motor",
-            "servo"
+            "servo",
+            "hand-sensor",
+            "forearm-sensor"
           ],
           "title": "Wiringrole",
           "type": "string"
@@ -9344,6 +9352,53 @@
       ],
       "title": "UnusedPin",
       "type": "object"
+    },
+    "WristControl": {
+      "additionalProperties": false,
+      "description": "Two motion sensors, on the back of the hand and on the forearm, whose angle between them opens and closes the gripper.\n\nA wrist raised to ``open_above_rad`` for ``open_hold_s`` opens it, one lowered to ``close_below_rad`` closes it,\nand between the two it stays as it is. The angle is positive with the back of the hand toward the forearm.",
+      "properties": {
+        "handSensorId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Handsensorid",
+          "type": "string"
+        },
+        "forearmSensorId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Forearmsensorid",
+          "type": "string"
+        },
+        "openAboveRad": {
+          "maximum": 1.6,
+          "minimum": -1.6,
+          "title": "Openaboverad",
+          "type": "number"
+        },
+        "closeBelowRad": {
+          "maximum": 1.6,
+          "minimum": -1.6,
+          "title": "Closebelowrad",
+          "type": "number"
+        },
+        "openHoldS": {
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Openholds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "handSensorId",
+        "forearmSensorId",
+        "openAboveRad",
+        "closeBelowRad",
+        "openHoldS"
+      ],
+      "title": "WristControl",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -9355,7 +9410,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.45",
+      "const": "2.46",
       "title": "Schema Version",
       "type": "string"
     },

@@ -40,6 +40,7 @@ import { massRollUp } from './massProperties';
 import { componentMotions, movingJoints } from './motion';
 import type { MotionGlyph } from './MotionGlyphLayer';
 import { MotionPreviewBar } from './MotionPreviewBar';
+import { WristPanel } from './WristPanel';
 import { facingDirection, type StandardView } from './camera';
 import type { PlaneFrame, SolidPart, Vec3 } from './model';
 import type { EdgeReference, FaceReference } from './documents';
@@ -306,7 +307,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const required = requiredSafetyFactorOf(charter);
   /** Proposals, references, standard parts, a study, wiring, decisions, analyses and a print setup
    * share the right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | 'layout' | 'measure' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | 'layout' | 'measure' | 'wrist' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -548,7 +549,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     setShownDocument(activeDocument?.id);
     setExploded(false);
     // A study, decisions, analyses, process setup or print file belong to the document being left; references, parts and checks do not.
-    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' || current === 'analyses' || current === 'process' || current === 'print-file' || current === 'fit' || current === 'use' ? null : current);
+    setSide(current => waiting > suggested ? 'proposals' : current === 'proposals' || current === 'study' || current === 'decisions' || current === 'analyses' || current === 'process' || current === 'print-file' || current === 'fit' || current === 'use' || current === 'wrist' ? null : current);
     setNodeId(returnTo && returnTo.documentId === activeDocument?.id ? returnTo.nodeId : null);
     setReturnTo(null);
   }
@@ -815,8 +816,24 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (inHand) focusViewport();
   }, [inHand]);
   const stopMotion = () => { assembling.stopMotion(); focusViewport(); };
+  const wristOpen = side === 'wrist' && assembling.wrist !== null;
+  const closeWrist = () => { setSide(null); assembling.closeWrist(); focusViewport(); };
+  const openWrist = () => {
+    // An exploded view puts the parts off their joints.
+    scene.current?.setExploded(false);
+    setExploded(false);
+    assembling.openWrist(prefersReducedMotion());
+    setSide('wrist');
+    if (!roomForTree()) setTreeOpen(false);
+  };
+  // Another panel took the column, or the view was exploded: the wrist lets go of the gripper.
+  const releaseWrist = assembling.closeWrist;
+  useEffect(() => {
+    if (side !== 'wrist') releaseWrist();
+  }, [side, releaseWrist]);
   const toggleMotion = () => {
     if (assembling.motion) { stopMotion(); return; }
+    if (wristOpen) closeWrist();
     // An exploded view puts the parts off their joints.
     scene.current?.setExploded(false);
     setExploded(false);
@@ -1257,6 +1274,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const toggleExploded = () => {
     placement.cancel();
     assembling.stopMotion();
+    if (wristOpen) setSide(null);
     scene.current?.setExploded(!exploded);
     setExploded(!exploded);
   };
@@ -1660,7 +1678,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     },
     onToggleReferences: () => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' }),
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
-    onDownload: download, measureOpen, onToggleMeasure: () => measureOpen ? closeMeasure() : openMeasure(),
+    onDownload: download, wristOpen, onToggleWrist: () => wristOpen ? closeWrist() : openWrist(), measureOpen, onToggleMeasure: () => measureOpen ? closeMeasure() : openMeasure(),
     onInsert: () => insertDialog.current?.showModal(),
     onOpenPart: openable && (() => void documents.openPart(openable)), openPartReason: bought ? nothingToModel : undefined,
     onToggleTree: () => setTreeOpen(open => !open), onToggleExploded: toggleExploded,
@@ -1686,6 +1704,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const escape = () => {
     if (modeling.connector.draft) { modeling.connector.close(); focusViewport(); }
     else if (assembling.motion) stopMotion();
+    else if (wristOpen) closeWrist();
     else if (modeling.holeEdge) modeling.editor.measureFrom(null);
     else if (modeling.editor.draft) { modeling.closeFeature(); focusViewport(); }
     else if (assembling.ranging) { assembling.cancelRange(); focusViewport(); }
@@ -1811,7 +1830,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {activeDocument && isWorn(activeDocument) && <p className="worn-strip" role="note" aria-label="Before anyone wears this">{WORN_NOTE}</p>}
     </div>
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen || layoutOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}${measureOpen ? ' has-queue has-measure' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen || layoutOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}${wristOpen ? ' has-queue' : ''}${measureOpen ? ' has-queue has-measure' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -2018,6 +2037,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onShow={showCheck} onShowFace={showFace} onRemedy={({ action }) => action.kind === 'hole-size' ? changeHole(action.offer) : action.kind === 'pin-size' ? changePins(action.jointIds, action.diameterMm) : changeScrews(action.jointIds, action.thread)}
         onOpenPart={subject => { if (subject.instanceId) void documents.openPart(subject.part); else openSetup(); }}
         onClose={() => { setSide(null); focusViewport(); }} />}
+      {wristOpen && assembling.assembly && <WristPanel key={assembling.assembly.id} assembly={assembling.assembly} assembling={assembling}
+        onSelect={instanceId => modeling.select({ kind: 'solid', id: instanceId })}
+        onWiring={() => { setSide('wiring'); if (!roomForTree()) setTreeOpen(false); }} onClose={closeWrist} />}
       {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching}
         onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)}
         onProposeCuff={proposeForearmCuff} onReviewCuff={reviewCuff} onUpdateCuff={updateForearmCuff} onRemove={removeMeasured} onClose={closeMeasure} />}
