@@ -2,6 +2,7 @@
  * as they are asked for; nothing is recorded, saved or sent anywhere. */
 
 import { LONGEST_PX } from './client';
+import type { Shot } from './guide';
 import type { Photo } from './vision';
 
 export interface CameraChoice { id: string; label: string }
@@ -12,10 +13,12 @@ export interface Feed {
   cameraId: string;
   /** Shows the picture in a video element. */
   attach(video: HTMLVideoElement): void;
-  /** The picture now, its longer side no more than `longest`, or null while there is none yet. */
+  /** The picture now, its longer side no more than `longest`, or null while there is none yet. With no limit it is the photo to keep. */
   frame(longest?: number): Photo | null;
   /** False once the camera has gone: unplugged, or a phone taken back. */
   live(): boolean;
+  /** Told which photo is being taken each time a frame has been read and its instruction shown. Only a simulated phone, which moves itself, listens. */
+  follow?(shot: Shot): void;
   stop(): void;
 }
 

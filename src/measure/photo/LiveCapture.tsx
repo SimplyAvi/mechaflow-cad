@@ -25,19 +25,22 @@ interface Props {
   titles: readonly string[];
   /** The same, in a word or two. */
   names: readonly string[];
-  /** The other side photo, if there is one, so the next is asked for from across the arm. */
-  across: Photo | null;
+  /** Gives the other side photo, if there is one, so the next is asked for from across the arm. A function,
+   * because React's development build reads through every pixel of a photo passed as a changed prop. */
+  across: () => Photo | null;
   barMm: number;
   printed: number;
   engine: () => Vision;
   open: OpenFeed;
+  /** A sample arm's phone, which is drawn and moves itself. */
+  simulated: boolean;
   cameraId: string | undefined;
   onCameraId: (id: string | undefined) => void;
   onCapture: (shot: Shot, photo: Photo, markers: FoundMarker[], cameraId: string) => void;
   onUpload: () => void;
 }
 
-export function LiveCapture({ queue, titles, names, across, barMm, printed, engine, open, cameraId, onCameraId, onCapture, onUpload }: Props) {
+export function LiveCapture({ queue, titles, names, across, barMm, printed, engine, open, simulated, cameraId, onCameraId, onCapture, onUpload }: Props) {
   const id = useId();
   const shot = queue[0]!;
   const video = useRef<HTMLVideoElement>(null);
@@ -76,7 +79,7 @@ export function LiveCapture({ queue, titles, names, across, barMm, printed, engi
     setTaken(shot);
     onCapture(shot, photo, markers, camera);
   });
-  const otherPhoto = useEffectEvent(() => shot === 0 ? null : across);
+  const otherPhoto = useEffectEvent(() => shot === 0 ? null : across());
   const sheetScale = useEffectEvent(() => printed);
 
   useEffect(() => {
@@ -102,6 +105,7 @@ export function LiveCapture({ queue, titles, names, across, barMm, printed, engi
       pending = next.move;
       held = next.move === 'still' && at - started >= SETTLE_MS ? stillness(held, glance(frame, seen.markers), at) : null;
       setView({ shot, width: frame.width, height: frame.height, seen, advice: shown, holding: held?.since ?? null });
+      feed.follow?.(shot);
       if (!full || !held || at - held.since < HOLD_MS) return;
       const markers = await find(full);
       if (stopped || markers.length < FEWEST_MARKERS) return;
@@ -151,7 +155,7 @@ export function LiveCapture({ queue, titles, names, across, barMm, printed, engi
       </> : <>
         <div className="live-instruction" data-ready={say?.move === 'still' || undefined}>
           <p className="live-say" role="status">{say?.say ?? (feed ? 'Reading the picture…' : 'Starting the camera…')}</p>
-          <p className="live-why">{say?.why ?? 'Allow the camera if you are asked.'}</p>
+          <p className="live-why">{say?.why ?? (simulated ? 'The phone is simulated, so no camera is used.' : 'Allow the camera if you are asked.')}</p>
           <div className="live-hold" aria-hidden="true">{current && current.holding !== null && <span key={current.holding} style={{ animationDuration: `${HOLD_MS}ms` }} />}</div>
         </div>
         <p className="photo-quiet">{current ? `${current.seen.markers.length} of ${SHEET_MARKERS.length} squares read` : ''}</p>
@@ -161,8 +165,9 @@ export function LiveCapture({ queue, titles, names, across, barMm, printed, engi
           {feed.cameras.map(camera => <option key={camera.id} value={camera.id}>{camera.label}</option>)}
         </select>
       </label>}
-      <p className="photo-quiet">An iPhone near a Mac can be picked here as its camera. Turn off Center Stage and other video effects, and keep one zoom for all three. The picture stays on this computer and is never saved.</p>
-      <button type="button" onClick={onUpload}>Upload photos instead</button>
+      <p className="photo-quiet">{simulated ? 'This phone is simulated and follows the instructions by itself. With your own camera, you move the phone.'
+        : 'An iPhone near a Mac can be picked here as its camera. Turn off Center Stage and other video effects, and keep one zoom for all three. The picture stays on this computer and is never saved.'}</p>
+      <button type="button" onClick={onUpload}>{simulated ? 'Back to the drawn photos' : 'Upload photos instead'}</button>
     </div>
   </section>;
 }

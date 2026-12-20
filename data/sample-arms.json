@@ -1,0 +1,3741 @@
+{
+  "description": "Simulated adult forearms for the sample-arm demo and the end-to-end test. None is a real person.",
+  "generatedBy": "scripts/generate_sample_arms.py",
+  "sources": [
+    {
+      "id": "ansur2",
+      "title": "2012 Anthropometric Survey of U.S. Army Personnel (ANSUR II): Methods and Summary Statistics",
+      "authors": "Gordon, C. C., et al.",
+      "year": 2014,
+      "report": "NATICK/TR-15/007",
+      "data": "https://www.openlab.psu.edu/ansur2/",
+      "used": "Percentiles computed from the public files ANSUR_II_FEMALE_Public.csv (1986 people) and ANSUR_II_MALE_Public.csv (4082 people): radialestylionlength, handlength, handbreadth, forearmcircumferenceflexed, wristcircumference and weightkg."
+    },
+    {
+      "id": "deleva1996",
+      "title": "Adjustments to Zatsiorsky-Seluyanov's segment inertia parameters",
+      "authors": "de Leva, P.",
+      "year": 1996,
+      "report": "Journal of Biomechanics 29(9), 1223-1230",
+      "used": "Forearm mass 1.38% (women) and 1.62% (men) of body mass; hand mass 0.56% and 0.61%."
+    }
+  ],
+  "assumptions": [
+    "ANSUR II measured soldiers, who are on average fitter and younger than adults at large.",
+    "The forearm circumference is the survey's flexed one, a little more than a relaxed arm resting on a table.",
+    "Between the wrist and the widest part the way round follows one assumed taper; the survey measures only those two.",
+    "Every section is an oval, its depth over width rising from about 0.70 at the wrist to about 0.85 near the elbow. The survey has no widths across the forearm.",
+    "Body mass and wrist size are taken at the same percentile as forearm girth, with which they go closely together.",
+    "Hand length and breadth are taken at the same percentile as forearm length."
+  ],
+  "arms": [
+    {
+      "id": "arm-01",
+      "name": "Woman’s left arm, very short, very slim",
+      "sex": "female",
+      "side": "left",
+      "lengthPercentile": 1,
+      "girthPercentile": 1,
+      "forearmLengthMm": 209.8,
+      "handLengthMm": 160,
+      "handBreadthMm": 69.8,
+      "wristCircumferenceMm": 138,
+      "forearmCircumferenceMm": 225,
+      "bodyMassKg": 46.66,
+      "forearmMassKg": 0.64,
+      "handMassKg": 0.26,
+      "stations": [
+        {
+          "atMm": -160,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -115.2,
+          "halfWidthMm": 30.71,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -64.0,
+          "halfWidthMm": 39.09,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 30.62,
+          "halfDepthMm": 15.92
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 25.52,
+          "halfDepthMm": 18.09
+        },
+        {
+          "atMm": 21.0,
+          "halfWidthMm": 26.07,
+          "halfDepthMm": 18.96
+        },
+        {
+          "atMm": 42.0,
+          "halfWidthMm": 27.72,
+          "halfDepthMm": 20.65
+        },
+        {
+          "atMm": 62.9,
+          "halfWidthMm": 30.28,
+          "halfDepthMm": 23.1
+        },
+        {
+          "atMm": 104.9,
+          "halfWidthMm": 35.08,
+          "halfDepthMm": 28.03
+        },
+        {
+          "atMm": 146.9,
+          "halfWidthMm": 38.2,
+          "halfDepthMm": 31.9
+        },
+        {
+          "atMm": 167.8,
+          "halfWidthMm": 38.59,
+          "halfDepthMm": 32.92
+        },
+        {
+          "atMm": 209.8,
+          "halfWidthMm": 37.69,
+          "halfDepthMm": 32.15
+        },
+        {
+          "atMm": 249.8,
+          "halfWidthMm": 37.69,
+          "halfDepthMm": 32.15
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "light",
+          "rgb": [
+            224,
+            172,
+            140
+          ]
+        },
+        "table": {
+          "name": "blue-grey",
+          "rgb": [
+            112,
+            122,
+            138
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          168
+        ],
+        "wristOnSheetMm": [
+          38.0,
+          4.7
+        ],
+        "turnDegrees": -2.19,
+        "lensK1": -0.02,
+        "seed": 1001,
+        "shots": [
+          {
+            "elevationDegrees": 87.35,
+            "azimuthDegrees": -88.76,
+            "rollDegrees": 0.25,
+            "distanceMm": 455,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 33.79,
+            "azimuthDegrees": -90.42,
+            "rollDegrees": 1.75,
+            "distanceMm": 435,
+            "slidMm": [
+              -0.03,
+              -0.5
+            ]
+          },
+          {
+            "elevationDegrees": 31.79,
+            "azimuthDegrees": 90.77,
+            "rollDegrees": -1.6,
+            "distanceMm": 463,
+            "slidMm": [
+              -0.74,
+              -0.92
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-02",
+      "name": "Man’s right arm, very short, very slim",
+      "sex": "male",
+      "side": "right",
+      "lengthPercentile": 5,
+      "girthPercentile": 5,
+      "forearmLengthMm": 244,
+      "handLengthMm": 177,
+      "handBreadthMm": 81,
+      "wristCircumferenceMm": 162,
+      "forearmCircumferenceMm": 275,
+      "bodyMassKg": 64.4,
+      "forearmMassKg": 1.04,
+      "handMassKg": 0.39,
+      "stations": [
+        {
+          "atMm": -177,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -127.4,
+          "halfWidthMm": 35.64,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -70.8,
+          "halfWidthMm": 45.36,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 36.82,
+          "halfDepthMm": 17.93
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 30.68,
+          "halfDepthMm": 20.37
+        },
+        {
+          "atMm": 24.4,
+          "halfWidthMm": 31.43,
+          "halfDepthMm": 21.47
+        },
+        {
+          "atMm": 48.8,
+          "halfWidthMm": 33.63,
+          "halfDepthMm": 23.61
+        },
+        {
+          "atMm": 73.2,
+          "halfWidthMm": 37.03,
+          "halfDepthMm": 26.7
+        },
+        {
+          "atMm": 122.0,
+          "halfWidthMm": 43.43,
+          "halfDepthMm": 32.96
+        },
+        {
+          "atMm": 170.8,
+          "halfWidthMm": 47.56,
+          "halfDepthMm": 37.9
+        },
+        {
+          "atMm": 195.2,
+          "halfWidthMm": 48.08,
+          "halfDepthMm": 39.23
+        },
+        {
+          "atMm": 244.0,
+          "halfWidthMm": 46.89,
+          "halfDepthMm": 38.26
+        },
+        {
+          "atMm": 284,
+          "halfWidthMm": 46.89,
+          "halfDepthMm": 38.26
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "medium",
+          "rgb": [
+            198,
+            146,
+            118
+          ]
+        },
+        "table": {
+          "name": "wood",
+          "rgb": [
+            170,
+            125,
+            90
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          26.8,
+          9.3
+        ],
+        "turnDegrees": -2.95,
+        "lensK1": -0.03,
+        "seed": 1002,
+        "shots": [
+          {
+            "elevationDegrees": 83.17,
+            "azimuthDegrees": -88.28,
+            "rollDegrees": 0.02,
+            "distanceMm": 478,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 30.09,
+            "azimuthDegrees": -97.7,
+            "rollDegrees": 0.75,
+            "distanceMm": 463,
+            "slidMm": [
+              -0.45,
+              0.34
+            ]
+          },
+          {
+            "elevationDegrees": 26.58,
+            "azimuthDegrees": 88.88,
+            "rollDegrees": 1.02,
+            "distanceMm": 463,
+            "slidMm": [
+              0.05,
+              -0.71
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-03",
+      "name": "Woman’s right arm, very short, very slim",
+      "sex": "female",
+      "side": "right",
+      "lengthPercentile": 5,
+      "girthPercentile": 5,
+      "forearmLengthMm": 218.0,
+      "handLengthMm": 165,
+      "handBreadthMm": 72,
+      "wristCircumferenceMm": 142.2,
+      "forearmCircumferenceMm": 235,
+      "bodyMassKg": 51.3,
+      "forearmMassKg": 0.71,
+      "handMassKg": 0.29,
+      "stations": [
+        {
+          "atMm": -165,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -118.8,
+          "halfWidthMm": 31.68,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -66.0,
+          "halfWidthMm": 40.32,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 31.7,
+          "halfDepthMm": 16.27
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 26.42,
+          "halfDepthMm": 18.49
+        },
+        {
+          "atMm": 21.8,
+          "halfWidthMm": 27.06,
+          "halfDepthMm": 19.36
+        },
+        {
+          "atMm": 43.6,
+          "halfWidthMm": 28.87,
+          "halfDepthMm": 21.11
+        },
+        {
+          "atMm": 65.4,
+          "halfWidthMm": 31.66,
+          "halfDepthMm": 23.65
+        },
+        {
+          "atMm": 109.0,
+          "halfWidthMm": 36.94,
+          "halfDepthMm": 28.74
+        },
+        {
+          "atMm": 152.6,
+          "halfWidthMm": 40.41,
+          "halfDepthMm": 32.71
+        },
+        {
+          "atMm": 174.4,
+          "halfWidthMm": 40.89,
+          "halfDepthMm": 33.74
+        },
+        {
+          "atMm": 218.0,
+          "halfWidthMm": 39.92,
+          "halfDepthMm": 32.94
+        },
+        {
+          "atMm": 258.0,
+          "halfWidthMm": 39.92,
+          "halfDepthMm": 32.94
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        },
+        {
+          "kind": "bony",
+          "name": "Ulna ridge",
+          "distanceMm": 98,
+          "around": "under-little"
+        }
+      ],
+      "photo": {
+        "paper": "tabloid",
+        "skin": {
+          "name": "tan",
+          "rgb": [
+            168,
+            118,
+            88
+          ]
+        },
+        "table": {
+          "name": "dark wood",
+          "rgb": [
+            96,
+            68,
+            50
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          174
+        ],
+        "wristOnSheetMm": [
+          31.7,
+          4.5
+        ],
+        "turnDegrees": 1.14,
+        "lensK1": -0.03,
+        "seed": 1003,
+        "shots": [
+          {
+            "elevationDegrees": 85.98,
+            "azimuthDegrees": -91.92,
+            "rollDegrees": 2.94,
+            "distanceMm": 482,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 26.75,
+            "azimuthDegrees": -97.27,
+            "rollDegrees": 1.81,
+            "distanceMm": 460,
+            "slidMm": [
+              -0.65,
+              -0.76
+            ]
+          },
+          {
+            "elevationDegrees": 33.87,
+            "azimuthDegrees": 84.51,
+            "rollDegrees": 1.53,
+            "distanceMm": 490,
+            "slidMm": [
+              0.66,
+              0.49
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-04",
+      "name": "Man’s left arm, very short, average girth",
+      "sex": "male",
+      "side": "left",
+      "lengthPercentile": 5,
+      "girthPercentile": 50,
+      "forearmLengthMm": 244,
+      "handLengthMm": 177,
+      "handBreadthMm": 81,
+      "wristCircumferenceMm": 176,
+      "forearmCircumferenceMm": 310,
+      "bodyMassKg": 84.6,
+      "forearmMassKg": 1.37,
+      "handMassKg": 0.52,
+      "stations": [
+        {
+          "atMm": -177,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -127.4,
+          "halfWidthMm": 35.64,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -70.8,
+          "halfWidthMm": 45.36,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 38.98,
+          "halfDepthMm": 20.38
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 32.48,
+          "halfDepthMm": 23.16
+        },
+        {
+          "atMm": 24.4,
+          "halfWidthMm": 33.41,
+          "halfDepthMm": 24.4
+        },
+        {
+          "atMm": 48.8,
+          "halfWidthMm": 36.02,
+          "halfDepthMm": 26.92
+        },
+        {
+          "atMm": 73.2,
+          "halfWidthMm": 40.03,
+          "halfDepthMm": 30.61
+        },
+        {
+          "atMm": 122.0,
+          "halfWidthMm": 47.58,
+          "halfDepthMm": 38.03
+        },
+        {
+          "atMm": 170.8,
+          "halfWidthMm": 52.54,
+          "halfDepthMm": 43.81
+        },
+        {
+          "atMm": 195.2,
+          "halfWidthMm": 53.22,
+          "halfDepthMm": 45.29
+        },
+        {
+          "atMm": 244.0,
+          "halfWidthMm": 51.84,
+          "halfDepthMm": 44.12
+        },
+        {
+          "atMm": 284,
+          "halfWidthMm": 51.84,
+          "halfDepthMm": 44.12
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "brown",
+          "rgb": [
+            128,
+            86,
+            64
+          ]
+        },
+        "table": {
+          "name": "grey",
+          "rgb": [
+            150,
+            150,
+            146
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          34.8,
+          -0.8
+        ],
+        "turnDegrees": -3.06,
+        "lensK1": -0.01,
+        "seed": 1004,
+        "shots": [
+          {
+            "elevationDegrees": 85.9,
+            "azimuthDegrees": -89.84,
+            "rollDegrees": 1.25,
+            "distanceMm": 438,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 26.61,
+            "azimuthDegrees": -90.13,
+            "rollDegrees": 2.57,
+            "distanceMm": 459,
+            "slidMm": [
+              0.07,
+              0.27
+            ]
+          },
+          {
+            "elevationDegrees": 28.74,
+            "azimuthDegrees": 83.19,
+            "rollDegrees": 1.4,
+            "distanceMm": 434,
+            "slidMm": [
+              -0.15,
+              0.97
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-05",
+      "name": "Woman’s left arm, very short, average girth",
+      "sex": "female",
+      "side": "left",
+      "lengthPercentile": 5,
+      "girthPercentile": 50,
+      "forearmLengthMm": 218.0,
+      "handLengthMm": 165,
+      "handBreadthMm": 72,
+      "wristCircumferenceMm": 154,
+      "forearmCircumferenceMm": 263,
+      "bodyMassKg": 66.8,
+      "forearmMassKg": 0.92,
+      "handMassKg": 0.37,
+      "stations": [
+        {
+          "atMm": -165,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -118.8,
+          "halfWidthMm": 31.68,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -66.0,
+          "halfWidthMm": 40.32,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 34.9,
+          "halfDepthMm": 17.12
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 29.08,
+          "halfDepthMm": 19.46
+        },
+        {
+          "atMm": 21.8,
+          "halfWidthMm": 29.77,
+          "halfDepthMm": 20.56
+        },
+        {
+          "atMm": 43.6,
+          "halfWidthMm": 31.85,
+          "halfDepthMm": 22.68
+        },
+        {
+          "atMm": 65.4,
+          "halfWidthMm": 35.08,
+          "halfDepthMm": 25.73
+        },
+        {
+          "atMm": 109.0,
+          "halfWidthMm": 41.1,
+          "halfDepthMm": 31.92
+        },
+        {
+          "atMm": 152.6,
+          "halfWidthMm": 44.95,
+          "halfDepthMm": 36.83
+        },
+        {
+          "atMm": 174.4,
+          "halfWidthMm": 45.39,
+          "halfDepthMm": 38.17
+        },
+        {
+          "atMm": 218.0,
+          "halfWidthMm": 44.26,
+          "halfDepthMm": 37.22
+        },
+        {
+          "atMm": 258.0,
+          "halfWidthMm": 44.26,
+          "halfDepthMm": 37.22
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "dark",
+          "rgb": [
+            92,
+            62,
+            48
+          ]
+        },
+        "table": {
+          "name": "blue-grey",
+          "rgb": [
+            112,
+            122,
+            138
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          174
+        ],
+        "wristOnSheetMm": [
+          31.9,
+          4.2
+        ],
+        "turnDegrees": -3.75,
+        "lensK1": -0.01,
+        "seed": 1005,
+        "shots": [
+          {
+            "elevationDegrees": 86.45,
+            "azimuthDegrees": -93.96,
+            "rollDegrees": 0.37,
+            "distanceMm": 479,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 31.77,
+            "azimuthDegrees": -86.81,
+            "rollDegrees": 2.42,
+            "distanceMm": 499,
+            "slidMm": [
+              0.94,
+              0.28
+            ]
+          },
+          {
+            "elevationDegrees": 33.58,
+            "azimuthDegrees": 85.72,
+            "rollDegrees": -2.19,
+            "distanceMm": 492,
+            "slidMm": [
+              0.32,
+              -0.08
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-06",
+      "name": "Man’s right arm, average length, very slim",
+      "sex": "male",
+      "side": "right",
+      "lengthPercentile": 50,
+      "girthPercentile": 5,
+      "forearmLengthMm": 267,
+      "handLengthMm": 193,
+      "handBreadthMm": 88,
+      "wristCircumferenceMm": 162,
+      "forearmCircumferenceMm": 275,
+      "bodyMassKg": 64.4,
+      "forearmMassKg": 1.04,
+      "handMassKg": 0.39,
+      "stations": [
+        {
+          "atMm": -193,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -139.0,
+          "halfWidthMm": 38.72,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -77.2,
+          "halfWidthMm": 49.28,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 35.53,
+          "halfDepthMm": 19.05
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 29.61,
+          "halfDepthMm": 21.65
+        },
+        {
+          "atMm": 26.7,
+          "halfWidthMm": 30.34,
+          "halfDepthMm": 22.76
+        },
+        {
+          "atMm": 53.4,
+          "halfWidthMm": 32.46,
+          "halfDepthMm": 24.98
+        },
+        {
+          "atMm": 80.1,
+          "halfWidthMm": 35.74,
+          "halfDepthMm": 28.19
+        },
+        {
+          "atMm": 133.5,
+          "halfWidthMm": 41.91,
+          "halfDepthMm": 34.67
+        },
+        {
+          "atMm": 186.9,
+          "halfWidthMm": 45.89,
+          "halfDepthMm": 39.73
+        },
+        {
+          "atMm": 213.6,
+          "halfWidthMm": 46.39,
+          "halfDepthMm": 41.06
+        },
+        {
+          "atMm": 267.0,
+          "halfWidthMm": 45.25,
+          "halfDepthMm": 40.05
+        },
+        {
+          "atMm": 307,
+          "halfWidthMm": 45.25,
+          "halfDepthMm": 40.05
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "tabloid",
+        "skin": {
+          "name": "light",
+          "rgb": [
+            224,
+            172,
+            140
+          ]
+        },
+        "table": {
+          "name": "wood",
+          "rgb": [
+            170,
+            125,
+            90
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          35.0,
+          1.1
+        ],
+        "turnDegrees": -2.64,
+        "lensK1": -0.03,
+        "seed": 1006,
+        "shots": [
+          {
+            "elevationDegrees": 82.48,
+            "azimuthDegrees": -88.97,
+            "rollDegrees": 0.77,
+            "distanceMm": 497,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 27.94,
+            "azimuthDegrees": -85.83,
+            "rollDegrees": 2.77,
+            "distanceMm": 488,
+            "slidMm": [
+              -0.6,
+              -0.21
+            ]
+          },
+          {
+            "elevationDegrees": 33.93,
+            "azimuthDegrees": 89.01,
+            "rollDegrees": -0.27,
+            "distanceMm": 518,
+            "slidMm": [
+              -0.98,
+              -0.63
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-07",
+      "name": "Woman’s right arm, average length, very slim",
+      "sex": "female",
+      "side": "right",
+      "lengthPercentile": 50,
+      "girthPercentile": 5,
+      "forearmLengthMm": 240.5,
+      "handLengthMm": 180,
+      "handBreadthMm": 78,
+      "wristCircumferenceMm": 142.2,
+      "forearmCircumferenceMm": 235,
+      "bodyMassKg": 51.3,
+      "forearmMassKg": 0.71,
+      "handMassKg": 0.29,
+      "stations": [
+        {
+          "atMm": -180,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -129.6,
+          "halfWidthMm": 34.32,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -72.0,
+          "halfWidthMm": 43.68,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 31.08,
+          "halfDepthMm": 16.82
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 25.9,
+          "halfDepthMm": 19.11
+        },
+        {
+          "atMm": 24.1,
+          "halfWidthMm": 26.52,
+          "halfDepthMm": 19.99
+        },
+        {
+          "atMm": 48.1,
+          "halfWidthMm": 28.31,
+          "halfDepthMm": 21.77
+        },
+        {
+          "atMm": 72.1,
+          "halfWidthMm": 31.05,
+          "halfDepthMm": 24.35
+        },
+        {
+          "atMm": 120.2,
+          "halfWidthMm": 36.23,
+          "halfDepthMm": 29.54
+        },
+        {
+          "atMm": 168.3,
+          "halfWidthMm": 39.64,
+          "halfDepthMm": 33.56
+        },
+        {
+          "atMm": 192.4,
+          "halfWidthMm": 40.12,
+          "halfDepthMm": 34.58
+        },
+        {
+          "atMm": 240.5,
+          "halfWidthMm": 39.17,
+          "halfDepthMm": 33.76
+        },
+        {
+          "atMm": 280.5,
+          "halfWidthMm": 39.17,
+          "halfDepthMm": 33.76
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        },
+        {
+          "kind": "bony",
+          "name": "Ulna ridge",
+          "distanceMm": 108,
+          "around": "under-little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "medium",
+          "rgb": [
+            198,
+            146,
+            118
+          ]
+        },
+        "table": {
+          "name": "dark wood",
+          "rgb": [
+            96,
+            68,
+            50
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          35.7,
+          3.2
+        ],
+        "turnDegrees": 2.4,
+        "lensK1": -0.01,
+        "seed": 1007,
+        "shots": [
+          {
+            "elevationDegrees": 84.43,
+            "azimuthDegrees": -93.56,
+            "rollDegrees": -0.73,
+            "distanceMm": 505,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 33.69,
+            "azimuthDegrees": -88.4,
+            "rollDegrees": 1.94,
+            "distanceMm": 507,
+            "slidMm": [
+              0.41,
+              -0.98
+            ]
+          },
+          {
+            "elevationDegrees": 29.35,
+            "azimuthDegrees": 92.24,
+            "rollDegrees": -2.37,
+            "distanceMm": 510,
+            "slidMm": [
+              0.11,
+              -0.83
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-08",
+      "name": "Man’s left arm, short, slim",
+      "sex": "male",
+      "side": "left",
+      "lengthPercentile": 25,
+      "girthPercentile": 25,
+      "forearmLengthMm": 257,
+      "handLengthMm": 187,
+      "handBreadthMm": 85,
+      "wristCircumferenceMm": 170,
+      "forearmCircumferenceMm": 295,
+      "bodyMassKg": 75.6,
+      "forearmMassKg": 1.22,
+      "handMassKg": 0.46,
+      "stations": [
+        {
+          "atMm": -187,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -134.6,
+          "halfWidthMm": 37.4,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -74.8,
+          "halfWidthMm": 47.6,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 37.15,
+          "halfDepthMm": 20.11
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 30.96,
+          "halfDepthMm": 22.85
+        },
+        {
+          "atMm": 25.7,
+          "halfWidthMm": 31.79,
+          "halfDepthMm": 24.04
+        },
+        {
+          "atMm": 51.4,
+          "halfWidthMm": 34.17,
+          "halfDepthMm": 26.46
+        },
+        {
+          "atMm": 77.1,
+          "halfWidthMm": 37.83,
+          "halfDepthMm": 29.98
+        },
+        {
+          "atMm": 128.5,
+          "halfWidthMm": 44.72,
+          "halfDepthMm": 37.06
+        },
+        {
+          "atMm": 179.9,
+          "halfWidthMm": 49.22,
+          "halfDepthMm": 42.57
+        },
+        {
+          "atMm": 205.6,
+          "halfWidthMm": 49.82,
+          "halfDepthMm": 43.99
+        },
+        {
+          "atMm": 257.0,
+          "halfWidthMm": 48.55,
+          "halfDepthMm": 42.87
+        },
+        {
+          "atMm": 297,
+          "halfWidthMm": 48.55,
+          "halfDepthMm": 42.87
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "tan",
+          "rgb": [
+            168,
+            118,
+            88
+          ]
+        },
+        "table": {
+          "name": "grey",
+          "rgb": [
+            150,
+            150,
+            146
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          34.5,
+          -0.5
+        ],
+        "turnDegrees": 0.64,
+        "lensK1": -0.03,
+        "seed": 1008,
+        "shots": [
+          {
+            "elevationDegrees": 86.91,
+            "azimuthDegrees": -86.6,
+            "rollDegrees": -0.53,
+            "distanceMm": 505,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 28.48,
+            "azimuthDegrees": -82.21,
+            "rollDegrees": 0.69,
+            "distanceMm": 484,
+            "slidMm": [
+              0.54,
+              -0.48
+            ]
+          },
+          {
+            "elevationDegrees": 27.58,
+            "azimuthDegrees": 87.33,
+            "rollDegrees": -0.29,
+            "distanceMm": 476,
+            "slidMm": [
+              -0.03,
+              -0.81
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-09",
+      "name": "Woman’s left arm, short, slim",
+      "sex": "female",
+      "side": "left",
+      "lengthPercentile": 25,
+      "girthPercentile": 25,
+      "forearmLengthMm": 232.0,
+      "handLengthMm": 174,
+      "handBreadthMm": 75,
+      "wristCircumferenceMm": 150,
+      "forearmCircumferenceMm": 251,
+      "bodyMassKg": 60.1,
+      "forearmMassKg": 0.83,
+      "handMassKg": 0.34,
+      "stations": [
+        {
+          "atMm": -174,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -125.3,
+          "halfWidthMm": 33.0,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -69.6,
+          "halfWidthMm": 42.0,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 33.56,
+          "halfDepthMm": 17.05
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 27.97,
+          "halfDepthMm": 19.38
+        },
+        {
+          "atMm": 23.2,
+          "halfWidthMm": 28.61,
+          "halfDepthMm": 20.39
+        },
+        {
+          "atMm": 46.4,
+          "halfWidthMm": 30.53,
+          "halfDepthMm": 22.36
+        },
+        {
+          "atMm": 69.6,
+          "halfWidthMm": 33.5,
+          "halfDepthMm": 25.2
+        },
+        {
+          "atMm": 116.0,
+          "halfWidthMm": 39.08,
+          "halfDepthMm": 30.94
+        },
+        {
+          "atMm": 162.4,
+          "halfWidthMm": 42.66,
+          "halfDepthMm": 35.46
+        },
+        {
+          "atMm": 185.6,
+          "halfWidthMm": 43.09,
+          "halfDepthMm": 36.67
+        },
+        {
+          "atMm": 232.0,
+          "halfWidthMm": 42.05,
+          "halfDepthMm": 35.79
+        },
+        {
+          "atMm": 272.0,
+          "halfWidthMm": 42.05,
+          "halfDepthMm": 35.79
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "tabloid",
+        "skin": {
+          "name": "brown",
+          "rgb": [
+            128,
+            86,
+            64
+          ]
+        },
+        "table": {
+          "name": "blue-grey",
+          "rgb": [
+            112,
+            122,
+            138
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          186
+        ],
+        "wristOnSheetMm": [
+          31.9,
+          3.8
+        ],
+        "turnDegrees": 3.26,
+        "lensK1": -0.03,
+        "seed": 1009,
+        "shots": [
+          {
+            "elevationDegrees": 86.37,
+            "azimuthDegrees": -93.31,
+            "rollDegrees": -0.45,
+            "distanceMm": 427,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 32.42,
+            "azimuthDegrees": -94.15,
+            "rollDegrees": -2.23,
+            "distanceMm": 426,
+            "slidMm": [
+              0.18,
+              -0.52
+            ]
+          },
+          {
+            "elevationDegrees": 28.68,
+            "azimuthDegrees": 89.01,
+            "rollDegrees": 1.49,
+            "distanceMm": 451,
+            "slidMm": [
+              -0.84,
+              -0.92
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-10",
+      "name": "Man’s right arm, short, thick",
+      "sex": "male",
+      "side": "right",
+      "lengthPercentile": 25,
+      "girthPercentile": 75,
+      "forearmLengthMm": 257,
+      "handLengthMm": 187,
+      "handBreadthMm": 85,
+      "wristCircumferenceMm": 182,
+      "forearmCircumferenceMm": 324,
+      "bodyMassKg": 94.4,
+      "forearmMassKg": 1.53,
+      "handMassKg": 0.58,
+      "stations": [
+        {
+          "atMm": -187,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -134.6,
+          "halfWidthMm": 37.4,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -74.8,
+          "halfWidthMm": 47.6,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 40.28,
+          "halfDepthMm": 21.09
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 33.57,
+          "halfDepthMm": 23.97
+        },
+        {
+          "atMm": 25.7,
+          "halfWidthMm": 34.51,
+          "halfDepthMm": 25.33
+        },
+        {
+          "atMm": 51.4,
+          "halfWidthMm": 37.23,
+          "halfDepthMm": 28.07
+        },
+        {
+          "atMm": 77.1,
+          "halfWidthMm": 41.41,
+          "halfDepthMm": 32.05
+        },
+        {
+          "atMm": 128.5,
+          "halfWidthMm": 49.25,
+          "halfDepthMm": 40.09
+        },
+        {
+          "atMm": 179.9,
+          "halfWidthMm": 54.32,
+          "halfDepthMm": 46.39
+        },
+        {
+          "atMm": 205.6,
+          "halfWidthMm": 54.97,
+          "halfDepthMm": 48.04
+        },
+        {
+          "atMm": 257.0,
+          "halfWidthMm": 53.53,
+          "halfDepthMm": 46.78
+        },
+        {
+          "atMm": 297,
+          "halfWidthMm": 53.53,
+          "halfDepthMm": 46.78
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "dark",
+          "rgb": [
+            92,
+            62,
+            48
+          ]
+        },
+        "table": {
+          "name": "wood",
+          "rgb": [
+            170,
+            125,
+            90
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          30.3,
+          5.9
+        ],
+        "turnDegrees": -2.48,
+        "lensK1": -0.01,
+        "seed": 1010,
+        "shots": [
+          {
+            "elevationDegrees": 85.39,
+            "azimuthDegrees": -94.54,
+            "rollDegrees": 1.26,
+            "distanceMm": 496,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 26.61,
+            "azimuthDegrees": -88.22,
+            "rollDegrees": 1.74,
+            "distanceMm": 493,
+            "slidMm": [
+              -0.64,
+              -0.25
+            ]
+          },
+          {
+            "elevationDegrees": 29.38,
+            "azimuthDegrees": 90.62,
+            "rollDegrees": -2.47,
+            "distanceMm": 478,
+            "slidMm": [
+              0.22,
+              -0.21
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-11",
+      "name": "Woman’s right arm, short, thick",
+      "sex": "female",
+      "side": "right",
+      "lengthPercentile": 25,
+      "girthPercentile": 75,
+      "forearmLengthMm": 232.0,
+      "handLengthMm": 174,
+      "handBreadthMm": 75,
+      "wristCircumferenceMm": 160,
+      "forearmCircumferenceMm": 276,
+      "bodyMassKg": 74.58,
+      "forearmMassKg": 1.03,
+      "handMassKg": 0.42,
+      "stations": [
+        {
+          "atMm": -174,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -125.3,
+          "halfWidthMm": 33.0,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -69.6,
+          "halfWidthMm": 42.0,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 35.32,
+          "halfDepthMm": 18.62
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 29.43,
+          "halfDepthMm": 21.16
+        },
+        {
+          "atMm": 23.2,
+          "halfWidthMm": 30.23,
+          "halfDepthMm": 22.25
+        },
+        {
+          "atMm": 46.4,
+          "halfWidthMm": 32.47,
+          "halfDepthMm": 24.45
+        },
+        {
+          "atMm": 69.6,
+          "halfWidthMm": 35.92,
+          "halfDepthMm": 27.66
+        },
+        {
+          "atMm": 116.0,
+          "halfWidthMm": 42.43,
+          "halfDepthMm": 34.12
+        },
+        {
+          "atMm": 162.4,
+          "halfWidthMm": 46.7,
+          "halfDepthMm": 39.14
+        },
+        {
+          "atMm": 185.6,
+          "halfWidthMm": 47.29,
+          "halfDepthMm": 40.43
+        },
+        {
+          "atMm": 232.0,
+          "halfWidthMm": 46.1,
+          "halfDepthMm": 39.41
+        },
+        {
+          "atMm": 272.0,
+          "halfWidthMm": 46.1,
+          "halfDepthMm": 39.41
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        },
+        {
+          "kind": "bony",
+          "name": "Ulna ridge",
+          "distanceMm": 104,
+          "around": "under-little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "light",
+          "rgb": [
+            224,
+            172,
+            140
+          ]
+        },
+        "table": {
+          "name": "dark wood",
+          "rgb": [
+            96,
+            68,
+            50
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          186
+        ],
+        "wristOnSheetMm": [
+          34.3,
+          1.0
+        ],
+        "turnDegrees": -2.68,
+        "lensK1": -0.01,
+        "seed": 1011,
+        "shots": [
+          {
+            "elevationDegrees": 84.74,
+            "azimuthDegrees": -86.1,
+            "rollDegrees": 0.26,
+            "distanceMm": 463,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 30.79,
+            "azimuthDegrees": -92.37,
+            "rollDegrees": 2.99,
+            "distanceMm": 465,
+            "slidMm": [
+              0.87,
+              1.0
+            ]
+          },
+          {
+            "elevationDegrees": 31.24,
+            "azimuthDegrees": 92.75,
+            "rollDegrees": 1.43,
+            "distanceMm": 491,
+            "slidMm": [
+              -0.14,
+              -0.28
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-12",
+      "name": "Man’s left arm, average length, average girth",
+      "sex": "male",
+      "side": "left",
+      "lengthPercentile": 50,
+      "girthPercentile": 50,
+      "forearmLengthMm": 267,
+      "handLengthMm": 193,
+      "handBreadthMm": 88,
+      "wristCircumferenceMm": 176,
+      "forearmCircumferenceMm": 310,
+      "bodyMassKg": 84.6,
+      "forearmMassKg": 1.37,
+      "handMassKg": 0.52,
+      "stations": [
+        {
+          "atMm": -193,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -139.0,
+          "halfWidthMm": 38.72,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -77.2,
+          "halfWidthMm": 49.28,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 38.75,
+          "halfDepthMm": 20.57
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 32.29,
+          "halfDepthMm": 23.38
+        },
+        {
+          "atMm": 26.7,
+          "halfWidthMm": 33.28,
+          "halfDepthMm": 24.54
+        },
+        {
+          "atMm": 53.4,
+          "halfWidthMm": 35.95,
+          "halfDepthMm": 27.0
+        },
+        {
+          "atMm": 80.1,
+          "halfWidthMm": 40.03,
+          "halfDepthMm": 30.6
+        },
+        {
+          "atMm": 133.5,
+          "halfWidthMm": 47.78,
+          "halfDepthMm": 37.81
+        },
+        {
+          "atMm": 186.9,
+          "halfWidthMm": 52.96,
+          "halfDepthMm": 43.35
+        },
+        {
+          "atMm": 213.6,
+          "halfWidthMm": 53.75,
+          "halfDepthMm": 44.72
+        },
+        {
+          "atMm": 267.0,
+          "halfWidthMm": 52.36,
+          "halfDepthMm": 43.56
+        },
+        {
+          "atMm": 307,
+          "halfWidthMm": 52.36,
+          "halfDepthMm": 43.56
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "tabloid",
+        "skin": {
+          "name": "medium",
+          "rgb": [
+            198,
+            146,
+            118
+          ]
+        },
+        "table": {
+          "name": "grey",
+          "rgb": [
+            150,
+            150,
+            146
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          36.3,
+          -1.9
+        ],
+        "turnDegrees": 3.64,
+        "lensK1": -0.01,
+        "seed": 1012,
+        "shots": [
+          {
+            "elevationDegrees": 82.36,
+            "azimuthDegrees": -92.33,
+            "rollDegrees": 2.14,
+            "distanceMm": 482,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 33.33,
+            "azimuthDegrees": -88.63,
+            "rollDegrees": 2.55,
+            "distanceMm": 490,
+            "slidMm": [
+              -0.76,
+              -0.71
+            ]
+          },
+          {
+            "elevationDegrees": 32.59,
+            "azimuthDegrees": 94.61,
+            "rollDegrees": 2.3,
+            "distanceMm": 483,
+            "slidMm": [
+              0.07,
+              -0.17
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-13",
+      "name": "Woman’s left arm, average length, average girth",
+      "sex": "female",
+      "side": "left",
+      "lengthPercentile": 50,
+      "girthPercentile": 50,
+      "forearmLengthMm": 240.5,
+      "handLengthMm": 180,
+      "handBreadthMm": 78,
+      "wristCircumferenceMm": 154,
+      "forearmCircumferenceMm": 263,
+      "bodyMassKg": 66.8,
+      "forearmMassKg": 0.92,
+      "handMassKg": 0.37,
+      "stations": [
+        {
+          "atMm": -180,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -129.6,
+          "halfWidthMm": 34.32,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -72.0,
+          "halfWidthMm": 43.68,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 34.33,
+          "halfDepthMm": 17.63
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 28.61,
+          "halfDepthMm": 20.03
+        },
+        {
+          "atMm": 24.1,
+          "halfWidthMm": 29.27,
+          "halfDepthMm": 21.15
+        },
+        {
+          "atMm": 48.1,
+          "halfWidthMm": 31.3,
+          "halfDepthMm": 23.33
+        },
+        {
+          "atMm": 72.1,
+          "halfWidthMm": 34.45,
+          "halfDepthMm": 26.45
+        },
+        {
+          "atMm": 120.2,
+          "halfWidthMm": 40.32,
+          "halfDepthMm": 32.79
+        },
+        {
+          "atMm": 168.3,
+          "halfWidthMm": 44.05,
+          "halfDepthMm": 37.81
+        },
+        {
+          "atMm": 192.4,
+          "halfWidthMm": 44.46,
+          "halfDepthMm": 39.17
+        },
+        {
+          "atMm": 240.5,
+          "halfWidthMm": 43.36,
+          "halfDepthMm": 38.2
+        },
+        {
+          "atMm": 280.5,
+          "halfWidthMm": 43.36,
+          "halfDepthMm": 38.2
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "tan",
+          "rgb": [
+            168,
+            118,
+            88
+          ]
+        },
+        "table": {
+          "name": "blue-grey",
+          "rgb": [
+            112,
+            122,
+            138
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          36.9,
+          8.8
+        ],
+        "turnDegrees": 2.32,
+        "lensK1": -0.02,
+        "seed": 1013,
+        "shots": [
+          {
+            "elevationDegrees": 84.64,
+            "azimuthDegrees": -95.04,
+            "rollDegrees": 1.43,
+            "distanceMm": 471,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 33.87,
+            "azimuthDegrees": -93.64,
+            "rollDegrees": -1.19,
+            "distanceMm": 453,
+            "slidMm": [
+              0.05,
+              0.61
+            ]
+          },
+          {
+            "elevationDegrees": 33.25,
+            "azimuthDegrees": 84.99,
+            "rollDegrees": 1.4,
+            "distanceMm": 467,
+            "slidMm": [
+              0.61,
+              0.84
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-14",
+      "name": "Man’s right arm, long, slim",
+      "sex": "male",
+      "side": "right",
+      "lengthPercentile": 75,
+      "girthPercentile": 25,
+      "forearmLengthMm": 278,
+      "handLengthMm": 200,
+      "handBreadthMm": 91,
+      "wristCircumferenceMm": 170,
+      "forearmCircumferenceMm": 295,
+      "bodyMassKg": 75.6,
+      "forearmMassKg": 1.22,
+      "handMassKg": 0.46,
+      "stations": [
+        {
+          "atMm": -200,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -144.0,
+          "halfWidthMm": 40.04,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -80.0,
+          "halfWidthMm": 50.96,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 38.65,
+          "halfDepthMm": 18.79
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 32.21,
+          "halfDepthMm": 21.35
+        },
+        {
+          "atMm": 27.8,
+          "halfWidthMm": 33.07,
+          "halfDepthMm": 22.54
+        },
+        {
+          "atMm": 55.6,
+          "halfWidthMm": 35.53,
+          "halfDepthMm": 24.87
+        },
+        {
+          "atMm": 83.4,
+          "halfWidthMm": 39.33,
+          "halfDepthMm": 28.26
+        },
+        {
+          "atMm": 139.0,
+          "halfWidthMm": 46.46,
+          "halfDepthMm": 35.1
+        },
+        {
+          "atMm": 194.6,
+          "halfWidthMm": 51.1,
+          "halfDepthMm": 40.5
+        },
+        {
+          "atMm": 222.4,
+          "halfWidthMm": 51.71,
+          "halfDepthMm": 41.94
+        },
+        {
+          "atMm": 278.0,
+          "halfWidthMm": 50.4,
+          "halfDepthMm": 40.87
+        },
+        {
+          "atMm": 318,
+          "halfWidthMm": 50.4,
+          "halfDepthMm": 40.87
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "brown",
+          "rgb": [
+            128,
+            86,
+            64
+          ]
+        },
+        "table": {
+          "name": "wood",
+          "rgb": [
+            170,
+            125,
+            90
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          31.3,
+          4.1
+        ],
+        "turnDegrees": -1.87,
+        "lensK1": -0.02,
+        "seed": 1014,
+        "shots": [
+          {
+            "elevationDegrees": 86.87,
+            "azimuthDegrees": -94.88,
+            "rollDegrees": 0.3,
+            "distanceMm": 477,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 29.3,
+            "azimuthDegrees": -88.32,
+            "rollDegrees": -1.4,
+            "distanceMm": 465,
+            "slidMm": [
+              -0.5,
+              -0.22
+            ]
+          },
+          {
+            "elevationDegrees": 30.49,
+            "azimuthDegrees": 89.88,
+            "rollDegrees": -1.28,
+            "distanceMm": 489,
+            "slidMm": [
+              -0.55,
+              0.47
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-15",
+      "name": "Woman’s right arm, long, slim",
+      "sex": "female",
+      "side": "right",
+      "lengthPercentile": 75,
+      "girthPercentile": 25,
+      "forearmLengthMm": 251.0,
+      "handLengthMm": 187,
+      "handBreadthMm": 80,
+      "wristCircumferenceMm": 150,
+      "forearmCircumferenceMm": 251,
+      "bodyMassKg": 60.1,
+      "forearmMassKg": 0.83,
+      "handMassKg": 0.34,
+      "stations": [
+        {
+          "atMm": -187,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -134.6,
+          "halfWidthMm": 35.2,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -74.8,
+          "halfWidthMm": 44.8,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 32.78,
+          "halfDepthMm": 17.74
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 27.32,
+          "halfDepthMm": 20.16
+        },
+        {
+          "atMm": 25.1,
+          "halfWidthMm": 27.96,
+          "halfDepthMm": 21.16
+        },
+        {
+          "atMm": 50.2,
+          "halfWidthMm": 29.85,
+          "halfDepthMm": 23.15
+        },
+        {
+          "atMm": 75.3,
+          "halfWidthMm": 32.77,
+          "halfDepthMm": 26.04
+        },
+        {
+          "atMm": 125.5,
+          "halfWidthMm": 38.26,
+          "halfDepthMm": 31.85
+        },
+        {
+          "atMm": 175.7,
+          "halfWidthMm": 41.81,
+          "halfDepthMm": 36.38
+        },
+        {
+          "atMm": 200.8,
+          "halfWidthMm": 42.26,
+          "halfDepthMm": 37.57
+        },
+        {
+          "atMm": 251.0,
+          "halfWidthMm": 41.24,
+          "halfDepthMm": 36.66
+        },
+        {
+          "atMm": 291.0,
+          "halfWidthMm": 41.24,
+          "halfDepthMm": 36.66
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        },
+        {
+          "kind": "bony",
+          "name": "Ulna ridge",
+          "distanceMm": 113,
+          "around": "under-little"
+        }
+      ],
+      "photo": {
+        "paper": "tabloid",
+        "skin": {
+          "name": "dark",
+          "rgb": [
+            92,
+            62,
+            48
+          ]
+        },
+        "table": {
+          "name": "dark wood",
+          "rgb": [
+            96,
+            68,
+            50
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          34.0,
+          -0.6
+        ],
+        "turnDegrees": 1.0,
+        "lensK1": -0.03,
+        "seed": 1015,
+        "shots": [
+          {
+            "elevationDegrees": 86.74,
+            "azimuthDegrees": -88.49,
+            "rollDegrees": -0.58,
+            "distanceMm": 468,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 28.88,
+            "azimuthDegrees": -95.64,
+            "rollDegrees": -1.7,
+            "distanceMm": 475,
+            "slidMm": [
+              0.03,
+              -0.84
+            ]
+          },
+          {
+            "elevationDegrees": 31.88,
+            "azimuthDegrees": 95.7,
+            "rollDegrees": 1.36,
+            "distanceMm": 470,
+            "slidMm": [
+              0.41,
+              0.65
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-16",
+      "name": "Man’s left arm, long, thick",
+      "sex": "male",
+      "side": "left",
+      "lengthPercentile": 75,
+      "girthPercentile": 75,
+      "forearmLengthMm": 278,
+      "handLengthMm": 200,
+      "handBreadthMm": 91,
+      "wristCircumferenceMm": 182,
+      "forearmCircumferenceMm": 324,
+      "bodyMassKg": 94.4,
+      "forearmMassKg": 1.53,
+      "handMassKg": 0.58,
+      "stations": [
+        {
+          "atMm": -200,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -144.0,
+          "halfWidthMm": 40.04,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -80.0,
+          "halfWidthMm": 50.96,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 40.43,
+          "halfDepthMm": 20.96
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 33.69,
+          "halfDepthMm": 23.82
+        },
+        {
+          "atMm": 27.8,
+          "halfWidthMm": 34.7,
+          "halfDepthMm": 25.11
+        },
+        {
+          "atMm": 55.6,
+          "halfWidthMm": 37.5,
+          "halfDepthMm": 27.76
+        },
+        {
+          "atMm": 83.4,
+          "halfWidthMm": 41.78,
+          "halfDepthMm": 31.62
+        },
+        {
+          "atMm": 139.0,
+          "halfWidthMm": 49.87,
+          "halfDepthMm": 39.4
+        },
+        {
+          "atMm": 194.6,
+          "halfWidthMm": 55.19,
+          "halfDepthMm": 45.44
+        },
+        {
+          "atMm": 222.4,
+          "halfWidthMm": 55.94,
+          "halfDepthMm": 46.99
+        },
+        {
+          "atMm": 278.0,
+          "halfWidthMm": 54.47,
+          "halfDepthMm": 45.76
+        },
+        {
+          "atMm": 318,
+          "halfWidthMm": 54.47,
+          "halfDepthMm": 45.76
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "light",
+          "rgb": [
+            224,
+            172,
+            140
+          ]
+        },
+        "table": {
+          "name": "grey",
+          "rgb": [
+            150,
+            150,
+            146
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          35.9,
+          8.6
+        ],
+        "turnDegrees": 1.23,
+        "lensK1": -0.01,
+        "seed": 1016,
+        "shots": [
+          {
+            "elevationDegrees": 87.99,
+            "azimuthDegrees": -94.94,
+            "rollDegrees": -0.88,
+            "distanceMm": 470,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 30.34,
+            "azimuthDegrees": -91.31,
+            "rollDegrees": -1.06,
+            "distanceMm": 462,
+            "slidMm": [
+              -0.73,
+              -0.23
+            ]
+          },
+          {
+            "elevationDegrees": 28.61,
+            "azimuthDegrees": 91.78,
+            "rollDegrees": -1.35,
+            "distanceMm": 473,
+            "slidMm": [
+              0.82,
+              0.12
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-17",
+      "name": "Woman’s left arm, average length, very thick",
+      "sex": "female",
+      "side": "left",
+      "lengthPercentile": 50,
+      "girthPercentile": 95,
+      "forearmLengthMm": 240.5,
+      "handLengthMm": 180,
+      "handBreadthMm": 78,
+      "wristCircumferenceMm": 168,
+      "forearmCircumferenceMm": 296,
+      "bodyMassKg": 87.08,
+      "forearmMassKg": 1.2,
+      "handMassKg": 0.49,
+      "stations": [
+        {
+          "atMm": -180,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -129.6,
+          "halfWidthMm": 34.32,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -72.0,
+          "halfWidthMm": 43.68,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 36.83,
+          "halfDepthMm": 19.77
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 30.69,
+          "halfDepthMm": 22.47
+        },
+        {
+          "atMm": 24.1,
+          "halfWidthMm": 31.68,
+          "halfDepthMm": 23.53
+        },
+        {
+          "atMm": 48.1,
+          "halfWidthMm": 34.28,
+          "halfDepthMm": 25.82
+        },
+        {
+          "atMm": 72.1,
+          "halfWidthMm": 38.23,
+          "halfDepthMm": 29.2
+        },
+        {
+          "atMm": 120.2,
+          "halfWidthMm": 45.77,
+          "halfDepthMm": 35.93
+        },
+        {
+          "atMm": 168.3,
+          "halfWidthMm": 50.89,
+          "halfDepthMm": 41.03
+        },
+        {
+          "atMm": 192.4,
+          "halfWidthMm": 51.72,
+          "halfDepthMm": 42.26
+        },
+        {
+          "atMm": 240.5,
+          "halfWidthMm": 50.38,
+          "halfDepthMm": 41.16
+        },
+        {
+          "atMm": 280.5,
+          "halfWidthMm": 50.38,
+          "halfDepthMm": 41.16
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "medium",
+          "rgb": [
+            198,
+            146,
+            118
+          ]
+        },
+        "table": {
+          "name": "blue-grey",
+          "rgb": [
+            112,
+            122,
+            138
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          28.1,
+          6.9
+        ],
+        "turnDegrees": 1.05,
+        "lensK1": -0.02,
+        "seed": 1017,
+        "shots": [
+          {
+            "elevationDegrees": 85.06,
+            "azimuthDegrees": -94.54,
+            "rollDegrees": -2.35,
+            "distanceMm": 495,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 29.04,
+            "azimuthDegrees": -91.83,
+            "rollDegrees": -0.62,
+            "distanceMm": 508,
+            "slidMm": [
+              -0.84,
+              -0.03
+            ]
+          },
+          {
+            "elevationDegrees": 27.44,
+            "azimuthDegrees": 86.43,
+            "rollDegrees": 2.04,
+            "distanceMm": 473,
+            "slidMm": [
+              0.42,
+              0.33
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-18",
+      "name": "Man’s right arm, average length, very thick",
+      "sex": "male",
+      "side": "right",
+      "lengthPercentile": 50,
+      "girthPercentile": 95,
+      "forearmLengthMm": 267,
+      "handLengthMm": 193,
+      "handBreadthMm": 88,
+      "wristCircumferenceMm": 191,
+      "forearmCircumferenceMm": 347.9,
+      "bodyMassKg": 110.69,
+      "forearmMassKg": 1.79,
+      "handMassKg": 0.68,
+      "stations": [
+        {
+          "atMm": -193,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -139.0,
+          "halfWidthMm": 38.72,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -77.2,
+          "halfWidthMm": 49.28,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 42.41,
+          "halfDepthMm": 22.02
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 35.34,
+          "halfDepthMm": 25.02
+        },
+        {
+          "atMm": 26.7,
+          "halfWidthMm": 36.45,
+          "halfDepthMm": 26.45
+        },
+        {
+          "atMm": 53.4,
+          "halfWidthMm": 39.54,
+          "halfDepthMm": 29.38
+        },
+        {
+          "atMm": 80.1,
+          "halfWidthMm": 44.26,
+          "halfDepthMm": 33.66
+        },
+        {
+          "atMm": 133.5,
+          "halfWidthMm": 53.16,
+          "halfDepthMm": 42.29
+        },
+        {
+          "atMm": 186.9,
+          "halfWidthMm": 59.01,
+          "halfDepthMm": 49.0
+        },
+        {
+          "atMm": 213.6,
+          "halfWidthMm": 59.82,
+          "halfDepthMm": 50.73
+        },
+        {
+          "atMm": 267.0,
+          "halfWidthMm": 58.2,
+          "halfDepthMm": 49.36
+        },
+        {
+          "atMm": 307,
+          "halfWidthMm": 58.2,
+          "halfDepthMm": 49.36
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "tabloid",
+        "skin": {
+          "name": "tan",
+          "rgb": [
+            168,
+            118,
+            88
+          ]
+        },
+        "table": {
+          "name": "wood",
+          "rgb": [
+            170,
+            125,
+            90
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          36.7,
+          8.5
+        ],
+        "turnDegrees": 2.51,
+        "lensK1": -0.02,
+        "seed": 1018,
+        "shots": [
+          {
+            "elevationDegrees": 86.12,
+            "azimuthDegrees": -85.2,
+            "rollDegrees": -2.02,
+            "distanceMm": 471,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 29.45,
+            "azimuthDegrees": -96.86,
+            "rollDegrees": -1.54,
+            "distanceMm": 470,
+            "slidMm": [
+              -0.72,
+              -0.56
+            ]
+          },
+          {
+            "elevationDegrees": 31.63,
+            "azimuthDegrees": 91.58,
+            "rollDegrees": 0.54,
+            "distanceMm": 459,
+            "slidMm": [
+              -0.98,
+              -0.85
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-19",
+      "name": "Woman’s right arm, very long, average girth",
+      "sex": "female",
+      "side": "right",
+      "lengthPercentile": 95,
+      "girthPercentile": 50,
+      "forearmLengthMm": 268.0,
+      "handLengthMm": 199,
+      "handBreadthMm": 85,
+      "wristCircumferenceMm": 154,
+      "forearmCircumferenceMm": 263,
+      "bodyMassKg": 66.8,
+      "forearmMassKg": 0.92,
+      "handMassKg": 0.37,
+      "stations": [
+        {
+          "atMm": -199,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -143.3,
+          "halfWidthMm": 37.4,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -79.6,
+          "halfWidthMm": 47.6,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 34.54,
+          "halfDepthMm": 17.45
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 28.78,
+          "halfDepthMm": 19.83
+        },
+        {
+          "atMm": 26.8,
+          "halfWidthMm": 29.49,
+          "halfDepthMm": 20.9
+        },
+        {
+          "atMm": 53.6,
+          "halfWidthMm": 31.57,
+          "halfDepthMm": 23.01
+        },
+        {
+          "atMm": 80.4,
+          "halfWidthMm": 34.8,
+          "halfDepthMm": 26.05
+        },
+        {
+          "atMm": 134.0,
+          "halfWidthMm": 40.85,
+          "halfDepthMm": 32.2
+        },
+        {
+          "atMm": 187.6,
+          "halfWidthMm": 44.75,
+          "halfDepthMm": 37.05
+        },
+        {
+          "atMm": 214.4,
+          "halfWidthMm": 45.22,
+          "halfDepthMm": 38.35
+        },
+        {
+          "atMm": 268.0,
+          "halfWidthMm": 44.1,
+          "halfDepthMm": 37.4
+        },
+        {
+          "atMm": 308.0,
+          "halfWidthMm": 44.1,
+          "halfDepthMm": 37.4
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        },
+        {
+          "kind": "bony",
+          "name": "Ulna ridge",
+          "distanceMm": 121,
+          "around": "under-little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "brown",
+          "rgb": [
+            128,
+            86,
+            64
+          ]
+        },
+        "table": {
+          "name": "dark wood",
+          "rgb": [
+            96,
+            68,
+            50
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          29.1,
+          7.7
+        ],
+        "turnDegrees": 3.05,
+        "lensK1": -0.01,
+        "seed": 1019,
+        "shots": [
+          {
+            "elevationDegrees": 83.09,
+            "azimuthDegrees": -88.28,
+            "rollDegrees": 1.36,
+            "distanceMm": 477,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 31.02,
+            "azimuthDegrees": -88.49,
+            "rollDegrees": 0.7,
+            "distanceMm": 477,
+            "slidMm": [
+              0.69,
+              -0.98
+            ]
+          },
+          {
+            "elevationDegrees": 29.5,
+            "azimuthDegrees": 95.25,
+            "rollDegrees": 1.7,
+            "distanceMm": 477,
+            "slidMm": [
+              -0.24,
+              -0.29
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-20",
+      "name": "Man’s left arm, very long, average girth",
+      "sex": "male",
+      "side": "left",
+      "lengthPercentile": 95,
+      "girthPercentile": 50,
+      "forearmLengthMm": 295,
+      "handLengthMm": 210,
+      "handBreadthMm": 96,
+      "wristCircumferenceMm": 176,
+      "forearmCircumferenceMm": 310,
+      "bodyMassKg": 84.6,
+      "forearmMassKg": 1.37,
+      "handMassKg": 0.52,
+      "stations": [
+        {
+          "atMm": -210,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -151.2,
+          "halfWidthMm": 42.24,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -84.0,
+          "halfWidthMm": 53.76,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 38.72,
+          "halfDepthMm": 20.59
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 32.27,
+          "halfDepthMm": 23.4
+        },
+        {
+          "atMm": 29.5,
+          "halfWidthMm": 33.26,
+          "halfDepthMm": 24.57
+        },
+        {
+          "atMm": 59.0,
+          "halfWidthMm": 35.93,
+          "halfDepthMm": 27.03
+        },
+        {
+          "atMm": 88.5,
+          "halfWidthMm": 40.0,
+          "halfDepthMm": 30.64
+        },
+        {
+          "atMm": 147.5,
+          "halfWidthMm": 47.74,
+          "halfDepthMm": 37.86
+        },
+        {
+          "atMm": 206.5,
+          "halfWidthMm": 52.91,
+          "halfDepthMm": 43.4
+        },
+        {
+          "atMm": 236.0,
+          "halfWidthMm": 53.69,
+          "halfDepthMm": 44.78
+        },
+        {
+          "atMm": 295.0,
+          "halfWidthMm": 52.3,
+          "halfDepthMm": 43.62
+        },
+        {
+          "atMm": 335,
+          "halfWidthMm": 52.3,
+          "halfDepthMm": 43.62
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "dark",
+          "rgb": [
+            92,
+            62,
+            48
+          ]
+        },
+        "table": {
+          "name": "grey",
+          "rgb": [
+            150,
+            150,
+            146
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          31.5,
+          6.0
+        ],
+        "turnDegrees": 1.95,
+        "lensK1": -0.01,
+        "seed": 1020,
+        "shots": [
+          {
+            "elevationDegrees": 84.27,
+            "azimuthDegrees": -86.51,
+            "rollDegrees": 1.5,
+            "distanceMm": 489,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 27.78,
+            "azimuthDegrees": -96.64,
+            "rollDegrees": -2.65,
+            "distanceMm": 487,
+            "slidMm": [
+              0.1,
+              0.11
+            ]
+          },
+          {
+            "elevationDegrees": 31.13,
+            "azimuthDegrees": 89.58,
+            "rollDegrees": -1.51,
+            "distanceMm": 505,
+            "slidMm": [
+              0.19,
+              0.33
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-21",
+      "name": "Woman’s left arm, long, thick",
+      "sex": "female",
+      "side": "left",
+      "lengthPercentile": 75,
+      "girthPercentile": 75,
+      "forearmLengthMm": 251.0,
+      "handLengthMm": 187,
+      "handBreadthMm": 80,
+      "wristCircumferenceMm": 160,
+      "forearmCircumferenceMm": 276,
+      "bodyMassKg": 74.58,
+      "forearmMassKg": 1.03,
+      "handMassKg": 0.42,
+      "stations": [
+        {
+          "atMm": -187,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -134.6,
+          "halfWidthMm": 35.2,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -74.8,
+          "halfWidthMm": 44.8,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 35.18,
+          "halfDepthMm": 18.74
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 29.32,
+          "halfDepthMm": 21.29
+        },
+        {
+          "atMm": 25.1,
+          "halfWidthMm": 30.09,
+          "halfDepthMm": 22.41
+        },
+        {
+          "atMm": 50.2,
+          "halfWidthMm": 32.29,
+          "halfDepthMm": 24.66
+        },
+        {
+          "atMm": 75.3,
+          "halfWidthMm": 35.69,
+          "halfDepthMm": 27.93
+        },
+        {
+          "atMm": 125.5,
+          "halfWidthMm": 42.07,
+          "halfDepthMm": 34.52
+        },
+        {
+          "atMm": 175.7,
+          "halfWidthMm": 46.22,
+          "halfDepthMm": 39.66
+        },
+        {
+          "atMm": 200.8,
+          "halfWidthMm": 46.76,
+          "halfDepthMm": 41.0
+        },
+        {
+          "atMm": 251.0,
+          "halfWidthMm": 45.58,
+          "halfDepthMm": 39.97
+        },
+        {
+          "atMm": 291.0,
+          "halfWidthMm": 45.58,
+          "halfDepthMm": 39.97
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "tabloid",
+        "skin": {
+          "name": "light",
+          "rgb": [
+            224,
+            172,
+            140
+          ]
+        },
+        "table": {
+          "name": "blue-grey",
+          "rgb": [
+            112,
+            122,
+            138
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          36.8,
+          4.6
+        ],
+        "turnDegrees": -1.28,
+        "lensK1": -0.01,
+        "seed": 1021,
+        "shots": [
+          {
+            "elevationDegrees": 86.91,
+            "azimuthDegrees": -88.18,
+            "rollDegrees": -0.24,
+            "distanceMm": 439,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 26.13,
+            "azimuthDegrees": -87.18,
+            "rollDegrees": 2.2,
+            "distanceMm": 449,
+            "slidMm": [
+              -0.94,
+              0.05
+            ]
+          },
+          {
+            "elevationDegrees": 32.92,
+            "azimuthDegrees": 88.39,
+            "rollDegrees": -2.89,
+            "distanceMm": 451,
+            "slidMm": [
+              0.07,
+              -0.67
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-22",
+      "name": "Man’s right arm, very long, very thick",
+      "sex": "male",
+      "side": "right",
+      "lengthPercentile": 95,
+      "girthPercentile": 95,
+      "forearmLengthMm": 295,
+      "handLengthMm": 210,
+      "handBreadthMm": 96,
+      "wristCircumferenceMm": 191,
+      "forearmCircumferenceMm": 347.9,
+      "bodyMassKg": 110.69,
+      "forearmMassKg": 1.79,
+      "handMassKg": 0.68,
+      "stations": [
+        {
+          "atMm": -210,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -151.2,
+          "halfWidthMm": 42.24,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -84.0,
+          "halfWidthMm": 53.76,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 43.38,
+          "halfDepthMm": 21.16
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 36.15,
+          "halfDepthMm": 24.04
+        },
+        {
+          "atMm": 29.5,
+          "halfWidthMm": 37.24,
+          "halfDepthMm": 25.5
+        },
+        {
+          "atMm": 59.0,
+          "halfWidthMm": 40.35,
+          "halfDepthMm": 28.42
+        },
+        {
+          "atMm": 88.5,
+          "halfWidthMm": 45.12,
+          "halfDepthMm": 32.66
+        },
+        {
+          "atMm": 147.5,
+          "halfWidthMm": 54.07,
+          "halfDepthMm": 41.26
+        },
+        {
+          "atMm": 206.5,
+          "halfWidthMm": 59.88,
+          "halfDepthMm": 48.04
+        },
+        {
+          "atMm": 236.0,
+          "halfWidthMm": 60.63,
+          "halfDepthMm": 49.84
+        },
+        {
+          "atMm": 295.0,
+          "halfWidthMm": 58.99,
+          "halfDepthMm": 48.49
+        },
+        {
+          "atMm": 335,
+          "halfWidthMm": 58.99,
+          "halfDepthMm": 48.49
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "medium",
+          "rgb": [
+            198,
+            146,
+            118
+          ]
+        },
+        "table": {
+          "name": "wood",
+          "rgb": [
+            170,
+            125,
+            90
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          26.7,
+          5.5
+        ],
+        "turnDegrees": 1.3,
+        "lensK1": -0.02,
+        "seed": 1022,
+        "shots": [
+          {
+            "elevationDegrees": 83.81,
+            "azimuthDegrees": -84.43,
+            "rollDegrees": 0.95,
+            "distanceMm": 497,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 33.31,
+            "azimuthDegrees": -85.68,
+            "rollDegrees": 1.67,
+            "distanceMm": 506,
+            "slidMm": [
+              -0.92,
+              -0.82
+            ]
+          },
+          {
+            "elevationDegrees": 31.58,
+            "azimuthDegrees": 93.81,
+            "rollDegrees": -2.67,
+            "distanceMm": 498,
+            "slidMm": [
+              -0.44,
+              0.38
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-23",
+      "name": "Woman’s right arm, very long, very thick",
+      "sex": "female",
+      "side": "right",
+      "lengthPercentile": 95,
+      "girthPercentile": 95,
+      "forearmLengthMm": 268.0,
+      "handLengthMm": 199,
+      "handBreadthMm": 85,
+      "wristCircumferenceMm": 168,
+      "forearmCircumferenceMm": 296,
+      "bodyMassKg": 87.08,
+      "forearmMassKg": 1.2,
+      "handMassKg": 0.49,
+      "stations": [
+        {
+          "atMm": -199,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -143.3,
+          "halfWidthMm": 37.4,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -79.6,
+          "halfWidthMm": 47.6,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 37.22,
+          "halfDepthMm": 19.43
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 31.02,
+          "halfDepthMm": 22.08
+        },
+        {
+          "atMm": 26.8,
+          "halfWidthMm": 31.92,
+          "halfDepthMm": 23.26
+        },
+        {
+          "atMm": 53.6,
+          "halfWidthMm": 34.43,
+          "halfDepthMm": 25.66
+        },
+        {
+          "atMm": 80.4,
+          "halfWidthMm": 38.27,
+          "halfDepthMm": 29.16
+        },
+        {
+          "atMm": 134.0,
+          "halfWidthMm": 45.53,
+          "halfDepthMm": 36.2
+        },
+        {
+          "atMm": 187.6,
+          "halfWidthMm": 50.31,
+          "halfDepthMm": 41.67
+        },
+        {
+          "atMm": 214.4,
+          "halfWidthMm": 50.98,
+          "halfDepthMm": 43.08
+        },
+        {
+          "atMm": 268.0,
+          "halfWidthMm": 49.65,
+          "halfDepthMm": 41.96
+        },
+        {
+          "atMm": 308.0,
+          "halfWidthMm": 49.65,
+          "halfDepthMm": 41.96
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        },
+        {
+          "kind": "bony",
+          "name": "Ulna ridge",
+          "distanceMm": 121,
+          "around": "under-little"
+        }
+      ],
+      "photo": {
+        "paper": "a3",
+        "skin": {
+          "name": "tan",
+          "rgb": [
+            168,
+            118,
+            88
+          ]
+        },
+        "table": {
+          "name": "dark wood",
+          "rgb": [
+            96,
+            68,
+            50
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          27.4,
+          8.8
+        ],
+        "turnDegrees": 1.91,
+        "lensK1": -0.03,
+        "seed": 1023,
+        "shots": [
+          {
+            "elevationDegrees": 86.79,
+            "azimuthDegrees": -94.13,
+            "rollDegrees": 2.64,
+            "distanceMm": 451,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 30.37,
+            "azimuthDegrees": -97.88,
+            "rollDegrees": 1.33,
+            "distanceMm": 436,
+            "slidMm": [
+              -0.39,
+              0.77
+            ]
+          },
+          {
+            "elevationDegrees": 31.82,
+            "azimuthDegrees": 95.73,
+            "rollDegrees": -2.46,
+            "distanceMm": 446,
+            "slidMm": [
+              0.31,
+              0.31
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "arm-24",
+      "name": "Man’s left arm, very long, very thick",
+      "sex": "male",
+      "side": "left",
+      "lengthPercentile": 99,
+      "girthPercentile": 99,
+      "forearmLengthMm": 308,
+      "handLengthMm": 218,
+      "handBreadthMm": 99,
+      "wristCircumferenceMm": 198,
+      "forearmCircumferenceMm": 365,
+      "bodyMassKg": 124.21,
+      "forearmMassKg": 2.01,
+      "handMassKg": 0.76,
+      "stations": [
+        {
+          "atMm": -218,
+          "halfWidthMm": 12.0,
+          "halfDepthMm": 6.0
+        },
+        {
+          "atMm": -157.0,
+          "halfWidthMm": 43.56,
+          "halfDepthMm": 9.0
+        },
+        {
+          "atMm": -87.2,
+          "halfWidthMm": 55.44,
+          "halfDepthMm": 13.0
+        },
+        {
+          "atMm": -30.0,
+          "halfWidthMm": 43.78,
+          "halfDepthMm": 22.99
+        },
+        {
+          "atMm": 0.0,
+          "halfWidthMm": 36.48,
+          "halfDepthMm": 26.12
+        },
+        {
+          "atMm": 30.8,
+          "halfWidthMm": 37.66,
+          "halfDepthMm": 27.64
+        },
+        {
+          "atMm": 61.6,
+          "halfWidthMm": 40.92,
+          "halfDepthMm": 30.78
+        },
+        {
+          "atMm": 92.4,
+          "halfWidthMm": 45.92,
+          "halfDepthMm": 35.37
+        },
+        {
+          "atMm": 154.0,
+          "halfWidthMm": 55.32,
+          "halfDepthMm": 44.63
+        },
+        {
+          "atMm": 215.6,
+          "halfWidthMm": 61.49,
+          "halfDepthMm": 51.83
+        },
+        {
+          "atMm": 246.4,
+          "halfWidthMm": 62.34,
+          "halfDepthMm": 53.68
+        },
+        {
+          "atMm": 308.0,
+          "halfWidthMm": 60.63,
+          "halfDepthMm": 52.2
+        },
+        {
+          "atMm": 348,
+          "halfWidthMm": 60.63,
+          "halfDepthMm": 52.2
+        }
+      ],
+      "points": [
+        {
+          "kind": "bony",
+          "name": "Wrist bone",
+          "distanceMm": 8,
+          "around": "little"
+        }
+      ],
+      "photo": {
+        "paper": "tabloid",
+        "skin": {
+          "name": "brown",
+          "rgb": [
+            128,
+            86,
+            64
+          ]
+        },
+        "table": {
+          "name": "grey",
+          "rgb": [
+            150,
+            150,
+            146
+          ]
+        },
+        "dotsAtMm": [
+          0,
+          190
+        ],
+        "wristOnSheetMm": [
+          36.7,
+          1.5
+        ],
+        "turnDegrees": 0.05,
+        "lensK1": -0.02,
+        "seed": 1024,
+        "shots": [
+          {
+            "elevationDegrees": 83.98,
+            "azimuthDegrees": -89.81,
+            "rollDegrees": -1.49,
+            "distanceMm": 496,
+            "slidMm": [
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "elevationDegrees": 29.93,
+            "azimuthDegrees": -87.44,
+            "rollDegrees": 2.21,
+            "distanceMm": 479,
+            "slidMm": [
+              0.74,
+              0.29
+            ]
+          },
+          {
+            "elevationDegrees": 29.35,
+            "azimuthDegrees": 97.87,
+            "rollDegrees": 0.46,
+            "distanceMm": 506,
+            "slidMm": [
+              0.17,
+              -0.52
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

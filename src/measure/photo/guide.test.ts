@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Camera, V3 } from './camera';
 import { advise, glance, moved, shrink, stillness, TAKE, type Frame, type Shot } from './guide';
 import { PAGES, SHEET_MARKERS } from './layout';
-import { FOREARM, render, shots, type Shot as Photographed } from './testScene';
+import { FOREARM, render, shots, type Shot as Photographed } from './scene';
 import { stanceOf, viewProblems } from './viewpoint';
 import { findMarkers, poseOf, ready, solveCameras, type OpenCv } from './vision';
 

@@ -2,14 +2,16 @@
  * keep clear of, the test rings that check the numbers on the person, and the cuff made to them. The
  * arm in the view is drawn from it as it is typed. */
 import { Trash2 } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AroundArm, BodyPoint, BodyPointKind, CadDocument, PartDocument, ReadingMethod } from '../precision/documents';
 import type { Units } from '../units/units';
 import { PhotoDialog } from './photo/PhotoDialog';
+import { sampleArm } from './sample/arms';
+import { samplePhotos } from './sample/camera';
 import { applyPhotos, isFromPhoto, photoNote, typedOver } from './photoValues';
 import { armShape, drawableReadings, pointPlace, readingState, type ArmShape } from './armShape';
 import { aroundNames, methodNames, newPoint, newReading, pointKindNames, SUGGESTED_DISTANCES_MM } from './reference';
-import type { CuffSettings } from './cuff';
+import { pendingCuff, placedCuff, type CuffSettings } from './cuff';
 import { CuffSection } from './CuffSection';
 import { AskReplace, LengthField } from './fields';
 import { placedRings, RING, ringPlan } from './testRings';
@@ -45,9 +47,11 @@ interface Props {
   onUpdateCuff: (settings: CuffSettings, replaceEdited: boolean) => void;
   onRemove: () => void;
   onClose: () => void;
+  /** The sample arm this design was started from: its photos are drawn rather than asked for. */
+  sample?: { armId: string; /** Open the photos at once, as choosing the sample arm does. */ open: boolean; onOpened: () => void };
 }
 
-export function MeasurePanel({ session, document, documents, units, locked, onMakeRings, onOpenRing, onProposeCuff, onReviewCuff, onUpdateCuff, onRemove, onClose }: Props) {
+export function MeasurePanel({ session, document, documents, units, locked, onMakeRings, onOpenRing, onProposeCuff, onReviewCuff, onUpdateCuff, onRemove, onClose, sample }: Props) {
   const { reference, change, endField, focused, setFocused } = session;
   const id = useId();
   // A row taken off screen never says it lost the focus.
@@ -55,6 +59,15 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
   const pointerHeld = useHeldPointer();
   const [photos, setPhotos] = useState(false);
   const photosButton = useRef<HTMLButtonElement>(null);
+  const arm = sample ? sampleArm(sample.armId) : undefined;
+  const drawn = useMemo(() => arm && samplePhotos(arm), [arm]);
+  // Choosing a sample arm opens its photos at once, and says so, so closing them leaves them closed.
+  const opening = !!sample?.open && reference !== null;
+  if (opening && !photos) setPhotos(true);
+  const opened = sample?.onOpened;
+  useEffect(() => {
+    if (opening && photos) opened!();
+  }, [opening, photos, opened]);
   if (!reference) return null;
   const { readings, points } = reference;
   const shape = armShape(readings);
@@ -174,6 +187,17 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
         <button ref={photosButton} type="button" disabled={locked} onClick={() => setPhotos(true)}>Measure from photos…</button>
       </div>
       <p className="measure-drawn" role="status">{drawnText(shape, units)}</p>
+      {/* The sample walks on to a design, which lies further down the panel than the table just filled. */}
+      {sample && ready >= 2 && document.kind === 'assembly' && !pendingCuff(document) && !placedCuff(document, reference.id, documents).length && <>
+        <p className="measure-note">The sample arm is measured. Next: design its forearm cuff.</p>
+        <div className="measure-actions">
+          <button type="button" className="is-primary" onClick={event => {
+            const cuff = event.currentTarget.closest('.measure-scroll')!.querySelector('.measure-cuff')!;
+            cuff.querySelector('button')!.focus({ preventScroll: true });
+            cuff.scrollIntoView?.({ block: 'start' });
+          }}>Go to the forearm cuff</button>
+        </div>
+      </>}
 
       <Rings document={document} documents={documents} session={session} units={units} ready={ready} locked={locked} onMakeRings={onMakeRings} onOpenRing={onOpenRing} />
       <CuffSection reference={reference} document={document} documents={documents} units={units} locked={locked} ready={ready}
@@ -247,7 +271,7 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
         <button type="button" className="measure-remove" disabled={locked || !document.measuredReference} onClick={onRemove}>Remove measurements</button>
       </section>
     </div>
-    {photos && <PhotoDialog reference={reference} units={units}
+    {photos && <PhotoDialog reference={reference} units={units} sample={drawn}
       onFill={values => change(draft => applyPhotos(draft, values), 'Fill from photos')}
       onClose={() => { setPhotos(false); requestAnimationFrame(() => photosButton.current?.focus()); }} />}
   </aside>;

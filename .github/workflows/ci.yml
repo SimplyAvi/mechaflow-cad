@@ -97,13 +97,13 @@ jobs:
 
   # The test files are split over parallel jobs, each with its own clock.
   frontend-tests:
-    name: Frontend tests - part ${{ matrix.part }} of 5
+    name: Frontend tests - part ${{ matrix.part }} of 7
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6, 7]
 
     steps:
       - name: Check out repository
@@ -123,13 +123,14 @@ jobs:
 
       - name: Run frontend tests
         # In one job the whole suite took 324 to 534 s, and over the 9 minute limit on a slow runner. In four parts
-        # the slowest reached 445 s; in five it is estimated at about 325 s, 60% of the limit. If a part grows past
+        # the slowest reached 445 s and in five 327 s; with the sample arm tests five would be about 420 s, so there
+        # are seven, the slowest of which took 314 s, 58% of the limit. If a part grows past
         # 70% of it, add a part (here, in the job's name and in the command below) or split the slow files; do not
         # raise the limit.
         timeout-minutes: 9
         run: |
           mkdir -p ci-logs
-          npm test -- --reporter=verbose --shard=${{ matrix.part }}/5 2>&1 | tee ci-logs/frontend-tests.log
+          npm test -- --reporter=verbose --shard=${{ matrix.part }}/7 2>&1 | tee ci-logs/frontend-tests.log
 
       - name: Upload logs
         if: ${{ !success() }}
@@ -264,6 +265,10 @@ jobs:
             step_minutes: 5
           - journey: forearm
             name: measured forearm, test rings and photos
+            limit_minutes: 3
+            step_minutes: 5
+          - journey: forearm-sample
+            name: sample forearm, drawn and live photos
             limit_minutes: 3
             step_minutes: 5
           - journey: ratchet

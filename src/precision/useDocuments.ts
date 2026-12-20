@@ -358,6 +358,11 @@ export function useDocuments(openProject: () => Promise<ProjectDirectory>, { ses
       setNotice(message);
       return file.document.id;
     },
+    /** `base`, or `base` with a number if a document already has that name. */
+    freeName(base: string) {
+      const used = new Set([...tabs.map(tab => tab.file.document.name), ...savedDocuments.map(item => item.file.document.name)]);
+      return used.has(base) ? nextName(base) : base;
+    },
     /** A blank assembly that carries what the user said they are building. `drawn` also draws the template's
      * starter layout in it, where it has one, as a step Undo takes back. Returns the new document's id. */
     startDesign(brief: DesignBrief, { drawn = false }: { drawn?: boolean } = {}) {

@@ -7,7 +7,7 @@ import type { MeasuredReference } from '../../precision/documents';
 import { unitsFor } from '../../units/units';
 import { newReference } from '../reference';
 import { PhotoDialog } from './PhotoDialog';
-import { dotPlaces, edgePlaces, FOREARM, onSheet, render as photograph, seenAt, shots, type RenderedPhoto, type Shot, type TestObject } from './testScene';
+import { aroundOval, dotPlaces, edgePlaces, FOREARM, onSheet, render as photograph, seenAt, shots, sizeAt, type RenderedPhoto, type Shot, type TestObject } from './scene';
 import { findMarkers, ready, solveCameras, type OpenCv } from './vision';
 
 let cv: OpenCv;
@@ -343,5 +343,79 @@ describe('measuring from photos', () => {
     const { onClose } = open();
     fireEvent.click(button('Close photo measuring'));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('trying a sample arm', () => {
+  const names = ['above', 'one', 'other'];
+  const sample = (file: (index: number) => Promise<Blob> = async index => new File([''], names[index]!)) => ({
+    file,
+    dots: (index: number) => dotPlaces(FOREARM).map(place => seenAt(plan[names[index]!]!, place)) as [[number, number], [number, number]],
+    truth: (atMm: number) => {
+      const { halfWidth, halfDepth } = sizeAt(FOREARM, atMm);
+      return { widthMm: 2 * halfWidth, circumferenceMm: aroundOval(halfWidth, halfDepth) };
+    },
+    camera: vi.fn(),
+    dispose: vi.fn(),
+  });
+  const openSample = (given = sample()) => {
+    const onFill = vi.fn();
+    const view = render(<PhotoDialog reference={newReference('2026-12-19')} units={unitsFor('metric')} onFill={onFill} onClose={() => {}} sample={given}
+      vision={() => ({ find: async photo => findMarkers(cv, photo), look: vi.fn(), solve: async (views, bar) => solveCameras(cv, views, bar), dispose: () => {} })}
+      decode={async file => photoNamed((file as File).name)} />);
+    return { onFill, view, given };
+  };
+
+  it('adds the photos and marks the dots itself, and fills the table beside the true sizes', async () => {
+    const { onFill, view, given } = openSample();
+    expect(screen.getByText(/drawn by computer, not taken of a person/)).toBeVisible();
+    await waitFor(() => expect(next()).toBeEnabled(), { timeout: 20_000 });
+    // Only the simulated camera is offered, and no file: a real photo would be judged against the drawn arm's sizes.
+    expect(screen.getAllByRole('button', { name: /camera/i }).map(item => item.textContent)).toEqual(['Start the simulated camera']);
+    expect(screen.queryByLabelText('Photo from above')).toBeNull();
+    fireEvent.click(next());
+    expect(screen.getByRole('button', { name: /Above/ })).toHaveTextContent('✓');
+    expect(screen.getByRole('button', { name: /Side 2/ })).toHaveTextContent('✓');
+    fireEvent.click(next());
+    expect(screen.getByRole('columnheader', { name: 'True: around' })).toBeVisible();
+    expect(screen.getByText(/the way round read from the photos is within/)).toBeVisible();
+    fireEvent.click(button('Fill the table'));
+    const values = onFill.mock.calls[0]![0] as { distanceMm: number; circumferenceMm: number }[];
+    expect(values.length).toBeGreaterThanOrEqual(4);
+    for (const value of values) expect(Math.abs(value.circumferenceMm - given.truth(value.distanceMm).circumferenceMm)).toBeLessThan(6);
+    view.unmount();
+    expect(given.dispose).toHaveBeenCalled();
+  }, 60_000);
+
+  it('says so in the photo’s place when one cannot be drawn, and will not go on without it', async () => {
+    openSample(sample(async index => {
+      if (index === 1) throw Error('The sample photo could not be drawn.');
+      return new File([''], names[index]!);
+    }));
+    const side = screen.getByRole('region', { name: 'From one side' });
+    expect(await within(side).findByText('The sample photo could not be drawn.', {}, { timeout: 20_000 })).toBeVisible();
+    expect(await within(screen.getByRole('region', { name: 'From the other side' })).findByText(/of 10 squares read/, {}, { timeout: 20_000 })).toBeVisible();
+    expect(next()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /camera/i })).toBeNull();
+  }, 60_000);
+
+  it('draws no more photos once it is closed, whether one was being drawn or read', async () => {
+    let refuse = (_cause: Error) => {};
+    const drawing = vi.fn(() => new Promise<Blob>((_resolve, reject) => { refuse = reject; }));
+    const first = openSample(sample(drawing));
+    await waitFor(() => expect(drawing).toHaveBeenCalledTimes(1));
+    first.view.unmount();
+    await act(async () => refuse(Error('Photo measuring was closed.')));
+    expect(drawing).toHaveBeenCalledTimes(1);
+
+    let read = (_photo: RenderedPhoto) => {};
+    const file = vi.fn(async () => new Blob());
+    const decode = vi.fn(() => new Promise<RenderedPhoto>(resolve => { read = resolve; }));
+    const second = render(<PhotoDialog reference={newReference('2026-12-19')} units={unitsFor('metric')} onFill={vi.fn()} onClose={vi.fn()} sample={sample(file)}
+      vision={() => ({ find: vi.fn(), look: vi.fn(), solve: vi.fn(), dispose: vi.fn() })} decode={decode} />);
+    await waitFor(() => expect(decode).toHaveBeenCalledTimes(1));
+    second.unmount();
+    await act(async () => read(photoNamed('blank')));
+    expect(file).toHaveBeenCalledTimes(1);
   });
 });
