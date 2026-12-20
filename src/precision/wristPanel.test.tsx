@@ -5,16 +5,18 @@ import saved from '../../tests/fixtures/documents/gripper.mfassembly.json';
 import { memoryProject } from '../test/memoryDirectory';
 import { openDocument, saveDocument } from './documentFile';
 import type { AssemblyDocument } from './documents';
+import type { SolidPart } from './model';
+import { driveMates } from './mates';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import type { SceneEvents } from './SceneController';
 import { SavedDocuments } from './savedDocuments';
 
-const spies = vi.hoisted(() => ({ events: null as unknown, setSelected: vi.fn() }));
+const spies = vi.hoisted(() => ({ events: null as unknown, setSelected: vi.fn(), drawn: vi.fn() }));
 vi.mock('./SceneController', () => ({ SceneController: class {
   constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
   setSelected = spies.setSelected;
-  setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {}
-  setGhosts() {} setWiring() {} setParts() {} setPicking() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {}
+  setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses = spies.drawn;
+  setGhosts() {} setWiring() {} setParts = spies.drawn; setPicking() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {}
   floorAt() { return null; } setLayout() {} setMeasure() {} aimClient() { return null; } setPinning() {} setPin() {}
   setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {}
   setFilter() {} setExploded() {} fit() {} reveal() {} uncover() {} pin() { return () => {}; } dispose() {}
@@ -27,9 +29,26 @@ const hand = () => panel().getByRole('status');
 const moveWrist = (degrees: number) => fireEvent.change(panel().getByRole('slider', { name: /^Wrist angle/ }), { target: { value: String(degrees) } });
 const gap = () => panel().getByText(/^Jaws .* apart\.$/).textContent;
 
-async function gripperWorkspace() {
+const fixture = () => openDocument(saved).document as AssemblyDocument;
+/** The gripper with its pinion turned: 0 closed, a quarter turn open. */
+const turned = (rz: number) => {
+  const design = fixture();
+  return driveMates(design, { [design.mates.find(mate => mate.name === 'Revolute 1')!.id]: { rz } });
+};
+const [SHUT, HALF, WIDE] = [0, Math.PI / 4, Math.PI / 2];
+const leftJaw = (of: AssemblyDocument) => of.instances.find(instance => instance.name === 'Left jaw')!;
+/** The view draws the left jaw where this turn of the pinion puts it. */
+const expectJawDrawn = (rz: number) => {
+  const { id, positionMm } = leftJaw(turned(rz));
+  const drawn = (spies.drawn.mock.lastCall![0] as SolidPart[]).find(part => part.id === id)!.position;
+  positionMm.forEach((value, axis) => expect(drawn[axis]).toBeCloseTo(value));
+};
+/** Long enough for the jaws to cross their travel, had anything told them to. */
+const settle = () => act(() => new Promise<void>(resolve => setTimeout(resolve, 800)));
+
+async function gripperWorkspace(design = fixture()) {
   const memory = memoryProject();
-  await new SavedDocuments(memory.directory).save(saveDocument(openDocument(saved).document as AssemblyDocument), null);
+  await new SavedDocuments(memory.directory).save(saveDocument(design), null);
   render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} />);
   await screen.findByRole('button', { name: /^Switch project/ });
   await waitFor(() => expect(screen.queryByText('Opening saved documents…')).not.toBeInTheDocument());
@@ -116,4 +135,43 @@ describe('wrist control in the workspace', () => {
     expect(panel().getByRole('button', { name: 'Add wrist control' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Hand sensor/ })).not.toBeInTheDocument();
   });
+
+  it('keeps the jaws where the wrist has them while a sensor is dragged', async () => {
+    await gripperWorkspace();
+    open();
+    fireEvent.click(panel().getByRole('button', { name: 'Add wrist control' }));
+    moveWrist(40);
+    await waitFor(() => expectJawDrawn(WIDE), { timeout: 3000 });
+    fireEvent.click(panel().getByRole('button', { name: 'Hand sensor' }));
+    const sensor = spies.setSelected.mock.lastCall![0] as string;
+    const view = spies.events as Required<SceneEvents>;
+    act(() => { view.onDragStart(sensor); });
+    act(() => { view.onFreeDrag(sensor, { translation: [10, 0, 0], snap: null }); });
+    expect(hand()).toHaveTextContent('Hand open');
+    expectJawDrawn(WIDE);
+    act(() => { view.onDragEnd(true); });
+    expectJawDrawn(WIDE);
+    // Only the sensor was moved: the design keeps the jaws it was saved with.
+    fireEvent.click(panel().getByRole('button', { name: 'Close wrist control' }));
+    expectJawDrawn(SHUT);
+  });
+
+  it.each([[40, 'open', WIDE], [-40, 'closed', SHUT]] as const)(
+    'leaves a part-way-open gripper as saved until the wrist crosses a threshold: %i° says %s', async (angle, then, turn) => {
+      await gripperWorkspace(turned(HALF));
+      open();
+      fireEvent.click(panel().getByRole('button', { name: 'Add wrist control' }));
+      fireEvent.click(panel().getByRole('button', { name: 'Close wrist control' }));
+      open();
+      await settle();
+      expect(hand()).toHaveTextContent('Hand part open');
+      expectJawDrawn(HALF);
+      moveWrist(5);
+      await settle();
+      expect(panel().getByText('In between: the hand stays part open.')).toBeInTheDocument();
+      expectJawDrawn(HALF);
+      moveWrist(angle);
+      await waitFor(() => expect(hand()).toHaveTextContent(`Hand ${then}`), { timeout: 3000 });
+      await waitFor(() => expectJawDrawn(turn));
+    });
 });

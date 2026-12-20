@@ -7,7 +7,7 @@ import type { LibraryView } from '../library/view';
 import type { WithFitNote } from '../library/holeFit';
 import { referenceTo, resolvePart, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument, type WristControl } from './documents';
 import {
-  addWristControl, jawNow, removeWristControl, setWristControl, stepWrist, wristDrive, wristPose, type WristSim,
+  addWristControl, handAt, jawNow, removeWristControl, setWristControl, stepWrist, wristDrive, wristPose, type WristSim,
 } from './wrist';
 import { gripperOf, localPoint, midpoint, setGraspPoint } from './grasp';
 import type { DragJoint, FreeDrag, Point } from './jointDrag';
@@ -162,7 +162,9 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   const drive = useMemo(() => watching && assembly ? wristDrive(assembly, rebuilt, library) : null, [watching, assembly, solids, library]);
   const control = assembly?.wristControl;
   const driven = drive && !('why' in drive) ? drive : null;
-  const wristPosed = useMemo(() => assembly && control && driven ? wristPose(assembly, driven, jaw) : null, [assembly, control, driven, jaw]);
+  // A drag in progress is posed too, so the jaws stay where the wrist has them. Only the screen is: what is recorded
+  // comes from the preview itself.
+  const wristPosed = useMemo(() => assembly && control && driven ? wristPose(preview?.next ?? assembly, driven, jaw) : null, [assembly, preview, control, driven, jaw]);
   const closeWrist = useCallback(() => setWristRun(null), []);
   /** The parts the wrist preview is moving, which the pointer does not take hold of while it does. */
   const wristHolds = (instanceId: string): boolean => Boolean(assembly && driven
@@ -248,7 +250,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     /** Components whose part has a newer saved version, by instance id. */
     newer,
     /** What to display: the assembly, or the drag in progress. */
-    shown: preview?.next ?? posed ?? wristPosed ?? held ?? assembly,
+    shown: wristPosed ?? preview?.next ?? posed ?? held ?? assembly,
     /** A joint is being dragged and not yet recorded. */
     moving: preview !== null,
     mating, showCenterOfMass, setShowCenterOfMass, rebuilt,
@@ -323,7 +325,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       setRanging(null);
       const found = wristDrive(assembly, rebuilt, library);
       const jaw = 'why' in found ? 0 : jawNow(assembly, found);
-      setWristRun({ owner: assembly.id, sim: { hand: jaw >= 0.5 ? 'open' : 'closed', raisedS: 0, wristRad: 0, jaw }, instant });
+      setWristRun({ owner: assembly.id, sim: { hand: handAt(jaw), raisedS: 0, wristRad: 0, jaw }, instant });
     },
     /** Let go of the gripper. */
     closeWrist,

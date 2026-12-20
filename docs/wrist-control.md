@@ -40,6 +40,8 @@ When a sensor role moves after wiring, the wires **Wire the arm** ran for the ol
 
 The panel has a slider for the wrist angle, painted with the three zones of the rule, a drawing of the forearm and hand, and the gap between the jaws. The gripper in the view moves as the slider does, between the two ends of the pinion's own limits and no faster than [Preview motion](gripper.md#making-it) would move it.
 
+The preview starts with the wrist level and the gripper as the design has it. A gripper saved part-way open reads **Hand part open** and stays there until the wrist crosses a threshold; opening it from there waits for the hold like any opening.
+
 With reduced motion turned on in the system, the jaws jump instead of moving.
 
 While the panel is open the pinion and jaws are the wrist's, so they cannot be dragged; other parts, the sensors among them, can still be picked in the view. Moving the wrist saves nothing. Adding the control, changing its figures and removing it are edits, each one Undo.

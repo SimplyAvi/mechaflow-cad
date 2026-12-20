@@ -42,6 +42,15 @@ describe('the rule from a wrist angle to the hand', () => {
     expect(after(closed, [30, 0.4], [10, 0.1], [30, 0.4]).hand).toBe('closed');
   });
 
+  it('leaves a part-way-open hand as it is until the wrist asks, and still makes opening wait', () => {
+    const part: WristState = { hand: 'part open', raisedS: 0 };
+    for (const wobble of [-19, 0, 19]) expect(after(part, [wobble, 10]).hand).toBe('part open');
+    expect(after(part, [25, 0.3]).hand).toBe('part open');
+    expect(after(part, [25, 0.3], [25, 0.2]).hand).toBe('open');
+    expect(after(part, [-25, 0.02]).hand).toBe('closed');
+    expect(stepWrist(control, { ...part, wristRad: 0, jaw: 0.4 }, 1, 0.4).jaw).toBe(0.4);
+  });
+
   it('opens at once when no hold is asked for', () => {
     expect(readWrist({ ...control, openHoldS: 0 }, closed, radians(21), 0).hand).toBe('open');
   });
