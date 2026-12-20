@@ -93,6 +93,29 @@ export function advise(shot: Shot, { width, height, markers, camera }: Frame, ot
 /** How long the picture is to be still before it is taken, in milliseconds. */
 export const HOLD_MS = 500;
 
+/** The same picture at a smaller size, each pixel the average of those it covers. */
+export function shrink({ width, height, data }: Photo, toWidth: number, toHeight: number): Photo {
+  const small = new Uint8ClampedArray(toWidth * toHeight * 4);
+  for (let y = 0; y < toHeight; y++) {
+    const top = Math.floor(y * height / toHeight), bottom = Math.max(top + 1, Math.floor((y + 1) * height / toHeight));
+    for (let x = 0; x < toWidth; x++) {
+      const left = Math.floor(x * width / toWidth), right = Math.max(left + 1, Math.floor((x + 1) * width / toWidth));
+      let red = 0, green = 0, blue = 0;
+      for (let v = top; v < bottom; v++) {
+        for (let u = left; u < right; u++) {
+          const i = (v * width + u) * 4;
+          red += data[i]!;
+          green += data[i + 1]!;
+          blue += data[i + 2]!;
+        }
+      }
+      const count = (bottom - top) * (right - left);
+      small.set([red / count, green / count, blue / count, 255], (y * toWidth + x) * 4);
+    }
+  }
+  return { width: toWidth, height: toHeight, data: small };
+}
+
 /** Enough of a frame to tell whether anything in it moved. */
 export interface Glance { width: number; height: number; grey: Float32Array; markers: readonly FoundMarker[] }
 

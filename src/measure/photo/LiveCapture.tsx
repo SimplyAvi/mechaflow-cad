@@ -1,13 +1,13 @@
 /* Taking the three photos with the computer's camera. Each frame is read for the printed squares, one
  * instruction says which way to move the phone, and the photo takes itself once the angle is right
- * and the picture is still. A level beside the picture shows the same thing at a glance. */
+ * and the picture is still. */
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { project, type Camera, type Pixel, type V3 } from './camera';
 import type { Seen, Vision } from './client';
 import type { Feed, OpenFeed } from './feed';
-import { advise, glance, HOLD_MS, stillness, TAKE, type Advice, type Shot, type Stillness } from './guide';
+import { advise, glance, HOLD_MS, shrink, stillness, type Advice, type Shot, type Stillness } from './guide';
 import { SHEET_LENGTH_MM, SHEET_MARKERS, SHEET_WIDTH_MM } from './layout';
-import { SIDE_ASKED, stanceOf, type Stance } from './viewpoint';
+import { stanceOf } from './viewpoint';
 import { FEWEST_MARKERS, type FoundMarker, type Photo } from './vision';
 
 /** The longer side of the frames read while aiming: quick to read, and plenty to find the squares. */
@@ -88,7 +88,8 @@ export function LiveCapture({ queue, titles, names, across, barMm, printed, engi
     /** When the first frame was read, which the first time includes loading OpenCV. */
     let started = Infinity;
     const turn = async () => {
-      const frame = feed.frame(LOOK_PX);
+      const full = held && performance.now() - held.since >= HOLD_MS ? feed.frame() : null;
+      const frame = full && held ? shrink(full, held.first.width, held.first.height) : feed.frame(LOOK_PX);
       if (!feed.live()) throw Error('The camera stopped. Check it, then try again.');
       if (!frame) return;
       const at = performance.now();
@@ -101,9 +102,7 @@ export function LiveCapture({ queue, titles, names, across, barMm, printed, engi
       pending = next.move;
       held = next.move === 'still' && at - started >= SETTLE_MS ? stillness(held, glance(frame, seen.markers), at) : null;
       setView({ shot, width: frame.width, height: frame.height, seen, advice: shown, holding: held?.since ?? null });
-      if (!held || at - held.since < HOLD_MS) return;
-      const full = feed.frame();
-      if (!full) return;
+      if (!full || !held || at - held.since < HOLD_MS) return;
       const markers = await find(full);
       if (stopped || markers.length < FEWEST_MARKERS) return;
       stopped = true;
@@ -128,7 +127,6 @@ export function LiveCapture({ queue, titles, names, across, barMm, printed, engi
   }, [feed, shot]);
 
   const current = view && view.shot === shot ? view : null;
-  const stance = current?.seen.camera && current.seen.markers.length >= FEWEST_MARKERS ? stanceOf(current.seen.camera) : null;
   const say = problem ? null : current ? current.advice : null;
 
   return <section className="live" aria-labelledby={`${id}-title`}>
@@ -156,7 +154,6 @@ export function LiveCapture({ queue, titles, names, across, barMm, printed, engi
           <p className="live-why">{say?.why ?? 'Allow the camera if you are asked.'}</p>
           <div className="live-hold" aria-hidden="true">{current && current.holding !== null && <span key={current.holding} style={{ animationDuration: `${HOLD_MS}ms` }} />}</div>
         </div>
-        <Level shot={shot} stance={stance} />
         <p className="photo-quiet">{current ? `${current.seen.markers.length} of ${SHEET_MARKERS.length} squares read` : ''}</p>
       </>}
       {feed && feed.cameras.length > 1 && <label className="live-camera">Camera
@@ -187,40 +184,4 @@ function sheetOutline(camera: Camera, printed: number): Pixel[] {
     const to = corners[(i + 1) % 4]!;
     return Array.from({ length: 12 }, (_, k) => project(camera, [from[0] + (to[0] - from[0]) * k / 12, from[1] + (to[1] - from[1]) * k / 12, 0]));
   }).filter((point): point is Pixel => point !== null);
-}
-
-/** The arm's middle in the drawing, and how far out the phone is drawn. */
-const PIVOT: readonly [number, number] = [34, 112], REACH = 92;
-const round = (degrees: number, far = REACH): string => `${(PIVOT[0] + far * Math.cos(degrees * Math.PI / 180)).toFixed(1)} ${(PIVOT[1] - far * Math.sin(degrees * Math.PI / 180)).toFixed(1)}`;
-/** Half the width of the bar that shows how square across the arm the phone is, and the degrees at its end. */
-const BAR = 80, BAR_DEGREES = 60;
-
-/** Like a spirit level: how high the phone is against the heights that will do, and, for a side photo,
- * how near it is to straight across the arm. */
-function Level({ shot, stance }: { shot: Shot; stance: Stance | null }) {
-  const [from, to] = shot === 0 ? [TAKE.aboveFrom, 90] : [TAKE.sideFrom, TAKE.sideTo];
-  const down = stance ? Math.max(0, Math.min(90, stance.down)) : null;
-  const high = down !== null && down >= from && down <= to;
-  const turned = stance && shot !== 0 ? Math.max(-BAR_DEGREES, Math.min(BAR_DEGREES, stance.turned)) : null;
-  const square = turned !== null && Math.abs(turned) <= TAKE.turnedTo;
-  const asked = shot === 0 ? 'straight above' : `about ${SIDE_ASKED}° up from the table`;
-  return <div className="live-level">
-    <svg viewBox="0 0 180 128" role="img" aria-label={down === null ? `The phone goes ${asked}.` : `The phone is ${Math.round(down)}° up from the table. It goes ${asked}.`}>
-      <line className="live-table" x1={4} y1={PIVOT[1] + 9} x2={176} y2={PIVOT[1] + 9} />
-      <ellipse className="live-arm" cx={PIVOT[0]} cy={PIVOT[1]} rx={13} ry={9} />
-      <path className="live-arc" d={`M ${round(0)} A ${REACH} ${REACH} 0 0 0 ${round(90)}`} />
-      <path className="live-band" data-on={high || undefined} d={`M ${round(from)} A ${REACH} ${REACH} 0 0 0 ${round(to)}`} />
-      {down !== null && <g className="live-phone" data-on={high || undefined} style={{ transform: `rotate(${-down}deg)`, transformOrigin: `${PIVOT[0]}px ${PIVOT[1]}px` }}>
-        <line x1={PIVOT[0] + 18} y1={PIVOT[1]} x2={PIVOT[0] + REACH - 8} y2={PIVOT[1]} />
-        <rect x={PIVOT[0] + REACH - 4} y={PIVOT[1] - 14} width={8} height={28} rx={3} />
-      </g>}
-    </svg>
-    {shot !== 0 && <svg viewBox="0 0 180 30" role="img" aria-label={turned === null ? 'The phone goes straight across the forearm.' : square ? 'The phone is straight across the forearm.' : `The phone is too near the ${turned > 0 ? 'elbow' : 'wrist'} end.`}>
-      <rect className="live-arc-bar" x={90 - BAR} y={5} width={2 * BAR} height={8} rx={4} />
-      <rect className="live-band-bar" data-on={square || undefined} x={90 - BAR * TAKE.turnedTo / BAR_DEGREES} y={5} width={2 * BAR * TAKE.turnedTo / BAR_DEGREES} height={8} />
-      {turned !== null && <circle className="live-bubble" data-on={square || undefined} r={7} cx={0} cy={9} style={{ transform: `translateX(${90 + BAR * turned / BAR_DEGREES}px)` }} />}
-      <text x={10} y={27}>wrist</text>
-      <text x={170} y={27} textAnchor="end">elbow</text>
-    </svg>}
-  </div>;
 }

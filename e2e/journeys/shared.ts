@@ -6251,6 +6251,26 @@ export const powerBudget = (id: string, sentence: string, kind: RegExp): Step =>
   },
 });
 
+/** Every address outside this computer that the page asks for from now on. */
+function requestsElsewhere(page: StepContext['page']): string[] {
+  const elsewhere: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (/^https?:$/.test(url.protocol) && !['127.0.0.1', 'localhost'].includes(url.hostname)) elsewhere.push(url.href);
+  });
+  return elsewhere;
+}
+
+/** Downloads the open design with its body measurements and gives what the file holds. */
+async function downloadMeasured(page: StepContext['page'], name: string): Promise<string> {
+  await documentCommand(page, 'Download').click();
+  const question = page.getByRole('dialog', { name: `Download ${name}` });
+  await question.getByRole('checkbox', { name: 'Include body measurements' }).check();
+  const download = page.waitForEvent('download');
+  await question.getByRole('button', { name: 'Download' }).click();
+  return readFileSync(await (await download).path(), 'utf8');
+}
+
 export const measurePhotos = (id: string): Step => ({
   id: `${id}.measure-photos`,
   title: 'An arm measured from three photos of it on the printed sheet fills the table beside the tape, asks again where the two disagree, and keeps the numbers and nothing of the photos',
@@ -6276,11 +6296,7 @@ export const measurePhotos = (id: string): Step => ({
       const { halfWidth, halfDepth } = sizeAt(FOREARM, atMm);
       return { width: 2 * halfWidth, around: aroundOval(halfWidth, halfDepth) };
     };
-    const elsewhere: string[] = [];
-    page.on('request', (request) => {
-      const url = new URL(request.url());
-      if (/^https?:$/.test(url.protocol) && !['127.0.0.1', 'localhost'].includes(url.hostname)) elsewhere.push(url.href);
-    });
+    const elsewhere = requestsElsewhere(page);
 
     await openWorkspace(context);
     const dialog = await newDesign(context);
@@ -6385,12 +6401,7 @@ export const measurePhotos = (id: string): Step => ({
     await documentCommand(page, 'Measure arm').click();
     await expect(panel.locator('[data-from="photo"]')).toHaveCount(8);
 
-    await documentCommand(page, 'Download').click();
-    const question = page.getByRole('dialog', { name: `Download ${name}` });
-    await question.getByRole('checkbox', { name: 'Include body measurements' }).check();
-    const download = page.waitForEvent('download');
-    await question.getByRole('button', { name: 'Download' }).click();
-    const kept = readFileSync(await (await download).path(), 'utf8');
+    const kept = await downloadMeasured(page, name);
     expect(kept).toContain('"used"');
     expect(kept).not.toContain('51.5007');
     expect(kept).not.toContain('arm-photo');
@@ -6433,6 +6444,7 @@ export const measureLive = (id: string): Step => ({
     ]));
     const point = (name: keyof typeof plan) => page.evaluate((picture) => (window as unknown as { simulatedPhone: SimulatedPhone }).simulatedPhone.point(picture), pictures[name]!);
     const cameraOff = () => page.evaluate(() => (window as unknown as { simulatedTracks: MediaStreamTrack[] }).simulatedTracks.every((track) => track.readyState === 'ended'));
+    const elsewhere = requestsElsewhere(page);
 
     await openWorkspace(context);
     const dialog = await newDesign(context);
@@ -6492,5 +6504,13 @@ export const measureLive = (id: string): Step => ({
       expect(Math.abs(Number(await field(`Reading ${index + 1}, width`).inputValue()) - 2 * halfWidth)).toBeLessThanOrEqual(2);
       expect(Math.abs(Number(await field(`Reading ${index + 1}, around`).inputValue()) - aroundOval(halfWidth, halfDepth))).toBeLessThanOrEqual(4);
     }
+
+    const name = await page.getByRole('textbox', { name: 'Document name' }).inputValue();
+    await saveDocumentNamed(context, name);
+    const kept = await downloadMeasured(page, name);
+    expect(kept).toContain('"used"');
+    expect(kept).not.toContain('data:image');
+    expect(kept.length).toBeLessThan(20_000);
+    expect(elsewhere).toEqual([]);
   },
 });

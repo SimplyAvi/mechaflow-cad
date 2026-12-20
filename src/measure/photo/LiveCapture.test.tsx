@@ -25,7 +25,7 @@ const picture = (name: string): RenderedPhoto => {
 /** A camera pointed wherever the test says, with the list a computer with a phone beside it gives. */
 function simulatedCamera() {
   const stopped = vi.fn(), opened: (string | undefined)[] = [];
-  let showing: RenderedPhoto | null = null, gone = false;
+  let showing: RenderedPhoto | null = null, gone = false, slip: string | null = null;
   const open: OpenFeed = async id => {
     opened.push(id);
     gone = false;
@@ -33,13 +33,21 @@ function simulatedCamera() {
       cameras: [{ id: 'built-in', label: 'Built-in camera' }, { id: 'phone', label: 'iPhone camera' }],
       cameraId: id ?? 'built-in',
       attach: () => {},
-      frame: () => showing && { ...showing, data: showing.data.slice() },
+      frame: longest => {
+        if (longest === undefined && slip) {
+          showing = picture(slip);
+          slip = null;
+        }
+        return showing && { ...showing, data: showing.data.slice() };
+      },
       live: () => !gone,
       stop: () => stopped(feed.cameraId),
     };
     return feed;
   };
-  return { open, stopped, opened, point: (name: string) => { showing = picture(name); }, unplug: () => { gone = true; } };
+  return { open, stopped, opened, point: (name: string) => { showing = picture(name); }, unplug: () => { gone = true; },
+    /** Moves the phone just as the full-size photo is taken. */
+    slipTo: (name: string) => { slip = name; } };
 }
 
 beforeAll(async () => {
@@ -64,7 +72,7 @@ const vision = (): Vision => ({
 });
 
 function openDialog(open: OpenFeed) {
-  const view = render(<PhotoDialog reference={newReference('2026-12-19')} units={unitsFor('metric')} onFill={vi.fn()} onClose={vi.fn()} vision={vision} camera={open} />);
+  const view = render(<PhotoDialog reference={newReference('2026-12-19')} units={unitsFor('metric')} onFill={vi.fn()} onClose={vi.fn()} vision={vision} decode={async file => picture((file as File).name)} camera={open} />);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '100' } });
   fireEvent.click(screen.getByRole('button', { name: 'Next' }));
   return view;
@@ -108,9 +116,29 @@ describe('taking the photos with the camera', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
     expect(camera.stopped).toHaveBeenCalledWith('built-in');
     for (const name of ['From above', 'From one side', 'From the other side']) expect(slot(name)).toHaveTextContent(/of 10 squares read/);
-    expect(screen.queryByRole('button', { name: /with the camera|Start the camera/ })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(button('Next'));
     expect(screen.getByRole('group', { name: /From above, with its marks/ })).toBeVisible();
+
+    // The arm moved, say: nothing is refused by itself, so the whole set can be taken again.
+    fireEvent.click(button('Back'));
+    fireEvent.click(button('Retake all three with the camera'));
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Photo 1 of 3: From above' })).toBeVisible());
+    expect(within(live()).getAllByRole('listitem').map(item => item.dataset.state)).toEqual(['now', 'next', 'next']);
+    expect(button('Next')).toBeDisabled();
+  }, 60_000);
+
+  it('does not keep a photo in which the phone had moved, however still it was before', async () => {
+    const camera = simulatedCamera();
+    openDialog(camera.open);
+    camera.point('above');
+    camera.slipTo('endOn');
+    fireEvent.click(button('Start the camera'));
+    await says('Hold still');
+    await says('Move over the arm');
+    expect(screen.getByRole('region', { name: 'Photo 1 of 3: From above' })).toBeVisible();
+    camera.point('above');
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Photo 2 of 3: From one side' })).toBeVisible());
   }, 60_000);
 
   it('goes back to choosing files, and then takes only the photos still missing', async () => {
@@ -131,7 +159,7 @@ describe('taking the photos with the camera', () => {
     expect(camera.stopped).toHaveBeenCalledTimes(2);
   }, 60_000);
 
-  it('takes the others again when the camera is changed, so all three are from one', async () => {
+  it('keeps the photos when the camera is changed, and warns that they are not from one', async () => {
     const camera = simulatedCamera();
     openDialog(camera.open);
     camera.point('above');
@@ -140,9 +168,40 @@ describe('taking the photos with the camera', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Camera' }), { target: { value: 'phone' } });
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Camera' })).toHaveValue('phone'));
     camera.point('one');
-    // The photo from above came from the other camera, so it is asked for again.
-    await waitFor(() => expect(screen.getByRole('region', { name: 'Photo 1 of 3: From above' })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Photo 3 of 3: From the other side' })).toBeVisible());
+    camera.point('other');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Take all three with the same camera');
+    for (const name of ['From above', 'From one side', 'From the other side']) expect(slot(name)).toHaveTextContent(/of 10 squares read/);
     expect(camera.opened).toEqual([undefined, 'phone']);
+    await waitFor(() => expect(button('Retake all three with the camera')).toBeEnabled());
+  }, 60_000);
+
+  it('warns when files and camera photos are mixed, whichever came first', async () => {
+    const camera = simulatedCamera();
+    openDialog(camera.open);
+    const addFile = (name: string, file: string) => fireEvent.change(screen.getByLabelText(`Photo ${name}`), { target: { files: [new File([''], file)] } });
+    const region = (name: string) => within(slot(name)).findByText(/of 10 squares read/);
+    addFile('from above', 'above');
+    await region('From above');
+    expect(screen.queryByRole('alert')).toBeNull();
+    camera.point('one');
+    fireEvent.click(button('Retake with the camera'));
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Photo 3 of 3: From the other side' })).toBeVisible());
+    camera.point('other');
+    expect(await screen.findByRole('alert')).toHaveTextContent('both files and the camera');
+    expect(slot('From above')).toHaveTextContent(/of 10 squares read/);
+
+    camera.point('above');
+    fireEvent.click(await screen.findByRole('button', { name: 'Retake all three with the camera' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Photo 2 of 3: From one side' })).toBeVisible());
+    camera.point('one');
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Photo 3 of 3: From the other side' })).toBeVisible());
+    camera.point('other');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled());
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    addFile('from one side', 'one');
+    expect(await screen.findByRole('alert')).toHaveTextContent('both files and the camera');
   }, 60_000);
 
   it('says why the camera cannot be used, offers it again, and keeps files on offer', async () => {

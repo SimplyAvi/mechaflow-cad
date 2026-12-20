@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Camera, V3 } from './camera';
-import { advise, glance, moved, stillness, TAKE, type Frame, type Shot } from './guide';
+import { advise, glance, moved, shrink, stillness, TAKE, type Frame, type Shot } from './guide';
 import { PAGES, SHEET_MARKERS } from './layout';
 import { FOREARM, render, shots, type Shot as Photographed } from './testScene';
 import { stanceOf, viewProblems } from './viewpoint';
@@ -99,6 +99,17 @@ describe('telling whether the picture is still', () => {
 
   it('is not set off by grain', () => {
     expect(moved(look(ONE, 1), look(ONE, 2))).toBe(false);
+  });
+
+  it('sees no change between a small frame and a full-size one brought down to it, and sees one that moved', () => {
+    const small = look(ONE, 1);
+    const brought = (shot: Photographed) => {
+      const photo = shrink(photograph(shot, 2), small.width, small.height);
+      return glance(photo, findMarkers(cv, photo));
+    };
+    const full = shots(0.75, 30)[1]!;
+    expect(moved(small, brought(full))).toBe(false);
+    expect(moved(small, brought({ ...full, azimuth: full.azimuth + 1.5 }))).toBe(true);
   });
 
   it('sees the phone move, and the arm move under a phone that is still', () => {

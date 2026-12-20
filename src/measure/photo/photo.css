@@ -146,26 +146,11 @@
 .live-hold:has(span) { background: var(--pw-line); }
 .live-hold span { display: block; height: 100%; background: #1f8a4c; transform-origin: left; animation: live-hold linear forwards; }
 @keyframes live-hold { from { transform: scaleX(0); } }
-.live-level { width: 100%; max-width: 240px; }
-.live-level svg { display: block; width: 100%; height: auto; }
-.live-table { stroke: #b39a7c; stroke-width: 3; }
-.live-arm { fill: #dce8f4; stroke: var(--pw-graphite); stroke-width: 1.5; }
-.live-arc { fill: none; stroke: var(--pw-line); stroke-width: 8; }
-.live-band { fill: none; stroke: #9cc3ea; stroke-width: 8; }
-.live-band[data-on] { stroke: #1f8a4c; }
-.live-arc-bar { fill: var(--pw-line); }
-.live-band-bar { fill: #9cc3ea; }
-.live-band-bar[data-on] { fill: #1f8a4c; }
-.live-phone, .live-bubble { transition: transform 0.15s ease-out; }
-.live-phone line { stroke: var(--pw-blue); stroke-width: 1; stroke-dasharray: 4 3; }
-.live-phone rect, .live-bubble { fill: var(--pw-graphite); stroke: white; stroke-width: 1.5; }
-.live-phone[data-on] rect, .live-bubble[data-on] { fill: #1f6f41; }
-.live-level text { fill: var(--pw-muted); font-size: 10px; }
 .live-camera { display: flex; flex-direction: column; gap: 4px; width: 100%; font-weight: 600; }
 .live-camera select { min-height: 32px; max-width: 100%; font: inherit; font-weight: 400; }
 
 @media (prefers-reduced-motion: reduce) {
-  .live-frame, .live-instruction, .live-phone, .live-bubble { transition: none; }
+  .live-frame, .live-instruction { transition: none; }
   .precision-app .photo-dialog .live-taken, .live-hold span { animation: none; }
 }
 

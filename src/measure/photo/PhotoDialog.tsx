@@ -70,7 +70,6 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
   /** The photos the camera is still to take, in the order it takes them; none while it is off. */
   const [queue, setQueue] = useState<Shot[]>([]);
   const [cameraId, setCameraId] = useState<string>();
-  const cameraButton = useRef<HTMLButtonElement>(null);
 
   const worker = useRef<Vision | null>(null);
   const engine = () => worker.current ??= vision();
@@ -155,15 +154,16 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
 
   const addCapture = (shot: Shot, photo: Photo, markers: FoundMarker[], from: string) => {
     replace(shot)({ state: 'ready', photo, markers, cameraId: from });
-    // The three photos share one focal length, so those from another camera are taken again.
-    const stale = slots.flatMap((slot, i) => i !== shot && slot.state === 'ready' && slot.cameraId !== undefined && slot.cameraId !== from ? [i as Shot] : []);
-    for (const index of stale) replace(index)({ state: 'empty' });
-    setQueue([...new Set([...queue.filter(item => item !== shot), ...stale])].sort());
+    setQueue(queue.filter(item => item !== shot));
     setVersion(now => now + 1);
   };
 
-  /** The photos not yet there or not usable, which the camera would take. */
-  const wantedShots = slots.flatMap((slot, i) => slot.state !== 'ready' || angles?.[i] || armAngles?.[i] ? [i as Shot] : []);
+  /** The photos are worked through with one focal length, so they should all come from one camera. */
+  const mixed = new Set(slots.flatMap(slot => slot.state === 'ready' ? [slot.cameraId ?? null] : [])).size > 1;
+  /** The photos not yet there or not usable. */
+  const refused = slots.flatMap((slot, i) => slot.state !== 'ready' || angles?.[i] || armAngles?.[i] ? [i as Shot] : []);
+  /** What the camera would take: those, or all three again when none is refused by itself. */
+  const wantedShots: readonly Shot[] = refused.length ? refused : [0, 1, 2];
   const live = step === 1 && queue.length > 0;
   /** The other side photo, when the camera is about to take one of the two. */
   const otherSlot = live && queue[0] !== 0 && !queue.includes(queue[0] === 1 ? 2 : 1) ? slots[queue[0] === 1 ? 2 : 1] : undefined;
@@ -242,12 +242,13 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
         onUpload={() => setQueue([])} />}
 
       {step === 1 && !live && <>
-        {wantedShots.length > 0 && slots.every(slot => slot.state !== 'reading') && <div className="live-offer">
+        {mixed && <p className="photo-problem" role="alert">These photos come from different cameras, or from both files and the camera. Take all three with the same camera, or the sizes can come out wrong.</p>}
+        {(!ready || current) && slots.every(slot => slot.state !== 'reading') && <div className="live-offer">
           <div>
             <h3>Take them with the camera</h3>
             <p>The app watches the printed squares, says where to move the phone and takes each photo itself. Use an iPhone as this computer’s camera, or a webcam.</p>
           </div>
-          <button ref={cameraButton} type="button" className="primary" onClick={() => setQueue(wantedShots)}>{wantedShots.length === SHOTS.length ? 'Start the camera' : 'Retake with the camera'}</button>
+          <button type="button" className={refused.length ? 'primary' : undefined} onClick={() => setQueue([...wantedShots])}>{wantedShots.length < SHOTS.length ? 'Retake with the camera' : ready ? 'Retake all three with the camera' : 'Start the camera'}</button>
           <p className="photo-quiet">Or upload photos instead, below.</p>
         </div>}
         <div className="photo-slots">
@@ -288,7 +289,7 @@ export function PhotoDialog({ reference, units, onFill, onClose, vision = create
         <div className="dialog-actions">
           {step > 0 && <button type="button" onClick={() => { setQueue([]); setStep(step - 1); }}>Back</button>}
           {step < 3
-            ? <button type="button" className="primary" disabled={blocked !== ''} aria-describedby={`${id}-blocked`} onClick={() => setStep(step + 1)}>Next</button>
+            ? <button type="button" className="primary" disabled={live || blocked !== ''} aria-describedby={`${id}-blocked`} onClick={() => setStep(step + 1)}>Next</button>
             : <button type="button" className="primary" disabled={!canFill} onClick={() => {
               onFill(agreed.map(({ id: line, distanceMm, widthMm, circumferenceMm }) => ({ id: line, distanceMm, widthMm, circumferenceMm })));
               onClose();
