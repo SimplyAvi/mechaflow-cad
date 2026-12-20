@@ -27,7 +27,7 @@ function useHeld<T extends HTMLElement>(scene: Scene, at: Vec3 | null, [x, y]: [
   return ref;
 }
 
-const dimensionLabels = { distance: 'Distance', diameter: 'Diameter', angle: 'Angle' } as const;
+const dimensionLabels = { distance: 'Distance', 'point-line': 'Distance', 'line-line': 'Distance', diameter: 'Diameter', angle: 'Angle' } as const;
 
 /** A dimension's value, already holding what was measured, so Enter keeps it as drawn. */
 function DimensionBox({ modeling, scene, target, at, onDone }: { modeling: Modeling; scene: Scene; target: SketchDimension; at: Vec3; onDone: () => void }) {

@@ -135,10 +135,11 @@ const revisionOf = (solid: KernelSolid) => {
   return revisions.get(solid)!;
 };
 
-/** The dimension two picks or one would make, if it can be one: parallel lines have no angle between them. */
-function measurable(sketch: SketchFeature, ids: string[]): SketchDimension | null {
-  const measured = measureDimension(sketch, ids);
-  return measured?.kind === 'angle' && (measured.valueDeg < 0.5 || measured.valueDeg > 179.5) ? null : measured;
+/** Why two picks make no dimension. */
+function noDimension(sketch: SketchFeature, a: string, b: string): string {
+  const round = [a, b].some(id => ['circle', 'arc'].includes(elementKind(sketch, id) ?? ''));
+  return round ? 'A distance to the edge of a circle or arc is not supported yet. Pick its center instead.'
+    : 'These already touch, so there is no distance between them.';
 }
 
 /** What dragging `id` to `to`, grabbed at `from`, pulls on. A circle's edge sets its size, unless
@@ -714,7 +715,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   /** A dimension picked and waiting to be put somewhere. */
   const unplaced = useMemo(() => {
     if (tool !== 'dimension' || !draft || panel === 'dimension') return null;
-    const measured = measurable(draft.sketch, picked);
+    const measured = measureDimension(draft.sketch, picked);
     return measured && (sameDimension(draft.sketch, measured) ?? measured);
   }, [tool, draft, panel, picked]);
 
@@ -1017,8 +1018,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     const hit = elementAt(sketch, uv, tolerance);
     if (hit && held.length === 1 && held[0] !== hit) {
       // A pair with no dimension of its own is refused, and the first pick stays in hand.
-      if (!measurable(sketch, [held[0], hit])) {
-        setProblem('A distance to a line or to the edge of a circle or arc is not supported yet. Your first pick is kept; press Esc to clear it.');
+      if (!measureDimension(sketch, [held[0], hit])) {
+        setProblem(`${noDimension(sketch, held[0], hit)} Your first pick is kept; press Esc to clear it.`);
         return;
       }
       setPicked([held[0], hit]);
@@ -1205,7 +1206,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
       setTarget(unplaced);
       setPlaced(null);
       setPanel('dimension');
-    } else if (tool !== 'dimension' && measurable(draft.sketch, picked)) openDimension();
+    } else if (tool !== 'dimension' && measureDimension(draft.sketch, picked)) openDimension();
     else chooseTool('dimension');
   };
 

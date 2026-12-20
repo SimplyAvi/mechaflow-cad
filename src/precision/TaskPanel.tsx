@@ -61,9 +61,9 @@ function nextStep(draft: Draft, tool: SketchTool, picked: string[], placing: boo
   if (tool === 'select') return 'Click geometry to select it, then choose a constraint or Dimension. Drag blue geometry to move it.';
   if (tool === 'dimension') {
     const only = picked.length === 1 ? elementKind(sketch, picked[0]) : null;
-    if (only === 'point') return 'Click a second point for the distance between them.';
-    if (placing) return only === 'line' ? 'Click where the value goes, or a second line for the angle between them.' : 'Click where the value goes.';
-    return 'Click a line, circle or arc for its size, two points for a distance, or two lines for an angle.';
+    if (only === 'point') return 'Click a second point, or a line, for the distance to it.';
+    if (placing) return only === 'line' ? 'Click where the value goes, or a point or second line to measure to.' : 'Click where the value goes.';
+    return 'Click a line, circle or arc for its size, or two points or lines for a distance or angle.';
   }
   if (tool === 'centerline') return pending.length ? 'Place the other end of the centerline.' : 'Place one end of the centerline.';
   if (tool === 'rectangle') return pending.length ? 'Place the opposite corner.' : 'Place one corner.';

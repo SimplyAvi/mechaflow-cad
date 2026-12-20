@@ -55,8 +55,9 @@ function sketch(value: SketchFeature, planeIds: Set<string>): void {
   const kind = (id: string) => entityOf(value, id)?.kind;
   for (const d of value.dimensions) {
     const named = d.kind === 'distance' ? point(d.start) && point(d.end) && d.start !== d.end
-      : d.kind === 'diameter' ? kind(d.entityId) === 'arc' || kind(d.entityId) === 'circle'
-        : kind(d.a) === 'line' && kind(d.b) === 'line' && d.a !== d.b;
+      : d.kind === 'point-line' ? point(d.point) && kind(d.line) === 'line'
+        : d.kind === 'diameter' ? kind(d.entityId) === 'arc' || kind(d.entityId) === 'circle'
+          : kind(d.a) === 'line' && kind(d.b) === 'line' && d.a !== d.b;
     if (!named) fail('Unsupported or dangling sketch dimension.');
     if (!satisfied(value, d)) fail('Dimension disagrees with canonical sketch points.');
   }

@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.44"
+DOCUMENT_SCHEMA_VERSION = "2.45"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43", "2.44")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -88,6 +88,14 @@ class SketchLine(DocumentModel):
     construction: Literal[True] = Field(default=None)
 
 
+def _off_line(start: list[float], end: list[float], point: list[float]) -> float:
+    """How far ``point`` stands off the line through ``start`` and ``end``, run on for ever."""
+
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    length = math.hypot(dx, dy)
+    return abs(dx * (point[1] - start[1]) - dy * (point[0] - start[0])) / length if length else math.inf
+
+
 class SketchArc(DocumentModel):
     id: Text
     kind: Literal["arc"]
@@ -119,6 +127,26 @@ class DistanceDimension(DocumentModel):
     axis: Literal["u", "v"] = Field(default=None)
 
 
+class PointLineDimension(DocumentModel):
+    """From a point to the nearest point of a line, run on past its ends if need be (2.44)."""
+
+    id: Text
+    kind: Literal["point-line"]
+    point: Text
+    line: Text
+    value_mm: Length
+
+
+class LineLineDimension(DocumentModel):
+    """Between two parallel lines; ``b`` is held parallel to ``a`` (2.44)."""
+
+    id: Text
+    kind: Literal["line-line"]
+    a: Text
+    b: Text
+    value_mm: Length
+
+
 class DiameterDimension(DocumentModel):
     id: Text
     kind: Literal["diameter"]
@@ -139,7 +167,10 @@ class AngleDimension(DocumentModel):
     value_deg: Annotated[float, Field(gt=0, lt=180)]
 
 
-SketchDimension = Annotated[DistanceDimension | DiameterDimension | AngleDimension, Field(discriminator="kind")]
+SketchDimension = Annotated[
+    DistanceDimension | PointLineDimension | LineLineDimension | DiameterDimension | AngleDimension,
+    Field(discriminator="kind"),
+]
 
 
 class SketchConstraint(DocumentModel):
@@ -222,6 +253,25 @@ class SketchFeature(DocumentModel):
             start, end = points[dimension.start], points[dimension.end]
             index = {"u": 0, "v": 1}.get(dimension.axis)
             measured = math.dist(start, end) if index is None else end[index] - start[index]
+            wanted = dimension.value_mm
+            allowed = _SOLVED_MM * max(1.0, wanted)
+        elif isinstance(dimension, PointLineDimension):
+            line = entities.get(dimension.line)
+            if dimension.point not in points or not isinstance(line, SketchLine):
+                raise dangling
+            measured = _off_line(points[line.start], points[line.end], points[dimension.point])
+            wanted = dimension.value_mm
+            allowed = _SOLVED_MM * max(1.0, wanted)
+        elif isinstance(dimension, LineLineDimension):
+            first, second = entities.get(dimension.a), entities.get(dimension.b)
+            if not isinstance(first, SketchLine) or not isinstance(second, SketchLine) or dimension.a == dimension.b:
+                raise dangling
+            ax, ay = (end - start for start, end in zip(points[first.start], points[first.end], strict=True))
+            bx, by = (end - start for start, end in zip(points[second.start], points[second.end], strict=True))
+            length = math.hypot(ax, ay) * math.hypot(bx, by)
+            if not length or abs(ax * by - ay * bx) > _SOLVED_MM * length:
+                raise ValueError("dimension disagrees with canonical sketch points")
+            measured = _off_line(points[first.start], points[first.end], points[second.start])
             wanted = dimension.value_mm
             allowed = _SOLVED_MM * max(1.0, wanted)
         elif isinstance(dimension, DiameterDimension):
@@ -2545,7 +2595,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.44"] = Field(alias="schema_version")
+    schema_version: Literal["2.45"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2679,9 +2729,10 @@ def upgrade_document(data: Any) -> Any:
     ``measuredReference`` of a part or assembly. Version 2.38 added the O-ring and gasket groove feature. Version
     2.39 added dowel and clevis pins beside screws and a pin's stated shear strength, 2.40 a distance dimension's
     optional ``axis``, 2.41 a reading's optional ``photo`` values, 2.42 the bearing seat feature, 2.43 threaded
-    inserts, blind rivets, die springs and jaw couplings, DIN 472 rings in bores and the coupling shaft end. Version
-    2.44 changes no shape: a forearm cuff records what it was made from in metadata, which makes it a worn part, so a
-    reader without that must refuse the file. Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
+    inserts, blind rivets, die springs and jaw couplings, DIN 472 rings in bores and the coupling shaft end, and
+    2.44 the ``point-line`` and ``line-line`` sketch dimensions. Version 2.45 changes no shape: a forearm cuff
+    records what it was made from in metadata, which makes it a worn part, so a reader without that must refuse the
+    file. Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 
     if not isinstance(data, dict) or data.get("schema_version") not in _READABLE_VERSIONS:

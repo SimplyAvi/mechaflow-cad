@@ -3,7 +3,7 @@ import type { AuthoringUnit } from '../types';
 import type { ConstraintKind, SketchDimension, SketchFeature } from './documents';
 import type { PlaneFrame, SketchPlane, Vec3 } from './model';
 import type { UV } from './profile';
-import { arcAngles, elementKind, entityOf, pointUv, radiusOf, refsOf, samples } from './sketchGeometry';
+import { arcAngles, distanceEnds, elementKind, entityOf, pointUv, radiusOf, refsOf, samples } from './sketchGeometry';
 import { joinedPoints, type HeldRelation } from './sketchDraft';
 import { planePoint } from './SketchScene';
 import type { DefinitionState, SketchAnalysis } from './sketchSolver';
@@ -71,6 +71,13 @@ function lineEnds(sketch: SketchFeature, id: string, flip: boolean): [UV, UV] | 
   return [pointUv(sketch, flip ? line.end : line.start), pointUv(sketch, flip ? line.start : line.end)];
 }
 
+/** The point of a sketch line, between its ends, nearest `uv`. */
+function nearestOnSegment(sketch: SketchFeature, id: string, uv: UV): UV {
+  const [a, b] = lineEnds(sketch, id, false)!;
+  const run = minus(b, a);
+  return add(a, run, Math.max(0, Math.min(1, dot(minus(uv, a), run) / dot(run, run))));
+}
+
 /** Where an angle's two lines cross, if they do. */
 function crossing([a, b]: [UV, UV], [c, d]: [UV, UV]): UV | null {
   const u = minus(b, a), v = minus(d, c);
@@ -82,8 +89,8 @@ function crossing([a, b]: [UV, UV], [c, d]: [UV, UV]): UV | null {
 
 /** The point a dimension's placement is measured from, so it follows the geometry. */
 export function dimensionOrigin(sketch: SketchFeature, dimension: SketchDimension): UV {
-  if (dimension.kind === 'distance') {
-    const a = pointUv(sketch, dimension.start), b = pointUv(sketch, dimension.end);
+  if (dimension.kind === 'distance' || dimension.kind === 'point-line' || dimension.kind === 'line-line') {
+    const [a, b] = distanceEnds(sketch, dimension);
     return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   }
   if (dimension.kind === 'diameter') {
@@ -154,8 +161,8 @@ function draw(sketch: SketchFeature, dimension: SketchDimension, placed: UV | nu
     const beyond = (point: UV) => on(point[i], level + Math.sign(level - point[j] || -1) * reach * 0.15);
     return { at, lines: [line, [a, beyond(a)], [b, beyond(b)]], arrows: [{ tip: from, tail: to }, { tip: to, tail: from }] };
   }
-  if (dimension.kind === 'distance') {
-    const a = pointUv(sketch, dimension.start), b = pointUv(sketch, dimension.end);
+  if (dimension.kind === 'distance' || dimension.kind === 'point-line' || dimension.kind === 'line-line') {
+    const [a, b] = distanceEnds(sketch, dimension);
     const along = unit(minus(b, a));
     let normal: UV = [-along[1], along[0]];
     // Outward by default, away from the rest of the sketch.
@@ -167,9 +174,19 @@ function draw(sketch: SketchFeature, dimension: SketchDimension, placed: UV | nu
     const over = Math.sign(off || 1) * reach * 0.15;
     // A value dragged past an end carries the dimension line out to it.
     const line = shift > half ? [from, at] : shift < -half ? [at, to] : [from, to];
+    // Out to the dimension line from a point; along a line's own run from the line, where
+    // the dimension line stands past one of its ends.
+    const extend = (point: UV, end: UV, on: string | null): UV[][] => {
+      const tip = add(end, normal, over);
+      if (!on) return [[point, tip]];
+      const near = nearestOnSegment(sketch, on, end);
+      return Math.hypot(end[0] - near[0], end[1] - near[1]) > 1e-6 ? [[near, tip]] : [];
+    };
+    const [first, second] = dimension.kind === 'line-line' ? [dimension.b, dimension.a]
+      : [null, dimension.kind === 'point-line' ? dimension.line : null];
     return {
       at,
-      lines: [line, [a, add(from, normal, over)], [b, add(to, normal, over)]],
+      lines: [line, ...extend(a, from, first), ...extend(b, to, second)],
       arrows: [{ tip: from, tail: to }, { tip: to, tail: from }],
     };
   }

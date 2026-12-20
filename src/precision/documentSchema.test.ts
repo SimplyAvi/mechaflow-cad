@@ -18,6 +18,8 @@ import invalidLoftCases from '../../tests/fixtures/documents/invalid-loft-cases.
 import lofted from '../../tests/fixtures/documents/lofted.mfpart.json';
 import invalidReferenceCases from '../../tests/fixtures/documents/invalid-reference-cases.json';
 import modeled from '../../tests/fixtures/documents/modeled.mfpart.json';
+import lined from '../../tests/fixtures/documents/lined.mfpart.json';
+import invalidLineCases from '../../tests/fixtures/documents/invalid-line-distance-cases.json';
 import full from '../../tests/fixtures/documents/full.mfassembly.json';
 import wired from '../../tests/fixtures/documents/wired.mfassembly.json';
 import laidOut from '../../tests/fixtures/documents/laid-out.mfassembly.json';
@@ -157,7 +159,7 @@ describe('documents shared with the backend', () => {
     }
   });
 
-  it.each([['full', full], ['featured', featured], ['modeled', modeled], ['referenced', referenced], ['standard parts', standardParts], ['studied', studied], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
+  it.each([['full', full], ['featured', featured], ['modeled', modeled], ['referenced', referenced], ['line distances', lined], ['standard parts', standardParts], ['studied', studied], ['part', currentPart], ['assembly', currentAssembly]])('round-trips the %s fixture unchanged', (_, fixture) => {
     const file = openDocument(fixture);
     expect(file).toEqual(fixture);
     expect(saveDocument(file.document, file)).toEqual(fixture);
@@ -211,13 +213,22 @@ describe('documents shared with the backend', () => {
     expect(openDocument({ ...shafted, schema_version: '2.41' })).toEqual({ ...shafted, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
-  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
+  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
     expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   // Every step since 2.29 adds only optional fields, feature kinds and metadata records, so it changes the number alone.
-  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
+  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
     expect(openDocument({ ...modeled, schema_version: version })).toEqual({ ...modeled, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
+  it.each(invalidLineCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(lined, set as unknown as Record<string, unknown>))).toThrow();
+  });
+
+  // 2.44 adds only the two dimensions to a line, so a 2.43 file changes its number alone.
+  it('opens a 2.43 sketch unchanged as the current version', () => {
+    expect(openDocument({ ...drawn, schema_version: '2.43' })).toEqual({ ...drawn, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   // 2.39 adds only pins beside screws, so a seated screw hole from 2.34, a 2.35 shaft and a 2.36 loft change the number alone.
@@ -277,8 +288,8 @@ describe('documents shared with the backend', () => {
     expect(openDocument({ ...measured, schema_version: '2.37' })).toEqual({ ...measured, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
-  it('opens a 2.43 part unchanged as the current version, which a cuff record needs', () => {
-    expect(openDocument({ ...featured, schema_version: '2.43' })).toEqual({ ...featured, schema_version: DOCUMENT_SCHEMA_VERSION });
+  it.each([['featured', featured], ['line distances', lined]])('opens a 2.44 %s part unchanged as the current version, which a cuff record needs', (_, saved) => {
+    expect(openDocument({ ...saved, schema_version: '2.44' })).toEqual({ ...saved, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   it.each(invalidLoftCases)('rejects $name', ({ set }) => {
