@@ -33,8 +33,13 @@ export function RoleSelect({ assembly, target, name, value, fitting = [], id, la
   const choose = (role: WiringRole | null) => {
     const held = role ? others.get(role) : undefined;
     const from = held ? [...held.placed, ...held.planned] : [];
-    const moved = from.length ? ` ${listed(from)} no longer ${from.length === 1 ? 'is' : 'are'}.` : '';
-    apply(() => setWiringRole(assembly, target, role), `Wiring role of ${name}`, role ? `${name} is wired as ${labels[role]}.${moved}` : `${name} has no wiring role.`);
+    const next = setWiringRole(assembly, target, role);
+    const before = assembly.wristControl, after = next.wristControl;
+    const swapped = before && after?.handSensorId === before.forearmSensorId && after.forearmSensorId === before.handSensorId;
+    const moved = swapped ? ` ${listed(from)} took its place as the other sensor.`
+      : from.length ? ` ${listed(from)} no longer ${from.length === 1 ? 'is' : 'are'}.` : '';
+    const ended = before && !after ? ' The wrist control is removed: it needs both sensor roles.' : '';
+    apply(() => next, `Wiring role of ${name}`, `${role ? `${name} is wired as ${labels[role]}.${moved}` : `${name} has no wiring role.`}${ended}`);
   };
   return <select id={id} aria-label={label} aria-describedby={describedBy} disabled={disabled} value={value ?? ''}
     onChange={event => choose(event.target.value ? event.target.value as WiringRole : null)}>

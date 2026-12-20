@@ -36,9 +36,6 @@
 .wrist-slider input::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, #d99a45 var(--close-at), #cfd7e0 var(--close-at), #cfd7e0 var(--open-at), #4b86c2 var(--open-at)); }
 .wrist-slider input::-moz-range-thumb { width: 16px; height: 16px; border: 2px solid white; border-radius: 50%; background: var(--pw-graphite); }
 .precision-app .wrist-scale { display: flex; justify-content: space-between; margin-top: 0; color: var(--pw-muted); font-size: 11px; }
-.wrist-sample { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.precision-app .wrist-sample button { flex: none; }
-.wrist-sample input { flex: 1; min-width: 0; accent-color: var(--pw-blue); }
 .precision-app .wrist-gap { margin-top: 6px; color: var(--pw-muted); }
 
 .wrist-rules { margin: 0; padding-left: 16px; }

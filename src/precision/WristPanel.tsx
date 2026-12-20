@@ -5,7 +5,7 @@ import { useUnits } from '../units/UnitsContext';
 import type { AssemblyDocument, WristControl } from './documents';
 import type { Assembling } from './useAssembly';
 import {
-  degrees, radians, SAMPLE_SECONDS, sensorsWired, WRIST_ANGLE_LIMITS, WRIST_HOLD_LIMITS, WRIST_REACH, wristDrive, type WristSim,
+  degrees, radians, sensorsWired, WRIST_ANGLE_LIMITS, WRIST_HOLD_LIMITS, WRIST_REACH, wristDrive, type WristSim,
 } from './wrist';
 import './wrist.css';
 
@@ -14,13 +14,14 @@ const angleText = (wristRad: number): string => {
   const angle = whole(degrees(wristRad));
   return angle === 0 ? 'level' : `${Math.abs(angle)}\u00b0 ${angle > 0 ? 'up' : 'down'}`;
 };
-const seconds = (value: number) => `${Number(value.toFixed(1))} s`;
+/** A saved angle in degrees as it was typed, without the last digits that converting to radians and back adds. */
+const savedAngle = (value: number) => Number(degrees(value).toPrecision(12));
 
 /** The rule in the words a wearer would use. */
 export function wristRules(control: WristControl): { when: string; then: string }[] {
-  const up = whole(degrees(control.openAboveRad)), down = whole(-degrees(control.closeBelowRad));
+  const up = savedAngle(control.openAboveRad), down = savedAngle(-control.closeBelowRad);
   return [
-    { when: `Wrist up ${up}\u00b0 or more${control.openHoldS > 0 ? `, held ${seconds(control.openHoldS)}` : ''}`, then: 'the hand opens' },
+    { when: `Wrist up ${up}\u00b0 or more${control.openHoldS > 0 ? `, held ${control.openHoldS} s` : ''}`, then: 'the hand opens' },
     { when: `Wrist down ${down}\u00b0 or more`, then: 'the hand closes' },
     { when: 'Anything in between', then: 'the hand stays as it is, so a wobble does not drop the load' },
   ];
@@ -32,7 +33,7 @@ export function wristSentence(control: WristControl, sim: WristSim): string {
   if (at === 'between') return `In between: the hand stays ${sim.hand}.`;
   if (at === 'down') return 'Lowered far enough: the hand closes.';
   if (sim.hand === 'open') return 'Raised far enough: the hand opens.';
-  return `Raised far enough: keep it there ${seconds(Math.max(0.1, control.openHoldS - sim.raisedS))} more to open.`;
+  return `Raised far enough: keep it there ${Math.max(0.1, control.openHoldS - sim.raisedS).toFixed(1)} s more to open.`;
 }
 
 /** A forearm and hand from the side, with the sensor on each and the two fingers as far open as the jaws are. */
@@ -56,7 +57,7 @@ function WristPicture({ sim }: { sim: WristSim }) {
 const share = (angle: number) => `${((angle + WRIST_REACH) / (2 * WRIST_REACH)) * 100}%`;
 
 function Settings({ control, assembling }: { control: WristControl; assembling: Assembling }) {
-  const saved = [String(whole(degrees(control.openAboveRad))), String(whole(-degrees(control.closeBelowRad))), String(control.openHoldS)];
+  const saved = [String(savedAngle(control.openAboveRad)), String(savedAngle(-control.closeBelowRad)), String(control.openHoldS)];
   const [fields, setFields] = useState(saved);
   const [problem, setProblem] = useState('');
   const set = (at: number) => (value: string) => setFields(fields.map((field, index) => index === at ? value : field));
@@ -123,11 +124,6 @@ export function WristPanel({ assembly, assembling, onSelect, onWiring, onClose }
               onChange={event => assembling.moveWrist(radians(Number(event.target.value)))} />
           </label>
           <p className="wrist-scale" aria-hidden="true"><span>Down closes</span><span>Stays</span><span>Up opens</span></p>
-          {!run.instant && <div className="wrist-sample">
-            <button type="button" onClick={() => assembling.playWristSample(!run.playing)}>{run.playing ? 'Pause' : 'Play sample motion'}</button>
-            {run.sample !== null && <input type="range" aria-label="Sample motion time" min={0} max={SAMPLE_SECONDS} step={0.1} value={run.sample}
-              aria-valuetext={`${run.sample.toFixed(1)} of ${SAMPLE_SECONDS} seconds`} onChange={event => assembling.seekWristSample(Number(event.target.value))} />}
-          </div>}
           {gap !== null && <p className="wrist-gap">Jaws {units.text('length', gap, { digits: 3 })} apart.</p>}
         </section> : <p className="wrist-problem">{'why' in found ? found.why : ''}</p>}
 

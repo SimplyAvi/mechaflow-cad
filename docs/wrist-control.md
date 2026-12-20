@@ -26,15 +26,19 @@ One sensor on the hand would not do. It reads how the hand is tilted against gra
 
 The sensors are parts of the design like any other: they are in its weight and its parts list, and they can be chosen in the view and bought. They are first set down beside the design, since the design holds no model of the wearer. Removing either one removes the wrist control.
 
+Which sensor is which is their [wiring role](wiring-electronics.md#wiring-roles). Giving one sensor the other's role swaps the two, giving a sensor role to another part makes the wrist control read that part, and leaving a sensor role with no placed part removes the wrist control.
+
 ## Wiring
 
 With the sensors placed, the Wiring panel's [Wire the arm](wiring-electronics.md#wiring-the-whole-arm) joins them to the controller: its 5 V and ground to each, and one I2C bus (data and clock) that both sit on. The forearm sensor's address pin is pulled high from the hand sensor's 3.3 V output, so the two answer at different addresses (`0x6B` and `0x6A`) on the one bus. The pins the plan leaves alone are marked unused with a reason.
+
+The panel says **Both sensors are wired** once each has supply and ground, both share one data net and one clock net with another part, and only the forearm sensor's address pin is pulled high from a 3.3 V output. Wires made by hand under **Connect** are held to the same. Swapping the two sensors after wiring them leaves the address pulled high on the wrong one: remove that net, then wire again.
 
 ## Trying it
 
 The panel has a slider for the wrist angle, painted with the three zones of the rule, a drawing of the forearm and hand, and the gap between the jaws. The gripper in the view moves as the slider does, between the two ends of the pinion's own limits and no faster than [Preview motion](gripper.md#making-it) would move it.
 
-**Play sample motion** runs 13 seconds of made-up wrist movement through the same rule: a grip, a level carry, a short wobble upward that the hold ignores, a release and a grip again. It is not a recording of a person. With reduced motion turned on in the system, the sample is not offered and the jaws jump.
+With reduced motion turned on in the system, the jaws jump instead of moving.
 
 While the panel is open the pinion and jaws are the wrist's, so they cannot be dragged; other parts, the sensors among them, can still be picked in the view. Moving the wrist saves nothing. Adding the control, changing its figures and removing it are edits, each one Undo.
 
@@ -48,4 +52,4 @@ While the panel is open the pinion and jaws are the wrist's, so they cannot be d
 
 ## In the file
 
-The assembly's `wristControl` holds the two sensors' instance ids, `openAboveRad`, `closeBelowRad` and `openHoldS`; the gripper it drives is read from the mates. It is in schema version `2.46` ([document schema](document-schema.md#wrist-control)). The rule, the sample and the edits are in `src/precision/wrist.ts`.
+The assembly's `wristControl` holds the two sensors' instance ids, `openAboveRad`, `closeBelowRad` and `openHoldS`; the gripper it drives is read from the mates. It is in schema version `2.46` ([document schema](document-schema.md#wrist-control)). The rule, its preview and the edits are in `src/precision/wrist.ts`.

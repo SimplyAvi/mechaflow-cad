@@ -86,9 +86,7 @@ export function takenRoles(assembly: AssemblyDocument, target: RoleTarget): Map<
   return taken;
 }
 
-/** Tag a component or a plan node with a role, or clear it. A role is one part's: any other that had it loses it. A component that alone
- * stands for a plan node is tagged on the node, so a different library part chosen for the node keeps the role. */
-export function setWiringRole(assembly: AssemblyDocument, target: RoleTarget, role: WiringRole | null): AssemblyDocument {
+function tagRole(assembly: AssemblyDocument, target: RoleTarget, role: WiringRole | null): AssemblyDocument {
   const instance = 'instanceId' in target ? assembly.instances.find(item => item.id === target.instanceId) : undefined;
   const associated = instance ? componentNodes(assembly).get(instance.id) ?? [] : [];
   const inherited = associated.filter(item => item.wiringRole);
@@ -122,6 +120,28 @@ export function setWiringRole(assembly: AssemblyDocument, target: RoleTarget, ro
     if (onNode) { tag(node.id, role); return; }
     const mine = draft.instances.find(item => item.id === instance!.id)!;
     if (role) mine.wiringRole = role;
+  });
+}
+
+/** The component the wiring takes for a role, by id. */
+export const roleHolder = (assembly: AssemblyDocument, role: WiringRole): string | undefined => roleHolders(assembly).get(role)?.[0]?.id;
+
+/** Tag a component or a plan node with a role, or clear it. A role is one part's: any other that had it loses it. A component that alone
+ * stands for a plan node is tagged on the node, so a different library part chosen for the node keeps the role. A wrist control reads the
+ * parts with the two sensor roles, so it follows them: one sensor given the other's role swaps with it, and a sensor role left with no
+ * placed part takes the control away. */
+export function setWiringRole(assembly: AssemblyDocument, target: RoleTarget, role: WiringRole | null): AssemblyDocument {
+  const control = assembly.wristControl;
+  let next = tagRole(assembly, target, role);
+  if (!control) return next;
+  const { handSensorId, forearmSensorId } = control;
+  const hand = roleHolder(next, 'hand-sensor'), forearm = roleHolder(next, 'forearm-sensor');
+  if (hand === forearmSensorId && !forearm) next = tagRole(next, { instanceId: handSensorId }, 'forearm-sensor');
+  else if (forearm === handSensorId && !hand) next = tagRole(next, { instanceId: forearmSensorId }, 'hand-sensor');
+  return editDocument(next, draft => {
+    const handNow = roleHolder(draft, 'hand-sensor'), forearmNow = roleHolder(draft, 'forearm-sensor');
+    if (handNow && forearmNow && handNow !== forearmNow) draft.wristControl = { ...control, handSensorId: handNow, forearmSensorId: forearmNow };
+    else delete draft.wristControl;
   });
 }
 

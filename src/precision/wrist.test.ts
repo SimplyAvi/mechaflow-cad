@@ -2,16 +2,17 @@
 import { describe, expect, it } from 'vitest';
 import saved from '../../tests/fixtures/documents/gripper.mfassembly.json';
 import { pinCoverage, planArmWiring, wireTheArm } from '../library/armWiring';
-import { standardInstances } from '../library/part';
+import { insertItem, standardInstances } from '../library/part';
 import { judgePinRules } from '../library/pinRules';
 import { sharedView } from '../library/view';
+import { roleHolder, setWiringRole } from '../library/wiringRoles';
 import { placedArm, tree } from '../test/armFixtures';
 import { openDocument, saveDocument } from './documentFile';
 import { DOCUMENT_SCHEMA_VERSION, newAssembly, type AssemblyDocument, type WristControl } from './documents';
 import { mateValues, removeInstance } from './mates';
 import {
-  addWristControl, jawNow, radians, readWrist, removeWristControl, SAMPLE_SECONDS, sampleSimAt, sampleWristRad,
-  sensorsWired, setWristControl, stepWrist, WRIST_DEFAULTS, wristDrive, wristPose, type WristState,
+  addWristControl, jawNow, radians, readWrist, removeWristControl, sensorsWired,
+  setWristControl, stepWrist, WRIST_DEFAULTS, WRIST_SENSOR_ITEM, wristDrive, wristPose, type WristState,
 } from './wrist';
 
 const control: WristControl = { handSensorId: 'hand', forearmSensorId: 'arm', ...WRIST_DEFAULTS };
@@ -45,25 +46,14 @@ describe('the rule from a wrist angle to the hand', () => {
   });
 });
 
-describe('the sample wrist motion', () => {
-  const handAt = (seconds: number) => sampleSimAt(control, seconds, 0.3).hand;
-  it('shows a grip, a wobble that does not drop it, a release and a grip again', () => {
-    expect([handAt(0), handAt(2.5), handAt(4), handAt(5.1), handAt(6), handAt(8.4), handAt(10), handAt(12)])
-      .toEqual(['open', 'closed', 'closed', 'closed', 'closed', 'open', 'open', 'closed']);
-    expect(sampleWristRad(0)).toBe(0);
-    expect(sampleWristRad(SAMPLE_SECONDS)).toBe(0);
-    // The wobble at 4.8 s is past the opening angle but shorter than the hold.
-    expect(sampleWristRad(4.8)).toBeGreaterThan(control.openAboveRad);
-  });
-
+describe('the preview of the jaws', () => {
   it('moves the jaws at their own speed, not at once', () => {
-    let sim = { hand: 'open' as const, raisedS: 0, wristRad: 0, jaw: 1 };
-    const next = stepWrist(control, sim, radians(-30), 0.1, 0.4);
+    const sim = { hand: 'open' as const, raisedS: 0, wristRad: radians(-30), jaw: 1 };
+    const next = stepWrist(control, sim, 0.1, 0.4);
     expect(next.hand).toBe('closed');
     expect(next.jaw).toBeCloseTo(0.75);
-    sim = { ...sim, jaw: 0.1 };
-    expect(stepWrist(control, sim, radians(-30), 1, 0.4).jaw).toBe(0);
-    expect(stepWrist(control, sim, radians(-30), 0.01, 0).jaw).toBe(0);
+    expect(stepWrist(control, { ...sim, jaw: 0.1 }, 1, 0.4).jaw).toBe(0);
+    expect(stepWrist(control, sim, 0.01, 0).jaw).toBe(0);
   });
 });
 
@@ -87,6 +77,24 @@ describe('the wrist control in a design', () => {
     const again = addWristControl(removeInstance(made, made.wristControl!.forearmSensorId));
     expect(placedSensors(again)).toHaveLength(2);
     expect(again.wristControl!.handSensorId).toBe(made.wristControl!.handSensorId);
+  });
+
+  it('follows the two sensor roles: a swap, another board, and a role no part has any more', () => {
+    const made = addWristControl(gripper()), { handSensorId: first, forearmSensorId: second } = made.wristControl!;
+    const ids = (assembly: AssemblyDocument) => [assembly.wristControl?.handSensorId, assembly.wristControl?.forearmSensorId];
+    const roles = (assembly: AssemblyDocument) => [roleHolder(assembly, 'hand-sensor'), roleHolder(assembly, 'forearm-sensor')];
+    for (const swapped of [setWiringRole(made, { instanceId: second }, 'hand-sensor'), setWiringRole(made, { instanceId: first }, 'forearm-sensor')]) {
+      expect(ids(swapped)).toEqual([second, first]);
+      expect(roles(swapped)).toEqual([second, first]);
+    }
+    const spare = insertItem(made, WRIST_SENSOR_ITEM), third = spare.instances.at(-1)!.id;
+    const moved = setWiringRole(spare, { instanceId: third }, 'forearm-sensor');
+    expect(ids(moved)).toEqual([first, third]);
+    expect(roles(moved)).toEqual([first, third]);
+    expect(setWiringRole(made, { instanceId: first }, null).wristControl).toBeUndefined();
+    expect(setWiringRole(made, { instanceId: second }, 'controller').wristControl).toBeUndefined();
+    // A role that is no sensor's leaves the control as it is.
+    expect(setWiringRole(made, { instanceId: made.instances[0]!.id }, 'servo').wristControl).toEqual(made.wristControl);
   });
 
   it('saves and opens with the design, and refuses thresholds that cross', () => {
@@ -134,6 +142,27 @@ describe('wiring the sensors on the arm', () => {
     expect(sensorsWired(assembly, assembly.wristControl!)).toBe(true);
     const unwired = addWristControl(placedArm());
     expect(sensorsWired(unwired, unwired.wristControl!)).toBe(false);
+  });
+
+  it('is not wired while both sensors answer at one address, or a bus line is not shared', () => {
+    const assembly = wired(), { handSensorId, forearmSensorId } = assembly.wristControl!;
+    const without = (instanceId: string, pin: string): AssemblyDocument => ({
+      ...assembly, nets: assembly.nets.map(net => ({ ...net, pins: net.pins.filter(end => end.instanceId !== instanceId || end.pin !== pin) })),
+    });
+    const ok = (next: AssemblyDocument) => sensorsWired(next, next.wristControl!);
+    for (const pin of ['VIN', 'GND', 'SDA', 'SCL']) for (const id of [handSensorId, forearmSensorId]) expect(ok(without(id, pin))).toBe(false);
+    expect(ok(without(forearmSensorId, 'D0'))).toBe(false);
+    const bothHigh: AssemblyDocument = { ...assembly, nets: assembly.nets.map(net => {
+      const address = net.pins.find(end => end.instanceId === forearmSensorId && end.pin === 'D0');
+      return address ? { ...net, pins: [...net.pins, { ...address, instanceId: handSensorId }] } : net;
+    }) };
+    expect(ok(bothHigh)).toBe(false);
+    const split = without(forearmSensorId, 'SDA'), data = assembly.nets.find(net => net.pins.some(end => end.instanceId === forearmSensorId && end.pin === 'SDA'))!;
+    const own = { ...data, id: 'own-data', name: 'Own data', pins: data.pins.filter(end => end.instanceId === forearmSensorId) };
+    expect(ok({ ...split, nets: [...split.nets, own] })).toBe(false);
+    const alone: AssemblyDocument = { ...assembly, nets: assembly.nets.map(net => net.id === data.id
+      ? { ...net, pins: net.pins.filter(end => [handSensorId, forearmSensorId].includes(end.instanceId)) } : net) };
+    expect(ok(alone)).toBe(false);
   });
 
   it('leaves no pin open and breaks no pin rule', () => {

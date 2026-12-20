@@ -7,7 +7,7 @@ import type { LibraryView } from '../library/view';
 import type { WithFitNote } from '../library/holeFit';
 import { referenceTo, resolvePart, sameReference, type AssemblyDocument, type GraspPoint, type Mate, type MateCoupling, type MateDrive, type MateMotion, type PartDocument, type WristControl } from './documents';
 import {
-  addWristControl, jawNow, removeWristControl, sampleSimAt, sampleWristRad, SAMPLE_SECONDS, setWristControl, stepWrist, wristDrive, wristPose, type WristSim,
+  addWristControl, jawNow, removeWristControl, setWristControl, stepWrist, wristDrive, wristPose, type WristSim,
 } from './wrist';
 import { gripperOf, localPoint, midpoint, setGraspPoint } from './grasp';
 import type { DragJoint, FreeDrag, Point } from './jointDrag';
@@ -150,7 +150,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   }, [playing]);
   // The wrist preview: a wrist angle, what it has asked of the gripper and where the jaws have got to. It poses the
   // screen only, and outlives an edit, so a changed setting is felt at once.
-  const [wristRun, setWristRun] = useState<{ owner: string; sim: WristSim; sample: number | null; playing: boolean; instant: boolean } | null>(null);
+  const [wristRun, setWristRun] = useState<{ owner: string; sim: WristSim; instant: boolean } | null>(null);
   const wristShown = wristRun && wristRun.owner === assembly?.id ? wristRun : null;
   // Whatever starts to edit the assembly ends both previews, so it works on the parts where they really are.
   const stopMotion = () => { setRun(null); setWristRun(null); };
@@ -167,7 +167,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   /** The parts the wrist preview is moving, which the pointer does not take hold of while it does. */
   const wristHolds = (instanceId: string): boolean => Boolean(assembly && driven
     && (driven.gripper.jawIds.includes(instanceId) || drivenJoint(assembly, instanceId)?.mate.id === driven.gripper.pinionMateId));
-  const ticking = Boolean(control && driven && wristShown && (wristShown.sample === null || wristShown.playing));
+  const ticking = Boolean(control && driven && wristShown);
   useEffect(() => {
     if (!ticking || !control || !driven) return;
     let last = performance.now(), frame = requestAnimationFrame(function tick(now) {
@@ -175,11 +175,10 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       const passed = Math.min(0.1, Math.max(0, now - last) / 1000);
       last = now;
       setWristRun(current => {
-        if (!current || (current.sample !== null && !current.playing)) return current;
-        const sample = current.sample === null ? null : Math.min(SAMPLE_SECONDS, current.sample + passed);
-        const next = stepWrist(control, current.sim, sample === null ? current.sim.wristRad : sampleWristRad(sample), passed, current.instant ? 0 : driven.travelS);
-        const still = sample === null && next.jaw === current.sim.jaw && next.hand === current.sim.hand && next.raisedS === current.sim.raisedS;
-        return still ? current : { ...current, sim: next, sample, playing: current.playing && sample !== SAMPLE_SECONDS };
+        if (!current) return current;
+        const next = stepWrist(control, current.sim, passed, current.instant ? 0 : driven.travelS);
+        const still = next.jaw === current.sim.jaw && next.hand === current.sim.hand && next.raisedS === current.sim.raisedS;
+        return still ? current : { ...current, sim: next };
       });
       frame = requestAnimationFrame(tick);
     });
@@ -312,9 +311,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     snapping: preview?.snap?.text ?? preview?.hint ?? null,
 
     /** The wrist control's preview while its panel is open, or null. */
-    wrist: wristShown && drive && {
-      sim: wristShown.sim, sample: wristShown.sample, playing: wristShown.playing, instant: wristShown.instant, drive,
-    },
+    wrist: wristShown && drive && { sim: wristShown.sim, drive },
     /** Open the wrist preview: the gripper as it is, the wrist level. With `instant` the jaws jump. */
     openWrist(instant: boolean) {
       if (!assembly) return;
@@ -326,28 +323,13 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       setRanging(null);
       const found = wristDrive(assembly, rebuilt, library);
       const jaw = 'why' in found ? 0 : jawNow(assembly, found);
-      setWristRun({ owner: assembly.id, sim: { hand: jaw >= 0.5 ? 'open' : 'closed', raisedS: 0, wristRad: 0, jaw }, sample: null, playing: false, instant });
+      setWristRun({ owner: assembly.id, sim: { hand: jaw >= 0.5 ? 'open' : 'closed', raisedS: 0, wristRad: 0, jaw }, instant });
     },
     /** Let go of the gripper. */
     closeWrist,
     /** Put the preview's wrist at an angle, by hand. */
     moveWrist(wristRad: number) {
-      setWristRun(current => current && { ...current, sample: null, playing: false, sim: { ...current.sim, wristRad } });
-    },
-    /** Play or pause the sample wrist motion, starting it again once it has run out. */
-    playWristSample(on: boolean) {
-      if (!control || !driven) return;
-      setWristRun(current => {
-        if (!current) return current;
-        if (!on) return { ...current, playing: false };
-        const fresh = current.sample === null || current.sample >= SAMPLE_SECONDS;
-        return fresh ? { ...current, sample: 0, playing: true, sim: sampleSimAt(control, 0, driven.travelS) } : { ...current, playing: true };
-      });
-    },
-    /** Show the sample motion at a moment of it. */
-    seekWristSample(seconds: number) {
-      if (!control || !driven) return;
-      setWristRun(current => current && { ...current, sample: seconds, playing: false, sim: sampleSimAt(control, seconds, current.instant ? 0 : driven.travelS) });
+      setWristRun(current => current && { ...current, sim: { ...current.sim, wristRad } });
     },
     addWrist() { edit('Add wrist control', current => addWristControl(current, rebuilt), 'Wrist control added, with a motion sensor for the hand and one for the forearm.'); },
     removeWrist() { edit('Remove wrist control', removeWristControl, 'Wrist control and its sensors removed.'); },

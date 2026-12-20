@@ -99,10 +99,19 @@ describe('wrist control in the workspace', () => {
     fireEvent.click(panel().getByRole('button', { name: 'Save thresholds' }));
     expect(panel().getByText('Wrist up 35° or more, held 0.5 s:')).toBeInTheDocument();
 
+    // A fraction is shown as it was saved, and saving another setting does not change it.
+    const hold = () => panel().getByRole('textbox', { name: 'Hold before opening, s' });
+    fireEvent.change(opens(), { target: { value: '22.5' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Save thresholds' }));
+    expect(opens()).toHaveValue('22.5');
+    fireEvent.change(hold(), { target: { value: '0.25' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Save thresholds' }));
+    expect(panel().getByText('Wrist up 22.5° or more, held 0.25 s:')).toBeInTheDocument();
+
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('complementary', { name: 'Wrist control' })).not.toBeInTheDocument();
     open();
-    expect(opens()).toHaveValue('35');
+    expect(opens()).toHaveValue('22.5');
     fireEvent.click(panel().getByRole('button', { name: 'Remove wrist control and its sensors' }));
     expect(panel().getByRole('button', { name: 'Add wrist control' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Hand sensor/ })).not.toBeInTheDocument();

@@ -3,13 +3,13 @@
  * does not drop the load. Opening also has to be held. This is the rule and its preview; there is no program for a
  * board here. See docs/wrist-control.md. */
 import { insertItem } from '../library/part';
-import { pinsWithRole } from '../library/roles';
+import { pinsWithRole, roleOfPin } from '../library/roles';
 import { isServo } from '../library/catalog';
 import { gripperServo, measureTravel } from '../library/gripForce';
-import { componentRoles, setWiringRole } from '../library/wiringRoles';
+import { roleHolder, setWiringRole } from '../library/wiringRoles';
 import { itemFor, sharedView, type LibraryView } from '../library/view';
 import { editDocument } from './documentFile';
-import { resolvePart, type AssemblyDocument, type AssemblyInstance, type WiringRole, type WristControl } from './documents';
+import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Net, type WiringRole, type WristControl } from './documents';
 import { gripperOf, type Gripper } from './grasp';
 import { driveMates, mateValues, removeInstance } from './mates';
 import { PREVIEW_SPEED_CAP } from './motion';
@@ -46,45 +46,18 @@ export function readWrist(control: WristControl, state: WristState, wristRad: nu
   return state.hand === 'open' || raisedS >= control.openHoldS - 1e-9 ? { hand: 'open', raisedS: 0 } : { hand: 'closed', raisedS };
 }
 
-/** A made-up wrist motion that shows each rule, as [seconds, degrees up]: not a recording of a person. */
-const SAMPLE: readonly (readonly [number, number])[] = [
-  [0, 0], [1, 0], [1.8, -30], [2.6, -30], [3.4, 0], [4.4, 0], [4.7, 28], [4.9, 28], [5.2, 0],
-  [6.4, 0], [7.2, 32], [8.6, 32], [9.4, 0], [10.2, 0], [11, -30], [12, -30], [13, 0],
-];
-export const SAMPLE_SECONDS = SAMPLE[SAMPLE.length - 1]![0];
-
-export function sampleWristRad(seconds: number): number {
-  const after = SAMPLE.findIndex(([at]) => at >= seconds);
-  if (after <= 0) return radians(SAMPLE[after === 0 ? 0 : SAMPLE.length - 1]![1]);
-  const [from, low] = SAMPLE[after - 1]!, [to, high] = SAMPLE[after]!;
-  return radians(low + (high - low) * (seconds - from) / (to - from));
-}
-
 /** What the preview holds: the wrist, what it has asked for, and where the jaws have got to (0 closed, 1 open). */
 export interface WristSim extends WristState {
   wristRad: number;
   jaw: number;
 }
 
-/** `passedS` later with the wrist at `wristRad`. The jaws cross their whole travel in `travelS`; 0 jumps them. */
-export function stepWrist(control: WristControl, sim: WristSim, wristRad: number, passedS: number, travelS: number): WristSim {
-  const state = readWrist(control, sim, wristRad, passedS);
+/** `passedS` later with the wrist held where it is. The jaws cross their whole travel in `travelS`; 0 jumps them. */
+export function stepWrist(control: WristControl, sim: WristSim, passedS: number, travelS: number): WristSim {
+  const state = readWrist(control, sim, sim.wristRad, passedS);
   const target = state.hand === 'open' ? 1 : 0;
   const most = travelS > 0 ? passedS / travelS : 1;
-  return { ...state, wristRad, jaw: sim.jaw + Math.min(most, Math.max(-most, target - sim.jaw)) };
-}
-
-const TICK_S = 0.02;
-/** The sample motion `seconds` in, from its start: an open hand, the wrist level. The same every time. */
-export function sampleSimAt(control: WristControl, seconds: number, travelS: number): WristSim {
-  let sim: WristSim = { hand: 'open', raisedS: 0, wristRad: sampleWristRad(0), jaw: 1 };
-  const until = Math.min(SAMPLE_SECONDS, Math.max(0, seconds));
-  for (let at = 0; at < until - 1e-9;) {
-    const passed = Math.min(TICK_S, until - at);
-    at += passed;
-    sim = stepWrist(control, sim, sampleWristRad(at), passed, travelS);
-  }
-  return sim;
+  return { ...state, wristRad: sim.wristRad, jaw: sim.jaw + Math.min(most, Math.max(-most, target - sim.jaw)) };
 }
 
 /* ---- The gripper it drives ---- */
@@ -154,16 +127,11 @@ const SENSORS: readonly { role: WiringRole; name: string }[] = [
 /** How far from the rest of the design the sensors are first set down, mm. */
 const CLEAR_MM = 40;
 
-const holder = (assembly: AssemblyDocument, role: WiringRole): string | undefined => {
-  const roles = componentRoles(assembly);
-  return assembly.instances.find(instance => roles.get(instance.id)?.includes(role))?.id;
-};
-
 /** Give the design its wrist control: the two sensors, set down beside what is there and tagged for the wiring,
  * and the starting rule. A sensor already tagged for a place is used instead of another. One step. */
 export function addWristControl(assembly: AssemblyDocument, rebuilt: Rebuilt = () => null): AssemblyDocument {
   if (assembly.wristControl) throw Error('This design already has a wrist control.');
-  const missing = SENSORS.filter(sensor => !holder(assembly, sensor.role));
+  const missing = SENSORS.filter(sensor => !roleHolder(assembly, sensor.role));
   let next = assembly;
   if (missing.length) {
     const edge = Math.max(0, ...assembly.instances.map(instance => {
@@ -182,7 +150,7 @@ export function addWristControl(assembly: AssemblyDocument, rebuilt: Rebuilt = (
     added.forEach((id, at) => { next = setWiringRole(next, { instanceId: id }, missing[at]!.role); });
   }
   return editDocument(next, draft => {
-    draft.wristControl = { handSensorId: holder(next, 'hand-sensor')!, forearmSensorId: holder(next, 'forearm-sensor')!, ...WRIST_DEFAULTS };
+    draft.wristControl = { handSensorId: roleHolder(next, 'hand-sensor')!, forearmSensorId: roleHolder(next, 'forearm-sensor')!, ...WRIST_DEFAULTS };
   });
 }
 
@@ -193,11 +161,20 @@ export function removeWristControl(assembly: AssemblyDocument): AssemblyDocument
   return removeInstance(removeInstance(assembly, control.handSensorId), control.forearmSensorId);
 }
 
-/** Whether every pin the two sensors need is on a net: supply, ground, data and clock. */
-export function sensorsWired(assembly: AssemblyDocument, control: WristControl): boolean {
-  return [control.handSensorId, control.forearmSensorId].every(id => {
-    const instance = assembly.instances.find(item => item.id === id)!;
-    const pins = pinsWithRole(assembly, instance, ['supply', 'ground', 'i2c-data', 'i2c-clock']);
-    return pins.length === 4 && pins.every(pin => netOf(assembly, pin));
+/** Whether the two sensors can be read: each has supply and ground, both share a data and a clock net that goes on to
+ * another part, and only the forearm sensor's address pin is pulled high, so the two answer at different addresses. */
+export function sensorsWired(assembly: AssemblyDocument, { handSensorId: hand, forearmSensorId: forearm }: WristControl): boolean {
+  const instance = (id: string): AssemblyInstance => assembly.instances.find(item => item.id === id)!;
+  const netAt = (id: string, role: string): Net | undefined => {
+    const pin = pinsWithRole(assembly, instance(id), role)[0];
+    return pin && netOf(assembly, pin);
+  };
+  const powered = [hand, forearm].every(id => netAt(id, 'supply') && netAt(id, 'ground'));
+  const onBus = ['i2c-data', 'i2c-clock'].every(role => {
+    const net = netAt(hand, role);
+    return net && net === netAt(forearm, role) && net.pins.some(pin => pin.instanceId !== hand && pin.instanceId !== forearm);
   });
+  const high = (id: string): boolean => Boolean(netAt(id, 'i2c-address')?.pins
+    .some(pin => roleOfPin(assembly, instance(pin.instanceId), pin) === 'logic-out'));
+  return powered && onBus && high(forearm) && !high(hand);
 }
