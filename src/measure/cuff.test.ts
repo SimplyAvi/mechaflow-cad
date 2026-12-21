@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, resolvePart, type AroundArm, type AssemblyDocument, type BodyReading, type MeasuredReference } from '../precision/documents';
 import { removeInstance } from '../precision/mates';
+import { partMassKg } from '../precision/massProperties';
 import { acceptProposals, editProposal, rejectProposal } from '../precision/proposals';
 import { loadSketchSolver } from '../precision/sketchSolver';
 import { armShape, AXIS_HEIGHT_MM, ovalPoint } from './armShape';
@@ -262,7 +263,7 @@ describe('the cuff proposal', () => {
     const proposed = proposeCuff(arm());
     const [shell, liner] = proposals(proposed);
     expect([shell!.title, liner!.title, liner!.requires]).toEqual(['Forearm cuff shell', 'Cuff liner, 3 mm soft TPU', [shell!.id]]);
-    expect(shell!.source.parameters.map(item => item.name)).toEqual(['gap', 'wall', 'from', 'to', 'opening', 'vent', 'ventSpacing', 'straps', 'strapWidth', 'liner'].map(name => `cuff.${name}`));
+    expect(shell!.source.parameters.map(item => item.name)).toEqual(['gap', 'wall', 'from', 'to', 'opening', 'vent', 'ventSpacing', 'straps', 'strapWidth', 'liner', 'shellMaterial'].map(name => `cuff.${name}`));
     expect(shell!.rationale.join(' ')).toContain('Skin pressure: not checked.');
     expect(shell!.rationale.join(' ')).toContain('Not a medical device.');
     expect(proposed.instances).toEqual([]);
@@ -432,5 +433,31 @@ describe('updating an accepted cuff', () => {
     const bare = removeInstance(foam, foam.instances[1]!.id);
     expect(settingsOf(bare).liner).toBe('foam');
     expect(parts(update(bare, measured, { liner: 'tpu' })).map(part => part.material!.materialId)).toEqual(['mat-petg-generic', 'mat-tpu-generic']);
+  });
+});
+
+describe('what a cuff weighs', () => {
+  // The study of a 5 kg arm weighed the default shell and liner at 201 g, and a 1.6 mm carbon-filled nylon shell at 60 g.
+  const kg = (role: 'shell' | 'liner', settings: Partial<CuffSettings> = {}) => {
+    const part = piece(role, settings), solid = built(part);
+    return partMassKg(part, () => ({ solid, revision: 'built' }))!;
+  };
+
+  it('is about 200 g for the default shell and liner', () => {
+    const grams = (kg('shell') + kg('liner')) * 1000;
+    expect(grams).toBeGreaterThan(190);
+    expect(grams).toBeLessThan(215);
+  });
+
+  it('is about 60 g for a 1.6 mm carbon-filled nylon shell', () => {
+    const grams = kg('shell', { wallMm: 1.6, shellMaterialId: 'mat-carbon-fiber-nylon' }) * 1000;
+    expect(grams).toBeGreaterThan(55);
+    expect(grams).toBeLessThan(65);
+  });
+
+  it('follows the wall, close to in proportion', () => {
+    const thin = kg('shell', { wallMm: 1.6 }), thick = kg('shell', { wallMm: 3.2 });
+    expect(thick / thin).toBeGreaterThan(1.9);
+    expect(thick / thin).toBeLessThan(2.1);
   });
 });

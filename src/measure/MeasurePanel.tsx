@@ -5,6 +5,7 @@ import { Trash2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AroundArm, BodyPoint, BodyPointKind, CadDocument, PartDocument, ReadingMethod } from '../precision/documents';
 import type { Units } from '../units/units';
+import type { Rebuilt } from '../precision/partSolid';
 import { PhotoDialog } from './photo/PhotoDialog';
 import { sampleArm } from './sample/arms';
 import { samplePhotos } from './sample/camera';
@@ -40,6 +41,9 @@ interface Props {
   documents: readonly CadDocument[];
   units: Units;
   locked: boolean;
+  /** The project's required safety factor and the solids built so far: what the cuff shell is checked and weighed by. */
+  safetyFactor: number;
+  rebuilt: Rebuilt;
   onMakeRings: (replaceEdited: boolean) => void;
   onOpenRing: (part: PartDocument) => void;
   onProposeCuff: () => void;
@@ -51,7 +55,7 @@ interface Props {
   sample?: { armId: string; /** Open the photos at once, as choosing the sample arm does. */ open: boolean; onOpened: () => void };
 }
 
-export function MeasurePanel({ session, document, documents, units, locked, onMakeRings, onOpenRing, onProposeCuff, onReviewCuff, onUpdateCuff, onRemove, onClose, sample }: Props) {
+export function MeasurePanel({ session, document, documents, units, locked, safetyFactor, rebuilt, onMakeRings, onOpenRing, onProposeCuff, onReviewCuff, onUpdateCuff, onRemove, onClose, sample }: Props) {
   const { reference, change, endField, focused, setFocused } = session;
   const id = useId();
   // A row taken off screen never says it lost the focus.
@@ -200,7 +204,7 @@ export function MeasurePanel({ session, document, documents, units, locked, onMa
       </>}
 
       <Rings document={document} documents={documents} session={session} units={units} ready={ready} locked={locked} onMakeRings={onMakeRings} onOpenRing={onOpenRing} />
-      <CuffSection reference={reference} document={document} documents={documents} units={units} locked={locked} ready={ready}
+      <CuffSection reference={reference} document={document} documents={documents} units={units} locked={locked} ready={ready} safetyFactor={safetyFactor} rebuilt={rebuilt}
         onPropose={onProposeCuff} onReview={onReviewCuff} onUpdate={onUpdateCuff} onOpenPart={onOpenRing} />
 
       <section aria-labelledby={`${id}-points`}>

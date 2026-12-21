@@ -25,6 +25,8 @@ import wired from '../../tests/fixtures/documents/wired.mfassembly.json';
 import laidOut from '../../tests/fixtures/documents/laid-out.mfassembly.json';
 import gripper from '../../tests/fixtures/documents/gripper.mfassembly.json';
 import invalidGripperCases from '../../tests/fixtures/documents/invalid-gripper-cases.json';
+import invalidHollowCases from '../../tests/fixtures/documents/invalid-hollow-cases.json';
+import hollowed from '../../tests/fixtures/documents/hollowed.mfassembly.json';
 import invalidWristCases from '../../tests/fixtures/documents/invalid-wrist-cases.json';
 import wristed from '../../tests/fixtures/documents/wristed.mfassembly.json';
 import seedDocuments from '../../tests/fixtures/documents/seed-project.documents.json';
@@ -575,6 +577,21 @@ describe('earlier saved documents', () => {
       { 'document.layout.points.0.joint.axis': [0, 2, 0] },
       { 'document.layout.points.2.on': 's1' },
     ]) expect(() => openDocument(patched(laidOut, set))).toThrow();
+  });
+
+  it('round trips a layout with a hollow link and the material of a link', () => {
+    expect(saveDocument(openDocument(hollowed).document)).toEqual(hollowed);
+    const link = (openDocument(hollowed).document as AssemblyDocument).layout!.standIns[0]!;
+    expect(link).toMatchObject({ materialId: 'mat-aluminum-6061-t6', shape: { hollow: { outerMm: 30, wallMm: 1.5 } } });
+  });
+
+  it.each(invalidHollowCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(hollowed, set as unknown as Record<string, unknown>))).toThrow();
+  });
+
+  // 2.47 adds only a link's optional hollow section and material, so an earlier layout changes its number alone.
+  it.each(['2.45', '2.46'])('opens a %s layout unchanged as the current version', version => {
+    expect(openDocument({ ...laidOut, schema_version: version })).toEqual({ ...laidOut, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   it('keeps the pinion coupling of a slider and the grasp point, opens a 2.23 document without them, and refuses what cannot be', () => {

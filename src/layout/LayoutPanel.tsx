@@ -12,6 +12,7 @@ import {
 import { CableDetail } from './CableDetail';
 import { judgeCable, type CableJudgement } from './cableCheck';
 import { Figure, Name, Selected } from './fields';
+import { LinkSection } from './LinkSection';
 import { AXES, axisName, isLink, linkLengthMm, pointOf, positionOf, type AxisName } from './geometry';
 import { leftOutOf, setGearRatio, type JointLoad } from './loads';
 import { bodyOf } from './mounts';
@@ -112,7 +113,7 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
           </li>)}
         </ul>
         <LiftingNote loads={loads} />
-        <p className="layout-note">A rough static estimate with each arm held level, not a dynamic analysis. Stand-ins without a mass are weighed as solid PLA.</p>
+        <p className="layout-note">A rough static estimate with each arm held level, not a dynamic analysis. Stand-ins without a mass are weighed from their size: as solid PLA, or as the tube and material set for them.</p>
       </section>}
 
       {point && <Selected title={point.name} removeLabel={`Delete ${point.name}`} locked={locked} onRemove={session.remove}>
@@ -306,19 +307,23 @@ function StandInDetail({ item, assembly, session, units, locked, onOpenPart }: {
       {isLink(item) ? <>
         <Figure label="Length" quantity="length" value={linkLengthMm(layout, item)} units={units} disabled={locked}
           onApply={value => value !== null && change(current => setLinkLength(current, item.id, value), 'Set length', `Set ${item.name}'s length.`)} />
-        <Figure label="Width" quantity="length" value={item.shape.widthMm} units={units} disabled={locked}
-          onApply={value => value !== null && change(current => updateStandIn(current, item.id, { widthMm: value }), 'Set width', `Set ${item.name}'s width.`)} />
-        <Figure label="Thickness" quantity="length" value={item.shape.thicknessMm} units={units} disabled={locked}
-          onApply={value => value !== null && change(current => updateStandIn(current, item.id, { thicknessMm: value }), 'Set thickness', `Set ${item.name}'s thickness.`)} />
+        {!item.shape.hollow && <>
+          <Figure label="Width" quantity="length" value={item.shape.widthMm} units={units} disabled={locked}
+            onApply={value => value !== null && change(current => updateStandIn(current, item.id, { widthMm: value }), 'Set width', `Set ${item.name}'s width.`)} />
+          <Figure label="Thickness" quantity="length" value={item.shape.thicknessMm} units={units} disabled={locked}
+            onApply={value => value !== null && change(current => updateStandIn(current, item.id, { thicknessMm: value }), 'Set thickness', `Set ${item.name}'s thickness.`)} />
+        </>}
       </> : item.shape.kind === 'box' && (['X size', 'Y size', 'Z size'] as const).map((label, i) => <Figure key={label} label={label} quantity="length" value={(item.shape as { sizeMm: Vec3 }).sizeMm[i]!} units={units} disabled={locked}
         onApply={value => value !== null && change(current => updateStandIn(current, item.id, { sizeMm: (item.shape as { sizeMm: Vec3 }).sizeMm.map((was, at) => at === i ? value : was) as unknown as Vec3 }), 'Set size', `Set ${item.name}'s size.`)} />)}
       <Figure label="Mass" quantity="mass" value={item.massKg ?? null} units={units} disabled={locked} empty={isLink(item) ? 'from size' : 'not stated'}
         onApply={value => change(current => updateStandIn(current, item.id, { massKg: value }), 'Set mass', `Set ${item.name}'s mass.`)} />
     </div>
+    {isLink(item) && <LinkSection item={item} assembly={assembly} session={session} units={units} locked={locked} />}
     <div className="layout-actions">
       {placed ? <button type="button" disabled={locked} onClick={() => onOpenPart(item.id)}>Open part</button>
-        : <button type="button" className="is-primary" disabled={locked} onClick={() => session.turnInto(item.id)}>Turn into part</button>}
+        : <button type="button" className="is-primary" disabled={locked || Boolean(isLink(item) && item.shape.hollow)} onClick={() => session.turnInto(item.id)}>Turn into part</button>}
     </div>
+    {isLink(item) && item.shape.hollow && !placed && <p className="layout-note">A tube is bought as stock, so there is no printed part to start from it. It stays a tube here, weighed and checked by its section.</p>}
     {placed && <p className="layout-note">Its part follows the stand-in: {isLink(item) ? 'changing the length changes the part.' : 'it stays on this envelope.'}</p>}
     {placed && item.massKg !== undefined && <p className="layout-note">{measuredKg === undefined
       ? 'The joints count the mass stated here until the part has a measured weight.'

@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.46';
+export const DOCUMENT_SCHEMA_VERSION = '2.47';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -779,9 +779,11 @@ export interface LayoutPoint {
   fixed?: boolean;
   joint?: LayoutJoint;
 }
+/** A round tube along a link: its outside diameter and its wall. A wall of half the diameter is a solid rod (2.47). */
+export interface HollowSection { outerMm: number; wallMm: number }
 /** A link between two points, or an envelope standing centred on one. */
 export type LayoutShape =
-  | { kind: 'link'; from: string; to: string; widthMm: number; thicknessMm: number }
+  | { kind: 'link'; from: string; to: string; widthMm: number; thicknessMm: number; hollow?: HollowSection }
   | { kind: 'box'; atId: string; sizeMm: Vec3 };
 /** A named part of the plan, drawn before it is designed. */
 export interface StandIn {
@@ -792,6 +794,8 @@ export interface StandIn {
   partId?: string;
   /** The group of the system tree it stands for, which its part is planned under. */
   nodeId?: string;
+  /** What a link is made of, from the material table (2.47). Without one it is taken as printed PLA. */
+  materialId?: string;
 }
 /** What a cable is made of. `construction` decides which published pulley sizes and friction apply. */
 export type CableConstruction = 'steel-7x7' | 'steel-7x19' | 'hmpe' | 'other';

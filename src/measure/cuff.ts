@@ -40,13 +40,23 @@ export interface CuffSettings {
   straps: number;
   strapWidthMm: number;
   liner: LinerKind;
+  /** What the shell is printed in: one of `CUFF_SHELL_MATERIALS`. */
+  shellMaterialId: string;
 }
 
 export const CUFF_DEFAULTS: CuffSettings = {
-  gapMm: 3, wallMm: 2.4, fromMm: null, toMm: null, openingPercent: 70, ventMm: 12, ventSpacingMm: 32, straps: 2, strapWidthMm: 25, liner: 'tpu',
+  gapMm: 3, wallMm: 2.4, fromMm: null, toMm: null, openingPercent: 70, ventMm: 12, ventSpacingMm: 32, straps: 2, strapWidthMm: 25, liner: 'tpu', shellMaterialId: 'mat-petg-generic',
 };
 export const linerChoiceNames: Readonly<Record<LinerKind, string>> = { tpu: 'Soft TPU', foam: 'Foam' };
 const linerOfName = (name: string): LinerKind | undefined => (Object.keys(linerChoiceNames) as LinerKind[]).find(kind => linerChoiceNames[kind] === name);
+
+/** What a shell can be printed in, with the filament printer the cuff is set up for. */
+export const CUFF_SHELL_MATERIALS: readonly { materialId: string; name: string }[] = [
+  { materialId: 'mat-petg-generic', name: 'Generic PETG printed polymer' },
+  { materialId: 'mat-pla-generic', name: 'Generic PLA printed polymer' },
+  { materialId: 'mat-carbon-fiber-nylon', name: 'Carbon-fiber reinforced nylon' },
+];
+const shellMaterialOfName = (name: string) => CUFF_SHELL_MATERIALS.find(item => item.name === name);
 
 export const CUFF_MATERIALS = {
   shell: { materialId: 'mat-petg-generic', name: 'Generic PETG printed polymer' },
@@ -114,6 +124,7 @@ export function settingsProblem(settings: CuffSettings): string | undefined {
   if (!within(openingPercent, 40, 90)) return 'The opening is 40 to 90 percent of the arm’s width. Nothing closes all the way round the arm.';
   if (ventMm !== 0 && !within(ventMm, 4, 20)) return `A vent is ${mm(4)} to ${mm(20)} across, or 0 for none.`;
   if (ventMm !== 0 && !within(ventSpacingMm, ventMm + END_WEB_MM, 200)) return `Vents are spaced ${mm(ventMm + END_WEB_MM)} to ${mm(200)} apart.`;
+  if (!CUFF_SHELL_MATERIALS.some(item => item.materialId === settings.shellMaterialId)) return `The shell is printed in ${CUFF_SHELL_MATERIALS.map(item => item.name).join(', ')}.`;
   if (!Number.isInteger(straps) || !within(straps, 0, 4)) return 'A cuff has 0 to 4 straps.';
   if (straps > 0 && !within(strapWidthMm, 10, 50)) return `A strap is ${mm(10)} to ${mm(50)} wide.`;
   if (!Number.isFinite(ventSpacingMm)) return 'Vent spacing must be a number.';
@@ -500,7 +511,7 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
       else side.push(...runs('sides', height));
     }
   }
-  if (wallMm < 2) notes.push(`A wall under ${mm(2)} may crack when dropped or flex too much. Nothing here checks that.`);
+  if (wallMm < 2) notes.push(`A wall under ${mm(2)} may crack when dropped or flex too much. Its strength under the arm's lift is checked in the shell numbers; being dropped is not.`);
   return { fromMm, toMm, stations, liftMm, straps, side, bottom, reliefs, fates, strayMm: band.strayMm, notes };
 }
 
@@ -748,7 +759,7 @@ function cuffShape(part: PartDocument, role: CuffRole, settings: CuffSettings, l
   if (rounded.length) {
     features.push({ id: id('relief-edges'), kind: 'fillet', name: 'Rounded relief edges', edges: rounded, radiusMm: roundMm(RELIEF_ROUND_MOST_MM), metadata: {} });
   }
-  const material = role === 'shell' ? CUFF_MATERIALS.shell : CUFF_MATERIALS[liner === 'foam' ? 'foam' : 'tpu'];
+  const material = role === 'shell' ? CUFF_SHELL_MATERIALS.find(item => item.materialId === settings.shellMaterialId) ?? CUFF_MATERIALS.shell : CUFF_MATERIALS[liner === 'foam' ? 'foam' : 'tpu'];
   // The shell lies down with its opening up, so its layers do not pull apart along the arm. The soft
   // liner carries nothing and stands on its end, with no support to cut away. Foam is cut by hand.
   const manufacturing: PrintSetup | undefined = role === 'liner' && liner === 'foam' ? undefined
@@ -806,7 +817,7 @@ function shellRationale(settings: CuffSettings, layout: CuffLayout): string[] {
   };
   return [
     `Covers ${mm(layout.fromMm)} to ${mm(layout.toMm)} above the wrist crease, inside the measured readings. Nothing is guessed past them.`,
-    `The shell stands about ${mm(settings.gapMm)} off the measured skin${layout.strayMm > CLOSE_MM ? `, and up to ${mm(layout.strayMm)} more where the readings change sharply,` : ''} and is ${mm(settings.wallMm)} thick. It is open along the top over ${settings.openingPercent}% of the arm’s width, so a stiff hand can get in and out.`,
+    `The shell stands about ${mm(settings.gapMm)} off the measured skin${layout.strayMm > CLOSE_MM ? `, and up to ${mm(layout.strayMm)} more where the readings change sharply,` : ''} and is ${mm(settings.wallMm)} thick, printed in ${CUFF_SHELL_MATERIALS.find(item => item.materialId === settings.shellMaterialId)?.name ?? CUFF_MATERIALS.shell.name}. It is open along the top over ${settings.openingPercent}% of the arm’s width, so a stiff hand can get in and out.`,
     `Both ends flare out by ${mm(FLARE_MM)} over the last ${mm(FLARE_LENGTH_MM)}, and their edges are rounded.`,
     ...layout.straps.length ? [`${layout.straps.length} ${layout.straps.length === 1 ? 'strap' : 'straps'}: cut hook-and-loop strap ${mm(settings.strapWidthMm)} wide, about ${layout.straps.map(strap => mm(strap.lengthMm)).join(' and ')} long. They should release before they dig in.`] : ['No strap slots, so nothing holds it on the arm.'],
     vents ? `${vents} vents of ${mm(settings.ventMm)}, clear of the ends, the opening and the strap slots.` : 'No vents.',
@@ -875,7 +886,9 @@ function read(given: GivenValues, reference: MeasuredReference) {
   const strapWidthMm = number('strapWidth', 'Strap width', CUFF_DEFAULTS.strapWidthMm, 'mm');
   const liner = linerOfName(String(take('liner', 'Liner', linerChoiceNames[CUFF_DEFAULTS.liner], null)));
   if (!liner) throw Error(`Liner must be one of ${Object.values(linerChoiceNames).join(', ')}.`);
-  const settings: CuffSettings = { gapMm, wallMm, fromMm, toMm, openingPercent, ventMm, ventSpacingMm, straps, strapWidthMm, liner };
+  const shell = shellMaterialOfName(String(take('shellMaterial', 'Shell material', CUFF_SHELL_MATERIALS.find(item => item.materialId === CUFF_DEFAULTS.shellMaterialId)!.name, null)));
+  if (!shell) throw Error(`Shell material must be one of ${CUFF_SHELL_MATERIALS.map(item => item.name).join(', ')}.`);
+  const settings: CuffSettings = { gapMm, wallMm, fromMm, toMm, openingPercent, ventMm, ventSpacingMm, straps, strapWidthMm, liner, shellMaterialId: shell.materialId };
   return { settings, list };
 }
 
@@ -923,6 +936,7 @@ function givenBy(settings: CuffSettings): GivenValues {
   const values: Record<string, number | string | null> = {
     gap: settings.gapMm, wall: settings.wallMm, from: settings.fromMm, to: settings.toMm, opening: settings.openingPercent,
     vent: settings.ventMm, ventSpacing: settings.ventSpacingMm, straps: settings.straps, strapWidth: settings.strapWidthMm, liner: linerChoiceNames[settings.liner],
+    shellMaterial: CUFF_SHELL_MATERIALS.find(item => item.materialId === settings.shellMaterialId)?.name ?? CUFF_MATERIALS.shell.name,
   };
   return Object.fromEntries(Object.entries(values).flatMap(([name, value]) => value === null ? [] : [[`cuff.${name}`, { value, basis: 'edited' as const }]]));
 }
@@ -984,8 +998,9 @@ export function cuffSettingsOf(assembly: AssemblyDocument, placed: readonly Plac
   const saved = assembly.metadata[SETTINGS] as { measurementId?: string; settings?: CuffSettings } | undefined;
   const settings = { ...CUFF_DEFAULTS, ...record?.settings, ...record && saved?.measurementId === record.measurementId ? saved.settings : {} };
   // The liner is whatever is there; one rejected or removed comes back as the last chosen.
-  const liner = placed.find(item => item.role === 'liner');
-  return liner ? { ...settings, liner: liner.part.material?.materialId === CUFF_MATERIALS.foam.materialId ? 'foam' : 'tpu' } : settings;
+  const liner = placed.find(item => item.role === 'liner'), shellPart = placed.find(item => item.role === 'shell');
+  const shellMaterialId = CUFF_SHELL_MATERIALS.find(item => item.materialId === shellPart?.part.material?.materialId)?.materialId ?? settings.shellMaterialId;
+  return liner ? { ...settings, shellMaterialId, liner: liner.part.material?.materialId === CUFF_MATERIALS.foam.materialId ? 'foam' : 'tpu' } : { ...settings, shellMaterialId };
 }
 
 /** How the cuff in an assembly stands against the table and the numbers. */

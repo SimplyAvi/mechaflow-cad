@@ -1,0 +1,34 @@
+[
+  {
+    "name": "a wall past half the tube across",
+    "set": {
+      "/document/layout/standIns/0/shape/hollow/wallMm": 16
+    }
+  },
+  {
+    "name": "a tube with no wall",
+    "set": {
+      "/document/layout/standIns/0/shape/hollow/wallMm": 0
+    }
+  },
+  {
+    "name": "a tube with no diameter",
+    "set": {
+      "/document/layout/standIns/0/shape/hollow": {
+        "wallMm": 1
+      }
+    }
+  },
+  {
+    "name": "a tube that is not one",
+    "set": {
+      "/document/layout/standIns/0/shape/hollow": 3
+    }
+  },
+  {
+    "name": "a material that is not a name",
+    "set": {
+      "/document/layout/standIns/0/materialId": ""
+    }
+  }
+]

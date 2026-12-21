@@ -51,7 +51,7 @@ function layoutPointFor(assembly: AssemblyDocument, instance: AssemblyInstance, 
 
 const said = (line: string | null): string[] => line === null ? [] : [line];
 
-type MotorNeed = Need & { /** Stand-ins weighed from their size, as solid PLA. */ estimated?: string[] };
+type MotorNeed = Need & { /** Stand-ins weighed from their size, as solid PLA, and those weighed from the section and material set for them. */ estimated?: string[]; sized?: string[] };
 
 /** What the motor `instance` has to give to turn the mate `mateId`. */
 export function motorNeed(assembly: AssemblyDocument, instance: AssemblyInstance, mateId: string, context: Omit<MotorContext, 'units'>): MotorNeed {
@@ -60,7 +60,7 @@ export function motorNeed(assembly: AssemblyDocument, instance: AssemblyInstance
     const load = jointLoadFor(assembly, point.id, instance, mateId, context)!;
     if (load.pending.length) return { ok: false, why: `${load.pending[0]} is still being built, so its weight is not known yet.` };
     const mate = assembly.mates.find(item => item.id === mateId);
-    if (load.need) return { ok: true, need: { ...load.need, mateId, jointName: mate?.name ?? point.name }, estimated: load.estimated };
+    if (load.need) return { ok: true, need: { ...load.need, mateId, jointName: mate?.name ?? point.name }, estimated: load.estimated, sized: load.sized };
     if (load.unsettled) return { ok: false, why: tooManySlides(mate?.name ?? point.name), unsettled: true };
     // A joint the layout made has no other figures than the layout's.
     if (!mate || mate.metadata[LAYOUT_JOINT] !== undefined) return { ok: false, why: load.why! };
@@ -113,6 +113,7 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
     ...lifts ? [] : [judgedSum],
     ...need.missing.length ? [`Left out, no mass yet: ${listed(need.missing)}.`] : [],
     ...found.estimated?.length ? [`Weighed from their size, as solid PLA: ${listed(found.estimated)}.`] : [],
+    ...found.sized?.length ? [`Weighed from their size as set: ${listed(found.sized)}.`] : [],
     'The motor\u2019s own weight is not added to the joint it drives; another motor beyond the joint is.',
     `A rough static estimate with the lever held level, not a dynamic analysis.${need.vertical
       ? ' The joint axis is vertical as drawn, where weight turns nothing; the worst pose is kept in case it is mounted another way.' : ''}`,

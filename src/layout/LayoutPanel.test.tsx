@@ -377,4 +377,33 @@ describe('the layout panel', () => {
     type('Mass (kg)', '5');
     expect(joints()[0]).not.toBe(atTwo);
   });
+  it('makes a link a tube of a material, judges it and finds the lightest wall that holds', async () => {
+    await layOut();
+    press('Add a first link');
+    type('Length (mm)', '500');
+    const link = () => within(panel()).getByRole('region', { name: 'Link 1' });
+    const figure = () => within(panel()).getByRole('button', { name: /^Joint 1/ }).textContent;
+    const barFigure = figure();
+    // A tube is bought, so it has nothing to turn into a part, and its section replaces the bar's width and thickness.
+    fireEvent.change(within(link()).getByRole('combobox', { name: 'Section' }), { target: { value: 'tube' } });
+    expect(within(link()).queryByRole('textbox', { name: /^Width/ })).not.toBeInTheDocument();
+    expect(within(link()).getByRole('button', { name: 'Turn into part' })).toBeDisabled();
+    fireEvent.change(within(link()).getByRole('combobox', { name: 'Made of' }), { target: { value: 'mat-aluminum-6061-t6' } });
+    expect(figure()).not.toBe(barFigure);
+    type('Wall (mm)', '5');
+    const strength = () => within(panel()).getByRole('region', { name: 'Strength of Link 1' });
+    expect(strength()).toHaveTextContent(/holds:|too weak:|stands upright|Left out/);
+    // The search puts nothing in the drawing until it is used, and then says what the wall saves.
+    press('Lightest wall', strength());
+    expect(strength()).toHaveTextContent(/Thinnest wall that holds: .* saves/);
+    const wallNow = (within(link()).getByRole('textbox', { name: 'Wall (mm)' }) as HTMLInputElement).value;
+    expect(wallNow).toBe('5');
+    press(/^Use /, strength());
+    expect((within(link()).getByRole('textbox', { name: 'Wall (mm)' }) as HTMLInputElement).value).not.toBe('5');
+    // One Undo takes the wall back.
+    undo();
+    expect((within(link()).getByRole('textbox', { name: 'Wall (mm)' }) as HTMLInputElement).value).toBe('5');
+    fireEvent.change(within(link()).getByRole('combobox', { name: 'Section' }), { target: { value: 'bar' } });
+    expect(within(link()).queryByRole('region', { name: 'Strength of Link 1' })).not.toBeInTheDocument();
+  });
 });

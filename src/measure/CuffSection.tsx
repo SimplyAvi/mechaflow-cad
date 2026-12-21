@@ -7,7 +7,11 @@ import {
   CUFF_RECIPE, cuffLayout, cuffPlan, cuffRecord, cuffSettingsOf, linerChoiceNames, pendingCuff, pendingCuffOutdated, placedCuff,
   PRESSURE_NOT_CHECKED, reliefNotes, startingSettings, type CuffSettings, type LinerKind, type PlacedCuff,
 } from './cuff';
+import { CuffShellStrength } from './CuffShellStrength';
 import { AskReplace, LengthField } from './fields';
+import { CUFF_SHELL_MATERIALS } from './cuff';
+import { partMassKg } from '../precision/massProperties';
+import type { Rebuilt } from '../precision/partSolid';
 
 interface Props {
   reference: MeasuredReference;
@@ -17,6 +21,9 @@ interface Props {
   units: Units;
   locked: boolean;
   ready: number;
+  /** The project's required safety factor, and the solids built so far, to weigh the shell by. */
+  safetyFactor: number;
+  rebuilt: Rebuilt;
   onPropose: () => void;
   onReview: () => void;
   onUpdate: (settings: CuffSettings, replaceEdited: boolean) => void;
@@ -73,7 +80,7 @@ function Screening({ onClear, onCancel }: { onClear: () => void; onCancel: () =>
   </form>;
 }
 
-export function CuffSection({ reference, document, documents, units, locked, ready, onPropose, onReview, onUpdate, onOpenPart }: Props) {
+export function CuffSection({ reference, document, documents, units, locked, ready, safetyFactor, rebuilt, onPropose, onReview, onUpdate, onOpenPart }: Props) {
   const id = useId();
   const placed = document.kind === 'assembly' ? placedCuff(document, reference.id, documents) : [];
   const pending = pendingCuff(document);
@@ -121,9 +128,16 @@ export function CuffSection({ reference, document, documents, units, locked, rea
         </li>)}
       </ul>
       <Numbers key={JSON.stringify(cuffSettingsOf(document, placed))} saved={cuffSettingsOf(document, placed)} reference={reference}
-        assembly={document} documents={documents} units={units} locked={locked} onUpdate={onUpdate} />
+        assembly={document} documents={documents} units={units} locked={locked} onUpdate={onUpdate}
+        safetyFactor={safetyFactor} shellKg={shellWeight(placed, rebuilt)} />
     </>}
   </section>;
+}
+
+/** What the placed shell weighs, kg, or null while it is not built. */
+function shellWeight(placed: readonly PlacedCuff[], rebuilt: Rebuilt): number | null {
+  const shell = placed.find(item => item.role === 'shell');
+  return shell ? partMassKg(shell.part, rebuilt) : null;
 }
 
 /** The plan for these numbers, or what stops one. */
@@ -131,12 +145,12 @@ function planned(...given: Parameters<typeof cuffPlan>): { made: ReturnType<type
   try { return { made: cuffPlan(...given), problem: '' }; } catch (cause) { return { made: null, problem: cause instanceof Error ? cause.message : String(cause) }; }
 }
 
-type Draft = { [K in Exclude<keyof CuffSettings, 'liner' | 'openingPercent' | 'straps'>]: number | null } & { openingPercent: string; straps: string; liner: LinerKind };
+type Draft = { [K in Exclude<keyof CuffSettings, 'liner' | 'openingPercent' | 'straps' | 'shellMaterialId'>]: number | null } & { openingPercent: string; straps: string; liner: LinerKind; shellMaterialId: string };
 
 /** The accepted cuff's numbers, and remaking it from them. */
-function Numbers({ saved, reference, assembly, documents, units, locked, onUpdate }: {
+function Numbers({ saved, reference, assembly, documents, units, locked, onUpdate, safetyFactor, shellKg }: {
   saved: CuffSettings; reference: MeasuredReference; assembly: Extract<CadDocument, { kind: 'assembly' }>; documents: readonly CadDocument[];
-  units: Units; locked: boolean; onUpdate: Props['onUpdate'];
+  units: Units; locked: boolean; onUpdate: Props['onUpdate']; safetyFactor: number; shellKg: number | null;
 }) {
   const id = useId();
   const [draft, setDraft] = useState<Draft>({ ...saved, openingPercent: String(saved.openingPercent), straps: String(saved.straps) });
@@ -189,6 +203,11 @@ function Numbers({ saved, reference, assembly, documents, units, locked, onUpdat
           {Object.entries(linerChoiceNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
+      <label>Shell material
+        <select value={draft.shellMaterialId} disabled={locked} onChange={event => set('shellMaterialId', event.target.value)}>
+          {CUFF_SHELL_MATERIALS.map(item => <option key={item.materialId} value={item.materialId}>{item.name}</option>)}
+        </select>
+      </label>
       {length('ventMm', 'Vent size')}
       {length('ventSpacingMm', 'Vent spacing')}
       <label>Straps
@@ -197,6 +216,8 @@ function Numbers({ saved, reference, assembly, documents, units, locked, onUpdat
       {length('strapWidthMm', 'Strap width')}
     </div>
     {problem && <p className="measure-problem" role="alert">{problem}</p>}
+    {made && <CuffShellStrength reference={reference} settings={settings} safetyFactor={safetyFactor} shellKg={shellKg} units={units} locked={locked}
+      onUseWall={wallMm => set('wallMm', wallMm)} />}
     {made?.layout.notes.map(note => <p key={note} className="measure-note">{note}</p>)}
     {made && <Reliefs reference={reference} settings={settings} />}
     <div className="measure-actions">
