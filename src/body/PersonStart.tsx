@@ -6,6 +6,7 @@ import { personBrief } from './person';
 import { isPaired, measuresFromPhotos, REGIONS, regionOf, regionTitle, type BodyRegionId } from './regions';
 import { DEFAULT_HEIGHT_MM, HEIGHT_RANGE_MM } from './proportions';
 import type { PersonBrief } from '../precision/documents';
+import { SAMPLE_ARMS } from '../measure/sample/arms';
 import './body.css';
 
 /** How the person's size is to be taken: from photos of their arm, from a simulated arm, or from the standard proportions. */
@@ -61,7 +62,7 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
           </button></li>
           <li><button type="button" className="start-choice" onClick={() => onStart(person(), 'sample')}>
             <span className="start-title">Try a simulated arm</span>
-            <span className="start-hint">Twenty-four simulated forearms, no photos needed.</span>
+            <span className="start-hint">{SAMPLE_ARMS.filter(arm => arm.side === side).length} simulated {side} forearms, no photos needed.</span>
           </button></li>
         </ul>
       </> : <>

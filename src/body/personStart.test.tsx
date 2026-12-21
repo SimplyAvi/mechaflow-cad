@@ -100,8 +100,20 @@ describe('designing for a person', () => {
     expect(within(sizing).getByRole('radio', { name: 'Left' })).toBeChecked();
     fireEvent.click(within(sizing).getByRole('radio', { name: 'Right' }));
     expect(screen.getByRole('group', { name: 'Right forearm' })).toBeVisible();
+    expect(within(sizing).getByRole('button', { name: /Try a simulated arm/ })).toHaveTextContent('12 simulated right forearms');
     fireEvent.click(within(sizing).getByRole('button', { name: 'Back to the body' }));
     expect(screen.getByRole('button', { name: 'Forearm' })).toHaveFocus();
+  });
+
+  it('names the arm offered first when no arm of that side is an average man’s', async () => {
+    await workspace();
+    press('Design for a person');
+    fireEvent.click(figure('forearm', 'right'));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Right forearm' })).getByRole('button', { name: /Try a simulated arm/ }));
+    const chooser = screen.getByRole('dialog', { name: 'Try with a sample arm' });
+    // The sample arms table has the man's arm of average length and girth on the left only.
+    expect(within(chooser).queryByRole('button', { name: 'Start with an average man’s arm' })).not.toBeInTheDocument();
+    expect(within(chooser).getByRole('button', { name: 'Start with the nearest to an average man’s arm: Man’s right arm, average length, very slim' })).toBeInTheDocument();
   });
 
   it('measures the arm of the side picked, and the design keeps the person it is for', async () => {
