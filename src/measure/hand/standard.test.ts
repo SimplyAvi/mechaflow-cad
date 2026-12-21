@@ -7,8 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { newAssembly, type Proposal } from '../../precision/documents';
 import { withReference } from '../reference';
 import type { SampleArm } from '../sample/arms';
-import { ASSIST_DEFAULTS, type HandAssistSettings } from './assist';
-import { withHandAssistSettings } from './parts';
+import { updateCuff } from '../cuff';
+import { ASSIST_DEFAULTS, SPRINGS, type HandAssistSettings } from './assist';
+import { springLabel, withHandAssistSettings } from './parts';
 import { arm, assemblyFor, measured } from './standardTestSupport';
 import { fitCuff, inputsOf, makeStep, standardDesign, standardProgress, STEPS, updateToStandard, type StandardInputs } from './standard';
 
@@ -66,6 +67,30 @@ describe('the hand assist standard', () => {
     expect(standardDesign(inputs(arm('arm-12'), { springItemId: 'constant-force-1845n2' })).code).not.toBe(base);
     // Three people, three designs.
     expect(new Set(HANDS.map(hand => standardDesign(inputs(arm(hand.id), hand.measured)).code)).size).toBe(3);
+  });
+
+  it('says when no spring is within the limits at rest, and uses the lightest the table marks as used', () => {
+    // A pull of 0.2 N leaves 0.1 N at rest: under what even the lightest, 0.89 N spring gives through the guides.
+    const design = standardDesign(inputs(arm('arm-12'), { openPullN: 0.2 }));
+    expect(design.springs.some(option => option.fits)).toBe(false);
+    expect(design.figures.spring.forceN).toBe(0.89);
+    const springs = design.steps.find(step => step.id === 'springs')!;
+    expect(springs.why).toContain('None of the three is within all of them, so the standard uses the lightest, the 0.89 N constant-force spring, which pulls least. The checks say what follows.');
+    expect(springs.why.join(' ')).not.toMatch(/strongest of the three within all of them/);
+    expect(springs.tables[0]!.rows.filter(row => row.label.endsWith('(used)')).map(row => row.label)).toEqual([`${springLabel(SPRINGS[0].itemId)} (used)`]);
+    expect(design.figures.checks.find(check => check.id === 'rests-closed')!.pass).toBe(false);
+  });
+
+  it('says the cuff keeps its own settings once its wall is edited', () => {
+    let assembly = fitCuff(assemblyFor(arm('arm-12')));
+    const cuffWhy = () => standardDesign(inputsOf(assembly)!).steps.find(step => step.id === 'cuff')!;
+    expect(cuffWhy().why.join(' ')).toMatch(/with the standard’s starting cuff settings/);
+    const reference = assembly.measuredReference!;
+    assembly = updateCuff(assembly, reference, [], { ...inputsOf(assembly)!.cuff, wallMm: 3 });
+    const cuff = cuffWhy();
+    expect(cuff.decided.find(item => item.label === 'Shell wall')!.value).toEqual({ mm: 3, digits: 1 });
+    expect(cuff.why.join(' ')).not.toMatch(/starting cuff settings/);
+    expect(cuff.why.join(' ')).toMatch(/The cuff placed in the design is kept with its own settings\./);
   });
 
   it('says what is missing before it can start', () => {

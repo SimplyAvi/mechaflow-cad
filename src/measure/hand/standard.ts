@@ -16,8 +16,8 @@ import {
   proposeCuff, settingsProblem as cuffProblem, shellRationale, startingSettings, updateCuff, type CuffLayout, type CuffSettings,
 } from '../cuff';
 import {
-  ASSIST_DEFAULTS, handAssist, KPA_PER_MMHG, mmHg, PULL_AT_CLOSED, settingsProblem, SKIN, SPRINGS,
-  type AssistFigures, type CableTables, type Check, type HandAssistSettings, type Spring,
+  ASSIST_DEFAULTS, handAssist, mmHg, PULL_AT_CLOSED, settingsProblem, SKIN, SPRINGS,
+  type AssistFigures, type CableTables, type Check, type HandAssistSettings, type SpringAtRest,
 } from './assist';
 import { CABLE_ITEM_ID, KEEL, PIECE, type DeviceLayout, type RingPlace } from './device';
 import { digitNames, FINGERS, fingerNames, handModel, handProblem, type Digit, type HandModel } from './handShape';
@@ -67,12 +67,9 @@ export interface StepDesign extends StepInfo {
 }
 
 /** Each spring the library has, against the limits at rest. */
-export interface SpringOption {
-  spring: Spring;
-  /** The most it pulls a finger at rest, N, and presses the skin under a middle ring, mmHg. */
-  restN: number; restMmHg: number;
-  /** Which limits it is within, and whether it is the one the design uses. */
-  fingerOk: boolean; closedOk: boolean; skinOk: boolean; fits: boolean; used: boolean;
+export interface SpringOption extends SpringAtRest {
+  /** The most it presses the skin under a middle ring at rest, mmHg, and whether it is the one the design uses. */
+  restMmHg: number; used: boolean;
 }
 
 export interface StandardInputs {
@@ -142,21 +139,6 @@ const ringName = (ring: RingPlace) => ring.role === 'thumb' ? 'Thumb ring' : `${
 /** The lines of a proposal's reasons that are about it alone: not the summary of checks, the power or the clinician. */
 const ownLines = (lines: string[]) => lines.filter(line => !/^(All \d+ checks pass|\d+ of \d+ checks fail|Nothing is powered|Not a medical device)/.test(line));
 
-/** Each spring against the limits at rest: the pull scales with the spring, so it is worked out per newton. */
-function springOptions(figures: AssistFigures, layout: DeviceLayout, settings: HandAssistSettings): SpringOption[] {
-  const perNewton = figures.fingers.map(item => ({ finger: item.finger, pull: item.steadyN[0] / figures.spring.forceN }));
-  const closedN = PULL_AT_CLOSED * settings.openPullN;
-  return SPRINGS.map(spring => {
-    const restN = Math.max(...perNewton.map(item => item.pull * spring.forceN));
-    const restMmHg = Math.max(...perNewton.map(item => {
-      const ring = layout.rings.find(place => place.digit === item.finger && place.role === 'anchor')!;
-      return mmHg(item.pull * spring.forceN / (ring.lengthMm * ring.skinMm) * 1000);
-    }));
-    const fingerOk = restN <= SKIN.fingerN + 1e-9, closedOk = restN <= closedN + 1e-9, skinOk = restMmHg * KPA_PER_MMHG <= SKIN.longMmHg * KPA_PER_MMHG + 1e-9;
-    return { spring, restN, restMmHg, fingerOk, closedOk, skinOk, fits: fingerOk && closedOk && skinOk, used: spring.itemId === figures.spring.itemId };
-  });
-}
-
 /** The checks with the two this step is named for first. */
 export function checksInOrder(figures: AssistFigures): Check[] {
   const first = ['wrist-effort', 'finger-force'];
@@ -172,7 +154,7 @@ export function standardDesign(inputs: StandardInputs): StandardDesign {
   const model = handModel(sizes, reference);
   const layoutOfCuff = cuffLayout(reference, inputs.cuff);
   const { layout, tables, figures } = handAssist(model, { layout: layoutOfCuff, settings: inputs.cuff }, settings);
-  const springs = springOptions(figures, layout, settings);
+  const springs = figures.springs.map(option => ({ ...option, restMmHg: mmHg(option.restKPa), used: option.spring.itemId === figures.spring.itemId }));
   const pieces = pieceSummary(layout, figures.spring.itemId);
   const cuffPieces = (['shell', 'liner'] as const).map(role => {
     const part = cuffPart(newPart(), reference.id, role, inputs.cuff, layoutOfCuff);
@@ -268,7 +250,9 @@ function cuffStep({ reference, cuff }: StandardInputs, layout: CuffLayout): Made
     why: [
       'The springs ride on the cuff’s shell, so it is made before the rest of the hand assist.',
       ...shellRationale(cuff, layout).slice(0, 4),
-      `It is made to the ${count(drawableReadings(reference.readings).length, 'reading')} of the forearm, with the standard’s starting cuff settings.`,
+      canonicalJson(cuff) === canonicalJson(startingSettings(reference))
+        ? `It is made to the ${count(drawableReadings(reference.readings).length, 'reading')} of the forearm, with the standard’s starting cuff settings.`
+        : `It is made to the ${count(drawableReadings(reference.readings).length, 'reading')} of the forearm. The cuff placed in the design is kept with its own settings.`,
     ],
   };
 }
@@ -353,7 +337,9 @@ function springsStep(layout: DeviceLayout, figures: AssistFigures, settings: Han
     }],
     why: [
       `The limits at rest: at most ${n(SKIN.fingerN)} N (200 g) on a finger, at most half the pull that starts to open it, ${n(PULL_AT_CLOSED * settings.openPullN)} N here, and at most ${SKIN.longMmHg} mmHg under a middle ring, the limit for all-day wear.`,
-      figures.chosen
+      figures.chosen && !options.find(option => option.used)!.fits
+        ? `None of the three is within all of them, so the standard uses the lightest, the ${springLabel(spring.itemId)}, which pulls least. The checks say what follows.`
+        : figures.chosen
         ? `The standard takes the strongest of the three within all of them, because a stronger spring keeps the cables tauter${stronger.length ? `. The stronger ${stronger.length === 1 ? 'one is' : 'ones are'} not within them` : ''}.`
         : 'You chose this spring. The table shows how it stands against the limits.',
       ...ownLines(rationale('springs', layout, figures, settings)).slice(0, 1),
