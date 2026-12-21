@@ -1,7 +1,7 @@
 [
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.51",
+  "schema_version": "2.52",
     "document": {
       "kind": "part",
       "id": "project-open-gripper-demo/part-finger-link",
@@ -182,7 +182,7 @@
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.51",
+  "schema_version": "2.52",
     "document": {
       "kind": "part",
       "id": "project-open-gripper-demo/part-palm-plate",
@@ -351,7 +351,7 @@
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.51",
+  "schema_version": "2.52",
     "document": {
       "kind": "part",
       "id": "project-open-gripper-demo/part-actuator-bracket",
@@ -472,7 +472,7 @@
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.51",
+  "schema_version": "2.52",
     "document": {
       "kind": "part",
       "id": "project-open-gripper-demo/part-controller-pcb",
@@ -672,7 +672,7 @@
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.51",
+  "schema_version": "2.52",
     "document": {
       "kind": "assembly",
       "id": "project-open-gripper-demo/asm-open-gripper-demo",
@@ -1692,7 +1692,7 @@
   },
   {
     "format": "mechaflow-cad.document",
-    "schema_version": "2.51",
+  "schema_version": "2.52",
     "document": {
       "kind": "assembly",
       "id": "project-open-gripper-demo/asm-finger",

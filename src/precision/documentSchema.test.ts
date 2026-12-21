@@ -27,6 +27,7 @@ import gripper from '../../tests/fixtures/documents/gripper.mfassembly.json';
 import invalidGripperCases from '../../tests/fixtures/documents/invalid-gripper-cases.json';
 import invalidHollowCases from '../../tests/fixtures/documents/invalid-hollow-cases.json';
 import hollowed from '../../tests/fixtures/documents/hollowed.mfassembly.json';
+import lifted from '../../tests/fixtures/documents/lifted.mfassembly.json';
 import invalidWristCases from '../../tests/fixtures/documents/invalid-wrist-cases.json';
 import wound from '../../tests/fixtures/documents/wound.mfassembly.json';
 import wristed from '../../tests/fixtures/documents/wristed.mfassembly.json';
@@ -643,8 +644,22 @@ describe('earlier saved documents', () => {
     expect(() => openDocument(twice)).toThrow();
   });
 
-  // 2.47 added only a link's optional hollow section and material, and 2.48 a cable's optional drive, so an earlier layout changes its number alone.
-  it.each(['2.45', '2.46', '2.47', '2.48'])('opens a %s layout unchanged as the current version', version => {
+  it('keeps the load set for lifting, and refuses one that is not a weight', () => {
+    expect(saveDocument(openDocument(JSON.parse(JSON.stringify(lifted))).document)).toEqual(lifted);
+    expect((openDocument(JSON.parse(JSON.stringify(lifted))).document as AssemblyDocument).liftLoadKg).toBe(9.0718474);
+    for (const value of [0, -1, 1000.5, Infinity, 'heavy']) expect(() => openDocument(patched(lifted, { '/document/liftLoadKg': value })), String(value)).toThrow();
+    // Left out it is 25 lb, so a design that never set one is saved without it.
+    expect((saveDocument(openDocument(JSON.parse(JSON.stringify(laidOut))).document) as { document: object }).document).not.toHaveProperty('liftLoadKg');
+  });
+
+  it.each(['2.49', '2.51'])('opens a %s file with a load set for lifting, keeping the load', version => {
+    const opened = openDocument({ ...lifted, schema_version: version });
+    expect(opened).toEqual({ ...lifted, schema_version: DOCUMENT_SCHEMA_VERSION });
+    expect((opened.document as AssemblyDocument).liftLoadKg).toBe(9.0718474);
+  });
+
+  // 2.52 adds only the assembly's optional lifting load, so an earlier layout changes its number alone.
+  it.each(['2.45', '2.46', '2.47', '2.48', '2.49', '2.50', '2.51'])('opens a %s layout unchanged as the current version', version => {
     expect(openDocument({ ...laidOut, schema_version: version })).toEqual({ ...laidOut, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 

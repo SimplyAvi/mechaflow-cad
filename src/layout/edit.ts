@@ -31,6 +31,18 @@ export function changeLayout(assembly: AssemblyDocument, change: (layout: Layout
   });
 }
 
+/** The most load a person is taken to hold in the hand, kg: a tonne, which the document format allows. */
+export const MOST_LIFT_KG = 1000;
+
+/** Set the load a person holds in the hand when the motors of an arm are checked for lifting, kg, or take it back to 25 lb with null. */
+export function setLiftLoad(assembly: AssemblyDocument, kg: number | null): AssemblyDocument {
+  if (kg !== null && !(kg > 0 && kg <= MOST_LIFT_KG)) throw Error('The load in the hand is more than nothing and at most a tonne.');
+  return editDocument(assembly, draft => {
+    if (kg === null) delete draft.liftLoadKg;
+    else draft.liftLoadKg = kg;
+  });
+}
+
 /** "Joint 3": numbered past the highest one so far, so a removed name is not reused. */
 function nextName(items: { name: string }[], label: string): string {
   const used = items.map(item => Number(new RegExp(`^${label} (\\d+)$`).exec(item.name)?.[1] ?? 0));

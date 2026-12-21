@@ -135,6 +135,11 @@ function wheelsOf(layout: Layout, cable: LayoutCable): Wheel[] {
   });
 }
 
+/** The way each pulley of a cable is gone round, as the axle times the side: counterclockwise about the axle is positive. */
+export function wheelSenses(layout: Layout, cable: LayoutCable): Map<string, Vector3> {
+  return new Map(wheelsOf(layout, cable).map(wheel => [wheel.pointId, wheel.axis.clone().multiplyScalar(wheel.side)]));
+}
+
 /** Where the straight run to or from `from` leaves the pulley's rim. */
 function tangent(from: Vector3, wheel: Wheel, arriving: boolean): { at: Vector3; inside: boolean } {
   const reach = from.clone().sub(wheel.center);
@@ -356,7 +361,7 @@ export interface CableHold {
   tensionN: number | null;
 }
 
-/** What is lifted, as a joint's weights are worked out: the design's own load, a person lifting 25 lb, or 20 lb. */
+/** What is lifted, as a joint's weights are worked out: the design's own load, a person lifting the load set for the arm (25 lb unless another is set), or the lighter one beside it (20 lb). */
 export type Scenario = 'design' | 'lift' | 'lighter';
 
 /** How a joint treats the cables a motor winds. */
@@ -378,13 +383,15 @@ export interface Wound {
 
 /** The torque that holds a turning joint against gravity and its cables, N·m. Each weight is taken as
  * drawn and held level on the side it is drawn toward, the worst poses, and friction either way. */
-export function holdingTorque(layout: Layout, origin: Vector3, axis: Vector3, carried: ReadonlySet<string>, held: Held[], winding: Winding = {}) {
+export function holdingTorque(layout: Layout, origin: Vector3, axis: Vector3, carried: ReadonlySet<string>, held: Held[], winding: Winding = {}, asPosed = false) {
   const cables = cablesAcross(layout, carried);
   const driven = cables.findIndex(cable => cable.id === winding.driving);
   const side = new Vector3().crossVectors(axis, UP), level = side.lengthSq() > 1e-6;
   side.normalize();
   const falling = (arm: Vector3) => axis.dot(new Vector3().crossVectors(arm, UP.clone().negate()));
   const poses = ({ nm, moment, outward }: Held): { nm: number; rotation?: Quaternion }[] => {
+    // A pose already chosen, such as the elbow bent, is judged as it stands, not also turned to the worst level.
+    if (asPosed) return [{ nm: falling(moment) }];
     const heading = moment.lengthSq() > 1e-12 ? moment.clone().normalize() : outward;
     // About a vertical axis the weight turns nothing as drawn; either way round is kept for another mounting.
     if (!level) return [{ nm }, { nm: -nm }];
