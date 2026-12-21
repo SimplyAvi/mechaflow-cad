@@ -16,7 +16,7 @@ import {
   proposeCuff, settingsProblem as cuffProblem, shellRationale, startingSettings, updateCuff, type CuffLayout, type CuffSettings,
 } from '../cuff';
 import {
-  ASSIST_DEFAULTS, handAssist, mmHg, PULL_AT_CLOSED, settingsProblem, SKIN, SPRINGS,
+  ASSIST_DEFAULTS, handAssist, mmHg, PULL_AT_CLOSED, settingsProblem, SKIN,
   type AssistFigures, type CableTables, type Check, type HandAssistSettings, type SpringAtRest,
 } from './assist';
 import { CABLE_ITEM_ID, KEEL, PIECE, type DeviceLayout, type RingPlace } from './device';
