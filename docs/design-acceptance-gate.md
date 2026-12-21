@@ -1,11 +1,12 @@
 # Design acceptance gate
 
-The design acceptance gate builds the app, starts the real FastAPI backend, and drives seven design journeys in headless Chromium, each as a CI job of its own (`Gate journey - ...`). The `Design acceptance gate` check that CI requires passes only when every one of them did:
+The design acceptance gate builds the app, starts the real FastAPI backend, and drives eight design journeys in headless Chromium, each as a CI job of its own (`Gate journey - ...`). The `Design acceptance gate` check that CI requires passes only when every one of them did:
 
 - an industrial pick-and-place arm, in three parts (`e2e/journeys/robot-arm.ts`): model, join and check; wire and print; then grip and source
 - a human hand with jointed fingers (`e2e/journeys/human-hand.ts`)
 - a car that has to reach a top speed (`e2e/journeys/vehicle.ts`)
 - a forearm measured with a tape, from photo files, and live with a simulated camera, for something worn, and a [sample forearm](sample-arms.md) tried from its photos to its cuff (`e2e/journeys/forearm.ts`)
+- a new design started for a person on the [body outline](body-outline.md), and one for standard robotics (`e2e/journeys/body-start.ts`)
 
 ## What a green run proves
 
