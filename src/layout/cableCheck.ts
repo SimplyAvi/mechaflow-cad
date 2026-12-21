@@ -88,7 +88,7 @@ export function judgeCable(layout: Layout, cable: LayoutCable, units: Units, pro
 
   const summary = `${cable.name} carries up to ${force(highestN)}.`;
   const verdict: Pick<CableJudgement, 'state' | 'why' | 'fix' | 'caution'> = cable.tensionN === 0
-    ? { state: 'note', why: [`${cable.name} has no tension, so it pulls on nothing.`, ...offRim].join(' ') }
+    ? { state: 'note', why: [`${cable.name} has no tension, so it pulls on nothing.`, ...cable.drive ? ['Either the joint it is wound for needs nothing from it, or it pulls the way gravity does there and cannot hold it.'] : [], ...offRim].join(' ') }
     : failing.length
       ? {
         state: 'fail', why: [summary, `${failing.map(row => `${row.name}: ${row.takes} against ${row.limit}`).join('. ')}.`, caution].filter(Boolean).join(' '),
@@ -103,6 +103,7 @@ export function judgeCable(layout: Layout, cable: LayoutCable, units: Units, pro
 
   const steps = [
     `It runs ${stops.map(nameOf).join(' → ')}, ${length(analysis.lengthMm)} as drawn.`,
+    ...cable.drive ? [`The motor at ${nameOf(cable.drive.pointId)} winds it on a ${length(cable.drive.drumDiameterMm)} drum at ${nameOf(cable.via[0]!)}, so its tension is what holds the load, and the most it pulls is taken here.`] : [],
     ...route.bends.filter(bend => passedOn(cable, bend.pointId, bend.wrapRad) < 1).map(bend => {
       const fitting = fittingAt(cable, bend.pointId), kind = kindOf(fitting), share = percent(passedOn(cable, bend.pointId, bend.wrapRad));
       const basis = kind === 'guide'

@@ -3,7 +3,7 @@
 import { Vector3 } from 'three';
 import { ratingOf, type LibraryItem } from '../library/catalog';
 import { editDocument } from '../precision/documentFile';
-import { identity, type AssemblyDocument, type CableFitting, type HollowSection, type CableRope, type Layout, type LayoutCable, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
+import { identity, type AssemblyDocument, type CableDrive, type CableFitting, type HollowSection, type CableRope, type Layout, type LayoutCable, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import { renameNode } from '../precision/systemTree';
 import {
@@ -20,6 +20,10 @@ export function changeLayout(assembly: AssemblyDocument, change: (layout: Layout
       if (!cable.fittings) continue;
       cable.fittings = cable.fittings.filter(fitting => cable.via.includes(fitting.pointId));
       if (!cable.fittings.length) delete cable.fittings;
+    }
+    // A cable is wound by a turning joint, so it is let go when that joint is not one any more.
+    for (const cable of layout.cables) {
+      if (cable.drive && pointOf(layout, cable.drive.pointId)?.joint?.kind !== 'turns') delete cable.drive;
     }
     if (layout.points.length || layout.standIns.length || layout.cables.length) draft.layout = layout;
     else delete draft.layout;
@@ -238,14 +242,26 @@ function patched(target: object, patch: object): void {
   }
 }
 
-export type CablePatch = Patch<Pick<LayoutCable, 'name' | 'tensionN' | 'via' | 'rope' | 'terminationShare' | 'safetyFactor'>>;
+export type CablePatch = Patch<Pick<LayoutCable, 'name' | 'tensionN' | 'via' | 'rope' | 'terminationShare' | 'safetyFactor' | 'drive'>>;
 export function updateCable(assembly: AssemblyDocument, cableId: string, patch: CablePatch): AssemblyDocument {
   return changeLayout(assembly, layout => {
     const cable = layout.cables.find(item => item.id === cableId);
     if (!cable) throw Error('That cable is no longer in the layout.');
-    patched(cable, patch);
+    const { drive, ...rest } = patch;
+    patched(cable, rest);
+    if (drive) {
+      if (pointOf(layout, drive.pointId)?.joint?.kind !== 'turns') throw Error('A motor winds a cable at a turning joint.');
+      if (!(drive.drumDiameterMm > 0 && drive.drumDiameterMm <= 10000)) throw Error('A drum is from 0 to 10,000 mm across.');
+      // A joint has one motor, so it winds one cable: another that it wound is let go.
+      for (const other of layout.cables) if (other !== cable && other.drive?.pointId === drive.pointId) delete other.drive;
+      cable.drive = { ...drive };
+    } else if (drive === null) delete cable.drive;
   });
 }
+
+/** A cable wound at a joint by its motor, on a drum of this size at its first point. */
+export const DEFAULT_DRUM_MM = 50;
+export const windBy = (pointId: string, drumDiameterMm = DEFAULT_DRUM_MM): CableDrive => ({ pointId, drumDiameterMm });
 
 /** Set what a cable is made of, a figure at a time. With nothing stated it has no cable chosen. */
 export function updateRope(assembly: AssemblyDocument, cableId: string, patch: Patch<CableRope>): AssemblyDocument {

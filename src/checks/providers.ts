@@ -25,7 +25,9 @@ import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from '../library/loadMark'
 import { judgeMotor } from '../library/motorCheck';
 import { judgeCable } from '../layout/cableCheck';
 import { hollowLinkIds, linkStrength } from '../layout/linkCheck';
-import { jointLoads, leftOutOf } from '../layout/loads';
+import { jointLoads, leftOutOf, woundLayout } from '../layout/loads';
+import { adviceText, sideAdvice } from '../layout/windAdvice';
+import { stageText } from '../library/motorTorque';
 import { checkSelection, type Check } from '../library/selection';
 import { proposeFastenerSizing, SIZING_RECIPE } from '../library/sizing';
 import { itemFor, type LibraryView } from '../library/view';
@@ -347,15 +349,20 @@ const tendons: CheckProvider = {
   run({ document, library, units, rebuilt, safetyFactor, stated }) {
     if (document.kind !== 'assembly' || !document.layout?.cables.length) return [];
     const { layout } = document;
-    const loads = jointLoads(document, { needs: stated, rebuilt, library, safetyFactor: safetyFactor.value });
+    const context = { needs: stated, rebuilt, library, safetyFactor: safetyFactor.value };
+    const loads = jointLoads(document, context);
+    // A cable a motor winds is judged at the most the motor pulls, and warned where it passes the wrong side of a pulley.
+    const strung = woundLayout(layout, loads), advice = sideAdvice(document, context, loads);
     return layout.cables.map((cable): CheckEntry => {
-      const judged = judgeCable(layout, cable, units, safetyFactor.value);
-      const across = loads.filter(load => load.need && load.cableIds.includes(cable.id)).map(load =>
+      const judged = judgeCable(strung, strung.cables.find(item => item.id === cable.id) ?? cable, units, safetyFactor.value);
+      const wrong = advice.filter(item => item.cableId === cable.id).map(item => adviceText(item, units));
+      if (wrong.length) judged.caution = [judged.caution, ...wrong].filter(Boolean).join(' ');
+      const across = loads.filter(load => load.need && load.cableIds.includes(cable.id) && load.winding?.cableId !== cable.id).map(load =>
         `At ${load.name} the cables ${load.cableNm < 0 ? 'take' : 'add'} ${units.fixed('torque', Math.abs(load.cableNm), { digits: 3 })} ${load.cableNm < 0 ? 'off' : 'to'} the holding torque, so it needs ${units.fixed('torque', load.need!.totalNm, { digits: 3 })}.${load.missing.length ? ` This counts only what has been weighed. ${leftOutOf(load)}` : ''}`);
       return {
         id: `tendon:${cable.id}`, title: `${cable.name}: tension cable strength`, state: judged.state, why: judged.why,
         ...judged.fix && { fix: judged.fix }, ...judged.caution && { caution: judged.caution }, ...judged.figures && { figures: judged.figures },
-        working: { source: 'A rough static estimate of a steady pull, with pulley friction', steps: [...judged.steps, ...across] },
+        working: { source: 'A rough static estimate of a steady pull, with pulley friction', steps: [...judged.steps, ...across, ...loads.flatMap(load => load.winding?.cableId === cable.id && load.need?.stage ? [stageText(load.need.stage, units, load.name)] : [])] },
         needs: judged.judged ? ['safety-factor'] : [], components: [], show: { kind: 'layout', itemId: cable.id },
         source: 'Cable tension against breaking strength, pulley sizes and rated loads',
       };

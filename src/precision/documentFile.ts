@@ -304,7 +304,15 @@ function layout({ points, standIns, cables }: Layout): void {
   for (const point of points) {
     if (point.joint && Math.abs(Math.hypot(...point.joint.axis) - 1) > 1e-6) fail('A joint axis is a unit vector.');
   }
+  const wound = new Set<string>();
   for (const cable of cables) {
+    if (cable.drive) {
+      const joint = points.find(point => point.id === cable.drive!.pointId)?.joint;
+      if (joint?.kind !== 'turns') fail('A cable is wound by a turning joint of the layout.');
+      if (wound.has(cable.drive.pointId)) fail('A joint winds one cable.');
+      wound.add(cable.drive.pointId);
+      if (!(cable.drive.drumDiameterMm > 0 && cable.drive.drumDiameterMm <= 10000)) fail('A cable drum is from 0 to 10,000 mm across.');
+    }
     if (cable.via.some((id, i) => !pointIds.has(id) || id === cable.via[i - 1])) fail('A cable runs between different points of the layout.');
     const fitted = (cable.fittings ?? []).map(fitting => fitting.pointId);
     if (new Set(fitted).size !== fitted.length || fitted.some(id => !cable.via.includes(id))) fail('A cable fitting is at one point the cable runs through.');

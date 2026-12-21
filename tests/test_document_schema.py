@@ -970,9 +970,28 @@ def test_an_invalid_hollow_link_is_rejected(case: dict[str, Any]) -> None:
         read_document(patched(load("hollowed.mfassembly.json"), case["set"]))
 
 
-@pytest.mark.parametrize("version", ["2.45", "2.46"])
+def test_a_cable_wound_by_a_motor_round_trips_and_a_drive_with_no_turning_joint_is_rejected() -> None:
+    saved = load("wound.mfassembly.json")
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+    assert saved["document"]["layout"]["cables"][0]["drive"] == {"pointId": "p1", "drumDiameterMm": 50}
+    for changes in (
+        {"document.layout.cables.0.drive.pointId": "p2"},
+        {"document.layout.cables.0.drive.pointId": "p3"},
+        {"document.layout.cables.0.drive.pointId": "gone"},
+        {"document.layout.cables.0.drive.drumDiameterMm": 0},
+    ):
+        with pytest.raises(ValueError):
+            read_document(patched(saved, changes))
+    twice = copy.deepcopy(saved)
+    twice["document"]["layout"]["cables"].append({**twice["document"]["layout"]["cables"][0], "id": "c2", "name": "Cable 2"})
+    with pytest.raises(ValueError):
+        read_document(twice)
+
+
+@pytest.mark.parametrize("version", ["2.45", "2.46", "2.47"])
 def test_an_earlier_layout_opens_unchanged_as_the_current_version(version: str) -> None:
-    """2.47 adds only a link's optional hollow section and material."""
+    """2.48 adds only a cable's optional drive."""
     saved = load("laid-out.mfassembly.json")
     assert dump_document(read_document({**saved, "schema_version": version})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 

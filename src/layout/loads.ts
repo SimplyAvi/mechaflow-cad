@@ -8,7 +8,7 @@ import { motorDriveOf } from '../library/driveRecord';
 import { itemFor, type LibraryView } from '../library/view';
 import {
   candidates, DEFAULT_GEAR_EFFICIENCY, figuresOf, judge, kilograms, liftGoverns, metres, setMotorDrive, stated, swingOf,
-  type Candidate, type Chain, type TorqueNeed, type Verdict,
+  type Candidate, type CableStage, type Chain, type TorqueNeed, type Verdict,
 } from '../library/motorTorque';
 import { isArm, personArm } from '../library/lifting';
 import { atWorst, bearingOn, HOLD_SLIDES, tooManySlides, travelsOf, type Shift, type Travel } from '../library/travel';
@@ -19,7 +19,7 @@ import type { Vec3 } from '../precision/model';
 import type { Rebuilt } from '../precision/partSolid';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { componentBounds } from '../precision/useAssembly';
-import { cableForceAlong, cablesAcross, holdingTorque, type CableHold, type Held } from './cables';
+import { cableForceAlong, cablesAcross, holdingTorque, type CableHold, type Held, type Scenario, type Wound } from './cables';
 import {
   beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, linkLengthMm, pointOf, positionOf, standInOf, stretchedReachMm, type Link,
 } from './geometry';
@@ -32,6 +32,26 @@ export interface LoadContext {
   library: LibraryView;
   safetyFactor: number;
 }
+
+/** What winding a cable asks of the motor of the joint that winds it: the tension at its drum for each thing lifted. */
+export interface Winding {
+  cableId: string;
+  name: string;
+  drumMm: number;
+  /** The tension at the drum that holds what is lifted, N, by `scenario` and the weight held (`design0`: the design's own parts, `lift1`: with 25 lb in the hand). */
+  holdN: Readonly<Record<string, number>>;
+  /** The most the motor pulls at the drum: holding the heaviest load and speeding it up, N. */
+  peakN: number;
+  /** The cable pulls the way gravity does at the joint in some pose, so it cannot hold it. */
+  wrongWay: boolean;
+}
+
+/** The tension of each wound cable at its drum, by what is lifted: what the other joints it crosses are worked out with. */
+type Tensions = ReadonlyMap<string, Readonly<Record<string, number>>>;
+const slot = (scenario: Scenario, index: number) => `${scenario}${index}`;
+/** A scenario nothing was worked out for, such as lifting at a joint the payload does not hang from, takes the design's own. */
+const tensionIn = (tensions: Tensions, cableId: string, scenario: Scenario, index: number): number =>
+  tensions.get(cableId)?.[slot(scenario, index)] ?? tensions.get(cableId)?.[slot('design', index)] ?? 0;
 
 export interface JointLoad {
   pointId: string;
@@ -62,6 +82,10 @@ export interface JointLoad {
   missing: string[];
   /** What is carried and still being built, so its own weight is not known yet. */
   pending: string[];
+  /** The cable this joint's motor winds, and what it asks of the motor. */
+  winding: Winding | null;
+  /** The cable said to be wound by this joint, though it does not cross it. */
+  unreached: string | null;
   /** The motor mounted on the joint, what the library says it is, and how it measures up. */
   motor: AssemblyInstance | null;
   item: LibraryItem | null;
@@ -97,7 +121,8 @@ const sizedAs = ({ shape }: Link, { hollow, material }: ReturnType<typeof linkKg
 const movedAt = (assembly: AssemblyDocument, pointId: string) => mountedAt(assembly, pointId).filter(item => !isMotor(assembly, item));
 
 /** Everything that moves with a joint, in an assembly that stands as it is drawn, with what the mates made by hand
- * at it turn. The joint's `driver` is not counted, wherever it is mounted. */
+ * at it turn. The joint's `driver` is not counted, wherever it is mounted, nor the motor of a joint beyond that winds a
+ * cable across it, which stands at the cable's drum. */
 function carriedBy({ assembly, drawing, offDrawing }: Standing, pointId: string, links: ReadonlySet<string>, points: ReadonlySet<string>, context: LoadContext, turned: ReadonlySet<string>, driver?: string): Carried {
   const { rebuilt, library } = context, layout = layoutOf(assembly);
   const holds = (id: string) => points.has(id);
@@ -111,7 +136,8 @@ function carriedBy({ assembly, drawing, offDrawing }: Standing, pointId: string,
   }
   // Parts mated by hand to something carried are carried too.
   const carriers = carriersOf(assembly);
-  const carriedIds = assembly.instances.filter(item => item.id !== driver && (turned.has(item.id) || moved.has(carriers.get(item.id) ?? ''))).map(item => item.id);
+  const winders = new Set(cablesAcross(layout, points).flatMap(cable => cable.drive ? mountedAt(assembly, cable.drive.pointId).filter(item => isMotor(assembly, item)).map(item => item.id) : []));
+  const carriedIds = assembly.instances.filter(item => item.id !== driver && !winders.has(item.id) && (turned.has(item.id) || moved.has(carriers.get(item.id) ?? ''))).map(item => item.id);
   const bodies = new Set(assembly.instances.filter(item => carriedIds.includes(item.id)).map(item => mountOf(item)?.standInId));
   out.ids = new Set(carriedIds);
   const graspAt = graspWorld(assembly), holder = graspAt && assembly.instances.find(item => item.id === assembly.graspPoint!.instanceId)!;
@@ -170,11 +196,38 @@ function travelsAt({ assembly, drawing, rides }: Standing, jointId: string, carr
   return bearingOn(along, [jointId, ...carried.ids, ...cables.flatMap(cable => cable.via)]);
 }
 
-function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Layout, point: LayoutPoint, jointId: string, carried: Carried, points: ReadonlySet<string>, context: LoadContext, travels: readonly Travel[]) {
+/** What winding `cable` asks of its motor, from the torque each case leaves for it to give and the lever of the cable about the joint. */
+function windingOf(cable: LayoutCable, calls: { scenario: Scenario; wound: Wound | null }[], figures: { accelerationNm: number; lift: { accelerationNm: number } | null }, governing: Scenario): { winding: Winding; stage: CableStage } {
+  const drumMm = cable.drive!.drumDiameterMm, holdN: Record<string, number> = {};
+  let peakN = 0, wrongWay = false;
+  for (const { scenario, wound } of calls) {
+    wound?.cases.forEach((found, index) => {
+      holdN[slot(scenario, index)] = found.holdN ?? 0;
+      if (scenario === 'lighter') return;
+      if (found.holdN === null || found.leverM < 1e-9) { wrongWay = true; return; }
+      const speeding = scenario === 'lift' ? figures.lift?.accelerationNm ?? 0 : figures.accelerationNm;
+      peakN = Math.max(peakN, found.holdN + speeding / found.leverM);
+    });
+  }
+  // The stage is that of the case that asks most of the cable, in the lifting or the design's own load, whichever governs.
+  const cases = calls.find(call => call.scenario === governing)!.wound!.cases;
+  const asks = cases.reduce((best, found) => (found.holdN ?? Infinity) > (best.holdN ?? Infinity) ? found : best, cases[0]!);
+  const ideal = asks.idealM, drumRadiusM = drumMm / 2000;
+  const stage: CableStage = {
+    cable: cable.name, drumMm, ratio: ideal / drumRadiusM, efficiency: ideal > 0 ? asks.leverM / ideal : 1,
+    holdN: asks.holdN ?? 0, peakN: wrongWay ? 0 : peakN, wrongWay: wrongWay || asks.leverM < 1e-9,
+  };
+  return { winding: { cableId: cable.id, name: cable.name, drumMm, holdN, peakN: stage.peakN, wrongWay: stage.wrongWay }, stage };
+}
+
+function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Layout, point: LayoutPoint, jointId: string, carried: Carried, points: ReadonlySet<string>, context: LoadContext, travels: readonly Travel[], tensions: Tensions) {
   const axis = new Vector3(...point.joint!.axis).normalize();
   const payloadKg = kilograms(stated(context.needs, 'payload'));
   const { spanRad, span, cycleS, cycle, moveS, accelerationRadS2 } = swingOf({ limits: mate?.limits ?? null, drive: mate?.drive }, context.needs);
-  const cabled = cablesAcross(layout, points).length > 0;
+  const across = cablesAcross(layout, points), cabled = across.length > 0;
+  // The cable this joint's motor winds is its motor's own torque, so what is held leaves it out.
+  const driving = across.find(cable => cable.drive?.pointId === point.id);
+  const alongWith = (scenario: Scenario) => ({ driving: driving?.id, tension: (cable: LayoutCable, index: number) => tensionIn(tensions, cable.id, scenario, index) });
   const chain: Omit<Chain, 'hold'> = {
     origin: { id: jointId, at: new Vector3(...point.atMm) }, axis, masses: carried.masses, reach: carried.reach, grasp: carried.grasp, payloadKg, accelerationRadS2,
     reachM: isBaseJoint(layout, point.id) ? metres(stated(context.needs, 'reach')) : null,
@@ -185,13 +238,19 @@ function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Lay
   const worst = atWorst(travels, shift => {
     const moved = cabled ? drawnAt(shift) : layout, origin = chain.origin.at.clone().add(shift(jointId));
     // What the cables would have to be tensioned to is read from the loads of the case that governs.
-    const held: Held[][] = [];
-    const figures = figuresOf({ ...chain, hold: loads => { held.push(loads); return holdingTorque(moved, origin, axis, points, loads).staticNm; } }, shift);
-    return { ...figures, moved, origin, held: held[liftGoverns(figures) ? 1 : 0]! };
+    const calls: { scenario: Scenario; loads: Held[]; wound: Wound | null }[] = [];
+    const figures = figuresOf({ ...chain, hold: (loads, scenario) => {
+      const found = holdingTorque(moved, origin, axis, points, loads, alongWith(scenario));
+      calls.push({ scenario, loads, wound: found.wound });
+      return found.staticNm;
+    } }, shift);
+    return { ...figures, moved, origin, calls };
   }, figures => figures.totalNm, cabled ? 3 : 0);
   if (!worst) return { why: `${tooManySlides(point.name)} ${HOLD_SLIDES}`, unsettled: true };
-  const { outward: _outward, moment: _moment, held, moved, origin, ...figures } = worst.result;
-  const { cables, holds } = holdingTorque(moved, origin, axis, points, held);
+  const { outward: _outward, moment: _moment, calls, moved, origin, ...figures } = worst.result;
+  const governing = calls.find(call => call.scenario === (liftGoverns(figures) ? 'lift' : 'design'))!;
+  const { cables, holds } = holdingTorque(moved, origin, axis, points, governing.loads, alongWith(governing.scenario));
+  const winding = driving ? windingOf(driving, calls, figures, governing.scenario) : null;
 
   const driven = mate?.drive?.rotationRadPerS ?? null;
   const stateSpeed = driven !== null && driven > 0;
@@ -200,15 +259,18 @@ function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Lay
     beyond: carried.masses.map(mass => mass.name), missing: carried.missing, payloadKg, motorsBeyond: carried.motors,
     spanRad, span, cycleS, cycle, accelerationRadS2,
     speedRpm: (stateSpeed ? driven : 2 * spanRad / moveS) * 60 / (2 * Math.PI), speed: stateSpeed ? 'stated' : 'move', vertical: Math.abs(axis.z) > 0.99,
+    ...winding && { stage: winding.stage },
   };
-  return { need, cableNm: liftGoverns(need) ? need.lift.cableNm : need.cableNm, cables, holds };
+  return { need, cableNm: liftGoverns(need) ? need.lift.cableNm : need.cableNm, cables, holds, winding: winding?.winding ?? null };
 }
 
-/** The force that holds a sliding joint where it is: gravity and the cables, along its axis. */
-function sliding(layout: Layout, point: LayoutPoint, carried: Carried, points: ReadonlySet<string>, context: LoadContext) {
+/** The force that holds a sliding joint where it is: gravity and the cables, along its axis. A wound cable pulls the most
+ * it holds for any load. */
+function sliding(layout: Layout, point: LayoutPoint, carried: Carried, points: ReadonlySet<string>, context: LoadContext, tensions: Tensions) {
   const axis = new Vector3(...point.joint!.axis).normalize();
   const emptyKg = carried.masses.reduce((sum, mass) => sum + mass.kg, 0), loadedKg = emptyKg + (carried.grasp?.onJoint === false ? 0 : kilograms(stated(context.needs, 'payload')) ?? 0);
-  const along = cableForceAlong(layout, axis, points);
+  const pulled = { ...layout, cables: layout.cables.map(cable => cable.drive ? { ...cable, tensionN: Math.max(0, ...Object.values(tensions.get(cable.id) ?? {})) } : cable) };
+  const along = cableForceAlong(pulled, axis, points);
   const forceN = Math.max(...[emptyKg, loadedKg].flatMap(kg => along.map(pull => Math.abs(pull - kg * STANDARD_GRAVITY * axis.z))));
   return { forceN, cables: [...new Set(cablesAcross(layout, points).map(cable => cable.name))] };
 }
@@ -232,14 +294,14 @@ export function setGearRatio(assembly: AssemblyDocument, instanceId: string, gea
 
 /** One joint of a layout that stands as drawn, with what it has to give. `asked` is the motor
  * asking and the mate it would turn, where that is not what the motor mounted on the joint records. */
-function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<LayoutPoint['joint']> }, context: LoadContext, travels: readonly Travel[], asked?: { driver: AssemblyInstance; mateId: string }): JointLoad {
+function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<LayoutPoint['joint']> }, context: LoadContext, travels: readonly Travel[], tensions: Tensions, asked?: { driver: AssemblyInstance; mateId: string }): JointLoad {
   const { assembly, drawing } = stands, layout = layoutOf(assembly);
   const mounted = motorAt(assembly, point.id, context.library);
   const motor = asked?.driver ?? mounted?.instance;
   const drive = motor && motorDriveOf(motor);
   const load: JointLoad = {
     pointId: point.id, name: point.name, kind: point.joint.kind, why: null, unsettled: false, need: null, forceN: null, cableNm: 0, cables: [], cableIds: [], holds: [],
-    reachMm: 0, estimated: [], sized: [], missing: [], pending: [], motor: mounted?.instance ?? null, item: mounted?.item ?? null, gearRatio: 1, verdict: null, state: null, candidates: [],
+    reachMm: 0, estimated: [], sized: [], missing: [], pending: [], winding: null, unreached: null, motor: mounted?.instance ?? null, item: mounted?.item ?? null, gearRatio: 1, verdict: null, state: null, candidates: [],
   };
   const beyond = beyondOf(layout, point.id);
   if (!beyond.ok) return { ...load, why: beyond.why };
@@ -252,14 +314,15 @@ function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<Layo
   load.sized = carried.sized;
   load.missing = carried.missing;
   load.pending = carried.pending;
-  if (point.joint.kind === 'slides') return { ...load, ...sliding(layout, point, carried, beyond.points, context) };
+  if (point.joint.kind === 'slides') return { ...load, ...sliding(layout, point, carried, beyond.points, context, tensions) };
   // The mate the motor turns says how far and how fast, when it is at this joint; else the one the layout made here.
   const mates = [...assembly.mates.filter(item => item.metadata[LAYOUT_JOINT] === point.id && item.kind === 'revolute'), ...byHand.map(item => item.mate)];
   const mateId = asked ? asked.mateId : drive?.mateId;
   const mate = mates.find(item => item.id === mateId) ?? mates[0], hinge = byHand.find(item => item.mate === mate);
   const about = hinge ? { ...point, atMm: hinge.atMm, joint: { ...point.joint, axis: hinge.axis } } : point;
   const jointId = hinge?.baseId ?? point.id, bearing = travelsAt(stands, jointId, carried, cablesAcross(layout, beyond.points), travels);
-  Object.assign(load, turning(mate, assembly, layout, about, jointId, carried, beyond.points, context, bearing));
+  Object.assign(load, turning(mate, assembly, layout, about, jointId, carried, beyond.points, context, bearing, tensions));
+  load.unreached = layout.cables.find(cable => cable.drive?.pointId === point.id && !load.cableIds.includes(cable.id))?.name ?? null;
   if (!load.need) return load;
   const efficiency = drive?.efficiency ?? DEFAULT_GEAR_EFFICIENCY;
   const factor = Math.max(motor?.demand?.safetyFactor ?? 0, context.safetyFactor);
@@ -271,16 +334,52 @@ function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<Layo
   return load;
 }
 
+const same = (a: Tensions, b: Tensions): boolean => a.size === b.size && [...a].every(([id, now]) => {
+  const was = b.get(id);
+  return was !== undefined && Object.keys(now).length === Object.keys(was).length && Object.entries(now).every(([key, value]) => Math.abs(value - (was[key] ?? NaN)) <= 1e-9 * Math.max(1, Math.abs(value)));
+});
+
+/** Every joint, worked out again with the tension each wound cable holds, until what it holds and what the joints ask of it agree.
+ * A cable crossing the joint of another motor changes that joint's torque, and so on round, but the arms drawn settle in a few rounds. */
+function settled(stands: Standing, context: LoadContext, travels: readonly Travel[]): { loads: JointLoad[]; tensions: Tensions } {
+  const joints = layoutOf(stands.assembly).points.flatMap(point => point.joint ? [{ ...point, joint: point.joint }] : []);
+  const wound = new Set(layoutOf(stands.assembly).cables.filter(cable => cable.drive).map(cable => cable.id));
+  let tensions: Tensions = new Map();
+  let loads = joints.map(point => loadOn(stands, point, context, travels, tensions));
+  for (let round = 0; wound.size && round < 8; round++) {
+    const next: Tensions = new Map(loads.flatMap((load): [string, Readonly<Record<string, number>>][] => load.winding ? [[load.winding.cableId, load.winding.holdN]] : []));
+    if (same(next, tensions)) break;
+    tensions = next;
+    // Only a joint a wound cable crosses, or winds, can have changed.
+    loads = joints.map((point, i) => loads[i]!.cableIds.some(id => wound.has(id)) ? loadOn(stands, point, context, travels, tensions) : loads[i]!);
+  }
+  return { loads, tensions };
+}
+
+/** The tension each wound cable holds, worked out only where a motor winds one. */
+function tensionsOf(stands: Standing, context: LoadContext, travels: readonly Travel[]): Tensions {
+  return layoutOf(stands.assembly).cables.some(cable => cable.drive) ? settled(stands, context, travels).tensions : new Map();
+}
+
 /** Every joint of the layout with what it has to give. */
 export function jointLoads(current: AssemblyDocument, context: LoadContext): JointLoad[] {
-  const stands = standing(current), travels = travelsOf(stands.assembly, context.rebuilt);
-  return layoutOf(stands.assembly).points.flatMap(point => point.joint ? [loadOn(stands, { ...point, joint: point.joint }, context, travels)] : []);
+  const stands = standing(current);
+  return settled(stands, context, travelsOf(stands.assembly, context.rebuilt)).loads;
 }
 
 /** What the motor `driver` is asked for at one joint of the layout to turn the mate `mateId` there, or null when the point is no joint. */
 export function jointLoadFor(current: AssemblyDocument, pointId: string, driver: AssemblyInstance, mateId: string, context: LoadContext): JointLoad | null {
   const stands = standing(current), point = pointOf(layoutOf(stands.assembly), pointId);
-  return point?.joint ? loadOn(stands, { ...point, joint: point.joint }, context, travelsOf(stands.assembly, context.rebuilt), { driver, mateId }) : null;
+  if (!point?.joint) return null;
+  const travels = travelsOf(stands.assembly, context.rebuilt);
+  return loadOn(stands, { ...point, joint: point.joint }, context, travels, tensionsOf(stands, context, travels), { driver, mateId });
+}
+
+/** The layout with each wound cable at the most its motor pulls, which is what its strength is judged at, and what it is drawn with.
+ * A cable pulling the wrong way, or one nothing winds yet, pulls nothing. */
+export function woundLayout(layout: Layout, loads: readonly JointLoad[]): Layout {
+  if (!layout.cables.some(cable => cable.drive)) return layout;
+  return { ...layout, cables: layout.cables.map(cable => cable.drive ? { ...cable, tensionN: loads.find(load => load.winding?.cableId === cable.id)?.winding?.peakN ?? 0 } : cable) };
 }
 
 /** What a link has to bear at its root: the bending moment of everything it carries, from the loads worked out for a joint. */
@@ -311,8 +410,8 @@ export function linkMoment(current: AssemblyDocument, linkId: string, context: L
   across.normalize();
   const carried = carriedBy(stands, root, beyond.links, beyond.points, context, new Set());
   const hinge: LayoutPoint = { ...point, joint: { kind: 'turns', axis: across.toArray() as Vec3 } };
-  const bearing = travelsAt(stands, root, carried, cablesAcross(layout, beyond.points), travelsOf(assembly, context.rebuilt));
-  const found = turning(undefined, assembly, layout, hinge, root, carried, beyond.points, context, bearing);
+  const travels = travelsOf(assembly, context.rebuilt), bearing = travelsAt(stands, root, carried, cablesAcross(layout, beyond.points), travels);
+  const found = turning(undefined, assembly, layout, hinge, root, carried, beyond.points, context, bearing, tensionsOf(stands, context, travels));
   if (!('need' in found) || !found.need) return { ok: false, why: ('why' in found && found.why) || `${link.name} could not be worked out.` };
   return {
     ok: true, rootName: point.name, momentNm: found.need.totalNm, cables: found.cables, missing: carried.missing,

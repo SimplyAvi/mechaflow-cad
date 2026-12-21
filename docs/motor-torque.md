@@ -81,7 +81,7 @@ Everything fastened beyond a joint is counted: the tool flange, the gripper body
 
 ## What the motor gives
 
-Its published torque rating (holding, continuous, stall: the rating's own label is quoted) times the gear ratio times the gearbox efficiency, against the required torque. Where the library rates a speed, the output speed (rated speed over ratio) must also reach the speed the move needs. Steppers publish none, so their speed is not checked, and the result says so.
+Its published torque rating (holding, continuous, stall: the rating's own label is quoted) times the gear ratio times the gearbox efficiency, against the required torque. Where the motor [winds a cable](layout.md#winding-a-cable) the rating also goes through the stage from drum to joint (its ratio times the share its pulleys pass on), and the joint's torque is worked out without that cable. Where the library rates a speed, the output speed (rated speed over ratio) must also reach the speed the move needs. Steppers publish none, so their speed is not checked, and the result says so.
 
 A part beyond the joint with no mass yet is named and left out. A total with parts left out is only a floor, so a motor that would hold is then Not checked, never Pass; a motor that fails with them left out fails.
 

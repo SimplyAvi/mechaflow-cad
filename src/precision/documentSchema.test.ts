@@ -28,6 +28,7 @@ import invalidGripperCases from '../../tests/fixtures/documents/invalid-gripper-
 import invalidHollowCases from '../../tests/fixtures/documents/invalid-hollow-cases.json';
 import hollowed from '../../tests/fixtures/documents/hollowed.mfassembly.json';
 import invalidWristCases from '../../tests/fixtures/documents/invalid-wrist-cases.json';
+import wound from '../../tests/fixtures/documents/wound.mfassembly.json';
 import wristed from '../../tests/fixtures/documents/wristed.mfassembly.json';
 import seedDocuments from '../../tests/fixtures/documents/seed-project.documents.json';
 import v1Assembly from '../../tests/fixtures/documents/v1-assembly.mfassembly.json';
@@ -589,8 +590,24 @@ describe('earlier saved documents', () => {
     expect(() => openDocument(patched(hollowed, set as unknown as Record<string, unknown>))).toThrow();
   });
 
-  // 2.47 adds only a link's optional hollow section and material, so an earlier layout changes its number alone.
-  it.each(['2.45', '2.46'])('opens a %s layout unchanged as the current version', version => {
+  it('keeps the motor that winds a cable, and refuses a drive that no turning joint of the layout owns', () => {
+    expect(saveDocument(openDocument(JSON.parse(JSON.stringify(wound))).document)).toEqual(wound);
+    expect((openDocument(JSON.parse(JSON.stringify(wound))).document as AssemblyDocument).layout!.cables[0]!.drive).toEqual({ pointId: 'p1', drumDiameterMm: 50 });
+    for (const set of [
+      // A joint that slides, a point with no joint, a point that is not there, and a drum with no size.
+      { 'document.layout.cables.0.drive.pointId': 'p2' },
+      { 'document.layout.cables.0.drive.pointId': 'p3' },
+      { 'document.layout.cables.0.drive.pointId': 'gone' },
+      { 'document.layout.cables.0.drive.drumDiameterMm': 0 },
+    ]) expect(() => openDocument(patched(wound, set)), JSON.stringify(set)).toThrow();
+    // One joint winds one cable.
+    const twice = JSON.parse(JSON.stringify(wound));
+    twice.document.layout.cables.push({ ...twice.document.layout.cables[0], id: 'c2', name: 'Cable 2' });
+    expect(() => openDocument(twice)).toThrow();
+  });
+
+  // 2.48 adds only a cable's optional drive, so an earlier layout changes its number alone.
+  it.each(['2.45', '2.46', '2.47'])('opens a %s layout unchanged as the current version', version => {
     expect(openDocument({ ...laidOut, schema_version: version })).toEqual({ ...laidOut, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 

@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.47"
+DOCUMENT_SCHEMA_VERSION = "2.48"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43", "2.44", "2.45", "2.46")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43", "2.44", "2.45", "2.46", "2.47")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -2406,6 +2406,13 @@ class CableFitting(DocumentModel):
     holds_n: Annotated[float, Field(gt=0, le=10000000, allow_inf_nan=False)] = Field(default=None)
 
 
+class CableDrive(DocumentModel):
+    """A cable wound on a drum at its first point by the motor of a turning joint, so its tension follows what that joint holds (2.48)."""
+
+    point_id: Text
+    drum_diameter_mm: Annotated[float, Field(gt=0, le=10000, allow_inf_nan=False)]
+
+
 class LayoutCable(DocumentModel):
     """A tensioned cable from its first point, over the pulleys between, to its last."""
 
@@ -2413,6 +2420,7 @@ class LayoutCable(DocumentModel):
     name: Text
     via: Annotated[list[Text], Field(min_length=2, max_length=100)]
     tension_n: Annotated[float, Field(ge=0, le=1000000, allow_inf_nan=False)]
+    drive: CableDrive = Field(default=None)
     rope: CableRope = Field(default=None)
     termination_share: Annotated[float, Field(gt=0, le=1, allow_inf_nan=False)] = Field(default=None)
     safety_factor: Annotated[float, Field(ge=1, le=100, allow_inf_nan=False)] = Field(default=None)
@@ -2441,7 +2449,15 @@ class Layout(DocumentModel):
         for point in self.points:
             if point.joint is not None and abs(math.hypot(*point.joint.axis) - 1) > 1e-6:
                 raise ValueError("a joint axis is a unit vector")
+        turning = {point.id for point in self.points if point.joint is not None and point.joint.kind == "turns"}
+        wound: set[str] = set()
         for cable in self.cables:
+            if cable.drive is not None:
+                if cable.drive.point_id not in turning:
+                    raise ValueError("a cable is wound by a turning joint of the layout")
+                if cable.drive.point_id in wound:
+                    raise ValueError("a joint winds one cable")
+                wound.add(cable.drive.point_id)
             if not set(cable.via) <= point_ids or any(a == b for a, b in zip(cable.via, cable.via[1:])):
                 raise ValueError("a cable runs between different points of the layout")
             fitted = [fitting.point_id for fitting in cable.fittings or []]
@@ -2639,7 +2655,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.47"] = Field(alias="schema_version")
+    schema_version: Literal["2.48"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2778,6 +2794,7 @@ def upgrade_document(data: Any) -> Any:
     records what it was made from in metadata, which makes it a worn part, so a reader without that must refuse the
     file. Version 2.46 added the assembly's optional ``wristControl`` with the two wiring roles of its sensors.
     Version 2.47 added a layout link's optional ``hollow`` section and a stand-in's optional ``materialId``.
+    Version 2.48 added a layout cable's optional ``drive``: the joint whose motor winds it and its drum.
     Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 

@@ -68,6 +68,9 @@
 .layout-working ul { margin: 4px 0; padding-left: 16px; color: var(--pw-muted); }
 .layout-working li + li { margin-top: 4px; }
 .layout-motors li > span strong { font-weight: 600; }
+.layout-motors li > span.is-warning { color: #8a4a05; }
+/* A cable passing the wrong side of a pulley: the words, then the one button that sets it right. */
+.layout-motors li.is-wrong { align-items: flex-start; padding: 6px 0; }
 
 /* Names and torques beside the drawing. */
 .layout-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }

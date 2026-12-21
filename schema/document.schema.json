@@ -1009,6 +1009,31 @@
       "title": "BoxPrimitive",
       "type": "object"
     },
+    "CableDrive": {
+      "additionalProperties": false,
+      "description": "A cable wound on a drum at its first point by the motor of a turning joint, so its tension follows what that joint holds (2.48).",
+      "properties": {
+        "pointId": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pointid",
+          "type": "string"
+        },
+        "drumDiameterMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000,
+          "title": "Drumdiametermm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "pointId",
+        "drumDiameterMm"
+      ],
+      "title": "CableDrive",
+      "type": "object"
+    },
     "CableFitting": {
       "additionalProperties": false,
       "description": "What a cable runs over, or is held by, at one of its points (2.32).",
@@ -4353,6 +4378,10 @@
           "minimum": 0,
           "title": "Tensionn",
           "type": "number"
+        },
+        "drive": {
+          "$ref": "#/$defs/CableDrive",
+          "default": null
         },
         "rope": {
           "$ref": "#/$defs/CableRope",
@@ -9446,7 +9475,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.47",
+      "const": "2.48",
       "title": "Schema Version",
       "type": "string"
     },

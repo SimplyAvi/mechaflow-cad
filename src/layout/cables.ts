@@ -356,10 +356,31 @@ export interface CableHold {
   tensionN: number | null;
 }
 
+/** What is lifted, as a joint's weights are worked out: the design's own load, a person lifting 25 lb, or 20 lb. */
+export type Scenario = 'design' | 'lift' | 'lighter';
+
+/** How a joint treats the cables a motor winds. */
+export interface Winding {
+  /** The cable this joint's own motor winds. Its pull is what the motor gives, so it is left out of what the joint holds
+   * and the tension that would hold the rest is worked out instead. */
+  driving?: string;
+  /** The tension at the first point of a cable wound from another joint, for the weight `held[index]`. */
+  tension?: (cable: LayoutCable, index: number) => number;
+}
+
+/** What winding the cable of this joint asks, for each weight held: the tension at the drum that holds it, null where
+ * the cable pulls the way gravity does, and the cable's lever about the joint for each newton at the drum, with and
+ * without the friction of its pulleys. The pose that asks most of the cable is the one kept. */
+export interface Wound {
+  cableId: string;
+  cases: { holdN: number | null; leverM: number; idealM: number; restNm: number }[];
+}
+
 /** The torque that holds a turning joint against gravity and its cables, N·m. Each weight is taken as
  * drawn and held level on the side it is drawn toward, the worst poses, and friction either way. */
-export function holdingTorque(layout: Layout, origin: Vector3, axis: Vector3, carried: ReadonlySet<string>, held: Held[]) {
+export function holdingTorque(layout: Layout, origin: Vector3, axis: Vector3, carried: ReadonlySet<string>, held: Held[], winding: Winding = {}) {
   const cables = cablesAcross(layout, carried);
+  const driven = cables.findIndex(cable => cable.id === winding.driving);
   const side = new Vector3().crossVectors(axis, UP), level = side.lengthSq() > 1e-6;
   side.normalize();
   const falling = (arm: Vector3) => axis.dot(new Vector3().crossVectors(arm, UP.clone().negate()));
@@ -374,35 +395,67 @@ export function holdingTorque(layout: Layout, origin: Vector3, axis: Vector3, ca
       return [{ nm: Math.sign(falling(direction)) * nm, rotation }];
     })];
   };
-  /** Each cable's torque with its own tension, and per newton of it, both ways friction acts. */
-  const pulls = (rotation?: Quaternion) => cables.map(cable => {
+  /** Each cable's torque with its own tension, and per newton of it, both ways friction acts. A cable a motor winds
+   * has the tension that holds the load it is wound for; the one this joint winds is not stated, its lever is what counts. */
+  const pulls = (index: number, rotation?: Quaternion) => cables.map(cable => {
     const route = routeCable(layout, cable, rotation && { rotation, origin, carried });
-    const { fall, rise } = cableTensions(cable, route), unit = cableTensions({ ...cable, tensionN: 1 }, route);
+    const tensionN = cable.drive ? winding.tension?.(cable, index) ?? 0 : cable.tensionN;
+    const { fall, rise } = cableTensions({ ...cable, tensionN }, route), unit = cableTensions({ ...cable, tensionN: 1 }, route);
     return {
       stated: [fall, rise].map(tensions => torqueOf(route, tensions, axis, origin, carried)),
       perN: [unit.fall, unit.rise].map(tensions => torqueOf(route, tensions, axis, origin, carried)),
+      idealPerN: torqueOf(route, route.segments.map(() => 1), axis, origin, carried),
     };
   });
 
   let staticNm = 0;
   const needed: (number | null)[] = cables.map(() => 0);
+  const asked: { holdN: number | null; leverM: number; idealM: number; restNm: number }[][] = held.map(() => []);
   held.forEach((weight, w) => {
     for (const pose of poses(weight)) {
-      const found = pulls(pose.rotation);
-      const low = found.reduce((sum, pull) => sum + Math.min(...pull.stated), 0), high = found.reduce((sum, pull) => sum + Math.max(...pull.stated), 0);
+      const found = pulls(w, pose.rotation), rest = found.filter((_, i) => i !== driven);
+      const low = rest.reduce((sum, pull) => sum + Math.min(...pull.stated), 0), high = rest.reduce((sum, pull) => sum + Math.max(...pull.stated), 0);
       staticNm = Math.max(staticNm, Math.abs(pose.nm + low), Math.abs(pose.nm + high));
+      if (driven >= 0) {
+        // The motor holds what the rest leaves, at the worse of the two ways friction acts, through the cable's lever.
+        const left = [pose.nm + low, pose.nm + high], restNm = Math.abs(left[0]!) > Math.abs(left[1]!) ? left[0]! : left[1]!;
+        const own = found[driven]!, leverM = own.perN[0]!;
+        const helps = Math.abs(restNm) < 1e-9 || leverM * restNm < 0;
+        asked[w]!.push({ holdN: Math.abs(restNm) < 1e-9 ? 0 : helps ? Math.abs(restNm) / Math.abs(leverM) : null, leverM: Math.abs(leverM), idealM: Math.abs(own.idealPerN), restNm: Math.abs(restNm) });
+      }
       // What a cable would have to be tensioned to is asked of the heaviest load as drawn only, and of one gravity turns.
       if (w !== held.length - 1 || pose.rotation || !level) continue;
       found.forEach(({ perN }, i) => {
-        const others = found.flatMap((pull, j) => j === i ? [] : [pull]);
+        if (i === driven) return;
+        const others = found.flatMap((pull, j) => j === i || j === driven ? [] : [pull]);
         const against = [Math.min, Math.max].map(pick => pose.nm + others.reduce((sum, pull) => sum + pick(...pull.stated), 0));
-        const rest = Math.abs(against[0]!) > Math.abs(against[1]!) ? against[0]! : against[1]!;
-        if (Math.abs(rest) < 1e-9) return;
-        const helps = perN.every(value => value * rest < -1e-12);
-        needed[i] = helps ? Math.abs(rest) / Math.min(...perN.map(Math.abs)) : null;
+        const left = Math.abs(against[0]!) > Math.abs(against[1]!) ? against[0]! : against[1]!;
+        if (Math.abs(left) < 1e-9) return;
+        const helps = perN.every(value => value * left < -1e-12);
+        needed[i] = helps ? Math.abs(left) / Math.min(...perN.map(Math.abs)) : null;
       });
     }
   });
-  const holds: CableHold[] = level ? cables.map((cable, i) => ({ cableId: cable.id, name: cable.name, tensionN: needed[i]! })) : [];
-  return { staticNm, cables: [...new Set(cables.map(cable => cable.name))], holds };
+  const holds: CableHold[] = level ? cables.flatMap((cable, i) => i === driven ? [] : [{ cableId: cable.id, name: cable.name, tensionN: needed[i]! }]) : [];
+  // The pose that asks most of the cable, with the weight turning something. About a vertical axis a pose the cable
+  // cannot help is only another way it might be mounted, so one it can help stands for it.
+  const wound: Wound | null = driven < 0 ? null : {
+    cableId: cables[driven]!.id,
+    cases: asked.map(poses => {
+      const failing = poses.filter(pose => pose.holdN === null), holding = poses.filter(pose => pose.holdN !== null);
+      const kept = failing.length && (level || !holding.length) ? failing : holding;
+      const worst = kept.reduce((best, pose) => (pose.holdN ?? Infinity) > (best.holdN ?? Infinity) || (pose.holdN === best.holdN && pose.restNm > best.restNm) ? pose : best, kept[0]!);
+      return worst;
+    }),
+  };
+  return { staticNm, cables: [...new Set(cables.filter((_, i) => i !== driven).map(cable => cable.name))], holds, wound };
+}
+
+/** Which side of a pulley the cable passes, for a pulley the cable bends round: over its top, under it, or neither where it lies sideways. */
+export function passesOf(layout: Layout, cable: LayoutCable, pointId: string): 'over' | 'under' | null {
+  const bend = routeCable(layout, cable).bends.find(item => item.pointId === pointId);
+  if (!bend) return null;
+  const facing = bend.from.clone().sub(bend.center).applyAxisAngle(bend.axis, bend.side * bend.wrapRad / 2);
+  const up = facing.dot(UP) / (facing.length() || 1);
+  return up > 0.5 ? 'over' : up < -0.5 ? 'under' : null;
 }

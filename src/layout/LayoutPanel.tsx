@@ -172,13 +172,13 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
       {layout.cables.length > 0 && <section aria-label="Cables">
         <h3>Cables</h3>
         <ul className="layout-list">
-          {layout.cables.map(item => <li key={item.id} className="layout-standin">
-            <button type="button" className="layout-row" aria-pressed={selected === item.id} onClick={() => session.select(item.id)}>
-              <span>{item.name}</span><span className="layout-figure">{units.text('force', item.tensionN)}</span>
-              <CableState judged={judgeCable(layout, item, units, session.safetyFactor)} />
+          {layout.cables.map(drawn => { const strung = (session.tensioned ?? layout).cables.find(entry => entry.id === drawn.id) ?? drawn; return <li key={drawn.id} className="layout-standin">
+            <button type="button" className="layout-row" aria-pressed={selected === drawn.id} onClick={() => session.select(drawn.id)}>
+              <span>{drawn.name}</span><span className="layout-figure">{units.text('force', strung.tensionN)}</span>
+              <CableState judged={judgeCable(session.tensioned ?? layout, strung, units, session.safetyFactor)} />
             </button>
-            <button type="button" className="layout-icon" aria-label={`Delete ${item.name}`} disabled={locked} onClick={() => change(current => removeCable(current, item.id), 'Delete cable', `Deleted ${item.name}.`)}><Trash2 aria-hidden="true" /></button>
-          </li>)}
+            <button type="button" className="layout-icon" aria-label={`Delete ${drawn.name}`} disabled={locked} onClick={() => change(current => removeCable(current, drawn.id), 'Delete cable', `Deleted ${drawn.name}.`)}><Trash2 aria-hidden="true" /></button>
+          </li>; })}
         </ul>
       </section>}
 

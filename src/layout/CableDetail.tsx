@@ -4,7 +4,7 @@ import { useId } from 'react';
 import { stateLabels } from '../checks/types';
 import { items, sourceById } from '../library/catalog';
 import { LIFT_LB } from '../library/lifting';
-import { liftGoverns } from '../library/motorTorque';
+import { liftGoverns, ratioText } from '../library/motorTorque';
 import type { CableConstruction, LayoutCable } from '../precision/documents';
 import { fromStored, toStored, type Units } from '../units/units';
 import { fittingLabels, judgeCable, degrees } from './cableCheck';
@@ -12,9 +12,10 @@ import {
   CONSTRUCTIONS, constructionOf, DEFAULT_CABLE_FACTOR, DEFAULT_TERMINATION_SHARE, efficiencyOf, fittingAt, frictionOf, heldAt, kindOf, ropeSource,
   STRENGTH_SOURCE_ID, totalLoadAt,
 } from './cables';
-import { ropeOf, updateCable, updateFitting, updateRope, type CablePatch } from './edit';
+import { DEFAULT_DRUM_MM, ropeOf, updateCable, updateFitting, updateRope, windBy, type CablePatch } from './edit';
 import { Figure, Name, Plain, Selected } from './fields';
 import { pointOf } from './geometry';
+import { adviceText, otherSideOf } from './windAdvice';
 import { leftOutOf, type JointLoad } from './loads';
 import { torqueLabel, type LayoutSession } from './useLayout';
 
@@ -34,15 +35,20 @@ function From({ cable, field, label }: { cable: LayoutCable; field: 'breakingN' 
 
 export function CableDetail({ cable, session, units, locked }: { cable: LayoutCable; session: LayoutSession; units: Units; locked: boolean }) {
   const id = useId();
-  const { layout, loads, change, safetyFactor } = session;
+  const { layout, loads, change, safetyFactor, advice } = session;
   if (!layout) return null;
   const nameOf = (pointId: string) => pointOf(layout, pointId)!.name;
-  const judged = judgeCable(layout, cable, units, safetyFactor);
+  // A wound cable is judged at the most its motor pulls.
+  const strung = session.tensioned ?? layout, pulled = strung.cables.find(item => item.id === cable.id) ?? cable;
+  const judged = judgeCable(strung, pulled, units, safetyFactor);
+  const winder = cable.drive ? loads.find(load => load.winding?.cableId === cable.id) : undefined;
+  const turning = layout.points.filter(point => point.joint?.kind === 'turns');
+  const warned = advice.filter(item => item.cableId === cable.id);
   const force = (value: number) => units.text('force', Math.round(value * 10) / 10);
   const set = (patch: CablePatch, label: string, message: string) => change(current => updateCable(current, cable.id, patch), label, message);
   const rope = (patch: Parameters<typeof updateRope>[2]) => change(current => updateRope(current, cable.id, patch), 'Set cable', `Set what ${cable.name} is made of.`);
   const listed = cables.find(item => item.itemId === cable.rope?.itemId);
-  const crossed = loads.flatMap(load => load.holds.filter(hold => hold.cableId === cable.id).map(hold => {
+  const crossed = cable.drive ? [] : loads.flatMap(load => load.holds.filter(hold => hold.cableId === cable.id).map(hold => {
     const need = load.need!;
     const carrying = liftGoverns(need) ? `${LIFT_LB} lb in the hand and the person's arm` : need.payloadNm > 0 ? 'its payload' : null;
     const withWhat = [...carrying ? [carrying] : [], ...need.slides.length ? ['its slides at their worst'] : []].join(', and ');
@@ -52,18 +58,21 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
       pose: `as drawn${withWhat ? ` with ${withWhat}` : ''}`,
     };
   }));
+  const across = cable.drive ? loads.filter(load => load.need && load.cableIds.includes(cable.id) && load.winding?.cableId !== cable.id) : [];
   const tag = judged.state === 'pass' ? 'is-pass' : judged.state === 'fail' ? 'is-fail' : '';
 
   return <Selected title={cable.name} removeLabel={`Delete ${cable.name}`} locked={locked} onRemove={session.remove}>
     <p className="layout-note">{cable.via.map(nameOf).join(' → ')}</p>
     <div className="layout-verdict" role="status" aria-label={`${cable.name} strength`}>
-      <span className={`layout-tag ${tag}`}>{judged.state === 'pass' && judged.caution ? 'Pass - read first' : stateLabels[judged.state]}</span>
-      <p className={judged.state === 'fail' ? 'is-warning' : ''}>{judged.why}{judged.fix && ` ${judged.fix}`}</p>
+      <span className={`layout-tag ${tag}`}>{judged.state === 'pass' && (judged.caution || warned.length) ? 'Pass - read first' : stateLabels[judged.state]}</span>
+      <p className={judged.state === 'fail' || warned.length ? 'is-warning' : ''}>{judged.why}{judged.fix && ` ${judged.fix}`}{warned.length > 0 && ` It passes the wrong side of a pulley at ${warned.map(item => item.jointName).join(' and ')}: see Wound by a motor.`}</p>
     </div>
     <Name label="Name" value={cable.name} disabled={locked} onApply={name => set({ name }, 'Rename cable', `Renamed to ${name}.`)} />
     <div className="layout-fields">
-      <Figure label="Tension" quantity="force" value={cable.tensionN} units={units} disabled={locked}
-        onApply={value => value !== null && set({ tensionN: value }, 'Set tension', `Set ${cable.name}'s tension.`)} />
+      {cable.drive
+        ? <Figure label="Tension, most the motor pulls" quantity="force" value={pulled.tensionN} units={units} disabled onApply={() => undefined} />
+        : <Figure label="Tension" quantity="force" value={cable.tensionN} units={units} disabled={locked}
+          onApply={value => value !== null && set({ tensionN: value }, 'Set tension', `Set ${cable.name}'s tension.`)} />}
       <Plain label="Design factor" value={cable.safetyFactor ?? null} min={1} max={100} empty={String(DEFAULT_CABLE_FACTOR)} disabled={locked}
         onApply={value => set({ safetyFactor: value }, 'Set design factor', `Set ${cable.name}'s design factor.`)} />
       <Plain label="End fittings (%)" value={cable.terminationShare === undefined ? null : cable.terminationShare * 100} min={1} max={100} empty={String(DEFAULT_TERMINATION_SHARE * 100)} disabled={locked}
@@ -99,6 +108,50 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
       {safetyFactor > (cable.safetyFactor ?? DEFAULT_CABLE_FACTOR) && ` The project’s safety factor of ${safetyFactor} asks for more and is used.`}
     </p>
 
+    <section aria-label={`Motor that winds ${cable.name}`}>
+      <h3>Wound by a motor</h3>
+      <label className="layout-field is-wide" htmlFor={`${id}-wind`}>
+        <span>Motor of</span>
+        <select id={`${id}-wind`} value={cable.drive?.pointId ?? ''} disabled={locked} onChange={event => {
+          const pointId = event.target.value;
+          set({ drive: pointId ? windBy(pointId, cable.drive?.drumDiameterMm ?? DEFAULT_DRUM_MM) : null }, 'Wind cable',
+            pointId ? `A motor at ${nameOf(pointId)} winds ${cable.name}: its tension follows the load.` : `${cable.name} has the tension stated.`);
+        }}>
+          <option value="">No motor: the tension is as stated</option>
+          {turning.map(point => <option key={point.id} value={point.id}>{point.name}{loads.find(load => load.pointId === point.id)?.motor ? `, ${loads.find(load => load.pointId === point.id)!.motor!.name}` : ''}</option>)}
+        </select>
+      </label>
+      {cable.drive && <div className="layout-fields">
+        <Figure label="Drum diameter" quantity="length" value={cable.drive.drumDiameterMm} units={units} disabled={locked}
+          onApply={value => value !== null && set({ drive: windBy(cable.drive!.pointId, value) }, 'Set drum', `Set the drum ${cable.name} winds on.`)} />
+      </div>}
+      {cable.drive && winder?.winding && winder.need?.stage && <p className="layout-note" role="status">
+        {winder.need.stage.wrongWay
+          ? `It pulls the way gravity does at ${winder.name}, so it cannot hold it${warned.some(item => item.jointId === winder.pointId) ? ': see below.' : `. Run ${cable.name} the other side of a pulley at ${winder.name}, or change where it is anchored.`}`
+          : `Holding ${winder.need.lift && liftGoverns(winder.need) ? `${LIFT_LB} lb in the hand and the person's arm` : 'the load'} takes ${force(winder.need.stage.holdN)} at the drum, and at most ${force(winder.need.stage.peakN)} speeding it up: ${torqueLabel(units, winder.need.stage.peakN * cable.drive.drumDiameterMm / 2000)} at the drum.`}
+      </p>}
+      {cable.drive && winder?.need?.stage && !winder.need.stage.wrongWay && <p className="layout-note">
+        From the drum to {winder.name} the cable steps the motor up {ratioText(winder.need.stage.ratio)}, with {Math.round(winder.need.stage.efficiency * 1000) / 10}% of the tension passed on by its pulleys. The motor check counts this stage.
+      </p>}
+      {cable.drive && winder === undefined && !loads.find(load => load.pointId === cable.drive!.pointId)?.unreached && <p className="layout-note is-warning">{nameOf(cable.drive.pointId)} is not worked out, so what the motor pulls is not known yet.</p>}
+      {cable.drive && loads.find(load => load.pointId === cable.drive!.pointId)?.unreached && <p className="layout-note is-warning">{cable.name} does not cross {nameOf(cable.drive.pointId)}, so the motor there pulls nothing with it.</p>}
+      {warned.length > 0 && <ul className="layout-motors" aria-label={`Where ${cable.name} passes the wrong side`}>
+        {warned.map(item => {
+          const other = otherSideOf(item);
+          return <li key={item.pointId} className="is-wrong">
+            <span className="is-warning"><strong>{item.jointName}</strong>: {adviceText(item, units)}</span>
+            <button type="button" disabled={locked} aria-label={other ? `Pass ${other} ${item.pulleyName}` : `Pass the other side of ${item.pulleyName}`}
+              onClick={() => change(current => updateFitting(current, cable.id, item.pointId, { otherSide: !fittingAt(cable, item.pointId)?.otherSide }), 'Flip cable side', `${cable.name} passes ${other ?? 'the other side'} of ${item.pulleyName}.`)}>
+              Pass {other ?? 'the other side'}
+            </button>
+          </li>;
+        })}
+      </ul>}
+      {across.length > 0 && <ul className="layout-motors" aria-label={`Joints ${cable.name} crosses`}>
+        {across.filter(load => !warned.some(item => item.jointId === load.pointId)).map(load => <li key={load.pointId}><span><strong>{load.name}</strong>: {cablePull(load, units)}{load.missing.length > 0 && ` This counts only what has been weighed. ${leftOutOf(load)}`}</span></li>)}
+      </ul>}
+    </section>
+
     {crossed.length > 0 && <section aria-label={`Joints ${cable.name} crosses`}>
       <h3>Joints it crosses</h3>
       <ul className="layout-motors">
@@ -115,7 +168,7 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
       <h3>Pulleys and anchors</h3>
       {judged.analysis.points.map(point => {
         const fitting = fittingAt(cable, point.pointId), kind = kindOf(fitting), name = nameOf(point.pointId);
-        const total = totalLoadAt(layout, point.pointId), held = heldAt(layout, point.pointId);
+        const total = totalLoadAt(strung, point.pointId), held = heldAt(strung, point.pointId);
         const fit = (patch: Parameters<typeof updateFitting>[3]) => change(current => updateFitting(current, cable.id, point.pointId, patch), 'Set fitting', `Set what ${cable.name} runs over at ${name}.`);
         const holds = <Figure label="Holds" quantity="force" value={fitting?.holdsN ?? null} units={units} disabled={locked} empty="not stated" onApply={value => fit({ holdsN: value })} />;
         return <details key={point.pointId} className="layout-point" aria-label={name}>
