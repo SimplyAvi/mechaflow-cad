@@ -3,7 +3,7 @@
 import { useId } from 'react';
 import { stateLabels } from '../checks/types';
 import { items, sourceById } from '../library/catalog';
-import { LIFT_LB } from '../library/lifting';
+import { poundsText } from '../library/lifting';
 import { liftGoverns, ratioText } from '../library/motorTorque';
 import type { CableConstruction, LayoutCable } from '../precision/documents';
 import { fromStored, toStored, type Units } from '../units/units';
@@ -50,7 +50,7 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
   const listed = cables.find(item => item.itemId === cable.rope?.itemId);
   const crossed = cable.drive ? [] : loads.flatMap(load => load.holds.filter(hold => hold.cableId === cable.id).map(hold => {
     const need = load.need!;
-    const carrying = liftGoverns(need) ? `${LIFT_LB} lb in the hand and the person's arm` : need.payloadNm > 0 ? 'its payload' : null;
+    const carrying = liftGoverns(need) ? `${poundsText(need.liftKg)} in the hand and the person's arm` : need.payloadNm > 0 ? 'its payload' : null;
     const withWhat = [...carrying ? [carrying] : [], ...need.slides.length ? ['its slides at their worst'] : []].join(', and ');
     return {
       load, holdN: hold.tensionN === null || hold.tensionN < 0.05 ? null : shownUp(hold.tensionN, units), slack: hold.tensionN !== null && hold.tensionN < 0.05,
@@ -128,7 +128,7 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
       {cable.drive && winder?.winding && winder.need?.stage && <p className="layout-note" role="status">
         {winder.need.stage.wrongWay
           ? `It pulls the way gravity does at ${winder.name}, so it cannot hold it${warned.some(item => item.jointId === winder.pointId) ? ': see below.' : `. Run ${cable.name} the other side of a pulley at ${winder.name}, or change where it is anchored.`}`
-          : `Holding ${winder.need.lift && liftGoverns(winder.need) ? `${LIFT_LB} lb in the hand and the person's arm` : 'the load'} takes ${force(winder.need.stage.holdN)} at the drum, and at most ${force(winder.need.stage.peakN)} speeding it up: ${torqueLabel(units, winder.need.stage.peakN * cable.drive.drumDiameterMm / 2000)} at the drum.`}
+          : `Holding ${winder.need.lift && liftGoverns(winder.need) ? `${poundsText(winder.need.liftKg)} in the hand and the person's arm` : 'the load'} takes ${force(winder.need.stage.holdN)} at the drum, and at most ${force(winder.need.stage.peakN)} speeding it up: ${torqueLabel(units, winder.need.stage.peakN * cable.drive.drumDiameterMm / 2000)} at the drum.`}
       </p>}
       {cable.drive && winder?.need?.stage && !winder.need.stage.wrongWay && <p className="layout-note">
         From the drum to {winder.name} the cable steps the motor up {ratioText(winder.need.stage.ratio)}, with {Math.round(winder.need.stage.efficiency * 1000) / 10}% of the tension passed on by its pulleys. The motor check counts this stage.

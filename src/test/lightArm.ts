@@ -2,9 +2,12 @@
 // arm and a 341 mm forearm level at 1.4 m, an HMPE cable from a 50 mm drum over a 40 mm hinge pulley, the shoulder, and the elbow pulley
 // to an anchor on the forearm. Masses are the study's: upper arm 196 g, elbow 125 g, forearm 60 g and 112 g either side of the anchor, hand 135 g.
 import { itemById } from '../library/catalog';
+import { insertItem } from '../library/part';
+import { setMotorDrive } from '../library/motorTorque';
 import { newAssembly } from '../precision/documents';
 import { addBox, addCable, addLink, addPoint, ropeOf, updateCable, updateFitting, updatePoint, updateStandIn, windBy } from '../layout/edit';
 import { layoutOf } from '../layout/geometry';
+import { mountOn } from '../layout/mounts';
 
 /** The study's arm. `over` is the side of the shoulder pulley the cable passes, `wound` whether the elbow motor winds it. */
 export function lightArm({ over = true, wound = true, elbowOver = false }: { over?: boolean; wound?: boolean; elbowOver?: boolean } = {}) {
@@ -25,4 +28,27 @@ export function lightArm({ over = true, wound = true, elbowOver = false }: { ove
   a = updateFitting(a, id, elbow, { diameterMm: 100, ...elbowOver && { otherSide: true } });
   if (wound) a = updateCable(a, id, { drive: windBy(elbow, 50) });
   return { assembly: a, shoulder, elbow, cableId: id, drum: drum.pointId };
+}
+
+/** The study's arm with both its motors, for the tests of what an arm can lift. The library has no CubeMars AK80-64, so a NEMA 23 stepper
+ * geared 38.71:1 with nothing lost stands in for it: 48 N·m, the figure the study uses. The elbow motor winds the elbow cable on a 50 mm
+ * drum, 2:1 to the 100 mm pulley; the shoulder motor winds a second cable from a drum above and behind, over a guide pulley and the
+ * shoulder's 110 mm pulley to the elbow, which comes to about 2.2:1 with 96% of the tension passed on, as the study has it. */
+export function poweredArm({ shoulderDrumMm = 153, gearRatio = 38.71 }: { shoulderDrumMm?: number; gearRatio?: number } = {}) {
+  const arm = lightArm();
+  let assembly = arm.assembly;
+  const motors: Record<string, string> = {};
+  for (const [name, pointId] of [['elbow', arm.elbow], ['shoulder', arm.shoulder]] as const) {
+    assembly = insertItem(assembly, 'motor-nema23-23hs22-2804s');
+    const id = assembly.instances.at(-1)!.id;
+    assembly = setMotorDrive(mountOn(assembly, id, pointId, true), id, { mateId: '', gearRatio, efficiency: 1, checked: null });
+    motors[name] = id;
+  }
+  const drum = addPoint(assembly, [-200, 0, 1700], { fixed: true, name: 'Shoulder drum' });
+  const guide = addPoint(drum.assembly, [-120, 0, 1650], { fixed: true, name: 'Guide pulley' });
+  const cable = addCable(guide.assembly, [drum.pointId, guide.pointId, arm.shoulder, arm.elbow], 1);
+  assembly = updateFitting(cable.assembly, cable.cableId, guide.pointId, { diameterMm: 40, efficiency: 0.96 });
+  assembly = updateFitting(assembly, cable.cableId, arm.shoulder, { diameterMm: 110, otherSide: true });
+  assembly = updateCable(assembly, cable.cableId, { name: 'Shoulder cable', drive: windBy(arm.shoulder, shoulderDrumMm) });
+  return { ...arm, assembly, motors, shoulderCableId: cable.cableId };
 }

@@ -989,9 +989,21 @@ def test_a_cable_wound_by_a_motor_round_trips_and_a_drive_with_no_turning_joint_
         read_document(twice)
 
 
-@pytest.mark.parametrize("version", ["2.45", "2.46", "2.47"])
+def test_the_load_set_for_lifting_round_trips_and_a_load_that_is_not_a_weight_is_rejected() -> None:
+    saved = load("lifted.mfassembly.json")
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+    assert saved["document"]["liftLoadKg"] == 9.0718474
+    for value in (0, -1, 1000.5, float("inf")):
+        with pytest.raises(ValueError):
+            read_document(patched(saved, {"/document/liftLoadKg": value}))
+    # Left out, it is 25 lb, so a design that never set one is saved without it.
+    assert "liftLoadKg" not in load("laid-out.mfassembly.json")["document"]
+
+
+@pytest.mark.parametrize("version", ["2.45", "2.46", "2.47", "2.48"])
 def test_an_earlier_layout_opens_unchanged_as_the_current_version(version: str) -> None:
-    """2.48 adds only a cable's optional drive."""
+    """2.49 adds only the assembly's optional lifting load."""
     saved = load("laid-out.mfassembly.json")
     assert dump_document(read_document({**saved, "schema_version": version})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
 

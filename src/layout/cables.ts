@@ -356,7 +356,7 @@ export interface CableHold {
   tensionN: number | null;
 }
 
-/** What is lifted, as a joint's weights are worked out: the design's own load, a person lifting 25 lb, or 20 lb. */
+/** What is lifted, as a joint's weights are worked out: the design's own load, a person lifting the load set for the arm (25 lb unless another is set), or the lighter one beside it (20 lb). */
 export type Scenario = 'design' | 'lift' | 'lighter';
 
 /** How a joint treats the cables a motor winds. */
