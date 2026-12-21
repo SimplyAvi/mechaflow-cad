@@ -387,7 +387,7 @@
       "ratings": [
         {"quantity": "torqueNm", "limit": 24, "label": "Rated (continuous) torque", "basis": "The maker's rated torque at the output, after its 39:1 gearbox. The maker does not say what cooling this rating needs.", "sourceId": "cubemars-ak60-39"},
         {"quantity": "torqueNm", "limit": 72, "label": "Peak torque", "basis": "The maker's peak torque, which the actuator can give for a short time only. The check judges the continuous figure; this is shown beside it.", "sourceId": "cubemars-ak60-39", "peak": true},
-        {"quantity": "speedRpm", "limit": 70, "label": "Rated speed at 48 V", "basis": "The maker's rated speed. It gives no voltage beside it; its comparison table places it at the 48 V rating.", "sourceId": "cubemars-ak60-39"},
+        {"quantity": "speedRpm", "limit": 70, "supplyV": {"limit": 48}, "label": "Rated speed at 48 V", "basis": "The maker's rated speed. It gives no voltage beside it; its comparison table places it at the 48 V rating. The check scales it down in proportion to a design's battery pack below that voltage, an estimate.", "sourceId": "cubemars-ak60-39"},
         {"quantity": "voltageV", "limit": 48, "label": "Rated voltage", "basis": "The maker's rated voltage. No supply range is published for this actuator on its page.", "sourceId": "cubemars-ak60-39"}
       ],
       "sourceIds": ["cubemars-ak60-39"],
@@ -405,7 +405,7 @@
       "ratings": [
         {"quantity": "torqueNm", "limit": 8, "label": "Rated (continuous) torque", "basis": "The maker's rated torque at the output, after its 36:1 gearbox. The maker does not say what cooling this rating needs.", "sourceId": "cubemars-ak45-36"},
         {"quantity": "torqueNm", "limit": 24, "label": "Peak torque", "basis": "The maker's peak torque, which the actuator can give for a short time only. The check judges the continuous figure; this is shown beside it.", "sourceId": "cubemars-ak45-36", "peak": true},
-        {"quantity": "speedRpm", "limit": 40, "label": "Rated speed at 24 V", "basis": "The maker's rated speed. It gives no voltage beside it; its comparison table places it at the 24 V rating.", "sourceId": "cubemars-ak45-36"},
+        {"quantity": "speedRpm", "limit": 40, "supplyV": {"limit": 24}, "label": "Rated speed at 24 V", "basis": "The maker's rated speed. It gives no voltage beside it; its comparison table places it at the 24 V rating. The check scales it down in proportion to a design's battery pack below that voltage, an estimate.", "sourceId": "cubemars-ak45-36"},
         {"quantity": "voltageV", "limit": 24, "label": "Rated voltage", "basis": "The maker's rated voltage, labelled rated power voltage in its table. No supply range is published for this actuator on its page.", "sourceId": "cubemars-ak45-36"}
       ],
       "sourceIds": ["cubemars-ak45-36"],
@@ -423,7 +423,7 @@
       "ratings": [
         {"quantity": "torqueNm", "limit": 9, "label": "Rated (continuous) torque", "basis": "The OpenArm project's rated torque for the DM4340 series, at the output.", "sourceId": "openarm-dm4340"},
         {"quantity": "torqueNm", "limit": 27, "label": "Peak torque", "basis": "The maker's peak torque, which the actuator can give for a short time only. The check judges the continuous figure; this is shown beside it.", "sourceId": "openarm-dm4340", "peak": true},
-        {"quantity": "speedRpm", "limit": 36, "label": "Rated speed at 24 V", "basis": "The rated speed in the same table, with the 24 V rated voltage it lists.", "sourceId": "openarm-dm4340"},
+        {"quantity": "speedRpm", "limit": 36, "supplyV": {"limit": 24}, "label": "Rated speed at 24 V", "basis": "The rated speed in the same table, with the 24 V rated voltage it lists. The check scales it down in proportion to a design's battery pack below that voltage, an estimate.", "sourceId": "openarm-dm4340"},
         {"quantity": "voltageV", "limit": 24, "label": "Rated voltage", "basis": "The rated voltage in the same table. No supply range is listed for this actuator.", "sourceId": "openarm-dm4340"}
       ],
       "sourceIds": ["openarm-dm4340"],

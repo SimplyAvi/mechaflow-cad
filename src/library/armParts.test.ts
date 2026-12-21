@@ -6,7 +6,9 @@ import { searchItems } from './find';
 import { candidateMass, candidateMassText, candidateSpeedText, candidates, capacityOf, judge, supplyOf, verdictText, type TorqueNeed } from './motorTorque';
 import { insertItem } from './part';
 import { newAssembly } from '../precision/documents';
+import { fitsFilter } from './measure';
 import { packItem } from './packs';
+import { checkSelection } from './selection';
 import { standardRecord } from './records';
 import { METRIC, US_CUSTOMARY } from '../units/units';
 
@@ -188,6 +190,34 @@ describe('the motor check with the joint modules', () => {
     expect(verdict.capacity.speedRpm).toBeNull();
     expect(verdict.speed).toBeNull();
     expect(verdictText(verdict, needing(10), METRIC)).toMatch(/No speed under load is published for it, so the speed is not checked\./);
+  });
+
+  it('scales the AK60-39\'s one 48 V speed down to the 28.8 V pack, so it no longer carries the shoulder at 12 rpm through 5:1', () => {
+    // 70 rpm at 48 V in proportion to 28.8 V is 42 rpm; through 5:1, 8.4 rpm. On its own 48 V it would be 14 rpm.
+    const need = { ...needing(48.9), supplyV: 28.8 };
+    const verdict = judge(need, item(AK60), { gearRatio: 5, efficiency: 0.9 }, 2)!;
+    expect(verdict.torque).toBe(true);
+    expect(verdict.capacity.speedRpm).toBeCloseTo(8.4, 9);
+    expect(verdict.speed).toBe(false);
+    expect(verdictText(verdict, need, METRIC)).toMatch(/On the design's 28\.8 V pack it turns at about 8\.4 rpm, short of the 12 rpm the move needs\. That is the maker's 14 rpm at 48 V scaled down to the pack in proportion, an estimate\./);
+    expect(judge(needing(48.9), item(AK60), { gearRatio: 5, efficiency: 0.9 }, 2)!.capacity.speedRpm).toBe(14);
+    expect(candidates(need, 0.9, 2).map(entry => entry.item.itemId)).not.toContain(AK60);
+    expect(candidates(needing(48.9), 0.9, 2).find(entry => entry.item.itemId === AK60)).toMatchObject({ ratio: 5, speedRpm: 14 });
+  });
+
+  it('keeps a speed rated at 24 V on a pack above it', () => {
+    expect(judge({ ...needing(1), supplyV: 28.8 }, item(AK45), { gearRatio: 1, efficiency: 0.9 }, 2)!.capacity.speedRpm).toBe(40);
+  });
+
+  it('holds a stated speed and the need filter to the same speed: none for the RS03, the lower figure for the AK80-64', () => {
+    const speedCheck = (id: string, speedRpm: number) => checkSelection(item(id), { safetyFactor: 1, speedRpm }).checks.find(entry => entry.quantity === 'speedRpm')!;
+    expect(speedCheck(RS03, 150).state).toBe('no-rating');
+    expect(speedCheck(AK80, 40)).toMatchObject({ state: 'over', rating: { limit: 23 } });
+    expect(speedCheck(AK80, 20).state).toBe('within');
+    const fits = (id: string, atLeast: number) => fitsFilter(item(id), { need: { quantity: 'speedRpm', atLeast } });
+    expect(fits(RS03, 100)).toBe(false);
+    expect(fits(AK80, 40)).toBe(false);
+    expect(fits(AK80, 20)).toBe(true);
   });
 
   it('reads the supply from the battery pack placed in the design, not from a lone cell', () => {

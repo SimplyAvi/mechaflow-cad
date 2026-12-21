@@ -295,15 +295,17 @@ def validate_standard_parts(errors: list[str]) -> None:
                 ensure(rating.get("quantity") == "voltageV" or "min" not in rating, f"{label} rating {rating.get('label')}: only a voltage has a range", errors)
             else:
                 ensure("peak" not in rating or rating.get("quantity") == "torqueNm", f"{label} rating {rating.get('label')}: only a torque, current or power is peak", errors)
-            ensure(rating.get("quantity") == "speedRpm" or not ({"unloaded", "supplyV"} & rating.keys()), f"{label} rating {rating.get('label')}: only a speed is unloaded or rated at two supplies", errors)
-            if rating.get("quantity") == "speedRpm" and "min" in rating:
-                # A speed rated at two supplies says which supply each figure is at, so the check can judge the design's own.
+            ensure(rating.get("quantity") == "speedRpm" or not ({"unloaded", "supplyV"} & rating.keys()), f"{label} rating {rating.get('label')}: only a speed is unloaded or says its supply", errors)
+            if "supplyV" in rating or (rating.get("quantity") == "speedRpm" and "min" in rating):
+                # A speed says the supply of each figure, so the check can follow it to the design's own.
                 volts = rating.get("supplyV") if isinstance(rating.get("supplyV"), dict) else {}
                 low, high = volts.get("min"), volts.get("limit")
-                ensure(isinstance(low, (int, float)) and isinstance(high, (int, float)) and 0 < low < high,
-                       f"{label} rating {rating.get('label')}: a speed range needs the supply voltage of each end, the lower first", errors)
-            else:
-                ensure("supplyV" not in rating, f"{label} rating {rating.get('label')}: supplyV needs a speed range", errors)
+                ensure(isinstance(high, (int, float)) and high > 0, f"{label} rating {rating.get('label')}: supplyV needs a positive limit", errors)
+                if "min" in rating:
+                    ensure(isinstance(low, (int, float)) and isinstance(high, (int, float)) and 0 < low < high,
+                           f"{label} rating {rating.get('label')}: a speed range needs the supply voltage of each end, the lower first", errors)
+                else:
+                    ensure(low is None, f"{label} rating {rating.get('label')}: a single speed has one supply voltage", errors)
         ensure(len(rating_labels) == len(set(rating_labels)), f"{label} has two ratings with the same label", errors)
 
     def check_pack(pack: Any, quantity: Any, label: str) -> None:

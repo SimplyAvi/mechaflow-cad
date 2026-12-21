@@ -62,11 +62,35 @@ export interface Rating {
   peak?: boolean;
   /** A speed with no load, or the most the part reaches: not one it keeps under its rated torque, so no check judges it. */
   unloaded?: boolean;
-  /** A speed rated at two supplies: the supply voltage, V, of the figure at `min` and of the one at `limit`. */
-  supplyV?: { min: number; limit: number };
+  /** The supply voltage, V, a speed is rated at: of the figure at `limit`, and of the one at `min` where it rates two. */
+  supplyV?: { min?: number; limit: number };
 }
 /** A current or power is rated more than once: for good, for a short time, or only at stall. A rating that says neither is continuous. */
 export const dutyOf = (rating: Rating): Duty => rating.stall ? 'stall' : rating.peak ? 'peak' : 'continuous';
+/** The speed a part keeps under load, rpm, with the maker's figures it is taken from: one with no load, or the most it
+ * reaches, is not one it keeps. Where the rating says its supply and `supplyV` is lower, the speed follows a straight line
+ * down to it: between the maker's two figures, or in proportion to the one. It is an estimate, never above the higher
+ * figure. With no supply known it is the lower figure. */
+export interface RatedSpeed {
+  rating: Rating;
+  rpm: number;
+  high: { rpm: number; volts: number } | null;
+  low: { rpm: number; volts: number } | null;
+  /** The supply it was taken at, where one is known and the rating says its own. */
+  supplyV: number | null;
+}
+export function ratedSpeed(item: Pick<LibraryItem, 'ratings'>, supplyV?: number): RatedSpeed | null {
+  const rating = item.ratings.find(entry => entry.quantity === 'speedRpm' && !entry.unloaded);
+  if (!rating) return null;
+  const volts = rating.supplyV;
+  const high = volts ? { rpm: rating.limit, volts: volts.limit } : null;
+  const low = volts?.min !== undefined && rating.min !== undefined ? { rpm: rating.min, volts: volts.min } : null;
+  if (!high) return { rating, rpm: rating.min ?? rating.limit, high, low, supplyV: null };
+  if (supplyV === undefined) return { rating, rpm: (low ?? high).rpm, high, low, supplyV: null };
+  const from = low ?? { rpm: 0, volts: 0 };
+  const along = from.rpm + (high.rpm - from.rpm) * (supplyV - from.volts) / (high.volts - from.volts);
+  return { rating, rpm: Math.max(0, Math.min(high.rpm, along)), high, low, supplyV };
+}
 /** The first rating of a quantity, or the one of that duty for a current or power. */
 export const ratingOf = (item: Pick<LibraryItem, 'ratings'>, quantity: Quantity, duty?: Duty): Rating | undefined =>
   item.ratings.find(rating => rating.quantity === quantity && (duty === undefined || dutyOf(rating) === duty));
