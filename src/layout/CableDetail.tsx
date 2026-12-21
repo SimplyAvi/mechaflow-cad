@@ -133,7 +133,7 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
       {cable.drive && winder?.need?.stage && !winder.need.stage.wrongWay && <p className="layout-note">
         From the drum to {winder.name} the cable steps the motor up {ratioText(winder.need.stage.ratio)}, with {Math.round(winder.need.stage.efficiency * 1000) / 10}% of the tension passed on by its pulleys. The motor check counts this stage.
       </p>}
-      {cable.drive && winder === undefined && <p className="layout-note is-warning">{nameOf(cable.drive.pointId)} is not worked out, so what the motor pulls is not known yet.</p>}
+      {cable.drive && winder === undefined && !loads.find(load => load.pointId === cable.drive!.pointId)?.unreached && <p className="layout-note is-warning">{nameOf(cable.drive.pointId)} is not worked out, so what the motor pulls is not known yet.</p>}
       {cable.drive && loads.find(load => load.pointId === cable.drive!.pointId)?.unreached && <p className="layout-note is-warning">{cable.name} does not cross {nameOf(cable.drive.pointId)}, so the motor there pulls nothing with it.</p>}
       {warned.length > 0 && <ul className="layout-motors" aria-label={`Where ${cable.name} passes the wrong side`}>
         {warned.map(item => {
@@ -168,7 +168,7 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
       <h3>Pulleys and anchors</h3>
       {judged.analysis.points.map(point => {
         const fitting = fittingAt(cable, point.pointId), kind = kindOf(fitting), name = nameOf(point.pointId);
-        const total = totalLoadAt(layout, point.pointId), held = heldAt(layout, point.pointId);
+        const total = totalLoadAt(strung, point.pointId), held = heldAt(strung, point.pointId);
         const fit = (patch: Parameters<typeof updateFitting>[3]) => change(current => updateFitting(current, cable.id, point.pointId, patch), 'Set fitting', `Set what ${cable.name} runs over at ${name}.`);
         const holds = <Figure label="Holds" quantity="force" value={fitting?.holdsN ?? null} units={units} disabled={locked} empty="not stated" onApply={value => fit({ holdsN: value })} />;
         return <details key={point.pointId} className="layout-point" aria-label={name}>

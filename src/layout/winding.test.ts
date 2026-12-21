@@ -10,7 +10,6 @@ import { insertItem } from '../library/part';
 import { sharedView } from '../library/view';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import type { AssemblyDocument } from '../precision/documents';
-import { STANDARD_GRAVITY } from '../precision/studies';
 import { unitsFor } from '../units/units';
 import { judgeCable } from './cableCheck';
 import { analyzeCable, cableStrength } from './cables';
@@ -61,6 +60,23 @@ describe('a motor that winds a cable', () => {
     expect(load.need!.totalNm).toBeCloseTo(48.9, 0);
     expect(load.cables).toEqual(['Elbow cable']);
     expect(load.cableNm).toBeLessThan(-40);
+  });
+
+  it('leaves the motor that winds the cable out of what the shoulder carries, though it is mounted at the elbow', () => {
+    const { assembly, shoulder, elbow } = lightArm();
+    const added = insertItem(assembly, 'motor-nema23-23hs22-2804s');
+    const mounted = mountOn(added, added.instances.at(-1)!.id, elbow, true);
+    const motor = mounted.instances.at(-1)!.name;
+    // The motor's own mass is weighed: the shoulder would carry it if the cable did not take it to the drum.
+    const load = at(mounted, shoulder);
+    expect(load.pending).toEqual([]);
+    expect(load.need!.beyond).not.toContain(motor);
+    expect(load.need!.motorsBeyond).toEqual([]);
+    expect(load.need!.totalNm).toBeCloseTo(48.9, 0);
+    // A motor at the elbow that winds nothing is still carried by the shoulder.
+    const unwound = at(updateCable(mounted, layoutOf(mounted).cables[0]!.id, { drive: null }), shoulder);
+    expect(unwound.need!.beyond).toContain(motor);
+    expect(unwound.need!.motorsBeyond).toEqual([motor]);
   });
 
   it('warns that the cable under the shoulder pulley raises the shoulder to 137 N·m, and what passing over would change', () => {
@@ -180,4 +196,3 @@ describe('a motor that winds a cable', () => {
     expect(entries[0]!.working!.steps.join(' ')).toContain('is wound by this motor on a 50 mm drum');
   });
 });
-void STANDARD_GRAVITY;

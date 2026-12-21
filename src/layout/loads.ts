@@ -121,7 +121,8 @@ const sizedAs = ({ shape }: Link, { hollow, material }: ReturnType<typeof linkKg
 const movedAt = (assembly: AssemblyDocument, pointId: string) => mountedAt(assembly, pointId).filter(item => !isMotor(assembly, item));
 
 /** Everything that moves with a joint, in an assembly that stands as it is drawn, with what the mates made by hand
- * at it turn. The joint's `driver` is not counted, wherever it is mounted. */
+ * at it turn. The joint's `driver` is not counted, wherever it is mounted, nor the motor of a joint beyond that winds a
+ * cable across it, which stands at the cable's drum. */
 function carriedBy({ assembly, drawing, offDrawing }: Standing, pointId: string, links: ReadonlySet<string>, points: ReadonlySet<string>, context: LoadContext, turned: ReadonlySet<string>, driver?: string): Carried {
   const { rebuilt, library } = context, layout = layoutOf(assembly);
   const holds = (id: string) => points.has(id);
@@ -135,7 +136,8 @@ function carriedBy({ assembly, drawing, offDrawing }: Standing, pointId: string,
   }
   // Parts mated by hand to something carried are carried too.
   const carriers = carriersOf(assembly);
-  const carriedIds = assembly.instances.filter(item => item.id !== driver && (turned.has(item.id) || moved.has(carriers.get(item.id) ?? ''))).map(item => item.id);
+  const winders = new Set(cablesAcross(layout, points).flatMap(cable => cable.drive ? mountedAt(assembly, cable.drive.pointId).filter(item => isMotor(assembly, item)).map(item => item.id) : []));
+  const carriedIds = assembly.instances.filter(item => item.id !== driver && !winders.has(item.id) && (turned.has(item.id) || moved.has(carriers.get(item.id) ?? ''))).map(item => item.id);
   const bodies = new Set(assembly.instances.filter(item => carriedIds.includes(item.id)).map(item => mountOf(item)?.standInId));
   out.ids = new Set(carriedIds);
   const graspAt = graspWorld(assembly), holder = graspAt && assembly.instances.find(item => item.id === assembly.graspPoint!.instanceId)!;
@@ -262,11 +264,13 @@ function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Lay
   return { need, cableNm: liftGoverns(need) ? need.lift.cableNm : need.cableNm, cables, holds, winding: winding?.winding ?? null };
 }
 
-/** The force that holds a sliding joint where it is: gravity and the cables, along its axis. */
-function sliding(layout: Layout, point: LayoutPoint, carried: Carried, points: ReadonlySet<string>, context: LoadContext) {
+/** The force that holds a sliding joint where it is: gravity and the cables, along its axis. A wound cable pulls the most
+ * it holds for any load. */
+function sliding(layout: Layout, point: LayoutPoint, carried: Carried, points: ReadonlySet<string>, context: LoadContext, tensions: Tensions) {
   const axis = new Vector3(...point.joint!.axis).normalize();
   const emptyKg = carried.masses.reduce((sum, mass) => sum + mass.kg, 0), loadedKg = emptyKg + (carried.grasp?.onJoint === false ? 0 : kilograms(stated(context.needs, 'payload')) ?? 0);
-  const along = cableForceAlong(layout, axis, points);
+  const pulled = { ...layout, cables: layout.cables.map(cable => cable.drive ? { ...cable, tensionN: Math.max(0, ...Object.values(tensions.get(cable.id) ?? {})) } : cable) };
+  const along = cableForceAlong(pulled, axis, points);
   const forceN = Math.max(...[emptyKg, loadedKg].flatMap(kg => along.map(pull => Math.abs(pull - kg * STANDARD_GRAVITY * axis.z))));
   return { forceN, cables: [...new Set(cablesAcross(layout, points).map(cable => cable.name))] };
 }
@@ -310,7 +314,7 @@ function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<Layo
   load.sized = carried.sized;
   load.missing = carried.missing;
   load.pending = carried.pending;
-  if (point.joint.kind === 'slides') return { ...load, ...sliding(layout, point, carried, beyond.points, context) };
+  if (point.joint.kind === 'slides') return { ...load, ...sliding(layout, point, carried, beyond.points, context, tensions) };
   // The mate the motor turns says how far and how fast, when it is at this joint; else the one the layout made here.
   const mates = [...assembly.mates.filter(item => item.metadata[LAYOUT_JOINT] === point.id && item.kind === 'revolute'), ...byHand.map(item => item.mate)];
   const mateId = asked ? asked.mateId : drive?.mateId;
