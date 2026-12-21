@@ -389,6 +389,7 @@ function assembly(doc: AssemblyDocument): void {
     if (regions.some((region, index) => index > 0 && BODY_REGIONS.indexOf(region) <= BODY_REGIONS.indexOf(regions[index - 1]))) fail('The regions of the body are each named once, from the head down.');
     if ((side === null) !== regions.every(region => UNPAIRED_REGIONS.includes(region))) fail('A design for a person has a side when any of its regions is one there are two of, and only then.');
   }
+  if (doc.liftLoadKg !== undefined && !(doc.liftLoadKg > 0 && doc.liftLoadKg <= 1000)) fail('The load in the hand is more than nothing and at most a tonne.');
   if (doc.layout) layout(doc.layout);
   wiring(doc, placed);
   unique(doc.nodes);

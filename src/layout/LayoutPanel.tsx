@@ -1,17 +1,19 @@
 /* The Layout panel: what each joint needs, and every point, stand-in and cable as a row that can be
  * edited. It is the keyboard path for everything the view does by pointer. */
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
+import { poundsText } from '../library/lifting';
 import { candidateMassText, liftLines, liftStatusText, personText, verdictText } from '../library/motorTorque';
 import { positionText } from '../library/travel';
 import { resolvePart, type AssemblyDocument, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import type { Units } from '../units/units';
 import {
-  addLink, addPoint, movePoint, removeCable, reorderStandIn, setLinkLength, undrawnGroups, updatePoint, updateStandIn,
+  addLink, addPoint, movePoint, removeCable, reorderStandIn, setLiftLoad, setLinkLength, undrawnGroups, updatePoint, updateStandIn,
 } from './edit';
 import { CableDetail } from './CableDetail';
 import { judgeCable, type CableJudgement } from './cableCheck';
 import { Figure, Name, Plain, Selected } from './fields';
+import { LiftReadoutCard } from './LiftCard';
 import { LinkSection } from './LinkSection';
 import { AXES, axisName, isLink, linkLengthMm, pointOf, positionOf, type AxisName } from './geometry';
 import { leftOutOf, setGearRatio, type JointLoad } from './loads';
@@ -101,6 +103,9 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
         }, 'Add anchor', 'Added a fixed anchor point, such as for a cable.')}>Add anchor point</button>
       </div>
       <label className="layout-check"><input type="checkbox" checked={!session.hidden} onChange={event => session.setHidden(!event.target.checked)} />Show the layout in the view</label>
+
+      {loads.length > 0 && session.loadContext && <LiftReadoutCard assembly={assembly} context={session.loadContext} units={units} locked={locked}
+        onSetLoad={kg => change(current => setLiftLoad(current, kg), 'Set lifting load', kg === null ? 'The load in the hand is back to 25 lb.' : `The motors are checked with ${poundsText(kg)} in the hand.`)} />}
 
       {loads.length > 0 && <section aria-label="Joints">
         <h3>Joints</h3>
@@ -217,9 +222,10 @@ function LiftingNote({ loads }: { loads: JointLoad[] }) {
   const judged = loads.filter(load => load.verdict && load.need!.forPerson);
   if (!judged.length) return null;
   const lifting = judged.filter(load => load.need!.lift).length;
-  if (lifting === judged.length) return <p className="layout-note">These motor verdicts include the 25 lb lifting case.</p>;
-  return <p className="layout-note is-warning">{lifting ? 'The 25 lb lifting case is included at only some of these joints: select a joint to see.'
-    : 'The 25 lb lifting case is not included at these joints: select a joint to see why.'}</p>;
+  const load = poundsText(judged[0]!.need!.liftKg);
+  if (lifting === judged.length) return <p className="layout-note">These motor verdicts include the {load} lifting case.</p>;
+  return <p className="layout-note is-warning">{lifting ? `The ${load} lifting case is included at only some of these joints: select a joint to see.`
+    : `The ${load} lifting case is not included at these joints: select a joint to see why.`}</p>;
 }
 
 function JointState({ load }: { load: JointLoad }) {

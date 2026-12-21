@@ -53,7 +53,7 @@ A mate held Static does not slide, and is taken where it is held. A sliding join
 
 ### Lifting for a person
 
-Every arm is also worked out with a person lifting with it: one briefed as an industrial or a human or prosthetic arm, one drawn or mated by hand with no brief, and any design with a [measured arm](measuring.md). Only a design briefed as a hand or a car, with no measured arm, is not. The case is: **25 lb (11.3 kg) in the hand, and the person's own arm** (`src/library/lifting.ts`). Each motor is judged on the larger of this and the design's own payload case, with the same safety factor, and the figure for 20 lb is shown beside it.
+Every arm is also worked out with a person lifting with it: one briefed as an industrial or a human or prosthetic arm, one drawn or mated by hand with no brief, and any design with a [measured arm](measuring.md). Only a design briefed as a hand or a car, with no measured arm, is not. The case is: **a load in the hand, and the person's own arm**. The load is 25 lb (11.3 kg) unless the Layout panel's *Load in the hand* sets another (`src/library/lifting.ts`). Each motor is judged on the larger of this and the design's own payload case, with the same safety factor, and the figure for a fifth less (20 lb at the default) is shown beside it. The load is kept in the file as the assembly's `liftLoadKg`, and left out while it is the default.
 
 The load hangs where the payload does (the grasp point, stated reach or farthest point, as above), at distance `L` from the joint's axis. The person's arm is laid back from the hand along that lever, so each joint carries what is farther out than itself:
 
@@ -72,6 +72,17 @@ There is no switch for it. A shared or exported file leaves the measured arm out
 At a joint of an arm that the payload does not hang from (a grasp point that is not beyond it) the lifting case cannot be applied, and the Layout panel and the motor's check say so, so that a Pass there is not read as covering lifting.
 
 Where it applies, the Layout panel and the motor's check write the sum out: the load and its lever, each segment's mass and lever, the design's own parts, any cable, the allowance to speed it up, the total, the 20 lb total, and the safety factor against the motor.
+
+### What the arm can lift
+
+The check above takes a load and asks whether the motors hold it. The Layout panel's **What this arm can lift** asks the other way: for each motor, the most load in the hand it holds at the project's safety factor, with the person's arm, the machine's own weight and the stage of any [motor-wound cable](layout.md#winding-a-cable) counted (`src/layout/liftReadout.ts`). The arm lifts what its weakest motor does, and the card names that motor. The solve is the same judgement as the check, tried at different loads until a motor has nothing to spare, so it cannot disagree with the Pass or Fail beside each joint. It is given for two poses:
+
+- **Arm straight out**, as drawn, with the hand at its distance from the shoulder.
+- **Elbow bent**, which turns whatever is beyond the elbow a right angle about the elbow's axis, either way, and keeps the weaker of the two. The elbow's own figure does not move, as it holds the forearm level either way. The elbow is the second turning joint along the chain; with no elbow to bend, the card says so. A cable that pulls a joint the wrong way only because of the bend (the elbow cable lifting the upper arm more than it weighs) is not counted against that joint's motor, and the card says so instead.
+
+Against the figures sits the rating the design is held to: **25 lb with the elbow bent, and 20 lb at full reach for short holds only**, with the margin or the shortfall. A note says that the wearer's back, not the motors, limits full reach: the revised NIOSH lifting equation allows 23 kg at 25 cm from the body, falling in proportion to the distance to 20 lb at 63 cm, and nothing beyond (Waters et al., *Ergonomics* 36(7), 1993). It is a limit for two-handed lifts and is shown as a warning, not an approval. The figures follow the drawing a moment after it stops changing. The load the motors are checked with does not change them.
+
+For the study's 5 kg arm, with its two geared motors and cable stages, the card reads about 26 lb straight out, limited by the shoulder, and 27 lb with the elbow bent, limited by the elbow.
 
 ### The gripper, and the motors, in the weight
 

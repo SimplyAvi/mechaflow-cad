@@ -12,10 +12,26 @@ import { domains } from '../intent/templates';
 import type { AssemblyDocument, MeasuredReference } from '../precision/documents';
 
 const KG_PER_LB = 0.45359237;
-/** The load the motors are sized for, and the lighter one shown beside it. */
+/** The load the motors are sized for unless the design sets another, and the lighter one shown beside it. */
 export const LIFT_LB = 25;
 export const LIGHTER_LIFT_LB = 20;
 export const pounds = (lb: number): number => lb * KG_PER_LB;
+/** The lighter load shown beside a load, which is 20 lb where the load is 25. */
+export const lighterKgOf = (kg: number): number => kg * (LIGHTER_LIFT_LB / LIFT_LB);
+/** The load a person holds in the hand for the motors' check: the one the design sets, or 25 lb. */
+export const liftKgOf = (assembly: Pick<AssemblyDocument, 'liftLoadKg'>): number => assembly.liftLoadKg ?? pounds(LIFT_LB);
+/** A load in pounds as the lifting words say it, to a tenth. */
+export const poundsText = (kg: number): string => `${Number((kg / KG_PER_LB).toFixed(1)).toLocaleString('en-US')} lb`;
+
+/** What the 5 kg arm study recommended and the captain accepted as the rating: the hand's load with the elbow bent, and the
+ * lower one at full reach, which is for short holds only because the wearer's back, not the motors, limits it. */
+export const RATED_BENT_LB = 25;
+export const RATED_REACH_LB = 20;
+/** NIOSH's recommended weight limit for a lift at `leverM` from the body, the horizontal factor alone: 23 kg at 25 cm or nearer,
+ * falling as 25/H out to 63 cm, and nothing beyond it. It is for two-handed lifts in front of the body, so for this arm it is a
+ * warning and not an approval. Waters, Putz-Anderson, Garg and Fine (1993), Ergonomics 36(7), 749-776. */
+export const NIOSH_FAR_M = 0.63;
+export const nioshLimitKg = (leverM: number): number => leverM > NIOSH_FAR_M ? 0 : 23 * 0.25 / Math.max(leverM, 0.25);
 
 export type SegmentName = 'upper arm' | 'forearm' | 'hand';
 /** `mass` of body mass, `centre` of the segment's length from the joint nearer the body, `length` of stature. */
