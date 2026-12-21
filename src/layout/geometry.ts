@@ -98,6 +98,18 @@ export function isBaseJoint(layout: Layout, pointId: string): boolean {
   return !layout.points.some(point => point.id !== pointId && point.joint && beyond(point.id));
 }
 
+/** The elbow of an arm drawn as a layout: the lifting joint next down the chain from the one nearest the ground (the shoulder),
+ * which is the one with the most beyond it. A joint turning about the upright, a waist, lifts nothing and is passed over.
+ * Null where the layout has no two lifting joints in a chain. */
+export function elbowOf(layout: Layout): string | null {
+  const joints = layout.points.flatMap(point => {
+    const beyond = point.joint?.kind === 'turns' && axisName(point.joint.axis) !== 'Z' ? beyondOf(layout, point.id) : null;
+    return beyond?.ok && beyond.links.size ? [{ id: point.id, beyond }] : [];
+  }).sort((a, b) => b.beyond.points.size - a.beyond.points.size);
+  const base = joints[0];
+  return base ? joints.slice(1).find(joint => base.beyond.points.has(joint.id))?.id ?? null : null;
+}
+
 /** The longest way along the links from a point to anywhere it carries, in millimetres: how far it
  * reaches with every link stretched out. */
 export function stretchedReachMm(layout: Layout, pointId: string, beyond: ReadonlySet<string>): number {

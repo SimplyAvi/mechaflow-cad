@@ -33,10 +33,11 @@ describe('the lifting card', () => {
     expect(rows[0]!.textContent).toContain('Limited by Shoulder');
     expect(rows[0]!.textContent).toContain('Rated 20 lb, short holds only');
     expect(rows[0]!.textContent).toContain('Covers the rating');
-    expect(rows[1]!.textContent).toMatch(/Elbow bent27\.\d lb/);
-    expect(rows[1]!.textContent).toContain('Limited by Elbow');
+    expect(rows[1]!.textContent).toMatch(/Elbow bent14\.\d lb/);
+    expect(rows[1]!.textContent).toContain('Limited by Shoulder');
+    expect(rows[1]!.textContent).toContain('Short of the rating');
     expect(rows[1]!.textContent).toContain('Rated 25 lb, forearm level');
-    expect(within(rows[1]!).getByRole('img', { name: /^Elbow bent: 27\.\d lb, against a rating of 25 lb$/ })).toBeVisible();
+    expect(within(rows[1]!).getByRole('img', { name: /^Elbow bent: 14\.\d lb, against a rating of 25 lb$/ })).toBeVisible();
   });
 
   it('says the wearer’s back limits full reach, with the NIOSH figure at the hand’s distance', () => {

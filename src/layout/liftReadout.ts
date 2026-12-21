@@ -7,7 +7,7 @@ import type { AssemblyDocument } from '../precision/documents';
 import { elbowOf, jointLoads, type JointLoad, type LoadContext } from './loads';
 import { beyondOf, layoutOf } from './geometry';
 
-/** The elbow is bent a right angle: the forearm level in front of an upper arm hanging down, the pose the study rates. */
+/** A non-zero bend asks for the elbow-bent pose: the upper arm hanging, the forearm level. The angle is not applied as a turn. */
 export const BEND_RAD = Math.PI / 2;
 /** No search goes past this load, kg (1,000 lb): an arm that holds it is reported as holding at least that. */
 export const CEILING_KG = 453.59237;
@@ -160,7 +160,7 @@ export function liftReadout(assembly: AssemblyDocument, context: LoadContext): L
   if (!elbowId) return { loadKg, reach, bent: null, bentWhy: 'The layout has no elbow to bend: it needs two turning joints, one beyond the other.' };
   const elbow = base.find(load => load.pointId === elbowId);
   if (!elbow?.need?.lift) return { loadKg, reach, bent: null, bentWhy: 'The load in the hand is not carried by the elbow, so there is no elbow to bend.' };
-  // The joints the bend moves are those that carry the elbow. Folded one way or the other: the weaker of the two is kept.
+  // The joints the bend moves are those that carry the elbow. One pose: the upper arm hanging, the forearm level.
   const moved = new Set(lifts.filter(load => { const beyond = beyondOf(layout, load.pointId); return load.pointId !== elbowId && beyond.ok && beyond.points.has(elbowId); }).map(load => load.pointId));
-  return { loadKg, reach, bent: pose(assembly, base, evaluate, { kind: 'bent', bendsRad: [BEND_RAD, -BEND_RAD], moved, handAt: elbow }), bentWhy: null };
+  return { loadKg, reach, bent: pose(assembly, base, evaluate, { kind: 'bent', bendsRad: [BEND_RAD], moved, handAt: elbow }), bentWhy: null };
 }

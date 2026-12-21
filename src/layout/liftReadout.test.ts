@@ -1,5 +1,5 @@
 // "This arm can lift X": the motor check solved backwards. The study's figures (docs/layout.md#what-the-arm-can-lift) are 26 lb with the
-// arm straight out and 27 lb with the elbow bent; the others are worked here from statics and Winter's segment figures, never from the
+// arm straight out and 14.5 lb with the elbow bent (the study's 27 lb had the cable wrapping the elbow pulley, which a hanging upper arm does not allow); the others are worked here from statics and Winter's segment figures, never from the
 // code under test.
 import { describe, expect, it } from 'vitest';
 import { liftKgOf, nioshLimitKg, poundsText, pounds, RATED_BENT_LB, RATED_REACH_LB } from '../library/lifting';
@@ -11,7 +11,9 @@ import { newAssembly, type AssemblyDocument } from '../precision/documents';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { lightArm, poweredArm } from '../test/lightArm';
 import { addLink, setLiftLoad, updateCable, updateFitting, updateStandIn } from './edit';
+import { addStarter } from './starter';
 import { BEND_RAD, liftReadout, mostThatHolds } from './liftReadout';
+import { poseHung } from './bentPose';
 import { elbowOf, jointLoads, type LoadContext } from './loads';
 import { layoutOf } from './geometry';
 import { mountOn } from './mounts';
@@ -47,20 +49,20 @@ describe('solving the motor check backwards', () => {
 });
 
 describe('what the study arm can lift', () => {
-  it('lifts 26 lb with the arm straight out, held by the shoulder motor, and 27 lb with the elbow bent, held by the elbow motor', () => {
+  it('lifts 26 lb with the arm straight out and 14.5 lb with the elbow bent, both held by the shoulder motor, the bent figure short of its 25 lb rating', () => {
     const { assembly } = poweredArm();
     const readout = liftReadout(assembly, context)!;
     expect(lb(readout.reach.maxKg)).toBeGreaterThan(25.6);
     expect(lb(readout.reach.maxKg)).toBeLessThan(26.6);
     expect(readout.reach.limit!.name).toBe('Shoulder');
-    expect(lb(readout.bent!.maxKg)).toBeGreaterThan(26.6);
-    expect(lb(readout.bent!.maxKg)).toBeLessThan(27.6);
-    expect(readout.bent!.limit!.name).toBe('Elbow');
-    // The elbow holds the same either way: it always holds the forearm level.
-    expect(readout.bent!.joints.find(joint => joint.name === 'Elbow')!.maxKg).toBeCloseTo(readout.reach.joints.find(joint => joint.name === 'Elbow')!.maxKg, 6);
-    // The rating the study recommends sits inside both.
+    // Worked by hand (docs/motor-torque.md): with the upper arm hanging, the elbow cable runs straight from the shoulder pulley to its
+    // anchor, 117 mm from the elbow, so at 25 lb it holds the forearm with 365 N and takes only 18 N·m of the shoulder's load.
+    expect(lb(readout.bent!.maxKg)).toBeGreaterThan(13.5);
+    expect(lb(readout.bent!.maxKg)).toBeLessThan(15.5);
+    expect(readout.bent!.limit!.name).toBe('Shoulder');
+    expect(readout.bent!.joints.find(joint => joint.name === 'Elbow')!.maxKg).toBeGreaterThan(pounds(RATED_BENT_LB));
     expect(readout.reach.maxKg!).toBeGreaterThan(pounds(RATED_REACH_LB));
-    expect(readout.bent!.maxKg!).toBeGreaterThan(pounds(RATED_BENT_LB));
+    expect(readout.bent!.maxKg!).toBeLessThan(pounds(RATED_BENT_LB));
     // The hand is 66 cm from the shoulder stretched out and 34 cm from the elbow bent.
     expect(readout.reach.handM).toBeCloseTo(0.658, 3);
     expect(readout.bent!.handM).toBeCloseTo(0.342, 3);
@@ -166,24 +168,53 @@ describe('the arm’s own geometry in the figure, worked by hand', () => {
     // Stretched out: 657 mm from the shoulder, 341 mm from the elbow.
     expect((needAt(assembly, shoulder, 2) - needAt(assembly, shoulder, 1))).toBeCloseTo(perKg(0.657), 6);
     expect((needAt(assembly, elbow, 2) - needAt(assembly, elbow, 1))).toBeCloseTo(perKg(0.341), 6);
-    // Folded a right angle, either way, the hand is across 316 and up 341: 465 mm from the shoulder. The elbow does not move.
-    const along = Math.hypot(0.316, 0.341);
+    // Bent: the upper arm hangs, so gravity's lever is the forearm's 341 mm, while the hand is still 465 mm from the shoulder axis.
+    const axisM = Math.hypot(0.316, 0.341);
+    const bentPerKg = STANDARD_GRAVITY * 0.341 + axisM ** 2 * 16 * (Math.PI / 2) / 25;
     for (const bend of [BEND_RAD, -BEND_RAD]) {
-      expect(needAt(assembly, shoulder, 2, bend) - needAt(assembly, shoulder, 1, bend)).toBeCloseTo(perKg(along), 6);
-      expect(needAt(assembly, elbow, 2, bend)).toBeCloseTo(needAt(assembly, elbow, 2), 9);
+      expect(needAt(assembly, shoulder, 2, bend) - needAt(assembly, shoulder, 1, bend)).toBeCloseTo(bentPerKg, 6);
+      expect(needAt(assembly, elbow, 2, bend)).toBeCloseTo(needAt(assembly, elbow, 2), 6);
     }
+  });
+
+  it('hangs the upper arm and holds the forearm level, and lays the wearer along those two links', () => {
+    const { assembly, shoulder, elbow } = plainArm();
+    const posed = poseHung(assembly)!;
+    const at = (id: string) => posed.assembly.layout!.points.find(point => point.id === id)!.atMm;
+    // Shoulder stays. The elbow drops 316 mm. The hand, 341 mm along the forearm, comes back out level.
+    expect(at(shoulder)).toEqual([0, 0, 300]);
+    expect(at(elbow)[0]).toBeCloseTo(0, 3);
+    expect(at(elbow)[2]).toBeCloseTo(300 - 316, 3);
+    expect(at(posed.assembly.layout!.points.at(-1)!.id)[0]).toBeCloseTo(341, 3);
+    expect(at(posed.assembly.layout!.points.at(-1)!.id)[2]).toBeCloseTo(300 - 316, 3);
+    const bent = jointLoads({ ...assembly, liftLoadKg: pounds(25) }, { ...context, bendRad: BEND_RAD });
+    const segments = bent.find(load => load.pointId === shoulder)!.need!.lift!.segments;
+    const stature = 1.7, forearm = 0.146 * stature, hand = 0.108 * stature;
+    const behindForearm = 0.506 * hand + (1 - 0.430) * forearm;
+    // The upper arm hangs on the shoulder's line, so it is not carried out. Winter's forearm sits 0.234 m back from the hand.
+    expect(segments.map(segment => segment.name)).toEqual(['forearm', 'hand']);
+    expect(segments.find(segment => segment.name === 'hand')!.leverM).toBeCloseTo(0.341, 3);
+    expect(segments.find(segment => segment.name === 'forearm')!.leverM).toBeCloseTo(0.341 - behindForearm, 3);
+  });
+
+  it('bends the elbow, not the shoulder, of an arm that turns at the waist', () => {
+    const industrial = { ...newAssembly('Industrial'), brief: { statement: '', templateId: 'arm-industrial', requirements: [] } };
+    const layout = layoutOf(addStarter(industrial, 'arm-industrial').assembly);
+    expect(layout.points.find(point => point.id === elbowOf(layout))?.name).toBe('Elbow');
   });
 
   it('holds exactly the load at which the joint’s motor, at the safety factor, has nothing to spare', () => {
     const { assembly, shoulder, elbow } = plainArm();
     const readout = liftReadout(assembly, context)!;
     const capacityNm = 1.24 * 100 * 0.9;
-    for (const [pose, leverM, pointId] of [[readout.reach, 0.657, shoulder], [readout.reach, 0.341, elbow], [readout.bent!, Math.hypot(0.316, 0.341), shoulder]] as const) {
+    const axisM = Math.hypot(0.316, 0.341);
+    const bentPerKg = STANDARD_GRAVITY * 0.341 + axisM ** 2 * 16 * (Math.PI / 2) / 25;
+    for (const [pose, slope, pointId] of [[readout.reach, perKg(0.657), shoulder], [readout.reach, perKg(0.341), elbow], [readout.bent!, bentPerKg, shoulder]] as const) {
       const found = pose.joints.find(joint => joint.pointId === pointId)!;
       const bend = pose === readout.bent ? BEND_RAD : undefined;
       // required = need x safety factor, and the need is a line in the load with the lever worked above.
       const noLoad = needAt(assembly, pointId, 1e-9, bend);
-      expect(found.maxKg).toBeCloseTo((capacityNm / 2 - noLoad) / perKg(leverM), 3);
+      expect(found.maxKg).toBeCloseTo((capacityNm / 2 - noLoad) / slope, 3);
     }
     expect(readout.reach.limit!.pointId).toBe(shoulder);
     // Folded, the shoulder has less to lift: the hand is nearer.

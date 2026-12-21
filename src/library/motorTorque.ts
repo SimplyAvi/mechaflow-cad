@@ -237,6 +237,8 @@ export interface Chain {
   liftKg: number;
   /** A bend in the chain: what is beyond one of its joints turned about it, as in an arm with its elbow bent. */
   fold?: Fold;
+  /** The wearer's segments already placed in a pose, instead of laid back from the hand in a straight line. */
+  posedArm?: { name: SegmentName; kg: number; at: Vector3 }[];
   /** The torque that holds these loads: gravity, with the layout's cables where it has them. */
   hold: (held: Held[], scenario: Scenario) => number;
 }
@@ -279,15 +281,32 @@ export function figuresOf(chain: Chain, shift: Shift = unshifted) {
   // A person lifts where the payload hangs, so a joint the payload does not hang from lifts nothing.
   if (person && payload.payloadOnJoint) {
     const lifted = (kg: number, scenario: Scenario) => {
-      const { leverM, payloadNm: loadNm } = about(kg);
-      const segments = carriedSegments(person, leverM);
+      const aboutLoad = about(kg);
+      // Gravity's lever is the horizontal offset, not the distance along a slanted arm. A hanging upper arm sits on the shoulder's line.
+      const gravityLever = (arm: Vector3) => axis.dot(new Vector3().crossVectors(arm, new Vector3(0, 0, -1)));
+      const level = chain.posedArm ? Math.abs(gravityLever(aboutLoad.outward)) : 1;
+      const leverM = aboutLoad.leverM * level, loadNm = aboutLoad.payloadNm * level;
+      const weightHere = chain.posedArm ? Math.abs(gravityLever(moment)) * STANDARD_GRAVITY : weightNm;
+      const straight = carriedSegments(person, leverM);
+      const posed = chain.posedArm?.flatMap(segment => {
+        const arm = across(placed(segment.name, segment.at)).multiplyScalar(0.001);
+        const lever = gravityLever(arm);
+        return lever > 1e-6 ? [{ ...segment, leverM: lever, arm }] : [];
+      });
+      const segments = posed ?? straight;
       const armMoment = segments.reduce((sum, segment) => sum + segment.kg * segment.leverM, 0);
       const armNm = armMoment * STANDARD_GRAVITY;
-      const held = chain.hold(heldLoads(moment.clone().addScaledVector(outward, armMoment), loadNm, outward, weightNm + armNm), scenario);
-      const speeding = (inertia + segments.reduce((sum, segment) => sum + segment.kg * segment.leverM ** 2, 0) + kg * leverM ** 2) * accelerationRadS2;
+      const withArm = posed
+        ? moment.clone().add(posed.reduce((sum, segment) => sum.addScaledVector(segment.arm, segment.kg), new Vector3()))
+        : moment.clone().addScaledVector(outward, armMoment);
+      const held = chain.hold(heldLoads(withArm, aboutLoad.payloadNm, outward, weightHere + armNm), scenario);
+      const segmentInertia = posed
+        ? posed.reduce((sum, segment) => sum + segment.kg * segment.arm.lengthSq(), 0)
+        : straight.reduce((sum, segment) => sum + segment.kg * segment.leverM ** 2, 0);
+      const speeding = (inertia + segmentInertia + kg * aboutLoad.leverM ** 2) * accelerationRadS2;
       return {
         loadKg: kg, leverM, loadNm, segments: segments.map(({ name, kg: segmentKg, leverM: segmentLever }) => ({ name, kg: segmentKg, leverM: segmentLever })),
-        armNm, weightNm, cableNm: held - (weightNm + armNm + loadNm), accelerationNm: speeding, totalNm: held + speeding,
+        armNm, weightNm: weightHere, cableNm: held - (weightHere + armNm + loadNm), accelerationNm: speeding, totalNm: held + speeding,
       };
     };
     const lighterKg = lighterKgOf(liftKg);

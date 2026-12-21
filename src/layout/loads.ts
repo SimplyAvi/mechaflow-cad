@@ -10,7 +10,7 @@ import {
   candidates, DEFAULT_GEAR_EFFICIENCY, figuresOf, judge, kilograms, liftGoverns, metres, setMotorDrive, stated, supplyOf, swingOf,
   type Candidate, type CableStage, type Chain, type Fold, type TorqueNeed, type Verdict,
 } from '../library/motorTorque';
-import { isArm, liftKgOf, personArm } from '../library/lifting';
+import { isArm, liftKgOf, personArm, type SegmentName } from '../library/lifting';
 import { atWorst, bearingOn, HOLD_SLIDES, tooManySlides, travelsOf, type Shift, type Travel } from '../library/travel';
 import { graspWorld } from '../precision/grasp';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutCable, type LayoutPoint, type Mate } from '../precision/documents';
@@ -19,10 +19,12 @@ import type { Vec3 } from '../precision/model';
 import type { Rebuilt } from '../precision/partSolid';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { componentBounds } from '../precision/useAssembly';
+import { foldedSegments, poseHung } from './bentPose';
 import { cableForceAlong, cablesAcross, holdingTorque, type CableHold, type Held, type Scenario, type Wound } from './cables';
 import {
-  beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, pointOf, positionOf, standInOf, stretchedReachMm, type Link,
+  beyondOf, boxCorners, elbowOf, isBaseJoint, isBox, isLink, layoutOf, pointOf, positionOf, standInOf, stretchedReachMm, type Link,
 } from './geometry';
+export { elbowOf } from './geometry';
 import { carriersOf, hasMate, isMotor, LAYOUT_JOINT, mountedAt, mountOf, standing, turningMateAt, under, type Standing } from './mounts';
 import { linkMaterial } from './hollow';
 import { standInMass, standInSpeaks } from './massBudget';
@@ -32,9 +34,12 @@ export interface LoadContext {
   rebuilt: Rebuilt;
   library: LibraryView;
   safetyFactor: number;
-  /** Work the joints out with the arm's elbow bent by this angle (see `elbowOf`) instead of as drawn. The elbow's own joint, and
-   * what is beyond it, are as they are drawn: bending turns the forearm about the elbow, and the elbow always holds it level. */
+  /** Work the joints out in the elbow-bent pose (upper arm hanging, forearm level) instead of as drawn. */
   bendRad?: number;
+  /** The pose is the one to judge, not also turned to the worst level. Set with the bent pose. */
+  asPosed?: boolean;
+  /** The wearer's segments, already laid along the bent pose. */
+  posedArm?: { name: SegmentName; kg: number; at: Vector3 }[];
 }
 
 /** What winding a cable asks of the motor of the joint that winds it: the tension at its drum for each thing lifted. */
@@ -236,6 +241,7 @@ function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Lay
     origin: { id: jointId, at: new Vector3(...point.atMm) }, axis, masses: carried.masses, reach: carried.reach, grasp: carried.grasp, payloadKg, accelerationRadS2,
     reachM: isBaseJoint(layout, point.id) ? metres(stated(context.needs, 'reach')) : null,
     person: isArm(assembly) ? personArm(assembly.measuredReference) : null, liftKg: liftKgOf(assembly), fold,
+    ...context.posedArm && { posedArm: context.posedArm },
   };
   const turned = fold && new Quaternion().setFromAxisAngle(fold.axis, fold.angleRad);
   const drawnAt = (shift: Shift): Layout => ({
@@ -251,7 +257,7 @@ function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Lay
     // What the cables would have to be tensioned to is read from the loads of the case that governs.
     const calls: { scenario: Scenario; loads: Held[]; wound: Wound | null }[] = [];
     const figures = figuresOf({ ...chain, hold: (loads, scenario) => {
-      const found = holdingTorque(moved, origin, axis, points, loads, alongWith(scenario));
+      const found = holdingTorque(moved, origin, axis, points, loads, alongWith(scenario), context.asPosed);
       calls.push({ scenario, loads, wound: found.wound });
       return found.staticNm;
     } }, shift);
@@ -260,7 +266,7 @@ function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Lay
   if (!worst) return { why: `${tooManySlides(point.name)} ${HOLD_SLIDES}`, unsettled: true };
   const { outward: _outward, moment: _moment, calls, moved, origin, ...figures } = worst.result;
   const governing = calls.find(call => call.scenario === (liftGoverns(figures) ? 'lift' : 'design'))!;
-  const { cables, holds } = holdingTorque(moved, origin, axis, points, governing.loads, alongWith(governing.scenario));
+  const { cables, holds } = holdingTorque(moved, origin, axis, points, governing.loads, alongWith(governing.scenario), context.asPosed);
   const winding = driving ? windingOf(driving, calls, figures, governing.scenario) : null;
 
   const driven = mate?.drive?.rotationRadPerS ?? null;
@@ -302,17 +308,6 @@ export function setGearRatio(assembly: AssemblyDocument, instanceId: string, gea
   // Until parts meet at the joint there is no mate to name.
   const drive = motorDriveOf(instance) ?? { mateId: '', efficiency: DEFAULT_GEAR_EFFICIENCY, checked: null };
   return setMotorDrive(assembly, instanceId, { ...drive, mateId: hasMate(assembly, drive.mateId) ? drive.mateId : turningMateAt(assembly, pointId) ?? '', gearRatio });
-}
-
-/** The elbow of an arm drawn as a layout: the turning joint next down the chain from the one nearest the ground (the shoulder),
- * which is the one with the most beyond it. Null where the layout has no two turning joints in a chain. */
-export function elbowOf(layout: Layout): string | null {
-  const joints = layout.points.flatMap(point => {
-    const beyond = point.joint?.kind === 'turns' ? beyondOf(layout, point.id) : null;
-    return beyond?.ok && beyond.links.size ? [{ id: point.id, beyond }] : [];
-  }).sort((a, b) => b.beyond.points.size - a.beyond.points.size);
-  const base = joints[0];
-  return base ? joints.slice(1).find(joint => base.beyond.points.has(joint.id))?.id ?? null : null;
 }
 
 /** The bend an arm's elbow is set to, as a joint nearer the ground than the elbow carries it: the forearm and all beyond turned about
@@ -397,10 +392,26 @@ function tensionsOf(stands: Standing, context: LoadContext, travels: readonly Tr
   return layoutOf(stands.assembly).cables.some(cable => cable.drive) ? settled(stands, context, travels).tensions : new Map();
 }
 
+/** The bent pose, when asked for: the upper arm hanging and the forearm level, judged as that pose. */
+function bentContext(current: AssemblyDocument, context: LoadContext): { assembly: AssemblyDocument; context: LoadContext } {
+  if (!context.bendRad) return { assembly: current, context };
+  const hung = poseHung(current);
+  if (!hung) return { assembly: current, context: { ...context, bendRad: undefined } };
+  const arm = isArm(current) ? personArm(current.measuredReference) : null;
+  return {
+    assembly: hung.assembly,
+    context: {
+      ...context, bendRad: undefined, asPosed: true,
+      ...arm && { posedArm: foldedSegments(arm, hung.handAt, hung.elbowAt, hung.shoulderAt) },
+    },
+  };
+}
+
 /** Every joint of the layout with what it has to give. */
 export function jointLoads(current: AssemblyDocument, context: LoadContext): JointLoad[] {
-  const stands = standing(current);
-  return settled(stands, context, travelsOf(stands.assembly, context.rebuilt)).loads;
+  const bent = bentContext(current, context);
+  const stands = standing(bent.assembly);
+  return settled(stands, bent.context, travelsOf(stands.assembly, bent.context.rebuilt)).loads;
 }
 
 /** What the motor `driver` is asked for at one joint of the layout to turn the mate `mateId` there, or null when the point is no joint. */
