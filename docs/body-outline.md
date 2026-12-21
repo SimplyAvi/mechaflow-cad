@@ -12,7 +12,7 @@ There are thirteen parts to pick: head and neck, shoulder, upper arm, elbow, for
 
 ## How the person is sized
 
-- **Forearm, wrist, hand and fingers** offer **Measure their arm** (the [photo and tape measuring](measuring.md) of the side picked) or **Try a simulated arm** (only the [simulated arms](sample-arms.md) of that side). The design is named for the part and keeps the arm's side. Wrist and hand lead into the existing cuff and wrist tools until the hand-assist work is in the workspace.
+- **Forearm, wrist, hand and fingers** offer **Measure their arm** (the [photo and tape measuring](measuring.md) of the side picked) or **Try a simulated arm** (only the 12 [simulated arms](sample-arms.md) of that side; the man's arm of average length and girth is a left arm, so on the right the arm offered first is named for what it is, the nearest to average). The design is named for the part and keeps the arm's side. Wrist and hand lead into the existing cuff and wrist tools until the hand-assist work is in the workspace.
 - **Every other part** is sized from the standard proportions at a standing height, 175 cm unless changed (50 to 250 cm). The sizes are lengths only: how round a part is has to be taken by hand, and the screen says so. The height can be changed later in the panel, and Undo takes it back.
 
 Parts that come in pairs ask which side; the head and neck and the chest and back do not.

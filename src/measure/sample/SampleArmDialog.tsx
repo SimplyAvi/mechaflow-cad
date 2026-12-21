@@ -18,13 +18,15 @@ export function SampleArmDialog({ units, side = null, onChoose, onClose }: { uni
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const arms = side ? BY_SIZE.filter(arm => arm.side === side) : BY_SIZE;
+  const first = averageFor(side);
+  const average = first.lengthPercentile === 50 && first.girthPercentile === 50;
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
   return <dialog ref={dialog} className="precision-dialog sample-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-about`} onClose={onClose}>
     <div className="sample-head">
       <h2 id={`${id}-title`}>Try with a sample arm</h2>
       <button type="button" className="panel-close" aria-label="Close the sample arms" onClick={onClose}>×</button>
       <p id={`${id}-about`}>No photos of your own needed. Each of these {arms.length} {side ? `${side} ` : ''}forearms is simulated from published adult body sizes, not a real person. Its three photos are drawn for you and measured the same way yours would be. A woman’s arm is called short or long, slim or thick among women’s arms, and a man’s among men’s.</p>
-      <button type="button" className="sample-average" autoFocus onClick={() => onChoose(averageFor(side))}>Start with an average man’s arm</button>
+      <button type="button" className="sample-average" autoFocus onClick={() => onChoose(first)}>{average ? 'Start with an average man’s arm' : `Start with the nearest to an average man’s arm: ${first.name}`}</button>
     </div>
     <ul className="sample-list" aria-label="Sample arms, smallest round first">
       {arms.map(arm => <li key={arm.id}>

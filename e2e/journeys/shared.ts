@@ -6804,7 +6804,8 @@ export const personStart = (id: string): Step => ({
     const sample = page.getByRole('dialog', { name: 'Try with a sample arm' });
     await expect(sample.getByRole('listitem'), 'only arms of the side picked are offered').toHaveCount(12);
     await expect(sample).toContainText('12 right forearms');
-    await sample.getByRole('button', { name: 'Start with an average man’s arm' }).click();
+    // No right arm is a man's of average length and girth, so the arm offered first is named for what it is.
+    await sample.getByRole('button', { name: 'Start with the nearest to an average man’s arm: Man’s right arm, average length, very slim' }).click();
     const photos = page.getByRole('dialog', { name: 'Measure from photos' });
     await expect(photos).toContainText('drawn by computer, not taken of a person');
     await page.keyboard.press('Escape');
