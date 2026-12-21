@@ -73,3 +73,7 @@
 .precision-app .export-notes li.is-fail { color: #9c1f13; }
 .precision-app .export-notes li.is-out-of-date { color: #8a4c06; }
 .check-row.is-shown { box-shadow: 0 0 0 2px var(--pw-over); }
+
+/* A design for a person lists the checks of its part of the body, and says so. */
+.precision-app .checks-region { margin: 0 0 10px; color: var(--pw-muted); font-size: 12px; }
+.precision-app .checks-region button { min-height: 0; padding: 0; border: 0; background: none; color: var(--pw-blue); font: inherit; text-decoration: underline; }

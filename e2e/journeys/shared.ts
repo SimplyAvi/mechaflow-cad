@@ -711,7 +711,14 @@ export const intentCardFits = (id: string, sentence: string, kind: RegExp): Step
         await page.setViewportSize(size);
         await openWorkspace(context);
         const card = page.getByRole('region', { name: 'Start a design' });
-        // Before anything is said, the whole first screen is in view: the four starts and the sentence.
+        // Before anything is said, the whole first screen is in view: who it is for, and the sentence.
+        for (const control of [
+          card.getByRole('button', { name: 'Design for a person' }),
+          card.getByRole('button', { name: 'Standard robotics' }),
+          card.getByRole('textbox', { name: 'What are you building?' }),
+        ]) await expect(control).toBeInViewport({ ratio: 1 });
+        // Standard robotics opens the four starts, with the sentence still below them.
+        await standardRobotics(card);
         for (const control of [
           card.getByRole('button', { name: 'Sketch a part' }),
           card.getByRole('button', { name: 'Lay out a machine' }),
@@ -734,7 +741,12 @@ export const intentCardFits = (id: string, sentence: string, kind: RegExp): Step
   },
 });
 
-/** New design, from the ribbon: the four starts and the optional sentence. */
+/** Standard robotics, the answer to who it is for that opens the four starts of a machine. */
+export const standardRobotics = async (scope: Locator): Promise<void> => {
+  await scope.getByRole('button', { name: 'Standard robotics' }).click();
+};
+
+/** New design, from the ribbon: who it is for, and the optional sentence. */
 const newDesign = async ({ page }: StepContext): Promise<Locator> => {
   await page.getByRole('button', { name: 'New design…' }).click();
   return page.getByRole('dialog', { name: 'New design' });
@@ -747,6 +759,7 @@ export const threeStarts = (id: string): Step => ({
     const { page, expect } = context;
     await openWorkspace(context);
     let dialog = await newDesign(context);
+    await standardRobotics(dialog);
     const ways = dialog.getByRole('list', { name: 'Ways to start' }).getByRole('button');
     await expect(ways).toHaveCount(4);
     const widths = await ways.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().width));
@@ -760,11 +773,13 @@ export const threeStarts = (id: string): Step => ({
     await page.getByRole('button', { name: 'Cancel sketch' }).click();
 
     dialog = await newDesign(context);
+    await standardRobotics(dialog);
     await dialog.getByRole('button', { name: 'Lay out a machine' }).click();
     const layout = page.getByRole('complementary', { name: 'Layout' });
     await expect(layout.getByRole('button', { name: 'Link', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
     dialog = await newDesign(context);
+    await standardRobotics(dialog);
     const starter = dialog.getByRole('button', { name: 'Use a starter' });
     await starter.click();
     const starters = dialog.getByRole('group', { name: 'Choose a starter' });
@@ -789,6 +804,7 @@ export const measureArm = (id: string): Step => ({
     const { page, expect } = context;
     await openWorkspace(context);
     const dialog = await newDesign(context);
+    await standardRobotics(dialog);
     await dialog.getByRole('button', { name: 'Measure something' }).click();
     const panel = page.getByRole('complementary', { name: 'Measure' });
     const viewport = page.getByRole('application', { name: '3D viewport' });
@@ -861,6 +877,7 @@ export const forearmCuff = (id: string): Step => ({
     const { page, expect } = context;
     await openWorkspace(context);
     const dialog = await newDesign(context);
+    await standardRobotics(dialog);
     await dialog.getByRole('button', { name: 'Measure something' }).click();
     const panel = page.getByRole('complementary', { name: 'Measure' });
     // A short stretch of arm, so the cuff has few vents to cut and builds quickly.
@@ -974,6 +991,7 @@ export const layoutMachine = (id: string): Step => ({
     const { page, expect } = context;
     await openWorkspace(context);
     const dialog = await newDesign(context);
+    await standardRobotics(dialog);
     await dialog.getByRole('button', { name: 'Lay out a machine' }).click();
     const panel = page.getByRole('complementary', { name: 'Layout' });
     await expect(panel.getByRole('button', { name: 'Link', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -1044,6 +1062,7 @@ export const starterLayout = (id: string): Step => ({
     const { page, expect } = context;
     await openWorkspace(context);
     let dialog = await newDesign(context);
+    await standardRobotics(dialog);
     await dialog.getByRole('button', { name: 'Lay out a machine' }).click();
     const panel = page.getByRole('complementary', { name: 'Layout' });
     const viewport = page.getByRole('application', { name: '3D viewport' });
@@ -1113,6 +1132,7 @@ export const starterLayout = (id: string): Step => ({
 
     // Taken as a starter from the start screen, it comes drawn, with its plan waiting for review.
     dialog = await newDesign(context);
+    await standardRobotics(dialog);
     await dialog.getByRole('button', { name: 'Use a starter' }).click();
     await dialog.getByRole('button', { name: 'Industrial pick-and-place' }).click();
     await expect(page.getByRole('region', { name: /proposed (part|system) tree/i })).toBeVisible();
@@ -1130,6 +1150,7 @@ export const tendonCable = (id: string): Step => ({
     const { page, expect } = context;
     await openWorkspace(context);
     const dialog = await newDesign(context);
+    await standardRobotics(dialog);
     await dialog.getByRole('button', { name: 'Lay out a machine' }).click();
     const panel = page.getByRole('complementary', { name: 'Layout' });
     const viewport = page.getByRole('application', { name: '3D viewport' });
@@ -6531,6 +6552,7 @@ export const measurePhotos = (id: string): Step => ({
 
     await openWorkspace(context);
     const dialog = await newDesign(context);
+    await standardRobotics(dialog);
     await dialog.getByRole('button', { name: 'Measure something' }).click();
     const panel = page.getByRole('complementary', { name: 'Measure' });
     const field = (name: string) => panel.getByRole('textbox', { name, exact: true });
@@ -6680,6 +6702,7 @@ export const measureLive = (id: string): Step => ({
 
     await openWorkspace(context);
     const dialog = await newDesign(context);
+    await standardRobotics(dialog);
     await dialog.getByRole('button', { name: 'Measure something' }).click();
     const panel = page.getByRole('complementary', { name: 'Measure' });
     await panel.getByRole('button', { name: 'Measure from photos\u2026' }).click();
@@ -6744,5 +6767,128 @@ export const measureLive = (id: string): Step => ({
     expect(kept).not.toContain('data:image');
     expect(kept.length).toBeLessThan(20_000);
     expect(elsewhere).toEqual([]);
+  },
+});
+
+/** Who a new design is for, picked first: a person, from the body outline, or standard robotics. */
+export const personStart = (id: string): Step => ({
+  id: `${id}.person-start`,
+  title: 'A design for a person starts from the body outline: the forearm is picked on the figure, the wrap adds the wrist and fingers, a simulated right arm is chosen, the design is named for all three, and the upper arm is sized from standard proportions with the Checks panel narrowed to its part of the body',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    // The first screen asks who it is for, with the sentence still below, in view without scrolling.
+    const card = page.getByRole('region', { name: 'Start a design' });
+    await expect(card.getByRole('button', { name: 'Design for a person' })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole('button', { name: 'Standard robotics' })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole('textbox', { name: 'What are you building?' })).toBeInViewport({ ratio: 1 });
+
+    let dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Design for a person' }).click();
+    const outline = dialog.getByRole('img', { name: /standing human figure/ });
+    await expect(outline).toBeVisible();
+    const regions = dialog.getByRole('list', { name: 'Parts of the body' }).getByRole('button');
+    await expect(regions).toHaveCount(13);
+    await expect(regions.first()).toBeFocused();
+    // Pointing at a name lights that part of the figure, on both sides of the body.
+    await dialog.getByRole('button', { name: 'Forearm', exact: true }).hover();
+    await expect(outline.locator('[data-region="forearm"][data-lit]')).toHaveCount(2);
+    await page.screenshot({ path: context.outputPath('body-outline.png') });
+
+    // Clicking the figure's forearm on the left of the picture, which is the person's right, picks the right forearm.
+    const go = dialog.getByRole('button', { name: 'Continue' });
+    await expect(go).toBeDisabled();
+    await outline.locator('.body-part[data-region="forearm"][data-side="right"]').click();
+    await expect(dialog.getByRole('button', { name: 'Forearm', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    // The wrap round the forearm, wrist and fingers adds the other two in one click, and the figure lights all three on the right.
+    await dialog.getByRole('button', { name: /^Forearm, wrist and fingers/ }).click();
+    for (const region of ['forearm', 'wrist', 'hand']) {
+      await expect(outline.locator(`.body-part[data-region="${region}"][data-side="right"][data-selected]`), region).toHaveCount(1);
+      await expect(outline.locator(`.body-part[data-region="${region}"][data-side="left"][data-selected]`), region).toHaveCount(0);
+    }
+    await page.screenshot({ path: context.outputPath('body-wrap.png') });
+    await go.click();
+    await expect(dialog.getByRole('group', { name: 'Right forearm, wrist and hand and fingers' })).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: 'Right' })).toBeChecked();
+    await expect(dialog.getByRole('button', { name: 'Measure their arm' })).toBeFocused();
+    await page.screenshot({ path: context.outputPath('body-forearm.png') });
+    await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
+    const sample = page.getByRole('dialog', { name: 'Try with a sample arm' });
+    await expect(sample.getByRole('listitem'), 'only arms of the side picked are offered').toHaveCount(12);
+    await expect(sample).toContainText('12 right forearms');
+    // No right arm is a man's of average length and girth, so the arm offered first is named for what it is.
+    await sample.getByRole('button', { name: 'Start with the nearest to an average man’s arm: Man’s right arm, average length, very slim' }).click();
+    const photos = page.getByRole('dialog', { name: 'Measure from photos' });
+    await expect(photos).toContainText('drawn by computer, not taken of a person');
+    await page.keyboard.press('Escape');
+    await expect(photos).toBeHidden();
+
+    // The design is named for the regions, keeps the arm's side, and says who it is for.
+    await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(/^Right forearm, wrist and hand and fingers, sample arm \d+$/);
+    const measure = page.getByRole('complementary', { name: 'Measure' });
+    await expect(measure.getByRole('radio', { name: 'Right' })).toBeChecked();
+    await measure.getByRole('button', { name: 'Close measurements' }).click();
+    await page.getByRole('button', { name: /^Designing for a person: Right forearm, wrist and hand and fingers/ }).click();
+    const person = page.getByRole('complementary', { name: 'Designing for a person' });
+    await expect(person).toContainText('Right forearm, wrist and hand and fingers');
+    await expect(person).toContainText('Only the checks that matter on the forearm, wrist and hand and fingers are listed');
+    await person.getByRole('button', { name: 'Close the person panel' }).click();
+
+    // The upper arm has no photo measuring: it is sized from the standard proportions, scaled to a height.
+    dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Design for a person' }).click();
+    await dialog.getByRole('button', { name: 'Upper arm', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+    await expect(dialog.getByRole('group', { name: /upper arm/ })).toBeVisible();
+    await expect(dialog.getByRole('list', { name: /Sizes of the upper arm/ })).toContainText('32.6 cm');
+    await dialog.getByRole('button', { name: 'Start designing for the upper arm' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue('Right upper arm');
+    const panel = page.getByRole('complementary', { name: 'Designing for a person' });
+    await expect(panel.getByRole('list', { name: /Sizes of the upper arm/ })).toContainText('32.6 cm');
+    await panel.getByRole('spinbutton', { name: /^Standing height/ }).fill('180');
+    await panel.getByRole('spinbutton', { name: /^Standing height/ }).press('Enter');
+    await expect(panel.getByRole('list', { name: /Sizes of the upper arm/ })).toContainText('33.5 cm');
+    await page.screenshot({ path: context.outputPath('body-upper-arm.png') });
+
+    // Its Checks panel says which checks it lists, and lists them all on request.
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    await expect(checks).toContainText('Only the checks that matter on the upper arm are listed');
+    await checks.getByRole('button', { name: 'Show every check' }).click();
+    await expect(checks).toContainText('Every check is listed.');
+    await leaveForCockpit(context);
+  },
+});
+
+/** The other answer to who it is for keeps today's workflow: the four starts, and checks of every kind. */
+export const roboticsStart = (id: string): Step => ({
+  id: `${id}.robotics-start`,
+  title: 'Standard robotics keeps the four starts of a machine, and a machine laid out from it has no person and every check',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await expect(dialog.getByRole('list', { name: 'Ways to start' })).toHaveCount(0);
+    await standardRobotics(dialog);
+    const ways = dialog.getByRole('list', { name: 'Ways to start' }).getByRole('button');
+    await expect(ways).toHaveCount(4);
+    await expect(ways.first()).toBeFocused();
+    // Back asks who it is for again, and focus returns to the answer.
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await expect(dialog.getByRole('button', { name: 'Standard robotics' })).toBeFocused();
+    await standardRobotics(dialog);
+    await dialog.getByRole('button', { name: 'Lay out a machine' }).click();
+    const layout = page.getByRole('complementary', { name: 'Layout' });
+    await expect(layout.getByRole('button', { name: 'Link', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: /^Designing for a person/ })).toHaveCount(0);
+    await ribbonTab(page, 'Analyze');
+    await page.getByRole('button', { name: /^Checks/ }).click();
+    const checks = page.getByRole('region', { name: 'Checks', exact: true });
+    await expect(checks).toBeVisible();
+    await expect(checks).not.toContainText('that matter on');
+    await expect(checks.getByRole('button', { name: 'Show every check' })).toHaveCount(0);
+    await leaveForCockpit(context);
   },
 });

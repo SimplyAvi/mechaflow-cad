@@ -1,0 +1,123 @@
+/* Designing for a person: the body outline and what is asked once a region is picked.
+ * It sits inside the start card, so it uses that card's tokens and its container. */
+
+.start-way { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
+.precision-app .start-way h3 { margin: 0; color: var(--pw-graphite); font-size: 16px; }
+/* Under standard robotics the Back row names the view, so the card's own question is not asked twice. */
+.precision-empty.is-front-door:has(.start-way) > h2 { display: none; }
+.precision-app .is-front-door:has(.start-way) .empty-actions { margin-top: 8px; }
+.precision-app .start button.start-back.start-way-back, .precision-app .start-way button.start-back { margin: 0; min-height: 28px; padding: 2px 10px; }
+
+/* Who it is for: two cards, side by side, the first one the person. Larger than the four starts that follow. */
+.start-who { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.start-who li { display: grid; }
+.precision-app .start .start-who button.start-choice { grid-template-columns: 40px minmax(0, 1fr); column-gap: 12px; padding: 16px 14px; }
+.start-who .start-choice svg { width: 40px; height: 40px; }
+.precision-app .start .start-who button.start-choice .start-title { font-size: 14px; }
+
+.person-pick { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr); gap: 16px; align-items: center; }
+.body-outline { width: 100%; height: auto; max-height: 330px; }
+.body-frame { fill: none; stroke: #c3cfdb; stroke-width: 3; stroke-dasharray: 10 10; }
+.body-part { cursor: pointer; --part: #d3dfeb; --part-lit: #a9c8e8; }
+.body-part[data-joint] { --part: #bccddf; }
+.body-part line, .body-part circle, .body-part ellipse, .body-part polygon { fill: var(--part); stroke: var(--part); transition: fill 120ms ease-out, stroke 120ms ease-out; }
+.body-part line { fill: none; }
+.body-part circle, .body-part ellipse { stroke-width: 0; }
+.body-part[data-lit] { --part: var(--part-lit); }
+.body-part[data-selected] { --part: var(--pw-blue); }
+
+.person-side-by { display: grid; gap: 10px; min-width: 0; }
+.person-regions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; }
+.person-regions li { display: grid; }
+.precision-app .person-regions button {
+  display: block; width: 100%; min-height: 34px; padding: 4px 10px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; text-align: left; white-space: normal;
+  transition: border-color 120ms ease-out, background-color 120ms ease-out;
+}
+.precision-app .person-regions button:hover, .precision-app .person-regions button:focus-visible { border-color: var(--pw-blue); background: #f2f7fc; }
+.precision-app .person-regions button[aria-pressed="true"], .precision-app .start button.person-wrap[aria-pressed="true"] { border-color: var(--pw-blue); background: #e8f1fb; }
+.precision-app .start button.person-wrap {
+  display: grid; gap: 2px; width: 100%; min-height: 40px; padding: 6px 10px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; text-align: left; white-space: normal;
+}
+.precision-app .start button.person-wrap:hover, .precision-app .start button.person-wrap:focus-visible { border-color: var(--pw-blue); }
+.precision-app .start .person-wrap .start-hint { color: var(--pw-muted); font-size: 12px; }
+.precision-app .start .person-side-by button.person-go { justify-self: start; }
+.precision-app .start .person-aim { min-height: 2.5em; margin: 0; color: var(--pw-muted); font-size: 12px; }
+.precision-app .start .person-aim strong { color: var(--pw-graphite); }
+
+/* The second step: side, then how the size is taken. */
+.start-sizing > * + * { margin-top: 10px; }
+.precision-app .start-sizing h3 { margin: 0 0 2px; color: var(--pw-graphite); font-size: 15px; }
+.person-side { display: flex; gap: 8px; margin: 0; padding: 0; border: 0; }
+.person-side legend { float: left; margin: 0 12px 0 0; padding: 0; line-height: 28px; color: var(--pw-muted); font-size: 12px; }
+.person-side label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 12px 0 8px; border: 1px solid var(--pw-line); border-radius: 999px; background: white; cursor: pointer; }
+.person-side label:has(input:checked) { border-color: var(--pw-blue); background: #e8f1fb; }
+.person-side label:has(input:focus-visible) { outline: 2px solid var(--pw-blue); outline-offset: 2px; }
+.precision-app .start .person-how { margin: 14px 0 6px; color: var(--pw-muted); font-size: 12px; }
+.person-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.precision-app .start .person-choices button.start-choice { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+
+.person-height { display: grid; gap: 4px; color: var(--pw-muted); font-size: 12px; }
+.person-height span { display: inline-flex; align-items: center; gap: 6px; color: var(--pw-graphite); }
+.person-height input { width: 5.5em; min-height: 32px; padding: 3px 8px; border: 1px solid var(--pw-line); border-radius: 5px; font: inherit; }
+.person-height input[aria-invalid="true"] { border-color: var(--pw-over); }
+.person-sizes { display: grid; gap: 2px; padding: 0; list-style: none; }
+.person-sizes li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--pw-line); font-size: 12.5px; }
+.person-sizes span { color: var(--pw-muted); }
+.precision-app .start button.person-go { border-color: var(--pw-blue); background: var(--pw-blue); color: white; }
+.precision-app .start button.person-go:hover:not(:disabled) { background: #1b4f85; }
+
+@container start (max-width: 479px) {
+  .start-who, .person-choices { grid-template-columns: minmax(0, 1fr); }
+  .person-pick { grid-template-columns: minmax(0, 1fr); }
+  .body-outline { max-width: 240px; margin: 0 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body-part line, .body-part circle, .body-part ellipse, .body-part polygon, .precision-app .person-regions button { transition: none; }
+}
+
+/* The panel of a design for a person: a column beside the canvas, like the wrist control's. */
+.person-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-left: 1px solid var(--pw-line); background: var(--pw-surface); }
+.person-panel .queue-heading { position: static; flex: none; }
+.person-scroll { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 16px; font-size: 12px; }
+.precision-app .person-scroll p + p, .precision-app .person-scroll section + section { margin-top: 8px; }
+.precision-app .person-scroll h3 { margin: 18px 0 6px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.precision-app .person-region { color: var(--pw-graphite); font-size: 16px; font-weight: 600; }
+.precision-app .person-hint { color: var(--pw-muted); }
+.precision-app .person-scroll button { width: 100%; margin-top: 10px; border-color: var(--pw-line); }
+.precision-app .person-tools { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.precision-app .person-all { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.person-panel .person-height { margin-top: 8px; }
+
+/* Which design this is for, over the view; the panel opens from it. */
+.precision-app button.person-chip {
+  position: absolute; z-index: 2; top: 12px; left: 12px; display: inline-flex; align-items: center; gap: 8px; max-width: min(360px, calc(100% - 140px));
+  min-height: 32px; padding: 4px 11px; border: 1px solid var(--pw-line); border-radius: 8px; background: var(--pw-surface); color: var(--pw-graphite); font-size: 12px;
+}
+.precision-app button.person-chip:hover { border-color: var(--pw-blue); background: #f2f7fc; }
+.person-chip small { color: var(--pw-muted); font-size: 11px; }
+.precision-app .selection-filter ~ .person-chip { top: 54px; }
+.precision-app .person-chip ~ .measure-chip { top: 54px; }
+.precision-app .selection-filter ~ .person-chip ~ .measure-chip { top: 96px; }
+.precision-app .has-person .person-chip { display: none; }
+
+/* In the person's panel the figure only shows where on the body the design is. */
+.body-outline.is-shown { max-height: 240px; margin: 0 auto 6px; }
+.body-outline.is-shown .body-part { cursor: default; }
+.precision-app .person-scroll .body-outline { width: auto; display: block; }
+
+/* While a part of the body is being picked or sized, the shortcuts that belong to the other answer stay out of the way. */
+.precision-empty.is-front-door:has(.start-person) .empty-actions { display: none; }
+.precision-dialog:has(.start-person) .dialog-actions button:not(.dialog-cancel) { display: none; }
+.precision-app .person-chip ~ .proposed-legend { top: 54px; }
+.precision-app .selection-filter ~ .person-chip ~ .proposed-legend { top: 96px; }
+@media (max-width: 760px) {
+  .precision-app button.person-chip { top: 8px; left: 8px; }
+  .precision-app .selection-filter ~ .person-chip { top: 52px; }
+  .precision-app .person-chip ~ .proposed-legend { top: 50px; }
+  .precision-app .selection-filter ~ .person-chip ~ .proposed-legend { top: 94px; }
+}
+.precision-app .start-sizing button.person-go { margin-right: 8px; }
+.precision-app .start-sizing .person-sizes + .start-note { margin-top: 10px; }
+/* Once the sentence is being read into questions, they are the whole card, as before. */
+.start:has(.intent-questions) .start-way { display: none; }

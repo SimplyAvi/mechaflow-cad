@@ -11,6 +11,10 @@ The **Checks** panel (Analyze tab, Check group) is the one place that says wheth
 
 Every row says why, has a **Show me** action that takes the user to the component, face, study or panel concerned, and a suggested fix where there is one. The Analyze tab and the Checks button carry a count of the checks that fail or are out of date. A failing or out-of-date check marks the component's row in the tree, and the system tree node standing for it. The design rationale report carries the same states in its Checks section and its open items.
 
+## Checks for a person
+
+A design started for a person (see [the body outline](body-outline.md)) lists only the checks that matter on any of the parts of the body it is for: what is worn, what pulls, and for the forearm, wrist and hand also the grip. A check about a stated need, one that fails and one that is out of date are always listed, so narrowing never hides a problem. The Checks panel says how many are left out and **Show every check** lists them all. Designs for standard robotics list every check.
+
 ## Needs and checks
 
 A **need** is something the user stated: the design brief's requirements and what the project accepted from its purpose. A **check** is something worked out about the design. Each check names the needs it bears on, and a need is the worst of its checks: with none it is Not checked, and it is Pass only when every check that bears on it passes. A need with no check never reads Pass.

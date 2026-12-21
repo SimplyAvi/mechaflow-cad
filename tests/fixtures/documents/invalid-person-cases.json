@@ -1,0 +1,111 @@
+[
+  {
+    "name": "no region at all",
+    "set": {
+      "/document/person/regions": []
+    }
+  },
+  {
+    "name": "a region that is not on the outline",
+    "set": {
+      "/document/person/regions": [
+        "forearm",
+        "tail"
+      ]
+    }
+  },
+  {
+    "name": "a region named twice",
+    "set": {
+      "/document/person/regions": [
+        "forearm",
+        "forearm"
+      ]
+    }
+  },
+  {
+    "name": "regions not from the head down",
+    "set": {
+      "/document/person/regions": [
+        "hand",
+        "forearm"
+      ]
+    }
+  },
+  {
+    "name": "a region where one list of them is expected",
+    "set": {
+      "/document/person/regions": "forearm"
+    }
+  },
+  {
+    "name": "a left or right with no region of its own to be on",
+    "set": {
+      "/document/person/regions": [
+        "head-neck",
+        "trunk"
+      ]
+    }
+  },
+  {
+    "name": "a paired region with no side",
+    "set": {
+      "/document/person/side": null
+    }
+  },
+  {
+    "name": "a paired region beside the trunk with no side",
+    "set": {
+      "/document/person/regions": [
+        "hand",
+        "trunk"
+      ],
+      "/document/person/side": null
+    }
+  },
+  {
+    "name": "a side that is neither",
+    "set": {
+      "/document/person/side": "middle"
+    }
+  },
+  {
+    "name": "a standing height no one has",
+    "set": {
+      "/document/person/heightMm": 100
+    }
+  },
+  {
+    "name": "a standing height taller than any person",
+    "set": {
+      "/document/person/heightMm": 9000
+    }
+  },
+  {
+    "name": "a person with no height",
+    "set": {
+      "/document/person": {
+        "regions": [
+          "forearm"
+        ],
+        "side": "left"
+      }
+    }
+  },
+  {
+    "name": "a person still naming one region the old way",
+    "set": {
+      "/document/person": {
+        "region": "forearm",
+        "side": "left",
+        "heightMm": 1750
+      }
+    }
+  },
+  {
+    "name": "a person that is not one",
+    "set": {
+      "/document/person": "forearm"
+    }
+  }
+]

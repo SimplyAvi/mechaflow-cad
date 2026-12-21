@@ -3,7 +3,7 @@
  * on, and a need is only as good as its checks: with none it is Not checked, never Pass.
  * Nothing here is stored. See docs/checks.md. */
 
-import type { PartDocument, Study } from '../precision/documents';
+import type { BodyRegionId, PartDocument, Study } from '../precision/documents';
 import type { StudyFaces } from '../solver/spec';
 import type { CadDocument } from '../precision/documents';
 import type { Rebuilt } from '../precision/partSolid';
@@ -211,4 +211,6 @@ export interface ChecksReport {
   /** How many checks are Fail or Out of date: what the ribbon counts. */
   toFix: number;
   counts: Record<CheckState, number>;
+  /** Present when the list was narrowed to the checks of the parts of the body a design is for, and how many checks that left out. */
+  narrowedTo?: { regions: readonly BodyRegionId[]; hidden: number };
 }

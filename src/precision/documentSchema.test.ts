@@ -30,6 +30,8 @@ import hollowed from '../../tests/fixtures/documents/hollowed.mfassembly.json';
 import invalidWristCases from '../../tests/fixtures/documents/invalid-wrist-cases.json';
 import wound from '../../tests/fixtures/documents/wound.mfassembly.json';
 import wristed from '../../tests/fixtures/documents/wristed.mfassembly.json';
+import personed from '../../tests/fixtures/documents/personed.mfassembly.json';
+import invalidPersonCases from '../../tests/fixtures/documents/invalid-person-cases.json';
 import seedDocuments from '../../tests/fixtures/documents/seed-project.documents.json';
 import v1Assembly from '../../tests/fixtures/documents/v1-assembly.mfassembly.json';
 import v1Part from '../../tests/fixtures/documents/v1-part.mfpart.json';
@@ -237,6 +239,26 @@ describe('documents shared with the backend', () => {
 
   it.each(invalidWristCases)('rejects $name', ({ set }) => {
     expect(() => openDocument(patched(wristed, set as unknown as Record<string, unknown>))).toThrow();
+  });
+
+  it('round trips an assembly designed for a person, whose head and trunk have no side', () => {
+    expect(saveDocument(openDocument(personed).document)).toEqual(personed);
+    for (const regions of [['head-neck'], ['trunk'], ['head-neck', 'trunk']]) {
+      const alone = patched(personed, { '/document/person/regions': regions, '/document/person/side': null });
+      expect(saveDocument(openDocument(alone).document)).toEqual(alone);
+    }
+    // A side is kept for every region when any of them is one there are two of.
+    const mixed = patched(personed, { '/document/person/regions': ['shoulder', 'trunk'] });
+    expect(saveDocument(openDocument(mixed).document)).toEqual(mixed);
+  });
+
+  it.each(invalidPersonCases)('rejects $name', ({ set }) => {
+    expect(() => openDocument(patched(personed, set as unknown as Record<string, unknown>))).toThrow();
+  });
+
+  // 2.50 adds only the assembly's optional person, so an earlier file changes its number alone.
+  it.each(['2.47', '2.48', '2.49'])('opens a %s assembly unchanged as the current version, with no person', version => {
+    expect(openDocument({ ...wristed, schema_version: version })).toEqual({ ...wristed, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   // 2.46 adds only the wrist control and its two wiring roles, so an earlier file changes its number alone.

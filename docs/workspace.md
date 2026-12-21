@@ -66,14 +66,19 @@ The leave-page warning stays only while autosave is off or has failed, plus the 
 
 ## Starting a design
 
-The start screen, and **New design…**, offer four equal ways to start. None asks a question first, and none needs a project purpose.
+The start screen, and **New design…**, first ask who the design is for. Neither answer needs a project purpose.
+
+- **Design for a person** draws a [body outline](body-outline.md) to pick the parts of the body from, then asks the side and how the person is sized. The picks set up the workspace for those parts, with the person's size and only the checks that matter there.
+- **Standard robotics** keeps the workflow below, unchanged: four equal ways to start a machine.
+
+Standard robotics opens these four:
 
 - **Sketch a part** opens a new part with its sketch waiting for a plane.
 - **Lay out a machine** opens an empty assembly ready to draw its [layout](layout.md): links, joints and envelopes, with what each joint needs.
 - **Use a starter** lists the built-in kinds (arms, hands, cars). Choosing one records what it assumes as requirements and proposes a part plan; no part is added until it is accepted. The industrial arm also comes [drawn as a layout](layout.md#starters), ready to change.
 - **Measure something** opens an empty assembly to [measure an arm](measuring.md) in: a table of readings, typed or taken from photos, drawn as a reference to design around.
 
-Under them, **What are you building?** is an extra: a sentence is read into requirements and a suggested starter. Design type and kind are optional, and each list ends in **Something else**, which starts a blank design with no part plan. Any assembly takes a requirement of your own under **Add a requirement**: a name, a value and an optional unit. It is recorded as yours, and Undo takes it back.
+Below the question of who it is for, and under Standard robotics, **What are you building?** is an extra: a sentence is read into requirements and a suggested starter. Design type and kind are optional, and each list ends in **Something else**, which starts a blank design with no part plan. Any assembly takes a requirement of your own under **Add a requirement**: a name, a value and an optional unit. It is recorded as yours, and Undo takes it back.
 
 ## Project charter
 

@@ -2,7 +2,7 @@ import type { AssemblyDocument, CadDocument, Decision, DocumentFile, Frame, Layo
 import { fittingProblem, spiderGrades } from '../library/fittingStandards';
 import { referenceProblem } from '../library/standards';
 import { sealSize } from '../library/seals';
-import { DOCUMENT_SCHEMA_VERSION, ORIGIN, featureFaces, isModifier, isStandardPart, isBoss, resolvePart, sketchesUsedBy } from './documents';
+import { BODY_REGIONS, DOCUMENT_SCHEMA_VERSION, ORIGIN, UNPAIRED_REGIONS, featureFaces, isModifier, isStandardPart, isBoss, resolvePart, sketchesUsedBy } from './documents';
 import { assertShape } from './documentSchema';
 import { EARLIER_VERSIONS, upgradeDocumentFile } from './documentUpgrade';
 import { closedProfile } from './profile';
@@ -383,6 +383,11 @@ function assembly(doc: AssemblyDocument): void {
     const { handSensorId, forearmSensorId, openAboveRad, closeBelowRad } = doc.wristControl;
     if (!placed.has(handSensorId) || !placed.has(forearmSensorId) || handSensorId === forearmSensorId) fail('A wrist control reads two different components of this assembly.');
     if (!(openAboveRad > closeBelowRad)) fail('The wrist angle that opens the hand is above the one that closes it.');
+  }
+  if (doc.person) {
+    const { regions, side } = doc.person;
+    if (regions.some((region, index) => index > 0 && BODY_REGIONS.indexOf(region) <= BODY_REGIONS.indexOf(regions[index - 1]))) fail('The regions of the body are each named once, from the head down.');
+    if ((side === null) !== regions.every(region => UNPAIRED_REGIONS.includes(region))) fail('A design for a person has a side when any of its regions is one there are two of, and only then.');
   }
   if (doc.layout) layout(doc.layout);
   wiring(doc, placed);

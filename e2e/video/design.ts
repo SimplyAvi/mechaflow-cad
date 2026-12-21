@@ -30,7 +30,7 @@ export const design: Actions = {
     },
     check: async ({ page, expect }) => {
       expect(new URL(page.url()).pathname).toBe(workspacePath);
-      for (const name of ['Sketch a part', 'Lay out a machine', 'Use a starter', 'Measure something', 'Sample assembly']) {
+      for (const name of ['Design for a person', 'Standard robotics', 'Sample assembly']) {
         await expect(page.getByRole('button', { name })).toBeVisible();
       }
       await expect(page.getByRole('textbox', { name: 'What are you building?' })).toBeVisible();

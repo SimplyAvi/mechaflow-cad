@@ -174,7 +174,7 @@ function BudgetRate({ currency, rate, editable, onChange }: { currency: string; 
   </form>;
 }
 
-export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor, canSetSafetyFactor, onSafetyFactor, budget, onBudgetRate, onShow, onShowFace, onOpenPart, onRemedy, onClose }: {
+export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor, canSetSafetyFactor, onSafetyFactor, budget, onBudgetRate, forPerson, onShow, onShowFace, onOpenPart, onRemedy, onClose }: {
   report: ChecksReport;
   parts: CheckedPart[];
   partChecks: ReadonlyMap<string, PartCheck>;
@@ -185,6 +185,8 @@ export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor,
   /** The stated budget when it is in a currency other than US dollars, with the rate entered for it. */
   budget?: { currency: string; amount: number; rate: number | null } | null;
   onBudgetRate?: (rate: number | null) => void;
+  /** Set for a design for a person: the parts of the body, in words, and whether every check is being listed. */
+  forPerson?: { noun: string; showAll: boolean; onShowAll: (on: boolean) => void };
   onShow: (target: ShowTarget) => void;
   onShowFace: (subject: CheckedPart, faceKey: string) => void;
   onOpenPart: (subject: CheckedPart) => void;
@@ -213,6 +215,10 @@ export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor,
       <p className={`checks-summary${report.toFix > 0 ? ' has-fixes' : ''}`} role="status">
         <span className="sr-only">{report.documentName}: </span>{summaryText(report)}
       </p>
+      {forPerson && <p className="checks-region">
+        {forPerson.showAll ? 'Every check is listed.' : `Only the checks that matter on the ${forPerson.noun} are listed${report.narrowedTo?.hidden ? `, and ${report.narrowedTo.hidden} that ${report.narrowedTo.hidden === 1 ? 'does not apply is' : 'do not apply are'} left out` : ''}. A check that fails is always shown.`}
+        {' '}<button type="button" onClick={() => forPerson.onShowAll(!forPerson.showAll)}>{forPerson.showAll ? `Only the ${forPerson.noun}'s` : 'Show every check'}</button>
+      </p>}
       {building && <p className="check-meta" role="status">Some checks are still reading the solid.</p>}
       <SafetyFactor value={safetyFactor.value} basis={safetyFactor.basis} editable={canSetSafetyFactor} onChange={onSafetyFactor} />
       {budget && onBudgetRate && <BudgetRate currency={budget.currency} rate={budget.rate} editable={canSetSafetyFactor} onChange={onBudgetRate} />}
