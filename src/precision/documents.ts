@@ -885,10 +885,11 @@ export const BODY_REGIONS = ['head-neck', 'shoulder', 'upper-arm', 'elbow', 'for
 export type BodyRegionId = typeof BODY_REGIONS[number];
 /** The regions there is one of: every other has a left and a right. */
 export const UNPAIRED_REGIONS: readonly BodyRegionId[] = ['head-neck', 'trunk'];
-/** What a design for a person starts from: the region picked on the body outline, the side of the body for a region
- * there are two of (null for the others), and the standing height the standard proportions are scaled to, in millimetres. */
+/** What a design for a person starts from: the regions picked on the body outline, each once and from the head down, the side
+ * of the body when any of them is one there are two of (null when every one is the head and neck or the chest and back), and
+ * the standing height the standard proportions are scaled to, in millimetres. */
 export interface PersonBrief {
-  region: BodyRegionId;
+  regions: BodyRegionId[];
   side: 'left' | 'right' | null;
   heightMm: number;
 }

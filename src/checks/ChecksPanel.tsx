@@ -185,7 +185,7 @@ export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor,
   /** The stated budget when it is in a currency other than US dollars, with the rate entered for it. */
   budget?: { currency: string; amount: number; rate: number | null } | null;
   onBudgetRate?: (rate: number | null) => void;
-  /** Set for a design for a person: the part of the body, in words, and whether every check is being listed. */
+  /** Set for a design for a person: the parts of the body, in words, and whether every check is being listed. */
   forPerson?: { noun: string; showAll: boolean; onShowAll: (on: boolean) => void };
   onShow: (target: ShowTarget) => void;
   onShowFace: (subject: CheckedPart, faceKey: string) => void;

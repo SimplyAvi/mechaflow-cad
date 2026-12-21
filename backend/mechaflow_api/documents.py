@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import math
 from copy import deepcopy
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
@@ -2316,28 +2316,34 @@ class WristControl(DocumentModel):
     open_hold_s: Annotated[float, Field(ge=0, le=5)]
 
 
+# From the head down.
 BodyRegion = Literal[
     "head-neck", "shoulder", "upper-arm", "elbow", "forearm", "wrist", "hand", "trunk", "hip", "thigh", "knee", "lower-leg", "foot",
 ]
+_BODY_REGIONS: tuple[str, ...] = get_args(BodyRegion)
 # The body regions there is one of: every other has a left and a right.
 _UNPAIRED_REGIONS = ("head-neck", "trunk")
 
 
 class PersonBrief(DocumentModel):
-    """The person a design is for, picked on the body outline: a region of the body, its side and the standing height.
+    """The person a design is for, picked on the body outline: the regions of the body, their side and the standing height.
 
-    The standard body proportions are scaled to ``height_mm``. ``side`` is null for the head and neck and the trunk,
-    and ``left`` or ``right`` for every region there are two of.
+    ``regions`` names each region once, from the head down. The standard body proportions are scaled to ``height_mm``.
+    ``side`` is ``left`` or ``right`` when any region is one there are two of, and null when every one is the head and
+    neck or the trunk.
     """
 
-    region: BodyRegion
+    regions: Annotated[list[BodyRegion], Field(min_length=1, max_length=len(_BODY_REGIONS), json_schema_extra={"uniqueItems": True})]
     side: Literal["left", "right"] | None
     height_mm: Annotated[float, Field(ge=500, le=2500)]
 
     @model_validator(mode="after")
-    def _side_matches_region(self) -> "PersonBrief":
-        if (self.side is None) != (self.region in _UNPAIRED_REGIONS):
-            raise ValueError("a region of the body has a side unless there is only one of it")
+    def _regions_in_order_and_side_matches(self) -> "PersonBrief":
+        order = [_BODY_REGIONS.index(region) for region in self.regions]
+        if any(later <= earlier for earlier, later in zip(order, order[1:])):
+            raise ValueError("the regions of the body are each named once, from the head down")
+        if (self.side is None) != all(region in _UNPAIRED_REGIONS for region in self.regions):
+            raise ValueError("a design for a person has a side when any of its regions is one there are two of, and only then")
         return self
 
 

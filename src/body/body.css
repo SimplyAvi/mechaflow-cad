@@ -34,6 +34,13 @@
   transition: border-color 120ms ease-out, background-color 120ms ease-out;
 }
 .precision-app .person-regions button:hover, .precision-app .person-regions button:focus-visible { border-color: var(--pw-blue); background: #f2f7fc; }
+.precision-app .person-regions button[aria-pressed="true"], .precision-app .start button.person-wrap[aria-pressed="true"] { border-color: var(--pw-blue); background: #e8f1fb; }
+.precision-app .start button.person-wrap {
+  display: grid; gap: 2px; width: 100%; min-height: 40px; padding: 6px 10px; border: 1px solid var(--pw-line); border-radius: 8px; background: white; text-align: left; white-space: normal;
+}
+.precision-app .start button.person-wrap:hover, .precision-app .start button.person-wrap:focus-visible { border-color: var(--pw-blue); }
+.precision-app .start .person-wrap .start-hint { color: var(--pw-muted); font-size: 12px; }
+.precision-app .start .person-side-by button.person-go { justify-self: start; }
 .precision-app .start .person-aim { min-height: 2.5em; margin: 0; color: var(--pw-muted); font-size: 12px; }
 .precision-app .start .person-aim strong { color: var(--pw-graphite); }
 

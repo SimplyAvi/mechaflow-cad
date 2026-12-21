@@ -1,9 +1,9 @@
-/* The panel of a design for a person: who it is for, the sizes taken for that part of the body, the tools that
+/* The panel of a design for a person: who it is for, the sizes taken for the parts of the body it is for, the tools that
  * are there for it and which checks are shown. See docs/body-outline.md. */
 import { useState } from 'react';
 import { BodyOutline } from './BodyOutline';
-import { measuresFromPhotos, regionOf } from './regions';
-import { personSetup, personTitle } from './person';
+import { measuresFromPhotos, regionOf, regionsNoun, sizesOf } from './regions';
+import { measuresArm, personSetup, personTitle } from './person';
 import { HEIGHT_RANGE_MM } from './proportions';
 import type { PersonBrief } from '../precision/documents';
 import './body.css';
@@ -21,8 +21,11 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
   hasMeasurements: boolean;
   onClose: () => void;
 }) {
-  const region = regionOf(person.region);
-  const photos = measuresFromPhotos(person.region);
+  const photos = measuresArm(person);
+  const noun = regionsNoun(person.regions, null);
+  const hint = person.regions.length === 1 ? `${regionOf(person.regions[0]!).hint} ` : '';
+  /** Once the arm is measured its sizes are in Measurements, and only the other regions are sized from the proportions here. */
+  const proportioned = photos && hasMeasurements ? person.regions.filter(id => !measuresFromPhotos(id)) : person.regions;
   const title = personTitle(person);
   const [height, setHeight] = useState(String(Math.round(person.heightMm / 10)));
   const [shownFor, setShownFor] = useState(person.heightMm);
@@ -40,18 +43,17 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
     </div>
     <div className="person-scroll">
       <section aria-label="Who it is for">
-        <BodyOutline selected={person.region} side={person.side} shows />
+        <BodyOutline selected={person.regions} side={person.side} shows />
         <p className="person-region">{title}</p>
-        <p className="person-hint">{region.hint} {personSetup(person)}</p>
+        <p className="person-hint">{hint}{personSetup(person)}</p>
       </section>
 
       <section aria-label="Sizes">
         <h3>Sizes</h3>
-        {photos && hasMeasurements
-          ? <p>This arm is measured in the design. Its sizes are in Measurements.</p>
-          : <>
-            <ul className="person-sizes" aria-label={`Sizes of the ${region.noun} on a standard body`}>
-              {region.sizes(person.heightMm).map(item => <li key={item.name}><span>{item.name}</span><strong>{(item.mm / 10).toFixed(1)} cm</strong></li>)}
+        {photos && hasMeasurements && <p>This arm is measured in the design. Its sizes are in Measurements.</p>}
+        {proportioned.length > 0 && <>
+            <ul className="person-sizes" aria-label={`Sizes of the ${regionsNoun(proportioned, null)} on a standard body`}>
+              {sizesOf(proportioned, person.heightMm).map(item => <li key={item.name}><span>{item.name}</span><strong>{(item.mm / 10).toFixed(1)} cm</strong></li>)}
             </ul>
             <label className="person-height">Standing height
               <span><input type="number" inputMode="numeric" min={HEIGHT_RANGE_MM[0] / 10} max={HEIGHT_RANGE_MM[1] / 10} step={1} value={height} aria-invalid={!heightOk || undefined}
@@ -62,7 +64,7 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
         {photos && <button type="button" onClick={onOpenMeasure}>{hasMeasurements ? 'Open measurements and the forearm cuff' : 'Measure their arm'}</button>}
       </section>
 
-      <section aria-label="Tools for this part of the body">
+      <section aria-label="Tools for these parts of the body">
         <h3>Tools</h3>
         {photos ? <ul className="person-tools">
           <li><strong>Forearm cuff.</strong> A padded cuff made to the measured arm, with a soft liner against the skin, so a cable can pull without rubbing.</li>
@@ -72,7 +74,7 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
 
       <section aria-label="Checks shown">
         <h3>Checks</h3>
-        <p>{showAll ? 'Every check is listed.' : `Only the checks that matter on the ${region.noun} are listed${hidden ? `. ${hidden} that ${hidden === 1 ? 'does' : 'do'} not apply ${hidden === 1 ? 'is' : 'are'} left out` : ''}. Anything that fails is always shown.`}</p>
+        <p>{showAll ? 'Every check is listed.' : `Only the checks that matter on the ${noun} are listed${hidden ? `. ${hidden} that ${hidden === 1 ? 'does' : 'do'} not apply ${hidden === 1 ? 'is' : 'are'} left out` : ''}. Anything that fails is always shown.`}</p>
         <label className="person-all"><input type="checkbox" checked={showAll} onChange={event => onShowAll(event.target.checked)} /> Show every check</label>
       </section>
     </div>

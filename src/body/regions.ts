@@ -26,7 +26,7 @@ export interface Region {
 }
 
 const size = (name: string, share: number) => (heightMm: number): RegionSize => ({ name, mm: millimetres(share, heightMm) });
-const sizesOf = (...parts: ReturnType<typeof size>[]) => (heightMm: number): RegionSize[] => parts.map(part => part(heightMm));
+const lengths = (...parts: ReturnType<typeof size>[]) => (heightMm: number): RegionSize[] => parts.map(part => part(heightMm));
 
 const upperArm = size('Upper arm, shoulder to elbow', LENGTH_OF.upperArm);
 const forearm = size('Forearm, elbow to wrist', LENGTH_OF.forearm);
@@ -38,31 +38,51 @@ const hipWidth = size('Hip width', LENGTH_OF.hipWidth);
 
 export const REGIONS: readonly Region[] = [
   { id: 'head-neck', label: 'Head and neck', noun: 'head and neck', hint: 'Headwear, neck supports.', group: 'head', sizeFrom: 'proportions',
-    sizes: sizesOf(size('Head, chin to crown', 1 - HEIGHT_OF.chin), size('Crown to shoulders', 1 - HEIGHT_OF.shoulder)) },
+    sizes: lengths(size('Head, chin to crown', 1 - HEIGHT_OF.chin), size('Crown to shoulders', 1 - HEIGHT_OF.shoulder)) },
   { id: 'shoulder', label: 'Shoulder', noun: 'shoulder', hint: 'Where the arm joins the body.', group: 'arm', sizeFrom: 'proportions',
-    sizes: sizesOf(shoulderWidth, upperArm) },
-  { id: 'upper-arm', label: 'Upper arm', noun: 'upper arm', hint: 'Shoulder to elbow.', group: 'arm', sizeFrom: 'proportions', sizes: sizesOf(upperArm) },
-  { id: 'elbow', label: 'Elbow', noun: 'elbow', hint: 'The joint between upper arm and forearm.', group: 'arm', sizeFrom: 'proportions', sizes: sizesOf(upperArm, forearm) },
-  { id: 'forearm', label: 'Forearm', noun: 'forearm', hint: 'Elbow to wrist: where a padded cuff sits.', group: 'arm', sizeFrom: 'photos', sizes: sizesOf(forearm) },
-  { id: 'wrist', label: 'Wrist', noun: 'wrist', hint: 'Its motion can drive the hand.', group: 'arm', sizeFrom: 'photos', sizes: sizesOf(forearm, hand) },
-  { id: 'hand', label: 'Hand and fingers', noun: 'hand and fingers', hint: 'Opening, closing and gripping.', group: 'arm', sizeFrom: 'photos', sizes: sizesOf(hand) },
+    sizes: lengths(shoulderWidth, upperArm) },
+  { id: 'upper-arm', label: 'Upper arm', noun: 'upper arm', hint: 'Shoulder to elbow.', group: 'arm', sizeFrom: 'proportions', sizes: lengths(upperArm) },
+  { id: 'elbow', label: 'Elbow', noun: 'elbow', hint: 'The joint between upper arm and forearm.', group: 'arm', sizeFrom: 'proportions', sizes: lengths(upperArm, forearm) },
+  { id: 'forearm', label: 'Forearm', noun: 'forearm', hint: 'Elbow to wrist: where a padded cuff sits.', group: 'arm', sizeFrom: 'photos', sizes: lengths(forearm) },
+  { id: 'wrist', label: 'Wrist', noun: 'wrist', hint: 'Its motion can drive the hand.', group: 'arm', sizeFrom: 'photos', sizes: lengths(forearm, hand) },
+  { id: 'hand', label: 'Hand and fingers', noun: 'hand and fingers', hint: 'Opening, closing and gripping.', group: 'arm', sizeFrom: 'photos', sizes: lengths(hand) },
   { id: 'trunk', label: 'Chest and back', noun: 'chest and back', hint: 'Harnesses, packs and frames.', group: 'trunk', sizeFrom: 'proportions',
-    sizes: sizesOf(size('Shoulder to hip', HEIGHT_OF.shoulder - HEIGHT_OF.hip), shoulderWidth, hipWidth) },
-  { id: 'hip', label: 'Hip', noun: 'hip', hint: 'Where the leg joins the body.', group: 'leg', sizeFrom: 'proportions', sizes: sizesOf(hipWidth, thigh) },
-  { id: 'thigh', label: 'Thigh', noun: 'thigh', hint: 'Hip to knee.', group: 'leg', sizeFrom: 'proportions', sizes: sizesOf(thigh) },
-  { id: 'knee', label: 'Knee', noun: 'knee', hint: 'The joint between thigh and lower leg.', group: 'leg', sizeFrom: 'proportions', sizes: sizesOf(thigh, lowerLeg) },
-  { id: 'lower-leg', label: 'Lower leg', noun: 'lower leg', hint: 'Knee to ankle.', group: 'leg', sizeFrom: 'proportions', sizes: sizesOf(lowerLeg) },
+    sizes: lengths(size('Shoulder to hip', HEIGHT_OF.shoulder - HEIGHT_OF.hip), shoulderWidth, hipWidth) },
+  { id: 'hip', label: 'Hip', noun: 'hip', hint: 'Where the leg joins the body.', group: 'leg', sizeFrom: 'proportions', sizes: lengths(hipWidth, thigh) },
+  { id: 'thigh', label: 'Thigh', noun: 'thigh', hint: 'Hip to knee.', group: 'leg', sizeFrom: 'proportions', sizes: lengths(thigh) },
+  { id: 'knee', label: 'Knee', noun: 'knee', hint: 'The joint between thigh and lower leg.', group: 'leg', sizeFrom: 'proportions', sizes: lengths(thigh, lowerLeg) },
+  { id: 'lower-leg', label: 'Lower leg', noun: 'lower leg', hint: 'Knee to ankle.', group: 'leg', sizeFrom: 'proportions', sizes: lengths(lowerLeg) },
   { id: 'foot', label: 'Foot and ankle', noun: 'foot and ankle', hint: 'Footwear, ankle supports.', group: 'leg', sizeFrom: 'proportions',
-    sizes: sizesOf(size('Foot length', LENGTH_OF.footLength), size('Foot width', LENGTH_OF.footWidth), size('Ankle height', HEIGHT_OF.ankle)) },
+    sizes: lengths(size('Foot length', LENGTH_OF.footLength), size('Foot width', LENGTH_OF.footWidth), size('Ankle height', HEIGHT_OF.ankle)) },
 ];
 
 export const regionOf = (id: BodyRegionId): Region => REGIONS.find(region => region.id === id)!;
 export const isPaired = (id: BodyRegionId): boolean => !UNPAIRED_REGIONS.includes(id);
 
-/** "Left forearm", "Head and neck": what the design is called. */
-export function regionTitle(id: BodyRegionId, side: 'left' | 'right' | null): string {
-  const region = regionOf(id);
-  return side ? `${side === 'left' ? 'Left' : 'Right'} ${region.noun}` : region.label;
+/** The regions each once, from the head down, whatever order they were picked in. */
+export const inBodyOrder = (ids: Iterable<BodyRegionId>): BodyRegionId[] => {
+  const chosen = new Set(ids);
+  return BODY_REGIONS.filter(id => chosen.has(id));
+};
+
+/** "forearm, wrist and hand and fingers", in a sentence, with the side before the first region there are two of. */
+export function regionsNoun(ids: readonly BodyRegionId[], side: 'left' | 'right' | null): string {
+  const sided = ids.find(isPaired);
+  const nouns = ids.map(id => side && id === sided ? `${side} ${regionOf(id).noun}` : regionOf(id).noun);
+  return nouns.length > 1 ? `${nouns.slice(0, -1).join(', ')} and ${nouns.at(-1)}` : nouns[0] ?? '';
+}
+
+/** "Left forearm", "Head and neck", "Left forearm, wrist and hand and fingers": what the design is called. */
+export function regionsTitle(ids: readonly BodyRegionId[], side: 'left' | 'right' | null): string {
+  const noun = regionsNoun(ids, side);
+  return noun.charAt(0).toUpperCase() + noun.slice(1);
+}
+
+/** What the standard proportions say of the regions, each length once. */
+export function sizesOf(ids: readonly BodyRegionId[], heightMm: number): RegionSize[] {
+  const sizes = new Map<string, RegionSize>();
+  for (const id of ids) for (const item of regionOf(id).sizes(heightMm)) sizes.set(item.name, item);
+  return [...sizes.values()];
 }
 
 /* The checks that matter on a region. A design for a person keeps these and those of any need the person stated,
@@ -86,3 +106,6 @@ export const checksFor = (id: BodyRegionId): readonly string[] => {
 
 /** Whether the region's size can be taken from photos. */
 export const measuresFromPhotos = (id: BodyRegionId): boolean => regionOf(id).sizeFrom === 'photos';
+
+/** The checks that matter on any of the regions. */
+export const checksForAll = (ids: readonly BodyRegionId[]): Set<string> => new Set(ids.flatMap(checksFor));

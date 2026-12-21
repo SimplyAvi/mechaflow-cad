@@ -1,19 +1,65 @@
 [
   {
+    "name": "no region at all",
+    "set": {
+      "/document/person/regions": []
+    }
+  },
+  {
     "name": "a region that is not on the outline",
     "set": {
-      "/document/person/region": "tail"
+      "/document/person/regions": [
+        "forearm",
+        "tail"
+      ]
+    }
+  },
+  {
+    "name": "a region named twice",
+    "set": {
+      "/document/person/regions": [
+        "forearm",
+        "forearm"
+      ]
+    }
+  },
+  {
+    "name": "regions not from the head down",
+    "set": {
+      "/document/person/regions": [
+        "hand",
+        "forearm"
+      ]
+    }
+  },
+  {
+    "name": "a region where one list of them is expected",
+    "set": {
+      "/document/person/regions": "forearm"
     }
   },
   {
     "name": "a left or right with no region of its own to be on",
     "set": {
-      "/document/person/region": "trunk"
+      "/document/person/regions": [
+        "head-neck",
+        "trunk"
+      ]
     }
   },
   {
     "name": "a paired region with no side",
     "set": {
+      "/document/person/side": null
+    }
+  },
+  {
+    "name": "a paired region beside the trunk with no side",
+    "set": {
+      "/document/person/regions": [
+        "hand",
+        "trunk"
+      ],
       "/document/person/side": null
     }
   },
@@ -39,8 +85,20 @@
     "name": "a person with no height",
     "set": {
       "/document/person": {
-        "region": "forearm",
+        "regions": [
+          "forearm"
+        ],
         "side": "left"
+      }
+    }
+  },
+  {
+    "name": "a person still naming one region the old way",
+    "set": {
+      "/document/person": {
+        "region": "forearm",
+        "side": "left",
+        "heightMm": 1750
       }
     }
   },

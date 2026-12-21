@@ -243,10 +243,13 @@ describe('documents shared with the backend', () => {
 
   it('round trips an assembly designed for a person, whose head and trunk have no side', () => {
     expect(saveDocument(openDocument(personed).document)).toEqual(personed);
-    for (const region of ['head-neck', 'trunk']) {
-      const alone = patched(personed, { '/document/person/region': region, '/document/person/side': null });
+    for (const regions of [['head-neck'], ['trunk'], ['head-neck', 'trunk']]) {
+      const alone = patched(personed, { '/document/person/regions': regions, '/document/person/side': null });
       expect(saveDocument(openDocument(alone).document)).toEqual(alone);
     }
+    // A side is kept for every region when any of them is one there are two of.
+    const mixed = patched(personed, { '/document/person/regions': ['shoulder', 'trunk'] });
+    expect(saveDocument(openDocument(mixed).document)).toEqual(mixed);
   });
 
   it.each(invalidPersonCases)('rejects $name', ({ set }) => {

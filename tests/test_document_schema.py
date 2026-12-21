@@ -1019,10 +1019,14 @@ def test_a_design_for_a_person_round_trips_and_the_head_and_trunk_have_no_side()
     saved = load("personed.mfassembly.json")
     schema_validator().validate(saved)
     assert dump_document(read_document(saved)) == saved
-    assert saved["document"]["person"] == {"region": "forearm", "side": "left", "heightMm": 1750}
-    for region in ("head-neck", "trunk"):
-        alone = patched(saved, {"/document/person/region": region, "/document/person/side": None})
-        assert dump_document(read_document(alone))["document"]["person"] == {"region": region, "side": None, "heightMm": 1750}
+    assert saved["document"]["person"] == {"regions": ["forearm", "wrist", "hand"], "side": "left", "heightMm": 1750}
+    for regions in (["head-neck"], ["trunk"], ["head-neck", "trunk"]):
+        alone = patched(saved, {"/document/person/regions": regions, "/document/person/side": None})
+        schema_validator().validate(alone)
+        assert dump_document(read_document(alone))["document"]["person"] == {"regions": regions, "side": None, "heightMm": 1750}
+    # A side is kept for every region when any of them is one there are two of.
+    mixed = patched(saved, {"/document/person/regions": ["shoulder", "trunk"]})
+    assert dump_document(read_document(mixed))["document"]["person"]["side"] == "left"
 
 
 @pytest.mark.parametrize("case", load("invalid-person-cases.json"), ids=lambda case: case["name"])

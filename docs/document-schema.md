@@ -169,7 +169,7 @@ A reading's optional `photo` (version `2.41`) is what photos made of its line: `
 
 ### Person
 
-An assembly's optional `person` (version `2.50`) says it was started from the [body outline](body-outline.md): `region` is the part of the body picked (`head-neck`, `shoulder`, `upper-arm`, `elbow`, `forearm`, `wrist`, `hand`, `trunk`, `hip`, `thigh`, `knee`, `lower-leg` or `foot`), `side` is `left` or `right` for every region there are two of and null for `head-neck` and `trunk`, and `heightMm` is the standing height, from 500 to 2500, that the standard body proportions are scaled to. It is a note of what the design is for, never a part: nothing in it has a weight, is printed or is listed to buy. Both readers refuse a region with the wrong kind of side. An assembly without it is a design for a machine, and its Checks panel lists every check.
+An assembly's optional `person` (version `2.50`) says it was started from the [body outline](body-outline.md): `regions` are the parts of the body picked, at least one, each once and from the head down (`head-neck`, `shoulder`, `upper-arm`, `elbow`, `forearm`, `wrist`, `hand`, `trunk`, `hip`, `thigh`, `knee`, `lower-leg`, `foot`), `side` is `left` or `right` when any of them is one there are two of and null when every one is `head-neck` or `trunk`, and `heightMm` is the standing height, from 500 to 2500, that the standard body proportions are scaled to. It is a note of what the design is for, never a part: nothing in it has a weight, is printed or is listed to buy. Both readers refuse an empty list, a region named twice or out of that order, and a side that does not match the regions. An assembly without it is a design for a machine, and its Checks panel lists every check.
 
 ## Mates
 
