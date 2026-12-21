@@ -5,7 +5,7 @@
  * compared in millimetres whatever is shown. */
 import data from '../../data/standard-parts.seed.json';
 import { type Units } from '../units/units';
-import type { LibraryItem } from './catalog';
+import { dutyOf, ratedSpeed, type LibraryItem } from './catalog';
 
 /** Four figures, so 103.9 mm is not rounded to 104. */
 const DIGITS = 4;
@@ -95,5 +95,7 @@ export function fitsFilter(item: LibraryItem, filter: PartFilter): boolean {
   if (!near(own.holeMm, filter.holeMm) || !near(own.shaftMm, filter.shaftMm) || !near(own.lengthMm, filter.lengthMm)) return false;
   if (!filter.need) return true;
   const { quantity, atLeast } = filter.need;
-  return item.ratings.some(rating => rating.quantity === quantity && rating.limit >= atLeast);
+  if (quantity === 'speedRpm') return (ratedSpeed(item)?.rpm ?? -Infinity) >= atLeast;
+  // A peak figure is what a part gives for a short time, not what it is rated for.
+  return item.ratings.some(rating => rating.quantity === quantity && dutyOf(rating) !== 'peak' && rating.limit >= atLeast);
 }

@@ -800,7 +800,7 @@ export const prove: Actions = {
       await expect(result).toContainText('Lifting 25 lb takes 67.5 N·m at Revolute 1');
       await expect(result).toContainText("67.5 N·m × safety factor 2 = 135 N·m, against the motor's holding torque of 0.59 N·m, driven direct: 0.59 N·m, short by");
       await expect(result).toContainText('The motor\u2019s own weight is not added to the joint it drives');
-      await expect(drive).toContainText(/No library motor carries it even through 100:1; this one would need at least 25\d:1/);
+      await expect(drive).toContainText(/Use a reduction of at least 25\d:1, or choose one of the \d+ library motors? that carry it/);
     },
   },
   M1b: {

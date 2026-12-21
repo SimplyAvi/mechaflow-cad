@@ -7,7 +7,7 @@ import type { LibraryItem } from '../library/catalog';
 import { motorDriveOf } from '../library/driveRecord';
 import { itemFor, type LibraryView } from '../library/view';
 import {
-  candidates, DEFAULT_GEAR_EFFICIENCY, figuresOf, judge, kilograms, liftGoverns, metres, setMotorDrive, stated, swingOf,
+  candidates, DEFAULT_GEAR_EFFICIENCY, figuresOf, judge, kilograms, liftGoverns, metres, setMotorDrive, stated, supplyOf, swingOf,
   type Candidate, type CableStage, type Chain, type TorqueNeed, type Verdict,
 } from '../library/motorTorque';
 import { isArm, personArm } from '../library/lifting';
@@ -260,6 +260,7 @@ function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Lay
     spanRad, span, cycleS, cycle, accelerationRadS2,
     speedRpm: (stateSpeed ? driven : 2 * spanRad / moveS) * 60 / (2 * Math.PI), speed: stateSpeed ? 'stated' : 'move', vertical: Math.abs(axis.z) > 0.99,
     ...winding && { stage: winding.stage },
+    ...supplyOf(assembly, context.library),
   };
   return { need, cableNm: liftGoverns(need) ? need.lift.cableNm : need.cableNm, cables, holds, winding: winding?.winding ?? null };
 }

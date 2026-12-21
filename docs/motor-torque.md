@@ -83,11 +83,13 @@ Everything fastened beyond a joint is counted: the tool flange, the gripper body
 
 Its published torque rating (holding, continuous, stall: the rating's own label is quoted) times the gear ratio times the gearbox efficiency, against the required torque. Where the motor [winds a cable](layout.md#winding-a-cable) the rating also goes through the stage from drum to joint (its ratio times the share its pulleys pass on), and the joint's torque is worked out without that cable. Where the library rates a speed, the output speed (rated speed over ratio) must also reach the speed the move needs. Steppers publish none, so their speed is not checked, and the result says so.
 
+Where a motor lists a peak torque as well (the [joint modules](standard-parts.md#parts-of-a-light-wearable-arm)), the check reads the continuous one, never the peak, and the result gives the peak through the same gearing as "for a short time only". Where the library records the supply a speed is rated at, the check judges it at the nominal voltage of the battery pack in the design (the lowest, with more than one): on a straight line between two rated figures, or a single figure scaled in proportion where the pack is below its supply, each an estimate, and never above the higher figure; with no pack, it judges the lower. The higher is only named. A joint module's speed given with no load, or as the most it reaches (the RS03's), is marked as not one it keeps under load, so it is not checked; the older motors' no-load and maximum speeds are still read as rated. A pack placed or removed puts a recorded check out of date. A joint module's gearbox is inside it: its ratings are at the output, and the gear ratio asked for is only the stage after it, such as a cable.
+
 A part beyond the joint with no mass yet is named and left out. A total with parts left out is only a floor, so a motor that would hold is then Not checked, never Pass; a motor that fails with them left out fails.
 
 ## What it answers
 
-The result in the panel, and the row in the Checks panel, say Pass, Fail, Not checked or Out of date, with the figures: each of the three parts, what tension cables take off or add, the [lifting case](#lifting-for-a-person) where it applies, where the slides stand at their worst, the safety factor, the motor's torque through the ratio and how much is to spare or short. A fail names the smallest reduction that would carry it. Under it, **Library motors that carry it** lists every library motor with the smallest ratio of 1, 3, 5, 10, 15, 20, 30, 50 or 100 that carries both torque and speed, with the torque and speed it then gives, those with a rated speed first.
+The result in the panel, and the row in the Checks panel, say Pass, Fail, Not checked or Out of date, with the figures: each of the three parts, what tension cables take off or add, the [lifting case](#lifting-for-a-person) where it applies, where the slides stand at their worst, the safety factor, the motor's torque through the ratio and how much is to spare or short. A fail names the smallest reduction that would carry it. Under it, **Library motors that carry it** lists every library motor with the smallest ratio of 1, 3, 5, 10, 15, 20, 30, 50 or 100 that carries both torque and speed, with the torque and speed it then gives, those with a rated speed first. Each row also says what the motor weighs: a joint module with its gearbox and driver inside it, a bare motor driven direct as itself, and a bare motor geared down as its own mass "without the reduction", because the library has no mass for a reducer. The Layout panel's list says it too.
 
 The Checks row bears on the payload, the cycle time and the safety factor, so those needs read Pass or Fail from it. It does not bear on reach, which only sets the lever.
 
@@ -96,7 +98,7 @@ The Checks row bears on the payload, the cycle time and the safety factor, so th
 ## Not done here
 
 - Full dynamics: friction, backlash, damping, the torque-speed curve of the motor (a stepper's torque falls as it speeds up), and gearbox inertia.
-- The weight of the reduction, and the weight of the motor on the joint it drives.
+- The weight of a reduction fitted to a bare motor (a joint module's is in its mass), and the weight of the motor on the joint it drives.
 - Sliding joints, and joints in a closed loop of mates.
 - A reducer library. Gear ratios are the user's, from a fixed ladder when listing what passes.
 - Choosing the motor's joint from where it sits; the user says it. Only a motor mounted on a [layout](layout.md#motors-and-parts) joint has its recorded drive follow the joint it is on or, with no joint recorded, shows that joint's figures as Not checked.

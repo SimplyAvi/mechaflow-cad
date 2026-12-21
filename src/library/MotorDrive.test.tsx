@@ -109,6 +109,31 @@ describe('saying which joint a motor drives', () => {
     expect(motors).toHaveTextContent(/\d+:1 · [\d.]+ N·m · /);
   });
 
+  it('weighs each candidate, with its gearbox inside a joint module and without the reduction a bare motor needs', () => {
+    const assembly = design();
+    const motor = assembly.instances.find(entry => entry.name.startsWith('NEMA 17'))!;
+    const saved: AssemblyDocument = { ...assembly, instances: assembly.instances.map(entry => entry === motor
+      ? { ...entry, metadata: { ...entry.metadata, [MOTOR_DRIVE]: { mateId: assembly.mates[0].id, gearRatio: 1, efficiency: 0.9, checked: null } } } : entry) };
+    show(saved);
+    const motors = screen.getByRole('list', { name: /^Library motors with the smallest gear ratio/ });
+    const rows = within(motors).getAllByRole('listitem').map(row => row.textContent ?? '');
+    expect(rows.find(row => row.startsWith('CubeMars AK80-64'))).toMatch(/ · 850 g with its 64:1 gearbox and driver$/);
+    expect(rows.find(row => row.startsWith('NEMA 23 stepper'))).toMatch(/ · 700 g, without the \d+:1 reduction$/);
+    // The AK80-64 is rated at two supplies: with no pack in the design, the lower is judged and the higher only named.
+    expect(rows.find(row => row.startsWith('CubeMars AK80-64'))).toMatch(/ rpm at 24 V \([\d.]+ rpm at 48 V\) · /);
+  });
+
+  it('judges a candidate\'s speed at the battery pack placed in the design', () => {
+    const assembly = insertItem(design(), 'pack~cell-molicel-inr21700-p45b~8s1p');
+    const motor = assembly.instances.find(entry => entry.name.startsWith('NEMA 17'))!;
+    const saved: AssemblyDocument = { ...assembly, instances: assembly.instances.map(entry => entry === motor
+      ? { ...entry, metadata: { ...entry.metadata, [MOTOR_DRIVE]: { mateId: assembly.mates[0].id, gearRatio: 1, efficiency: 0.9, checked: null } } } : entry) };
+    show(saved);
+    const motors = screen.getByRole('list', { name: /^Library motors with the smallest gear ratio/ });
+    const rows = within(motors).getAllByRole('listitem').map(row => row.textContent ?? '');
+    expect(rows.find(row => row.startsWith('CubeMars AK80-64'))).toMatch(/ rpm at 28\.8 V \([\d.]+ rpm at 48 V\) · /);
+  });
+
   it('shows the same in US customary', () => {
     const assembly = design();
     const motor = assembly.instances.find(entry => entry.name.startsWith('NEMA 17'))!;

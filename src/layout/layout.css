@@ -71,6 +71,7 @@
 .layout-motors li > span.is-warning { color: #8a4a05; }
 /* A cable passing the wrong side of a pulley: the words, then the one button that sets it right. */
 .layout-motors li.is-wrong { align-items: flex-start; padding: 6px 0; }
+.layout-motors li > span small.layout-motor-mass { display: block; color: var(--pw-muted); font-size: 0.85em; }
 
 /* Names and torques beside the drawing. */
 .layout-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }

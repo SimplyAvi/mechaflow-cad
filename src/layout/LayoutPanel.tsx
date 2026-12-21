@@ -1,7 +1,7 @@
 /* The Layout panel: what each joint needs, and every point, stand-in and cable as a row that can be
  * edited. It is the keyboard path for everything the view does by pointer. */
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
-import { liftLines, liftStatusText, personText, verdictText } from '../library/motorTorque';
+import { candidateMassText, liftLines, liftStatusText, personText, verdictText } from '../library/motorTorque';
 import { positionText } from '../library/travel';
 import { resolvePart, type AssemblyDocument, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
@@ -269,7 +269,7 @@ function JointDetail({ load, units, locked, onMount, onRatio, onBrowse }: {
       <p className="layout-note">{load.candidates.length ? load.missing.length ? 'Motors that would carry what is weighed so far:' : 'Motors that would carry it:' : 'No library motor carries it, even geared. Shorten the reach, lighten what hangs beyond, or add a counterweight or cable.'}</p>
       <ul className="layout-motors">
         {load.candidates.slice(0, 3).map(found => <li key={found.item.itemId}>
-          <span>{found.item.name}{found.ratio > 1 ? `, ${found.ratio}:1` : ''}</span>
+          <span>{found.item.name}{found.ratio > 1 ? `, ${found.ratio}:1` : ''}<small className="layout-motor-mass">{candidateMassText(found, units)}</small></span>
           <button type="button" disabled={locked} aria-label={`Mount ${found.item.name} on ${load.name}`} onClick={() => onMount(found.item.itemId, found.item.name, found.ratio)}>Mount</button>
         </li>)}
       </ul>

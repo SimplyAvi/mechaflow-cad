@@ -6,7 +6,7 @@ import type { AssemblyDocument } from '../precision/documents';
 import { useUnits } from '../units/UnitsContext';
 import { motorDriveOf, type MotorDrive } from './driveRecord';
 import { judgeMotor, motorNeed, type MotorContext as TorqueContext, type MotorState } from './motorCheck';
-import { DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, turningMates } from './motorTorque';
+import { candidateMassText, candidateSpeedText, DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, turningMates } from './motorTorque';
 import type { Placed } from './part';
 
 const stateNames: Record<MotorState, string> = { pass: 'Pass', fail: 'Fail', 'not-checked': 'Not checked', 'out-of-date': 'Out of date' };
@@ -106,12 +106,12 @@ export function MotorDriveSection({ assembly, placed, locked, context, onSave }:
             {judged.candidates.map(entry => <li key={entry.item.itemId}>
               <span className="parts-name">{entry.item.name}</span>
               <span className="parts-meta">
-                {entry.ratio}:1 · {units.fixed('torque', entry.outputNm, { digits: 3 })} · {entry.speedRpm === null ? 'speed not published' : `${Number(entry.speedRpm.toPrecision(3)).toLocaleString('en-US')} rpm`}
+                {entry.ratio}:1 · {units.fixed('torque', entry.outputNm, { digits: 3 })} · {candidateSpeedText(entry)} · {candidateMassText(entry, units)}
               </span>
             </li>)}
           </ul>
           : <p className="parts-basis">No library motor carries it even through {GEAR_RATIOS[GEAR_RATIOS.length - 1]}:1.</p>}
-        <p className="parts-basis">Each motor at the smallest ratio that carries the torque and the speed, at {Math.round((drive.efficiency) * 100)}% efficiency above 1:1. Motors with no published speed are listed after the others. A rough static estimate, not a dynamic analysis: motor torque falls as speed rises, and a motor's own weight is not added to the joint it drives.</p>
+        <p className="parts-basis">Each motor at the smallest ratio that carries the torque and the speed, at {Math.round((drive.efficiency) * 100)}% efficiency above 1:1. Motors with no published speed are listed after the others. A joint module (an actuator) is weighed with its gearbox and driver inside; a bare motor geared down is weighed without the reduction, which the library has no mass for. A rough static estimate, not a dynamic analysis: motor torque falls as speed rises, and a motor's own weight is not added to the joint it drives.</p>
       </>}
     </div>}
   </section>;

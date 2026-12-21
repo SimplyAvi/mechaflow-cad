@@ -14,6 +14,7 @@ import { directionText } from '../precision/printing';
 import { processes } from '../precision/processRules';
 import { pruneWiring } from '../precision/wiring';
 import { quantities, usd } from './catalog';
+import { supplyOf } from './motorTorque';
 import { partFromRecord, refKey, type LibraryRecord, type LibraryRef } from './records';
 import { amount, checkSelection, verdictLabels } from './selection';
 
@@ -104,7 +105,7 @@ export function upgradeEffects(assembly: AssemblyDocument, from: LibraryRef, to:
     if (lost.length) effects.push(`${instance.name}: the new version lacks wired ${lost.length === 1 ? 'pin' : 'pins'} ${lost.map(end => end.pin).join(', ')}. ${lost.length === 1 ? 'It is' : 'They are'} disconnected.`);
     if (studyFor(assembly, instance.id)) effects.push(`${instance.name}: its study is kept. Check its fixtures and loads against the new shape.`);
     if (to.tier !== 'standard' || !instance.demand) continue;
-    const then = checkSelection(to.item, instance.demand);
+    const then = checkSelection(to.item, instance.demand, supplyOf(assembly).supplyV);
     const over = then.checks.filter(check => check.state === 'over').map(check => quantities[check.quantity].label.toLowerCase());
     effects.push(`${instance.name}: the selection check becomes “${verdictLabels[then.verdict]}”${over.length ? ` (${over.join(', ')})` : ''}.`);
   }

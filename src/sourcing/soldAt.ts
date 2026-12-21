@@ -40,6 +40,9 @@ export const mayBeSoldAt: Readonly<Record<BuyKind, { types: readonly StoreType[]
   sensor: { types: ['electronics'], note: 'Sensor breakout boards are usually bought from an electronics supplier or a maker shop.', words: ['sensor', 'electronic', 'imu', 'accelerometer'] },
   extrusion: { types: ['trade', 'electronics'], note: 'Slotted aluminium extrusion is sold by motion, framing and maker suppliers, in set lengths or cut to order.', words: ['extrusion', 'aluminium', 'aluminum', 'profile'] },
   plunger: { types: ['trade'], note: 'Ball plungers are sold by tooling and workholding suppliers, by the piece.', words: ['plunger', 'tooling'] },
+  tube: { types: ['trade', 'electronics'], note: 'Carbon tube is sold by composites suppliers, in set lengths of a metre or two, and some makers and hobby shops.', words: ['carbon', 'tube', 'composite'] },
+  cell: { types: ['electronics', 'trade'], note: 'Lithium cells are sold by battery and electronics suppliers, usually in a minimum number. Buy from the maker or an authorised reseller, and check the cell against its datasheet.', words: ['battery', 'cell', 'lithium', 'electronic'] },
+  battery: { types: ['electronics', 'trade'], note: 'A pack is built from cells with a holder or welded tabs and a protection board, or bought ready made from a battery maker. The mass here is the cells only.', words: ['battery', 'pack', 'lithium', 'electronic'] },
   phone: { types: ['electronics'], note: 'A phone in a design stands for one you already have.', words: ['phone', 'electronic'] },
   wire: { types: ['electronics', 'electrical', 'hardware'], note: 'Hookup wire is sold by the metre or foot, by gauge and colour, by electronics and electrical suppliers and some hardware stores. The lengths here are the cut lengths of your wiring, so buy a little more.', words: ['wire', 'cable', 'electronic', 'electrical'] },
   connector: { types: ['electronics', 'electrical'], note: 'Connectors and crimp terminals are sold by electronics and electrical suppliers, by the piece or in assortments. Check the housing and pin pitch against the part’s datasheet.', words: ['connector', 'terminal', 'electronic', 'electrical'] },
@@ -58,7 +61,7 @@ export interface BuyGroup {
   note: string;
 }
 
-const order: readonly BuyKind[] = ['screw', 'nut', 'washer', 'pin', 'insert', 'rivet', 'spring', 'coupling', 'key', 'retaining-ring', 'bearing', 'cable', 'extrusion', 'plunger', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'sensor', 'wire', 'connector'];
+const order: readonly BuyKind[] = ['screw', 'nut', 'washer', 'pin', 'insert', 'rivet', 'spring', 'coupling', 'key', 'retaining-ring', 'bearing', 'cable', 'extrusion', 'tube', 'plunger', 'cell', 'battery', 'motor', 'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'sensor', 'wire', 'connector'];
 
 /** The standard parts and the harness of a design, grouped by what they are. Wire is told by its gauge and colour, connectors by type and pins. */
 export function buyGroups(standard: readonly BomLine[], harness: readonly HarnessLine[] = []): BuyGroup[] {

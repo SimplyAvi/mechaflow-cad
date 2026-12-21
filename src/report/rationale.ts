@@ -6,6 +6,7 @@
 import { trustLabels } from '../analysis/registry';
 import { analyzeDesign, type DesignAnalyses } from '../analysis/run';
 import { requirementText } from '../intent/brief';
+import { supplyOf } from '../library/motorTorque';
 import { asLoaded } from '../library/shearPlanes';
 import { billOfMaterials, isShaftPart } from '../library/bom';
 import { componentSources } from '../library/standards';
@@ -403,7 +404,7 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
       const source = componentSources.find(item => item.id === (line.category === 'retaining-ring' ? ringSourceIdOf(line.designation.startsWith('DIN 472') ? 'din472' : 'din471') : keySourceId(line.designation.startsWith('ASME') ? 'asme-b17.1' : 'din6885')));
       return [design.name, String(line.quantity), line.name, line.designation, 'Judged with its shaft', 'See Checks', source ? { text: `${source.issuingBody}: ${source.title}`, href: source.url } : 'No source'];
     }
-    const loaded = asLoaded(design, library, rebuilt);
+    const loaded = asLoaded(design, library, rebuilt), { supplyV } = supplyOf(design, library);
     const placed = design.instances.filter(instance => {
       const part = resolvePart(design, instance.reference);
       const item = itemFor(part, library);
@@ -411,7 +412,7 @@ function reportOf({ project, purpose, accepted, standards, documents, date, face
     });
     const item = itemFor(resolvePart(design, placed[0].reference), library);
     const rated = item ? placed.map(instance => ({ demand: instance.demand, item: loaded(instance, item) })) : [];
-    const checks = [...new Set(rated.flatMap(entry => checkSelection(entry.item, entry.demand).checks.map(check => checkText(check, units))))];
+    const checks = [...new Set(rated.flatMap(entry => checkSelection(entry.item, entry.demand, supplyV).checks.map(check => checkText(check, units))))];
     const stated = rated.filter(entry => entry.item.ratings.some(rating => rating.stated)).length;
     const source = item?.ratings[0] && library.source(item.ratings[0].sourceId);
     return [

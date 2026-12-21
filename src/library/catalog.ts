@@ -9,6 +9,7 @@ import type { Quantity as UnitQuantity } from '../units/units';
 import { fittingItemId, insertLengths, insertThreads } from './fittingStandards';
 import { listedPins, pinTypeIds, pinTypes } from './pinStandards';
 import type { FittingReference } from '../precision/documents';
+import { packItem } from './packs';
 import { componentSources, pinItemId, standardItem } from './standards';
 
 export const LIBRARY_ID = data.libraryId;
@@ -59,9 +60,37 @@ export interface Rating {
   stall?: boolean;
   /** A peak figure: the part can draw it for a short time only. */
   peak?: boolean;
+  /** A speed with no load, or the most the part reaches: not one it keeps under its rated torque, so no check judges it. */
+  unloaded?: boolean;
+  /** The supply voltage, V, a speed is rated at: of the figure at `limit`, and of the one at `min` where it rates two. */
+  supplyV?: { min?: number; limit: number };
 }
 /** A current or power is rated more than once: for good, for a short time, or only at stall. A rating that says neither is continuous. */
 export const dutyOf = (rating: Rating): Duty => rating.stall ? 'stall' : rating.peak ? 'peak' : 'continuous';
+/** The speed a part keeps under load, rpm, with the maker's figures it is taken from: one with no load, or the most it
+ * reaches, is not one it keeps. Where the rating says its supply and `supplyV` is lower, the speed follows a straight line
+ * down to it: between the maker's two figures, or in proportion to the one. It is an estimate, never above the higher
+ * figure. With no supply known it is the lower figure. */
+export interface RatedSpeed {
+  rating: Rating;
+  rpm: number;
+  high: { rpm: number; volts: number } | null;
+  low: { rpm: number; volts: number } | null;
+  /** The supply it was taken at, where one is known and the rating says its own. */
+  supplyV: number | null;
+}
+export function ratedSpeed(item: Pick<LibraryItem, 'ratings'>, supplyV?: number): RatedSpeed | null {
+  const rating = item.ratings.find(entry => entry.quantity === 'speedRpm' && !entry.unloaded);
+  if (!rating) return null;
+  const volts = rating.supplyV;
+  const high = volts ? { rpm: rating.limit, volts: volts.limit } : null;
+  const low = volts?.min !== undefined && rating.min !== undefined ? { rpm: rating.min, volts: volts.min } : null;
+  if (!high) return { rating, rpm: rating.min ?? rating.limit, high, low, supplyV: null };
+  if (supplyV === undefined) return { rating, rpm: (low ?? high).rpm, high, low, supplyV: null };
+  const from = low ?? { rpm: 0, volts: 0 };
+  const along = from.rpm + (high.rpm - from.rpm) * (supplyV - from.volts) / (high.volts - from.volts);
+  return { rating, rpm: Math.max(0, Math.min(high.rpm, along)), high, low, supplyV };
+}
 /** The first rating of a quantity, or the one of that duty for a current or power. */
 export const ratingOf = (item: Pick<LibraryItem, 'ratings'>, quantity: Quantity, duty?: Duty): Rating | undefined =>
   item.ratings.find(rating => rating.quantity === quantity && (duty === undefined || dutyOf(rating) === duty));
@@ -76,9 +105,11 @@ export interface Source {
   id: string; issuingBody: string; identifier: string; title: string; url: string; retrievedOn: string; summary: string;
 }
 export type ElectronicsCategory = 'controller' | 'driver' | 'supply' | 'converter' | 'estop' | 'relay' | 'limit-switch' | 'fuse' | 'sensor';
-/** Frame stock, a catch, and the envelope of a thing a design holds. */
-export type HardwareCategory = 'extrusion' | 'plunger' | 'phone';
-export type Category = 'screw' | 'nut' | 'washer' | 'pin' | 'insert' | 'rivet' | 'spring' | 'coupling' | 'bearing' | 'cable' | 'motor' | ElectronicsCategory | HardwareCategory;
+/** A battery cell, and a pack made of cells. */
+export type BatteryCategory = 'cell' | 'battery';
+/** Frame stock, a catch, a tube, and the envelope of a thing a design holds. */
+export type HardwareCategory = 'extrusion' | 'plunger' | 'phone' | 'tube';
+export type Category = 'screw' | 'nut' | 'washer' | 'pin' | 'insert' | 'rivet' | 'spring' | 'coupling' | 'bearing' | 'cable' | 'motor' | ElectronicsCategory | HardwareCategory | BatteryCategory;
 /** The loads it makes sense to state for each kind of part. A part with none and no rating has nothing to be checked against. */
 export const loadsAsked: Record<Category, LoadQuantity[]> = {
   screw: ['axialN', 'shearN', 'temperatureC'],
@@ -92,7 +123,9 @@ export const loadsAsked: Record<Category, LoadQuantity[]> = {
   bearing: ['radialN', 'axialN', 'speedRpm'],
   cable: ['axialN'],
   motor: ['torqueNm', 'speedRpm', 'radialN', 'axialN', 'temperatureC'],
-  extrusion: [], plunger: [], phone: [],
+  extrusion: [], plunger: [], phone: [], tube: [],
+  // A cell or a pack is rated for the temperature it works in; its voltage and current are read from the ratings.
+  cell: ['temperatureC'], battery: ['temperatureC'],
   // What makes an arm run is rated for a temperature; its voltage, current and power are read from the ratings, not stated as a load.
   controller: ['temperatureC'], driver: ['temperatureC'], supply: ['temperatureC'], converter: ['temperatureC'],
   estop: ['temperatureC'], relay: ['temperatureC'], 'limit-switch': ['temperatureC'], fuse: ['temperatureC'], sensor: ['temperatureC'],
@@ -102,7 +135,8 @@ export const categoryLabels: Record<Category, string> = {
   bearing: 'Bearings', cable: 'Tension cables', motor: 'Motors',
   controller: 'Controller boards', driver: 'Stepper drivers', supply: 'Power supplies', converter: 'DC-DC converters',
   estop: 'Emergency stops', relay: 'Relays', 'limit-switch': 'Limit switches', fuse: 'Fuses',
-  sensor: 'Motion sensors', extrusion: 'Extrusions', plunger: 'Ball plungers', phone: 'Phones',
+  sensor: 'Motion sensors', extrusion: 'Extrusions', plunger: 'Ball plungers', phone: 'Phones', tube: 'Tubes',
+  cell: 'Battery cells', battery: 'Battery packs',
 };
 /** The parts that make an arm run rather than hold it together: boards, supplies, switches and protection. */
 export const electronicsCategories: readonly ElectronicsCategory[] = ['controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'sensor'];
@@ -131,7 +165,8 @@ export interface LibraryConnector {
 }
 
 /** What a motor is: the kinds the library records. Parts of versions that predate it carry none. */
-export type MotorKind = 'stepper' | 'dc-gearmotor' | 'servo' | 'industrial-servo';
+/** An `actuator` is a robot joint module: motor, planetary gearbox and driver in one body, rated at its output. */
+export type MotorKind = 'stepper' | 'dc-gearmotor' | 'servo' | 'industrial-servo' | 'actuator';
 export interface LibraryItem {
   itemId: string;
   version: string;
@@ -157,7 +192,24 @@ export interface LibraryItem {
   ratings: Rating[];
   price: Price | null;
   mass: Mass | null;
+  /** A motor with its gearbox built in: the reduction inside it, which its ratings already include and its mass carries. */
+  internalRatio?: number;
+  /** What a stock length of tube weighs per metre, g/m. */
+  massPerMetreG?: number;
+  /** A cell or a pack: its electrical figures, so that a design can add up voltage, charge and energy. */
+  battery?: Battery;
   sourceIds: string[];
+}
+/** What a cell or a pack of cells holds. Energy is nominal voltage times typical capacity. */
+export interface Battery {
+  /** Cells in series and in parallel; a cell is 1 and 1. */
+  series: number;
+  parallel: number;
+  nominalV: number;
+  /** Typical capacity of the whole pack, and the least the cell's maker guarantees, Ah. */
+  capacityAh: number;
+  minCapacityAh: number;
+  energyWh: number;
 }
 
 export const sources: Source[] = [...data.sources.map(({ id, issuingBody, identifier, title, url, retrievedOn, summary }) =>
@@ -366,6 +418,7 @@ function motors(): LibraryItem[] {
       ratings: motor.ratings as Rating[],
       price: price(motor.price),
       mass: massOf(motor.massG, motor.massSourceId),
+      ...(motor as { internalRatio?: number }).internalRatio ? { internalRatio: (motor as { internalRatio?: number }).internalRatio } : {},
       sourceIds: [...new Set([...motor.sourceIds, ...connectors?.map(connector => connector.sourceId) ?? []])],
     });
   });
@@ -375,7 +428,7 @@ type Envelope = { kind: 'box'; sizeMm: number[]; note?: string } | { kind: 'stac
 /** A part recorded as an envelope with its facts, mass and price. */
 interface EnvelopePartData {
   itemId: string; version: string; category: string; name: string; designation: string;
-  massG: number | null; massSourceId: string | null;
+  massG: number | null; massSourceId: string | null; massNote?: string; massPerMetreG?: number;
   envelope: Envelope;
   facts: [string, string][];
   sourceIds: string[];
@@ -421,7 +474,7 @@ function electronics(): LibraryItem[] {
   });
 }
 
-const hardwareColor: Record<HardwareCategory, string> = { extrusion: '#b9c0c8', plunger: '#3b4656', phone: '#1f2733' };
+const hardwareColor: Record<HardwareCategory, string> = { extrusion: '#b9c0c8', plunger: '#3b4656', phone: '#1f2733', tube: '#20242b' };
 
 /** Frame stock, ball plungers and phones: what a stand or a rig is built from and holds, with nothing rated. */
 function hardware(): LibraryItem[] {
@@ -435,13 +488,44 @@ function hardware(): LibraryItem[] {
       color: hardwareColor[category],
       ratings: [],
       price: price(part.price),
-      mass: part.massG === null ? null : massOf(part.massG, part.massSourceId!),
+      mass: part.massG === null ? null : massOf(part.massG, part.massSourceId!, part.massNote),
+      ...part.massPerMetreG ? { massPerMetreG: part.massPerMetreG } : {},
       sourceIds: part.sourceIds,
     });
   });
 }
 
-export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...listedPinItems(), ...listedFittingItems(), ...bearings(), ...cables(), ...motors(), ...electronics(), ...hardware()];
+interface CellData extends EnvelopePartData {
+  battery: { nominalV: number; capacityAh: number; minCapacityAh: number };
+  ratings: Rating[];
+}
+/** A battery cell, with its voltage, charge and current limits as published, and the capacity a pack adds up. */
+function cells(): LibraryItem[] {
+  return (data.cells as unknown as CellData[]).map((part): LibraryItem => withSources({
+    itemId: part.itemId, version: part.version, category: 'cell',
+    name: part.name, designation: part.designation,
+    facts: [...envelopeFacts(part.envelope), ...part.facts],
+    geometry: envelopeGeometry(part.envelope),
+    color: '#1f5fa8',
+    ratings: part.ratings,
+    price: price(part.price),
+    mass: massOf(part.massG ?? undefined, part.massSourceId!, part.massNote),
+    battery: { series: 1, parallel: 1, ...part.battery, energyWh: Math.round(part.battery.nominalV * part.battery.capacityAh * 10) / 10 },
+    sourceIds: part.sourceIds,
+  }));
+}
+
+/** The packs the library lists, each made from a listed cell. */
+const LISTED_PACKS: readonly (readonly [cellId: string, series: number, parallel: number])[] = [['cell-molicel-inr21700-p45b', 8, 1]];
+function listedPacks(cellItems: readonly LibraryItem[]): LibraryItem[] {
+  return LISTED_PACKS.flatMap(([cellId, series, parallel]) => {
+    const pack = packItem(cellItems.find(cell => cell.itemId === cellId)!, series, parallel);
+    return pack ? [pack] : [];
+  });
+}
+
+const cellItems = cells();
+export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...listedPinItems(), ...listedFittingItems(), ...bearings(), ...cables(), ...motors(), ...cellItems, ...listedPacks(cellItems), ...electronics(), ...hardware()];
 const byId = new Map(items.map(item => [item.itemId, item]));
 
 /** A hobby servo: a motor with a signal pin. A version that predates the recorded kind is told by its id. */

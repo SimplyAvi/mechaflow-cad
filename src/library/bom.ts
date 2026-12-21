@@ -3,6 +3,7 @@
  * totals say how much is missing. */
 import { WORN_NOTE } from '../measure/worn';
 import type { Rebuilt } from '../precision/partSolid';
+import { supplyOf } from './motorTorque';
 import { asLoaded } from './shearPlanes';
 import { isBought, isStandardPart, resolvePart, type AssemblyDocument } from '../precision/documents';
 import type { HarnessLine } from '../precision/harness';
@@ -43,7 +44,7 @@ const decimal = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maxim
 const worst = ['over', 'incomplete', 'not-checked', 'within'] as const;
 
 export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = sharedView, rebuilt?: Rebuilt): Bom {
-  const loaded = asLoaded(assembly, view, rebuilt);
+  const loaded = asLoaded(assembly, view, rebuilt), { supplyV } = supplyOf(assembly, view);
   const groups = new Map<string, { line: Omit<BomLine, 'quantity' | 'totalUsd' | 'check'>; quantity: number; verdicts: (typeof worst)[number][]; cautions: Set<string> }>();
   for (const instance of assembly.instances) {
     const part = resolvePart(assembly, instance.reference);
@@ -66,7 +67,7 @@ export function billOfMaterials(assembly: AssemblyDocument, view: LibraryView = 
     };
     group.quantity++;
     if (item) {
-      const { verdict, checks } = checkSelection(loaded(instance, item), instance.demand);
+      const { verdict, checks } = checkSelection(loaded(instance, item), instance.demand, supplyV);
       group.verdicts.push(verdict);
       for (const { rating } of checks) if (rating?.caution) group.cautions.add(rating.caution);
     }

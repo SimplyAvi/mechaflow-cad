@@ -178,7 +178,11 @@ describe('a motor through a gear ratio', () => {
       expect(judged.need!.lift!.loadNm).toBeCloseTo(25 * 0.45359237 * G * 0.5, 6);
       expect(judged.state).toBe('fail');
       expect(judged.lines.join(' ')).toContain('No measured arm, so a 70 kg, 1.7 m adult is assumed.');
-      expect(judged.fix).toMatch(/^No library motor carries it even through 100:1; this one would need at least 2\d\d:1\. Shorten the reach/);
+      // Before the joint modules joined the library no motor carried this through 100:1; now the RobStride RS03 does, its speed
+      // not checked as none under load is published. The AK80-64 is held to its 24 V speed with no pack in the design, and falls short.
+      expect(judged.fix).toMatch(/^Use a reduction of at least 2\d\d:1, or choose one of the \d+ library motors? that carry it\./);
+      expect(judged.candidates!.map(entry => entry.item.itemId)).toContain('motor-robstride-rs03');
+      expect(judged.candidates!.map(entry => entry.item.itemId)).not.toContain('motor-cubemars-ak80-64');
     }
   });
 

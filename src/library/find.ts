@@ -29,6 +29,9 @@ const everyday: Record<Category, string[]> = {
   sensor: ['imu', 'accelerometer', 'gyroscope', 'gyro', 'inertial', 'tilt sensor', 'wrist sensor', 'electronics'],
   extrusion: ['2020', 'aluminium profile', 'aluminum extrusion', 't-slot', 'v-slot', 'frame'],
   plunger: ['spring plunger', 'ball catch', 'detent', 'indexing plunger', 'click'],
+  tube: ['carbon tube', 'carbon fibre tube', 'carbon fiber tube', 'composite tube', 'boom', 'link', 'arm tube', 'roll wrapped'],
+  cell: ['21700', 'li-ion', 'lithium ion', 'lithium cell', 'battery cell', 'molicel', 'rechargeable'],
+  battery: ['battery', 'battery pack', 'li-ion pack', 'lithium pack', 'lipo', 'power pack'],
   phone: ['smartphone', 'iphone', 'mobile', 'camera'],
 };
 const everydayByKind: Record<string, string[]> = {
@@ -36,6 +39,7 @@ const everydayByKind: Record<string, string[]> = {
   'dc-gearmotor': ['gearmotor', 'gear motor', 'geared motor', 'gearbox', 'dc motor', 'brushed motor', 'wheel drive', 'encoder'],
   servo: ['servo', 'hobby servo', 'rc servo', 'servo motor', 'positional'],
   'industrial-servo': ['servo', 'servo motor', 'closed loop', 'integrated servo'],
+  actuator: ['actuator', 'robot actuator', 'joint module', 'joint motor', 'qdd', 'quasi direct drive', 'integrated actuator', 'planetary', 'can bus', 'exoskeleton', 'servo motor'],
 };
 const dowelWords = ['dowel', 'dowel pin', 'parallel pin', 'locating pin', 'alignment pin'];
 const everydayByPin: Record<PinType, string[]> = {
