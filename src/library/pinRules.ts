@@ -65,6 +65,8 @@ const category = (...found: Category[]) => (item: LibraryItem) => found.includes
 export const VOLTAGE_RULES: readonly VoltageRule[] = [
   { what: 'supply', applies: isServo, pinRoles: ['supply'], ratingRole: 'supply-range', reading: 'range' },
   { what: 'supply', applies: category('sensor'), pinRoles: ['supply'], ratingRole: 'supply-range', reading: 'range' },
+  // A joint module with a published supply range is judged against it; one the maker gives only a rated voltage for has none to judge.
+  { what: 'supply', applies: item => item.kind === 'actuator' && ratingWithRole(item, 'supply-range') !== undefined, pinRoles: ['supply'], ratingRole: 'supply-range', reading: 'range' },
   { what: 'bus supply', applies: item => item.kind === 'industrial-servo', pinRoles: ['supply'], ratingRole: 'bus-range', reading: 'range' },
   { what: 'input', applies: category('converter'), pinRoles: ['rail-in'], ratingRole: 'input-range', reading: 'range' },
   { what: 'power input', applies: category('controller'), pinRoles: ['power-in'], ratingRole: 'input-range', reading: 'range' },
@@ -95,6 +97,7 @@ export const REQUIRED: readonly RequiredPins[] = [
   { applies: kind('stepper'), roles: ['phase-a-plus', 'phase-a-minus', 'phase-b-plus', 'phase-b-minus'] },
   { applies: isServo, roles: ['signal', 'supply'], oneOf: [GROUND] },
   { applies: kind('industrial-servo'), roles: ['supply'], oneOf: [GROUND] },
+  { applies: kind('actuator'), roles: ['supply'], oneOf: [GROUND] },
   { applies: kind('dc-gearmotor'), roles: ['motor-1', 'motor-2'] },
   { applies: category('supply'), roles: ['rail-out', 'mains-line', 'mains-neutral'], oneOf: [{ label: 'the -V output', roles: ['rail-return'] }] },
   { applies: category('converter'), roles: ['rail-in', 'rail-out'], oneOf: [GROUND] },

@@ -64,7 +64,10 @@ describe('electrical ratings in the library', () => {
   });
 
   it('puts every motor and servo past version 3 (their electrical ratings), at 4 for the role keys and 5 for the NEMA 17, which also gave a winding voltage', () => {
-    expect(powered.map(entry => [entry.itemId, entry.version])).toEqual(powered.map(entry => [entry.itemId, entry.itemId === 'motor-nema17-17hs19-2004s1' ? '5' : '4']));
+    // The joint modules came after, at version 1 with their electrical ratings from the start.
+    const earlier = powered.filter(entry => entry.kind !== 'actuator');
+    expect(earlier.map(entry => [entry.itemId, entry.version])).toEqual(earlier.map(entry => [entry.itemId, entry.itemId === 'motor-nema17-17hs19-2004s1' ? '5' : '4']));
+    expect(powered.filter(entry => entry.kind === 'actuator').map(entry => entry.version)).toEqual(['1', '1', '1', '1', '1']);
   });
 
   it('keeps electrical ratings out of what a design states, so a rating with no demand is not a check', () => {

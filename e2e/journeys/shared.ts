@@ -1367,8 +1367,8 @@ export const partPictures = (id: string): Step => ({
 
     // Browsing is by picture: each option shows its part, and a list is one press away.
     await expect(parts.getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(options).toHaveCount(129);
-    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(129);
+    await expect(options).toHaveCount(138);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(138);
 
     // Words people use find parts the catalog names differently.
     for (const [words, name] of [
@@ -1391,10 +1391,11 @@ export const partPictures = (id: string): Step => ({
     await expect(options.filter({ hasText: /608ZZ/ })).toHaveCount(1);
     await expect(options.filter({ hasText: /Jaw coupling/ })).toHaveCount(2);
     await parts.getByRole('button', { name: 'Clear filters' }).click();
-    // The one motor that gives the torque, and the couplings rated to carry it.
+    // The motor and the five joint modules that give the torque, and the couplings rated to carry it.
     await parts.getByLabel(/^Torque needed/).fill('1');
-    await expect(options).toHaveCount(5);
+    await expect(options).toHaveCount(10);
     await expect(options.filter({ hasText: /NEMA 23/ })).toHaveCount(1);
+    await expect(options.filter({ hasText: / actuator, / })).toHaveCount(5);
     await expect(options.filter({ hasText: /Jaw coupling/ })).toHaveCount(4);
 
     // The chosen part is drawn with its sizes.
@@ -1833,7 +1834,7 @@ export const motorCheck = (id: string, sentence: string, kind: RegExp): Step => 
     await expect(result).toContainText(/against the motor's holding torque of 0\.59 N·m, driven direct: 0\.59 N·m, short by [\d,]+%/);
     await expect(result).toContainText(/Load in the hand: 25 lb \(11\.3 kg\) at 500 mm from Revolute 1 = 55\.6 N·m\./);
     await expect(result).toContainText('No measured arm, so a 70 kg, 1.7 m adult is assumed.');
-    await expect(result).toContainText(/No library motor carries it even through 100:1; this one would need at least 2\d\d:1\./);
+    await expect(result).toContainText(/Use a reduction of at least 2\d\d:1, or choose one of the \d+ library motors? that carry it\./);
 
     // Through a reduction it holds.
     await drive.getByLabel('Gear ratio (:1)').fill('300');

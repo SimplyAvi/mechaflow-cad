@@ -29,7 +29,8 @@ describe('loading the library', () => {
       'screw', 'nut', 'washer', 'pin', 'bearing', 'cable', 'motor',
       'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'sensor',
       'insert', 'rivet', 'spring', 'coupling',
-      'extrusion', 'plunger', 'phone',
+      'extrusion', 'plunger', 'phone', 'tube',
+      'cell', 'battery',
     ]));
     expect(new Set(items.map(entry => entry.itemId)).size).toBe(items.length);
     expect(items.every(entry => entry.version && entry.name && entry.designation)).toBe(true);

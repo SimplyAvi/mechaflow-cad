@@ -601,11 +601,11 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       const pictures = panel().getByRole('group', { name: 'Browse as' });
       expect(within(pictures).getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
       expect(panel().getByRole('listbox', { name: 'Parts' })).toHaveClass('is-pictures');
-      expect(listed()).toHaveLength(129);
+      expect(listed()).toHaveLength(138);
       expect(listed().every(option => option.querySelector('svg.part-picture'))).toBe(true);
       fireEvent.click(within(pictures).getByRole('button', { name: 'List' }));
       expect(panel().getByRole('listbox', { name: 'Parts' })).toHaveClass('is-list');
-      expect(listed()).toHaveLength(129);
+      expect(listed()).toHaveLength(138);
       // The chosen part is drawn with its sizes beside the facts, and its everyday names.
       fireEvent.click(panel().getByRole('option', { name: /608ZZ/ }));
       expect(panel().getByRole('img', { name: /Simplified outline of 608ZZ deep groove ball bearing/ })).toBeVisible();
@@ -615,7 +615,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     it('finds parts in everyday words and says what to try when none match', async () => {
       await project().mount();
       click('Standard parts');
-      for (const [words, count] of [['bolt', 47], ['allen screw', 47], ['wheel bearing', 4], ['shaft', 16]] as const) {
+      for (const [words, count] of [['bolt', 47], ['allen screw', 47], ['wheel bearing', 4], ['shaft', 21]] as const) {
         search(words);
         expect(panel().getByRole('status')).toHaveTextContent(`${count} parts`);
         expect(listed()).toHaveLength(count);
@@ -649,11 +649,11 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       expect(listed()).toHaveLength(1);
       expect(listed()[0]).toHaveTextContent('M5 × 16 socket head cap screw');
       fireEvent.click(panel().getByRole('button', { name: 'Clear filters' }));
-      expect(listed()).toHaveLength(129);
+      expect(listed()).toHaveLength(138);
       fireEvent.change(panel().getByRole('combobox', { name: /Rated for at least/ }), { target: { value: 'torqueNm' } });
       type(/^Torque needed/, '1');
       // The motor that gives it, and the couplings rated to carry it.
-      expect(listed().map(option => option.textContent)).toEqual(['Jaw coupling', 'Jaw coupling', 'Jaw coupling', 'Jaw coupling', 'NEMA 23'].map(name => expect.stringContaining(name)));
+      expect(listed().map(option => option.textContent)).toEqual(['Jaw coupling', 'Jaw coupling', 'Jaw coupling', 'Jaw coupling', 'NEMA 23', 'CubeMars AK80-64', 'CubeMars AK60-39', 'CubeMars AK45-36', 'Damiao DM-J4340', 'RobStride RS03'].map(name => expect.stringContaining(name)));
       type(/^Torque needed/, '50');
       expect(panel().queryByRole('listbox', { name: 'Parts' })).not.toBeInTheDocument();
       expect(panel().getByText(/loosen a filter/)).toBeVisible();

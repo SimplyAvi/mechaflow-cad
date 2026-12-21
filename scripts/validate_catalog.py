@@ -28,7 +28,7 @@ STANDARD_PARTS = ROOT / "data" / "standard-parts.seed.json"
 SYSTEM_TEMPLATES = ROOT / "data" / "system-templates.json"
 RATED_QUANTITIES = {"axialN", "shearN", "radialN", "torqueNm", "speedRpm", "temperatureC", "voltageV", "currentA", "powerW"}
 ELECTRICAL_QUANTITIES = {"voltageV", "currentA", "powerW"}
-HARDWARE_CATEGORIES = {"extrusion", "plunger", "phone"}
+HARDWARE_CATEGORIES = {"extrusion", "plunger", "phone", "tube"}
 ELECTRONICS_CATEGORIES = {"controller", "driver", "supply", "converter", "estop", "relay", "limit-switch", "fuse", "sensor"}
 # A library records what a maker or distributor publishes about a part, never whether anyone has it to sell.
 STOCK_CLAIM_RE = re.compile(r"in stock|out of stock|stock level|back-?order|availability|available now|ships (today|in)|lead time", re.IGNORECASE)
@@ -318,7 +318,8 @@ def validate_standard_parts(errors: list[str]) -> None:
     cables = object_list(library.get("cables"), "standard cables", errors)
     parts += electronics
     hardware = object_list(library.get("hardware"), "standard hardware", errors)
-    item_ids = [part.get("itemId") for part in parts + hardware]
+    cells = object_list(library.get("cells"), "standard cells", errors)
+    item_ids = [part.get("itemId") for part in parts + hardware + cells]
     ensure(len(item_ids) == len(set(item_ids)), "standard parts lists an itemId twice", errors)
     for cable in cables:
         label = f"standard cable {cable.get('itemId')}"
@@ -358,9 +359,28 @@ def validate_standard_parts(errors: list[str]) -> None:
                 ensure(not (rating.get("stall") and rating.get("peak")), f"{label} rating {rating.get('label')} cannot be both stall and peak", errors)
                 ensure(rating.get("quantity") == "voltageV" or "min" not in rating, f"{label} rating {rating.get('label')}: only a voltage has a range", errors)
             else:
-                ensure("peak" not in rating, f"{label} rating {rating.get('label')}: only a current or power is peak", errors)
+                ensure("peak" not in rating or rating.get("quantity") == "torqueNm", f"{label} rating {rating.get('label')}: only a torque, current or power is peak", errors)
         ensure(len(rating_labels) == len(set(rating_labels)), f"{label} has two ratings with the same label", errors)
         validate_role_keys(part, label, errors)
+
+    for part in cells:
+        label = f"standard cell {part.get('itemId')}"
+        ensure(part.get("category") == "cell", f"{label} must be a cell", errors)
+        check_price(part.get("price"), label)
+        check_mass(part.get("massG"), part.get("massSourceId"), label)
+        battery = part.get("battery") if isinstance(part.get("battery"), dict) else {}
+        for field in ("nominalV", "capacityAh", "minCapacityAh"):
+            ensure(isinstance(battery.get(field), (int, float)) and battery.get(field) > 0, f"{label} battery {field} must be positive", errors)
+        ensure(battery.get("minCapacityAh", 0) <= battery.get("capacityAh", 0), f"{label} guarantees more than its typical capacity", errors)
+        cited = string_list(part.get("sourceIds"), f"{label} sourceIds", errors)
+        ensure(bool(cited), f"{label} needs a source", errors)
+        for source_id in cited:
+            known(source_id, label)
+        for rating in object_list(part.get("ratings"), f"{label} ratings", errors):
+            known(rating.get("sourceId"), f"{label} rating")
+            ensure(rating.get("quantity") in RATED_QUANTITIES, f"{label} rates an unknown quantity", errors)
+            ensure(rating.get("limit", 0) > 0, f"{label} rating limit must be positive", errors)
+            string_value(rating.get("basis"), f"{label} rating basis", errors)
 
     for part in hardware:
         label = f"standard hardware {part.get('itemId')}"

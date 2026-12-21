@@ -178,7 +178,9 @@ describe('a motor through a gear ratio', () => {
       expect(judged.need!.lift!.loadNm).toBeCloseTo(25 * 0.45359237 * G * 0.5, 6);
       expect(judged.state).toBe('fail');
       expect(judged.lines.join(' ')).toContain('No measured arm, so a 70 kg, 1.7 m adult is assumed.');
-      expect(judged.fix).toMatch(/^No library motor carries it even through 100:1; this one would need at least 2\d\d:1\. Shorten the reach/);
+      // Before the joint modules joined the library no motor carried this through 100:1; now a CubeMars AK80-64 does, and the fix names it.
+      expect(judged.fix).toMatch(/^Use a reduction of at least 2\d\d:1, or choose one of the \d+ library motors? that carry it\./);
+      expect(judged.candidates!.map(entry => entry.item.itemId)).toContain('motor-cubemars-ak80-64');
     }
   });
 

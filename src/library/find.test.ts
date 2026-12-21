@@ -10,6 +10,8 @@ import { lengthText } from './measure';
 const ids = (query: string, category: Category | 'all' = 'all') => searchItems(query, category).map(entry => entry.itemId);
 const categories = (query: string) => new Set(searchItems(query).map(entry => entry.category));
 const item = (id: string) => itemById(id)!;
+/** The joint modules, each rated well above any motor the library listed before them. */
+const ACTUATORS = ['motor-cubemars-ak80-64', 'motor-cubemars-ak60-39', 'motor-cubemars-ak45-36', 'motor-damiao-dm-j4340', 'motor-robstride-rs03'];
 
 describe('everyday words', () => {
   it('finds the parts the captain could not find before', () => {
@@ -23,7 +25,8 @@ describe('everyday words', () => {
   });
 
   it('keeps finding what already worked', () => {
-    expect(ids('motor')).toHaveLength(8);
+    // Eight small motors and servos, and the five joint modules.
+    expect(ids('motor')).toHaveLength(8 + ACTUATORS.length);
     expect(ids('M5 socket head').every(id => id.startsWith('iso4762-m5x'))).toBe(true);
     expect(ids('m5x16')).toEqual(['iso4762-m5x16-8.8']);
     expect(ids('nema 17')).toEqual(['motor-nema17-17hs19-2004s1']);
@@ -96,10 +99,12 @@ describe('filtering by measurement and need', () => {
   it('filters by a need: rated torque for motors, a load for bolts and bearings', () => {
     // Couplings are rated for the torque they carry, so they are listed with the motors that give it.
     const motors = (atLeast: number) => found({ need: { quantity: 'torqueNm', atLeast } }).filter(id => !id.startsWith('coupling~'));
-    expect(motors(1)).toEqual(['motor-nema23-23hs22-2804s']);
-    expect(motors(0.9)).toEqual(['motor-nema23-23hs22-2804s', 'motor-pololu-37d-30-1', 'servo-mg996r']);
+    expect(motors(1)).toEqual(['motor-nema23-23hs22-2804s', ...ACTUATORS]);
+    expect(motors(0.9)).toEqual(['motor-nema23-23hs22-2804s', 'motor-pololu-37d-30-1', 'servo-mg996r', ...ACTUATORS]);
     expect(found({ need: { quantity: 'torqueNm', atLeast: 1 } }).filter(id => id.startsWith('coupling~'))).toHaveLength(4);
-    expect(found({ need: { quantity: 'torqueNm', atLeast: 5 } })).toEqual([]);
+    // Only the joint modules are rated for 5 N·m (couplings aside), and only the AK80-64 for 25.
+    expect(motors(5)).toEqual(ACTUATORS);
+    expect(motors(25)).toEqual(['motor-cubemars-ak80-64']);
     expect(found({ need: { quantity: 'radialN', atLeast: 1300 } })).toContain('bearing-608zz');
     const strong = found({ need: { quantity: 'axialN', atLeast: 10000 } });
     expect(strong).toContain('iso4762-m8x16-8.8');
@@ -108,7 +113,7 @@ describe('filtering by measurement and need', () => {
 
   it('narrows what the words found, and says nothing when nothing fits', () => {
     expect(searchItems('motor', 'all', { need: { quantity: 'torqueNm', atLeast: 0.5 } }).map(entry => entry.itemId))
-      .toEqual(['motor-nema17-17hs19-2004s1', 'motor-nema23-23hs22-2804s', 'motor-pololu-37d-30-1', 'servo-sg5010', 'servo-mg996r', 'motor-teknic-cpm-sdsk-2321s']);
+      .toEqual(['motor-nema17-17hs19-2004s1', 'motor-nema23-23hs22-2804s', 'motor-pololu-37d-30-1', 'servo-sg5010', 'servo-mg996r', 'motor-teknic-cpm-sdsk-2321s', ...ACTUATORS]);
     expect(searchItems('bearing', 'all', { holeMm: 8 }).map(entry => entry.itemId)).toEqual(['bearing-608zz']);
     expect(searchItems('bolt', 'all', { holeMm: 8 })).toEqual([]);
   });

@@ -228,7 +228,8 @@ describe('a design pinned to the versions from before the role keys', () => {
   it('is the same parts as were shipped then', async () => {
     const published = versions as Record<string, string>;
     // Motion sensors joined the library after the role keys, so there is no earlier version of one.
-    for (const { itemId } of parts.filter(item => item.category !== 'sensor')) {
+    // Nor of the joint modules (actuators), which joined with them.
+    for (const { itemId } of parts.filter(item => item.category !== 'sensor' && item.kind !== 'actuator')) {
       const record = earlier(itemId);
       expect(await contentHash(record), named(record.item)).toBe(published[`${itemId}@${record.version}`]);
     }
@@ -253,7 +254,8 @@ describe('a design pinned to the versions from before the role keys', () => {
   });
 
   it('reads every motor by its kind, though those versions did not record it', () => {
-    for (const motor of items.filter(item => item.category === 'motor')) {
+    // The joint modules joined after the role keys, so no earlier version of one exists.
+    for (const motor of items.filter(item => item.category === 'motor' && item.kind !== 'actuator')) {
       const old = earlier(motor.itemId);
       const assembly = insertItem(newAssembly('Old motor'), motor.itemId, 1, partFromRecord(old));
       const judged = judgePinRules(assembly, libraryView({ pins: [old] }), METRIC);

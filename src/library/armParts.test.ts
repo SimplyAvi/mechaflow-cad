@@ -1,0 +1,206 @@
+// The parts of a light wearable arm: five joint modules, a battery cell and the pack made of it, and two carbon tubes.
+// Every figure is the one the study of a 5 kg arm took from the maker's page (data/standard-parts.seed.json names each source).
+import { describe, expect, it } from 'vitest';
+import { dutyOf, itemById, items, ratingOf, sourceById, type LibraryItem } from './catalog';
+import { searchItems } from './find';
+import { candidateMass, candidateMassText, candidates, capacityOf, judge, verdictText, type TorqueNeed } from './motorTorque';
+import { packItem, packItemId, packOfItemId } from './packs';
+import { standardRecord } from './records';
+import { METRIC, US_CUSTOMARY } from '../units/units';
+
+const item = (id: string): LibraryItem => itemById(id)!;
+const AK80 = 'motor-cubemars-ak80-64', AK60 = 'motor-cubemars-ak60-39', AK45 = 'motor-cubemars-ak45-36', DM = 'motor-damiao-dm-j4340', RS03 = 'motor-robstride-rs03';
+const CELL = 'cell-molicel-inr21700-p45b', PACK = 'pack~cell-molicel-inr21700-p45b~8s1p';
+
+describe('the joint modules', () => {
+  // [id, mass g, continuous N·m, peak N·m, internal ratio]
+  const table: [string, number, number, number, number][] = [
+    [AK80, 850, 48, 120, 64], [AK60, 750, 24, 72, 39], [AK45, 349, 8, 24, 36], [DM, 362, 9, 27, 40], [RS03, 880, 20, 60, 9],
+  ];
+
+  it.each(table)('%s carries the study\u2019s mass, continuous and peak torque, and gear ratio', (id, grams, continuous, peak, ratio) => {
+    const motor = item(id);
+    expect(motor.category).toBe('motor');
+    expect(motor.kind).toBe('actuator');
+    expect(motor.mass!.g).toBe(grams);
+    expect(motor.internalRatio).toBe(ratio);
+    const torques = motor.ratings.filter(rating => rating.quantity === 'torqueNm');
+    expect(torques.map(rating => [rating.limit, dutyOf(rating)])).toEqual([[continuous, 'continuous'], [peak, 'peak']]);
+    // The first is the one the motor check reads, so the peak is never taken for what the motor holds.
+    expect(capacityOf(motor, 1, 0.9)!.ratedNm).toBe(continuous);
+    expect(capacityOf(motor, 1, 0.9)!.peakNm).toBe(peak);
+    expect(motor.ratings.some(rating => rating.quantity === 'speedRpm')).toBe(true);
+    expect(motor.ratings.some(rating => rating.quantity === 'voltageV')).toBe(true);
+    expect(motor.facts).toContainEqual([expect.stringMatching(/^Internal gear ratio$/), expect.stringContaining(`${ratio}:1`)]);
+  });
+
+  it('names a source with a link for every one, and the maker\u2019s price where it lists one', () => {
+    for (const [id] of table) {
+      const motor = item(id);
+      expect(motor.sourceIds.length, id).toBeGreaterThan(0);
+      for (const sourceId of motor.sourceIds) expect(sourceById(sourceId).url, sourceId).toMatch(/^https:\/\//);
+      expect(sourceById(motor.mass!.sourceId).url).toMatch(/^https:\/\//);
+    }
+    expect(item(AK80).price!.amountUsd).toBe(889.9);
+    expect(item(DM).price).toBeNull();
+  });
+
+  it('gives the AK80-64 the two speeds the maker rates and says the 28.8 V figure is an estimate', () => {
+    const speed = ratingOf(item(AK80), 'speedRpm')!;
+    expect([speed.min, speed.limit]).toEqual([23, 48]);
+    expect(item(AK80).facts.find(([label]) => label === 'Speed on a 28.8 V pack')![1]).toMatch(/About 28 rpm\. An estimate/);
+    // The supply range depends on the driver board version, and the rating says so.
+    const supply = item(AK80).ratings.find(rating => rating.role === 'supply-range')!;
+    expect([supply.min, supply.limit]).toEqual([18, 52]);
+    expect(supply.caution).toMatch(/V2\.2/);
+  });
+
+  it('marks the RS03 continuous torque as an estimate, since the datasheet gives only the peak', () => {
+    const rating = item(RS03).ratings.find(entry => entry.quantity === 'torqueNm' && dutyOf(entry) === 'continuous')!;
+    expect(rating.basis).toMatch(/estimate/);
+    expect(item(RS03).facts.map(([label]) => label)).toContain('Estimate');
+  });
+
+  it('is found by what people call it', () => {
+    expect(searchItems('AK80-64').map(entry => entry.itemId)).toEqual([AK80]);
+    expect(searchItems('RS03').map(entry => entry.itemId)).toEqual([RS03]);
+    expect(searchItems('DM-J4340').map(entry => entry.itemId)).toEqual([DM]);
+    expect(searchItems('robot actuator').map(entry => entry.itemId).sort()).toEqual([AK45, AK60, AK80, DM, RS03].sort());
+  });
+
+  it('is pinned as a record, with its connectors', () => {
+    for (const [id] of table) {
+      const record = standardRecord(id)!;
+      expect(record.version).toBe('1');
+      expect(record.item.connectors!.length, id).toBeGreaterThan(0);
+    }
+    // The AK driver manual publishes the power and CAN pins; the others say they are generic.
+    expect(item(AK80).connectors!.map(connector => connector.pinout)).toEqual(['published', 'published']);
+    expect(item(RS03).connectors!.map(connector => connector.pinout)).toEqual(['generic']);
+  });
+});
+
+describe('the Molicel P45B cell and the pack made of it', () => {
+  it('carries the datasheet figures of one cell', () => {
+    const cell = item(CELL);
+    expect(cell.category).toBe('cell');
+    expect(cell.mass).toMatchObject({ g: 70, sourceId: 'molicel-p45b-datasheet' });
+    expect(cell.battery).toEqual({ series: 1, parallel: 1, nominalV: 3.6, capacityAh: 4.5, minCapacityAh: 4.35, energyWh: 16.2 });
+    expect(ratingOf(cell, 'currentA')!.limit).toBe(45);
+    expect(sourceById('molicel-p45b-datasheet').url).toBe('https://www.kronium.cz/uploads/p45b-datasheet.pdf');
+  });
+
+  it('lists the 8-cell pack with its mass and watt-hours: 560 g, 28.8 V, about 130 Wh', () => {
+    const pack = item(PACK);
+    expect(pack.category).toBe('battery');
+    expect(pack.mass!.g).toBe(560);
+    expect(pack.battery).toEqual({ series: 8, parallel: 1, nominalV: 28.8, capacityAh: 4.5, minCapacityAh: 4.35, energyWh: 129.6 });
+    expect(pack.name).toContain('130 Wh');
+    expect(pack.facts).toContainEqual(['Energy', expect.stringContaining('129.6 Wh')]);
+    expect(pack.mass!.note).toMatch(/case, wiring and protection board are not included/);
+    expect(searchItems('battery pack').map(entry => entry.itemId)).toContain(PACK);
+    expect(ratingOf(pack, 'voltageV')).toMatchObject({ min: 20, limit: 33.6, derived: true });
+  });
+
+  it('makes a pack of any other count from its id, and refuses an id that is not one', () => {
+    const pack = item('pack~cell-molicel-inr21700-p45b~4s2p');
+    expect(pack.battery).toMatchObject({ series: 4, parallel: 2, nominalV: 14.4, capacityAh: 9, energyWh: 129.6 });
+    expect(pack.mass!.g).toBe(560);
+    expect(ratingOf(pack, 'currentA')!.limit).toBe(90);
+    expect(packItem(item(CELL), 8, 1)!.itemId).toBe(PACK);
+    expect(packItemId({ cellId: CELL, series: 8, parallel: 1 })).toBe(PACK);
+    expect(packOfItemId(PACK)).toEqual({ cellId: CELL, series: 8, parallel: 1 });
+    for (const bad of ['pack~cell-molicel-inr21700-p45b~0s1p', 'pack~cell-molicel-inr21700-p45b~99s1p', 'pack~cell-molicel-inr21700-p45b~8s9p', 'pack~no-such-cell~8s1p', 'pack~x', 'cell-molicel-inr21700-p45b~8s1p']) {
+      expect(itemById(bad), bad).toBeUndefined();
+    }
+    expect(packItem(item('motor-nema17-17hs19-2004s1'), 8, 1)).toBeUndefined();
+    expect(packItem(item(CELL), 1.5, 1)).toBeUndefined();
+  });
+});
+
+describe('the carbon tubes', () => {
+  it('carry the mass per metre the seller gives, and no strength figure', () => {
+    const big = item('tube-carbon-30x27'), small = item('tube-carbon-25x22');
+    expect([big.massPerMetreG, small.massPerMetreG]).toEqual([214, 178]);
+    expect([big.mass!.g, small.mass!.g]).toEqual([214, 178]);
+    expect(big.geometry).toMatchObject({ kind: 'stack', sections: [{ shape: 'circle', sizeMm: 30, boreMm: 27, lengthMm: 1000 }] });
+    expect(small.geometry).toMatchObject({ kind: 'stack', sections: [{ shape: 'circle', sizeMm: 25, boreMm: 22, lengthMm: 1000 }] });
+    expect(big.facts.find(([label]) => label === 'Strength')![1]).toMatch(/None published/);
+    expect(big.ratings).toEqual([]);
+    expect(searchItems('carbon tube').map(entry => entry.itemId)).toEqual(['tube-carbon-30x27', 'tube-carbon-25x22']);
+  });
+});
+
+/** The torque a joint needs, as the study worked it at 25 lb, and the speed of a quarter turn in 2.5 s. */
+const needing = (totalNm: number, speedRpm = 12) => ({ totalNm, speedRpm }) as TorqueNeed;
+
+describe('the motor check with the joint modules', () => {
+  it('passes the AK80-64 at the elbow through a 2:1 cable stage, by 6%, as the study found', () => {
+    const verdict = judge(needing(42.67), item(AK80), { gearRatio: 2, efficiency: 0.94 }, 2)!;
+    expect(verdict.torque).toBe(true);
+    expect(verdict.margin).toBeCloseTo(0.057, 2);
+    expect(verdict.capacity.outputNm).toBeCloseTo(90.24, 2);
+  });
+
+  it('passes it at the shoulder through 2.2:1 by 4%, and fails the direct drive of either', () => {
+    const shoulder = judge(needing(48.9), item(AK80), { gearRatio: 2.2, efficiency: 0.96 }, 2)!;
+    expect(shoulder.torque).toBe(true);
+    expect(shoulder.margin).toBeCloseTo(0.037, 2);
+    expect(judge(needing(48.9), item(AK80), { gearRatio: 1, efficiency: 0.9 }, 2)!.torque).toBe(false);
+    expect(judge(needing(42.67), item(AK80), { gearRatio: 1, efficiency: 0.9 }, 2)!.torque).toBe(false);
+  });
+
+  it('judges the continuous torque and shows the peak beside it, never holds the load on the peak', () => {
+    // 40 N·m with the 2x factor is 80 N·m: above the 48 N·m the AK80-64 holds, below its 120 N·m peak.
+    const need = needing(40);
+    const verdict = judge(need, item(AK80), { gearRatio: 1, efficiency: 0.9 }, 2)!;
+    expect(verdict.requiredNm).toBe(80);
+    expect(verdict.torque).toBe(false);
+    expect(verdict.capacity.peakNm).toBe(120);
+    expect(verdictText(verdict, need, METRIC)).toMatch(/Its peak, for a short time only, is 120 N·m\./);
+  });
+
+  it('says what the lower supply gives, so a pass at 48 V is not read as a pass at 24 V', () => {
+    const verdict = judge(needing(42.67), item(AK80), { gearRatio: 2, efficiency: 0.94 }, 2)!;
+    expect(verdict.speed).toBe(true);
+    expect(verdict.capacity.speedRpm).toBe(24);
+    expect(verdict.capacity.lowSpeedRpm).toBe(11.5);
+    expect(verdictText(verdict, needing(42.67), METRIC)).toMatch(/turns at up to 24 rpm, enough for the 12 rpm the move needs\. On the lowest supply it rates it turns at only 11\.5 rpm, short of that\./);
+  });
+
+  it('gives the shoulder real candidates, each with what it weighs and what that leaves out', () => {
+    const list = candidates(needing(48.9), 0.9, 2);
+    const ids = list.map(entry => entry.item.itemId);
+    expect(ids).toEqual(expect.arrayContaining([AK80, AK60, RS03]));
+    const ak = list.find(entry => entry.item.itemId === AK80)!;
+    expect(ak.ratio).toBe(3);
+    expect(ak).toMatchObject({ massG: 850, mass: 'with-gearbox', speedRpm: 16 });
+    expect(candidateMassText(ak, METRIC)).toBe('850 g with its 64:1 gearbox and driver');
+    expect(candidateMassText(ak, US_CUSTOMARY)).toMatch(/^1\.87 lb with its 64:1 gearbox and driver$/);
+    // The stepper that was the only candidate: its 700 g is without the 100:1 reduction it needs.
+    const stepper = list.find(entry => entry.item.itemId === 'motor-nema23-23hs22-2804s')!;
+    expect(stepper).toMatchObject({ ratio: 100, massG: 700, mass: 'without-reduction' });
+    expect(candidateMassText(stepper, METRIC)).toBe('700 g, without the 100:1 reduction');
+    // Each is still the smallest ratio of the ladder that carries it.
+    for (const entry of list) expect(entry.outputNm).toBeGreaterThanOrEqual(48.9 * 2 * (1 - 1e-9));
+  });
+
+  it('leaves the AK45-36 and the DM-J4340 out of the shoulder: their speed falls short through the ratio they would need', () => {
+    const ids = candidates(needing(48.9), 0.9, 2).map(entry => entry.item.itemId);
+    expect(ids).not.toContain(AK45);
+    expect(ids).not.toContain(DM);
+  });
+
+  it('weighs a motor driven direct as itself, and one with no published mass as unknown', () => {
+    expect(candidateMass(item(AK80), 1)).toEqual({ massG: 850, mass: 'with-gearbox' });
+    expect(candidateMass(item('motor-nema17-17hs19-2004s1'), 1)).toEqual({ massG: 390, mass: 'motor-only' });
+    expect(candidateMass({ ...item(AK80), mass: null }, 1)).toEqual({ massG: null, mass: 'unknown' });
+  });
+
+  it('every motor of the library still reads its torque from a rating that is not a peak', () => {
+    for (const motor of items.filter(entry => entry.category === 'motor')) {
+      const capacity = capacityOf(motor, 1, 0.9);
+      if (capacity) expect(dutyOf(capacity.rating), motor.itemId).not.toBe('peak');
+    }
+  });
+});
