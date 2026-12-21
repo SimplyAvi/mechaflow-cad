@@ -356,6 +356,11 @@ function settled(stands: Standing, context: LoadContext, travels: readonly Trave
   return { loads, tensions };
 }
 
+/** The tension each wound cable holds, worked out only where a motor winds one. */
+function tensionsOf(stands: Standing, context: LoadContext, travels: readonly Travel[]): Tensions {
+  return layoutOf(stands.assembly).cables.some(cable => cable.drive) ? settled(stands, context, travels).tensions : new Map();
+}
+
 /** Every joint of the layout with what it has to give. */
 export function jointLoads(current: AssemblyDocument, context: LoadContext): JointLoad[] {
   const stands = standing(current);
@@ -367,7 +372,7 @@ export function jointLoadFor(current: AssemblyDocument, pointId: string, driver:
   const stands = standing(current), point = pointOf(layoutOf(stands.assembly), pointId);
   if (!point?.joint) return null;
   const travels = travelsOf(stands.assembly, context.rebuilt);
-  return loadOn(stands, { ...point, joint: point.joint }, context, travels, settled(stands, context, travels).tensions, { driver, mateId });
+  return loadOn(stands, { ...point, joint: point.joint }, context, travels, tensionsOf(stands, context, travels), { driver, mateId });
 }
 
 /** The layout with each wound cable at the most its motor pulls, which is what its strength is judged at, and what it is drawn with.
@@ -406,7 +411,7 @@ export function linkMoment(current: AssemblyDocument, linkId: string, context: L
   const carried = carriedBy(stands, root, beyond.links, beyond.points, context, new Set());
   const hinge: LayoutPoint = { ...point, joint: { kind: 'turns', axis: across.toArray() as Vec3 } };
   const travels = travelsOf(assembly, context.rebuilt), bearing = travelsAt(stands, root, carried, cablesAcross(layout, beyond.points), travels);
-  const found = turning(undefined, assembly, layout, hinge, root, carried, beyond.points, context, bearing, settled(stands, context, travels).tensions);
+  const found = turning(undefined, assembly, layout, hinge, root, carried, beyond.points, context, bearing, tensionsOf(stands, context, travels));
   if (!('need' in found) || !found.need) return { ok: false, why: ('why' in found && found.why) || `${link.name} could not be worked out.` };
   return {
     ok: true, rootName: point.name, momentNm: found.need.totalNm, cables: found.cables, missing: carried.missing,

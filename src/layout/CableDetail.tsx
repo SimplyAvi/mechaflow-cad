@@ -127,7 +127,7 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
       </div>}
       {cable.drive && winder?.winding && winder.need?.stage && <p className="layout-note" role="status">
         {winder.need.stage.wrongWay
-          ? `It pulls the way gravity does at ${winder.name}, so it cannot hold it: see below.`
+          ? `It pulls the way gravity does at ${winder.name}, so it cannot hold it${warned.some(item => item.jointId === winder.pointId) ? ': see below.' : `. Run ${cable.name} the other side of a pulley at ${winder.name}, or change where it is anchored.`}`
           : `Holding ${winder.need.lift && liftGoverns(winder.need) ? `${LIFT_LB} lb in the hand and the person's arm` : 'the load'} takes ${force(winder.need.stage.holdN)} at the drum, and at most ${force(winder.need.stage.peakN)} speeding it up: ${torqueLabel(units, winder.need.stage.peakN * cable.drive.drumDiameterMm / 2000)} at the drum.`}
       </p>}
       {cable.drive && winder?.need?.stage && !winder.need.stage.wrongWay && <p className="layout-note">
