@@ -1,12 +1,11 @@
 /* The elbow-bent pose the lift figure is worked in: the upper arm hanging, the forearm level in front.
- * The arm is drawn however it was drawn. This turns it, about the joints it can turn about, into that one pose.
- * The wearer's segments are then laid back from the hand along those two links, not along a straight line. */
+ * The arm is drawn however it was drawn. This turns it, about the joints it can turn about, into that one pose. */
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { matrixPose, poseMatrix } from '../precision/mates';
 import type { AssemblyDocument, Layout, LayoutPoint } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
-import { axisName, beyondOf, elbowOf, layoutOf, pointOf, positionOf, standInOf } from './geometry';
-import { mountOf } from './mounts';
+import { axisName, beyondOf, elbowOf, layoutOf, pointOf, positionOf } from './geometry';
+import { mountOf, movement } from './mounts';
 import { fittingAt, wheelSenses } from './cables';
 
 const DOWN = new Vector3(0, 0, -1);
@@ -125,7 +124,6 @@ export interface HungPose {
   elbowId: string;
   shoulderAt: Vector3;
   elbowAt: Vector3;
-  handAt: Vector3;
 }
 
 /** The assembly turned to the bent pose, or null where it has no elbow that can hang. */
@@ -157,22 +155,23 @@ export function poseHung(assembly: AssemblyDocument): HungPose | null {
   const posed = applyTurns(hung, [fold]);
   const turns = [hang, fold];
   const kept = keepSides(layout, posed, turns);
-  // A part made from a link or box follows the end of its stand-in that the joints carry, as one mounted on a point follows that point.
-  const carriedId = (mount: NonNullable<ReturnType<typeof mountOf>>): string | undefined => {
-    if (mount.pointId !== undefined) return mount.pointId;
-    const standIn = standInOf(layout, mount.standInId!);
-    return standIn ? (standIn.shape.kind === 'link' ? standIn.shape.to : standIn.shape.atId) : undefined;
-  };
+  // A part made from a link or box moves with its stand-in's frame, whichever way the link was drawn.
   const instances = assembly.instances.map(instance => {
-    const mount = mountOf(instance), carriedAt = mount && carriedId(mount);
-    if (!mount || !carriedAt || !turns.some(turn => turn.ids.has(carriedAt))) return instance;
-    const pose = turnedPose(instance.positionMm, instance.rotationRad, turns, carriedAt);
-    const drawn = turnedPose(mount.drawn.positionMm, mount.drawn.rotationRad, turns, carriedAt);
-    const record = mount.pointId !== undefined ? { pointId: mount.pointId, drawn } : { standInId: mount.standInId, drawn };
-    return { ...instance, ...pose, metadata: { ...instance.metadata, layoutMount: record } };
+    const mount = mountOf(instance);
+    if (!mount) return instance;
+    if (mount.pointId === undefined) {
+      const moved = movement(layout, posed, mount);
+      if (!moved) return instance;
+      const place = (pose: { positionMm: Vec3; rotationRad: Vec3 }) => matrixPose(moved.clone().multiply(poseMatrix(pose)));
+      return { ...instance, ...place(instance), metadata: { ...instance.metadata, layoutMount: { standInId: mount.standInId, drawn: place(mount.drawn) } } };
+    }
+    if (!turns.some(turn => turn.ids.has(mount.pointId))) return instance;
+    const pose = turnedPose(instance.positionMm, instance.rotationRad, turns, mount.pointId);
+    const drawn = turnedPose(mount.drawn.positionMm, mount.drawn.rotationRad, turns, mount.pointId);
+    return { ...instance, ...pose, metadata: { ...instance.metadata, layoutMount: { pointId: mount.pointId, drawn } } };
   });
   return {
     assembly: { ...assembly, layout: kept, instances },
-    shoulderId, elbowId, shoulderAt, elbowAt: positionOf(posed, elbowId), handAt: handAt(posed, elbowId),
+    shoulderId, elbowId, shoulderAt, elbowAt: positionOf(posed, elbowId)
   };
 }

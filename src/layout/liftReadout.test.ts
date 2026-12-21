@@ -10,7 +10,7 @@ import { openDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, type AssemblyDocument } from '../precision/documents';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { lightArm, poweredArm } from '../test/lightArm';
-import { addLink, setLiftLoad, updateCable, updateFitting, updatePoint, updateStandIn } from './edit';
+import { addLink, changeLayout, setLiftLoad, updateCable, updateFitting, updatePoint, updateStandIn } from './edit';
 import { turnIntoPart } from './parts';
 import type { StatedNeed } from '../checks/types';
 import { addStarter } from './starter';
@@ -224,7 +224,7 @@ describe('the arm’s own geometry in the figure, worked by hand', () => {
 
 describe('the bent pose of arms drawn another way', () => {
   const bentOf = (assembly: AssemblyDocument, needs?: LoadContext['needs']) => liftReadout(assembly, { ...context, needs: needs ?? context.needs })!.bent!;
-  // Source: review finding, the bent pose turned only parts mounted on a point, so a forearm made into a part stayed straight out.
+  // Intent: the figure is worked in the posed arm whatever the parts were made from.
   it('poses a forearm made into a part with the rest of the arm, so the figure is the same as for the drawn link', () => {
     const { assembly } = plainArm();
     const forearm = layoutOf(assembly).standIns[1]!.id;
@@ -233,14 +233,26 @@ describe('the bent pose of arms drawn another way', () => {
     expect(Math.abs(lb(bentOf(made).maxKg!) - lb(bentOf(assembly).maxKg!))).toBeLessThan(0.2);
   });
 
-  // Source: review finding, a stated reach is the stretched-out arm's and set the posed shoulder's lever.
+  // Intent: a link may be drawn from the hand to the elbow; its part still follows the arm into the bent pose.
+  it('poses a forearm link drawn from the hand to the elbow, made into a part, as the same arm drawn the other way', () => {
+    const { assembly } = plainArm();
+    const fore = layoutOf(assembly).standIns[1]!;
+    const reversed = changeLayout(assembly, draft => {
+      const link = draft.standIns.find(item => item.id === fore.id)!;
+      if (link.shape.kind === 'link') [link.shape.from, link.shape.to] = [link.shape.to, link.shape.from];
+    });
+    const made = turnIntoPart(reversed, fore.id).assembly;
+    expect(Math.abs(lb(bentOf(made).maxKg!) - lb(bentOf(assembly).maxKg!))).toBeLessThan(0.2);
+  });
+
+  // Intent: a stated reach describes the stretched-out arm, so the posed lever comes from the posed arm alone.
   it('is not moved by a stated reach, which describes the arm stretched out', () => {
     const { assembly } = plainArm();
     const reach = new Map([['reach', { id: 'reach', value: 0.66, unit: 'm' } as unknown as StatedNeed]]);
     expect(bentOf(assembly, reach).maxKg).toBeCloseTo(bentOf(assembly).maxKg!, 6);
   });
 
-  // Source: review finding, an arm that cannot be posed showed its drawn figure under Elbow bent.
+  // Intent: an arm that cannot be posed gives no bent figure, and says why.
   it('says why there is no bent figure where the elbow cannot level the forearm', () => {
     const { assembly, elbow } = plainArm();
     const tilted = updatePoint(assembly, elbow, { joint: { kind: 'turns', axis: [Math.sqrt(3) / 2, 0, 0.5] } });

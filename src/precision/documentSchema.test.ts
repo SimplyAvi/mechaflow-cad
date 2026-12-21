@@ -652,7 +652,6 @@ describe('earlier saved documents', () => {
     expect((saveDocument(openDocument(JSON.parse(JSON.stringify(laidOut))).document) as { document: object }).document).not.toHaveProperty('liftLoadKg');
   });
 
-  // A file saved at 2.49 or 2.51 that already carries the optional lifting load keeps it, and takes the current number.
   it.each(['2.49', '2.51'])('opens a %s file with a load set for lifting, keeping the load', version => {
     const opened = openDocument({ ...lifted, schema_version: version });
     expect(opened).toEqual({ ...lifted, schema_version: DOCUMENT_SCHEMA_VERSION });

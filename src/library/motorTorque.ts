@@ -235,7 +235,6 @@ export interface Chain {
  * joint turning: every mass pulling the same way. */
 export function figuresOf(chain: Chain, shift: Shift = unshifted) {
   const { axis, payloadKg, person, accelerationRadS2, liftKg } = chain, origin = chain.origin.at.clone().add(shift(chain.origin.id));
-  // Where something stands: slid.
   const placed = (id: string, at: Vector3) => at.clone().add(shift(id));
   const across = (point: Vector3) => {
     const arm = point.clone().sub(origin);

@@ -7,7 +7,6 @@ import type { AssemblyDocument } from '../precision/documents';
 import { canBend, elbowOf, jointLoads, type JointLoad, type LoadContext } from './loads';
 import { beyondOf, layoutOf } from './geometry';
 
-/** A non-zero bend asks for the elbow-bent pose: the upper arm hanging, the forearm level. The angle is not applied as a turn. */
 /** No search goes past this load, kg (1,000 lb): an arm that holds it is reported as holding at least that. */
 export const CEILING_KG = 453.59237;
 /** How near the load a search stops, kg: a hundredth of a pound. */
@@ -95,7 +94,7 @@ type Evaluate = (kg: number, bent: boolean) => JointLoad[];
 /** The joints a person lifts at, and so the motors to judge. */
 const lifting = (loads: JointLoad[]): JointLoad[] => loads.filter(load => load.kind === 'turns' && load.need?.lift);
 
-/** How one pose is worked: which way the elbow is bent (none for the arm as drawn), the joints that bend moves, the joint the hand's
+/** How one pose is worked: bent at the elbow or as drawn, the joints that bend moves, the joint the hand's
  * distance is read at. */
 interface Pose { kind: PoseLift['pose']; bent: boolean; moved: ReadonlySet<string>; handAt: JointLoad | undefined }
 
@@ -160,6 +159,6 @@ export function liftReadout(assembly: AssemblyDocument, context: LoadContext): L
   if (!elbow?.need?.lift) return { loadKg, reach, bent: null, bentWhy: 'The load in the hand is not carried by the elbow, so there is no elbow to bend.' };
   // The joints the bend moves are those that carry the elbow. One pose: the upper arm hanging, the forearm level.
   const moved = new Set(lifts.filter(load => { const beyond = beyondOf(layout, load.pointId); return load.pointId !== elbowId && beyond.ok && beyond.points.has(elbowId); }).map(load => load.pointId));
-  if (!canBend(assembly)) return { loadKg, reach, bent: null, bentWhy: 'The arm cannot be posed with its upper arm hanging and its forearm level: the elbow does not turn far enough to level it.' };
+  if (!canBend(assembly)) return { loadKg, reach, bent: null, bentWhy: 'The arm cannot be posed with its upper arm hanging and its forearm level: no turn of the elbow brings the forearm level, because its axis is tilted, or the elbow lies on the shoulder\u2019s axis.' };
   return { loadKg, reach, bent: pose(assembly, base, evaluate, { kind: 'bent', bent: true, moved, handAt: elbow }), bentWhy: null };
 }

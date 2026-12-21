@@ -257,7 +257,7 @@ export function standing(current: AssemblyDocument): Standing {
 }
 
 /** The movement that takes a mounted component from the old layout to the new one, or null when nothing it stands on moved. */
-function movement(before: Layout, after: Layout, mount: Mount): Matrix4 | null {
+export function movement(before: Layout, after: Layout, mount: Mount): Matrix4 | null {
   if (mount.standInId !== undefined) {
     const was = standInOf(before, mount.standInId), now = standInOf(after, mount.standInId);
     if (!was || !now) return null;
