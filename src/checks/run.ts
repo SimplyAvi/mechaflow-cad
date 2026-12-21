@@ -5,13 +5,24 @@ import { judgeNeeds } from './needs';
 import { builtInChecks } from './providers';
 import { registerChecks, registeredChecks } from './registry';
 import { stateOrder, type CheckEntry, type CheckInput, type CheckState, type ChecksReport } from './types';
+import { checksFor } from '../body/regions';
+import type { BodyRegionId } from '../precision/documents';
 
 for (const provider of builtInChecks) registerChecks(provider);
 
-export function runChecks(input: CheckInput): ChecksReport {
+/** `region` narrows the checks to those that matter on that part of the body. What bears on a need the person stated is always kept, and so is
+ * anything that fails or is out of date and any check that could not run, so narrowing leaves out only what passes, is not checked or is a note,
+ * and never turns a need into a Pass or hides a failure. */
+export function runChecks(input: CheckInput, { region = null }: { region?: BodyRegionId | null } = {}): ChecksReport {
+  const matters = region ? new Set(checksFor(region)) : null;
+  let hidden = 0;
   const found: CheckEntry[] = registeredChecks().flatMap(provider => {
     try {
-      return provider.run(input);
+      const entries = provider.run(input);
+      if (!matters || matters.has(provider.id)) return entries;
+      const kept = entries.filter(entry => entry.needs.length > 0 || entry.state === 'fail' || entry.state === 'out-of-date');
+      hidden += entries.length - kept.length;
+      return kept;
     } catch (cause) {
       // One check failing to run must not blank the rest, and must not read as Pass.
       return [{
@@ -26,7 +37,10 @@ export function runChecks(input: CheckInput): ChecksReport {
   const counts: Record<CheckState, number> = { pass: 0, fail: 0, 'not-checked': 0, 'out-of-date': 0, note: 0 };
   for (const check of checks) counts[check.state]++;
   const needs = judgeNeeds(input.stated, input.safetyFactor, checks, input.units);
-  return { documentId: input.document.id, documentName: input.document.name, needs, checks, toFix: counts.fail + counts['out-of-date'], counts };
+  return {
+    documentId: input.document.id, documentName: input.document.name, needs, checks, toFix: counts.fail + counts['out-of-date'], counts,
+    ...region ? { narrowedTo: { region, hidden } } : {},
+  };
 }
 
 /** The checks that concern each component, for marking the tree: only what needs the user. */

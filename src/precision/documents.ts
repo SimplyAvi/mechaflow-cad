@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.48';
+export const DOCUMENT_SCHEMA_VERSION = '2.49';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -867,6 +867,20 @@ export interface AssemblyDocument extends DocumentBase {
   graspPoint?: GraspPoint;
   /** The person's wrist opens and closes the gripper (2.46). */
   wristControl?: WristControl;
+  /** The person this is designed for, and the part of their body, when it was started from the body outline (2.49). */
+  person?: PersonBrief;
+}
+/** The main regions of the body the outline offers, each one a place to design for. */
+export const BODY_REGIONS = ['head-neck', 'shoulder', 'upper-arm', 'elbow', 'forearm', 'wrist', 'hand', 'trunk', 'hip', 'thigh', 'knee', 'lower-leg', 'foot'] as const;
+export type BodyRegionId = typeof BODY_REGIONS[number];
+/** The regions there is one of: every other has a left and a right. */
+export const UNPAIRED_REGIONS: readonly BodyRegionId[] = ['head-neck', 'trunk'];
+/** What a design for a person starts from: the region picked on the body outline, the side of the body for a region
+ * there are two of (null for the others), and the standing height the standard proportions are scaled to, in millimetres. */
+export interface PersonBrief {
+  region: BodyRegionId;
+  side: 'left' | 'right' | null;
+  heightMm: number;
 }
 /** Two motion sensors, one on the back of the hand and one on the forearm, whose angle between them is the wrist's.
  * A wrist raised to `openAboveRad` for `openHoldS` opens the gripper, one lowered to `closeBelowRad` closes it, and

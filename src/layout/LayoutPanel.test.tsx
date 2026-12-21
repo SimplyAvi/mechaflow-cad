@@ -39,6 +39,7 @@ const layOut = async () => {
   const memory = memoryProject();
   render(<PrecisionWorkspace openWorkspace={async () => memory.workspace} />);
   await waitFor(() => expect(screen.getByRole('region', { name: 'Start a design' })).toBeVisible());
+  press('Standard robotics', screen.getByRole('main'));
   press('Lay out a machine', screen.getByRole('main'));
   await screen.findByRole('complementary', { name: 'Layout' });
 };

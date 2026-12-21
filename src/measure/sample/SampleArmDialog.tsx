@@ -6,24 +6,28 @@ import { SAMPLE_ARMS, sampleTitle, type SampleArm } from './arms';
 import './sample.css';
 
 const BY_SIZE = [...SAMPLE_ARMS].sort((a, b) => a.forearmCircumferenceMm - b.forearmCircumferenceMm || a.forearmLengthMm - b.forearmLengthMm);
-/** The arm offered first: of average length and girth for a man. */
-const AVERAGE = SAMPLE_ARMS.find(arm => arm.sex === 'male' && arm.lengthPercentile === 50 && arm.girthPercentile === 50)!;
+/** The arm offered first: of average length and girth for a man, or on the side asked for the man's arm nearest to it. */
+const averageFor = (side: 'left' | 'right' | null): SampleArm =>
+  SAMPLE_ARMS.filter(arm => arm.sex === 'male' && (!side || arm.side === side))
+    .reduce((nearest, arm) => Math.abs(arm.lengthPercentile - 50) + Math.abs(arm.girthPercentile - 50) < Math.abs(nearest.lengthPercentile - 50) + Math.abs(nearest.girthPercentile - 50) ? arm : nearest);
 /* One frame for every arm, in millimetres: from the longest fingertips to the longest elbow. */
 const FROM = -225, TO = 355, HALF = 70;
 
-export function SampleArmDialog({ units, onChoose, onClose }: { units: Units; onChoose: (arm: SampleArm) => void; onClose: () => void }) {
+/** `side` is the arm a design for a person is for: only arms of that side are offered. */
+export function SampleArmDialog({ units, side = null, onChoose, onClose }: { units: Units; side?: 'left' | 'right' | null; onChoose: (arm: SampleArm) => void; onClose: () => void }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const arms = side ? BY_SIZE.filter(arm => arm.side === side) : BY_SIZE;
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
   return <dialog ref={dialog} className="precision-dialog sample-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-about`} onClose={onClose}>
     <div className="sample-head">
       <h2 id={`${id}-title`}>Try with a sample arm</h2>
       <button type="button" className="panel-close" aria-label="Close the sample arms" onClick={onClose}>×</button>
-      <p id={`${id}-about`}>No photos of your own needed. Each of these {SAMPLE_ARMS.length} forearms is simulated from published adult body sizes, not a real person. Its three photos are drawn for you and measured the same way yours would be. A woman’s arm is called short or long, slim or thick among women’s arms, and a man’s among men’s.</p>
-      <button type="button" className="sample-average" autoFocus onClick={() => onChoose(AVERAGE)}>Start with an average man’s arm</button>
+      <p id={`${id}-about`}>No photos of your own needed. Each of these {arms.length} {side ? `${side} ` : ''}forearms is simulated from published adult body sizes, not a real person. Its three photos are drawn for you and measured the same way yours would be. A woman’s arm is called short or long, slim or thick among women’s arms, and a man’s among men’s.</p>
+      <button type="button" className="sample-average" autoFocus onClick={() => onChoose(averageFor(side))}>Start with an average man’s arm</button>
     </div>
     <ul className="sample-list" aria-label="Sample arms, smallest round first">
-      {BY_SIZE.map(arm => <li key={arm.id}>
+      {arms.map(arm => <li key={arm.id}>
         <button type="button" aria-labelledby={`${id}-${arm.id}-name`} aria-describedby={`${id}-${arm.id}-sizes`} onClick={() => onChoose(arm)}>
           <Silhouette arm={arm} />
           <span id={`${id}-${arm.id}-name`} className="sample-name">{sampleTitle(arm)}</span>
