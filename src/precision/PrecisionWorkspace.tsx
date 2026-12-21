@@ -141,7 +141,7 @@ import { cuffRecord, placedCuff, proposeCuff, updateCuff, type CuffSettings } fr
 import type { HandAssistSettings } from '../measure/hand/assist';
 import { HandAssistBar } from '../measure/hand/HandAssistBar';
 import { handModel, handSizesOf } from '../measure/hand/handShape';
-import { assistFor, handAssistSettingsOf, placedHandAssist, placeOf, proposeHandAssist, updateHandAssist } from '../measure/hand/parts';
+import { assistFor, assistLayoutFor, handAssistSettingsOf, placedHandAssist, placeOf, proposeHandAssist, updateHandAssist } from '../measure/hand/parts';
 import { handScene } from '../measure/hand/sim';
 import { forearmSections, restView, simFrame, simView } from '../measure/hand/view';
 import { useLayout, type LayoutTool } from '../layout/useLayout';
@@ -785,7 +785,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     const assembly = activeDocument?.kind === 'assembly' ? activeDocument : null;
     let layout = null;
     try {
-      if (assembly && placedHandAssist(assembly, reference.id, projectWide()).length) layout = assistFor(assembly, handAssistSettingsOf(assembly), projectWide()).layout;
+      if (assembly && placedHandAssist(assembly, reference.id, projectWide()).length) layout = assistLayoutFor(assembly, handAssistSettingsOf(assembly), projectWide()).layout;
     } catch {
       // The assist cannot be worked out as it is: its panel says why, and the hand is drawn without it.
     }

@@ -19,7 +19,7 @@ import type { GivenValues, Recipe } from '../../precision/recipes';
 import { arcFacing, AXIS_HEIGHT_MM, ovalPoint, type Oval } from '../armShape';
 import { CUFF_MATERIALS, cuffLayout, cuffSettingsOf, placedCuff } from '../cuff';
 import { drawnAs, madeAs } from '../handEdits';
-import { ASSIST_DEFAULTS, handAssist, settingsProblem, SKIN, SPRINGS, type AssistFigures, type HandAssistSettings } from './assist';
+import { ASSIST_DEFAULTS, assistLayout, handAssist, settingsProblem, SKIN, SPRINGS, type AssistFigures, type HandAssistSettings } from './assist';
 import { CABLE_ITEM_ID, frameOf, PIECE, poseAt, type DeviceLayout, type FrameName, type RingPlace } from './device';
 import { FINGERS, fingerNames, handModel, handProblem, poseHand, type Digit, type Finger, type HandModel } from './handShape';
 
@@ -488,6 +488,12 @@ export function assistFor(assembly: AssemblyDocument, settings: HandAssistSettin
   return { reference, ...handAssist(model, cuff, settings) };
 }
 
+/** Where the assist's pieces and cables sit at these settings, without its figures. */
+export function assistLayoutFor(assembly: AssemblyDocument, settings: HandAssistSettings, documents: readonly CadDocument[] = []) {
+  const { reference, model, cuff } = wornWith(assembly, documents);
+  return { reference, layout: assistLayout(model, cuff, settings) };
+}
+
 const groupTitles: Readonly<Record<PieceGroup, string>> = {
   rings: 'Finger rings', 'ring-linings': 'Finger ring linings', 'hand-piece': 'Back-of-hand piece and cable cover',
   'hand-lining': 'Back-of-hand lining', springs: 'Spring housing and constant-force springs',
@@ -596,15 +602,20 @@ export const pendingHandAssist = (document: CadDocument): boolean => document.ki
 const SETTINGS = 'handAssistSettings';
 /** The numbers the hand assist in an assembly was last made from, or the starting ones. */
 export function handAssistSettingsOf(assembly: AssemblyDocument): HandAssistSettings {
-  const saved = assembly.metadata[SETTINGS] as { measurementId?: string; settings?: Partial<HandAssistSettings> } | undefined;
-  const fromProposal = proposalsIn(assembly).flatMap(item => item.source.parameters);
-  const given: GivenValues = Object.fromEntries(fromProposal.flatMap(({ name, value, basis }) => basis === 'defaulted' ? [] : [[name, { value, basis }]]));
-  if (saved?.measurementId === assembly.measuredReference?.id && saved?.settings) return { ...ASSIST_DEFAULTS, ...saved.settings };
-  try {
-    return read(given).settings;
-  } catch {
-    return ASSIST_DEFAULTS;
+  const saved = assembly.metadata[SETTINGS] as { measurementId?: string; groupId?: string; settings?: Partial<HandAssistSettings> } | undefined;
+  const settingsIn = (parameters: readonly ProposalParameter[], fallback: HandAssistSettings): HandAssistSettings => {
+    try {
+      return read(Object.fromEntries(parameters.flatMap(({ name, value, basis }) => basis === 'defaulted' ? [] : [[name, { value, basis }]]))).settings;
+    } catch {
+      return fallback;
+    }
+  };
+  if (saved?.measurementId === assembly.measuredReference?.id && saved?.settings) {
+    const kept = { ...ASSIST_DEFAULTS, ...saved.settings };
+    const built = proposalsIn(assembly).find(item => item.source.groupId === saved.groupId && item.source.parameters.length);
+    return built ? settingsIn(built.source.parameters, kept) : kept;
   }
+  return settingsIn(proposalsIn(assembly).flatMap(item => item.source.parameters), ASSIST_DEFAULTS);
 }
 
 /** The settings as values the recipe reads, marked as the user's. */
@@ -648,7 +659,7 @@ export function proposeHandAssist(assembly: AssemblyDocument, settings: HandAssi
     });
   const kept = (assembly.proposals as Proposal[]).filter(item => !undecided.includes(item));
   return {
-    ...assembly, metadata: { ...assembly.metadata, [SETTINGS]: { measurementId: reference?.id, settings } },
+    ...assembly, metadata: { ...assembly.metadata, [SETTINGS]: { measurementId: reference?.id, groupId, settings } },
     proposals: [...kept, ...added] as AssemblyDocument['proposals'], revision: assembly.revision + 1, versionId: identity(),
   };
 }
@@ -664,8 +675,9 @@ export interface HandAssistPlan {
   /** Groups neither placed nor waiting for review. */
   missing: PieceGroup[];
 }
-export function handAssistPlan(assembly: AssemblyDocument, documents: readonly CadDocument[], settings: HandAssistSettings): HandAssistPlan {
-  const { reference, layout, figures } = assistFor(assembly, settings, documents);
+export function handAssistPlan(assembly: AssemblyDocument, documents: readonly CadDocument[], settings: HandAssistSettings,
+  worked: ReturnType<typeof assistFor> = assistFor(assembly, settings, documents)): HandAssistPlan {
+  const { reference, layout, figures } = worked;
   const now = new Map<string, Piece>(pieces(layout, reference.id, figures.spring.itemId, () => newPart()).flatMap(piece => piece.places.map((_, i) => [`${piece.key}#${i}`, piece] as const)));
   const placedNow = placedHandAssist(assembly, reference.id, documents);
   const index = (item: PlacedPiece) => Number(item.place.key.split('#').at(-1));
@@ -687,8 +699,9 @@ export function handAssistPlan(assembly: AssemblyDocument, documents: readonly C
 /** Make the hand assist match the hand, the cuff and the numbers, in one step. A part edited by hand is left as it is
  * unless `replaceEdited`. A remade part keeps its component, moved to where the new layout puts it. */
 export function updateHandAssist(assembly: AssemblyDocument, documents: readonly CadDocument[], settings: HandAssistSettings, replaceEdited = false): AssemblyDocument {
-  const { reference, layout, figures } = assistFor(assembly, settings, documents);
-  const plan = handAssistPlan(assembly, documents, settings);
+  const worked = assistFor(assembly, settings, documents);
+  const { reference, layout, figures } = worked;
+  const plan = handAssistPlan(assembly, documents, settings, worked);
   const fresh = pieces(layout, reference.id, figures.spring.itemId, () => newPart());
   const byKey = new Map<string, { piece: Piece; index: number }>(fresh.flatMap(piece => piece.places.map((_, i) => [`${piece.key}#${i}`, { piece, index: i }] as const)));
   const replaces = (item: PlacedPiece) => replaceEdited || !item.edited;

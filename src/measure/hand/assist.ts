@@ -400,10 +400,14 @@ export function keelFor(model: HandModel, cuff: Parameters<typeof deviceLayout>[
 }
 
 /** The layout and figures for a hand and cuff. */
-export function handAssist(model: HandModel, cuff: Parameters<typeof deviceLayout>[1], settings: HandAssistSettings) {
+export function assistLayout(model: HandModel, cuff: Parameters<typeof deviceLayout>[1], settings: HandAssistSettings): DeviceLayout {
   const cable = itemById(CABLE_ITEM_ID)!.cable!;
   const keelMm = keelFor(model, cuff, HOUSING_COIL, cable.diameterMm, toRadians(settings.wristRaiseDeg));
-  const layout = deviceLayout(model, cuff, HOUSING_COIL, cable.diameterMm, keelMm);
+  return deviceLayout(model, cuff, HOUSING_COIL, cable.diameterMm, keelMm);
+}
+
+export function handAssist(model: HandModel, cuff: Parameters<typeof deviceLayout>[1], settings: HandAssistSettings) {
+  const layout = assistLayout(model, cuff, settings);
   const tables = cableTables(layout);
   return { layout, tables, figures: assistFigures(layout, settings, tables) };
 }
