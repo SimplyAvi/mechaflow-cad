@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { dutyOf, itemById, items, ratingOf, sourceById, type LibraryItem } from './catalog';
 import { searchItems } from './find';
 import { candidateMass, candidateMassText, candidateSpeedText, candidates, capacityOf, judge, supplyOf, verdictText, type TorqueNeed } from './motorTorque';
-import { insertItem } from './part';
-import { newAssembly } from '../precision/documents';
+import { insertItem, setDemand } from './part';
+import { upgradeEffects } from './upgrade';
+import { newAssembly, type AssemblyDocument } from '../precision/documents';
 import { fitsFilter } from './measure';
 import { packItem } from './packs';
 import { checkSelection } from './selection';
@@ -223,6 +224,17 @@ describe('the motor check with the joint modules', () => {
     expect(fits(RS03, 100)).toBe(false);
     expect(fits(AK80, 40)).toBe(false);
     expect(fits(AK80, 20)).toBe(true);
+  });
+
+  it('predicts an update\'s speed verdict at the design\'s pack, as the checks after it judge it', () => {
+    // 70 rpm at 48 V is about 42 rpm on the 28.8 V pack, so a stated 50 rpm is over; with no pack the 70 rpm holds it.
+    const withMotor = (assembly: AssemblyDocument) => {
+      const placed = insertItem(assembly, AK60), motor = placed.instances[placed.instances.length - 1]!;
+      return setDemand(placed, motor.id, { safetyFactor: 1, speedRpm: 50 });
+    };
+    const record = standardRecord(AK60)!, ref = { libraryId: record.libraryId, itemId: AK60, version: record.version };
+    expect(upgradeEffects(withMotor(insertItem(newAssembly('Arm'), PACK)), ref, record).join(' ')).toMatch(/the selection check becomes “Over rating” \(speed\)/);
+    expect(upgradeEffects(withMotor(newAssembly('Arm')), ref, record).join(' ')).toMatch(/the selection check becomes “Within rating”/);
   });
 
   it('reads the supply from the battery pack placed in the design, not from a lone cell', () => {
