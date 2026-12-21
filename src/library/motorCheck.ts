@@ -142,7 +142,9 @@ export function judgeMotor(assembly: AssemblyDocument, instance: AssemblyInstanc
     }
     return say('pass', body, base);
   }
-  const fix = !verdict.torque
+  const fix = verdict.wrongWay
+    ? `Run ${need.stage!.cable} the other side of a pulley at ${need.jointName}, or change where it is anchored: select it in the Layout panel to see which side lifts.`
+    : !verdict.torque
     ? (!from.length
       ? `No library motor carries it even through ${ratioText(GEAR_RATIOS[GEAR_RATIOS.length - 1])}; this one would need at least ${ratioText(Math.ceil(verdict.ratioNeeded))}. ${lifts ? 'Shorten' : 'Lower the payload, shorten'} the reach or lighten what hangs beyond the joint.`
       : `Use a reduction of at least ${ratioText(Math.ceil(verdict.ratioNeeded))}, or choose one of the ${from.length} library ${from.length === 1 ? 'motor' : 'motors'} that carry it. Standard parts, Check lists them with their speed.`)

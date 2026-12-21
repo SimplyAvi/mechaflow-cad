@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.47';
+export const DOCUMENT_SCHEMA_VERSION = '2.48';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -824,9 +824,19 @@ export interface CableFitting {
   /** What the pulley or anchor holds, N. */
   holdsN?: number;
 }
+/** A cable wound on a drum at its first point by the motor of a turning joint: the tension then follows what that joint holds. */
+export interface CableDrive {
+  /** The turning joint whose motor winds the cable. */
+  pointId: string;
+  /** The drum the cable winds on at its first point, mm. */
+  drumDiameterMm: number;
+}
 /** A tensioned cable from its first point, over the pulleys between, to its last. */
 export interface LayoutCable {
-  id: string; name: string; via: string[]; tensionN: number;
+  id: string; name: string; via: string[];
+  /** The tension at the first point. A cable with a `drive` has none of its own: the motor sets it. */
+  tensionN: number;
+  drive?: CableDrive;
   rope?: CableRope;
   /** The share of the cable's breaking strength its end fittings hold. */
   terminationShare?: number;

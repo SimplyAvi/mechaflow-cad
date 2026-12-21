@@ -79,9 +79,21 @@ A cable is a tendon, or tension wire: it starts at one point, runs over the poin
 
 **Joints.** Each joint a cable crosses gets the torque or force it needs with the cable counted, both here and in the motor check. For a turning joint the panel also gives the tension that would hold it with no motor in the pose it is drawn in (with any slide beyond it at its worst place), carrying its payload or, where a person [lifting](motor-torque.md#lifting-for-a-person) asks more, 25 lb and the person's arm, taken at its first point with the other cables as stated, with a button to set it, rounded up to the figure shown; it says so when a cable pulls the wrong way for that. This is for that one pose and load, not a worst case: in any other pose, or without that load, the motor makes up the difference, and the joint's torque above still covers the worst pose. While something the joint carries has no mass, the panel and the check name it and say that only what has been weighed is counted. No such figure is given for a sliding joint or one that turns about a vertical axis.
 
+### Winding a cable
+
+A cable can be wound by the motor of a turning joint, on a drum at its first point, so that its tension follows the load instead of being one stated figure. Under **Wound by a motor** in the cable's panel, choose the joint whose motor winds it and the drum's diameter (50 mm to start). A joint winds one cable; choosing it for another lets the first go. It is let go too when the joint stops turning.
+
+- **The tension is what holds the load.** For each thing lifted (the design's own parts and payload, a person lifting 25 lb, and 20 lb) and for what is held with an empty hand and with the load, the tension at the drum is the one that holds the joint it is wound for, in the worst pose, with the other cables across it, friction acting the worse way, and the lever of the cable about the joint. The panel gives it for the case that governs, and the most the motor pulls speeding the move up. That is the tension the cable's strength is judged at, in the cable's panel and in [Checks](checks.md); a stated tension is not used.
+- **At its own joint the cable is the motor, not a pull on it.** The joint's torque is worked out without the cable, and its motor is judged through the stage from drum to joint: the lever of the cable about the joint over the drum's radius (a 100 mm pulley on a 50 mm drum is 2:1), and the share of the tension that gets through the pulleys between them (98% for each ball-bearing pulley). A gearbox recorded for the motor comes before that stage, and the joint turns the slower by it. The check says so, and goes out of date if the stage changes.
+- **At every other joint it crosses it is a pull** with the tension it holds for that load, so an elbow cable over the shoulder pulley takes torque off the shoulder motor, with the same load in each. Two motors can wind two cables that cross each other's joints: the tensions are worked out round again until they agree.
+- **A cable that pulls the way gravity does** at its own joint cannot hold it; its motor fails and the panel says so.
+- **Which side of a pulley the cable passes** decides whether it lifts a joint or loads it. Where a wound cable passes a pulley that turns with a joint, the other side is tried, and when it would change what the joint needs, or let the cable hold a joint it cannot from where it is, the panel and [Checks](checks.md) say which side it passes now, what the joint needs each way, and **Pass over** or **Pass under** sets it. For the study's arm, the elbow cable passing over the shoulder pulley leaves the shoulder motor 48.9 N·m of the 91 N·m the joint needs, and passing under it asks 137 N·m.
+
+Winding is worked out for the pose it is drawn in and the worst level pose, as everything here is; the cable's own length, the drum filling and any motor limit on the cable's speed are not.
+
 ## Not done here
 
-- Cable stretch, sag, wear, fatigue and shock loads, a motor winding a cable on a drum, springs, and the length to buy or a parts list line for it. A cable is not checked against the parts it passes through.
+- Cable stretch, sag, wear, fatigue and shock loads, how a drum fills or the cable lengthens as it winds, springs, and the length to buy or a parts list line for it. A cable is not checked against the parts it passes through.
 - Closed loops of links, and dynamics.
 - The motor torque of a screw or rack behind a sliding joint.
 

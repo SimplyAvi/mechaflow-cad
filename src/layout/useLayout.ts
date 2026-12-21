@@ -13,11 +13,12 @@ import type { Units } from '../units/units';
 import { addBox, addCable, addLink, movePoint, removeCable, removePoint, removeStandIn, type End } from './edit';
 import { boxFrame, isBox, isLink, layoutOf, linkLengthMm, pointOf, positionOf, standInOf } from './geometry';
 import { cablePath, routeCable } from './cables';
-import { jointLoads, setGearRatio, type JointLoad, type LoadContext } from './loads';
+import { jointLoads, setGearRatio, woundLayout, type JointLoad, type LoadContext } from './loads';
 import type { LayoutView, LayoutViewLabel } from './LayoutScene';
 import { mountOn } from './mounts';
 import { followParts, turnIntoPart } from './parts';
 import { addStarter, freeSpot, starterLayouts } from './starter';
+import { sideAdvice } from './windAdvice';
 
 const NO_POINTS: string[] = [];
 
@@ -98,6 +99,10 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
   const selected = lastSelected && layout && (hasPoint(lastSelected) || standInOf(layout, lastSelected) || layout.cables.some(cable => cable.id === lastSelected)) ? lastSelected : null;
   const loadContext = useMemo((): LoadContext => ({ needs, rebuilt, library, safetyFactor }), [needs, rebuilt, library, safetyFactor]);
   const loads = useMemo(() => shown?.layout ? jointLoads(shown, loadContext) : [], [shown, loadContext]);
+  /** The layout with each wound cable at the most its motor pulls, which is what its strength is judged at. */
+  const tensioned = useMemo(() => layout ? woundLayout(layout, loads) : null, [layout, loads]);
+  /** Where a wound cable passes the wrong side of a pulley, and what the other side would change. */
+  const advice = useMemo(() => shown?.layout?.cables.some(cable => cable.drive) ? sideAdvice(shown, loadContext, loads) : [], [shown, loads, loadContext]);
 
   const view = useMemo((): LayoutView | null => {
     if (!shown || !layout || hidden || (!drawn && !open)) return null;
@@ -285,7 +290,7 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
   }, [open, interrupted]);
 
   return {
-    layout, loads, loadContext, safetyFactor, view, tool, selected, hidden, from, via,
+    layout, tensioned, loads, loadContext, advice, safetyFactor, view, tool, selected, hidden, from, via,
     drawing: tool !== 'select' && !carrying,
     /** The point a new one takes its depth from. */
     through: ((): Vec3 | null => {

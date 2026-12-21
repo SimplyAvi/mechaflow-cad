@@ -12,7 +12,9 @@ import { unitsFor } from '../units/units';
 import { CableDetail } from './CableDetail';
 import { addCable, addLink, addPoint } from './edit';
 import type { LayoutView } from './LayoutScene';
-import { jointLoads } from './loads';
+import { jointLoads, woundLayout } from './loads';
+import { lightArm } from '../test/lightArm';
+import { sideAdvice } from './windAdvice';
 import type { LayoutSession } from './useLayout';
 
 const camera = vi.hoisted(() => ({ setView: vi.fn() }));
@@ -319,7 +321,7 @@ describe('the layout panel', () => {
     const layout = assembly.layout!;
     const crossed = (needs: Map<string, StatedNeed>, drawn: AssemblyDocument = assembly) => {
       const loads = jointLoads(drawn, { needs, rebuilt: () => null, library: sharedView, safetyFactor: 1 });
-      const shown = render(<CableDetail cable={layout.cables[0]!} session={{ layout, loads, safetyFactor: 1, change: vi.fn(), remove: vi.fn() } as unknown as LayoutSession} units={unitsFor('metric')} locked={false} />);
+      const shown = render(<CableDetail cable={layout.cables[0]!} session={{ layout, loads, advice: [], tensioned: null, safetyFactor: 1, change: vi.fn(), remove: vi.fn() } as unknown as LayoutSession} units={unitsFor('metric')} locked={false} />);
       const text = screen.getByRole('region', { name: 'Joints Cable 1 crosses' }).textContent;
       const button = screen.getByRole('button', { name: /^Set Cable 1 to/ }).getAttribute('aria-label');
       shown.unmount();
@@ -336,6 +338,42 @@ describe('the layout panel', () => {
     expect(lifting.button).toMatch(/to hold Joint 1 as drawn with 25 lb in the hand and the person's arm$/);
     expect(lifting.text).toContain('or without that load, the motor makes up');
     expect(lifting.text).not.toContain('payload');
+  });
+
+  it('winds a cable from a motor: the tension follows the load, and a cable on the wrong side says so and is flipped with a button', () => {
+    const context = { needs: new Map<string, StatedNeed>(), rebuilt: () => null, library: sharedView, safetyFactor: 2 };
+    const drawn = lightArm({ over: false });
+    const change = vi.fn();
+    const shown = (assembly: AssemblyDocument) => {
+      const layout = assembly.layout!, loads = jointLoads(assembly, context);
+      return render(<CableDetail cable={layout.cables[0]!} units={unitsFor('metric')} locked={false}
+        session={{ layout, loads, tensioned: woundLayout(layout, loads), advice: sideAdvice(assembly, context, loads), safetyFactor: 2, change, remove: vi.fn() } as unknown as LayoutSession} />);
+    };
+    shown(drawn.assembly);
+    const winding = screen.getByRole('region', { name: 'Motor that winds Elbow cable' });
+    // The motor and drum are chosen, the tension is the motor's and cannot be typed, and the stage is said.
+    expect(within(winding).getByRole('combobox', { name: 'Motor of' })).toHaveValue(drawn.elbow);
+    expect(within(winding).getByRole('textbox', { name: 'Drum diameter (mm)' })).toHaveValue('50');
+    expect(screen.getByRole('textbox', { name: /^Tension, most the motor pulls/ })).toBeDisabled();
+    expect(winding).toHaveTextContent(/Holding 25 lb in the hand and the person's arm takes 8\d\d N at the drum, and at most 9\d\d N speeding it up/);
+    expect(winding).toHaveTextContent('the cable steps the motor up 2:1, with 94.1% of the tension passed on by its pulleys');
+    // Under the shoulder pulley it raises the shoulder to 137 N·m; over, 48.9.
+    expect(within(screen.getByRole('status', { name: 'Elbow cable strength' })).getByText('Pass - read first')).toBeVisible();
+    const wrong = within(winding).getByRole('list', { name: 'Where Elbow cable passes the wrong side' });
+    expect(wrong).toHaveTextContent('Elbow cable passes under Shoulder and adds to what Shoulder needs: 137 N·m. Passing over it would need 48.9 N·m.');
+    fireEvent.click(within(wrong).getByRole('button', { name: 'Pass over Shoulder' }));
+    expect(change).toHaveBeenCalledTimes(1);
+    const flipped = change.mock.calls[0]![0](drawn.assembly) as AssemblyDocument;
+    expect(flipped.layout!.cables[0]!.fittings!.find(fitting => fitting.pointId === drawn.shoulder)!.otherSide).toBe(true);
+    expect(change.mock.calls[0]![1]).toBe('Flip cable side');
+    cleanup();
+    // Passing over, nothing is wrong, and the cable can be let go of the motor.
+    shown(flipped);
+    expect(screen.queryByRole('list', { name: 'Where Elbow cable passes the wrong side' })).toBeNull();
+    expect(within(screen.getByRole('status', { name: 'Elbow cable strength' })).getByText('Pass')).toBeVisible();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Motor of' }), { target: { value: '' } });
+    expect(change.mock.calls.at(-1)![1]).toBe('Wind cable');
+    expect((change.mock.calls.at(-1)![0](flipped) as AssemblyDocument).layout!.cables[0]!.drive).toBeUndefined();
   });
 
   it('says what the holding tension leaves out while something carried has no mass', async () => {

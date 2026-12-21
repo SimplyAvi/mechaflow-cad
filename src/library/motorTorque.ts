@@ -4,7 +4,7 @@
  * dynamic simulation. See docs/motor-torque.md. */
 import { Vector3 } from 'three';
 import type { StatedNeed } from '../checks/types';
-import type { Held } from '../layout/cables';
+import type { Held, Scenario } from '../layout/cables';
 import { editDocument } from '../precision/documentFile';
 import { graspWorld } from '../precision/grasp';
 import { resolvePart, type AssemblyDocument, type Mate } from '../precision/documents';
@@ -40,6 +40,22 @@ export function setMotorDrive(assembly: AssemblyDocument, instanceId: string, dr
 
 /** The joints a motor can turn: the mates that rotate. */
 export const turningMates = (assembly: AssemblyDocument): Mate[] => assembly.mates.filter(mate => mateDofs(mate.kind).includes('rz'));
+
+/** The cable stage between a motor and the joint it drives: the motor winds a cable on a drum, and the cable turns
+ * a pulley at the joint. The torque the joint needs is worked out without that cable, since its pull is what the motor gives. */
+export interface CableStage {
+  cable: string;
+  drumMm: number;
+  /** Joint torque for each unit of torque at the drum, from the lever of the cable about the joint over the drum's radius, before friction. */
+  ratio: number;
+  /** The share of the tension that gets through the pulleys between the drum and the joint. */
+  efficiency: number;
+  /** The tension at the drum that holds the worst case, and with speeding it up, N. */
+  holdN: number;
+  peakN: number;
+  /** The cable pulls the way gravity does at this joint, so it cannot hold it. */
+  wrongWay: boolean;
+}
 
 export interface TorqueNeed {
   mateId: string;
@@ -93,6 +109,8 @@ export interface TorqueNeed {
   forPerson: boolean;
   /** Where the slides that bear on the figures stand: the worst place of their travel. */
   slides: SlidePosition[];
+  /** The cable its motor winds, where it does. The motor's rating then goes through this stage as well as any gearbox. */
+  stage?: CableStage;
 }
 
 /** A person holding a load in the hand, at the joint: see `lifting.ts`. */
@@ -200,7 +218,7 @@ export interface Chain {
   /** The arm of the person who lifts with it, or null. */
   person: PersonArm | null;
   /** The torque that holds these loads: gravity, with the layout's cables where it has them. */
-  hold: (held: Held[]) => number;
+  hold: (held: Held[], scenario: Scenario) => number;
 }
 
 /** The torques of a chain with its slides moved by `shift`. The lever is held level, the worst pose of the
@@ -228,25 +246,25 @@ export function figuresOf(chain: Chain, shift: Shift = unshifted) {
   const { outward, ...payload } = about(payloadKg);
   const weightNm = moment.length() * STANDARD_GRAVITY;
   const accelerationNm = (inertia + (payloadKg ? payloadKg * payload.leverM ** 2 : 0)) * accelerationRadS2;
-  const staticNm = chain.hold(heldLoads(moment, payload.payloadNm, outward));
+  const staticNm = chain.hold(heldLoads(moment, payload.payloadNm, outward), 'design');
   const designNm = staticNm + accelerationNm;
 
   let lift: LiftCase | null = null;
   // A person lifts where the payload hangs, so a joint the payload does not hang from lifts nothing.
   if (person && payload.payloadOnJoint) {
-    const lifted = (kg: number) => {
+    const lifted = (kg: number, scenario: Scenario) => {
       const { leverM, payloadNm: loadNm } = about(kg);
       const segments = carriedSegments(person, leverM);
       const armMoment = segments.reduce((sum, segment) => sum + segment.kg * segment.leverM, 0);
       const armNm = armMoment * STANDARD_GRAVITY;
-      const held = chain.hold(heldLoads(moment.clone().addScaledVector(outward, armMoment), loadNm, outward, weightNm + armNm));
+      const held = chain.hold(heldLoads(moment.clone().addScaledVector(outward, armMoment), loadNm, outward, weightNm + armNm), scenario);
       const speeding = (inertia + segments.reduce((sum, segment) => sum + segment.kg * segment.leverM ** 2, 0) + kg * leverM ** 2) * accelerationRadS2;
       return {
         loadKg: kg, leverM, loadNm, segments: segments.map(({ name, kg: segmentKg, leverM: segmentLever }) => ({ name, kg: segmentKg, leverM: segmentLever })),
         armNm, weightNm, cableNm: held - (weightNm + armNm + loadNm), accelerationNm: speeding, totalNm: held + speeding,
       };
     };
-    lift = { ...lifted(pounds(LIFT_LB)), lighterNm: lifted(pounds(LIGHTER_LIFT_LB)).totalNm, basis: person.basis, bodyKg: person.bodyKg };
+    lift = { ...lifted(pounds(LIFT_LB), 'lift'), lighterNm: lifted(pounds(LIGHTER_LIFT_LB), 'lighter').totalNm, basis: person.basis, bodyKg: person.bodyKg };
   }
   return {
     ...payload, outward, moment, beyondKg, inertiaKgM2: inertia + (payloadKg ? payloadKg * payload.leverM ** 2 : 0), weightNm, accelerationNm,
@@ -325,17 +343,19 @@ export interface Capacity {
   ratio: number;
   /** The gearbox efficiency in use: direct drive loses nothing. */
   efficiency: number;
+  /** The cable stage after the gearbox, where the motor winds a cable. */
+  stage: Pick<CableStage, 'ratio' | 'efficiency'> | null;
   outputNm: number;
   /** Output speed in rpm, where the library rates a speed. */
   speedRpm: number | null;
 }
 
-export function capacityOf(item: LibraryItem, ratio: number, efficiency: number): Capacity | null {
+export function capacityOf(item: LibraryItem, ratio: number, efficiency: number, stage: Capacity['stage'] = null): Capacity | null {
   const rating = item.ratings.find(entry => entry.quantity === 'torqueNm');
   if (!rating) return null;
-  const used = ratio > 1 ? efficiency : 1;
+  const used = ratio > 1 ? efficiency : 1, through = stage ? stage.ratio * stage.efficiency : 1;
   const speed = item.ratings.find(entry => entry.quantity === 'speedRpm');
-  return { rating, ratedNm: rating.limit, ratio, efficiency: used, outputNm: rating.limit * ratio * used, speedRpm: speed ? speed.limit / ratio : null };
+  return { rating, ratedNm: rating.limit, ratio, efficiency: used, stage, outputNm: rating.limit * ratio * used * through, speedRpm: speed ? speed.limit / ratio / (stage?.ratio ?? 1) : null };
 }
 
 /** The reduction at which a motor's rated torque just reaches `requiredNm`: 1 when it does without. */
@@ -349,6 +369,8 @@ export interface Verdict {
   capacity: Capacity;
   /** Whether the torque holds. */
   torque: boolean;
+  /** Its cable pulls the wrong way at the joint, so no torque can hold it. */
+  wrongWay: boolean;
   /** Whether the joint reaches its speed; null where the motor's speed is not rated. */
   speed: boolean | null;
   passes: boolean;
@@ -359,16 +381,17 @@ export interface Verdict {
 }
 
 export function judge(need: TorqueNeed, item: LibraryItem, drive: Pick<MotorDrive, 'gearRatio' | 'efficiency'>, safetyFactor: number): Verdict | null {
-  const capacity = capacityOf(item, drive.gearRatio, drive.efficiency);
+  const capacity = capacityOf(item, drive.gearRatio, drive.efficiency, need.stage ?? null);
   if (!capacity) return null;
-  const requiredNm = need.totalNm * safetyFactor;
+  const requiredNm = need.totalNm * safetyFactor, wrongWay = need.stage?.wrongWay ?? false;
   // Rounding noise must not turn a torque of exactly the rating into a failure.
-  const torque = capacity.outputNm >= requiredNm * (1 - 1e-9);
+  const torque = !wrongWay && capacity.outputNm >= requiredNm * (1 - 1e-9);
   const speed = capacity.speedRpm === null ? null : capacity.speedRpm >= need.speedRpm * (1 - 1e-9);
   return {
-    requiredNm, safetyFactor, capacity, torque, speed, passes: torque && speed !== false,
+    requiredNm, safetyFactor, capacity, torque, wrongWay, speed, passes: torque && speed !== false,
     margin: requiredNm > 0 ? capacity.outputNm / requiredNm - 1 : Infinity,
-    ratioNeeded: ratioNeeded(capacity.ratedNm, requiredNm, drive.efficiency),
+    // Through the cable stage the gearbox only has to make up what the stage does not.
+    ratioNeeded: ratioNeeded(capacity.ratedNm * (need.stage ? need.stage.ratio * need.stage.efficiency : 1), requiredNm, drive.efficiency),
   };
 }
 
@@ -402,6 +425,8 @@ export function fingerprintOf(need: TorqueNeed, drive: Pick<MotorDrive, 'mateId'
     ...pulls(need) ? [round(need.cableNm)] : [],
     // Likewise only where a person lifts with it.
     ...need.lift ? [round(need.lift.totalNm)] : [],
+    // And only where its motor winds a cable.
+    ...need.stage ? [round(need.stage.ratio), round(need.stage.efficiency), need.stage.wrongWay] : [],
   ]);
 }
 
@@ -474,14 +499,22 @@ export function needText(need: TorqueNeed, units: Units): string {
   ];
   const where = need.slides.length ? `, with ${positionText(need.slides, units)}` : '';
   const design = `${need.jointName} needs ${torque(need.lift ? need.designNm : need.totalNm)} at its worst pose${where}: ${parts.join(', ')}.`;
-  return need.lift ? `With the design's own payload, ${design}` : design;
+  return `${need.lift ? `With the design's own payload, ${design}` : design}${need.stage ? ` ${stageText(need.stage, units, need.jointName)}` : ''}`;
+}
+
+/** The cable between the motor and the joint, in a sentence. */
+export function stageText(stage: CableStage, units: Units, jointName: string): string {
+  const force = (value: number) => units.text('force', Math.round(value * 10) / 10);
+  if (stage.wrongWay) return `${stage.cable} is wound by this motor, but it pulls the way gravity does at ${jointName}, so it cannot hold it.`;
+  return `${stage.cable} is wound by this motor on a ${units.text('length', stage.drumMm)} drum, and the joint's own pull is not counted: it is what the motor gives. The cable is ${force(stage.holdN)} at the drum holding it, ${force(stage.peakN)} at most speeding it up, ${ratioText(stage.ratio)} from drum to joint with ${percent(stage.efficiency)} of the tension passed on by its pulleys.`;
 }
 
 /** What the motor gives, and how it falls short or has room, in a sentence. */
 export function verdictText(verdict: Verdict, need: TorqueNeed, units: Units): string {
   const torque = (value: number) => torqueText(units, value);
   const { capacity } = verdict;
-  const gear = capacity.ratio > 1 ? `, through ${ratioText(capacity.ratio)} at ${percent(capacity.efficiency)} efficiency` : ', driven direct';
+  const geared = capacity.ratio > 1 ? `through ${ratioText(capacity.ratio)} at ${percent(capacity.efficiency)} efficiency` : 'driven direct';
+  const gear = `, ${geared}${capacity.stage ? ` and the cable stage ${ratioText(capacity.stage.ratio)} at ${percent(capacity.stage.efficiency)}` : ''}`;
   const spare = verdict.margin >= 0 ? `${percent(verdict.margin)} to spare` : `short by ${percent(-verdict.margin)}`;
   const speed = capacity.speedRpm === null ? 'No speed is published for it, so the speed is not checked.'
     : capacity.speedRpm >= need.speedRpm ? `It turns at up to ${speedText(capacity.speedRpm)}, enough for the ${speedText(need.speedRpm)} the move needs.`
