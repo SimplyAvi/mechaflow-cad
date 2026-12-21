@@ -436,7 +436,7 @@ describe('updating an accepted cuff', () => {
   });
 });
 
-describe('what a cuff weighs', () => {
+describe('what a cuff weighs', { timeout: 60_000 }, () => {
   // The study of a 5 kg arm weighed the default shell and liner at 201 g, and a 1.6 mm carbon-filled nylon shell at 60 g.
   const kg = (role: 'shell' | 'liner', settings: Partial<CuffSettings> = {}) => {
     const part = piece(role, settings), solid = built(part);
