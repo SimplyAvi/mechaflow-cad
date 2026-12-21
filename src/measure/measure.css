@@ -163,7 +163,7 @@
 .hand-bar-steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 4px; padding: 0; list-style: none; }
 .precision-app .hand-bar-steps button { min-height: 26px; padding: 1px 8px; border: 1px solid var(--pw-line); border-radius: 999px; background: white; color: var(--pw-muted); font-size: 11px; }
 .precision-app .hand-bar-steps button[data-done] { color: var(--pw-graphite); }
-.precision-app .hand-bar-steps button[aria-current="step"] { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .hand-bar-steps button[aria-current="step"], .precision-app .hand-bar-steps button[aria-current="step"]:hover { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
 .precision-app .hand-bar-caption { min-height: 3.2em; margin: 2px 0 6px; color: var(--pw-graphite); font-size: 13px; line-height: 1.45; }
 .hand-bar-caption span { color: var(--pw-muted); font-variant-numeric: tabular-nums; }
 .precision-app .hand-bar button { min-height: 28px; padding: 2px 10px; border-color: var(--pw-line); white-space: nowrap; }
