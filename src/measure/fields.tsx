@@ -1,6 +1,15 @@
 /* What the sections of the Measure panel share. */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { CadDocument } from '../precision/documents';
 import type { Units } from '../units/units';
+
+/** The same list for as long as none of its documents changes. The workspace makes the project's list afresh on every
+ * render, so without this whatever is worked out from it would be worked out again on every frame of an animation. */
+export function useSteadyDocuments(documents: readonly CadDocument[]): readonly CadDocument[] {
+  const key = documents.map(item => `${item.id}@${item.versionId}`).join(' ');
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by each document's version, which every edit changes.
+  return useMemo(() => documents, [key]);
+}
 
 /** A length typed into a cell, stored in millimetres as it is typed. What cannot be read stays in
  * the field, marked, and is not stored. */

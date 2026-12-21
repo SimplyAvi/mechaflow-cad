@@ -1071,6 +1071,19 @@ def test_a_measured_reference_that_cannot_be_right_is_refused(change: dict, said
         read_document(with_measurement(saved, {**MEASURED_REFERENCE, **change}))
 
 
+def test_a_measured_hand_round_trips_and_a_2_48_arm_opens_unchanged_with_no_hand() -> None:
+    handed = with_measurement(load("referenced.mfpart.json"), {**MEASURED_REFERENCE, "hand": {"lengthMm": 189, "breadthMm": 87}})
+    schema_validator().validate(handed)
+    assert dump_document(read_document(handed)) == handed
+    untyped = with_measurement(load("referenced.mfpart.json"), {**MEASURED_REFERENCE, "hand": {"lengthMm": None, "breadthMm": None}})
+    assert dump_document(read_document(untyped)) == untyped
+    for wrong in ({"lengthMm": 189, "breadthMm": -1}, {"lengthMm": 189}, {"lengthMm": 189, "breadthMm": 87, "widthMm": 80}):
+        with pytest.raises(ValueError):
+            read_document(with_measurement(load("referenced.mfpart.json"), {**MEASURED_REFERENCE, "hand": wrong}))
+    saved = with_measurement(load("referenced.mfpart.json"), MEASURED_REFERENCE)
+    assert dump_document(read_document({**saved, "schema_version": "2.48"})) == saved
+
+
 def _sealed(**changes: Any) -> dict[str, Any]:
     """The featured plate with one face seal groove on its top."""
 

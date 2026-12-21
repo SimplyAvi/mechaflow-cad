@@ -28,12 +28,14 @@ STANDARD_PARTS = ROOT / "data" / "standard-parts.seed.json"
 SYSTEM_TEMPLATES = ROOT / "data" / "system-templates.json"
 RATED_QUANTITIES = {"axialN", "shearN", "radialN", "torqueNm", "speedRpm", "temperatureC", "voltageV", "currentA", "powerW"}
 ELECTRICAL_QUANTITIES = {"voltageV", "currentA", "powerW"}
-HARDWARE_CATEGORIES = {"extrusion", "plunger", "phone", "tube"}
+HARDWARE_CATEGORIES = {"extrusion", "plunger", "phone", "tube", "constant-force"}
 ELECTRONICS_CATEGORIES = {"controller", "driver", "supply", "converter", "estop", "relay", "limit-switch", "fuse", "sensor"}
 # A library records what a maker or distributor publishes about a part, never whether anyone has it to sell.
 STOCK_CLAIM_RE = re.compile(r"in stock|out of stock|stock level|back-?order|availability|available now|ships (today|in)|lead time", re.IGNORECASE)
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# The kinds a reference can be, as src/references/entry.ts reads them: the app refuses to start on any other.
+REFERENCE_KINDS = frozenset({"standard", "regulation", "datasheet", "library-part", "advisory-rule"})
 ROLE_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 BACKEND_JOB_TYPES = {
     "import_design",
@@ -257,6 +259,7 @@ def validate_standard_parts(errors: list[str]) -> None:
             string_value(source.get(field), f"{label} {field}", errors)
         ensure(str(source.get("url", "")).startswith("https://"), f"{label} must link an https url", errors)
         ensure(bool(DATE_RE.match(str(source.get("retrievedOn", "")))), f"{label} needs a retrievedOn date", errors)
+        ensure(source.get("kind") in REFERENCE_KINDS, f"{label} kind must be one of {', '.join(sorted(REFERENCE_KINDS))}", errors)
 
     def known(source_id: Any, label: str) -> None:
         ensure(source_id in source_ids, f"{label} names a missing source: {source_id}", errors)

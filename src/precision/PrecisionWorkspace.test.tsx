@@ -35,7 +35,7 @@ vi.mock('./SceneController', () => ({ SceneController: class {
   setGlyphs = spies.setGlyphs;
   setRelations = spies.setRelations;
   setPicking = spies.setPicking;
-  setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} aimClient() { return null; }
+  setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} aimClient() { return null; }
   setPinning() {} setPin() {}
   setExploded = spies.setExploded;
   setPoses = spies.setPoses;
@@ -601,11 +601,11 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       const pictures = panel().getByRole('group', { name: 'Browse as' });
       expect(within(pictures).getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
       expect(panel().getByRole('listbox', { name: 'Parts' })).toHaveClass('is-pictures');
-      expect(listed()).toHaveLength(138);
+      expect(listed()).toHaveLength(141);
       expect(listed().every(option => option.querySelector('svg.part-picture'))).toBe(true);
       fireEvent.click(within(pictures).getByRole('button', { name: 'List' }));
       expect(panel().getByRole('listbox', { name: 'Parts' })).toHaveClass('is-list');
-      expect(listed()).toHaveLength(138);
+      expect(listed()).toHaveLength(141);
       // The chosen part is drawn with its sizes beside the facts, and its everyday names.
       fireEvent.click(panel().getByRole('option', { name: /608ZZ/ }));
       expect(panel().getByRole('img', { name: /Simplified outline of 608ZZ deep groove ball bearing/ })).toBeVisible();
@@ -649,7 +649,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       expect(listed()).toHaveLength(1);
       expect(listed()[0]).toHaveTextContent('M5 × 16 socket head cap screw');
       fireEvent.click(panel().getByRole('button', { name: 'Clear filters' }));
-      expect(listed()).toHaveLength(138);
+      expect(listed()).toHaveLength(141);
       fireEvent.change(panel().getByRole('combobox', { name: /Rated for at least/ }), { target: { value: 'torqueNm' } });
       type(/^Torque needed/, '1');
       // The motor that gives it, and the couplings rated to carry it.

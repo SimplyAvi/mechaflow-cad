@@ -29,7 +29,7 @@ describe('loading the library', () => {
       'screw', 'nut', 'washer', 'pin', 'bearing', 'cable', 'motor',
       'controller', 'driver', 'supply', 'converter', 'estop', 'relay', 'limit-switch', 'fuse', 'sensor',
       'insert', 'rivet', 'spring', 'coupling',
-      'extrusion', 'plunger', 'phone', 'tube',
+      'extrusion', 'plunger', 'phone', 'tube', 'constant-force',
       'cell', 'battery',
     ]));
     expect(new Set(items.map(entry => entry.itemId)).size).toBe(items.length);
@@ -62,12 +62,14 @@ describe('loading the library', () => {
   it('carries a published mass, and none where the source leaves the size blank', () => {
     expect(item('iso4762-m5x16-8.8').mass).toEqual({ g: 3.45, sourceId: 'aspen-din912' });
     expect(item('motor-nema17-17hs19-2004s1').facts).toContainEqual(['Mass', '390 g']);
-    // The emergency stop, one limit switch, the fuse, the extrusion and the ball plunger have no mass on the sheets used; they say so rather than guess.
+    // The emergency stop, one limit switch, the fuse, the extrusion, the ball plunger and the constant-force springs have no mass on the sheets used;
+    // they say so rather than guess.
     // A cable is bought by the length, so it has no mass of its own.
     expect(items.filter(entry => entry.category === 'cable').map(entry => entry.mass)).toEqual(Array(7).fill(null));
     expect(items.filter(entry => !entry.mass && entry.category !== 'cable').map(entry => entry.itemId)).toEqual([
       'iso4762-m5x8-8.8', 'iso4762-m8x12-8.8', 'estop-maple-pbs113', 'limit-switch-pololu-1403', 'fuse-eaton-atc-10',
       'extrusion-2020-610', 'extrusion-2020-300', 'extrusion-2020-270', 'plunger-ball-m5x12',
+      'constant-force-1845n1', 'constant-force-1845n2', 'constant-force-1845n4',
     ]);
   });
 

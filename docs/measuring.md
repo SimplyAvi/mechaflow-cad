@@ -180,6 +180,10 @@ What it does not work out:
 
 The shell prints lying down with the opening up, which is much stronger than standing on end; its curved underside then needs support, and the [printing check](3d-printing.md) reads Fail for the overhang rather than hiding it. It reads Fail for the liner too, for the tops of its vent holes as it stands on end. TPU is not rated for skin contact here, and foam's stiffness is a placeholder that makes an analysis of it mean little.
 
+## Hand assist
+
+With the cuff accepted, the **Hand assist** section sizes a wrist-driven hand assist from the hand's length and breadth: finger rings with soft linings, a back-of-hand piece, and tension cables to constant-force springs on the cuff, so raising the wrist opens stuck-closed fingers and lowering it closes them. Nothing is powered. It shows each figure with a plain pass or fail and plays a cup grab on a simulated person. See [hand assist](hand-assist.md).
+
 ## Before anyone wears it
 
 A design that holds a measured arm is worn, once a reading, a marked point, the posture or a note is in it: the part itself or, for an assembly, every part of your own in it, wherever else in the project that part is used. Standard parts and screws are not. A test ring and a cuff are worn too, and so is any assembly with a worn part in it. **Remove measurements** ends it for the design they were taken in, but not for a ring or a cuff, nor for a copy or library part already marked as worn (below): that mark stays. The note above shows under the document tabs while a worn design is open.

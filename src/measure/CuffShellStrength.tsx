@@ -1,5 +1,5 @@
 /* Whether the shell wall of the cuff in the table holds the arm's lift, and the thinnest wall that does. */
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { MeasuredReference } from '../precision/documents';
 import type { Units } from '../units/units';
 import { CUFF_LEAST_WALL_MM, type CuffSettings } from './cuff';
@@ -14,7 +14,8 @@ export function CuffShellStrength({ reference, settings, safetyFactor, shellKg, 
   const [loadCase, setLoadCase] = useState<CuffLoadCase>('arm');
   const [searched, setSearched] = useState<{ key: string; found: CuffWallSearch } | null>(null);
   const key = JSON.stringify([reference, settings, loadCase, safetyFactor]);
-  const judged = judgeCuffShell(reference, settings, loadCase, safetyFactor);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by everything it reads, as text.
+  const judged = useMemo(() => judgeCuffShell(reference, settings, loadCase, safetyFactor), [key]);
   // A search answers only for the numbers it was made with.
   const found = searched?.key === key ? searched.found : null;
   const saved = found?.ok && shellKg !== null ? shellKg * (1 - found.massRatio) : null;

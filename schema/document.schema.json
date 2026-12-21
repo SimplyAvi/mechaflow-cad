@@ -3609,6 +3609,44 @@
       "title": "GravityLoad",
       "type": "object"
     },
+    "HandMeasure": {
+      "additionalProperties": false,
+      "description": "A hand's two sizes by ruler, each null until typed: from the wrist crease to the tip of the middle finger,\nand across the knuckles of the four fingers (2.49).",
+      "properties": {
+        "lengthMm": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lengthmm"
+        },
+        "breadthMm": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Breadthmm"
+        }
+      },
+      "required": [
+        "lengthMm",
+        "breadthMm"
+      ],
+      "title": "HandMeasure",
+      "type": "object"
+    },
     "HeatTreatmentStep": {
       "additionalProperties": false,
       "properties": {
@@ -5487,6 +5525,10 @@
           "maxLength": 10000,
           "title": "Notes",
           "type": "string"
+        },
+        "hand": {
+          "$ref": "#/$defs/HandMeasure",
+          "default": null
         }
       },
       "required": [
@@ -9475,7 +9517,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.48",
+      "const": "2.49",
       "title": "Schema Version",
       "type": "string"
     },

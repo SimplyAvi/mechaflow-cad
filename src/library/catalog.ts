@@ -107,8 +107,8 @@ export interface Source {
 export type ElectronicsCategory = 'controller' | 'driver' | 'supply' | 'converter' | 'estop' | 'relay' | 'limit-switch' | 'fuse' | 'sensor';
 /** A battery cell, and a pack made of cells. */
 export type BatteryCategory = 'cell' | 'battery';
-/** Frame stock, a catch, a tube, and the envelope of a thing a design holds. */
-export type HardwareCategory = 'extrusion' | 'plunger' | 'phone' | 'tube';
+/** Frame stock, a catch, a tube, a spring that keeps a cable taut, and the envelope of a thing a design holds. */
+export type HardwareCategory = 'extrusion' | 'plunger' | 'phone' | 'tube' | 'constant-force';
 export type Category = 'screw' | 'nut' | 'washer' | 'pin' | 'insert' | 'rivet' | 'spring' | 'coupling' | 'bearing' | 'cable' | 'motor' | ElectronicsCategory | HardwareCategory | BatteryCategory;
 /** The loads it makes sense to state for each kind of part. A part with none and no rating has nothing to be checked against. */
 export const loadsAsked: Record<Category, LoadQuantity[]> = {
@@ -123,7 +123,7 @@ export const loadsAsked: Record<Category, LoadQuantity[]> = {
   bearing: ['radialN', 'axialN', 'speedRpm'],
   cable: ['axialN'],
   motor: ['torqueNm', 'speedRpm', 'radialN', 'axialN', 'temperatureC'],
-  extrusion: [], plunger: [], phone: [], tube: [],
+  extrusion: [], plunger: [], phone: [], tube: [], 'constant-force': [],
   // A cell or a pack is rated for the temperature it works in; its voltage and current are read from the ratings.
   cell: ['temperatureC'], battery: ['temperatureC'],
   // What makes an arm run is rated for a temperature; its voltage, current and power are read from the ratings, not stated as a load.
@@ -135,7 +135,7 @@ export const categoryLabels: Record<Category, string> = {
   bearing: 'Bearings', cable: 'Tension cables', motor: 'Motors',
   controller: 'Controller boards', driver: 'Stepper drivers', supply: 'Power supplies', converter: 'DC-DC converters',
   estop: 'Emergency stops', relay: 'Relays', 'limit-switch': 'Limit switches', fuse: 'Fuses',
-  sensor: 'Motion sensors', extrusion: 'Extrusions', plunger: 'Ball plungers', phone: 'Phones', tube: 'Tubes',
+  sensor: 'Motion sensors', extrusion: 'Extrusions', plunger: 'Ball plungers', phone: 'Phones', tube: 'Tubes', 'constant-force': 'Constant-force springs',
   cell: 'Battery cells', battery: 'Battery packs',
 };
 /** The parts that make an arm run rather than hold it together: boards, supplies, switches and protection. */
@@ -474,9 +474,9 @@ function electronics(): LibraryItem[] {
   });
 }
 
-const hardwareColor: Record<HardwareCategory, string> = { extrusion: '#b9c0c8', plunger: '#3b4656', phone: '#1f2733', tube: '#20242b' };
+const hardwareColor: Record<HardwareCategory, string> = { extrusion: '#b9c0c8', plunger: '#3b4656', phone: '#1f2733', tube: '#20242b', 'constant-force': '#9aa4b1' };
 
-/** Frame stock, ball plungers and phones: what a stand or a rig is built from and holds, with nothing rated. */
+/** Frame stock, ball plungers, constant-force springs and phones: what a stand, a rig or a worn assist is built from and holds, with nothing rated. */
 function hardware(): LibraryItem[] {
   return (data.hardware as unknown as EnvelopePartData[]).map((part): LibraryItem => {
     const category = part.category as HardwareCategory;
