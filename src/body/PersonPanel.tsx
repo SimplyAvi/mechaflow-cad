@@ -8,7 +8,7 @@ import { HEIGHT_RANGE_MM } from './proportions';
 import type { PersonBrief } from '../precision/documents';
 import './body.css';
 
-export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOpenMeasure, hasMeasurements, onClose }: {
+export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOpenMeasure, onOpenStandard, hasMeasurements, onClose }: {
   person: PersonBrief;
   /** How many checks the person's region leaves out of the Checks panel. */
   hidden: number;
@@ -17,6 +17,8 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
   onShowAll: (on: boolean) => void;
   onHeight: (heightMm: number) => void;
   onOpenMeasure: () => void;
+  /** For the hand or wrist: open the hand assist standard. */
+  onOpenStandard?: () => void;
   /** Whether the design holds an arm that was measured or simulated. */
   hasMeasurements: boolean;
   onClose: () => void;
@@ -64,6 +66,10 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
 
       <section aria-label="Tools for this part of the body">
         <h3>Tools</h3>
+        {onOpenStandard && <>
+          <p><strong>Hand assist standard.</strong> Seven steps from their measurements to the parts of a hand assist their own wrist works, with no motor. Each step says what it decided and why.</p>
+          <button type="button" onClick={onOpenStandard}>Open the hand assist standard</button>
+        </>}
         {photos ? <ul className="person-tools">
           <li><strong>Forearm cuff.</strong> A padded cuff made to the measured arm, with a soft liner against the skin, so a cable can pull without rubbing.</li>
           <li><strong>Wrist control.</strong> Under Explode and motion on the ribbon: the wrist opens and closes a gripper, and it needs a gripper in the design.</li>

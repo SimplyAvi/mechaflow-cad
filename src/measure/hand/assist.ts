@@ -64,7 +64,7 @@ export const mmHg = (kPa: number) => kPa / KPA_PER_MMHG;
  * and a lining with a PTFE strip under the cable it should be near it, but it is not measured. */
 export const FRICTION = 0.1;
 /** The pull that starts to open a closed finger, against the pull that straightens it: assumed, it grows as it opens. */
-const PULL_AT_CLOSED = 0.5;
+export const PULL_AT_CLOSED = 0.5;
 
 /** A figure and whether it is within its limit. */
 export interface Check {

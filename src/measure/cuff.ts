@@ -807,7 +807,8 @@ const cuffAt = (layout: CuffLayout): Vec3 => [0, 0, tidy(AXIS_HEIGHT_MM - layout
 const linerTitle = (settings: CuffSettings) => `Cuff liner, ${mm(settings.gapMm)} ${settings.liner === 'foam' ? 'foam' : 'soft TPU'}`;
 export const PRESSURE_NOT_CHECKED = 'Skin pressure: not checked. Nothing here works out how hard the cuff or its straps press, and no pressure is known to be safe.';
 
-function shellRationale(settings: CuffSettings, layout: CuffLayout): string[] {
+/** Why the cuff shell is drawn as it is, as its proposal says. */
+export function shellRationale(settings: CuffSettings, layout: CuffLayout): string[] {
   const holes = (rows: VentRow[]) => rows.reduce((sum, row) => sum + row.count, 0);
   const vents = holes(layout.bottom) + 2 * holes(layout.side);
   const reliefs = layout.reliefs.length;

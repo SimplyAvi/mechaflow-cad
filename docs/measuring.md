@@ -182,7 +182,7 @@ The shell prints lying down with the opening up, which is much stronger than sta
 
 ## Hand assist
 
-With the cuff accepted, the **Hand assist** section sizes a wrist-driven hand assist from the hand's length and breadth: finger rings with soft linings, a back-of-hand piece, and tension cables to constant-force springs on the cuff, so raising the wrist opens stuck-closed fingers and lowering it closes them. Nothing is powered. It shows each figure with a plain pass or fail and plays a cup grab on a simulated person. See [hand assist](hand-assist.md).
+With the cuff accepted, the **Hand assist** section sizes a wrist-driven hand assist from the hand's length and breadth: finger rings with soft linings, a back-of-hand piece, and tension cables to constant-force springs on the cuff, so raising the wrist opens stuck-closed fingers and lowering it closes them. Nothing is powered. It shows each figure with a plain pass or fail and plays a cup grab on a simulated person. See [hand assist](hand-assist.md). A design for a person's hand or wrist is taken through it step by step by the [hand assist standard](hand-assist-standard.md), which the measured forearm leads on to.
 
 ## Before anyone wears it
 

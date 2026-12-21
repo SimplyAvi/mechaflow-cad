@@ -6,6 +6,8 @@ It covers the hand, the wrist and the fingers only. The whole-arm features (link
 
 It is a design draft, not a medical device. A clinician must check fit, skin and joint movement before anyone wears it.
 
+The [hand assist standard](hand-assist-standard.md) is the repeatable way to make one for a person: seven steps from their measurements to the exported parts, each saying what it decided and why, with the same design every time for the same inputs. This page is what it makes.
+
 ## Starting
 
 Open **Measure arm** on an assembly with a measured arm and accept its forearm cuff. The springs sit on the cuff's shell. Under **Hand assist**, type the hand's two sizes, or take a sample arm's with one click:

@@ -118,7 +118,7 @@ import { HelpDialog } from './HelpDialog';
 import { isTextEntry, matchesShortcut, type Shortcut } from './keyboard';
 import { Ribbon } from './Ribbon';
 import { StartChoices } from './StartChoices';
-import type { SampleArm } from '../measure/sample/arms';
+import { sampleArm as sampleArmById, type SampleArm } from '../measure/sample/arms';
 import { sampleReference } from '../measure/sample/reference';
 import { SampleArmDialog } from '../measure/sample/SampleArmDialog';
 import { workspaceCommands, type Command } from './commands';
@@ -146,7 +146,13 @@ import { cuffRecord, placedCuff, proposeCuff, updateCuff, type CuffSettings } fr
 import type { HandAssistSettings } from '../measure/hand/assist';
 import { HandAssistBar } from '../measure/hand/HandAssistBar';
 import { handModel, handSizesOf } from '../measure/hand/handShape';
-import { assistFor, assistLayoutFor, handAssistSettingsOf, placedHandAssist, placeOf, proposeHandAssist, updateHandAssist } from '../measure/hand/parts';
+import { assistFor, assistLayoutFor, handAssistSettingsOf, placedHandAssist, placeOf, proposeHandAssist, updateHandAssist, withHandAssistSettings } from '../measure/hand/parts';
+import { StandardPanel, type StandardExport } from '../measure/hand/StandardPanel';
+import { madeParts, standardFiles } from '../measure/hand/standardExport';
+import { fitCuff, makeStep, stepInfo, updateToStandard, type StandardDesign } from '../measure/hand/standard';
+import { sampleOf } from '../measure/sample/reference';
+import { saveFile } from '../print/saveFile';
+import { zip } from '../print/zip';
 import { handScene } from '../measure/hand/sim';
 import { forearmSections, restView, simFrame, simView } from '../measure/hand/view';
 import { useLayout, type LayoutTool } from '../layout/useLayout';
@@ -322,7 +328,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const required = requiredSafetyFactorOf(charter);
   /** Proposals, references, standard parts, a study, wiring, decisions, analyses and a print setup
    * share the right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | 'layout' | 'measure' | 'wrist' | 'person' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | 'layout' | 'measure' | 'wrist' | 'person' | 'standard' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -1128,6 +1134,61 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     closeMeasure();
   };
 
+  /* The hand assist standard: a design for a person's hand or wrist, taken step by step from its measurements to its
+   * parts. See docs/hand-assist-standard.md. */
+  const forHand = person?.region === 'hand' || person?.region === 'wrist';
+  const standardOpen = side === 'standard' && activeDocument?.kind === 'assembly' && !sketching;
+  const openStandard = () => {
+    setSide('standard');
+    if (!roomForTree()) setTreeOpen(false);
+  };
+  const closeStandard = () => { setSide(null); focusViewport(); };
+  /** Measuring from the standard: the table, and the photos at once when asked. */
+  const measureForStandard = (photos: boolean) => {
+    if (!activeDocument) return;
+    if (photos) setPhotosFor(activeDocument.id);
+    openMeasure();
+  };
+  /** Typing a figure is one Undo step, as typing a reading is. */
+  const typingFigure = useRef<{ field: string; made: CadDocument } | null>(null);
+  const setStandardFigures = (settings: HandAssistSettings, field: string) => {
+    if (activeDocument?.kind !== 'assembly') return;
+    const next = withHandAssistSettings(activeDocument, settings);
+    const same = typingFigure.current?.field === field && typingFigure.current.made === activeDocument;
+    const made = same ? documents.amend(activeDocument, next, '') : documents.apply(next, 'Edit the wearer’s figures');
+    typingFigure.current = made ? { field, made } : null;
+  };
+  /** A step of the standard, done as one Undo step, or what stopped it said. */
+  const standardStep = (label: string, said: string, work: (assembly: AssemblyDocument) => AssemblyDocument) => {
+    if (activeDocument?.kind !== 'assembly') return;
+    try {
+      documents.apply(work(activeDocument), label, said);
+    } catch (cause) {
+      documents.announce(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+  const STEP_SAID = {
+    rings: 'The rings and their linings are on the hand. Next: the cables.',
+    cables: 'The back-of-hand piece is on and the cables are routed. Next: the springs.',
+    springs: 'The springs are on the cuff. Next: the checks.',
+  } as const;
+  /** How the last export of a design's parts went, for that design only. */
+  const [standardExport, setStandardExport] = useState<(StandardExport & { documentId: string }) | null>(null);
+  const exportStandard = async (design: StandardDesign) => {
+    if (activeDocument?.kind !== 'assembly') return;
+    const assembly = activeDocument;
+    try {
+      const entries = await standardFiles(design, assembly, projectWide(), modeling.meshSolid, (done, of) => setStandardExport({ documentId: assembly.id, done, of }));
+      const said = await saveFile(`hand-assist-${design.code}.zip`, zip(entries), 'application/zip');
+      setStandardExport(current => ({ documentId: assembly.id, done: current?.of ?? 0, of: current?.of ?? 0, file: said ? `${said}: the print files and the design sheet.` : 'Export cancelled.' }));
+      if (said) documents.announce(said);
+    } catch (cause) {
+      setStandardExport(current => ({ documentId: assembly.id, done: current?.done ?? 0, of: current?.of ?? 0, problem: cause instanceof Error ? cause.message : String(cause) }));
+    }
+  };
+  /** The simulated arm the design was started from, this session or as its notes say, whose hand's sizes can be taken. */
+  const standardArm = (sampledArm && sampleArmById(sampledArm)) || sampleOf(activeDocument?.measuredReference);
+
   const openReferences = (view: ReferencesView) => {
     if (!referencesOpen) referencesOpener.current = window.document.activeElement as HTMLElement | null;
     setReferencesView(view);
@@ -1815,6 +1876,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     onToggleReferences: () => referencesOpen ? closeReferences() : openReferences({ ...referencesView, focus: 'search' }),
     onOpen: () => openDialog.current?.showModal(), onNewDesign: () => setDesigning(true), onHelp: () => help.current?.showModal(),
     onDownload: download, wristOpen, onToggleWrist: () => wristOpen ? closeWrist() : openWrist(), measureOpen, onToggleMeasure: () => measureOpen ? closeMeasure() : openMeasure(),
+    standardOpen, onToggleStandard: forHand && activeDocument?.kind === 'assembly' ? () => standardOpen ? closeStandard() : openStandard() : null,
     onInsert: () => insertDialog.current?.showModal(),
     onOpenPart: openable && (() => void documents.openPart(openable)), openPartReason: bought ? nothingToModel : undefined,
     onToggleTree: () => setTreeOpen(open => !open), onToggleExploded: toggleExploded,
@@ -1966,7 +2028,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {activeDocument && isWorn(activeDocument) && <p className="worn-strip" role="note" aria-label="Before anyone wears this">{WORN_NOTE}</p>}
     </div>
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen || layoutOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}${wristOpen ? ' has-queue' : ''}${personOpen ? ' has-queue has-person' : ''}${measureOpen ? ' has-queue has-measure' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen || layoutOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}${wristOpen ? ' has-queue' : ''}${personOpen ? ' has-queue has-person' : ''}${measureOpen ? ' has-queue has-measure' : ''}${standardOpen ? ' has-queue has-standard' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -2185,12 +2247,26 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onWiring={() => { setSide('wiring'); if (!roomForTree()) setTreeOpen(false); }} onClose={closeWrist} />}
       {personOpen && person && <PersonPanel key={activeDocument!.id} person={person} hidden={shownChecks?.narrowedTo?.hidden ?? 0} showAll={allChecks} onShowAll={setAllChecks}
         hasMeasurements={Boolean(activeDocument!.measuredReference)} onOpenMeasure={openMeasure} onClose={closePerson}
+        onOpenStandard={forHand && activeDocument!.kind === 'assembly' ? openStandard : undefined}
         onHeight={heightMm => documents.apply(withPerson(activeDocument as AssemblyDocument, { ...person, heightMm }), 'Set standing height', `Standing height is now ${(heightMm / 10).toFixed(0)} cm.`)} />}
       {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching} safetyFactor={safetyFactor.value} rebuilt={assembling.rebuilt}
         onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)}
         onProposeCuff={proposeForearmCuff} onReviewCuff={reviewCuff} onUpdateCuff={updateForearmCuff}
         onProposeHand={proposeHand} onUpdateHand={updateHand} onPlayHand={playHand} onOpenWrist={openWrist} onRemove={removeMeasured} onClose={closeMeasure}
-        sample={sampledArm ? { armId: sampledArm, open: photosFor === activeDocument!.id, onOpened: photosOpened } : undefined} />}
+        sample={sampledArm ? { armId: sampledArm, open: photosFor === activeDocument!.id, onOpened: photosOpened } : undefined}
+        askPhotos={{ open: !sampledArm && photosFor === activeDocument!.id, onOpened: photosOpened }}
+        onStandard={forHand && activeDocument!.kind === 'assembly' ? openStandard : undefined} />}
+      {standardOpen && <StandardPanel key={activeDocument!.id} document={activeDocument as AssemblyDocument} documents={projectWide()} session={measure} units={quantities}
+        locked={sketching} title={person ? personTitle(person) : activeDocument!.name}
+        sampleHand={standardArm ? { lengthMm: standardArm.handLengthMm, breadthMm: standardArm.handBreadthMm } : null}
+        exporting={standardExport?.documentId === activeDocument!.id ? standardExport : null}
+        worn={wornGate(activeDocument!, madeParts(activeDocument as AssemblyDocument, projectWide()).map(item => item.part), next => documents.apply(next, 'Clinician check'))} playing={simulating}
+        onMeasure={measureForStandard} onSettings={setStandardFigures} onEndField={() => { typingFigure.current = null; }}
+        onFitCuff={() => standardStep('Fit forearm cuff', 'The forearm cuff is in the design. Next: the finger rings and linings.', fitCuff)}
+        onMake={step => standardStep(stepInfo(step).title, STEP_SAID[step], assembly => makeStep(assembly, step))}
+        onUpdate={() => standardStep('Update to these measurements', 'Made again to these measurements and figures.', assembly => updateToStandard(assembly, projectWide()))}
+        onPlay={() => { if (activeDocument?.kind === 'assembly') playHand(handAssistSettingsOf(activeDocument)); }}
+        onOpenWrist={openWrist} onExport={design => void exportStandard(design)} onClose={closeStandard} />}
       {trying && <SampleArmDialog units={quantities} side={samplePerson?.side ?? null} onChoose={startSample} onClose={() => { setTrying(false); setSamplePerson(null); }} />}
       {layoutOpen && <LayoutPanel session={drawing} assembly={assembling.shown!} units={quantities} locked={sketching} onClose={closeLayout}
         onDragStarter={dragStarter} onAddStarter={addStarterLayout}

@@ -114,3 +114,4 @@
 .precision-app .start-sizing .person-sizes + .start-note { margin-top: 10px; }
 /* Once the sentence is being read into questions, they are the whole card, as before. */
 .start:has(.intent-questions) .start-way { display: none; }
+.precision-app .start .person-choices + .start-note { margin: 12px 0 0; }

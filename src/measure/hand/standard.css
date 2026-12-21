@@ -1,0 +1,102 @@
+/* The hand assist standard: a worksheet beside the view, one step at a time. The amber of the hand assist marks what
+ * the standard decided; blue is done, red fails, as everywhere else. */
+
+.precision-stage.has-queue.has-standard { grid-template-columns: minmax(0, 1fr) 392px; }
+.precision-stage.has-dock.has-queue.has-standard { grid-template-columns: 248px minmax(0, 1fr) 392px; }
+
+.standard-panel { --standard-accent: #c98a00; overflow: hidden; }
+.standard-panel .queue-heading { position: static; flex: none; }
+.standard-panel .queue-heading > span { color: var(--standard-accent); font-weight: 700; letter-spacing: 0.04em; }
+
+.standard-head { flex: none; display: grid; gap: 2px; margin: 0 12px; padding: 8px 10px; border-left: 3px solid var(--standard-accent); border-radius: 0 6px 6px 0; background: #fff8e6; }
+.precision-app .standard-for { color: var(--pw-graphite); font-size: 13px; font-weight: 600; }
+.precision-app .standard-code { color: var(--pw-muted); font-size: 12px; }
+.standard-code strong { color: #4f3a00; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; letter-spacing: 0.04em; }
+
+/* The seven steps as dots on a line: done blue with a tick, the one on show ringed, one that fails red. */
+.standard-rail { flex: none; padding: 10px 8px 4px; }
+.standard-rail ol { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.standard-rail ol::before { content: ""; position: absolute; top: 15px; right: 7%; left: 7%; height: 2px; background: var(--pw-line); }
+.standard-rail li { position: relative; display: grid; }
+.precision-app .standard-rail button { display: grid; justify-items: center; gap: 3px; min-height: 0; padding: 2px 0 4px; border-radius: 6px; color: var(--pw-muted); }
+.standard-dot {
+  display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--pw-line); border-radius: 50%; background: white;
+  color: var(--pw-muted); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;
+  transition: background-color 180ms ease-out, border-color 180ms ease-out, color 180ms ease-out, transform 180ms ease-out;
+}
+.standard-short { font-size: 10.5px; line-height: 1.2; }
+.standard-rail li[data-state="done"] .standard-dot, .standard-rail li[data-state="pass"] .standard-dot { border-color: var(--pw-blue); background: var(--pw-blue); color: white; }
+.standard-rail li[data-state="next"] .standard-dot { border-color: var(--standard-accent); color: #4f3a00; }
+.standard-rail li[data-state="update"] .standard-dot { border-color: var(--standard-accent); background: #fff1cc; color: #4f3a00; }
+.standard-rail li[data-state="fail"] .standard-dot { border-color: var(--pw-over); background: var(--pw-over); color: white; }
+.precision-app .standard-rail button[aria-current="step"] { color: var(--pw-graphite); font-weight: 600; }
+.standard-rail button[aria-current="step"] .standard-dot { transform: scale(1.12); box-shadow: 0 0 0 3px #26344426; }
+.precision-app .standard-rail button:hover:not(:disabled) { background: transparent; }
+.standard-rail button:hover .standard-dot { border-color: var(--pw-graphite); }
+
+.standard-scroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 14px 20px; font-size: 12px; }
+.standard-step { animation: standard-in 200ms ease-out; }
+@keyframes standard-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.precision-app .standard-number { margin-top: 6px; color: var(--standard-accent); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.precision-app .standard-step h3 { margin: 2px 0 4px; color: var(--pw-graphite); font-size: 16px; font-weight: 600; line-height: 1.3; outline: none; }
+.precision-app .standard-aim { color: var(--pw-muted); }
+.precision-app .standard-step h4 { margin: 18px 0 6px; color: var(--pw-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+
+.precision-app .standard-status { margin: 10px 0 0; padding: 7px 10px; border-left: 3px solid var(--pw-line); border-radius: 0 6px 6px 0; background: #f2f5f8; color: var(--pw-graphite); }
+.precision-app .standard-status[data-state="done"], .precision-app .standard-status[data-state="pass"] { border-color: var(--pw-blue); background: #eef4fb; }
+.precision-app .standard-status[data-state="update"] { border-color: var(--standard-accent); background: #fff8e6; }
+.precision-app .standard-status[data-state="fail"] { border-color: var(--pw-over); background: #fdf1ef; }
+.precision-app .standard-problem { margin: 8px 0 0; padding: 6px 10px; border-left: 3px solid var(--pw-over); background: #fdf1ef; color: #7d1d12; }
+
+.standard-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.precision-app .standard-actions button { border-color: var(--pw-line); background: white; }
+.precision-app .standard-actions button.is-primary { border-color: var(--pw-graphite); background: var(--pw-graphite); color: white; }
+.precision-app .standard-actions button.is-primary:hover:not(:disabled) { background: #1a2633; }
+.precision-app .standard-actions .measure-note { flex-basis: 100%; }
+
+.standard-fields { margin: 12px 0 0; padding: 0; border: 0; }
+.standard-fields legend { padding: 0 0 4px; color: var(--pw-graphite); font-weight: 600; }
+.standard-figure { display: flex; flex-direction: column; justify-content: flex-end; }
+.standard-fields input[type="text"] { box-sizing: border-box; width: 100%; min-height: 30px; padding: 3px 8px; border: 1px solid var(--pw-line); border-radius: 5px; font: inherit; }
+.standard-fields input[aria-invalid="true"] { border-color: var(--pw-over); background: #fdf1ef; }
+.standard-choice { display: grid; gap: 3px; margin-top: 12px; color: var(--pw-muted); font-size: 11px; }
+.precision-app .standard-choice select { border-color: var(--pw-line); background: white; color: var(--pw-graphite); font-size: 12px; }
+
+.standard-decided { display: grid; margin: 0; }
+.standard-decided > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px dotted var(--pw-line); }
+.standard-decided dt { color: var(--pw-muted); }
+.standard-decided dd { margin: 0; color: var(--pw-graphite); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+
+.standard-table { width: 100%; margin: 12px 0 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.standard-table caption { padding-bottom: 4px; color: var(--pw-graphite); font-weight: 600; text-align: left; }
+.standard-table th, .standard-table td { padding: 4px 4px 4px 0; border-bottom: 1px solid var(--pw-line); text-align: right; vertical-align: top; }
+.standard-table thead th { color: var(--pw-muted); font-size: 10.5px; font-weight: 600; }
+.standard-table tbody th { color: var(--pw-graphite); font-weight: 500; text-align: left; }
+
+.standard-why { margin: 0; padding-left: 16px; color: var(--pw-graphite); }
+.standard-why li + li { margin-top: 5px; }
+.standard-why li::marker { color: var(--standard-accent); }
+
+.standard-fix { margin-top: 10px; padding: 8px 10px; border: 1px solid #f0c2bb; border-radius: 6px; background: #fffafa; }
+.precision-app .standard-fix p { margin: 0; }
+.standard-fix ul { margin: 6px 0 0; padding-left: 16px; }
+.standard-fix li + li { margin-top: 4px; }
+.standard-checks { margin-top: 12px; }
+.standard-tick { margin-top: 12px; }
+
+.standard-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--pw-line); background: var(--pw-surface); }
+.standard-foot span { flex: 1; color: var(--pw-muted); font-size: 11px; text-align: center; }
+.precision-app .standard-foot button { min-height: 30px; border-color: var(--pw-line); background: white; }
+
+@media (max-width: 1100px) {
+  .precision-stage.has-queue.has-standard { grid-template-columns: minmax(0, 1fr) 340px; }
+  .precision-stage.has-dock.has-queue.has-standard { grid-template-columns: 208px minmax(0, 1fr) 340px; }
+}
+@media (max-width: 760px) {
+  .precision-stage.has-queue.has-standard, .precision-stage.has-dock.has-queue.has-standard { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 40%) minmax(0, 60%); }
+  .precision-app .standard-panel { border-top: 1px solid var(--pw-line); border-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .standard-step { animation: none; }
+  .standard-dot { transition: none; }
+}

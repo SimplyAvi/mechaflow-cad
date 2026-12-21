@@ -59,9 +59,13 @@ interface Props {
   onClose: () => void;
   /** The sample arm this design was started from: its photos are drawn rather than asked for. */
   sample?: { armId: string; /** Open the photos at once, as choosing the sample arm does. */ open: boolean; onOpened: () => void };
+  /** Open the photos at once, as the hand assist standard asks for a design of any arm. */
+  askPhotos?: { open: boolean; onOpened: () => void };
+  /** The design is for a person's hand or wrist: measuring leads on to the hand assist standard. */
+  onStandard?: () => void;
 }
 
-export function MeasurePanel({ session, document, documents: given, units, locked, safetyFactor, rebuilt, onMakeRings, onOpenRing, onProposeCuff, onReviewCuff, onUpdateCuff, onProposeHand, onUpdateHand, onPlayHand, onOpenWrist, onRemove, onClose, sample }: Props) {
+export function MeasurePanel({ session, document, documents: given, units, locked, safetyFactor, rebuilt, onMakeRings, onOpenRing, onProposeCuff, onReviewCuff, onUpdateCuff, onProposeHand, onUpdateHand, onPlayHand, onOpenWrist, onRemove, onClose, sample, askPhotos, onStandard }: Props) {
   const { reference, change, endField, focused, setFocused } = session;
   const documents = useSteadyDocuments(given);
   const id = useId();
@@ -73,9 +77,9 @@ export function MeasurePanel({ session, document, documents: given, units, locke
   const arm = sample ? sampleArm(sample.armId) : undefined;
   const drawn = useMemo(() => arm && samplePhotos(arm), [arm]);
   // Choosing a sample arm opens its photos at once, and says so, so closing them leaves them closed.
-  const opening = !!sample?.open && reference !== null;
+  const opening = (!!sample?.open || !!askPhotos?.open) && reference !== null;
   if (opening && !photos) setPhotos(true);
-  const opened = sample?.onOpened;
+  const opened = sample?.open ? sample.onOpened : askPhotos?.onOpened;
   useEffect(() => {
     if (opening && photos) opened!();
   }, [opening, photos, opened]);
@@ -198,8 +202,15 @@ export function MeasurePanel({ session, document, documents: given, units, locke
         <button ref={photosButton} type="button" disabled={locked} onClick={() => setPhotos(true)}>Measure from photos…</button>
       </div>
       <p className="measure-drawn" role="status">{drawnText(shape, units)}</p>
+      {/* A design for a hand goes on to the standard, step by step. */}
+      {onStandard && ready >= 2 && <>
+        <p className="measure-note">{sample ? 'The simulated arm is measured.' : 'The forearm is measured.'} Next: the hand assist standard takes it from here, step by step.</p>
+        <div className="measure-actions">
+          <button type="button" className="is-primary" onClick={onStandard}>Continue the hand assist standard</button>
+        </div>
+      </>}
       {/* The sample walks on to a design, which lies further down the panel than the table just filled. */}
-      {sample && ready >= 2 && document.kind === 'assembly' && !pendingCuff(document) && !placedCuff(document, reference.id, documents).length && <>
+      {!onStandard && sample && ready >= 2 && document.kind === 'assembly' && !pendingCuff(document) && !placedCuff(document, reference.id, documents).length && <>
         <p className="measure-note">The sample arm is measured. Next: design its forearm cuff.</p>
         <div className="measure-actions">
           <button type="button" className="is-primary" onClick={event => {
