@@ -40,6 +40,7 @@ class SeedDataValidationTest(unittest.TestCase):
         breakages = {
             "names a missing source": lambda data: data["motors"][0]["ratings"][0].update(sourceId="nowhere"),
             "needs a retrievedOn date": lambda data: data["sources"][0].pop("retrievedOn"),
+            "kind must be one of": lambda data: data["sources"][0].update(kind="catalog"),
             "price must be positive": lambda data: data["bearings"][1]["price"].update(amountUsd=0),
             "mass must be positive": lambda data: data["washers"]["sizes"][0].update(massG=0),
             "mass names a missing source": lambda data: data["motors"][0].update(massSourceId="nowhere"),

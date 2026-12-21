@@ -19,7 +19,9 @@ export interface SampleArm {
   lengthPercentile: number;
   girthPercentile: number;
   forearmLengthMm: number;
+  /** From the wrist crease to the tip of the middle finger, and across the knuckles. */
   handLengthMm: number;
+  handBreadthMm: number;
   wristCircumferenceMm: number;
   forearmCircumferenceMm: number;
   bodyMassKg: number;

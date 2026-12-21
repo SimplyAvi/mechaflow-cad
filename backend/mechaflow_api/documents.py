@@ -1851,6 +1851,14 @@ class BodyPoint(DocumentModel):
     ]
 
 
+class HandMeasure(DocumentModel):
+    """A hand's two sizes by ruler, each null until typed: from the wrist crease to the tip of the middle finger,
+    and across the knuckles of the four fingers (2.49)."""
+
+    length_mm: Measure | None
+    breadth_mm: Measure | None
+
+
 class MeasuredReference(DocumentModel):
     id: Text
     kind: Literal["forearm"]
@@ -1860,6 +1868,8 @@ class MeasuredReference(DocumentModel):
     posture: Annotated[str, Field(max_length=4096)]
     taken_on: Annotated[str, Field(pattern=r"^([0-9]{4}-[0-9]{2}-[0-9]{2})?$")]
     notes: Annotated[str, Field(max_length=10000)]
+    # Optional (2.49): the hand past the wrist crease, for a hand assist.
+    hand: HandMeasure = Field(default=None)
 
     @model_validator(mode="after")
     def check_identities(self) -> MeasuredReference:
@@ -2834,6 +2844,7 @@ def upgrade_document(data: Any) -> Any:
     Version 2.48 added a layout cable's optional ``drive``: the joint whose motor winds it and its drum. Version 2.49
     added the layout's optional ``massTargetKg``, a stand-in's optional ``kgPerMetre`` and ``allowance`` and a cable's optional
     ``kgPerMetre``, and the assembly's optional ``person``: the region of the body it is for, its side and the standing height,
+    and a measured reference's optional ``hand``: its length and breadth, for a hand assist,
     so an earlier file changes its number alone.
     Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """

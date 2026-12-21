@@ -421,7 +421,12 @@ export interface MeasuredReference {
   /** The day the readings were taken, as YYYY-MM-DD, or empty. */
   takenOn: string;
   notes: string;
+  /** The hand past the wrist crease, for a hand assist (2.49). */
+  hand?: HandMeasure;
 }
+/** A hand's two sizes by ruler, each null until typed: from the wrist crease to the tip of the middle finger, and
+ * across the knuckles of the four fingers. */
+export interface HandMeasure { lengthMm: number | null; breadthMm: number | null }
 interface DocumentBase {
   id: string; name: string; revision: number; versionId: string;
   units: AuthoringUnit; metadata: Metadata;
