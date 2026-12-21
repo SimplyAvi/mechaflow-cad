@@ -17,7 +17,8 @@ import { addBox, addCable, addLink, addPoint, movePoint, removePoint, removeStan
 import { layoutOf, linkLengthMm, pointOf, standInOf, isLink } from './geometry';
 import { jointLoads, setGearRatio, type LoadContext } from './loads';
 import { bodyOf, mountOf, mountOn } from './mounts';
-import { followParts, linkRecordOf, STAND_IN_MATERIAL, turnIntoPart } from './parts';
+import { followParts, linkRecordOf, turnIntoPart } from './parts';
+import { DEFAULT_LINK_MATERIAL_ID, materialById } from './hollow';
 import { editDocument } from '../precision/documentFile';
 
 const context = (stated: Record<string, [number, string]> = {}): LoadContext => ({
@@ -34,7 +35,7 @@ function arm(upper = 200, fore = 150) {
   const layout = layoutOf(second.assembly);
   return { assembly: second.assembly, upper: first.standInId, fore: second.standInId, shoulder: layout.points[0]!.id, elbow: first.toId, tip: second.toId };
 }
-const barKg = (lengthMm: number) => lengthMm * 40 * 10 * 1e-9 * STAND_IN_MATERIAL.densityKgM3;
+const barKg = (lengthMm: number) => lengthMm * 40 * 10 * 1e-9 * materialById(DEFAULT_LINK_MATERIAL_ID)!.densityKgM3;
 const load = (assembly: AssemblyDocument, pointId: string, given = context()) => jointLoads(assembly, given).find(item => item.pointId === pointId)!;
 
 describe('drawing a layout', () => {
@@ -153,6 +154,13 @@ describe('what each joint has to give', () => {
     expect(load(boxed.assembly, shoulder).need!.missing).toEqual(['Box 1']);
     const weighed = updateStandIn(boxed.assembly, boxed.standInId, { massKg: 1 });
     expect(load(weighed, shoulder).need!.weightNm - load(assembly, shoulder).need!.weightNm).toBeCloseTo(STANDARD_GRAVITY * 0.35, 5);
+  });
+
+  it('starts a link\u2019s part in the material set for the link, and a plain one in PLA', () => {
+    const { assembly, fore } = arm();
+    expect(turnIntoPart(assembly, fore).part.material).toMatchObject({ materialId: 'mat-pla-generic' });
+    const aluminium = updateStandIn(assembly, fore, { materialId: 'mat-aluminum-6061-t6' });
+    expect(turnIntoPart(aluminium, fore).part.material).toMatchObject({ materialId: 'mat-aluminum-6061-t6' });
   });
 
   it.each(['link', 'box'] as const)('keeps the stated mass of a %s when it becomes a part, until the part is weighed', kind => {
