@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { sharedView } from '../library/view';
 import { requiredSafetyFactor, statedNeeds } from './needs';
-import { runChecks } from './run';
+import { narrowChecks, runChecks } from './run';
 import { registerChecks } from './registry';
 import type { CheckEntry, CheckInput, CheckState } from './types';
 import { METRIC } from '../units/units';
@@ -36,7 +36,8 @@ describe('the checks of a design for a person', () => {
   });
 
   it('leaves out only what passes, is not checked or is a note, among the checks that do not matter on that part of the body', () => {
-    const report = runChecks(input(stubbed()), { region: 'hand' });
+    const full = runChecks(input(stubbed()));
+    const report = narrowChecks(full, 'hand');
     const ids = report.checks.map(item => item.id);
     // The bearing seat check does not apply to a hand: a failure, a stale result and a need's check stay, the rest go.
     expect(ids).toEqual(expect.arrayContaining(['seat:fail', 'seat:old', 'seat:payload']));
@@ -46,10 +47,13 @@ describe('the checks of a design for a person', () => {
     expect(ids).toEqual(expect.arrayContaining(['grip:ok', 'grip:note']));
     expect(report.narrowedTo).toEqual({ region: 'hand', hidden: 2 });
     expect(report.toFix).toBe(2);
+    // Only the panel's view is narrowed: the full report still holds every check, for evidence, the report and export notes.
+    expect(full.checks.map(item => item.id)).toEqual(expect.arrayContaining(['seat:ok', 'seat:unchecked']));
+    expect(full.narrowedTo).toBeUndefined();
   });
 
   it('leaves the grip checks out of a design for the upper arm, and says how many it left out', () => {
-    const report = runChecks(input(stubbed()), { region: 'upper-arm' });
+    const report = narrowChecks(runChecks(input(stubbed())), 'upper-arm');
     expect(report.checks.map(item => item.id)).not.toContain('grip:ok');
     expect(report.narrowedTo).toEqual({ region: 'upper-arm', hidden: 4 });
   });

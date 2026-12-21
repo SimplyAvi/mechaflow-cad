@@ -89,7 +89,7 @@ import { crossingIn, proposePassage } from './wirePassage';
 import { heatAllowance } from './wireHeat';
 import type { FitView } from './fitMarkers';
 import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
-import { markedComponents, runChecks } from '../checks/run';
+import { markedComponents, narrowChecks, runChecks } from '../checks/run';
 import type { CheckMarkData } from '../checks/CheckMark';
 import type { CheckedPart, ShowTarget, StatedNeed } from '../checks/types';
 import { ProcessPanel } from './ProcessPanel';
@@ -1488,10 +1488,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     stated: statedFor, facesOf: modeling.facesOf, parts: distinct, partChecks: processChecks,
     unchosen: distinct.filter(item => !item.part.manufacturing && item.part.body).length,
     solvedRun: study => solvedRun(activeDocument.id, study), fit: fitState, wires: wireState, budgetRate: charter?.budgetRate ?? null,
-  }, { region: allChecks ? null : person?.region ?? null }) : null,
+  }) : null,
   // checkStamp stands for the kernel's solids, the studies' faces and the process rules.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [activeDocument, charter, statedFor, system, library.view, safetyFactor.value, solver.states, checkStamp, fitStamp, wireStamp, allChecks]);
+  [activeDocument, charter, statedFor, system, library.view, safetyFactor.value, solver.states, checkStamp, fitStamp, wireStamp]);
+  const shownChecks = useMemo(() => checkReport && person && !allChecks ? narrowChecks(checkReport, person.region) : checkReport, [checkReport, person, allChecks]);
   const trialsWanted = checkReport?.checks.flatMap(entry => entry.trials ?? []) ?? [];
   const trialsKey = trialsWanted.map(part => part.versionId).join();
   useEffect(() => setCheckTrials(trialsWanted), [trialsKey]); // eslint-disable-line react-hooks/exhaustive-deps -- a trial is named for what is in it.
@@ -2083,7 +2084,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onSetup={openSetup} onClose={closeSetup} />}
       {fitOpen && fitState && fitAssembly && <FitPanel assembly={fitAssembly} worn={isWorn(fitAssembly)} gate={wornGate(fitAssembly, partsOf(fitAssembly).filter(isWorn), next => documents.apply(next, 'Clinician check'))} state={fitState} entries={fitEntries} report={checkReport} focus={fitFocus}
         kernel={fitKernel} announce={documents.announce} onCheck={() => void fit.check(fitAssembly)} onShow={openFit} onClose={closeFit} />}
-      {checksOpen && checkReport && <ChecksPanel report={checkReport} parts={distinct} partChecks={processChecks} assembly={activeDocument.kind === 'assembly'}
+      {checksOpen && shownChecks && <ChecksPanel report={shownChecks} parts={distinct} partChecks={processChecks} assembly={activeDocument.kind === 'assembly'}
         safetyFactor={safetyFactor} canSetSafetyFactor={canSetProject} forPerson={person ? { noun: regionOf(person.region).noun, showAll: allChecks, onShowAll: setAllChecks } : undefined}
         budget={statedBudget ? { ...statedBudget, rate: budgetRateFor(charter, statedBudget.currency) } : null}
         onBudgetRate={rate => statedBudget && void projects.changeCharter(id, 'Budget rate', rate === null ? `The rate for ${statedBudget.currency} was cleared.` : `1 ${statedBudget.currency} is now ${rate} US dollars in this project.`,
@@ -2096,7 +2097,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {wristOpen && assembling.assembly && <WristPanel key={assembling.assembly.id} assembly={assembling.assembly} assembling={assembling}
         onSelect={instanceId => modeling.select({ kind: 'solid', id: instanceId })}
         onWiring={() => { setSide('wiring'); if (!roomForTree()) setTreeOpen(false); }} onClose={closeWrist} />}
-      {personOpen && person && <PersonPanel key={activeDocument!.id} person={person} hidden={checkReport?.narrowedTo?.hidden ?? 0} showAll={allChecks} onShowAll={setAllChecks}
+      {personOpen && person && <PersonPanel key={activeDocument!.id} person={person} hidden={shownChecks?.narrowedTo?.hidden ?? 0} showAll={allChecks} onShowAll={setAllChecks}
         hasMeasurements={Boolean(activeDocument!.measuredReference)} onOpenMeasure={openMeasure} onClose={closePerson}
         onHeight={heightMm => documents.apply(withPerson(activeDocument as AssemblyDocument, { ...person, heightMm }), 'Set standing height', `Standing height is now ${(heightMm / 10).toFixed(0)} cm.`)} />}
       {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching} safetyFactor={safetyFactor.value} rebuilt={assembling.rebuilt}

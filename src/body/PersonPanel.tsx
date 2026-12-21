@@ -25,6 +25,11 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
   const photos = measuresFromPhotos(person.region);
   const title = personTitle(person);
   const [height, setHeight] = useState(String(Math.round(person.heightMm / 10)));
+  const [shownFor, setShownFor] = useState(person.heightMm);
+  if (shownFor !== person.heightMm) {
+    setShownFor(person.heightMm);
+    setHeight(String(Math.round(person.heightMm / 10)));
+  }
   const heightMm = Number(height) * 10;
   const heightOk = Number.isFinite(heightMm) && heightMm >= HEIGHT_RANGE_MM[0] && heightMm <= HEIGHT_RANGE_MM[1];
   const commit = () => { if (heightOk && Math.round(heightMm) !== Math.round(person.heightMm)) onHeight(Math.round(heightMm)); };
@@ -67,7 +72,7 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
 
       <section aria-label="Checks shown">
         <h3>Checks</h3>
-        <p>{showAll ? 'Every check is listed.' : `Only the checks that matter on the ${region.noun} are listed${hidden ? `. ${hidden} that do not apply are left out` : ''}. Anything that fails is always shown.`}</p>
+        <p>{showAll ? 'Every check is listed.' : `Only the checks that matter on the ${region.noun} are listed${hidden ? `. ${hidden} that ${hidden === 1 ? 'does' : 'do'} not apply ${hidden === 1 ? 'is' : 'are'} left out` : ''}. Anything that fails is always shown.`}</p>
         <label className="person-all"><input type="checkbox" checked={showAll} onChange={event => onShowAll(event.target.checked)} /> Show every check</label>
       </section>
     </div>

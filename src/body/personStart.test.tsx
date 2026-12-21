@@ -175,6 +175,10 @@ describe('designing for a person', () => {
     await waitFor(() => expect(within(person()).getByRole('list', { name: /Sizes of the upper arm/ })).toHaveTextContent('33.5 cm'));
     command('Undo');
     await waitFor(() => expect(within(person()).getByRole('list', { name: /Sizes of the upper arm/ })).toHaveTextContent('29.8 cm'));
+    // The field follows Undo too, so leaving it does not put the undone height back.
+    expect(height).toHaveValue(160);
+    fireEvent.blur(height);
+    expect(within(person()).getByRole('list', { name: /Sizes of the upper arm/ })).toHaveTextContent('29.8 cm');
 
     command('Save');
     await waitFor(() => expect(screen.getByRole('contentinfo')).toHaveTextContent('Saved Left upper arm'));
