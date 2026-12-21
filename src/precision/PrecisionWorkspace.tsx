@@ -41,6 +41,11 @@ import { componentMotions, movingJoints } from './motion';
 import type { MotionGlyph } from './MotionGlyphLayer';
 import { MotionPreviewBar } from './MotionPreviewBar';
 import { WristPanel } from './WristPanel';
+import { PersonPanel } from '../body/PersonPanel';
+import type { SizeHow } from '../body/PersonStart';
+import { personOf, personTitle, withPerson } from '../body/person';
+import { regionOf } from '../body/regions';
+import type { PersonBrief } from './documents';
 import { facingDirection, type StandardView } from './camera';
 import type { PlaneFrame, SolidPart, Vec3 } from './model';
 import type { EdgeReference, FaceReference } from './documents';
@@ -84,7 +89,7 @@ import { crossingIn, proposePassage } from './wirePassage';
 import { heatAllowance } from './wireHeat';
 import type { FitView } from './fitMarkers';
 import { requiredSafetyFactor, statedNeeds } from '../checks/needs';
-import { markedComponents, runChecks } from '../checks/run';
+import { markedComponents, narrowChecks, runChecks } from '../checks/run';
 import type { CheckMarkData } from '../checks/CheckMark';
 import type { CheckedPart, ShowTarget, StatedNeed } from '../checks/types';
 import { ProcessPanel } from './ProcessPanel';
@@ -310,7 +315,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const required = requiredSafetyFactorOf(charter);
   /** Proposals, references, standard parts, a study, wiring, decisions, analyses and a print setup
    * share the right edge, so one shows at a time. A project made just now opens on what was read from its purpose. */
-  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | 'layout' | 'measure' | 'wrist' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
+  const [side, setSide] = useState<'proposals' | 'references' | 'parts' | 'study' | 'wiring' | 'decisions' | 'analyses' | 'process' | 'print-file' | 'checks' | 'fit' | 'use' | 'layout' | 'measure' | 'wrist' | 'person' | null>(() => projects.createdId === id && suggested ? 'proposals' : null);
   const queueOpen = side === 'proposals';
   const referencesOpen = side === 'references';
   const partsOpen = side === 'parts';
@@ -894,6 +899,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     onSketch={() => { designDialog.current?.close(); setToSketch(documents.create('part')); }}
     onLayout={() => { designDialog.current?.close(); setLayoutId(documents.create('assembly')); focusViewport(); }}
     onMeasure={() => { designDialog.current?.close(); startMeasuring(); }}
+    onPerson={(person, how) => startPerson(person, how)}
     onStarter={starter => {
       const brief = starterBrief(starter.domain.id, starter.kind.id, intentDefaults(charter));
       const documentId = startDesign(brief, { drawn: true });
@@ -919,6 +925,23 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (!roomForTree()) setTreeOpen(false);
   };
   const closeMeasure = () => { setSide(null); measure.setFocused(null); focusViewport(); };
+  /** The person a design is for, picked on the body outline, and the design that was just made for one, until its panel is open. */
+  const [personId, setPersonId] = useState<string | null>(null);
+  /** The person whose simulated arm is being chosen. */
+  const [samplePerson, setSamplePerson] = useState<PersonBrief | null>(null);
+  const person = personOf(activeDocument);
+  const personOpen = side === 'person' && person !== null && !sketching;
+  /** Whether the Checks panel lists every check, not only the ones that matter on the person's part of the body. */
+  const [allChecks, setAllChecks] = useState(false);
+  const openPerson = () => {
+    setSide('person');
+    if (!roomForTree()) setTreeOpen(false);
+  };
+  const closePerson = () => { setSide(null); focusViewport(); };
+  const showPerson = useEffectEvent(() => { setPersonId(null); openPerson(); });
+  useEffect(() => {
+    if (personId && activeDocument?.id === personId) showPerson();
+  }, [personId, activeDocument?.id]);
   /** Open the measurement of the document on screen, or an empty table when it has none. */
   const openMeasure = () => {
     if (!activeDocument) return;
@@ -926,8 +949,15 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     showMeasure();
   };
   /** A new design that begins with the arm to make it around. */
-  const startMeasuring = () => {
-    setMeasureId(documents.startAssembly(blank => withReference(blank, newReference(localDay())), 'Add measurements', ''));
+  const startMeasuring = (person?: PersonBrief) => {
+    setMeasureId(documents.startAssembly(blank => withReference(person ? withPerson(blank, person, documents.freeName(personTitle(person))) : blank,
+      { ...newReference(localDay()), arm: person?.side ?? null }), 'Add measurements', ''));
+  };
+  const startPerson = (person: PersonBrief, how: SizeHow) => {
+    designDialog.current?.close();
+    if (how === 'photos') startMeasuring(person);
+    else if (how === 'sample') { setSamplePerson(person); setTrying(true); }
+    else setPersonId(documents.startAssembly(blank => withPerson(blank, person, documents.freeName(personTitle(person))), 'Start a design for a person', `Designing for the ${personTitle(person).toLowerCase()}.`));
   };
   /** The assembly just made to measure in, until its panel is open. */
   const [measureId, setMeasureId] = useState<string | null>(null);
@@ -937,7 +967,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const [photosFor, setPhotosFor] = useState<string | null>(null);
   const startSample = (arm: SampleArm) => {
     setTrying(false);
-    const documentId = documents.startAssembly(blank => withReference({ ...blank, name: documents.freeName(`Sample arm ${arm.id.slice(4)}`) }, sampleReference(arm, localDay())), 'Add measurements', '');
+    const person = samplePerson;
+    setSamplePerson(null);
+    const name = documents.freeName(person ? `${personTitle(person)}, sample arm ${arm.id.slice(4)}` : `Sample arm ${arm.id.slice(4)}`);
+    const documentId = documents.startAssembly(blank => {
+      const measured = withReference({ ...blank, name }, sampleReference(arm, localDay()));
+      return person ? withPerson(measured, person) : measured;
+    }, 'Add measurements', '');
     setSampled(current => new Map(current).set(documentId, arm.id));
     setPhotosFor(documentId);
     setMeasureId(documentId);
@@ -1456,6 +1492,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // checkStamp stands for the kernel's solids, the studies' faces and the process rules.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [activeDocument, charter, statedFor, system, library.view, safetyFactor.value, solver.states, checkStamp, fitStamp, wireStamp]);
+  const shownChecks = useMemo(() => checkReport && person && !allChecks ? narrowChecks(checkReport, person.region) : checkReport, [checkReport, person, allChecks]);
   const trialsWanted = checkReport?.checks.flatMap(entry => entry.trials ?? []) ?? [];
   const trialsKey = trialsWanted.map(part => part.versionId).join();
   useEffect(() => setCheckTrials(trialsWanted), [trialsKey]); // eslint-disable-line react-hooks/exhaustive-deps -- a trial is named for what is in it.
@@ -1846,7 +1883,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {activeDocument && isWorn(activeDocument) && <p className="worn-strip" role="note" aria-label="Before anyone wears this">{WORN_NOTE}</p>}
     </div>
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen || layoutOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}${wristOpen ? ' has-queue' : ''}${measureOpen ? ' has-queue has-measure' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen || layoutOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}${wristOpen ? ' has-queue' : ''}${personOpen ? ' has-queue has-person' : ''}${measureOpen ? ' has-queue has-measure' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -1915,6 +1952,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             onClose={() => { setMenu(null); focusViewport(); }} />;
         })()}
         {solids.length > 0 && !error && <SelectionFilterBar {...bar} />}
+        {person && !personOpen && !error && <button type="button" className="person-chip" aria-label={`Designing for a person: ${personTitle(person)}. Open details`} onClick={openPerson}>
+          <span>{personTitle(person)}</span><small>for a person</small>
+        </button>}
         {measuredArm && !error && !relation && <p className="measure-chip">{chipText(measuredView!.shape!, quantities)}</p>}
         {storage === 'opening' && !active && !error && <section className="precision-empty" data-workspace-overlay="true" aria-busy="true">
           <p>Opening saved documents…</p>
@@ -1952,8 +1992,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
               <button type="button" onClick={() => insertDialog.current?.showModal()}>Insert component…</button>
             </div>
           </> : <>
-            <h2 id="empty-title">{started ? 'Blank design' : 'This assembly is empty'}</h2>
-            <p>{treePending ? 'Its requirements are recorded and a part tree is proposed. Nothing is added until you accept.'
+            <h2 id="empty-title">{person ? `Designing for the ${personTitle(person).toLowerCase()}` : started ? 'Blank design' : 'This assembly is empty'}</h2>
+            <p>{person ? 'Add the parts it is made of: draw a part, take a standard one, or draw the layout. The body sizes are in the panel.' : treePending ? 'Its requirements are recorded and a part tree is proposed. Nothing is added until you accept.'
               : `${started ? 'Its requirements are recorded. ' : ''}Add parts you draw, saved parts or standard ones, then mate them to make them move. Or draw the machine first as links and joints.`}</p>
             <div className="empty-actions">
               {treePending ? <button type="button" onClick={() => {
@@ -2044,8 +2084,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onSetup={openSetup} onClose={closeSetup} />}
       {fitOpen && fitState && fitAssembly && <FitPanel assembly={fitAssembly} worn={isWorn(fitAssembly)} gate={wornGate(fitAssembly, partsOf(fitAssembly).filter(isWorn), next => documents.apply(next, 'Clinician check'))} state={fitState} entries={fitEntries} report={checkReport} focus={fitFocus}
         kernel={fitKernel} announce={documents.announce} onCheck={() => void fit.check(fitAssembly)} onShow={openFit} onClose={closeFit} />}
-      {checksOpen && checkReport && <ChecksPanel report={checkReport} parts={distinct} partChecks={processChecks} assembly={activeDocument.kind === 'assembly'}
-        safetyFactor={safetyFactor} canSetSafetyFactor={canSetProject}
+      {checksOpen && shownChecks && <ChecksPanel report={shownChecks} parts={distinct} partChecks={processChecks} assembly={activeDocument.kind === 'assembly'}
+        safetyFactor={safetyFactor} canSetSafetyFactor={canSetProject} forPerson={person ? { noun: regionOf(person.region).noun, showAll: allChecks, onShowAll: setAllChecks } : undefined}
         budget={statedBudget ? { ...statedBudget, rate: budgetRateFor(charter, statedBudget.currency) } : null}
         onBudgetRate={rate => statedBudget && void projects.changeCharter(id, 'Budget rate', rate === null ? `The rate for ${statedBudget.currency} was cleared.` : `1 ${statedBudget.currency} is now ${rate} US dollars in this project.`,
           current => withBudgetRate(current ?? newCharter('', 'typed'), statedBudget.currency, rate))}
@@ -2057,11 +2097,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {wristOpen && assembling.assembly && <WristPanel key={assembling.assembly.id} assembly={assembling.assembly} assembling={assembling}
         onSelect={instanceId => modeling.select({ kind: 'solid', id: instanceId })}
         onWiring={() => { setSide('wiring'); if (!roomForTree()) setTreeOpen(false); }} onClose={closeWrist} />}
+      {personOpen && person && <PersonPanel key={activeDocument!.id} person={person} hidden={shownChecks?.narrowedTo?.hidden ?? 0} showAll={allChecks} onShowAll={setAllChecks}
+        hasMeasurements={Boolean(activeDocument!.measuredReference)} onOpenMeasure={openMeasure} onClose={closePerson}
+        onHeight={heightMm => documents.apply(withPerson(activeDocument as AssemblyDocument, { ...person, heightMm }), 'Set standing height', `Standing height is now ${(heightMm / 10).toFixed(0)} cm.`)} />}
       {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching} safetyFactor={safetyFactor.value} rebuilt={assembling.rebuilt}
         onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)}
         onProposeCuff={proposeForearmCuff} onReviewCuff={reviewCuff} onUpdateCuff={updateForearmCuff} onRemove={removeMeasured} onClose={closeMeasure}
         sample={sampledArm ? { armId: sampledArm, open: photosFor === activeDocument!.id, onOpened: photosOpened } : undefined} />}
-      {trying && <SampleArmDialog units={quantities} onChoose={startSample} onClose={() => setTrying(false)} />}
+      {trying && <SampleArmDialog units={quantities} side={samplePerson?.side ?? null} onChoose={startSample} onClose={() => { setTrying(false); setSamplePerson(null); }} />}
       {layoutOpen && <LayoutPanel session={drawing} assembly={assembling.shown!} units={quantities} locked={sketching} onClose={closeLayout}
         onDragStarter={dragStarter} onAddStarter={addStarterLayout}
         onBrowseMotors={() => openParts('library')}

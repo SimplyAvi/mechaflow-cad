@@ -2316,6 +2316,31 @@ class WristControl(DocumentModel):
     open_hold_s: Annotated[float, Field(ge=0, le=5)]
 
 
+BodyRegion = Literal[
+    "head-neck", "shoulder", "upper-arm", "elbow", "forearm", "wrist", "hand", "trunk", "hip", "thigh", "knee", "lower-leg", "foot",
+]
+# The body regions there is one of: every other has a left and a right.
+_UNPAIRED_REGIONS = ("head-neck", "trunk")
+
+
+class PersonBrief(DocumentModel):
+    """The person a design is for, picked on the body outline: a region of the body, its side and the standing height.
+
+    The standard body proportions are scaled to ``height_mm``. ``side`` is null for the head and neck and the trunk,
+    and ``left`` or ``right`` for every region there are two of.
+    """
+
+    region: BodyRegion
+    side: Literal["left", "right"] | None
+    height_mm: Annotated[float, Field(ge=500, le=2500)]
+
+    @model_validator(mode="after")
+    def _side_matches_region(self) -> "PersonBrief":
+        if (self.side is None) != (self.region in _UNPAIRED_REGIONS):
+            raise ValueError("a region of the body has a side unless there is only one of it")
+        return self
+
+
 class LayoutJoint(DocumentModel):
     """What meets at a layout point moves about, or along, this unit axis."""
 
@@ -2505,6 +2530,8 @@ class AssemblyDocument(DocumentModel):
     grasp_point: GraspPoint = Field(default=None)
     # Optional (2.46): the wrist that opens and closes the gripper.
     wrist_control: WristControl = Field(default=None)
+    # Optional (2.49): the person and the part of their body the design is for.
+    person: PersonBrief = Field(default=None)
     # Optional (2.31): the machine drawn as joint points, stand-ins and tension cables.
     layout: Layout = Field(default=None)
     # Optional (2.25): pins left unconnected on purpose, each with its reason.
@@ -2806,7 +2833,8 @@ def upgrade_document(data: Any) -> Any:
     Version 2.47 added a layout link's optional ``hollow`` section and a stand-in's optional ``materialId``.
     Version 2.48 added a layout cable's optional ``drive``: the joint whose motor winds it and its drum. Version 2.49
     added the layout's optional ``massTargetKg``, a stand-in's optional ``kgPerMetre`` and ``allowance`` and a cable's optional
-    ``kgPerMetre``, so an earlier file changes its number alone.
+    ``kgPerMetre``, and the assembly's optional ``person``: the region of the body it is for, its side and the standing height,
+    so an earlier file changes its number alone.
     Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 

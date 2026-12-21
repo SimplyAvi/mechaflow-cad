@@ -415,6 +415,7 @@ describe('what a project is for', () => {
     expect(chip()).toHaveAccessibleName('Add a purpose for this project');
     expect(screen.queryByRole('region', { name: 'Project charter' })).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Standard robotics' }));
     for (const name of ['Sketch a part', 'Lay out a machine', 'Use a starter', 'Measure something']) expect(screen.getByRole('button', { name })).toBeEnabled();
   });
 
@@ -439,6 +440,7 @@ describe('what a project is for', () => {
   it('marks the starter it points at without moving the keyboard there', async () => {
     await workspace();
     await newProject('Hand', 'A robot hand for sorting parts');
+    fireEvent.click(screen.getByRole('button', { name: 'Standard robotics' }));
     fireEvent.click(screen.getByRole('button', { name: 'Use a starter' }));
     const starters = within(screen.getByRole('group', { name: 'Choose a starter' }));
     const marked = starters.getAllByRole('button', { description: /Suggested by your purpose/ });

@@ -45,6 +45,7 @@ const command = (name: string) => within(screen.getByRole('toolbar', { name: 'CA
 const tab = (name: RegExp) => fireEvent.click(within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('tab', { name }));
 const document = (name: RegExp) => within(screen.getByRole('navigation', { name: 'Open documents' })).getByRole('button', { name });
 const measureSomething = async () => {
+  fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Standard robotics' }));
   fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Measure something' }));
   await screen.findByRole('complementary', { name: 'Measure' });
 };
@@ -191,6 +192,7 @@ describe('measuring an arm', () => {
 
   it('opens from any design, and gives a part its rings in a new one', async () => {
     await workspace();
+    fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Standard robotics' }));
     fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Sketch a part' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'XY' })).toHaveFocus());
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -606,6 +608,7 @@ describe('the forearm cuff', () => {
 
   it('is proposed in a new design when the arm was measured in a part', async () => {
     await workspace();
+    fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Standard robotics' }));
     fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Sketch a part' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'XY' })).toHaveFocus());
     fireEvent.keyDown(window, { key: 'Escape' });

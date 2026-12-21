@@ -444,6 +444,7 @@ describe('undo, redo and the keyboard', () => {
 
   it('keeps focus on screen when the control that had it goes away', async () => {
     await workspace();
+    fireEvent.click(within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Standard robotics' }));
     const start = within(screen.getByRole('region', { name: 'Start a design' })).getByRole('button', { name: 'Sketch a part' });
     act(() => start.focus());
     fireEvent.click(start);

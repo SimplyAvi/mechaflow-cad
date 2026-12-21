@@ -1,0 +1,53 @@
+[
+  {
+    "name": "a region that is not on the outline",
+    "set": {
+      "/document/person/region": "tail"
+    }
+  },
+  {
+    "name": "a left or right with no region of its own to be on",
+    "set": {
+      "/document/person/region": "trunk"
+    }
+  },
+  {
+    "name": "a paired region with no side",
+    "set": {
+      "/document/person/side": null
+    }
+  },
+  {
+    "name": "a side that is neither",
+    "set": {
+      "/document/person/side": "middle"
+    }
+  },
+  {
+    "name": "a standing height no one has",
+    "set": {
+      "/document/person/heightMm": 100
+    }
+  },
+  {
+    "name": "a standing height taller than any person",
+    "set": {
+      "/document/person/heightMm": 9000
+    }
+  },
+  {
+    "name": "a person with no height",
+    "set": {
+      "/document/person": {
+        "region": "forearm",
+        "side": "left"
+      }
+    }
+  },
+  {
+    "name": "a person that is not one",
+    "set": {
+      "/document/person": "forearm"
+    }
+  }
+]

@@ -92,6 +92,8 @@
     "arm.workspace-intent",
     "arm.workspace-solids",
     "arm.wrist-control",
+    "body-start.person-start",
+    "body-start.robotics-start",
     "car.asks-kind",
     "car.blank-project",
     "car.cross-reference",

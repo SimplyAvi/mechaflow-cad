@@ -271,6 +271,10 @@ jobs:
             name: sample forearm, drawn and live photos
             limit_minutes: 3
             step_minutes: 5
+          - journey: body-start
+            name: body outline and standard robotics starts
+            limit_minutes: 3
+            step_minutes: 5
           - journey: ratchet
             name: ratchet, workspace scroll and reference features
             limit_minutes: 3

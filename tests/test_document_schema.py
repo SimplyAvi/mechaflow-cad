@@ -1015,6 +1015,29 @@ def test_a_layout_keeps_what_it_weighs_and_a_2_48_layout_opens_unchanged() -> No
             read_document(patched(saved, changes))
 
 
+def test_a_design_for_a_person_round_trips_and_the_head_and_trunk_have_no_side() -> None:
+    saved = load("personed.mfassembly.json")
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+    assert saved["document"]["person"] == {"region": "forearm", "side": "left", "heightMm": 1750}
+    for region in ("head-neck", "trunk"):
+        alone = patched(saved, {"/document/person/region": region, "/document/person/side": None})
+        assert dump_document(read_document(alone))["document"]["person"] == {"region": region, "side": None, "heightMm": 1750}
+
+
+@pytest.mark.parametrize("case", load("invalid-person-cases.json"), ids=lambda case: case["name"])
+def test_an_invalid_person_is_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("personed.mfassembly.json"), case["set"]))
+
+
+@pytest.mark.parametrize("version", ["2.46", "2.47", "2.48"])
+def test_an_earlier_assembly_opens_unchanged_as_the_current_version_without_a_person(version: str) -> None:
+    """2.49 adds only the assembly's optional person."""
+    saved = load("wristed.mfassembly.json")
+    assert dump_document(read_document({**saved, "schema_version": version})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
+
+
 def test_a_loft_round_trips_and_earlier_documents_open_unchanged_without_one() -> None:
     saved = load("lofted.mfpart.json")
     schema_validator().validate(saved)
