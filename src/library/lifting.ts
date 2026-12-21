@@ -7,6 +7,7 @@
  * table 4.1 (after Dempster, 1955): each segment's mass as a share of body mass, its centre of mass as a
  * share of its length from the joint nearer the body, and the forearm's density. Segment lengths as shares
  * of stature are figure 4.1 of the same book (after Drillis and Contini, 1966). */
+import { Vector3 } from 'three';
 import { armShape, ovalPoint, type Oval } from '../measure/armShape';
 import { domains } from '../intent/templates';
 import type { AssemblyDocument, MeasuredReference } from '../precision/documents';
@@ -111,3 +112,19 @@ export function personArm(reference?: MeasuredReference): PersonArm {
 /** The segments a joint carries with the load at `loadLeverM` from its axis, each at its own lever. */
 export const carriedSegments = (arm: PersonArm, loadLeverM: number): (Segment & { leverM: number })[] =>
   arm.segments.map(segment => ({ ...segment, leverM: loadLeverM - segment.behindLoadM })).filter(segment => segment.leverM > 0);
+
+/** The wearer's segments laid along the hanging upper arm and the level forearm, back from the hand. */
+export function foldedSegments(arm: PersonArm, hand: Vector3, elbow: Vector3, shoulder: Vector3): { name: SegmentName; kg: number; at: Vector3 }[] {
+  const legs = [{ to: elbow.clone().sub(hand), length: elbow.distanceTo(hand) }, { to: shoulder.clone().sub(elbow), length: shoulder.distanceTo(elbow) }];
+  const at = (behindMm: number) => {
+    let left = behindMm, place = hand.clone();
+    for (const leg of legs) {
+      if (left <= 0 || leg.length < 1e-6) break;
+      const step = Math.min(left, leg.length);
+      place.addScaledVector(leg.to, step / leg.length);
+      left -= step;
+    }
+    return place;
+  };
+  return arm.segments.map(segment => ({ name: segment.name, kg: segment.kg, at: at(segment.behindLoadM * 1000) }));
+}

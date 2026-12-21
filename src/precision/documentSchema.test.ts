@@ -652,6 +652,13 @@ describe('earlier saved documents', () => {
     expect((saveDocument(openDocument(JSON.parse(JSON.stringify(laidOut))).document) as { document: object }).document).not.toHaveProperty('liftLoadKg');
   });
 
+  // A file saved at 2.49 or 2.51 that already carries the optional lifting load keeps it, and takes the current number.
+  it.each(['2.49', '2.51'])('opens a %s file with a load set for lifting, keeping the load', version => {
+    const opened = openDocument({ ...lifted, schema_version: version });
+    expect(opened).toEqual({ ...lifted, schema_version: DOCUMENT_SCHEMA_VERSION });
+    expect((opened.document as AssemblyDocument).liftLoadKg).toBe(9.0718474);
+  });
+
   // 2.52 adds only the assembly's optional lifting load, so an earlier layout changes its number alone.
   it.each(['2.45', '2.46', '2.47', '2.48', '2.49', '2.50', '2.51'])('opens a %s layout unchanged as the current version', version => {
     expect(openDocument({ ...laidOut, schema_version: version })).toEqual({ ...laidOut, schema_version: DOCUMENT_SCHEMA_VERSION });

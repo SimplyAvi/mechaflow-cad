@@ -1,4 +1,4 @@
-// "This arm can lift X": the motor check solved backwards. The study's figures (docs/layout.md#what-the-arm-can-lift) are 26 lb with the
+// "This arm can lift X": the motor check solved backwards. The study's figures (docs/motor-torque.md#what-the-arm-can-lift) are 26 lb with the
 // arm straight out and 14.5 lb with the elbow bent (the study's 27 lb had the cable wrapping the elbow pulley, which a hanging upper arm does not allow); the others are worked here from statics and Winter's segment figures, never from the
 // code under test.
 import { describe, expect, it } from 'vitest';
@@ -10,9 +10,11 @@ import { openDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, type AssemblyDocument } from '../precision/documents';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { lightArm, poweredArm } from '../test/lightArm';
-import { addLink, setLiftLoad, updateCable, updateFitting, updateStandIn } from './edit';
+import { addLink, setLiftLoad, updateCable, updateFitting, updatePoint, updateStandIn } from './edit';
+import { turnIntoPart } from './parts';
+import type { StatedNeed } from '../checks/types';
 import { addStarter } from './starter';
-import { BEND_RAD, liftReadout, mostThatHolds } from './liftReadout';
+import { liftReadout, mostThatHolds } from './liftReadout';
 import { poseHung } from './bentPose';
 import { elbowOf, jointLoads, type LoadContext } from './loads';
 import { layoutOf } from './geometry';
@@ -159,8 +161,8 @@ function plainArm() {
 /** What each kilogram more in the hand adds to the torque a joint needs: its weight at the hand's distance, and the push to speed it up
  * over a quarter turn in the 5 s assumed (lifting.test.ts), worked here from the distance alone. */
 const perKg = (leverM: number) => STANDARD_GRAVITY * leverM + leverM ** 2 * 16 * (Math.PI / 2) / 25;
-const needAt = (assembly: AssemblyDocument, pointId: string, kg: number, bendRad?: number) =>
-  jointLoads({ ...assembly, liftLoadKg: kg }, { ...context, bendRad }).find(load => load.pointId === pointId)!.need!.totalNm;
+const needAt = (assembly: AssemblyDocument, pointId: string, kg: number, bent?: boolean) =>
+  jointLoads({ ...assembly, liftLoadKg: kg }, { ...context, bent }).find(load => load.pointId === pointId)!.need!.totalNm;
 
 describe('the arm’s own geometry in the figure, worked by hand', () => {
   it('has each kilogram in the hand ask for its weight at the hand’s distance, stretched out and folded', () => {
@@ -171,10 +173,8 @@ describe('the arm’s own geometry in the figure, worked by hand', () => {
     // Bent: the upper arm hangs, so gravity's lever is the forearm's 341 mm, while the hand is still 465 mm from the shoulder axis.
     const axisM = Math.hypot(0.316, 0.341);
     const bentPerKg = STANDARD_GRAVITY * 0.341 + axisM ** 2 * 16 * (Math.PI / 2) / 25;
-    for (const bend of [BEND_RAD, -BEND_RAD]) {
-      expect(needAt(assembly, shoulder, 2, bend) - needAt(assembly, shoulder, 1, bend)).toBeCloseTo(bentPerKg, 6);
-      expect(needAt(assembly, elbow, 2, bend)).toBeCloseTo(needAt(assembly, elbow, 2), 6);
-    }
+    expect(needAt(assembly, shoulder, 2, true) - needAt(assembly, shoulder, 1, true)).toBeCloseTo(bentPerKg, 6);
+    expect(needAt(assembly, elbow, 2, true)).toBeCloseTo(needAt(assembly, elbow, 2), 6);
   });
 
   it('hangs the upper arm and holds the forearm level, and lays the wearer along those two links', () => {
@@ -187,7 +187,7 @@ describe('the arm’s own geometry in the figure, worked by hand', () => {
     expect(at(elbow)[2]).toBeCloseTo(300 - 316, 3);
     expect(at(posed.assembly.layout!.points.at(-1)!.id)[0]).toBeCloseTo(341, 3);
     expect(at(posed.assembly.layout!.points.at(-1)!.id)[2]).toBeCloseTo(300 - 316, 3);
-    const bent = jointLoads({ ...assembly, liftLoadKg: pounds(25) }, { ...context, bendRad: BEND_RAD });
+    const bent = jointLoads({ ...assembly, liftLoadKg: pounds(25) }, { ...context, bent: true });
     const segments = bent.find(load => load.pointId === shoulder)!.need!.lift!.segments;
     const stature = 1.7, forearm = 0.146 * stature, hand = 0.108 * stature;
     const behindForearm = 0.506 * hand + (1 - 0.430) * forearm;
@@ -211,7 +211,7 @@ describe('the arm’s own geometry in the figure, worked by hand', () => {
     const bentPerKg = STANDARD_GRAVITY * 0.341 + axisM ** 2 * 16 * (Math.PI / 2) / 25;
     for (const [pose, slope, pointId] of [[readout.reach, perKg(0.657), shoulder], [readout.reach, perKg(0.341), elbow], [readout.bent!, bentPerKg, shoulder]] as const) {
       const found = pose.joints.find(joint => joint.pointId === pointId)!;
-      const bend = pose === readout.bent ? BEND_RAD : undefined;
+      const bend = pose === readout.bent;
       // required = need x safety factor, and the need is a line in the load with the lever worked above.
       const noLoad = needAt(assembly, pointId, 1e-9, bend);
       expect(found.maxKg).toBeCloseTo((capacityNm / 2 - noLoad) / slope, 3);
@@ -219,6 +219,33 @@ describe('the arm’s own geometry in the figure, worked by hand', () => {
     expect(readout.reach.limit!.pointId).toBe(shoulder);
     // Folded, the shoulder has less to lift: the hand is nearer.
     expect(readout.bent!.joints.find(joint => joint.pointId === shoulder)!.maxKg).toBeGreaterThan(readout.reach.joints.find(joint => joint.pointId === shoulder)!.maxKg);
+  });
+});
+
+describe('the bent pose of arms drawn another way', () => {
+  const bentOf = (assembly: AssemblyDocument, needs?: LoadContext['needs']) => liftReadout(assembly, { ...context, needs: needs ?? context.needs })!.bent!;
+  // Source: review finding, the bent pose turned only parts mounted on a point, so a forearm made into a part stayed straight out.
+  it('poses a forearm made into a part with the rest of the arm, so the figure is the same as for the drawn link', () => {
+    const { assembly } = plainArm();
+    const forearm = layoutOf(assembly).standIns[1]!.id;
+    const made = turnIntoPart(assembly, forearm).assembly;
+    // The part's own centre of mass sits a little off the link's middle, so the figures agree to a fraction of a pound, not exactly.
+    expect(Math.abs(lb(bentOf(made).maxKg!) - lb(bentOf(assembly).maxKg!))).toBeLessThan(0.2);
+  });
+
+  // Source: review finding, a stated reach is the stretched-out arm's and set the posed shoulder's lever.
+  it('is not moved by a stated reach, which describes the arm stretched out', () => {
+    const { assembly } = plainArm();
+    const reach = new Map([['reach', { id: 'reach', value: 0.66, unit: 'm' } as unknown as StatedNeed]]);
+    expect(bentOf(assembly, reach).maxKg).toBeCloseTo(bentOf(assembly).maxKg!, 6);
+  });
+
+  // Source: review finding, an arm that cannot be posed showed its drawn figure under Elbow bent.
+  it('says why there is no bent figure where the elbow cannot level the forearm', () => {
+    const { assembly, elbow } = plainArm();
+    const tilted = updatePoint(assembly, elbow, { joint: { kind: 'turns', axis: [Math.sqrt(3) / 2, 0, 0.5] } });
+    expect(poseHung(tilted)).toBeNull();
+    expect(liftReadout(tilted, context)).toMatchObject({ bent: null, bentWhy: expect.stringContaining('cannot be posed') });
   });
 });
 

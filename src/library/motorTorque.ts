@@ -2,7 +2,7 @@
  * a gear ratio, can. A rough, static estimate: the worst pose of everything beyond the joint, the
  * payload at its reach, and an allowance to speed the move up inside the cycle time. It is not a
  * dynamic simulation. See docs/motor-torque.md. */
-import { Quaternion, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import type { StatedNeed } from '../checks/types';
 import type { Held, Scenario } from '../layout/cables';
 import { editDocument } from '../precision/documentFile';
@@ -16,7 +16,7 @@ import { componentBounds } from '../precision/useAssembly';
 import { toStored, type Units } from '../units/units';
 import { dutyOf, items, ratedSpeed, type LibraryItem, type Rating, type RatedSpeed } from './catalog';
 import { MOTOR_DRIVE, type MotorDrive } from './driveRecord';
-import { carriedSegments, DEFAULT_ADULT, isArm, liftKgOf, lighterKgOf, personArm, poundsText, type PersonArm, type SegmentName } from './lifting';
+import { carriedSegments, DEFAULT_ADULT, foldedSegments, isArm, liftKgOf, lighterKgOf, personArm, poundsText, type PersonArm, type SegmentName } from './lifting';
 import { atWorst, bearingOn, positionText, tooManySlides, travelsOf, unshifted, type Shift, type SlidePosition } from './travel';
 import { itemFor, type LibraryView } from './view';
 
@@ -207,17 +207,6 @@ function heldLoads(moment: Vector3, payloadNm: number, outward: Vector3, emptyNm
   ];
 }
 
-/** The chain bent at one of its joints: all that is beyond `pointId` turned `angleRad` about its axis, where it stands. */
-export interface Fold {
-  pointId: string;
-  /** Where the joint is, and its unit axis. */
-  at: Vector3;
-  axis: Vector3;
-  angleRad: number;
-  /** What is turned: the carried masses, reach points and grasp by id. */
-  ids: ReadonlySet<string>;
-}
-
 /** What turns about a joint, as it stands: what `figuresOf` works the torque out from. Positions are world, mm. */
 export interface Chain {
   /** Where the joint is, and what its place goes with. */
@@ -235,10 +224,9 @@ export interface Chain {
   person: PersonArm | null;
   /** The load that person holds in the hand, kg. */
   liftKg: number;
-  /** A bend in the chain: what is beyond one of its joints turned about it, as in an arm with its elbow bent. */
-  fold?: Fold;
-  /** The wearer's segments already placed in a pose, instead of laid back from the hand in a straight line. */
-  posedArm?: { name: SegmentName; kg: number; at: Vector3 }[];
+  /** The elbow and shoulder of an arm posed with the upper arm hanging: the wearer's segments are laid back from the load along the
+   * links between them, instead of in a straight line. World, mm. */
+  posedArm?: { elbow: Vector3; shoulder: Vector3 };
   /** The torque that holds these loads: gravity, with the layout's cables where it has them. */
   hold: (held: Held[], scenario: Scenario) => number;
 }
@@ -246,13 +234,9 @@ export interface Chain {
 /** The torques of a chain with its slides moved by `shift`. The lever is held level, the worst pose of the
  * joint turning: every mass pulling the same way. */
 export function figuresOf(chain: Chain, shift: Shift = unshifted) {
-  const { axis, payloadKg, person, accelerationRadS2, liftKg, fold } = chain, origin = chain.origin.at.clone().add(shift(chain.origin.id));
-  // Where something stands: slid, and then turned with whatever the bend carries along.
-  const bend = fold && new Quaternion().setFromAxisAngle(fold.axis, fold.angleRad), pivot = fold && fold.at.clone().add(shift(fold.pointId));
-  const placed = (id: string, at: Vector3) => {
-    const slid = at.clone().add(shift(id));
-    return bend && pivot && fold!.ids.has(id) ? slid.sub(pivot).applyQuaternion(bend).add(pivot) : slid;
-  };
+  const { axis, payloadKg, person, accelerationRadS2, liftKg } = chain, origin = chain.origin.at.clone().add(shift(chain.origin.id));
+  // Where something stands: slid.
+  const placed = (id: string, at: Vector3) => at.clone().add(shift(id));
   const across = (point: Vector3) => {
     const arm = point.clone().sub(origin);
     return arm.addScaledVector(axis, -arm.dot(axis));
@@ -288,8 +272,11 @@ export function figuresOf(chain: Chain, shift: Shift = unshifted) {
       const leverM = aboutLoad.leverM * level, loadNm = aboutLoad.payloadNm * level;
       const weightHere = chain.posedArm ? Math.abs(gravityLever(moment)) * STANDARD_GRAVITY : weightNm;
       const straight = carriedSegments(person, leverM);
-      const posed = chain.posedArm?.flatMap(segment => {
-        const arm = across(placed(segment.name, segment.at)).multiplyScalar(0.001);
+      // The wearer is laid back from the load, as in the straight pose: the grasp point, else the farthest point carried.
+      const handAt = grasp?.onJoint ? grasp.at
+        : chain.reach.map(point => placed(point.id, point.at)).reduce((far, at) => at.distanceToSquared(origin) > far.distanceToSquared(origin) ? at : far, origin);
+      const posed = chain.posedArm && person && foldedSegments(person, handAt, chain.posedArm.elbow, chain.posedArm.shoulder).flatMap(segment => {
+        const arm = across(segment.at).multiplyScalar(0.001);
         const lever = gravityLever(arm);
         return lever > 1e-6 ? [{ ...segment, leverM: lever, arm }] : [];
       });

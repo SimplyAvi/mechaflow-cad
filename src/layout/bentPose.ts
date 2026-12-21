@@ -2,11 +2,10 @@
  * The arm is drawn however it was drawn. This turns it, about the joints it can turn about, into that one pose.
  * The wearer's segments are then laid back from the hand along those two links, not along a straight line. */
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import type { PersonArm, SegmentName } from '../library/lifting';
 import { matrixPose, poseMatrix } from '../precision/mates';
 import type { AssemblyDocument, Layout, LayoutPoint } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
-import { axisName, beyondOf, elbowOf, layoutOf, pointOf, positionOf } from './geometry';
+import { axisName, beyondOf, elbowOf, layoutOf, pointOf, positionOf, standInOf } from './geometry';
 import { mountOf } from './mounts';
 import { fittingAt, wheelSenses } from './cables';
 
@@ -60,7 +59,9 @@ function levelAngle(vector: Vector3, axis: Vector3, forward: Vector3): number | 
     laid.z = 0;
     return laid.dot(forward);
   };
-  return candidates.reduce((best, angle) => aimed(angle) > aimed(best) ? angle : best);
+  const best = candidates.reduce((pick, angle) => aimed(angle) > aimed(pick) ? angle : pick);
+  // Where the axis tilts too far to bring the vector level, the nearest turn still leaves it sloping.
+  return Math.abs(turn(vector, axis, best).z) > 1e-3 * vector.length() ? null : best;
 }
 
 interface Turn { origin: Vector3; axis: Vector3; angle: number; ids: ReadonlySet<string> }
@@ -156,31 +157,22 @@ export function poseHung(assembly: AssemblyDocument): HungPose | null {
   const posed = applyTurns(hung, [fold]);
   const turns = [hang, fold];
   const kept = keepSides(layout, posed, turns);
+  // A part made from a link or box follows the end of its stand-in that the joints carry, as one mounted on a point follows that point.
+  const carriedId = (mount: NonNullable<ReturnType<typeof mountOf>>): string | undefined => {
+    if (mount.pointId !== undefined) return mount.pointId;
+    const standIn = standInOf(layout, mount.standInId!);
+    return standIn ? (standIn.shape.kind === 'link' ? standIn.shape.to : standIn.shape.atId) : undefined;
+  };
   const instances = assembly.instances.map(instance => {
-    const mount = mountOf(instance);
-    if (!mount?.pointId || !turns.some(turn => turn.ids.has(mount.pointId!))) return instance;
-    const pose = turnedPose(instance.positionMm, instance.rotationRad, turns, mount.pointId);
-    const drawn = turnedPose(mount.drawn.positionMm, mount.drawn.rotationRad, turns, mount.pointId);
-    return { ...instance, ...pose, metadata: { ...instance.metadata, layoutMount: { pointId: mount.pointId, drawn } } };
+    const mount = mountOf(instance), carriedAt = mount && carriedId(mount);
+    if (!mount || !carriedAt || !turns.some(turn => turn.ids.has(carriedAt))) return instance;
+    const pose = turnedPose(instance.positionMm, instance.rotationRad, turns, carriedAt);
+    const drawn = turnedPose(mount.drawn.positionMm, mount.drawn.rotationRad, turns, carriedAt);
+    const record = mount.pointId !== undefined ? { pointId: mount.pointId, drawn } : { standInId: mount.standInId, drawn };
+    return { ...instance, ...pose, metadata: { ...instance.metadata, layoutMount: record } };
   });
   return {
     assembly: { ...assembly, layout: kept, instances },
     shoulderId, elbowId, shoulderAt, elbowAt: positionOf(posed, elbowId), handAt: handAt(posed, elbowId),
   };
-}
-
-/** The wearer's segments laid along the hanging upper arm and the level forearm, back from the hand. */
-export function foldedSegments(arm: PersonArm, hand: Vector3, elbow: Vector3, shoulder: Vector3): { name: SegmentName; kg: number; at: Vector3 }[] {
-  const legs = [{ to: elbow.clone().sub(hand), length: elbow.distanceTo(hand) }, { to: shoulder.clone().sub(elbow), length: shoulder.distanceTo(elbow) }];
-  const at = (behindMm: number) => {
-    let left = behindMm, place = hand.clone();
-    for (const leg of legs) {
-      if (left <= 0 || leg.length < 1e-6) break;
-      const step = Math.min(left, leg.length);
-      place.addScaledVector(leg.to, step / leg.length);
-      left -= step;
-    }
-    return place;
-  };
-  return arm.segments.map(segment => ({ name: segment.name, kg: segment.kg, at: at(segment.behindLoadM * 1000) }));
 }

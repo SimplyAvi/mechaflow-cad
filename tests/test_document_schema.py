@@ -1001,6 +1001,14 @@ def test_the_load_set_for_lifting_round_trips_and_a_load_that_is_not_a_weight_is
     assert "liftLoadKg" not in load("laid-out.mfassembly.json")["document"]
 
 
+@pytest.mark.parametrize("version", ["2.49", "2.51"])
+def test_an_earlier_file_with_a_load_set_for_lifting_keeps_it_and_takes_the_current_number(version: str) -> None:
+    saved = load("lifted.mfassembly.json")
+    opened = dump_document(read_document({**saved, "schema_version": version}))
+    assert opened == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
+    assert opened["document"]["liftLoadKg"] == 9.0718474
+
+
 @pytest.mark.parametrize("version", ["2.45", "2.46", "2.47", "2.48", "2.49", "2.50", "2.51"])
 def test_an_earlier_layout_opens_unchanged_as_the_current_version(version: str) -> None:
     """2.52 adds only the assembly's optional lifting load, so a 2.51 file changes its number alone."""

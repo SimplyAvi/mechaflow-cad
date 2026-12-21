@@ -1,14 +1,13 @@
 /* "This arm can lift X": the motor check solved backwards for the load in the hand. Each joint's motor is judged as it is for the
  * lifting case (the person's own arm, the machine's weight beyond the joint, the pull of the cables, at the design's safety factor),
  * and the load is found at which the verdict only just holds. The arm lifts what its weakest motor does, with the arm stretched out
- * and with the elbow bent. See docs/layout.md. */
+ * and with the elbow bent. See docs/motor-torque.md. */
 import { liftKgOf } from '../library/lifting';
 import type { AssemblyDocument } from '../precision/documents';
-import { elbowOf, jointLoads, type JointLoad, type LoadContext } from './loads';
+import { canBend, elbowOf, jointLoads, type JointLoad, type LoadContext } from './loads';
 import { beyondOf, layoutOf } from './geometry';
 
 /** A non-zero bend asks for the elbow-bent pose: the upper arm hanging, the forearm level. The angle is not applied as a turn. */
-export const BEND_RAD = Math.PI / 2;
 /** No search goes past this load, kg (1,000 lb): an arm that holds it is reported as holding at least that. */
 export const CEILING_KG = 453.59237;
 /** How near the load a search stops, kg: a hundredth of a pound. */
@@ -91,16 +90,16 @@ export interface LiftReadout {
   bentWhy: string | null;
 }
 
-type Evaluate = (kg: number, bendRad: number) => JointLoad[];
+type Evaluate = (kg: number, bent: boolean) => JointLoad[];
 
 /** The joints a person lifts at, and so the motors to judge. */
 const lifting = (loads: JointLoad[]): JointLoad[] => loads.filter(load => load.kind === 'turns' && load.need?.lift);
 
 /** How one pose is worked: which way the elbow is bent (none for the arm as drawn), the joints that bend moves, the joint the hand's
  * distance is read at. */
-interface Pose { kind: PoseLift['pose']; bendsRad: number[]; moved: ReadonlySet<string>; handAt: JointLoad | undefined }
+interface Pose { kind: PoseLift['pose']; bent: boolean; moved: ReadonlySet<string>; handAt: JointLoad | undefined }
 
-function pose(assembly: AssemblyDocument, base: JointLoad[], evaluate: Evaluate, { kind, bendsRad, moved, handAt }: Pose): PoseLift {
+function pose(assembly: AssemblyDocument, base: JointLoad[], evaluate: Evaluate, { kind, bent, moved, handAt }: Pose): PoseLift {
   const joints = lifting(base);
   const shown = (why: string | null, more: Partial<PoseLift> = {}): PoseLift => ({
     pose: kind, maxKg: null, capped: false, why, joints: [], limit: null, handM: handAt?.need?.lift?.leverM ?? null, slow: [], cautions: [], ...more,
@@ -113,16 +112,16 @@ function pose(assembly: AssemblyDocument, base: JointLoad[], evaluate: Evaluate,
   const missing = [...new Set(joints.flatMap(load => load.missing))];
   const slow = joints.filter(load => load.verdict!.speed === false).map(load => load.name);
 
-  // The torque a joint's motor has to spare at a load, the worst of the ways the elbow may be bent. A cable that pulls the wrong way at
+  // The torque a joint's motor has to spare at a load. A cable that pulls the wrong way at
   // the joint is no motor at all, except where the bend alone made it so: the elbow cable pulling the shoulder up more than the arm weighs
   // is not the shoulder motor's torque to give, and is said below.
-  const at = (kg: number, bend: number, pointId: string) => evaluate(kg, bend).find(item => item.pointId === pointId);
-  const bendOnly = (pointId: string, kg: number, bend: number): boolean =>
-    moved.has(pointId) && !!at(kg, bend, pointId)?.need?.stage?.wrongWay && !at(kg, 0, pointId)?.need?.stage?.wrongWay;
-  const spareAt = (pointId: string, kg: number): number => Math.min(...bendsRad.map(bend => {
-    const verdict = at(kg, bend, pointId)?.verdict;
-    return !verdict || (verdict.wrongWay && !bendOnly(pointId, kg, bend)) ? -Infinity : verdict.capacity.outputNm - verdict.requiredNm;
-  }));
+  const at = (kg: number, bend: boolean, pointId: string) => evaluate(kg, bend).find(item => item.pointId === pointId);
+  const bendOnly = (pointId: string, kg: number): boolean =>
+    moved.has(pointId) && !!at(kg, true, pointId)?.need?.stage?.wrongWay && !at(kg, false, pointId)?.need?.stage?.wrongWay;
+  const spareAt = (pointId: string, kg: number): number => {
+    const verdict = at(kg, bent, pointId)?.verdict;
+    return !verdict || (verdict.wrongWay && !(bent && bendOnly(pointId, kg))) ? -Infinity : verdict.capacity.outputNm - verdict.requiredNm;
+  };
   const found: JointLift[] = joints.map(load => {
     const { kg, capped } = mostThatHolds(at => spareAt(load.pointId, at), { startKg: liftKgOf(assembly) });
     return { pointId: load.pointId, name: load.name, motor: load.item?.name ?? load.motor!.name, maxKg: kg, capped, wrongWay: kg === 0 && !Number.isFinite(spareAt(load.pointId, 0)) };
@@ -130,8 +129,7 @@ function pose(assembly: AssemblyDocument, base: JointLoad[], evaluate: Evaluate,
   const limit = found.reduce((least, item) => item.maxKg < least.maxKg ? item : least, found[0]!);
   // What the bend alone makes of a joint it moves, at the load the arm can lift.
   const cautions = missing.length ? [] : found.flatMap(item => {
-    const bend = bendsRad.find(rad => bendOnly(item.pointId, limit.maxKg, rad));
-    const stage = bend === undefined ? undefined : at(limit.maxKg, bend, item.pointId)?.need?.stage;
+    const stage = bent && bendOnly(item.pointId, limit.maxKg) ? at(limit.maxKg, true, item.pointId)?.need?.stage : undefined;
     return stage ? [`With the elbow bent, the elbow cable pulls ${item.name} up harder than the arm weighs in some poses, and ${stage.cable} can only pull up too: the upper arm needs a stop, or a cable the other way, to be held down.`] : [];
   });
   return shown(missing.length ? `${list(missing)} ${missing.length === 1 ? 'has' : 'have'} no mass yet, so what the arm can lift would only be a ceiling.` : null, {
@@ -144,23 +142,24 @@ const list = (names: string[]): string => names.length > 2 ? `${names.slice(0, -
 /** What the arm can lift, or null where the design is not an arm a person lifts with. */
 export function liftReadout(assembly: AssemblyDocument, context: LoadContext): LiftReadout | null {
   const cache = new Map<string, JointLoad[]>();
-  const evaluate: Evaluate = (kg, bendRad) => {
-    const key = `${kg}/${bendRad}`;
+  const evaluate: Evaluate = (kg, bent) => {
+    const key = `${kg}/${bent}`;
     let found = cache.get(key);
-    if (!found) cache.set(key, found = jointLoads({ ...assembly, liftLoadKg: kg }, { ...context, bendRad }));
+    if (!found) cache.set(key, found = jointLoads({ ...assembly, liftLoadKg: kg }, { ...context, bent }));
     return found;
   };
-  const loadKg = liftKgOf(assembly), base = evaluate(loadKg, 0);
+  const loadKg = liftKgOf(assembly), base = evaluate(loadKg, false);
   const lifts = lifting(base);
   if (!lifts.length) return null;
   const layout = layoutOf(assembly), elbowId = elbowOf(layout);
   // The hand is farthest from the shoulder stretched out, and from the elbow when it is bent.
   const shoulder = lifts.reduce((far, load) => load.need!.lift!.leverM > far.need!.lift!.leverM ? load : far, lifts[0]!);
-  const reach = pose(assembly, base, evaluate, { kind: 'reach', bendsRad: [0], moved: new Set(), handAt: shoulder });
+  const reach = pose(assembly, base, evaluate, { kind: 'reach', bent: false, moved: new Set(), handAt: shoulder });
   if (!elbowId) return { loadKg, reach, bent: null, bentWhy: 'The layout has no elbow to bend: it needs two turning joints, one beyond the other.' };
   const elbow = base.find(load => load.pointId === elbowId);
   if (!elbow?.need?.lift) return { loadKg, reach, bent: null, bentWhy: 'The load in the hand is not carried by the elbow, so there is no elbow to bend.' };
   // The joints the bend moves are those that carry the elbow. One pose: the upper arm hanging, the forearm level.
   const moved = new Set(lifts.filter(load => { const beyond = beyondOf(layout, load.pointId); return load.pointId !== elbowId && beyond.ok && beyond.points.has(elbowId); }).map(load => load.pointId));
-  return { loadKg, reach, bent: pose(assembly, base, evaluate, { kind: 'bent', bendsRad: [BEND_RAD], moved, handAt: elbow }), bentWhy: null };
+  if (!canBend(assembly)) return { loadKg, reach, bent: null, bentWhy: 'The arm cannot be posed with its upper arm hanging and its forearm level: the elbow does not turn far enough to level it.' };
+  return { loadKg, reach, bent: pose(assembly, base, evaluate, { kind: 'bent', bent: true, moved, handAt: elbow }), bentWhy: null };
 }
