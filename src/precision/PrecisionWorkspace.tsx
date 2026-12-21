@@ -1137,7 +1137,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   /* The hand assist standard: a design for a person's hand or wrist, taken step by step from its measurements to its
    * parts. See docs/hand-assist-standard.md. */
   const forHand = !!person && leadsToHandStandard(person.regions);
-  const standardOpen = side === 'standard' && activeDocument?.kind === 'assembly' && !sketching;
+  const standardOpen = side === 'standard' && forHand && activeDocument?.kind === 'assembly' && !sketching;
   const openStandard = () => {
     setSide('standard');
     if (!roomForTree()) setTreeOpen(false);

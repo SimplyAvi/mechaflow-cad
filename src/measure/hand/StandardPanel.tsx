@@ -2,10 +2,10 @@
  * why, and the one thing to do next. Nothing here decides anything itself: standard.ts does, the same way every time.
  * See docs/hand-assist-standard.md. */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AssemblyDocument, CadDocument } from '../../precision/documents';
+import { canonicalJson, type AssemblyDocument, type CadDocument } from '../../precision/documents';
 import type { Units } from '../../units/units';
 import { Screening } from '../CuffSection';
-import { LengthField } from '../fields';
+import { LengthField, useSteadyDocuments } from '../fields';
 import type { MeasureSession } from '../useMeasure';
 import type { WornGate } from '../worn';
 import { ASSIST_LIMITS, settingsProblem, SPRINGS, type HandAssistSettings } from './assist';
@@ -53,7 +53,8 @@ const attempt = <T,>(work: () => T): { value: T | null; problem: string } => {
 };
 
 export function StandardPanel(props: Props) {
-  const { document, documents, units, title, exporting, playing, onClose } = props;
+  const { document, units, title, exporting, playing, onClose } = props;
+  const documents = useSteadyDocuments(props.documents);
   const id = useId();
   const inputs = useMemo(() => inputsOf(document, documents), [document, documents]);
   const worked = useMemo(() => inputs ? attempt(() => standardDesign(inputs)) : { value: null, problem: 'Measure the forearm and the hand first.' }, [inputs]);
@@ -265,7 +266,7 @@ const FIELDS: { key: keyof Draft; label: string }[] = [
 function FiguresFields({ document, locked, onSettings, onEndField }: { document: AssemblyDocument; locked: boolean; onSettings: Props['onSettings']; onEndField: () => void }) {
   const id = useId();
   const saved = inputsOf(document)?.settings ?? null;
-  const key = JSON.stringify(saved);
+  const key = canonicalJson(saved);
   const [draft, setDraft] = useState<{ from: string; values: Draft } | null>(null);
   if (!saved) return null;
   const current: Draft = draft && draft.from === key ? draft.values
@@ -275,7 +276,7 @@ function FiguresFields({ document, locked, onSettings, onEndField }: { document:
     const number = (value: string) => value.trim() ? Number(value) : Number.NaN;
     const next: HandAssistSettings = { ...saved, openPullN: number(values.openPullN), wristEffortNm: number(values.wristEffortNm), wristRaiseDeg: number(values.wristRaiseDeg), graspsPerDay: number(values.graspsPerDay) };
     const fine = !settingsProblem(next);
-    setDraft({ from: fine ? JSON.stringify(next) : key, values });
+    setDraft({ from: fine ? canonicalJson(next) : key, values });
     if (fine) onSettings(next, `figures.${field}`);
   };
   const problem = (() => {
@@ -316,10 +317,14 @@ function Checks({ design, document, locked, onSettings, onEndField, onOpenWrist 
   const id = useId();
   const checks = checksInOrder(design.figures);
   const failed = checks.filter(check => !check.pass);
+  // Once the figures are being typed here the box stays, since the keystroke that makes the last check pass would
+  // otherwise unmount the field in use and drop its focus.
+  const [fixing, setFixing] = useState(false);
+  if (failed.length > 0 && !fixing) setFixing(true);
   return <>
-    {failed.length > 0 && <div className="standard-fix" role="group" aria-labelledby={`${id}-fix`}>
+    {(failed.length > 0 || fixing) && <div className="standard-fix" role="group" aria-labelledby={`${id}-fix`}>
       <p id={`${id}-fix`}><strong>What to change.</strong> Each failing check says what would make it pass. Change only what the wearer can really do: measure it with a clinician.</p>
-      <ul>{failed.map(check => <li key={check.id}><strong>{check.label}.</strong> {check.text}</li>)}</ul>
+      {failed.length > 0 && <ul>{failed.map(check => <li key={check.id}><strong>{check.label}.</strong> {check.text}</li>)}</ul>}
       <FiguresFields document={document} locked={locked} onSettings={onSettings} onEndField={onEndField} />
     </div>}
     {design.figures.needsSensors && <div className="measure-worn" role="alert">

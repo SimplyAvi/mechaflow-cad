@@ -135,6 +135,11 @@ describe('the hand assist standard panel', () => {
     // The wearer's measured raise, typed: the view stays where it is typed, and says to update the pieces it changes.
     fireEvent.change(screen.getByRole('textbox', { name: 'Comfortable wrist raise (°)' }), { target: { value: '40' } });
     expect(title()).toHaveTextContent('Check wrist effort and finger force');
+    // Review finding at 5b9735c1: the field stays under the typing hand once the last check passes, and a trailing
+    // decimal point is not eaten by the saved figures coming back in another key order.
+    const raise = () => screen.getByRole('textbox', { name: 'Comfortable wrist raise (°)' });
+    fireEvent.change(raise(), { target: { value: '40.' } });
+    expect(raise()).toHaveValue('40.');
     expect(panel()).toHaveTextContent('Update the pieces to these figures first. As the design stands, every check passes.');
     expect(step(4)).toHaveAccessibleName(/needs an update$/);
     fireEvent.click(screen.getByRole('button', { name: 'Update to these measurements' }));
