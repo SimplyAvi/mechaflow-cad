@@ -291,7 +291,8 @@ function StandInDetail({ item, assembly, session, units, locked, onOpenPart }: {
   const { change } = session;
   const layout = session.layout!;
   const placed = bodyOf(assembly, item.id);
-  const measuredKg = placed && resolvePart(assembly, placed.reference).measuredMassKg;
+  const part = placed && resolvePart(assembly, placed.reference);
+  const measuredKg = part && part.measuredMassKg;
   const group = assembly.nodes.find(node => node.id === item.nodeId), free = undrawnGroups(assembly);
   const rename = (name: string) => change(current => updateStandIn(current, item.id, { name }), 'Rename stand-in', `Renamed to ${name}.`);
   return <Selected title={item.name} removeLabel={`Delete ${item.name}`} locked={locked} onRemove={session.remove}>
@@ -318,7 +319,7 @@ function StandInDetail({ item, assembly, session, units, locked, onOpenPart }: {
       <Figure label="Mass" quantity="mass" value={item.massKg ?? null} units={units} disabled={locked} empty={isLink(item) ? 'from size' : 'not stated'}
         onApply={value => change(current => updateStandIn(current, item.id, { massKg: value }), 'Set mass', `Set ${item.name}'s mass.`)} />
     </div>
-    {isLink(item) && <LinkSection item={item} assembly={assembly} session={session} units={units} locked={locked} placed={Boolean(placed)} />}
+    {isLink(item) && <LinkSection item={item} assembly={assembly} session={session} units={units} locked={locked} part={part || undefined} />}
     <div className="layout-actions">
       {placed ? <button type="button" disabled={locked} onClick={() => onOpenPart(item.id)}>Open part</button>
         : <button type="button" className="is-primary" disabled={locked || Boolean(isLink(item) && item.shape.hollow)} onClick={() => session.turnInto(item.id)}>Turn into part</button>}

@@ -2,7 +2,7 @@
  * load it carries, and the search for the thinnest wall that holds. See docs/layout.md#hollow-links. */
 import { useId, useState } from 'react';
 import { materialOptions } from '../precision/massProperties';
-import type { AssemblyDocument } from '../precision/documents';
+import type { AssemblyDocument, PartDocument } from '../precision/documents';
 import type { Units } from '../units/units';
 import { updateStandIn } from './edit';
 import { Figure } from './fields';
@@ -14,9 +14,10 @@ import type { LayoutSession } from './useLayout';
 /** Materials a link can be made of: those with a density, so it can be weighed. */
 const choices = materialOptions.filter(item => item.densityKgM3 > 0 && item.materialId !== 'mat-eva-foam-generic');
 
-export function LinkSection({ item, assembly, session, units, locked, placed }: {
-  item: Link; assembly: AssemblyDocument; session: LayoutSession; units: Units; locked: boolean; placed: boolean;
+export function LinkSection({ item, assembly, session, units, locked, part }: {
+  item: Link; assembly: AssemblyDocument; session: LayoutSession; units: Units; locked: boolean; part: PartDocument | undefined;
 }) {
+  const placed = part !== undefined;
   const id = useId(), { change, loadContext } = session;
   const { hollow } = item.shape, material = linkMaterial(item);
   /** The search last asked for, kept only while the drawing it was made for stands. */
@@ -43,16 +44,16 @@ export function LinkSection({ item, assembly, session, units, locked, placed }: 
           onApply={value => value !== null && make({ hollow: { outerMm: hollow.outerMm, wallMm: value } }, 'Set tube wall', `Set ${item.name}'s wall.`)} />
       </>}
     </div>
-    <label className="layout-field is-wide" htmlFor={`${id}-material`}>
+    {part ? <p className="layout-note">Made of {part.material?.name ?? 'no material yet'}, as set on its part.</p> : <label className="layout-field is-wide" htmlFor={`${id}-material`}>
       <span>Made of</span>
-      <select id={`${id}-material`} value={item.materialId ?? ''} disabled={locked || placed}
+      <select id={`${id}-material`} value={item.materialId ?? ''} disabled={locked}
         onChange={event => make({ materialId: event.target.value || null }, 'Set material', event.target.value ? `${item.name} is ${choices.find(option => option.materialId === event.target.value)?.name}.` : `${item.name} is printed PLA.`)}>
         <option value="">Printed PLA, the default</option>
         {choices.filter(option => option.materialId !== DEFAULT_LINK_MATERIAL_ID).map(option => <option key={option.materialId} value={option.materialId}>
           {option.name}{strengthOf(option) ? '' : ' (no strength figure)'}
         </option>)}
       </select>
-    </label>
+    </label>}
     {hollow && strength && <section className="layout-strength" aria-label={`Strength of ${item.name}`}>
       <div className="layout-verdict">
         <span className={`layout-tag ${strength.state === 'pass' ? 'is-pass' : strength.state === 'fail' ? 'is-fail' : ''}`}>

@@ -372,7 +372,8 @@ describe('the layout panel', () => {
     expect(within(panel()).getByRole('button', { name: 'Open part' })).toBeVisible();
     // Its part is a printed bar, so it cannot be made a tube.
     expect(within(panel()).getByRole('combobox', { name: 'Section' })).toBeDisabled();
-    expect(within(panel()).getByRole('combobox', { name: 'Made of' })).toBeDisabled();
+    expect(within(panel()).queryByRole('combobox', { name: 'Made of' })).not.toBeInTheDocument();
+    expect(panel()).toHaveTextContent('as set on its part');
     // A mass stated for the link still sets what the joint needs, and the panel says for how long.
     type('Mass (kg)', '2');
     const atTwo = joints()[0];
