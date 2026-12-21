@@ -21,7 +21,7 @@ import { addPoint } from '../test/workspaceSteps';
 import { extruded } from '../test/drawingParts';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
-  setSelected() {} setJoint() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setParts() {} setPicking() {} setView() {}
+  setSelected() {} setJoint() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setParts() {} setPicking() {} setView() {}
   setDimensions() {} setSketch() {} setSketchLabels() {} setFilter() {} setRevolve() {} setGlyphs() {} setRelations() {} setGhosts() {} setWiring() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
   pin() { return () => {}; }
 } }));

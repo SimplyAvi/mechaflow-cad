@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.49';
+export const DOCUMENT_SCHEMA_VERSION = '2.50';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -421,7 +421,12 @@ export interface MeasuredReference {
   /** The day the readings were taken, as YYYY-MM-DD, or empty. */
   takenOn: string;
   notes: string;
+  /** The hand past the wrist crease, for a hand assist (2.50). */
+  hand?: HandMeasure;
 }
+/** A hand's two sizes by ruler, each null until typed: from the wrist crease to the tip of the middle finger, and
+ * across the knuckles of the four fingers. */
+export interface HandMeasure { lengthMm: number | null; breadthMm: number | null }
 interface DocumentBase {
   id: string; name: string; revision: number; versionId: string;
   units: AuthoringUnit; metadata: Metadata;

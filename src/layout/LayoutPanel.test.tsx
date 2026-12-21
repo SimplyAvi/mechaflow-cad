@@ -21,7 +21,7 @@ const camera = vi.hoisted(() => ({ setView: vi.fn() }));
 const scene = vi.hoisted(() => ({ events: null as unknown, setLayout: vi.fn() }));
 vi.mock('../precision/SceneController', () => ({ SceneController: class {
   setView = camera.setView;
-  setLayout = scene.setLayout; setMeasure() {}
+  setLayout = scene.setLayout; setMeasure() {} setHand() {}
   constructor(_canvas: HTMLCanvasElement, events: unknown) { scene.events = events; return new Proxy(this, { get: (target, name) => name in target ? Reflect.get(target, name) : () => undefined }); }
 } }));
 

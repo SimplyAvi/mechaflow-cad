@@ -293,6 +293,21 @@ describe('documents shared with the backend', () => {
     expect(openDocument({ ...measured(), schema_version: '2.40' })).toEqual({ ...measured(), schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
+  it('keeps a measured hand’s two sizes, refuses one that is not a length, and opens a 2.49 arm unchanged with no hand', () => {
+    const handed = patched(measured(), { '/document/measuredReference/hand': { lengthMm: 189, breadthMm: 87 } });
+    expect(openDocument(handed)).toEqual(handed);
+    const untyped = patched(handed, { '/document/measuredReference/hand': { lengthMm: null, breadthMm: null } });
+    expect(openDocument(untyped)).toEqual(untyped);
+    for (const set of [
+      { '/document/measuredReference/hand/breadthMm': -1 },
+      { '/document/measuredReference/hand/lengthMm': 'long' },
+      { '/document/measuredReference/hand': { lengthMm: 189 } },
+      { '/document/measuredReference/hand': { lengthMm: 189, breadthMm: 87, widthMm: 80 } },
+    ]) expect(() => openDocument(patched(handed, set)), JSON.stringify(set)).toThrow();
+    expect(openDocument({ ...measured(), schema_version: '2.49' })).toEqual({ ...measured(), schema_version: DOCUMENT_SCHEMA_VERSION });
+    expect(() => openDocument({ ...handed, schema_version: '2.49' })).not.toThrow();
+  });
+
   it('keeps what photos made of a line, and which of its sizes are theirs', () => {
     const file = measured({ photo: { distanceMm: 60, circumferenceMm: 182, widthMm: 66, used: ['width'] } });
     expect(openDocument(file)).toEqual(file);

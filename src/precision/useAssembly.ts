@@ -28,6 +28,7 @@ import type { Subject } from './relations';
 import type { Vec3 } from './model';
 import { followPart, newerParts } from './nodeParts';
 import { partExtent, type Rebuilt } from './partSolid';
+import { posedAssembly, simAt, type HandScene } from '../measure/hand/sim';
 import type { Documents } from './useDocuments';
 import { pruneWiring } from './wiring';
 
@@ -137,6 +138,25 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   // After the first stop the part waits there, so the second drag carries on from it.
   const held = useMemo(() => stopping?.stops.length ? atStop(stopping.on, stopping.mateId, stopping.stops[0]) : null, [stopping]);
   const ghosts = useMemo<GhostPose[]>(() => range ? range.stops.flatMap(value => ghostsAt(range.on, range.mateId, value)) : [], [range]);
+  // The hand assist's cup grab poses the screen only, as the kinematic preview does, and any change to the assembly ends it.
+  const [handRun, setHandRun] = useState<{ base: AssemblyDocument; scene: HandScene; seconds: number; playing: boolean } | null>(null);
+  if (handRun && handRun.base !== assembly) setHandRun(null);
+  const handRunning = handRun && handRun.base === assembly ? handRun : null;
+  const handState = useMemo(() => handRunning && simAt(handRunning.scene, handRunning.seconds), [handRunning]);
+  const handPosed = useMemo(() => handRunning && handState ? posedAssembly(handRunning.scene, handRunning.base, handState) : null, [handRunning, handState]);
+  const handPlaying = handRunning?.playing ?? false;
+  useEffect(() => {
+    if (!handPlaying) return;
+    let last = performance.now(), frame = requestAnimationFrame(function tick(now) {
+      const passed = Math.max(0, now - last) / 1000;
+      last = now;
+      // It stops at the end, where it can be played again from the start.
+      setHandRun(current => current && (current.seconds + passed >= current.scene.durationS
+        ? { ...current, seconds: current.scene.durationS, playing: false } : { ...current, seconds: current.seconds + passed }));
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [handPlaying]);
   const playing = running?.playing ?? false;
   useEffect(() => {
     if (!playing) return;
@@ -154,7 +174,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
   const [wristRun, setWristRun] = useState<{ owner: string; sim: WristSim; asked: boolean; instant: boolean } | null>(null);
   const wristShown = wristRun && wristRun.owner === assembly?.id ? wristRun : null;
   // Whatever starts to edit the assembly ends both previews, so it works on the parts where they really are.
-  const stopMotion = () => { setRun(null); setWristRun(null); };
+  const stopMotion = () => { setRun(null); setWristRun(null); setHandRun(null); };
   const watching = wristShown !== null, asked = wristShown?.asked ?? false, jaw = wristShown?.sim.jaw ?? 0;
   // `rebuilt` is a new function on every render: the drive is worked out again only when a solid it reads changes, or
   // the posed assembly and the playback's clock would start over each frame.
@@ -263,7 +283,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     /** Components whose part has a newer saved version, by instance id. */
     newer,
     /** What to display: the assembly, a preview of it moving, or the drag in progress, which the wrist preview poses too. */
-    shown: wristPosed ?? preview?.next ?? posed ?? held ?? assembly,
+    shown: handPosed ?? wristPosed ?? preview?.next ?? posed ?? held ?? assembly,
     /** A joint is being dragged and not yet recorded. */
     moving: preview !== null,
     mating, showCenterOfMass, setShowCenterOfMass, rebuilt,
@@ -363,6 +383,23 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       setRun({ base: assembly, seconds: 0, playing: autoplay });
     },
     playMotion(on: boolean) { setRun(current => current && { ...current, playing: on }); },
+    /** The hand assist's cup grab in progress, or null. */
+    hand: handRunning && handState && { scene: handRunning.scene, seconds: handRunning.seconds, playing: handRunning.playing, state: handState },
+    startHand(scene: HandScene) {
+      if (!assembly) return;
+      cancelPlacement();
+      setMating(null);
+      setPending(null);
+      setJoined(null);
+      setRanging(null);
+      setRun(null);
+      setWristRun(null);
+      setHandRun({ base: assembly, scene, seconds: 0, playing: true });
+    },
+    /** Play or pause; played at the end, it starts again. */
+    playHand(on: boolean) { setHandRun(current => current && { ...current, playing: on, seconds: on && current.seconds >= current.scene.durationS ? 0 : current.seconds }); },
+    seekHand(seconds: number) { setHandRun(current => current && { ...current, seconds: Math.min(Math.max(0, seconds), current.scene.durationS), playing: false }); },
+    stopHand() { setHandRun(null); },
     seekMotion(seconds: number) { setRun(current => current && { ...current, seconds, playing: false }); },
     stopMotion,
     cancelMate() { setMating(null); setChosen(null); },

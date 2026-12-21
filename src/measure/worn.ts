@@ -6,6 +6,7 @@ import { editDocument } from '../precision/documentFile';
 import { canonicalJson, isBought, resolvePart, type AssemblyDocument, type CadDocument, type PartDocument } from '../precision/documents';
 import { digest } from '../precision/exports';
 import { cuffRecord } from './cuff';
+import { handAssistRecord } from './hand/parts';
 import { isMarked, isMeasured, markWorn, withParts } from './share';
 import { ringRecord } from './testRings';
 
@@ -16,12 +17,13 @@ export const WORN_TICK = 'A clinician will check this before anyone wears it';
 
 /** Whether the document says by itself that it is to be worn. */
 const saysWorn = (design: CadDocument): boolean => isMeasured(design.measuredReference) || isMarked(design)
-  || (design.kind === 'part' && (ringRecord(design) !== null || cuffRecord(design) !== null));
+  || (design.kind === 'part' && (ringRecord(design) !== null || cuffRecord(design) !== null || handAssistRecord(design) !== null));
 /** Every part a design uses: those pinned in it, and those modeled for its plan. */
 const usedIn = (design: AssemblyDocument): string[] => [...design.parts.map(part => part.id), ...design.nodes.flatMap(node => node.part ? [node.part.documentId] : [])];
 
 /** What is worn among a project's documents: a design that holds a measured arm, the parts of your own
- * such a design uses, those marked as worn in any copy, test rings and forearm cuffs. Bought parts never are. */
+ * such a design uses, those marked as worn in any copy, test rings, forearm cuffs and hand assist pieces. Bought
+ * parts never are. */
 export function wornIn(documents: readonly CadDocument[]): (design: CadDocument) => boolean {
   const ids = new Set(documents.flatMap(design => {
     if (design.kind === 'part') return saysWorn(design) ? [design.id] : [];

@@ -138,6 +138,12 @@ import { useMeasure } from '../measure/useMeasure';
 import { measureView } from '../measure/view';
 import { partsOf, WORN_NOTE, wornGate, wornIn } from '../measure/worn';
 import { cuffRecord, placedCuff, proposeCuff, updateCuff, type CuffSettings } from '../measure/cuff';
+import type { HandAssistSettings } from '../measure/hand/assist';
+import { HandAssistBar } from '../measure/hand/HandAssistBar';
+import { handModel, handSizesOf } from '../measure/hand/handShape';
+import { assistFor, handAssistSettingsOf, placedHandAssist, placeOf, proposeHandAssist, updateHandAssist } from '../measure/hand/parts';
+import { handScene } from '../measure/hand/sim';
+import { forearmSections, restView, simFrame, simView } from '../measure/hand/view';
 import { useLayout, type LayoutTool } from '../layout/useLayout';
 import { nodeChoiceSource, PART_DRAG, type PlaceSource } from './placeSources';
 import { nodeInstanceId } from '../library/breakdown';
@@ -179,11 +185,12 @@ const prefersReducedMotion = () => Boolean(window.matchMedia?.('(prefers-reduced
 function glyphsOf(assembly: AssemblyDocument | undefined): MotionGlyph[] {
   if (!assembly) return [];
   const motions = componentMotions(assembly);
-  return assembly.instances.flatMap(({ id, name, reference }) => {
+  return assembly.instances.flatMap(instance => {
+    const { id, name, reference } = instance;
     const { role } = motions.get(id)!;
-    // A test ring or a cuff is anchored where it sits on the arm, which needs no label of its own.
+    // A test ring, a cuff or a hand assist piece is anchored where it sits on the arm, which needs no label of its own.
     const part = resolvePart(assembly, reference);
-    return role && !(role === 'ground' && (ringRecord(part) || cuffRecord(part))) ? [{ id, name, role }] : [];
+    return role && !(role === 'ground' && (ringRecord(part) || cuffRecord(part) || placeOf(instance))) ? [{ id, name, role }] : [];
   });
 }
 
@@ -763,16 +770,56 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (last.assemblyId === assemblyId && last.layout !== layout) scene.current?.reveal();
   }, [assemblyId, layout]);
 
-  const showMeasured = useEffectEvent(() => scene.current?.setMeasure(measuredView));
+  // In the cup grab the arm moves, so the measured arm gives way to the person the simulation draws.
+  const handRun = assembling.hand;
+  const simulating = handRun !== null;
+  const showMeasured = useEffectEvent(() => scene.current?.setMeasure(simulating ? null : measuredView));
   useEffect(() => {
     showMeasured();
-  }, [measuredView]);
+  }, [measuredView, simulating]);
+  // The hand beside a design that has its sizes, see-through as the measured arm is, with the assist's cables once it
+  // is placed; and in the cup grab the whole person, solid.
+  const restHand = useMemo(() => {
+    const reference = measure.reference, sizes = handSizesOf(reference ?? undefined);
+    if (!reference || !sizes || measure.hidden || sketching) return null;
+    const assembly = activeDocument?.kind === 'assembly' ? activeDocument : null;
+    let layout = null;
+    try {
+      if (assembly && placedHandAssist(assembly, reference.id, projectWide()).length) layout = assistFor(assembly, handAssistSettingsOf(assembly), projectWide()).layout;
+    } catch {
+      // The assist cannot be worked out as it is: its panel says why, and the hand is drawn without it.
+    }
+    return restView(layout?.model ?? handModel(sizes, reference), layout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the design; the project's other files do not move the hand.
+  }, [measure.reference, measure.hidden, sketching, activeDocument]);
+  const handSceneNow = handRun?.scene;
+  const forearm = useMemo(() => handSceneNow && measure.reference ? forearmSections(handSceneNow.model, measure.reference) : null, [handSceneNow, measure.reference]);
+  const handView = handRun && forearm ? simView(handRun.scene, handRun.state, forearm) : restHand;
+  const showHand = useEffectEvent(() => scene.current?.setHand(handView));
+  useEffect(() => {
+    showHand();
+  }, [handView]);
+  // Each step looks from where what it shows is in sight, framing it from start to end.
+  const handStep = handRun?.state.step.id;
+  const lookAtStep = useEffectEvent(() => {
+    if (!handRun || !forearm) return;
+    const { min, max, direction } = simFrame(handRun.scene, handRun.state.step, forearm);
+    scene.current?.frameBox({ min, max }, direction);
+  });
+  useEffect(() => {
+    if (handStep) lookAtStep();
+  }, [handStep, handSceneNow]);
   const revealMeasured = useEffectEvent(() => scene.current?.reveal());
   // Also when it grows past the view as more readings are typed.
   const measuredTo = measuredView?.bounds?.[1][0];
   useEffect(() => {
     if (measuredTo !== undefined) revealMeasured();
   }, [measuredTo]);
+  // A hand drawn for the first time, or for new sizes, is brought into view.
+  const handSized = restHand && `${restHand.model.sizes.lengthMm} ${restHand.model.sizes.breadthMm}`;
+  useEffect(() => {
+    if (handSized) revealMeasured();
+  }, [handSized]);
 
   // After the two effects above, so Fit sees what is now on screen.
   const framedId = useRef<string>(undefined);
@@ -999,6 +1046,42 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       const kept = placedCuff(next, reference.id, projectWide()).filter(item => item.edited);
       documents.apply(next, 'Update forearm cuff', kept.length ? `Cuff updated. ${kept.map(item => item.instance.name).join(', ')} kept as edited by hand.` : 'Cuff updated.');
       measure.endField();
+    } catch (cause) {
+      documents.announce(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+  const proposeHand = (settings: HandAssistSettings) => {
+    if (activeDocument?.kind !== 'assembly') return;
+    try {
+      documents.apply(proposeHandAssist(activeDocument, settings), 'Propose hand assist', 'A hand assist is waiting in Proposals. Nothing is made until you accept.');
+      measure.endField();
+      reviewCuff();
+    } catch (cause) {
+      documents.announce(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+  const updateHand = (settings: HandAssistSettings, replaceEdited: boolean) => {
+    const reference = measure.reference;
+    if (activeDocument?.kind !== 'assembly' || !reference) return;
+    try {
+      const next = updateHandAssist(activeDocument, projectWide(), settings, replaceEdited);
+      const kept = placedHandAssist(next, reference.id, projectWide()).filter(item => item.edited);
+      documents.apply(next, 'Update hand assist', kept.length ? `Hand assist updated. ${kept.map(item => item.instance.name).join(', ')} kept as edited by hand.` : 'Hand assist updated.');
+      measure.endField();
+    } catch (cause) {
+      documents.announce(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+  /** The cup grab, played on the person wearing the assist as it is in the design. */
+  const playHand = (settings: HandAssistSettings) => {
+    if (activeDocument?.kind !== 'assembly') return;
+    try {
+      const { layout, tables, figures } = assistFor(activeDocument, settings, projectWide());
+      if (wristOpen) closeWrist();
+      // An exploded view puts the parts off the hand.
+      scene.current?.setExploded(false);
+      setExploded(false);
+      assembling.startHand(handScene(layout.model, layout, tables, figures, settings));
     } catch (cause) {
       documents.announce(cause instanceof Error ? cause.message : String(cause));
     }
@@ -1915,7 +1998,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             onClose={() => { setMenu(null); focusViewport(); }} />;
         })()}
         {solids.length > 0 && !error && <SelectionFilterBar {...bar} />}
-        {measuredArm && !error && !relation && <p className="measure-chip">{chipText(measuredView!.shape!, quantities)}</p>}
+        {measuredArm && !error && !relation && !simulating && <p className="measure-chip">{chipText(measuredView!.shape!, quantities)}</p>}
         {storage === 'opening' && !active && !error && <section className="precision-empty" data-workspace-overlay="true" aria-busy="true">
           <p>Opening saved documents…</p>
         </section>}
@@ -1991,6 +2074,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           <span aria-hidden="true" /> Dashed blue is proposed, not built
         </p>}
         {!error && <MotionPreviewBar assembling={assembling} reducedMotion={prefersReducedMotion()} onStop={stopMotion} />}
+        {!error && handRun && <HandAssistBar run={{ seconds: handRun.seconds, playing: handRun.playing, steps: handRun.scene.steps, durationS: handRun.scene.durationS, step: handRun.state.step }}
+          reducedMotion={prefersReducedMotion()} onPlay={assembling.playHand} onSeek={assembling.seekHand}
+          onClose={() => { assembling.stopHand(); scene.current?.setView('isometric'); focusViewport(); }} />}
         {!error && <CanvasEditors modeling={modeling} scene={scene} onDone={focusViewport} />}
         {!error && <SafetyFactorContext.Provider value={safetyFactor.value}><TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} onResize={changeHole} onUsedBy={instanceId => { setUsedBy(instanceId); setSide('use'); }} /></SafetyFactorContext.Provider>}
         {node && !modeling.panel && !carried && design && <NodeInspector documents={documents} document={design} entry={node}
@@ -2059,7 +2145,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onWiring={() => { setSide('wiring'); if (!roomForTree()) setTreeOpen(false); }} onClose={closeWrist} />}
       {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching} safetyFactor={safetyFactor.value} rebuilt={assembling.rebuilt}
         onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)}
-        onProposeCuff={proposeForearmCuff} onReviewCuff={reviewCuff} onUpdateCuff={updateForearmCuff} onRemove={removeMeasured} onClose={closeMeasure}
+        onProposeCuff={proposeForearmCuff} onReviewCuff={reviewCuff} onUpdateCuff={updateForearmCuff}
+        onProposeHand={proposeHand} onUpdateHand={updateHand} onPlayHand={playHand} onOpenWrist={openWrist} onRemove={removeMeasured} onClose={closeMeasure}
         sample={sampledArm ? { armId: sampledArm, open: photosFor === activeDocument!.id, onOpened: photosOpened } : undefined} />}
       {trying && <SampleArmDialog units={quantities} onChoose={startSample} onClose={() => setTrying(false)} />}
       {layoutOpen && <LayoutPanel session={drawing} assembly={assembling.shown!} units={quantities} locked={sketching} onClose={closeLayout}
