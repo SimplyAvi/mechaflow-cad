@@ -214,6 +214,11 @@ describe('the motor check with the joint modules', () => {
     expect(speedCheck(RS03, 150).state).toBe('no-rating');
     expect(speedCheck(AK80, 40)).toMatchObject({ state: 'over', rating: { limit: 23 } });
     expect(speedCheck(AK80, 20).state).toBe('within');
+    // At the design's 28.8 V pack the AK60-39's 70 rpm at 48 V is about 42 rpm, as the motor check takes it, so 50 rpm is over.
+    const atPack = (id: string, speedRpm: number) => checkSelection(item(id), { safetyFactor: 1, speedRpm }, 28.8).checks.find(entry => entry.quantity === 'speedRpm')!;
+    expect(speedCheck(AK60, 50).state).toBe('within');
+    expect(atPack(AK60, 50)).toMatchObject({ state: 'over', rating: { limit: 42 } });
+    expect(atPack(AK80, 27).state).toBe('within');
     const fits = (id: string, atLeast: number) => fitsFilter(item(id), { need: { quantity: 'speedRpm', atLeast } });
     expect(fits(RS03, 100)).toBe(false);
     expect(fits(AK80, 40)).toBe(false);

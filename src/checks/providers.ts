@@ -6,6 +6,7 @@
 import { itemById, loadsAsked, quantities, type Category, type Quantity as RatingQuantity } from '../library/catalog';
 import { fittingRows } from '../library/fittings';
 import { judgeBolts, ROUGH_LABEL, shearSentence } from '../library/bolts';
+import { supplyOf } from '../library/motorTorque';
 import { asLoaded, planesCaution } from '../library/shearPlanes';
 import { holeKey, shearPlanesAsDrawn } from '../library/fasteners';
 import { judgePins, pinShearSource } from '../library/pinCheck';
@@ -126,7 +127,7 @@ const ratings: CheckProvider = {
     const { document, library, units, safetyFactor } = input;
     if (document.kind !== 'assembly') return [];
     const outdated = outdatedLoads(document, input.rebuilt, library);
-    const loaded = asLoaded(document, library, input.rebuilt);
+    const loaded = asLoaded(document, library, input.rebuilt), { supplyV } = supplyOf(document, library);
     const entries: CheckEntry[] = [];
     const unstated: string[] = [];
     for (const instance of document.instances) {
@@ -142,7 +143,7 @@ const ratings: CheckProvider = {
       }
       // The project's factor is the least asked; a part may have been given a higher one.
       const factor = Math.max(demand.safetyFactor, safetyFactor.value);
-      const result = checkSelection(loaded(instance, item), { ...demand, safetyFactor: factor });
+      const result = checkSelection(loaded(instance, item), { ...demand, safetyFactor: factor }, supplyV);
       const over = result.checks.filter(check => check.state === 'over');
       const stated = result.checks.filter(check => check.state === 'within' || check.state === 'over');
       const needs: NeedId[] = [];

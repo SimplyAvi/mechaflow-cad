@@ -25,7 +25,7 @@ import { GripSection } from './GripCheck';
 import { gripperServo, setGripCheck, type GripCheck } from './gripForce';
 import { MotorDriveSection, type MotorContext } from './MotorDrive';
 import type { MotorDrive } from './driveRecord';
-import { setMotorDrive } from './motorTorque';
+import { setMotorDrive, supplyOf } from './motorTorque';
 import type { UserRecord } from './records';
 import type { ProjectLibrary } from './useProjectLibrary';
 import { UserLibraryView } from './UserLibraryView';
@@ -575,9 +575,9 @@ function CheckView({ assembly, placed, joints, pins, library, motor, selectedId,
     ?? placed.find(entry => entry.instance.id === selectedId) ?? placed[0];
   const item = chosen.item;
   // A screw's or pin's stated shear load is judged across the planes that cut it here.
-  const loaded = asLoaded(assembly, library, motor.rebuilt);
+  const loaded = asLoaded(assembly, library, motor.rebuilt), { supplyV } = supplyOf(assembly, library);
   const rated = item && loaded(chosen.instance, item);
-  const result = rated && checkSelection(rated, chosen.instance.demand);
+  const result = rated && checkSelection(rated, chosen.instance.demand, supplyV);
   const joint = joints.find(found => found.id === chosen.instance.id);
   const pin = pins.find(found => found.id === chosen.instance.id);
   const gripper = gripperOf(assembly);
@@ -588,7 +588,7 @@ function CheckView({ assembly, placed, joints, pins, library, motor, selectedId,
       {placed.map(entry => <li key={entry.instance.id}>
         <button type="button" aria-pressed={entry === chosen} onClick={() => { setPicked(entry.instance.id); onSelect(entry.instance.id); }}>
           <span className="parts-name">{entry.instance.name}</span>
-          {entry.item ? <VerdictTag verdict={checkSelection(loaded(entry.instance, entry.item), entry.instance.demand).verdict} />
+          {entry.item ? <VerdictTag verdict={checkSelection(loaded(entry.instance, entry.item), entry.instance.demand, supplyV).verdict} />
             : <span className="parts-meta">{isUnchosen(entry.part) ? 'Nothing chosen' : 'Not in this library'}</span>}
         </button>
       </li>)}
@@ -733,7 +733,7 @@ export function StandardPartsPanel({ documents, worn, open, view, onView, reques
   const demand = (entry: Placed, value: InstanceDemand | null) => {
     const next = setDemand(assembly!, entry.instance.id, value);
     const item = entry.item && asLoaded(next, library.view, motor?.rebuilt)(next.instances.find(found => found.id === entry.instance.id)!, entry.item);
-    documents.apply(next, 'Selection check', item ? `${entry.instance.name}: ${verdictLabels[checkSelection(item, value ?? undefined).verdict].toLowerCase()}.` : '');
+    documents.apply(next, 'Selection check', item ? `${entry.instance.name}: ${verdictLabels[checkSelection(item, value ?? undefined, supplyOf(next, library.view).supplyV).verdict].toLowerCase()}.` : '');
   };
   const shearPlane = (entry: Placed, value: ShearPlane | null) => {
     documents.apply(setShearPlane(assembly!, entry.instance.id, value), 'Shear planes', `${entry.instance.name}: shear planes ${value ? 'set as you stated' : 'read from the joint'}.`);

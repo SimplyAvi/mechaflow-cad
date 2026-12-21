@@ -26,17 +26,18 @@ export const DEFAULT_SAFETY_FACTOR = 1.5;
 /** Loads are multiplied by the safety factor; a speed or temperature is a limit as it stands. */
 const factoredQuantities: LoadQuantity[] = ['axialN', 'shearN', 'radialN', 'torqueNm'];
 
-/** The speed a part keeps under load as a rating to compare with: with no supply known, the lower of two figures, and none for a speed with no load. */
-function speedRating(item: LibraryItem): Rating | undefined {
-  const speed = ratedSpeed(item);
+/** The speed a part keeps under load as a rating to compare with, at the design's pack where it has one (see `ratedSpeed`), and none for a speed with no load. */
+function speedRating(item: LibraryItem, supplyV: number | undefined): Rating | undefined {
+  const speed = ratedSpeed(item, supplyV);
   if (!speed) return undefined;
   const { min: _min, ...rating } = speed.rating;
   return { ...rating, limit: speed.rpm };
 }
 
-export function checkSelection(item: LibraryItem, demand: InstanceDemand | undefined): SelectionCheck {
+/** `supplyV` is the nominal voltage of the design's battery pack, where it has one: a motor's speed is judged at it. */
+export function checkSelection(item: LibraryItem, demand: InstanceDemand | undefined, supplyV?: number): SelectionCheck {
   const checks = loadQuantities.flatMap((quantity): Check[] => {
-    const rating = quantity === 'speedRpm' ? speedRating(item) : item.ratings.find(entry => entry.quantity === quantity);
+    const rating = quantity === 'speedRpm' ? speedRating(item, supplyV) : item.ratings.find(entry => entry.quantity === quantity);
     const stated = demand?.[quantity];
     if (stated === undefined) return rating ? [{ quantity, rating, state: 'not-stated' }] : [];
     if (!rating) return [{ quantity, demand: stated, state: 'no-rating' }];
