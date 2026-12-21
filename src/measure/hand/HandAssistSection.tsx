@@ -73,9 +73,9 @@ export function HandAssistSection({ reference, document, documents, session, uni
   const figures = worked?.value?.figures ?? null;
   const placed = useMemo(() => assembly ? placedHandAssist(assembly, reference.id, documents) : [], [assembly, reference.id, documents]);
   const pending = pendingHandAssist(document);
-  const plan = useMemo(() => assembly && settings && figures && placed.length ? attempt(() => handAssistPlan(assembly, documents, settings)).value : null,
+  const plan = useMemo(() => assembly && settings && worked?.value && placed.length ? attempt(() => handAssistPlan(assembly, documents, settings, worked.value!)).value : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as above.
-    [assembly, asked, figures, placed.length, documents]);
+    [assembly, asked, worked, placed.length, documents]);
   const changes = plan ? plan.stale.length + plan.moved.length + plan.missing.length : 0;
 
   const setHand = (key: 'lengthMm' | 'breadthMm', value: number | null) => session.change(next => {

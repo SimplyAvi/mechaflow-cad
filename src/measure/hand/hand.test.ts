@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { Vector3 } from 'three';
 import { newAssembly, resolvePart, type AssemblyDocument, type MeasuredReference, type Proposal } from '../../precision/documents';
-import { acceptProposals } from '../../precision/proposals';
+import { acceptProposals, editProposal } from '../../precision/proposals';
 import { ovalAround, ovalSized } from '../armShape';
 import { proposeCuff } from '../cuff';
 import { useSteadyDocuments } from '../fields';
@@ -12,7 +12,7 @@ import { sampleReference } from '../sample/reference';
 import { ASSIST_DEFAULTS, closureAt, settingsProblem, SPRINGS } from './assist';
 import { cableLength, poseAt } from './device';
 import { FINGERS, fingertip, handModel, handProblem, poseHand, toRadians } from './handShape';
-import { assistFor, wornWith, GROUPS, handAssistPlan, handAssistRecord, handAssistSettingsOf, isHandAssistEdited, proposeHandAssist, updateHandAssist } from './parts';
+import { assistFor, wornWith, GROUPS, handAssistPlan, handAssistRecord, handAssistSettingsOf, isHandAssistEdited, proposeHandAssist, springLabel, updateHandAssist } from './parts';
 import { handScene, simAt } from './sim';
 import { forearmSections, restView, simFrame, simView } from './view';
 
@@ -101,6 +101,18 @@ describe('the hand assist parts', () => {
     const worn = acceptAll(proposed);
     expect(handAssistSettingsOf(worn)).toEqual(ASSIST_DEFAULTS);
     expect(handAssistPlan(worn, [], ASSIST_DEFAULTS)).toMatchObject({ stale: [], edited: [], moved: [], missing: [] });
+  });
+
+  it('keeps the numbers changed in review, so the parts built from them are not called stale', () => {
+    const chosen = assistFor(proposed, ASSIST_DEFAULTS).figures.spring.itemId;
+    const other = SPRINGS.find(item => item.itemId !== chosen)!.itemId;
+    const rings = (proposed.proposals as Proposal[]).find(item => item.id.endsWith(':rings'))!;
+    const worn = acceptAll(editProposal(proposed, rings.id, { 'hand.wristRaise': 45, 'hand.spring': springLabel(other) }));
+    const settings = handAssistSettingsOf(worn);
+    expect(settings).toEqual({ ...ASSIST_DEFAULTS, wristRaiseDeg: 45, springItemId: other });
+    expect(handAssistPlan(worn, [], settings)).toMatchObject({ stale: [], edited: [], moved: [], missing: [] });
+    const updated = updateHandAssist(worn, [], { ...settings, graspsPerDay: 300 });
+    expect(handAssistSettingsOf(updated)).toEqual({ ...settings, graspsPerDay: 300 });
   });
 
   it('remakes what a new hand size changes, and keeps a part edited by hand unless asked', () => {
