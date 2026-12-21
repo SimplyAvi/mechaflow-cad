@@ -71,7 +71,7 @@ There is no switch for it. A shared or exported file leaves the measured arm out
 
 At a joint of an arm that the payload does not hang from (a grasp point that is not beyond it) the lifting case cannot be applied, and the Layout panel and the motor's check say so, so that a Pass there is not read as covering lifting.
 
-Where it applies, the Layout panel and the motor's check write the sum out: the load and its lever, each segment's mass and lever, the design's own parts, any cable, the allowance to speed it up, the total, the 20 lb total, and the safety factor against the motor.
+Where it applies, the Layout panel and the motor's check write the sum out: the load and its lever, each segment's mass and lever, the design's own parts, any cable, the allowance to speed it up, the total, the total for a fifth less, and the safety factor against the motor.
 
 ### What the arm can lift
 
