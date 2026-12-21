@@ -370,6 +370,8 @@ describe('the layout panel', () => {
     press(/^Link 1/, within(panel()).getByRole('region', { name: 'Stand-ins' }));
     type('Length (mm)', '300');
     expect(within(panel()).getByRole('button', { name: 'Open part' })).toBeVisible();
+    // Its part is a printed bar, so it cannot be made a tube.
+    expect(within(panel()).getByRole('combobox', { name: 'Section' })).toBeDisabled();
     // A mass stated for the link still sets what the joint needs, and the panel says for how long.
     type('Mass (kg)', '2');
     const atTwo = joints()[0];
@@ -403,6 +405,10 @@ describe('the layout panel', () => {
     // One Undo takes the wall back.
     undo();
     expect((within(link()).getByRole('textbox', { name: 'Wall (mm)' }) as HTMLInputElement).value).toBe('5');
+    // With a mass stated, the joints count that, so the search says the saving does not reach them.
+    type('Mass (kg)', '1');
+    press('Lightest wall', strength());
+    expect(strength()).toHaveTextContent("so this does not change the machine's weight");
     fireEvent.change(within(link()).getByRole('combobox', { name: 'Section' }), { target: { value: 'bar' } });
     expect(within(link()).queryByRole('region', { name: 'Strength of Link 1' })).not.toBeInTheDocument();
   });

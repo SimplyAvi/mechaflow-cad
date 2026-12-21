@@ -84,11 +84,21 @@ describe('a hollow link in a layout', () => {
     expect(stated.need!.weightNm).toBeGreaterThan(1 * STANDARD_GRAVITY * 0.25 - 1e-6);
   });
 
-  it('draws a tube as wide and thick as it is across, and turns back to a bar', () => {
+  it('keeps the bar it was, so turning back to a bar gives the same bar, weight and joint loads', () => {
     const { assembly, link } = beam();
+    const bar = standInOf(layoutOf(assembly), link)!;
+    expect(bar.shape).toMatchObject({ widthMm: 40, thicknessMm: 10 });
     const tube = updateStandIn(assembly, link, { hollow: { outerMm: 25, wallMm: 2 } });
-    expect(standInOf(layoutOf(tube), link)!.shape).toMatchObject({ widthMm: 25, thicknessMm: 25, hollow: { outerMm: 25, wallMm: 2 } });
-    expect(standInOf(layoutOf(updateStandIn(tube, link, { hollow: null })), link)!.shape).not.toHaveProperty('hollow');
+    expect(standInOf(layoutOf(tube), link)!.shape).toMatchObject({ widthMm: 40, thicknessMm: 10, hollow: { outerMm: 25, wallMm: 2 } });
+    const back = updateStandIn(tube, link, { hollow: null });
+    const again = standInOf(layoutOf(back), link)!;
+    expect(again.shape).not.toHaveProperty('hollow');
+    expect(again.shape).toEqual(bar.shape);
+    // A 500 mm bar 40 x 10 mm of PLA at 1240 kg/m³ weighs 0.248 kg.
+    expect(linkKg(500, again as Parameters<typeof linkKg>[1]).kg).toBeCloseTo(0.248, 6);
+    const torques = (current: AssemblyDocument) => jointLoads(current, context()).map(item => item.need?.totalNm);
+    expect(torques(back)).toEqual(torques(assembly));
+    expect(torques(tube)).not.toEqual(torques(assembly));
     expect(() => updateStandIn(assembly, link, { hollow: { outerMm: 25, wallMm: 13 } })).toThrow('at most half');
     expect(() => updateStandIn(assembly, link, { hollow: { outerMm: 0.5, wallMm: 0.1 } })).toThrow('from 1 mm');
   });
@@ -171,7 +181,8 @@ describe('the strength of a hollow link', () => {
     expect(none).toMatchObject({ ok: false });
     const thin = loaded(30, 0.05);
     const found = lightestWall(thin.assembly, thin.link, context(2), units);
-    expect(found.ok && found.holdsNow).toBe(false);
+    expect(linkStrength(thin.assembly, thin.link, context(2), units).state).toBe('fail');
+    expect(found.ok).toBe(true);
     expect(found.ok && found.savedKg).toBeLessThan(0);
   });
 

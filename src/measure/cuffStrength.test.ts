@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LIFT_LB, pounds } from '../library/lifting';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { CUFF_DEFAULTS, CUFF_SHELL_MATERIALS, settingsProblem, type CuffSettings } from './cuff';
-import { cuffMoment, judgeCuffShell, lightestShellWall } from './cuffStrength';
+import { cuffMoment, judgeCuffShell, lightestShellWall, ringStress } from './cuffStrength';
 import { measured, piece } from './cuffTestSupport';
 
 const nylon: CuffSettings = { ...CUFF_DEFAULTS, shellMaterialId: 'mat-carbon-fiber-nylon', wallMm: 1.6 };
@@ -21,6 +21,16 @@ describe('what the cuff holds', () => {
 });
 
 describe('the shell wall against that load', () => {
+  it('matches a hand-worked thin ring: a couple over half the length, Roark\u2019s PR/\u03c0, and 6M/bt\u00b2', () => {
+    // 10 N·m over a 100 mm cuff: the ends push 10 / 0.05 = 200 N. A ring of 50 mm radius loaded across its diameter
+    // bends most by PR/\u03c0 = 200 x 50 / \u03c0 = 3183 N·mm; over 100 mm of length that is 31.83 N·mm per mm, and in a
+    // 2 mm wall 6 x 31.83 / 2\u00b2 = 47.7 N/mm\u00b2. With vents leaving half the length, the stress doubles.
+    const plain = ringStress(10, 100, 50, 100, 2);
+    expect(plain.forceN).toBeCloseTo(200, 9);
+    expect(plain.stressMpa).toBeCloseTo(47.7, 1);
+    expect(ringStress(10, 100, 50, 50, 2).stressMpa).toBeCloseTo(95.4, 0);
+  });
+
   it('judges the stress against the rating at the design safety factor, and shows its working', () => {
     const found = judgeCuffShell(measured, nylon, 'arm', 2);
     expect(found.figures).toMatchObject({ strengthMpa: 70, factor: 2 });

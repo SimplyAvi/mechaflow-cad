@@ -168,9 +168,7 @@ export function updateStandIn(assembly: AssemblyDocument, standInId: string, pat
         const { outerMm, wallMm } = patch.hollow;
         if (!(outerMm >= 1 && outerMm <= 1000)) throw Error('A tube is from 1 mm to 1 m across.');
         if (!(wallMm > 0 && wallMm <= outerMm / 2)) throw Error('A tube wall is more than nothing and at most half the tube across.');
-        // The drawing shows the tube as wide and thick as it is across.
         item.shape.hollow = { outerMm, wallMm };
-        item.shape.widthMm = item.shape.thicknessMm = outerMm;
       }
       if (patch.materialId === null) delete item.materialId;
       else if (patch.materialId !== undefined) item.materialId = patch.materialId;

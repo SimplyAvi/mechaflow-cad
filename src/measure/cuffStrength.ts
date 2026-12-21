@@ -5,7 +5,7 @@ import { carriedSegments, LIFT_LB, personArm, pounds, SEGMENTS } from '../librar
 import { materialById, strengthOf, thinnestWall } from '../layout/hollow';
 import type { MeasuredReference } from '../precision/documents';
 import { STANDARD_GRAVITY } from '../precision/studies';
-import { cuffLayout, type CuffSettings } from './cuff';
+import { CUFF_LEAST_WALL_MM, CUFF_MOST_WALL_MM, cuffLayout, type CuffSettings } from './cuff';
 
 /** What the cuff holds: the wearer's own arm, which the machine lifts, or that and the 25 lb load as well, as if the hand
  * took the load rather than a hook on the frame. */
@@ -45,11 +45,17 @@ function shellStress(reference: MeasuredReference, settings: CuffSettings, loadC
   // A row of vents across the shell takes this share of its width.
   const netShare = settings.ventMm > 0 ? Math.max(0.1, 1 - settings.ventMm / settings.ventSpacingMm) : 1;
   const effectiveMm = lengthMm * netShare;
+  return { moment, lengthMm, radiusMm, netShare, ...ringStress(moment.momentNm, lengthMm, radiusMm, effectiveMm, settings.wallMm) };
+}
+
+/** A cuff of this length holding this moment, as a thin ring of this radius to the middle of its wall, this much of its
+ * length left by the vents, and this wall: the force at each end, N, and the peak stress in the wall, MPa. */
+export function ringStress(momentNm: number, lengthMm: number, radiusMm: number, effectiveMm: number, wallMm: number): { forceN: number; stressMpa: number } {
   // The load is spread over the length with the cuff pressing most at its two ends: each end's resultant acts a quarter
   // of the length in, so the couple's arm is half the length.
-  const forceN = 2 * moment.momentNm / (lengthMm / 1000);
+  const forceN = 2 * momentNm / (lengthMm / 1000);
   const perMm = RING_MOMENT * forceN * radiusMm / effectiveMm;
-  return { moment, lengthMm, radiusMm, netShare, forceN, stressMpa: 6 * perMm / settings.wallMm ** 2 };
+  return { forceN, stressMpa: 6 * perMm / wallMm ** 2 };
 }
 
 /** The shell wall of these numbers against what holds the arm, at the design's safety factor. */
@@ -85,4 +91,3 @@ export function lightestShellWall(reference: MeasuredReference, settings: CuffSe
     ? { ok: false, why: `No wall up to ${CUFF_MOST_WALL_MM} mm holds ${cuffLoadNames[loadCase].toLowerCase()} in ${materialById(settings.shellMaterialId)?.name}. Choose a stronger material or a longer cuff.` }
     : { ok: true, wallMm, wasMm: settings.wallMm, held: now.state === 'pass', massRatio: wallMm / settings.wallMm };
 }
-const CUFF_LEAST_WALL_MM = 1.2, CUFF_MOST_WALL_MM = 8;

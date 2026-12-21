@@ -14,8 +14,8 @@ import type { LayoutSession } from './useLayout';
 /** Materials a link can be made of: those with a density, so it can be weighed. */
 const choices = materialOptions.filter(item => item.densityKgM3 > 0 && item.materialId !== 'mat-eva-foam-generic');
 
-export function LinkSection({ item, assembly, session, units, locked }: {
-  item: Link; assembly: AssemblyDocument; session: LayoutSession; units: Units; locked: boolean;
+export function LinkSection({ item, assembly, session, units, locked, placed }: {
+  item: Link; assembly: AssemblyDocument; session: LayoutSession; units: Units; locked: boolean; placed: boolean;
 }) {
   const id = useId(), { change, loadContext } = session;
   const { hollow } = item.shape, material = linkMaterial(item);
@@ -28,7 +28,7 @@ export function LinkSection({ item, assembly, session, units, locked }: {
     <div className="layout-fields">
       <label className="layout-field" htmlFor={`${id}-section`}>
         <span>Section</span>
-        <select id={`${id}-section`} value={hollow ? 'tube' : 'bar'} disabled={locked} onChange={event => {
+        <select id={`${id}-section`} value={hollow ? 'tube' : 'bar'} disabled={locked || placed} onChange={event => {
           if (event.target.value === 'tube') make({ hollow: { outerMm: item.shape.widthMm, wallMm: Math.min(2, item.shape.widthMm / 4) } }, 'Make hollow', `${item.name} is a tube.`);
           else make({ hollow: null }, 'Make solid', `${item.name} is a bar.`);
         }}>
@@ -72,6 +72,7 @@ export function LinkSection({ item, assembly, session, units, locked }: {
             : <>. The wall now, {units.text('length', found.wasMm)}, is too thin: this one weighs {units.text('mass', -found.savedKg)} more.</>}
           {found.wallMm <= MIN_WALL_MM && ' That is the thinnest wall offered, so the load is not what limits it: a wall this thin may also dent or crumple, which is not checked.'}
         </p>
+        {(placed || item.massKg !== undefined) && <p className="layout-note">The joints count {placed ? 'its part' : 'the mass stated for it'} rather than the tube, so this does not change the machine's weight.</p>}
         {found.wallMm !== hollow.wallMm && <div className="layout-actions">
           <button type="button" className="is-primary" disabled={locked}
             onClick={() => make({ hollow: found.hollow }, 'Use lightest wall', `${item.name}'s wall is ${units.text('length', found.wallMm)}.`)}>Use {units.text('length', found.wallMm)}</button>

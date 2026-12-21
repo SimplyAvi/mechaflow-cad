@@ -285,7 +285,7 @@ export function jointLoadFor(current: AssemblyDocument, pointId: string, driver:
 
 /** What a link has to bear at its root: the bending moment of everything it carries, from the loads worked out for a joint. */
 export type LinkMoment =
-  | { ok: true; rootName: string; momentNm: number; cableNm: number; cables: string[]; missing: string[]; lengthMm: number }
+  | { ok: true; rootName: string; momentNm: number; cables: string[]; missing: string[] }
   | { ok: false; why: string };
 
 /** The bending moment at the end of a link nearer the ground, about the horizontal axis square to it: the same static
@@ -315,7 +315,6 @@ export function linkMoment(current: AssemblyDocument, linkId: string, context: L
   const found = turning(undefined, assembly, layout, hinge, root, carried, beyond.points, context, bearing);
   if (!('need' in found) || !found.need) return { ok: false, why: ('why' in found && found.why) || `${link.name} could not be worked out.` };
   return {
-    ok: true, rootName: point.name, momentNm: found.need.totalNm, cableNm: found.cableNm, cables: found.cables, missing: carried.missing,
-    lengthMm: linkLengthMm(drawing, link),
+    ok: true, rootName: point.name, momentNm: found.need.totalNm, cables: found.cables, missing: carried.missing,
   };
 }

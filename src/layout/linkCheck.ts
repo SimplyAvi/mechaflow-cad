@@ -54,7 +54,7 @@ export function linkStrength(assembly: AssemblyDocument, linkId: string, context
 }
 
 export type WallSearch =
-  | { ok: true; wallMm: number; wasMm: number; kg: number; wasKg: number; savedKg: number; holdsNow: boolean; hollow: HollowSection }
+  | { ok: true; wallMm: number; wasMm: number; kg: number; wasKg: number; savedKg: number; hollow: HollowSection }
   | { ok: false; why: string };
 
 /** The thinnest wall, at the tube's own outside diameter and material, that still holds at the design's safety factor,
@@ -72,7 +72,6 @@ export function lightestWall(assembly: AssemblyDocument, linkId: string, context
   if (wallMm === null) return { ok: false, why: `No wall holds on a tube ${mm(units, hollow.outerMm)} across, not even a solid rod of ${material.name}. Use a larger tube or a stronger material.` };
   const lengthMm = linkLengthMm(layoutOf(assembly), link);
   const kg = tubeKg({ outerMm: hollow.outerMm, wallMm }, lengthMm, material.densityKgM3), wasKg = tubeKg(hollow, lengthMm, material.densityKgM3);
-  return { ok: true, wallMm, wasMm: hollow.wallMm, kg, wasKg, savedKg: wasKg - kg, holdsNow: now.state !== 'fail', hollow: { outerMm: hollow.outerMm, wallMm } };
+  return { ok: true, wallMm, wasMm: hollow.wallMm, kg, wasKg, savedKg: wasKg - kg, hollow: { outerMm: hollow.outerMm, wallMm } };
 }
 
-export { MIN_WALL_MM };

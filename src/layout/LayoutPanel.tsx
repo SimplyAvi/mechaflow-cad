@@ -318,7 +318,7 @@ function StandInDetail({ item, assembly, session, units, locked, onOpenPart }: {
       <Figure label="Mass" quantity="mass" value={item.massKg ?? null} units={units} disabled={locked} empty={isLink(item) ? 'from size' : 'not stated'}
         onApply={value => change(current => updateStandIn(current, item.id, { massKg: value }), 'Set mass', `Set ${item.name}'s mass.`)} />
     </div>
-    {isLink(item) && <LinkSection item={item} assembly={assembly} session={session} units={units} locked={locked} />}
+    {isLink(item) && <LinkSection item={item} assembly={assembly} session={session} units={units} locked={locked} placed={Boolean(placed)} />}
     <div className="layout-actions">
       {placed ? <button type="button" disabled={locked} onClick={() => onOpenPart(item.id)}>Open part</button>
         : <button type="button" className="is-primary" disabled={locked || Boolean(isLink(item) && item.shape.hollow)} onClick={() => session.turnInto(item.id)}>Turn into part</button>}

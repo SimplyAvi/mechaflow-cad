@@ -2,7 +2,7 @@
 import { useId, useState } from 'react';
 import type { MeasuredReference } from '../precision/documents';
 import type { Units } from '../units/units';
-import type { CuffSettings } from './cuff';
+import { CUFF_LEAST_WALL_MM, type CuffSettings } from './cuff';
 import { cuffLoadNames, judgeCuffShell, lightestShellWall, type CuffLoadCase, type CuffWallSearch } from './cuffStrength';
 
 export function CuffShellStrength({ reference, settings, safetyFactor, shellKg, units, locked, onUseWall }: {
@@ -38,7 +38,7 @@ export function CuffShellStrength({ reference, settings, safetyFactor, shellKg, 
           {saved !== null && found.massRatio < 1 ? <>: saves about <strong>{units.text('mass', saved)}</strong> of the shell&rsquo;s {units.text('mass', shellKg!)}.</>
             : found.massRatio < 1 ? <>: about {Math.round((1 - found.massRatio) * 100)}% less shell.</>
               : found.massRatio > 1 ? <>: the wall now is too thin, and this one weighs about {Math.round((found.massRatio - 1) * 100)}% more.</> : '.'}
-          {found.wallMm <= 1.2 && ' That is the least wall a cuff is made with, so strength is not what limits it.'}</>
+          {found.wallMm <= CUFF_LEAST_WALL_MM && ' That is the least wall a cuff is made with, so strength is not what limits it.'}</>
         : found.why}
     </p>}
     <details className="layout-working">

@@ -66,6 +66,8 @@ export const CUFF_MATERIALS = {
 
 /** The least length that leaves room for a strap and a row of vents. */
 export const CUFF_MIN_LENGTH_MM = 60;
+/** The thinnest and thickest shell wall a cuff is made with, mm. */
+export const CUFF_LEAST_WALL_MM = 1.2, CUFF_MOST_WALL_MM = 8;
 /** Sections are no further apart than this, so the blend stays with the arm between readings. */
 const STATION_MM = 50;
 /** Interpolated sections this near an end would make the blend crease. */
@@ -120,7 +122,7 @@ export function settingsProblem(settings: CuffSettings): string | undefined {
   const { gapMm, wallMm, openingPercent, ventMm, ventSpacingMm, straps, strapWidthMm } = settings;
   const within = (value: number, low: number, high: number) => Number.isFinite(value) && value >= low && value <= high;
   if (!within(gapMm, 1, 15)) return `The gap for the liner is ${mm(1)} to ${mm(15)}. A cuff is always padded.`;
-  if (!within(wallMm, 1.2, 8)) return `The shell wall is ${mm(1.2)} to ${mm(8)}.`;
+  if (!within(wallMm, CUFF_LEAST_WALL_MM, CUFF_MOST_WALL_MM)) return `The shell wall is ${mm(CUFF_LEAST_WALL_MM)} to ${mm(CUFF_MOST_WALL_MM)}.`;
   if (!within(openingPercent, 40, 90)) return 'The opening is 40 to 90 percent of the arm’s width. Nothing closes all the way round the arm.';
   if (ventMm !== 0 && !within(ventMm, 4, 20)) return `A vent is ${mm(4)} to ${mm(20)} across, or 0 for none.`;
   if (ventMm !== 0 && !within(ventSpacingMm, ventMm + END_WEB_MM, 200)) return `Vents are spaced ${mm(ventMm + END_WEB_MM)} to ${mm(200)} apart.`;
