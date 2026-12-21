@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.48';
+export const DOCUMENT_SCHEMA_VERSION = '2.49';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -788,8 +788,12 @@ export type LayoutShape =
 /** A named part of the plan, drawn before it is designed. */
 export interface StandIn {
   id: string; name: string; shape: LayoutShape;
-  /** What the user says it weighs. Without one a link is estimated and a box is left out. */
+  /** What the user says it weighs. Without one a link is weighed from `kgPerMetre`, else as solid PLA, and a box is left out. */
   massKg?: number;
+  /** A link's mass for each metre of its length, from the material it is made of, such as a carbon tube (2.49). */
+  kgPerMetre?: number;
+  /** The stated mass is a guess to keep room for something not chosen yet, not a part chosen (2.49). */
+  allowance?: boolean;
   /** The part designed for it, once one has been started. */
   partId?: string;
   /** The group of the system tree it stands for, which its part is planned under. */
@@ -843,8 +847,14 @@ export interface LayoutCable {
   /** The design factor on the cable's strength. */
   safetyFactor?: number;
   fittings?: CableFitting[];
+  /** The cable's mass for each metre of its length, so that its run is weighed (2.49). */
+  kgPerMetre?: number;
 }
-export interface Layout { points: LayoutPoint[]; standIns: StandIn[]; cables: LayoutCable[] }
+export interface Layout {
+  points: LayoutPoint[]; standIns: StandIn[]; cables: LayoutCable[];
+  /** What the whole machine may weigh, kg, where the design states no weight limit (2.49). */
+  massTargetKg?: number;
+}
 export interface AssemblyDocument extends DocumentBase {
   brief?: DesignBrief;
   referenceLinks?: ReferenceLink[];

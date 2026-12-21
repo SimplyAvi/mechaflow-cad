@@ -33,6 +33,8 @@ Under every weight is **How it was worked out**: its source (hand calculation, y
 
 An assembly pins a copy of each part at a revision. Changing a part's process, infill or measured weight changes the assembly's weight when its component is updated to the new revision.
 
+A layout's stand-ins and cables are weighed beside the parts, with what rides on the arm shown apart: see [machine mass](layout.md#machine-mass).
+
 ## Not done here
 
 - The finite element solve still loads the modeled solid at its material's density, so a printed part's own weight is on the heavy side there.

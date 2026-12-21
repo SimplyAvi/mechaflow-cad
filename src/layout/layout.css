@@ -97,3 +97,29 @@
 .layout-strength { margin: 8px 0 4px; }
 .layout-strength .layout-verdict { margin-bottom: 2px; }
 .layout-strength [role="status"] .layout-note { margin-top: 2px; }
+
+/* The machine's mass budget: a headline, one bar of what it is made of with the target marked, and the lines it adds up from. */
+.mass-headline { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 0 6px; }
+.mass-headline p { margin: 0; font-size: 13px; }
+.mass-headline strong { font-size: 18px; font-weight: 600; }
+.mass-floor { color: var(--pw-muted); }
+.mass-bar { position: relative; display: flex; height: 10px; border: 1px solid var(--pw-line); border-radius: 5px; background: #f3f5f7; overflow: visible; }
+.mass-segment { display: block; height: 100%; }
+.mass-segment:first-child { border-radius: 4px 0 0 4px; }
+.mass-segment.is-chosen, .mass-swatch.is-chosen { background: var(--pw-blue); }
+.mass-segment.is-allowance, .mass-swatch.is-allowance { background: #c77b0c; }
+.mass-segment.is-estimate, .mass-swatch.is-estimate { background: repeating-linear-gradient(135deg, #9aa4ad 0 3px, #d5dade 3px 6px); }
+.mass-tick { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--pw-graphite); }
+.mass-split { margin: 8px 0 4px; }
+.mass-split div { display: flex; justify-content: space-between; gap: 12px; padding: 1px 0; }
+.mass-split dt { display: flex; align-items: center; gap: 6px; color: var(--pw-muted); }
+.mass-split dd { margin: 0; text-align: right; white-space: nowrap; }
+.mass-split .is-side { margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--pw-line); }
+.mass-swatch { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 2px; }
+.mass-target { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.mass-lines { margin-top: 8px; }
+.mass-lines summary { min-height: 28px; padding: 4px 0; color: var(--pw-blue); cursor: pointer; }
+.precision-app .mass-lines summary:focus-visible { outline: 2px solid var(--pw-blue); outline-offset: -2px; }
+.layout-tag.is-allowance { border-color: #c77b0c; color: #8a4a05; }
+.layout-row.is-static { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 3px 8px; }
+.layout-tag.is-gap { margin-left: auto; border-style: dashed; }

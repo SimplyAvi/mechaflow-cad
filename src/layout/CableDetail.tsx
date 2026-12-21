@@ -101,6 +101,10 @@ export function CableDetail({ cable, session, units, locked }: { cable: LayoutCa
         </select>
       </label>}
     </div>
+    <div className="layout-fields">
+      <Plain label="Mass per metre (g/m)" value={cable.kgPerMetre === undefined ? null : cable.kgPerMetre * 1000} min={0} max={10000000} empty="not stated" disabled={locked}
+        onApply={value => set({ kgPerMetre: value === null ? null : value / 1000 }, 'Set mass per metre', `Set ${cable.name}'s mass for each metre.`)} />
+    </div>
     <p className="layout-note layout-sources">
       <From cable={cable} field="breakingN" label="Breaking strength" />
       <From cable={cable} field="diameterMm" label="Diameter" />

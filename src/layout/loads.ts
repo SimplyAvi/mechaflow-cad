@@ -21,10 +21,11 @@ import { STANDARD_GRAVITY } from '../precision/studies';
 import { componentBounds } from '../precision/useAssembly';
 import { cableForceAlong, cablesAcross, holdingTorque, type CableHold, type Held, type Scenario, type Wound } from './cables';
 import {
-  beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, linkLengthMm, pointOf, positionOf, standInOf, stretchedReachMm, type Link,
+  beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, pointOf, positionOf, standInOf, stretchedReachMm, type Link,
 } from './geometry';
 import { carriersOf, hasMate, isMotor, LAYOUT_JOINT, mountedAt, mountOf, standing, turningMateAt, under, type Standing } from './mounts';
-import { DEFAULT_LINK_MATERIAL_ID, linkKg } from './hollow';
+import { linkMaterial } from './hollow';
+import { standInMass, standInSpeaks } from './massBudget';
 
 export interface LoadContext {
   needs: ReadonlyMap<string, StatedNeed>;
@@ -113,9 +114,12 @@ interface Carried {
 }
 
 /** How a link weighed from its size was taken: its section and what it is made of. */
-const sizedAs = ({ shape }: Link, { hollow, material }: ReturnType<typeof linkKg>): string => hollow
-  ? `a hollow tube, ${Number(shape.hollow!.outerMm.toFixed(2))} mm across with a ${Number(shape.hollow!.wallMm.toFixed(2))} mm wall, in ${material.name}`
-  : `a solid bar in ${material.name}`;
+const sizedAs = (item: Link): string => {
+  const { hollow } = item.shape, material = linkMaterial(item);
+  return hollow
+    ? `a hollow tube, ${Number(hollow.outerMm.toFixed(2))} mm across with a ${Number(hollow.wallMm.toFixed(2))} mm wall, in ${material.name}`
+    : `a solid bar in ${material.name}`;
+};
 
 /** The components mounted on a joint that it moves: all but the motors, which drive it. */
 const movedAt = (assembly: AssemblyDocument, pointId: string) => mountedAt(assembly, pointId).filter(item => !isMotor(assembly, item));
@@ -160,8 +164,8 @@ function carriedBy({ assembly, drawing, offDrawing }: Standing, pointId: string,
       if (mount?.standInId === undefined) out.missing.push(instance.name);
       continue;
     }
-    // A mass stated for a stand-in counts until its part has been weighed: an estimate never replaces it.
-    if (part.measuredMassKg === undefined && layout.standIns.some(item => item.id === mount?.standInId && item.massKg !== undefined)) continue;
+    // A stand-in's stated mass, or its mass for each metre, counts until its part has been weighed: an estimate never replaces it.
+    if (part.measuredMassKg === undefined && standInSpeaks(layout, layout.standIns.find(item => item.id === mount?.standInId))) continue;
     if (mount?.standInId !== undefined) weighed.add(mount.standInId);
     if (itemFor(part, library)?.category === 'motor') out.motors.push(instance.name);
     out.masses.push({ id, name: instance.name, kg, at: partCenter(part, instance, rebuilt) });
@@ -171,13 +175,10 @@ function carriedBy({ assembly, drawing, offDrawing }: Standing, pointId: string,
     if (isLink(item)) {
       if (!links.has(item.id) && !bodies.has(item.id)) continue;
       const middle = placed(item.id, positionOf(drawing, item.shape.from).add(positionOf(drawing, item.shape.to)).multiplyScalar(0.5));
-      let kg = item.massKg;
-      if (kg === undefined) {
-        const sized = linkKg(linkLengthMm(drawing, item), item);
-        kg = sized.kg;
-        if (sized.hollow || sized.material.materialId !== DEFAULT_LINK_MATERIAL_ID) out.sized.push(`${item.name} (${sizedAs(item, sized)})`);
-        else out.estimated.push(item.name);
-      }
+      // A stated mass, else its mass for each metre, else its size as set or as solid PLA: the budget weighs a link the same way.
+      const { kg, basis } = standInMass(drawing, item)!;
+      if (basis === 'estimate') out.estimated.push(item.name);
+      else if (basis === 'sized') out.sized.push(`${item.name} (${sizedAs(item)})`);
       out.masses.push({ id: item.id, name: item.name, kg, at: middle });
     } else if (isBox(item)) {
       if (!holds(item.shape.atId) && !bodies.has(item.id)) continue;
