@@ -8,7 +8,7 @@ import { parseDocument } from './documentFile';
 
 vi.mock('./SceneController', () => ({ SceneController: class {
   setParts() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setFilter() {} setSketchLabels() {} setGlyphs() {}
-  setPicking() {} setPoses() {} setGhosts() {} setJoint() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} showArea() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
+  setPicking() {} setPoses() {} setGhosts() {} setJoint() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} showArea() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
   setResult() {} setStudyMarks() {} setWiring() {} setRelations() {} setRevolve() {} reveal() {} setExploded() {} fit() {} dispose() {}
 } }));
 

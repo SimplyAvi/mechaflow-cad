@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.50",
+  "schema_version": "2.51",
   "document": {
     "kind": "part",
     "id": "bearing-spindle",
