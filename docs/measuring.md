@@ -216,7 +216,7 @@ Body measurements are health information. They are saved in the document, in thi
 - **Download** (browser) and **Export…** (desktop) ask when the document holds measurements.
 - **Export bundle** asks when any saved document in the project holds them.
 
-The one exception is the [hand assist standard](hand-assist-standard.md)'s **Export the parts**: its ZIP is the maker's and clinician's record of the design, so its design sheet states the hand's length and breadth, the forearm girth nearest the wrist, the span of the readings and the wearer's figures (finger pull, wrist lift, wrist raise and grasps a day), with no tick. The step asks for the clinician's tick before it exports.
+The one exception is the [hand assist standard](hand-assist-standard.md)'s **Export the parts**: its ZIP is the maker's and clinician's record of the design, so its design sheet states the hand's length and breadth, the wrist's width and depth, the forearm girth nearest the wrist, the span of the readings and the wearer's figures (finger pull, wrist lift, wrist raise and grasps a day), with no tick. The step asks for the clinician's tick before it exports.
 
 The readable [folder copies](part-libraries.md) and parts saved to your own library never carry them. Parts shaped from the measurements, such as test rings and cuffs, are part of the design and still show those sizes. The project's own folder and recovery copies hold the measurements: whoever can read the folder can read them.
 

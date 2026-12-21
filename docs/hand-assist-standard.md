@@ -41,7 +41,7 @@ The export waits for the clinician check: **A clinician will check this before a
 - `print/<part>.stl` for each printed part, once, in millimetres, each with the clinician note in its header.
 - `design-sheet.md`: the design code, every step's decisions and reasons, every check with its figure and its source, the files with how many of each are worn, and how to wash and replace the linings.
 
-The sheet is in millimetres whatever the units on screen and holds nothing but the design and the figures it was made from, so the same design writes the same sheet. Those figures are body measurements: the hand's length and breadth, the forearm girth nearest the wrist, the span of the readings and the wearer's figures. The sheet carries them without an **Include body measurements** tick, as [Privacy](measuring.md#privacy) says. The ZIP's dates are fixed, so the same design exports the same bytes.
+The sheet is in millimetres whatever the units on screen and holds nothing but the design and the figures it was made from, so the same design writes the same sheet. Those figures are body measurements: the hand's length and breadth, the wrist's width and depth, the forearm girth nearest the wrist, the span of the readings and the wearer's figures. The sheet carries them without an **Include body measurements** tick, as [Privacy](measuring.md#privacy) says. The ZIP's dates are fixed, so the same design exports the same bytes.
 
 ## Same inputs, same design
 
