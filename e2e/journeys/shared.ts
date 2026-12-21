@@ -6773,7 +6773,7 @@ export const measureLive = (id: string): Step => ({
 /** Who a new design is for, picked first: a person, from the body outline, or standard robotics. */
 export const personStart = (id: string): Step => ({
   id: `${id}.person-start`,
-  title: 'A design for a person starts from the body outline: the forearm is picked on the figure, a simulated right arm is chosen, the design is named for it, and the upper arm is sized from standard proportions with the Checks panel narrowed to its part of the body',
+  title: 'A design for a person starts from the body outline: the forearm is picked on the figure, the wrap adds the wrist and fingers, a simulated right arm is chosen, the design is named for all three, and the upper arm is sized from standard proportions with the Checks panel narrowed to its part of the body',
   run: async (context) => {
     const { page, expect } = context;
     await openWorkspace(context);
@@ -6796,8 +6796,19 @@ export const personStart = (id: string): Step => ({
     await page.screenshot({ path: context.outputPath('body-outline.png') });
 
     // Clicking the figure's forearm on the left of the picture, which is the person's right, picks the right forearm.
+    const go = dialog.getByRole('button', { name: 'Continue' });
+    await expect(go).toBeDisabled();
     await outline.locator('.body-part[data-region="forearm"][data-side="right"]').click();
-    await expect(dialog.getByRole('group', { name: 'Right forearm' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Forearm', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    // The wrap round the forearm, wrist and fingers adds the other two in one click, and the figure lights all three on the right.
+    await dialog.getByRole('button', { name: /^Forearm, wrist and fingers/ }).click();
+    for (const region of ['forearm', 'wrist', 'hand']) {
+      await expect(outline.locator(`.body-part[data-region="${region}"][data-side="right"][data-selected]`), region).toHaveCount(1);
+      await expect(outline.locator(`.body-part[data-region="${region}"][data-side="left"][data-selected]`), region).toHaveCount(0);
+    }
+    await page.screenshot({ path: context.outputPath('body-wrap.png') });
+    await go.click();
+    await expect(dialog.getByRole('group', { name: 'Right forearm, wrist and hand and fingers' })).toBeVisible();
     await expect(dialog.getByRole('radio', { name: 'Right' })).toBeChecked();
     await expect(dialog.getByRole('button', { name: 'Measure their arm' })).toBeFocused();
     await page.screenshot({ path: context.outputPath('body-forearm.png') });
@@ -6812,21 +6823,22 @@ export const personStart = (id: string): Step => ({
     await page.keyboard.press('Escape');
     await expect(photos).toBeHidden();
 
-    // The design is named for the region, keeps the arm's side, and says who it is for.
-    await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(/^Right forearm, sample arm \d+$/);
+    // The design is named for the regions, keeps the arm's side, and says who it is for.
+    await expect(page.getByRole('textbox', { name: 'Document name' })).toHaveValue(/^Right forearm, wrist and hand and fingers, sample arm \d+$/);
     const measure = page.getByRole('complementary', { name: 'Measure' });
     await expect(measure.getByRole('radio', { name: 'Right' })).toBeChecked();
     await measure.getByRole('button', { name: 'Close measurements' }).click();
-    await page.getByRole('button', { name: /^Designing for a person: Right forearm/ }).click();
+    await page.getByRole('button', { name: /^Designing for a person: Right forearm, wrist and hand and fingers/ }).click();
     const person = page.getByRole('complementary', { name: 'Designing for a person' });
-    await expect(person).toContainText('Right forearm');
-    await expect(person).toContainText('Only the checks that matter on the forearm are listed');
+    await expect(person).toContainText('Right forearm, wrist and hand and fingers');
+    await expect(person).toContainText('Only the checks that matter on the forearm, wrist and hand and fingers are listed');
     await person.getByRole('button', { name: 'Close the person panel' }).click();
 
     // The upper arm has no photo measuring: it is sized from the standard proportions, scaled to a height.
     dialog = await newDesign(context);
     await dialog.getByRole('button', { name: 'Design for a person' }).click();
     await dialog.getByRole('button', { name: 'Upper arm', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Continue' }).click();
     await expect(dialog.getByRole('group', { name: /upper arm/ })).toBeVisible();
     await expect(dialog.getByRole('list', { name: /Sizes of the upper arm/ })).toContainText('32.6 cm');
     await dialog.getByRole('button', { name: 'Start designing for the upper arm' }).click();

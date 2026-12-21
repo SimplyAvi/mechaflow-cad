@@ -15,17 +15,17 @@ from __future__ import annotations
 import json
 import math
 from copy import deepcopy
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.49"
+DOCUMENT_SCHEMA_VERSION = "2.51"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43", "2.44", "2.45", "2.46", "2.47", "2.48")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43", "2.44", "2.45", "2.46", "2.47", "2.48", "2.49", "2.50")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -1853,7 +1853,7 @@ class BodyPoint(DocumentModel):
 
 class HandMeasure(DocumentModel):
     """A hand's two sizes by ruler, each null until typed: from the wrist crease to the tip of the middle finger,
-    and across the knuckles of the four fingers (2.49)."""
+    and across the knuckles of the four fingers (2.51)."""
 
     length_mm: Measure | None
     breadth_mm: Measure | None
@@ -1868,7 +1868,7 @@ class MeasuredReference(DocumentModel):
     posture: Annotated[str, Field(max_length=4096)]
     taken_on: Annotated[str, Field(pattern=r"^([0-9]{4}-[0-9]{2}-[0-9]{2})?$")]
     notes: Annotated[str, Field(max_length=10000)]
-    # Optional (2.49): the hand past the wrist crease, for a hand assist.
+    # Optional (2.51): the hand past the wrist crease, for a hand assist.
     hand: HandMeasure = Field(default=None)
 
     @model_validator(mode="after")
@@ -2326,28 +2326,34 @@ class WristControl(DocumentModel):
     open_hold_s: Annotated[float, Field(ge=0, le=5)]
 
 
+# From the head down.
 BodyRegion = Literal[
     "head-neck", "shoulder", "upper-arm", "elbow", "forearm", "wrist", "hand", "trunk", "hip", "thigh", "knee", "lower-leg", "foot",
 ]
+_BODY_REGIONS: tuple[str, ...] = get_args(BodyRegion)
 # The body regions there is one of: every other has a left and a right.
 _UNPAIRED_REGIONS = ("head-neck", "trunk")
 
 
 class PersonBrief(DocumentModel):
-    """The person a design is for, picked on the body outline: a region of the body, its side and the standing height.
+    """The person a design is for, picked on the body outline: the regions of the body, their side and the standing height.
 
-    The standard body proportions are scaled to ``height_mm``. ``side`` is null for the head and neck and the trunk,
-    and ``left`` or ``right`` for every region there are two of.
+    ``regions`` names each region once, from the head down. The standard body proportions are scaled to ``height_mm``.
+    ``side`` is ``left`` or ``right`` when any region is one there are two of, and null when every one is the head and
+    neck or the trunk.
     """
 
-    region: BodyRegion
+    regions: Annotated[list[BodyRegion], Field(min_length=1, max_length=len(_BODY_REGIONS), json_schema_extra={"uniqueItems": True})]
     side: Literal["left", "right"] | None
     height_mm: Annotated[float, Field(ge=500, le=2500)]
 
     @model_validator(mode="after")
-    def _side_matches_region(self) -> "PersonBrief":
-        if (self.side is None) != (self.region in _UNPAIRED_REGIONS):
-            raise ValueError("a region of the body has a side unless there is only one of it")
+    def _regions_in_order_and_side_matches(self) -> "PersonBrief":
+        order = [_BODY_REGIONS.index(region) for region in self.regions]
+        if any(later <= earlier for earlier, later in zip(order, order[1:])):
+            raise ValueError("the regions of the body are each named once, from the head down")
+        if (self.side is None) != all(region in _UNPAIRED_REGIONS for region in self.regions):
+            raise ValueError("a design for a person has a side when any of its regions is one there are two of, and only then")
         return self
 
 
@@ -2540,7 +2546,7 @@ class AssemblyDocument(DocumentModel):
     grasp_point: GraspPoint = Field(default=None)
     # Optional (2.46): the wrist that opens and closes the gripper.
     wrist_control: WristControl = Field(default=None)
-    # Optional (2.49): the person and the part of their body the design is for.
+    # Optional (2.50): the person and the part of their body the design is for.
     person: PersonBrief = Field(default=None)
     # Optional (2.31): the machine drawn as joint points, stand-ins and tension cables.
     layout: Layout = Field(default=None)
@@ -2702,7 +2708,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.49"] = Field(alias="schema_version")
+    schema_version: Literal["2.51"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2843,9 +2849,9 @@ def upgrade_document(data: Any) -> Any:
     Version 2.47 added a layout link's optional ``hollow`` section and a stand-in's optional ``materialId``.
     Version 2.48 added a layout cable's optional ``drive``: the joint whose motor winds it and its drum. Version 2.49
     added the layout's optional ``massTargetKg``, a stand-in's optional ``kgPerMetre`` and ``allowance`` and a cable's optional
-    ``kgPerMetre``, and the assembly's optional ``person``: the region of the body it is for, its side and the standing height,
-    and a measured reference's optional ``hand``: its length and breadth, for a hand assist,
-    so an earlier file changes its number alone.
+    ``kgPerMetre``, so an earlier file changes its number alone.
+    Version 2.50 added the assembly's optional ``person``: the region of the body it is for, its side and the standing height.
+    Version 2.51 added a measured reference's optional ``hand``: its length and breadth, for a hand assist.
     Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 

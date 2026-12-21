@@ -44,7 +44,7 @@ import { WristPanel } from './WristPanel';
 import { PersonPanel } from '../body/PersonPanel';
 import type { SizeHow } from '../body/PersonStart';
 import { personOf, personTitle, withPerson } from '../body/person';
-import { regionOf } from '../body/regions';
+import { leadsToHandStandard, regionsNoun } from '../body/regions';
 import type { PersonBrief } from './documents';
 import { facingDirection, type StandardView } from './camera';
 import type { PlaneFrame, SolidPart, Vec3 } from './model';
@@ -1136,7 +1136,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
   /* The hand assist standard: a design for a person's hand or wrist, taken step by step from its measurements to its
    * parts. See docs/hand-assist-standard.md. */
-  const forHand = person?.region === 'hand' || person?.region === 'wrist';
+  const forHand = !!person && leadsToHandStandard(person.regions);
   const standardOpen = side === 'standard' && activeDocument?.kind === 'assembly' && !sketching;
   const openStandard = () => {
     setSide('standard');
@@ -1636,7 +1636,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // checkStamp stands for the kernel's solids, the studies' faces and the process rules.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [activeDocument, charter, statedFor, system, library.view, safetyFactor.value, solver.states, checkStamp, fitStamp, wireStamp]);
-  const shownChecks = useMemo(() => checkReport && person && !allChecks ? narrowChecks(checkReport, person.region) : checkReport, [checkReport, person, allChecks]);
+  const shownChecks = useMemo(() => checkReport && person && !allChecks ? narrowChecks(checkReport, person.regions) : checkReport, [checkReport, person, allChecks]);
   const trialsWanted = checkReport?.checks.flatMap(entry => entry.trials ?? []) ?? [];
   const trialsKey = trialsWanted.map(part => part.versionId).join();
   useEffect(() => setCheckTrials(trialsWanted), [trialsKey]); // eslint-disable-line react-hooks/exhaustive-deps -- a trial is named for what is in it.
@@ -2233,7 +2233,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {fitOpen && fitState && fitAssembly && <FitPanel assembly={fitAssembly} worn={isWorn(fitAssembly)} gate={wornGate(fitAssembly, partsOf(fitAssembly).filter(isWorn), next => documents.apply(next, 'Clinician check'))} state={fitState} entries={fitEntries} report={checkReport} focus={fitFocus}
         kernel={fitKernel} announce={documents.announce} onCheck={() => void fit.check(fitAssembly)} onShow={openFit} onClose={closeFit} />}
       {checksOpen && shownChecks && <ChecksPanel report={shownChecks} parts={distinct} partChecks={processChecks} assembly={activeDocument.kind === 'assembly'}
-        safetyFactor={safetyFactor} canSetSafetyFactor={canSetProject} forPerson={person ? { noun: regionOf(person.region).noun, showAll: allChecks, onShowAll: setAllChecks } : undefined}
+        safetyFactor={safetyFactor} canSetSafetyFactor={canSetProject} forPerson={person ? { noun: regionsNoun(person.regions, null), showAll: allChecks, onShowAll: setAllChecks } : undefined}
         budget={statedBudget ? { ...statedBudget, rate: budgetRateFor(charter, statedBudget.currency) } : null}
         onBudgetRate={rate => statedBudget && void projects.changeCharter(id, 'Budget rate', rate === null ? `The rate for ${statedBudget.currency} was cleared.` : `1 ${statedBudget.currency} is now ${rate} US dollars in this project.`,
           current => withBudgetRate(current ?? newCharter('', 'typed'), statedBudget.currency, rate))}

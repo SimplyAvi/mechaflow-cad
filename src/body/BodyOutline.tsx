@@ -71,14 +71,14 @@ function Drawn({ shape }: { shape: Shape }) {
 }
 
 export interface BodyOutlineProps {
-  /** The region picked, or null before one is. */
-  selected: BodyRegionId | null;
+  /** The regions picked, none before any is. */
+  selected: readonly BodyRegionId[];
   /** Which of a pair is the one selected; both are when this is left out. */
   side?: 'left' | 'right' | null;
   /** The region under the pointer or the list's focus, lit on the figure. */
   active?: BodyRegionId | null;
   onHover?: (region: BodyRegionId | null) => void;
-  /** A click on the figure: the region, and the side of the picture it was on (the person's own left or right). */
+  /** A click on the figure, which picks or drops a region: the region, and the side of the picture it was on (the person's own left or right). */
   onPick?: (region: BodyRegionId, side: 'left' | 'right' | null) => void;
   /** The figure only shows where on the body a design is; nothing on it can be clicked. */
   shows?: boolean;
@@ -88,7 +88,6 @@ export function BodyOutline({ selected, side: only = null, active = null, onHove
   const id = useId();
   const [navelX, navelY] = at([0, NAVEL_HEIGHT]);
   const [left, top] = at([-0.5, 1]);
-  const lit = active ?? selected;
   return <svg className={`body-outline${shows ? ' is-shown' : ''}`} viewBox="-640 0 1280 1230" role="img" aria-labelledby={`${id}-title`}>
     <title id={`${id}-title`}>A standing human figure inside a circle and a square, drawn to standard body proportions</title>
     <rect className="body-frame" x={left} y={top} width={1000} height={1000} />
@@ -96,8 +95,9 @@ export function BodyOutline({ selected, side: only = null, active = null, onHove
     <g className="body-figure">
       {PIECES.map((piece, index) => {
         const { region, side } = piece;
+        const chosen = selected.includes(region) && (!only || !side || side === only);
         return <g key={index} className="body-part" data-region={region} data-side={side ?? undefined}
-          data-joint={JOINTS.includes(region) || undefined} data-lit={(lit === region && (active || !only || !side || side === only)) || undefined} data-selected={(selected === region && (!only || !side || side === only)) || undefined}
+          data-joint={JOINTS.includes(region) || undefined} data-lit={(active ? active === region : chosen) || undefined} data-selected={chosen || undefined}
           onPointerEnter={() => onHover?.(region)} onPointerLeave={() => onHover?.(null)} onClick={() => onPick?.(region, side)}>
           <Drawn shape={piece.shape} />
         </g>;

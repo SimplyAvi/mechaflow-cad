@@ -243,18 +243,21 @@ describe('documents shared with the backend', () => {
 
   it('round trips an assembly designed for a person, whose head and trunk have no side', () => {
     expect(saveDocument(openDocument(personed).document)).toEqual(personed);
-    for (const region of ['head-neck', 'trunk']) {
-      const alone = patched(personed, { '/document/person/region': region, '/document/person/side': null });
+    for (const regions of [['head-neck'], ['trunk'], ['head-neck', 'trunk']]) {
+      const alone = patched(personed, { '/document/person/regions': regions, '/document/person/side': null });
       expect(saveDocument(openDocument(alone).document)).toEqual(alone);
     }
+    // A side is kept for every region when any of them is one there are two of.
+    const mixed = patched(personed, { '/document/person/regions': ['shoulder', 'trunk'] });
+    expect(saveDocument(openDocument(mixed).document)).toEqual(mixed);
   });
 
   it.each(invalidPersonCases)('rejects $name', ({ set }) => {
     expect(() => openDocument(patched(personed, set as unknown as Record<string, unknown>))).toThrow();
   });
 
-  // 2.49 adds only the assembly's optional person, so an earlier file changes its number alone.
-  it.each(['2.46', '2.47', '2.48'])('opens a %s assembly unchanged as the current version, with no person', version => {
+  // 2.50 adds only the assembly's optional person, so an earlier file changes its number alone.
+  it.each(['2.47', '2.48', '2.49'])('opens a %s assembly unchanged as the current version, with no person', version => {
     expect(openDocument({ ...wristed, schema_version: version })).toEqual({ ...wristed, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
@@ -312,7 +315,7 @@ describe('documents shared with the backend', () => {
     expect(openDocument({ ...measured(), schema_version: '2.40' })).toEqual({ ...measured(), schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
-  it('keeps a measured hand’s two sizes, refuses one that is not a length, and opens a 2.48 arm unchanged with no hand', () => {
+  it('keeps a measured hand’s two sizes, refuses one that is not a length, and opens a 2.50 arm unchanged with no hand', () => {
     const handed = patched(measured(), { '/document/measuredReference/hand': { lengthMm: 189, breadthMm: 87 } });
     expect(openDocument(handed)).toEqual(handed);
     const untyped = patched(handed, { '/document/measuredReference/hand': { lengthMm: null, breadthMm: null } });
@@ -323,8 +326,8 @@ describe('documents shared with the backend', () => {
       { '/document/measuredReference/hand': { lengthMm: 189 } },
       { '/document/measuredReference/hand': { lengthMm: 189, breadthMm: 87, widthMm: 80 } },
     ]) expect(() => openDocument(patched(handed, set)), JSON.stringify(set)).toThrow();
-    expect(openDocument({ ...measured(), schema_version: '2.48' })).toEqual({ ...measured(), schema_version: DOCUMENT_SCHEMA_VERSION });
-    expect(() => openDocument({ ...handed, schema_version: '2.48' })).not.toThrow();
+    expect(openDocument({ ...measured(), schema_version: '2.50' })).toEqual({ ...measured(), schema_version: DOCUMENT_SCHEMA_VERSION });
+    expect(() => openDocument({ ...handed, schema_version: '2.50' })).not.toThrow();
   });
 
   it('keeps what photos made of a line, and which of its sizes are theirs', () => {

@@ -37,7 +37,7 @@ describe('the checks of a design for a person', () => {
 
   it('leaves out only what passes, is not checked or is a note, among the checks that do not matter on that part of the body', () => {
     const full = runChecks(input(stubbed()));
-    const report = narrowChecks(full, 'hand');
+    const report = narrowChecks(full, ['hand']);
     const ids = report.checks.map(item => item.id);
     // The bearing seat check does not apply to a hand: a failure, a stale result and a need's check stay, the rest go.
     expect(ids).toEqual(expect.arrayContaining(['seat:fail', 'seat:old', 'seat:payload']));
@@ -45,7 +45,7 @@ describe('the checks of a design for a person', () => {
     expect(ids).not.toContain('seat:unchecked');
     // The grip checks matter on a hand, so all of them stay.
     expect(ids).toEqual(expect.arrayContaining(['grip:ok', 'grip:note']));
-    expect(report.narrowedTo).toEqual({ region: 'hand', hidden: 2 });
+    expect(report.narrowedTo).toEqual({ regions: ['hand'], hidden: 2 });
     expect(report.toFix).toBe(2);
     // Only the panel's view is narrowed: the full report still holds every check, for evidence, the report and export notes.
     expect(full.checks.map(item => item.id)).toEqual(expect.arrayContaining(['seat:ok', 'seat:unchecked']));
@@ -53,8 +53,15 @@ describe('the checks of a design for a person', () => {
   });
 
   it('leaves the grip checks out of a design for the upper arm, and says how many it left out', () => {
-    const report = narrowChecks(runChecks(input(stubbed())), 'upper-arm');
+    const report = narrowChecks(runChecks(input(stubbed())), ['upper-arm']);
     expect(report.checks.map(item => item.id)).not.toContain('grip:ok');
-    expect(report.narrowedTo).toEqual({ region: 'upper-arm', hidden: 4 });
+    expect(report.narrowedTo).toEqual({ regions: ['upper-arm'], hidden: 4 });
+  });
+
+  it('keeps what matters on any of the parts a design is for', () => {
+    const report = narrowChecks(runChecks(input(stubbed())), ['upper-arm', 'hand']);
+    // The grip checks matter on the hand, so a design for the upper arm and hand keeps them.
+    expect(report.checks.map(item => item.id)).toEqual(expect.arrayContaining(['grip:ok', 'grip:note']));
+    expect(report.narrowedTo).toEqual({ regions: ['upper-arm', 'hand'], hidden: 2 });
   });
 });

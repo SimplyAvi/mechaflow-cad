@@ -41,6 +41,7 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
   const dialog = await newDesign(context);
   await dialog.getByRole('button', { name: 'Design for a person' }).click();
   await dialog.getByRole('button', { name: 'Hand and fingers', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Continue' }).click();
   await dialog.getByRole('radio', { name: 'Left' }).check();
   await expect(dialog).toContainText('Then the hand assist standard takes it, in seven steps');
   await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();

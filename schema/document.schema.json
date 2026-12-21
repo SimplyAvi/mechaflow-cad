@@ -3615,7 +3615,7 @@
     },
     "HandMeasure": {
       "additionalProperties": false,
-      "description": "A hand's two sizes by ruler, each null until typed: from the wrist crease to the tip of the middle finger,\nand across the knuckles of the four fingers (2.49).",
+      "description": "A hand's two sizes by ruler, each null until typed: from the wrist crease to the tip of the middle finger,\nand across the knuckles of the four fingers (2.51).",
       "properties": {
         "lengthMm": {
           "anyOf": [
@@ -6729,26 +6729,32 @@
     },
     "PersonBrief": {
       "additionalProperties": false,
-      "description": "The person a design is for, picked on the body outline: a region of the body, its side and the standing height.\n\nThe standard body proportions are scaled to ``height_mm``. ``side`` is null for the head and neck and the trunk,\nand ``left`` or ``right`` for every region there are two of.",
+      "description": "The person a design is for, picked on the body outline: the regions of the body, their side and the standing height.\n\n``regions`` names each region once, from the head down. The standard body proportions are scaled to ``height_mm``.\n``side`` is ``left`` or ``right`` when any region is one there are two of, and null when every one is the head and\nneck or the trunk.",
       "properties": {
-        "region": {
-          "enum": [
-            "head-neck",
-            "shoulder",
-            "upper-arm",
-            "elbow",
-            "forearm",
-            "wrist",
-            "hand",
-            "trunk",
-            "hip",
-            "thigh",
-            "knee",
-            "lower-leg",
-            "foot"
-          ],
-          "title": "Region",
-          "type": "string"
+        "regions": {
+          "items": {
+            "enum": [
+              "head-neck",
+              "shoulder",
+              "upper-arm",
+              "elbow",
+              "forearm",
+              "wrist",
+              "hand",
+              "trunk",
+              "hip",
+              "thigh",
+              "knee",
+              "lower-leg",
+              "foot"
+            ],
+            "type": "string"
+          },
+          "maxItems": 13,
+          "minItems": 1,
+          "title": "Regions",
+          "type": "array",
+          "uniqueItems": true
         },
         "side": {
           "anyOf": [
@@ -6773,7 +6779,7 @@
         }
       },
       "required": [
-        "region",
+        "regions",
         "side",
         "heightMm"
       ],
@@ -9600,7 +9606,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.49",
+      "const": "2.51",
       "title": "Schema Version",
       "type": "string"
     },

@@ -211,6 +211,6 @@ export interface ChecksReport {
   /** How many checks are Fail or Out of date: what the ribbon counts. */
   toFix: number;
   counts: Record<CheckState, number>;
-  /** Present when the list was narrowed to the checks of a part of the body, and how many checks that left out. */
-  narrowedTo?: { region: BodyRegionId; hidden: number };
+  /** Present when the list was narrowed to the checks of the parts of the body a design is for, and how many checks that left out. */
+  narrowedTo?: { regions: readonly BodyRegionId[]; hidden: number };
 }

@@ -5,7 +5,7 @@ import { judgeNeeds } from './needs';
 import { builtInChecks } from './providers';
 import { registerChecks, registeredChecks } from './registry';
 import { stateOrder, type CheckEntry, type CheckInput, type CheckState, type ChecksReport } from './types';
-import { checksFor } from '../body/regions';
+import { checksForAll } from '../body/regions';
 import type { BodyRegionId } from '../precision/documents';
 
 for (const provider of builtInChecks) registerChecks(provider);
@@ -40,18 +40,18 @@ function tally(checks: CheckEntry[]): Pick<ChecksReport, 'toFix' | 'counts'> {
   return { toFix: counts.fail + counts['out-of-date'], counts };
 }
 
-/** The report as the Checks panel shows it for a design for a person: only the checks that matter on that part of the body. What bears on a
+/** The report as the Checks panel shows it for a design for a person: only the checks that matter on the parts of the body it is for. What bears on a
  * need the person stated is always kept, and so is anything that fails or is out of date and any check that could not run, so narrowing leaves
  * out only what passes, is not checked or is a note, and never turns a need into a Pass or hides a failure. Evidence, the report and export
  * notes read the full report. */
-export function narrowChecks(report: ChecksReport, region: BodyRegionId): ChecksReport {
-  const matters = new Set(checksFor(region));
+export function narrowChecks(report: ChecksReport, regions: readonly BodyRegionId[]): ChecksReport {
+  const matters = checksForAll(regions);
   const checks = report.checks.filter(entry => {
     const provider = providerOf.get(entry);
     return !provider || matters.has(provider) || entry.id === `${provider}:error`
       || entry.needs.length > 0 || entry.state === 'fail' || entry.state === 'out-of-date';
   });
-  return { ...report, checks, ...tally(checks), narrowedTo: { region, hidden: report.checks.length - checks.length } };
+  return { ...report, checks, ...tally(checks), narrowedTo: { regions, hidden: report.checks.length - checks.length } };
 }
 
 /** The checks that concern each component, for marking the tree: only what needs the user. */

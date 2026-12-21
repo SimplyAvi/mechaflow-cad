@@ -8,11 +8,11 @@ It is a design draft, not a medical device. A clinician must check fit, skin and
 
 ## Where it starts
 
-1. **New design…**, then **Design for a person**, then **Hand and fingers** or **Wrist** on the [body outline](body-outline.md), and the side.
+1. **New design…**, then **Design for a person**, then **Hand and fingers** or **Wrist** on the [body outline](body-outline.md) (with the forearm too, if wanted, or **Forearm, wrist and fingers** for all three), **Continue**, and the side.
 2. **Measure their arm** (photos on a sheet of paper, or a tape) or **Try a simulated arm** (the [simulated arms](sample-arms.md) of that side).
 3. Once the forearm is measured, **Continue the hand assist standard** in Measurements opens it.
 
-**Hand standard** in the Body group of the Assembly tab, and **Open the hand assist standard** in the person panel, open it again. Both are there only for a design for a hand or a wrist.
+**Hand standard** in the Body group of the Assembly tab, and **Open the hand assist standard** in the person panel, open it again. Both are there only for a design whose parts of the body include the hand and fingers or the wrist.
 
 ## The steps
 

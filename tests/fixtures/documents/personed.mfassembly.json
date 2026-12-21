@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.49",
+  "schema_version": "2.51",
   "document": {
     "kind": "assembly",
     "id": "for-a-person",
@@ -18,7 +18,11 @@
     "relationships": [],
     "proposals": [],
     "person": {
-      "region": "forearm",
+      "regions": [
+        "forearm",
+        "wrist",
+        "hand"
+      ],
       "side": "left",
       "heightMm": 1750
     }

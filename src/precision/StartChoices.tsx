@@ -96,7 +96,7 @@ export function StartChoices({ onSketch, onLayout, onStarter, onMeasure, onPerso
 
   if (way === null) return <div ref={top} className="start">
     <ul className="start-choices start-who" aria-label="Who it is for">
-      <Choice glyph="person" title="Design for a person" hint="Pick a part of the body, such as the hand, wrist or forearm, and design around their size." onClick={() => setWay('person')} way="person" />
+      <Choice glyph="person" title="Design for a person" hint="Pick the parts of the body, such as the forearm, wrist and hand, and design around their size." onClick={() => setWay('person')} way="person" />
       <Choice glyph="robot" title="Standard robotics" hint="Machines, robots and parts: sketch, lay out, or start from a ready design." onClick={() => setWay('robotics')} way="robotics" />
     </ul>
     {sentence}

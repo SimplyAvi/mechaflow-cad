@@ -1,9 +1,9 @@
-/* Starting a design for a person: pick the part of the body on the outline, then say how this person's size is
+/* Starting a design for a person: pick the parts of the body on the outline, then say how this person's size is
  * taken. Nothing is made until the second step is answered. See docs/body-outline.md. */
 import { useEffect, useId, useRef, useState } from 'react';
 import { BodyOutline } from './BodyOutline';
 import { personBrief } from './person';
-import { isPaired, measuresFromPhotos, REGIONS, regionOf, regionTitle, type BodyRegionId } from './regions';
+import { inBodyOrder, isPaired, leadsToHandStandard, measuresFromPhotos, REGIONS, regionOf, regionsNoun, regionsTitle, sizesOf, type BodyRegionId } from './regions';
 import { DEFAULT_HEIGHT_MM, HEIGHT_RANGE_MM } from './proportions';
 import type { PersonBrief } from '../precision/documents';
 import { SAMPLE_ARMS } from '../measure/sample/arms';
@@ -12,41 +12,49 @@ import './body.css';
 /** How the person's size is to be taken: from photos of their arm, from a simulated arm, or from the standard proportions. */
 export type SizeHow = 'photos' | 'sample' | 'proportions';
 
+/** The wearable most asked for: wrapped round the forearm, across the wrist and onto the fingers. */
+const WRAP: readonly BodyRegionId[] = ['forearm', 'wrist', 'hand'];
+
 const centimetres = (mm: number) => String(Math.round(mm / 10));
 
 export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief, how: SizeHow) => void; onBack: () => void }) {
   const id = useId();
-  const [region, setRegion] = useState<BodyRegionId | null>(null);
+  const [chosen, setChosen] = useState<BodyRegionId[]>([]);
+  const [sizing, setSizing] = useState(false);
   const [active, setActive] = useState<BodyRegionId | null>(null);
   const [side, setSide] = useState<'left' | 'right'>('right');
   const [height, setHeight] = useState(centimetres(DEFAULT_HEIGHT_MM));
   const root = useRef<HTMLDivElement>(null);
-  const cameFrom = useRef<BodyRegionId | null>(null);
+  const wasSizing = useRef(false);
 
-  // Keyboard users land on the first answer of a step, and on the way back on the region they came from.
+  // Keyboard users land on the first answer of a step, and on the way back on the first part they picked.
   useEffect(() => {
-    if (region) root.current?.querySelector<HTMLElement>('[data-first]')?.focus();
-    else root.current?.querySelector<HTMLElement>(cameFrom.current ? `[data-region-button][data-region="${cameFrom.current}"]` : '[data-region-button]')?.focus();
-    cameFrom.current = region ?? cameFrom.current;
-  }, [region]);
+    if (sizing) root.current?.querySelector<HTMLElement>('[data-first]')?.focus();
+    else root.current?.querySelector<HTMLElement>(wasSizing.current && chosen.length ? `[data-region-button][data-region="${chosen[0]}"]` : '[data-region-button]')?.focus();
+    wasSizing.current = sizing;
+  }, [sizing]); // eslint-disable-line react-hooks/exhaustive-deps -- only a change of step moves the focus.
 
-  const pick = (chosen: BodyRegionId, from: 'left' | 'right' | null) => {
+  const sided = chosen.some(isPaired);
+  const toggle = (region: BodyRegionId, from: 'left' | 'right' | null) => {
+    const switchingSide = from !== null && isPaired(region) && from !== side;
     if (from) setSide(from);
-    setRegion(chosen);
+    setChosen(current => current.includes(region) && !switchingSide ? current.filter(item => item !== region) : inBodyOrder([...current, region]));
   };
+  const wrapped = chosen.length === WRAP.length && WRAP.every(region => chosen.includes(region));
 
-  if (region) {
-    const info = regionOf(region);
-    const photos = measuresFromPhotos(region);
+  if (sizing && chosen.length) {
+    const only = chosen.length === 1 ? regionOf(chosen[0]!) : null;
+    const photos = chosen.some(measuresFromPhotos);
+    const noun = regionsNoun(chosen, null);
     const [lowest, highest] = HEIGHT_RANGE_MM.map(mm => mm / 10);
     const heightMm = Number(height) * 10;
     const heightOk = Number.isFinite(heightMm) && heightMm >= HEIGHT_RANGE_MM[0] && heightMm <= HEIGHT_RANGE_MM[1];
-    const person = () => personBrief(region, isPaired(region) ? side : null, heightOk ? heightMm : DEFAULT_HEIGHT_MM);
+    const person = () => personBrief(chosen, side, heightOk ? heightMm : DEFAULT_HEIGHT_MM);
     return <div ref={root} className="start start-person start-sizing" role="group" aria-labelledby={`${id}-region`}
-      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setRegion(null); } }}>
-      <h3 id={`${id}-region`}>{regionTitle(region, isPaired(region) ? side : null)}</h3>
-      <p className="start-note">{info.hint}</p>
-      {isPaired(region) && <fieldset className="person-side">
+      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setSizing(false); } }}>
+      <h3 id={`${id}-region`}>{regionsTitle(chosen, sided ? side : null)}</h3>
+      {only && <p className="start-note">{only.hint}</p>}
+      {sided && <fieldset className="person-side">
         <legend>Which side?</legend>
         {(['left', 'right'] as const).map(value => <label key={value}>
           <input type="radio" name={`${id}-side`} value={value} checked={side === value} onChange={() => setSide(value)} />
@@ -65,19 +73,19 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
             <span className="start-hint">{SAMPLE_ARMS.filter(arm => arm.side === side).length} simulated {side} forearms, no photos needed.</span>
           </button></li>
         </ul>
-        {(region === 'hand' || region === 'wrist') && <p className="start-note">Then the hand assist standard takes it, in seven steps, from their measurements to the parts of a hand assist their own wrist works.</p>}
+        {leadsToHandStandard(chosen) && <p className="start-note">Then the hand assist standard takes it, in seven steps, from their measurements to the parts of a hand assist their own wrist works.</p>}
       </> : <>
         <label className="person-height">Standing height
           <span><input type="number" inputMode="numeric" data-first min={lowest} max={highest} step={1} value={height} aria-invalid={!heightOk || undefined}
             onChange={event => setHeight(event.target.value)} /> cm</span>
         </label>
-        <ul className="person-sizes" aria-label={`Sizes of the ${info.noun} on a standard body`}>
-          {info.sizes(heightOk ? heightMm : DEFAULT_HEIGHT_MM).map(item => <li key={item.name}><span>{item.name}</span><strong>{(item.mm / 10).toFixed(1)} cm</strong></li>)}
+        <ul className="person-sizes" aria-label={`Sizes of the ${noun} on a standard body`}>
+          {sizesOf(chosen, heightOk ? heightMm : DEFAULT_HEIGHT_MM).map(item => <li key={item.name}><span>{item.name}</span><strong>{(item.mm / 10).toFixed(1)} cm</strong></li>)}
         </ul>
         <p className="start-note">From standard body proportions, not measured. Photo measuring covers the forearm, wrist and hand so far, so how round it is has to be taken by hand.</p>
-        <button type="button" className="person-go" disabled={!heightOk} onClick={() => onStart(person(), 'proportions')}>Start designing for the {info.noun}</button>
+        <button type="button" className="person-go" disabled={!heightOk} onClick={() => onStart(person(), 'proportions')}>Start designing for the {noun}</button>
       </>}
-      <button type="button" className="start-back" onClick={() => setRegion(null)}>Back to the body</button>
+      <button type="button" className="start-back" onClick={() => setSizing(false)}>Back to the body</button>
     </div>;
   }
 
@@ -85,22 +93,28 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
     onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onBack(); } }}>
     <div className="start-way">
       <button type="button" className="start-back" onClick={onBack}>Back</button>
-      <h3 id={`${id}-pick`}>Which part of the body is it for?</h3>
+      <h3 id={`${id}-pick`}>Which parts of the body is it for?</h3>
     </div>
     <div className="person-pick">
-      <BodyOutline selected={region} active={active} onHover={setActive} onPick={pick} />
+      <BodyOutline selected={chosen} side={sided ? side : null} active={active} onHover={setActive} onPick={toggle} />
       <div className="person-side-by">
+      <button type="button" className="person-wrap" aria-pressed={wrapped} onClick={() => setChosen([...WRAP])}>
+        <span className="start-title">Forearm, wrist and fingers</span>
+        <span className="start-hint">A wrap round the forearm that works the hand.</span>
+      </button>
       <ul className="person-regions" aria-label="Parts of the body">
         {REGIONS.map(item => <li key={item.id}>
-          <button type="button" data-region-button data-region={item.id} aria-labelledby={`${id}-${item.id}-label`} aria-describedby={`${id}-${item.id}-hint`}
-            onClick={() => pick(item.id, null)} onPointerEnter={() => setActive(item.id)} onPointerLeave={() => setActive(null)}
+          <button type="button" data-region-button data-region={item.id} aria-pressed={chosen.includes(item.id)} aria-labelledby={`${id}-${item.id}-label`} aria-describedby={`${id}-${item.id}-hint`}
+            onClick={() => toggle(item.id, null)} onPointerEnter={() => setActive(item.id)} onPointerLeave={() => setActive(null)}
             onFocus={() => setActive(item.id)} onBlur={() => setActive(null)}>
             <span id={`${id}-${item.id}-label`} className="start-title">{item.label}</span>
             <span id={`${id}-${item.id}-hint`} className="sr-only">{item.hint}</span>
           </button>
         </li>)}
       </ul>
-      <p className="person-aim" aria-hidden="true">{active ? <><strong>{regionOf(active).label}.</strong> {regionOf(active).hint}</> : 'Pick the part of the body to design for, on the figure or from the list.'}</p>
+      <p className="person-aim" aria-hidden="true">{active ? <><strong>{regionOf(active).label}.</strong> {regionOf(active).hint}</>
+        : chosen.length ? <><strong>{regionsTitle(chosen, sided ? side : null)}.</strong> Pick more, or continue.</> : 'Pick the parts of the body to design for, on the figure or from the list.'}</p>
+      <button type="button" className="person-go" disabled={!chosen.length} onClick={() => setSizing(true)}>Continue</button>
       </div>
     </div>
     <p className="start-note">Drawn to standard body proportions. A picker, not a medical model.</p>

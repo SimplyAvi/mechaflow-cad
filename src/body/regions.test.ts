@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { BODY_REGIONS } from '../precision/documents';
-import { checksFor, isPaired, measuresFromPhotos, REGIONS, regionOf, regionTitle } from './regions';
+import { checksFor, checksForAll, isPaired, measuresFromPhotos, REGIONS, regionOf, regionsTitle, sizesOf } from './regions';
 import { personBrief, personSetup, personTitle, withPerson } from './person';
 import { newAssembly } from '../precision/documents';
 
 describe('the regions of the body', () => {
   it('are every one the document may name, once each, from the head down', () => {
-    expect(REGIONS.map(region => region.id)).toEqual([...BODY_REGIONS].sort((a, b) => REGIONS.findIndex(r => r.id === a) - REGIONS.findIndex(r => r.id === b)));
-    expect(new Set(REGIONS.map(region => region.id)).size).toBe(BODY_REGIONS.length);
+    // The head-to-toe order the document schema's PersonBrief regions are listed in.
+    const headToToe = ['head-neck', 'shoulder', 'upper-arm', 'elbow', 'forearm', 'wrist', 'hand', 'trunk', 'hip', 'thigh', 'knee', 'lower-leg', 'foot'];
+    expect(REGIONS.map(region => region.id)).toEqual(headToToe);
+    expect([...BODY_REGIONS]).toEqual(headToToe);
     for (const region of REGIONS) expect(region.sizes(1750).every(size => size.mm > 0), region.id).toBe(true);
   });
 
@@ -20,9 +22,20 @@ describe('the regions of the body', () => {
 
   it('have a left and a right unless there is only one of them', () => {
     expect(REGIONS.filter(region => !isPaired(region.id)).map(region => region.id)).toEqual(['head-neck', 'trunk']);
-    expect(regionTitle('forearm', 'left')).toBe('Left forearm');
-    expect(regionTitle('hand', 'right')).toBe('Right hand and fingers');
-    expect(regionTitle('trunk', null)).toBe('Chest and back');
+    expect(regionsTitle(['forearm'], 'left')).toBe('Left forearm');
+    expect(regionsTitle(['hand'], 'right')).toBe('Right hand and fingers');
+    expect(regionsTitle(['trunk'], null)).toBe('Chest and back');
+  });
+
+  it('are named together in a list, the side before the first there are two of', () => {
+    expect(regionsTitle(['forearm', 'wrist', 'hand'], 'left')).toBe('Left forearm, wrist and hand and fingers');
+    expect(regionsTitle(['head-neck', 'shoulder'], 'right')).toBe('Head and neck and right shoulder');
+  });
+
+  it('give each length once when several are sized together', () => {
+    // The wrist is sized by the forearm and hand lengths, so the wrap has those two and nothing twice.
+    expect(sizesOf(['forearm', 'wrist', 'hand'], 1750)).toEqual([{ name: 'Forearm, elbow to wrist', mm: 255 }, { name: 'Hand, wrist to fingertip', mm: 189 }]);
+    expect(sizesOf(['upper-arm', 'forearm'], 1750).map(size => size.name)).toEqual(['Upper arm, shoulder to elbow', 'Forearm, elbow to wrist']);
   });
 
   it('are measured from photos only where the app can measure and draw them', () => {
@@ -44,6 +57,13 @@ describe('the checks of a region', () => {
     expect(checksFor('head-neck')).not.toContain('motors');
   });
 
+  it('of several regions are every check that matters on any of them', () => {
+    const both = checksForAll(['shoulder', 'hand']);
+    expect(both.has('grip')).toBe(true);
+    expect(both.has('bolts')).toBe(true);
+    expect(checksForAll(['head-neck']).has('motors')).toBe(false);
+  });
+
   it('never include the machine-shop checks a worn device has no use for', () => {
     for (const region of REGIONS) {
       for (const id of ['bearing-seats', 'seal-grooves', 'shaft-loads']) expect(checksFor(region.id), `${region.id} ${id}`).not.toContain(id);
@@ -52,24 +72,33 @@ describe('the checks of a region', () => {
 });
 
 describe('a person in a design', () => {
-  it('has a side only where there are two of the region, and a standing height', () => {
-    expect(personBrief('forearm', 'left')).toEqual({ region: 'forearm', side: 'left', heightMm: 1750 });
-    expect(personBrief('forearm', null).side).toBe('right');
-    expect(personBrief('trunk', 'left')).toEqual({ region: 'trunk', side: null, heightMm: 1750 });
-    expect(personBrief('knee', 'right', 1600).heightMm).toBe(1600);
+  it('has a side only where there are two of a region, and a standing height', () => {
+    expect(personBrief(['forearm'], 'left')).toEqual({ regions: ['forearm'], side: 'left', heightMm: 1750 });
+    expect(personBrief(['forearm'], null).side).toBe('right');
+    expect(personBrief(['trunk'], 'left')).toEqual({ regions: ['trunk'], side: null, heightMm: 1750 });
+    expect(personBrief(['trunk', 'shoulder'], 'left').side).toBe('left');
+    expect(personBrief(['knee'], 'right', 1600).heightMm).toBe(1600);
+  });
+
+  it('keeps the regions each once, from the head down, whatever order they were picked in', () => {
+    expect(personBrief(['hand', 'forearm', 'hand', 'wrist'], 'left').regions).toEqual(['forearm', 'wrist', 'hand']);
   });
 
   it('is kept in the design with the name of the region, and taken out again', () => {
-    const person = personBrief('wrist', 'left');
+    const person = personBrief(['wrist'], 'left');
     const named = withPerson(newAssembly('Assembly'), person, personTitle(person));
     expect(named).toMatchObject({ name: 'Left wrist', person });
     expect('person' in withPerson(named, null)).toBe(false);
-    expect(() => withPerson(newAssembly('A'), { region: 'trunk', side: 'left', heightMm: 1750 })).toThrow();
-    expect(() => withPerson(newAssembly('A'), { region: 'hand', side: null, heightMm: 1750 })).toThrow();
+    expect(() => withPerson(newAssembly('A'), { regions: ['trunk'], side: 'left', heightMm: 1750 })).toThrow();
+    expect(() => withPerson(newAssembly('A'), { regions: ['hand', 'trunk'], side: null, heightMm: 1750 })).toThrow();
+    expect(() => withPerson(newAssembly('A'), { regions: ['hand', 'forearm'], side: 'left', heightMm: 1750 })).toThrow();
+    expect(() => withPerson(newAssembly('A'), { regions: [], side: null, heightMm: 1750 })).toThrow();
   });
 
   it('says how it is sized', () => {
-    expect(personSetup(personBrief('forearm', 'left'))).toMatch(/photos of the left forearm, or from a simulated arm/);
-    expect(personSetup(personBrief('thigh', 'left', 1800))).toBe('Sized from the standard body proportions at 180 cm tall.');
+    expect(personSetup(personBrief(['forearm'], 'left'))).toMatch(/photos of the left forearm, or from a simulated arm/);
+    expect(personSetup(personBrief(['thigh'], 'left', 1800))).toBe('Sized from the standard body proportions at 180 cm tall.');
+    expect(personSetup(personBrief(['upper-arm', 'forearm'], 'left', 1800)))
+      .toBe('Sized from photos of the left forearm, or from a simulated arm; the left upper arm from the standard body proportions at 180 cm tall.');
   });
 });
