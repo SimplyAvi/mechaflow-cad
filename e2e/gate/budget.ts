@@ -23,6 +23,7 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   car: 4.2,
   forearm: 19,
   'forearm-sample': 47,
+  'body-start': 24,
 };
 
 /**

@@ -22,6 +22,8 @@ const workspace = async () => {
 
 const click = (name: string | RegExp, scope = screen.getByRole('main')) => fireEvent.click(within(scope).getByRole('button', { name }));
 const start = () => screen.getByRole('region', { name: 'Start a design' });
+/** Who it is for comes first: standard robotics opens the four ways to start a machine. */
+const robotics = (scope: HTMLElement = start()) => fireEvent.click(within(scope).getByRole('button', { name: 'Standard robotics' }));
 const command = (name: string) => fireEvent.click(within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('button', { name }));
 const documentName = () => screen.getByLabelText('Document name');
 const openTabs = () => screen.getByRole('navigation', { name: 'Open documents' });
@@ -47,8 +49,14 @@ describe('the ways to start a design', () => {
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  it('offers four of them, and the sentence as an extra', async () => {
+  it('asks who it is for first, with the sentence below, and offers four ways to start a machine', async () => {
     await workspace();
+    expect(within(within(start()).getByRole('list', { name: 'Who it is for' })).getAllByRole('button').map(way => way.textContent))
+      .toEqual([expect.stringMatching(/^Design for a person/), expect.stringMatching(/^Standard robotics/)]);
+    expect(within(start()).queryByRole('list', { name: 'Ways to start' })).not.toBeInTheDocument();
+    expect(within(start()).getByRole('textbox', { name: 'What are you building?' })).toBeVisible();
+    robotics();
+    expect(within(start()).getByRole('button', { name: 'Sketch a part' })).toHaveFocus();
     const ways = within(within(start()).getByRole('list', { name: 'Ways to start' })).getAllByRole('button');
     expect(ways.map(way => way.getAttribute('aria-labelledby') && document.getElementById(way.getAttribute('aria-labelledby')!)!.textContent))
       .toEqual(['Sketch a part', 'Lay out a machine', 'Use a starter', 'Measure something']);
@@ -57,6 +65,7 @@ describe('the ways to start a design', () => {
 
   it('opens a new part with its sketch waiting for a plane', async () => {
     await workspace();
+    robotics();
     click('Sketch a part');
     await waitFor(() => expect(screen.getByRole('button', { name: 'XY' })).toHaveFocus());
     expect(openTabs()).toHaveTextContent('Part 1');
@@ -64,6 +73,7 @@ describe('the ways to start a design', () => {
 
   it('opens an empty assembly to lay a machine out in, with the link tool in hand', async () => {
     await workspace();
+    robotics();
     click('Lay out a machine');
     expect(documentName()).toHaveValue('Assembly 1');
     const panel = await screen.findByRole('complementary', { name: 'Layout' });
@@ -86,6 +96,7 @@ describe('the ways to start a design', () => {
       expect(within(empty).getAllByRole('button').map(button => button.textContent))
         .toEqual(['Draw the layout', 'Insert a standard part', 'Insert component…']);
     };
+    robotics();
     click('Lay out a machine');
     fireEvent.click(await screen.findByRole('button', { name: 'Close layout' }));
     add('Waterproof depth', '2', 'm');
@@ -98,6 +109,7 @@ describe('the ways to start a design', () => {
 
   it('starts from a starter with what it assumes, its plan waiting for review', async () => {
     await workspace();
+    robotics();
     click('Use a starter');
     const starters = screen.getByRole('group', { name: 'Choose a starter' });
     expect(within(starters).getAllByRole('button')[0]).toHaveFocus();
@@ -123,6 +135,7 @@ describe('the ways to start a design', () => {
 
   it('keeps a starter’s design through a save and a new page', async () => {
     const { view, openWorkspace } = await workspace();
+    robotics();
     click('Use a starter');
     click('Robot hand or gripper');
     command('Save');
@@ -138,6 +151,7 @@ describe('the ways to start a design', () => {
     command('New part');
     command('New design…');
     const dialog = screen.getByRole('dialog', { name: 'New design' });
+    robotics(dialog);
     click('Sketch a part', dialog);
     expect(dialog).not.toHaveAttribute('open');
     await waitFor(() => expect(screen.getByRole('button', { name: 'XY' })).toHaveFocus());

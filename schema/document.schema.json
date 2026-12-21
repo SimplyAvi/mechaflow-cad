@@ -261,6 +261,10 @@
           "$ref": "#/$defs/WristControl",
           "default": null
         },
+        "person": {
+          "$ref": "#/$defs/PersonBrief",
+          "default": null
+        },
         "layout": {
           "$ref": "#/$defs/Layout",
           "default": null
@@ -6681,6 +6685,59 @@
       "title": "PatternRun",
       "type": "object"
     },
+    "PersonBrief": {
+      "additionalProperties": false,
+      "description": "The person a design is for, picked on the body outline: a region of the body, its side and the standing height.\n\nThe standard body proportions are scaled to ``height_mm``. ``side`` is null for the head and neck and the trunk,\nand ``left`` or ``right`` for every region there are two of.",
+      "properties": {
+        "region": {
+          "enum": [
+            "head-neck",
+            "shoulder",
+            "upper-arm",
+            "elbow",
+            "forearm",
+            "wrist",
+            "hand",
+            "trunk",
+            "hip",
+            "thigh",
+            "knee",
+            "lower-leg",
+            "foot"
+          ],
+          "title": "Region",
+          "type": "string"
+        },
+        "side": {
+          "anyOf": [
+            {
+              "enum": [
+                "left",
+                "right"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Side"
+        },
+        "heightMm": {
+          "maximum": 2500,
+          "minimum": 500,
+          "title": "Heightmm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "region",
+        "side",
+        "heightMm"
+      ],
+      "title": "PersonBrief",
+      "type": "object"
+    },
     "PhotoReading": {
       "additionalProperties": false,
       "description": "What photos made of one line (2.41). The photos themselves are never kept.",
@@ -9501,7 +9558,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.49",
+      "const": "2.50",
       "title": "Schema Version",
       "type": "string"
     },

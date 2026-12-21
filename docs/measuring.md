@@ -6,7 +6,7 @@ A forearm typed in from a tape measure or [read from three photos](#measuring-fr
 
 ## Starting
 
-**Measure something**, beside the other [starts](workspace.md#starting-a-design), opens an empty assembly with five blank readings. **Measure arm** on the Assembly, Features or Sketch tab opens the measurements of any design, or an empty table if it has none. The design is not changed until something is typed.
+**Measure something**, beside the other [starts](workspace.md#starting-a-design) under Standard robotics, opens an empty assembly with five blank readings. **Design for a person** leads here too for the forearm, wrist and hand and fingers: the [body outline](body-outline.md) picks the part and its side, and the arm measured is that side's. **Measure arm** on the Assembly, Features or Sketch tab opens the measurements of any design, or an empty table if it has none. The design is not changed until something is typed.
 
 **Try with a sample arm**, under the starts, walks through measuring and the cuff on a [simulated arm](sample-arms.md), with its photos drawn by computer and a simulated phone that follows the live guidance.
 

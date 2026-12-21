@@ -1,0 +1,28 @@
+{
+  "format": "mechaflow-cad.document",
+  "schema_version": "2.50",
+  "document": {
+    "kind": "assembly",
+    "id": "for-a-person",
+    "revision": 1,
+    "versionId": "for-a-person-1",
+    "name": "Left forearm",
+    "units": "mm",
+    "metadata": {},
+    "parts": [],
+    "instances": [],
+    "mates": [],
+    "nets": [],
+    "routes": [],
+    "nodes": [],
+    "relationships": [],
+    "proposals": [],
+    "person": {
+      "region": "forearm",
+      "side": "left",
+      "heightMm": 1750
+    }
+  },
+  "metadata": {},
+  "extensions": {}
+}
