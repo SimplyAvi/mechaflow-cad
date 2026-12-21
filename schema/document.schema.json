@@ -261,6 +261,13 @@
           "$ref": "#/$defs/WristControl",
           "default": null
         },
+        "liftLoadKg": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "title": "Liftloadkg",
+          "type": "number"
+        },
         "layout": {
           "$ref": "#/$defs/Layout",
           "default": null
@@ -9475,7 +9482,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.48",
+      "const": "2.49",
       "title": "Schema Version",
       "type": "string"
     },

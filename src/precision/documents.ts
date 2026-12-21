@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.48';
+export const DOCUMENT_SCHEMA_VERSION = '2.49';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -867,6 +867,8 @@ export interface AssemblyDocument extends DocumentBase {
   graspPoint?: GraspPoint;
   /** The person's wrist opens and closes the gripper (2.46). */
   wristControl?: WristControl;
+  /** The load a person holds in the hand when the motors of an arm are checked for lifting, kg (2.49). Left out, it is 25 lb. */
+  liftLoadKg?: number;
 }
 /** Two motion sensors, one on the back of the hand and one on the forearm, whose angle between them is the wrist's.
  * A wrist raised to `openAboveRad` for `openHoldS` opens the gripper, one lowered to `closeBelowRad` closes it, and

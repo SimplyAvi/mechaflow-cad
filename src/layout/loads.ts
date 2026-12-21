@@ -1,16 +1,16 @@
 /* What each joint of a layout has to give, worked out from the drawing as it is now: the same rough,
  * static estimate as for a mated joint (src/library/motorTorque.ts), with stand-ins standing in for
  * parts that are not designed yet and with tension cables taken into it. See docs/layout.md. */
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import type { StatedNeed } from '../checks/types';
 import type { LibraryItem } from '../library/catalog';
 import { motorDriveOf } from '../library/driveRecord';
 import { itemFor, type LibraryView } from '../library/view';
 import {
   candidates, DEFAULT_GEAR_EFFICIENCY, figuresOf, judge, kilograms, liftGoverns, metres, setMotorDrive, stated, swingOf,
-  type Candidate, type CableStage, type Chain, type TorqueNeed, type Verdict,
+  type Candidate, type CableStage, type Chain, type Fold, type TorqueNeed, type Verdict,
 } from '../library/motorTorque';
-import { isArm, personArm } from '../library/lifting';
+import { isArm, liftKgOf, personArm } from '../library/lifting';
 import { atWorst, bearingOn, HOLD_SLIDES, tooManySlides, travelsOf, type Shift, type Travel } from '../library/travel';
 import { graspWorld } from '../precision/grasp';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutCable, type LayoutPoint, type Mate } from '../precision/documents';
@@ -31,6 +31,9 @@ export interface LoadContext {
   rebuilt: Rebuilt;
   library: LibraryView;
   safetyFactor: number;
+  /** Work the joints out with the arm's elbow bent by this angle (see `elbowOf`) instead of as drawn. The elbow's own joint, and
+   * what is beyond it, are as they are drawn: bending turns the forearm about the elbow, and the elbow always holds it level. */
+  bendRad?: number;
 }
 
 /** What winding a cable asks of the motor of the joint that winds it: the tension at its drum for each thing lifted. */
@@ -38,7 +41,7 @@ export interface Winding {
   cableId: string;
   name: string;
   drumMm: number;
-  /** The tension at the drum that holds what is lifted, N, by `scenario` and the weight held (`design0`: the design's own parts, `lift1`: with 25 lb in the hand). */
+  /** The tension at the drum that holds what is lifted, N, by `scenario` and the weight held (`design0`: the design's own parts, `lift1`: with the load a person lifts in the hand, 25 lb unless the design sets another). */
   holdN: Readonly<Record<string, number>>;
   /** The most the motor pulls at the drum: holding the heaviest load and speeding it up, N. */
   peakN: number;
@@ -220,7 +223,7 @@ function windingOf(cable: LayoutCable, calls: { scenario: Scenario; wound: Wound
   return { winding: { cableId: cable.id, name: cable.name, drumMm, holdN, peakN: stage.peakN, wrongWay: stage.wrongWay }, stage };
 }
 
-function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Layout, point: LayoutPoint, jointId: string, carried: Carried, points: ReadonlySet<string>, context: LoadContext, travels: readonly Travel[], tensions: Tensions) {
+function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Layout, point: LayoutPoint, jointId: string, carried: Carried, points: ReadonlySet<string>, context: LoadContext, travels: readonly Travel[], tensions: Tensions, fold?: Fold & { points: ReadonlySet<string> }) {
   const axis = new Vector3(...point.joint!.axis).normalize();
   const payloadKg = kilograms(stated(context.needs, 'payload'));
   const { spanRad, span, cycleS, cycle, moveS, accelerationRadS2 } = swingOf({ limits: mate?.limits ?? null, drive: mate?.drive }, context.needs);
@@ -231,9 +234,16 @@ function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Lay
   const chain: Omit<Chain, 'hold'> = {
     origin: { id: jointId, at: new Vector3(...point.atMm) }, axis, masses: carried.masses, reach: carried.reach, grasp: carried.grasp, payloadKg, accelerationRadS2,
     reachM: isBaseJoint(layout, point.id) ? metres(stated(context.needs, 'reach')) : null,
-    person: isArm(assembly) ? personArm(assembly.measuredReference) : null,
+    person: isArm(assembly) ? personArm(assembly.measuredReference) : null, liftKg: liftKgOf(assembly), fold,
   };
-  const drawnAt = (shift: Shift): Layout => ({ ...layout, points: layout.points.map(item => ({ ...item, atMm: new Vector3(...item.atMm).add(shift(item.id)).toArray() })) });
+  const turned = fold && new Quaternion().setFromAxisAngle(fold.axis, fold.angleRad);
+  const drawnAt = (shift: Shift): Layout => ({
+    ...layout, points: layout.points.map(item => {
+      const slid = new Vector3(...item.atMm).add(shift(item.id));
+      // What a bend turns takes the cable's points with it.
+      return { ...item, atMm: (turned && fold.points.has(item.id) ? slid.sub(fold.at).applyQuaternion(turned).add(fold.at) : slid).toArray() };
+    }),
+  });
   // A cable's pull changes along a slide on its own account, so places between the ends are tried too.
   const worst = atWorst(travels, shift => {
     const moved = cabled ? drawnAt(shift) : layout, origin = chain.origin.at.clone().add(shift(jointId));
@@ -292,6 +302,30 @@ export function setGearRatio(assembly: AssemblyDocument, instanceId: string, gea
   return setMotorDrive(assembly, instanceId, { ...drive, mateId: hasMate(assembly, drive.mateId) ? drive.mateId : turningMateAt(assembly, pointId) ?? '', gearRatio });
 }
 
+/** The elbow of an arm drawn as a layout: the turning joint next down the chain from the one nearest the ground (the shoulder),
+ * which is the one with the most beyond it. Null where the layout has no two turning joints in a chain. */
+export function elbowOf(layout: Layout): string | null {
+  const joints = layout.points.flatMap(point => {
+    const beyond = point.joint?.kind === 'turns' ? beyondOf(layout, point.id) : null;
+    return beyond?.ok && beyond.links.size ? [{ id: point.id, beyond }] : [];
+  }).sort((a, b) => b.beyond.points.size - a.beyond.points.size);
+  const base = joints[0];
+  return base ? joints.slice(1).find(joint => base.beyond.points.has(joint.id))?.id ?? null : null;
+}
+
+/** The bend an arm's elbow is set to, as a joint nearer the ground than the elbow carries it: the forearm and all beyond turned about
+ * the elbow. Nothing for the elbow itself, or a joint beyond it. */
+function foldAt(stands: Standing, pointId: string, beyondPoints: ReadonlySet<string>, context: LoadContext): (Fold & { points: ReadonlySet<string> }) | undefined {
+  if (!context.bendRad) return undefined;
+  const layout = layoutOf(stands.assembly), elbowId = elbowOf(layout), elbow = elbowId ? pointOf(layout, elbowId) : undefined;
+  if (!elbow?.joint || elbow.id === pointId || !beyondPoints.has(elbow.id)) return undefined;
+  const past = beyondOf(layout, elbow.id);
+  if (!past.ok) return undefined;
+  const carried = carriedBy(stands, elbow.id, past.links, past.points, context, new Set());
+  const ids = new Set([...carried.masses.map(mass => mass.id), ...carried.reach.map(item => item.id), ...carried.grasp ? [carried.grasp.id] : []]);
+  return { pointId: elbow.id, at: new Vector3(...elbow.atMm), axis: new Vector3(...elbow.joint.axis).normalize(), angleRad: context.bendRad, ids, points: past.points };
+}
+
 /** One joint of a layout that stands as drawn, with what it has to give. `asked` is the motor
  * asking and the mate it would turn, where that is not what the motor mounted on the joint records. */
 function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<LayoutPoint['joint']> }, context: LoadContext, travels: readonly Travel[], tensions: Tensions, asked?: { driver: AssemblyInstance; mateId: string }): JointLoad {
@@ -321,7 +355,7 @@ function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<Layo
   const mate = mates.find(item => item.id === mateId) ?? mates[0], hinge = byHand.find(item => item.mate === mate);
   const about = hinge ? { ...point, atMm: hinge.atMm, joint: { ...point.joint, axis: hinge.axis } } : point;
   const jointId = hinge?.baseId ?? point.id, bearing = travelsAt(stands, jointId, carried, cablesAcross(layout, beyond.points), travels);
-  Object.assign(load, turning(mate, assembly, layout, about, jointId, carried, beyond.points, context, bearing, tensions));
+  Object.assign(load, turning(mate, assembly, layout, about, jointId, carried, beyond.points, context, bearing, tensions, foldAt(stands, point.id, beyond.points, context)));
   load.unreached = layout.cables.find(cable => cable.drive?.pointId === point.id && !load.cableIds.includes(cable.id))?.name ?? null;
   if (!load.need) return load;
   const efficiency = drive?.efficiency ?? DEFAULT_GEAR_EFFICIENCY;

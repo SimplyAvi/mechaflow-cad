@@ -383,6 +383,7 @@ function assembly(doc: AssemblyDocument): void {
     if (!placed.has(handSensorId) || !placed.has(forearmSensorId) || handSensorId === forearmSensorId) fail('A wrist control reads two different components of this assembly.');
     if (!(openAboveRad > closeBelowRad)) fail('The wrist angle that opens the hand is above the one that closes it.');
   }
+  if (doc.liftLoadKg !== undefined && !(doc.liftLoadKg > 0 && doc.liftLoadKg <= 1000)) fail('The load in the hand is more than nothing and at most a tonne.');
   if (doc.layout) layout(doc.layout);
   wiring(doc, placed);
   unique(doc.nodes);
