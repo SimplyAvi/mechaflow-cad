@@ -11,10 +11,12 @@ import {
 } from './edit';
 import { CableDetail } from './CableDetail';
 import { judgeCable, type CableJudgement } from './cableCheck';
-import { Figure, Name, Selected } from './fields';
+import { Figure, Name, Plain, Selected } from './fields';
 import { LinkSection } from './LinkSection';
 import { AXES, axisName, isLink, linkLengthMm, pointOf, positionOf, type AxisName } from './geometry';
 import { leftOutOf, setGearRatio, type JointLoad } from './loads';
+import { standInSpeaks } from './massBudget';
+import { MassBudgetSection } from './MassBudgetSection';
 import { bodyOf } from './mounts';
 import { STARTER_DRAG, starterLayouts } from './starter';
 import { jointFigure, toolHints, torqueLabel, type LayoutSession, type LayoutTool } from './useLayout';
@@ -44,7 +46,7 @@ interface Props {
 }
 
 export function LayoutPanel({ session, assembly, units, locked, onClose, onBrowseMotors, onOpenPart, onDragStarter, onAddStarter }: Props) {
-  const { layout, loads, tool, selected, change } = session;
+  const { layout, loads, budget, tool, selected, change } = session;
   if (!layout) return null;
   const point = selected ? pointOf(layout, selected) : undefined;
   const standIn = selected ? layout.standIns.find(item => item.id === selected) : undefined;
@@ -113,8 +115,10 @@ export function LayoutPanel({ session, assembly, units, locked, onClose, onBrows
           </li>)}
         </ul>
         <LiftingNote loads={loads} />
-        <p className="layout-note">A rough static estimate with each arm held level, not a dynamic analysis. Stand-ins without a mass are weighed from their size: as solid PLA, or as the tube and material set for them.</p>
+        <p className="layout-note">A rough static estimate with each arm held level, not a dynamic analysis. A link with no mass is weighed from its mass for each metre where it has one, otherwise from its size: as solid PLA, or as the tube and material set for it.</p>
       </section>}
+
+      {budget && <MassBudgetSection budget={budget} units={units} locked={locked} session={session} />}
 
       {point && <Selected title={point.name} removeLabel={`Delete ${point.name}`} locked={locked} onRemove={session.remove}>
         {load && <JointDetail load={load} units={units} locked={locked} onBrowse={onBrowseMotors} onMount={(itemId, name, ratio) => session.mountMotor(point.id, itemId, name, ratio)}
@@ -316,9 +320,16 @@ function StandInDetail({ item, assembly, session, units, locked, onOpenPart }: {
         </>}
       </> : item.shape.kind === 'box' && (['X size', 'Y size', 'Z size'] as const).map((label, i) => <Figure key={label} label={label} quantity="length" value={(item.shape as { sizeMm: Vec3 }).sizeMm[i]!} units={units} disabled={locked}
         onApply={value => value !== null && change(current => updateStandIn(current, item.id, { sizeMm: (item.shape as { sizeMm: Vec3 }).sizeMm.map((was, at) => at === i ? value : was) as unknown as Vec3 }), 'Set size', `Set ${item.name}'s size.`)} />)}
-      <Figure label="Mass" quantity="mass" value={item.massKg ?? null} units={units} disabled={locked} empty={isLink(item) ? 'from size' : 'not stated'}
+      <Figure label="Mass" quantity="mass" value={item.massKg ?? null} units={units} disabled={locked} empty={isLink(item) ? item.kgPerMetre === undefined ? 'from size' : 'from g/m' : 'not stated'}
         onApply={value => change(current => updateStandIn(current, item.id, { massKg: value }), 'Set mass', `Set ${item.name}'s mass.`)} />
+      {isLink(item) && <Plain label="Per metre (g/m)" value={item.kgPerMetre === undefined ? null : item.kgPerMetre * 1000} min={0} max={10000000} empty="not stated" disabled={locked}
+        onApply={value => change(current => updateStandIn(current, item.id, { kgPerMetre: value === null ? null : value / 1000 }), 'Set mass per metre', `Set ${item.name}'s mass for each metre.`)} />}
     </div>
+    {(item.massKg !== undefined || item.kgPerMetre !== undefined) && <label className="layout-check"><input type="checkbox" checked={Boolean(item.allowance)} disabled={locked}
+      onChange={event => change(current => updateStandIn(current, item.id, { allowance: event.target.checked }), event.target.checked ? 'Mark as allowance' : 'Mark as chosen part',
+        event.target.checked ? `${item.name}'s mass is an allowance.` : `${item.name}'s mass is a part chosen.`)} />An allowance, not a part chosen</label>}
+    {isLink(item) && item.massKg === undefined && item.kgPerMetre !== undefined && <p className="layout-note">Weighed at {units.text('mass', item.kgPerMetre * linkLengthMm(layout, item) / 1000)} for its length, from its mass for each metre.</p>}
+    {isLink(item) && item.massKg !== undefined && item.kgPerMetre !== undefined && <p className="layout-note">The mass stated here is used, not the mass for each metre.</p>}
     {isLink(item) && <LinkSection item={item} assembly={assembly} session={session} units={units} locked={locked} part={part || undefined} />}
     <div className="layout-actions">
       {placed ? <button type="button" disabled={locked} onClick={() => onOpenPart(item.id)}>Open part</button>
@@ -326,8 +337,8 @@ function StandInDetail({ item, assembly, session, units, locked, onOpenPart }: {
     </div>
     {isLink(item) && item.shape.hollow && !placed && <p className="layout-note">A tube is bought as stock, so there is no printed part to start from it. It stays a tube here, weighed and checked by its section.</p>}
     {placed && <p className="layout-note">Its part follows the stand-in: {isLink(item) ? 'changing the length changes the part.' : 'it stays on this envelope.'}</p>}
-    {placed && item.massKg !== undefined && <p className="layout-note">{measuredKg === undefined
-      ? 'The joints count the mass stated here until the part has a measured weight.'
-      : `The joints count the part's measured weight, ${units.text('mass', measuredKg)}, instead of the mass stated here.`}</p>}
+    {placed && standInSpeaks(layout, item) && <p className="layout-note">{measuredKg === undefined
+      ? 'The joints and the machine mass count the mass given here until the part has a measured weight.'
+      : `The joints and the machine mass count the part's measured weight, ${units.text('mass', measuredKg)}, instead of the mass given here.`}</p>}
   </Selected>;
 }

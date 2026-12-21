@@ -106,6 +106,35 @@ describe('the layout panel', () => {
     await waitFor(() => expect(figure()).toBe(before));
   });
 
+  it('adds the machine up against a target: its mass per metre, an allowance, what is on the arm and the margin', async () => {
+    await layOut();
+    press('Add a first link');
+    const budget = () => within(panel()).getByRole('region', { name: 'Machine mass' });
+    const split = (label: string) => [...budget().querySelectorAll('.mass-split > div')].find(row => row.querySelector('dt')!.textContent === label)!.textContent;
+    // A link with only its size is a guess from solid PLA, and nothing says what the machine may weigh.
+    expect(split('Estimated from size')).toMatch(/Estimated from size\d/);
+    expect(budget()).toHaveTextContent('Nothing says what this machine may weigh');
+    // A tube weighed by its mass for each metre is a chosen part: 200 mm at 214 g/m.
+    type('Per metre (g/m)', '214');
+    expect(within(panel()).getByText(/Weighed at 42.8 g for its length/)).toBeVisible();
+    expect(split('Chosen parts')).toMatch(/42.8 g/);
+    expect(split('On the moving arm')).toMatch(/42.8 g/);
+    // A typed mass kept as room for something not chosen is an allowance, and is told apart.
+    type('Mass (kg)', '0.4');
+    fireEvent.click(within(panel()).getByRole('checkbox', { name: 'An allowance, not a part chosen' }));
+    expect(split('Allowance')).toMatch(/400 g/);
+    expect(split('Chosen parts')).toMatch(/0 g/);
+    // The target is typed, and the margin follows.
+    type('Target (kg)', '0.5');
+    expect(budget()).toHaveTextContent('100 g to spare');
+    expect(budget()).toHaveTextContent('Clear it to go without a target');
+    type('Target (kg)', '0.3');
+    expect(budget()).toHaveTextContent('100 g over');
+    expect(within(budget()).getByRole('img')).toHaveAccessibleName(/400 g of the 300 g target: allowance 400 g/);
+    undo();
+    await waitFor(() => expect(budget()).toHaveTextContent('100 g to spare'));
+  });
+
   it('shows the machine’s reach whatever is selected, while a point is dragged', async () => {
     await layOut();
     press('Add a first link');

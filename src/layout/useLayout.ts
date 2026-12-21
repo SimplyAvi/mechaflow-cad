@@ -14,6 +14,7 @@ import { addBox, addCable, addLink, movePoint, removeCable, removePoint, removeS
 import { boxFrame, isBox, isLink, layoutOf, linkLengthMm, pointOf, positionOf, standInOf } from './geometry';
 import { cablePath, routeCable } from './cables';
 import { jointLoads, setGearRatio, woundLayout, type JointLoad, type LoadContext } from './loads';
+import { hasMassToBudget, massBudget } from './massBudget';
 import type { LayoutView, LayoutViewLabel } from './LayoutScene';
 import { mountOn } from './mounts';
 import { followParts, turnIntoPart } from './parts';
@@ -99,6 +100,7 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
   const selected = lastSelected && layout && (hasPoint(lastSelected) || standInOf(layout, lastSelected) || layout.cables.some(cable => cable.id === lastSelected)) ? lastSelected : null;
   const loadContext = useMemo((): LoadContext => ({ needs, rebuilt, library, safetyFactor }), [needs, rebuilt, library, safetyFactor]);
   const loads = useMemo(() => shown?.layout ? jointLoads(shown, loadContext) : [], [shown, loadContext]);
+  const budget = useMemo(() => shown && hasMassToBudget(shown) ? massBudget(shown, loadContext) : null, [shown, loadContext]);
   /** The layout with each wound cable at the most its motor pulls, which is what its strength is judged at. */
   const tensioned = useMemo(() => layout ? woundLayout(layout, loads) : null, [layout, loads]);
   /** Where a wound cable passes the wrong side of a pulley, and what the other side would change. */
@@ -290,7 +292,7 @@ export function useLayout({ documents, shown, preview, attempt, needs, rebuilt, 
   }, [open, interrupted]);
 
   return {
-    layout, tensioned, loads, loadContext, advice, safetyFactor, view, tool, selected, hidden, from, via,
+    layout, tensioned, loads, loadContext, advice, budget, safetyFactor, view, tool, selected, hidden, from, via,
     drawing: tool !== 'select' && !carrying,
     /** The point a new one takes its depth from. */
     through: ((): Vec3 | null => {

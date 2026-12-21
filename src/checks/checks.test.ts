@@ -20,6 +20,7 @@ import { prepareStudy, type StudyFaces } from '../solver/spec';
 import { inProcessKernel } from '../test/inProcessKernel';
 import materials from '../../schema/materials.json';
 import { METRIC, US_CUSTOMARY } from '../units/units';
+import { addBox, addLink, updateStandIn } from '../layout/edit';
 import { requiredSafetyFactor, statedNeeds } from './needs';
 import { markedComponents, runChecks } from './run';
 import { registerChecks } from './registry';
@@ -113,6 +114,24 @@ describe('needs', () => {
     const heavy = runChecks(input(withMotor(0.25, [stated('mass-budget', 'Weight limit', 300, 'g')])));
     expect(heavy.needs.find(need => need.id === 'weight-limit')).toMatchObject({ state: 'fail', stated: '300 g' });
     expect(heavy.checks.find(item => item.id === 'weight:limit')!.why).toMatch(/390 g, already over the limit of 300 g/);
+  });
+
+  it('weighs the whole drawn machine against the weight limit, or the 5 kg of a wearable arm, not the placed parts alone', () => {
+    const drawn = (requirements: DesignBrief['requirements'] = [], templateId: string | null = null): AssemblyDocument => {
+      const link = addLink({ ...newAssembly('Arm'), brief: { ...brief(...requirements), templateId } }, { atMm: [0, 0, 100] }, { atMm: [316, 0, 100] });
+      const battery = addBox(link.assembly, { atMm: [0, 0, 0] });
+      return updateStandIn(updateStandIn(battery.assembly, link.standInId, { kgPerMetre: 0.214 }), battery.standInId, { massKg: 0.63, allowance: true });
+    };
+    const weight = (document: AssemblyDocument) => runChecks(input(document)).checks.find(item => item.id === 'weight:limit');
+    // 0.214 kg/m over 316 mm and a 630 g allowance: 698 g in all.
+    expect(weight(drawn([stated('mass-budget', 'Weight limit', 1, 'kg')]))).toMatchObject({ state: 'pass', why: expect.stringMatching(/machine weighs 698 g, 302 g under the target of 1 kg; 67.6 g of it on the moving arm/) });
+    expect(weight(drawn([stated('mass-budget', 'Weight limit', 600, 'g')]))).toMatchObject({ state: 'fail', why: expect.stringMatching(/698 g, over the target of 600 g by 97.6 g/) });
+    // A wearable arm is held to 5 kg with nothing stated; a machine on its own has no limit to be judged by.
+    expect(weight(drawn([], 'arm-human'))).toMatchObject({ state: 'pass', why: expect.stringMatching(/target of 5 kg/) });
+    expect(weight(drawn())).toBeUndefined();
+    // An envelope with no mass makes the total only a floor.
+    const unweighed = addBox(drawn([stated('mass-budget', 'Weight limit', 1, 'kg')]), { atMm: [100, 0, 0] }).assembly;
+    expect(weight(unweighed)).toMatchObject({ state: 'not-checked', why: expect.stringMatching(/Box 2 has no mass, so the total is only a floor/) });
   });
 
   it('holds a standard part with no stated load Not checked, not Pass', () => {

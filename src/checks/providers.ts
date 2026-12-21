@@ -27,6 +27,7 @@ import { judgeMotor } from '../library/motorCheck';
 import { judgeCable } from '../layout/cableCheck';
 import { hollowLinkIds, linkStrength } from '../layout/linkCheck';
 import { jointLoads, leftOutOf, woundLayout } from '../layout/loads';
+import { hasMassToBudget, massBudget, type MassBudget } from '../layout/massBudget';
 import { adviceText, sideAdvice } from '../layout/windAdvice';
 import { stageText } from '../library/motorTorque';
 import { checkSelection, type Check } from '../library/selection';
@@ -283,11 +284,46 @@ const manufacturing: CheckProvider = {
   },
 };
 
+/* The whole machine against what it may weigh, once something is drawn: the placed parts, the stand-ins and the cables, with the
+ * target the design states, the one set on the layout or the 5 kg of a wearable arm. */
+function machineWeight(input: CheckInput, budget: MassBudget): CheckEntry[] {
+  const { units, document } = input;
+  const unweighed = document.kind === 'assembly' ? ungrouped(document, input) : [];
+  const base = {
+    id: 'weight:limit', title: 'Machine weight against the target', needs: ['weight-limit'] as NeedId[], components: [],
+    show: { kind: 'design' } as const, source: 'Weight of the placed parts and everything drawn in the layout: parts on the basis they show, stand-ins as stated, from their mass per metre, or as solid PLA',
+  };
+  if (!budget.target) return [];
+  const target = units.text('mass', budget.target.kg), total = units.text('mass', budget.totalKg);
+  const arm = `${units.text('mass', budget.armKg)} of it on the moving arm`;
+  const left = [
+    ...budget.missing.length ? [`${listed(budget.missing)} ${budget.missing.length === 1 ? 'has' : 'have'} no mass`] : [],
+    ...unweighed.length ? [`${plural(unweighed.length, 'planned part')} in the tree ${unweighed.length === 1 ? 'is' : 'are'} not weighed`] : [],
+  ];
+  if (budget.totalKg > budget.target.kg) {
+    return [{ ...base, state: 'fail', why: `The machine weighs ${total}, over the target of ${target} by ${units.text('mass', -budget.marginKg!)}${left.length ? ', before what has no mass yet' : ''}.`,
+      fix: 'Use lighter parts or less material, or raise the target.' }];
+  }
+  if (budget.pending.length) return [{ ...base, state: 'not-checked', why: `${listed(budget.pending)} ${budget.pending.length === 1 ? 'is' : 'are'} still being built, so the weight is not known yet.` }];
+  if (!budget.lines.length) return [{ ...base, state: 'not-checked', why: 'Nothing drawn or placed has a mass yet.', fix: 'Give each stand-in a mass, or a mass for each metre, and each placed part a material.' }];
+  if (left.length) {
+    return [{ ...base, state: 'not-checked', why: `The machine weighs ${total} so far, under the target of ${target}, but ${left.join(' and ')}, so the total is only a floor.`, fix: 'Give each a mass, and place the planned parts.' }];
+  }
+  return [{ ...base, state: 'pass', why: `The machine weighs ${total}, ${units.text('mass', budget.marginKg!)} under the target of ${target}; ${arm}.` }];
+}
+
+/** The planned parts the tree lists that no stand-in stands for and nothing placed weighs. */
+const ungrouped = (document: AssemblyDocument, input: CheckInput): string[] => {
+  const standing = new Set(document.layout?.standIns.flatMap(item => item.nodeId ? [item.nodeId] : []));
+  return (massRollUp(document, input.rebuilt, input.library).plan?.notCounted ?? []).filter(name => !document.nodes.some(node => node.name === name && standing.has(node.id)));
+};
+
 /* The placed parts against the weight limit. */
 const weight: CheckProvider = {
   id: 'weight',
   run(input) {
     const { document, units, stated } = input;
+    if (document.kind === 'assembly' && hasMassToBudget(document)) return machineWeight(input, massBudget(document, { needs: stated, rebuilt: input.rebuilt, library: input.library }));
     const need = stated.get('weight-limit') ?? stated.get('mass-budget');
     if (document.kind !== 'assembly' || !need) return [];
     let limitKg: number;

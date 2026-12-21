@@ -4297,6 +4297,13 @@
           "maxItems": 500,
           "title": "Cables",
           "type": "array"
+        },
+        "massTargetKg": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 1000000,
+          "title": "Masstargetkg",
+          "type": "number"
         }
       },
       "required": [
@@ -4409,6 +4416,13 @@
           "maxItems": 100,
           "title": "Fittings",
           "type": "array"
+        },
+        "kgPerMetre": {
+          "default": null,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Kgpermetre",
+          "type": "number"
         }
       },
       "required": [
@@ -8847,6 +8861,18 @@
           "title": "Masskg",
           "type": "number"
         },
+        "kgPerMetre": {
+          "default": null,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Kgpermetre",
+          "type": "number"
+        },
+        "allowance": {
+          "default": null,
+          "title": "Allowance",
+          "type": "boolean"
+        },
         "partId": {
           "default": null,
           "maxLength": 4096,
@@ -9475,7 +9501,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.48",
+      "const": "2.49",
       "title": "Schema Version",
       "type": "string"
     },

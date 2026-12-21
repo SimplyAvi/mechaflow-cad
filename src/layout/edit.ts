@@ -148,6 +148,10 @@ export interface StandInPatch {
   hollow?: HollowSection | null;
   /** What a link is made of, or null for printed PLA. */
   materialId?: string | null;
+  /** A link's mass for each metre of length; null goes back to weighing it from its size. */
+  kgPerMetre?: number | null;
+  /** The stated mass is room kept for something not chosen yet, not a part chosen. */
+  allowance?: boolean;
 }
 export function updateStandIn(assembly: AssemblyDocument, standInId: string, patch: StandInPatch): AssemblyDocument {
   return changeLayout(assembly, (layout, draft) => {
@@ -181,6 +185,25 @@ export function updateStandIn(assembly: AssemblyDocument, standInId: string, pat
       if (patch.massKg === null) delete item.massKg;
       else item.massKg = patch.massKg;
     }
+    if (patch.kgPerMetre !== undefined) {
+      if (patch.kgPerMetre === null) delete item.kgPerMetre;
+      else if (!isLink(item)) throw Error('A mass for each metre is for a link. Give an envelope its mass.');
+      else if (!(patch.kgPerMetre >= 0 && patch.kgPerMetre <= 10000)) throw Error('A link weighs from 0 to 10,000 kg for each metre.');
+      else item.kgPerMetre = patch.kgPerMetre;
+    }
+    if (patch.allowance !== undefined) {
+      if (patch.allowance) item.allowance = true;
+      else delete item.allowance;
+    }
+  });
+}
+
+/** Set what the whole machine may weigh, where the design states no weight limit. Null takes the target away. */
+export function setMassTarget(assembly: AssemblyDocument, kg: number | null): AssemblyDocument {
+  if (kg !== null && !(kg > 0 && kg <= 1000000)) throw Error('A weight target is above 0 and at most 1,000,000 kg.');
+  return changeLayout(assembly, layout => {
+    if (kg === null) delete layout.massTargetKg;
+    else layout.massTargetKg = kg;
   });
 }
 
@@ -242,7 +265,7 @@ function patched(target: object, patch: object): void {
   }
 }
 
-export type CablePatch = Patch<Pick<LayoutCable, 'name' | 'tensionN' | 'via' | 'rope' | 'terminationShare' | 'safetyFactor' | 'drive'>>;
+export type CablePatch = Patch<Pick<LayoutCable, 'name' | 'tensionN' | 'via' | 'rope' | 'terminationShare' | 'safetyFactor' | 'drive' | 'kgPerMetre'>>;
 export function updateCable(assembly: AssemblyDocument, cableId: string, patch: CablePatch): AssemblyDocument {
   return changeLayout(assembly, layout => {
     const cable = layout.cables.find(item => item.id === cableId);

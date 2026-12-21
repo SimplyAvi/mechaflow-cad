@@ -73,7 +73,7 @@ export function LinkSection({ item, assembly, session, units, locked, part }: {
             : <>. The wall now, {units.text('length', found.wasMm)}, is too thin: this one weighs {units.text('mass', -found.savedKg)} more.</>}
           {found.wallMm <= MIN_WALL_MM && ' That is the thinnest wall offered, so the load is not what limits it: a wall this thin may also dent or crumple, which is not checked.'}
         </p>
-        {(placed || item.massKg !== undefined) && <p className="layout-note">The joints count {placed ? 'its part' : 'the mass stated for it'} rather than the tube, so this does not change the machine's weight.</p>}
+        {(placed || item.massKg !== undefined || item.kgPerMetre !== undefined) && <p className="layout-note">The joints count {placed ? 'its part' : 'the mass given for it'} rather than the tube, so this does not change the machine's weight.</p>}
         {found.wallMm !== hollow.wallMm && <div className="layout-actions">
           <button type="button" className="is-primary" disabled={locked}
             onClick={() => make({ hollow: found.hollow }, 'Use lightest wall', `${item.name}'s wall is ${units.text('length', found.wallMm)}.`)}>Use {units.text('length', found.wallMm)}</button>

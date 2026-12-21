@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.48"
+DOCUMENT_SCHEMA_VERSION = "2.49"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43", "2.44", "2.45", "2.46", "2.47")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43", "2.44", "2.45", "2.46", "2.47", "2.48")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -2376,6 +2376,10 @@ class StandIn(DocumentModel):
     shape: Annotated[LayoutLink | LayoutBox, Field(discriminator="kind")]
     # What the user says it weighs.
     mass_kg: Annotated[float, Field(ge=0, le=100000, allow_inf_nan=False)] = Field(default=None)
+    # A link's mass for each metre of its length, from the material it is made of (2.49).
+    kg_per_metre: Annotated[float, Field(ge=0, le=10000, allow_inf_nan=False)] = Field(default=None)
+    # The stated mass is a guess to keep room for something not chosen yet, not a part chosen (2.49).
+    allowance: bool = Field(default=None)
     # The part designed for it, once one has been started.
     part_id: Text = Field(default=None)
     # The group of the system tree it stands for, which its part is planned under.
@@ -2425,6 +2429,8 @@ class LayoutCable(DocumentModel):
     termination_share: Annotated[float, Field(gt=0, le=1, allow_inf_nan=False)] = Field(default=None)
     safety_factor: Annotated[float, Field(ge=1, le=100, allow_inf_nan=False)] = Field(default=None)
     fittings: list[CableFitting] = Field(default=None, max_length=100)
+    # The cable's mass for each metre of its length (2.49).
+    kg_per_metre: Annotated[float, Field(ge=0, le=10000, allow_inf_nan=False)] = Field(default=None)
 
 
 class Layout(DocumentModel):
@@ -2433,6 +2439,8 @@ class Layout(DocumentModel):
     points: Annotated[list[LayoutPoint], Field(max_length=2000)]
     stand_ins: Annotated[list[StandIn], Field(max_length=2000)]
     cables: Annotated[list[LayoutCable], Field(max_length=500)]
+    # What the whole machine may weigh, where the design states no weight limit (2.49).
+    mass_target_kg: Annotated[float, Field(gt=0, le=1000000, allow_inf_nan=False)] = Field(default=None)
 
     @model_validator(mode="after")
     def check_references(self) -> Layout:
@@ -2446,6 +2454,8 @@ class Layout(DocumentModel):
                     raise ValueError("a link joins two different points of the layout")
             elif shape.at_id not in point_ids:
                 raise ValueError("an envelope stands on a point of the layout")
+            if stand_in.kg_per_metre is not None and not isinstance(shape, LayoutLink):
+                raise ValueError("a mass for each metre belongs to a link")
         for point in self.points:
             if point.joint is not None and abs(math.hypot(*point.joint.axis) - 1) > 1e-6:
                 raise ValueError("a joint axis is a unit vector")
@@ -2655,7 +2665,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.48"] = Field(alias="schema_version")
+    schema_version: Literal["2.49"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2794,7 +2804,9 @@ def upgrade_document(data: Any) -> Any:
     records what it was made from in metadata, which makes it a worn part, so a reader without that must refuse the
     file. Version 2.46 added the assembly's optional ``wristControl`` with the two wiring roles of its sensors.
     Version 2.47 added a layout link's optional ``hollow`` section and a stand-in's optional ``materialId``.
-    Version 2.48 added a layout cable's optional ``drive``: the joint whose motor winds it and its drum.
+    Version 2.48 added a layout cable's optional ``drive``: the joint whose motor winds it and its drum. Version 2.49
+    added the layout's optional ``massTargetKg``, a stand-in's optional ``kgPerMetre`` and ``allowance`` and a cable's optional
+    ``kgPerMetre``, so an earlier file changes its number alone.
     Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 

@@ -295,7 +295,8 @@ function layout({ points, standIns, cables }: Layout): void {
   const pointIds = unique(points);
   unique(standIns);
   unique(cables);
-  for (const { shape } of standIns) {
+  for (const { shape, kgPerMetre } of standIns) {
+    if (kgPerMetre !== undefined && shape.kind !== 'link') fail('A mass for each metre belongs to a link.');
     if (shape.kind === 'link') {
       if (shape.from === shape.to || !pointIds.has(shape.from) || !pointIds.has(shape.to)) fail('A link joins two different points of the layout.');
       if (shape.hollow && !(shape.hollow.wallMm <= shape.hollow.outerMm / 2)) fail('A tube wall is at most half its outside diameter.');

@@ -218,12 +218,12 @@ describe('documents shared with the backend', () => {
     expect(openDocument({ ...shafted, schema_version: '2.41' })).toEqual({ ...shafted, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
-  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44', '2.45'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
+  it.each(['2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44', '2.45', '2.46'])('opens a %s part with planes, patterns and threads unchanged as the current version', version => {
     expect(openDocument({ ...referenced, schema_version: version })).toEqual({ ...referenced, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
   // Every step since 2.29 adds only optional fields, feature kinds and metadata records, so it changes the number alone.
-  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44', '2.45'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
+  it.each(['2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44', '2.45', '2.46'])('opens a %s part with sketches on faces and revolves unchanged as the current version', version => {
     expect(openDocument({ ...modeled, schema_version: version })).toEqual({ ...modeled, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
@@ -240,7 +240,7 @@ describe('documents shared with the backend', () => {
   });
 
   // 2.46 adds only the wrist control and its two wiring roles, so an earlier file changes its number alone.
-  it.each(['2.44', '2.45'])('opens a %s gripper unchanged as the current version', version => {
+  it.each(['2.44', '2.45', '2.46'])('opens a %s gripper unchanged as the current version', version => {
     expect(openDocument({ ...gripper, schema_version: version })).toEqual({ ...gripper, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 
@@ -606,9 +606,24 @@ describe('earlier saved documents', () => {
     expect(() => openDocument(twice)).toThrow();
   });
 
-  // 2.48 adds only a cable's optional drive, so an earlier layout changes its number alone.
-  it.each(['2.45', '2.46', '2.47'])('opens a %s layout unchanged as the current version', version => {
+  // 2.47 added only a link's optional hollow section and material, and 2.48 a cable's optional drive, so an earlier layout changes its number alone.
+  it.each(['2.45', '2.46', '2.47', '2.48'])('opens a %s layout unchanged as the current version', version => {
     expect(openDocument({ ...laidOut, schema_version: version })).toEqual({ ...laidOut, schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
+  // 2.49 adds only the layout's weight target, a link's and a cable's mass for each metre and a stand-in's allowance.
+  it('keeps what a layout weighs and refuses what cannot be, and opens a 2.48 layout unchanged as the current version', () => {
+    const kept = openDocument(JSON.parse(JSON.stringify(laidOut))).document as AssemblyDocument;
+    expect(kept.layout).toMatchObject({ massTargetKg: 5, cables: [{ kgPerMetre: 0.0074 }] });
+    expect(kept.layout!.standIns.map(item => [item.kgPerMetre, item.allowance])).toEqual([[undefined, undefined], [undefined, true], [0.178, undefined]]);
+    for (const set of [
+      { 'document.layout.standIns.1.kgPerMetre': 0.2 },
+      { 'document.layout.standIns.2.kgPerMetre': -1 },
+      { 'document.layout.cables.0.kgPerMetre': -0.1 },
+      { 'document.layout.massTargetKg': 0 },
+      { 'document.layout.standIns.1.allowance': 'yes' },
+    ]) expect(() => openDocument(patched(laidOut, set))).toThrow();
+    expect(openDocument({ ...laidOut, schema_version: '2.48' })).toEqual(laidOut);
   });
 
   it('keeps the pinion coupling of a slider and the grasp point, opens a 2.23 document without them, and refuses what cannot be', () => {
