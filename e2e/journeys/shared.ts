@@ -747,7 +747,7 @@ export const standardRobotics = async (scope: Locator): Promise<void> => {
 };
 
 /** New design, from the ribbon: who it is for, and the optional sentence. */
-const newDesign = async ({ page }: StepContext): Promise<Locator> => {
+export const newDesign = async ({ page }: StepContext): Promise<Locator> => {
   await page.getByRole('button', { name: 'New design…' }).click();
   return page.getByRole('dialog', { name: 'New design' });
 };

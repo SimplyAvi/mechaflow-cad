@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { BodyOutline } from './BodyOutline';
 import { personBrief } from './person';
-import { inBodyOrder, isPaired, measuresFromPhotos, REGIONS, regionOf, regionsNoun, regionsTitle, sizesOf, type BodyRegionId } from './regions';
+import { inBodyOrder, isPaired, leadsToHandStandard, measuresFromPhotos, REGIONS, regionOf, regionsNoun, regionsTitle, sizesOf, type BodyRegionId } from './regions';
 import { DEFAULT_HEIGHT_MM, HEIGHT_RANGE_MM } from './proportions';
 import type { PersonBrief } from '../precision/documents';
 import { SAMPLE_ARMS } from '../measure/sample/arms';
@@ -73,6 +73,7 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
             <span className="start-hint">{SAMPLE_ARMS.filter(arm => arm.side === side).length} simulated {side} forearms, no photos needed.</span>
           </button></li>
         </ul>
+        {leadsToHandStandard(chosen) && <p className="start-note">Then the hand assist standard takes it, in seven steps, from their measurements to the parts of a hand assist their own wrist works.</p>}
       </> : <>
         <label className="person-height">Standing height
           <span><input type="number" inputMode="numeric" data-first min={lowest} max={highest} step={1} value={height} aria-invalid={!heightOk || undefined}

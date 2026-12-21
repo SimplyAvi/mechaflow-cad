@@ -1,0 +1,101 @@
+/* What leaves at the end of the hand assist standard: one ZIP with a print file for every printed part as the design
+ * holds it, and a design sheet with every decision, its reason, every check and the design code. The sheet is in
+ * millimetres whatever the units on screen, so two sheets of one design are the same text. */
+
+import { isBought, resolvePart, type AssemblyDocument, type CadDocument, type PartDocument } from '../../precision/documents';
+import type { KernelEvaluation, KernelPart, MeshTolerance } from '../../kernel/types';
+import { stlBytes } from '../../print/formats';
+import { exportMesh, fileStem, printFile } from '../../print/printFile';
+import type { ZipEntry } from '../../print/zip';
+import { placedCuff } from '../cuff';
+import { WORN_HEADER, WORN_NOTE } from '../worn';
+import { LINING_CARE, placedHandAssist } from './parts';
+import { checksInOrder, STANDARD, type StandardDesign, type Value } from './standard';
+
+/** A printed part of the design, as placed, and how many of it are worn. */
+export interface MadePart { part: PartDocument; count: number; edited: boolean }
+
+/** The printed parts of the cuff and the hand assist in an assembly, each once, in the order they were made. */
+export function madeParts(assembly: AssemblyDocument, documents: readonly CadDocument[]): MadePart[] {
+  const reference = assembly.measuredReference;
+  if (!reference) return [];
+  const placed = [...placedCuff(assembly, reference.id, documents), ...placedHandAssist(assembly, reference.id, documents)];
+  const byVersion = new Map<string, MadePart>();
+  for (const item of placed) {
+    const part = resolvePart(assembly, item.instance.reference);
+    if (isBought(part)) continue;
+    const known = byVersion.get(part.versionId);
+    if (known) known.count++;
+    else byVersion.set(part.versionId, { part, count: 1, edited: item.edited });
+  }
+  return [...byVersion.values()];
+}
+
+const valueText = (value: Value): string => {
+  const mm = (amount: number, digits = 1) => `${Number(amount.toFixed(digits))} mm`;
+  if ('mm' in value) return mm(value.mm, value.digits);
+  if ('mmRange' in value) return `${Number(value.mmRange[0].toFixed(value.digits ?? 1))} to ${mm(value.mmRange[1], value.digits)}`;
+  return value.text;
+};
+const cell = (text: string) => text.replace(/\|/g, '\\|');
+
+/** A print file in the ZIP, and how many of its part are worn. */
+export interface SheetFile { path: string; part: string; count: number; edited: boolean }
+
+/** The design sheet: every step's decisions and reasons, the checks, the files and the care of the linings. It holds
+ * nothing but the design, not even the name of the file it came from, so the same design gives the same sheet. */
+export function designSheet(design: StandardDesign, files: readonly SheetFile[]): string {
+  const lines: string[] = [
+    `# Hand assist ${design.code}`,
+    '',
+    `Made to the ${STANDARD.name}, ${STANDARD.id}, in MechaFlow CAD. The same measurements and figures always give this design and this code.`,
+    '',
+    `**${WORN_NOTE}**`,
+    '',
+    'Nothing is powered: no motor, no battery, no sensor. The wearer’s wrist opens the hand, and a constant-force spring on each cable keeps it taut.',
+    '',
+  ];
+  for (const step of design.steps) {
+    lines.push(`## ${step.number}. ${step.title}`, '', step.aim, '', '| Decided | |', '| --- | --- |');
+    for (const item of step.decided) lines.push(`| ${cell(item.label)} | ${cell(valueText(item.value))} |`);
+    for (const table of step.tables) {
+      lines.push('', `**${table.caption}**`, '', `| | ${table.columns.map(cell).join(' | ')} |`, `| --- |${table.columns.map(() => ' --- |').join('')}`);
+      for (const row of table.rows) lines.push(`| ${cell(row.label)} | ${row.cells.map(item => cell(valueText(item))).join(' | ')} |`);
+    }
+    lines.push('', 'Why:', '', ...step.why.map(line => `- ${line}`), '');
+  }
+  lines.push('## Every check', '', '| Check | Result | Figure | Limit from |', '| --- | --- | --- | --- |');
+  for (const check of checksInOrder(design.figures)) lines.push(`| ${cell(check.label)} | ${check.pass ? 'Pass' : 'Fail'} | ${cell(check.text)} | ${cell(check.basis)} |`);
+  lines.push('', '## Files', '', '| File | Part | Print |', '| --- | --- | --- |');
+  for (const file of files) lines.push(`| ${cell(file.path)} | ${cell(file.part)}${file.edited ? ' (edited by hand after the standard drew it)' : ''} | ${file.count} |`);
+  lines.push('', 'Each print file is in millimetres and stands the part the way it is to be printed. Buy the springs and the cable; they are not printed.', '');
+  lines.push('## Linings: washing and replacing', '', ...LINING_CARE.map(line => `- ${line}`), '');
+  return lines.join('\n');
+}
+
+/** The ZIP's files, each meshed by the kernel as the design holds it. */
+export async function standardFiles(
+  design: StandardDesign, assembly: AssemblyDocument, documents: readonly CadDocument[],
+  meshSolid: (part: KernelPart, tolerance: MeshTolerance) => Promise<KernelEvaluation>,
+  onProgress: (done: number, of: number) => void,
+): Promise<ZipEntry[]> {
+  const made = madeParts(assembly, documents);
+  const folder = `hand-assist-${design.code}`;
+  const used = new Set<string>();
+  const entries: ZipEntry[] = [];
+  const files: SheetFile[] = [];
+  onProgress(0, made.length);
+  for (const [index, item] of made.entries()) {
+    // "Index finger, first ring" as "Index finger first ring", not with the comma made a dash.
+    const stem = fileStem(item.part.name.replace(/,\s*/g, ' '));
+    let path = `print/${stem}.stl`;
+    for (let n = 2; used.has(path); n++) path = `print/${stem} ${n}.stl`;
+    used.add(path);
+    const file = printFile(item.part, await exportMesh(item.part, meshSolid));
+    entries.push({ path: `${folder}/${path}`, bytes: stlBytes(file.mesh, file.placement, item.part.name, WORN_HEADER) });
+    files.push({ path, part: item.part.name, count: item.count, edited: item.edited });
+    onProgress(index + 1, made.length);
+  }
+  const sheet = designSheet(design, files);
+  return [{ path: `${folder}/design-sheet.md`, bytes: new TextEncoder().encode(sheet) }, ...entries];
+}

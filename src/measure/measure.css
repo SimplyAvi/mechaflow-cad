@@ -1,7 +1,7 @@
 /* The Measure sheet: a tailor's notebook beside the arm it draws. It takes the queue's column,
  * widened so three figures sit side by side, and the workspace's own lines and colours. */
-.precision-stage.has-measure { grid-template-columns: minmax(0, 1fr) 368px; }
-.precision-stage.has-dock.has-measure { grid-template-columns: 248px minmax(0, 1fr) 368px; }
+.precision-stage.has-queue.has-measure { grid-template-columns: minmax(0, 1fr) 368px; }
+.precision-stage.has-dock.has-queue.has-measure { grid-template-columns: 248px minmax(0, 1fr) 368px; }
 .precision-app .measure-panel { overflow: hidden; font-variant-numeric: tabular-nums; }
 .measure-panel .queue-heading { position: static; flex: none; }
 .measure-scroll { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 24px; font-size: 12px; }
@@ -111,12 +111,12 @@
 .measure-check input { margin: 0; accent-color: var(--pw-blue); }
 
 @media (max-width: 1100px) {
-  .precision-stage.has-measure { grid-template-columns: minmax(0, 1fr) 320px; }
-  .precision-stage.has-dock.has-measure { grid-template-columns: 208px minmax(0, 1fr) 320px; }
+  .precision-stage.has-queue.has-measure { grid-template-columns: minmax(0, 1fr) 320px; }
+  .precision-stage.has-dock.has-queue.has-measure { grid-template-columns: 208px minmax(0, 1fr) 320px; }
 }
 @media (max-width: 760px) {
   /* Under the view, so the arm stays in sight while it is typed. */
-  .precision-stage.has-measure, .precision-stage.has-dock.has-measure { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 40%) minmax(0, 60%); }
+  .precision-stage.has-queue.has-measure, .precision-stage.has-dock.has-queue.has-measure { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 40%) minmax(0, 60%); }
   .precision-app .measure-panel { border-top: 1px solid var(--pw-line); border-left: 0; }
   /* The sheet under the view says it already, and the view is short. */
   .precision-app .has-measure .measure-chip { display: none; }

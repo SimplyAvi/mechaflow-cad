@@ -13,6 +13,7 @@ import {
   type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartDocument, type PartFeature,
   type PrintSetup, type Proposal, type ProposalParameter, type SketchEntity, type SketchFeature, type SketchPoint,
 } from '../../precision/documents';
+import { editDocument } from '../../precision/documentFile';
 import { digest } from '../../precision/exports';
 import { matrixPose, poseMatrix } from '../../precision/mates';
 import type { GivenValues, Recipe } from '../../precision/recipes';
@@ -409,6 +410,16 @@ function pieces(layout: DeviceLayout, measurementId: string, spring: string, bla
   return list;
 }
 
+/** What the hand assist is made of for a layout, piece by piece: its key, kind and group, what it is called, how
+ * many are worn and how it is drawn. Nothing is placed: this is what a proposal would add. */
+export interface PieceSummary { key: string; kind: PieceKind; group: PieceGroup; digit: Digit | null; name: string; count: number; drawn: string; part: PartDocument }
+export function pieceSummary(layout: DeviceLayout, springItemId: string, measurementId = 'standard'): PieceSummary[] {
+  return pieces(layout, measurementId, springItemId, key => blankPart(`standard:${key}`)).map(piece => ({
+    key: piece.key, kind: piece.kind, group: piece.group, digit: piece.digit, name: piece.part.name, count: piece.places.length,
+    drawn: piece.kind === 'spring' ? springItemId : handAssistRecord(piece.part)!.drawn, part: piece.part,
+  }));
+}
+
 /** A component at the rest pose: wrist level, fingers straight, the coils against the cap. */
 function placed(layout: DeviceLayout, measurementId: string, piece: Piece, index: number, id: string): AssemblyInstance {
   const place = piece.places[index]!;
@@ -494,7 +505,7 @@ export function assistLayoutFor(assembly: AssemblyDocument, settings: HandAssist
   return { reference, layout: assistLayout(model, cuff, settings) };
 }
 
-const groupTitles: Readonly<Record<PieceGroup, string>> = {
+export const groupTitles: Readonly<Record<PieceGroup, string>> = {
   rings: 'Finger rings', 'ring-linings': 'Finger ring linings', 'hand-piece': 'Back-of-hand piece and cable cover',
   'hand-lining': 'Back-of-hand lining', springs: 'Spring housing and constant-force springs',
 };
@@ -502,7 +513,7 @@ const groupTitles: Readonly<Record<PieceGroup, string>> = {
 const needs: Readonly<Record<PieceGroup, PieceGroup | null>> = { rings: null, 'ring-linings': 'rings', 'hand-piece': null, 'hand-lining': 'hand-piece', springs: null };
 
 /** A lining's rough mass, from its volume: a sleeve, its lip and bead, and a tongue. */
-function liningGrams(layout: DeviceLayout): { rings: number; hand: number } {
+export function liningGrams(layout: DeviceLayout): { rings: number; hand: number } {
   const density = 1.21;
   const rings = layout.rings.reduce((sum, place) => {
     const { ri, rl, lipR, beadR } = liningSizes(place);
@@ -520,7 +531,8 @@ export const LINING_CARE = [
   'Replace a lining that cracks, stays smelly after washing, loses its snap or leaves the skin red: with daily wear, plan on about every 3 months. This is a starting guide, not a clinical figure.',
 ] as const;
 
-function rationale(group: PieceGroup, layout: DeviceLayout, figures: AssistFigures, settings: HandAssistSettings): string[] {
+/** Why a group is drawn as it is, as its proposal says. */
+export function rationale(group: PieceGroup, layout: DeviceLayout, figures: AssistFigures, settings: HandAssistSettings): string[] {
   const failed = figures.checks.filter(check => !check.pass);
   const summary = failed.length ? `${failed.length} of ${figures.checks.length} checks fail: ${failed.map(check => check.label.toLowerCase()).join('; ')}. The hand assist section says why.`
     : `All ${figures.checks.length} checks pass.`;
@@ -616,6 +628,14 @@ export function handAssistSettingsOf(assembly: AssemblyDocument): HandAssistSett
     return built ? settingsIn(built.source.parameters, kept) : kept;
   }
   return settingsIn(proposalsIn(assembly).flatMap(item => item.source.parameters), ASSIST_DEFAULTS);
+}
+
+/** The assembly keeping these as the wearer's figures and spring for its hand assist, as they are typed: a hand assist
+ * already made then shows as needing an update, and the next one is made from them. */
+export function withHandAssistSettings(assembly: AssemblyDocument, settings: HandAssistSettings): AssemblyDocument {
+  return editDocument(assembly, draft => {
+    draft.metadata = { ...draft.metadata, [SETTINGS]: { measurementId: assembly.measuredReference?.id, settings } };
+  });
 }
 
 /** The settings as values the recipe reads, marked as the user's. */

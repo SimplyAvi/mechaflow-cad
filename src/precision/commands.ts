@@ -1,6 +1,6 @@
 import {
   Activity, Anchor, Bolt, BookMarked, Box, Boxes, Cable, Check, Circle, CircleQuestionMark, DraftingCompass, Drill, Download, Equal, Expand, Eye,
-  Factory, FilePlus, FileText, FlaskConical, FlipHorizontal2, FolderOpen, Gauge, Hand, Hexagon, Inbox, LibraryBig, Link2, ListChecks, ListTree, LocateFixed, Maximize2, MousePointer2,
+  Factory, FilePlus, FileText, FlaskConical, FlipHorizontal2, FolderOpen, Gauge, Hand, Hexagon, Inbox, LibraryBig, Link2, ListChecks, ListOrdered, ListTree, LocateFixed, Maximize2, MousePointer2,
   MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, Ruler, RulerDimensionLine, Save, Scale, ScanLine,
   Slash, Spline, Square, SquareArrowOutUpRight, SquareDashed, SquarePen, SquareRoundCorner, Store, Trash2, Undo2, VectorSquare, WandSparkles, Waypoints, X, type LucideIcon,
 } from 'lucide-react';
@@ -126,6 +126,9 @@ export interface CommandContext {
   onDownload: () => void;
   measureOpen: boolean;
   onToggleMeasure: () => void;
+  /** The hand assist standard, for a design for a person's hand or wrist; absent for any other design. */
+  standardOpen: boolean;
+  onToggleStandard: (() => void) | null;
   onNewDesign: () => void;
   onInsert: () => void;
   /** Opens the part behind the selected component or tree node, when one is selected. */
@@ -147,7 +150,7 @@ export interface CommandContext {
   waiting: number;
 }
 
-export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, standardOpen, onToggleStandard, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, base, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -252,6 +255,10 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     measure: {
       icon: Ruler, label: 'Measure arm', hint: 'Tape readings of a forearm, drawn as a reference to design around', expanded: measureOpen,
       reason: noDocument || locked, run: onToggleMeasure,
+    },
+    handStandard: {
+      icon: ListOrdered, label: 'Hand standard', hint: 'The hand assist standard: seven steps from the hand’s measurements to its parts', expanded: standardOpen,
+      reason: noDocument || (!standardOpen && locked), run: onToggleStandard ?? (() => undefined), absent: !onToggleStandard,
     },
 
     undo: {

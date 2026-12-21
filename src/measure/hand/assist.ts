@@ -64,7 +64,7 @@ export const mmHg = (kPa: number) => kPa / KPA_PER_MMHG;
  * and a lining with a PTFE strip under the cable it should be near it, but it is not measured. */
 export const FRICTION = 0.1;
 /** The pull that starts to open a closed finger, against the pull that straightens it: assumed, it grows as it opens. */
-const PULL_AT_CLOSED = 0.5;
+export const PULL_AT_CLOSED = 0.5;
 
 /** A figure and whether it is within its limit. */
 export interface Check {
@@ -97,12 +97,21 @@ export interface FingerFigures {
   steadyN: [number, number];
 }
 
+/** A spring against the limits at rest: the most it pulls a finger, N, and presses the skin under a middle ring, kPa. */
+export interface SpringAtRest {
+  spring: Spring;
+  restN: number; restKPa: number;
+  fingerOk: boolean; closedOk: boolean; skinOk: boolean; fits: boolean;
+}
+
 export interface AssistFigures {
   layout: DeviceLayout;
   fingers: FingerFigures[];
   spring: Spring;
   /** Whether the design chose the spring, rather than the user. */
   chosen: boolean;
+  /** Every spring the library has against the limits at rest, in the order of SPRINGS. */
+  springs: SpringAtRest[];
   /** Cable per degree of wrist, mm, least and most over the fingers. */
   perDegreeMm: [number, number];
   /** The wrist angle by which the whole hand is open, rad, or null. */
@@ -241,16 +250,20 @@ export function assistFigures(layout: DeviceLayout, settings: HandAssistSettings
   });
   // The pull at rest scales with the spring: work it out per newton, then choose.
   // The strongest spring whose pull at rest the finger takes: it keeps the cables tautest.
-  const fit = (spring: Spring) => fingers.every(item => item.steadyN[0] * spring.forceN <= Math.min(SKIN.fingerN, PULL_AT_CLOSED * settings.openPullN) + 1e-9
-    && kPa(item.steadyN[0] * spring.forceN, projected(ring(item.finger, 'anchor'))) <= SKIN.longMmHg * KPA_PER_MMHG);
+  const springs = SPRINGS.map((spring): SpringAtRest => {
+    const restN = Math.max(...fingers.map(item => item.steadyN[0] * spring.forceN));
+    const restKPa = Math.max(...fingers.map(item => kPa(item.steadyN[0] * spring.forceN, projected(ring(item.finger, 'anchor')))));
+    const fingerOk = restN <= SKIN.fingerN + 1e-9, closedOk = restN <= PULL_AT_CLOSED * settings.openPullN + 1e-9, skinOk = restKPa <= SKIN.longMmHg * KPA_PER_MMHG;
+    return { spring, restN, restKPa, fingerOk, closedOk, skinOk, fits: fingerOk && closedOk && skinOk };
+  });
   const chosen = settings.springItemId === null;
-  const spring = chosen ? [...SPRINGS].reverse().find(fit) ?? SPRINGS[0] : SPRINGS.find(item => item.itemId === settings.springItemId)!;
+  const spring = chosen ? [...springs].reverse().find(item => item.fits)?.spring ?? SPRINGS[0] : SPRINGS.find(item => item.itemId === settings.springItemId)!;
   fingers.forEach(item => { item.steadyN = [item.steadyN[0] * spring.forceN, item.steadyN[1] * spring.forceN]; });
 
   const openAtRad = fingers.some(item => item.openAtRad === null) ? null : Math.max(...fingers.map(item => item.openAtRad!));
   const handArea = layout.handPiece.lengthMm * Math.PI * (layout.handPiece.oval.halfWidth + layout.handPiece.oval.halfDepth) / 2;
   const figures: AssistFigures = {
-    layout, fingers, spring, chosen,
+    layout, fingers, spring, chosen, springs,
     perDegreeMm: [Math.min(...fingers.map(item => item.perDegreeMm)), Math.max(...fingers.map(item => item.perDegreeMm))],
     openAtRad, wristTorqueNm: torque, cuffPullN: cuffPull, handPieceKPa: kPa(handForce, handArea),
     springMonths: spring.cycles / settings.graspsPerDay / 30.4,

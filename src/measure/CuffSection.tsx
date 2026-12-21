@@ -57,7 +57,7 @@ function Reliefs({ reference, settings }: { reference: MeasuredReference; settin
 const CONCERNS = ['Numb areas', 'Swelling', 'Sores', 'Stiff joints'] as const;
 
 /** The health questions. The answers live here only: they are not saved or exported. */
-function Screening({ onClear, onCancel }: { onClear: () => void; onCancel: () => void }) {
+export function Screening({ onClear, onCancel, action = 'Propose cuff' }: { onClear: () => void; onCancel: () => void; action?: string }) {
   const id = useId();
   const box = useRef<HTMLFormElement>(null);
   const [answers, setAnswers] = useState<Partial<Record<typeof CONCERNS[number], boolean>>>({});
@@ -81,7 +81,7 @@ function Screening({ onClear, onCancel }: { onClear: () => void; onCancel: () =>
         A clinician has reviewed this and said to go ahead</label>
     </>}
     <div className="measure-actions">
-      <button type="submit" className={clear ? 'is-primary' : undefined} disabled={!clear}>Propose cuff</button>
+      <button type="submit" className={clear ? 'is-primary' : undefined} disabled={!clear}>{action}</button>
       <button type="button" onClick={onCancel}>Cancel</button>
     </div>
   </form>;

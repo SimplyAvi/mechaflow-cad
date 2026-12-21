@@ -109,3 +109,7 @@ export const measuresFromPhotos = (id: BodyRegionId): boolean => regionOf(id).si
 
 /** The checks that matter on any of the regions. */
 export const checksForAll = (ids: readonly BodyRegionId[]): Set<string> => new Set(ids.flatMap(checksFor));
+
+/** Whether a design for these regions leads on to the hand assist standard: the hand and fingers or the wrist are among
+ * them. See docs/hand-assist-standard.md. */
+export const leadsToHandStandard = (ids: readonly BodyRegionId[]): boolean => ids.some(id => id === 'hand' || id === 'wrist');
