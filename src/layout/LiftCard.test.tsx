@@ -66,7 +66,7 @@ describe('the lifting card', () => {
     before.unmount();
     show({ assembly: { ...poweredArm().assembly, liftLoadKg: pounds(40) } });
     expect(lifts()).toEqual(plain);
-    expect(card().textContent).toContain('The joints below are checked with 40 lb (18.1 kg) in the hand.');
+    expect(card().textContent).toContain('The joints below are checked with 40 lb (18.1 kg) in the hand, and a fifth less beside it.');
     expect(within(card()).getByRole('textbox', { name: 'Load in the hand (kg)' })).toHaveValue('18.1437');
   });
 

@@ -10,7 +10,7 @@ import { openDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, type AssemblyDocument } from '../precision/documents';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { lightArm, poweredArm } from '../test/lightArm';
-import { addLink, setLiftLoad, updateCable, updateStandIn } from './edit';
+import { addLink, setLiftLoad, updateCable, updateFitting, updateStandIn } from './edit';
 import { BEND_RAD, liftReadout, mostThatHolds } from './liftReadout';
 import { elbowOf, jointLoads, type LoadContext } from './loads';
 import { layoutOf } from './geometry';
@@ -104,6 +104,16 @@ describe('what the study arm can lift', () => {
     const direct = liftReadout(updateCable(assembly, layoutOf(assembly).cables[0]!.id, { drive: null }), context)!.reach.joints.find(joint => joint.pointId === elbow)!.maxKg;
     // Fixed on the joint, the same motor holds a fraction of that: the study's "3 lb against 26".
     expect(direct).toBeLessThan(wound / 1.8);
+  });
+
+  it('lifts nothing in either pose when the shoulder cable already pulls the wrong way with the arm as drawn, and blames no bend', () => {
+    const arm = poweredArm();
+    const assembly = updateFitting(arm.assembly, arm.shoulderCableId, arm.shoulder, { otherSide: false });
+    const drawn = jointLoads(assembly, context).find(load => load.pointId === arm.shoulder)!.verdict!;
+    expect(drawn.wrongWay).toBe(true);
+    const readout = liftReadout(assembly, context)!;
+    expect(readout.reach).toMatchObject({ maxKg: 0, limit: { name: 'Shoulder', wrongWay: true } });
+    expect(readout.bent).toMatchObject({ maxKg: 0, limit: { name: 'Shoulder', wrongWay: true }, cautions: [] });
   });
 
   it('says what is missing rather than a figure: no motor, or no mass', () => {

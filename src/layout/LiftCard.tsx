@@ -53,7 +53,7 @@ export function LiftReadoutCard({ assembly, context, units, locked, onSetLoad }:
       <Figure label="Load in the hand" quantity="mass" value={assembly.liftLoadKg ?? null} units={units} disabled={locked}
         empty={`${poundsText(readout.loadKg)} (default)`} onApply={onSetLoad} />
     </div>
-    <p className="layout-note">The joints below are checked with {load(readout.loadKg)} in the hand{assembly.liftLoadKg === undefined ? ', and a fifth less beside it' : ''}.</p>
+    <p className="layout-note">The joints below are checked with {load(readout.loadKg)} in the hand, and a fifth less beside it.</p>
   </section>;
 }
 
