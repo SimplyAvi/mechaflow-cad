@@ -7,7 +7,7 @@ import { cuffLoadNames, judgeCuffShell, lightestShellWall, type CuffLoadCase, ty
 
 export function CuffShellStrength({ reference, settings, safetyFactor, shellKg, units, locked, onUseWall }: {
   reference: MeasuredReference; settings: CuffSettings; safetyFactor: number;
-  /** What the shell weighs now, kg, once it is built. */
+  /** What the shell weighs now, kg, once it is built and while the numbers are the ones it was built with. */
   shellKg: number | null; units: Units; locked: boolean; onUseWall: (wallMm: number) => void;
 }) {
   const id = useId();

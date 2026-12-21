@@ -45,7 +45,7 @@ export function LinkSection({ item, assembly, session, units, locked, placed }: 
     </div>
     <label className="layout-field is-wide" htmlFor={`${id}-material`}>
       <span>Made of</span>
-      <select id={`${id}-material`} value={item.materialId ?? ''} disabled={locked}
+      <select id={`${id}-material`} value={item.materialId ?? ''} disabled={locked || placed}
         onChange={event => make({ materialId: event.target.value || null }, 'Set material', event.target.value ? `${item.name} is ${choices.find(option => option.materialId === event.target.value)?.name}.` : `${item.name} is printed PLA.`)}>
         <option value="">Printed PLA, the default</option>
         {choices.filter(option => option.materialId !== DEFAULT_LINK_MATERIAL_ID).map(option => <option key={option.materialId} value={option.materialId}>

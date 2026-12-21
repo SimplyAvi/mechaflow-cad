@@ -172,6 +172,7 @@ function Numbers({ saved, reference, assembly, documents, units, locked, onUpdat
     ? { made: null, problem: `${refused[0]} is not a length that can be used. Type a number like 2.8, with a point for decimals.` }
     : planned(assembly, reference, documents, settings);
   const changes = made ? made.missing.length + made.stale.length : 0;
+  const asSaved = (Object.keys(saved) as (keyof CuffSettings)[]).every(key => Object.is(saved[key], settings[key]));
   const names = (items: PlacedCuff[]) => items.map(item => item.instance.name).join(', ');
 
   const refuse = (label: string, now: boolean) => {
@@ -216,7 +217,7 @@ function Numbers({ saved, reference, assembly, documents, units, locked, onUpdat
       {length('strapWidthMm', 'Strap width')}
     </div>
     {problem && <p className="measure-problem" role="alert">{problem}</p>}
-    {made && <CuffShellStrength reference={reference} settings={settings} safetyFactor={safetyFactor} shellKg={shellKg} units={units} locked={locked}
+    {made && <CuffShellStrength reference={reference} settings={settings} safetyFactor={safetyFactor} shellKg={asSaved ? shellKg : null} units={units} locked={locked}
       onUseWall={wallMm => set('wallMm', wallMm)} />}
     {made?.layout.notes.map(note => <p key={note} className="measure-note">{note}</p>)}
     {made && <Reliefs reference={reference} settings={settings} />}
