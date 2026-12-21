@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Each episode's thumbnail: a title card over a frame of the episode, which is both the video's
+// Each video's thumbnail: a title card with its two-digit number over a frame of the video, which is both the video's
 // opening frame and its MP4 cover art, so players and file browsers show a preview, never black.
 //   node scripts/video/covers.mjs [--out video-out]   checks every assembled episode video there.
 import { execFileSync } from 'node:child_process';
@@ -33,20 +33,28 @@ export function thumbnailProblems(file) {
 
 const escaped = (text) => text.replace(/[&<>]/g, (mark) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[mark]));
 
-/** Draws the title card: the frame, with the episode's number, name and one line over its foot. */
-export async function renderCard({ frame, number, of, title, line, out }) {
+/** The title card's page: the frame behind, and over its foot the video's two-digit number, its series, its name and one line. */
+export function cardHtml({ frame, number, of, series, title, line }) {
+  const digits = String(number).padStart(2, '0');
+  return `<!doctype html><meta charset="utf-8"><style>
+      body { margin: 0; width: 1440px; height: 900px; font-family: system-ui, sans-serif; color: #fff;
+        background: #263444 url(data:image/png;base64,${readFileSync(frame).toString('base64')}) center / cover; }
+      div { position: absolute; inset: auto 0 0 0; padding: 22px 56px 28px; background: rgb(38 52 68 / 95%); display: flex; align-items: center; gap: 36px; }
+      b { font-size: 150px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; color: #ffd166; font-variant-numeric: tabular-nums; }
+      section { min-width: 0; }
+      p { margin: 0; font-size: 22px; letter-spacing: 0.02em; color: #c9d6e6; }
+      h1 { margin: 2px 0; font-size: 56px; line-height: 1.1; font-weight: 700; }
+      h2 { margin: 0; font-size: 28px; font-weight: 400; }
+    </style><div><b>${digits}</b><section><p>${escaped(series)} · video ${number} of ${of}</p><h1>${escaped(title)}</h1><h2>${escaped(line)}</h2></section></div>`;
+}
+
+/** Draws the title card. */
+export async function renderCard({ out, ...card }) {
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    await page.setContent(`<!doctype html><meta charset="utf-8"><style>
-      body { margin: 0; width: 1440px; height: 900px; font-family: system-ui, sans-serif; color: #fff;
-        background: #263444 url(data:image/png;base64,${readFileSync(frame).toString('base64')}) center / cover; }
-      div { position: absolute; inset: auto 0 0 0; padding: 22px 56px 28px; background: rgb(38 52 68 / 95%); }
-      p { margin: 0; font-size: 22px; letter-spacing: 0.02em; color: #c9d6e6; }
-      h1 { margin: 2px 0; font-size: 60px; line-height: 1.1; font-weight: 700; }
-      h2 { margin: 0; font-size: 28px; font-weight: 400; }
-    </style><div><p>MechaFlow walkthrough · ${number} of ${of}</p><h1>${escaped(title)}</h1><h2>${escaped(line)}</h2></div>`);
+    await page.setContent(cardHtml(card));
     await page.screenshot({ path: out });
   } finally {
     await browser.close();
@@ -56,8 +64,14 @@ export async function renderCard({ frame, number, of, title, line, out }) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const flag = process.argv.indexOf('--out');
   const out = resolve(flag > 0 ? process.argv[flag + 1] : process.env.VIDEO_OUT ?? 'video-out');
-  const videos = existsSync(out) ? readdirSync(out).filter((name) => /^\d+-.+\.mp4$/.test(name)).sort() : [];
-  if (!videos.length) console.log(`No assembled episode videos in ${out}: no thumbnails to check.`);
+  const all = existsSync(out) ? readdirSync(out).filter((name) => name.endsWith('.mp4')).sort() : [];
+  // A video without its two-digit number cannot be told its place in the series from its name.
+  for (const name of all.filter((file) => !/^\d{2}-/.test(file))) {
+    console.log(`${name}: has no two-digit series number at the start of its name (NN-name.mp4)`);
+    process.exitCode = 1;
+  }
+  const videos = all.filter((name) => /^\d{2}-/.test(name));
+  if (!all.length) console.log(`No assembled videos in ${out}: no thumbnails to check.`);
   for (const video of videos) {
     const problems = thumbnailProblems(join(out, video));
     console.log(`${video}: ${problems.length ? problems.join(', ') : 'thumbnail and opening frame are good'}`);

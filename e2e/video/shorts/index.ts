@@ -1,0 +1,14 @@
+/* The short videos this repository films, by slug (the names in e2e/video/series.json). */
+import type { Actions } from '../film';
+import { hollowLinks } from './hollow-links';
+
+export const shorts: Record<string, Actions> = { 'hollow-links': hollowLinks };
+
+/** Which shorts to film: all of them, or the comma-separated slugs in VIDEO_SHORTS. */
+export const wantedShorts = (requested = process.env.VIDEO_SHORTS): string[] => {
+  if (!requested) return Object.keys(shorts);
+  const names = requested.split(',').map((name) => name.trim());
+  const unknown = names.filter((name) => !(name in shorts));
+  if (unknown.length) throw new Error(`VIDEO_SHORTS names no short called ${unknown.join(', ')}. The shorts are ${Object.keys(shorts).join(', ')}.`);
+  return Object.keys(shorts).filter((name) => names.includes(name));
+};
