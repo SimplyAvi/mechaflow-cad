@@ -39,10 +39,17 @@ const waitingSettings = (document: CadDocument): CuffSettings | undefined => doc
   : (document.proposals as Proposal[]).filter(item => item.status === 'pending' && item.source.recipeId === CUFF_RECIPE)
     .flatMap(item => item.changes).flatMap(change => 'collection' in change && change.collection === 'parts' && change.after ? [cuffRecord(change.after)?.settings] : [])[0];
 
+/** Settings as text, a blank number (NaN) kept apart from an empty one (null). */
+const settingsKey = (settings: CuffSettings): string => JSON.stringify(settings, (_key, value: unknown) => Number.isNaN(value) ? 'NaN' : value);
+
 /** What the marked points mean for the cuff these numbers would make. On screen only. */
 function Reliefs({ reference, settings }: { reference: MeasuredReference; settings: CuffSettings }) {
-  let notes: string[];
-  try { notes = reliefNotes(reference, cuffLayout(reference, settings)); } catch { return null; }
+  const asked = settingsKey(settings);
+  const notes = useMemo(() => {
+    try { return reliefNotes(reference, cuffLayout(reference, settings)); } catch { return null; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the settings' text: they are made afresh each render.
+  }, [reference, asked]);
+  if (!notes) return null;
   return <ul className="measure-relief" aria-label="Relief over marked points">{notes.map((note, i) => <li key={i}>{note}</li>)}</ul>;
 }
 
@@ -82,12 +89,13 @@ function Screening({ onClear, onCancel }: { onClear: () => void; onCancel: () =>
 
 export function CuffSection({ reference, document, documents, units, locked, ready, safetyFactor, rebuilt, onPropose, onReview, onUpdate, onOpenPart }: Props) {
   const id = useId();
-  const placed = document.kind === 'assembly' ? placedCuff(document, reference.id, documents) : [];
+  const placed = useMemo(() => document.kind === 'assembly' ? placedCuff(document, reference.id, documents) : [], [document, reference.id, documents]);
   const pending = pendingCuff(document);
   const outdated = useMemo(() => pending && document.kind === 'assembly' && pendingCuffOutdated(document), [pending, document]);
   // What stops a cuff being drawn to these readings at all, such as an arm measured over too short a length.
   const starting = useMemo(() => startingSettings(reference), [reference]);
-  const unfit = ready < 2 ? '' : problemOf(() => cuffLayout(reference, starting));
+  const unfit = useMemo(() => ready < 2 ? '' : problemOf(() => cuffLayout(reference, starting)), [ready, reference, starting]);
+  const shellKg = useMemo(() => shellWeight(placed, rebuilt), [placed, rebuilt]);
   const [screening, setScreening] = useState(false);
   const asked = useRef<HTMLButtonElement>(null);
   const screen = screening && !locked && <Screening onClear={() => { setScreening(false); onPropose(); }}
@@ -129,7 +137,7 @@ export function CuffSection({ reference, document, documents, units, locked, rea
       </ul>
       <Numbers key={JSON.stringify(cuffSettingsOf(document, placed))} saved={cuffSettingsOf(document, placed)} reference={reference}
         assembly={document} documents={documents} units={units} locked={locked} onUpdate={onUpdate}
-        safetyFactor={safetyFactor} shellKg={shellWeight(placed, rebuilt)} />
+        safetyFactor={safetyFactor} shellKg={shellKg} />
     </>}
   </section>;
 }
@@ -168,9 +176,12 @@ function Numbers({ saved, reference, assembly, documents, units, locked, onUpdat
     ventSpacingMm: draft.ventSpacingMm ?? Number.NaN, strapWidthMm: draft.strapWidthMm ?? Number.NaN,
     openingPercent: number(draft.openingPercent), straps: number(draft.straps),
   };
-  const { made, problem } = refused.length
+  const asked = settingsKey(settings);
+  const { made, problem } = useMemo(() => refused.length
     ? { made: null, problem: `${refused[0]} is not a length that can be used. Type a number like 2.8, with a point for decimals.` }
-    : planned(assembly, reference, documents, settings);
+    : planned(assembly, reference, documents, settings),
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the settings' text: they are made afresh each render.
+  [assembly, reference, documents, asked, refused]);
   const changes = made ? made.missing.length + made.stale.length : 0;
   const asSaved = (Object.keys(saved) as (keyof CuffSettings)[]).every(key => Object.is(saved[key], settings[key]));
   const names = (items: PlacedCuff[]) => items.map(item => item.instance.name).join(', ');

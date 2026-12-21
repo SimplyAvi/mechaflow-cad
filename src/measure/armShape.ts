@@ -56,6 +56,32 @@ export function ovalOf(widthMm: number, circumferenceMm: number): Oval {
   };
 }
 
+/** How round the ends of a sized oval are: their radius, of its half depth. */
+const SIZED_END_SHARE = 0.8;
+/** The oval of four arcs with exactly this width and this depth, as a hand is sized. Unlike `ovalOf`, its arcs meet
+ * wherever keeps the ends round, so even a section as flat as the palm has no sharp edge. */
+export function ovalSized(widthMm: number, depthMm: number): Oval {
+  const wide = widthMm >= depthMm;
+  const [long, short] = [Math.max(widthMm, depthMm) / 2, Math.min(widthMm, depthMm) / 2];
+  const endRadius = SIZED_END_SHARE * short;
+  // The ends' half angle: where an end arc meets a side arc with the same tangent, both through the section's edges.
+  const half = Math.max(1e-3, Math.PI / 2 - 2 * Math.atan((short - endRadius) / Math.max(1e-9, long - endRadius)));
+  const sideRadius = (long - endRadius) / Math.cos(half) + endRadius;
+  const end = long - endRadius, side = sideRadius - short;
+  const turn = wide ? 0 : Math.PI / 2;
+  const center = (along: number, across: number): [number, number] => wide ? [along, across] : [-across, along];
+  const arc = ([centerU, centerV]: [number, number], radius: number, from: number, to: number): Arc => ({ centerU, centerV, radius, from: from + turn, to: to + turn });
+  return {
+    halfWidth: widthMm / 2, halfDepth: depthMm / 2,
+    arcs: [
+      arc(center(end, 0), endRadius, -half, half),
+      arc(center(0, -side), sideRadius, half, Math.PI - half),
+      arc(center(-end, 0), endRadius, Math.PI - half, Math.PI + half),
+      arc(center(0, side), sideRadius, Math.PI + half, 2 * Math.PI - half),
+    ],
+  };
+}
+
 const TURN = 2 * Math.PI;
 /** The arc that faces `direction`. */
 export function arcFacing(oval: Oval, direction: number): Arc {

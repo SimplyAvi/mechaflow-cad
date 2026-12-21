@@ -120,6 +120,14 @@ describe('a copy made to be shared', () => {
     expect(wornIn([document])(document)).toBe(false);
   });
 
+  it('counts a hand whose sizes alone were typed as measured, and asks before sharing it', () => {
+    const file = saveDocument(withReference(newPart('Ring'), { ...newReference('2026-12-19'), hand: { lengthMm: 185, breadthMm: null } }));
+    expect(holdsMeasurements(file.document)).toBe(true);
+    const { document } = withoutMeasurements(file);
+    expect(document.measuredReference).toBeUndefined();
+    expect(wornIn([document])(document)).toBe(true);
+  });
+
   it('is the same file when there is nothing to leave out', () => {
     const file = saveDocument(newPart('Plate'));
     expect(withoutMeasurements(file)).toBe(file);

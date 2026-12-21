@@ -26,7 +26,7 @@ export function withParts<T extends CadDocument>(document: T, update: (part: Par
 /** Whether anything was measured or noted: a table with nothing typed in it is not a measured arm. */
 export const isMeasured = (reference: MeasuredReference | undefined): boolean => reference !== undefined
   && (reference.readings.some(reading => reading.distanceMm !== null || reading.circumferenceMm !== null || reading.widthMm !== null)
-    || reference.points.length > 0 || Boolean(reference.posture.trim()) || Boolean(reference.notes.trim()));
+    || reference.points.length > 0 || (reference.hand !== undefined && (reference.hand.lengthMm !== null || reference.hand.breadthMm !== null)) || Boolean(reference.posture.trim()) || Boolean(reference.notes.trim()));
 
 export const holdsMeasurements = (document: CadDocument): boolean =>
   [document, ...partsIn(document)].some(item => isMeasured(item.measuredReference));

@@ -8,7 +8,7 @@ import { SavedDocuments } from './savedDocuments';
 vi.mock('./SceneController', () => ({ SceneController: class {
   setGhosts() {}
   setWiring() {} setParts() {} setView() {} fit() {} reveal() {} setSelected() {} setDimensions() {} setSketch() {} setFilter() {}
-  setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {} setPicking() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} aimClient() { return null; } setPinning() {} setPin() {} setExploded() {} setPoses() {} setJoint() {}
+  setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {} setPicking() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} aimClient() { return null; } setPinning() {} setPin() {} setExploded() {} setPoses() {} setJoint() {}
   setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} pin() { return () => {}; } dispose() {}
 } }));
 

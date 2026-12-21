@@ -16,8 +16,9 @@ import { placements, screwOfLength, washerFor } from '../library/fasteners';
 import { holeSizes } from '../library/holeSizes';
 import type { Vec3 } from './model';
 import { forearmCuff, linerChoiceNames } from '../measure/cuff';
+import { handAssistRecipe, springChoices } from '../measure/hand/parts';
 
-export type RecipeId = 'mounting-plate' | 'motor-joint' | 'forearm-cuff';
+export type RecipeId = 'mounting-plate' | 'motor-joint' | 'forearm-cuff' | 'hand-assist';
 type Value = number | string;
 
 /** A value the user chose: said in the request, or typed while reviewing. */
@@ -61,6 +62,7 @@ export const parameterChoices: Record<string, string[]> = {
   screw: ['M3', 'M4', 'M5', 'M6'],
   motor: Object.keys(motors),
   liner: Object.values(linerChoiceNames),
+  spring: springChoices(),
 };
 export const choicesFor = (name: string): string[] | undefined => parameterChoices[name.split('.').at(-1)!];
 
@@ -411,8 +413,8 @@ const motorJoint: Recipe = {
 
 /** The recipes a typed request chooses from. */
 export const recipes: Recipe[] = [mountingPlate, motorJoint];
-/** The forearm cuff is asked for from the measured arm, not described. */
-export const recipeById = (id: string): Recipe | undefined => [...recipes, forearmCuff].find(recipe => recipe.id === id);
+/** The forearm cuff and the hand assist are asked for from the measured arm, not described. */
+export const recipeById = (id: string): Recipe | undefined => [...recipes, forearmCuff, handAssistRecipe].find(recipe => recipe.id === id);
 
 /** The recipe a request is plainly about, or none. It is a suggestion the user can change. */
 export function matchRecipe(prompt: string): RecipeId | null {
