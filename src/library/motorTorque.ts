@@ -422,6 +422,8 @@ export function judge(need: TorqueNeed, item: LibraryItem, drive: Pick<MotorDriv
 
 export interface Candidate {
   item: LibraryItem; ratio: number; outputNm: number; speedRpm: number | null;
+  /** The whole reduction from motor to joint: the gear ratio times any cable stage. */
+  reduction: number;
   /** The motor's own speed figures, before the ratio, and the pack `speedRpm` was taken at. */
   speed: RatedSpeed | null;
   /** What it weighs, g, and what that leaves out. A joint module's mass carries its gearbox and driver; a bare motor's does not carry the reduction a ratio above 1 needs. */
@@ -444,13 +446,13 @@ export function candidateMassText(found: Candidate, units: Units): string {
     : found.mass === 'without-reduction' ? `${grams}, without the ${ratioText(found.ratio)} reduction` : grams;
 }
 /** A candidate's speed in words: the one judged, with the supply it is taken at and the maker's higher figure where it rates two. */
-export function candidateSpeedText(found: Pick<Candidate, 'speedRpm' | 'speed' | 'ratio'>): string {
+export function candidateSpeedText(found: Pick<Candidate, 'speedRpm' | 'speed' | 'reduction'>): string {
   if (found.speedRpm === null) return 'speed not published';
   const rpm = `${sig(found.speedRpm)} rpm`, high = found.speed?.high, low = found.speed?.low, atV = found.speed?.supplyV ?? null;
   if (!high) return rpm;
   const at = atV === null ? low?.volts : Math.min(atV, high.volts);
   if (at === undefined) return rpm;
-  return at < high.volts ? `${rpm} at ${sig(at)} V (${sig(high.rpm / found.ratio)} rpm at ${sig(high.volts)} V)` : `${rpm} at ${sig(at)} V`;
+  return at < high.volts ? `${rpm} at ${sig(at)} V (${sig(high.rpm / found.reduction)} rpm at ${sig(high.volts)} V)` : `${rpm} at ${sig(at)} V`;
 }
 /** Each library motor with the smallest reduction that carries the joint, fastest first. */
 export function candidates(need: TorqueNeed, efficiency: number, safetyFactor: number, from: readonly LibraryItem[] = items): Candidate[] {
@@ -460,7 +462,7 @@ export function candidates(need: TorqueNeed, efficiency: number, safetyFactor: n
       const verdict = judge(need, item, { gearRatio: ratio, efficiency }, safetyFactor);
       if (!verdict) break;
       if (!verdict.passes) continue;
-      found.push({ item, ratio, outputNm: verdict.capacity.outputNm, speedRpm: verdict.capacity.speedRpm, speed: verdict.capacity.speed, ...candidateMass(item, ratio) });
+      found.push({ item, ratio, reduction: ratio * (need.stage?.ratio ?? 1), outputNm: verdict.capacity.outputNm, speedRpm: verdict.capacity.speedRpm, speed: verdict.capacity.speed, ...candidateMass(item, ratio) });
       break;
     }
   }

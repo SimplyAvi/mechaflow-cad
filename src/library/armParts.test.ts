@@ -248,6 +248,14 @@ describe('the motor check with the joint modules', () => {
     expect(candidates({ ...needing(48.9), supplyV: 28.8 }, 0.9, 2).map(entry => entry.item.itemId)).not.toContain(AK80);
   });
 
+  it('names the higher speed through the cable stage as well as the gear ratio', () => {
+    // The study's elbow: an AK80-64 winding a 2:1 cable on the 28.8 V pack. Its 48 rpm at 48 V reaches the joint as 48 / (1 × 2) = 24 rpm.
+    const need = { ...needing(42.67), supplyV: 28.8, stage: { ratio: 2, efficiency: 0.94, wrongWay: false } } as TorqueNeed;
+    const ak = candidates(need, 0.9, 2).find(entry => entry.item.itemId === AK80)!;
+    expect(ak.ratio).toBe(1);
+    expect(candidateSpeedText(ak)).toBe('14 rpm at 28.8 V (24 rpm at 48 V)');
+  });
+
   it('gives the shoulder real candidates, each with what it weighs and what that leaves out', () => {
     const list = candidates(needing(48.9, 6), 0.9, 2);
     const ids = list.map(entry => entry.item.itemId);
