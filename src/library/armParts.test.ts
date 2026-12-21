@@ -3,8 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { dutyOf, itemById, items, ratingOf, sourceById, type LibraryItem } from './catalog';
 import { searchItems } from './find';
-import { candidateMass, candidateMassText, candidates, capacityOf, judge, verdictText, type TorqueNeed } from './motorTorque';
-import { packItem, packItemId, packOfItemId } from './packs';
+import { candidateMass, candidateMassText, candidateSpeedText, candidates, capacityOf, judge, supplyOf, verdictText, type TorqueNeed } from './motorTorque';
+import { insertItem } from './part';
+import { newAssembly } from '../precision/documents';
+import { packItem } from './packs';
 import { standardRecord } from './records';
 import { METRIC, US_CUSTOMARY } from '../units/units';
 
@@ -102,19 +104,18 @@ describe('the Molicel P45B cell and the pack made of it', () => {
     expect(ratingOf(pack, 'voltageV')).toMatchObject({ min: 20, limit: 33.6, derived: true });
   });
 
-  it('makes a pack of any other count from its id, and refuses an id that is not one', () => {
-    const pack = item('pack~cell-molicel-inr21700-p45b~4s2p');
-    expect(pack.battery).toMatchObject({ series: 4, parallel: 2, nominalV: 14.4, capacityAh: 9, energyWh: 129.6 });
-    expect(pack.mass!.g).toBe(560);
-    expect(ratingOf(pack, 'currentA')!.limit).toBe(90);
-    expect(packItem(item(CELL), 8, 1)!.itemId).toBe(PACK);
-    expect(packItemId({ cellId: CELL, series: 8, parallel: 1 })).toBe(PACK);
-    expect(packOfItemId(PACK)).toEqual({ cellId: CELL, series: 8, parallel: 1 });
-    for (const bad of ['pack~cell-molicel-inr21700-p45b~0s1p', 'pack~cell-molicel-inr21700-p45b~99s1p', 'pack~cell-molicel-inr21700-p45b~8s9p', 'pack~no-such-cell~8s1p', 'pack~x', 'cell-molicel-inr21700-p45b~8s1p']) {
-      expect(itemById(bad), bad).toBeUndefined();
-    }
+  it('lists only the 8-cell pack, and makes no pack of a cell that is not one', () => {
+    expect(items.filter(entry => entry.category === 'battery').map(entry => entry.itemId)).toEqual([PACK]);
+    expect(itemById('pack~cell-molicel-inr21700-p45b~4s2p')).toBeUndefined();
+    expect(packItem(item(CELL), 8, 1)).toEqual(item(PACK));
     expect(packItem(item('motor-nema17-17hs19-2004s1'), 8, 1)).toBeUndefined();
     expect(packItem(item(CELL), 1.5, 1)).toBeUndefined();
+  });
+
+  it('states an envelope that matches the box it draws: eight 21.4 mm cells side by side, 70 mm tall', () => {
+    const pack = item(PACK);
+    expect(pack.geometry).toEqual({ kind: 'box', size: [8 * 21.4, 21.4, 70] });
+    expect(pack.facts).toContainEqual(['Envelope', '171.2 × 21.4 × 70 mm']);
   });
 });
 
@@ -160,23 +161,59 @@ describe('the motor check with the joint modules', () => {
     expect(verdictText(verdict, need, METRIC)).toMatch(/Its peak, for a short time only, is 120 N·m\./);
   });
 
-  it('says what the lower supply gives, so a pass at 48 V is not read as a pass at 24 V', () => {
-    const verdict = judge(needing(42.67), item(AK80), { gearRatio: 2, efficiency: 0.94 }, 2)!;
+  it('judges the speed at the design\'s 28.8 V pack, about 28 rpm by the straight line, and only names the 48 V figure', () => {
+    // The maker's 23 rpm at 24 V and 48 rpm at 48 V give 23 + 25 × 4.8 / 24 = 28 rpm at 28.8 V; through 2:1 that is 14 rpm.
+    const need = { ...needing(42.67), supplyV: 28.8 };
+    const verdict = judge(need, item(AK80), { gearRatio: 2, efficiency: 0.94 }, 2)!;
+    expect(verdict.capacity.speedRpm).toBeCloseTo(14, 9);
     expect(verdict.speed).toBe(true);
-    expect(verdict.capacity.speedRpm).toBe(24);
-    expect(verdict.capacity.lowSpeedRpm).toBe(11.5);
-    expect(verdictText(verdict, needing(42.67), METRIC)).toMatch(/turns at up to 24 rpm, enough for the 12 rpm the move needs\. On the lowest supply it rates it turns at only 11\.5 rpm, short of that\./);
+    expect(verdictText(verdict, need, METRIC)).toMatch(/On the design's 28\.8 V pack it turns at about 14 rpm, enough for the 12 rpm the move needs\. That is a straight line between the maker's 11\.5 rpm at 24 V and 24 rpm at 48 V, an estimate\./);
+  });
+
+  it('judges the lower figure where the design has no pack, so 24 rpm at 48 V never passes a 12 rpm move through 2:1', () => {
+    const verdict = judge(needing(42.67), item(AK80), { gearRatio: 2, efficiency: 0.94 }, 2)!;
+    expect(verdict.capacity.speedRpm).toBe(11.5);
+    expect(verdict.speed).toBe(false);
+    expect(verdict.passes).toBe(false);
+    expect(verdictText(verdict, needing(42.67), METRIC)).toMatch(/On the lower supply the maker rates, 24 V, it turns at 11\.5 rpm, short of the 12 rpm the move needs\. It rates 24 rpm at 48 V; with no battery pack in the design, the lower is judged\./);
+  });
+
+  it('never takes a speed above the higher figure, whatever the pack', () => {
+    const verdict = judge({ ...needing(10), supplyV: 60 }, item(AK80), { gearRatio: 1, efficiency: 0.9 }, 2)!;
+    expect(verdict.capacity.speedRpm).toBe(48);
+  });
+
+  it('does not judge the RS03\'s maximum speed as one it keeps under load', () => {
+    const verdict = judge(needing(10), item(RS03), { gearRatio: 1, efficiency: 0.9 }, 2)!;
+    expect(verdict.capacity.speedRpm).toBeNull();
+    expect(verdict.speed).toBeNull();
+    expect(verdictText(verdict, needing(10), METRIC)).toMatch(/No speed under load is published for it, so the speed is not checked\./);
+  });
+
+  it('reads the supply from the battery pack placed in the design, not from a lone cell', () => {
+    expect(supplyOf(newAssembly('Arm'))).toEqual({});
+    expect(supplyOf(insertItem(newAssembly('Arm'), PACK))).toEqual({ supplyV: 28.8 });
+    expect(supplyOf(insertItem(newAssembly('Arm'), CELL))).toEqual({});
+  });
+
+  it('leaves the AK80-64 out of the shoulder at 12 rpm: through 3:1 it turns at 9.3 rpm on the pack and 7.7 rpm without', () => {
+    expect(candidates(needing(48.9), 0.9, 2).map(entry => entry.item.itemId)).not.toContain(AK80);
+    expect(candidates({ ...needing(48.9), supplyV: 28.8 }, 0.9, 2).map(entry => entry.item.itemId)).not.toContain(AK80);
   });
 
   it('gives the shoulder real candidates, each with what it weighs and what that leaves out', () => {
-    const list = candidates(needing(48.9), 0.9, 2);
+    const list = candidates(needing(48.9, 6), 0.9, 2);
     const ids = list.map(entry => entry.item.itemId);
     expect(ids).toEqual(expect.arrayContaining([AK80, AK60, RS03]));
     const ak = list.find(entry => entry.item.itemId === AK80)!;
     expect(ak.ratio).toBe(3);
-    expect(ak).toMatchObject({ massG: 850, mass: 'with-gearbox', speedRpm: 16 });
+    expect(ak).toMatchObject({ massG: 850, mass: 'with-gearbox' });
+    expect(ak.speedRpm).toBeCloseTo(23 / 3, 9);
+    expect(candidateSpeedText(ak)).toBe('7.67 rpm at 24 V (16 rpm at 48 V)');
     expect(candidateMassText(ak, METRIC)).toBe('850 g with its 64:1 gearbox and driver');
     expect(candidateMassText(ak, US_CUSTOMARY)).toMatch(/^1\.87 lb with its 64:1 gearbox and driver$/);
+    // The RS03 has no speed under load, so it comes after every motor that has one.
+    expect(ids.indexOf(RS03)).toBeGreaterThan(ids.indexOf(AK80));
     // The stepper that was the only candidate: its 700 g is without the 100:1 reduction it needs.
     const stepper = list.find(entry => entry.item.itemId === 'motor-nema23-23hs22-2804s')!;
     expect(stepper).toMatchObject({ ratio: 100, massG: 700, mass: 'without-reduction' });

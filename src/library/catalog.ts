@@ -9,7 +9,7 @@ import type { Quantity as UnitQuantity } from '../units/units';
 import { fittingItemId, insertLengths, insertThreads } from './fittingStandards';
 import { listedPins, pinTypeIds, pinTypes } from './pinStandards';
 import type { FittingReference } from '../precision/documents';
-import { packItem, packOfItemId } from './packs';
+import { packItem } from './packs';
 import { componentSources, pinItemId, standardItem } from './standards';
 
 export const LIBRARY_ID = data.libraryId;
@@ -60,6 +60,10 @@ export interface Rating {
   stall?: boolean;
   /** A peak figure: the part can draw it for a short time only. */
   peak?: boolean;
+  /** A speed with no load, or the most the part reaches: not one it keeps under its rated torque, so no check judges it. */
+  unloaded?: boolean;
+  /** A speed rated at two supplies: the supply voltage, V, of the figure at `min` and of the one at `limit`. */
+  supplyV?: { min: number; limit: number };
 }
 /** A current or power is rated more than once: for good, for a short time, or only at stall. A rating that says neither is continuous. */
 export const dutyOf = (rating: Rating): Duty => rating.stall ? 'stall' : rating.peak ? 'peak' : 'continuous';
@@ -487,7 +491,7 @@ function cells(): LibraryItem[] {
   }));
 }
 
-/** The packs the library lists, so that a search finds them. Any other count of a cell is made by `itemById` from its id. */
+/** The packs the library lists, each made from a listed cell. */
 const LISTED_PACKS: readonly (readonly [cellId: string, series: number, parallel: number])[] = [['cell-molicel-inr21700-p45b', 8, 1]];
 function listedPacks(cellItems: readonly LibraryItem[]): LibraryItem[] {
   return LISTED_PACKS.flatMap(([cellId, series, parallel]) => {
@@ -499,20 +503,10 @@ function listedPacks(cellItems: readonly LibraryItem[]): LibraryItem[] {
 const cellItems = cells();
 export const items: readonly LibraryItem[] = [...screws(), ...nuts(), ...washers(), ...listedPinItems(), ...listedFittingItems(), ...bearings(), ...cables(), ...motors(), ...cellItems, ...listedPacks(cellItems), ...electronics(), ...hardware()];
 const byId = new Map(items.map(item => [item.itemId, item]));
-const madePacks = new Map<string, LibraryItem | undefined>();
-/** A pack of any number of a listed cell, made from its id. */
-function madePack(itemId: string): LibraryItem | undefined {
-  if (!madePacks.has(itemId)) {
-    const ref = packOfItemId(itemId);
-    const cell = ref && byId.get(ref.cellId);
-    madePacks.set(itemId, cell && ref ? packItem(cell, ref.series, ref.parallel) : undefined);
-  }
-  return madePacks.get(itemId);
-}
 
 /** A hobby servo: a motor with a signal pin. A version that predates the recorded kind is told by its id. */
 export const isServo = (item: LibraryItem | undefined): item is LibraryItem =>
   item?.category === 'motor' && (item.kind ? item.kind === 'servo' : item.itemId.startsWith('servo-'));
 
 /** A listed part, or a screw, nut or washer of a size the tables of `standards.ts` hold. */
-export const itemById = (itemId: string): LibraryItem | undefined => byId.get(itemId) ?? standardItem(itemId) ?? madePack(itemId);
+export const itemById = (itemId: string): LibraryItem | undefined => byId.get(itemId) ?? standardItem(itemId);

@@ -111,6 +111,8 @@ export interface TorqueNeed {
   slides: SlidePosition[];
   /** The cable its motor winds, where it does. The motor's rating then goes through this stage as well as any gearbox. */
   stage?: CableStage;
+  /** The nominal voltage of the design's battery pack, V, where it has one: the supply a speed rated at two is judged at. */
+  supplyV?: number;
 }
 
 /** A person holding a load in the hand, at the joint: see `lifting.ts`. */
@@ -331,9 +333,18 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
       mateId, jointName: mate.name, ...figures, slides: worst.at, cables: [],
       beyond, missing, payloadKg, motorsBeyond, spanRad, span, cycleS, cycle, accelerationRadS2,
       speedRpm: peakRadPerS * 60 / (2 * Math.PI), speed: driven !== null && driven > 0 ? 'stated' : 'move',
-      vertical: Math.abs(axis.z) > 0.99,
+      vertical: Math.abs(axis.z) > 0.99, ...supplyOf(assembly, library),
     },
   };
+}
+
+/** The nominal voltage of the design's battery pack, the lowest where it holds more than one, so that no speed is judged above what a pack gives. */
+export function supplyOf(assembly: AssemblyDocument, library?: LibraryView): Pick<TorqueNeed, 'supplyV'> {
+  const volts = assembly.instances.flatMap(instance => {
+    const item = itemFor(resolvePart(assembly, instance.reference), library);
+    return item?.category === 'battery' && item.battery ? [item.battery.nominalV] : [];
+  });
+  return volts.length ? { supplyV: Math.min(...volts) } : {};
 }
 
 /** What a motor gives at the joint, through a gear ratio. */
@@ -346,10 +357,12 @@ export interface Capacity {
   /** The cable stage after the gearbox, where the motor winds a cable. */
   stage: Pick<CableStage, 'ratio' | 'efficiency'> | null;
   outputNm: number;
-  /** Output speed in rpm, where the library rates a speed. */
+  /** Output speed in rpm the check judges, where the library rates a speed under load: at the design's pack where the maker rates it at two supplies, else at the lower of them. */
   speedRpm: number | null;
-  /** Where the maker rates a speed for a lower supply too, what it is there: the figure to fall back on if the supply is the lower one. */
-  lowSpeedRpm: number | null;
+  /** Where the maker rates the speed at two supplies: both figures through the ratio, with their voltages. */
+  speedRange: SpeedRange | null;
+  /** The pack voltage the speed was judged at, where the rating spans two supplies and the design has a pack. */
+  supplyV: number | null;
   /** The motor's peak torque through the same gearing, N·m, which it can give for a short time only. */
   peakNm: number | null;
 }
@@ -358,17 +371,33 @@ export interface Capacity {
 export const continuousTorque = (item: LibraryItem): Rating | undefined =>
   item.ratings.find(entry => entry.quantity === 'torqueNm' && dutyOf(entry) === 'continuous') ?? item.ratings.find(entry => entry.quantity === 'torqueNm');
 
-export function capacityOf(item: LibraryItem, ratio: number, efficiency: number, stage: Capacity['stage'] = null): Capacity | null {
+export interface SpeedRange { lowRpm: number; lowV: number; highRpm: number; highV: number }
+
+/** The speed a motor keeps under load, rpm, at its output before any further reduction. A speed rated at two supplies is
+ * taken at `supplyV` on the straight line between them, never above the higher; with no supply known, at the lower. A
+ * speed with no load or the most it reaches is not one it keeps, so it is not taken. */
+function ratedSpeed(item: LibraryItem, supplyV: number | undefined): Pick<Capacity, 'speedRpm' | 'speedRange' | 'supplyV'> {
+  const speed = item.ratings.find(entry => entry.quantity === 'speedRpm' && !entry.unloaded);
+  if (!speed) return { speedRpm: null, speedRange: null, supplyV: null };
+  if (speed.min === undefined || !speed.supplyV) return { speedRpm: speed.min ?? speed.limit, speedRange: null, supplyV: null };
+  const range = { lowRpm: speed.min, lowV: speed.supplyV.min, highRpm: speed.limit, highV: speed.supplyV.limit };
+  if (supplyV === undefined) return { speedRpm: range.lowRpm, speedRange: range, supplyV: null };
+  const along = range.lowRpm + (range.highRpm - range.lowRpm) * (supplyV - range.lowV) / (range.highV - range.lowV);
+  return { speedRpm: Math.max(0, Math.min(range.highRpm, along)), speedRange: range, supplyV };
+}
+
+export function capacityOf(item: LibraryItem, ratio: number, efficiency: number, stage: Capacity['stage'] = null, supplyV?: number): Capacity | null {
   const rating = continuousTorque(item);
   if (!rating) return null;
   const used = ratio > 1 ? efficiency : 1, through = stage ? stage.ratio * stage.efficiency : 1;
-  const speed = item.ratings.find(entry => entry.quantity === 'speedRpm');
+  const speed = ratedSpeed(item, supplyV), range = speed.speedRange;
   const peak = item.ratings.find(entry => entry.quantity === 'torqueNm' && dutyOf(entry) === 'peak');
   const reduction = ratio * (stage?.ratio ?? 1);
   return {
     rating, ratedNm: rating.limit, ratio, efficiency: used, stage, outputNm: rating.limit * ratio * used * through,
-    speedRpm: speed ? speed.limit / reduction : null,
-    lowSpeedRpm: speed?.min !== undefined ? speed.min / reduction : null,
+    speedRpm: speed.speedRpm === null ? null : speed.speedRpm / reduction,
+    speedRange: range && { ...range, lowRpm: range.lowRpm / reduction, highRpm: range.highRpm / reduction },
+    supplyV: speed.supplyV,
     peakNm: peak ? peak.limit * ratio * used * through : null,
   };
 }
@@ -396,7 +425,7 @@ export interface Verdict {
 }
 
 export function judge(need: TorqueNeed, item: LibraryItem, drive: Pick<MotorDrive, 'gearRatio' | 'efficiency'>, safetyFactor: number): Verdict | null {
-  const capacity = capacityOf(item, drive.gearRatio, drive.efficiency, need.stage ?? null);
+  const capacity = capacityOf(item, drive.gearRatio, drive.efficiency, need.stage ?? null, need.supplyV);
   if (!capacity) return null;
   const requiredNm = need.totalNm * safetyFactor, wrongWay = need.stage?.wrongWay ?? false;
   // Rounding noise must not turn a torque of exactly the rating into a failure.
@@ -412,8 +441,9 @@ export function judge(need: TorqueNeed, item: LibraryItem, drive: Pick<MotorDriv
 
 export interface Candidate {
   item: LibraryItem; ratio: number; outputNm: number; speedRpm: number | null;
-  /** The speed on the maker's lower supply, where it rates one. */
-  lowSpeedRpm: number | null;
+  /** Where the maker rates the speed at two supplies: both, and the pack voltage `speedRpm` was taken at. */
+  speedRange: SpeedRange | null;
+  supplyV: number | null;
   /** What it weighs, g, and what that leaves out. A joint module's mass carries its gearbox and driver; a bare motor's does not carry the reduction a ratio above 1 needs. */
   massG: number | null;
   mass: 'with-gearbox' | 'motor-only' | 'without-reduction' | 'unknown';
@@ -433,6 +463,12 @@ export function candidateMassText(found: Candidate, units: Units): string {
   return found.mass === 'with-gearbox' ? `${grams} with its ${ratio}:1 gearbox and driver`
     : found.mass === 'without-reduction' ? `${grams}, without the ${ratioText(found.ratio)} reduction` : grams;
 }
+/** A candidate's speed in words: the one judged, with the supply it is taken at and the maker's higher figure where it rates two. */
+export function candidateSpeedText(found: Pick<Candidate, 'speedRpm' | 'speedRange' | 'supplyV'>): string {
+  if (found.speedRpm === null) return 'speed not published';
+  const range = found.speedRange, rpm = `${sig(found.speedRpm)} rpm`;
+  return range === null ? rpm : `${rpm} at ${sig(found.supplyV ?? range.lowV)} V (${sig(range.highRpm)} rpm at ${sig(range.highV)} V)`;
+}
 /** Each library motor with the smallest reduction that carries the joint, fastest first. */
 export function candidates(need: TorqueNeed, efficiency: number, safetyFactor: number, from: readonly LibraryItem[] = items): Candidate[] {
   const found: Candidate[] = [];
@@ -441,7 +477,7 @@ export function candidates(need: TorqueNeed, efficiency: number, safetyFactor: n
       const verdict = judge(need, item, { gearRatio: ratio, efficiency }, safetyFactor);
       if (!verdict) break;
       if (!verdict.passes) continue;
-      found.push({ item, ratio, outputNm: verdict.capacity.outputNm, speedRpm: verdict.capacity.speedRpm, lowSpeedRpm: verdict.capacity.lowSpeedRpm, ...candidateMass(item, ratio) });
+      found.push({ item, ratio, outputNm: verdict.capacity.outputNm, speedRpm: verdict.capacity.speedRpm, speedRange: verdict.capacity.speedRange, supplyV: verdict.capacity.supplyV, ...candidateMass(item, ratio) });
       break;
     }
   }
@@ -464,6 +500,8 @@ export function fingerprintOf(need: TorqueNeed, drive: Pick<MotorDrive, 'mateId'
     ...need.lift ? [round(need.lift.totalNm)] : [],
     // And only where its motor winds a cable.
     ...need.stage ? [round(need.stage.ratio), round(need.stage.efficiency), need.stage.wrongWay] : [],
+    // And only where the design has a battery pack, which sets the speed of a motor rated at two supplies.
+    ...need.supplyV !== undefined ? [round(need.supplyV)] : [],
   ]);
 }
 
@@ -553,13 +591,15 @@ export function verdictText(verdict: Verdict, need: TorqueNeed, units: Units): s
   const geared = capacity.ratio > 1 ? `through ${ratioText(capacity.ratio)} at ${percent(capacity.efficiency)} efficiency` : 'driven direct';
   const gear = `, ${geared}${capacity.stage ? ` and the cable stage ${ratioText(capacity.stage.ratio)} at ${percent(capacity.stage.efficiency)}` : ''}`;
   const spare = verdict.margin >= 0 ? `${percent(verdict.margin)} to spare` : `short by ${percent(-verdict.margin)}`;
-  const speed = capacity.speedRpm === null ? 'No speed is published for it, so the speed is not checked.'
-    : capacity.speedRpm >= need.speedRpm ? `It turns at up to ${speedText(capacity.speedRpm)}, enough for the ${speedText(need.speedRpm)} the move needs.`
-      : `It turns at up to ${speedText(capacity.speedRpm)}, short of the ${speedText(need.speedRpm)} the move needs.`;
-  // Where the maker rates a lower supply too, the speed there is said, so a pass at the higher supply is not read as a pass at both.
-  const lower = capacity.lowSpeedRpm === null ? '' : capacity.lowSpeedRpm >= need.speedRpm
-    ? ` On the lowest supply it rates it still turns at ${speedText(capacity.lowSpeedRpm)}.`
-    : ` On the lowest supply it rates it turns at only ${speedText(capacity.lowSpeedRpm)}, short of that.`;
+  const range = capacity.speedRange;
+  const turns = range === null ? 'It turns at up to'
+    : capacity.supplyV === null ? `On the lower supply the maker rates, ${sig(range.lowV)} V, it turns at` : `On the design's ${sig(capacity.supplyV)} V pack it turns at about`;
+  const speed = capacity.speedRpm === null ? 'No speed under load is published for it, so the speed is not checked.'
+    : `${turns} ${speedText(capacity.speedRpm)}, ${capacity.speedRpm >= need.speedRpm ? 'enough for' : 'short of'} the ${speedText(need.speedRpm)} the move needs.`;
+  // The maker's higher figure is only said, so a pass is never read off a supply the design does not have.
+  const lower = range === null ? '' : capacity.supplyV === null
+    ? ` It rates ${speedText(range.highRpm)} at ${sig(range.highV)} V; with no battery pack in the design, the lower is judged.`
+    : ` That is a straight line between the maker's ${speedText(range.lowRpm)} at ${sig(range.lowV)} V and ${speedText(range.highRpm)} at ${sig(range.highV)} V, an estimate.`;
   const peak = capacity.peakNm === null ? '' : ` Its peak, for a short time only, is ${torque(capacity.peakNm)}.`;
   return `${torque(need.totalNm)} × safety factor ${sig(verdict.safetyFactor)} = ${torque(verdict.requiredNm)}, against the motor's ${capacity.rating.label.toLowerCase()} of ${torque(capacity.ratedNm)}${gear}: ${torque(capacity.outputNm)}, ${spare}. ${speed}${lower}${peak}`;
 }

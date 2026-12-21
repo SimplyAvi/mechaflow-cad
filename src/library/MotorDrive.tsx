@@ -6,7 +6,7 @@ import type { AssemblyDocument } from '../precision/documents';
 import { useUnits } from '../units/UnitsContext';
 import { motorDriveOf, type MotorDrive } from './driveRecord';
 import { judgeMotor, motorNeed, type MotorContext as TorqueContext, type MotorState } from './motorCheck';
-import { candidateMassText, DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, turningMates } from './motorTorque';
+import { candidateMassText, candidateSpeedText, DEFAULT_GEAR_EFFICIENCY, fingerprintOf, GEAR_RATIOS, turningMates } from './motorTorque';
 import type { Placed } from './part';
 
 const stateNames: Record<MotorState, string> = { pass: 'Pass', fail: 'Fail', 'not-checked': 'Not checked', 'out-of-date': 'Out of date' };
@@ -106,7 +106,7 @@ export function MotorDriveSection({ assembly, placed, locked, context, onSave }:
             {judged.candidates.map(entry => <li key={entry.item.itemId}>
               <span className="parts-name">{entry.item.name}</span>
               <span className="parts-meta">
-                {entry.ratio}:1 · {units.fixed('torque', entry.outputNm, { digits: 3 })} · {entry.speedRpm === null ? 'speed not published' : `${Number(entry.speedRpm.toPrecision(3)).toLocaleString('en-US')} rpm${entry.lowSpeedRpm === null ? '' : ` (${Number(entry.lowSpeedRpm.toPrecision(3)).toLocaleString('en-US')} on its lower supply)`}`} · {candidateMassText(entry, units)}
+                {entry.ratio}:1 · {units.fixed('torque', entry.outputNm, { digits: 3 })} · {candidateSpeedText(entry)} · {candidateMassText(entry, units)}
               </span>
             </li>)}
           </ul>

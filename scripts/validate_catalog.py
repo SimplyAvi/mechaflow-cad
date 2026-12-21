@@ -278,6 +278,34 @@ def validate_standard_parts(errors: list[str]) -> None:
         ensure(isinstance(grams, (int, float)) and grams > 0, f"{label} mass must be positive", errors)
         known(source_id, f"{label} mass")
 
+    def check_ratings(part: dict[str, Any], label: str) -> None:
+        rating_labels: list[Any] = []
+        for rating in object_list(part.get("ratings"), f"{label} ratings", errors):
+            known(rating.get("sourceId"), f"{label} rating")
+            ensure(rating.get("quantity") in RATED_QUANTITIES, f"{label} rates an unknown quantity", errors)
+            ensure(rating.get("limit", 0) > 0, f"{label} rating limit must be positive", errors)
+            string_value(rating.get("basis"), f"{label} rating basis", errors)
+            rating_labels.append(rating.get("label"))
+            if "min" in rating:
+                ensure(isinstance(rating["min"], (int, float)) and rating["min"] < rating.get("limit", 0), f"{label} rating {rating.get('label')} has a low end that is not below its limit", errors)
+            if rating.get("quantity") in ELECTRICAL_QUANTITIES:
+                # Voltage, current and power are shown and compared by name, so two of one part must not read alike.
+                ensure(rating.get("quantity") != "voltageV" or "stall" not in rating, f"{label} rating {rating.get('label')}: a voltage has no stall figure", errors)
+                ensure(not (rating.get("stall") and rating.get("peak")), f"{label} rating {rating.get('label')} cannot be both stall and peak", errors)
+                ensure(rating.get("quantity") == "voltageV" or "min" not in rating, f"{label} rating {rating.get('label')}: only a voltage has a range", errors)
+            else:
+                ensure("peak" not in rating or rating.get("quantity") == "torqueNm", f"{label} rating {rating.get('label')}: only a torque, current or power is peak", errors)
+            ensure(rating.get("quantity") == "speedRpm" or not ({"unloaded", "supplyV"} & rating.keys()), f"{label} rating {rating.get('label')}: only a speed is unloaded or rated at two supplies", errors)
+            if rating.get("quantity") == "speedRpm" and "min" in rating:
+                # A speed rated at two supplies says which supply each figure is at, so the check can judge the design's own.
+                volts = rating.get("supplyV") if isinstance(rating.get("supplyV"), dict) else {}
+                low, high = volts.get("min"), volts.get("limit")
+                ensure(isinstance(low, (int, float)) and isinstance(high, (int, float)) and 0 < low < high,
+                       f"{label} rating {rating.get('label')}: a speed range needs the supply voltage of each end, the lower first", errors)
+            else:
+                ensure("supplyV" not in rating, f"{label} rating {rating.get('label')}: supplyV needs a speed range", errors)
+        ensure(len(rating_labels) == len(set(rating_labels)), f"{label} has two ratings with the same label", errors)
+
     def check_pack(pack: Any, quantity: Any, label: str) -> None:
         ensure(pack.get("packUsd", 0) > 0, f"{label} pack price must be positive", errors)
         ensure(isinstance(quantity, int) and quantity > 0, f"{label} needs a pack quantity", errors)
@@ -344,23 +372,13 @@ def validate_standard_parts(errors: list[str]) -> None:
             continue
         for source_id in string_list(part.get("sourceIds"), f"{label} sourceIds", errors):
             known(source_id, label)
-        rating_labels: list[Any] = []
-        for rating in object_list(part.get("ratings"), f"{label} ratings", errors):
-            known(rating.get("sourceId"), f"{label} rating")
-            ensure(rating.get("quantity") in RATED_QUANTITIES, f"{label} rates an unknown quantity", errors)
-            ensure(rating.get("limit", 0) > 0, f"{label} rating limit must be positive", errors)
-            string_value(rating.get("basis"), f"{label} rating basis", errors)
-            rating_labels.append(rating.get("label"))
-            if "min" in rating:
-                ensure(isinstance(rating["min"], (int, float)) and rating["min"] < rating.get("limit", 0), f"{label} rating {rating.get('label')} has a low end that is not below its limit", errors)
-            if rating.get("quantity") in ELECTRICAL_QUANTITIES:
-                # Voltage, current and power are shown and compared by name, so two of one part must not read alike.
-                ensure(rating.get("quantity") != "voltageV" or "stall" not in rating, f"{label} rating {rating.get('label')}: a voltage has no stall figure", errors)
-                ensure(not (rating.get("stall") and rating.get("peak")), f"{label} rating {rating.get('label')} cannot be both stall and peak", errors)
-                ensure(rating.get("quantity") == "voltageV" or "min" not in rating, f"{label} rating {rating.get('label')}: only a voltage has a range", errors)
-            else:
-                ensure("peak" not in rating or rating.get("quantity") == "torqueNm", f"{label} rating {rating.get('label')}: only a torque, current or power is peak", errors)
-        ensure(len(rating_labels) == len(set(rating_labels)), f"{label} has two ratings with the same label", errors)
+        check_ratings(part, label)
+        if "internalRatio" in part:
+            ensure(isinstance(part["internalRatio"], (int, float)) and part["internalRatio"] > 0, f"{label} internalRatio must be positive", errors)
+        torques = [rating for rating in part.get("ratings", []) if isinstance(rating, dict) and rating.get("quantity") == "torqueNm"]
+        # The motor checks that read a part's first torque rating must not read a peak as what it gives for good.
+        ensure(not torques or not (torques[0].get("peak") or torques[0].get("stall")) or all(rating.get("peak") or rating.get("stall") for rating in torques),
+               f"{label} lists a peak or stall torque before its continuous one", errors)
         validate_role_keys(part, label, errors)
 
     for part in cells:
@@ -376,11 +394,9 @@ def validate_standard_parts(errors: list[str]) -> None:
         ensure(bool(cited), f"{label} needs a source", errors)
         for source_id in cited:
             known(source_id, label)
-        for rating in object_list(part.get("ratings"), f"{label} ratings", errors):
-            known(rating.get("sourceId"), f"{label} rating")
-            ensure(rating.get("quantity") in RATED_QUANTITIES, f"{label} rates an unknown quantity", errors)
-            ensure(rating.get("limit", 0) > 0, f"{label} rating limit must be positive", errors)
-            string_value(rating.get("basis"), f"{label} rating basis", errors)
+        check_ratings(part, label)
+        validate_envelope(part, label, errors)
+        ensure(not STOCK_CLAIM_RE.search(json.dumps(part, ensure_ascii=False)), f"{label} makes a stock or availability claim", errors)
 
     for part in hardware:
         label = f"standard hardware {part.get('itemId')}"
@@ -391,6 +407,13 @@ def validate_standard_parts(errors: list[str]) -> None:
         ensure(bool(cited), f"{label} needs a source", errors)
         for source_id in cited:
             known(source_id, label)
+        if "massPerMetreG" in part:
+            per_metre = part["massPerMetreG"]
+            ensure(isinstance(per_metre, (int, float)) and per_metre > 0, f"{label} massPerMetreG must be positive", errors)
+            sections = (part.get("envelope") or {}).get("sections") or [[]]
+            length = sections[0][2] if len(sections[0]) > 2 else None
+            ensure(isinstance(per_metre, (int, float)) and isinstance(length, (int, float)) and part.get("massG") == round(per_metre * length / 1000, 2),
+                   f"{label} massG is not its massPerMetreG over its length", errors)
 
     sources_by_id = {source.get("id"): source for source in library.get("sources", []) if isinstance(source, dict)}
     for part in electronics:
@@ -452,6 +475,18 @@ def validate_rails(library: dict[str, Any], parts: list[dict[str, Any]], errors:
                     ensure(entry.get(end) in pin_roles(part), f"rails: {part.get('itemId')} has no {entry.get(end)} pin, which a {category} rail passes", errors)
 
 
+def validate_envelope(part: dict[str, Any], label: str, errors: list[str]) -> None:
+    """An envelope the picture and the fit check are drawn from."""
+    envelope = part.get("envelope") or {}
+    if envelope.get("kind") == "box":
+        size = envelope.get("sizeMm", [])
+        ensure(len(size) == 3 and all(isinstance(value, (int, float)) and value > 0 for value in size), f"{label} envelope needs three positive sizes", errors)
+    elif envelope.get("kind") == "stack":
+        ensure(bool(envelope.get("sections")), f"{label} envelope needs sections", errors)
+    else:
+        errors.append(f"{label} needs a box or stack envelope")
+
+
 def validate_electronics_part(part: dict[str, Any], sources: dict[Any, Any], errors: list[str]) -> None:
     """An electronics part carries a published source, a picture's envelope, and wired connectors that say what their pins rest on."""
     label = f"standard electronics {part.get('itemId')}"
@@ -467,15 +502,7 @@ def validate_electronics_part(part: dict[str, Any], sources: dict[Any, Any], err
             ensure(bool(DATE_RE.match(str(source.get("retrievedOn", "")))), f"{label} source {source.get('id')} needs a retrievedOn date", errors)
     if part.get("category") == "relay":
         validate_relay_coil(part, label, errors)
-    # An envelope the picture and the fit check are drawn from.
-    envelope = part.get("envelope") or {}
-    if envelope.get("kind") == "box":
-        size = envelope.get("sizeMm", [])
-        ensure(len(size) == 3 and all(isinstance(value, (int, float)) and value > 0 for value in size), f"{label} envelope needs three positive sizes", errors)
-    elif envelope.get("kind") == "stack":
-        ensure(bool(envelope.get("sections")), f"{label} envelope needs sections", errors)
-    else:
-        errors.append(f"{label} needs a box or stack envelope")
+    validate_envelope(part, label, errors)
     ensure(part.get("price") is None or isinstance(part.get("price"), dict), f"{label} price is a price or null", errors)
     connectors = object_list(part.get("connectors"), f"{label} connectors", errors)
     ensure(bool(connectors), f"{label} needs a connector with pins", errors)
