@@ -6,16 +6,14 @@ import { editDocument } from '../precision/documentFile';
 import {
   canonicalJson, identity, insertPart, newPart, referenceTo, sameReference, type AssemblyDocument, type PartDocument, type SketchFeature,
 } from '../precision/documents';
-import { materialOptions } from '../precision/massProperties';
 import { matrixPose } from '../precision/mates';
 import { followPart } from '../precision/nodeParts';
 import { extrudeSketch } from '../precision/partAuthoring';
 import { pruneWiring } from '../precision/wiring';
+import { linkMaterial } from './hollow';
 import { isLink, layoutOf, linkLengthMm, standInFrame, standInOf, type Box as BoxStandIn, type Link } from './geometry';
 import { bodyOf, MOUNT, settleLayout, type Mount } from './mounts';
 
-/** Stand-ins are taken to be printed in PLA until a part says otherwise. */
-export const STAND_IN_MATERIAL = materialOptions.find(item => item.materialId === 'mat-pla-generic')!;
 
 /** Kept in a part's metadata: which stand-in it was started from, the length its outline was last
  * fitted to, and the sketch points at its far end. */
@@ -47,7 +45,8 @@ function seedPart(assembly: AssemblyDocument, standInId: string): PartDocument {
   const layout = layoutOf(assembly), item = standInOf(layout, standInId)!;
   const blank = newPart(item.name);
   blank.units = assembly.units;
-  blank.material = { materialId: STAND_IN_MATERIAL.materialId, name: STAND_IN_MATERIAL.name };
+  const material = linkMaterial(item);
+  blank.material = { materialId: material.materialId, name: material.name };
   const plane = blank.datumPlanes.find(datum => datum.plane === 'XY')!.id;
   let sketch: SketchFeature, depthMm: number;
   if (isLink(item)) {

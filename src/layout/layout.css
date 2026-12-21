@@ -88,3 +88,8 @@
 .precision-app .layout-starter button { flex: none; min-height: 30px; margin: 0; padding: 3px 10px; border-color: var(--pw-line); background: white; }
 .precision-app .placement-bar p.starter-bar-hint { color: var(--pw-muted); max-width: 320px; }
 @media (pointer: coarse) { .precision-app .layout-starter button { min-height: 36px; } }
+
+/* A hollow link: its strength and the search for the lightest wall, under its section. */
+.layout-strength { margin: 8px 0 4px; }
+.layout-strength .layout-verdict { margin-bottom: 2px; }
+.layout-strength [role="status"] .layout-note { margin-top: 2px; }

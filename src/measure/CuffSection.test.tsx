@@ -1,5 +1,5 @@
 /* The accepted cuff's numbers as typed, without a workspace or a kernel. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { METRIC } from '../units/units';
 import { CuffSection } from './CuffSection';
@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 const open = () => {
   const onUpdate = vi.fn();
-  render(<CuffSection reference={measured} document={accepted()} documents={[]} units={METRIC} locked={false} ready={5}
+  render(<CuffSection reference={measured} document={accepted()} documents={[]} units={METRIC} locked={false} ready={5} safetyFactor={2} rebuilt={() => null}
     onPropose={() => {}} onReview={() => {}} onUpdate={onUpdate} onOpenPart={() => {}} />);
   return onUpdate;
 };
@@ -41,5 +41,35 @@ describe('the numbers of an accepted cuff', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(update());
     expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ wallMm: 2.8 }), false);
+  });
+});
+
+describe('the shell strength block', () => {
+  const block = () => screen.getByRole('region', { name: 'Shell strength' });
+
+  it('judges the wall now against the arm, and says so in the form', () => {
+    open();
+    expect(block()).toHaveTextContent(/shell wall holds|shell wall is too thin/);
+    expect(screen.getByRole('combobox', { name: 'Shell material' })).toBeInTheDocument();
+  });
+
+  it('finds a lightest wall and fills the wall field with it, ready to update', () => {
+    const onUpdate = open();
+    fireEvent.click(screen.getByRole('button', { name: 'Lightest wall' }));
+    const use = screen.getByRole('button', { name: /^Use \d+(\.\d)? mm$/ });
+    fireEvent.click(use);
+    expect(update()).toBeEnabled();
+    fireEvent.click(update());
+    expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ wallMm: expect.any(Number) }), false);
+  });
+
+  it('asks for a thicker wall under the arm and a 25 lb load than under the arm alone', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Lightest wall' }));
+    const alone = Number(/Use (\d+(?:\.\d)?) mm/.exec(block().textContent ?? '')?.[1]);
+    fireEvent.change(within(block()).getByRole('combobox'), { target: { value: 'arm-and-load' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lightest wall' }));
+    const loaded = Number(/Use (\d+(?:\.\d)?) mm/.exec(block().textContent ?? '')?.[1]);
+    expect(loaded).toBeGreaterThan(alone);
   });
 });

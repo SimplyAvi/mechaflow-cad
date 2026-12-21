@@ -3,7 +3,7 @@
 import { Vector3 } from 'three';
 import { ratingOf, type LibraryItem } from '../library/catalog';
 import { editDocument } from '../precision/documentFile';
-import { identity, type AssemblyDocument, type CableFitting, type CableRope, type Layout, type LayoutCable, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
+import { identity, type AssemblyDocument, type CableFitting, type HollowSection, type CableRope, type Layout, type LayoutCable, type LayoutPoint, type StandIn, type SystemNode } from '../precision/documents';
 import type { Vec3 } from '../precision/model';
 import { renameNode } from '../precision/systemTree';
 import {
@@ -138,7 +138,13 @@ export function updatePoint(assembly: AssemblyDocument, pointId: string, patch: 
 export const undrawnGroups = (assembly: AssemblyDocument): SystemNode[] =>
   assembly.nodes.filter(node => node.kind === 'subassembly' && !layoutOf(assembly).standIns.some(item => item.nodeId === node.id));
 
-export interface StandInPatch { name?: string; widthMm?: number; thicknessMm?: number; sizeMm?: Vec3; massKg?: number | null; nodeId?: string | null }
+export interface StandInPatch {
+  name?: string; widthMm?: number; thicknessMm?: number; sizeMm?: Vec3; massKg?: number | null; nodeId?: string | null;
+  /** A link made a round tube, or null to make it a bar again. */
+  hollow?: HollowSection | null;
+  /** What a link is made of, or null for printed PLA. */
+  materialId?: string | null;
+}
 export function updateStandIn(assembly: AssemblyDocument, standInId: string, patch: StandInPatch): AssemblyDocument {
   return changeLayout(assembly, (layout, draft) => {
     const item = standInOf(layout, standInId);
@@ -157,6 +163,15 @@ export function updateStandIn(assembly: AssemblyDocument, standInId: string, pat
     if (isLink(item)) {
       if (patch.widthMm !== undefined) item.shape.widthMm = patch.widthMm;
       if (patch.thicknessMm !== undefined) item.shape.thicknessMm = patch.thicknessMm;
+      if (patch.hollow === null) delete item.shape.hollow;
+      else if (patch.hollow) {
+        const { outerMm, wallMm } = patch.hollow;
+        if (!(outerMm >= 1 && outerMm <= 1000)) throw Error('A tube is from 1 mm to 1 m across.');
+        if (!(wallMm > 0 && wallMm <= outerMm / 2)) throw Error('A tube wall is more than nothing and at most half the tube across.');
+        item.shape.hollow = { outerMm, wallMm };
+      }
+      if (patch.materialId === null) delete item.materialId;
+      else if (patch.materialId !== undefined) item.materialId = patch.materialId;
     } else if (patch.sizeMm && item.shape.kind === 'box') item.shape.sizeMm = patch.sizeMm;
     if (patch.massKg !== undefined) {
       if (patch.massKg === null) delete item.massKg;

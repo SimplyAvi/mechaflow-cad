@@ -21,11 +21,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 DOCUMENT_FORMAT = "mechaflow-cad.document"
-DOCUMENT_SCHEMA_VERSION = "2.46"
+DOCUMENT_SCHEMA_VERSION = "2.47"
 # The library holding the user's own reusable custom parts, unlike the standard ones.
 USER_LIBRARY_ID = "mechaflow-user"
 # Oldest first: an upgrade step applies to every version before the one that made it unnecessary.
-_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43", "2.44", "2.45")
+_READABLE_VERSIONS = ("1.0", "2.0", "2.1", "2.2", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31", "2.32", "2.33", "2.34", "2.35", "2.36", "2.37", "2.38", "2.39", "2.40", "2.41", "2.42", "2.43", "2.44", "2.45", "2.46")
 # The sketch plane's origin: a fixed point every sketch has and none stores.
 _ORIGIN = "origin"
 # How far a stored dimension may sit from the geometry: the sketch solver's own precision.
@@ -2334,12 +2334,30 @@ class LayoutPoint(DocumentModel):
     joint: LayoutJoint = Field(default=None)
 
 
+class HollowSection(DocumentModel):
+    """A round tube along a link: its outside diameter and its wall, so its bore is the diameter less twice the wall (2.47).
+
+    A wall of half the diameter leaves no bore, a solid rod.
+    """
+
+    outer_mm: Length
+    wall_mm: Length
+
+    @model_validator(mode="after")
+    def check_wall(self) -> HollowSection:
+        if self.wall_mm > self.outer_mm / 2:
+            raise ValueError("a tube wall is at most half its outside diameter")
+        return self
+
+
 class LayoutLink(DocumentModel):
     kind: Literal["link"]
     from_: Text = Field(alias="from")
     to: Text
     width_mm: Length
     thickness_mm: Length
+    # Optional (2.47): the link is a round tube, weighed and checked as hollow.
+    hollow: HollowSection = Field(default=None)
 
 
 class LayoutBox(DocumentModel):
@@ -2362,6 +2380,8 @@ class StandIn(DocumentModel):
     part_id: Text = Field(default=None)
     # The group of the system tree it stands for, which its part is planned under.
     node_id: Text = Field(default=None)
+    # Optional (2.47): what a link is made of. Without one it is taken as printed PLA.
+    material_id: Text = Field(default=None)
 
 
 class CableRope(DocumentModel):
@@ -2619,7 +2639,7 @@ class DocumentFile(DocumentModel):
     """The saved envelope: a ``.mfpart.json`` or ``.mfassembly.json`` file."""
 
     format: Literal["mechaflow-cad.document"]
-    schema_version: Literal["2.46"] = Field(alias="schema_version")
+    schema_version: Literal["2.47"] = Field(alias="schema_version")
     document: CadDocument
     metadata: Metadata
     extensions: Metadata
@@ -2757,6 +2777,7 @@ def upgrade_document(data: Any) -> Any:
     2.44 the ``point-line`` and ``line-line`` sketch dimensions. Version 2.45 changes no shape: a forearm cuff
     records what it was made from in metadata, which makes it a worn part, so a reader without that must refuse the
     file. Version 2.46 added the assembly's optional ``wristControl`` with the two wiring roles of its sensors.
+    Version 2.47 added a layout link's optional ``hollow`` section and a stand-in's optional ``materialId``.
     Every change is deterministic, so a part and the copy pinned inside an assembly stay identical.
     """
 

@@ -957,6 +957,26 @@ def test_an_assembly_may_hold_a_layout_whose_points_links_and_cables_agree() -> 
             read_document(patched(saved, changes))
 
 
+def test_a_hollow_link_and_the_material_of_a_link_round_trip() -> None:
+    saved = load("hollowed.mfassembly.json")
+    schema_validator().validate(saved)
+    assert dump_document(read_document(saved)) == saved
+    assert saved["schema_version"] == DOCUMENT_SCHEMA_VERSION
+
+
+@pytest.mark.parametrize("case", load("invalid-hollow-cases.json"), ids=lambda case: case["name"])
+def test_an_invalid_hollow_link_is_rejected(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        read_document(patched(load("hollowed.mfassembly.json"), case["set"]))
+
+
+@pytest.mark.parametrize("version", ["2.45", "2.46"])
+def test_an_earlier_layout_opens_unchanged_as_the_current_version(version: str) -> None:
+    """2.47 adds only a link's optional hollow section and material."""
+    saved = load("laid-out.mfassembly.json")
+    assert dump_document(read_document({**saved, "schema_version": version})) == {**saved, "schema_version": DOCUMENT_SCHEMA_VERSION}
+
+
 def test_a_loft_round_trips_and_earlier_documents_open_unchanged_without_one() -> None:
     saved = load("lofted.mfpart.json")
     schema_validator().validate(saved)

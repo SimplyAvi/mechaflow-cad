@@ -2057,7 +2057,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {wristOpen && assembling.assembly && <WristPanel key={assembling.assembly.id} assembly={assembling.assembly} assembling={assembling}
         onSelect={instanceId => modeling.select({ kind: 'solid', id: instanceId })}
         onWiring={() => { setSide('wiring'); if (!roomForTree()) setTreeOpen(false); }} onClose={closeWrist} />}
-      {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching}
+      {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching} safetyFactor={safetyFactor.value} rebuilt={assembling.rebuilt}
         onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)}
         onProposeCuff={proposeForearmCuff} onReviewCuff={reviewCuff} onUpdateCuff={updateForearmCuff} onRemove={removeMeasured} onClose={closeMeasure}
         sample={sampledArm ? { armId: sampledArm, open: photosFor === activeDocument!.id, onOpened: photosOpened } : undefined} />}

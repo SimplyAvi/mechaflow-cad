@@ -127,7 +127,7 @@ Print them, slip them on, and correct the table where one is tight or loose. **U
 
 The cuff then joins the [proposal queue](frontend.md#proposals), drawn in dashed blue round the arm before anything is built. It needs two complete readings. From a part document it goes into a new assembly that holds a copy of the measurements. It arrives as two parts, each accepted or turned down on its own:
 
-- **The shell**, a stiff PETG trough: a loft through rounded bands at both ends, at readings between and no more than about 50 mm apart on most arms, open along the top, with vent holes in its sides and floor and a slot for each strap end.
+- **The shell**, a stiff trough printed in PETG, or in PLA or carbon-fiber reinforced nylon where chosen: a loft through rounded bands at both ends, at readings between and no more than about 50 mm apart on most arms, open along the top, with vent holes in its sides and floor and a slot for each strap end.
 - **The liner**, soft TPU that fills the gap between the arm and the shell, printed standing on its end so it can be washed. **Foam** instead is a part to cut by hand, with nothing to print. A cuff is always padded: there is no choice of none.
 
 Both **flare** out by 2 mm over the last 24 mm at each end, and their end edges are rounded, by up to 3 mm, as the edges of the opening are.
@@ -141,7 +141,8 @@ A cuff has at most eight sections. A reading less than 29 mm from an end of the 
 | Number | Starts as | Means |
 | --- | --- | --- |
 | Gap for the liner | 3 mm | From the skin to the inside of the shell, 1 to 15 mm |
-| Shell wall | 2.4 mm | |
+| Shell wall | 2.4 mm | 1.2 to 8 mm. See [shell strength](#shell-strength) |
+| Shell material | Generic PETG | PETG, PLA or carbon-fiber reinforced nylon. The liner's material is set by its type |
 | Starts from wrist, Ends from wrist | the first and last reading | At least 60 mm apart, inside the readings |
 | Opening (% of width) | 70 | How much of the arm's width is left open along the top, measured at the nearest edge of the liner or the shell |
 | Liner | Soft TPU | Soft TPU or foam |
@@ -149,6 +150,14 @@ A cuff has at most eight sections. A reading less than 29 mm from an end of the 
 | Straps, Strap width | 2, 25 mm | One to start with where two do not fit, or would cost a relief opening that one keeps. A new cuff always has at least one |
 
 Numbers can be changed in the proposal while it waits, or under **Forearm cuff** in **Measure arm** afterwards. A number that cannot work is refused in words and nothing changes. **Update cuff** remakes the accepted parts in place after the table or a number changes, and adds back a part that was turned down or removed. A part edited by hand, in the assembly or in its own document, is replaced only if you say so.
+
+### Shell strength
+
+Under the numbers, **Shell strength** says whether the shell wall holds, and **Lightest wall** finds the thinnest wall that does, to a tenth of a millimetre and no thinner than 1.2 mm, a cuff's own least. **Use** puts it in the Shell wall number, to apply with **Update cuff**. Beside it, for a cuff that has been built and while the numbers are still the ones it was built with, it says what that saves, taking the shell's weight as in proportion to its wall; otherwise it gives the saving as a share of the shell. A shell of carbon-fiber reinforced nylon at 1.6 mm weighs about 60 g, against about 200 g for the default shell and liner.
+
+What the cuff holds is chosen: **the wearer's arm, with the load on a hook**, where the machine lifts the arm and the load hangs from the machine, or **the arm and the 25 lb load, held by the hand**, where the hand takes the load as well, which is the more demanding. Either is the moment at the elbow of the [lifting case](motor-torque.md#lifting-for-a-person) with the wearer's measured forearm: the arm's own segments, and the load at the middle of the hand. The cuff is taken as holding it with a pair of forces at its two ends, a half length apart, and the shell as a thin ring closed by its straps and loaded across its diameter (peak bending 0.318 x force x radius, per Roark), the length less the vents. The stress in the wall is held to the material's yield strength, or its tensile strength where the table has no yield figure, at the project's safety factor.
+
+This is a screening estimate to choose a wall by. The straps and their slots, the opening along the top, fatigue and being dropped are not worked out, and the table's figure is for the plain material, which is above what printed layers give, so test a thin cuff before anyone wears it.
 
 ### Relief over marked points
 

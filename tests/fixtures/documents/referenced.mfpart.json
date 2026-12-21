@@ -1,6 +1,6 @@
 {
   "format": "mechaflow-cad.document",
-  "schema_version": "2.46",
+  "schema_version": "2.47",
   "document": {
     "kind": "part",
     "id": "bearing-plate",

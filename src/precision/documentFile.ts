@@ -298,6 +298,7 @@ function layout({ points, standIns, cables }: Layout): void {
   for (const { shape } of standIns) {
     if (shape.kind === 'link') {
       if (shape.from === shape.to || !pointIds.has(shape.from) || !pointIds.has(shape.to)) fail('A link joins two different points of the layout.');
+      if (shape.hollow && !(shape.hollow.wallMm <= shape.hollow.outerMm / 2)) fail('A tube wall is at most half its outside diameter.');
     } else if (!pointIds.has(shape.atId)) fail('An envelope stands on a point of the layout.');
   }
   for (const point of points) {

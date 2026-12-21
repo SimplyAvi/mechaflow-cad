@@ -24,6 +24,7 @@ import { holeFitNotes, lowerFirst } from '../library/holeFit';
 import { LOADS_FROM, LOADS_FROM_SIZING, LOADS_SCREW } from '../library/loadMark';
 import { judgeMotor } from '../library/motorCheck';
 import { judgeCable } from '../layout/cableCheck';
+import { hollowLinkIds, linkStrength } from '../layout/linkCheck';
 import { jointLoads, leftOutOf } from '../layout/loads';
 import { checkSelection, type Check } from '../library/selection';
 import { proposeFastenerSizing, SIZING_RECIPE } from '../library/sizing';
@@ -357,6 +358,27 @@ const tendons: CheckProvider = {
         working: { source: 'A rough static estimate of a steady pull, with pulley friction', steps: [...judged.steps, ...across] },
         needs: judged.judged ? ['safety-factor'] : [], components: [], show: { kind: 'layout', itemId: cable.id },
         source: 'Cable tension against breaking strength, pulley sizes and rated loads',
+      };
+    });
+  },
+};
+
+/* Each hollow link of the layout: the stress its tube sees at its root against what its material is rated to, at the
+ * project's safety factor. A solid bar is not judged. */
+const hollowLinks: CheckProvider = {
+  id: 'hollow-links',
+  run({ document, library, units, rebuilt, safetyFactor, stated }) {
+    if (document.kind !== 'assembly') return [];
+    const ids = hollowLinkIds(document);
+    if (!ids.length) return [];
+    const context = { needs: stated, rebuilt, library, safetyFactor: safetyFactor.value };
+    return ids.map((id): CheckEntry => {
+      const judged = linkStrength(document, id, context, units);
+      return {
+        id: `link:${id}`, title: `${judged.name}: hollow link strength`, state: judged.state, why: judged.why, ...judged.fix && { fix: judged.fix },
+        working: { source: 'Bending at the root of the link, from the static estimate of the joint there', steps: judged.steps },
+        needs: judged.figures ? ['safety-factor'] : [], components: [], show: { kind: 'layout', itemId: id },
+        source: 'Bending stress of a round tube against the rated strength of its material',
       };
     });
   },
@@ -809,4 +831,4 @@ const fittings: CheckProvider = {
   },
 };
 
-export const builtInChecks: readonly CheckProvider[] = [cuffPressure, ratings, studies, screwHoles, holeFit, holeShear, pinJoints, fittings, shaftLoads, bearingSeats, sealGrooves, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, wires, wireHeat, wiringCoverage, pinRules, downloads];
+export const builtInChecks: readonly CheckProvider[] = [cuffPressure, ratings, studies, screwHoles, holeFit, holeShear, pinJoints, fittings, shaftLoads, bearingSeats, sealGrooves, manufacturing, weight, budget, motors, grip, drivers, power, stop, bolts, fit, tendons, hollowLinks, wires, wireHeat, wiringCoverage, pinRules, downloads];

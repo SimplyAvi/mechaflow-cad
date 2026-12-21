@@ -362,19 +362,64 @@ describe('the layout panel', () => {
   it('turns a link into a part that keeps the link’s length', async () => {
     await layOut();
     press('Add a first link');
+    fireEvent.change(within(panel()).getByRole('combobox', { name: 'Made of' }), { target: { value: 'mat-aluminum-6061-t6' } });
+    const aluminium = (within(panel()).getByRole('combobox', { name: 'Made of' }) as HTMLSelectElement).selectedOptions[0]!.textContent!;
     press('Turn into part');
     const tabs = screen.getByRole('navigation', { name: 'Open documents' });
     await waitFor(() => expect(tabs).toHaveTextContent('Link 1'));
+    // The part starts in the link's material, and is then made of something else on the part.
+    const material = await screen.findByRole('combobox', { name: 'Material' }) as HTMLSelectElement;
+    expect(material.value).toBe('mat-aluminum-6061-t6');
+    fireEvent.change(material, { target: { value: 'mat-petg-generic' } });
+    const petg = material.selectedOptions[0]!.textContent!;
     fireEvent.click(within(tabs).getByRole('button', { name: /^Assembly 1/ }));
     await screen.findByRole('complementary', { name: 'Layout' });
     press(/^Link 1/, within(panel()).getByRole('region', { name: 'Stand-ins' }));
     type('Length (mm)', '300');
     expect(within(panel()).getByRole('button', { name: 'Open part' })).toBeVisible();
+    // Its part is a printed bar, so it cannot be made a tube.
+    expect(within(panel()).getByRole('combobox', { name: 'Section' })).toBeDisabled();
+    expect(within(panel()).queryByRole('combobox', { name: 'Made of' })).not.toBeInTheDocument();
+    expect(panel()).toHaveTextContent(`Made of ${petg}, as set on its part`);
+    expect(panel()).not.toHaveTextContent(`Made of ${aluminium}`);
     // A mass stated for the link still sets what the joint needs, and the panel says for how long.
     type('Mass (kg)', '2');
     const atTwo = joints()[0];
     expect(panel()).toHaveTextContent('until the part has a measured weight');
     type('Mass (kg)', '5');
     expect(joints()[0]).not.toBe(atTwo);
+  });
+  it('makes a link a tube of a material, judges it and finds the lightest wall that holds', async () => {
+    await layOut();
+    press('Add a first link');
+    type('Length (mm)', '500');
+    const link = () => within(panel()).getByRole('region', { name: 'Link 1' });
+    const figure = () => within(panel()).getByRole('button', { name: /^Joint 1/ }).textContent;
+    const barFigure = figure();
+    // A tube is bought, so it has nothing to turn into a part, and its section replaces the bar's width and thickness.
+    fireEvent.change(within(link()).getByRole('combobox', { name: 'Section' }), { target: { value: 'tube' } });
+    expect(within(link()).queryByRole('textbox', { name: /^Width/ })).not.toBeInTheDocument();
+    expect(within(link()).getByRole('button', { name: 'Turn into part' })).toBeDisabled();
+    fireEvent.change(within(link()).getByRole('combobox', { name: 'Made of' }), { target: { value: 'mat-aluminum-6061-t6' } });
+    expect(figure()).not.toBe(barFigure);
+    type('Wall (mm)', '5');
+    const strength = () => within(panel()).getByRole('region', { name: 'Strength of Link 1' });
+    expect(strength()).toHaveTextContent(/holds:|too weak:|stands upright|Left out/);
+    // The search puts nothing in the drawing until it is used, and then says what the wall saves.
+    press('Lightest wall', strength());
+    expect(strength()).toHaveTextContent(/Thinnest wall that holds: .* saves/);
+    const wallNow = (within(link()).getByRole('textbox', { name: 'Wall (mm)' }) as HTMLInputElement).value;
+    expect(wallNow).toBe('5');
+    press(/^Use /, strength());
+    expect((within(link()).getByRole('textbox', { name: 'Wall (mm)' }) as HTMLInputElement).value).not.toBe('5');
+    // One Undo takes the wall back.
+    undo();
+    expect((within(link()).getByRole('textbox', { name: 'Wall (mm)' }) as HTMLInputElement).value).toBe('5');
+    // With a mass stated, the joints count that, so the search says the saving does not reach them.
+    type('Mass (kg)', '1');
+    press('Lightest wall', strength());
+    expect(strength()).toHaveTextContent("so this does not change the machine's weight");
+    fireEvent.change(within(link()).getByRole('combobox', { name: 'Section' }), { target: { value: 'bar' } });
+    expect(within(link()).queryByRole('region', { name: 'Strength of Link 1' })).not.toBeInTheDocument();
   });
 });

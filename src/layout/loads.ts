@@ -15,15 +15,16 @@ import { atWorst, bearingOn, HOLD_SLIDES, tooManySlides, travelsOf, type Shift, 
 import { graspWorld } from '../precision/grasp';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutCable, type LayoutPoint, type Mate } from '../precision/documents';
 import { massPending, partCenter, partMassKg } from '../precision/massProperties';
+import type { Vec3 } from '../precision/model';
 import type { Rebuilt } from '../precision/partSolid';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { componentBounds } from '../precision/useAssembly';
 import { cableForceAlong, cablesAcross, holdingTorque, type CableHold, type Held } from './cables';
 import {
-  beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, linkLengthMm, pointOf, positionOf, stretchedReachMm,
+  beyondOf, boxCorners, isBaseJoint, isBox, isLink, layoutOf, linkLengthMm, pointOf, positionOf, standInOf, stretchedReachMm, type Link,
 } from './geometry';
 import { carriersOf, hasMate, isMotor, LAYOUT_JOINT, mountedAt, mountOf, standing, turningMateAt, under, type Standing } from './mounts';
-import { STAND_IN_MATERIAL } from './parts';
+import { DEFAULT_LINK_MATERIAL_ID, linkKg } from './hollow';
 
 export interface LoadContext {
   needs: ReadonlyMap<string, StatedNeed>;
@@ -55,6 +56,8 @@ export interface JointLoad {
   reachMm: number;
   /** Stand-ins weighed from their size, as if solid PLA. */
   estimated: string[];
+  /** Stand-ins weighed from their size as set: a hollow section or a material chosen, each as "name (as ...)". */
+  sized: string[];
   /** What is carried but has no mass yet, so the figures are only a floor. */
   missing: string[];
   /** What is carried and still being built, so its own weight is not known yet. */
@@ -76,7 +79,7 @@ export const leftOutOf = (load: JointLoad): string => load.missing.length ? `Lef
 
 interface Mass { id: string; name: string; kg: number; at: Vector3 }
 interface Carried {
-  masses: Mass[]; missing: string[]; estimated: string[]; motors: string[]; pending: string[];
+  masses: Mass[]; missing: string[]; estimated: string[]; sized: string[]; motors: string[]; pending: string[];
   /** The farthest points of what is carried, for the lever of a payload. */
   reach: Chain['reach'];
   /** The grasp point, where the component that holds it stands on the layout. */
@@ -84,6 +87,11 @@ interface Carried {
   /** The components carried. */
   ids: ReadonlySet<string>;
 }
+
+/** How a link weighed from its size was taken: its section and what it is made of. */
+const sizedAs = ({ shape }: Link, { hollow, material }: ReturnType<typeof linkKg>): string => hollow
+  ? `a hollow tube, ${Number(shape.hollow!.outerMm.toFixed(2))} mm across with a ${Number(shape.hollow!.wallMm.toFixed(2))} mm wall, in ${material.name}`
+  : `a solid bar in ${material.name}`;
 
 /** The components mounted on a joint that it moves: all but the motors, which drive it. */
 const movedAt = (assembly: AssemblyDocument, pointId: string) => mountedAt(assembly, pointId).filter(item => !isMotor(assembly, item));
@@ -93,7 +101,7 @@ const movedAt = (assembly: AssemblyDocument, pointId: string) => mountedAt(assem
 function carriedBy({ assembly, drawing, offDrawing }: Standing, pointId: string, links: ReadonlySet<string>, points: ReadonlySet<string>, context: LoadContext, turned: ReadonlySet<string>, driver?: string): Carried {
   const { rebuilt, library } = context, layout = layoutOf(assembly);
   const holds = (id: string) => points.has(id);
-  const out: Carried = { masses: [], missing: [], estimated: [], motors: [], pending: [], reach: [...points].map(id => ({ id, at: positionOf(layout, id) })), grasp: null, ids: new Set() };
+  const out: Carried = { masses: [], missing: [], estimated: [], sized: [], motors: [], pending: [], reach: [...points].map(id => ({ id, at: positionOf(layout, id) })), grasp: null, ids: new Set() };
   const moved = new Set(movedAt(assembly, pointId).map(item => item.id));
   for (const instance of assembly.instances) {
     const mount = mountOf(instance);
@@ -139,8 +147,10 @@ function carriedBy({ assembly, drawing, offDrawing }: Standing, pointId: string,
       const middle = placed(item.id, positionOf(drawing, item.shape.from).add(positionOf(drawing, item.shape.to)).multiplyScalar(0.5));
       let kg = item.massKg;
       if (kg === undefined) {
-        kg = linkLengthMm(drawing, item) * item.shape.widthMm * item.shape.thicknessMm * 1e-9 * STAND_IN_MATERIAL.densityKgM3;
-        out.estimated.push(item.name);
+        const sized = linkKg(linkLengthMm(drawing, item), item);
+        kg = sized.kg;
+        if (sized.hollow || sized.material.materialId !== DEFAULT_LINK_MATERIAL_ID) out.sized.push(`${item.name} (${sizedAs(item, sized)})`);
+        else out.estimated.push(item.name);
       }
       out.masses.push({ id: item.id, name: item.name, kg, at: middle });
     } else if (isBox(item)) {
@@ -229,7 +239,7 @@ function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<Layo
   const drive = motor && motorDriveOf(motor);
   const load: JointLoad = {
     pointId: point.id, name: point.name, kind: point.joint.kind, why: null, unsettled: false, need: null, forceN: null, cableNm: 0, cables: [], cableIds: [], holds: [],
-    reachMm: 0, estimated: [], missing: [], pending: [], motor: mounted?.instance ?? null, item: mounted?.item ?? null, gearRatio: 1, verdict: null, state: null, candidates: [],
+    reachMm: 0, estimated: [], sized: [], missing: [], pending: [], motor: mounted?.instance ?? null, item: mounted?.item ?? null, gearRatio: 1, verdict: null, state: null, candidates: [],
   };
   const beyond = beyondOf(layout, point.id);
   if (!beyond.ok) return { ...load, why: beyond.why };
@@ -239,6 +249,7 @@ function loadOn(stands: Standing, point: LayoutPoint & { joint: NonNullable<Layo
   load.cableIds = cablesAcross(layout, beyond.points).map(cable => cable.id);
   load.reachMm = stretchedReachMm(drawing, point.id, beyond.links);
   load.estimated = carried.estimated;
+  load.sized = carried.sized;
   load.missing = carried.missing;
   load.pending = carried.pending;
   if (point.joint.kind === 'slides') return { ...load, ...sliding(layout, point, carried, beyond.points, context) };
@@ -270,4 +281,40 @@ export function jointLoads(current: AssemblyDocument, context: LoadContext): Joi
 export function jointLoadFor(current: AssemblyDocument, pointId: string, driver: AssemblyInstance, mateId: string, context: LoadContext): JointLoad | null {
   const stands = standing(current), point = pointOf(layoutOf(stands.assembly), pointId);
   return point?.joint ? loadOn(stands, { ...point, joint: point.joint }, context, travelsOf(stands.assembly, context.rebuilt), { driver, mateId }) : null;
+}
+
+/** What a link has to bear at its root: the bending moment of everything it carries, from the loads worked out for a joint. */
+export type LinkMoment =
+  | { ok: true; rootName: string; momentNm: number; cables: string[]; missing: string[] }
+  | { ok: false; why: string };
+
+/** The bending moment at the end of a link nearer the ground, about the horizontal axis square to it: the same static
+ * estimate as for a joint there (the heaviest of the design's own case and a person lifting, with the tension cables
+ * counted), as if it turned about that axis. Torsion, and the force along the link, are not counted. */
+export function linkMoment(current: AssemblyDocument, linkId: string, context: LoadContext): LinkMoment {
+  const stands = standing(current), { assembly, drawing } = stands, layout = layoutOf(assembly);
+  const link = standInOf(layout, linkId);
+  if (!link || !isLink(link)) return { ok: false, why: 'That link is no longer in the layout.' };
+  const root = [link.shape.from, link.shape.to].find(id => {
+    const beyond = beyondOf(layout, id);
+    return beyond.ok && beyond.links.has(linkId);
+  });
+  if (root === undefined) {
+    const reason = beyondOf(layout, link.shape.from);
+    return { ok: false, why: !reason.ok ? reason.why : `${link.name} is held at both ends, so the load is shared between them and is not worked out.` };
+  }
+  const beyond = beyondOf(layout, root) as Extract<ReturnType<typeof beyondOf>, { ok: true }>, point = pointOf(layout, root)!;
+  const along = positionOf(drawing, link.shape.from === root ? link.shape.to : link.shape.from).sub(positionOf(drawing, root)).normalize();
+  const across = new Vector3().crossVectors(along, new Vector3(0, 0, 1));
+  // Weight bends a link that is not upright; one that is, is loaded only in line with itself.
+  if (across.length() < 0.05) return { ok: false, why: `${link.name} stands upright, so its weight loads it in line and bends it only by what hangs off its line, which is not worked out here.` };
+  across.normalize();
+  const carried = carriedBy(stands, root, beyond.links, beyond.points, context, new Set());
+  const hinge: LayoutPoint = { ...point, joint: { kind: 'turns', axis: across.toArray() as Vec3 } };
+  const bearing = travelsAt(stands, root, carried, cablesAcross(layout, beyond.points), travelsOf(assembly, context.rebuilt));
+  const found = turning(undefined, assembly, layout, hinge, root, carried, beyond.points, context, bearing);
+  if (!('need' in found) || !found.need) return { ok: false, why: ('why' in found && found.why) || `${link.name} could not be worked out.` };
+  return {
+    ok: true, rootName: point.name, momentNm: found.need.totalNm, cables: found.cables, missing: carried.missing,
+  };
 }

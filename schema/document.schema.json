@@ -3807,6 +3807,30 @@
       "title": "HoleStandard",
       "type": "object"
     },
+    "HollowSection": {
+      "additionalProperties": false,
+      "description": "A round tube along a link: its outside diameter and its wall, so its bore is the diameter less twice the wall (2.47).\n\nA wall of half the diameter leaves no bore, a solid rod.",
+      "properties": {
+        "outerMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Outermm",
+          "type": "number"
+        },
+        "wallMm": {
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Wallmm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "outerMm",
+        "wallMm"
+      ],
+      "title": "HollowSection",
+      "type": "object"
+    },
     "ImportedPrimitiveFeature": {
       "additionalProperties": false,
       "properties": {
@@ -4431,6 +4455,10 @@
           "maximum": 100000,
           "title": "Thicknessmm",
           "type": "number"
+        },
+        "hollow": {
+          "$ref": "#/$defs/HollowSection",
+          "default": null
         }
       },
       "required": [
@@ -8805,6 +8833,14 @@
           "pattern": "\\S",
           "title": "Nodeid",
           "type": "string"
+        },
+        "materialId": {
+          "default": null,
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Materialid",
+          "type": "string"
         }
       },
       "required": [
@@ -9410,7 +9446,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.46",
+      "const": "2.47",
       "title": "Schema Version",
       "type": "string"
     },
