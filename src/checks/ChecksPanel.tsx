@@ -216,7 +216,7 @@ export function ChecksPanel({ report, parts, partChecks, assembly, safetyFactor,
         <span className="sr-only">{report.documentName}: </span>{summaryText(report)}
       </p>
       {forPerson && <p className="checks-region">
-        {forPerson.showAll ? 'Every check is listed.' : `Only the checks that matter on the ${forPerson.noun} are listed${report.narrowedTo?.hidden ? `, and ${report.narrowedTo.hidden} that do not apply ${report.narrowedTo.hidden === 1 ? 'is' : 'are'} left out` : ''}. A check that fails is always shown.`}
+        {forPerson.showAll ? 'Every check is listed.' : `Only the checks that matter on the ${forPerson.noun} are listed${report.narrowedTo?.hidden ? `, and ${report.narrowedTo.hidden} that ${report.narrowedTo.hidden === 1 ? 'does not apply is' : 'do not apply are'} left out` : ''}. A check that fails is always shown.`}
         {' '}<button type="button" onClick={() => forPerson.onShowAll(!forPerson.showAll)}>{forPerson.showAll ? `Only the ${forPerson.noun}'s` : 'Show every check'}</button>
       </p>}
       {building && <p className="check-meta" role="status">Some checks are still reading the solid.</p>}
