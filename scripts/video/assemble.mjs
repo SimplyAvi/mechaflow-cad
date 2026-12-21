@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Turns each video's raw take, timeline and narration into NN-name.mp4 with captions and a thumbnail, and keeps ORDER.md.
+// Turns each video's raw take, timeline and narration into <out>/<series>/NN-name.mp4 with captions and a thumbnail, and keeps
+// that folder's ORDER.md.
 //   node scripts/video/assemble.mjs [--series walkthrough] [--only design,prove] [--out video-out]
 //
 // The video opens on a title card with its two-digit number, the card is read aloud ("Video 4 of 4, ..."), and the
@@ -13,7 +14,7 @@ import { cues as captionsFor, srt } from './captions.mjs';
 import { renderCard, thumbnailProblems } from './covers.mjs';
 import { writeOrder } from './order.mjs';
 import { frozen, lastChange, planStep, seconds, silenceReport, LONGEST_SILENCE } from './pace.mjs';
-import { loadSeries } from './series.mjs';
+import { loadSeries, seriesFolder } from './series.mjs';
 
 const option = (name, fallback) => {
   const at = process.argv.indexOf(name);
@@ -22,6 +23,7 @@ const option = (name, fallback) => {
 const out = resolve(option('--out', process.env.VIDEO_OUT ?? 'video-out'));
 const series = loadSeries(option('--series', 'walkthrough'));
 const only = option('--only')?.split(',');
+const finished = seriesFolder(out, series);
 const inserts = JSON.parse(readFileSync(new URL('../../e2e/video/script.json', import.meta.url), 'utf8')).inserts;
 
 const ffmpeg = (args, options = {}) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { maxBuffer: 1 << 26, ...options });
@@ -125,22 +127,22 @@ async function assemble(video) {
 
   const list = join(work, 'all.txt');
   writeFileSync(list, clips.map((clip) => `file '${clip}'`).join('\n'));
-  const captionFile = join(out, `${name}.srt`);
+  const captionFile = join(finished, `${name}.srt`);
   writeFileSync(captionFile, srt(cues));
-  const file = join(out, `${name}.mp4`);
+  const file = join(finished, `${name}.mp4`);
   // The captions travel inside the file too, as a track the player can switch off.
   ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-i', captionFile, '-i', card, '-map', '0', '-map', '1', '-map', '2',
     '-c', 'copy', '-c:v:1', 'png', '-disposition:v:1', 'attached_pic', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng',
     '-metadata', `title=${String(number).padStart(2, '0')} ${video.title}`, '-metadata', `track=${number}/${total}`, '-metadata', `album=${series.title}`,
     '-movflags', '+faststart', file]);
-  writeFileSync(join(out, `${name}.png`), readFileSync(card));
+  writeFileSync(join(finished, `${name}.png`), readFileSync(card));
   const problems = thumbnailProblems(file);
   if (problems.length) throw new Error(`${file} ${problems.join(', ')}.`);
   const { longest } = silenceReport(file);
   console.log(`${name}: ${file} (${(seconds(file) / 60).toFixed(1)} min, ${steps.length} steps, longest silence ${longest.toFixed(2)} s${longest > LONGEST_SILENCE ? ', over the limit: say something over it or cut it' : ''})`);
 }
 
-mkdirSync(out, { recursive: true });
+mkdirSync(finished, { recursive: true });
 for (const video of series.videos) {
   if (only && !only.includes(video.slug)) continue;
   if (!video.words) {
@@ -150,5 +152,5 @@ for (const video of series.videos) {
   await assemble(video);
 }
 rmSync(join(out, 'work'), { recursive: true, force: true });
-writeOrder(out);
-console.log(`${join(out, 'ORDER.md')} written`);
+writeOrder(series, finished);
+console.log(`${join(finished, 'ORDER.md')} written`);

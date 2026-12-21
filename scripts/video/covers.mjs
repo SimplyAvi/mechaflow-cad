@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Each video's thumbnail: a title card with its two-digit number over a frame of the video, which is both the video's
 // opening frame and its MP4 cover art, so players and file browsers show a preview, never black.
-//   node scripts/video/covers.mjs [--out video-out]   checks every assembled episode video there.
+//   node scripts/video/covers.mjs [--out video-out]   checks every assembled video in each series' folder, <out>/<series>/.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { loadSeries, seriesFolder, seriesNames } from './series.mjs';
 
 /** Whether a frame of 8-bit gray pixels would show as nothing: dark all over, or one flat shade. */
 export function isBlankFrame(gray) {
@@ -64,16 +65,16 @@ export async function renderCard({ out, ...card }) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const flag = process.argv.indexOf('--out');
   const out = resolve(flag > 0 ? process.argv[flag + 1] : process.env.VIDEO_OUT ?? 'video-out');
-  const all = existsSync(out) ? readdirSync(out).filter((name) => name.endsWith('.mp4')).sort() : [];
+  const folders = seriesNames().map((name) => seriesFolder(out, loadSeries(name)));
+  const all = folders.flatMap((folder) => (existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.mp4')).sort().map((name) => join(folder, name)) : []));
   // A video without its two-digit number cannot be told its place in the series from its name.
-  for (const name of all.filter((file) => !/^\d{2}-/.test(file))) {
-    console.log(`${name}: has no two-digit series number at the start of its name (NN-name.mp4)`);
+  for (const file of all.filter((path) => !/^\d{2}-/.test(basename(path)))) {
+    console.log(`${file}: has no two-digit series number at the start of its name (NN-name.mp4)`);
     process.exitCode = 1;
   }
-  const videos = all.filter((name) => /^\d{2}-/.test(name));
-  if (!all.length) console.log(`No assembled videos in ${out}: no thumbnails to check.`);
-  for (const video of videos) {
-    const problems = thumbnailProblems(join(out, video));
+  if (!all.length) console.log(`No assembled videos in ${folders.join(' or ')}: no thumbnails to check.`);
+  for (const video of all.filter((path) => /^\d{2}-/.test(basename(path)))) {
+    const problems = thumbnailProblems(video);
     console.log(`${video}: ${problems.length ? problems.join(', ') : 'thumbnail and opening frame are good'}`);
     if (problems.length) process.exitCode = 1;
   }

@@ -7,10 +7,11 @@ A script that is also a test: it builds a robot arm in the real app, one approve
 Every video belongs to a series, and the series says the order to watch in. [`e2e/video/series.json`](../e2e/video/series.json) lists each series' videos in order, each with a `slug`, a `title` and a one-sentence `summary`. Nothing else decides the order, and nothing is numbered by hand:
 
 - A video's number is its place in its series, from `01`, and it always has two digits.
-- Its files are `NN-slug.mp4`, `NN-slug.srt` and `NN-slug.png` (the thumbnail), for example `04-hollow-links.mp4`.
+- Each series' finished videos go in a folder of their own, named after the series: `$VIDEO_OUT/walkthrough/` and `$VIDEO_OUT/arm/`. So the files of one folder sort in the order to watch them, and 01 of one series never sits beside 01 of another. The working files (narration, raw takes, timelines) stay in `$VIDEO_OUT` itself.
+- Its files are `NN-slug.mp4`, `NN-slug.srt` and `NN-slug.png` (the thumbnail), for example `arm/04-hollow-links.mp4`.
 - The number is on the thumbnail (large, beside the title, with "video 4 of 4"), it is the cover art of the MP4, it is read aloud over the opening title card ("Video 4 of 4. Hollow links and the lightest wall."), and it is in the file's title and track tags.
-- `ORDER.md` is written next to the videos by `scripts/video/order.mjs` (the assembly runs it). It has a section for every series, so both series can be assembled into the same folder: number, title, a link, the one-sentence summary and the running time, in order, with the videos not in that folder marked so. Do not edit it; change `series.json`.
-- To add a video, add it to the end of its series in `series.json`. To put one between two others, insert it there: the later ones renumber, and `order.mjs --check` (part of `npm run video:check`) names every file that no longer matches its number in its own series.
+- `ORDER.md` is written next to the videos in each series' folder by `scripts/video/order.mjs` (the assembly runs it), and lists that series: number, title, a link, the one-sentence summary and the running time, in order, with the videos not in that folder marked so. Do not edit it; change `series.json`.
+- To add a video, add it to the end of its series in `series.json`. To put one between two others, insert it there: the later ones renumber, and `order.mjs --check` (part of `npm run video:check`) names every file that no longer matches its number.
 
 The two series are `walkthrough` (the four episodes, filmed here) and `arm` (the four short videos of the light arm: real parts, the motor-wound cable, the weight budget, and hollow links). Only `hollow-links` has its words and actions in this repository so far; the other three are listed so that the numbering and `ORDER.md` are complete, and are rebuilt by the same tools once their words and actions are added to `shorts.json` and `e2e/video/shorts/`.
 
@@ -32,7 +33,7 @@ No video, audio or model weights are committed. Everything below is regenerated.
 npm run video:check
 ```
 
-This runs every step of the episodes and the short videos without recording or waiting for narration, then checks every video already assembled in `$VIDEO_OUT`: its name starts with a two-digit number that matches its place in its series, `ORDER.md` is up to date, its opening frame is not black or blank, and it has cover art that is not either. It needs what the [acceptance gate](validation.md#design-acceptance-gate) needs, plus Gmsh and CalculiX on `PATH` ([part solver](part-solver.md)) and PrusaSlicer ([slicing](slicing.md)). It uses ports 4790 and 4791, so it can run beside the gate.
+This runs every step of the episodes and the short videos without recording or waiting for narration, then checks every video already assembled in the series folders under `$VIDEO_OUT`: its name starts with a two-digit number that matches its place in its series, `ORDER.md` is up to date, its opening frame is not black or blank, and it has cover art that is not either. It needs what the [acceptance gate](validation.md#design-acceptance-gate) needs, plus Gmsh and CalculiX on `PATH` ([part solver](part-solver.md)) and PrusaSlicer ([slicing](slicing.md)). It uses ports 4790 and 4791, so it can run beside the gate.
 
 ## Make the video
 
@@ -43,7 +44,7 @@ export VIDEO_OUT=video-out                                  # where the media go
 python scripts/video/narrate.py --out "$VIDEO_OUT"          # 1. speak every line, and the title of every video
 npm run video                                               # 2. record the episodes; a step lasts as long as its line
 node scripts/video/prusaslicer.mjs --out "$VIDEO_OUT"       # 3. the slicer clip (macOS, see below)
-node scripts/video/assemble.mjs --out "$VIDEO_OUT"          # 4. 01-design.mp4 ... 04-make.mp4, .srt, .png and ORDER.md; fails on a bad thumbnail
+node scripts/video/assemble.mjs --out "$VIDEO_OUT"          # 4. walkthrough/01-design.mp4 ... 04-make.mp4, .srt, .png and ORDER.md; fails on a bad thumbnail
 ```
 
 `VIDEO_EPISODES=wire,make` records only those episodes (a name that is not an episode stops the run); `node scripts/video/assemble.mjs --only wire,make` assembles only those. A later episode starts from the project as the one before it left it, saved in `<out>/storage/`, so the Wire episode needs `<out>/storage/prove.json` from an earlier run.
@@ -60,8 +61,8 @@ A short video is one feature in a few steps, filmed the same way: its words are 
 export VIDEO_OUT=video-out VIDEO_SHORTS=hollow-links        # VIDEO_SHORTS: which short videos; default all
 python scripts/video/narrate.py --out "$VIDEO_OUT"          # 1. speak every line
 npm run video:short                                         # 2. record (VIDEO_RECORD=0 to run the steps as a test only)
-node scripts/video/assemble.mjs --series arm --only hollow-links --out "$VIDEO_OUT"   # 3. 04-hollow-links.mp4, .srt, .png and ORDER.md
-node scripts/video/pace.mjs check "$VIDEO_OUT"/04-hollow-links.mp4                      # 4. longest silence
+node scripts/video/assemble.mjs --series arm --only hollow-links --out "$VIDEO_OUT"   # 3. arm/04-hollow-links.mp4, .srt, .png and ORDER.md
+node scripts/video/pace.mjs check "$VIDEO_OUT"/arm/04-hollow-links.mp4                  # 4. longest silence
 ```
 
 In a step's actions, `sentence(page, n)` waits until the n-th sentence of its narration begins (a moment early), so what the words say is on screen as they are said, and `cut(work)` leaves a long wait, such as a calculation, out of the video without shifting the words against the picture.

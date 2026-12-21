@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test, type Locator, type Page } from '@playwright/test';
+import { estimatedSentences } from '../../scripts/video/sentences.mjs';
 import type { StepContext } from '../gate/types';
 import type { EpisodeId } from './episodes';
 
@@ -153,27 +154,12 @@ export const scrollAlong = async (page: Page, over: Locator, from: number, to: n
   await list.dispose();
 };
 
-/**
- * When each sentence of a line starts, estimated from its share of the text, for a line with no sentence marks (a recording
- * of your own). The sentences are cut where narrate.py cuts them, so the indexes `sentence` is given are the same.
- */
-export const estimatedStarts = (text: string, seconds: number): number[] => {
-  const found = text.trim().split(/\n\s*\n/).flatMap((paragraph) => paragraph.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z0-9"\u201c\u2018])/)).filter(Boolean);
-  const total = found.reduce((sum, one) => sum + one.length, 0);
-  let before = 0;
-  return found.map((one) => {
-    const start = total ? (seconds * before) / total : 0;
-    before += one.length;
-    return start;
-  });
-};
-
 const narration = (id: string, text: string): { seconds: number; sentences: number[] } => {
   const file = join(outputDirectory, 'narration', `${id}.wav`);
   if (!existsSync(file)) throw new Error(`No narration for ${id}. Run scripts/video/narrate.py first.`);
   const seconds = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]).toString());
   const marks = file.replace(/\.wav$/, '.json');
-  const sentences = existsSync(marks) ? (JSON.parse(readFileSync(marks, 'utf8')) as { sentences: { start: number }[] }).sentences.map((mark) => mark.start) : estimatedStarts(text, seconds);
+  const sentences = existsSync(marks) ? (JSON.parse(readFileSync(marks, 'utf8')) as { sentences: { start: number }[] }).sentences.map((mark) => mark.start) : estimatedSentences(text, seconds).map((one) => one.start);
   return { seconds, sentences };
 };
 

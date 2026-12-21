@@ -1,5 +1,6 @@
 // Captions: the sentences of a narration, each on screen exactly while it is said, as .srt.
 import { existsSync, readFileSync } from 'node:fs';
+import { estimatedSentences } from './sentences.mjs';
 
 /** An .srt time: hours:minutes:seconds,milliseconds. */
 export const stamp = (time) => {
@@ -28,14 +29,7 @@ export function cues(text, start, length, marksFile) {
     const { sentences } = JSON.parse(readFileSync(marksFile, 'utf8'));
     return sentences.map((mark) => ({ start: start + mark.start, end: start + mark.end + 0.05, text: wrap(mark.text) }));
   }
-  const found = text.trim().split(/\n\s*\n/).flatMap((paragraph) => paragraph.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z0-9"\u201c\u2018])/)).filter(Boolean);
-  const total = found.reduce((sum, sentence) => sum + sentence.length, 0);
-  let at = start;
-  return found.map((sentence) => {
-    const cue = { start: at, end: at + (length * sentence.length) / total, text: wrap(sentence) };
-    at = cue.end;
-    return cue;
-  });
+  return estimatedSentences(text, length).map((sentence) => ({ start: start + sentence.start, end: start + sentence.end, text: wrap(sentence.text) }));
 }
 
 /** The text of an .srt file for a list of cues. */
