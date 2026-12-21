@@ -21,6 +21,10 @@ import { inProcessKernel } from '../test/inProcessKernel';
 import materials from '../../schema/materials.json';
 import { METRIC, US_CUSTOMARY } from '../units/units';
 import { addBox, addLink, updateStandIn } from '../layout/edit';
+import { massBudget } from '../layout/massBudget';
+import { addStarter } from '../layout/starter';
+import { starterBrief } from '../intent/brief';
+import { proposeSystemTree } from '../precision/systemTree';
 import { requiredSafetyFactor, statedNeeds } from './needs';
 import { markedComponents, runChecks } from './run';
 import { registerChecks } from './registry';
@@ -132,6 +136,22 @@ describe('needs', () => {
     // An envelope with no mass makes the total only a floor.
     const unweighed = addBox(drawn([stated('mass-budget', 'Weight limit', 1, 'kg')]), { atMm: [100, 0, 0] }).assembly;
     expect(weight(unweighed)).toMatchObject({ state: 'not-checked', why: expect.stringMatching(/Box 2 has no mass, so the total is only a floor/) });
+  });
+
+  it('counts the planned parts under a group a stand-in stands for as weighed, as the Machine mass panel does', () => {
+    const plain = starterBrief('arm', 'industrial');
+    const briefed = { ...newAssembly('Arm'), brief: { ...plain, requirements: [...plain.requirements, stated('mass-budget', 'Weight limit', 10, 'kg')] } };
+    const proposed = proposeSystemTree(briefed);
+    const planned = acceptProposals(proposed, pendingProposals(proposed).map(proposal => proposal.id));
+    const made = addStarter(planned, 'arm-industrial');
+    expect(made.assembly.layout!.standIns.every(item => item.nodeId)).toBe(true);
+    // Six stand-ins of 500 g each, tied to the plan's groups, with nothing placed: 3 kg, 7 kg under the 10 kg limit.
+    const weighed = made.standInIds.reduce((assembly, id) => updateStandIn(assembly, id, { massKg: 0.5 }), made.assembly);
+    const budget = massBudget(weighed, { needs: statedNeeds(weighed, null), rebuilt: () => null, library: sharedView });
+    expect(budget.gaps).toEqual([]);
+    expect(budget.marginKg).toBeCloseTo(7);
+    const weight = runChecks(input(weighed)).checks.find(item => item.id === 'weight:limit');
+    expect(weight).toMatchObject({ state: 'pass', why: expect.stringMatching(/machine weighs 3 kg, 7 kg under the target of 10 kg/) });
   });
 
   it('holds a standard part with no stated load Not checked, not Pass', () => {

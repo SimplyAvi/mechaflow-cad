@@ -98,7 +98,7 @@ describe('the machine mass budget', () => {
     expect(budget.armKg).toBeCloseTo(0.214 * 0.316 + 0.2 + 0.135, 9);
     expect(budget.backKg).toBeCloseTo(0.63, 9);
     expect(budget.byKind.allowance).toBeCloseTo(0.135, 9);
-    expect(budget.missing).toEqual([]);
+    expect(budget.gaps).toEqual([]);
     expect(budget.marginKg).toBeCloseTo(WEARABLE_TARGET_KG - budget.totalKg, 9);
   });
 
@@ -106,7 +106,7 @@ describe('the machine mass budget', () => {
     const { assembly } = arm();
     const budget = massBudget(assembly, context());
     expect(budget.lines.map(item => item.kind)).toEqual(['estimate', 'estimate']);
-    expect(budget.missing).toEqual(['Box 1', 'Box 2']);
+    expect(budget.gaps.map(gap => gap.name)).toEqual(['Box 1', 'Box 2']);
     expect(budget.gaps.map(gap => [gap.name, gap.standInId !== null, gap.cableId])).toEqual([['Box 1', true, null], ['Box 2', true, null]]);
     expect(budget.target).toBeNull();
     expect(budget.marginKg).toBeNull();
@@ -168,7 +168,7 @@ describe('the machine mass budget', () => {
     const { assembly, shoulder, elbow, tip } = arm();
     const anchor = addPoint(assembly, [-100, 0, 100], { fixed: true });
     const corded = addCable(anchor.assembly, [anchor.pointId, shoulder, elbow]);
-    expect(massBudget(corded.assembly, context()).missing).toContain('Cable 1');
+    expect(massBudget(corded.assembly, context()).gaps.map(gap => gap.name)).toContain('Cable 1');
     const weighed = updateCable(corded.assembly, corded.cableId, { kgPerMetre: 0.0074 });
     const lines = massBudget(weighed, context()).lines.filter(item => item.name === 'Cable 1');
     expect(lines.map(item => [item.side, +(item.kg / 0.0074 * 1000).toFixed(1)]).sort()).toEqual([['arm', 316], ['back', 100]]);

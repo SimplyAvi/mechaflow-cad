@@ -69,9 +69,7 @@ export interface MassBudget {
   backKg: number;
   /** The total by how firm each figure is. */
   byKind: Record<MassKind, number>;
-  /** Carried or drawn with no mass yet, so the total is only a floor. */
-  missing: string[];
-  /** The same, with what to select in the Layout panel to give each its mass: null for a placed part, which is changed in its own part. */
+  /** Carried or drawn with no mass yet, so the total is only a floor, with what to select in the Layout panel to give each its mass: null for a placed part, which is changed in its own part. */
   gaps: { name: string; standInId: string | null; cableId: string | null }[];
   /** Placed parts still being built, so their weight is not known yet. */
   pending: string[];
@@ -132,7 +130,7 @@ export function massBudget(assembly: AssemblyDocument, { needs, rebuilt, library
     return carrier !== undefined && carrier !== id && !seen.has(carrier) ? instanceSide(carrier, seen.add(id)) : 'back';
   };
 
-  const lines: MassLine[] = [], missing: string[] = [], gaps: MassBudget['gaps'] = [], pending: string[] = [], weighed = new Set<string>();
+  const lines: MassLine[] = [], gaps: MassBudget['gaps'] = [], pending: string[] = [], weighed = new Set<string>();
   for (const instance of assembly.instances) {
     const part = resolvePart(assembly, instance.reference);
     if (massPending(part, rebuilt)) { pending.push(instance.name); continue; }
@@ -140,7 +138,7 @@ export function massBudget(assembly: AssemblyDocument, { needs, rebuilt, library
     const standInId = mountOf(instance)?.standInId, item = standInId === undefined ? undefined : standInOf(layout, standInId);
     // A stand-in's own figure still speaks for a part that has none.
     if (weight === null) {
-      if (standInId === undefined) { missing.push(instance.name); gaps.push({ name: instance.name, standInId: null, cableId: null }); }
+      if (standInId === undefined) { gaps.push({ name: instance.name, standInId: null, cableId: null }); }
       continue;
     }
     if (part.measuredMassKg === undefined && standInSpeaks(layout, item)) continue;
@@ -151,7 +149,7 @@ export function massBudget(assembly: AssemblyDocument, { needs, rebuilt, library
   for (const item of layout.standIns) {
     if (weighed.has(item.id)) continue;
     const mass = standInMass(layout, item);
-    if (!mass) { missing.push(item.name); gaps.push({ name: item.name, standInId: item.id, cableId: null }); continue; }
+    if (!mass) { gaps.push({ name: item.name, standInId: item.id, cableId: null }); continue; }
     const kind: MassKind = mass.basis === 'estimate' ? 'estimate' : item.allowance ? 'allowance' : 'stated';
     const basis = mass.basis === 'estimate' ? 'Solid PLA from size' : item.allowance ? 'Allowance' : mass.basis === 'material' ? 'From its mass per metre'
       : mass.basis === 'sized' ? `${isLink(item) && item.shape.hollow ? 'Tube' : 'Bar'} in ${linkMaterial(item).name} from size` : 'Stated';
@@ -159,7 +157,7 @@ export function massBudget(assembly: AssemblyDocument, { needs, rebuilt, library
   }
 
   for (const cable of layout.cables) {
-    if (cable.kgPerMetre === undefined) { missing.push(cable.name); gaps.push({ name: cable.name, standInId: null, cableId: cable.id }); continue; }
+    if (cable.kgPerMetre === undefined) { gaps.push({ name: cable.name, standInId: null, cableId: cable.id }); continue; }
     const route = routeCable(layout, cable);
     // Each run belongs to the arm when it reaches a point the arm carries, and so does the bend round a pulley that does.
     let armMm = 0, backMm = 0;
@@ -183,7 +181,7 @@ export function massBudget(assembly: AssemblyDocument, { needs, rebuilt, library
   return {
     lines, totalKg, armKg: sum(line => line.side === 'arm'), backKg: sum(line => line.side === 'back'),
     byKind: { part: sum(line => line.kind === 'part'), stated: sum(line => line.kind === 'stated'), allowance: sum(line => line.kind === 'allowance'), estimate: sum(line => line.kind === 'estimate') },
-    missing, gaps, pending, target, defaultKg: isWearable(assembly) ? WEARABLE_TARGET_KG : null, marginKg: target ? target.kg - totalKg : null,
+    gaps, pending, target, defaultKg: isWearable(assembly) ? WEARABLE_TARGET_KG : null, marginKg: target ? target.kg - totalKg : null,
   };
 }
 

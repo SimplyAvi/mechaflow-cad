@@ -36,7 +36,7 @@ import { itemFor, type LibraryView } from '../library/view';
 import { isFittingHole, isInsertHole, isPinHole, resolvePart, type AssemblyDocument, type InstanceDemand } from '../precision/documents';
 import { cuffRecord } from '../measure/cuff';
 import { exportKinds, staleExports } from '../precision/exports';
-import { massRollUp } from '../precision/massProperties';
+import { massRollUp, plannedParts } from '../precision/massProperties';
 import type { Rebuilt } from '../precision/partSolid';
 import { processes } from '../precision/processRules';
 import { OPENING_CLEARANCE_MM, type BlockedCrossing, type OpeningCrossing, type WireFitResult } from '../precision/wireFit';
@@ -296,8 +296,9 @@ function machineWeight(input: CheckInput, budget: MassBudget): CheckEntry[] {
   if (!budget.target) return [];
   const target = units.text('mass', budget.target.kg), total = units.text('mass', budget.totalKg);
   const arm = `${units.text('mass', budget.armKg)} of it on the moving arm`;
+  const missing = budget.gaps.map(gap => gap.name);
   const left = [
-    ...budget.missing.length ? [`${listed(budget.missing)} ${budget.missing.length === 1 ? 'has' : 'have'} no mass`] : [],
+    ...missing.length ? [`${listed(missing)} ${missing.length === 1 ? 'has' : 'have'} no mass`] : [],
     ...unweighed.length ? [`${plural(unweighed.length, 'planned part')} in the tree ${unweighed.length === 1 ? 'is' : 'are'} not weighed`] : [],
   ];
   if (budget.totalKg > budget.target.kg) {
@@ -314,8 +315,8 @@ function machineWeight(input: CheckInput, budget: MassBudget): CheckEntry[] {
 
 /** The planned parts the tree lists that no stand-in stands for and nothing placed weighs. */
 const ungrouped = (document: AssemblyDocument, input: CheckInput): string[] => {
-  const standing = new Set(document.layout?.standIns.flatMap(item => item.nodeId ? [item.nodeId] : []));
-  return (massRollUp(document, input.rebuilt, input.library).plan?.notCounted ?? []).filter(name => !document.nodes.some(node => node.name === name && standing.has(node.id)));
+  const covered = new Set(document.layout?.standIns.flatMap(item => item.nodeId ? plannedParts(document, item.nodeId).map(node => node.name) : []));
+  return (massRollUp(document, input.rebuilt, input.library).plan?.notCounted ?? []).filter(name => !covered.has(name));
 };
 
 /* The placed parts against the weight limit. */

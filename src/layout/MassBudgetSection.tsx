@@ -50,7 +50,7 @@ export function MassBudgetSection({ budget, units, locked, session }: { budget: 
   const scaleKg = Math.max(totalKg, target?.kg ?? 0) || 1;
   const share = (kg: number) => `${Math.min(100, kg / scaleKg * 100)}%`;
   const over = budget.marginKg !== null && budget.marginKg < 0;
-  const floor = budget.missing.length > 0 || budget.pending.length > 0;
+  const floor = budget.gaps.length > 0 || budget.pending.length > 0;
   const text = (kg: number) => units.text('mass', kg);
   const summary = `${text(totalKg)}${target ? ` of the ${text(target.kg)} target` : ''}: ${SEGMENTS.filter(item => item.of(budget) > 0).map(item => `${item.label.toLowerCase()} ${text(item.of(budget))}`).join(', ') || 'nothing weighed yet'}`;
 
@@ -74,7 +74,7 @@ export function MassBudgetSection({ budget, units, locked, session }: { budget: 
       <div className="is-side"><dt>On the moving arm</dt><dd>{text(budget.armKg)}</dd></div>
       <div><dt>On the back</dt><dd>{text(budget.backKg)}</dd></div>
     </dl>
-    {budget.missing.length > 0 && <p className="layout-note is-warning">No mass yet: {budget.missing.join(', ')}. The total is only a floor.</p>}
+    {budget.gaps.length > 0 && <p className="layout-note is-warning">No mass yet: {budget.gaps.map(gap => gap.name).join(', ')}. The total is only a floor.</p>}
     {budget.pending.length > 0 && <p className="layout-note is-warning">Still being built: {budget.pending.join(', ')}. Their weight is not counted yet.</p>}
     <div className="layout-fields mass-target">
       <Figure label="Target" quantity="mass" value={target?.kg ?? null} units={units} disabled={locked || target?.source === 'requirement'} empty="no target"
