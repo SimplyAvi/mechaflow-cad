@@ -1,0 +1,20 @@
+{
+  "walkthrough": {
+    "title": "MechaFlow walkthrough",
+    "videos": [
+      { "slug": "design", "title": "Design", "summary": "From one sentence to a modeled base plate." },
+      { "slug": "prove", "title": "Prove", "summary": "Put the arm together by dragging, then check that it holds." },
+      { "slug": "wire", "title": "Wire", "summary": "Put the electronics in the arm, wire them and check them." },
+      { "slug": "make", "title": "Make", "summary": "Justify the design, find who can make it and keep its files." }
+    ]
+  },
+  "arm": {
+    "title": "The light arm, in simulation",
+    "videos": [
+      { "slug": "real-parts-library", "title": "Real parts for the light arm", "summary": "Joint modules, a battery pack and a carbon tube are in the parts library, and the motor check picks from them." },
+      { "slug": "motor-wound-cable", "title": "A motor that winds the cable", "summary": "A motor winds a cable on a drum, so the tension follows the load, and the app warns when the cable pulls the wrong way." },
+      { "slug": "weight-budget", "title": "The weight budget", "summary": "The mass of every part is added up against a target for the whole machine." },
+      { "slug": "hollow-links", "title": "Hollow links and the lightest wall", "summary": "A link or a cuff shell can be hollow, and the app finds the thinnest wall that still holds." }
+    ]
+  }
+}

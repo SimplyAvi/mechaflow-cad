@@ -1,0 +1,55 @@
+{
+  "hollow-links": {
+    "cover": { "step": "hollow-search", "line": "A tube is weighed and checked as a tube, and the thinnest wall that holds is one click away." },
+    "steps": [
+      {
+        "id": "hollow-arm",
+        "title": "A simulated light arm",
+        "narration": "First, MechaFlow can't draw a body wearing the device yet. So this view shows only the links and the cuff shell, not how the device attaches to a person. Here's a simulated light arm, laid out in MechaFlow. The upper arm is 316 millimetres long, and the forearm is 341. Until now, every link in a layout was a solid bar.",
+        "expected": "While the first two sentences are said, a note over the picture says the app can't draw a body wearing the device yet and that this view shows only the links and the cuff shell; then two links of 316 and 341 millimetres in the layout, with the first link selected."
+      },
+      {
+        "id": "hollow-tube",
+        "title": "Make a link a carbon tube",
+        "narration": "Now a link can be a hollow tube. Pick Tube for its section, then give it a diameter, a wall and a material. Here it's a 40 millimetre tube of carbon-fibre nylon, with a 4 millimetre wall. And it holds. The panel shows the stress the link carries, against what the material allows.",
+        "expected": "Link 1 is a 40 by 4 millimetre carbon-fibre nylon tube and its strength block reads Holds at 24.1 N/mm²."
+      },
+      {
+        "id": "hollow-search",
+        "title": "Find the lightest wall",
+        "narration": "Lightest wall finds the thinnest wall that still holds. For this link, that's 2.5 millimetres, and it saves 57 grams. Use it, and the link gets lighter.",
+        "expected": "The strength block reads Thinnest wall that holds: 2.5 mm and saves 57.4 g; Use puts the wall at 2.5 millimetres."
+      },
+      {
+        "id": "hollow-thin",
+        "title": "A wall that is too thin",
+        "narration": "Now thin the wall by hand to 2 millimetres, and the check fails. It says by how much, 41 against 70. Ask the search again, and it puts the wall back at 2.5.",
+        "expected": "At a 2 millimetre wall the block reads Fails, 41.4 N/mm² against 70 N/mm²; the search gives 2.5 millimetres again and the block reads Holds."
+      },
+      {
+        "id": "hollow-cuff",
+        "title": "A cuff from a simulated arm",
+        "narration": "The forearm cuff gets the same treatment. This arm was drawn by a computer, then measured from its photos. So the cuff can be proposed from those sizes.",
+        "expected": "The sample arm's photos are read, its sizes fill the table and the forearm cuff step opens."
+      },
+      {
+        "id": "hollow-shell",
+        "title": "The cuff shell's wall",
+        "narration": "The cuff shell is set to carbon-filled nylon, with a 1.6 millimetre wall. A new block checks the shell's strength, and the arm alone holds easily. Its lightest wall is 1.2 millimetres, the least a cuff is made with. So strength isn't what limits it.",
+        "expected": "The shell strength block reads Holds and its lightest wall is 1.2 millimetres."
+      },
+      {
+        "id": "hollow-load",
+        "title": "With a load in the hand",
+        "narration": "Now pick the arm with a 25 pound load in its hand. The same wall is too thin, 131 against 70. The lightest wall that holds is 3.2 millimetres, and it weighs more.",
+        "expected": "With the load the block reads too thin and its lightest wall is 3.2 millimetres."
+      },
+      {
+        "id": "hollow-outro",
+        "title": "What these are",
+        "narration": "These are screening estimates, not a test. The tube and its material are saved with the design. And a clinician still checks any cuff before it's worn.",
+        "expected": "The shell strength block stays on screen."
+      }
+    ]
+  }
+}
