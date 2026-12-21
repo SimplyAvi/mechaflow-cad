@@ -7,8 +7,9 @@
 // (Accessibility), for the terminal it runs in. It opens one viewer window, posts key
 // presses to that process alone (your pointer and keyboard stay yours), captures that
 // window alone, and closes it. The viewer runs on a settings folder of its own, so your
-// presets are not changed. PrusaSlicer 2.9.8 still looks up a Prusa Account sign-in in the
-// login keychain even in the viewer; this script does not read that keychain.
+// presets are not changed. PrusaSlicer itself reads a saved Prusa Account sign-in from the
+// login keychain even in viewer mode, so a signed-in account is used during this step.
+// Only this script's own code leaves the keychain alone.
 //   node scripts/video/prusaslicer.mjs [--out video-out]
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -33,7 +34,6 @@ if (!gcode) throw new Error(`No slice of the base plate under ${runs}. Record th
 const layers = readFileSync(gcode, 'utf8').split('\n;LAYER_CHANGE').length - 1;
 if (layers < 2) throw new Error(`${gcode} states no layers.`);
 
-// The settings folder is kept so a later run reuses the window position.
 const work = join(out, 'prusaslicer');
 rmSync(join(work, 'frames'), { recursive: true, force: true });
 const frames = join(work, 'frames');
