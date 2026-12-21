@@ -9,8 +9,8 @@ Every video belongs to a series, and the series says the order to watch in. [`e2
 - A video's number is its place in its series, from `01`, and it always has two digits.
 - Its files are `NN-slug.mp4`, `NN-slug.srt` and `NN-slug.png` (the thumbnail), for example `04-hollow-links.mp4`.
 - The number is on the thumbnail (large, beside the title, with "video 4 of 4"), it is the cover art of the MP4, it is read aloud over the opening title card ("Video 4 of 4. Hollow links and the lightest wall."), and it is in the file's title and track tags.
-- `ORDER.md` is written next to the videos by `scripts/video/order.mjs` (the assembly runs it): number, title, a link, the one-sentence summary and the running time, in order, with the videos not in that folder marked so. Do not edit it; change `series.json`.
-- To add a video, add it to the end of its series in `series.json`. To put one between two others, insert it there: the later ones renumber, and `order.mjs --check` (part of `npm run video:check`) names every file that no longer matches its number.
+- `ORDER.md` is written next to the videos by `scripts/video/order.mjs` (the assembly runs it). It has a section for every series, so both series can be assembled into the same folder: number, title, a link, the one-sentence summary and the running time, in order, with the videos not in that folder marked so. Do not edit it; change `series.json`.
+- To add a video, add it to the end of its series in `series.json`. To put one between two others, insert it there: the later ones renumber, and `order.mjs --check` (part of `npm run video:check`) names every file that no longer matches its number in its own series.
 
 The two series are `walkthrough` (the four episodes, filmed here) and `arm` (the four short videos of the light arm: real parts, the motor-wound cable, the weight budget, and hollow links). Only `hollow-links` has its words and actions in this repository so far; the other three are listed so that the numbering and `ORDER.md` are complete, and are rebuilt by the same tools once their words and actions are added to `shorts.json` and `e2e/video/shorts/`.
 
@@ -74,14 +74,14 @@ A standing rule from the captain, for every video. A video of anything meant for
 - where the cables run along the body;
 - how it is powered: the battery and its wiring, or that it is passive.
 
-Never show motors, links or other parts floating alone as if they were the device. If the app cannot yet draw a body with the device on it, the video says so on screen and in the words, and the person who made it says so in their report; it is not faked with a stand-in picture. A video that only explains a tool (a check, a library, a file format) may start on the tool, and then names the device it is for.
+Never show motors, links or other parts floating alone as if they were the device. If the app cannot yet draw a body with the device on it, the video says so on screen and in the words, and the person who made it says so in their report; it is not faked with a stand-in picture. A video that only explains a tool (a check, a library, a file format) may start on the tool, and then names the device it is for. The hollow-links short is filmed in the layout and measure views, which have no body, so its first step says aloud and shows in a note over the picture that the app can't draw a body wearing the device yet, and that the view shows only the links and the cuff shell.
 
 ## How it sounds
 
 The voice is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0), voice `af_heart`, its best-graded, at speed 0.96 (about 155 words a minute), run locally with no account. `narrate.py` makes it sound spoken rather than read out:
 
 - Each line is said one sentence at a time, so each has its own rise and fall, with the model's own padding trimmed and a rest of a person's length after it: about a third of a second after a statement, 0.4 s after a question, 0.55 s between paragraphs. Never a long gap inside a line.
-- Symbols and units are written out for the voice (`speech_text.py`: "40 mm" is "40 millimetres", "2:1" is "2 to 1", brackets and colons become the commas a person pauses at) while the captions keep the words as written.
+- Symbols and units are written out for the voice (`speech_text.py`: "40 mm" is "40 millimetres", "2:1" is "2 to 1", so a time such as "1:40" must be written in words, brackets and colons become the commas a person pauses at) while the captions keep the words as written.
 - Every line is brought to the same loudness.
 - Beside each `<id>.wav` goes `<id>.json` with when each sentence starts and ends: the captions are exact (one per sentence, on screen exactly while it is said, two lines at most), and a step can do something as a sentence begins.
 

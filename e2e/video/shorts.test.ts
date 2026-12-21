@@ -3,6 +3,8 @@
  * A quick check of the files; `npm run video:check` runs the steps. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { estimatedStarts, shortSteps } from './film';
+import { shorts as actions } from './shorts/index';
 
 interface Words { cover: { step: string; line: string }; steps: { id: string; title: string; narration: string; expected: string }[] }
 interface Series { title: string; videos: { slug: string; title: string; summary: string }[] }
@@ -11,12 +13,6 @@ const read = <T>(name: string): T => JSON.parse(readFileSync(new URL(`./${name}`
 const shorts = read<Record<string, Words>>('shorts.json');
 const walkthrough = read<Record<string, { steps: { id: string }[] }>>('script.json');
 const series = read<Record<string, Series>>('series.json');
-
-/** The step ids a short's file gives actions for: the quoted keys of its Actions object. */
-const actionIds = (slug: string): string[] => {
-  const source = readFileSync(new URL(`./shorts/${slug}.ts`, import.meta.url), 'utf8');
-  return [...source.matchAll(/^ {2}'([a-z0-9-]+)': \{$/gm)].map((match) => match[1]!);
-};
 
 const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?])\s+/);
 
@@ -38,8 +34,13 @@ describe('the series', () => {
 
 describe('the short videos', () => {
   it.each(Object.keys(shorts))('%s has actions for exactly the steps its words have, and a step to picture on its title card', (slug) => {
-    expect(actionIds(slug).sort()).toEqual(shorts[slug]!.steps.map((step) => step.id).sort());
+    expect(Object.keys(actions[slug] ?? {}).sort()).toEqual(shorts[slug]!.steps.map((step) => step.id).sort());
+    expect(shortSteps(slug, actions[slug]!).map((step) => step.id)).toEqual(shorts[slug]!.steps.map((step) => step.id));
     expect(shorts[slug]!.steps.map((step) => step.id)).toContain(shorts[slug]!.cover.step);
+  });
+
+  it('films every short that has words, and has words for every short it films', () => {
+    expect(Object.keys(actions).sort()).toEqual(Object.keys(shorts).sort());
   });
 
   it('gives every step an id that no other video uses', () => {
@@ -78,5 +79,13 @@ describe('words written to be spoken', () => {
 
   it('never says the design is safe or certified, and keeps its estimates called estimates', () => {
     for (const { id, text } of lines) expect(text, id).not.toMatch(/\bcertified\b|\bis safe\b/i);
+  });
+});
+
+describe('a recording of your own, which has no sentence marks', () => {
+  it('starts each sentence at its share of the line by length, cutting sentences where the voice does', () => {
+    // 'Short one.' is 10 characters and the other 32, so over 8.4 s the second starts at 8.4 x 10 / 42 = 2 s.
+    expect(estimatedStarts('Short one. A rather longer second sentence.', 8.4)).toEqual([0, 2]);
+    expect(estimatedStarts('A 2.5 mm wall.\n\nIt holds.', 3)).toHaveLength(2);
   });
 });

@@ -5,8 +5,8 @@
       {
         "id": "hollow-arm",
         "title": "A simulated light arm",
-        "narration": "Here's a simulated light arm, laid out in MechaFlow. The upper arm is 316 millimetres long, and the forearm is 341. Until now, every link in a layout was a solid bar.",
-        "expected": "Two links of 316 and 341 millimetres in the layout, with the first link selected."
+        "narration": "First, MechaFlow can't draw a body wearing the device yet. So this view shows only the links and the cuff shell, not how the device attaches to a person. Here's a simulated light arm, laid out in MechaFlow. The upper arm is 316 millimetres long, and the forearm is 341. Until now, every link in a layout was a solid bar.",
+        "expected": "While the first two sentences are said, a note over the picture says the app can't draw a body wearing the device yet and that this view shows only the links and the cuff shell; then two links of 316 and 341 millimetres in the layout, with the first link selected."
       },
       {
         "id": "hollow-tube",

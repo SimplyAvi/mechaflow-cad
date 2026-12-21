@@ -19,7 +19,8 @@ class SpokenTest(unittest.TestCase):
 
     def test_one_is_not_plural(self) -> None:
         self.assertEqual(spoken("1 mm and 1 s."), "1 millimetre and 1 second.")
-        self.assertEqual(spoken("1 °C"), "1 degrees Celsius")
+        self.assertEqual(spoken("1 rpm, 1 N/mm², 1 N·m and 1 °C."), "1 revolution per minute, 1 newton per square millimetre, 1 newton metre and 1 degree Celsius.")
+        self.assertEqual(spoken("1 Hz and 2 rpm."), "1 hertz and 2 revolutions per minute.")
 
     def test_a_letter_after_a_word_is_not_a_unit(self) -> None:
         self.assertEqual(spoken("Link 1 holds. Option A is fine. Rev 2 Not ready."), "Link 1 holds. Option A is fine. Rev 2 Not ready.")
@@ -56,9 +57,6 @@ class SentencesTest(unittest.TestCase):
     def test_a_new_paragraph_rests_longer_and_the_last_sentence_not_at_all(self) -> None:
         cut = sentences("One.\n\nTwo. Three.")
         self.assertEqual([part["rest"] for part in cut], [REST_AFTER_PARAGRAPH, REST_AFTER["."], 0.0])
-
-    def test_no_rest_is_long_enough_to_be_dead_air(self) -> None:
-        self.assertLess(max([*REST_AFTER.values(), REST_AFTER_PARAGRAPH]), 1.0)
 
     def test_an_empty_line_has_no_sentences(self) -> None:
         self.assertEqual(sentences("  \n "), [])

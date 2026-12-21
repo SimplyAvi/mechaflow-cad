@@ -28,7 +28,7 @@ export function cues(text, start, length, marksFile) {
     const { sentences } = JSON.parse(readFileSync(marksFile, 'utf8'));
     return sentences.map((mark) => ({ start: start + mark.start, end: start + mark.end + 0.05, text: wrap(mark.text) }));
   }
-  const found = text.match(/[^.?!]+[.?!]+/g)?.map((sentence) => sentence.trim()) ?? [text];
+  const found = text.trim().split(/\n\s*\n/).flatMap((paragraph) => paragraph.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z0-9"\u201c\u2018])/)).filter(Boolean);
   const total = found.reduce((sum, sentence) => sum + sentence.length, 0);
   let at = start;
   return found.map((sentence) => {

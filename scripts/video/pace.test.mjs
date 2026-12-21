@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { LONGEST_SILENCE, SETTLE, SHORTEST, TAIL, frozenIn, lastChange, planStep, silencesIn } from './pace.mjs';
+import { SETTLE, SHORTEST, TAIL, frozenIn, lastChange, planStep, silencesIn } from './pace.mjs';
 
 describe('where a step\'s picture ends', () => {
   it('cuts a still screen once the words have ended, leaving a short tail', () => {
@@ -28,8 +28,12 @@ describe('where a step\'s picture ends', () => {
     expect(planStep({ video: 5, speech: 0.3, activeEnd: 0 }).length).toBe(SHORTEST);
   });
 
-  it('leaves a tail after the words that is itself no dead air', () => {
-    expect(TAIL + 0.32).toBeLessThan(LONGEST_SILENCE);
+  it('never holds a still screen for a second or more after the words, the dead air the check fails on', () => {
+    for (const speech of [3, 9, 30]) {
+      for (const { length, freeze } of [planStep({ video: speech + 20, speech, activeEnd: 0 }), planStep({ video: speech / 2, speech, activeEnd: speech / 2 })]) {
+        expect(length + freeze - speech, `${speech} s of words`).toBeLessThan(1);
+      }
+    }
   });
 });
 

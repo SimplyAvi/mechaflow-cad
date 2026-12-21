@@ -1,4 +1,5 @@
 /* Video 04, Hollow links and the lightest wall: a link made a carbon tube and its thinnest wall found, then the same for a cuff shell.
+ * It opens by saying, on screen and aloud, that the app can't yet draw a body wearing the device.
  * Each step waits for the sentence that says what it does (sentence), and the long waits are left out (cut). */
 import type { Locator, Page } from '@playwright/test';
 import { viewCommand } from '../../journeys/shared';
@@ -15,10 +16,23 @@ const field = async (panel: Locator, name: string, value: string): Promise<void>
   await box.press('Enter');
 };
 
+const noBodyNote = 'MechaFlow can’t draw a body wearing the device yet. This view shows only the links and the cuff shell, not how the device attaches to a person.';
+
+const showNote = (page: Page, text: string) => page.evaluate((note) => {
+  const banner = document.createElement('div');
+  banner.setAttribute('role', 'note');
+  banner.setAttribute('aria-label', 'About this video');
+  banner.textContent = note;
+  banner.style.cssText = 'position:fixed;top:72px;left:50%;transform:translateX(-50%);max-width:880px;padding:14px 22px;border-radius:10px;background:rgba(20,28,40,0.92);color:#fff;font:600 20px/1.4 system-ui,sans-serif;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,0.35);pointer-events:none;z-index:2147483646';
+  document.body.append(banner);
+}, text);
+
 export const hollowLinks: Actions = {
   'hollow-arm': {
-    // Two links with the study arm's lengths; the build itself is not filmed.
-    actions: async ({ page }) => {
+    // Says on screen and aloud that there is no body view yet, then two links with the study arm's lengths; the build is not filmed.
+    actions: async ({ page, expect }) => {
+      await showNote(page, noBodyNote);
+      await expect(page.getByRole('note', { name: 'About this video' })).toHaveText(noBodyNote);
       await cut(async () => {
         await page.getByRole('button', { name: 'Lay out a machine' }).click();
         await layout(page).getByRole('button', { name: 'Add a first link' }).click();
@@ -31,12 +45,15 @@ export const hollowLinks: Actions = {
         await page.mouse.move(700, 450);
         await page.waitForTimeout(600);
       });
-      await sentence(page, 1);
+      await sentence(page, 2, 0);
+      await page.getByRole('note', { name: 'About this video' }).evaluate((banner) => banner.remove());
+      await sentence(page, 3);
       await layout(page).getByText(/^Reach, stretched out/).first().hover();
-      await sentence(page, 2);
+      await sentence(page, 4);
       await layout(page).getByRole('region', { name: 'Stand-ins' }).getByRole('button', { name: /^Link 1/ }).hover();
     },
     check: async ({ page, expect }) => {
+      await expect(page.getByRole('note', { name: 'About this video' })).toHaveCount(0);
       await expect(layout(page).getByRole('region', { name: 'Stand-ins' }).getByRole('button', { name: /^Link 1/ })).toBeVisible();
       await expect(layout(page).getByRole('region', { name: 'Stand-ins' }).getByRole('button', { name: /^Link 2/ })).toBeVisible();
     },

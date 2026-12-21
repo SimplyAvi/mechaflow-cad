@@ -23,6 +23,10 @@ describe('captions', () => {
     expect(two.end - two.start).toBeGreaterThan(one.end - one.start);
   });
 
+  it('cuts sentences where the voice does, not at the point of a decimal', () => {
+    expect(cues('Here it\'s a 2.5 millimetre wall. And it holds.', 0, 6, undefined).map((cue) => cue.text)).toEqual(['Here it\'s a 2.5 millimetre wall.', 'And it holds.']);
+  });
+
   it('numbers the cues of a file', () => {
     expect(srt([{ start: 0, end: 1, text: 'One.' }, { start: 1.5, end: 2, text: 'Two.' }])).toBe('1\n00:00:00,000 --> 00:00:01,000\nOne.\n\n2\n00:00:01,500 --> 00:00:02,000\nTwo.\n');
   });

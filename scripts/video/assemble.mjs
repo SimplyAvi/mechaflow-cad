@@ -150,5 +150,5 @@ for (const video of series.videos) {
   await assemble(video);
 }
 rmSync(join(out, 'work'), { recursive: true, force: true });
-writeOrder(series, out);
+writeOrder(out);
 console.log(`${join(out, 'ORDER.md')} written`);

@@ -103,7 +103,8 @@ export const said = async (page: Page, fraction: number): Promise<void> => {
 
 /**
  * Waits until the sentence with this index (counting from 0) of the step's narration begins, a moment early so the screen
- * is already doing what the sentence says. The sentence marks are written beside the narration by narrate.py.
+ * is already doing what the sentence says. The sentence marks are written beside the narration by narrate.py; a recording of
+ * your own has none, and its sentences are placed by their length.
  */
 export const sentence = async (page: Page, index: number, early = 0.15): Promise<void> => {
   if (!recording) return;
@@ -152,12 +153,27 @@ export const scrollAlong = async (page: Page, over: Locator, from: number, to: n
   await list.dispose();
 };
 
-const narration = (id: string): { seconds: number; sentences: number[] } => {
+/**
+ * When each sentence of a line starts, estimated from its share of the text, for a line with no sentence marks (a recording
+ * of your own). The sentences are cut where narrate.py cuts them, so the indexes `sentence` is given are the same.
+ */
+export const estimatedStarts = (text: string, seconds: number): number[] => {
+  const found = text.trim().split(/\n\s*\n/).flatMap((paragraph) => paragraph.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z0-9"\u201c\u2018])/)).filter(Boolean);
+  const total = found.reduce((sum, one) => sum + one.length, 0);
+  let before = 0;
+  return found.map((one) => {
+    const start = total ? (seconds * before) / total : 0;
+    before += one.length;
+    return start;
+  });
+};
+
+const narration = (id: string, text: string): { seconds: number; sentences: number[] } => {
   const file = join(outputDirectory, 'narration', `${id}.wav`);
   if (!existsSync(file)) throw new Error(`No narration for ${id}. Run scripts/video/narrate.py first.`);
   const seconds = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]).toString());
   const marks = file.replace(/\.wav$/, '.json');
-  const sentences = existsSync(marks) ? (JSON.parse(readFileSync(marks, 'utf8')) as { sentences: { start: number }[] }).sentences.map((mark) => mark.start) : [];
+  const sentences = existsSync(marks) ? (JSON.parse(readFileSync(marks, 'utf8')) as { sentences: { start: number }[] }).sentences.map((mark) => mark.start) : estimatedStarts(text, seconds);
   return { seconds, sentences };
 };
 
@@ -191,7 +207,7 @@ export async function runEpisode(episode: string, steps: FilmStep[], context: St
     await test.step(`${step.id}: ${step.title}`, async () => {
       const started = Date.now();
       cuts = [];
-      line = { started, ...(recording ? narration(step.id) : { seconds: 0, sentences: [] }) };
+      line = { started, ...(recording ? narration(step.id, step.narration) : { seconds: 0, sentences: [] }) };
       try {
         await step.actions(context);
         await step.check(context);

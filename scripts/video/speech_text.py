@@ -14,57 +14,49 @@ REST_AFTER = {'.': 0.32, '!': 0.30, '?': 0.40}
 REST_AFTER_PARAGRAPH = 0.55
 
 _UNITS = [
-    # (what is written after a number, what is said). Longest first, so "N/mm²" wins over "N".
-    (r'N/mm²|N/mm2', 'newtons per square millimetre'),
-    (r'N·m|N\.m|N m|Nm', 'newton metres'),
-    (r'kg/m³|kg/m3', 'kilograms per cubic metre'),
-    (r'g/cm³|g/cm3', 'grams per cubic centimetre'),
-    (r'mm²|mm2', 'square millimetres'),
-    (r'mm³|mm3', 'cubic millimetres'),
-    (r'rpm', 'revolutions per minute'),
-    (r'mm', 'millimetres'),
-    (r'cm', 'centimetres'),
-    (r'kg', 'kilograms'),
-    (r'lbs?', 'pounds'),
-    (r'kHz', 'kilohertz'),
-    (r'Hz', 'hertz'),
-    (r'kN', 'kilonewtons'),
-    (r'mA', 'milliamps'),
-    (r'Ah', 'amp hours'),
-    (r'Wh', 'watt hours'),
-    (r'kW', 'kilowatts'),
-    (r'W', 'watts'),
-    (r'V', 'volts'),
-    (r'A', 'amps'),
-    (r'N', 'newtons'),
-    (r'MPa', 'megapascals'),
-    (r'GPa', 'gigapascals'),
-    (r'g', 'grams'),
-    (r'm', 'metres'),
-    (r's', 'seconds'),
-    (r'°C', 'degrees Celsius'),
-    (r'°', 'degrees'),
-    (r'%', 'percent'),
+    # (what is written after a number, what is said, what is said after the number 1). Longest first, so "N/mm²" wins over "N".
+    (r'N/mm²|N/mm2', 'newtons per square millimetre', 'newton per square millimetre'),
+    (r'N·m|N\.m|N m|Nm', 'newton metres', 'newton metre'),
+    (r'kg/m³|kg/m3', 'kilograms per cubic metre', 'kilogram per cubic metre'),
+    (r'g/cm³|g/cm3', 'grams per cubic centimetre', 'gram per cubic centimetre'),
+    (r'mm²|mm2', 'square millimetres', 'square millimetre'),
+    (r'mm³|mm3', 'cubic millimetres', 'cubic millimetre'),
+    (r'rpm', 'revolutions per minute', 'revolution per minute'),
+    (r'mm', 'millimetres', 'millimetre'),
+    (r'cm', 'centimetres', 'centimetre'),
+    (r'kg', 'kilograms', 'kilogram'),
+    (r'lbs?', 'pounds', 'pound'),
+    (r'kHz', 'kilohertz', 'kilohertz'),
+    (r'Hz', 'hertz', 'hertz'),
+    (r'kN', 'kilonewtons', 'kilonewton'),
+    (r'mA', 'milliamps', 'milliamp'),
+    (r'Ah', 'amp hours', 'amp hour'),
+    (r'Wh', 'watt hours', 'watt hour'),
+    (r'kW', 'kilowatts', 'kilowatt'),
+    (r'W', 'watts', 'watt'),
+    (r'V', 'volts', 'volt'),
+    (r'A', 'amps', 'amp'),
+    (r'N', 'newtons', 'newton'),
+    (r'MPa', 'megapascals', 'megapascal'),
+    (r'GPa', 'gigapascals', 'gigapascal'),
+    (r'g', 'grams', 'gram'),
+    (r'm', 'metres', 'metre'),
+    (r's', 'seconds', 'second'),
+    (r'°C', 'degrees Celsius', 'degree Celsius'),
+    (r'°', 'degrees', 'degree'),
+    (r'%', 'percent', 'percent'),
 ]
 # A number, then (optionally a space and) a unit that ends the word. "5 N" and "5N" are both newtons, "5 Not" is not.
 _UNIT_AFTER_NUMBER = re.compile(
-    r'(?P<number>\d(?:[\d,]*\d)?(?:\.\d+)?)\s?(?P<unit>' + '|'.join(unit for unit, _ in _UNITS) + r')(?![A-Za-z0-9])')
-
-def _unit_said(written: str) -> str:
-    for pattern, said in _UNITS:
-        if re.fullmatch(pattern, written):
-            return said
-    return written
-
+    r'(?P<number>\d(?:[\d,]*\d)?(?:\.\d+)?)\s?(?P<unit>' + '|'.join(unit for unit, _, _ in _UNITS) + r')(?![A-Za-z0-9])')
 
 def _number_and_unit(match: 're.Match[str]') -> str:
     number = match.group('number').replace(',', '')
     unit = match.group('unit')
-    # "1 mm" is one millimetre, not one millimetres.
-    said = _unit_said(unit)
-    if number in ('1', '1.0') and said.endswith('s') and not said.endswith('Celsius') and unit not in ('Hz', 'lb', 'lbs'):
-        said = said[:-1]
-    return f'{number} {said}'
+    for pattern, many, one in _UNITS:
+        if re.fullmatch(pattern, unit):
+            return f'{number} {one if number in ("1", "1.0") else many}'
+    return f'{number} {unit}'
 
 
 _WORDS = [

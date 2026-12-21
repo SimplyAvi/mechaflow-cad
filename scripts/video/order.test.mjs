@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { namingProblems, orderMarkdown } from './order.mjs';
+import { allSeries, namingProblems, orderMarkdown } from './order.mjs';
 import { loadSeries, parseName, seriesNames, seriesOf, twoDigits, videoName } from './series.mjs';
 
 describe('the numbering', () => {
@@ -46,23 +46,36 @@ describe('the numbering', () => {
 });
 
 describe('ORDER.md', () => {
-  const series = loadSeries('arm');
+  const everySeries = allSeries();
 
-  it('lists every video in number order with its title and summary, linking the ones in the folder', () => {
-    const text = orderMarkdown(series, { '04-hollow-links': 100.4 });
-    const rows = text.split('\n').filter((line) => /^\| \d\d /.test(line));
-    expect(rows.map((row) => row.slice(0, 4))).toEqual(['| 01', '| 02', '| 03', '| 04']);
-    expect(rows[3]).toContain('[Hollow links and the lightest wall](04-hollow-links.mp4)');
-    expect(rows[3]).toContain('| 1:40 |');
-    expect(rows[0]).toContain('not in this folder');
-    for (const video of series.videos) expect(text).toContain(video.summary);
+  it('has a section for every series, each listing its videos in number order with title and summary, linking the ones in the folder', () => {
+    const text = orderMarkdown(everySeries, { '04-hollow-links': 100.4, '01-design': 61 });
+    const sections = text.split('\n## ').slice(1);
+    expect(sections.map((section) => section.split('\n')[0])).toEqual(['MechaFlow walkthrough', 'The light arm, in simulation']);
+    const rows = (section) => section.split('\n').filter((line) => /^\| \d\d /.test(line));
+    const [walkthrough, arm] = sections.map(rows);
+    expect(walkthrough.map((row) => row.slice(0, 4))).toEqual(['| 01', '| 02', '| 03', '| 04']);
+    expect(arm.map((row) => row.slice(0, 4))).toEqual(['| 01', '| 02', '| 03', '| 04']);
+    expect(walkthrough[0]).toContain('[Design](01-design.mp4)');
+    expect(walkthrough[0]).toContain('| 1:01 |');
+    expect(walkthrough[3]).toContain('not in this folder');
+    expect(arm[3]).toContain('[Hollow links and the lightest wall](04-hollow-links.mp4)');
+    expect(arm[3]).toContain('| 1:40 |');
+    expect(arm[0]).toContain('not in this folder');
+    for (const video of everySeries.flatMap(({ videos }) => videos)) expect(text).toContain(video.summary);
   });
 
-  it('flags a file with no number, a number that is wrong, or a video that is not in the series', () => {
-    expect(namingProblems(series, ['04-hollow-links.mp4', '04-hollow-links.srt', '04-hollow-links.png', 'ORDER.md'])).toEqual([]);
-    expect(namingProblems(series, ['hollow-links.mp4'])).toHaveLength(1);
-    expect(namingProblems(series, ['3-weight-budget.mp4'])[0]).toMatch(/two-digit number/);
-    expect(namingProblems(series, ['02-hollow-links.mp4'])[0]).toMatch(/should be 04-hollow-links\.mp4: it is video 4 of 4/);
-    expect(namingProblems(series, ['05-something-else.mp4'])[0]).toMatch(/not a video of the arm series/);
+  it('flags a file with no number, a number that is wrong for its series, or a video that is in no series', () => {
+    expect(namingProblems(everySeries, ['04-hollow-links.mp4', '04-hollow-links.srt', '04-hollow-links.png', 'ORDER.md'])).toEqual([]);
+    expect(namingProblems(everySeries, ['hollow-links.mp4'])).toHaveLength(1);
+    expect(namingProblems(everySeries, ['3-weight-budget.mp4'])[0]).toMatch(/two-digit number/);
+    expect(namingProblems(everySeries, ['02-hollow-links.mp4'])[0]).toMatch(/should be 04-hollow-links\.mp4: it is video 4 of 4 of the arm series/);
+    expect(namingProblems(everySeries, ['05-something-else.mp4'])[0]).toMatch(/not a video of any series/);
+  });
+
+  it('accepts both series assembled into one folder, and judges each file against its own series', () => {
+    const folder = ['01-design.mp4', '04-make.mp4', '04-make.srt', '04-make.png', '04-hollow-links.mp4', '04-hollow-links.png', '01-real-parts-library.mp4', 'ORDER.md'];
+    expect(namingProblems(everySeries, folder)).toEqual([]);
+    expect(namingProblems(everySeries, [...folder, '02-make.mp4'])).toEqual([expect.stringMatching(/02-make\.mp4 should be 04-make\.mp4: .* walkthrough series/)]);
   });
 });
