@@ -116,9 +116,12 @@ function pose(assembly: AssemblyDocument, base: JointLoad[], evaluate: Evaluate,
   // The torque a joint's motor has to spare at a load, the worst of the ways the elbow may be bent. A cable that pulls the wrong way at
   // the joint is no motor at all, except where the bend alone made it so: the elbow cable pulling the shoulder up more than the arm weighs
   // is not the shoulder motor's torque to give, and is said below.
+  const at = (kg: number, bend: number, pointId: string) => evaluate(kg, bend).find(item => item.pointId === pointId);
+  const bendOnly = (pointId: string, kg: number, bend: number): boolean =>
+    moved.has(pointId) && !!at(kg, bend, pointId)?.need?.stage?.wrongWay && !at(kg, 0, pointId)?.need?.stage?.wrongWay;
   const spareAt = (pointId: string, kg: number): number => Math.min(...bendsRad.map(bend => {
-    const verdict = evaluate(kg, bend).find(item => item.pointId === pointId)?.verdict;
-    return !verdict || (verdict.wrongWay && !moved.has(pointId)) ? -Infinity : verdict.capacity.outputNm - verdict.requiredNm;
+    const verdict = at(kg, bend, pointId)?.verdict;
+    return !verdict || (verdict.wrongWay && !bendOnly(pointId, kg, bend)) ? -Infinity : verdict.capacity.outputNm - verdict.requiredNm;
   }));
   const found: JointLift[] = joints.map(load => {
     const { kg, capped } = mostThatHolds(at => spareAt(load.pointId, at), { startKg: liftKgOf(assembly) });
@@ -127,8 +130,9 @@ function pose(assembly: AssemblyDocument, base: JointLoad[], evaluate: Evaluate,
   const limit = found.reduce((least, item) => item.maxKg < least.maxKg ? item : least, found[0]!);
   // What the bend alone makes of a joint it moves, at the load the arm can lift.
   const cautions = missing.length ? [] : found.flatMap(item => {
-    const stage = moved.has(item.pointId) ? evaluate(limit.maxKg, bendsRad[0]!).find(load => load.pointId === item.pointId)?.need?.stage : undefined;
-    return stage?.wrongWay ? [`With the elbow bent, the elbow cable pulls ${item.name} up harder than the arm weighs in some poses, and ${stage.cable} can only pull up too: the upper arm needs a stop, or a cable the other way, to be held down.`] : [];
+    const bend = bendsRad.find(rad => bendOnly(item.pointId, limit.maxKg, rad));
+    const stage = bend === undefined ? undefined : at(limit.maxKg, bend, item.pointId)?.need?.stage;
+    return stage ? [`With the elbow bent, the elbow cable pulls ${item.name} up harder than the arm weighs in some poses, and ${stage.cable} can only pull up too: the upper arm needs a stop, or a cable the other way, to be held down.`] : [];
   });
   return shown(missing.length ? `${list(missing)} ${missing.length === 1 ? 'has' : 'have'} no mass yet, so what the arm can lift would only be a ceiling.` : null, {
     maxKg: missing.length ? null : limit.maxKg, capped: !missing.length && limit.capped, joints: found, limit, slow, cautions,
