@@ -1003,7 +1003,7 @@ def test_a_layout_keeps_what_it_weighs_and_a_2_48_layout_opens_unchanged() -> No
     assert layout["massTargetKg"] == 5 and layout["cables"][0]["kgPerMetre"] == 0.0074
     assert [item.get("kgPerMetre") for item in layout["standIns"]] == [None, None, 0.178]
     assert layout["standIns"][1]["allowance"] is True
-    assert dump_document(read_document({**saved, "schema_version": "2.50"})) == saved
+    assert dump_document(read_document({**saved, "schema_version": "2.48"})) == saved
     for changes in (
         {"document.layout.standIns.1.kgPerMetre": 0.2},
         {"document.layout.standIns.2.kgPerMetre": -1},
@@ -1127,7 +1127,7 @@ def test_a_measured_hand_round_trips_and_a_2_50_arm_opens_unchanged_with_no_hand
         with pytest.raises(ValueError):
             read_document(with_measurement(load("referenced.mfpart.json"), {**MEASURED_REFERENCE, "hand": wrong}))
     saved = with_measurement(load("referenced.mfpart.json"), MEASURED_REFERENCE)
-    assert dump_document(read_document({**saved, "schema_version": "2.48"})) == saved
+    assert dump_document(read_document({**saved, "schema_version": "2.50"})) == saved
 
 
 def _sealed(**changes: Any) -> dict[str, Any]:
