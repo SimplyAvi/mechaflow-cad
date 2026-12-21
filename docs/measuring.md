@@ -186,7 +186,7 @@ With the cuff accepted, the **Hand assist** section sizes a wrist-driven hand as
 
 ## Before anyone wears it
 
-A design that holds a measured arm is worn, once a reading, a marked point, the posture or a note is in it: the part itself or, for an assembly, every part of your own in it, wherever else in the project that part is used. Standard parts and screws are not. A test ring and a cuff are worn too, and so is any assembly with a worn part in it. **Remove measurements** ends it for the design they were taken in, but not for a ring or a cuff, nor for a copy or library part already marked as worn (below): that mark stays. The note above shows under the document tabs while a worn design is open.
+A design that holds a measured arm is worn, once a reading, a marked point, a hand size, the posture or a note is in it: the part itself or, for an assembly, every part of your own in it, wherever else in the project that part is used. Standard parts and screws are not. A test ring and a cuff are worn too, and so is any assembly with a worn part in it. **Remove measurements** ends it for the design they were taken in, but not for a ring or a cuff, nor for a copy or library part already marked as worn (below): that mark stays. The note above shows under the document tabs while a worn design is open.
 
 No file of a worn part is made until **A clinician will check this before anyone wears it** is ticked, under the note. The tick is asked wherever one can leave as something to make:
 
