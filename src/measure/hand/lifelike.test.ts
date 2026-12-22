@@ -85,7 +85,12 @@ describe('a simulated person’s forearm and hand', () => {
       const open = drawn(model, reference, 0, 0), box = boxOf(open.skin);
       expect(-box.min.x).toBeGreaterThan(model.sizes.lengthMm * 0.97);
       expect(-box.min.x).toBeLessThan(model.sizes.lengthMm * 1.12);
-      // The hand's breadth at the knuckles is the measured one, and the forearm ends where the measured arm does.
+      // The palm's little-finger edge is half the measured breadth from the middle, where the hand group is the skin.
+      const knuckleX = model.fingers.middle.knuckle.x, edge: number[] = [];
+      for (let i = 0; i < open.skin.length; i += 3) if (open.skin[i]! < knuckleX * 0.3 && open.skin[i]! > knuckleX * 0.5) edge.push(-model.toThumb * open.skin[i + 1]!);
+      expect(Math.max(...edge)).toBeGreaterThan(model.palm.widthMm * 0.5 * 0.9);
+      expect(Math.max(...edge)).toBeLessThan(model.palm.widthMm * 0.5 * 1.15);
+      // The forearm ends where the measured arm does.
       expect(box.max.x).toBeCloseTo(forearmSections(model, reference).at(-1)!.atMm, 0);
     });
   }
