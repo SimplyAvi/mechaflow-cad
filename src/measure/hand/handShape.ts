@@ -138,6 +138,17 @@ export function handModel(sizes: HandSizes, reference?: MeasuredReference): Hand
   };
 }
 
+/** The measured size the hand's skin is drawn to at a place along it (`xMm` from the wrist crease, negative toward the
+ * fingers): half its width and half its depth, from the wrist's section to the palm's at the knuckles. */
+export function palmTarget(model: HandModel, xMm: number): { halfWidth: number; halfDepth: number } {
+  const { wrist, palm, fingers } = model;
+  const share = Math.min(1, Math.max(0, xMm / fingers.middle.knuckle.x));
+  return {
+    halfWidth: (wrist.widthMm + (palm.widthMm - wrist.widthMm) * Math.min(1, share * 1.6)) / 2,
+    halfDepth: (wrist.depthMm + (palm.depthMm - wrist.depthMm) * share) / 2,
+  };
+}
+
 /* ---- Posing it ---- */
 
 export interface HandPose {

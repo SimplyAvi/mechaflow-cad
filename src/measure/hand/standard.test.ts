@@ -9,9 +9,9 @@ import { withReference } from '../reference';
 import type { SampleArm } from '../sample/arms';
 import { updateCuff } from '../cuff';
 import { ASSIST_DEFAULTS, SPRINGS, type HandAssistSettings } from './assist';
-import { springLabel, withHandAssistSettings } from './parts';
+import { handAssistRecord, springLabel, standardOf, withHandAssistSettings } from './parts';
 import { arm, assemblyFor, measured } from './standardTestSupport';
-import { fitCuff, inputsOf, makeStep, standardDesign, standardProgress, STEPS, updateToStandard, type StandardInputs } from './standard';
+import { EARLIER_STANDARDS, fitCuff, inputsOf, makeStep, standardDesign, standardOfCode, standardProgress, STEPS, updateToStandard, type StandardInputs } from './standard';
 
 const inputs = (arm: SampleArm, settings: Partial<HandAssistSettings> = {}): StandardInputs => {
   const found = inputsOf(assemblyFor(arm))!;
@@ -21,7 +21,7 @@ const inputs = (arm: SampleArm, settings: Partial<HandAssistSettings> = {}): Sta
 const HANDS = [
   { id: 'arm-01', size: 'small', fails: ['anchor-pressure', 'middle-knuckle-pressure'], measured: { openPullN: 0.8 } },
   { id: 'arm-12', size: 'median', fails: [], measured: {} },
-  { id: 'arm-24', size: 'large', fails: ['wrist-reach'], measured: { wristRaiseDeg: 40 } },
+  { id: 'arm-24', size: 'large', fails: [], measured: {} },
 ] as const;
 
 describe('the hand assist standard', () => {
@@ -29,7 +29,7 @@ describe('the hand assist standard', () => {
     const first = standardDesign(inputs(arm(id)));
     const again = standardDesign(inputs(arm(id)));
     expect(again.code).toBe(first.code);
-    expect(again.code).toMatch(/^HS1-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    expect(again.code).toMatch(/^HS2-[0-9A-F]{4}-[0-9A-F]{4}$/);
     expect(JSON.stringify(again.steps)).toBe(JSON.stringify(first.steps));
     // At the starting figures it says plainly what fails; with what the wearer measured, it passes.
     expect(first.figures.checks.filter(check => !check.pass).map(check => check.id)).toEqual(fails);
@@ -37,6 +37,19 @@ describe('the hand assist standard', () => {
     const fixed = standardDesign(inputs(arm(id), own));
     expect(fixed.passes).toBe(true);
     if (fails.length) expect(fixed.code).not.toBe(first.code);
+  });
+
+  // MEC-19 fit-to-hand: "If the same inputs now give different parts, name it HS-2 and keep HS-1 designs readable."
+  it('names this standard HS-2, and still reads an HS-1 code and a part made before there were two as HS-1’s', () => {
+    const design = standardDesign(inputs(arm('arm-12')));
+    expect(standardOfCode(design.code)).toBe('HS-2');
+    expect(standardOfCode('HS1-3FFF-D6CC')).toBe('HS-1');
+    expect(EARLIER_STANDARDS.map(item => item.id)).toEqual(['HS-1']);
+    expect(standardOfCode('HS3-3FFF-D6CC')).toBeNull();
+    const record = handAssistRecord(design.pieces.find(piece => piece.kind === 'guide-ring')!.part)!;
+    expect(standardOf(record)).toBe('HS-2');
+    const { standard: _later, ...before } = record;
+    expect(standardOf(before)).toBe('HS-1');
   });
 
   it('says for every step what it decided and why, in order', () => {

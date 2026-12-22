@@ -47,6 +47,8 @@ export interface HandAssistRecord {
   /** What a lining lines. */
   lines: RingPlace['role'] | 'hand' | null;
   drawn: string; made: string;
+  /** The standard it was made to; a part made before there were two has none, and is HS-1's. */
+  standard?: string;
 }
 const RECORD = 'handAssist';
 export function handAssistRecord(part: PartDocument): HandAssistRecord | null {
@@ -54,6 +56,8 @@ export function handAssistRecord(part: PartDocument): HandAssistRecord | null {
   return record && typeof record.measurementId === 'string' && typeof record.piece === 'string' && typeof record.drawn === 'string'
     && typeof record.made === 'string' ? record as HandAssistRecord : null;
 }
+/** The standard a hand assist part was made to. */
+export const standardOf = (record: HandAssistRecord): string => record.standard ?? 'HS-1';
 export const isHandAssistEdited = (part: PartDocument): boolean => madeAs(part) !== handAssistRecord(part)?.made;
 const drawnOf = (part: PartDocument): string => digest(canonicalJson([drawnAs(part), part.body?.color ?? null, part.material, part.manufacturing ?? null]));
 
@@ -383,12 +387,12 @@ function blankPart(prefix: string): PartDocument {
   return part;
 }
 
-function filled(blank: PartDocument, drawn: Drawn, record: Omit<HandAssistRecord, 'drawn' | 'made'>): PartDocument {
+function filled(blank: PartDocument, drawn: Drawn, record: Omit<HandAssistRecord, 'drawn' | 'made' | 'standard'>): PartDocument {
   const part: PartDocument = {
     ...blank, name: drawn.name, features: drawn.features, body: { id: `${drawn.body}/body`, featureId: drawn.body, color: drawn.color },
     material: { ...drawn.material }, manufacturing: drawn.manufacturing, metadata: {},
   };
-  part.metadata = { [RECORD]: { ...record, drawn: drawnOf(part), made: madeAs(part) } satisfies HandAssistRecord };
+  part.metadata = { [RECORD]: { ...record, drawn: drawnOf(part), made: madeAs(part), standard: 'HS-2' } satisfies HandAssistRecord };
   return part;
 }
 

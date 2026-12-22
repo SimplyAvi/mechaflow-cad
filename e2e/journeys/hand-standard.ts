@@ -10,13 +10,15 @@ interface Hand {
   /** What its pictures, and a left hand's step, are named by: a left hand's size, or the right hand's side. */
   name: 'small' | 'median' | 'large' | 'right';
   fails: string[];
+  /** A figure the clinician measured before the hand is used: a wearer whose wrist raises only so far. */
+  start?: { field: string; value: string };
   fix?: { field: string; value: string; remakes: boolean };
 }
 
 const HANDS: readonly Hand[] = [
   { arm: '01', side: 'Left', name: 'small', fails: ['Skin under the middle rings', 'Middle knuckles, under the tongues'], fix: { field: 'Pull that straightens a finger (N)', value: '0.8', remakes: false } },
   { arm: '12', side: 'Left', name: 'median', fails: [] },
-  { arm: '24', side: 'Left', name: 'large', fails: ['Wrist up opens the hand'], fix: { field: 'Comfortable wrist raise (°)', value: '40', remakes: true } },
+  { arm: '24', side: 'Left', name: 'large', fails: ['Wrist up opens the hand'], start: { field: 'Comfortable wrist raise (°)', value: '25' }, fix: { field: 'Comfortable wrist raise (°)', value: '40', remakes: true } },
 ];
 /** A right hand whose spring housing ends a fraction of a degree short of where two of the cuff's arcs meet. */
 const RIGHT_HAND: Hand = { arm: '14', side: 'Right', name: 'right', fails: [] };
@@ -62,7 +64,8 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
   const title = panel.getByRole('heading', { level: 3 });
   const rail = panel.getByRole('navigation', { name: 'Steps of the standard' });
   await expect(title).toHaveText('Measure the hand and forearm');
-  if (rerun && hand.fix) await panel.getByRole('textbox', { name: hand.fix.field }).fill(hand.fix.value);
+  const typed = rerun ? hand.fix : hand.start;
+  if (typed) await panel.getByRole('textbox', { name: typed.field }).fill(typed.value);
   await panel.getByRole('button', { name: /^Use the simulated hand, / }).click();
   await expect(rail.getByRole('button', { name: /^Step 1: .*, done$/ })).toBeVisible();
   await expect(title).toHaveText('Fit the forearm cuff');
@@ -118,7 +121,7 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
     await grab.getByRole('button', { name: 'Close the simulation' }).click();
     await expect(grab).toBeHidden();
   }
-  const code = (await panel.getByText(/^HS1-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent())!;
+  const code = (await panel.getByText(/^HS2-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent())!;
   const exportParts = panel.getByRole('button', { name: 'Export the parts', exact: true });
   await expect(exportParts).toBeDisabled();
   await panel.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }).check();

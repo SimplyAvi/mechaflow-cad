@@ -13,9 +13,10 @@
  * to the palm, 180° to the thumb. `y = ulnar * u` turns one into the arm's y for either hand. */
 
 import { Matrix4, Vector3 } from 'three';
-import { AXIS_HEIGHT_MM, ovalPoint, ovalSized, type Oval } from '../armShape';
+import { AXIS_HEIGHT_MM, ovalPoint, type Oval } from '../armShape';
 import type { CuffLayout, CuffSettings } from '../cuff';
 import { WRIST_DEFAULTS } from '../../precision/wrist';
+import { backHeightMm, backOfHandSkin, skinSpan } from './fit';
 import { FINGERS, at, poseHand, toRadians, type Digit, type Finger, type HandModel, type HandPose, type PosedHand, type Segment } from './handShape';
 
 export const PIECE = {
@@ -62,7 +63,7 @@ export interface RingPlace {
   segment: 0 | 1;
   /** Where it starts along the bone from the joint, and how long it is. */
   fromMm: number; lengthMm: number;
-  /** The finger's size where it sits: the mean of its width and depth. */
+  /** The diameter of the smallest circle about the bone that holds the skin where it sits. */
   skinMm: number;
   /** Bore and outside diameters of the printed ring, and the eyelet's middle above the bone. */
   boreMm: number; outerMm: number; eyeletMm: number;
@@ -118,13 +119,13 @@ export interface DeviceLayout {
   knuckleMm: Record<Finger, [number, number]>;
 }
 
-const fingerSize = (segment: Segment) => (segment.widthMm + segment.depthMm) / 2;
-
-function ringPlace(digit: Digit, role: RingPlace['role'], segment: 0 | 1, bone: Segment, middle: number, length: number): RingPlace {
-  const lengthMm = length * bone.lengthMm, skinMm = fingerSize(bone);
+function ringPlace(model: HandModel, digit: Digit, role: RingPlace['role'], segment: 0 | 1, bone: Segment, middle: number, length: number): RingPlace {
+  const lengthMm = length * bone.lengthMm, fromMm = middle * bone.lengthMm - lengthMm / 2;
+  // The smallest circle about the bone that holds the skin under the ring, where the lining lies on it.
+  const skinMm = 2 * skinSpan(model, digit, segment, fromMm, lengthMm).radiusMm;
   const boreMm = skinMm + 2 * (PIECE.linerMm + PIECE.easeMm), outerMm = boreMm + 2 * PIECE.ringWallMm;
   return {
-    digit, role, segment, fromMm: middle * bone.lengthMm - lengthMm / 2, lengthMm, skinMm, boreMm, outerMm,
+    digit, role, segment, fromMm, lengthMm, skinMm, boreMm, outerMm,
     eyeletMm: outerMm / 2 + PIECE.eyeletHoleMm / 2 - 0.5,
   };
 }
@@ -141,21 +142,21 @@ function directionAt(u: (direction: number) => number, target: number, low: numb
 /** The pieces and cable routes for a hand, worn with this cuff. */
 export function deviceLayout(model: HandModel, cuff: { layout: CuffLayout; settings: CuffSettings }, coil: DeviceLayout['coil'], cableMm: number, keelMm: number): DeviceLayout {
   const ulnar = (-model.toThumb) as 1 | -1;
-  const { lengthMm: L, breadthMm: B } = model.sizes;
+  const { lengthMm: L } = model.sizes;
   const rings: RingPlace[] = [];
   for (const finger of FINGERS) {
     const { segments, stagger } = model.fingers[finger];
-    rings.push(ringPlace(finger, 'guide', 0, segments[0], GUIDE.at[stagger], GUIDE.length));
-    rings.push(ringPlace(finger, 'anchor', 1, segments[1], ANCHOR.at, ANCHOR.length));
+    rings.push(ringPlace(model, finger, 'guide', 0, segments[0], GUIDE.at[stagger], GUIDE.length));
+    rings.push(ringPlace(model, finger, 'anchor', 1, segments[1], ANCHOR.at, ANCHOR.length));
   }
-  rings.push(ringPlace('thumb', 'thumb', 1, model.thumb.segments[1], THUMB_RING.at, THUMB_RING.length));
+  rings.push(ringPlace(model, 'thumb', 'thumb', 1, model.thumb.segments[1], THUMB_RING.at, THUMB_RING.length));
 
   // The back-of-hand piece ends at the line through the index and little knuckles, so it covers the hand to them and
   // leaves every finger free to bend.
   const index = model.fingers.index.knuckle, little = model.fingers.little.knuckle;
   const turnRad = -Math.atan((little.x - index.x) / (little.y - index.y));
   const originX = index.x + (little.x - index.x) * (0 - index.y) / (little.y - index.y);
-  const oval = ovalSized(B, model.palm.depthMm);
+  const { oval } = backOfHandSkin(model, ulnar, originX, turnRad, HAND_PIECE_LENGTH * L);
   const handOut = PIECE.handGapMm + PIECE.handWallMm;
   const channelOut = handOut + PIECE.channelMm / 2, coverOut = handOut + PIECE.channelMm + PIECE.coverWallMm;
 
@@ -239,9 +240,10 @@ export function deviceLayout(model: HandModel, cuff: { layout: CuffLayout; setti
   })) as Record<Finger, Waypoint[]>;
 
   const knuckleMm = Object.fromEntries(FINGERS.map(finger => {
-    const { segments } = model.fingers[finger];
-    // Over the knuckle at the back of the hand, and over the middle knuckle, with the tongue under the cable.
-    return [finger, [model.palm.depthMm * 0.38 + PIECE.tongueMm, segments[0].depthMm * 0.55 + PIECE.tongueMm]];
+    // Over the knuckle at the back of the hand, and over the middle knuckle: the skin's own height over each joint's
+    // centre, with the tongue under the cable.
+    const over = (share: number, segment: 0 | 1 | 2) => backHeightMm(model, finger, segment, share);
+    return [finger, [over(0.05, 0) + PIECE.tongueMm, Math.max(over(0.95, 0), over(0.05, 1)) + PIECE.tongueMm]];
   })) as Record<Finger, [number, number]>;
 
   const layout: DeviceLayout = { model, ulnar, rings, handPiece, housing, coil, cableMm, routes, knuckleMm };

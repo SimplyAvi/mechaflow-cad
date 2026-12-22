@@ -1,4 +1,4 @@
-/* The hand assist standard, HS-1: one fixed path from a person's hand and forearm to the parts of a hand assist that
+/* The hand assist standard, HS-2: one fixed path from a person's hand and forearm to the parts of a hand assist that
  * their own wrist works, with no motor. Seven steps, in order, each deciding from the measurements and from what the
  * steps before it decided, and each saying what it decided and why.
  *
@@ -27,7 +27,15 @@ import {
   type PieceGroup, type PieceSummary, type PlacedPiece,
 } from './parts';
 
-export const STANDARD = { id: 'HS-1', name: 'Hand assist standard', prefix: 'HS1' } as const;
+export const STANDARD = { id: 'HS-2', name: 'Hand assist standard', prefix: 'HS2' } as const;
+/** The standard before this one: its rings were sized from an assumed oval about each finger and its back-of-hand piece
+ * from an assumed section, so the same inputs gave other parts. A design code or a part made to it is still read, as its own. */
+export const EARLIER_STANDARDS = [{ id: 'HS-1', prefix: 'HS1' }] as const;
+/** The standard a design code was made to, or null when it is none of ours. */
+export function standardOfCode(code: string): string | null {
+  const found = [STANDARD, ...EARLIER_STANDARDS].find(standard => new RegExp(`^${standard.prefix}-[0-9A-F]{4}-[0-9A-F]{4}$`).test(code));
+  return found ? found.id : null;
+}
 
 export type StepId = 'measure' | 'cuff' | 'rings' | 'cables' | 'springs' | 'checks' | 'make';
 interface StepInfo {
@@ -80,7 +88,7 @@ export interface StandardInputs {
 
 export interface StandardDesign {
   inputs: StandardInputs;
-  /** HS1-XXXX-XXXX: the same for the same inputs, and different when any decision or any part differs. */
+  /** HS2-XXXX-XXXX: the same for the same inputs, and different when any decision or any part differs. */
   code: string;
   steps: StepDesign[];
   model: HandModel;
@@ -274,7 +282,7 @@ function ringsStep(layout: DeviceLayout, figures: AssistFigures, settings: HandA
       rows: rings.map(ring => ({ label: ringName(ring), cells: [length(ring.boreMm), length(ring.outerMm), length(ring.lengthMm), length(ring.fromMm)] })),
     }],
     why: [
-      'A ring’s bore is the finger’s size where it sits, the mean of its width and depth, plus a lining and its ease on each side. The ring is that bore plus its wall.',
+      'A ring’s bore is the smallest circle about the bone that holds the lifelike skin where the ring sits, cut across the finger there, plus a lining and its ease on each side. The ring is that bore plus its wall. A finger that is wider than it is deep, or bulges over a joint, sets the bore by its widest.',
       ...ownLines(rationale('rings', layout, figures, settings)).slice(0, 2),
       ...ownLines(rationale('ring-linings', layout, figures, settings)).slice(0, 2),
     ],
@@ -300,12 +308,12 @@ function cablesStep(layout: DeviceLayout, figures: AssistFigures, settings: Hand
       rows: figures.fingers.map(item => ({ label: fingerNames[item.finger], cells: [length(item.lengthMm), length(item.cutMm), length(item.perDegreeMm, 2)] })),
     }],
     why: [
-      'Each cable is tied to the middle ring, runs back through the first ring’s eyelet, over the knuckles on the linings’ tongues, into the channel under the cover of the back-of-hand piece, round the little-finger edge of the hand, out through the keel, across the palm side of the wrist and into its spring’s bore on the cuff.',
+      'Each cable is tied to the middle ring, runs back through the first ring’s eyelet, over the knuckles on the linings’ tongues, each as high as the skin stands over that joint’s centre, into the channel under the cover of the back-of-hand piece, round the little-finger edge of the hand, out through the keel, across the palm side of the wrist and into its spring’s bore on the cuff.',
       'Raising the wrist stretches the palm side of the wrist, so the path grows and pulls the fingers open. Lowering it gives the cable back, and the stuck fingers close on their own.',
       deepest
         ? `The keel is as deep as the standard allows, ${KEEL.mostMm} mm. Even so not every finger opens by the ${n(settings.wristRaiseDeg, 1)}° raise given: the checks say what follows.`
         : `The keel is the shallowest, from 0 to ${KEEL.mostMm} mm, that opens every finger by the ${n(settings.wristRaiseDeg, 1)}° raise given. A deeper keel holds the cables further from the wrist’s axis, so more cable moves for each degree.`,
-      'The cover snaps over the channel after the cables are laid in, so a cable can be replaced. Each cut length adds 40 mm at each end for the splices.',
+      'The back-of-hand piece and its hook-and-loop lining are formed over the skin of the back of the hand as drawn, as wide and deep as it is along the piece, grown by however far a corner of the skin stands past that oval. The cover snaps over the channel after the cables are laid in, so a cable can be replaced. Each cut length adds 40 mm at each end for the splices.',
     ],
   };
 }

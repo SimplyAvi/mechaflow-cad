@@ -15,7 +15,7 @@ import { CLOSED_DEG, FINGERS, fingerNames, poseHand, toRadians, type Finger, typ
 import { flexionJoints, MIDDLE_JOINT_MAX_DEG, MYO_WRIST_RANGE_DEG, WRIST_EXTENSION_MAX_DEG } from './myoJoints';
 import { manifest } from './lifelike';
 import { wristPullN } from './wristPull';
-import { skinClearance } from './skin';
+import { pieceClearance, skinClearance } from './skin';
 
 export interface HandAssistSettings {
   /** The pull at a finger's middle ring that straightens it, N, measured with the wrist level: the stuck finger's stiffness alone, since the relaxed wrist's own pull is added from a table. A starting value until measured. */
@@ -411,14 +411,16 @@ function jointRangeCheck(settings: HandAssistSettings): Check {
   };
 }
 
-/** The cable against the skin of the fingers over every pose of the grab. */
+/** The cable and every lining against the skin of the lifelike hand over every pose of the grab. */
 function skinCheck(figures: AssistFigures, openLimit: number): Check {
   const { finger, clearMm } = skinClearance(figures.layout, openLimit);
-  const pass = clearMm >= -SKIN_TOLERANCE_MM;
+  const pieces = pieceClearance(figures.layout), tightest = pieces[0]!;
+  const pass = clearMm >= -SKIN_TOLERANCE_MM && tightest.clearMm >= -SKIN_TOLERANCE_MM;
   return {
     id: 'nothing-through-skin', label: 'Nothing passes through the skin', pass,
-    basis: 'The skin is an ellipse about each finger bone as wide and as deep as it was measured; the cable lies on a tongue above it. The cup and the table are checked in the cup grab, where each bone stays clear of both.',
-    text: pass ? `Over every pose from the wrist at rest to raised, the cable stays ${fixed(Math.max(0, clearMm), 1)} mm or more outside the skin of every finger.`
+    basis: 'The skin is the lifelike hand’s (MakeHuman’s base mesh, CC0), cut across each finger bone and across the palm. Each ring’s lining and the back-of-hand lining are made to lie on it, and the cable lies on a tongue above it. The cup and the table are checked in the cup grab, where each bone stays clear of both.',
+    text: !pass && tightest.clearMm < -SKIN_TOLERANCE_MM ? `The skin passes ${fixed(-tightest.clearMm, 1)} mm into the ${tightest.piece === 'hand' ? 'back-of-hand lining' : 'lining of a ring'}. Make that piece larger.`
+      : pass ? `Over every pose from the wrist at rest to raised, the cable stays ${fixed(Math.max(0, clearMm), 1)} mm or more outside the skin of every finger, and every lining lies on the skin without passing into it.`
       : `The ${fingerNames[finger].toLowerCase()}’s cable passes ${fixed(-clearMm, 1)} mm into the skin at some pose. Make the rings and tongues stand further off the finger.`,
   };
 }

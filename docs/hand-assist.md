@@ -105,7 +105,7 @@ The section shows each figure with a plain pass or fail and where its limit come
 | Wrist effort to open | The torque the wrist must lift while opening, counting the relaxed wrist's own pull on the fingers, is within the effort given (1 N·m unless changed). |
 | Cable strength | The worst tension while opening is within the cable's breaking load, less its splices and a safety factor. |
 | Joints stay in their range | A stuck hand's closed pose and the wrist raise given are inside MyoHand's joint ranges (the finger middle joint widened to 100° and the wrist to 70° up, from the American Academy of Orthopaedic Surgeons' joint motion chart; MyoHand's own wrist stops at 45°, past which the wrist's pull is held at its 45° figure). |
-| Nothing passes through the skin | Over every pose from the wrist at rest to raised, no cable lies more than 0.5 mm inside the skin of a finger. The cup and the table are checked in the cup grab. |
+| Nothing passes through the skin | Over every pose from the wrist at rest to raised, no cable lies more than 0.5 mm inside the lifelike skin of a finger, and no ring's lining or the back-of-hand lining has skin more than 0.5 mm inside it. The cup and the table are checked in the cup grab. |
 | Skin under the middle rings, the first rings and the knuckle tongues | The pressure while the hand is pulled open is within 50 mmHg, the limit for an orthosis worn under 8 hours. A ring too small for the pull says what pull it can take. |
 | Skin under the hand piece | The press of the back-of-hand piece is within 50 mmHg. |
 | Pull on a finger at rest | The spring alone pulls a finger with at most 200 g (1.96 N), the most for a steady pull. |
@@ -137,9 +137,9 @@ The figures stay on show so the gap is plain. The hand assist never adds a motor
 
 | Hand | Size | At the starting settings | What fixes it |
 | --- | --- | --- | --- |
-| `arm-01` | small | Fails: skin under the middle rings and the middle knuckles, about 70 mmHg at a 1.2 N pull. | A 0.8 N pull. |
-| `arm-12` | median | All checks pass: about 0.7 mm of cable per degree, up to 3.7 N of cable tension, 0.38 N on a finger at rest, up to 47 mmHg on the skin, 0.89 N springs lasting about 4 months. | Nothing. |
-| `arm-24` | large | Fails: wrist reach, open only at about 36° with 35° given. | A 40° wrist raise. |
+| `arm-01` | small | Fails: skin under the middle rings (58 mmHg) and the middle knuckles (66 mmHg) at a 1.2 N pull. | A 0.8 N pull. |
+| `arm-12` | median | All checks pass: about 0.8 mm of cable per degree, up to 3.8 N of cable tension, 0.36 N on a finger at rest, up to 45 mmHg on the skin, 0.89 N springs lasting about 4 months. | Nothing. |
+| `arm-24` | large | All checks pass. With a wrist that raises only 25° it fails: wrist reach, open only at 30°. | A 40° wrist raise. |
 
 ## The cup grab
 
@@ -173,8 +173,19 @@ The section says when the hand, the cuff or a figure has changed since the hand 
 | Where every ring, guide, the keel and the housing go, and each cable's path | `src/measure/hand/device.ts` |
 | The cable tables, figures and checks | `src/measure/hand/assist.ts` |
 | The relaxed wrist's pull on the fingers, and the skin clearance | `src/measure/hand/wristPull.ts`, `src/measure/hand/myoPull.json` and `src/measure/hand/skin.ts` |
+| Where the lifelike skin is under each piece | `src/measure/hand/fit.ts`, from `src/measure/hand/skinSections.json` |
 | The parts, the proposals and updating | `src/measure/hand/parts.ts` |
 | The cup grab's steps | `src/measure/hand/sim.ts` |
 | What the 3D view draws | `src/measure/hand/view.ts` and `src/measure/hand/HandLayer.ts` |
 | The panel section and the play bar | `src/measure/hand/HandAssistSection.tsx` and `src/measure/hand/HandAssistBar.tsx` |
-| Tests | `src/measure/hand/hand.test.ts` and `src/measure/hand/handAssist.sample.test.ts` |
+| Tests | `src/measure/hand/hand.test.ts`, `src/measure/hand/handAssist.sample.test.ts` and `src/measure/hand/fit.test.ts` |
+
+## Fitted to the lifelike skin
+
+The pieces are made to the lifelike hand's skin, not to an assumed oval (`src/measure/hand/fit.ts`). `scripts/hand-assets/sections.mjs` cuts the base mesh across each finger bone at 21 places and across the palm every 4 mm, and `skinSections.json` keeps each cut as the skin's distance from the bone's axis in 24 directions (36 across the palm). `fit.ts` scales those cuts to the measured hand the way the skin itself is scaled, so a piece sized from them lies on the skin drawn.
+
+- **Rings.** A ring's bore is the smallest circle about its bone that holds the skin along the ring, plus the lining and its ease. A finger wider than it is deep, or bulging over a joint, sets it by its widest. The earlier standard used the mean of the finger's width and depth, which let the skin pass 3 to 5 mm into a lining on the three sample hands (`fit.test.ts` fails with it).
+- **Back-of-hand piece and its lining.** Its oval is as wide and deep as the skin along the piece, measured in the piece's own turned frame, and grows by however far a corner of the skin stands past it. The skin of the hand is no longer drawn squeezed onto the oval, except on the thumb's side of the palm.
+- **Cable over the knuckles.** The cable bends round each joint at the skin's height over its centre plus the tongue, read from the same cuts, where it was a share of the palm's assumed depth.
+
+Not changed: the joints' places (the hand model's shares of its length and breadth), the wrist's axis, the keel's holes and the ring places along each bone. The check that the skin stays out of the linings runs against the skin posed by the view's own skinning, through the wrist and the fingers of the cup grab (`fit.test.ts`), counting only skin its bone moves by at least 90%: nearer a joint the skin is blended with the next bone's and gathers when the joint bends, and no ring spans that.
