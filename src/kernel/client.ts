@@ -44,7 +44,7 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
     worker = null;
     loading = null;
     started = null;
-    // Emptied first, so that settling one does not hand the next to a new worker.
+    // Emptied first, so that settling one does not start the next on the stopped worker.
     const unanswered = [...pending];
     pending.clear();
     for (const [id, { settle }] of unanswered) settle({ id, ok: false, message });

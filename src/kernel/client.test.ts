@@ -63,8 +63,7 @@ describe('the kernel worker client', () => {
     expect(workers).toHaveLength(2);
   });
 
-  // Defects: a print mesh's time limit ran through its part's rebuild ahead of it, and on a slow CI runner a build
-  // waiting behind the hand assist standard's other parts ran out of time and restarted the kernel under the export.
+  // Bug: a limit counted from asking cut off builds still waiting in line, and the restart failed every request.
   it('times each request from when the worker starts on it, not while it waits behind other builds', async () => {
     vi.useFakeTimers();
     // As the real worker does, one request after another; here 20 s each, so the last ends 60 s after it was asked.
