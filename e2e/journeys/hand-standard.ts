@@ -16,7 +16,7 @@ interface Hand {
 }
 
 const HANDS: readonly Hand[] = [
-  { arm: '01', side: 'Left', name: 'small', fails: ['Skin under the middle rings', 'Middle knuckles, under the tongues'], fix: { field: 'Pull that straightens a finger (N)', value: '0.8', remakes: false } },
+  { arm: '01', side: 'Left', name: 'small', fails: ['Skin under the middle rings', 'Skin under the first rings', 'Middle knuckles, under the tongues'], fix: { field: 'Pull that straightens a finger (N)', value: '0.8', remakes: false } },
   { arm: '12', side: 'Left', name: 'median', fails: [] },
   { arm: '24', side: 'Left', name: 'large', fails: ['Wrist up opens the hand'], start: { field: 'Comfortable wrist raise (°)', value: '25' }, fix: { field: 'Comfortable wrist raise (°)', value: '40', remakes: true } },
 ];

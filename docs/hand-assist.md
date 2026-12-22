@@ -137,8 +137,8 @@ The figures stay on show so the gap is plain. The hand assist never adds a motor
 
 | Hand | Size | At the starting settings | What fixes it |
 | --- | --- | --- | --- |
-| `arm-01` | small | Fails: skin under the middle rings (65 mmHg) and the middle knuckles (66 mmHg) at a 1.2 N pull. | A 0.8 N pull. |
-| `arm-12` | median | All checks pass: about 0.8 mm of cable per degree, up to 3.8 N of cable tension, 0.36 N on a finger at rest, up to 45 mmHg on the skin, 0.89 N springs lasting about 4 months. | Nothing. |
+| `arm-01` | small | Fails: skin under the middle rings (66 mmHg), the first rings (64 mmHg) and the middle knuckles (61 mmHg) at a 1.2 N pull. | A 0.8 N pull. |
+| `arm-12` | median | All checks pass: about 0.8 mm of cable per degree, up to 3.9 N of cable tension, 0.37 N on a finger at rest, up to 44 mmHg on the skin, 0.89 N springs lasting about 4 months. | Nothing. |
 | `arm-24` | large | All checks pass. With a wrist that raises only 25° it fails: wrist reach, open only at 30°. | A 40° wrist raise. |
 
 ## The cup grab
@@ -188,4 +188,4 @@ The pieces are made to the lifelike hand's skin, not to an assumed oval (`src/me
 - **Back-of-hand piece and its lining.** Its oval is as wide and deep as the skin along the piece, measured in the piece's own turned frame, and grows by however far a corner of the skin stands past it. The skin of the hand is no longer drawn squeezed onto the oval, except on the thumb's side of the palm.
 - **Cable over the knuckles.** The cable bends round each joint at the skin's height over its centre plus the tongue, read from the same cuts, where it was a share of the palm's assumed depth.
 
-Not changed: the joints' places (the hand model's shares of its length and breadth), the wrist's axis, the keel's holes and the ring places along each bone. The check that the skin stays out of the linings runs against the skin posed by the view's own skinning, through the wrist and the fingers of the cup grab (`fit.test.ts`), counting every vertex a ring's bone moves most when the finger is straight, and only vertices it moves by at least 90% where the finger bends: nearer a joint the skin is blended with the next bone's and gathers when the joint bends, and no ring spans that.
+The first rings start past the web between fingers (39% of the bone on), so a first ring is round the finger and not the web. Not changed: the joints' places (the hand model's shares of its length and breadth), the wrist's axis, the keel's holes and the middle rings' places along their bones. The check that the skin stays out of the linings runs against the skin posed by the view's own skinning, through the wrist and the fingers of the cup grab (`fit.test.ts`), counting every vertex a ring's bone moves most when the finger is straight, and only vertices it moves by at least 90% where the finger bends. Skin beside a ring's joint end can still press up to 1.2 mm in from a quarter closed, a known gap. Nearer a joint the skin is blended with the next bone's and gathers when the joint bends, and no ring spans that.

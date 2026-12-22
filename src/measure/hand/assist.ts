@@ -417,7 +417,7 @@ function skinCheck(figures: AssistFigures, openLimit: number): Check {
   const pass = clearMm >= -SKIN_TOLERANCE_MM;
   return {
     id: 'nothing-through-skin', label: 'Nothing passes through the skin', pass,
-    basis: 'The skin is the lifelike hand’s (MakeHuman’s base mesh, CC0), cut across each finger bone and across the palm. Each ring’s lining and the back-of-hand lining are made to lie on it (fit.test.ts holds them to it), and the cable lies on a tongue above it. The check measures the cable. The cup and the table are checked in the cup grab, where each bone stays clear of both.',
+    basis: 'The skin is the lifelike hand’s (MakeHuman’s base mesh, CC0), cut across each finger bone and across the palm. Each ring’s lining and the back-of-hand lining are made to lie on it, and the cable lies on a tongue above it. This check measures the cable; the project’s tests confirm the linings on the sample hands. The cup and the table are checked in the cup grab, where each bone stays clear of both.',
     text: pass ? `Over every pose from the wrist at rest to raised, the cable stays ${fixed(Math.max(0, clearMm), 1)} mm or more outside the skin of every finger. Each lining is made to lie on the skin of the straight finger.`
       : `The ${fingerNames[finger].toLowerCase()}’s cable passes ${fixed(-clearMm, 1)} mm into the skin at some pose. Make the rings and tongues stand further off the finger.`,
   };

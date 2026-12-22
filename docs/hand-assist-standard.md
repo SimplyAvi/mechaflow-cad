@@ -73,7 +73,7 @@ It is also tested on one right arm, `arm-14`, whose spring housing ends a fracti
 
 ## Tests
 
-- `src/measure/hand/fit.test.ts`: on the three hands and a right hand, the lifelike skin posed through the cup grab's wrist and finger poses never passes into a ring's lining or the back-of-hand lining.
+- `src/measure/hand/fit.test.ts`: on the three hands and a right hand, the lifelike skin posed through the cup grab's wrist and finger poses stays out of every ring's lining and the back-of-hand lining on those hands. It counts every vertex a ring's bone moves most when the finger is straight, and only vertices it moves by 90% or more where the finger bends. Skin beside a ring's joint end can press up to 1.2 mm into the lining from a quarter closed; that is a known gap.
 - `src/measure/hand/standard.test.ts`: the three hands give the same design and code on every run; a part made before there were two still opens; any input that changes a decision changes the code; every step decides and says why; the steps go in order as the pieces are made, the right hand's included, and an update follows a changed figure.
 - `src/measure/hand/standardExport.test.ts`: each printed part once with its count, and the same sheet every time.
 - `src/measure/hand/StandardPanel.test.tsx`: the panel on each step, the cuff's questions, a failing check and its fix, and the export behind the clinician check.

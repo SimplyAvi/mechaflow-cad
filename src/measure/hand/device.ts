@@ -38,8 +38,10 @@ export const PIECE = {
 
 /** The cable: braided HMPE from the library. */
 export const CABLE_ITEM_ID = 'cable-amsteel-blue-7-64';
-/** The ring pieces on each finger, as shares of the bone they ride on: where their middle is and how long they are. */
-const GUIDE = { at: [0.28, 0.72], length: 0.36 } as const;
+/** The ring pieces on each finger, as shares of the bone they ride on: where their middle is and how long they are. The first rings keep to the finger's own skin, past the web between fingers (from 39% of the bone on), where the skin is no wider than the finger. */
+const GUIDE: Record<Finger, readonly [number, number]> = {
+  index: [0.544, 0.706], middle: [0.66, 0.78], ring: [0.39, 0.505], little: [0.779, 0.92],
+};
 const ANCHOR = { at: 0.45, length: 0.6 } as const;
 const THUMB_RING = { at: 0.5, length: 0.5 } as const;
 /** The back-of-hand piece runs from the knuckles this share of the hand's length toward the wrist. */
@@ -148,8 +150,9 @@ export function deviceLayout(model: HandModel, cuff: { layout: CuffLayout; setti
   const { lengthMm: L } = model.sizes;
   const rings: RingPlace[] = [];
   for (const finger of FINGERS) {
-    const { segments, stagger } = model.fingers[finger];
-    rings.push(ringPlace(model, finger, 'guide', 0, segments[0], GUIDE.at[stagger], GUIDE.length));
+    const { segments } = model.fingers[finger];
+    const [start, end] = GUIDE[finger];
+    rings.push(ringPlace(model, finger, 'guide', 0, segments[0], (start + end) / 2, end - start));
     rings.push(ringPlace(model, finger, 'anchor', 1, segments[1], ANCHOR.at, ANCHOR.length));
   }
   rings.push(ringPlace(model, 'thumb', 'thumb', 1, model.thumb.segments[1], THUMB_RING.at, THUMB_RING.length));

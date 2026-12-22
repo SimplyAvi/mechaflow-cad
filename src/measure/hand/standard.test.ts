@@ -19,7 +19,7 @@ const inputs = (arm: SampleArm, settings: Partial<HandAssistSettings> = {}): Sta
 };
 
 const HANDS = [
-  { id: 'arm-01', size: 'small', fails: ['anchor-pressure', 'middle-knuckle-pressure'], measured: { openPullN: 0.8 } },
+  { id: 'arm-01', size: 'small', fails: ['anchor-pressure', 'guide-pressure', 'middle-knuckle-pressure'], measured: { openPullN: 0.8 } },
   { id: 'arm-12', size: 'median', fails: [], measured: {} },
   { id: 'arm-24', size: 'large', fails: [], measured: {} },
 ] as const;
