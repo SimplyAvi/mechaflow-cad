@@ -43,7 +43,7 @@ const MIDDLE_SEGMENTS = [0.245, 0.155, 0.13] as const;
 interface FingerShares { length: number; setBack: number; across: number; width: number; spreadDeg: number }
 /** Each finger against the middle one: its length, how far its knuckle sits back toward the wrist (of L), where it is
  * across the knuckles from the middle of the hand toward the thumb (of B), how wide it is (of B), how far it fans
- * out toward the little finger held straight, and which of two places along the first bone its piece takes. */
+ * out toward the little finger held straight. */
 const SHARES: Readonly<Record<Finger, FingerShares>> = {
   index: { length: 0.93, setBack: 0.012, across: 0.375, width: 0.225, spreadDeg: -6 },
   middle: { length: 1, setBack: 0, across: 0.125, width: 0.23, spreadDeg: 0 },
