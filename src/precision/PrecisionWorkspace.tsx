@@ -43,7 +43,7 @@ import { MotionPreviewBar } from './MotionPreviewBar';
 import { WristPanel } from './WristPanel';
 import { PersonPanel } from '../body/PersonPanel';
 import type { SizeHow } from '../body/PersonStart';
-import { personOf, personTitle, withPerson } from '../body/person';
+import { hidesArmLayout, personOf, personTitle, withPerson } from '../body/person';
 import { leadsToHandStandard, regionsNoun } from '../body/regions';
 import type { PersonBrief } from './documents';
 import { facingDirection, type StandardView } from './camera';
@@ -1568,7 +1568,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     }),
   ].join() : '';
   const statedFor = useMemo(() => activeDocument ? statedNeeds(activeDocument, charter) : new Map<string, StatedNeed>(), [activeDocument, charter]);
-  const layoutOpen = side === 'layout' && assembling.assembly !== undefined && !sketching;
+  const layoutHidden = hidesArmLayout(person);
+  const layoutOpen = side === 'layout' && assembling.assembly !== undefined && !sketching && !layoutHidden;
   // One command has the pointer: the layout gives way to a part in hand, a mate being picked and a range being set.
   const yielding = Boolean(carried || assembling.mating || (assembling.ranging && assembling.ranging.stops.length < 2));
   const drawing = useLayout({
@@ -1579,19 +1580,20 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   });
   const layoutKey = JSON.stringify([drawing.view, layoutOpen, drawing.drawing, drawing.through, drawing.carried?.via ?? null]);
   const showLayout = useEffectEvent(() => {
-    const view = sketching || exploded ? null : drawing.view, worked = layoutOpen && view !== null && !yielding && !drawing.carried;
+    const view = sketching || exploded || layoutHidden ? null : drawing.view, worked = layoutOpen && view !== null && !yielding && !drawing.carried;
     scene.current?.setLayout(view && yielding ? { ...view, preview: null } : view, { editable: worked, drawing: worked && drawing.drawing, through: drawing.through });
     scene.current?.setFloorPlacing(drawing.carried?.via === 'add' && !sketching && !yielding && !exploded);
   });
   useEffect(() => {
     showLayout();
-  }, [layoutKey, sketching, exploded, yielding]);
+  }, [layoutKey, sketching, exploded, yielding, layoutHidden]);
   // Picking a part or a mate lets go of what was selected in the layout, so Delete takes the newer pick.
   const releaseLayout = useEffectEvent(() => drawing.select(null));
   useEffect(() => {
     if (modeling.selection) releaseLayout();
   }, [modeling.selection]);
   const openLayout = (tool?: LayoutTool) => {
+    if (layoutHidden) return;
     setSide('layout');
     if (tool) drawing.chooseTool(tool);
     // On a small screen the two panels would cover each other.
@@ -1842,7 +1844,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   }, [covered]);
   const commands = workspaceCommands({
     documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, studyOpen, wiringOpen,
-    layoutOpen, onToggleLayout: () => layoutOpen ? closeLayout() : openLayout(), layoutTool: layoutOpen ? drawing.tool : null,
+    layoutOpen, layoutHidden, onToggleLayout: () => layoutOpen ? closeLayout() : openLayout(), layoutTool: layoutOpen ? drawing.tool : null,
     onDrawLayout: tool => openLayout(tool), layoutSelection: layoutOpen && Boolean(drawing.selected), onDeleteLayout: drawing.remove,
     decisionsOpen, onToggleDecisions: toggleDecisions, onReport: () => openOverlay('report'), onFabrication: () => openOverlay('fabrication'), onDrawing: () => {
       if (!modeling.part) return;
@@ -2138,7 +2140,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             </div>
           </> : <>
             <h2 id="empty-title">{person ? `Designing for the ${personTitle(person).toLowerCase()}` : started ? 'Blank design' : 'This assembly is empty'}</h2>
-            <p>{person ? 'Add the parts it is made of: draw a part, take a standard one, or draw the layout. The body sizes are in the panel.' : treePending ? 'Its requirements are recorded and a part tree is proposed. Nothing is added until you accept.'
+            <p>{person ? 'Add the parts it is made of: draw a part, take a standard one, or take a standard one. The body sizes are in the panel.' : treePending ? 'Its requirements are recorded and a part tree is proposed. Nothing is added until you accept.'
               : `${started ? 'Its requirements are recorded. ' : ''}Add parts you draw, saved parts or standard ones, then mate them to make them move. Or draw the machine first as links and joints.`}</p>
             <div className="empty-actions">
               {treePending ? <button type="button" onClick={() => {
@@ -2146,7 +2148,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
                 else { reviewNext.current = true; setQueueOpen(true); }
               }}>Review part tree</button>
                 : started && !systemTreeProblem(started) ? <button type="button" onClick={proposeTree}>Propose part tree</button> : null}
-              <button type="button" onClick={() => openLayout('link')}>Draw the layout</button>
+              {!layoutHidden && <button type="button" onClick={() => openLayout('link')}>Draw the layout</button>}
               <button type="button" onClick={() => openParts('library')}>Insert a standard part</button>
               {started && <button type="button" onClick={() => documents.create('part')}>New part</button>}
               <button type="button" onClick={() => insertDialog.current?.showModal()}>Insert component…</button>

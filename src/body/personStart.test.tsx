@@ -170,6 +170,21 @@ describe('designing for a person', () => {
     expect(stored.kind === 'assembly' && stored.person).toEqual({ regions: ['forearm', 'wrist', 'hand'], side: 'left', heightMm: 1750 });
   });
 
+  it('keeps the arm Layout out of a design for the hand', async () => {
+    await workspace();
+    press('Design for a person');
+    fireEvent.click(figure('hand', 'left'));
+    next();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Left hand and fingers' })).getByRole('button', { name: /Measure their arm/ }));
+    fireEvent.click(await within(await screen.findByRole('complementary', { name: 'Measure' })).findByRole('button', { name: 'Close measurements' }));
+    tab(/^Assembly$/);
+    const toolbar = screen.getByRole('toolbar', { name: 'CAD commands' });
+    expect(within(toolbar).getByRole('button', { name: 'Layout' })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(toolbar).getByRole('button', { name: 'Link' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('complementary', { name: 'Layout' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Draw the layout' })).not.toBeInTheDocument();
+  });
+
   it('names the arm offered first when no arm of that side is an average man’s', async () => {
     await workspace();
     press('Design for a person');

@@ -114,6 +114,8 @@ export interface CommandContext {
   onToggleWiring: () => void;
   wiringOpen: boolean;
   layoutOpen: boolean;
+  /** The design is for a forearm, wrist or hand, which shows the body and not the arm layout. */
+  layoutHidden: boolean;
   onToggleLayout: () => void;
   /** The layout tool in hand, while the layout is being worked on. */
   layoutTool: LayoutTool | null;
@@ -150,7 +152,7 @@ export interface CommandContext {
   waiting: number;
 }
 
-export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, standardOpen, onToggleStandard, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, layoutHidden, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, standardOpen, onToggleStandard, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, base, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -229,9 +231,10 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     [`view-${view}`, { label, icon: Box, shortcuts: [{ key }], hint: `${label} view`, reason: noScene, run: () => onView(view) }]),
   ) as Record<`view-${StandardView}`, Command>;
 
+  const hiddenLayoutReason = 'A design for a forearm, wrist or hand shows the body and what it wears, without the arm layout.';
   const drawLayout = (tool: LayoutTool, label: string, icon: LucideIcon, hint: string): Command => ({
     label, icon, hint, pressed: layoutTool === tool, geometry: true,
-    reason: locked || noDocument || (!assembling.assembly && 'A layout belongs to an assembly.'), run: () => onDrawLayout(tool),
+    reason: locked || noDocument || (layoutHidden && hiddenLayoutReason) || (!assembling.assembly && 'A layout belongs to an assembly.'), run: () => onDrawLayout(tool),
   });
 
   const commands = {
@@ -478,7 +481,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     },
     layout: {
       icon: Waypoints, label: 'Layout', hint: 'Plan the machine as links, joints and envelopes, and see what each joint needs', expanded: layoutOpen,
-      reason: locked || noDocument || (!assembling.assembly && 'A layout belongs to an assembly.'), run: onToggleLayout,
+      reason: locked || noDocument || (layoutHidden && hiddenLayoutReason) || (!assembling.assembly && 'A layout belongs to an assembly.'), run: onToggleLayout,
     },
     drawLink: drawLayout('link', 'Link', LayoutLinkIcon, 'Draw links end to end; joints go where they meet'),
     drawBox: drawLayout('box', 'Envelope', SquareDashed, 'Stand a box for something that takes up room'),
