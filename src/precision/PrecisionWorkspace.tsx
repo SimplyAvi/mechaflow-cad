@@ -2140,7 +2140,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             </div>
           </> : <>
             <h2 id="empty-title">{person ? `Designing for the ${personTitle(person).toLowerCase()}` : started ? 'Blank design' : 'This assembly is empty'}</h2>
-            <p>{person ? 'Add the parts it is made of: draw a part, take a standard one, or take a standard one. The body sizes are in the panel.' : treePending ? 'Its requirements are recorded and a part tree is proposed. Nothing is added until you accept.'
+            <p>{person ? `Add the parts it is made of: draw a part, take a standard one${layoutHidden ? '' : ', or draw the layout'}. The body sizes are in the panel.` : treePending ? 'Its requirements are recorded and a part tree is proposed. Nothing is added until you accept.'
               : `${started ? 'Its requirements are recorded. ' : ''}Add parts you draw, saved parts or standard ones, then mate them to make them move. Or draw the machine first as links and joints.`}</p>
             <div className="empty-actions">
               {treePending ? <button type="button" onClick={() => {

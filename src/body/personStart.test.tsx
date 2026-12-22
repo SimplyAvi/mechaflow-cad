@@ -181,8 +181,24 @@ describe('designing for a person', () => {
     const toolbar = screen.getByRole('toolbar', { name: 'CAD commands' });
     expect(within(toolbar).getByRole('button', { name: 'Layout' })).toHaveAttribute('aria-disabled', 'true');
     expect(within(toolbar).getByRole('button', { name: 'Link' })).toHaveAttribute('aria-disabled', 'true');
+    // Pressing the unavailable command, and the Link tool, leaves the panel closed.
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Layout' }));
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Link' }));
     expect(screen.queryByRole('complementary', { name: 'Layout' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Draw the layout' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the arm Layout, and its empty-design words, in a design for the shoulder', async () => {
+    await workspace();
+    press('Design for a person');
+    fireEvent.click(figure('shoulder', 'left'));
+    next();
+    press('Start designing for the shoulder', screen.getByRole('group', { name: 'Left shoulder' }));
+    const empty = await screen.findByRole('region', { name: /^Designing for the/ });
+    expect(empty).toHaveTextContent('take a standard one, or draw the layout.');
+    tab(/^Assembly$/);
+    expect(within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('button', { name: 'Layout' })).not.toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(within(empty).getByRole('button', { name: 'Draw the layout' }));
+    expect(screen.getByRole('complementary', { name: 'Layout' })).toBeVisible();
   });
 
   it('names the arm offered first when no arm of that side is an average man’s', async () => {
