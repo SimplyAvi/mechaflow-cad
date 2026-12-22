@@ -49,18 +49,18 @@ function extras(layout: DeviceLayout, posed: PosedHand, slideMm: (finger: typeof
 
 /** The hand beside the design, palm down, wrist level and fingers straight: see-through, with the cables when the hand
  * assist is there. The forearm is the measured arm's. */
-export function restView(model: HandModel, layout: DeviceLayout | null): HandView {
+export function restView(model: HandModel, layout: DeviceLayout | null, showBones = false): HandView {
   const posed = poseHand(model, poseAt(model, 0, 0));
   const device = layout && extras(layout, posed, () => 0);
   return {
-    model, forearm: null, posed, opacity: BESIDE, skin: SKIN, cup: null, labels: [],
+    model, forearm: null, posed, opacity: BESIDE, skin: SKIN, showBones, cup: null, labels: [],
     cables: layout ? FINGERS.map(finger => cablePath(layout, finger, posed).points) : [],
     strips: device?.strips ?? [], strap: device?.strap ?? null,
   };
 }
 
 /** The person at a moment of the cup grab. */
-export function simView(scene: HandScene, state: SimState, forearm: { atMm: number; oval: Oval }[]): HandView {
+export function simView(scene: HandScene, state: SimState, forearm: { atMm: number; oval: Oval }[], showBones = false): HandView {
   const { layout } = scene, { posed } = state;
   const { strips, strap } = extras(layout, posed, finger => state.slideMm[finger]);
   const cables = cablesAt(scene, state);
@@ -87,7 +87,7 @@ export function simView(scene: HandScene, state: SimState, forearm: { atMm: numb
       { text: 'Back-of-hand lining out', at: new Vector3(layout.handPiece.originX + layout.handPiece.lengthMm + state.liningOutMm.hand, 0, AXIS_HEIGHT_MM + model(scene).palm.depthMm / 2 + 8).applyMatrix4(posed.hand) });
   }
   return {
-    model: scene.model, forearm, posed, opacity: state.bodyOpacity, skin: SKIN, labels,
+    model: scene.model, forearm, posed, opacity: state.bodyOpacity, skin: SKIN, showBones, labels,
     cables: FINGERS.map(finger => cables[finger]), strips, strap,
     cup: state.step.id === 'linings' ? null : { at: state.cupAt, radiusMm: scene.cup.radiusMm, heightMm: scene.cup.heightMm },
   };

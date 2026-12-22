@@ -8,8 +8,8 @@ const stepNames: Readonly<Record<SimStep['id'], string>> = {
 
 export interface HandRun { seconds: number; playing: boolean; steps: readonly SimStep[]; durationS: number; step: SimStep }
 
-export function HandAssistBar({ run, reducedMotion, onPlay, onSeek, onClose }: {
-  run: HandRun; reducedMotion: boolean; onPlay: (on: boolean) => void; onSeek: (seconds: number) => void; onClose: () => void;
+export function HandAssistBar({ run, showBones, onShowBones, reducedMotion, onPlay, onSeek, onClose }: {
+  run: HandRun; showBones: boolean; onShowBones: (on: boolean) => void; reducedMotion: boolean; onPlay: (on: boolean) => void; onSeek: (seconds: number) => void; onClose: () => void;
 }) {
   const { seconds, playing, steps, durationS, step } = run;
   const index = steps.indexOf(step);
@@ -30,6 +30,7 @@ export function HandAssistBar({ run, reducedMotion, onPlay, onSeek, onClose }: {
       {!reducedMotion && <button type="button" autoFocus onClick={() => onPlay(!playing)}>{playing ? 'Pause' : seconds >= durationS ? 'Play again' : 'Play'}</button>}
       <input type="range" autoFocus={reducedMotion} aria-label="Simulation time" aria-valuetext={`${seconds.toFixed(1)} of ${durationS.toFixed(1)} seconds: ${stepNames[step.id]}`}
         min={0} max={durationS} step={durationS / 200} value={seconds} onChange={event => onSeek(Number(event.target.value))} />
+      <button type="button" aria-pressed={showBones} onClick={() => onShowBones(!showBones)}>Show bones</button>
     </div>
     <p className="hand-bar-note">Simulated person, not a real one. Moves only: no forces on the skin are drawn, and nothing is saved.</p>
   </section>;

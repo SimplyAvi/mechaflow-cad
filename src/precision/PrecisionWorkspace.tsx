@@ -800,12 +800,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     } catch {
       // The assist cannot be worked out as it is: its panel says why, and the hand is drawn without it.
     }
-    return restView(layout?.model ?? handModel(sizes, reference), layout);
+    return restView(layout?.model ?? handModel(sizes, reference), layout, measure.showBones);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the design; the project's other files do not move the hand.
-  }, [measure.reference, measure.hidden, sketching, activeDocument]);
+  }, [measure.reference, measure.hidden, measure.showBones, sketching, activeDocument]);
   const handSceneNow = handRun?.scene;
   const forearm = useMemo(() => handSceneNow && measure.reference ? forearmSections(handSceneNow.model, measure.reference) : null, [handSceneNow, measure.reference]);
-  const handView = handRun && forearm ? simView(handRun.scene, handRun.state, forearm) : restHand;
+  const handView = handRun && forearm ? simView(handRun.scene, handRun.state, forearm, measure.showBones) : restHand;
   const showHand = useEffectEvent(() => scene.current?.setHand(handView));
   useEffect(() => {
     showHand();
@@ -2179,6 +2179,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         </p>}
         {!error && <MotionPreviewBar assembling={assembling} reducedMotion={prefersReducedMotion()} onStop={stopMotion} />}
         {!error && handRun && <HandAssistBar run={{ seconds: handRun.seconds, playing: handRun.playing, steps: handRun.scene.steps, durationS: handRun.scene.durationS, step: handRun.state.step }}
+          showBones={measure.showBones} onShowBones={measure.setShowBones}
           reducedMotion={prefersReducedMotion()} onPlay={assembling.playHand} onSeek={assembling.seekHand}
           onClose={() => { assembling.stopHand(); scene.current?.setView('isometric'); focusViewport(); }} />}
         {!error && <CanvasEditors modeling={modeling} scene={scene} onDone={focusViewport} />}

@@ -65,3 +65,13 @@ If any answer is unclear, keep the candidate optional or mark it `uncertain` in 
 - Commercial use, redistribution and modification: allowed, keeping the notices, which ship in `public/licenses/opencv.txt` and are linked from Help. No reciprocal or noncommercial terms.
 - Runs locally, needs no account, key or paid service.
 - Reviewed 2026-12-19 by a MechaFlow CAD coding agent.
+
+### MyoHand bones and MakeHuman skin (lifelike simulated hand)
+
+- MyoHand: <https://github.com/MyoHub/myo_sim>, commit `5cd36ee4d823bced6cbd7c02424458ed0fefb2b2`, Apache-2.0 (repository `LICENSE`, covering its meshes). Read: `myo_sim/models/arm/assets/myoarm_r_chain.xml` and the STL meshes it names (29 bones, 23 joints, 39 muscle-tendon units not used).
+- MakeHuman: <https://github.com/makehumancommunity/makehuman>, commit `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`, assets under CC0 1.0 (`LICENSE.ASSETS.md`; its code is AGPL-3.0 and none of it is used). Read: `makehuman/data/3dobjs/base.obj` (body group), `makehuman/data/rigs/default.mhskel`, `default_weights.mhw`.
+- Imported: only derived data, built by `scripts/hand-assets/build.mjs` into `public/hand/skin.bin`, `public/hand/bones.bin` and `src/measure/hand/myoHand.json`. Notices ship in `public/licenses/lifelike-hand.txt` and are linked from Help.
+- Commercial use, redistribution and modification: allowed; Apache-2.0 asks that the licence and a statement of changes travel with the data, which the notice file does.
+- One range is widened from MyoHand's: the finger middle joint, 90° to 100°, from the American Academy of Orthopaedic Surgeons joint motion chart (Green and Heckman, *The Clinical Measurement of Joint Motion*, 1994), so a stuck-closed middle joint at 95° is in range.
+- Runs locally, needs no account, key or paid service.
+- Reviewed 2026-12-21 by a MechaFlow CAD coding agent.

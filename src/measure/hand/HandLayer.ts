@@ -1,17 +1,18 @@
-/* The person wearing a hand assist, as the 3D view draws them: the forearm, the hand, the fingers and the thumb in
- * skin tone, the cables from the finger rings to the springs, the spring strips, the thumb strap, and for the cup grab
- * the cup and the table. Like the measured arm it is a reference, not geometry: it casts no shadow and cannot be
+/* The person wearing a hand assist, as the 3D view draws them: a skinned forearm and hand over MyoHand's bones (see
+ * lifelike.ts), the cables from the finger rings to the springs, the spring strips, the thumb strap, and for the cup
+ * grab the cup and the table. Like the measured arm it is a reference, not geometry: it casts no shadow and cannot be
  * picked. The parts themselves are the assembly's solids, posed by the simulation. The labels repeat what the panel
  * and the captions say, so they are hidden from assistive technology. */
 import {
-  Box3, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial,
+  Box3, BoxGeometry, BufferAttribute, BufferGeometry, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   Vector2, Vector3, type Camera,
 } from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { AXIS_HEIGHT_MM, ovalPoint, ovalSized, type Oval } from '../armShape';
-import { FINGERS, type HandModel, type PosedHand, type Segment } from './handShape';
+import type { Oval } from '../armShape';
+import { at, FINGERS, fingertip, type HandModel, type PosedHand } from './handShape';
+import { fitBody, groupFrames, loadHandAssets, poseSkin, type FittedBody, type HandAssets } from './lifelike';
 
 export interface HandView {
   model: HandModel;
@@ -27,48 +28,25 @@ export interface HandView {
   /** 1 for a solid person, less to see through them. */
   opacity: number;
   skin: string;
+  /** Draw the skin see-through over the bones. */
+  showBones: boolean;
   labels: { text: string; at: Vector3 }[];
 }
 
-const CABLE = '#f0a800', STRIP = '#7d8894', STRAP = '#3b4350', CUP = '#e6edf3', TABLE = '#b98d62';
-const AROUND = 48;
+const CABLE = '#f0a800', STRIP = '#7d8894', STRAP = '#3b4350', CUP = '#e6edf3', TABLE = '#b98d62', BONE = '#ece4d0';
+/** How see-through the skin is over the bones. */
+const BONES_SHOWN_OPACITY = 0.3;
+/** Fingernails, creases and knuckle wrinkles are the skin's colour times these, at their strongest. */
+const NAIL_TINT = [1.1, 1.02, 1.08], CREASE_TINT = [0.7, 0.62, 0.6];
 
-/** A tube through ovals along x: rings of points, joined, with both ends closed. `place` turns (x, u, v) into the frame. */
-function tube(rings: { atMm: number; oval: Oval }[], place: (x: number, u: number, v: number) => Vector3): BufferGeometry {
-  const positions: number[] = [], indices: number[] = [];
-  rings.forEach(({ atMm, oval }) => {
-    for (let i = 0; i < AROUND; i++) {
-      const [u, v] = ovalPoint(oval, (i / AROUND) * 2 * Math.PI);
-      positions.push(...place(atMm, u, v).toArray());
-    }
-  });
-  for (let r = 0; r + 1 < rings.length; r++) {
-    for (let i = 0; i < AROUND; i++) {
-      const a = r * AROUND + i, b = r * AROUND + (i + 1) % AROUND, c = a + AROUND, d = b + AROUND;
-      indices.push(a, c, b, b, c, d);
-    }
+/** Each vertex's colour: white, tinted where a nail or a crease is, to multiply the skin's. */
+function skinColors(body: FittedBody): Float32Array {
+  const colors = new Float32Array(body.vertexCount * 3);
+  for (let i = 0; i < body.vertexCount; i++) {
+    const nail = body.nail[i]! / 255, crease = body.crease[i]! / 255;
+    for (let k = 0; k < 3; k++) colors[i * 3 + k] = (1 + (NAIL_TINT[k]! - 1) * nail) * (1 + (CREASE_TINT[k]! - 1) * crease);
   }
-  // The ends, closed round their middles.
-  for (const [r, flip] of [[0, true], [rings.length - 1, false]] as const) {
-    const middle = positions.length / 3;
-    positions.push(...place(rings[r]!.atMm, 0, 0).toArray());
-    for (let i = 0; i < AROUND; i++) {
-      const a = r * AROUND + i, b = r * AROUND + (i + 1) % AROUND;
-      indices.push(...(flip ? [middle, a, b] : [middle, b, a]));
-    }
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-/** A bone, along -x from its joint, round at both ends. */
-function bone(segment: Segment): BufferGeometry {
-  const radius = (segment.widthMm + segment.depthMm) / 4;
-  return new CapsuleGeometry(radius, segment.lengthMm, 6, 20)
-    .rotateZ(Math.PI / 2).scale(1, segment.widthMm / 2 / radius, segment.depthMm / 2 / radius).translate(-segment.lengthMm / 2, 0, 0);
+  return colors;
 }
 
 const bodyKey = (model: HandModel) => JSON.stringify([model.sizes, model.toThumb, model.wrist, model.palm]);
@@ -80,8 +58,13 @@ export class HandLayer {
   private view: HandView | null = null;
   /** What the body was built for: the hand's sizes and side, and the forearm. */
   private built: { key: string; forearm: HandView['forearm'] } | null = null;
-  private skin = new MeshStandardMaterial({ color: '#c9916e', roughness: 0.85 });
-  private body: { forearm: Mesh | null; hand: Mesh; fingers: Mesh[][]; thumb: Mesh[] } | null = null;
+  private skin = new MeshStandardMaterial({ color: '#c9916e', roughness: 0.78, vertexColors: true });
+  private boneMaterial = new MeshStandardMaterial({ color: BONE, roughness: 0.55 });
+  /** Writes the skin's depth and nothing else, so a see-through skin shows only its nearest surface. */
+  private depthOnly = new MeshBasicMaterial({ colorWrite: false });
+  private assets: HandAssets | null = null;
+  private body: { fitted: FittedBody; positions: Float32Array; skin: Mesh; nearest: Mesh; bones: Mesh[] } | null = null;
+  private disposed = false;
   /** Drawn afresh at every moment; the lines' materials and the cup and table are kept and only moved. */
   private lines: Line2[] = [];
   private cup: { mesh: Mesh; size: string } | null = null;
@@ -94,13 +77,20 @@ export class HandLayer {
     this.root.className = 'measure-labels hand-labels';
     this.root.setAttribute('aria-hidden', 'true');
     canvas.after(this.root);
+    loadHandAssets().then(assets => {
+      if (this.disposed) return;
+      this.assets = assets;
+      this.set(this.view);
+    }, error => {
+      console.error('The hand assets did not load', error);
+      this.canvas.dataset.handShown = 'failed';
+    });
   }
 
   private clearBody(): void {
     this.group.traverse(object => {
       if (!(object instanceof Mesh)) return;
       object.geometry.dispose();
-      if (object.material !== this.skin) (object.material as MeshStandardMaterial).dispose();
     });
     for (const line of this.lines) { line.geometry.dispose(); line.material.dispose(); }
     this.group.clear();
@@ -149,31 +139,34 @@ export class HandLayer {
     this.table.visible = true;
   }
 
-  private build(view: HandView): void {
+  private build(view: HandView, assets: HandAssets): void {
     this.clearBody();
-    const { model } = view, ulnar = -model.toThumb;
-    const mesh = (geometry: BufferGeometry) => {
-      const item = new Mesh(geometry, this.skin);
-      item.matrixAutoUpdate = false;
-      item.renderOrder = 2;
-      this.group.add(item);
-      return item;
-    };
-    const place = (x: number, u: number, v: number) => new Vector3(x, ulnar * u, AXIS_HEIGHT_MM + v);
-    const forearm = view.forearm && mesh(tube(view.forearm, place));
-    // The hand from the wrist crease to the knuckles, the wrist's section growing into the palm's.
-    const { knuckleX, widthMm, depthMm } = model.palm;
-    const rings = Array.from({ length: 9 }, (_, i) => {
-      const share = i / 8;
-      const width = model.wrist.widthMm + (widthMm - model.wrist.widthMm) * Math.min(1, share * 1.6);
-      const depth = model.wrist.depthMm + (depthMm - model.wrist.depthMm) * share;
-      return { atMm: knuckleX * share - (i === 0 ? -2 : 0), oval: ovalSized(width, depth) };
+    const fitted = fitBody(assets, view.model, view.forearm);
+    const geometry = new BufferGeometry();
+    const positions = new Float32Array(fitted.vertexCount * 3);
+    geometry.setAttribute('position', new BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new BufferAttribute(skinColors(fitted), 3));
+    geometry.setIndex(new BufferAttribute(fitted.indices, 1));
+    const skin = new Mesh(geometry, this.skin), nearest = new Mesh(geometry, this.depthOnly);
+    skin.renderOrder = 2;
+    // After the lines (5), so cables, strips and straps behind the skin still show through it.
+    nearest.renderOrder = 6;
+    for (const mesh of [skin, nearest]) { mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; this.group.add(mesh); }
+    const bones = fitted.bones.map(bone => {
+      const boneGeometry = new BufferGeometry();
+      boneGeometry.setAttribute('position', new BufferAttribute(bone.local, 3));
+      boneGeometry.setIndex(new BufferAttribute(bone.indices, 1));
+      boneGeometry.computeVertexNormals();
+      const mesh = new Mesh(boneGeometry, this.boneMaterial);
+      mesh.matrixAutoUpdate = false;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 2;
+      mesh.name = bone.name;
+      this.group.add(mesh);
+      return mesh;
     });
-    const hand = mesh(tube(rings, place));
-    const fingers = FINGERS.map(finger => model.fingers[finger].segments.map(segment => mesh(bone(segment))));
-    const thumb = model.thumb.segments.map(segment => mesh(bone(segment)));
-    this.body = { forearm, hand, fingers, thumb };
-    this.built = { key: bodyKey(model), forearm: view.forearm };
+    this.body = { fitted, positions, skin, nearest, bones };
+    this.built = { key: bodyKey(view.model), forearm: view.forearm };
   }
 
   set(view: HandView | null): void {
@@ -186,19 +179,33 @@ export class HandLayer {
       delete this.canvas.dataset.handShown;
       return;
     }
-    if (!this.built || this.built.key !== bodyKey(view.model) || this.built.forearm !== view.forearm) this.build(view);
+    if (this.assets && (!this.built || this.built.key !== bodyKey(view.model) || this.built.forearm !== view.forearm)) this.build(view, this.assets);
 
-    this.skin.color.set(view.skin);
-    // See-through, only the nearest skin is drawn, so where the bones overlap at a joint it is not darker.
-    this.skin.transparent = view.opacity < 1;
-    this.skin.opacity = view.opacity;
-    this.skin.needsUpdate = true;
-    const { posed } = view, body = this.body!;
-    const pose = (item: Mesh, frame: Matrix4) => { item.matrix.copy(frame); item.matrixWorldNeedsUpdate = true; };
-    if (body.forearm) pose(body.forearm, posed.forearm);
-    pose(body.hand, posed.hand);
-    FINGERS.forEach((finger, i) => body.fingers[i]!.forEach((item, bone) => pose(item, posed.fingers[finger][bone]!)));
-    body.thumb.forEach((item, bone) => pose(item, posed.thumb[bone]!));
+    const body = this.body;
+    if (body) {
+      this.skin.color.set(view.skin);
+      // Over the bones the skin is plainly see-through. Beside a design it is too, but only its nearest surface is
+      // drawn, so where the skin folds over itself at a joint it is not darker.
+      const opacity = view.showBones ? Math.min(view.opacity, BONES_SHOWN_OPACITY) : view.opacity;
+      this.skin.transparent = opacity < 1;
+      this.skin.opacity = opacity;
+      this.skin.depthWrite = opacity >= 1;
+      this.skin.needsUpdate = true;
+      body.nearest.visible = opacity < 1 && !view.showBones;
+      // With no forearm the forearm's points are all on the crease plane, so its bones would draw as a flat plate.
+      body.bones.forEach((mesh, i) => { mesh.visible = view.showBones && (view.forearm !== null || body.fitted.bones[i]!.group !== 0); });
+      const frames = groupFrames(view.posed);
+      poseSkin(body.fitted, frames, body.positions);
+      const geometry = body.skin.geometry;
+      geometry.getAttribute('position').needsUpdate = true;
+      geometry.computeVertexNormals();
+      geometry.boundingBox = null;
+      geometry.boundingSphere = null;
+      body.bones.forEach((mesh, i) => {
+        mesh.matrix.copy(frames[body.fitted.bones[i]!.group]!);
+        mesh.matrixWorldNeedsUpdate = true;
+      });
+    }
 
     const drawn: [Vector3[], string, number][] = [
       ...view.cables.map(cable => [cable, CABLE, 3] as [Vector3[], string, number]),
@@ -211,7 +218,14 @@ export class HandLayer {
     else for (const item of [this.cup?.mesh, this.table]) if (item) item.visible = false;
     this.group.updateMatrixWorld(true);
     for (const child of this.group.children) if (child.visible && child !== this.table) this.bounds.expandByObject(child);
-    this.canvas.dataset.handShown = view.forearm ? 'person' : 'hand';
+    // Until the assets are in, the view is fitted to the hand's reach: the forearm's end, the knuckles and the tips.
+    if (!body) {
+      const { model, posed } = view;
+      for (const finger of FINGERS) this.bounds.expandByPoint(fingertip(model, posed, finger));
+      this.bounds.expandByPoint(at(posed.hand, model.palm.knuckleX)).expandByPoint(at(posed.forearm, view.forearm ? view.forearm.at(-1)!.atMm : 0));
+    }
+    if (body) this.canvas.dataset.handShown = view.forearm ? 'person' : 'hand';
+    else delete this.canvas.dataset.handShown;
 
     this.root.replaceChildren(...view.labels.map(label => {
       const element = document.createElement('div');
@@ -247,8 +261,11 @@ export class HandLayer {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.clearBody();
     this.skin.dispose();
+    this.boneMaterial.dispose();
+    this.depthOnly.dispose();
     this.root.remove();
   }
 }
