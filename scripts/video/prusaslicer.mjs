@@ -7,13 +7,16 @@
 // (Accessibility), for the terminal it runs in. It opens one viewer window, posts key
 // presses to that process alone (your pointer and keyboard stay yours), captures that
 // window alone, and closes it. The viewer runs on a settings folder of its own, so your
-// PrusaSlicer presets and account are neither read nor changed, and it asks for no sign-in.
+// presets are not changed. PrusaSlicer itself reads a saved Prusa Account sign-in from the
+// login keychain even in viewer mode, so a signed-in account is used during this step.
+// Only this script's own code leaves the keychain alone.
 //   node scripts/video/prusaslicer.mjs [--out video-out]
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
+import { seedViewerWorkflows } from './viewer-workflows.mjs';
 
 const flag = process.argv.indexOf('--out');
 const out = resolve(flag > 0 ? process.argv[flag + 1] : 'video-out');
@@ -31,7 +34,6 @@ if (!gcode) throw new Error(`No slice of the base plate under ${runs}. Record th
 const layers = readFileSync(gcode, 'utf8').split('\n;LAYER_CHANGE').length - 1;
 if (layers < 2) throw new Error(`${gcode} states no layers.`);
 
-// The settings folder is kept: on its very first start the viewer opens no window.
 const work = join(out, 'prusaslicer');
 rmSync(join(work, 'frames'), { recursive: true, force: true });
 const frames = join(work, 'frames');
@@ -56,6 +58,7 @@ writeFileSync(join(config, 'PrusaSlicerGcodeViewer.ini'), [
   `version = ${version}`, 'show_hints = 0', 'show_splash_screen = 0', 'show_estimated_times_in_dbl_slider = 1',
   'use_retina_opengl = 1', 'restore_win_position = 1', 'window_mainframe = 80; 60; 1280; 800; 0', '',
 ].join('\n'));
+seedViewerWorkflows(config, slicer);
 
 const script = (source) => execFileSync('osascript', ['-l', 'JavaScript', '-e', source]).toString().trim();
 
