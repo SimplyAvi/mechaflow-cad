@@ -17,6 +17,10 @@ There are thirteen parts to pick: head and neck, shoulder, upper arm, elbow, for
 
 One side is asked for the whole design when any part picked comes in pairs; the head and neck and the chest and back alone do not ask.
 
+## What a design for the forearm, wrist or hand leaves out
+
+A design for the forearm, wrist or hand shows the simulated body and what it wears. The arm **Layout** (its links, pulleys, cables and motors in the view, the Layout panel and the lift readout) is not offered: the Layout command and the Link, Envelope and Cable tools are unavailable, with the reason on hover, and **Draw the layout** is not on the empty design. A design for any other part (head, shoulder, upper arm, elbow, chest, leg or foot) and every design under standard robotics keep the Layout unchanged. The arm layout code stays for later arm-length work, and it is separate from the finger tension cables that open and close the fingers (`hidesArmLayout` in `src/body/person.ts`).
+
 ## What the design keeps
 
 An assembly keeps `person` (`regions`, `side`, `heightMm`) as described under [Person](document-schema.md#person). It is saved with the design, round-trips through export and import, and is absent from every design started under standard robotics.

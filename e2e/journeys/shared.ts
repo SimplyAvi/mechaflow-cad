@@ -6834,6 +6834,14 @@ export const personStart = (id: string): Step => ({
     await expect(person).toContainText('Only the checks that matter on the forearm, wrist and hand and fingers are listed');
     await person.getByRole('button', { name: 'Close the person panel' }).click();
 
+    // A design for the forearm, wrist and hand shows the body and what it wears: the arm Layout is not offered.
+    await ribbonTab(page, 'Assembly');
+    const armLayout = page.getByRole('button', { name: 'Layout', exact: true });
+    await expect(armLayout).toHaveAttribute('aria-disabled', 'true');
+    // Playwright refuses to click what is marked unavailable; the press itself is what must do nothing.
+    await armLayout.click({ force: true });
+    await expect(page.getByRole('complementary', { name: 'Layout' })).toHaveCount(0);
+
     // The upper arm has no photo measuring: it is sized from the standard proportions, scaled to a height.
     dialog = await newDesign(context);
     await dialog.getByRole('button', { name: 'Design for a person' }).click();
@@ -6850,6 +6858,9 @@ export const personStart = (id: string): Step => ({
     await panel.getByRole('spinbutton', { name: /^Standing height/ }).press('Enter');
     await expect(panel.getByRole('list', { name: /Sizes of the upper arm/ })).toContainText('33.5 cm');
     await page.screenshot({ path: context.outputPath('body-upper-arm.png') });
+    // The upper arm keeps the Layout.
+    await ribbonTab(page, 'Assembly');
+    await expect(page.getByRole('button', { name: 'Layout', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
 
     // Its Checks panel says which checks it lists, and lists them all on request.
     await ribbonTab(page, 'Analyze');

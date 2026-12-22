@@ -38,3 +38,7 @@ export const personSetup = (person: PersonBrief): string => {
   const photos = `Sized from photos of the ${regionsTitle(arm, person.side).toLowerCase()}, or from a simulated arm`;
   return rest.length ? `${photos}; the ${regionsTitle(rest, person.side).toLowerCase()} from ${proportions}.` : `${photos}.`;
 };
+
+/** Whether the arm Layout (links, pulleys, cables, motors and the lift readout) stays out of the design: a design for the forearm, wrist or hand is shown as the simulated body and what it wears, not as a machine's free-body drawing. Arm-length regions keep it for later work. */
+export const hidesArmLayout = (person: PersonBrief | null): boolean =>
+  person !== null && person.regions.some(id => id === 'forearm' || id === 'wrist' || id === 'hand');
