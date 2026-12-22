@@ -8,6 +8,7 @@ import type { AssemblyDocument, MeasuredReference } from '../../precision/docume
 import { METRIC } from '../../units/units';
 import type { MeasureSession } from '../useMeasure';
 import { withReference } from '../reference';
+import { ASSIST_DEFAULTS } from './assist';
 import { withHandAssistSettings } from './parts';
 import { StandardPanel } from './StandardPanel';
 import { fitCuff, makeStep, updateToStandard } from './standard';
@@ -64,7 +65,7 @@ describe('the hand assist standard panel', () => {
 
   it('opens on the cuff once measured, with the code, what it decided and why', () => {
     const calls = open(assemblyFor(arm('arm-12')));
-    expect(screen.getByText(/^HS1-[0-9A-F]{4}-[0-9A-F]{4}$/)).toBeInTheDocument();
+    expect(screen.getByText(/^HS2-[0-9A-F]{4}-[0-9A-F]{4}$/)).toBeInTheDocument();
     expect(step(1)).toHaveAccessibleName(/done$/);
     expect(step(2)).toHaveAttribute('aria-current', 'step');
     expect(within(panel()).getByRole('heading', { level: 3 })).toHaveTextContent('Fit the forearm cuff');
@@ -91,7 +92,8 @@ describe('the hand assist standard panel', () => {
   });
 
   it('says what fails and what to change, and leaves the export until it passes', () => {
-    const calls = open(built(assemblyFor(arm('arm-24'))));
+    // A wearer who raises the wrist only 25° cannot open the large hand: the wrist reach check fails.
+    const calls = open(built(withHandAssistSettings(assemblyFor(arm('arm-24')), { ...ASSIST_DEFAULTS, wristRaiseDeg: 25 })));
     expect(within(panel()).getByRole('heading', { level: 3 })).toHaveTextContent('Check wrist effort and finger force');
     expect(step(6)).toHaveAccessibleName(/fails$/);
     expect(panel()).toHaveTextContent('1 of 14 checks fail');
@@ -116,12 +118,14 @@ describe('the hand assist standard panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play the cup grab' }));
     expect(ticked.onPlay).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Export the parts' }));
-    expect(ticked.onExport).toHaveBeenCalledWith(expect.objectContaining({ code: expect.stringMatching(/^HS1-/) }));
+    expect(ticked.onExport).toHaveBeenCalledWith(expect.objectContaining({ code: expect.stringMatching(/^HS2-/) }));
   });
 
   it('walks a large hand from its sizes to its parts, and a fix to the wearer’s figures keeps the checks in view', () => {
     render(<Harness start={withReference(assemblyFor(arm('arm-24')), { ...measured(arm('arm-24')), hand: undefined }) as AssemblyDocument} />);
     const title = () => within(panel()).getByRole('heading', { level: 3 });
+    // A clinician measured a 25° raise: the hand cannot open by that.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Comfortable wrist raise (°)' }), { target: { value: '25' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use the simulated hand, 218 mm by 99 mm' }));
     expect(title()).toHaveTextContent('Fit the forearm cuff');
     fireEvent.click(screen.getByRole('button', { name: 'Fit the cuff…' }));

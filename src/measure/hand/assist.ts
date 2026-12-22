@@ -200,7 +200,7 @@ function openAt(tables: CableTables, finger: Finger): number | null {
   return high;
 }
 
-const projected = (ring: RingPlace) => ring.lengthMm * ring.skinMm;
+const projected = (ring: RingPlace) => ring.lengthMm * ring.bearingMm;
 const kPa = (newtons: number, mm2: number) => newtons / mm2 * 1000;
 
 /** Work out every figure for a layout and settings. */
@@ -411,14 +411,14 @@ function jointRangeCheck(settings: HandAssistSettings): Check {
   };
 }
 
-/** The cable against the skin of the fingers over every pose of the grab. */
+/** The cable and every lining against the skin of the lifelike hand over every pose of the grab. */
 function skinCheck(figures: AssistFigures, openLimit: number): Check {
   const { finger, clearMm } = skinClearance(figures.layout, openLimit);
   const pass = clearMm >= -SKIN_TOLERANCE_MM;
   return {
     id: 'nothing-through-skin', label: 'Nothing passes through the skin', pass,
-    basis: 'The skin is an ellipse about each finger bone as wide and as deep as it was measured; the cable lies on a tongue above it. The cup and the table are checked in the cup grab, where each bone stays clear of both.',
-    text: pass ? `Over every pose from the wrist at rest to raised, the cable stays ${fixed(Math.max(0, clearMm), 1)} mm or more outside the skin of every finger.`
+    basis: 'The skin is the lifelike hand’s (MakeHuman’s base mesh, CC0), cut across each finger bone and across the palm. Each ring’s lining and the back-of-hand lining are made to lie on it, and the cable lies on a tongue above it. This check measures the cable; the project’s tests confirm the linings on the sample hands. The cup and the table are checked in the cup grab, where each bone stays clear of both.',
+    text: pass ? `Over every pose from the wrist at rest to raised, the cable stays ${fixed(Math.max(0, clearMm), 1)} mm or more outside the skin of every finger. Each lining is made to lie on the skin of the straight finger.`
       : `The ${fingerNames[finger].toLowerCase()}’s cable passes ${fixed(-clearMm, 1)} mm into the skin at some pose. Make the rings and tongues stand further off the finger.`,
   };
 }

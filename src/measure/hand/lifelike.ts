@@ -8,7 +8,7 @@
 import { Matrix4 } from 'three';
 import { AXIS_HEIGHT_MM, type Oval } from '../armShape';
 import manifestJson from './myoHand.json';
-import type { HandModel, PosedHand } from './handShape';
+import { palmTarget, type HandModel, type PosedHand } from './handShape';
 
 interface Layout { offset: number; length: number; type: 'Float32Array' | 'Uint16Array' | 'Uint8Array' }
 interface Row { x: number; yc: number; zc: number; hw: number; hd: number }
@@ -101,7 +101,7 @@ export function fitBody(assets: HandAssets, model: HandModel, forearm: { atMm: n
   for (let i = 0; i < manifest.skin.vertexCount; i++) cutC = Math.max(cutC, assets.skin.positions[i * 3]!);
   const armLength = forearm ? forearm.at(-1)!.atMm : 0;
   const armStretch = armLength / cutC;
-  const { wrist, palm } = model;
+  const { wrist } = model;
 
   /** A point of the forearm or palm, taken to the measured section there, in the arm's coordinates. */
   const section = (x: number, y: number, z: number): [number, number, number] => {
@@ -112,16 +112,16 @@ export function fitBody(assets: HandAssets, model: HandModel, forearm: { atMm: n
       target = forearm ? ovalAt(forearm, xa) : { hw: wrist.widthMm / 2, hd: wrist.depthMm / 2 };
     } else {
       xa = x * handStretch;
-      const share = Math.min(1, Math.max(0, xa / model.fingers.middle.knuckle.x));
-      target = {
-        hw: (wrist.widthMm + (palm.widthMm - wrist.widthMm) * Math.min(1, share * 1.6)) / 2,
-        hd: (wrist.depthMm + (palm.depthMm - wrist.depthMm) * share) / 2,
-      };
+      const t = palmTarget(model, xa);
+      target = { hw: t.halfWidth, hd: t.halfDepth };
     }
-    // The skin's sections are squarer than the measured ovals: drawn at their own corners they would stand out past the
-    // cuff and the back-of-hand piece, which are made to the oval. A corner is drawn on the oval, where the section's own
-    // extremes (r = 1) are unmoved.
-    const u = (y - row.yc) / row.hw, v = (z - row.zc) / row.hd, r = Math.max(1, Math.hypot(u, v));
+    // The forearm's sections are squarer than the measured ovals: drawn at their own corners they would stand out past the
+    // cuff, which is made to the oval, so a corner is drawn on the oval. The hand is not squeezed: the back-of-hand piece
+    // and the rings are made to the skin as it is (fit.ts), except the thumb's side of the palm: the thumb's base is placed from
+    // the model, not the skin, and its web there runs wider than the breadth measured across the knuckles.
+    const u = (y - row.yc) / row.hw, v = (z - row.zc) / row.hd;
+    const squeeze = x > 0 || (u < 0 && v < 0);
+    const r = squeeze ? Math.max(1, Math.hypot(u, v)) : 1;
     // The arm's middle line is AXIS_HEIGHT_MM above the floor, where the fingers, the measured arm and the parts are.
     return [xa, (u / r) * target.hw, AXIS_HEIGHT_MM + (v / r) * target.hd];
   };

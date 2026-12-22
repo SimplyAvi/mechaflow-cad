@@ -40,15 +40,15 @@ export const handSizesOf = (reference: MeasuredReference | undefined): HandSizes
 const PALM = 0.47;
 /** The middle finger's three bones, knuckle to tip, the last with its pad: with the palm they make the hand's length. */
 const MIDDLE_SEGMENTS = [0.245, 0.155, 0.13] as const;
-interface FingerShares { length: number; setBack: number; across: number; width: number; spreadDeg: number; stagger: number }
+interface FingerShares { length: number; setBack: number; across: number; width: number; spreadDeg: number }
 /** Each finger against the middle one: its length, how far its knuckle sits back toward the wrist (of L), where it is
  * across the knuckles from the middle of the hand toward the thumb (of B), how wide it is (of B), how far it fans
- * out toward the little finger held straight, and which of two places along the first bone its piece takes. */
+ * out toward the little finger held straight. */
 const SHARES: Readonly<Record<Finger, FingerShares>> = {
-  index: { length: 0.93, setBack: 0.012, across: 0.375, width: 0.225, spreadDeg: -6, stagger: 0 },
-  middle: { length: 1, setBack: 0, across: 0.125, width: 0.23, spreadDeg: 0, stagger: 1 },
-  ring: { length: 0.96, setBack: 0.018, across: -0.125, width: 0.215, spreadDeg: 5, stagger: 0 },
-  little: { length: 0.78, setBack: 0.06, across: -0.375, width: 0.19, spreadDeg: 12, stagger: 1 },
+  index: { length: 0.93, setBack: 0.012, across: 0.375, width: 0.225, spreadDeg: -6 },
+  middle: { length: 1, setBack: 0, across: 0.125, width: 0.23, spreadDeg: 0 },
+  ring: { length: 0.96, setBack: 0.018, across: -0.125, width: 0.215, spreadDeg: 5 },
+  little: { length: 0.78, setBack: 0.06, across: -0.375, width: 0.19, spreadDeg: 12 },
 };
 /** How deep a finger is for its width, and how much narrower the middle and end bones are than the first. */
 const DEPTH_SHARE = 0.85, SEGMENT_WIDTH = [1, 0.9, 0.82] as const;
@@ -82,8 +82,6 @@ export interface FingerModel {
   /** Toward the little finger, with the finger straight, rad, already turned to the hand's side. */
   spreadRad: number;
   segments: [Segment, Segment, Segment];
-  /** Neighbouring fingers alternate, 0 and 1, so pieces side by side on the first bones can be set apart. */
-  stagger: 0 | 1;
 }
 export interface ThumbModel { base: Vector3; direction: Vector3; segments: [Segment, Segment, Segment] }
 
@@ -118,7 +116,7 @@ export function handModel(sizes: HandSizes, reference?: MeasuredReference): Hand
     })) as FingerModel['segments'];
     return [finger, {
       finger, knuckle: new Vector3(knuckleX + share.setBack * L, toThumb * share.across * B, AXIS_HEIGHT_MM + KNUCKLE_LIFT * palmDepth),
-      spreadRad: toThumb * share.spreadDeg * DEG, segments, stagger: share.stagger as 0 | 1,
+      spreadRad: toThumb * share.spreadDeg * DEG, segments,
     } satisfies FingerModel];
   })) as Record<Finger, FingerModel>;
   const thumbWidth = THUMB.width * B;
@@ -135,6 +133,17 @@ export function handModel(sizes: HandSizes, reference?: MeasuredReference): Hand
         index, lengthMm: bone * L, widthMm: thumbWidth * SEGMENT_WIDTH[index]!, depthMm: thumbWidth * SEGMENT_WIDTH[index]! * DEPTH_SHARE,
       })) as ThumbModel['segments'],
     },
+  };
+}
+
+/** The measured size the hand's skin is drawn to at a place along it (`xMm` from the wrist crease, negative toward the
+ * fingers): half its width and half its depth, from the wrist's section to the palm's at the knuckles. */
+export function palmTarget(model: HandModel, xMm: number): { halfWidth: number; halfDepth: number } {
+  const { wrist, palm, fingers } = model;
+  const share = Math.min(1, Math.max(0, xMm / fingers.middle.knuckle.x));
+  return {
+    halfWidth: (wrist.widthMm + (palm.widthMm - wrist.widthMm) * Math.min(1, share * 1.6)) / 2,
+    halfDepth: (wrist.depthMm + (palm.depthMm - wrist.depthMm) * share) / 2,
   };
 }
 
