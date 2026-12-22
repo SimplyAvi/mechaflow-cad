@@ -9,13 +9,13 @@ The 3D workspace builds bosses, revolves, lofts, cuts, holes, keyways, ring groo
 | Piece | Role |
 | --- | --- |
 | `src/kernel/evaluate.ts` | Rebuilds a part's features in order, names faces and edges, and returns meshes. Frees every kernel shape before returning. |
-| `src/kernel/worker.ts`, `client.ts` | The worker and the renderer's side of it. A worker that dies or hangs (30 s to evaluate, 120 s to load) is replaced on the next request. |
+| `src/kernel/worker.ts`, `client.ts` | The worker and the renderer's side of it. The worker is given one request at a time, in the order asked, and a worker that dies or hangs (30 s to evaluate, 120 s to load, each counted from when the worker starts on that request) is replaced on the next request. A request waiting behind other parts' builds is not timed while it waits, so a slow computer building many parts does not restart the kernel. |
 | `src/kernel/assembly.ts` | One request for a whole assembly: builds each component's exact solid, moves it into place, compares every pair whose boxes meet (`common` volume above 0.5 mm³ is an overlap, touching is not), and writes the STEP file. 120 s limit. |
 | `src/precision/useKernel.ts` | Which parts need building, a cache of every solid in use and a few recent ones, and the loading and error states. |
 
 The document stays the source of truth. It stores features and references, never meshes or kernel shapes, so a saved part is rebuilt when it is opened.
 
-A [print file](slicing.md#the-mesh) does not build its part a second time. The worker writes each rebuilt solid out as binary BREP and keeps it (32 MB at most, oldest dropped first), and a print mesh of the same features reads it back, which takes milliseconds and gives the triangles a fresh build would. While the rebuild is still under way, `client.ts` holds the print mesh's request until it is done, so the mesh's 30 s limit does not run through that build. A worker that was restarted has nothing kept and builds the part again.
+A [print file](slicing.md#the-mesh) does not build its part a second time. The worker writes each rebuilt solid out as binary BREP and keeps it (32 MB at most, oldest dropped first), and a print mesh of the same features reads it back, which takes milliseconds and gives the triangles a fresh build would. A print mesh asked while its part is being rebuilt goes to the worker after that build, so it reads the solid the build left and its 30 s limit does not run through the build. A worker that was restarted has nothing kept and builds the part again.
 
 The kernel is downloaded only when it is needed: when a part has a plane, a feature that changes the solid, a revolve, a loft, a second extrusion or a sketch on a face, or when one of those panels opens, or a sketch is started on a solid. A part that is one plain extrusion is drawn without it.
 
