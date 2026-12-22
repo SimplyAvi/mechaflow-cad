@@ -132,10 +132,14 @@ describe('the relaxed wrist pulls the fingers shut', () => {
 
   it('holds every joint in MyoHand’s range, and says which is out when the wrist is raised past its own', () => {
     expect(figures.checks.find(check => check.id === 'joint-ranges')).toMatchObject({ pass: true });
-    const settings = { ...ASSIST_DEFAULTS, wristRaiseDeg: 60 };
-    const check = assistFigures(layout, settings).checks.find(item => item.id === 'joint-ranges')!;
-    expect(check.pass).toBe(false);
-    expect(check.text).toMatch(/wrist is raised 60° but a wrist goes 45° up at most/);
+    // A wrist goes about 70° (AAOS joint motion chart); MyoHand's own stops at 45°, past which the pull is held.
+    const at60 = assistFigures(layout, { ...ASSIST_DEFAULTS, wristRaiseDeg: 60 }).checks.find(item => item.id === 'joint-ranges')!;
+    expect(at60.pass).toBe(true);
+    expect(at60.text).toMatch(/MyoHand's own wrist stops at 45°.*held at its 45° figure/);
+    expect(relaxedPull('middle', 60)).toEqual(relaxedPull('middle', 45));
+    const at80 = assistFigures(layout, { ...ASSIST_DEFAULTS, wristRaiseDeg: 80 }).checks.find(item => item.id === 'joint-ranges')!;
+    expect(at80.pass).toBe(false);
+    expect(at80.text).toMatch(/wrist is raised 80° but a wrist goes 70° up at most/);
   });
 
   it('keeps every cable outside the skin, and fails it when the eyelets sit on the bone', () => {

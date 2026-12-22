@@ -10,11 +10,11 @@ import { Vector3 } from 'three';
 import { itemById } from '../../library/catalog';
 import { DEFAULT_CABLE_FACTOR, DEFAULT_TERMINATION_SHARE } from '../../layout/cables';
 import { WRIST_DEFAULTS } from '../../precision/wrist';
-import { CABLE_ITEM_ID, cablePath, deviceLayout, KEEL, pathLength, poseAt, turns, type DeviceLayout, type RingPlace } from './device';
+import { CABLE_ITEM_ID, cablePath, entryIndex, deviceLayout, KEEL, pathLength, poseAt, turns, type DeviceLayout, type RingPlace } from './device';
 import { CLOSED_DEG, FINGERS, fingerNames, poseHand, toRadians, type Finger, type HandModel, type HandPose } from './handShape';
-import { flexionJoints, MIDDLE_JOINT_MAX_DEG } from './myoJoints';
+import { flexionJoints, MIDDLE_JOINT_MAX_DEG, MYO_WRIST_RANGE_DEG, WRIST_EXTENSION_MAX_DEG } from './myoJoints';
 import { manifest } from './lifelike';
-import { MYO_WRIST_RANGE_DEG, wristPullN } from './wristPull';
+import { wristPullN } from './wristPull';
 import { skinClearance } from './skin';
 
 export interface HandAssistSettings {
@@ -145,8 +145,6 @@ export interface CableTables {
 }
 
 const span = (points: readonly Vector3[], from: number, to: number) => pathLength(points.slice(from, to + 1));
-/** The first point inside the hand piece. */
-export const entryIndex = (layout: DeviceLayout, points: readonly Vector3[]) => points.length - (layout.routes.index.length - 2);
 
 export function cableTables(layout: DeviceLayout): CableTables {
   const { model } = layout;
@@ -389,7 +387,7 @@ function checksOf(figures: AssistFigures, settings: HandAssistSettings, openLimi
       basis: `${brand} The limit for wearing it longer than 8 hours.`,
       text: `The springs alone press up to ${pressure(steadyPress)} under a middle ring, against ${SKIN.longMmHg} mmHg for all-day wear.`,
     },
-    jointRangeCheck(figures, settings),
+    jointRangeCheck(settings),
     skinCheck(figures, openLimit),
     {
       id: 'spring-travel', label: 'Spring travel', pass: figures.layout.housing.travelMm + spring.coil.outsideMm * 1.5 <= 610,
@@ -400,22 +398,16 @@ function checksOf(figures: AssistFigures, settings: HandAssistSettings, openLimi
 }
 
 
-const JOINT_NAMES = ['knuckle', 'middle joint', 'end joint'] as const;
-
-/** MyoHand's joint ranges against the pose a stuck hand is drawn in and the wrist the wearer raises to. */
-function jointRangeCheck(figures: AssistFigures, settings: HandAssistSettings): Check {
-  const closed = [CLOSED_DEG.mcp, CLOSED_DEG.pip, CLOSED_DEG.dip];
-  const over: string[] = [];
-  for (const finger of FINGERS) flexionJoints(finger).forEach((joint, i) => {
-    if (closed[i]! > joint.flexDeg + 1e-9) over.push(`the ${fingerNames[finger].toLowerCase()}’s ${JOINT_NAMES[i]} closes ${closed[i]}° but bends ${joint.flexDeg.toFixed(0)}° at most`);
-  });
-  if (settings.wristRaiseDeg > MYO_WRIST_RANGE_DEG) over.push(`the wrist is raised ${settings.wristRaiseDeg}° but a wrist goes ${MYO_WRIST_RANGE_DEG}° up at most`);
-  const widest = Math.max(...FINGERS.map(finger => flexionJoints(finger)[1].flexDeg));
+/** The pose a stuck hand is drawn in and the wrist the wearer raises to, against what joints and wrists do. The drawn pose
+ * against MyoHand's finger ranges is held by lifelike.test.ts; only the wrist raise is a setting that can leave its range. */
+function jointRangeCheck(settings: HandAssistSettings): Check {
+  const raise = settings.wristRaiseDeg, widest = Math.max(...FINGERS.map(finger => flexionJoints(finger)[1].flexDeg));
+  const pass = raise <= WRIST_EXTENSION_MAX_DEG;
   return {
-    id: 'joint-ranges', label: 'Joints stay in their range', pass: over.length === 0,
-    basis: `MyoHand's joint ranges (MyoHub/myo_sim, Apache-2.0; ${`commit ${manifest.sources.myoHand!.commit.slice(0, 7)}`}), with the middle joint's widened to ${MIDDLE_JOINT_MAX_DEG}° as the American Academy of Orthopaedic Surgeons' joint motion chart gives it (Green and Heckman, 1994).`,
-    text: over.length ? `Past what a hand can do: ${over.join('; ')}.`
-      : `A stuck hand is drawn closed ${CLOSED_DEG.mcp}° at the knuckle, ${CLOSED_DEG.pip}° at the middle joint and ${CLOSED_DEG.dip}° at the end joint, inside what MyoHand's joints bend (the middle joint up to ${widest.toFixed(0)}°), and the wrist rises ${settings.wristRaiseDeg}° of the ${MYO_WRIST_RANGE_DEG}° it goes.`,
+    id: 'joint-ranges', label: 'Joints stay in their range', pass,
+    basis: `MyoHand's finger joint ranges (MyoHub/myo_sim, Apache-2.0; commit ${manifest.sources.myoHand!.commit.slice(0, 7)}), with the middle joint's widened to ${MIDDLE_JOINT_MAX_DEG}° and the wrist's to ${WRIST_EXTENSION_MAX_DEG}° up, as the American Academy of Orthopaedic Surgeons' joint motion chart gives them (Green and Heckman, 1994).`,
+    text: !pass ? `Past what a hand can do: the wrist is raised ${raise}° but a wrist goes ${WRIST_EXTENSION_MAX_DEG}° up at most.`
+      : `A stuck hand is drawn closed ${CLOSED_DEG.mcp}° at the knuckle, ${CLOSED_DEG.pip}° at the middle joint and ${CLOSED_DEG.dip}° at the end joint, inside what MyoHand's joints bend (the middle joint up to ${widest.toFixed(0)}°), and the wrist rises ${raise}° of the ${WRIST_EXTENSION_MAX_DEG}° it goes.${raise > MYO_WRIST_RANGE_DEG ? ` MyoHand's own wrist stops at ${MYO_WRIST_RANGE_DEG}°, so past that the wrist's pull on the fingers is held at its ${MYO_WRIST_RANGE_DEG}° figure and may be undercounted.` : ''}`,
   };
 }
 

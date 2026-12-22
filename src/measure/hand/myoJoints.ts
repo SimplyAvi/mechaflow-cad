@@ -23,6 +23,13 @@ const FLEXION_JOINT: Record<JointGroup, readonly [string, string, string]> = {
  */
 export const MIDDLE_JOINT_MAX_DEG = 100;
 
+/** How far MyoHand's wrist goes either way, read from its flexion_r joint: past that the relaxed-wrist pull table holds its
+ * last row. */
+export const MYO_WRIST_RANGE_DEG = Math.round(Math.max(...source.joints.find(item => item.name === 'flexion_r')!.rangeRad.map(r => Math.abs(r)) ) * 180 / Math.PI);
+
+/** How far a living wrist extends: about 70°, from the same joint motion chart as the middle joint's range. */
+export const WRIST_EXTENSION_MAX_DEG = 70;
+
 export interface FlexionJoint {
   name: string;
   /** The most it bends toward the palm, degrees, and the most it goes the other way. */

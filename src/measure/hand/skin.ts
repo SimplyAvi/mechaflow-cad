@@ -1,9 +1,8 @@
 /* Whether anything the design lays on the hand goes through its skin. A finger's skin is an ellipse about each bone, as
  * wide and as deep as the bone's measured size; a cable that lies on it is outside by at least the tongue under it. */
 import { Vector3 } from 'three';
-import { cablePath, type DeviceLayout } from './device';
+import { cablePath, entryIndex, type DeviceLayout } from './device';
 import { closedPose, FINGERS, poseHand, toRadians, type Finger } from './handShape';
-import { entryIndex } from './assist';
 
 /** How far into the skin a point lies, mm: negative outside. Only points beside the bone count; past its ends the joint's own geometry is drawn. */
 export function skinDepthMm(local: Vector3, lengthMm: number, widthMm: number, depthMm: number): number | null {

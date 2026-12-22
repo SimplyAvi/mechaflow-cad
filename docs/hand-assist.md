@@ -104,7 +104,7 @@ The section shows each figure with a plain pass or fail and where its limit come
 | Wrist up opens the hand | Every finger is fully open by the wrist raise given (35° unless changed). |
 | Wrist effort to open | The torque the wrist must lift while opening, counting the relaxed wrist's own pull on the fingers, is within the effort given (1 N·m unless changed). |
 | Cable strength | The worst tension while opening is within the cable's breaking load, less its splices and a safety factor. |
-| Joints stay in their range | A stuck hand's closed pose and the wrist raise given are inside MyoHand's joint ranges (the finger middle joint widened to 100°, the wrist 45° up). |
+| Joints stay in their range | A stuck hand's closed pose and the wrist raise given are inside MyoHand's joint ranges (the finger middle joint widened to 100° and the wrist to 70° up, from the American Academy of Orthopaedic Surgeons' joint motion chart; MyoHand's own wrist stops at 45°, past which the wrist's pull is held at its 45° figure). |
 | Nothing passes through the skin | Over every pose from the wrist at rest to raised, no cable lies more than 0.5 mm inside the skin of a finger. The cup and the table are checked in the cup grab. |
 | Skin under the middle rings, the first rings and the knuckle tongues | The pressure while the hand is pulled open is within 50 mmHg, the limit for an orthosis worn under 8 hours. A ring too small for the pull says what pull it can take. |
 | Skin under the hand piece | The press of the back-of-hand piece is within 50 mmHg. |

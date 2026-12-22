@@ -9,8 +9,6 @@ import type { Finger } from './handShape';
 
 interface Row { wristDeg: number; torqueNm: [number, number]; curlDeg: [number, number] }
 const rows = pullJson.rows as unknown as ({ wristDeg: number } & Record<Finger, Omit<Row, 'wristDeg'>>)[];
-/** MyoHand's wrist goes 45° each way: past that the table holds its last row. */
-export const MYO_WRIST_RANGE_DEG = 45;
 
 /** The pull of the relaxed wrist on a finger's knuckle and middle joint, toward the palm, at MyoHand's own size, with the
  * wrist `wristDeg` above level (below, negative), and how far those joints curl if the finger is let go. */
