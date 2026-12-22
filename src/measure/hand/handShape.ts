@@ -56,7 +56,10 @@ const DEPTH_SHARE = 0.85, SEGMENT_WIDTH = [1, 0.9, 0.82] as const;
 const PALM_DEPTH = 0.32, KNUCKLE_LIFT = 0.12;
 /** The wrist bends about an axis this far past the crease toward the fingers, of L, at the arm's middle height. */
 const WRIST_AXIS = 0.05;
-/** A hand stuck closed: how far each joint is bent, degrees. Closure 1 is this, 0 is straight. */
+/** A hand stuck closed: how far each joint is bent, degrees. Closure 1 is this, 0 is straight. Each is within the
+ * range MyoHand gives the joint, the middle one's widened to 100° (myoJoints.ts). The bones bend about the hand's y axis,
+ * not MyoHand's axes, which tilt up to 28° from it: the cable formulas, the placed parts and their checks are worked out
+ * for that bend, and the lifelike skin follows whichever. */
 export const CLOSED_DEG = { mcp: 70, pip: 95, dip: 55 } as const;
 /** The thumb, held still by its strap: its base (from the crease, of L; toward the thumb, of B; below the middle, of
  * the palm's depth), its three bones (of L), its width (of B) and the way it points. */

@@ -11,6 +11,8 @@ export function useMeasure(documents: Documents) {
   const typing = useRef<{ field: string; made: CadDocument } | null>(null);
   /** The reading whose row has the focus, marked in the view. */
   const [focused, setFocused] = useState<string | null>(null);
+  /** Whether the hand is drawn see-through over its bones, in the rest view and in the cup grab. */
+  const [showBones, setShowBones] = useState(false);
   /** The documents whose arm is not shown in the view. */
   const [hiddenIn, setHiddenIn] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -39,6 +41,7 @@ export function useMeasure(documents: Documents) {
     /** Leaving a field ends its step, so typing in it again is a new one. */
     endField: () => { typing.current = null; },
     focused, setFocused,
+    showBones, setShowBones,
     hidden: document !== undefined && hiddenIn.has(document.id),
     setHidden(hide: boolean) {
       if (!document) return;

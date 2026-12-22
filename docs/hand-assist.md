@@ -17,6 +17,8 @@ Open **Measure arm** on an assembly with a measured arm and accept its forearm c
 
 They are saved with the measured arm (`hand` in the [document schema](document-schema.md)). The hand's bones, their widths, where the thumb sits and how far a stuck finger curls are worked out from these two sizes, from average adult proportions (`src/measure/hand/handShape.ts`).
 
+The hand and forearm are drawn lifelike, bones under a skin, by [the lifelike hand](lifelike-hand.md); "Show bones" makes the skin see-through.
+
 **Propose hand assist** adds five proposals to review:
 
 1. Finger rings.
