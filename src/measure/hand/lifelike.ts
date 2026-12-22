@@ -6,7 +6,7 @@
  * pose then carries those points with the bone's frame and blends them by the skin's weights, so a knuckle stays a
  * knuckle wherever the finger is. A left hand is the right one mirrored across the hand. */
 import { Matrix4 } from 'three';
-import type { Oval } from '../armShape';
+import { AXIS_HEIGHT_MM, type Oval } from '../armShape';
 import manifestJson from './myoHand.json';
 import type { HandModel, PosedHand } from './handShape';
 
@@ -62,7 +62,6 @@ export function loadHandAssets(): Promise<HandAssets> {
 /* ---- Fitting ---- */
 
 /** The groups in the order of the assets' weights: the forearm, the hand, each finger's three bones, the thumb's. */
-export const GROUP_COUNT = manifest.groups.length;
 const SECTION_GROUPS = 2;
 
 const rowAt = (rows: Row[], x: number): Row => {
@@ -119,7 +118,12 @@ export function fitBody(assets: HandAssets, model: HandModel, forearm: { atMm: n
         hd: (wrist.depthMm + (palm.depthMm - wrist.depthMm) * share) / 2,
       };
     }
-    return [xa, ((y - row.yc) / row.hw) * target.hw, ((z - row.zc) / row.hd) * target.hd];
+    // The skin's sections are squarer than the measured ovals: drawn at their own corners they would stand out past the
+    // cuff and the back-of-hand piece, which are made to the oval. A corner is drawn on the oval, where the section's own
+    // extremes (r = 1) are unmoved.
+    const u = (y - row.yc) / row.hw, v = (z - row.zc) / row.hd, r = Math.max(1, Math.hypot(u, v));
+    // The arm's middle line is AXIS_HEIGHT_MM above the floor, where the fingers, the measured arm and the parts are.
+    return [xa, (u / r) * target.hw, AXIS_HEIGHT_MM + (v / r) * target.hd];
   };
 
   const segment = (group: number) => {

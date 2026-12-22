@@ -149,7 +149,8 @@ export class HandLayer {
     geometry.setIndex(new BufferAttribute(fitted.indices, 1));
     const skin = new Mesh(geometry, this.skin), nearest = new Mesh(geometry, this.depthOnly);
     skin.renderOrder = 2;
-    nearest.renderOrder = 1;
+    // After the lines (5), so cables, strips and straps behind the skin still show through it.
+    nearest.renderOrder = 6;
     for (const mesh of [skin, nearest]) { mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; this.group.add(mesh); }
     const bones = fitted.bones.map(bone => {
       const boneGeometry = new BufferGeometry();
@@ -191,7 +192,8 @@ export class HandLayer {
       this.skin.depthWrite = opacity >= 1;
       this.skin.needsUpdate = true;
       body.nearest.visible = opacity < 1 && !view.showBones;
-      for (const mesh of body.bones) mesh.visible = view.showBones;
+      // With no forearm the forearm's points are all on the crease plane, so its bones would draw as a flat plate.
+      body.bones.forEach((mesh, i) => { mesh.visible = view.showBones && (view.forearm !== null || body.fitted.bones[i]!.group !== 0); });
       const frames = groupFrames(view.posed);
       poseSkin(body.fitted, frames, body.positions);
       const geometry = body.skin.geometry;

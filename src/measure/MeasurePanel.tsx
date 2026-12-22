@@ -292,10 +292,10 @@ export function MeasurePanel({ session, document, documents: given, units, locke
           <input type="checkbox" checked={!session.hidden} onChange={event => session.setHidden(!event.target.checked)} />
           Show the arm in the view
         </label>
-        <label className="measure-check">
+        {reference.hand && !session.hidden && <label className="measure-check">
           <input type="checkbox" checked={session.showBones} onChange={event => session.setShowBones(event.target.checked)} />
           Show bones
-        </label>
+        </label>}
         <p className="measure-note">The measured arm is health information. It is saved with this design and left out of downloaded or exported copies unless you choose to include it. The one exception is the hand assist standard's exported parts, whose design sheet states the hand and wrist sizes, the forearm girth and the wearer's figures. It is never a part: it has no weight and is not printed.</p>
         <button type="button" className="measure-remove" disabled={locked || !document.measuredReference} onClick={onRemove}>Remove measurements</button>
       </section>
