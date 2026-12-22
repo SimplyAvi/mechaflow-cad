@@ -19,7 +19,7 @@ const FLEXION_JOINT: Record<JointGroup, readonly [string, string, string]> = {
  * The widest bend of a finger's middle joint. MyoHand stops it at 90°, but a stuck-closed hand is drawn with the
  * middle joint at 95°, and a living finger goes further: the American Academy of Orthopaedic Surgeons' joint motion
  * chart (Green and Heckman, The Clinical Measurement of Joint Motion, 1994) gives the proximal interphalangeal joint
- * 0° to 100°. So that joint's range is widened to 100° and no other range is.
+ * 0° to 100°. So that joint's range is widened to 100°; the only other range widened is the wrist's extension, WRIST_EXTENSION_MAX_DEG.
  */
 export const MIDDLE_JOINT_MAX_DEG = 100;
 
