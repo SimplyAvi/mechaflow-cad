@@ -85,7 +85,7 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
   await expect(checks.getByRole('listitem').first()).toContainText('Wrist effort to open');
   if (!rerun && hand.fails.length) {
     // Plain words: how many fail, which, and what to change.
-    await expect(panel).toContainText(`${hand.fails.length} of 12 checks fail. The design is not to the standard until they pass.`);
+    await expect(panel).toContainText(`${hand.fails.length} of 14 checks fail. The design is not to the standard until they pass.`);
     for (const label of hand.fails) await expect(checks.getByRole('listitem').filter({ hasText: label })).toContainText('Fail');
     await expect(panel.getByRole('button', { name: 'Next step' })).toBeEnabled();
     await panel.getByRole('textbox', { name: hand.fix!.field }).fill(hand.fix!.value);
@@ -94,7 +94,7 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
       await panel.getByRole('button', { name: 'Update to these measurements' }).click();
     }
   }
-  await expect(panel).toContainText('All 12 checks pass. This design is to the standard.');
+  await expect(panel).toContainText('All 14 checks pass. This design is to the standard.');
   await page.screenshot({ path: context.outputPath(`hand-standard-${hand.name}-checks${rerun ? '-rerun' : ''}.png`) });
   await panel.getByRole('button', { name: 'Next step' }).click();
   await expect(title).toHaveText('Try the cup grab and export the parts');

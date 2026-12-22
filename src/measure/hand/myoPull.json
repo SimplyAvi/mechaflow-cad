@@ -1,0 +1,823 @@
+{
+ "source": "MyoHub/myo_sim myohand_r, muscles relaxed, gravity off",
+ "mujoco": "4.2.0",
+ "rows": [
+  {
+   "wristDeg": -45,
+   "index": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     1.26,
+     1.06
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     1.7,
+     1.12
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     1.69,
+     1.02
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     -0.0
+    ],
+    "curlDeg": [
+     0.81,
+     0.41
+    ]
+   }
+  },
+  {
+   "wristDeg": -40,
+   "index": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     1.03,
+     0.84
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     1.35,
+     0.89
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     1.35,
+     0.81
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     -0.0
+    ],
+    "curlDeg": [
+     0.62,
+     0.15
+    ]
+   }
+  },
+  {
+   "wristDeg": -35,
+   "index": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.8,
+     0.63
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     1.02,
+     0.67
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     1.01,
+     0.6
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     -0.0
+    ],
+    "curlDeg": [
+     0.44,
+     0.0
+    ]
+   }
+  },
+  {
+   "wristDeg": -30,
+   "index": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.57,
+     0.42
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.67,
+     0.44
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.67,
+     0.4
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     -0.0
+    ],
+    "curlDeg": [
+     0.29,
+     0.0
+    ]
+   }
+  },
+  {
+   "wristDeg": -25,
+   "index": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.29,
+     0.19
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.31,
+     0.2
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.3,
+     0.18
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     -0.0
+    ],
+    "curlDeg": [
+     0.13,
+     0.0
+    ]
+   }
+  },
+  {
+   "wristDeg": -20,
+   "index": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.0,
+     -0.0
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     0.0
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     -0.0
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     -0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     -0.0
+    ]
+   }
+  },
+  {
+   "wristDeg": -15,
+   "index": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.0,
+     -0.0
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     0.0
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     0.0
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     -0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "wristDeg": -10,
+   "index": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.0,
+     -0.0
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     0.0
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     0.0
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     -0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "wristDeg": -5,
+   "index": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.0,
+     -0.0
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     0.0
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     0.0
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     -0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "wristDeg": 0,
+   "index": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.0,
+     0.0
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.0,
+     0.0
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.0,
+     0.0
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "wristDeg": 5,
+   "index": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     0.0,
+     -0.0
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     1e-05,
+     1e-05
+    ],
+    "curlDeg": [
+     0.01,
+     0.01
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     -0.0
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     -0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "wristDeg": 10,
+   "index": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     -0.0
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     0.00031,
+     0.00027
+    ],
+    "curlDeg": [
+     2.05,
+     2.15
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.23,
+     -0.01
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     -0.0
+    ],
+    "curlDeg": [
+     -0.11,
+     -0.0
+    ]
+   }
+  },
+  {
+   "wristDeg": 15,
+   "index": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.0,
+     -0.0
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     0.00098,
+     0.00088
+    ],
+    "curlDeg": [
+     4.39,
+     4.69
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.48,
+     -0.01
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     -0.0
+    ],
+    "curlDeg": [
+     -0.22,
+     -0.0
+    ]
+   }
+  },
+  {
+   "wristDeg": 20,
+   "index": {
+    "torqueNm": [
+     9e-05,
+     7e-05
+    ],
+    "curlDeg": [
+     0.45,
+     0.35
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     0.00199,
+     0.00178
+    ],
+    "curlDeg": [
+     6.5,
+     7.02
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.75,
+     -0.01
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -0.34,
+     -0.0
+    ]
+   }
+  },
+  {
+   "wristDeg": 25,
+   "index": {
+    "torqueNm": [
+     0.00049,
+     0.00035
+    ],
+    "curlDeg": [
+     1.98,
+     1.68
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     0.00329,
+     0.00294
+    ],
+    "curlDeg": [
+     8.11,
+     9.07
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -1.91,
+     -0.01
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.0001,
+     6e-05
+    ],
+    "curlDeg": [
+     3.12,
+     1.86
+    ]
+   }
+  },
+  {
+   "wristDeg": 30,
+   "index": {
+    "torqueNm": [
+     0.00117,
+     0.00084
+    ],
+    "curlDeg": [
+     3.47,
+     3.01
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     0.00484,
+     0.00432
+    ],
+    "curlDeg": [
+     9.66,
+     11.0
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     -0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -2.49,
+     -0.01
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.00035,
+     0.00021
+    ],
+    "curlDeg": [
+     7.91,
+     4.74
+    ]
+   }
+  },
+  {
+   "wristDeg": 35,
+   "index": {
+    "torqueNm": [
+     0.00211,
+     0.00151
+    ],
+    "curlDeg": [
+     4.8,
+     4.26
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     0.00662,
+     0.00591
+    ],
+    "curlDeg": [
+     11.1,
+     12.75
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     0.0,
+     0.0
+    ],
+    "curlDeg": [
+     -2.34,
+     0.33
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.00071,
+     0.00043
+    ],
+    "curlDeg": [
+     12.28,
+     7.52
+    ]
+   }
+  },
+  {
+   "wristDeg": 40,
+   "index": {
+    "torqueNm": [
+     0.00329,
+     0.00235
+    ],
+    "curlDeg": [
+     5.84,
+     5.33
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     0.00872,
+     0.00776
+    ],
+    "curlDeg": [
+     12.33,
+     14.29
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     0.0001,
+     0.00011
+    ],
+    "curlDeg": [
+     -0.61,
+     2.4
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.00118,
+     0.00071
+    ],
+    "curlDeg": [
+     16.19,
+     10.1
+    ]
+   }
+  },
+  {
+   "wristDeg": 45,
+   "index": {
+    "torqueNm": [
+     0.00481,
+     0.00342
+    ],
+    "curlDeg": [
+     7.82,
+     8.34
+    ]
+   },
+   "middle": {
+    "torqueNm": [
+     0.01154,
+     0.01018
+    ],
+    "curlDeg": [
+     13.58,
+     17.84
+    ]
+   },
+   "ring": {
+    "torqueNm": [
+     0.00031,
+     0.00034
+    ],
+    "curlDeg": [
+     0.15,
+     6.31
+    ]
+   },
+   "little": {
+    "torqueNm": [
+     0.00175,
+     0.00105
+    ],
+    "curlDeg": [
+     19.72,
+     12.37
+    ]
+   }
+  }
+ ]
+}

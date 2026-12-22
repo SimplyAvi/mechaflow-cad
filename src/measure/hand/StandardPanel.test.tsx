@@ -94,7 +94,7 @@ describe('the hand assist standard panel', () => {
     const calls = open(built(assemblyFor(arm('arm-24'))));
     expect(within(panel()).getByRole('heading', { level: 3 })).toHaveTextContent('Check wrist effort and finger force');
     expect(step(6)).toHaveAccessibleName(/fails$/);
-    expect(panel()).toHaveTextContent('1 of 12 checks fail');
+    expect(panel()).toHaveTextContent('1 of 14 checks fail');
     const checks = screen.getByRole('list', { name: 'Every check, wrist effort and finger force first' });
     expect(within(checks).getAllByRole('listitem')[0]).toHaveTextContent('Wrist effort to open');
     fireEvent.change(screen.getByRole('textbox', { name: 'Comfortable wrist raise (°)' }), { target: { value: '40' } });
@@ -132,7 +132,7 @@ describe('the hand assist standard panel', () => {
       fireEvent.click(screen.getByRole('button', { name: made }));
       expect(title()).toHaveTextContent(next);
     }
-    expect(panel()).toHaveTextContent('1 of 12 checks fail');
+    expect(panel()).toHaveTextContent('1 of 14 checks fail');
     // The wearer's measured raise, typed: the view stays where it is typed, and says to update the pieces it changes.
     fireEvent.change(screen.getByRole('textbox', { name: 'Comfortable wrist raise (°)' }), { target: { value: '40' } });
     expect(title()).toHaveTextContent('Check wrist effort and finger force');
@@ -142,7 +142,7 @@ describe('the hand assist standard panel', () => {
     expect(step(4)).toHaveAccessibleName(/needs an update$/);
     fireEvent.click(screen.getByRole('button', { name: 'Update to these measurements' }));
     expect(title()).toHaveTextContent('Check wrist effort and finger force');
-    expect(panel()).toHaveTextContent('All 12 checks pass. This design is to the standard.');
+    expect(panel()).toHaveTextContent('All 14 checks pass. This design is to the standard.');
     fireEvent.click(screen.getByRole('button', { name: 'Next step' }));
     expect(screen.getByRole('button', { name: 'Play the cup grab' })).toBeEnabled();
   });

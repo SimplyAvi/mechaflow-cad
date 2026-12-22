@@ -102,8 +102,10 @@ The section shows each figure with a plain pass or fail and where its limit come
 | Check | Passes when |
 | --- | --- |
 | Wrist up opens the hand | Every finger is fully open by the wrist raise given (35° unless changed). |
-| Wrist effort to open | The torque the wrist must lift while opening is within the effort given (1 N·m unless changed). |
+| Wrist effort to open | The torque the wrist must lift while opening, counting the relaxed wrist's own pull on the fingers, is within the effort given (1 N·m unless changed). |
 | Cable strength | The worst tension while opening is within the cable's breaking load, less its splices and a safety factor. |
+| Joints stay in their range | A stuck hand's closed pose and the wrist raise given are inside MyoHand's joint ranges (the finger middle joint widened to 100°, the wrist 45° up). |
+| Nothing passes through the skin | Over every pose from the wrist at rest to raised, no cable lies more than 0.5 mm inside the skin of a finger. The cup and the table are checked in the cup grab. |
 | Skin under the middle rings, the first rings and the knuckle tongues | The pressure while the hand is pulled open is within 50 mmHg, the limit for an orthosis worn under 8 hours. A ring too small for the pull says what pull it can take. |
 | Skin under the hand piece | The press of the back-of-hand piece is within 50 mmHg. |
 | Pull on a finger at rest | The spring alone pulls a finger with at most 200 g (1.96 N), the most for a steady pull. |
@@ -112,6 +114,12 @@ The section shows each figure with a plain pass or fail and where its limit come
 | Spring travel | Each coil's travel fits its strip, and the spring lasts its rated 13,000 cycles. The section shows how many months that is at the grasps a day given (100 unless changed). |
 
 The pressure and finger-pull limits come from Brand and Hollister, *Clinical Mechanics of the Hand*, 3rd ed., 1999, as quoted by Punsola-Izard et al., [J Clin Med 2023;12(8):2855](https://doi.org/10.3390/jcm12082855).
+
+### The wrist's own pull on the fingers
+
+A relaxed hand's fingers curl as the wrist rises, because the finger tendons run over it. Raising a relaxed MyoHand's wrist 40° curls the middle finger's knuckle about 14° and its middle joint about 14° (12° and 14° over the level-wrist rest). The cable has to beat that on top of the stuck finger's stiffness.
+
+`src/measure/hand/myoPull.json` is a table of that pull for each finger and wrist angle, read from MyoHand with muscles relaxed (`scripts/hand-assets/passive-pull.py`, MuJoCo 4.2.0, run once; the app does not load MuJoCo). `src/measure/hand/wristPull.ts` looks it up and turns the torque on a finger's knuckle and middle joint into the tension the cable must add, over the knuckle radii the cable bends round, scaled to the hand's size. It is up to about 0.5 N on a median hand's middle finger and next to nothing on the ring finger, and is added to the opening pull at every step of the opening. It comes from a healthy hand: a stuck-closed hand pulls harder, which this does not count.
 
 The pull that straightens a finger is a setting (1.2 N unless changed), an assumption to be checked on the person. A finger is taken to start opening at half of it.
 
@@ -130,7 +138,7 @@ The figures stay on show so the gap is plain. The hand assist never adds a motor
 | Hand | Size | At the starting settings | What fixes it |
 | --- | --- | --- | --- |
 | `arm-01` | small | Fails: skin under the middle rings and the middle knuckles, about 70 mmHg at a 1.2 N pull. | A 0.8 N pull. |
-| `arm-12` | median | All checks pass: about 0.7 mm of cable per degree, up to 2.7 N of cable tension, 0.38 N on a finger at rest, up to 47 mmHg on the skin, 0.89 N springs lasting about 4 months. | Nothing. |
+| `arm-12` | median | All checks pass: about 0.7 mm of cable per degree, up to 3 N of cable tension, 0.38 N on a finger at rest, up to 47 mmHg on the skin, 0.89 N springs lasting about 4 months. | Nothing. |
 | `arm-24` | large | Fails: wrist reach, open only at about 36° with 35° given. | A 40° wrist raise. |
 
 ## The cup grab
@@ -164,6 +172,7 @@ The section says when the hand, the cuff or a figure has changed since the hand 
 | The hand from its two sizes, posed | `src/measure/hand/handShape.ts` |
 | Where every ring, guide, the keel and the housing go, and each cable's path | `src/measure/hand/device.ts` |
 | The cable tables, figures and checks | `src/measure/hand/assist.ts` |
+| The relaxed wrist's pull on the fingers, and the skin clearance | `src/measure/hand/wristPull.ts`, `src/measure/hand/myoPull.json` and `src/measure/hand/skin.ts` |
 | The parts, the proposals and updating | `src/measure/hand/parts.ts` |
 | The cup grab's steps | `src/measure/hand/sim.ts` |
 | What the 3D view draws | `src/measure/hand/view.ts` and `src/measure/hand/HandLayer.ts` |

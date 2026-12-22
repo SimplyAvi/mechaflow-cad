@@ -1,6 +1,6 @@
 # Lifelike simulated hand
 
-The forearm and hand drawn in the 3D view, the cup grab and the hand assist standard are a simulated person, not a free body diagram: MyoHand's bones under a MakeHuman skin, both fitted to the measured hand and forearm. It is for looking at and only moves the way today's cable formulas move it; there is no musculoskeletal engine.
+The forearm and hand drawn in the 3D view, the cup grab and the hand assist standard are a simulated person, not a free body diagram: MyoHand's bones under a MakeHuman skin, both fitted to the measured hand and forearm. It moves the way the cable formulas move it, with the relaxed wrist's own pull on the fingers added from a table read from MyoHand ([the hand assist](hand-assist.md#the-wrists-own-pull-on-the-fingers)); there is no musculoskeletal engine in the app.
 
 - **Skeleton.** 29 bones from MyoHand, scaled per bone to the measured finger segment lengths and breadths and the hand's palm, and per section along the forearm to the measured oval. The left hand mirrors the right.
 - **Skin.** The base mesh's hand and forearm, bound to those bones with four weights per vertex, so knuckles, creases and nails move with the joints. Posing is linear-blend skinning on the CPU each time the hand is set (`src/measure/hand/lifelike.ts`).

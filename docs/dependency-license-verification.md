@@ -75,3 +75,4 @@ If any answer is unclear, keep the candidate optional or mark it `uncertain` in 
 - One range is widened from MyoHand's: the finger middle joint, 90° to 100°, from the American Academy of Orthopaedic Surgeons joint motion chart (Green and Heckman, *The Clinical Measurement of Joint Motion*, 1994), so a stuck-closed middle joint at 95° is in range.
 - Runs locally, needs no account, key or paid service.
 - Reviewed 2026-12-21 by a MechaFlow CAD coding agent.
+- Relaxed-wrist pull table (`src/measure/hand/myoPull.json`): read once by `scripts/hand-assets/passive-pull.py` from the same MyoHand commit with MuJoCo 4.2.0 (Apache-2.0, Google DeepMind, PyPI `mujoco`), muscles at zero activation, gravity off. Only the derived numbers ship; neither MuJoCo nor the script runs in the app. Runs locally, needs no account, key or paid service. Reviewed 2026-12-22 by a MechaFlow CAD coding agent.
