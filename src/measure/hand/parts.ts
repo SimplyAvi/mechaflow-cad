@@ -134,8 +134,8 @@ function joins(oval: Oval, from: number, to: number, margin = SLIVER_DEG): numbe
 }
 /** A direction an edge ends at, moved onto a join less than a sliver from it inside an edge drawn from it toward one of
  * `toward`. `along` draws no sliver: its arc runs on past such a join round the next circle, which an end left short of
- * the join is not on, and the profile check refuses the arc. A join outside every edge is never moved to, so an outline
- * that already draws keeps every point. */
+ * the join is not on, and the profile check refuses the arc unless the end is within a hundredth of a degree or so. A
+ * join outside every edge is never moved to. */
 function onJoin(oval: Oval, degrees: number, ...toward: number[]): number {
   const near = toward.flatMap(other => joins(oval, degrees, other, 0))
     .filter(join => join !== degrees && Math.abs(join - degrees) < SLIVER_DEG)

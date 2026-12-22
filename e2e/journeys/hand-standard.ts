@@ -7,19 +7,19 @@ import { newDesign, openWorkspace } from './shared';
 interface Hand {
   arm: string;
   side: 'Left' | 'Right';
-  /** What its step and pictures are named by. */
-  size: 'small' | 'median' | 'large' | 'right';
+  /** What its pictures, and a left hand's step, are named by: a left hand's size, or the right hand's side. */
+  name: 'small' | 'median' | 'large' | 'right';
   fails: string[];
   fix?: { field: string; value: string; remakes: boolean };
 }
 
 const HANDS: readonly Hand[] = [
-  { arm: '01', side: 'Left', size: 'small', fails: ['Skin under the middle rings', 'Middle knuckles, under the tongues'], fix: { field: 'Pull that straightens a finger (N)', value: '0.8', remakes: false } },
-  { arm: '12', side: 'Left', size: 'median', fails: [] },
-  { arm: '24', side: 'Left', size: 'large', fails: ['Wrist up opens the hand'], fix: { field: 'Comfortable wrist raise (°)', value: '40', remakes: true } },
+  { arm: '01', side: 'Left', name: 'small', fails: ['Skin under the middle rings', 'Middle knuckles, under the tongues'], fix: { field: 'Pull that straightens a finger (N)', value: '0.8', remakes: false } },
+  { arm: '12', side: 'Left', name: 'median', fails: [] },
+  { arm: '24', side: 'Left', name: 'large', fails: ['Wrist up opens the hand'], fix: { field: 'Comfortable wrist raise (°)', value: '40', remakes: true } },
 ];
 /** A right hand whose spring housing ends a fraction of a degree short of where two of the cuff's arcs meet. */
-const RIGHT_HAND: Hand = { arm: '14', side: 'Right', size: 'right', fails: [] };
+const RIGHT_HAND: Hand = { arm: '14', side: 'Right', name: 'right', fails: [] };
 
 /** The files in a ZIP the app wrote, each stored as it is. */
 function unzip(bytes: Buffer): Map<string, Buffer> {
@@ -95,7 +95,7 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
     }
   }
   await expect(panel).toContainText('All 12 checks pass. This design is to the standard.');
-  await page.screenshot({ path: context.outputPath(`hand-standard-${hand.size}-checks${rerun ? '-rerun' : ''}.png`) });
+  await page.screenshot({ path: context.outputPath(`hand-standard-${hand.name}-checks${rerun ? '-rerun' : ''}.png`) });
   await panel.getByRole('button', { name: 'Next step' }).click();
   await expect(title).toHaveText('Try the cup grab and export the parts');
 
@@ -121,8 +121,8 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
 }
 
 const handStandard = (hand: Hand): Step => ({
-  id: `hand-standard.${hand.size}`,
-  title: `The ${hand.size} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}and taken through again to the same design code and the same exported files`,
+  id: `hand-standard.${hand.name}`,
+  title: `The ${hand.name} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}and taken through again to the same design code and the same exported files`,
   run: async (context) => {
     const { expect, memory } = context;
     const first = await throughTheStandard(context, hand, false);
@@ -144,7 +144,7 @@ const handStandard = (hand: Hand): Step => ({
     // Three hands, three designs.
     const others = Object.entries(memory).filter(([key]) => key.startsWith('hand-standard-code-')).map(([, code]) => code);
     expect(others).not.toContain(first.code);
-    memory[`hand-standard-code-${hand.size}`] = first.code;
+    memory[`hand-standard-code-${hand.name}`] = first.code;
   },
 });
 
