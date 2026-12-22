@@ -55,7 +55,7 @@ The design is a function of these inputs only, all saved with the design:
 
 Nothing random, no date and no file name goes into it. The **design code**, `HS1-XXXX-XXXX`, is a digest of everything the steps decided and every piece drawn. It shows at the top of the panel and heads the design sheet. Two designs with the same code are the same design; any change to an input that changes a decision changes the code.
 
-## The three simulated hands
+## The simulated hands
 
 The standard is tested end to end on three [simulated arms](sample-arms.md), all left arms:
 
@@ -65,12 +65,15 @@ The standard is tested end to end on three [simulated arms](sample-arms.md), all
 | `arm-12`, 193 by 88 mm | median | Every check passes. | None. |
 | `arm-24`, 218 by 99 mm | large | Fails: wrist up opens the hand, open only past the 35° given. | A 40° comfortable raise. The keel deepens, so the cables and the springs are made again. |
 
+It is also tested on one right arm, `arm-14`, whose spring housing ends a fraction of a degree short of where two of the cuff's arcs meet. Every check passes on it at the starting figures.
+
 ## Tests
 
-- `src/measure/hand/standard.test.ts`: the three hands give the same design and code on every run; any input that changes a decision changes the code; every step decides and says why; the steps go in order as the pieces are made, and an update follows a changed figure.
+- `src/measure/hand/standard.test.ts`: the three hands give the same design and code on every run; any input that changes a decision changes the code; every step decides and says why; the steps go in order as the pieces are made, the right hand's included, and an update follows a changed figure.
 - `src/measure/hand/standardExport.test.ts`: each printed part once with its count, and the same sheet every time.
 - `src/measure/hand/StandardPanel.test.tsx`: the panel on each step, the cuff's questions, a failing check and its fix, and the export behind the clinician check.
 - The `hand-standard` [gate journey](design-acceptance-gate.md) takes each of the three hands through the whole standard in the app, from its photos to its exported ZIP, twice from a fresh design, and requires the same design code and the same ZIP, byte for byte, both times.
+- The `hand-standard-right` gate journey takes the right hand through the whole standard in the app once, from its photos to its exported ZIP.
 
 ## Code
 

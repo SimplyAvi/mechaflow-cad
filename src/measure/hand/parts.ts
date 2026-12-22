@@ -121,13 +121,26 @@ const centerOf = ({ oval, mirror, liftMm }: Round, degrees: number): Uv => {
   const arc = arcFacing(oval, degrees * DEG);
   return [mirror * arc.centerU, arc.centerV + liftMm];
 };
-/** Where the oval's own arcs meet between two directions, in the order met going from the first to the second. */
-function joins(oval: Oval, from: number, to: number): number[] {
+/** A join nearer an edge's end than this, degrees, gets no arc of its own between it and the end: it would be a sliver. */
+const SLIVER_DEG = 0.5;
+/** Where the oval's own arcs meet between two directions, at least `margin` degrees inside them, in the order met going
+ * from the first to the second. */
+function joins(oval: Oval, from: number, to: number, margin = SLIVER_DEG): number[] {
   const [low, high] = [Math.min(from, to), Math.max(from, to)];
   const found = oval.arcs.flatMap(arc => [-2, -1, 0, 1, 2].map(turn => arc.from / DEG + 360 * turn))
-    .filter(degrees => degrees > low + 0.5 && degrees < high - 0.5);
+    .filter(degrees => degrees > low + margin && degrees < high - margin);
   const unique = [...new Set(found.map(degrees => Number(degrees.toFixed(6))))].sort((a, b) => a - b);
   return from <= to ? unique : unique.reverse();
+}
+/** A direction an edge ends at, moved onto a join less than a sliver from it inside an edge drawn from it toward one of
+ * `toward`. `along` draws no sliver: its arc runs on past such a join round the next circle, which an end left short of
+ * the join is not on, and the profile check refuses the arc unless the end is within a hundredth of a degree or so. A
+ * join outside every edge is never moved to. */
+function onJoin(oval: Oval, degrees: number, ...toward: number[]): number {
+  const near = toward.flatMap(other => joins(oval, degrees, other, 0))
+    .filter(join => join !== degrees && Math.abs(join - degrees) < SLIVER_DEG)
+    .sort((a, b) => Math.abs(a - degrees) - Math.abs(b - degrees));
+  return near[0] ?? degrees;
 }
 /** Arcs round the oval `out` from the skin, from one direction to another, starting at the point `start` already drawn
  * and ending at `end`, or at a new point. Returns the point it ends at. */
@@ -144,8 +157,9 @@ function along(sketch: Sketcher, round: Round, start: string, from: number, to: 
   return last;
 }
 /** A band round the oval from `inner` to `outer` over a span of directions, its ends rounded or square, with any holes. */
-function bandSketch(id: string, name: string, planeId: string, round: Round, [from, to]: readonly [number, number], inner: number, outer: number,
+function bandSketch(id: string, name: string, planeId: string, round: Round, span: readonly [number, number], inner: number, outer: number,
   ends: 'round' | 'square', holes: readonly { center: Uv; diameterMm: number }[] = []): SketchFeature {
+  const from = onJoin(round.oval, span[0], span[1]), to = onJoin(round.oval, span[1], from);
   const sketch = sketcher(id, name, planeId);
   const first = sketch.point(at(round, from, outer));
   const outerEnd = along(sketch, round, first, from, to, outer);
@@ -258,7 +272,10 @@ function shellShape(part: PartDocument, layout: DeviceLayout, key: string): Draw
 
 /** The cover over the cable channel: a curved roof on two feet, open at both ends for the cables. */
 function coverShape(part: PartDocument, layout: DeviceLayout, key: string): Drawn {
-  const { handPiece } = layout, round = handRound(layout), [from, to] = handPiece.coverDeg, foot = PIECE.footDeg;
+  const { handPiece } = layout, round = handRound(layout), { oval } = round;
+  const from = onJoin(oval, handPiece.coverDeg[0], handPiece.coverDeg[1]), to = onJoin(oval, handPiece.coverDeg[1], from);
+  // Each foot's inner end is an end of two edges, the foot's and the roof's underside, one on either side of it.
+  const [fromFoot, toFoot] = [onJoin(oval, from + PIECE.footDeg, from, to), onJoin(oval, to - PIECE.footDeg, from, to)];
   const roof = handOut + PIECE.channelMm, top = roof + PIECE.coverWallMm;
   const sketch = sketcher(`${key}/section`, 'Cover section', datum(part, 'YZ'));
   const start = sketch.point(at(round, from, handOut));
@@ -267,13 +284,13 @@ function coverShape(part: PartDocument, layout: DeviceLayout, key: string): Draw
   const over = along(sketch, round, up, from, to, top);
   const down = sketch.point(at(round, to, handOut));
   sketch.line(over, down);
-  const footEnd = along(sketch, round, down, to, to - foot, handOut);
-  const underRoof = sketch.point(at(round, to - foot, roof));
+  const footEnd = along(sketch, round, down, to, toFoot, handOut);
+  const underRoof = sketch.point(at(round, toFoot, roof));
   sketch.line(footEnd, underRoof);
-  const back = along(sketch, round, underRoof, to - foot, from + foot, roof);
-  const otherFoot = sketch.point(at(round, from + foot, handOut));
+  const back = along(sketch, round, underRoof, toFoot, fromFoot, roof);
+  const otherFoot = sketch.point(at(round, fromFoot, handOut));
   sketch.line(back, otherFoot);
-  along(sketch, round, otherFoot, from + foot, from, handOut, start);
+  along(sketch, round, otherFoot, fromFoot, from, handOut, start);
   const section = sketch.done();
   return { name: 'Cable cover', features: [section, extrude(`${key}/cover`, 'Cover', section.id, handPiece.coverToMm)], body: `${key}/cover`, color: COLORS.cover, material: RIGID, manufacturing: standing };
 }

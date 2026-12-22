@@ -1,8 +1,8 @@
 // @vitest-environment node
 /* The hand assist standard worked out for a small, a median and a large simulated hand: the same inputs give the same
  * design and code every time, any change to an input changes it, every step says what it decided and why, and a
- * design takes the steps in order as its pieces are made. The whole path in the app is the gate's hand-standard
- * journey. */
+ * design takes the steps in order as its pieces are made, a right hand whose spring housing ends by a join included.
+ * The whole path in the app is the gate's hand-standard and hand-standard-right journeys. */
 import { describe, expect, it } from 'vitest';
 import { newAssembly, type Proposal } from '../../precision/documents';
 import { withReference } from '../reference';
@@ -124,5 +124,18 @@ describe('the hand assist standard', () => {
     expect(progress().current).toBe('cables');
     assembly = updateToStandard(assembly, []);
     expect(progress().states).toMatchObject({ cuff: 'done', rings: 'done', cables: 'done', springs: 'done' });
+  });
+
+  it('makes every piece for sample arm 14’s right hand, whose spring housing ends just short of a join in the cuff', () => {
+    // Making any step draws every proposed piece, so the rings wait on a housing section that ends 0.08° short of where
+    // two of the cuff's arcs meet closing as drawn.
+    let assembly = fitCuff(assemblyFor(arm('arm-14')));
+    const progress = () => standardProgress(assembly, [], standardDesign(inputsOf(assembly)!));
+    assembly = makeStep(assembly, 'rings');
+    expect(progress().states).toMatchObject({ rings: 'done', cables: 'next' });
+    expect(progress().current).toBe('cables');
+    assembly = makeStep(assembly, 'cables');
+    assembly = makeStep(assembly, 'springs');
+    expect(progress().states).toMatchObject({ cables: 'done', springs: 'done', checks: 'pass', make: 'next' });
   });
 });

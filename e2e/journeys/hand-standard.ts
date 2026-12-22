@@ -3,19 +3,23 @@ import type { Journey, Step, StepContext } from '../gate/types';
 import { newDesign, openWorkspace } from './shared';
 
 /** A simulated hand, what fails on it at the standard's starting figures, and the wearer's measured figure that
- * makes it pass (docs/hand-assist-standard.md, "The three simulated hands"). */
+ * makes it pass (docs/hand-assist-standard.md, "The simulated hands"). */
 interface Hand {
   arm: string;
-  size: 'small' | 'median' | 'large';
+  side: 'Left' | 'Right';
+  /** What its pictures, and a left hand's step, are named by: a left hand's size, or the right hand's side. */
+  name: 'small' | 'median' | 'large' | 'right';
   fails: string[];
   fix?: { field: string; value: string; remakes: boolean };
 }
 
 const HANDS: readonly Hand[] = [
-  { arm: '01', size: 'small', fails: ['Skin under the middle rings', 'Middle knuckles, under the tongues'], fix: { field: 'Pull that straightens a finger (N)', value: '0.8', remakes: false } },
-  { arm: '12', size: 'median', fails: [] },
-  { arm: '24', size: 'large', fails: ['Wrist up opens the hand'], fix: { field: 'Comfortable wrist raise (°)', value: '40', remakes: true } },
+  { arm: '01', side: 'Left', name: 'small', fails: ['Skin under the middle rings', 'Middle knuckles, under the tongues'], fix: { field: 'Pull that straightens a finger (N)', value: '0.8', remakes: false } },
+  { arm: '12', side: 'Left', name: 'median', fails: [] },
+  { arm: '24', side: 'Left', name: 'large', fails: ['Wrist up opens the hand'], fix: { field: 'Comfortable wrist raise (°)', value: '40', remakes: true } },
 ];
+/** A right hand whose spring housing ends a fraction of a degree short of where two of the cuff's arcs meet. */
+const RIGHT_HAND: Hand = { arm: '14', side: 'Right', name: 'right', fails: [] };
 
 /** The files in a ZIP the app wrote, each stored as it is. */
 function unzip(bytes: Buffer): Map<string, Buffer> {
@@ -30,7 +34,7 @@ function unzip(bytes: Buffer): Map<string, Buffer> {
 }
 
 /**
- * One way through the standard, as a person takes it: a design for the left hand, the simulated arm's photos read,
+ * One way through the standard, as a person takes it: a design for the hand's side, the simulated arm's photos read,
  * the simulated hand's sizes taken, the cuff fitted, the rings, cables and springs made, the checks read, the cup grab
  * played and the parts exported. The first time the wearer's figure is typed when a check fails, as a clinician would
  * measure it; the second time it is typed first, as it would be once known.
@@ -42,7 +46,7 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
   await dialog.getByRole('button', { name: 'Design for a person' }).click();
   await dialog.getByRole('button', { name: 'Hand and fingers', exact: true }).click();
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await dialog.getByRole('radio', { name: 'Left' }).check();
+  await dialog.getByRole('radio', { name: hand.side }).check();
   await expect(dialog).toContainText('Then the hand assist standard takes it, in seven steps');
   await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
   await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: new RegExp(`^Sample arm ${hand.arm}:`) }).click();
@@ -91,7 +95,7 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
     }
   }
   await expect(panel).toContainText('All 12 checks pass. This design is to the standard.');
-  await page.screenshot({ path: context.outputPath(`hand-standard-${hand.size}-checks${rerun ? '-rerun' : ''}.png`) });
+  await page.screenshot({ path: context.outputPath(`hand-standard-${hand.name}-checks${rerun ? '-rerun' : ''}.png`) });
   await panel.getByRole('button', { name: 'Next step' }).click();
   await expect(title).toHaveText('Try the cup grab and export the parts');
 
@@ -117,8 +121,8 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
 }
 
 const handStandard = (hand: Hand): Step => ({
-  id: `hand-standard.${hand.size}`,
-  title: `The ${hand.size} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}and taken through again to the same design code and the same exported files`,
+  id: `hand-standard.${hand.name}`,
+  title: `The ${hand.name} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}and taken through again to the same design code and the same exported files`,
   run: async (context) => {
     const { expect, memory } = context;
     const first = await throughTheStandard(context, hand, false);
@@ -140,7 +144,7 @@ const handStandard = (hand: Hand): Step => ({
     // Three hands, three designs.
     const others = Object.entries(memory).filter(([key]) => key.startsWith('hand-standard-code-')).map(([, code]) => code);
     expect(others).not.toContain(first.code);
-    memory[`hand-standard-code-${hand.size}`] = first.code;
+    memory[`hand-standard-code-${hand.name}`] = first.code;
   },
 });
 
@@ -149,4 +153,21 @@ export const handStandardJourney: Journey = {
   id: 'hand-standard',
   title: 'The hand assist standard, from a simulated hand’s photos to its parts, the same every time',
   steps: HANDS.map(handStandard),
+};
+
+/** The standard on a right hand, taken through once. A journey of its own: the three left hands' job has no room for
+ * a fourth step (docs/design-acceptance-gate.md, "Time limits"). */
+export const handStandardRightJourney: Journey = {
+  id: 'hand-standard-right',
+  title: 'The hand assist standard on a right hand, from its photos to its parts',
+  steps: [{
+    id: 'hand-standard-right.arm-14',
+    title: 'A right hand (sample arm 14), whose spring housing ends by a join in the cuff, taken through the hand assist standard from its photos to its exported parts',
+    run: async (context) => {
+      const { zip, code } = await throughTheStandard(context, RIGHT_HAND, false);
+      const files = unzip(zip);
+      context.expect([...files.keys()].filter(name => name.endsWith('.stl'))).toHaveLength(26);
+      context.expect(files.get(`hand-assist-${code}/design-sheet.md`)?.toString()).toContain('| Which hand | Right |');
+    },
+  }],
 };
