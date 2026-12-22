@@ -6838,7 +6838,8 @@ export const personStart = (id: string): Step => ({
     await ribbonTab(page, 'Assembly');
     const armLayout = page.getByRole('button', { name: 'Layout', exact: true });
     await expect(armLayout).toHaveAttribute('aria-disabled', 'true');
-    await armLayout.click();
+    // Playwright refuses to click what is marked unavailable; the press itself is what must do nothing.
+    await armLayout.click({ force: true });
     await expect(page.getByRole('complementary', { name: 'Layout' })).toHaveCount(0);
 
     // The upper arm has no photo measuring: it is sized from the standard proportions, scaled to a height.
