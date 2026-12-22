@@ -206,11 +206,15 @@ export const handAssist: Actions = {
 
   'hand-open': {
     actions: async ({ page, expect }) => {
-      await panel(page).getByRole('button', { name: 'Next step' }).click();
-      await openGrab(page, expect);
-      await cut(async () => { await readStarts(page); await frameHand(page); });
+      // Opening the grab, reading where its steps start and zooming on the hand all happen out of the film, so the wrist rises as its sentence begins.
+      await cut(async () => {
+        await panel(page).getByRole('button', { name: 'Next step' }).click();
+        await openGrab(page, expect);
+        await readStarts(page);
+        await frameHand(page);
+      });
       await sentence(page, 1);
-      await moveGrab(page, 'Wrist up', 'Reach', 0.08, 0.6);
+      await moveGrab(page, 'Wrist up', 'Reach', 0.05, 0.6);
       await moveGrab(page, 'Reach', 'Wrist down', 0.62, 0.97);
     },
     check: async ({ page, expect }) => {
@@ -233,11 +237,11 @@ export const handAssist: Actions = {
       await sentence(page, 1);
       await grab(page).getByRole('button', { name: 'Show bones' }).click();
       await sentence(page, 2);
-      await moveGrab(page, 'Wrist up', 'Wrist down', 0.3, 0.97);
+      await moveGrab(page, 'Wrist up', 'Reach', 0.31, 0.97);
     },
     check: async ({ page, expect }) => {
       await expect(grab(page).getByRole('button', { name: 'Show bones' })).toHaveAttribute('aria-pressed', 'true');
-      await expect(grab(page)).toContainText('Wrist down: the cables give back');
+      await expect(grab(page)).toContainText('Reach: the wrist stays up, so the hand stays open');
     },
   },
 

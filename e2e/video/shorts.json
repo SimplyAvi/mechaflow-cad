@@ -109,7 +109,7 @@
         "id": "hand-bones",
         "title": "The bones under the skin",
         "narration": "The skin is a lifelike hand, over a real set of hand bones. Show the bones, and the skin turns see-through. Now the same grab plays again. The rings and linings sit round the finger bones, and the cables run over the knuckles, where they really would. The fingers open as the wrist rises, bone by bone, and still nothing is powered.",
-        "expected": "Show bones is on, and after the grab is moved through wrist up and reach the bar reads Wrist down with its caption."
+        "expected": "Show bones is on, and after the grab is moved through wrist up the bar reads Reach with its caption."
       },
       {
         "id": "hand-outro",
