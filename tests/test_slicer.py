@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import json
+import shlex
 import struct
 import sys
 import time
@@ -21,8 +22,7 @@ from mechaflow_api.slicer import prusa
 ORIGIN = "http://127.0.0.1:5173"
 REAL_PROGRAM = prusa.find_program()
 
-FAKE = """#!{python}
-import json, sys, pathlib
+FAKE = """import json, sys, pathlib
 args = sys.argv[1:]
 if args == ["--help"]:
     print("PrusaSlicer-9.9.9 based on Slic3r")
@@ -88,10 +88,19 @@ def client(app):
 @pytest.fixture
 def fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     if sys.platform == "win32":
-        pytest.skip("The stand-in is a script with a shebang line.")
+        pytest.skip("The stand-in is a shell script.")
     log = tmp_path / "args.json"
+    script = tmp_path / "prusa-slicer.py"
+    script.write_text(FAKE.format(log=str(log)))
+    # A shebang line cannot name an interpreter whose path holds a space, such as a
+    # virtual environment under a folder like "Application Support", so the shell starts it.
+    # Python is reached through such a folder here, so runs whose own path has no space,
+    # as in CI, still fail if the stand-in goes back to naming it on a shebang line.
+    python = tmp_path / "Application Support" / "python"
+    python.parent.mkdir()
+    python.symlink_to(sys.executable)
     program = tmp_path / "prusa-slicer"
-    program.write_text(FAKE.format(python=sys.executable, log=str(log)))
+    program.write_text(f'#!/bin/sh\nexec {shlex.quote(str(python))} {shlex.quote(str(script))} "$@"\n')
     program.chmod(0o755)
     monkeypatch.setenv(prusa.PROGRAM_VARIABLE, str(program))
     monkeypatch.delenv(prusa.CONFIG_VARIABLE, raising=False)
