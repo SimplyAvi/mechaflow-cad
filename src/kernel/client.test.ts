@@ -63,26 +63,30 @@ describe('the kernel worker client', () => {
     expect(workers).toHaveLength(2);
   });
 
-  it('asks for a print mesh only once its part’s rebuild is done, so the wait is not on the mesh’s time limit', async () => {
+  // Bug: a limit counted from asking cut off builds still waiting in line, and the restart failed every request.
+  it('times each request from when the worker starts on it, not while it waits behind other builds', async () => {
+    vi.useFakeTimers();
+    // As the real worker does, one request after another; here 20 s each, so the last ends 60 s after it was asked.
+    let busyUntil = 0;
     const asked: KernelRequest[] = [];
-    const holds = (request: KernelRequest, worker: FakeWorker) => {
-      if ('part' in request && !request.part) worker.reply(request.id);
-      else asked.push(request);
+    const slow = (request: KernelRequest, worker: FakeWorker) => {
+      if ('part' in request && !request.part) return worker.reply(request.id);
+      asked.push(request);
+      busyUntil = Math.max(busyUntil, Date.now()) + 20_000;
+      setTimeout(() => worker.reply(request.id), busyUntil - Date.now());
     };
-    const { client, workers } = kernel(holds);
+    const { client, workers } = kernel(slow);
     const other: KernelPart = { datumPlanes: [], features: [], ...{ name: 'other' } };
     const tolerance = { linearMm: 0.05, angularRad: 0.2 };
-    const settled = () => new Promise(resolve => setTimeout(resolve));
-    const rebuilt = client.evaluate(part);
-    const meshed = client.evaluate(part, { tolerance });
-    const elsewhere = client.evaluate(other, { tolerance });
-    await settled();
-    expect(asked.map(request => 'tolerance' in request)).toEqual([false, true]);
-    workers[0].reply(asked[0].id);
-    await settled();
-    expect(asked).toHaveLength(3);
-    for (const request of asked.slice(1)) workers[0].reply(request.id);
-    await expect(Promise.all([rebuilt, meshed, elsewhere])).resolves.toEqual([empty, empty, empty]);
+    const answered = expect(Promise.all([client.evaluate(part), client.evaluate(part, { tolerance }), client.evaluate(other)]))
+      .resolves.toEqual([empty, empty, empty]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await answered;
+    expect(workers).toHaveLength(1);
+    expect(workers[0].terminated).toBe(false);
+    // The mesh goes after its part's rebuild, so it reads the solid that build left in the worker.
+    const name = (request: KernelRequest) => !('part' in request) || request.part !== part ? 'other' : 'tolerance' in request ? 'mesh' : 'rebuild';
+    expect(asked.map(name)).toEqual(['rebuild', 'mesh', 'other']);
   });
 
   it('starts no new worker for a print mesh that was waiting when the workspace closed', async () => {

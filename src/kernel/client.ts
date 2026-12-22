@@ -1,5 +1,8 @@
 /* The renderer's side of the kernel worker. Requests are matched by id; a worker
- * that dies or hangs is discarded and the next request starts a fresh one. */
+ * that dies or hangs is discarded and the next request starts a fresh one.
+ * The worker answers one request at a time, so it is given one at a time, in the order asked: each time limit then
+ * runs from when the worker starts on that request, not while it waits behind other parts' builds, which on a slow
+ * computer can together take longer than one limit. */
 import type { AssemblyComponent, AssemblyEvaluation, AssemblyOptions, EvaluateOptions, KernelEvaluation, KernelPart, KernelRequest, KernelResponse } from './types';
 
 export interface GeometryKernel {
@@ -24,16 +27,27 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
   let worker: Worker | null = null;
   let loading: Promise<void> | null = null;
   let nextId = 0;
-  const pending = new Map<number, (response: KernelResponse) => void>();
-  /** Rebuilds under way, by part. */
-  const rebuilding = new Map<string, Promise<unknown>>();
-  let disposed = false;
+  /** Requests not answered yet, in the order asked; only the first is with the worker. */
+  const pending = new Map<number, { start: () => void; settle: (response: KernelResponse) => void }>();
+  let started: number | null = null;
+
+  const startNext = () => {
+    if (started !== null) return;
+    const first = pending.entries().next();
+    if (first.done) return;
+    started = first.value[0];
+    first.value[1].start();
+  };
 
   const stop = (message: string) => {
     worker?.terminate();
     worker = null;
     loading = null;
-    for (const [id, settle] of [...pending]) settle({ id, ok: false, message });
+    started = null;
+    // Emptied first, so that settling one does not start the next on the stopped worker.
+    const unanswered = [...pending];
+    pending.clear();
+    for (const [id, { settle }] of unanswered) settle({ id, ok: false, message });
   };
 
   const request = (body: Omit<KernelRequest, 'id'>, timeoutMs: number) => new Promise<Extract<KernelResponse, { ok: true }>>((resolve, reject) => {
@@ -43,18 +57,27 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
     }
     if (!worker) {
       worker = spawn();
-      worker.onmessage = ({ data }: MessageEvent<KernelResponse>) => pending.get(data.id)?.(data);
+      worker.onmessage = ({ data }: MessageEvent<KernelResponse>) => pending.get(data.id)?.settle(data);
       worker.onerror = () => stop('The geometry kernel stopped unexpectedly.');
     }
+    const to = worker;
     const id = ++nextId;
-    const timer = setTimeout(() => stop('The geometry kernel took too long and was restarted.'), timeoutMs);
-    pending.set(id, response => {
-      clearTimeout(timer);
-      pending.delete(id);
-      if (response.ok) resolve(response);
-      else reject(Error(response.message));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    pending.set(id, {
+      start: () => {
+        timer = setTimeout(() => stop('The geometry kernel took too long and was restarted.'), timeoutMs);
+        to.postMessage({ id, ...body } as KernelRequest);
+      },
+      settle: response => {
+        clearTimeout(timer);
+        pending.delete(id);
+        if (started === id) started = null;
+        if (response.ok) resolve(response);
+        else reject(Error(response.message));
+        startNext();
+      },
     });
-    worker.postMessage({ id, ...body } as KernelRequest);
+    startNext();
   });
 
   const load = () => {
@@ -67,30 +90,14 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
     return loading;
   };
 
-  const evaluate = async (part: KernelPart, options: EvaluateOptions | undefined, key: string) => {
-    await load();
-    // A print mesh is made from the solid its part's rebuild leaves in the worker, so it is not asked for until that
-    // rebuild is done: its time limit then covers the mesh, not the build ahead of it.
-    if (options?.tolerance && rebuilding.has(key)) {
-      await rebuilding.get(key)!.catch(() => {});
-      if (disposed) throw Error('The workspace closed.');
-      await load();
-    }
-    const response = await request({ part, ...options }, EVALUATE_TIMEOUT_MS);
-    return ('evaluation' in response ? response.evaluation : null)!;
-  };
-
   return {
     load,
-    evaluate: (part, options) => {
-      const key = JSON.stringify(part);
-      const result = evaluate(part, options, key);
-      if (!options) {
-        rebuilding.set(key, result);
-        const done = () => { if (rebuilding.get(key) === result) rebuilding.delete(key); };
-        result.then(done, done);
-      }
-      return result;
+    // A print mesh asked while its part is being rebuilt is given to the worker after that build, and reads the solid
+    // the build left there.
+    evaluate: async (part, options) => {
+      await load();
+      const response = await request({ part, ...options }, EVALUATE_TIMEOUT_MS);
+      return ('evaluation' in response ? response.evaluation : null)!;
     },
     evaluateAssembly: async (components, options) => {
       await load();
@@ -98,9 +105,6 @@ export function createWorkerKernel(spawn: () => Worker = () => new Worker(new UR
       if (!('assembly' in response)) throw Error('The geometry kernel answered with something else.');
       return response.assembly;
     },
-    dispose: () => {
-      disposed = true;
-      stop('The workspace closed.');
-    },
+    dispose: () => stop('The workspace closed.'),
   };
 }
