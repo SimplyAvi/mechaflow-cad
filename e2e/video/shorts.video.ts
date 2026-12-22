@@ -25,7 +25,7 @@ for (const slug of wantedShorts()) {
       page.setDefaultTimeout(20_000);
       if (recording) glideBeforeActions(page);
       await page.goto('/');
-      await expect(page.getByRole('button', { name: 'Lay out a machine' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'New design…' })).toBeVisible();
       const syncedAt = recording ? await syncFlash(page) : Date.now();
       const stepContext: StepContext = {
         page, expect: expect.configure({ timeout: 20_000 }), memory: {},
