@@ -90,12 +90,18 @@ export const backHeightMm = (model: HandModel, digit: Digit, segment: 0 | 1 | 2,
 
 /** How far outside an oval's edge a point is, mm: negative inside. The oval is convex, so this is the greatest of the
  * distances out along each of its own outward directions. */
+const ovalRims = new WeakMap<Oval, { u: number; v: number; cos: number; sin: number }[]>();
 export function outsideOval(oval: Oval, y: number, z: number): number {
-  let worst = -Infinity;
-  for (let degrees = 0; degrees < 360; degrees += 2) {
-    const [u, v] = ovalPoint(oval, degrees * Math.PI / 180);
-    worst = Math.max(worst, (y - u) * Math.cos(degrees * Math.PI / 180) + (z - v) * Math.sin(degrees * Math.PI / 180));
+  let rim = ovalRims.get(oval);
+  if (!rim) {
+    rim = Array.from({ length: 180 }, (_, i) => {
+      const angle = 2 * i * Math.PI / 180, [u, v] = ovalPoint(oval, angle);
+      return { u, v, cos: Math.cos(angle), sin: Math.sin(angle) };
+    });
+    ovalRims.set(oval, rim);
   }
+  let worst = -Infinity;
+  for (const point of rim) worst = Math.max(worst, (y - point.u) * point.cos + (z - point.v) * point.sin);
   return worst;
 }
 
@@ -104,6 +110,16 @@ export function outsideOval(oval: Oval, y: number, z: number): number {
  * piece's length, as wide and as deep as the skin is there; where the skin's own corner stands past it, the oval grows by
  * that much, so the lining under the shell never gets thinner than it is drawn. */
 export function backOfHandSkin(model: HandModel, ulnar: 1 | -1, originX: number, turnRad: number, lengthMm: number): { oval: Oval; skin: { u: number; v: number }[] } {
+  // The device layout is drawn again for every keel the search tries, over the same hand and piece, so the fit is kept.
+  const key = `${ulnar}/${originX}/${turnRad}/${lengthMm}`;
+  let kept = backOfHandKept.get(model);
+  if (!kept) backOfHandKept.set(model, kept = new Map());
+  let fit = kept.get(key);
+  if (!fit) kept.set(key, fit = fitBackOfHand(model, ulnar, originX, turnRad, lengthMm));
+  return fit;
+}
+const backOfHandKept = new WeakMap<HandModel, Map<string, { oval: Oval; skin: { u: number; v: number }[] }>>();
+function fitBackOfHand(model: HandModel, ulnar: 1 | -1, originX: number, turnRad: number, lengthMm: number): { oval: Oval; skin: { u: number; v: number }[] } {
   const skin: { u: number; v: number }[] = [];
   for (let x = originX - 20; x <= originX + lengthMm + 20; x += 2) {
     for (const point of palmOutline(model, Math.min(0, x))) {

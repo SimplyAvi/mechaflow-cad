@@ -57,7 +57,7 @@ Nothing random, no date and no file name goes into it. The **design code**, `HS2
 
 ## HS-1
 
-HS-1, the standard before this one, sized each ring from an assumed oval about the finger and the back-of-hand piece from an assumed section, so the same inputs gave other parts: HS-2 is a new standard, not a new version of the same design. An HS-1 code (`HS1-XXXX-XXXX`) is still read as HS-1's. A hand assist part made to it keeps its record (a part with no standard in its record is HS-1's), is never an error, and is marked **needs an update** until **Update to these measurements** makes it again to HS-2. A part edited by hand is kept as it is.
+HS-1, the standard before this one, sized each ring from an assumed oval about the finger and the back-of-hand piece from an assumed section, so the same inputs gave other parts: HS-2 is a new standard, not a new version of the same design. A hand assist part made to HS-1 opens as before and is never an error; one whose shape HS-2 changes is marked **needs an update** until **Update to these measurements** makes it again to HS-2. A part edited by hand is kept as it is.
 
 ## The simulated hands
 
@@ -74,7 +74,7 @@ It is also tested on one right arm, `arm-14`, whose spring housing ends a fracti
 ## Tests
 
 - `src/measure/hand/fit.test.ts`: on the three hands and a right hand, the lifelike skin posed through the cup grab's wrist and finger poses never passes into a ring's lining or the back-of-hand lining.
-- `src/measure/hand/standard.test.ts`: the three hands give the same design and code on every run; HS-1 codes and parts are read as HS-1's; any input that changes a decision changes the code; every step decides and says why; the steps go in order as the pieces are made, the right hand's included, and an update follows a changed figure.
+- `src/measure/hand/standard.test.ts`: the three hands give the same design and code on every run; a part made before there were two still opens; any input that changes a decision changes the code; every step decides and says why; the steps go in order as the pieces are made, the right hand's included, and an update follows a changed figure.
 - `src/measure/hand/standardExport.test.ts`: each printed part once with its count, and the same sheet every time.
 - `src/measure/hand/StandardPanel.test.tsx`: the panel on each step, the cuff's questions, a failing check and its fix, and the export behind the clinician check.
 - The `hand-standard` [gate journey](design-acceptance-gate.md) takes each of the three hands through the whole standard in the app, from its photos to its exported ZIP (the large hand with a 25° wrist raise first, which fails), twice from a fresh design, and requires the same design code and the same ZIP, byte for byte, both times.

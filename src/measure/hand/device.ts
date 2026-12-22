@@ -65,6 +65,8 @@ export interface RingPlace {
   fromMm: number; lengthMm: number;
   /** The diameter of the smallest circle about the bone that holds the skin where it sits. */
   skinMm: number;
+  /** The finger's own width where it sits, the mean of the skin's width and depth: what a ring bears on. */
+  bearingMm: number;
   /** Bore and outside diameters of the printed ring, and the eyelet's middle above the bone. */
   boreMm: number; outerMm: number; eyeletMm: number;
 }
@@ -122,10 +124,11 @@ export interface DeviceLayout {
 function ringPlace(model: HandModel, digit: Digit, role: RingPlace['role'], segment: 0 | 1, bone: Segment, middle: number, length: number): RingPlace {
   const lengthMm = length * bone.lengthMm, fromMm = middle * bone.lengthMm - lengthMm / 2;
   // The smallest circle about the bone that holds the skin under the ring, where the lining lies on it.
-  const skinMm = 2 * skinSpan(model, digit, segment, fromMm, lengthMm).radiusMm;
+  const span = skinSpan(model, digit, segment, fromMm, lengthMm);
+  const skinMm = 2 * span.radiusMm, bearingMm = span.halfWidthMm + span.halfDepthMm;
   const boreMm = skinMm + 2 * (PIECE.linerMm + PIECE.easeMm), outerMm = boreMm + 2 * PIECE.ringWallMm;
   return {
-    digit, role, segment, fromMm, lengthMm, skinMm, boreMm, outerMm,
+    digit, role, segment, fromMm, lengthMm, skinMm, bearingMm, boreMm, outerMm,
     eyeletMm: outerMm / 2 + PIECE.eyeletHoleMm / 2 - 0.5,
   };
 }

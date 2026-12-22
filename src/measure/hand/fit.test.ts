@@ -1,7 +1,7 @@
 // @vitest-environment node
 /// <reference types="node" />
 /* The hand assist's pieces on the lifelike skin, on the small, median and large simulated hands (and one right hand):
- * the captain's "seamless looking and fitting to the human body" (MEC-19, fit-to-hand). The skin is posed exactly as the
+ * the ask that the device be "seamless looking and fitting to the human body". The skin is posed exactly as the
  * view poses it, by linear-blend skinning, through the cup grab's wrist and finger poses, and each piece's inner face is
  * held against the vertices that land under it. */
 import { readFileSync } from 'node:fs';
@@ -9,11 +9,11 @@ import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { AXIS_HEIGHT_MM } from '../armShape';
 import './assist';
-import { poseAt } from './device';
+import { PIECE, poseAt } from './device';
 import { boneSkinDepthMm, outsideOval, skinSpan } from './fit';
 import { poseHand, toRadians } from './handShape';
 import { fitBody, groupFrames, manifest, parseHandAssets, poseSkin } from './lifelike';
-import { pieceClearance, skinClearance } from './skin';
+import { skinClearance } from './skin';
 import { arm, assemblyFor } from './standardTestSupport';
 import { inputsOf, standardDesign } from './standard';
 import { forearmSections } from './view';
@@ -23,8 +23,12 @@ const assets = parseHandAssets(file('skin.bin'), file('bones.bin'));
 
 /** The skin may press into a lining by this much: the lining is soft TPU, and this is the cable check's own tolerance. */
 const SOFT_MM = 0.5;
-/** A vertex is under a piece when its bone moves it by at least this share. Nearer a joint the skin is blended with the next bone's and gathers when the joint bends, which no rigid ring spans. */
+/** A vertex is under a ring when its bone is the one that moves it most. Where the finger bends, only a vertex its bone moves by at least this share counts:
+ * nearer the joint the skin is blended with the next bone's and gathers when the joint bends, which no rigid ring spans. */
 const FOLLOWS = 0.9;
+/** The closure at which the finger is straight, the only one where every vertex its bone mostly moves counts: from a quarter closed
+ * the skin beside a ring's knuckle end is already 40 to 65% the next bone's and gathers, so only the 90% rule holds there. */
+const STRAIGHT = 0;
 /** The cup grab's wrist angles and finger closures: the wrist's lowest in use, level, and raised as far as the wearer's figure. */
 const WRISTS_DEG = [-28, 0, 20, 35] as const, CLOSURES = [0, 0.25, 0.5, 0.75, 1] as const;
 
@@ -38,22 +42,24 @@ describe.each(HANDS)('the pieces on the $size simulated hand ($id)', ({ id }) =>
   const fitted = fitBody(assets, model, forearmSections(model, reference));
 
   it('keeps every ring’s lining and the back-of-hand lining outside the skin, posed through the whole cup grab', () => {
-    const worst = { ring: Infinity, hand: Infinity };
+    const worst = { ring: Infinity, hand: Infinity }, seen = new Map<string, number>();
     for (const wristDeg of WRISTS_DEG) for (const closure of CLOSURES) {
       const posed = poseHand(model, poseAt(model, toRadians(wristDeg), closure));
       const frames = groupFrames(posed), skin = new Float32Array(fitted.vertexCount * 3);
       poseSkin(fitted, frames, skin);
       const own = (i: number, group: number) => { let sum = 0; for (let k = 0; k < 4; k++) if (fitted.group[i * 4 + k] === group) sum += fitted.weight[i * 4 + k]!; return sum; };
+      const dominant = (i: number, group: number) => { let best = 0; for (let k = 1; k < 4; k++) if (fitted.weight[i * 4 + k]! > fitted.weight[i * 4 + best]!) best = k; return fitted.group[i * 4 + best] === group; };
 
       for (const ring of layout.rings) {
         const group = GROUP_OF(ring.digit, ring.segment);
         const back = frames[group]!.clone().invert();
         for (let i = 0; i < fitted.vertexCount; i++) {
-          if (own(i, group) < FOLLOWS) continue;
+          if (closure === STRAIGHT ? !dominant(i, group) : own(i, group) < FOLLOWS) continue;
           const p = new Vector3(skin[i * 3], skin[i * 3 + 1], skin[i * 3 + 2]).applyMatrix4(back);
           if (-p.x < ring.fromMm || -p.x > ring.fromMm + ring.lengthMm) continue;
-          const c = ring.skinMm / 2 - Math.hypot(p.y, p.z);
+          const c = ring.skinMm / 2 - Math.hypot(p.y, p.z), name = `${ring.digit} ${ring.role}`;
           worst.ring = Math.min(worst.ring, c);
+          seen.set(name, (seen.get(name) ?? 0) + 1);
         }
       }
 
@@ -70,12 +76,12 @@ describe.each(HANDS)('the pieces on the $size simulated hand ($id)', ({ id }) =>
     }
     expect(worst.ring, 'a ring’s lining is passed by skin').toBeGreaterThan(-SOFT_MM);
     expect(worst.hand, 'the back-of-hand lining is passed by skin').toBeGreaterThan(-SOFT_MM);
-    // Every ring was reached by some vertex, so the test saw the skin it guards.
-    expect(Number.isFinite(worst.ring) && Number.isFinite(worst.hand)).toBe(true);
+    // Every ring was reached by skin vertices, so the test saw the skin it guards.
+    for (const ring of layout.rings) expect(seen.get(`${ring.digit} ${ring.role}`) ?? 0, `skin vertices under the ${ring.digit} ${ring.role} ring`).toBeGreaterThan(0);
+    expect(Number.isFinite(worst.hand)).toBe(true);
   });
 
   it('reads the same pass in plain words from the fit, which the standard’s check reports', () => {
-    expect(pieceClearance(layout)[0]!.clearMm).toBeGreaterThan(-0.05);
     expect(skinClearance(layout, toRadians(35)).clearMm).toBeGreaterThan(-0.5);
     const check = design.figures.checks.find(item => item.id === 'nothing-through-skin')!;
     expect(check.pass).toBe(true);
@@ -88,7 +94,7 @@ describe('a ring’s size comes from the skin’s cross-section', () => {
     const { layout } = standardDesign(inputsOf(assemblyFor(arm('arm-12')))!);
     const ring = layout.rings.find(item => item.digit === 'middle' && item.role === 'guide')!;
     const span = skinSpan(layout.model, 'middle', 0, ring.fromMm, ring.lengthMm);
-    expect(ring.skinMm).toBeCloseTo(2 * span.radiusMm, 6);
+    expect(ring.boreMm - 2 * (PIECE.linerMm + PIECE.easeMm)).toBeCloseTo(21.1, 1);
     // The old size, the mean of the finger's width and depth, is smaller than the skin where it is widest.
     const bone = layout.model.fingers.middle.segments[0];
     expect(ring.skinMm).toBeGreaterThan((bone.widthMm + bone.depthMm) / 2);

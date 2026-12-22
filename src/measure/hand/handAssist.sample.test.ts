@@ -54,7 +54,7 @@ const HANDS = [
   // The smallest arm: its rings are too small for the default pull; a lighter pull fits them.
   { id: 'arm-01', size: 'small', fails: ['anchor-pressure', 'middle-knuckle-pressure'], fix: { openPullN: 0.8 } },
   { id: 'arm-12', size: 'median', fails: [], fix: {} },
-  // The largest: its long fingers open by the default raise, now the cable runs over the skin's own height at each knuckle.
+  // The largest: its long fingers open by the default raise.
   { id: 'arm-24', size: 'large', fails: [], fix: {} },
 ] as const;
 

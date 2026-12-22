@@ -47,7 +47,7 @@ export interface HandAssistRecord {
   /** What a lining lines. */
   lines: RingPlace['role'] | 'hand' | null;
   drawn: string; made: string;
-  /** The standard it was made to; a part made before there were two has none, and is HS-1's. */
+  /** The standard it was made to; a part made before there were two has none. */
   standard?: string;
 }
 const RECORD = 'handAssist';
@@ -56,8 +56,8 @@ export function handAssistRecord(part: PartDocument): HandAssistRecord | null {
   return record && typeof record.measurementId === 'string' && typeof record.piece === 'string' && typeof record.drawn === 'string'
     && typeof record.made === 'string' ? record as HandAssistRecord : null;
 }
-/** The standard a hand assist part was made to. */
-export const standardOf = (record: HandAssistRecord): string => record.standard ?? 'HS-1';
+/** The hand assist standard the parts are made to, stamped in each part's record. */
+export const HAND_STANDARD_ID = 'HS-2';
 export const isHandAssistEdited = (part: PartDocument): boolean => madeAs(part) !== handAssistRecord(part)?.made;
 const drawnOf = (part: PartDocument): string => digest(canonicalJson([drawnAs(part), part.body?.color ?? null, part.material, part.manufacturing ?? null]));
 
@@ -240,7 +240,7 @@ function liningShape(part: PartDocument, place: RingPlace, layout: DeviceLayout,
   if (place.role === 'anchor') {
     // On over the middle knuckle as far as the cable wraps it, bent right over.
     const reach = place.fromMm - PIECE.lipWidthMm + layout.knuckleMm[place.digit as Finger][1] * 1.7;
-    const width = Math.min(8, 0.6 * place.skinMm);
+    const width = Math.min(8, 0.6 * place.bearingMm);
     const plane = `${key}/tongue-plane`;
     const strip = sketcher(`${key}/tongue-outline`, 'Tongue outline', plane);
     // From the lip's top, which it stands on, so nothing hangs under it.
@@ -392,7 +392,7 @@ function filled(blank: PartDocument, drawn: Drawn, record: Omit<HandAssistRecord
     ...blank, name: drawn.name, features: drawn.features, body: { id: `${drawn.body}/body`, featureId: drawn.body, color: drawn.color },
     material: { ...drawn.material }, manufacturing: drawn.manufacturing, metadata: {},
   };
-  part.metadata = { [RECORD]: { ...record, drawn: drawnOf(part), made: madeAs(part), standard: 'HS-2' } satisfies HandAssistRecord };
+  part.metadata = { [RECORD]: { ...record, drawn: drawnOf(part), made: madeAs(part), standard: HAND_STANDARD_ID } satisfies HandAssistRecord };
   return part;
 }
 

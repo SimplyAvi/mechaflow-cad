@@ -22,20 +22,12 @@ import {
 import { CABLE_ITEM_ID, KEEL, PIECE, type DeviceLayout, type RingPlace } from './device';
 import { digitNames, FINGERS, fingerNames, handModel, handProblem, type Digit, type HandModel } from './handShape';
 import {
-  groupTitles, HAND_RECIPE, handAssistPlan, handAssistSettingsOf, liningGrams, pendingHandAssist, pieceSummary, placedHandAssist, proposeHandAssist, rationale,
+  HAND_STANDARD_ID, groupTitles, HAND_RECIPE, handAssistPlan, handAssistSettingsOf, liningGrams, pendingHandAssist, pieceSummary, placedHandAssist, proposeHandAssist, rationale,
   springLabel, updateHandAssist,
   type PieceGroup, type PieceSummary, type PlacedPiece,
 } from './parts';
 
-export const STANDARD = { id: 'HS-2', name: 'Hand assist standard', prefix: 'HS2' } as const;
-/** The standard before this one: its rings were sized from an assumed oval about each finger and its back-of-hand piece
- * from an assumed section, so the same inputs gave other parts. A design code or a part made to it is still read, as its own. */
-export const EARLIER_STANDARDS = [{ id: 'HS-1', prefix: 'HS1' }] as const;
-/** The standard a design code was made to, or null when it is none of ours. */
-export function standardOfCode(code: string): string | null {
-  const found = [STANDARD, ...EARLIER_STANDARDS].find(standard => new RegExp(`^${standard.prefix}-[0-9A-F]{4}-[0-9A-F]{4}$`).test(code));
-  return found ? found.id : null;
-}
+export const STANDARD = { id: HAND_STANDARD_ID, name: 'Hand assist standard', prefix: 'HS2' } as const;
 
 export type StepId = 'measure' | 'cuff' | 'rings' | 'cables' | 'springs' | 'checks' | 'make';
 interface StepInfo {

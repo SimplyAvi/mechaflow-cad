@@ -9,9 +9,9 @@ import { withReference } from '../reference';
 import type { SampleArm } from '../sample/arms';
 import { updateCuff } from '../cuff';
 import { ASSIST_DEFAULTS, SPRINGS, type HandAssistSettings } from './assist';
-import { handAssistRecord, springLabel, standardOf, withHandAssistSettings } from './parts';
+import { handAssistRecord, springLabel, withHandAssistSettings } from './parts';
 import { arm, assemblyFor, measured } from './standardTestSupport';
-import { EARLIER_STANDARDS, fitCuff, inputsOf, makeStep, standardDesign, standardOfCode, standardProgress, STEPS, updateToStandard, type StandardInputs } from './standard';
+import { fitCuff, inputsOf, makeStep, standardDesign, standardProgress, STEPS, updateToStandard, type StandardInputs } from './standard';
 
 const inputs = (arm: SampleArm, settings: Partial<HandAssistSettings> = {}): StandardInputs => {
   const found = inputsOf(assemblyFor(arm))!;
@@ -39,17 +39,13 @@ describe('the hand assist standard', () => {
     if (fails.length) expect(fixed.code).not.toBe(first.code);
   });
 
-  // MEC-19 fit-to-hand: "If the same inputs now give different parts, name it HS-2 and keep HS-1 designs readable."
-  it('names this standard HS-2, and still reads an HS-1 code and a part made before there were two as HS-1’s', () => {
+  it('names this standard HS-2 in the code and in every part’s record, and still reads a part made before there were two', () => {
     const design = standardDesign(inputs(arm('arm-12')));
-    expect(standardOfCode(design.code)).toBe('HS-2');
-    expect(standardOfCode('HS1-3FFF-D6CC')).toBe('HS-1');
-    expect(EARLIER_STANDARDS.map(item => item.id)).toEqual(['HS-1']);
-    expect(standardOfCode('HS3-3FFF-D6CC')).toBeNull();
+    expect(design.code).toMatch(/^HS2-[0-9A-F]{4}-[0-9A-F]{4}$/);
     const record = handAssistRecord(design.pieces.find(piece => piece.kind === 'guide-ring')!.part)!;
-    expect(standardOf(record)).toBe('HS-2');
+    expect(record.standard).toBe('HS-2');
     const { standard: _later, ...before } = record;
-    expect(standardOf(before)).toBe('HS-1');
+    expect(handAssistRecord({ ...design.pieces[0]!.part, metadata: { handAssist: before } })).not.toBeNull();
   });
 
   it('says for every step what it decided and why, in order', () => {

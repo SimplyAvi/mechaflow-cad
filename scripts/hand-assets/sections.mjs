@@ -61,8 +61,16 @@ function profile(segments, middle, count, scaleOf = [1, 1]) {
     }
     out.push(far);
   }
-  // A direction no outline segment crosses takes its neighbours' mean, so the table has no holes.
-  return out.map((v, k) => v > 0 ? v : (out[(k + count - 1) % count] + out[(k + 1) % count]) / 2);
+  // A run of directions no outline segment crosses is filled between the nearest directions either side that one does, so the table has no holes.
+  const filled = out.flatMap((v, k) => v > 0 ? [k] : []);
+  if (filled.length === 0) return out;
+  return out.map((v, k) => {
+    if (v > 0) return v;
+    let before = 1, after = 1;
+    while (!(out[(k - before + count) % count] > 0)) before++;
+    while (!(out[(k + after) % count] > 0)) after++;
+    return (out[(k - before + count) % count] * after + out[(k + after) % count] * before) / (before + after);
+  });
 }
 
 const fingers = {};
