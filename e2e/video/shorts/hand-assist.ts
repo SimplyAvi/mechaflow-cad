@@ -4,7 +4,7 @@
 import type { Locator, Page } from '@playwright/test';
 import type { StepContext } from '../../gate/types';
 import { newDesign, openWorkspace } from '../../journeys/shared';
-import { beat, cut, recording, said, sentence, type Actions } from '../film';
+import { beat, cut, said, sentence, type Actions } from '../film';
 
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Hand assist standard' });
 const grab = (page: Page) => page.getByRole('region', { name: 'Hand assist simulation' });
@@ -23,15 +23,22 @@ const readStarts = async (page: Page): Promise<void> => {
   await stepButton(page, 'Worn').click();
 };
 
-/** Moves the cup grab by its time slider from one step's start to another's, between two fractions of the narration, so the
- * hand is where the words say it is. The grab stays paused; nothing here depends on how fast the page runs. */
+/** Moves the cup grab by its time slider, one slider position per arrow key with no pointer glide, from one step's start to
+ * the next one's, between two fractions of the narration, so the hand moves steadily and is where the words say it is. The
+ * grab stays paused; nothing here depends on how fast the page runs. */
 const moveGrab = async (page: Page, from: string, to: string, fromShare: number, toShare: number): Promise<void> => {
   const start = starts[from]!, end = starts[to]!;
-  const steps = recording ? Math.round((toShare - fromShare) * 16) : 2;
-  await slider(page).fill(String(start));
-  for (let i = 1; i <= steps; i++) {
-    await said(page, fromShare + (toShare - fromShare) * i / steps);
-    await slider(page).fill(String(start + (end - start) * i / steps));
+  const range = slider(page);
+  const position = async () => Number(await range.inputValue());
+  const step = Number(await range.getAttribute('step'));
+  // The slider moves to the segment's start only when the last segment did not end there; the jump happens out of the film.
+  if (Math.abs(await position() - start) > step) await cut(() => range.fill(String(start)));
+  await range.evaluate((element) => element.focus());
+  // One press past the end, so the bar has entered the step the words name.
+  const presses = Math.ceil((end - start) / step) + 1;
+  for (let i = 1; i <= presses; i++) {
+    await said(page, fromShare + (toShare - fromShare) * i / presses);
+    await page.keyboard.press('ArrowRight');
   }
 };
 
@@ -68,7 +75,8 @@ const startDesign = async (context: StepContext, film: boolean): Promise<void> =
 /** The photos read, the table filled and the standard opened. */
 const readPhotos = async (context: StepContext, film: boolean): Promise<void> => {
   const { page } = context;
-  const photos = await cut(() => sampleArm(context));
+  // A cut inside the opening's own cut would keep what the opening leaves out, so only the filmed run cuts the wait.
+  const photos = film ? await cut(() => sampleArm(context)) : await sampleArm(context);
   if (film) await sentence(page, 1);
   await photos.getByRole('button', { name: 'Next' }).click();
   await photos.getByRole('button', { name: 'Next' }).click();

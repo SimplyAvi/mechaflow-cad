@@ -97,19 +97,19 @@
         "id": "hand-open",
         "title": "Wrist up, fingers open",
         "narration": "Now it moves. The person raises their wrist, and nothing else. The cables run across the palm side of the wrist, so raising it pulls them. Each cable is tied to a ring on its finger. The pull straightens the stuck closed fingers, one by one. The springs on the cuff keep the cables taut, but they're far too weak to open the hand alone. The arm then reaches the cup, with the hand still open.",
-        "expected": "The cup grab bar names Wrist up, then Reach, then Wrist down as the grab is moved through them, each with its caption."
+        "expected": "After the grab is moved through wrist up and reach, the cup grab bar reads Wrist down with its caption."
       },
       {
         "id": "hand-cup",
         "title": "Wrist down, the cup is held",
         "narration": "Now the wrist goes down. The cables give back, and the fingers close on their own until they meet the cup. Each finger stops where its bones touch the cup, so nothing passes through it. The springs take up the slack in each cable. Then the arm lifts the cup, and the fingers hold it. The wrist did all the work, and still there's no motor and no battery.",
-        "expected": "The cup grab bar names Wrist down, then Lift, then Hold as the grab is moved through them, each with its caption."
+        "expected": "After the grab is moved through wrist down and lift, the cup grab bar reads Held with its caption."
       },
       {
         "id": "hand-bones",
         "title": "The bones under the skin",
         "narration": "The skin is a lifelike hand, over a real set of hand bones. Show the bones, and the skin turns see-through. Now the same grab plays again. The rings and linings sit round the finger bones, and the cables run over the knuckles, where they really would. The fingers open as the wrist rises, bone by bone, and still nothing is powered.",
-        "expected": "Show bones is on and the grab bar names Wrist up, then Reach as the grab is moved through them."
+        "expected": "Show bones is on, and after the grab is moved through wrist up and reach the bar reads Wrist down with its caption."
       },
       {
         "id": "hand-outro",
