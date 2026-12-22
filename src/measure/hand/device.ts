@@ -38,7 +38,7 @@ export const PIECE = {
 
 /** The cable: braided HMPE from the library. */
 export const CABLE_ITEM_ID = 'cable-amsteel-blue-7-64';
-/** The ring pieces on each finger, as shares of the bone they ride on: where their middle is and how long they are. The first rings keep to the finger's own skin, past the web between fingers (from 39% of the bone on), where the skin is no wider than the finger. */
+/** The ring pieces on each finger, as shares of the bone they ride on: where their middle is and how long they are. The first rings keep to the finger's own skin, past the web between fingers (from 39% of the bone on), where the skin is no wider than the finger. Each finger has its own place so that neighbouring first rings, which are as wide as the fingers are close, stay apart through the cup grab. */
 const GUIDE: Record<Finger, readonly [number, number]> = {
   index: [0.544, 0.706], middle: [0.66, 0.78], ring: [0.39, 0.505], little: [0.779, 0.92],
 };

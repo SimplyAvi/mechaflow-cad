@@ -65,7 +65,7 @@ The standard is tested end to end on three [simulated arms](sample-arms.md), all
 
 | Hand | Size | At the starting figures | The wearer's figure that makes it pass |
 | --- | --- | --- | --- |
-| `arm-01`, 160 by 69.8 mm | small | Fails: skin under the middle rings and under the middle knuckles' tongues. | A 0.8 N pull straightens a finger. Nothing has to be made again. |
+| `arm-01`, 160 by 69.8 mm | small | Fails: skin under the middle rings, under the first rings and under the middle knuckles' tongues. | A 0.8 N pull straightens a finger. Nothing has to be made again. |
 | `arm-12`, 193 by 88 mm | median | Every check passes. | None. |
 | `arm-24`, 218 by 99 mm | large | Every check passes. With a wrist that raises only 25°, it fails: wrist up opens the hand, open only past the 25° given. | A 40° comfortable raise. The keel deepens, so the cables and the springs are made again. |
 
@@ -73,7 +73,7 @@ It is also tested on one right arm, `arm-14`, whose spring housing ends a fracti
 
 ## Tests
 
-- `src/measure/hand/fit.test.ts`: on the three hands and a right hand, the lifelike skin posed through the cup grab's wrist and finger poses stays out of every ring's lining and the back-of-hand lining on those hands. It counts every vertex a ring's bone moves most when the finger is straight, and only vertices it moves by 90% or more where the finger bends. Skin beside a ring's joint end can press up to 1.2 mm into the lining from a quarter closed; that is a known gap.
+- `src/measure/hand/fit.test.ts`: on the three hands and a right hand, the lifelike skin posed through the cup grab's wrist and finger poses stays out of every ring's lining and the back-of-hand lining on those hands. It counts every vertex a ring's bone moves most when the finger is straight, and only vertices it moves by 90% or more where the finger bends. Skin beside a ring's joint end can press up to 1.2 mm into the lining from a quarter closed; that is a known gap. It also holds neighbouring first rings at least 0.2 mm apart through the cup grab; the middle rings overlap their neighbours by about 7 mm from half closed to closed, a known gap left to a later change.
 - `src/measure/hand/standard.test.ts`: the three hands give the same design and code on every run; a part made before there were two still opens; any input that changes a decision changes the code; every step decides and says why; the steps go in order as the pieces are made, the right hand's included, and an update follows a changed figure.
 - `src/measure/hand/standardExport.test.ts`: each printed part once with its count, and the same sheet every time.
 - `src/measure/hand/StandardPanel.test.tsx`: the panel on each step, the cuff's questions, a failing check and its fix, and the export behind the clinician check.

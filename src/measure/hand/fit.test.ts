@@ -121,7 +121,7 @@ describe('a ring’s size comes from the skin’s cross-section', () => {
     const ring = layout.rings.find(item => item.digit === 'middle' && item.role === 'guide')!;
     const span = skinSpan(layout.model, 'middle', 0, ring.fromMm, ring.lengthMm);
     expect(ring.boreMm - 2 * (PIECE.linerMm + PIECE.easeMm)).toBeCloseTo(20.9, 1);
-    // The first rings sit past the web between fingers, so the index finger's first ring is round the finger and not the web (about 26 mm when it started over the web).
+    // The first rings sit past the web between fingers, so the index finger's first ring is round the finger; a ring over the web would measure the web's width, about 26 mm.
     const index = layout.rings.find(item => item.digit === 'index' && item.role === 'guide')!;
     expect(index.skinMm).toBeCloseTo(21.7, 1);
     // The old size, the mean of the finger's width and depth, is smaller than the skin where it is widest.

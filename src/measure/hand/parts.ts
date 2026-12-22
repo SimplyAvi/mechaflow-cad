@@ -562,7 +562,7 @@ export function rationale(group: PieceGroup, layout: DeviceLayout, figures: Assi
   const cables = figures.fingers.map(item => `${fingerNames[item.finger].toLowerCase()} ${mm(item.cutMm)}`).join(', ');
   switch (group) {
     case 'rings': return [
-      'A ring on the first bone of each finger with an eyelet the cable runs through, and a ring on the middle bone that the cable is tied to. The first rings sit at two places along the bone, alternate fingers, so neighbours do not touch.',
+      'A ring on the first bone of each finger with an eyelet the cable runs through, and a ring on the middle bone that the cable is tied to. Each first ring sits past the web between fingers, at its own place along the bone, so neighbouring first rings stay apart through the cup grab.',
       `Each ring is ${mm(PIECE.ringWallMm)} thick round a ${mm(PIECE.linerMm)} lining, with ${mm(PIECE.easeMm)} of ease so the lining slides in. A thumb ring holds the thumb out of the way, strapped to the back-of-hand piece with hook-and-loop.`,
       'They print standing on end, with no support.', ...common,
     ];
