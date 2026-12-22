@@ -9,12 +9,14 @@ import { useSteadyDocuments } from '../fields';
 import { withReference } from '../reference';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { sampleReference } from '../sample/reference';
-import { ASSIST_DEFAULTS, closureAt, settingsProblem, SPRINGS } from './assist';
+import { ASSIST_DEFAULTS, assistFigures, closureAt, settingsProblem, SPRINGS } from './assist';
 import { cableLength, poseAt } from './device';
 import { FINGERS, fingertip, handModel, handProblem, poseHand, toRadians } from './handShape';
 import { assistFor, wornWith, GROUPS, handAssistPlan, handAssistRecord, handAssistSettingsOf, isHandAssistEdited, proposeHandAssist, springLabel, updateHandAssist } from './parts';
 import { handScene, simAt } from './sim';
 import { forearmSections, restView, simFrame, simView } from './view';
+import { skinClearance } from './skin';
+import { relaxedPull, wristPullN } from './wristPull';
 
 /** A sample arm's true sizes typed in as readings, with its hand, as a quick stand-in for photo measuring. */
 function typedIn(id: string, hand?: { lengthMm: number; breadthMm: number }): MeasuredReference {
@@ -88,6 +90,66 @@ describe('the wrist works the cables', () => {
   it('refuses settings out of range in plain words', () => {
     expect(settingsProblem(ASSIST_DEFAULTS)).toBeNull();
     expect(settingsProblem({ ...ASSIST_DEFAULTS, wristRaiseDeg: 120 })).toMatch(/wrist/i);
+  });
+});
+
+describe('the relaxed wrist pulls the fingers shut', () => {
+  // A relaxed MyoHand with its wrist raised 40° curls its middle finger's knuckle 12° and middle joint 14° beyond where
+  // they rest with the wrist level (14° and 14° from straight), which the cable must beat.
+  it('curls a relaxed middle finger as the wrist rises, and not as it goes down', () => {
+    const up = relaxedPull('middle', 40);
+    expect(up.curlDeg[0]).toBeCloseTo(12.3, 0);
+    expect(up.curlDeg[1]).toBeCloseTo(14.3, 0);
+    expect(relaxedPull('middle', 0)).toEqual({ torqueNm: [0, 0], curlDeg: [0, 0] });
+    expect(relaxedPull('middle', -28).curlDeg[0]).toBeLessThan(1);
+    // Beyond the 45° MyoHand's wrist goes, the pull is held at its last figure.
+    expect(relaxedPull('middle', 70)).toEqual(relaxedPull('middle', 45));
+    // Between two rows of the table it is in between.
+    expect(relaxedPull('middle', 37.5).torqueNm[0]).toBeGreaterThan(relaxedPull('middle', 35).torqueNm[0]);
+    expect(relaxedPull('middle', 37.5).torqueNm[0]).toBeLessThan(relaxedPull('middle', 40).torqueNm[0]);
+  });
+
+  const reference = typedIn('arm-12');
+  const { layout, figures } = assistFor(cuffed(reference), ASSIST_DEFAULTS);
+
+  it('adds to the pull the cable must give, the most on the finger the wrist curls most', () => {
+    const pull = (degrees: number) => wristPullN(layout, 'middle', degrees);
+    expect(pull(0)).toBe(0);
+    expect(pull(35)).toBeGreaterThan(pull(20));
+    const [index, middle, ring] = ['index', 'middle', 'ring'].map(finger => figures.fingers.find(item => item.finger === finger)!);
+    // Typed from the table for the median hand: a third to two thirds of a newton on the middle finger, next to none on the ring finger.
+    expect(middle!.wristPullN).toBeGreaterThan(0.3);
+    expect(middle!.wristPullN).toBeLessThan(0.8);
+    expect(middle!.wristPullN).toBeGreaterThan(index!.wristPullN);
+    expect(ring!.wristPullN).toBeLessThan(0.01);
+    // The pull is added to the cable's: the ring takes the pull that straightens the finger plus the wrist's, and the
+    // worst cable tension, typed from the run, is the median hand's 3.7 N (2.7 N before the wrist's pull was counted).
+    const ringAnchor = layout.rings.find(ring => ring.digit === 'middle' && ring.role === 'anchor')!;
+    expect(middle!.opening.anchorKPa).toBeCloseTo((ASSIST_DEFAULTS.openPullN + middle!.wristPullN) / (ringAnchor.lengthMm * ringAnchor.skinMm) * 1000, 6);
+    expect(Math.max(...figures.fingers.map(item => item.openTensionN))).toBeCloseTo(3.7, 1);
+    expect(figures.checks.find(check => check.id === 'wrist-effort')!.text).toMatch(/relaxed wrist’s own pull shutting the fingers/);
+  });
+
+  it('holds every joint in MyoHand’s range, and says which is out when the wrist is raised past its own', () => {
+    expect(figures.checks.find(check => check.id === 'joint-ranges')).toMatchObject({ pass: true });
+    // A wrist goes about 70° (AAOS joint motion chart); MyoHand's own stops at 45°, past which the pull is held.
+    const at60 = assistFigures(layout, { ...ASSIST_DEFAULTS, wristRaiseDeg: 60 }).checks.find(item => item.id === 'joint-ranges')!;
+    expect(at60.pass).toBe(true);
+    expect(at60.text).toMatch(/MyoHand's own wrist stops at 45°.*held at its 45° figure/);
+    expect(relaxedPull('middle', 60)).toEqual(relaxedPull('middle', 45));
+    const at80 = assistFigures(layout, { ...ASSIST_DEFAULTS, wristRaiseDeg: 80 }).checks.find(item => item.id === 'joint-ranges')!;
+    expect(at80.pass).toBe(false);
+    expect(at80.text).toMatch(/wrist is raised 80° but a wrist goes 70° up at most/);
+  });
+
+  it('keeps every cable outside the skin, and fails it when the eyelets sit on the bone', () => {
+    expect(figures.checks.find(check => check.id === 'nothing-through-skin')).toMatchObject({ pass: true });
+    expect(skinClearance(layout, toRadians(35)).clearMm).toBeGreaterThan(2);
+    // The tie and the eyelet moved down onto the bone's own axis: the cable then runs through the finger.
+    const sunk = { ...layout, routes: Object.fromEntries(FINGERS.map(finger => [finger, layout.routes[finger].map(point => /^\w+:\d$/.test(point.frame) ? { ...point, local: point.local.clone().setZ(0) } : point)])) as typeof layout.routes };
+    const check = assistFigures(sunk, ASSIST_DEFAULTS).checks.find(item => item.id === 'nothing-through-skin')!;
+    expect(check.pass).toBe(false);
+    expect(check.text).toMatch(/cable passes [\d.]+ mm into the skin/);
   });
 });
 

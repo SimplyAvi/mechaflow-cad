@@ -227,7 +227,7 @@ function measureStep({ reference, settings }: StandardInputs, model: HandModel):
       fromReading ? 'The wrist’s width and depth come from the forearm reading nearest the wrist crease.' : 'No forearm reading is near the wrist crease, so the wrist’s width and depth come from the hand’s breadth.',
       'The forearm readings shape the cuff the springs ride on. Nothing is drawn before the first reading or past the last.',
       starting
-        ? 'The pull, the lift, the raise and the grasps a day are the standard’s starting values. Measure the wearer’s with a clinician: the pull with the wrist raised, as the hand is opened.'
+        ? 'The pull, the lift, the raise and the grasps a day are the standard’s starting values. Measure the wearer’s with a clinician: the pull with the wrist level, the stuck finger’s stiffness alone.'
         : 'The pull, the lift, the raise and the grasps a day are the wearer’s own, as entered.',
     ],
   };

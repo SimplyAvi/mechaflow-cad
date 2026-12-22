@@ -85,17 +85,29 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
   await expect(checks.getByRole('listitem').first()).toContainText('Wrist effort to open');
   if (!rerun && hand.fails.length) {
     // Plain words: how many fail, which, and what to change.
-    await expect(panel).toContainText(`${hand.fails.length} of 12 checks fail. The design is not to the standard until they pass.`);
+    await expect(panel).toContainText(`${hand.fails.length} of 14 checks fail. The design is not to the standard until they pass.`);
     for (const label of hand.fails) await expect(checks.getByRole('listitem').filter({ hasText: label })).toContainText('Fail');
     await expect(panel.getByRole('button', { name: 'Next step' })).toBeEnabled();
+    // A wrist raised past the 70° a wrist goes fails the joint check in plain words until the figure is put back.
+    const raise = panel.getByRole('textbox', { name: 'Comfortable wrist raise (°)' });
+    const kept = await raise.inputValue();
+    await raise.fill('80');
+    await expect(checks.getByRole('listitem').filter({ hasText: 'Joints stay in their range' })).toContainText('the wrist is raised 80° but a wrist goes 70° up at most');
+    await raise.fill(kept);
     await panel.getByRole('textbox', { name: hand.fix!.field }).fill(hand.fix!.value);
     if (hand.fix!.remakes) {
       await expect(panel).toContainText('Update the pieces to these figures first');
       await panel.getByRole('button', { name: 'Update to these measurements' }).click();
     }
   }
-  await expect(panel).toContainText('All 12 checks pass. This design is to the standard.');
+  await expect(panel).toContainText('All 14 checks pass. This design is to the standard.');
   await page.screenshot({ path: context.outputPath(`hand-standard-${hand.name}-checks${rerun ? '-rerun' : ''}.png`) });
+  if (!rerun) {
+    // The relaxed wrist's own pull is counted in the effort, and the skin is kept clear.
+    await expect(checks.getByRole('listitem').filter({ hasText: 'Wrist effort to open' })).toContainText('relaxed wrist’s own pull shutting the fingers');
+    await expect(checks.getByRole('listitem').filter({ hasText: 'Nothing passes through the skin' })).toContainText('Pass');
+    await expect(checks.getByRole('listitem').filter({ hasText: 'Joints stay in their range' })).toContainText('Pass');
+  }
   await panel.getByRole('button', { name: 'Next step' }).click();
   await expect(title).toHaveText('Try the cup grab and export the parts');
 

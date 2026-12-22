@@ -322,6 +322,9 @@ export function cablePath(layout: DeviceLayout, finger: Finger, posed: PosedHand
   return { points, guideAt, leavesHandAt: points.length - 3, wrapRad: [knuckle.wrapRad, middle.wrapRad] };
 }
 
+/** The first point inside the hand piece. */
+export const entryIndex = (layout: DeviceLayout, points: readonly Vector3[]) => points.length - (layout.routes.index.length - 2);
+
 export const pathLength = (points: readonly Vector3[]): number => points.slice(1).reduce((sum, point, i) => sum + point.distanceTo(points[i]!), 0);
 export const cableLength = (layout: DeviceLayout, finger: Finger, pose: HandPose): number =>
   pathLength(cablePath(layout, finger, poseHand(layout.model, pose)).points);
