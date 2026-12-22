@@ -42,9 +42,8 @@ describe('the hand assist standard', () => {
   it('names this standard HS-2 in the code and in every part’s record, and still reads a part made before there were two', () => {
     const design = standardDesign(inputs(arm('arm-12')));
     expect(design.code).toMatch(/^HS2-[0-9A-F]{4}-[0-9A-F]{4}$/);
-    const record = handAssistRecord(design.pieces.find(piece => piece.kind === 'guide-ring')!.part)!;
-    expect(record.standard).toBe('HS-2');
-    const { standard: _later, ...before } = record;
+    for (const piece of design.pieces.filter(item => item.kind !== 'spring')) expect(handAssistRecord(piece.part)?.standard, `the ${piece.kind}'s record`).toBe('HS-2');
+    const { standard: _later, ...before } = handAssistRecord(design.pieces[0]!.part)!;
     expect(handAssistRecord({ ...design.pieces[0]!.part, metadata: { handAssist: before } })).not.toBeNull();
   });
 

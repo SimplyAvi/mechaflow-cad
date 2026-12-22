@@ -105,7 +105,7 @@ The section shows each figure with a plain pass or fail and where its limit come
 | Wrist effort to open | The torque the wrist must lift while opening, counting the relaxed wrist's own pull on the fingers, is within the effort given (1 N·m unless changed). |
 | Cable strength | The worst tension while opening is within the cable's breaking load, less its splices and a safety factor. |
 | Joints stay in their range | A stuck hand's closed pose and the wrist raise given are inside MyoHand's joint ranges (the finger middle joint widened to 100° and the wrist to 70° up, from the American Academy of Orthopaedic Surgeons' joint motion chart; MyoHand's own wrist stops at 45°, past which the wrist's pull is held at its 45° figure). |
-| Nothing passes through the skin | Over every pose from the wrist at rest to raised, no cable lies more than 0.5 mm inside the lifelike skin of a finger, and no ring's lining or the back-of-hand lining has skin more than 0.5 mm inside it. The cup and the table are checked in the cup grab. |
+| Nothing passes through the skin | Over every pose from the wrist at rest to raised, no cable lies more than 0.5 mm inside the lifelike skin of a finger. The check measures the cable; the ring linings and the back-of-hand lining are made to the skin and held to it by `fit.test.ts`. The cup and the table are checked in the cup grab. |
 | Skin under the middle rings, the first rings and the knuckle tongues | The pressure while the hand is pulled open is within 50 mmHg, the limit for an orthosis worn under 8 hours. A ring too small for the pull says what pull it can take. |
 | Skin under the hand piece | The press of the back-of-hand piece is within 50 mmHg. |
 | Pull on a finger at rest | The spring alone pulls a finger with at most 200 g (1.96 N), the most for a steady pull. |
@@ -137,7 +137,7 @@ The figures stay on show so the gap is plain. The hand assist never adds a motor
 
 | Hand | Size | At the starting settings | What fixes it |
 | --- | --- | --- | --- |
-| `arm-01` | small | Fails: skin under the middle rings (58 mmHg) and the middle knuckles (66 mmHg) at a 1.2 N pull. | A 0.8 N pull. |
+| `arm-01` | small | Fails: skin under the middle rings (65 mmHg) and the middle knuckles (66 mmHg) at a 1.2 N pull. | A 0.8 N pull. |
 | `arm-12` | median | All checks pass: about 0.8 mm of cable per degree, up to 3.8 N of cable tension, 0.36 N on a finger at rest, up to 45 mmHg on the skin, 0.89 N springs lasting about 4 months. | Nothing. |
 | `arm-24` | large | All checks pass. With a wrist that raises only 25° it fails: wrist reach, open only at 30°. | A 40° wrist raise. |
 
@@ -188,4 +188,4 @@ The pieces are made to the lifelike hand's skin, not to an assumed oval (`src/me
 - **Back-of-hand piece and its lining.** Its oval is as wide and deep as the skin along the piece, measured in the piece's own turned frame, and grows by however far a corner of the skin stands past it. The skin of the hand is no longer drawn squeezed onto the oval, except on the thumb's side of the palm.
 - **Cable over the knuckles.** The cable bends round each joint at the skin's height over its centre plus the tongue, read from the same cuts, where it was a share of the palm's assumed depth.
 
-Not changed: the joints' places (the hand model's shares of its length and breadth), the wrist's axis, the keel's holes and the ring places along each bone. The check that the skin stays out of the linings runs against the skin posed by the view's own skinning, through the wrist and the fingers of the cup grab (`fit.test.ts`), counting only skin its bone moves by at least 90%: nearer a joint the skin is blended with the next bone's and gathers when the joint bends, and no ring spans that.
+Not changed: the joints' places (the hand model's shares of its length and breadth), the wrist's axis, the keel's holes and the ring places along each bone. The check that the skin stays out of the linings runs against the skin posed by the view's own skinning, through the wrist and the fingers of the cup grab (`fit.test.ts`), counting every vertex a ring's bone moves most when the finger is straight, and only vertices it moves by at least 90% where the finger bends: nearer a joint the skin is blended with the next bone's and gathers when the joint bends, and no ring spans that.

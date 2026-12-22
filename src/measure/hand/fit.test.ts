@@ -1,7 +1,7 @@
 // @vitest-environment node
 /// <reference types="node" />
 /* The hand assist's pieces on the lifelike skin, on the small, median and large simulated hands (and one right hand):
- * the ask that the device be "seamless looking and fitting to the human body". The skin is posed exactly as the
+ * that the device fits the body without a piece passing into the skin. The skin is posed exactly as the
  * view poses it, by linear-blend skinning, through the cup grab's wrist and finger poses, and each piece's inner face is
  * held against the vertices that land under it. */
 import { readFileSync } from 'node:fs';
@@ -27,7 +27,7 @@ const SOFT_MM = 0.5;
  * nearer the joint the skin is blended with the next bone's and gathers when the joint bends, which no rigid ring spans. */
 const FOLLOWS = 0.9;
 /** The closure at which the finger is straight, the only one where every vertex its bone mostly moves counts: from a quarter closed
- * the skin beside a ring's knuckle end is already 40 to 65% the next bone's and gathers, so only the 90% rule holds there. */
+ * the skin beside a ring's knuckle end is shared with the next bone (up to 48% its weight) and gathers, so only the 90% rule holds there. */
 const STRAIGHT = 0;
 /** The cup grab's wrist angles and finger closures: the wrist's lowest in use, level, and raised as far as the wearer's figure. */
 const WRISTS_DEG = [-28, 0, 20, 35] as const, CLOSURES = [0, 0.25, 0.5, 0.75, 1] as const;
@@ -85,7 +85,7 @@ describe.each(HANDS)('the pieces on the $size simulated hand ($id)', ({ id }) =>
     expect(skinClearance(layout, toRadians(35)).clearMm).toBeGreaterThan(-0.5);
     const check = design.figures.checks.find(item => item.id === 'nothing-through-skin')!;
     expect(check.pass).toBe(true);
-    expect(check.text).toMatch(/lies on the skin without passing into it/);
+    expect(check.text).toMatch(/made to lie on the skin of the straight finger/);
   });
 });
 

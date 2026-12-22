@@ -124,8 +124,10 @@ describe('the relaxed wrist pulls the fingers shut', () => {
     expect(ring!.wristPullN).toBeLessThan(0.01);
     // The pull is added to the cable's: the ring takes the pull that straightens the finger plus the wrist's, and the
     // worst cable tension, typed from the run, is the median hand's 3.81 N.
+    // Typed from the run: the median hand's middle ring bears on a finger 20.1 mm across.
     const ringAnchor = layout.rings.find(ring => ring.digit === 'middle' && ring.role === 'anchor')!;
-    expect(middle!.opening.anchorKPa).toBeCloseTo((ASSIST_DEFAULTS.openPullN + middle!.wristPullN) / (ringAnchor.lengthMm * ringAnchor.bearingMm) * 1000, 6);
+    expect(ringAnchor.bearingMm).toBeCloseTo(20.1, 1);
+    expect(middle!.opening.anchorKPa).toBeCloseTo(4.82, 2);
     expect(Math.max(...figures.fingers.map(item => item.openTensionN))).toBeCloseTo(3.81, 1);
     expect(figures.checks.find(check => check.id === 'wrist-effort')!.text).toMatch(/relaxed wrist’s own pull shutting the fingers/);
   });
