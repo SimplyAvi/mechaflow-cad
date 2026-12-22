@@ -27,6 +27,7 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // Each step takes one simulated hand through the standard twice from its photos, meshing 26 parts for each export:
   // the slowest of the three took 52.9 s on a laptop. Times 1.8, that is 96 s.
   'hand-standard': 96,
+  'hand-standard-right': 96,
 };
 
 /**

@@ -279,6 +279,10 @@ jobs:
             name: hand assist standard on three simulated hands
             limit_minutes: 8
             step_minutes: 10
+          - journey: hand-standard-right
+            name: hand assist standard on a right hand
+            limit_minutes: 3
+            step_minutes: 5
           - journey: ratchet
             name: ratchet, workspace scroll and reference features
             limit_minutes: 3
