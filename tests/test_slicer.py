@@ -92,10 +92,15 @@ def fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     log = tmp_path / "args.json"
     script = tmp_path / "prusa-slicer.py"
     script.write_text(FAKE.format(log=str(log)))
-    program = tmp_path / "prusa-slicer"
     # A shebang line cannot name an interpreter whose path holds a space, such as a
     # virtual environment under a folder like "Application Support", so the shell starts it.
-    program.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(script))} "$@"\n')
+    # Python is reached through such a folder here, so runs whose own path has no space,
+    # as in CI, still fail if the stand-in goes back to naming it on a shebang line.
+    python = tmp_path / "Application Support" / "python"
+    python.parent.mkdir()
+    python.symlink_to(sys.executable)
+    program = tmp_path / "prusa-slicer"
+    program.write_text(f'#!/bin/sh\nexec {shlex.quote(str(python))} {shlex.quote(str(script))} "$@"\n')
     program.chmod(0o755)
     monkeypatch.setenv(prusa.PROGRAM_VARIABLE, str(program))
     monkeypatch.delenv(prusa.CONFIG_VARIABLE, raising=False)
