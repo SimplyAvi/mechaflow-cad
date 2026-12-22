@@ -65,12 +65,29 @@
         "expected": "The lifelike simulated forearm and hand are on screen wearing the cuff, the back-of-hand piece, the rings and their linings, the cables and the springs, with the cup grab bar paused at Worn and reading Nothing is powered."
       },
       {
-        "id": "hand-design",
-        "title": "How it was designed",
-        "narration": "Now let's see how it was designed. The simulated arm was measured from its photos, and then the standard takes it in steps. First the hand and forearm are measured, and the cuff is fitted. Then the rings and linings are sized to the skin. The cables are routed over the knuckles, and the springs are chosen.",
-        "expected": "The hand assist standard shows its steps in turn, measure, cuff, rings, cables and springs, each with the worn hand beside it."
+        "id": "hand-start",
+        "title": "A new design for a person",
+        "narration": "Now let's design it ourselves, from the start. We make a new design, for a person, and pick the hand and fingers. We choose the left hand. And since this is a simulation, we try a simulated arm, drawn by a computer.",
+        "expected": "A new design for a person's left hand and fingers is started and a sample arm is chosen."
       },
       {
+        "id": "hand-photos",
+        "title": "The arm is measured from photos",
+        "narration": "MechaFlow reads the arm from three photos. It finds the squares in each one, and fills a table of the arm's sizes. Then those sizes go to the hand assist standard.",
+        "expected": "The three photos are read, the table is filled and the hand assist standard opens."
+      },
+      {
+        "id": "hand-cuff",
+        "title": "The hand and the cuff",
+        "narration": "The standard begins with the hand. It takes the simulated hand's length and breadth. Then it fits the forearm cuff. It asks about numb areas, swelling, sores and stiff joints, and for this arm the answer is no to each.",
+        "expected": "The hand's sizes are taken, the four cuff questions are answered no and the cuff is fitted."
+      },
+      {
+        "id": "hand-pieces",
+        "title": "Rings, cables and springs",
+        "narration": "Next it makes the rings and their linings, sized to the skin. Then it routes the cables over the knuckles, and makes the back-of-hand piece. Last it picks the springs, and makes their housing.",
+        "expected": "The rings, the hand piece with its cables, and the spring housing are made and the checks step opens."
+      },{
         "id": "hand-checks",
         "title": "The checks",
         "narration": "Then the checks. Every one passes for this hand. The effort counts the relaxed wrist's own pull on the fingers. No cable passes through the skin. And a clinician still checks the design before anyone wears it.",
@@ -80,19 +97,19 @@
         "id": "hand-open",
         "title": "Wrist up, fingers open",
         "narration": "Now it moves. The person raises their wrist, and nothing else. The cables run across the palm side of the wrist, so raising it pulls them. Each cable is tied to a ring on its finger. The pull straightens the stuck closed fingers, one by one. The springs on the cuff keep the cables taut, but they're far too weak to open the hand alone. The arm then reaches the cup, with the hand still open.",
-        "expected": "In the cup grab the wrist rises and the fingers straighten, then the arm reaches toward the cup with the hand open."
+        "expected": "The cup grab bar names Wrist up, then Reach, then Wrist down as the grab is moved through them, each with its caption."
       },
       {
         "id": "hand-cup",
         "title": "Wrist down, the cup is held",
         "narration": "Now the wrist goes down. The cables give back, and the fingers close on their own until they meet the cup. Each finger stops where its bones touch the cup, so nothing passes through it. The springs take up the slack in each cable. Then the arm lifts the cup, and the fingers hold it. The wrist did all the work, and still there's no motor and no battery.",
-        "expected": "The wrist goes down, the fingers close round the cup, and the arm lifts and holds it."
+        "expected": "The cup grab bar names Wrist down, then Lift, then Hold as the grab is moved through them, each with its caption."
       },
       {
         "id": "hand-bones",
         "title": "The bones under the skin",
         "narration": "The skin is a lifelike hand, over a real set of hand bones. Show the bones, and the skin turns see-through. Now the same grab plays again. The rings and linings sit round the finger bones, and the cables run over the knuckles, where they really would. The fingers open as the wrist rises, bone by bone, and still nothing is powered.",
-        "expected": "With Show bones on, the skin is see-through over the bones and the grab plays again."
+        "expected": "Show bones is on and the grab bar names Wrist up, then Reach as the grab is moved through them."
       },
       {
         "id": "hand-outro",
