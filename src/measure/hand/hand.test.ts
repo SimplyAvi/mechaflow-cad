@@ -94,8 +94,8 @@ describe('the wrist works the cables', () => {
 });
 
 describe('the relaxed wrist pulls the fingers shut', () => {
-  // The MEC-19 plan: a relaxed MyoHand bends the middle knuckle about 14° (12° over its level-wrist rest) and its middle
-  // joint about 13° when the wrist rises 40°, which the assist must beat.
+  // A relaxed MyoHand with its wrist raised 40° curls its middle finger's knuckle 12° and middle joint 14° beyond where
+  // they rest with the wrist level (14° and 14° from straight), which the cable must beat.
   it('curls a relaxed middle finger as the wrist rises, and not as it goes down', () => {
     const up = relaxedPull('middle', 40);
     expect(up.curlDeg[0]).toBeCloseTo(12.3, 0);
@@ -122,7 +122,11 @@ describe('the relaxed wrist pulls the fingers shut', () => {
     expect(middle!.wristPullN).toBeLessThan(0.8);
     expect(middle!.wristPullN).toBeGreaterThan(index!.wristPullN);
     expect(ring!.wristPullN).toBeLessThan(0.01);
-    expect(middle!.openTensionN).toBeGreaterThan(ASSIST_DEFAULTS.openPullN + middle!.wristPullN - 1e-9);
+    // The pull is added to the cable's: the ring takes the pull that straightens the finger plus the wrist's, and the
+    // worst cable tension, typed from the run, is the median hand's 3.7 N (2.7 N before the wrist's pull was counted).
+    const ringAnchor = layout.rings.find(ring => ring.digit === 'middle' && ring.role === 'anchor')!;
+    expect(middle!.opening.anchorKPa).toBeCloseTo((ASSIST_DEFAULTS.openPullN + middle!.wristPullN) / (ringAnchor.lengthMm * ringAnchor.skinMm) * 1000, 6);
+    expect(Math.max(...figures.fingers.map(item => item.openTensionN))).toBeCloseTo(3.7, 1);
     expect(figures.checks.find(check => check.id === 'wrist-effort')!.text).toMatch(/relaxed wrist’s own pull shutting the fingers/);
   });
 

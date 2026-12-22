@@ -299,7 +299,7 @@ function FiguresFields({ document, locked, onSettings, onEndField }: { document:
       })}
     </div>
     {problem ? <p className="standard-problem" role="alert">{problem}</p>
-      : <p className="measure-note">Starting values until a clinician measures the wearer’s: the pull with the wrist raised, as the hand is opened.</p>}
+      : <p className="measure-note">Starting values until a clinician measures the wearer’s: the pull with the wrist level, the stuck finger’s stiffness alone.</p>}
   </fieldset>;
 }
 

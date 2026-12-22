@@ -18,7 +18,7 @@ import { MYO_WRIST_RANGE_DEG, wristPullN } from './wristPull';
 import { skinClearance } from './skin';
 
 export interface HandAssistSettings {
-  /** The pull at a finger's middle ring that straightens it, wrist raised, N. A starting value until measured. */
+  /** The pull at a finger's middle ring that straightens it, N, measured with the wrist level: the stuck finger's stiffness alone, since the relaxed wrist's own pull is added from a table. A starting value until measured. */
   openPullN: number;
   /** The most the wearer can lift the hand at the wrist without strain, N·m. A starting value until measured. */
   wristEffortNm: number;
@@ -331,7 +331,7 @@ function checksOf(figures: AssistFigures, settings: HandAssistSettings, openLimi
   const anchor = press('anchor-pressure', 'Skin under the middle rings', 'anchorKPa', 'the skin under the middle ring');
   if (!anchor.pass) {
     const item = worst('anchorKPa');
-    const most = short / item.opening.anchorKPa * settings.openPullN;
+    const most = short / item.opening.anchorKPa * (settings.openPullN + item.wristPullN) - item.wristPullN;
     anchor.text += ` Rings this size can take a pull of up to ${fixed(most)} N.`;
   }
   const steadyMost = Math.max(...fingers.map(item => item.steadyN[0])), resists = Math.max(...fingers.map(item => item.steadyN[1]));

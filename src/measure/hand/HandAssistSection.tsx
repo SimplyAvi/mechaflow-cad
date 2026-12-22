@@ -129,7 +129,7 @@ export function HandAssistSection({ reference, document, documents, session, uni
           </select>
         </label>
       </div>
-      <p className="measure-note">The pull, the lift and the raise are starting values: measure the wearer’s, with a clinician. Measure the pull with the wrist raised, as the hand is opened.</p>
+      <p className="measure-note">The pull, the lift and the raise are starting values: measure the wearer’s, with a clinician. Measure the pull with the wrist level: the stuck finger’s stiffness alone, as the relaxed wrist’s own pull is added for you.</p>
       {typedProblem && <p className="measure-problem" role="alert">{typedProblem}</p>}
       {worked?.problem && <p className="measure-problem" role="alert">{worked.problem}</p>}
       {figures && <Figures figures={figures} units={units} />}

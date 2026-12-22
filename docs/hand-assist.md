@@ -117,11 +117,11 @@ The pressure and finger-pull limits come from Brand and Hollister, *Clinical Mec
 
 ### The wrist's own pull on the fingers
 
-A relaxed hand's fingers curl as the wrist rises, because the finger tendons run over it. Raising a relaxed MyoHand's wrist 40° curls the middle finger's knuckle about 14° and its middle joint about 14° (12° and 14° over the level-wrist rest). The cable has to beat that on top of the stuck finger's stiffness.
+A relaxed hand's fingers curl as the wrist rises, because the finger tendons run over it. Raising a relaxed MyoHand's wrist 40° curls the middle finger's knuckle 12° and its middle joint 14° beyond where they rest with the wrist level. The cable has to beat that on top of the stuck finger's stiffness.
 
-`src/measure/hand/myoPull.json` is a table of that pull for each finger and wrist angle, read from MyoHand with muscles relaxed (`scripts/hand-assets/passive-pull.py`, MuJoCo 4.2.0, run once; the app does not load MuJoCo). `src/measure/hand/wristPull.ts` looks it up and turns the torque on a finger's knuckle and middle joint into the tension the cable must add, over the knuckle radii the cable bends round, scaled to the hand's size. It is up to about 0.5 N on a median hand's middle finger and next to nothing on the ring finger, and is added to the opening pull at every step of the opening. It comes from a healthy hand: a stuck-closed hand pulls harder, which this does not count.
+`src/measure/hand/myoPull.json` is a table of that pull for each finger and wrist angle, read from MyoHand with muscles relaxed (`scripts/hand-assets/passive-pull.py`, MuJoCo 4.2.0, run once; the app does not load MuJoCo). `src/measure/hand/wristPull.ts` looks it up and turns the torque on a finger's knuckle and middle joint into the tension the cable must add, over the knuckle radii the cable bends round, scaled to the hand's size. It is about 0.5 N on a median hand's middle finger (0.65 N on a large hand's) and next to nothing on the ring finger, and is added to the opening pull at every step of the opening. It comes from a healthy hand: a stuck-closed hand pulls harder, which this does not count.
 
-The pull that straightens a finger is a setting (1.2 N unless changed), an assumption to be checked on the person. A finger is taken to start opening at half of it.
+The pull that straightens a finger is a setting (1.2 N unless changed), an assumption to be checked on the person with the wrist level: the stuck finger's stiffness alone, since the wrist's own pull is added from the table. A finger is taken to start opening at half of it.
 
 The spring is chosen by the design unless one is picked: the strongest of the three whose pull at rest the fingers and the skin take.
 
@@ -138,7 +138,7 @@ The figures stay on show so the gap is plain. The hand assist never adds a motor
 | Hand | Size | At the starting settings | What fixes it |
 | --- | --- | --- | --- |
 | `arm-01` | small | Fails: skin under the middle rings and the middle knuckles, about 70 mmHg at a 1.2 N pull. | A 0.8 N pull. |
-| `arm-12` | median | All checks pass: about 0.7 mm of cable per degree, up to 3 N of cable tension, 0.38 N on a finger at rest, up to 47 mmHg on the skin, 0.89 N springs lasting about 4 months. | Nothing. |
+| `arm-12` | median | All checks pass: about 0.7 mm of cable per degree, up to 3.7 N of cable tension, 0.38 N on a finger at rest, up to 47 mmHg on the skin, 0.89 N springs lasting about 4 months. | Nothing. |
 | `arm-24` | large | Fails: wrist reach, open only at about 36° with 35° given. | A 40° wrist raise. |
 
 ## The cup grab
