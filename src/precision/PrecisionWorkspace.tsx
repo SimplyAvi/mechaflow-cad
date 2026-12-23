@@ -43,7 +43,7 @@ import { MotionPreviewBar } from './MotionPreviewBar';
 import { WristPanel } from './WristPanel';
 import { PersonPanel } from '../body/PersonPanel';
 import type { SizeHow } from '../body/PersonStart';
-import { hidesArmLayout, personOf, personTitle, withPerson } from '../body/person';
+import { hasNoMotors, hidesArmLayout, personOf, personTitle, withPerson } from '../body/person';
 import { leadsToHandStandard, regionsNoun } from '../body/regions';
 import type { PersonBrief } from './documents';
 import { facingDirection, type StandardView } from './camera';
@@ -1844,7 +1844,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   }, [covered]);
   const commands = workspaceCommands({
     documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, studyOpen, wiringOpen,
-    layoutOpen, layoutHidden, onToggleLayout: () => layoutOpen ? closeLayout() : openLayout(), layoutTool: layoutOpen ? drawing.tool : null,
+    layoutOpen, layoutHidden, noMotors: hasNoMotors(person), onToggleLayout: () => layoutOpen ? closeLayout() : openLayout(), layoutTool: layoutOpen ? drawing.tool : null,
     onDrawLayout: tool => openLayout(tool), layoutSelection: layoutOpen && Boolean(drawing.selected), onDeleteLayout: drawing.remove,
     decisionsOpen, onToggleDecisions: toggleDecisions, onReport: () => openOverlay('report'), onFabrication: () => openOverlay('fabrication'), onDrawing: () => {
       if (!modeling.part) return;
@@ -2199,7 +2199,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       </div>
       <ReferencesPanel references={references} documents={documents} request={referencesView} open={referencesOpen}
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />
-      <StandardPartsPanel documents={documents} worn={Boolean(activeDocument && isWorn(activeDocument))} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest} ask={partsAsk}
+      <StandardPartsPanel documents={documents} worn={Boolean(activeDocument && isWorn(activeDocument))} noMotors={hasNoMotors(person)} open={partsOpen} view={partsView} onView={setPartsView} request={partsRequest} ask={partsAsk}
         selectedId={selected?.id ?? null} onSelect={id => modeling.select({ kind: 'solid', id })} onClose={closeParts} locked={sketching}
         choosing={choice} onChoose={applyChoice} onBrowse={() => setChoosing(null)} library={library} onReview={reviewUpdates} onChangeScrews={changeScrews} onChangePins={changePins} onPlace={takeInHand} onDragPart={dragPart}
         motor={{ needs: statedFor, rebuilt: assembling.rebuilt, safetyFactor: safetyFactor.value }} />

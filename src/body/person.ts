@@ -39,6 +39,12 @@ export const personSetup = (person: PersonBrief): string => {
   return rest.length ? `${photos}; the ${regionsTitle(rest, person.side).toLowerCase()} from ${proportions}.` : `${photos}.`;
 };
 
-/** Whether the arm Layout (links, pulleys, cables, motors and the lift readout) stays out of the design: a design for the forearm, wrist or hand is shown as the simulated body and what it wears, not as a machine's free-body drawing. Arm-length regions keep it for later work. */
-export const hidesArmLayout = (person: PersonBrief | null): boolean =>
+const forHand = (person: PersonBrief | null): boolean =>
   person !== null && person.regions.some(id => id === 'forearm' || id === 'wrist' || id === 'hand');
+
+/** Whether the arm Layout (links, pulleys, cables, motors and the lift readout) stays out of the design: a design for the forearm, wrist or hand is shown as the simulated body and what it wears, not as a machine's free-body drawing. Arm-length regions keep it for later work. */
+export const hidesArmLayout = forHand;
+
+/** Whether the design has no motor: a design for the forearm, wrist or hand is moved by its tension cables and the wearer.
+ * Motors, their drivers and Wrist control, which drives a gripper's servo, stay out of it. Arm-length regions keep them. */
+export const hasNoMotors = forHand;

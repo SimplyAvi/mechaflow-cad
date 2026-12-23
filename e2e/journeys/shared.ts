@@ -6780,7 +6780,7 @@ export const measureLive = (id: string): Step => ({
 /** Who a new design is for, picked first: a person, from the body outline, or standard robotics. */
 export const personStart = (id: string): Step => ({
   id: `${id}.person-start`,
-  title: 'A design for a person starts from the body outline: the forearm is picked on the figure, the wrap adds the wrist and fingers, a simulated right arm is chosen, the design is named for all three, and the upper arm is sized from standard proportions with the Checks panel narrowed to its part of the body',
+  title: 'A design for a person starts from the body outline: the forearm is picked on the figure, the wrap adds the wrist and fingers, a simulated right arm is chosen, the design is named for all three, with no motor, Wrist control or motor in Standard parts, and the upper arm, which keeps them, is sized from standard proportions with the Checks panel narrowed to its part of the body',
   run: async (context) => {
     const { page, expect } = context;
     await openWorkspace(context);
@@ -6848,6 +6848,19 @@ export const personStart = (id: string): Step => ({
     // Playwright refuses to click what is marked unavailable; the press itself is what must do nothing.
     await armLayout.click({ force: true });
     await expect(page.getByRole('complementary', { name: 'Layout' })).toHaveCount(0);
+    // It is moved by its tension cables, with no motor: Wrist control, which drives a gripper's servo, is not offered,
+    // and Standard parts lists no motor or motor driver.
+    const wrist = documentCommand(page, 'Wrist control');
+    await expect(wrist).toHaveAttribute('aria-disabled', 'true');
+    await wrist.click({ force: true });
+    await expect(page.getByRole('complementary', { name: 'Wrist control' })).toHaveCount(0);
+    await documentCommand(page, 'Standard parts').click();
+    let parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await expect(parts.getByRole('combobox', { name: 'Part type' }).getByRole('option', { name: 'Motors' })).toHaveCount(0);
+    await expect(parts.getByRole('combobox', { name: 'Part type' }).getByRole('option', { name: 'Tension cables' })).toHaveCount(1);
+    await parts.getByRole('searchbox', { name: 'Search parts' }).fill('stepper');
+    await expect(parts.getByRole('option', { name: /NEMA|stepper/i })).toHaveCount(0);
+    await documentCommand(page, 'Standard parts').click();
 
     // The upper arm has no photo measuring: it is sized from the standard proportions, scaled to a height.
     dialog = await newDesign(context);
@@ -6865,9 +6878,14 @@ export const personStart = (id: string): Step => ({
     await panel.getByRole('spinbutton', { name: /^Standing height/ }).press('Enter');
     await expect(panel.getByRole('list', { name: /Sizes of the upper arm/ })).toContainText('33.5 cm');
     await page.screenshot({ path: context.outputPath('body-upper-arm.png') });
-    // The upper arm keeps the Layout.
+    // The upper arm keeps the Layout, Wrist control and the motors in Standard parts.
     await ribbonTab(page, 'Assembly');
     await expect(page.getByRole('button', { name: 'Layout', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(documentCommand(page, 'Wrist control')).not.toHaveAttribute('aria-disabled', 'true');
+    await documentCommand(page, 'Standard parts').click();
+    parts = page.getByRole('complementary', { name: 'Standard parts' });
+    await expect(parts.getByRole('combobox', { name: 'Part type' }).getByRole('option', { name: 'Motors' })).toHaveCount(1);
+    await documentCommand(page, 'Standard parts').click();
 
     // Its Checks panel says which checks it lists, and lists them all on request.
     await ribbonTab(page, 'Analyze');

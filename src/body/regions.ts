@@ -96,8 +96,9 @@ const PULLING = ['tendons', 'motors', 'drivers'];
 
 export const checksFor = (id: BodyRegionId): readonly string[] => {
   switch (regionOf(id).group) {
-    // The hand, wrist and forearm are held and gripped with: add the grip checks.
-    case 'arm': return id === 'forearm' || id === 'wrist' || id === 'hand' ? [...WORN, ...PULLING, 'grip'] : [...WORN, ...PULLING, 'hollow-links', 'bolts', 'pins'];
+    // A design for the hand, wrist or forearm is moved by its tension cables and the wearer, with no motor:
+    // it keeps the cable check and leaves out the motor, driver and powered-grip checks.
+    case 'arm': return id === 'forearm' || id === 'wrist' || id === 'hand' ? [...WORN, 'tendons'] : [...WORN, ...PULLING, 'hollow-links', 'bolts', 'pins'];
     case 'leg': return [...WORN, ...PULLING, 'hollow-links', 'bolts', 'pins'];
     case 'trunk': return [...WORN, ...PULLING, 'bolts'];
     default: return WORN;

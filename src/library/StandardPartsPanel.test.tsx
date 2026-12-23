@@ -37,3 +37,31 @@ describe('the rating sources of a placed pin', () => {
     expect(stated.links).toBe(0);
   });
 });
+
+describe('the library of a design with no motor', () => {
+  const library = (noMotors: boolean) => {
+    const props = {
+      documents: { active: { file: { document: newAssembly() } }, apply: vi.fn(), announce: vi.fn() }, library: { view: sharedView, updates: [], error: '', projectPart: () => undefined },
+      noMotors, open: true, view: 'library', request: 0, ask: null, selectedId: null, locked: false, choosing: null,
+      motor: { needs: new Map(), rebuilt: () => null, units: METRIC, safetyFactor: 2 },
+      onView: vi.fn(), onSelect: vi.fn(), onClose: vi.fn(), onPlace: vi.fn(), onDragPart: vi.fn(), onChoose: vi.fn(), onBrowse: vi.fn(), onReview: vi.fn(), onChangeScrews: vi.fn(), onChangePins: vi.fn(),
+    } as unknown as Props;
+    const { unmount } = render(<StandardPartsPanel {...props} />);
+    const types = within(screen.getByRole('combobox', { name: 'Part type' })).getAllByRole('option').map(option => option.textContent);
+    const names = within(screen.getByRole('listbox', { name: 'Parts' })).getAllByRole('option').map(option => option.textContent ?? '');
+    unmount();
+    return { types, names };
+  };
+
+  // The captain's direction: the hand assist covers the forearm, wrist and fingers, moved by tension cables, with no motors.
+  it('offers no motor or motor driver, and keeps the springs and tension cables', () => {
+    const machine = library(false), hand = library(true);
+    expect(machine.types).toEqual(expect.arrayContaining(['Motors', 'Stepper drivers']));
+    expect(machine.names.some(name => /NEMA|servo/i.test(name))).toBe(true);
+    expect(hand.types).not.toContain('Motors');
+    expect(hand.types).not.toContain('Stepper drivers');
+    expect(hand.types).toEqual(expect.arrayContaining(['Tension cables', 'Constant-force springs']));
+    expect(hand.names.some(name => /NEMA|servo|stepper/i.test(name))).toBe(false);
+    expect(hand.names.length).toBeGreaterThan(0);
+  });
+});

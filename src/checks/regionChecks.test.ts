@@ -19,19 +19,19 @@ function input(document: CadDocument): CheckInput {
 }
 
 afterEach(() => {
-  for (const id of ['bearing-seats', 'grip']) registerChecks({ id, run: () => [] });
+  for (const id of ['bearing-seats', 'motors']) registerChecks({ id, run: () => [] });
 });
 
 describe('the checks of a design for a person', () => {
   const stubbed = () => {
     registerChecks({ id: 'bearing-seats', run: () => [entry('seat:ok', 'pass'), entry('seat:unchecked', 'not-checked'), entry('seat:fail', 'fail'), entry('seat:old', 'out-of-date'), entry('seat:payload', 'pass', ['payload'])] });
-    registerChecks({ id: 'grip', run: () => [entry('grip:ok', 'pass'), entry('grip:note', 'note')] });
+    registerChecks({ id: 'motors', run: () => [entry('motor:ok', 'pass'), entry('motor:note', 'note')] });
     return newAssembly('Hand');
   };
 
   it('lists every check for a machine', () => {
     const report = runChecks(input(stubbed()));
-    expect(report.checks.map(item => item.id)).toEqual(expect.arrayContaining(['seat:ok', 'seat:unchecked', 'seat:fail', 'seat:old', 'seat:payload', 'grip:ok', 'grip:note']));
+    expect(report.checks.map(item => item.id)).toEqual(expect.arrayContaining(['seat:ok', 'seat:unchecked', 'seat:fail', 'seat:old', 'seat:payload', 'motor:ok', 'motor:note']));
     expect(report.narrowedTo).toBeUndefined();
   });
 
@@ -43,25 +43,26 @@ describe('the checks of a design for a person', () => {
     expect(ids).toEqual(expect.arrayContaining(['seat:fail', 'seat:old', 'seat:payload']));
     expect(ids).not.toContain('seat:ok');
     expect(ids).not.toContain('seat:unchecked');
-    // The grip checks matter on a hand, so all of them stay.
-    expect(ids).toEqual(expect.arrayContaining(['grip:ok', 'grip:note']));
-    expect(report.narrowedTo).toEqual({ regions: ['hand'], hidden: 2 });
+    // A hand is moved by its tension cables with no motor, so the motor checks that pass or are notes go too.
+    expect(ids).not.toContain('motor:ok');
+    expect(ids).not.toContain('motor:note');
+    expect(report.narrowedTo).toEqual({ regions: ['hand'], hidden: 4 });
     expect(report.toFix).toBe(2);
     // Only the panel's view is narrowed: the full report still holds every check, for evidence, the report and export notes.
     expect(full.checks.map(item => item.id)).toEqual(expect.arrayContaining(['seat:ok', 'seat:unchecked']));
     expect(full.narrowedTo).toBeUndefined();
   });
 
-  it('leaves the grip checks out of a design for the upper arm, and says how many it left out', () => {
+  it('keeps the motor checks in a design for the upper arm, and says how many it left out', () => {
     const report = narrowChecks(runChecks(input(stubbed())), ['upper-arm']);
-    expect(report.checks.map(item => item.id)).not.toContain('grip:ok');
-    expect(report.narrowedTo).toEqual({ regions: ['upper-arm'], hidden: 4 });
+    expect(report.checks.map(item => item.id)).toEqual(expect.arrayContaining(['motor:ok', 'motor:note']));
+    expect(report.narrowedTo).toEqual({ regions: ['upper-arm'], hidden: 2 });
   });
 
   it('keeps what matters on any of the parts a design is for', () => {
     const report = narrowChecks(runChecks(input(stubbed())), ['upper-arm', 'hand']);
-    // The grip checks matter on the hand, so a design for the upper arm and hand keeps them.
-    expect(report.checks.map(item => item.id)).toEqual(expect.arrayContaining(['grip:ok', 'grip:note']));
+    // The motor checks matter on the upper arm, so a design for the upper arm and hand keeps them.
+    expect(report.checks.map(item => item.id)).toEqual(expect.arrayContaining(['motor:ok', 'motor:note']));
     expect(report.narrowedTo).toEqual({ regions: ['upper-arm', 'hand'], hidden: 2 });
   });
 });

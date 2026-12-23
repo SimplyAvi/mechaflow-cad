@@ -74,7 +74,6 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
         </>}
         {photos ? <ul className="person-tools">
           <li><strong>Forearm cuff.</strong> A padded cuff made to the measured arm, with a soft liner against the skin, so a cable can pull without rubbing.</li>
-          <li><strong>Wrist control.</strong> Under Explode and motion on the ribbon: the wrist opens and closes a gripper, and it needs a gripper in the design.</li>
         </ul> : <p>Photo measuring and the padded cuff cover the forearm, wrist and hand so far. The general layout, parts and checks work here as they do anywhere.</p>}
       </section>
 
