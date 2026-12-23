@@ -110,7 +110,7 @@ export function outsideOval(oval: Oval, y: number, z: number): number {
  * piece's length, as wide and as deep as the skin is there; where the skin's own corner stands past it, the oval grows by
  * that much, so the lining under the shell never gets thinner than it is drawn. */
 export function backOfHandSkin(model: HandModel, ulnar: 1 | -1, originX: number, turnRad: number, lengthMm: number): { oval: Oval; skin: { u: number; v: number }[] } {
-  // The device layout is drawn again for every keel the search tries, over the same hand and piece, so the fit is kept.
+  // The device layout is drawn again for every bridge height the search tries, over the same hand and piece, so the fit is kept.
   const key = `${ulnar}/${originX}/${turnRad}/${lengthMm}`;
   let kept = backOfHandKept.get(model);
   if (!kept) backOfHandKept.set(model, kept = new Map());

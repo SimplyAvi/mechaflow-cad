@@ -44,11 +44,11 @@ describe('the regions of the body', () => {
 });
 
 describe('the checks of a region', () => {
-  it('keep the grip checks for the hand, wrist and forearm and leave the joint checks for the rest', () => {
+  it('keep the cable checks and no motor checks for the hand, wrist and forearm, and the joint checks for the rest', () => {
+    // The captain's direction: the hand assist covers the forearm, wrist and fingers, moved by tension cables, with no motors.
     for (const id of ['hand', 'wrist', 'forearm'] as const) {
-      expect(checksFor(id), id).toEqual(expect.arrayContaining(['grip', 'cuff-pressure', 'tendons']));
-      expect(checksFor(id), id).not.toContain('bolts');
-      expect(checksFor(id), id).not.toContain('hollow-links');
+      expect(checksFor(id), id).toEqual(expect.arrayContaining(['cuff-pressure', 'tendons']));
+      for (const machine of ['motors', 'drivers', 'grip', 'bolts', 'hollow-links']) expect(checksFor(id), `${id} ${machine}`).not.toContain(machine);
     }
     for (const id of ['upper-arm', 'elbow', 'shoulder', 'thigh', 'knee'] as const) {
       expect(checksFor(id), id).toEqual(expect.arrayContaining(['hollow-links', 'bolts', 'motors']));
@@ -59,8 +59,9 @@ describe('the checks of a region', () => {
 
   it('of several regions are every check that matters on any of them', () => {
     const both = checksForAll(['shoulder', 'hand']);
-    expect(both.has('grip')).toBe(true);
+    expect(both.has('motors')).toBe(true);
     expect(both.has('bolts')).toBe(true);
+    expect(both.has('cuff-pressure')).toBe(true);
     expect(checksForAll(['head-neck']).has('motors')).toBe(false);
   });
 

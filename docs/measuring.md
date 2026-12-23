@@ -144,7 +144,8 @@ A cuff has at most eight sections. A reading less than 29 mm from an end of the 
 | Shell wall | 2.4 mm | 1.2 to 8 mm. See [shell strength](#shell-strength) |
 | Shell material | Generic PETG | PETG, PLA or carbon-fiber reinforced nylon. The liner's material is set by its type |
 | Starts from wrist, Ends from wrist | the first and last reading | At least 60 mm apart, inside the readings |
-| Opening (% of width) | 70 | How much of the arm's width is left open along the top, measured at the nearest edge of the liner or the shell |
+| Opening (% of width) | 70 | How much of the arm's width is left open, measured at the nearest edge of the liner or the shell |
+| Open | Along the back | Which side of the arm the opening runs along: the back (the top, palm down) or the palm side. A [hand assist](hand-assist.md) needs it along the palm side, so its springs go on the shell's back |
 | Liner | Soft TPU | Soft TPU or foam |
 | Vent size, Vent spacing | 12 mm, 32 mm | 0 for no vents |
 | Straps, Strap width | 2, 25 mm | One to start with where two do not fit, or would cost a relief opening that one keeps. A new cuff always has at least one |
@@ -157,17 +158,17 @@ Under the numbers, **Shell strength** says whether the shell wall holds, and **L
 
 What the cuff holds is chosen: **the wearer's arm, with the load on a hook**, where the machine lifts the arm and the load hangs from the machine, or **the arm and the 25 lb load, held by the hand**, where the hand takes the load as well, which is the more demanding. Either is the moment at the elbow of the [lifting case](motor-torque.md#lifting-for-a-person) with the wearer's measured forearm: the arm's own segments, and the load at the middle of the hand. The cuff is taken as holding it with a pair of forces at its two ends, a half length apart, and the shell as a thin ring closed by its straps and loaded across its diameter (peak bending 0.318 x force x radius, per Roark), the length less the vents. The stress in the wall is held to the material's yield strength, or its tensile strength where the table has no yield figure, at the project's safety factor.
 
-This is a screening estimate to choose a wall by. The straps and their slots, the opening along the top, fatigue and being dropped are not worked out, and the table's figure is for the plain material, which is above what printed layers give, so test a thin cuff before anyone wears it.
+This is a screening estimate to choose a wall by. The straps and their slots, the opening, fatigue and being dropped are not worked out, and the table's figure is for the plain material, which is above what printed layers give, so test a thin cuff before anyone wears it.
 
 ### Relief over marked points
 
 A **bony point** marked in the table and under the cuff gets a round opening 22 mm across through the liner and the shell, cut square to the skin over that place only, with its edges rounded by up to 1 mm. It is closed all the way round and well inside the cuff: no relief is ever cut through an end or the edge of the opening. Round the arm it opens a little more where the arm curves, never over 27.5 mm. Each is a sketch and a cut on a plane of its own, which two guide lines place. A strap slot moves along to stay clear of it, and a vent that would run into it is left out. Now and then an edge of one has no wall the kernel could be told to round it from. It is cut all the same with that edge left square, and the panel and the proposal's reasons say to **smooth it by hand before wear**. The panel says on screen what became of each marked point. The proposal's reasons also say how many places got none for one of the first three reasons below, naming none. Pad around such a spot or have a clinician check it.
 
-- A place where an opening would leave less than 8 mm of the cuff to the wrist end, the elbow end or the edge of the opening along the top gets none, so the cuff is left whole there.
+- A place where an opening would leave less than 8 mm of the cuff to the wrist end, the elbow end or the edge of the opening gets none, so the cuff is left whole there.
 - A place where the straps asked for would then have no clear slot gets none: the straps are kept. Fewer or narrower straps may give it one.
 - Where the arm curves too tightly for an opening that size, none is cut.
 - Sore spots, scars and other points under the cuff get no opening; have a clinician check them.
-- A point outside the cuff, inside the open top, or on the thumb or little-finger side of an arm that has not been said to be left or right gets no opening, and the panel says which and why.
+- A point outside the cuff, inside the opening, or on the thumb or little-finger side of an arm that has not been said to be left or right gets no opening, and the panel says which and why.
 - A point in or within 3 mm of the opening over one higher in the table gets none of its own, so a bump marked twice is cut once and the openings never join up.
 - There is never relief at the **base of the thumb**: it lies past the wrist crease, where nothing is measured.
 
@@ -182,7 +183,7 @@ The shell prints lying down with the opening up, which is much stronger than sta
 
 ## Hand assist
 
-With the cuff accepted, the **Hand assist** section sizes a wrist-driven hand assist from the hand's length and breadth: finger rings with soft linings, a back-of-hand piece, and tension cables to constant-force springs on the cuff, so raising the wrist opens stuck-closed fingers and lowering it closes them. Nothing is powered. It shows each figure with a plain pass or fail and plays a cup grab on a simulated person. See [hand assist](hand-assist.md). A design for a person's hand or wrist is taken through it step by step by the [hand assist standard](hand-assist-standard.md), which the measured forearm leads on to.
+With the cuff accepted, opening along the palm side, the **Hand assist** section sizes a hand assist from the hand's length and breadth: finger rings with soft linings, a back-of-hand piece, and tension cables over the back of the hand and wrist to constant-force springs on the back of the forearm piece, which the cuff's shell becomes. The springs hold stuck-closed fingers open and the wearer grips to close them. Nothing is powered. It shows each figure with a plain pass or fail and plays a cup grab on a simulated person. See [hand assist](hand-assist.md). A design for a person's hand or wrist is taken through it step by step by the [hand assist standard](hand-assist-standard.md), which the measured forearm leads on to.
 
 ## Before anyone wears it
 

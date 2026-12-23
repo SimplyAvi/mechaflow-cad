@@ -55,20 +55,20 @@
   "hand-assist": {
     "cover": {
       "step": "hand-cup",
-      "line": "A tension-cable hand assist, worn on a lifelike simulated hand, opens the fingers when the wrist rises."
+      "line": "A tension-cable hand assist on a lifelike simulated hand: springs on the forearm hold the fingers open, and the wearer grips to close them."
     },
     "steps": [
       {
         "id": "hand-worn",
-        "title": "Worn on a simulated hand",
-        "narration": "This is a simulated person wearing the hand assist. A padded cuff sits on the forearm, and a piece lies over the back of the hand. Every finger wears two rings with soft linings. A cable runs from each finger across the wrist to a constant-force spring on the cuff. Nothing is powered. There's no motor, no battery and no sensor.",
-        "expected": "The lifelike simulated forearm and hand are on screen wearing the cuff, the back-of-hand piece, the rings and their linings, the cables and the springs, with the cup grab bar paused at Worn and reading Nothing is powered."
+        "title": "Worn on a simulated forearm and hand",
+        "narration": "This is a simulated person wearing the hand assist. One printed forearm piece wraps the forearm, with a constant-force spring for each finger on its back. A piece lies over the back of the hand, and every finger wears two rings with soft linings. Each cable runs from its finger over the back of the hand and the wrist, to its spring. Nothing crosses the palm, so the hand is free to grip. And nothing is powered. There's no motor, no battery and no sensor.",
+        "expected": "The lifelike simulated forearm and hand are on screen wearing the forearm piece with its springs, the back-of-hand piece, the rings and their linings and the cables on the back of the hand, with the cup grab bar paused at Worn and reading Nothing is powered."
       },
       {
         "id": "hand-start",
         "title": "A new design for a person",
-        "narration": "Now let's design it ourselves, from the start. We make a new design, for a person, and pick the hand and fingers. We choose the left hand. And since this is a simulation, we try a simulated arm, drawn by a computer.",
-        "expected": "A new design for a person's left hand and fingers is started and a sample arm is chosen."
+        "narration": "Now let's design it ourselves, from the start. We make a new design for a person, and pick the forearm, wrist and fingers. We choose the left arm. And since this is a simulation, we try a simulated arm, drawn by a computer.",
+        "expected": "A new design for a person's left forearm, wrist and fingers is started and a sample arm is chosen."
       },
       {
         "id": "hand-photos",
@@ -79,43 +79,100 @@
       {
         "id": "hand-cuff",
         "title": "The hand and the cuff",
-        "narration": "The standard begins with the hand. It takes the simulated hand's length and breadth. Then it fits the forearm cuff. It asks about numb areas, swelling, sores and stiff joints, and for this arm the answer is no to each.",
-        "expected": "The hand's sizes are taken, the four cuff questions are answered no and the cuff is fitted."
+        "narration": "The standard begins with the hand. It takes the simulated hand's length and breadth. Then it fits the forearm cuff, open along the palm side. It asks about numb areas, swelling, sores and stiff joints, and for this arm the answer is no to each.",
+        "expected": "The hand's sizes are taken, the four cuff questions are answered no and the cuff is fitted, open along the palm side."
       },
       {
         "id": "hand-pieces",
         "title": "Rings, cables and springs",
-        "narration": "Next it makes the rings and their linings, sized to the skin. Then it routes the cables over the knuckles, and makes the back-of-hand piece. Last it picks the springs, and makes their housing.",
-        "expected": "The rings, the hand piece with its cables, and the spring housing are made and the checks step opens."
-      },{
-        "id": "hand-checks",
-        "title": "The checks",
-        "narration": "Then the checks. Every one passes for this hand. The effort counts the relaxed wrist's own pull on the fingers. No cable passes through the skin. And a clinician still checks the design before anyone wears it.",
-        "expected": "The checks step reads All 14 checks pass, with the wrist effort counting the relaxed wrist's pull and the skin check passing."
+        "narration": "Next it makes the rings and their linings, sized to the skin. Then it routes the cables over the back of the hand and the wrist, and makes the back-of-hand piece. Last it picks the springs, and turns the cuff's shell into one printed forearm piece that holds them.",
+        "expected": "The rings, the hand piece with its cables, and the forearm piece with its springs are made and the checks step opens."
       },
       {
-        "id": "hand-open",
-        "title": "Wrist up, fingers open",
-        "narration": "Now it moves. The person raises their wrist, and nothing else. The cables run across the palm side of the wrist, so raising it pulls them. Each cable is tied to a ring on its finger. The pull straightens the stuck closed fingers, one by one. The springs on the cuff keep the cables taut, but they're far too weak to open the hand alone. The arm then reaches the cup, with the hand still open.",
-        "expected": "After the grab is moved through wrist up and reach, the cup grab bar reads Wrist down with its caption."
+        "id": "hand-checks",
+        "title": "The checks at the starting pull",
+        "narration": "Then the checks, and seven of the fifteen fail. Until a clinician measures the wearer, the pull that straightens a finger starts at two newtons. That's a relaxed stroke hand, from a published study. At that pull, only the strongest spring opens the hand. So closing it takes over four newtons, more than the three the wearer can grip, and the rings press the skin too hard.",
+        "expected": "The checks step reads 7 of 15 checks fail at the starting pull of 2 newtons. Springs open the hand names Binder-Markey, Murray and Dewald 2021 as the figure's source and opens the hand only with the 3.56 N spring, and the effort to close the hand and the skin under the middle rings fail."
+      },
+      {
+        "id": "hand-looser",
+        "title": "The wearer's looser finger",
+        "narration": "This simulated wearer's finger is looser. It straightens with zero point four newtons, a fifth of the published figure. Type that in, and the standard asks to make the pieces again, now with the lightest spring. Now every check passes. The springs open every finger, even against the relaxed wrist's own pull. Closing takes a little over one newton, and nothing sits in the palm.",
+        "expected": "With 0.4 N typed for the pull that straightens a finger, the pieces are updated and the checks step reads All 15 checks pass, with 0.89 N springs opening the hand against the relaxed wrist's pull, the effort to close it a little over 1 N, and nothing in the palm."
+      },
+      {
+        "id": "hand-reach",
+        "title": "The springs hold the hand open",
+        "narration": "Now it moves. The springs pull every cable back toward the elbow, so the fingers stay open with no effort at all. The wrist rises a little, and the arm reaches the cup with the hand still open.",
+        "expected": "After the grab is moved through the reach, the cup grab bar reads Grip with its caption."
       },
       {
         "id": "hand-cup",
-        "title": "Wrist down, the cup is held",
-        "narration": "Now the wrist goes down. The cables give back, and the fingers close on their own until they meet the cup. Each finger stops where its bones touch the cup, so nothing passes through it. The springs take up the slack in each cable. Then the arm lifts the cup, and the fingers hold it. The wrist did all the work, and still there's no motor and no battery.",
-        "expected": "After the grab is moved through wrist down and lift, the cup grab bar reads Held with its caption."
+        "title": "The wearer grips the cup",
+        "narration": "Now the wearer grips. They push their fingers closed against the springs, and the cables pay out over the back of the hand. Each finger stops where its bones meet the cup, so nothing passes through it. Then the arm lifts the cup, and the wearer keeps gripping.",
+        "expected": "After the grab is moved through the grip and the lift, the cup grab bar reads Let go with its caption."
+      },
+      {
+        "id": "hand-let-go",
+        "title": "Letting go opens the hand",
+        "narration": "Then the cup goes back down, and the wearer simply lets go. The springs pull the cables back, and the fingers open again on their own. No motor and no battery did any of it.",
+        "expected": "The grab is moved through letting go, the fingers are open again and the bar still reads Let go with its caption."
       },
       {
         "id": "hand-bones",
         "title": "The bones under the skin",
-        "narration": "The skin is a lifelike hand, over a real set of hand bones. Show the bones, and the skin turns see-through. Now the same grab plays again. The rings and linings sit round the finger bones, and the cables run over the knuckles, where they really would. The fingers open as the wrist rises, bone by bone, and still nothing is powered.",
-        "expected": "Show bones is on, and after the grab is moved through wrist up the bar reads Reach with its caption."
+        "narration": "The skin is a lifelike hand, over a real set of hand bones. Show the bones, and the skin turns see-through. Now the grip plays again. The rings and linings sit round the finger bones, and the cables run over the knuckles, on the back of the hand. The fingers close round the cup bone by bone, and still nothing is powered.",
+        "expected": "Show bones is on, and after the grab is moved through the grip the bar reads Lift with its caption."
       },
       {
         "id": "hand-outro",
         "title": "What this is",
-        "narration": "This is a simulated hand, not a real person. It moves the way the cable formulas move it, and it draws no forces on the skin. The wrist does the work, and nothing is powered.",
+        "narration": "This is a simulated hand, not a real person. It moves the way the cable formulas move it, and it draws no forces on the skin. The springs open the hand, the wearer's grip closes it, and nothing is powered.",
         "expected": "The cup grab bar stays on screen, reading Nothing is powered."
+      }
+    ]
+  },
+  "hand-readout": {
+    "cover": {
+      "step": "readout-files",
+      "line": "No motor to check: the springs, the grip and the skin are read for one hand, and its parts leave as print files."
+    },
+    "steps": [
+      {
+        "id": "readout-worn",
+        "title": "Worn, with nothing powered",
+        "narration": "This is the hand assist again, worn on a simulated forearm and hand. Springs on the back of the forearm piece hold the fingers open, and the wearer grips to close them. Nothing is powered, so there's no motor to check. Instead, the readout checks the springs, the wearer's grip and the skin.",
+        "expected": "The lifelike simulated forearm and hand are on screen wearing the hand assist, with the cup grab bar paused at Worn and reading Nothing is powered."
+      },
+      {
+        "id": "readout-start",
+        "title": "At the starting pull",
+        "narration": "First, the readout at the standard's starting figure. Until a clinician measures the wearer, the pull that straightens a finger is two newtons. That's a relaxed stroke hand, and the readout names the study it comes from. At that pull, seven of the fifteen checks fail. Only the strongest spring opens the hand. So closing it takes over four newtons, more than the wearer can grip, and the skin is pressed too hard all day.",
+        "expected": "With the pull put at 2 newtons, the checks step reads 7 of 15 checks fail, Springs open the hand names Binder-Markey, Murray and Dewald 2021 as the figure's source, and what to change lists the effort to close the hand and the skin at rest."
+      },
+      {
+        "id": "readout-checks",
+        "title": "The wearer's looser finger",
+        "narration": "This simulated wearer's finger is looser. It straightens with zero point four newtons, a fifth of the published figure. Put that in, and every check passes. The springs open every finger, with a little pull to spare. Closing the hand takes a little over one newton at a middle ring, against the three newtons the wearer can grip. And at rest, the springs pull a finger with less than the two hundred grams it can bear all day.",
+        "expected": "With 0.4 N typed for the pull, the checks step reads All 15 checks pass, and the first three checks, the springs opening the hand, the effort to close it and the pull on a finger at rest, each read Pass."
+      },
+      {
+        "id": "readout-stiff",
+        "title": "A stiffer hand",
+        "narration": "Now say the hand is much stiffer, and needs twelve newtons to straighten a finger. The readout fails, and says by how much. Even the strongest spring falls about nine newtons short, and it would press the skin too hard all day. Nothing powered is offered in its place, so a clinician judges what comes next. Back to this wearer's looser finger, and every check passes again.",
+        "expected": "With a pull of 12 newtons, Springs open the hand fails, the panel says none of the springs fits the hand and offers nothing powered; with the pull put back to 0.4 N, All 15 checks pass."
+      },
+      {
+        "id": "readout-files",
+        "title": "Where the print files are",
+        "narration": "So where are the part files? On the last step, tick that a clinician will check it, and press Export the parts. The app saves one zip file, named with the design code. Inside is a print file for every printed part, and a design sheet with every check. Every part is also listed by name in the design tree. The forearm piece is at the top, as one print that wraps the forearm and holds the springs.",
+        "expected": "The parts are exported as one ZIP named hand-assist with the design code, the panel says it was downloaded, and the forearm piece is first in the design tree."
+      },
+      {
+        "id": "readout-outro",
+        "title": "What this is",
+        "narration": "This is a simulation on a computer-drawn hand, not a real person, and a clinician checks the design before anyone wears it. Springs open the hand, the wearer's grip closes it, and nothing is powered.",
+        "expected": "The worn hand assist stays on screen beside the exported parts."
       }
     ]
   }

@@ -12,7 +12,7 @@ import { ASSIST_DEFAULTS } from './assist';
 import { withHandAssistSettings } from './parts';
 import { StandardPanel } from './StandardPanel';
 import { fitCuff, makeStep, updateToStandard } from './standard';
-import { arm, assemblyFor, measured } from './standardTestSupport';
+import { arm, assemblyFor, LOOSER_FINGER, measured } from './standardTestSupport';
 
 afterEach(cleanup);
 
@@ -21,13 +21,13 @@ const built = (document: AssemblyDocument) => makeStep(makeStep(makeStep(fitCuff
 function open(document: AssemblyDocument, { checked = false, sampleHand = null as { lengthMm: number; breadthMm: number } | null } = {}) {
   const calls = {
     change: vi.fn(), onMeasure: vi.fn(), onSettings: vi.fn(), onFitCuff: vi.fn(), onMake: vi.fn(), onUpdate: vi.fn(),
-    onPlay: vi.fn(), onExport: vi.fn(), onWorn: vi.fn(), onOpenWrist: vi.fn(),
+    onPlay: vi.fn(), onExport: vi.fn(), onWorn: vi.fn(),
   };
   const session = { change: calls.change, endField: () => {} } as unknown as MeasureSession;
   render(<StandardPanel document={document} documents={[]} session={session} units={METRIC} locked={false} title="Left hand and fingers"
     sampleHand={sampleHand} exporting={null} worn={{ checked, onChange: calls.onWorn }} playing={false}
     onMeasure={calls.onMeasure} onSettings={calls.onSettings} onEndField={() => {}} onFitCuff={calls.onFitCuff} onMake={calls.onMake}
-    onUpdate={calls.onUpdate} onPlay={calls.onPlay} onOpenWrist={calls.onOpenWrist} onExport={calls.onExport} onClose={() => {}} />);
+    onUpdate={calls.onUpdate} onPlay={calls.onPlay} onExport={calls.onExport} onClose={() => {}} />);
   return calls;
 }
 const panel = () => screen.getByRole('complementary', { name: 'Hand assist standard' });
@@ -47,7 +47,7 @@ function Harness({ start }: { start: AssemblyDocument }) {
     sampleHand={{ lengthMm: 218, breadthMm: 99 }} exporting={null} worn={null} playing={false} onMeasure={() => {}}
     onSettings={settings => setDocument(current => withHandAssistSettings(current, settings))} onEndField={() => {}}
     onFitCuff={() => setDocument(fitCuff)} onMake={step => setDocument(current => makeStep(current, step))}
-    onUpdate={() => setDocument(current => updateToStandard(current, []))} onPlay={() => {}} onOpenWrist={() => {}} onExport={() => {}} onClose={() => {}} />;
+    onUpdate={() => setDocument(current => updateToStandard(current, []))} onPlay={() => {}} onExport={() => {}} onClose={() => {}} />;
 }
 
 describe('the hand assist standard panel', () => {
@@ -65,11 +65,13 @@ describe('the hand assist standard panel', () => {
 
   it('opens on the cuff once measured, with the code, what it decided and why', () => {
     const calls = open(assemblyFor(arm('arm-12')));
-    expect(screen.getByText(/^HS2-[0-9A-F]{4}-[0-9A-F]{4}$/)).toBeInTheDocument();
+    expect(screen.getByText(/^HS3-[0-9A-F]{4}-[0-9A-F]{4}$/)).toBeInTheDocument();
     expect(step(1)).toHaveAccessibleName(/done$/);
     expect(step(2)).toHaveAttribute('aria-current', 'step');
     expect(within(panel()).getByRole('heading', { level: 3 })).toHaveTextContent('Fit the forearm cuff');
     expect(panel()).toHaveTextContent('Shell wall');
+    // The forearm piece carries the springs on its back, so the cuff opens along the palm side.
+    expect(panel()).toHaveTextContent('Open along the palm side');
     expect(within(panel()).getByRole('heading', { name: 'Why' })).toBeInTheDocument();
     // The cuff's health questions come first, every one answered, as when a cuff is proposed from Measurements.
     fireEvent.click(screen.getByRole('button', { name: 'Fit the cuff…' }));
@@ -92,22 +94,31 @@ describe('the hand assist standard panel', () => {
   });
 
   it('says what fails and what to change, and leaves the export until it passes', () => {
-    // A wearer who raises the wrist only 25° cannot open the large hand: the wrist reach check fails.
-    const calls = open(built(withHandAssistSettings(assemblyFor(arm('arm-24')), { ...ASSIST_DEFAULTS, wristRaiseDeg: 25 })));
-    expect(within(panel()).getByRole('heading', { level: 3 })).toHaveTextContent('Check wrist effort and finger force');
+    // At the starting pull, a relaxed stroke hand's, only the strongest spring opens the large hand, and the wearer
+    // cannot close it against that spring.
+    const calls = open(built(assemblyFor(arm('arm-24'))));
+    expect(within(panel()).getByRole('heading', { level: 3 })).toHaveTextContent('Check the springs, the grip and the skin');
     expect(step(6)).toHaveAccessibleName(/fails$/);
-    expect(panel()).toHaveTextContent('1 of 14 checks fail');
-    const checks = screen.getByRole('list', { name: 'Every check, wrist effort and finger force first' });
-    expect(within(checks).getAllByRole('listitem')[0]).toHaveTextContent('Wrist effort to open');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Comfortable wrist raise (°)' }), { target: { value: '40' } });
-    expect(calls.onSettings).toHaveBeenCalledWith(expect.objectContaining({ wristRaiseDeg: 40 }), 'figures.wristRaiseDeg');
+    expect(panel()).toHaveTextContent('7 of 15 checks fail');
+    const checks = screen.getByRole('list', { name: 'Every check, the springs, the grip and finger force first' });
+    expect(within(checks).getAllByRole('listitem').slice(0, 2).map(item => item.querySelector('strong')!.textContent)).toEqual(['Springs open the hand', 'Effort to close the hand']);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Pull that straightens a finger (N)' }), { target: { value: '0.4' } });
+    expect(calls.onSettings).toHaveBeenCalledWith(expect.objectContaining({ openPullN: 0.4 }), 'figures.openPullN');
     fireEvent.click(step(7));
     expect(screen.getByRole('button', { name: 'Export the parts' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Play the cup grab' })).toBeDisabled();
   });
 
+  // The approved plan: a hand too stiff for the springs gets its figures shown plainly, with nothing powered offered.
+  it('says plainly when no spring fits a hand too stiff for them, and offers nothing powered', () => {
+    open(built(withHandAssistSettings(assemblyFor(arm('arm-12')), { ...ASSIST_DEFAULTS, openPullN: 12 })));
+    expect(panel()).toHaveTextContent('None of the springs fits this hand within every limit');
+    expect(screen.queryByRole('button', { name: /Wrist control/ })).toBeNull();
+    expect(panel()).not.toHaveTextContent(/Wrist control|motion sensors/);
+  });
+
   it('keeps the export behind the clinician’s tick', () => {
-    const document = built(assemblyFor(arm('arm-12')));
+    const document = built(withHandAssistSettings(assemblyFor(arm('arm-12')), { ...ASSIST_DEFAULTS, ...LOOSER_FINGER }));
     const calls = open(document);
     expect(within(panel()).getByRole('heading', { level: 3 })).toHaveTextContent('Try the cup grab and export the parts');
     expect(screen.getByRole('button', { name: 'Export the parts' })).toBeDisabled();
@@ -118,35 +129,33 @@ describe('the hand assist standard panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play the cup grab' }));
     expect(ticked.onPlay).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Export the parts' }));
-    expect(ticked.onExport).toHaveBeenCalledWith(expect.objectContaining({ code: expect.stringMatching(/^HS2-/) }));
+    expect(ticked.onExport).toHaveBeenCalledWith(expect.objectContaining({ code: expect.stringMatching(/^HS3-/) }));
   });
 
   it('walks a large hand from its sizes to its parts, and a fix to the wearer’s figures keeps the checks in view', () => {
     render(<Harness start={withReference(assemblyFor(arm('arm-24')), { ...measured(arm('arm-24')), hand: undefined }) as AssemblyDocument} />);
     const title = () => within(panel()).getByRole('heading', { level: 3 });
-    // A clinician measured a 25° raise: the hand cannot open by that.
-    fireEvent.change(screen.getByRole('textbox', { name: 'Comfortable wrist raise (°)' }), { target: { value: '25' } });
+    // A clinician measured a looser finger than the starting pull, and a grip of 0.5 N: too weak to close the hand
+    // against its springs.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Pull that straightens a finger (N)' }), { target: { value: String(LOOSER_FINGER.openPullN) } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Grip at a middle ring (N)' }), { target: { value: '0.5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use the simulated hand, 218 mm by 99 mm' }));
     expect(title()).toHaveTextContent('Fit the forearm cuff');
     fireEvent.click(screen.getByRole('button', { name: 'Fit the cuff…' }));
     for (const no of screen.getAllByRole('radio', { name: 'No' })) fireEvent.click(no);
     fireEvent.click(screen.getByRole('button', { name: 'Fit the cuff' }));
     for (const [made, next] of [['Make the rings and linings', 'Route the cables'], ['Make the hand piece and route the cables', 'Choose the springs'],
-      ['Make the spring housing and springs', 'Check wrist effort and finger force']]) {
+      ['Make the forearm piece and springs', 'Check the springs, the grip and the skin']]) {
       fireEvent.click(screen.getByRole('button', { name: made }));
       expect(title()).toHaveTextContent(next);
     }
-    expect(panel()).toHaveTextContent('1 of 14 checks fail');
-    // The wearer's measured raise, typed: the view stays where it is typed, and says to update the pieces it changes.
-    fireEvent.change(screen.getByRole('textbox', { name: 'Comfortable wrist raise (°)' }), { target: { value: '40' } });
-    expect(title()).toHaveTextContent('Check wrist effort and finger force');
+    expect(panel()).toHaveTextContent('1 of 15 checks fail');
+    // The wearer's grip measured again, typed: the view stays where it is typed. The grip changes no piece.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Grip at a middle ring (N)' }), { target: { value: '3' } });
+    expect(title()).toHaveTextContent('Check the springs, the grip and the skin');
     // The field stays under the typing hand when this keystroke makes the last check pass.
-    expect(screen.getByRole('textbox', { name: 'Comfortable wrist raise (°)' })).toBeInTheDocument();
-    expect(panel()).toHaveTextContent('Update the pieces to these figures first. As the design stands, every check passes.');
-    expect(step(4)).toHaveAccessibleName(/needs an update$/);
-    fireEvent.click(screen.getByRole('button', { name: 'Update to these measurements' }));
-    expect(title()).toHaveTextContent('Check wrist effort and finger force');
-    expect(panel()).toHaveTextContent('All 14 checks pass. This design is to the standard.');
+    expect(screen.getByRole('textbox', { name: 'Grip at a middle ring (N)' })).toBeInTheDocument();
+    expect(panel()).toHaveTextContent('All 15 checks pass. This design is to the standard.');
     fireEvent.click(screen.getByRole('button', { name: 'Next step' }));
     expect(screen.getByRole('button', { name: 'Play the cup grab' })).toBeEnabled();
   });
@@ -161,7 +170,7 @@ describe('the hand assist standard panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fit the cuff' }));
     fireEvent.click(screen.getByRole('button', { name: 'Make the rings and linings' }));
     fireEvent.click(step(1));
-    const raise = () => screen.getByRole('textbox', { name: 'Comfortable wrist raise (°)' });
+    const raise = () => screen.getByRole('textbox', { name: 'Wrist raised in use (°)' });
     fireEvent.change(raise(), { target: { value: '36.' } });
     expect(raise()).toHaveValue('36.');
   });

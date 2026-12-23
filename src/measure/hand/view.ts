@@ -3,7 +3,7 @@ import { Box3, Matrix4, Vector3 } from 'three';
 import type { Vec3 } from '../../precision/model';
 import type { MeasuredReference } from '../../precision/documents';
 import { armShape, AXIS_HEIGHT_MM, ovalPoint, ovalSized, type Oval } from '../armShape';
-import { cablePath, PIECE, poseAt, type DeviceLayout } from './device';
+import { cablePath, coilMiddle, PIECE, poseAt, type DeviceLayout } from './device';
 import { at, FINGERS, fingertip, poseHand, type HandModel, type PosedHand } from './handShape';
 import type { HandView } from './HandLayer';
 import { cablesAt, simAt, type HandScene, type SimState, type SimStep } from './sim';
@@ -29,14 +29,14 @@ const armPoint = (layout: DeviceLayout, oval: Oval, xMm: number, degrees: number
   return new Vector3(xMm, layout.ulnar * u, AXIS_HEIGHT_MM + v);
 };
 
-/** What carries the device beyond the parts: each coil's strip to its clip, and the thumb's strap. */
+/** What carries the device beyond the parts: each coil's strip along its slot's floor to where it hooks round the
+ * floor at the elbow end, and the thumb's strap. */
 function extras(layout: DeviceLayout, posed: PosedHand, slideMm: (finger: typeof FINGERS[number]) => number) {
-  const { housing } = layout, start = housing.fromMm + PIECE.capMm + layout.coil.outsideMm / 2;
-  const clip = housing.fromMm + PIECE.capMm + housing.lengthMm - 1;
+  const { housing } = layout, hook = housing.fromMm + PIECE.capMm + housing.lengthMm;
   const strips = FINGERS.map(finger => {
-    const top = layout.coil.outsideMm / 2;
-    return [armPoint(layout, housing.oval, start + slideMm(finger) + top, housing.bores[finger], housing.boreOutMm),
-      armPoint(layout, housing.oval, clip, housing.bores[finger], housing.boreOutMm)].map(point => point.applyMatrix4(posed.forearm)) as [Vector3, Vector3];
+    const slot = housing.slots[finger];
+    const onFloor = (xMm: number) => new Vector3(xMm, layout.ulnar * slot.u, AXIS_HEIGHT_MM + slot.floorMm + slot.slope * (xMm - housing.fromMm) + 0.5);
+    return [onFloor(coilMiddle(layout, finger, slideMm(finger)).x), onFloor(hook)].map(point => point.applyMatrix4(posed.forearm)) as [Vector3, Vector3];
   });
   const thumbRing = layout.rings.find(ring => ring.role === 'thumb')!;
   const ringTop = new Vector3(-(thumbRing.fromMm + thumbRing.lengthMm / 2), 0, thumbRing.outerMm / 2).applyMatrix4(posed.thumb[1]);
@@ -51,10 +51,14 @@ function extras(layout: DeviceLayout, posed: PosedHand, slideMm: (finger: typeof
  * assist is there. The forearm is the measured arm's. */
 export function restView(model: HandModel, layout: DeviceLayout | null, showBones = false): HandView {
   const posed = poseHand(model, poseAt(model, 0, 0));
-  const device = layout && extras(layout, posed, () => 0);
+  const device = layout && extras(layout, posed, finger => layout.housing.restSlideMm[finger]);
   return {
     model, forearm: null, posed, opacity: BESIDE, skin: SKIN, showBones, cup: null, labels: [],
-    cables: layout ? FINGERS.map(finger => cablePath(layout, finger, posed).points) : [],
+    cables: layout ? FINGERS.map(finger => {
+      const points = cablePath(layout, finger, posed).points;
+      points[points.length - 1] = coilMiddle(layout, finger, layout.housing.restSlideMm[finger]);
+      return points;
+    }) : [],
     strips: device?.strips ?? [], strap: device?.strap ?? null,
   };
 }
@@ -70,15 +74,21 @@ export function simView(scene: HandScene, state: SimState, forearm: { atMm: numb
     return new Vector3(-(ring.fromMm + ring.lengthMm / 2) + outMm, 0, ring.eyeletMm + 4).applyMatrix4(posed.fingers[finger][ring.segment]!);
   };
   if (state.step.id === 'worn') {
-    const housing = armPoint(layout, layout.housing.oval, layout.housing.fromMm + layout.housing.lengthMm / 2, layout.housing.bores.middle, layout.housing.boreOutMm + 12);
-    const cuffTop = armPoint(layout, forearm.at(-1)!.oval, (forearm[1]!.atMm + forearm.at(-1)!.atMm) / 2, 90, 14);
-    const handTop = new Vector3(layout.handPiece.originX + layout.handPiece.lengthMm / 2, 0, AXIS_HEIGHT_MM + model(scene).palm.depthMm / 2 + 14);
+    // A label that would cover another is left out, and the cables run over the back-of-hand piece and the springs sit
+    // on the forearm piece's back. So the rings, the back-of-hand piece and the forearm piece are named from their
+    // little-finger side, its edge and the far side of its middle, clear of the cables' and the springs' labels.
+    const { housing } = layout, top = housing.sections[Math.floor(housing.sections.length / 2)]!;
+    const springs = armPoint(layout, top.oval, top.atMm, 90, top.topMm + 10);
+    const middleMm = (layout.cuff.layout.fromMm + layout.cuff.layout.toMm) / 2;
+    const middle = forearm.reduce((near, section) => Math.abs(section.atMm - middleMm) < Math.abs(near.atMm - middleMm) ? section : near);
+    const piece = armPoint(layout, middle.oval, middleMm, 135, 12);
+    const handEdge = new Vector3(layout.handPiece.originX + layout.handPiece.lengthMm / 2, layout.ulnar * model(scene).palm.widthMm / 2, AXIS_HEIGHT_MM + 4);
     labels.push(
-      { text: 'Finger rings, soft-lined', at: ringTop('middle', 'anchor') },
+      { text: 'Finger rings, soft-lined', at: ringTop('little', 'anchor') },
       { text: 'Cables', at: cables.index[Math.floor(cables.index.length / 2)]! },
-      { text: 'Back-of-hand piece', at: handTop.applyMatrix4(posed.hand) },
-      { text: 'Constant-force springs', at: housing.applyMatrix4(posed.forearm) },
-      { text: 'Forearm cuff', at: cuffTop.applyMatrix4(posed.forearm) },
+      { text: 'Back-of-hand piece', at: handEdge.applyMatrix4(posed.hand) },
+      { text: 'Constant-force springs', at: springs.applyMatrix4(posed.forearm) },
+      { text: 'Forearm piece, one print', at: piece.applyMatrix4(posed.forearm) },
       { text: 'Thumb strap', at: strap[0].clone().lerp(strap[1], 0.5) },
     );
   }
@@ -117,7 +127,7 @@ export function simFrame(scene: HandScene, step: SimStep, forearm: { atMm: numbe
     const thumb = scene.model.thumb.segments[2];
     box.expandByPoint(at(posed.thumb[2], -thumb.lengthMm));
     if (linings) box.expandByPoint(at(posed.hand, handPiece.originX + handPiece.lengthMm + state.liningOutMm.hand, 0, AXIS_HEIGHT_MM + scene.model.palm.depthMm / 2));
-    if (!whole && !linings && step.id !== 'open') {
+    if (!whole && !linings) {
       const { radiusMm: r, heightMm: h } = scene.cup;
       box.expandByPoint(state.cupAt.clone().add(new Vector3(-r, -r, 0))).expandByPoint(state.cupAt.clone().add(new Vector3(r, r, h)));
     }

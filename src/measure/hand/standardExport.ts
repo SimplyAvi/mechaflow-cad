@@ -19,7 +19,10 @@ export interface MadePart { part: PartDocument; count: number; edited: boolean }
 export function madeParts(assembly: AssemblyDocument, documents: readonly CadDocument[]): MadePart[] {
   const reference = assembly.measuredReference;
   if (!reference) return [];
-  const placed = [...placedCuff(assembly, reference.id, documents), ...placedHandAssist(assembly, reference.id, documents)];
+  // The forearm piece is both the cuff's shell and a piece of the hand assist: each component is counted once.
+  const seen = new Set<string>();
+  const placed = [...placedCuff(assembly, reference.id, documents), ...placedHandAssist(assembly, reference.id, documents)]
+    .filter(item => !seen.has(item.instance.id) && seen.add(item.instance.id));
   const byVersion = new Map<string, MadePart>();
   for (const item of placed) {
     const part = resolvePart(assembly, item.instance.reference);
@@ -52,7 +55,7 @@ export function designSheet(design: StandardDesign, files: readonly SheetFile[])
     '',
     `**${WORN_NOTE}**`,
     '',
-    'Nothing is powered: no motor, no battery, no sensor. The wearer’s wrist opens the hand, and a constant-force spring on each cable keeps it taut.',
+    'Nothing is powered: no motor, no battery, no sensor. A constant-force spring on each cable, on the back of the forearm piece, pulls it back to open the finger, and the wearer grips to close the hand.',
     '',
   ];
   for (const step of design.steps) {

@@ -13,7 +13,7 @@ Every row says why, has a **Show me** action that takes the user to the componen
 
 ## Checks for a person
 
-A design started for a person (see [the body outline](body-outline.md)) lists only the checks that matter on any of the parts of the body it is for: what is worn, what pulls, and for the forearm, wrist and hand also the grip. A check about a stated need, one that fails and one that is out of date are always listed, so narrowing never hides a problem. The Checks panel says how many are left out and **Show every check** lists them all. Designs for standard robotics list every check.
+A design started for a person (see [the body outline](body-outline.md)) lists only the checks that matter on any of the parts of the body it is for: what is worn, and what pulls with its motors and drivers. A design for the forearm, wrist or hand has no motor, so it keeps the cable check and leaves out the motor, driver and grip checks. A check about a stated need, one that fails and one that is out of date are always listed, so narrowing never hides a problem. The Checks panel says how many are left out and **Show every check** lists them all. Designs for standard robotics list every check.
 
 ## Needs and checks
 

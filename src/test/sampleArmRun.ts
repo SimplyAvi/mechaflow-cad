@@ -106,8 +106,8 @@ export const loadKernel = (): Promise<OcctKernel> => occt ??= OcctKernel.init();
 export interface ProposedCuff { assembly: AssemblyDocument; settings: CuffSettings; layout: CuffLayout }
 
 /** The app's cuff for a measured reference, proposed and accepted. Throws what the app would say. */
-export function proposeSampleCuff(arm: SampleArm, reference: MeasuredReference): ProposedCuff {
-  const proposed = proposeCuff(withReference(newAssembly(arm.id), structuredClone(reference)));
+export function proposeSampleCuff(arm: SampleArm, reference: MeasuredReference, stated: Partial<Pick<CuffSettings, 'openOn'>> = {}): ProposedCuff {
+  const proposed = proposeCuff(withReference(newAssembly(arm.id), structuredClone(reference)), stated);
   const assembly = acceptProposals(proposed, (proposed.proposals as Proposal[]).map(item => item.id));
   const { settings } = cuffRecord(resolvePart(assembly, assembly.instances[0]!.reference))!;
   return { assembly, settings, layout: cuffLayout(reference, settings) };

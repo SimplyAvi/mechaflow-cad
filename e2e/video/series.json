@@ -20,7 +20,8 @@
   "hand": {
     "title": "The hand assist, in simulation",
     "videos": [
-      { "slug": "hand-assist", "title": "A hand assist worn on a lifelike hand", "summary": "A tension-cable assist for stuck-closed fingers, designed, worn on a simulated hand, and moved: the wrist rises, the fingers open and the cup is grabbed." }
+      { "slug": "hand-assist", "title": "A hand assist worn on a lifelike hand", "summary": "A tension-cable assist for stuck-closed fingers, designed, worn on a simulated forearm and hand, and moved: springs on the back of the forearm hold the fingers open, the wearer grips the cup, and letting go opens the hand again." },
+      { "slug": "hand-readout", "title": "The hand assist's readout, with no motor", "summary": "The springs, the wearer's grip and the skin checked for one hand, failing at a published stroke hand's stiffness and passing for the simulated wearer's looser finger, a stiffer hand failing in plain words with nothing powered offered, and where the print files come from." }
     ]
   }
 }

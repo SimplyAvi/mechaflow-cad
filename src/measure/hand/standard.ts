@@ -1,6 +1,7 @@
-/* The hand assist standard, HS-2: one fixed path from a person's hand and forearm to the parts of a hand assist that
- * their own wrist works, with no motor. Seven steps, in order, each deciding from the measurements and from what the
- * steps before it decided, and each saying what it decided and why.
+/* The hand assist standard, HS-3: one fixed path from a person's hand and forearm to the parts of a hand assist on the
+ * back of the hand and forearm, moved by cables and springs, with no motor: the springs hold the fingers open and the
+ * wearer grips to close them. Seven steps, in order, each deciding from the measurements and from what the steps before
+ * it decided, and each saying what it decided and why.
  *
  * Nothing here is random and nothing reads the clock, so the same inputs always give the same design. The design code
  * is worked out from every decision and from how every part is drawn: two designs with the same code are the same
@@ -16,10 +17,10 @@ import {
   proposeCuff, settingsProblem as cuffProblem, shellRationale, startingSettings, updateCuff, type CuffLayout, type CuffSettings,
 } from '../cuff';
 import {
-  ASSIST_DEFAULTS, handAssist, mmHg, PULL_AT_CLOSED, settingsProblem, SKIN,
-  type AssistFigures, type CableTables, type Check, type HandAssistSettings, type SpringAtRest,
+  ASSIST_DEFAULTS, handAssist, mmHg, settingsProblem, SKIN, STARTING_PULL, WRIST_CLEAR_MM,
+  type AssistFigures, type CableTables, type Check, type HandAssistSettings, type SpringOption as SpringFigures,
 } from './assist';
-import { CABLE_ITEM_ID, KEEL, PIECE, type DeviceLayout, type RingPlace } from './device';
+import { BRIDGE, CABLE_ITEM_ID, PIECE, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type RingPlace } from './device';
 import { digitNames, FINGERS, fingerNames, handModel, handProblem, type Digit, type HandModel } from './handShape';
 import {
   HAND_STANDARD_ID, groupTitles, HAND_RECIPE, handAssistPlan, handAssistSettingsOf, liningGrams, pendingHandAssist, pieceSummary, placedHandAssist, proposeHandAssist, rationale,
@@ -27,7 +28,7 @@ import {
   type PieceGroup, type PieceSummary, type PlacedPiece,
 } from './parts';
 
-export const STANDARD = { id: HAND_STANDARD_ID, name: 'Hand assist standard', prefix: 'HS2' } as const;
+export const STANDARD = { id: HAND_STANDARD_ID, name: 'Hand assist standard', prefix: 'HS3' } as const;
 
 export type StepId = 'measure' | 'cuff' | 'rings' | 'cables' | 'springs' | 'checks' | 'make';
 interface StepInfo {
@@ -41,11 +42,11 @@ interface StepInfo {
 /** The steps, in the order they are taken. Their order is the standard: each decides from those before it. */
 export const STEPS: readonly StepInfo[] = [
   { id: 'measure', title: 'Measure the hand and forearm', aim: 'The two sizes of the hand, the forearm’s readings and the wearer’s own figures. Everything after this is decided from them.', groups: [] },
-  { id: 'cuff', title: 'Fit the forearm cuff', aim: 'A padded cuff made to the forearm. The springs ride on its shell.', groups: [] },
+  { id: 'cuff', title: 'Fit the forearm cuff', aim: 'A padded cuff made to the forearm, open along the palm side. Its shell becomes the forearm piece, with the springs on its back.', groups: [] },
   { id: 'rings', title: 'Size the finger rings and linings', aim: 'Two rings on each finger and one on the thumb, each made round a soft lining that comes out to wash.', groups: ['rings', 'ring-linings'] },
-  { id: 'cables', title: 'Route the cables', aim: 'Where each finger’s cable runs, through guides in the padding, and how much it moves for each degree of wrist.', groups: ['hand-piece', 'hand-lining'] },
-  { id: 'springs', title: 'Choose the springs', aim: 'A constant-force spring on each cable keeps it taut. The standard picks the strongest the fingers and the skin take.', groups: ['springs'] },
-  { id: 'checks', title: 'Check wrist effort and finger force', aim: 'Every figure against its limit, with a plain pass or fail.', groups: [] },
+  { id: 'cables', title: 'Route the cables', aim: 'Where each finger’s cable runs: over the back of the finger, the hand and the wrist to its spring, clear of the palm.', groups: ['hand-piece', 'hand-lining'] },
+  { id: 'springs', title: 'Choose the springs', aim: 'A constant-force spring on each cable pulls it back to open the finger, on the back of the forearm piece, one print. The standard picks the lightest that opens the hand.', groups: ['springs'] },
+  { id: 'checks', title: 'Check the springs, the grip and the skin', aim: 'Every figure against its limit, with a plain pass or fail.', groups: [] },
   { id: 'make', title: 'Try the cup grab and export the parts', aim: 'Watch a simulated person wear it and pick up a cup, then take the print files and the design sheet.', groups: [] },
 ];
 export const stepInfo = (id: StepId): StepInfo => STEPS.find(step => step.id === id)!;
@@ -66,8 +67,8 @@ export interface StepDesign extends StepInfo {
   why: string[];
 }
 
-/** Each spring the library has, against the limits at rest. */
-export interface SpringOption extends SpringAtRest {
+/** Each spring the library has, against the hand and the limits. */
+export interface SpringOption extends SpringFigures {
   /** The most it presses the skin under a middle ring at rest, mmHg, and whether it is the one the design uses. */
   restMmHg: number; used: boolean;
 }
@@ -80,7 +81,7 @@ export interface StandardInputs {
 
 export interface StandardDesign {
   inputs: StandardInputs;
-  /** HS2-XXXX-XXXX: the same for the same inputs, and different when any decision or any part differs. */
+  /** HS3-XXXX-XXXX: the same for the same inputs, and different when any decision or any part differs. */
   code: string;
   steps: StepDesign[];
   model: HandModel;
@@ -95,6 +96,9 @@ export interface StandardDesign {
   /** Whether every check passes: a design that does not is not to the standard yet. */
   passes: boolean;
 }
+
+/** The cuff the standard makes from settings: open along the palm side, so the back carries the springs. */
+const palmSide = (settings: CuffSettings): CuffSettings => ({ ...settings, openOn: 'palm' });
 
 /** Why the standard cannot be worked out from these, in words; null when it can. */
 export function inputsProblem({ reference, cuff, settings }: StandardInputs): string | null {
@@ -111,15 +115,15 @@ export function inputsProblem({ reference, cuff, settings }: StandardInputs): st
   return settingsProblem(settings);
 }
 
-/** What the standard starts from in a design: its measured arm, the cuff it has or the one it would get, and the
- * wearer's figures as last entered. */
+/** What the standard starts from in a design: its measured arm, the cuff it has or the one it would get, open along the
+ * palm side either way, and the wearer's figures as last entered. */
 export function inputsOf(assembly: AssemblyDocument, documents: readonly CadDocument[] = []): StandardInputs | null {
   const reference = assembly.measuredReference;
   if (!reference) return null;
   const placed = placedCuff(assembly, reference.id, documents);
   return {
     reference,
-    cuff: placed.some(item => item.role === 'shell') ? cuffSettingsOf(assembly, placed) : startingSettings(reference),
+    cuff: palmSide(placed.some(item => item.role === 'shell') ? cuffSettingsOf(assembly, placed) : startingSettings(reference)),
     settings: handAssistSettingsOf(assembly),
   };
 }
@@ -130,7 +134,6 @@ const round = (value: number, digits = 2) => Number(value.toFixed(digits));
 /** "Four", so a count does not run into the figure after it. */
 const counted = (count: number) => ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][count] ?? String(count);
 const n = (value: number, digits = 2) => String(round(value, digits));
-const degrees = (rad: number, digits = 0) => `${rad >= 0 ? '+' : '−'}${Math.abs(rad * 180 / Math.PI).toFixed(digits)}°`;
 const count = (amount: number, one: string, many = `${one}s`) => `${amount} ${amount === 1 ? one : many}`;
 const length = (mm: number, digits = 1): Value => ({ mm: round(mm, 2), digits });
 const words = (text: string): Value => ({ text });
@@ -139,9 +142,9 @@ const ringName = (ring: RingPlace) => ring.role === 'thumb' ? 'Thumb ring' : `${
 /** The lines of a proposal's reasons that are about it alone: not the summary of checks, the power or the clinician. */
 const ownLines = (lines: string[]) => lines.filter(line => !/^(All \d+ checks pass|\d+ of \d+ checks fail|Nothing is powered|Not a medical device)/.test(line));
 
-/** The checks with the two this step is named for first. */
+/** The checks with the three this step is named for first. */
 export function checksInOrder(figures: AssistFigures): Check[] {
-  const first = ['wrist-effort', 'finger-force'];
+  const first = ['springs-open', 'close-effort', 'finger-force'];
   return [...first.map(id => figures.checks.find(check => check.id === id)!), ...figures.checks.filter(check => !first.includes(check.id))];
 }
 
@@ -153,7 +156,7 @@ export function standardDesign(inputs: StandardInputs): StandardDesign {
   const sizes = { lengthMm: reference.hand!.lengthMm!, breadthMm: reference.hand!.breadthMm! };
   const model = handModel(sizes, reference);
   const layoutOfCuff = cuffLayout(reference, inputs.cuff);
-  const { layout, tables, figures } = handAssist(model, { layout: layoutOfCuff, settings: inputs.cuff }, settings);
+  const { layout, tables, figures } = handAssist(model, wornCuff(reference, inputs.cuff), settings);
   const springs = figures.springs.map(option => ({ ...option, restMmHg: mmHg(option.restKPa), used: option.spring.itemId === figures.spring.itemId }));
   const pieces = pieceSummary(layout, figures.spring.itemId);
   const cuffPieces = (['shell', 'liner'] as const).map(role => {
@@ -164,7 +167,7 @@ export function standardDesign(inputs: StandardInputs): StandardDesign {
     measureStep(inputs, model),
     cuffStep(inputs, layoutOfCuff),
     ringsStep(layout, figures, settings),
-    cablesStep(layout, figures, settings),
+    cablesStep(layout, figures),
     springsStep(layout, figures, settings, springs),
     checksStep(figures),
     exportStep(pieces, cuffPieces, figures),
@@ -210,8 +213,8 @@ function measureStep({ reference, settings }: StandardInputs, model: HandModel):
       { label: 'Wrist, width', value: length(model.wrist.widthMm) },
       { label: 'Wrist, depth', value: length(model.wrist.depthMm) },
       { label: 'Pull that straightens a finger', value: words(`${n(settings.openPullN)} N`) },
-      { label: 'Comfortable wrist lift', value: words(`${n(settings.wristEffortNm)} N·m`) },
-      { label: 'Comfortable wrist raise', value: words(`${n(settings.wristRaiseDeg, 1)}°`) },
+      { label: 'Wearer’s grip at a middle ring', value: words(`${n(settings.gripN)} N`) },
+      { label: 'Wrist raised in use', value: words(`${n(settings.wristRaiseDeg, 1)}°`) },
       { label: 'Grasps a day', value: words(String(settings.graspsPerDay)) },
     ],
     tables: [{
@@ -225,10 +228,11 @@ function measureStep({ reference, settings }: StandardInputs, model: HandModel):
     why: [
       'The hand’s bones, how wide each finger is, where the thumb sits and how far a stuck finger curls are worked out from its length and breadth, from average adult proportions. They are not measured.',
       fromReading ? 'The wrist’s width and depth come from the forearm reading nearest the wrist crease.' : 'No forearm reading is near the wrist crease, so the wrist’s width and depth come from the hand’s breadth.',
-      'The forearm readings shape the cuff the springs ride on. Nothing is drawn before the first reading or past the last.',
+      'The forearm readings shape the cuff whose shell becomes the forearm piece. Nothing is drawn before the first reading or past the last.',
       starting
-        ? 'The pull, the lift, the raise and the grasps a day are the standard’s starting values. Measure the wearer’s with a clinician: the pull with the wrist level, the stuck finger’s stiffness alone.'
-        : 'The pull, the lift, the raise and the grasps a day are the wearer’s own, as entered.',
+        ? 'The pull, the grip, the raise and the grasps a day are the standard’s starting values. Measure the wearer’s with a clinician: the pull with the wrist level, the stuck finger’s stiffness alone, and the grip with a spring scale hooked under a middle ring.'
+        : 'The pull, the grip, the raise and the grasps a day are the wearer’s own, as entered.',
+      ...settings.openPullN === STARTING_PULL.newtons ? [`The starting pull, ${n(STARTING_PULL.newtons)} N, is ${STARTING_PULL.source}.`] : [],
     ],
   };
 }
@@ -242,15 +246,15 @@ function cuffStep({ reference, cuff }: StandardInputs, layout: CuffLayout): Made
       { label: 'Shell material', value: words(shell) },
       { label: 'Liner', value: words(linerChoiceNames[cuff.liner]) },
       { label: 'Gap the liner fills', value: length(cuff.gapMm) },
-      { label: 'Open along the top', value: words(`${cuff.openingPercent}% of the arm’s width`) },
+      { label: 'Open along the palm side', value: words(`${cuff.openingPercent}% of the arm’s width`) },
       { label: 'Straps', value: words(count(layout.straps.length, 'strap')) },
       { label: 'Strap width', value: length(cuff.strapWidthMm, 0) },
     ],
     tables: [],
     why: [
-      'The springs ride on the cuff’s shell, so it is made before the rest of the hand assist.',
+      'The forearm piece is made from the cuff’s shell, so the cuff is fitted before the rest of the hand assist. It opens along the palm side, so the back of the forearm is whole and carries the springs.',
       ...shellRationale(cuff, layout).slice(0, 4),
-      canonicalJson(cuff) === canonicalJson(startingSettings(reference))
+      canonicalJson(cuff) === canonicalJson(palmSide(startingSettings(reference)))
         ? `It is made to the ${count(drawableReadings(reference.readings).length, 'reading')} of the forearm, with the standard’s starting cuff settings.`
         : `It is made to the ${count(drawableReadings(reference.readings).length, 'reading')} of the forearm. The cuff placed in the design is kept with its own settings.`,
     ],
@@ -281,30 +285,30 @@ function ringsStep(layout: DeviceLayout, figures: AssistFigures, settings: HandA
   };
 }
 
-function cablesStep(layout: DeviceLayout, figures: AssistFigures, settings: HandAssistSettings): Made {
+function cablesStep(layout: DeviceLayout, figures: AssistFigures): Made {
   const cable = itemById(CABLE_ITEM_ID);
-  const keel = layout.handPiece.keel.heightMm;
-  const deepest = keel >= KEEL.mostMm;
+  const { bridge } = layout.handPiece;
+  const tallest = bridge.heightMm >= BRIDGE.mostMm;
+  const down = Math.abs(WRIST_DOWN_DEG);
   return {
     decided: [
-      { label: 'Keel under the heel of the hand', value: length(keel) },
-      { label: 'Cable per degree of wrist', value: { mmRange: [figures.perDegreeMm[0], figures.perDegreeMm[1]], digits: 2 } },
-      { label: 'Hand fully open by', value: words(figures.openAtRad === null ? 'not by 80°' : degrees(figures.openAtRad)) },
+      { label: 'Bridge at the wrist end of the back-of-hand piece', value: length(bridge.heightMm) },
       { label: 'Back-of-hand piece, long', value: length(layout.handPiece.lengthMm) },
+      { label: 'Cable taken up as a finger straightens', value: { mmRange: [Math.min(...figures.fingers.map(item => item.travelMm)), Math.max(...figures.fingers.map(item => item.travelMm))], digits: 1 } },
       { label: 'Cable', value: words(cable?.name ?? CABLE_ITEM_ID) },
       { label: 'Cable diameter', value: length(layout.cableMm, 2) },
     ],
     tables: [{
       caption: 'Each finger’s cable',
-      columns: ['Path', 'Cut length', 'Per degree of wrist'],
-      rows: figures.fingers.map(item => ({ label: fingerNames[item.finger], cells: [length(item.lengthMm), length(item.cutMm), length(item.perDegreeMm, 2)] })),
+      columns: ['Path', 'Cut length', 'Taken up as it straightens'],
+      rows: figures.fingers.map(item => ({ label: fingerNames[item.finger], cells: [length(item.lengthMm), length(item.cutMm), length(item.travelMm)] })),
     }],
     why: [
-      'Each cable is tied to the middle ring, runs back through the first ring’s eyelet, over the knuckles on the linings’ tongues, each as high as the skin stands over that joint’s centre, into the channel under the cover of the back-of-hand piece, round the little-finger edge of the hand, out through the keel, across the palm side of the wrist and into its spring’s bore on the cuff.',
-      'Raising the wrist stretches the palm side of the wrist, so the path grows and pulls the fingers open. Lowering it gives the cable back, and the stuck fingers close on their own.',
-      deepest
-        ? `The keel is as deep as the standard allows, ${KEEL.mostMm} mm. Even so not every finger opens by the ${n(settings.wristRaiseDeg, 1)}° raise given: the checks say what follows.`
-        : `The keel is the shallowest, from 0 to ${KEEL.mostMm} mm, that opens every finger by the ${n(settings.wristRaiseDeg, 1)}° raise given. A deeper keel holds the cables further from the wrist’s axis, so more cable moves for each degree.`,
+      'Each cable is tied to the middle ring, runs back through the first ring’s eyelet, over the knuckles on the linings’ tongues, each as high as the skin stands over that joint’s centre, along the channel under the cover of the back-of-hand piece, up through the bridge at its wrist end, over the back of the wrist and into its spring’s slot on the back of the forearm piece. Nothing crosses the palm.',
+      'The springs pull the cables back toward the elbow, which straightens the fingers. The wearer closes the hand by gripping against them, and letting go lets them open it again. Bending the wrist only rolls the coils along their slots.',
+      tallest
+        ? `The bridge is as tall as the standard allows, ${BRIDGE.mostMm} mm. Even so a cable comes near the back of the wrist bent down ${down}°: the checks say what follows.`
+        : `The bridge is the lowest, up to ${BRIDGE.mostMm} mm, that holds every cable ${WRIST_CLEAR_MM} mm or more off the back of the wrist bent down ${down}°.`,
       'The back-of-hand piece and its hook-and-loop lining are formed over the skin of the back of the hand as drawn, as wide and deep as it is along the piece, grown by however far a corner of the skin stands past that oval. The cover snaps over the channel after the cables are laid in, so a cable can be replaced. Each cut length adds 40 mm at each end for the splices.',
     ],
   };
@@ -313,68 +317,68 @@ function cablesStep(layout: DeviceLayout, figures: AssistFigures, settings: Hand
 function springsStep(layout: DeviceLayout, figures: AssistFigures, settings: HandAssistSettings, options: SpringOption[]): Made {
   const spring = figures.spring;
   const item = itemById(spring.itemId);
-  const atRest = Math.max(...figures.fingers.map(finger => finger.steadyN[0]));
+  const used = options.find(option => option.used)!;
   const verdict = (option: SpringOption) => option.fits ? 'Yes'
-    : `No: ${[!option.fingerOk && 'pulls a finger too hard', !option.closedOk && 'could open the hand by itself', !option.skinOk && 'presses the skin too hard'].filter(Boolean).join(', ')}`;
-  const stronger = options.filter(option => option.spring.forceN > spring.forceN);
+    : `No: ${[!option.opens && 'does not open the hand', !option.gripOk && 'too hard to close', !option.fingerOk && 'pulls a finger too hard', !option.skinOk && 'presses the skin too hard'].filter(Boolean).join(', ')}`;
   return {
     decided: [
       { label: 'Spring on each cable', value: words(springLabel(spring.itemId)) },
       { label: 'Part', value: words(item?.name ?? spring.itemId) },
       { label: 'Chosen by', value: words(figures.chosen ? 'the standard' : 'you') },
-      { label: 'Pull on a finger at rest', value: words(`up to ${n(atRest)} N`) },
+      { label: 'Grip to close the hand', value: words(`up to ${n(figures.closeN)} N at a middle ring`) },
+      { label: 'Pull on a finger at rest', value: words(`up to ${n(figures.restN)} N`) },
       { label: 'Spring housing starts, from the wrist crease', value: length(layout.housing.fromMm) },
       { label: 'Coil travel', value: length(layout.housing.travelMm, 0) },
       { label: 'Lasts', value: words(`${spring.cycles.toLocaleString('en-US')} cycles, about ${figures.springMonths.toFixed(0)} months at ${settings.graspsPerDay} grasps a day`) },
     ],
     tables: [{
-      caption: 'The three springs against the limits at rest',
-      columns: ['Pull on a finger', 'Skin under a middle ring', 'Within the limits'],
+      caption: 'The three springs against the hand and the limits',
+      columns: ['Grip to close', 'Pull on a finger at rest', 'Skin under a middle ring at rest', 'Within the limits'],
       rows: options.map(option => ({
         label: `${springLabel(option.spring.itemId)}${option.used ? ' (used)' : ''}`,
-        cells: [words(`${n(option.restN)} N`), words(`${option.restMmHg.toFixed(0)} mmHg`), words(verdict(option))],
+        cells: [words(`${n(option.closeN)} N`), words(`${n(option.restN)} N`), words(`${option.restMmHg.toFixed(0)} mmHg`), words(verdict(option))],
       })),
     }],
     why: [
-      `The limits at rest: at most ${n(SKIN.fingerN)} N (200 g) on a finger, at most half the pull that starts to open it, ${n(PULL_AT_CLOSED * settings.openPullN)} N here, and at most ${SKIN.longMmHg} mmHg under a middle ring, the limit for all-day wear.`,
-      figures.chosen && !options.find(option => option.used)!.fits
-        ? `None of the three is within all of them, so the standard uses the lightest, the ${springLabel(spring.itemId)}, which pulls least. The checks say what follows.`
-        : figures.chosen
-        ? `The standard takes the strongest of the three within all of them, because a stronger spring keeps the cables tauter${stronger.length ? `. The stronger ${stronger.length === 1 ? 'one is' : 'ones are'} not within them` : ''}.`
-        : 'You chose this spring. The table shows how it stands against the limits.',
+      `The limits: a spring opens every finger from the wrist bent down ${Math.abs(WRIST_DOWN_DEG)}° to raised ${n(settings.wristRaiseDeg, 1)}°; the wearer closes the hand against it with no more than their grip, ${n(settings.gripN)} N at a middle ring; and at rest it pulls a finger at most ${n(SKIN.fingerN)} N (200 g) and presses the skin under a middle ring at most ${SKIN.longMmHg} mmHg, the limit for all-day wear.`,
+      !figures.chosen ? 'You chose this spring. The table shows how it stands against the hand and the limits.'
+        : !used.opens ? `None of the three opens this hand, so the standard uses the strongest, the ${springLabel(spring.itemId)}, which comes nearest. The checks say what follows.`
+        : used.fits ? 'The standard takes the lightest of the three that opens the hand: it is the easiest to close and the gentlest at rest.'
+        : `The lightest that opens the hand, the ${springLabel(spring.itemId)}, is not within every limit. The checks say what follows.`,
       ...ownLines(rationale('springs', layout, figures, settings)).slice(0, 1),
-      'They clip on, so replacing one takes a minute.',
+      'A worn spring slides out of its slot from the elbow end and a new one slides in.',
     ],
   };
 }
 
 function checksStep(figures: AssistFigures): Made {
-  const effort = figures.checks.find(check => check.id === 'wrist-effort')!;
-  const finger = figures.checks.find(check => check.id === 'finger-force')!;
+  const verdict = (id: string) => figures.checks.find(check => check.id === id)!.pass ? 'pass' : 'fail';
   const failed = figures.checks.filter(check => !check.pass).length;
-  const atRest = Math.max(...figures.fingers.map(item => item.steadyN[0]));
   return {
     decided: [
-      { label: 'Wrist effort to open', value: words(`${n(figures.wristTorqueNm)} N·m: ${effort.pass ? 'pass' : 'fail'}`) },
-      { label: 'Pull on a finger at rest', value: words(`${n(atRest)} N: ${finger.pass ? 'pass' : 'fail'}`) },
+      { label: 'Springs open the hand', value: words(`${figures.openSpareN >= 0 ? `${n(figures.openSpareN)} N to spare` : `${n(-figures.openSpareN)} N short`}: ${verdict('springs-open')}`) },
+      { label: 'Grip to close the hand', value: words(`${n(figures.closeN)} N: ${verdict('close-effort')}`) },
+      { label: 'Pull on a finger at rest', value: words(`${n(figures.restN)} N: ${verdict('finger-force')}`) },
       { label: 'Every check', value: words(failed ? `${failed} of ${figures.checks.length} fail` : `All ${figures.checks.length} pass`) },
     ],
     tables: [],
     why: [
       'Each figure is held to a published limit or to the wearer’s own figure, and says which.',
-      'Nothing is powered. If the wrist alone cannot open the hand without strain, the standard says so and points to Wrist control, which reads the wrist with motion sensors and drives a gripper instead. It never adds a motor by itself.',
+      'Nothing is powered, and the standard never adds a motor. A hand too stiff for the springs, or a grip too weak to close against them, gets its figures shown plainly, for a clinician to judge what follows.',
     ],
   };
 }
 
 function exportStep(pieces: PieceSummary[], cuffPieces: StandardDesign['cuffPieces'], figures: AssistFigures): Made {
+  // The forearm piece takes the cuff shell's place: of the cuff, only its liner is made as it is.
+  const liner = cuffPieces.filter(item => item.role === 'liner');
   const printed = pieces.filter(item => item.kind !== 'spring');
-  const worn = printed.reduce((sum, item) => sum + item.count, 0) + cuffPieces.length;
+  const worn = printed.reduce((sum, item) => sum + item.count, 0) + liner.length;
   const springs = pieces.find(item => item.kind === 'spring')!;
   const cable = figures.fingers.reduce((sum, item) => sum + item.cutMm, 0);
   return {
     decided: [
-      { label: 'Printed parts', value: words(`${printed.length + cuffPieces.length} parts, ${worn} pieces worn`) },
+      { label: 'Printed parts', value: words(`${printed.length + liner.length} parts, ${worn} pieces worn`) },
       { label: 'Bought', value: words(`${counted(springs.count)} ${springLabel(figures.spring.itemId).replace(/spring$/, 'springs')} and HMPE cable`) },
       { label: 'Cable to cut, all four', value: length(cable, 0) },
       { label: 'Print files', value: words('STL in millimetres, each with the clinician note in its header') },
@@ -383,13 +387,13 @@ function exportStep(pieces: PieceSummary[], cuffPieces: StandardDesign['cuffPiec
       caption: 'What is made',
       columns: ['How many', 'Made by'],
       rows: [
-        ...cuffPieces.map(item => ({ label: item.name, cells: [words('1'), words('Printing')] })),
+        ...liner.map(item => ({ label: item.name, cells: [words('1'), words('Printing')] })),
         ...pieces.map(item => ({ label: item.name, cells: [words(String(item.count)), words(item.kind === 'spring' ? 'Bought' : 'Printing')] })),
       ],
     }],
     why: [
-      'The cup grab plays a simulated person wearing it on their forearm and hand: wrist up opens the hand, wrist down closes it on the cup, and the linings come out and go back in.',
-      'The parts leave as one ZIP: a print file for each printed part as the design holds it, and a design sheet with every decision, its reason, every check and the design code.',
+      'The cup grab plays a simulated person wearing it on their forearm and hand: the springs hold the hand open as the arm reaches the cup, the wearer closes it round the cup and lifts it, lets go and the springs open it again, and the linings come out and go back in.',
+      'The parts leave as one ZIP: a print file for each printed part as the design holds it, the forearm piece one file of its own, and a design sheet with every decision, its reason, every check and the design code.',
       'Not a medical device. A clinician must check fit, skin and joint movement before anyone wears it.',
     ],
   };
@@ -443,7 +447,9 @@ export function standardProgress(assembly: AssemblyDocument, documents: readonly
         const plan = handAssistPlan(assembly, documents, design.inputs.settings);
         staleAssist = plan.stale.length + plan.moved.length;
         for (const item of [...plan.stale, ...plan.moved]) staleGroups.add(groupOfKey(item.place.key));
-        edited.push(...plan.edited.map(item => item.instance.name));
+        // Only what is made: a shell edited by hand stands for the forearm piece before the springs are made, and their
+        // step replaces it with the forearm piece, so it is not kept as it is.
+        edited.push(...plan.edited.filter(item => placedGroups.has(groupOfKey(item.place.key))).map(item => item.instance.name));
       } catch {
         staleAssist = placed.length;
       }
@@ -490,9 +496,9 @@ function acceptOnly(assembly: AssemblyDocument, recipeId: string, groups?: reado
   return dropped.size ? { ...accepted, proposals: (accepted.proposals as Proposal[]).filter(item => !dropped.has(item.id)) as AssemblyDocument['proposals'] } : accepted;
 }
 
-/** Step 2: the forearm cuff, made to the measured forearm and put in the design. */
+/** Step 2: the forearm cuff, made to the measured forearm, open along the palm side, and put in the design. */
 export function fitCuff(assembly: AssemblyDocument): AssemblyDocument {
-  return acceptOnly(proposeCuff(assembly), CUFF_RECIPE);
+  return acceptOnly(proposeCuff(assembly, { openOn: 'palm' }), CUFF_RECIPE);
 }
 
 /** Steps 3 to 5: the pieces a step makes, made to the measurements and the wearer's figures and put in the design. */
@@ -500,14 +506,14 @@ export function makeStep(assembly: AssemblyDocument, step: 'rings' | 'cables' | 
   return acceptOnly(proposeHandAssist(assembly, handAssistSettingsOf(assembly)), HAND_RECIPE, stepInfo(step).groups);
 }
 
-/** The cuff and every piece in the design made again to the measurements and figures as they are now. Pieces edited by
- * hand are kept as they are. */
+/** The cuff and every piece in the design made again to the measurements and figures as they are now, the cuff open
+ * along the palm side. Pieces edited by hand are kept as they are. */
 export function updateToStandard(assembly: AssemblyDocument, documents: readonly CadDocument[]): AssemblyDocument {
   const reference = assembly.measuredReference;
   if (!reference) return assembly;
   let next = assembly;
   const cuff = placedCuff(next, reference.id, documents);
-  if (cuff.length) next = updateCuff(next, reference, documents, cuffSettingsOf(next, cuff));
+  if (cuff.length) next = updateCuff(next, reference, documents, palmSide(cuffSettingsOf(next, cuff)));
   if (placedHandAssist(next, reference.id, documents).length) next = updateHandAssist(next, documents, handAssistSettingsOf(next));
   return next;
 }

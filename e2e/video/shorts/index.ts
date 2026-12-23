@@ -1,9 +1,10 @@
 /* The short videos this repository films, by slug (the names in e2e/video/series.json). */
 import type { Actions } from '../film';
 import { handAssist } from './hand-assist';
+import { handReadout } from './hand-readout';
 import { hollowLinks } from './hollow-links';
 
-export const shorts: Record<string, Actions> = { 'hollow-links': hollowLinks, 'hand-assist': handAssist };
+export const shorts: Record<string, Actions> = { 'hollow-links': hollowLinks, 'hand-assist': handAssist, 'hand-readout': handReadout };
 
 /** Which shorts to film: all of them, or the comma-separated slugs in VIDEO_SHORTS. */
 export const wantedShorts = (requested = process.env.VIDEO_SHORTS): string[] => {

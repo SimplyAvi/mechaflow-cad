@@ -69,12 +69,11 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
       <section aria-label="Tools for these parts of the body">
         <h3>Tools</h3>
         {onOpenStandard && <>
-          <p><strong>Hand assist standard.</strong> Seven steps from their measurements to the parts of a hand assist their own wrist works, with no motor. Each step says what it decided and why.</p>
+          <p><strong>Hand assist standard.</strong> Seven steps from their measurements to the parts of a hand assist that springs hold open and their own grip closes, with no motor. Each step says what it decided and why.</p>
           <button type="button" onClick={onOpenStandard}>Open the hand assist standard</button>
         </>}
         {photos ? <ul className="person-tools">
           <li><strong>Forearm cuff.</strong> A padded cuff made to the measured arm, with a soft liner against the skin, so a cable can pull without rubbing.</li>
-          <li><strong>Wrist control.</strong> Under Explode and motion on the ribbon: the wrist opens and closes a gripper, and it needs a gripper in the design.</li>
         </ul> : <p>Photo measuring and the padded cuff cover the forearm, wrist and hand so far. The general layout, parts and checks work here as they do anywhere.</p>}
       </section>
 

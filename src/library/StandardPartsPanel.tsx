@@ -48,6 +48,8 @@ interface Props {
   documents: Documents;
   /** The open design is worn, so its materials list carries the clinician note. */
   worn: boolean;
+  /** The open design has no motor (a design for the forearm, wrist or hand), so the library leaves out motors and their drivers. */
+  noMotors: boolean;
   open: boolean;
   view: PartsView;
   onView: (view: PartsView) => void;
@@ -234,8 +236,10 @@ function Filters({ fields, onChange, active }: { fields: FilterFields; onChange:
   </details>;
 }
 
-function LibraryView({ assembly, request, ask, locked, choosing, heldVersion, onInsert, onUseCable, onBrowse, dragging }: {
-  assembly: AssemblyDocument | null; request: number; ask: { category: Category; request: number } | null; locked: boolean; choosing: Choosing | null;
+const MOTOR_CATEGORIES: readonly Category[] = ['motor', 'driver'];
+
+function LibraryView({ assembly, noMotors, request, ask, locked, choosing, heldVersion, onInsert, onUseCable, onBrowse, dragging }: {
+  assembly: AssemblyDocument | null; noMotors: boolean; request: number; ask: { category: Category; request: number } | null; locked: boolean; choosing: Choosing | null;
   heldVersion: (itemId: string) => string | undefined;
   onInsert: (item: LibraryItem, count: number) => void; onUseCable: (item: LibraryItem, cableId: string) => void; onBrowse: () => void;
   /** What makes an item's option draggable into the view, if it is. */
@@ -272,7 +276,8 @@ function LibraryView({ assembly, request, ask, locked, choosing, heldVersion, on
   }
   const filter = filterOf(fields, units);
   const filters = activeFilters(filter);
-  const results = searchItems(query, category, filter).filter(entry => !choosing || choosing.itemIds.includes(entry.itemId));
+  const results = searchItems(query, category, filter)
+    .filter(entry => (!choosing || choosing.itemIds.includes(entry.itemId)) && !(noMotors && MOTOR_CATEGORIES.includes(entry.category)));
   const item = results.find(entry => entry.itemId === chosen) ?? (query.trim() || filters ? results[0] : undefined);
   /** The option Tab lands on: the chosen one, or the first. */
   const tabStop = item?.itemId ?? results[0]?.itemId;
@@ -326,7 +331,7 @@ function LibraryView({ assembly, request, ask, locked, choosing, heldVersion, on
         }} />
       <select name="part-category" aria-label="Part type" value={category} onChange={event => setCategory(event.target.value as Category | 'all')}>
         <option value="all">All types</option>
-        {Object.entries(categoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        {Object.entries(categoryLabels).filter(([value]) => !(noMotors && MOTOR_CATEGORIES.includes(value as Category))).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
       <Filters fields={fields} onChange={setFields} active={filters} />
       <div className="parts-count-row">
@@ -347,8 +352,8 @@ function LibraryView({ assembly, request, ask, locked, choosing, heldVersion, on
         </span>
       </li>)}
     </ul> : <div id={`${id}-list`} className="parts-empty">
-      <p>{query.trim() || filters ? 'No standard part matches.' : 'No standard part is here.'} The library is a starting set: fasteners M3 to M8, common ball bearings and a few motors and servos.</p>
-      <p className="parts-basis">Try everyday words such as bolt, nut, washer, bearing, stepper or servo, a size such as M5 or 8mm, or loosen a filter.</p>
+      <p>{query.trim() || filters ? 'No standard part matches.' : 'No standard part is here.'} The library is a starting set: fasteners M3 to M8, common ball bearings{noMotors ? ', springs and tension cables' : ' and a few motors and servos'}.</p>
+      <p className="parts-basis">Try everyday words such as bolt, nut, washer, bearing{noMotors ? ', spring or cable' : ', stepper or servo'}, a size such as M5 or 8mm, or loosen a filter.</p>
       <button type="button" onClick={clearAll}>Show all parts</button>
     </div>}
     {item ? <ItemDetail key={item.itemId} item={item} assembly={assembly} locked={locked} choosing={choosing} held={heldVersion(item.itemId)} onInsert={count => onInsert(item, count)} onUseCable={cableId => onUseCable(item, cableId)} />
@@ -691,7 +696,7 @@ function MaterialsView({ assembly, worn, view, rebuilt, onDownload }: { assembly
   </div>;
 }
 
-export function StandardPartsPanel({ documents, worn, open, view, onView, request, ask, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse, library, onReview, motor, onChangeScrews, onChangePins, onPlace, onDragPart }: Props) {
+export function StandardPartsPanel({ documents, worn, noMotors, open, view, onView, request, ask, selectedId, onSelect, onClose, locked, choosing, onChoose, onBrowse, library, onReview, motor, onChangeScrews, onChangePins, onPlace, onDragPart }: Props) {
   const document = documents.active?.file.document;
   const assembly = document?.kind === 'assembly' ? document : null;
   const customPart: PartDocument | null = document?.kind === 'part' && document.source.kind === 'custom' ? document : null;
@@ -792,7 +797,7 @@ export function StandardPartsPanel({ documents, worn, open, view, onView, reques
       </div>}
       <div className="parts-tier-body" hidden={shownTier !== 'standard'}>
         <p className="parts-shared">Shared by every project · read-only</p>
-        <LibraryView assembly={assembly} request={request} ask={ask} locked={locked} choosing={choosing} heldVersion={heldVersion} onInsert={insert} onUseCable={useCable} onBrowse={onBrowse}
+        <LibraryView assembly={assembly} noMotors={noMotors} request={request} ask={ask} locked={locked} choosing={choosing} heldVersion={heldVersion} onInsert={insert} onUseCable={useCable} onBrowse={onBrowse}
           dragging={item => { const source = dragSource(item); return source ? dragsPart(source, onDragPart) : undefined; }} />
       </div>
       {shownTier === 'user' && <UserLibraryView library={library} part={customPart} assembly={assembly} locked={locked} onInsert={insertOwn}

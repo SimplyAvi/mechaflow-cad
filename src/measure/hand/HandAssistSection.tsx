@@ -1,16 +1,16 @@
-/* The hand assist in the Measure panel: the hand's two sizes, the wearer's figures, what the design asks of the wrist,
- * the springs and the skin with a plain pass or fail for each, and asking for it, keeping it in step and playing the
- * cup grab. Nothing it adds is powered. */
+/* The hand assist in the Measure panel: the hand's two sizes, the wearer's figures, what the design asks of the springs,
+ * the wearer's grip and the skin with a plain pass or fail for each, and asking for it, keeping it in step and playing
+ * the cup grab. Nothing it adds is powered. */
 import { useId, useMemo, useRef, useState } from 'react';
 import type { CadDocument, MeasuredReference, PartDocument } from '../../precision/documents';
 import type { Units } from '../../units/units';
-import { placedCuff } from '../cuff';
+import { cuffSettingsOf, placedCuff } from '../cuff';
 import { AskReplace, LengthField } from '../fields';
 import type { MeasureSession } from '../useMeasure';
-import { ASSIST_LIMITS, mmHg, settingsProblem, SKIN, SPRINGS, type AssistFigures, type HandAssistSettings } from './assist';
-import { fingerNames, handProblem } from './handShape';
+import { ASSIST_LIMITS, mmHg, settingsProblem, SKIN, SPRINGS, type AssistFigures, type HandAssistSettings, type Pressures } from './assist';
+import { handProblem } from './handShape';
 import {
-  assistFor, handAssistPlan, handAssistSettingsOf, LINING_CARE, pendingHandAssist, placedHandAssist, springLabel, type PlacedPiece,
+  assistFor, handAssistPlan, handAssistSettingsOf, LINING_CARE, PALM_CUFF_NEEDED, pendingHandAssist, placedHandAssist, springLabel, type PlacedPiece,
 } from './parts';
 
 interface Props {
@@ -26,7 +26,8 @@ interface Props {
   onReview: () => void;
   onUpdate: (settings: HandAssistSettings, replaceEdited: boolean) => void;
   onPlay: (settings: HandAssistSettings) => void;
-  onOpenWrist: () => void;
+  /** Makes the cuff again, open along the palm side, which the forearm piece needs. */
+  onPalmSide: () => void;
   onOpenPart: (part: PartDocument) => void;
 }
 
@@ -35,20 +36,20 @@ const attempt = <T,>(work: () => T): { value: T | null; problem: string } => {
 };
 
 /** A draft of the settings as typed: text where a number is being written. */
-type Draft = { openPullN: string; wristEffortNm: string; wristRaiseDeg: string; graspsPerDay: string; springItemId: string };
+type Draft = { openPullN: string; gripN: string; wristRaiseDeg: string; graspsPerDay: string; springItemId: string };
 const draftOf = (settings: HandAssistSettings): Draft => ({
-  openPullN: String(settings.openPullN), wristEffortNm: String(settings.wristEffortNm), wristRaiseDeg: String(settings.wristRaiseDeg),
+  openPullN: String(settings.openPullN), gripN: String(settings.gripN), wristRaiseDeg: String(settings.wristRaiseDeg),
   graspsPerDay: String(settings.graspsPerDay), springItemId: settings.springItemId ?? '',
 });
 const settingsOf = (draft: Draft): HandAssistSettings => {
   const number = (text: string) => text.trim() ? Number(text) : Number.NaN;
   return {
-    openPullN: number(draft.openPullN), wristEffortNm: number(draft.wristEffortNm), wristRaiseDeg: number(draft.wristRaiseDeg),
+    openPullN: number(draft.openPullN), gripN: number(draft.gripN), wristRaiseDeg: number(draft.wristRaiseDeg),
     graspsPerDay: number(draft.graspsPerDay), springItemId: draft.springItemId || null,
   };
 };
 
-export function HandAssistSection({ reference, document, documents, session, units, locked, sampleHand, onPropose, onReview, onUpdate, onPlay, onOpenWrist, onOpenPart }: Props) {
+export function HandAssistSection({ reference, document, documents, session, units, locked, sampleHand, onPropose, onReview, onUpdate, onPlay, onPalmSide, onOpenPart }: Props) {
   const id = useId();
   const assembly = document.kind === 'assembly' ? document : null;
   const saved = assembly ? JSON.stringify(handAssistSettingsOf(assembly)) : null;
@@ -62,14 +63,16 @@ export function HandAssistSection({ reference, document, documents, session, uni
 
   const hand = reference.hand ?? { lengthMm: null, breadthMm: null };
   const handMissing = handProblem(reference.hand);
-  const cuffPlaced = useMemo(() => assembly ? placedCuff(assembly, reference.id, documents).some(item => item.role === 'shell') : false, [assembly, reference.id, documents]);
+  const cuff = useMemo(() => assembly ? placedCuff(assembly, reference.id, documents) : [], [assembly, reference.id, documents]);
+  const cuffPlaced = cuff.some(item => item.role === 'shell');
+  const palmSide = !!assembly && cuffPlaced && cuffSettingsOf(assembly, cuff).openOn === 'palm';
   const settings = shown ? settingsOf(shown) : null;
   const typedProblem = settings && settingsProblem(settings);
   // Settings are made afresh from the draft each render, so the work is keyed by their text.
   const asked = JSON.stringify(settings);
-  const worked = useMemo(() => assembly && settings && !typedProblem && !handMissing && cuffPlaced ? attempt(() => assistFor(assembly, settings, documents)) : null,
+  const worked = useMemo(() => assembly && settings && !typedProblem && !handMissing && palmSide ? attempt(() => assistFor(assembly, settings, documents)) : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the settings' text, as above.
-    [assembly, asked, typedProblem, handMissing, cuffPlaced, documents]);
+    [assembly, asked, typedProblem, handMissing, palmSide, documents]);
   const figures = worked?.value?.figures ?? null;
   const placed = useMemo(() => assembly ? placedHandAssist(assembly, reference.id, documents) : [], [assembly, reference.id, documents]);
   const pending = pendingHandAssist(document);
@@ -92,7 +95,7 @@ export function HandAssistSection({ reference, document, documents, session, uni
 
   return <section className="measure-hand" aria-labelledby={`${id}-title`}>
     <h3 id={`${id}-title`}>Hand assist</h3>
-    <p className="measure-note">A ring with a soft lining on each finger, a back-of-hand piece, and a cable from each finger to a constant-force spring on the cuff. Raising the wrist pulls the cables and opens the hand; lowering it lets the fingers close. Nothing is powered.</p>
+    <p className="measure-note">A ring with a soft lining on each finger, a back-of-hand piece, and a cable from each finger over the back of the hand and wrist to a constant-force spring on the forearm piece. The springs hold the fingers open; the wearer grips to close them, and letting go opens them again. Nothing crosses the palm, and nothing is powered.</p>
 
     <fieldset className="measure-hand-size" disabled={locked}>
       <legend>The hand</legend>
@@ -114,13 +117,17 @@ export function HandAssistSection({ reference, document, documents, session, uni
     </fieldset>
     {handMissing && <p className="measure-note">{handMissing}</p>}
     {!handMissing && !assembly && <p className="measure-note">Propose the forearm cuff first: the hand assist is worn with it, in its design.</p>}
-    {!handMissing && assembly && !cuffPlaced && <p className="measure-note">Accept the forearm cuff first: the springs sit on its shell.</p>}
+    {!handMissing && assembly && !cuffPlaced && <p className="measure-note">Accept the forearm cuff first: the forearm piece is made from its shell.</p>}
+    {!handMissing && cuffPlaced && !palmSide && <div className="measure-worn" role="status">
+      <p>{PALM_CUFF_NEEDED}</p>
+      <div className="measure-actions"><button type="button" disabled={locked} onClick={onPalmSide}>Open the cuff along the palm side</button></div>
+    </div>}
 
-    {shown && !handMissing && cuffPlaced && <>
+    {shown && !handMissing && palmSide && <>
       <div className="measure-grid" role="group" aria-label="The wearer’s figures">
         {field('openPullN', 'Pull that straightens a finger (N)', ASSIST_LIMITS.openPullN)}
-        {field('wristEffortNm', 'Comfortable wrist lift (N·m)', ASSIST_LIMITS.wristEffortNm)}
-        {field('wristRaiseDeg', 'Comfortable wrist raise (°)', ASSIST_LIMITS.wristRaiseDeg)}
+        {field('gripN', 'Grip at a middle ring (N)', ASSIST_LIMITS.gripN)}
+        {field('wristRaiseDeg', 'Wrist raised in use (°)', ASSIST_LIMITS.wristRaiseDeg)}
         {field('graspsPerDay', 'Grasps a day', ASSIST_LIMITS.graspsPerDay)}
         <label className="measure-hand-wide">Spring on each cable
           <select value={shown.springItemId} disabled={locked} onChange={event => set('springItemId', event.target.value)}>
@@ -129,14 +136,10 @@ export function HandAssistSection({ reference, document, documents, session, uni
           </select>
         </label>
       </div>
-      <p className="measure-note">The pull, the lift and the raise are starting values: measure the wearer’s, with a clinician. Measure the pull with the wrist level: the stuck finger’s stiffness alone, as the relaxed wrist’s own pull is added for you.</p>
+      <p className="measure-note">The pull, the grip and the raise are starting values: measure the wearer’s, with a clinician. Measure the pull with the wrist level: the stuck finger’s stiffness alone, as the relaxed wrist’s own pull is added for you. Measure the grip with a spring scale hooked under a middle ring.</p>
       {typedProblem && <p className="measure-problem" role="alert">{typedProblem}</p>}
       {worked?.problem && <p className="measure-problem" role="alert">{worked.problem}</p>}
-      {figures && <Figures figures={figures} units={units} />}
-      {figures?.needsSensors && <div className="measure-worn" role="alert">
-        <p>The wrist alone cannot open this hand without strain. The other way is the wrist motion sensors: Wrist control reads the wrist and drives a gripper. No motor is added here.</p>
-        <div className="measure-actions"><button type="button" onClick={onOpenWrist}>Open Wrist control</button></div>
-      </div>}
+      {figures && <Figures figures={figures} gripN={settings!.gripN} units={units} />}
 
       {pending && <>
         <p className="measure-drawn" role="status">A hand assist is waiting in Proposals.</p>
@@ -172,20 +175,20 @@ export function HandAssistSection({ reference, document, documents, session, uni
 }
 
 /** The figures the design was asked for, then every check with its pass or fail. */
-function Figures({ figures, units }: { figures: AssistFigures; units: Units }) {
+const PLACES: Record<keyof Pressures, string> = { anchorKPa: 'middle ring', guideKPa: 'first ring', knuckleKPa: 'knuckle', middleKnuckleKPa: 'middle knuckle' };
+
+function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: number; units: Units }) {
   const id = useId();
-  const tension = Math.max(...figures.fingers.map(item => item.openTensionN));
-  const atRest = Math.max(...figures.fingers.map(item => item.steadyN[0]));
-  const worst = figures.fingers.flatMap(item => Object.entries(item.opening).map(([where, kPa]) => ({ finger: item.finger, where, kPa })))
-    .reduce((a, b) => b.kPa > a.kPa ? b : a);
-  const places: Record<string, string> = { anchorKPa: 'middle ring', guideKPa: 'first ring', knuckleKPa: 'knuckle', middleKnuckleKPa: 'middle knuckle' };
+  const travel = figures.fingers.map(item => item.travelMm);
+  const [where, kPa] = (Object.entries(figures.closing) as [keyof Pressures, number][]).reduce((a, b) => b[1] > a[1] ? b : a);
   const passed = figures.checks.filter(check => check.pass).length;
   return <div className="measure-hand-figures">
     <dl aria-label="What the design asks">
-      <div><dt>Cable per degree of wrist</dt><dd>{units.text('length', figures.perDegreeMm[0], { digits: 2 })} to {units.text('length', figures.perDegreeMm[1], { digits: 2 })}</dd></div>
-      <div><dt>Cable tension, opening</dt><dd>up to {figures.fingers.length ? tension.toFixed(2) : '0'} N</dd></div>
-      <div><dt>Finger force at rest</dt><dd>{atRest.toFixed(2)} N, against {SKIN.fingerN.toFixed(2)} N</dd></div>
-      <div><dt>Skin under the padding</dt><dd>up to {mmHg(worst.kPa).toFixed(0)} mmHg, {fingerNames[worst.finger].toLowerCase()} {places[worst.where]}</dd></div>
+      <div><dt>Springs opening the hand</dt><dd>{figures.openSpareN >= 0 ? `${figures.openSpareN.toFixed(2)} N to spare` : `${(-figures.openSpareN).toFixed(2)} N short`}</dd></div>
+      <div><dt>Grip to close the hand</dt><dd>up to {figures.closeN.toFixed(2)} N at a middle ring, against {gripN} N</dd></div>
+      <div><dt>Finger force at rest</dt><dd>{figures.restN.toFixed(2)} N, against {SKIN.fingerN.toFixed(2)} N</dd></div>
+      <div><dt>Skin while gripping</dt><dd>up to {mmHg(kPa).toFixed(0)} mmHg, under a {PLACES[where]}</dd></div>
+      <div><dt>Cable taken up opening</dt><dd>{units.text('length', Math.min(...travel), { digits: 0 })} to {units.text('length', Math.max(...travel), { digits: 0 })}</dd></div>
       <div><dt>Spring</dt><dd>{springLabel(figures.spring.itemId)}, about {figures.springMonths.toFixed(0)} months</dd></div>
     </dl>
     <p id={`${id}-summary`} className={passed === figures.checks.length ? 'measure-drawn' : 'measure-worn'} role="status">
