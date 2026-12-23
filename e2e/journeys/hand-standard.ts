@@ -13,6 +13,9 @@ interface Hand {
   /** A figure the clinician measured before the hand is used: a wearer whose grip is weak. */
   start?: { field: string; value: string };
   fix?: { field: string; value: string };
+  /** A stiffer finger typed once its checks pass, the springs it takes, and the checks that then fail: the pieces are
+   * made again to it, then to the starting stiffness again. */
+  stiffer?: { value: string; spring: string; fails: string[] };
 }
 
 /** Every check the standard holds a design to. */
@@ -25,7 +28,11 @@ const HANDS: readonly Hand[] = [
   // The lightest spring that opens the small hand presses its skin past the limits, and no figure of the wearer's
   // changes that: its checks say so, and its parts are not offered.
   { arm: '01', side: 'Left', name: 'small', fails: ['Skin under the middle rings', 'Middle knuckles, under the tongues', 'Skin at rest'] },
-  { arm: '12', side: 'Left', name: 'median', fails: [] },
+  // Twice a relaxed stroke hand's stiffness takes the next spring up, which presses the median hand's skin past the limits.
+  {
+    arm: '12', side: 'Left', name: 'median', fails: [],
+    stiffer: { value: '0.06', spring: 'Each 3.56 N spring', fails: ['Skin under the middle rings', 'Middle knuckles, under the tongues', 'Skin at rest'] },
+  },
   { arm: '24', side: 'Left', name: 'large', fails: ['Effort to close the hand'], start: { field: 'Grip at a middle ring (N)', value: '0.5' }, fix: { field: 'Grip at a middle ring (N)', value: '3' } },
 ];
 const RIGHT_HAND: Hand = { arm: '14', side: 'Right', name: 'right', fails: [] };
@@ -46,8 +53,9 @@ function unzip(bytes: Buffer): Map<string, Buffer> {
  * One way through the standard, as a person takes it: a design for the hand's side, the simulated arm's photos read,
  * the simulated hand's sizes taken, the cuff fitted, the rings, cables and springs made, the checks read, the cup grab
  * played and the parts exported. The first time the wearer's figure is typed when a check fails, as a clinician would
- * measure it; the second time it is typed first, as it would be once known. A hand no figure fixes stops at its checks,
- * with its code and no parts.
+ * measure it, and a stiffer finger typed once the checks pass has the pieces made again to it and back; the second time
+ * the figure is typed first, as it would be once known. A hand no figure fixes stops at its checks, with its code and no
+ * parts.
  */
 async function throughTheStandard(context: StepContext, hand: Hand, rerun: boolean): Promise<{ code: string; zip: Buffer | null }> {
   const { page, expect } = context;
@@ -122,6 +130,30 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
   }
   await expect(panel).toContainText(`All ${CHECKS} checks pass. This design is to the standard.`);
   await page.screenshot({ path: context.outputPath(`hand-standard-${hand.name}-checks${rerun ? '-rerun' : ''}.png`) });
+  if (!rerun && hand.stiffer) {
+    // A stiffer finger, typed with the hand's measurements, needs the pieces made again: Update to these measurements
+    // fits the stronger springs it takes, and once a check fails the figure can be typed back on the checks step and the
+    // pieces updated again to the design that passed.
+    const stiffness = panel.getByRole('textbox', { name: 'Finger stiffness at each knuckle (N·m)' });
+    const springs = checks.getByRole('listitem').filter({ hasText: 'Springs open the hand' });
+    await rail.getByRole('button', { name: /^Step 1: / }).click();
+    await expect(title).toHaveText('Measure the hand and forearm');
+    const kept = await stiffness.inputValue();
+    await stiffness.fill(hand.stiffer.value);
+    await rail.getByRole('button', { name: /^Step 6: / }).click();
+    await expect(title).toHaveText('Check the springs, the grip and the skin');
+    await expect(panel).toContainText(`Update the pieces to these figures first. As the design stands, ${hand.stiffer.fails.length} of ${CHECKS} checks fail.`);
+    await panel.getByRole('button', { name: 'Update to these measurements' }).click();
+    await expect(panel).toContainText(`${hand.stiffer.fails.length} of ${CHECKS} checks fail. The design is not to the standard until they pass.`);
+    for (const label of hand.stiffer.fails) await expect(checks.getByRole('listitem').filter({ hasText: label })).toContainText('Fail');
+    await expect(springs).toContainText(hand.stiffer.spring);
+    await page.screenshot({ path: context.outputPath(`hand-standard-${hand.name}-checks-stiffer.png`) });
+    await stiffness.fill(kept);
+    await expect(panel).toContainText('Update the pieces to these figures first. As the design stands, every check passes.');
+    await panel.getByRole('button', { name: 'Update to these measurements' }).click();
+    await expect(title).toHaveText('Check the springs, the grip and the skin');
+    await expect(panel).toContainText(`All ${CHECKS} checks pass. This design is to the standard.`);
+  }
   if (!rerun) {
     // The springs open the hand against the relaxed wrist's own pull, nothing crosses the palm, and the skin is kept clear.
     await expect(checks.getByRole('listitem').filter({ hasText: 'Springs open the hand' })).toContainText('relaxed wrist’s own pull shutting the fingers');
@@ -160,7 +192,7 @@ const handStandard = (hand: Hand): Step => ({
   id: `hand-standard.${hand.name}`,
   title: hand.fails.length && !hand.fix
     ? `The ${hand.name} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its checks, which say in plain words that the lightest spring that opens it presses its skin past the limits and offer nothing powered, and taken through again to the same design code`
-    : `The ${hand.name} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}and taken through again to the same design code and the same exported files`,
+    : `The ${hand.name} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}${hand.stiffer ? 'its pieces made again to a stiffer finger, which fails the skin checks in plain words, and back, ' : ''}and taken through again to the same design code and the same exported files`,
   run: async (context) => {
     const { expect, memory } = context;
     const first = await throughTheStandard(context, hand, false);
