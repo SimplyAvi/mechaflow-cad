@@ -14,7 +14,7 @@ The API has no sign-in screen. It is open in local single-user mode and enforces
 
 The host check lives in `create_app`, so it covers `scripts/run-dev.py` and the `MECHAFLOW_API_HOST` variable. A bind chosen only on the uvicorn command line is covered by the client-address refusal above.
 
-`npm start`, `npm run dev:full` and `npm run desktop:dev` make a new token for each launch (`scripts/solver-service.mjs`), give it to the Python service they start and to the window as `VITE_SOLVER_API_TOKEN`. The window sends it on solver and slicer calls, and on links to kept files as `?access_token=`, which only the solver's kept-file route accepts; the slicer's G-code is fetched with the header. Keep tokens in the macOS Keychain or Secrets and pass them to the program, not in `.env` files.
+`npm start`, `npm run dev:full` and `npm run desktop:dev` make a new token for each launch (`scripts/solver-service.mjs`), give it to the Python service they start and to the window as `VITE_SOLVER_API_TOKEN`. The window sends it in an `Authorization` header on solver and slicer calls, and a solver run's kept files are fetched with that header and saved as downloads, so the token is never in a URL, browser history or the service's access log. Keep tokens in the macOS Keychain or Secrets and pass them to the program, not in `.env` files.
 
 ## Roles
 

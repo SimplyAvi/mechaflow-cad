@@ -101,7 +101,7 @@ export function useSolver(exportSolid: (part: KernelPart) => Promise<KernelEvalu
     });
   };
 
-  return { availability, check, states, solve, cancel, fileUrl: api.fileUrl };
+  return { availability, check, states, solve, cancel, file: api.file };
 }
 export type Solver = ReturnType<typeof useSolver>;
 

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { useUnits } from '../units/UnitsContext';
 import type { Quantity } from '../units/units';
 import type { MeshDensity, SolveLoad, SolveResult } from './api';
+import { saveFile } from '../print/saveFile';
 import { directionText } from '../precision/printing';
 import { caveats, convergenceText, exaggeration, fieldNames, fieldsOf, heldEdgeText, heldFaceText, provenanceWords, readWhere, safetyBasis, safetyText, valueText, type Field } from './field';
 import type { Prepared } from './spec';
@@ -88,13 +89,14 @@ function Convergence({ result }: { result: SolveResult }) {
   </div>;
 }
 
-function Result({ state, stale, display, onDisplay, fileUrl }: {
+function Result({ state, stale, display, onDisplay, file }: {
   state: Extract<SolveState, { phase: 'solved' }>;
   stale: boolean;
   display: ResultDisplay;
   onDisplay: (display: ResultDisplay) => void;
-  fileUrl: (path: string) => string;
+  file: (path: string) => Promise<Uint8Array<ArrayBuffer>>;
 }) {
+  const [saved, setSaved] = useState('');
   const { result } = state;
   const { summary, material, mesh } = result;
   const { layers } = material;
@@ -167,7 +169,14 @@ function Result({ state, stale, display, onDisplay, fileUrl }: {
       <h5>Loads, in the part’s axes</h5>
       <ul>{result.loads.map(load => <li key={load.name + vector(load)}>{load.name}: {vector(load)}, {load.face_label ? `spread over the ${load.face_label.toLowerCase()}` : 'on the whole part'} ({provenanceWords[load.provenance]})</li>)}</ul>
       {material.notes.length > 0 && <><h5>Material notes</h5><ul>{material.notes.map(note => <li key={note}>{note}</li>)}</ul></>}
-      {result.files.length > 0 && <p className="solve-files">{result.files.map(file => <a key={file.name} href={fileUrl(file.url)} target="_blank" rel="noreferrer">{file.name}</a>)}</p>}
+      {result.files.length > 0 && <p className="solve-files">
+        {result.files.map(kept => <button key={kept.name} type="button" className="solve-file" onClick={() => {
+          setSaved('');
+          file(kept.url).then(bytes => saveFile(kept.name, bytes, 'application/octet-stream'))
+            .then(message => setSaved(message ?? ''), (error: Error) => setSaved(`Could not save ${kept.name}: ${error.message}`));
+        }}>Save {kept.name}</button>)}
+        <span role="status">{saved}</span>
+      </p>}
     </details>
   </article>;
 }
@@ -210,6 +219,6 @@ export function SolveSection({ solver, prepared, state, density, onDensity, lock
       <p><strong>No result.</strong> {failure.message}</p>
       {failure.detail && <details><summary>Solver log</summary><pre>{failure.detail}</pre></details>}
     </div>}
-    {solved && !running && <Result state={solved} stale={stale} display={display} onDisplay={onDisplay} fileUrl={solver.fileUrl} />}
+    {solved && !running && <Result state={solved} stale={stale} display={display} onDisplay={onDisplay} file={solver.file} />}
   </section>;
 }

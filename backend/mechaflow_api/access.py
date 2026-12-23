@@ -295,26 +295,16 @@ class AuditLog:
         return list(reversed(matching[-limit:]))
 
 
-def _is_solver_kept_file(method: str, path: str, api_prefix: str) -> bool:
-    """Only a link to a solver run's kept file, which opens from an anchor and so cannot send a header."""
-    prefix = api_prefix.rstrip("/") + "/solver/runs/"
-    parts = path[len(prefix):].split("/") if path.startswith(prefix) else []
-    return method == "GET" and len(parts) == 3 and parts[1] == "files" and all(parts)
-
-
 def _query_value(scope: Scope, name: str) -> str | None:
     return (parse_qs(scope.get("query_string", b"").decode("latin-1")).get(name) or [None])[0]
 
 
-def _bearer(scope: Scope, api_prefix: str) -> str | None:
+def _bearer(scope: Scope) -> str | None:
     for name, value in scope["headers"]:
         if name == b"authorization":
             scheme, _, token = value.decode("latin-1").partition(" ")
             if scheme.lower() == "bearer":
                 return token.strip()
-    # A link to a kept solver file cannot carry a header, so only that route also takes ?access_token=.
-    if _is_solver_kept_file(scope["method"], scope["path"], api_prefix):
-        return _query_value(scope, "access_token")
     return None
 
 
@@ -380,7 +370,7 @@ class AccessMiddleware:
             if client and is_foreign_client(client[0]):
                 actor, denial = ANONYMOUS_ACTOR, (403, "this API answers only this computer until MECHAFLOW_API_TOKEN is set")
         elif permission is not None:
-            found = self.policy.authenticate(_bearer(scope, self.api_prefix))
+            found = self.policy.authenticate(_bearer(scope))
             if found is None:
                 actor, denial = ANONYMOUS_ACTOR, (401, "a valid API token is required")
             else:

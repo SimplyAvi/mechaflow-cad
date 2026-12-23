@@ -220,14 +220,11 @@ def test_bare_slicer_path_is_not_a_server_error_in_local_mode(tmp_path: Path) ->
     assert TestClient(create_app(settings)).get("/api/slicer").status_code == 404
 
 
-def test_kept_file_links_take_the_token_in_the_query_and_nothing_else_does(client: TestClient) -> None:
+def test_a_token_in_the_url_is_never_accepted(client: TestClient) -> None:
     link = "/api/solver/runs/missing/files/study.inp"
-    assert client.get(link).status_code == 401
-    assert client.get(f"{link}?access_token={LAUNCH}").status_code == 404
-    assert client.get(f"/api/projects?access_token={LAUNCH}").status_code == 401
-    # The slicer's files are fetched with the header, so its route does not take the query token.
-    assert client.get(f"/api/slicer/files/run/out.gcode?access_token={LAUNCH}").status_code == 401
-    assert client.get(f"/api/solver/runs/missing/files?access_token={LAUNCH}").status_code == 401
+    assert client.get(link, headers=headers(LAUNCH)).status_code == 404
+    for url in (link, "/api/projects", "/api/slicer/files/run/out.gcode"):
+        assert client.get(f"{url}?access_token={LAUNCH}").status_code == 401, url
 
 
 def test_without_a_token_a_client_beyond_this_computer_is_refused(tmp_path: Path) -> None:
