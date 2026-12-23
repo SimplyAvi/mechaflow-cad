@@ -14,3 +14,13 @@ export function inProcessKernel(): GeometryKernel {
     dispose() {},
   };
 }
+
+/** The in-process kernel, whose answers can be held back. */
+export function heldKernel() {
+  let release = () => {}, held = Promise.resolve();
+  const create = (): GeometryKernel => {
+    const kernel = inProcessKernel();
+    return { ...kernel, evaluate: async (part, options) => { await held; return kernel.evaluate(part, options); } };
+  };
+  return { create, hold: () => { held = new Promise<void>(resolve => { release = resolve; }); }, release: () => release() };
+}

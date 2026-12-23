@@ -149,6 +149,34 @@ describe('scene controller', () => {
     w.scene.dispose();
   });
 
+  it('never picks an earlier solid standing in while its new version is built, whose faces may be gone', () => {
+    const w = workspace();
+    w.scene.setParts([plate('left', -40), { ...plate('right', 40), rebuilding: true }]);
+    w.scene.fit();
+    w.flush();
+    w.click(w.screen([40, 0, 10]));
+    expect(w.events.onSelect).toHaveBeenLastCalledWith(null);
+    for (const key of [']', ']', '[']) {
+      w.press(key);
+      expect(w.events.onSelect).toHaveBeenLastCalledWith('left');
+      w.scene.setSelected('left');
+    }
+    for (const filter of ['face', 'edge'] as const) {
+      w.scene.setFilter(filter);
+      w.click(w.screen([40, 0, 10]));
+      expect(w.events.onSelect).toHaveBeenLastCalledWith(null);
+      w.scene.setSelected(null);
+      w.press('[');
+      expect(w.events.onSelect.mock.lastCall![0]).toBe('left');
+    }
+    // Once built it is picked like any other.
+    w.scene.setFilter('body');
+    w.scene.setParts([plate('left', -40), plate('right', 40)]);
+    w.click(w.screen([40, 0, 10]));
+    expect(w.events.onSelect).toHaveBeenLastCalledWith('right');
+    w.scene.dispose();
+  });
+
   it('never reports where the previous selection can be grabbed once the selection has changed', () => {
     const w = workspace();
     w.scene.setSelected('left');

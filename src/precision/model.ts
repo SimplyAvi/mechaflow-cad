@@ -64,6 +64,9 @@ export interface SolidPart {
   ghost?: boolean;
   /** Riding the cursor and not yet placed: drawn see-through with a solid outline, never picked. */
   carried?: boolean;
+  /** The component's earlier solid, shown while the kernel builds its new version: never picked,
+   * since its faces and edges may not be the new version's. */
+  rebuilding?: boolean;
 }
 
 export function assertPositive(...values: number[]): void {

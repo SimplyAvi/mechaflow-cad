@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { newPart, resolvePart, type AssemblyDocument, type CadDocument, type PartDocument } from './documents';
 import { mateExplosion, poseMatrix } from './mates';
-import type { SolidPart, Vec3 } from './model';
+import type { SolidFeature, SolidPart, Vec3 } from './model';
 import { needsKernel, partExtent, solidFeature, type Rebuilt } from './partSolid';
 
 export { needsKernel, type Rebuilt };
@@ -14,21 +14,25 @@ export function partFromPrimitive(solid: SolidPart): PartDocument {
   part.body = { id: crypto.randomUUID(), featureId, color: solid.color };
   return part;
 }
+/** A component's earlier solid, to draw while the kernel builds its part's new version; null for none. */
+export type StandIn = (instanceId: string, part: PartDocument) => SolidFeature | null;
+
 /** Presentation projection. Context switching cannot retain assembly instances in a Part projection.
  * A part that needs the kernel is left out until it has been rebuilt: showing it
- * without its cuts would be a different part. */
-export function documentSolids(document: CadDocument, rebuilt: Rebuilt = () => null): SolidPart[] {
-  const body = (part: PartDocument, id: string, name: string): SolidPart | null => {
-    const feature = solidFeature(part, rebuilt);
-    return feature && { id, name, feature, position: [0, 0, 0], rotation: [0, 0, 0], color: part.body!.color, separation: [0, 0, 0] };
-  };
+ * without its cuts would be a different part. Only a component `standIn` answers for is
+ * drawn meanwhile, as it was, marked `rebuilding`. */
+export function documentSolids(document: CadDocument, rebuilt: Rebuilt = () => null, standIn: StandIn = () => null): SolidPart[] {
+  const body = (part: PartDocument, id: string, name: string, feature = solidFeature(part, rebuilt)): SolidPart | null =>
+    feature && { id, name, feature, position: [0, 0, 0], rotation: [0, 0, 0], color: part.body!.color, separation: [0, 0, 0] };
   if (document.kind === 'part') {
     const solid = body(document, document.body?.id ?? '', document.name);
     return solid ? [solid] : [];
   }
   const solids = document.instances.flatMap(instance => {
     const part = resolvePart(document, instance.reference);
-    const solid = body(part, instance.id, instance.name);
+    const built = body(part, instance.id, instance.name);
+    const earlier = !built && part.body ? standIn(instance.id, part) : null;
+    const solid = built ?? (earlier && { ...body(part, instance.id, instance.name, earlier)!, rebuilding: true });
     if (!solid && !needsKernel(part)) throw Error('Cannot display an empty referenced part.');
     return solid ? [{ ...solid, position: [...instance.positionMm] as unknown as Vec3, rotation: [...instance.rotationRad] as unknown as Vec3 }] : [];
   });
