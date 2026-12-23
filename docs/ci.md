@@ -33,7 +33,7 @@ The retry is started by the explain job through `.github/workflows/ci-retry.yml`
 
 ## Logs and outputs
 
-A job that does not pass uploads an artifact: `python-validation-logs` (pytest log and JUnit XML, local app smoke log), `frontend-tests-logs-<part>` (test log of that part), `frontend-smoke-logs` (smoke logs) or `design-acceptance-failures-<journey>` (gate log, screenshots and Playwright traces of that journey's job) or `video-check-logs` (the video steps' log, Playwright traces and the screenshot of each failed video step, from `video-out/failures/`).
+A job that does not pass uploads an artifact: `python-validation-logs` (pytest log and JUnit XML, local app smoke log), `frontend-tests-logs-<part>` (test log of that part), `frontend-smoke-logs` (smoke logs), `design-acceptance-failures-<journey>` (gate log, screenshots and Playwright traces of that journey's job) or `video-check-logs` (the video steps' log, Playwright's error context of each failed video step, and its screenshot from `video-out/failures/`).
 
 ```sh
 gh run download <run-id> -n python-validation-logs
