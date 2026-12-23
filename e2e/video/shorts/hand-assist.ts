@@ -63,6 +63,12 @@ const openGrab = async (page: Page, expect: StepContext['expect']): Promise<void
   await stepButton(page, 'Worn').click();
 };
 
+/** A part just made is not drawn until the kernel has built its solid, and the forearm piece takes many seconds: a frame
+ * filmed before then shows the cuff liner with no forearm piece over it. */
+const solidsBuilt = async (page: Page, expect: StepContext['expect']): Promise<void> => {
+  await expect(page.getByText('Building the solid…')).toBeHidden({ timeout: 120_000 });
+};
+
 const sampleArm = async ({ page, expect }: StepContext): Promise<Locator> => {
   const photos = page.getByRole('dialog', { name: 'Measure from photos' });
   await expect(photos.getByText(/of 10 squares read/)).toHaveCount(3, { timeout: 90_000 });
@@ -123,6 +129,8 @@ const makePieces = async ({ page, expect }: StepContext, film: boolean): Promise
     await panel(page).getByRole('button', { name: make, exact: true }).click();
     await expect(title(page)).toHaveText(after!, { timeout: 60_000 });
   }
+  // A cut inside the opening's own cut would keep what the opening leaves out, so the opening waits at its end instead.
+  if (film) await cut(() => solidsBuilt(page, expect));
 };
 
 /** Zooms the view in on the worn hand, so the forearm piece, rings, cables and springs fill the space under the bar. */
@@ -152,6 +160,7 @@ export const build = async (context: StepContext): Promise<void> => {
   await expect(title(page)).toHaveText('Try the cup grab and export the parts');
   await openGrab(page, expect);
   await frameHand(page);
+  await solidsBuilt(page, expect);
 };
 
 export const handAssist: Actions = {
@@ -255,6 +264,7 @@ export const handAssist: Actions = {
       await cut(async () => {
         await update.click();
         await expect(panel(page)).toContainText(ALL_PASS, { timeout: 60_000 });
+        await solidsBuilt(page, expect);
       });
       await panel(page).getByRole('status').filter({ hasText: ALL_PASS }).hover();
       await sentence(page, 4);
