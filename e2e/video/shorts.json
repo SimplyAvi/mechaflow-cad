@@ -61,7 +61,7 @@
       {
         "id": "hand-worn",
         "title": "Worn on a simulated forearm and hand",
-        "narration": "This is a simulated person wearing the hand assist. One printed forearm piece wraps the forearm, with a constant-force spring for each finger on its back. A piece lies over the back of the hand, and every finger wears a ring with a soft lining. Each cable rises from its ring to a short tine over the finger, then runs over the back of the hand and the wrist, to its spring. Nothing crosses the palm, so the hand is free to grip. And nothing is powered. There's no motor, no battery and no sensor.",
+        "narration": "This is a simulated person wearing the hand assist. One printed forearm piece wraps the forearm, with a constant-force spring for each finger on its back. A piece lies over the back of the hand, and every finger wears a ring with a soft lining. Each cable rises from its ring to a short tine over the finger. Then it runs over the back of the hand and the wrist, to its spring. Nothing crosses the palm, so the hand is free to grip. And nothing is powered. There's no motor, no battery and no sensor.",
         "expected": "The lifelike simulated forearm and hand are on screen wearing the forearm piece with its springs, the back-of-hand piece with its tines, the rings and their linings and the cables on the back of the hand, with the cup grab bar paused at Worn and reading Nothing is powered."
       },
       {
@@ -85,13 +85,13 @@
       {
         "id": "hand-pieces",
         "title": "Rings, cables and springs",
-        "narration": "Next it makes a ring and its lining for each finger, sized to the skin. Then it makes the back-of-hand piece, with a tine over each finger that lifts its cable, and routes the cables over the back of the hand and the wrist. Last it picks the springs, and turns the cuff's shell into one printed forearm piece that holds them.",
+        "narration": "Next it makes a ring and its lining for each finger, sized to the skin. Then it makes the back-of-hand piece, with a tine over each finger to lift its cable. It routes the cables over the back of the hand and the wrist. Last it picks the springs, and turns the cuff's shell into one printed forearm piece that holds them.",
         "expected": "The rings, the hand piece with its tines and cables, and the forearm piece with its springs are made and the checks step opens."
       },
       {
         "id": "hand-checks",
         "title": "The checks",
-        "narration": "Then the checks, and all thirteen pass for this hand. Until a clinician measures the wearer, each finger is as stiff as a relaxed stroke hand, a figure from a published study. Lifted on its tine, each cable turns the knuckle with a long lever, so the springs open every finger by themselves, even against the relaxed wrist's own pull. Closing the hand takes about one newton at a middle ring, well within the wearer's grip. And nothing sits in the palm.",
+        "narration": "Then the checks, and all thirteen pass for this hand. Until a clinician measures the wearer, each finger is as stiff as a relaxed stroke hand, a figure from a published study. Lifted on its tine, each cable turns the knuckle with a long lever. So the springs open every finger by themselves, even against the relaxed wrist's own pull. Closing the hand takes about one newton at a middle ring, well within the wearer's grip. And nothing sits in the palm.",
         "expected": "The checks step reads All 13 checks pass. Springs open the hand names Binder-Markey, Murray and Dewald 2021 as the starting stiffness's source and gives the cable's lever over the knuckle, the effort to close the hand is within the grip, and nothing is in the palm."
       },
       {
@@ -115,7 +115,7 @@
       {
         "id": "hand-bones",
         "title": "The bones under the skin",
-        "narration": "The skin is a lifelike hand, over a real set of hand bones. Show the bones, and the skin turns see-through. Now the grip plays again. The rings and linings sit round the middle finger bones, and the cables rise to the tines over the knuckles, on the back of the hand. The fingers close round the cup bone by bone, and still nothing is powered.",
+        "narration": "The skin is a lifelike hand, over a real set of hand bones. Show the bones, and the skin turns see-through. Now the grip plays again. The rings and linings sit round the middle finger bones. The cables rise to the tines over the knuckles, on the back of the hand. The fingers close round the cup bone by bone, and still nothing is powered.",
         "expected": "Show bones is on, and after the grab is moved through the grip the bar reads Lift with its caption."
       },
       {
@@ -141,7 +141,7 @@
       {
         "id": "readout-checks",
         "title": "The readout for this hand",
-        "narration": "Here's the readout for this hand. Until a clinician measures the wearer, each finger is taken to be as stiff as a relaxed stroke hand, and the readout names the study. The springs open every finger, with a little pull to spare. Closing the hand takes about one newton at a middle ring, against the three newtons the wearer can grip. And at rest, the springs pull a finger with less than the two hundred grams it can bear all day.",
+        "narration": "Here's the readout for this hand. Until a clinician measures the wearer, each finger is taken to be as stiff as a relaxed stroke hand. The readout names the study. The springs open every finger, with a little pull to spare. Closing the hand takes about one newton at a middle ring, against the three newtons the wearer can grip. And at rest, the springs pull a finger with less than the two hundred grams it can bear all day.",
         "expected": "The checks step reads All 13 checks pass, Springs open the hand names Binder-Markey, Murray and Dewald 2021 as the starting stiffness's source, and the first three checks, the springs opening the hand, the effort to close it and the pull on a finger at rest, each read Pass."
       },
       {
