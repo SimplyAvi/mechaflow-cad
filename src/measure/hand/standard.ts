@@ -446,7 +446,9 @@ export function standardProgress(assembly: AssemblyDocument, documents: readonly
         const plan = handAssistPlan(assembly, documents, design.inputs.settings);
         staleAssist = plan.stale.length + plan.moved.length;
         for (const item of [...plan.stale, ...plan.moved]) staleGroups.add(groupOfKey(item.place.key));
-        edited.push(...plan.edited.map(item => item.instance.name));
+        // Only what is made: a shell edited by hand stands for the forearm piece before the springs are made, and their
+        // step replaces it with the forearm piece, so it is not kept as it is.
+        edited.push(...plan.edited.filter(item => placedGroups.has(groupOfKey(item.place.key))).map(item => item.instance.name));
       } catch {
         staleAssist = placed.length;
       }

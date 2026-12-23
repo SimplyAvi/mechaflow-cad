@@ -817,8 +817,9 @@ export function proposeHandAssist(assembly: AssemblyDocument, settings: HandAssi
 
 /** How the hand assist in an assembly stands against the hand, the cuff and the numbers. */
 export interface HandAssistPlan {
-  /** Components whose part changes. The cuff's shell is one when the springs are in place without the forearm piece:
-   * when the cuff was remade, or the hand assist was made to an earlier standard. */
+  /** Components whose part changes. The cuff's shell is one while the forearm piece is not in place and the springs
+   * are, or are missing and so made by an update: when the cuff was remade, the hand assist was made to an earlier
+   * standard, or its springs were never made. The forearm piece takes the shell's component. */
   stale: PlacedPiece[];
   /** Of the stale and the obsolete, those edited by hand, which are kept unless the user says. */
   edited: PlacedPiece[];
@@ -842,20 +843,18 @@ export function handAssistPlan(assembly: AssemblyDocument, documents: readonly C
       : handAssistRecord(item.part)?.drawn !== handAssistRecord(piece.part)?.drawn;
   });
   const there = new Set(placedNow.map(item => groupOfPlace(item.place)));
-  if (there.has('springs') && !placedNow.some(item => item.place.key === FOREARM_KEY)) {
+  const waiting = new Set(proposalsIn(assembly).filter(item => item.status === 'pending').map(item => item.id.split(':').at(-1) as PieceGroup));
+  const missing = GROUPS.filter(group => !there.has(group) && !waiting.has(group));
+  if ((there.has('springs') || missing.includes('springs')) && !placedNow.some(item => item.place.key === FOREARM_KEY)) {
     const shell = placedCuff(assembly, reference.id, documents).find(item => item.role === 'shell');
     if (shell) stale.push({ instance: shell.instance, part: shell.part, place: { measurementId: reference.id, key: FOREARM_KEY, frame: 'forearm', coil: null }, edited: shell.edited });
   }
   const obsolete = placedNow.filter(item => !now.has(item.place.key));
-  const waiting = new Set(proposalsIn(assembly).filter(item => item.status === 'pending').map(item => item.id.split(':').at(-1) as PieceGroup));
   const moved = placedNow.filter(item => {
     const piece = now.get(item.place.key);
     return piece && !stale.includes(item) && !samePose(item.instance, placed(layout, reference.id, piece, index(item), item.instance.id));
   });
-  return {
-    stale, edited: [...stale, ...obsolete].filter(item => item.edited), moved, obsolete,
-    missing: GROUPS.filter(group => !there.has(group) && !waiting.has(group)),
-  };
+  return { stale, edited: [...stale, ...obsolete].filter(item => item.edited), moved, obsolete, missing };
 }
 
 /** Make the hand assist match the hand, the cuff and the numbers, in one step. A part edited by hand is left as it is
@@ -874,9 +873,6 @@ export function updateHandAssist(assembly: AssemblyDocument, documents: readonly
     if (!added.has(piece.key)) { parts.push(piece.part); added.add(piece.key); }
   };
   const gone = new Set(plan.obsolete.filter(replaces).map(item => item.instance.id));
-  const shell = placedCuff(assembly, reference.id, documents).find(item => item.role === 'shell');
-  // A forearm piece added with the rest of the springs goes in the shell's component.
-  const taken = plan.missing.includes('springs') && shell && (replaceEdited || !shell.edited) ? shell : null;
   let instances = assembly.instances.filter(instance => !gone.has(instance.id)).map(instance => {
     const item = plan.stale.find(stale => stale.instance.id === instance.id);
     const moved = plan.moved.find(stale => stale.instance.id === instance.id);
@@ -886,11 +882,6 @@ export function updateHandAssist(assembly: AssemblyDocument, documents: readonly
       const next = placed(layout, reference.id, piece, index, instance.id);
       return { ...instance, positionMm: next.positionMm, rotationRad: next.rotationRad, metadata: next.metadata };
     }
-    if (instance.id === taken?.instance.id) {
-      const { piece } = byKey.get(FOREARM_KEY)!;
-      use(piece);
-      return asForearmPiece(instance, placed(layout, reference.id, piece, 0, instance.id));
-    }
     if (!item || !replaces(item)) return instance;
     const { piece, index } = byKey.get(item.place.key)!;
     use(piece);
@@ -898,12 +889,14 @@ export function updateHandAssist(assembly: AssemblyDocument, documents: readonly
     return handAssistRecord(item.part) ? { ...instance, reference: next.reference, positionMm: next.positionMm, rotationRad: next.rotationRad, metadata: next.metadata }
       : asForearmPiece(instance, next);
   });
-  for (const piece of fresh.filter(item => plan.missing.includes(item.group) && !(taken && item.key === 'forearm-piece'))) {
+  // The forearm piece takes the shell's component, so it is never added beside the shell, kept or replaced.
+  const inShell = plan.stale.some(item => item.place.key === FOREARM_KEY);
+  for (const piece of fresh.filter(item => plan.missing.includes(item.group) && !(inShell && item.key === 'forearm-piece'))) {
     use(piece);
     instances = [...instances, ...piece.places.map((_, i) => placed(layout, reference.id, piece, i, identity()))];
   }
   const used = new Set([...instances.map(instance => instance.reference.versionId), ...assembly.nodes.flatMap(node => node.part ? [node.part.versionId] : [])]);
-  const replaced = new Set([...plan.stale.filter(replaces), ...plan.obsolete.filter(replaces), ...taken ? [taken] : []].map(item => item.part.versionId));
+  const replaced = new Set([...plan.stale.filter(replaces), ...plan.obsolete.filter(replaces)].map(item => item.part.versionId));
   return {
     ...assembly, instances, parts: parts.filter(part => used.has(part.versionId) || !replaced.has(part.versionId)),
     metadata: { ...assembly.metadata, [SETTINGS]: { measurementId: reference.id, settings } }, revision: assembly.revision + 1, versionId: identity(),

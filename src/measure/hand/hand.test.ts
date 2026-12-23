@@ -234,6 +234,28 @@ describe('the hand assist parts', () => {
     const replaced = updateHandAssist(bigger, [], ASSIST_DEFAULTS, true);
     expect(handAssistPlan(replaced, [], ASSIST_DEFAULTS)).toMatchObject({ stale: [], moved: [], missing: [] });
   });
+
+  // Found in review: an update that made the springs added a second forearm piece over a shell edited by hand.
+  it('puts the forearm piece in the shell’s place when an update makes the springs, keeping a shell edited by hand unless asked', () => {
+    const springs = (proposed.proposals as Proposal[]).find(item => item.id.endsWith(':springs'))!;
+    const made = acceptProposals(proposed, (proposed.proposals as Proposal[]).filter(item => item.status === 'pending' && item !== springs).map(item => item.id));
+    const withoutSprings: AssemblyDocument = { ...made, proposals: (made.proposals as Proposal[]).filter(item => item.id !== springs.id) as AssemblyDocument['proposals'] };
+    const shell = placedCuff(withoutSprings, reference.id, []).find(item => item.role === 'shell')!;
+    const forearm = (assembly: AssemblyDocument) => assembly.instances.map(instance => [instance.id, resolvePart(assembly, instance.reference).name])
+      .filter(([, name]) => ['Forearm cuff shell', 'My shell', 'Forearm piece'].includes(name!));
+
+    expect(handAssistPlan(withoutSprings, [], ASSIST_DEFAULTS)).toMatchObject({ edited: [], missing: ['springs'] });
+    expect(forearm(updateHandAssist(withoutSprings, [], ASSIST_DEFAULTS))).toEqual([[shell.instance.id, 'Forearm piece']]);
+
+    const byHand: AssemblyDocument = { ...withoutSprings, parts: withoutSprings.parts.map(part => part.versionId === shell.part.versionId ? { ...part, name: 'My shell' } : part) };
+    expect(handAssistPlan(byHand, [], ASSIST_DEFAULTS).edited.map(item => item.instance.id)).toEqual([shell.instance.id]);
+    const kept = updateHandAssist(byHand, [], ASSIST_DEFAULTS);
+    expect(forearm(kept)).toEqual([[shell.instance.id, 'My shell']]);
+    expect(handAssistPlan(kept, [], ASSIST_DEFAULTS)).toMatchObject({ missing: [], edited: [{ instance: { id: shell.instance.id } }] });
+    const replaced = updateHandAssist(byHand, [], ASSIST_DEFAULTS, true);
+    expect(forearm(replaced)).toEqual([[shell.instance.id, 'Forearm piece']]);
+    expect(handAssistPlan(replaced, [], ASSIST_DEFAULTS)).toMatchObject({ stale: [], edited: [], missing: [] });
+  });
 });
 
 describe('the cup grab', () => {
