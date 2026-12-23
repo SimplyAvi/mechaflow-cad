@@ -125,6 +125,9 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
   if (!rerun) {
     // The springs open the hand against the relaxed wrist's own pull, nothing crosses the palm, and the skin is kept clear.
     await expect(checks.getByRole('listitem').filter({ hasText: 'Springs open the hand' })).toContainText('relaxed wrist’s own pull shutting the fingers');
+    // At the starting stiffness, a relaxed stroke hand's, the check names the study it comes from and the cable's lever.
+    await expect(checks.getByRole('listitem').filter({ hasText: 'Springs open the hand' })).toContainText('Binder-Markey, Murray and Dewald, Frontiers in Neurology 2021');
+    await expect(checks.getByRole('listitem').filter({ hasText: 'Springs open the hand' })).toContainText(/Its cable turns the knuckle with a lever of \d+ mm or more with the finger straight/);
     await expect(checks.getByRole('listitem').filter({ hasText: 'Nothing in the palm' })).toContainText('Pass');
     await expect(checks.getByRole('listitem').filter({ hasText: 'Nothing passes through the skin' })).toContainText('Pass');
     await expect(checks.getByRole('listitem').filter({ hasText: 'Joints stay in their range' })).toContainText('Pass');
