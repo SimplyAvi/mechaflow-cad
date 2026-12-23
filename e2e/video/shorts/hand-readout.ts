@@ -1,12 +1,14 @@
 /* Video 02 of the hand series, The hand assist's readout, with no motor. It opens on the simulated person wearing the
- * assist (made out of the film, as in video 01), reads its checks at the starting pull, a relaxed stroke hand's, where
- * they fail, then for the simulated wearer's looser finger, where they pass, makes the hand much stiffer to show a
- * failing readout with nothing powered offered, puts the finger back, and exports the print files. */
+ * assist (made out of the film, as in video 01), reads its checks at the starting stiffness with the study it comes
+ * from, makes the finger much stiffer to show a failing readout with nothing powered offered, puts the published figure
+ * back, and exports the print files. */
 import type { Page } from '@playwright/test';
-import { beat, cut, said, sentence, type, type Actions } from '../film';
-import { ALL_PASS, build, check, checks, grab, LOOSER_FINGER, panel, pull, START_FAILS, title, toFix } from './hand-assist';
+import { beat, cut, sentence, type, type Actions } from '../film';
+import { ALL_PASS, build, check, checks, grab, panel, title } from './hand-assist';
 
 const rail = (page: Page) => panel(page).getByRole('navigation', { name: 'Steps of the standard' });
+const stiffness = (page: Page) => panel(page).getByRole('textbox', { name: 'Finger stiffness at each knuckle (N·m)' });
+const toFix = (page: Page, label: string) => panel(page).getByRole('group', { name: /^What to change/ }).getByRole('listitem').filter({ hasText: `${label}.` });
 const tree = (page: Page) => page.getByRole('navigation', { name: 'Feature tree' });
 
 export const handReadout: Actions = {
@@ -28,52 +30,19 @@ export const handReadout: Actions = {
     },
   },
 
-  'readout-start': {
-    actions: async ({ page, expect }) => {
+  'readout-checks': {
+    actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await rail(page).getByRole('button', { name: /^Step 1: / }).click();
-      await type(pull(page), '2');
+      await checks(page).scrollIntoViewIfNeeded();
       await sentence(page, 1);
-      await rail(page).getByRole('button', { name: /^Step 6: / }).click();
-      await expect(panel(page).getByRole('status').filter({ hasText: START_FAILS })).toBeVisible();
-      await pull(page).hover();
-      await sentence(page, 2);
       const springs = check(page, 'Springs open the hand');
       await springs.getByText('Where the limit comes from').click();
       await springs.locator('details p').hover();
-      await sentence(page, 3);
-      await panel(page).getByRole('status').filter({ hasText: START_FAILS }).hover();
-      await sentence(page, 4);
-      await springs.locator('div > p').first().hover();
-      await sentence(page, 5);
-      await toFix(page, 'Effort to close the hand').hover();
-      await said(page, 0.9);
-      await toFix(page, 'Skin at rest').hover();
-    },
-    check: async ({ page, expect }) => {
-      await expect(panel(page)).toContainText(START_FAILS);
-      await expect(check(page, 'Springs open the hand').locator('details p')).toContainText('Binder-Markey, Murray and Dewald, Frontiers in Neurology 2021');
-      await expect(toFix(page, 'Effort to close the hand')).toContainText(/takes up to 4\.\d\d N at a middle ring/);
-      await expect(toFix(page, 'Skin at rest')).toBeVisible();
-    },
-  },
-
-  'readout-checks': {
-    actions: async ({ page, expect }) => {
-      await sentence(page, 0, 0);
-      await pull(page).scrollIntoViewIfNeeded();
-      await pull(page).hover();
-      await sentence(page, 1);
-      await type(pull(page), LOOSER_FINGER);
-      await expect(panel(page)).toContainText(ALL_PASS);
       await sentence(page, 2);
-      await panel(page).getByRole('status').filter({ hasText: ALL_PASS }).hover();
+      await springs.locator('div > p').first().hover();
       await sentence(page, 3);
-      await checks(page).scrollIntoViewIfNeeded();
-      await check(page, 'Springs open the hand').hover();
-      await sentence(page, 4);
       await check(page, 'Effort to close the hand').hover();
-      await sentence(page, 5);
+      await sentence(page, 4);
       await check(page, 'Pull on a finger at rest').hover();
     },
     check: async ({ page, expect }) => {
@@ -81,6 +50,7 @@ export const handReadout: Actions = {
       for (const label of ['Springs open the hand', 'Effort to close the hand', 'Pull on a finger at rest']) {
         await expect(check(page, label).locator('.measure-hand-verdict')).toHaveText('Pass');
       }
+      await expect(check(page, 'Springs open the hand').locator('details p')).toContainText('Binder-Markey, Murray and Dewald, Frontiers in Neurology 2021');
       await expect(check(page, 'Effort to close the hand')).toContainText('against the 3.0 N the wearer can grip');
       await expect(check(page, 'Pull on a finger at rest')).toContainText('1.96 N (200 g)');
     },
@@ -90,7 +60,7 @@ export const handReadout: Actions = {
     actions: async ({ page, expect }) => {
       await sentence(page, 0, 0);
       await rail(page).getByRole('button', { name: /^Step 1: / }).click();
-      await type(pull(page), '12');
+      await type(stiffness(page), '0.55');
       await rail(page).getByRole('button', { name: /^Step 6: / }).click();
       await expect(toFix(page, 'Springs open the hand')).toContainText('No spring in the library is strong enough');
       // The narration says the strongest spring falls about nine newtons short: the figure the panel shows.
@@ -103,7 +73,7 @@ export const handReadout: Actions = {
       await sentence(page, 3);
       await panel(page).getByRole('status').filter({ hasText: 'None of the springs fits this hand' }).hover();
       await sentence(page, 4);
-      await type(pull(page), LOOSER_FINGER);
+      await type(stiffness(page), '0.03');
     },
     check: async ({ page, expect }) => {
       await expect(panel(page)).toContainText(ALL_PASS);
@@ -135,7 +105,7 @@ export const handReadout: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(panel(page).getByRole('status').filter({ hasText: /^Downloaded hand-assist-/ }))
-        .toHaveText(/^Downloaded hand-assist-HS3-[0-9A-F]{4}-[0-9A-F]{4}\.zip: the print files and the design sheet\.$/);
+        .toHaveText(/^Downloaded hand-assist-HS4-[0-9A-F]{4}-[0-9A-F]{4}\.zip: the print files and the design sheet\.$/);
       await expect(tree(page).getByRole('button', { name: /^(?!No study)/ }).first()).toHaveText(/^Forearm piece/);
     },
   },

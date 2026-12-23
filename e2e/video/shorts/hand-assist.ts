@@ -217,9 +217,13 @@ export const handAssist: Actions = {
   'hand-checks': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await checks(page).scrollIntoViewIfNeeded();
+      await panel(page).getByRole('status').filter({ hasText: ALL_PASS }).hover();
+      await sentence(page, 1);
+      const springs = check(page, 'Springs open the hand');
+      await springs.getByText('Where the limit comes from').click();
+      await springs.locator('details p').hover();
       await sentence(page, 2);
-      await check(page, 'Springs open the hand').hover();
+      await springs.locator('div > p').first().hover();
       await sentence(page, 3);
       await check(page, 'Effort to close the hand').hover();
       await sentence(page, 4);
@@ -227,6 +231,9 @@ export const handAssist: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(panel(page)).toContainText(ALL_PASS);
+      // The starting stiffness names the study it comes from, and the cable's lever over the knuckle is read out.
+      await expect(check(page, 'Springs open the hand').locator('details p')).toContainText('Binder-Markey, Murray and Dewald, Frontiers in Neurology 2021');
+      await expect(check(page, 'Springs open the hand')).toContainText(/Its cable turns the knuckle with a lever of \d+ mm or more with the finger straight/);
       await expect(check(page, 'Springs open the hand')).toContainText('relaxed wrist’s own pull');
       await expect(check(page, 'Effort to close the hand')).toContainText(/takes up to 1\.\d\d N at a middle ring/);
       await expect(check(page, 'Nothing in the palm')).toContainText('Pass');
