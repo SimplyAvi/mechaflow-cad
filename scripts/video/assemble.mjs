@@ -86,14 +86,14 @@ async function assemble(video) {
     const to = zero + (steps[index + 1]?.start ?? step.end);
     // The stretches of this step left once the work cut out of it is taken away.
     // A stretch of a fifth of a second or less beside a cut is only the screen as it was just before the work cut out began, and kept it flashes that screen.
-    const frame = 0.2;
+    const sliver = 0.2;
     const kept = [];
     let at = from;
     for (const [a, b] of (step.cuts ?? []).map(([a, b]) => [zero + a, zero + b])) {
-      if (a - at > frame) kept.push([at, a]);
+      if (a - at > sliver) kept.push([at, a]);
       at = Math.max(at, b);
     }
-    if (to - at > frame) kept.push([at, to]);
+    if (to - at > sliver) kept.push([at, to]);
     const pieces = kept.map(([a, b], piece) => {
       const file = join(work, `${step.id}-${piece}.mp4`);
       ffmpeg(['-ss', a.toFixed(3), '-t', (b - a).toFixed(3), '-i', raw, '-an', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', '25', file]);
