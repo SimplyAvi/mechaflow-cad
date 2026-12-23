@@ -175,7 +175,7 @@ function Result({ state, stale, display, onDisplay, file }: {
           file(kept.url).then(bytes => saveFile(kept.name, bytes, 'application/octet-stream'))
             .then(message => setSaved(message ?? ''), (error: Error) => setSaved(`Could not save ${kept.name}: ${error.message}`));
         }}>Save {kept.name}</button>)}
-        <span role="status">{saved}</span>
+        <span aria-live="polite">{saved}</span>
       </p>}
     </details>
   </article>;

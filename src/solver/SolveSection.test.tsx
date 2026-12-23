@@ -83,7 +83,7 @@ describe('solve panel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save study.inp' }));
     expect(file).toHaveBeenCalledWith('/api/solver/runs/abc/files/study.inp');
     expect(saveFile).toHaveBeenCalledWith('study.inp', new Uint8Array([4, 2]), 'application/octet-stream');
-    expect(await screen.findByRole('status')).toHaveTextContent('Downloaded study.inp');
+    expect(await screen.findByText('Downloaded study.inp')).toBeInTheDocument();
 
     file.mockRejectedValueOnce(Error('The solver service answered 401 for that file.'));
     await userEvent.click(screen.getByRole('button', { name: 'Save study.inp' }));

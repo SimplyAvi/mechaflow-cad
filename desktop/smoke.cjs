@@ -7,8 +7,10 @@ const fs = require('node:fs');
 const helpers = `
   const until = (what, check) => new Promise((resolve, reject) => {
     const deadline = Date.now() + 15000;
-    const poll = () => {
-      const found = check();
+    // A check may be async: wait for its answer, not for the promise.
+    const poll = async () => {
+      let found;
+      try { found = await check(); } catch (error) { reject(error); return; }
       if (found) resolve(found);
       else if (Date.now() > deadline) reject(new Error('timed out waiting for ' + what));
       else setTimeout(poll, 50);
