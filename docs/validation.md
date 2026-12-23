@@ -41,6 +41,10 @@ These commands cover TypeScript compilation, Vite production build, React unit a
 
 CI drives each design journey in a real browser as a job of its own (locally, `npm run gate` runs them all), and a last job named `Design acceptance gate` that fails if any of them did. See `docs/design-acceptance-gate.md` for what it proves, how each job is kept under 70% of its time limit and the merge rule.
 
+### Video steps
+
+A job named `Video steps` installs the solvers, PrusaSlicer and a headless display, then runs `xvfb-run -a npm run video:check`: every walkthrough and short-video step as a test, without recording or narration, then the file-name, `ORDER.md` and cover-art checks, which pass with nothing to check in CI because no video is assembled there. A change that breaks a video step fails this job. See `docs/walkthrough-video.md` for what the steps show.
+
 ## Local validation before handoff
 
 Use the same project-owned commands locally before opening a PR:
