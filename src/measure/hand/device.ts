@@ -280,7 +280,7 @@ export const pulleyMiddle = (layout: DeviceLayout, finger: Finger, slideMm: numb
 /** How far the cable's middle runs above and below the pulley's middle: over its outer ring. */
 const legMm = (cableMm: number) => (PULLEY.outerMm + cableMm) / 2;
 /** The cable in the slot past where `cablePath` ends, in arm coordinates, with the carrier rolled back `slideMm`: from
- * the top of the pulley round its far side and back under it to the knot outside the end wall. */
+ * the top of the pulley round its far side and back under it to its spliced eye outside the end wall. */
 export function pulleyRun(layout: DeviceLayout, finger: Finger, slideMm: number): Vector3[] {
   const race = raceMm(layout.housing.slotWidthMm);
   const middle = inSlot(layout.housing, layout.ulnar, finger, pulleyAlongMm + slideMm, 0, race), along = slotDirection(layout, finger);
@@ -291,7 +291,7 @@ export function pulleyRun(layout: DeviceLayout, finger: Finger, slideMm: number)
   });
   return [...round, inSlot(layout.housing, layout.ulnar, finger, 0, -radius, race)];
 }
-/** Where the cable passes the end wall, canonical u and v: in over the pulley and out under it to its knot. */
+/** Where the cable passes the end wall, canonical u and v: in over the pulley and out under it to its spliced eye. */
 export function pulleyEndsAt(layout: DeviceLayout, finger: Finger): [number, number][] {
   const { housing } = layout, slot = housing.slots[finger];
   const [u, v] = slotMiddle(housing, slot, housing.fromMm), race = raceMm(housing.slotWidthMm), radius = legMm(layout.cableMm);

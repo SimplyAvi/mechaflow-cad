@@ -81,7 +81,7 @@ export const mmHg = (kPa: number) => kPa / KPA_PER_MMHG;
 export const FRICTION = 0.1;
 /** The share of a spring's pull on its cable: the cable runs round the pulley the spring pulls and back to the end
  * wall, so the two legs share it. The bearing takes a little from whichever leg the cable runs toward: while the
- * spring draws the cable in, the leg tied at the end wall pulls `1 / η` times the finger's, and while the wearer draws
+ * spring draws the cable in, the leg held at the end wall pulls `1 / η` times the finger's, and while the wearer draws
  * it out, `η` times. */
 export const PULLEY_SHARE = {
   in: PULLEY_EFFICIENCY.bearing / (1 + PULLEY_EFFICIENCY.bearing),

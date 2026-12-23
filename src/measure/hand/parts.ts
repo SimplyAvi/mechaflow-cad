@@ -435,7 +435,7 @@ const handPieceAt = (layout: DeviceLayout) =>
  * housing is blended through its sections from inside the shell's wall, so the two are one solid. Each finger's coil
  * has a slot along the back, open at the elbow end, where the coil slides in on its carrier and its strip hooks round
  * the slot's floor; the cable comes in through a hole in the end wall at the wrist end, over the pulley, and goes back
- * out under it through a second hole, where it is knotted. */
+ * out under it through a second hole, where its end is spliced into an eye too wide to pull back through. */
 function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: string, key: string): PartDocument {
   const { cuff, housing, ulnar } = layout;
   const shell = cuffPart(blank, measurementId, 'shell', cuff.settings, cuff.layout);
@@ -468,8 +468,8 @@ function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: 
     const slotSketch = outline.done();
     const holePlane = `${key}/${finger}-hole-plane`;
     // A sketch's circles inside one another are its holes, so each hole has its own.
-    const [cableIn, knotted] = pulleyEndsAt(layout, finger).map((end, i) => {
-      const hole = sketcher(`${key}/${finger}-${i ? 'knot-' : ''}hole-outline`, `${name} ${i ? 'knot' : 'cable'} hole outline`, holePlane);
+    const [cableIn, cableBack] = pulleyEndsAt(layout, finger).map((end, i) => {
+      const hole = sketcher(`${key}/${finger}-${i ? 'return-' : ''}hole-outline`, `${name} ${i ? 'return' : 'cable'} hole outline`, holePlane);
       hole.circle(toPart(end), layout.cableMm + 1);
       return hole.done();
     }) as [SketchFeature, SketchFeature];
@@ -478,7 +478,7 @@ function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: 
       { id: `${key}/${finger}-slot`, kind: 'cut', name: `${name} slot`, sketchId: slotSketch.id, depthMm: tidy(housing.slotWidthMm), metadata: {} },
       offsetPlane(holePlane, `${name} cable hole plane`, datum(blank, 'YZ'), housing.fromMm - 0.5),
       cableIn, { id: `${key}/${finger}-hole`, kind: 'cut', name: `${name} cable hole`, sketchId: cableIn.id, depthMm: PIECE.capMm + 1, metadata: {} },
-      knotted, { id: `${key}/${finger}-knot-hole`, kind: 'cut', name: `${name} knot hole`, sketchId: knotted.id, depthMm: PIECE.capMm + 1, metadata: {} },
+      cableBack, { id: `${key}/${finger}-return-hole`, kind: 'cut', name: `${name} return hole`, sketchId: cableBack.id, depthMm: PIECE.capMm + 1, metadata: {} },
     );
   }
   const part: PartDocument = { ...shell, name: 'Forearm piece', features, metadata: {} };
@@ -766,7 +766,7 @@ export function rationale(group: PieceGroup, layout: DeviceLayout, figures: Assi
     ];
     case 'springs': return [
       `The forearm piece is the cuff’s shell with the spring housing on its back, printed as one part: it takes the shell’s place, and the cuff’s soft liner stays separate so it comes out to wash. The housing has a slot along the back for each finger’s coil, and two holes in the slot’s end wall at the wrist end for the cable.`,
-      `Each ${figures.spring.forceN} N constant-force spring turns on the pin of a printed carrier, with a ${PULLEY.designation} ball bearing pressed onto the carrier’s peg in front of it as a pulley. The cable comes in through the upper hole, goes round the pulley and back out through the lower hole, where it is knotted, so the coil travels half as far as the cable and pulls it with about half its force. The carrier slides into its slot from the open elbow end, and the coil’s strip hooks round the slot’s floor there. The springs pull the cables back, holding the fingers open; the wearer grips to close the hand against them.`,
+      `Each ${figures.spring.forceN} N constant-force spring turns on the pin of a printed carrier, with a ${PULLEY.designation} ball bearing pressed onto the carrier’s peg in front of it as a pulley. The cable comes in through the upper hole, goes round the pulley and back out through the lower hole, where its end is spliced into an eye too wide to pull back through, so the coil travels half as far as the cable and pulls it with about half its force. The carrier slides into its slot from the open elbow end, and the coil’s strip hooks round the slot’s floor there. The springs pull the cables back, holding the fingers open; the wearer grips to close the hand against them.`,
       `${figures.chosen ? 'Chosen by the design: the lightest spring in the library that opens the hand, so it is the easiest to close and the gentlest at rest.' : 'Chosen by you.'} At rest it pulls a finger with up to ${figures.restN.toFixed(2)} N, against ${SKIN.fingerN.toFixed(2)} N (200 g) for a steady pull.`,
       `Each carrier can travel ${mm(layout.housing.travelMm)}. A spring lasts ${figures.spring.cycles.toLocaleString('en-US')} cycles: about ${figures.springMonths.toFixed(0)} months at ${settings.graspsPerDay} grasps a day. A worn one slides out of its slot and a new one slides in.`,
       'The forearm piece prints lying down with the opening up, as the cuff shell does; the housing on its back then needs support, and the printing check says so.', ...common,
