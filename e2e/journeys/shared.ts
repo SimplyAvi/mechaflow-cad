@@ -605,7 +605,7 @@ export const solveStudy = (id: string, part: string): Step => ({
   id: `${id}.solve-study`,
   title: `Solve ${part}’s study with CalculiX and see the result on the part, labeled with its inputs`,
   run: async (context) => {
-    const { page, expect } = context;
+    const { page, expect, outputPath } = context;
     await openWorkspace(context);
     const tree = await featureTree(page);
     await tree.getByRole('button', { name: `Study of ${part}: Not solved` }).click();
@@ -627,6 +627,13 @@ export const solveStudy = (id: string, part: string): Step => ({
     await expect(result).toContainText(/[\d,]+ elements/);
     await expect(result).toContainText('Force on Top face: (0, 0, -12) N, spread over the top face (you said)');
     await expect(result).toContainText('whole face is held still');
+    // A kept file is fetched by the window and saved as a download, with the solver's own input deck in it.
+    const deck = page.waitForEvent('download');
+    await result.getByRole('button', { name: 'Save study.inp' }).click();
+    const download = await deck;
+    expect(download.suggestedFilename()).toBe('study.inp');
+    await download.saveAs(outputPath(`${id}.study.inp`));
+    expect(readFileSync(outputPath(`${id}.study.inp`), 'utf8')).toMatch(/^\*NODE/im);
 
     // Safety factor is what the part is first shown in: it says whether the part holds.
     const key = page.getByRole('region', { name: 'Color key: Safety factor' });

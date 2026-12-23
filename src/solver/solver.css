@@ -66,7 +66,7 @@
 .solve-inputs summary { min-height: 24px; padding-top: 6px; cursor: pointer; }
 .precision-app .solve-inputs h5 { margin: 8px 0 2px; font-size: 11px; }
 .solve-inputs ul { margin: 0; padding-left: 16px; overflow-wrap: anywhere; }
-.solve-files { display: flex; flex-wrap: wrap; gap: 8px; }
+.solve-files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* Below the selection filter, at the left of the view. */
 .result-legend { position: absolute; z-index: 2; top: 54px; left: 12px; box-sizing: border-box; width: 272px; max-width: calc(100% - 24px); padding: 8px 10px; border: 1px solid var(--pw-line); border-radius: 8px; background: var(--pw-surface); font-size: 11px; }

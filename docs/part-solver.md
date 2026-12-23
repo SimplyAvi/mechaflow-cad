@@ -33,7 +33,7 @@ A result is first shown as **safety factor**, and can be switched to von Mises s
 
 While a study is open, and under its result, the model shows what the study says: an arrow for every load with its value and direction (gravity too), and a mark and a name on every held face. The color key names the material and lists the same loads and held faces, and opens with one line on whether the part holds: **Holds** when the lowest safety factor reaches the project's [required safety factor](workspace.md#required-safety-factor), **Does not hold** when it does not, with the lowest safety factor and where it is. The solver reads its figures at mesh nodes, which can lie inside the part, so a place not on a face is said to be inside it and how far from the nearest face. The line is kept at the top of the study panel, under the material, as the panel scrolls. A material with no strength recorded gets no verdict, only the highest stress.
 
-In the stress view the scale ends at the highest stress away from held edges. Stress above it near a held edge has a color of its own (pink) and a row in the key, so it is not mistaken for the top of the scale, and the "highest" marker sits where the stress truly peaks. **Solver inputs and versions** lists the material values, mesh, held faces, loads with their provenance, the Gmsh and CalculiX versions, and links to the input deck and logs.
+In the stress view the scale ends at the highest stress away from held edges. Stress above it near a held edge has a color of its own (pink) and a row in the key, so it is not mistaken for the top of the scale, and the "highest" marker sits where the stress truly peaks. **Solver inputs and versions** lists the material values, mesh, held faces, loads with their provenance, the Gmsh and CalculiX versions, and a Save button for each kept file (the input deck and logs), which fetches the file and saves it as a download.
 
 Changing the part, its material or the study marks the result out of date and removes its colors. Results last for the browser session; they are not saved in the document.
 
@@ -126,7 +126,7 @@ The estimate takes the held faces as one rigid support and the section as unchan
 | `DELETE /api/solver/runs/{id}` | Cancel, stopping the solver process |
 | `GET /api/solver/runs/{id}/files/{name}` | `study.inp`, `part.brep`, `study.dat` and the logs |
 
-Kept files follow the retention of the [local artifact store](local-solver-execution.md#api-checks). The service is meant for the local machine: it has no authentication and runs solvers on the geometry it is sent.
+Kept files follow the retention of the [local artifact store](local-solver-execution.md#api-checks). The service is meant for the local machine: it is open in local mode and runs solvers on the geometry it is sent. When a token is set, its routes follow the roles in [access](access.md); the launchers set one for each launch.
 
 ## Tests
 

@@ -165,6 +165,7 @@ start('web', viteBin, ['--host', frontendHost, '--port', String(frontendPort), '
   MECHAFLOW_FRONTEND_PORT: String(frontendPort),
   VITE_API_BASE_URL: apiBaseUrl,
   ...(solver.url && { VITE_SOLVER_API_URL: solver.url }),
+  ...(solver.token && { VITE_SOLVER_API_TOKEN: solver.token }),
 });
 
 try {
@@ -176,6 +177,7 @@ try {
     // Where earlier versions of this launcher kept projects; work found there stays open.
     MECHAFLOW_EARLIER_WORKSPACE_ROOT: path.join(repoRoot, '.mechaflow-project'),
     MECHAFLOW_DESKTOP_SMOKE: process.env.MECHAFLOW_DESKTOP_SMOKE || '0',
+    MECHAFLOW_SMOKE_SOLVER: solver.command ? 'started' : 'absent',
   });
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

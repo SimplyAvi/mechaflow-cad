@@ -146,6 +146,15 @@ export interface Run {
 export const solverBaseUrl = (): string | undefined =>
   (import.meta.env.VITE_SOLVER_API_URL?.trim() || getApiBaseUrl())?.replace(/\/+$/, '');
 
+/**
+ * The token made for this launch, sent only to a service the launcher named: the fallback
+ * service is the mock backend, which has no use for it.
+ */
+export const solverAuthHeaders = (): Record<string, string> => {
+  const token = import.meta.env.VITE_SOLVER_API_TOKEN?.trim();
+  return token && import.meta.env.VITE_SOLVER_API_URL?.trim() ? { Authorization: `Bearer ${token}` } : {};
+};
+
 /** The service cannot be reached, or what answers there has no solver. */
 export class SolverUnreachable extends Error {}
 
@@ -154,9 +163,14 @@ export interface SolverApi {
   start(request: SolveRequest): Promise<Run>;
   get(id: string): Promise<Run>;
   cancel(id: string): Promise<Run>;
-  /** A link to one of a run's kept files. */
-  fileUrl(path: string): string;
+  /** The bytes of one of a run's kept files, fetched with the launch token in a header. */
+  file(path: string): Promise<Uint8Array<ArrayBuffer>>;
 }
+
+export const withAuth = (init: RequestInit = {}): RequestInit => ({
+  ...init,
+  headers: { ...(init.headers as Record<string, string> | undefined), ...solverAuthHeaders() },
+});
 
 export function createSolverApi(base: () => string | undefined = solverBaseUrl): SolverApi {
   const call = async <T>(path: string, init?: RequestInit): Promise<T> => {
@@ -164,7 +178,7 @@ export function createSolverApi(base: () => string | undefined = solverBaseUrl):
     if (!url) throw new SolverUnreachable('No solver service is configured.');
     let response: Response;
     try {
-      response = await fetch(`${url}/api/solver${path}`, init);
+      response = await fetch(`${url}/api/solver${path}`, withAuth(init));
     } catch {
       throw new SolverUnreachable(`Nothing answered at ${url}.`);
     }
@@ -183,6 +197,17 @@ export function createSolverApi(base: () => string | undefined = solverBaseUrl):
     start: request => call('/runs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) }),
     get: id => call(`/runs/${encodeURIComponent(id)}`),
     cancel: id => call(`/runs/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    fileUrl: path => `${base() ?? ''}${path}`,
+    file: async (path) => {
+      const url = base();
+      if (!url) throw new SolverUnreachable('No solver service is configured.');
+      let response: Response;
+      try {
+        response = await fetch(`${url}${path}`, withAuth());
+      } catch {
+        throw new SolverUnreachable(`Nothing answered at ${url}.`);
+      }
+      if (!response.ok) throw Error(`The solver service answered ${response.status} for that file.`);
+      return new Uint8Array(await response.arrayBuffer());
+    },
   };
 }

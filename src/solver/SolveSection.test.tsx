@@ -10,6 +10,9 @@ import { UnitsProvider } from '../units/UnitsContext';
 import { SolveSection, type ResultDisplay } from './SolveSection';
 import type { SolveSpec } from './spec';
 import { printedResult, solverResult } from './testResult';
+import { saveFile } from '../print/saveFile';
+
+vi.mock('../print/saveFile', () => ({ saveFile: vi.fn(async (name: string) => `Downloaded ${name}`) }));
 import { useSolver, type Solver, type SolveState } from './useSolver';
 
 vi.mock('./geometry', () => ({ solveGeometry: () => ({ brep: 'CASCADE Topology', faces: [], volume_mm3: 1, area_mm2: 1, bounds: [[0, 0, 0], [1, 1, 1]] }) }));
@@ -26,7 +29,7 @@ function show(solver: Partial<Solver>, state?: SolveState, system: 'metric' | 'u
     onSolve: vi.fn(), onCancel: vi.fn(), onDisplay: vi.fn(), onDensity: vi.fn(),
   };
   render(<UnitsProvider system={system}><SolveSection
-    solver={{ availability: { state: 'answered', status: tools(true) }, check: vi.fn(), states: new Map(), solve: vi.fn(), cancel: vi.fn(), fileUrl: path => `http://solver${path}`, ...solver }}
+    solver={{ availability: { state: 'answered', status: tools(true) }, check: vi.fn(), states: new Map(), solve: vi.fn(), cancel: vi.fn(), file: async () => new Uint8Array([1]), ...solver }}
     prepared={{ spec }} state={state} density="medium" locked={false} display={display} {...props} /></UnitsProvider>);
   return props;
 }
@@ -71,7 +74,20 @@ describe('solve panel', () => {
     expect(result).toHaveTextContent('The whole face is held.');
     expect(result).toHaveTextContent('Gmsh 4.12.1');
     expect(result).toHaveTextContent('Push: (0, 0, -12) N, spread over the top face (estimated)');
-    expect(screen.getByRole('link', { name: 'study.inp' })).toHaveAttribute('href', 'http://solver/api/solver/runs/abc/files/study.inp');
+    expect(screen.getByRole('button', { name: 'Save study.inp' })).toBeInTheDocument();
+  });
+
+  it('saves a kept file fetched with the service\'s token, and says when it cannot', async () => {
+    const file = vi.fn(async () => new Uint8Array([4, 2]));
+    show({ file }, { phase: 'solved', fingerprint: 'now', result: solverResult(), notes: [] });
+    await userEvent.click(screen.getByRole('button', { name: 'Save study.inp' }));
+    expect(file).toHaveBeenCalledWith('/api/solver/runs/abc/files/study.inp');
+    expect(saveFile).toHaveBeenCalledWith('study.inp', new Uint8Array([4, 2]), 'application/octet-stream');
+    expect(await screen.findByText('Downloaded study.inp')).toBeInTheDocument();
+
+    file.mockRejectedValueOnce(Error('The solver service answered 401 for that file.'));
+    await userEvent.click(screen.getByRole('button', { name: 'Save study.inp' }));
+    expect(await screen.findByText(/Could not save study.inp: The solver service answered 401/)).toBeInTheDocument();
   });
 
   it('shows a printed part’s layers, both strengths and which one decides', () => {
@@ -131,7 +147,7 @@ const run = (state: Run['state'], more: Partial<Run> = {}): Run => ({ id: 'abc',
 const exportSolid = async () => ({}) as KernelEvaluation;
 const service = (api: Partial<SolverApi>): SolverApi => ({
   status: async () => tools(true), start: async () => run('queued'), get: async () => run('succeeded', { result: solverResult() }),
-  cancel: async () => run('cancelled'), fileUrl: path => path, ...api,
+  cancel: async () => run('cancelled'), file: async () => new Uint8Array([1]), ...api,
 });
 
 describe('solver runs', () => {

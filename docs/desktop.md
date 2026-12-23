@@ -178,7 +178,7 @@ Run the desktop smoke check without opening a visible window:
 npm run desktop:smoke
 ```
 
-The smoke check allocates an explicit backend/frontend port pair, launches the mock API, Vite, and Electron shell on a temporary workspace folder, creates, renames and switches between two projects, checks each one's files on disk and that the cockpit renders, and exits through Electron smoke mode.
+The smoke check allocates an explicit backend/frontend port pair, launches the mock API, Vite, and Electron shell on a temporary workspace folder, creates, renames and switches between two projects, checks each one's files on disk and that the cockpit renders, and exits through Electron smoke mode. When the Python backend is installed it also checks that the window's solver client reaches the solver service with the launch token and that a call without the token gets 401; CI installs the backend and fails the smoke if the solver did not start.
 
 Run the repeat-run reliability gate with `npm run desktop:reliability`.
 
