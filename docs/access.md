@@ -6,13 +6,15 @@ The API has no sign-in screen. It is open in local single-user mode and enforces
 
 | Setting | Effect |
 | --- | --- |
-| nothing set, bind `127.0.0.1` | Dormant: every request runs as the `local` actor. The audit log is kept in memory only. |
+| nothing set, bind `127.0.0.1` | Dormant: every request runs as the `local` actor. The audit log is kept in memory only. With no token the API also refuses any client that is not this computer (403), so `uvicorn --host 0.0.0.0` does not serve the network. |
 | `MECHAFLOW_API_TOKEN=<16+ characters>` | The launch token, role `owner`. Every `/api` route and `/status` needs `Authorization: Bearer <token>`. `/health` stays public. |
 | `MECHAFLOW_API_TOKEN=auto` with `mechaflow-api` | Generates a fresh token for this launch and prints it once to stderr. |
 | `MECHAFLOW_ROLE_TOKENS=viewer=...,editor=...` | One token per other role. Each token needs 16 or more characters and may not repeat. |
 | non-loopback `MECHAFLOW_API_HOST`, or `MECHAFLOW_LOCAL_MODE=false`, with no token | The app refuses to start (`AccessConfigError`). |
 
-The check lives in `create_app`, so it also covers `scripts/run-dev.py` and plain `uvicorn mechaflow_api.main:app`. Keep tokens in the macOS Keychain or Secrets and pass them to the program, not in `.env` files.
+The host check lives in `create_app`, so it covers `scripts/run-dev.py` and the `MECHAFLOW_API_HOST` variable. A bind chosen only on the uvicorn command line is covered by the client-address refusal above.
+
+`npm start`, `npm run dev:full` and `npm run desktop:dev` make a new token for each launch (`scripts/solver-service.mjs`), give it to the Python service they start and to the window as `VITE_SOLVER_API_TOKEN`. The window sends it on solver and slicer calls, and on links to kept files as `?access_token=`, which only those file downloads accept. Keep tokens in the macOS Keychain or Secrets and pass them to the program, not in `.env` files.
 
 ## Roles
 
@@ -22,7 +24,7 @@ The check lives in `create_app`, so it also covers `scripts/run-dev.py` and plai
 | editor | viewer, plus change projects and run analysis jobs, solver and slicer | read audit, open local programs |
 | reviewer | viewer, plus read a project's audit log | change anything |
 | owner | everything, including the global audit log, platform status and opening local programs | |
-| admin | catalog, platform status and integrations, every audit log | read or change project content or jobs |
+| admin | catalog, platform status and integrations, every audit log | read or change project content or jobs, including the demo project and `/api/catalog/seed` |
 | service | read projects, run analysis jobs, solver and slicer | change projects, read audit |
 
 Routes are classified in `required_permission` in `backend/mechaflow_api/access.py`; a route not listed there is refused (403) while enforcement is on. A missing or wrong token gets 401, a role without the permission gets 403.
@@ -31,6 +33,8 @@ Routes are classified in `required_permission` in `backend/mechaflow_api/access.
 
 Every non-read request and every refused request is recorded with time, role, a short token fingerprint (never the token), method, path, project, outcome and status. A project's entries are at `GET /api/projects/{id}/audit` (reviewer, owner, admin); all entries are at `GET /api/audit` (owner, admin). With enforcement on the log is appended to `<artifact dir>/audit/audit.jsonl` and reloaded at start; in local mode it stays in memory.
 
-Not yet built: the frontend does not send a token, so a token-protected API needs a client that adds the header; per-project membership (a role applies to all projects); audit file rotation.
+Local tool readiness (`/api/local-analysis/*`) is catalog-level, so every role that opens a project can read it.
+
+Not yet built: the mock backend the window uses for projects has no token, only the Python service does; per-project membership (a role applies to all projects); audit file rotation.
 
 Tests: `tests/test_access_roles.py`.

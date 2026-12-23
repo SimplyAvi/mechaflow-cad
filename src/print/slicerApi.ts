@@ -5,7 +5,7 @@ import { isPrintSetup, type PartDocument } from '../precision/documents';
 import { materialOptions } from '../precision/massProperties';
 import { overhangs, type Mesh } from '../precision/printChecks';
 import { machineFor } from '../precision/processRules';
-import { solverBaseUrl } from '../solver/api';
+import { solverBaseUrl, withAuth } from '../solver/api';
 
 export interface SliceSettings {
   bed_mm: readonly [number, number, number] | null;
@@ -85,7 +85,7 @@ export function createSlicerApi(base: () => string | undefined = solverBaseUrl):
     if (!url) throw new SlicerUnreachable('No local service is configured.');
     let response: Response;
     try {
-      response = await fetch(path.startsWith('/api/') ? `${url}${path}` : `${url}/api/slicer${path}`, init);
+      response = await fetch(path.startsWith('/api/') ? `${url}${path}` : `${url}/api/slicer${path}`, withAuth(init));
     } catch (cause) {
       if (init?.signal?.aborted) throw cause;
       throw new SlicerUnreachable(`Nothing answered at ${url}.`);

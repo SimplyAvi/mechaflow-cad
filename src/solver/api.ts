@@ -146,6 +146,15 @@ export interface Run {
 export const solverBaseUrl = (): string | undefined =>
   (import.meta.env.VITE_SOLVER_API_URL?.trim() || getApiBaseUrl())?.replace(/\/+$/, '');
 
+/**
+ * The token made for this launch, sent only to a service the launcher named: the fallback
+ * service is the mock backend, which has no use for it.
+ */
+export const solverAuthHeaders = (): Record<string, string> => {
+  const token = import.meta.env.VITE_SOLVER_API_TOKEN?.trim();
+  return token && import.meta.env.VITE_SOLVER_API_URL?.trim() ? { Authorization: `Bearer ${token}` } : {};
+};
+
 /** The service cannot be reached, or what answers there has no solver. */
 export class SolverUnreachable extends Error {}
 
@@ -158,13 +167,26 @@ export interface SolverApi {
   fileUrl(path: string): string;
 }
 
+export const withAuth = (init: RequestInit = {}): RequestInit => ({
+  ...init,
+  headers: { ...(init.headers as Record<string, string> | undefined), ...solverAuthHeaders() },
+});
+
+/** A link cannot carry a header, so a kept file's link carries the launch token in its query. */
+export const withTokenQuery = (url: string): string => {
+  const token = import.meta.env.VITE_SOLVER_API_TOKEN?.trim();
+  return token && import.meta.env.VITE_SOLVER_API_URL?.trim()
+    ? `${url}${url.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(token)}`
+    : url;
+};
+
 export function createSolverApi(base: () => string | undefined = solverBaseUrl): SolverApi {
   const call = async <T>(path: string, init?: RequestInit): Promise<T> => {
     const url = base();
     if (!url) throw new SolverUnreachable('No solver service is configured.');
     let response: Response;
     try {
-      response = await fetch(`${url}/api/solver${path}`, init);
+      response = await fetch(`${url}/api/solver${path}`, withAuth(init));
     } catch {
       throw new SolverUnreachable(`Nothing answered at ${url}.`);
     }
@@ -183,6 +205,6 @@ export function createSolverApi(base: () => string | undefined = solverBaseUrl):
     start: request => call('/runs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) }),
     get: id => call(`/runs/${encodeURIComponent(id)}`),
     cancel: id => call(`/runs/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    fileUrl: path => `${base() ?? ''}${path}`,
+    fileUrl: path => withTokenQuery(`${base() ?? ''}${path}`),
   };
 }

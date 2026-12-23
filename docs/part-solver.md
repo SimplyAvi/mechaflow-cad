@@ -126,7 +126,7 @@ The estimate takes the held faces as one rigid support and the section as unchan
 | `DELETE /api/solver/runs/{id}` | Cancel, stopping the solver process |
 | `GET /api/solver/runs/{id}/files/{name}` | `study.inp`, `part.brep`, `study.dat` and the logs |
 
-Kept files follow the retention of the [local artifact store](local-solver-execution.md#api-checks). The service is meant for the local machine: it has no authentication and runs solvers on the geometry it is sent.
+Kept files follow the retention of the [local artifact store](local-solver-execution.md#api-checks). The service is meant for the local machine: it is open in local mode and runs solvers on the geometry it is sent. When a token is set, its routes follow the roles in [access](access.md); the launchers set one for each launch.
 
 ## Tests
 

@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
 from typing import Any, Iterable
+from urllib.parse import parse_qs
 from uuid import uuid4
 
 from starlette.responses import JSONResponse
@@ -54,6 +55,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 }
 
 LOOPBACK_NAMES = {"localhost"}
+SAMPLE_PROJECT_ID = "project-open-gripper-demo"
 
 # Nobody holds this, so an unclassified route is refused whenever enforcement is on.
 UNCLASSIFIED = "unclassified"
@@ -78,9 +80,25 @@ def is_loopback_host(host: str) -> bool:
     if name in LOOPBACK_NAMES:
         return True
     try:
-        return ipaddress.ip_address(name).is_loopback
+        address = ipaddress.ip_address(name)
     except ValueError:
         return False
+    return _unmapped(address).is_loopback
+
+
+def _unmapped(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    return getattr(address, "ipv4_mapped", None) or address
+
+
+def is_foreign_client(host: str | None) -> bool:
+    """True for a client that is an IP address and not this computer; unknown clients (a socket file, a test client) pass."""
+    if not host:
+        return False
+    try:
+        address = ipaddress.ip_address(host.split("%")[0])
+    except ValueError:
+        return False
+    return not _unmapped(address).is_loopback
 
 
 def _fingerprint(token: str) -> str:
@@ -137,6 +155,11 @@ def build_policy(settings: Any) -> AccessPolicy:
     if settings.api_token:
         tokens.append((LAUNCH_TOKEN_ROLE, settings.api_token))
     tokens.extend(parse_role_tokens(settings.role_tokens))
+    if settings.api_token == "auto":
+        raise AccessConfigError(
+            "MECHAFLOW_API_TOKEN=auto only works through mechaflow-api, which generates the token at launch; "
+            "set a real token of 16 or more characters to use another way of starting the API"
+        )
     policy = AccessPolicy(tokens)
     if not policy.enforced:
         if not is_loopback_host(settings.host):
@@ -165,15 +188,20 @@ def required_permission(method: str, path: str, api_prefix: str) -> str | None:
     head = parts[0]
     if head in ("docs", "redoc", "openapi.json"):
         return CATALOG_READ
+    # The seed catalog embeds the stored demo project, so it is project content.
+    if head == "catalog" and parts[1:] == ["seed"]:
+        return PROJECT_READ if read else UNCLASSIFIED
     if head in ("metadata", "concepts", "schemas", "catalog", "reference-designs", "materials", "task-requirements", "assemblies"):
         return CATALOG_READ if read else UNCLASSIFIED
-    if head in ("integrations", "local-analysis"):
+    if head == "local-analysis":
+        return CATALOG_READ if read else UNCLASSIFIED
+    if head == "integrations":
         return PLATFORM_READ if read else UNCLASSIFIED
     if head == "audit":
         return AUDIT_READ_ALL if read and len(parts) == 1 else UNCLASSIFIED
     if head == "projects":
         if len(parts) == 2 and parts[1] == "sample":
-            return CATALOG_READ if read else UNCLASSIFIED
+            return PROJECT_READ if read else UNCLASSIFIED
         if len(parts) == 1:
             return PROJECT_READ if read else (PROJECT_WRITE if method == "POST" else UNCLASSIFIED)
         if parts[1] == "import-file" and len(parts) == 2:
@@ -225,7 +253,7 @@ def required_permission(method: str, path: str, api_prefix: str) -> str | None:
             return JOB_RUN
         if parts[1:] == ["open"] and method == "POST":
             return LOCAL_EXEC
-        if parts[1] == "files" and read:
+        if parts[1:2] == ["files"] and read:
             return PROJECT_READ
         return UNCLASSIFIED
     return UNCLASSIFIED
@@ -234,8 +262,8 @@ def required_permission(method: str, path: str, api_prefix: str) -> str | None:
 def project_id_from_path(path: str, api_prefix: str) -> str | None:
     prefix = api_prefix.rstrip("/")
     parts = [p for p in path[len(prefix):].split("/") if p] if path.startswith(prefix + "/") else []
-    if len(parts) >= 2 and parts[0] == "projects" and parts[1] not in ("sample", "import-file"):
-        return parts[1]
+    if len(parts) >= 2 and parts[0] == "projects" and parts[1] != "import-file":
+        return SAMPLE_PROJECT_ID if parts[1] == "sample" else parts[1]
     return None
 
 
@@ -267,19 +295,35 @@ class AuditLog:
         return list(reversed(matching[-limit:]))
 
 
+def _is_file_download(method: str, path: str) -> bool:
+    parts = path.split("/")
+    return method == "GET" and (("runs" in parts and "files" in parts) or ("slicer" in parts and "files" in parts))
+
+
 def _bearer(scope: Scope) -> str | None:
     for name, value in scope["headers"]:
         if name == b"authorization":
             scheme, _, token = value.decode("latin-1").partition(" ")
             if scheme.lower() == "bearer":
                 return token.strip()
+    # A link to a kept file cannot carry a header, so those downloads also take ?access_token=.
+    if _is_file_download(scope["method"], scope["path"]):
+        return (parse_qs(scope.get("query_string", b"").decode("latin-1")).get("access_token") or [None])[0]
     return None
 
 
+def _query_value(scope: Scope, name: str) -> str | None:
+    return (parse_qs(scope.get("query_string", b"").decode("latin-1")).get(name) or [None])[0]
+
+
 async def _project_id_from_body(receive: Receive, path: str, api_prefix: str) -> tuple[str | None, Receive]:
-    """Creating or importing a project names it only in the body; read it and replay the body."""
+    """Creating, importing or queueing a job names the project only in the body; read it and replay the body."""
     prefix = api_prefix.rstrip("/")
-    wanted = {f"{prefix}/projects": ("id",), f"{prefix}/projects/import-file": ("project", "id")}.get(path)
+    wanted = {
+        f"{prefix}/projects": ("id",),
+        f"{prefix}/projects/import-file": ("project", "id"),
+        f"{prefix}/analysis-jobs": ("project_id",),
+    }.get(path)
     if wanted is None:
         return None, receive
     messages: list[Message] = []
@@ -328,7 +372,12 @@ class AccessMiddleware:
         permission = required_permission(method, path, self.api_prefix)
         actor = LOCAL_ACTOR
         denial: tuple[int, str] | None = None
-        if permission is not None and self.policy.enforced:
+        if not self.policy.enforced:
+            # A bind beyond this computer (uvicorn --host 0.0.0.0) with no token must not serve the network.
+            client = scope.get("client")
+            if client and is_foreign_client(client[0]):
+                actor, denial = ANONYMOUS_ACTOR, (403, "this API answers only this computer until MECHAFLOW_API_TOKEN is set")
+        elif permission is not None:
             found = self.policy.authenticate(_bearer(scope))
             if found is None:
                 actor, denial = ANONYMOUS_ACTOR, (401, "a valid API token is required")
@@ -337,6 +386,8 @@ class AccessMiddleware:
                 if permission not in ROLE_PERMISSIONS[found.role]:
                     denial = (403, "this role may not do that")
         project_id = project_id_from_path(path, self.api_prefix)
+        if method == "POST" and path == f"{self.api_prefix.rstrip('/')}/projects/import-file":
+            project_id = _query_value(scope, "project_id")
         if project_id is None and denial is None and method in ("POST", "PUT"):
             project_id, receive = await _project_id_from_body(receive, path, self.api_prefix)
         status = {"code": 0}
@@ -346,25 +397,29 @@ class AccessMiddleware:
                 status["code"] = message["status"]
             await send(message)
 
-        if denial is not None:
-            response = JSONResponse(
-                {"detail": denial[1]}, status_code=denial[0], headers={"WWW-Authenticate": "Bearer"} if denial[0] == 401 else None
-            )
-            await response(scope, receive, send_recording)
-        else:
-            await self.app(scope, receive, send_recording)
-        if denial is not None or method not in ("GET", "HEAD"):
-            self.audit.record(
-                {
-                    "id": uuid4().hex,
-                    "at": datetime.now(timezone.utc).isoformat(),
-                    "role": actor.role,
-                    "token_id": actor.token_id,
-                    "method": method,
-                    "path": path,
-                    "project_id": project_id,
-                    "permission": permission,
-                    "outcome": "denied" if denial is not None else "allowed",
-                    "status": status["code"],
-                }
-            )
+        try:
+            if denial is not None:
+                response = JSONResponse(
+                    {"detail": denial[1]},
+                    status_code=denial[0],
+                    headers={"WWW-Authenticate": "Bearer"} if denial[0] == 401 else None,
+                )
+                await response(scope, receive, send_recording)
+            else:
+                await self.app(scope, receive, send_recording)
+        finally:
+            if denial is not None or method not in ("GET", "HEAD"):
+                self.audit.record(
+                    {
+                        "id": uuid4().hex,
+                        "at": datetime.now(timezone.utc).isoformat(),
+                        "role": actor.role,
+                        "token_id": actor.token_id,
+                        "method": method,
+                        "path": path,
+                        "project_id": project_id,
+                        "permission": permission,
+                        "outcome": "denied" if denial is not None else "allowed",
+                        "status": status["code"] or 500,
+                    }
+                )

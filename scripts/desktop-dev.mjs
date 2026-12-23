@@ -165,6 +165,7 @@ start('web', viteBin, ['--host', frontendHost, '--port', String(frontendPort), '
   MECHAFLOW_FRONTEND_PORT: String(frontendPort),
   VITE_API_BASE_URL: apiBaseUrl,
   ...(solver.url && { VITE_SOLVER_API_URL: solver.url }),
+  ...(solver.token && { VITE_SOLVER_API_TOKEN: solver.token }),
 });
 
 try {

@@ -1,9 +1,10 @@
 """End-to-end role tests for the API token, role model and project audit log.
 
-Intent: the captain asked for administrator and user roles with limits on what
-each can see (SCR-132, part mecha-roles): per-launch token, refusal to bind
-beyond loopback without it, six roles enforced in the API but dormant in local
-single-user mode, and a project audit log.
+They run the real FastAPI app with a launch token and one token per role, and check that each of
+the six roles (viewer, editor, reviewer, owner, admin, service) reaches only its own routes, that
+an administrator reads no project content, that a bind beyond this computer needs a token, that
+local mode with no token stays open, and that the audit log names who changed what without ever
+holding a token.
 """
 
 from pathlib import Path
@@ -82,7 +83,13 @@ def test_each_role_sees_only_what_it_may(client: TestClient) -> None:
 
 def test_admin_cannot_read_project_content_but_runs_the_platform(client: TestClient) -> None:
     admin = headers(ROLE_TOKENS["admin"])
-    for path in ("/api/projects", f"/api/projects/{SAMPLE_ID}", f"/api/projects/{SAMPLE_ID}/bom"):
+    for path in (
+        "/api/projects",
+        f"/api/projects/{SAMPLE_ID}",
+        f"/api/projects/{SAMPLE_ID}/bom",
+        "/api/projects/sample",
+        "/api/catalog/seed",
+    ):
         assert client.get(path, headers=admin).status_code == 403, path
     assert client.get("/api/materials", headers=admin).status_code == 200
     assert client.get("/api/integrations", headers=admin).status_code == 200
@@ -184,3 +191,85 @@ def test_local_mode_without_a_token_stays_open_and_still_audits(tmp_path: Path) 
     entries = local.get(f"/api/projects/{SAMPLE_ID}/audit").json()
     assert [(e["role"], e["outcome"]) for e in entries] == [("local", "allowed")]
     assert not (tmp_path / "artifacts").exists()
+
+
+def test_every_non_admin_role_reads_what_the_cockpit_loads_on_opening_a_project(client: TestClient) -> None:
+    for role in ("viewer", "editor", "reviewer", "service"):
+        auth = headers(ROLE_TOKENS[role])
+        for path in (
+            "/api/local-analysis/solver-readiness",
+            "/api/local-analysis/tool-boundaries",
+            "/api/projects/sample",
+            "/api/catalog/seed",
+        ):
+            assert client.get(path, headers=auth).status_code == 200, (role, path)
+
+
+@pytest.mark.parametrize("path", ["/api/slicer", "/api/slicer/", "/api/solver", "/api/solver/runs/x"])
+def test_a_bare_router_path_answers_404_or_403_never_500(client: TestClient, path: str) -> None:
+    assert client.get(path, headers=headers(LAUNCH)).status_code in (403, 404)
+    assert client.get(path).status_code == 401
+
+
+def test_bare_slicer_path_is_not_a_server_error_in_local_mode(tmp_path: Path) -> None:
+    settings = Settings(host="127.0.0.1", api_token=None, role_tokens=None, artifact_dir=tmp_path)
+    assert TestClient(create_app(settings)).get("/api/slicer").status_code == 404
+
+
+def test_kept_file_links_take_the_token_in_the_query_and_nothing_else_does(client: TestClient) -> None:
+    link = "/api/solver/runs/missing/files/study.inp"
+    assert client.get(link).status_code == 401
+    assert client.get(f"{link}?access_token={LAUNCH}").status_code == 404
+    assert client.get(f"/api/projects?access_token={LAUNCH}").status_code == 401
+
+
+def test_without_a_token_a_client_beyond_this_computer_is_refused(tmp_path: Path) -> None:
+    settings = Settings(host="0.0.0.0", api_token=LAUNCH, role_tokens=None, artifact_dir=tmp_path)
+    open_settings = Settings(host="127.0.0.1", api_token=None, role_tokens=None, artifact_dir=tmp_path)
+    # uvicorn --host 0.0.0.0 never reads MECHAFLOW_API_HOST, so the client address is what is checked.
+    lan = TestClient(create_app(open_settings), client=("203.0.113.9", 50000))
+    assert lan.get("/health").status_code == 403
+    assert lan.get("/api/projects").status_code == 403
+    for address in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+        assert TestClient(create_app(open_settings), client=(address, 50000)).get("/api/projects").status_code == 200
+    with_token = TestClient(create_app(settings), client=("203.0.113.9", 50000))
+    assert with_token.get("/api/projects", headers=headers(LAUNCH)).status_code == 200
+
+
+def test_a_failing_write_is_still_audited_as_a_server_error(tmp_path: Path) -> None:
+    class FailingStore(InMemoryProjectStore):
+        def upsert_project(self, project_id, project):  # noqa: ANN001
+            raise RuntimeError("disk full")
+
+    settings = Settings(host="127.0.0.1", api_token=LAUNCH, role_tokens=None, artifact_dir=tmp_path)
+    app = create_app(settings, project_store=FailingStore(seed_projects=[build_sample_project()]))
+    failing = TestClient(app, raise_server_exceptions=False)
+    sample = build_sample_project().model_dump(mode="json")
+    assert failing.put(f"/api/projects/{SAMPLE_ID}", json=sample, headers=headers(LAUNCH)).status_code == 500
+    entries = failing.get(f"/api/projects/{SAMPLE_ID}/audit", headers=headers(LAUNCH)).json()
+    assert [(e["method"], e["status"], e["outcome"]) for e in entries] == [("PUT", 500, "allowed")]
+
+
+def test_audit_names_the_project_a_write_really_changes(client: TestClient) -> None:
+    owner = headers(LAUNCH)
+    exported = client.get(f"/api/projects/{SAMPLE_ID}/export-file", headers=owner).json()
+    exported["project"]["analysis_jobs"] = []
+    imported = client.post("/api/projects/import-file?project_id=project-renamed-import", json=exported, headers=owner)
+    assert imported.status_code == 200
+    assert [e["method"] for e in client.get("/api/projects/project-renamed-import/audit", headers=owner).json()] == ["POST"]
+
+    # Rejected writes are audited too; what matters is the project they were aimed at.
+    client.post("/api/projects/sample/modifications", json={}, headers=owner)
+    client.post("/api/analysis-jobs", json={"job_type": "x", "target_id": "t", "project_id": "project-from-body"}, headers=owner)
+    sample_paths = [e["path"] for e in client.get(f"/api/projects/{SAMPLE_ID}/audit", headers=owner).json()]
+    assert "/api/projects/sample/modifications" in sample_paths
+    body_entries = client.get("/api/projects/project-from-body/audit", headers=owner)
+    assert body_entries.status_code == 404  # no such project, but the log below names it
+    assert [e["path"] for e in client.get("/api/audit", headers=owner).json() if e["project_id"] == "project-from-body"] == [
+        "/api/analysis-jobs"
+    ]
+
+
+def test_auto_outside_mechaflow_api_is_refused_with_its_own_message(tmp_path: Path) -> None:
+    with pytest.raises(AccessConfigError, match="only works through mechaflow-api"):
+        create_app(Settings(host="127.0.0.1", api_token="auto", role_tokens=None, artifact_dir=tmp_path))
