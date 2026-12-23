@@ -5,14 +5,17 @@
  * Everything rides on the back of the hand and arm, and nothing crosses the palm. Each finger's cable is tied to a ring
  * on its middle bone and rises from it, nearly square to the finger, to the eyelet at the tip of a tine that stands out
  * over the finger from the cover of the back-of-hand piece. From there it runs back along under the tine into the
- * channel under the cover, over the back of the wrist and into a bore of the spring housing on the back of the forearm
- * piece, where a constant-force spring pulls it toward the elbow. At rest the springs hold the fingers open; the wearer closes the hand by gripping against them, and letting go
+ * channel under the cover, over the back of the wrist and through the end wall of the spring housing on the back of the
+ * forearm piece, round a pulley that a constant-force spring pulls toward the elbow, and back to the end wall, where it
+ * is tied. The pulley halves the cable's travel, so the coil fits the forearm piece, and halves the spring's pull on
+ * the cable. At rest the springs hold the fingers open; the wearer closes the hand by gripping against them, and letting go
  * lets them open it again. The wrist moves freely: bending it only rolls the coils along their slots.
  *
  * Directions round a section are "canonical": 0 toward the little finger, 90° up to the back of the hand, -90° down
  * to the palm, 180° to the thumb. `y = ulnar * u` turns one into the arm's y for either hand. */
 
 import { Matrix4, Vector3 } from 'three';
+import parts from '../../../data/standard-parts.seed.json';
 import type { MeasuredReference } from '../../precision/documents';
 import { armShape, AXIS_HEIGHT_MM, ovalPoint, type Oval } from '../armShape';
 import { bandAlong, cuffLayout, type CuffLayout, type CuffSettings } from '../cuff';
@@ -35,9 +38,16 @@ export const PIECE = {
   handGapMm: 3, handWallMm: 2.4, channelMm: 4.5, coverWallMm: 1.6, footDeg: 5,
   /** The spring housing: its wall, the clearance round a coil in its slot, and the end wall the cables leave by. */
   housingWallMm: 1.6, coilClearMm: 1.3, capMm: 3,
-  /** The axle a coil turns on, inside it. */
+  /** The pin a coil turns on, inside it. */
   axleClearMm: 0.4,
+  /** The carrier the coil and the pulley ride on: its side plate along one wall of the slot, the room the cable has
+   * round the pulley before the coil, and the clearance of the peg in the bearing's bore. */
+  cheekMm: 1.6, wrapGapMm: 1, pegClearMm: 0.2,
 } as const;
+
+/** The pulley on each coil's carrier: a small ball bearing from the library, its outer ring the sheave. */
+export const PULLEY_ITEM_ID = 'bearing-625zz';
+export const PULLEY = parts.bearings.find(bearing => bearing.itemId === PULLEY_ITEM_ID)!;
 
 /** The cable: braided HMPE from the library. */
 export const CABLE_ITEM_ID = 'cable-amsteel-blue-7-64';
@@ -116,7 +126,8 @@ export interface HandPiece {
  * is, inside the shell's wall so the two are one solid, its top, and the directions its sides face. */
 export interface HousingSection { atMm: number; oval: Oval; floorMm: number; topMm: number; spanDeg: [number, number] }
 
-/** A coil's slot: straight along the back of the forearm piece, rising with it toward the elbow. */
+/** A coil's slot: straight along the back of the forearm piece, rising with it toward the elbow. It holds the coil's
+ * carrier: the pulley nearer the end wall and the coil behind it, each on a peg from the carrier's side plate. */
 export interface Slot {
   /** Its middle across the arm, canonical u, and its floor above the arm's middle line where the end wall is, mm. */
   u: number; floorMm: number;
@@ -127,15 +138,15 @@ export interface Slot {
 export interface Housing {
   /** Along the arm from the wrist crease: where its end wall starts, and its length past it. */
   fromMm: number; lengthMm: number;
-  /** One slot per finger, side by side over the back, the index finger's toward the thumb: as wide as a coil and as
-   * tall as one is round, with clearance. */
+  /** One slot per finger, side by side over the back, the index finger's toward the thumb: as wide as a coil and the
+   * carrier's side plate, and as tall as the pulley with the cable over and under it, with clearance. */
   slots: Record<Finger, Slot>;
   slotWidthMm: number; slotHeightMm: number;
   sections: HousingSection[];
-  /** How far a coil can travel before its axle meets the end wall. */
+  /** How far a carrier can travel before its pulley meets the end wall. */
   travelMm: number;
-  /** How far each coil is rolled back from the end wall at rest, wrist level and fingers straight: the cable the
-   * finger and the wrist give back from their longest. */
+  /** How far each carrier is rolled back from the end wall at rest, wrist level and fingers straight: half the cable
+   * the finger and the wrist give back from their longest, since the cable runs round the pulley and back. */
   restSlideMm: Record<Finger, number>;
 }
 
@@ -163,7 +174,8 @@ export interface DeviceLayout {
   /** The coil, as the library has it. */
   coil: { outsideMm: number; insideMm: number; widthMm: number };
   cableMm: number;
-  /** Each finger's cable, from its tie on the middle ring to where its coil rests against the end wall. */
+  /** Each finger's cable, from its tie on the middle ring to the top of its pulley with the carrier against the end
+   * wall. */
   routes: Record<Finger, Waypoint[]>;
   /** The radius a finger's cable bends round over its middle knuckle when it lies on the tongue, about the joint. */
   middleKnuckleMm: Record<Finger, number>;
@@ -202,10 +214,11 @@ function topAt(oval: Oval, u: number, out: number): number {
 
 /** Where the housing goes on the back of the cuff, its slots side by side over the back, and the sections it is
  * blended through. */
-function housingOn(cuff: WornCuff, coil: DeviceLayout['coil'], backMm: number) {
+function housingOn(cuff: WornCuff, coil: DeviceLayout['coil'], cableMm: number, backMm: number) {
   const { layout, settings, band } = cuff;
   const fromMm = layout.fromMm + Math.max(HOUSING_LEAST_INTO_MM, HOUSING_INTO_MM - backMm);
-  const slotWidthMm = coil.widthMm + PIECE.coilClearMm, slotHeightMm = coil.outsideMm + PIECE.coilClearMm;
+  const slotWidthMm = Math.max(coil.widthMm, PULLEY.widthMm) + PIECE.cheekMm + PIECE.coilClearMm;
+  const slotHeightMm = Math.max(coil.outsideMm, PULLEY.outerMm + 2 * cableMm) + PIECE.coilClearMm;
   const pitch = slotWidthMm + PIECE.housingWallMm;
   const shellOut = (atMm: number) => band(atMm).flareMm + settings.gapMm + settings.wallMm;
   // Each slot's floor is a straight line a wall above the shell's outside all along the rest of the cuff: through the
@@ -238,14 +251,54 @@ function housingOn(cuff: WornCuff, coil: DeviceLayout['coil'], backMm: number) {
   return { fromMm, slots, slotWidthMm, slotHeightMm, sections };
 }
 
-/** Where a coil's axle is, in arm coordinates, rolled back `slideMm` along its slot from against the end wall. */
-function coilOn(housing: Pick<Housing, 'fromMm' | 'slotHeightMm' | 'slots'>, ulnar: 1 | -1, coil: DeviceLayout['coil'], finger: Finger, slideMm: number): Vector3 {
+/** How far along its slot from the end wall's outside the pulley's middle is, and the coil's, with the carrier against
+ * the end wall. The cable goes round the pulley's far side, so the coil stands that far behind it. */
+export const pulleyAlongMm = PIECE.capMm + PIECE.wrapGapMm + PULLEY.outerMm / 2;
+export const coilAlongMm = (coil: DeviceLayout['coil'], cableMm: number): number =>
+  pulleyAlongMm + PULLEY.outerMm / 2 + cableMm + PIECE.wrapGapMm + coil.outsideMm / 2;
+/** How far the carrier reaches along its slot from the end wall's inside, from the pulley's near edge to the coil's far one. */
+const carrierSpanMm = (coil: DeviceLayout['coil'], cableMm: number) => coilAlongMm(coil, cableMm) + coil.outsideMm / 2 - PIECE.capMm;
+
+/** A point of a slot in arm coordinates, `alongMm` along it from the end wall's outside, `aboveMm` above its middle and
+ * `acrossMm` across it, canonical. */
+function inSlot(housing: Pick<Housing, 'fromMm' | 'slotHeightMm' | 'slots'>, ulnar: 1 | -1, finger: Finger, alongMm: number, aboveMm = 0, acrossMm = 0): Vector3 {
   const slot = housing.slots[finger];
-  const xMm = housing.fromMm + (PIECE.capMm + coil.outsideMm / 2 + slideMm) / Math.hypot(1, slot.slope);
+  const xMm = housing.fromMm + alongMm / Math.hypot(1, slot.slope);
   const [u, v] = slotMiddle(housing, slot, xMm);
-  return new Vector3(xMm, ulnar * u, AXIS_HEIGHT_MM + v);
+  return new Vector3(xMm, ulnar * (u + acrossMm), AXIS_HEIGHT_MM + v + aboveMm);
 }
-export const coilMiddle = (layout: DeviceLayout, finger: Finger, slideMm: number): Vector3 => coilOn(layout.housing, layout.ulnar, layout.coil, finger, slideMm);
+/** How far across its slot from the middle the cable runs, canonical: on the middle of the pulley's outer ring, which
+ * lies against the carrier's plate along the slot's wall on the little finger's side. Both holes in the end wall are in
+ * line with it, so the cable stays on the ring. */
+const raceMm = (slotWidthMm: number) => slotWidthMm / 2 - PIECE.coilClearMm / 2 - PIECE.cheekMm - PULLEY.widthMm / 2;
+/** Where a coil's middle is, in arm coordinates, with its carrier rolled back `slideMm` along its slot from against the end wall. */
+export const coilMiddle = (layout: DeviceLayout, finger: Finger, slideMm: number): Vector3 =>
+  inSlot(layout.housing, layout.ulnar, finger, coilAlongMm(layout.coil, layout.cableMm) + slideMm);
+/** Where the pulley's middle is, likewise. */
+export const pulleyMiddle = (layout: DeviceLayout, finger: Finger, slideMm: number): Vector3 =>
+  inSlot(layout.housing, layout.ulnar, finger, pulleyAlongMm + slideMm);
+/** How far the cable's middle runs above and below the pulley's middle: over its outer ring. */
+const legMm = (cableMm: number) => (PULLEY.outerMm + cableMm) / 2;
+/** The cable in the slot past where `cablePath` ends, in arm coordinates, with the carrier rolled back `slideMm`: from
+ * the top of the pulley round its far side and back under it to the knot outside the end wall. */
+export function pulleyRun(layout: DeviceLayout, finger: Finger, slideMm: number): Vector3[] {
+  const race = raceMm(layout.housing.slotWidthMm);
+  const middle = inSlot(layout.housing, layout.ulnar, finger, pulleyAlongMm + slideMm, 0, race), along = slotDirection(layout, finger);
+  const up = new Vector3(-along.z, 0, along.x), radius = legMm(layout.cableMm), steps = 8;
+  const round = Array.from({ length: steps + 1 }, (_, i) => {
+    const turn = Math.PI * i / steps;
+    return middle.clone().addScaledVector(up, radius * Math.cos(turn)).addScaledVector(along, radius * Math.sin(turn));
+  });
+  return [...round, inSlot(layout.housing, layout.ulnar, finger, 0, -radius, race)];
+}
+/** Where the cable passes the end wall, canonical u and v: in over the pulley and out under it to its knot. */
+export function pulleyEndsAt(layout: DeviceLayout, finger: Finger): [number, number][] {
+  const { housing } = layout, slot = housing.slots[finger];
+  const [u, v] = slotMiddle(housing, slot, housing.fromMm), race = raceMm(housing.slotWidthMm), radius = legMm(layout.cableMm);
+  return [[u + race, v + radius], [u + race, v - radius]];
+}
+/** The cable from the top of the pulley round it and back to the end wall's outside: the same at any slide. */
+export const returnLegMm = (cableMm: number): number => Math.PI * legMm(cableMm) + pulleyAlongMm;
 /** The way a coil rolls back along its slot, toward the elbow, in arm coordinates. */
 export const slotDirection = (layout: DeviceLayout, finger: Finger): Vector3 => new Vector3(1, 0, layout.housing.slots[finger].slope).normalize();
 
@@ -287,7 +340,7 @@ function laidOut(model: HandModel, cuff: WornCuff, coil: DeviceLayout['coil'], c
   const handOut = PIECE.handGapMm + PIECE.handWallMm;
   const channelOut = handOut + PIECE.channelMm / 2;
 
-  const { sections, ...housed } = housingOn(cuff, coil, backMm);
+  const { sections, ...housed } = housingOn(cuff, coil, cableMm, backMm);
 
   // Each cable meets the hand piece over its own finger's knuckle, and leaves it at the wrist end in line with its bore.
   const toPiece = new Matrix4().makeRotationZ(turnRad).setPosition(originX, 0, AXIS_HEIGHT_MM).invert();
@@ -328,11 +381,7 @@ function laidOut(model: HandModel, cuff: WornCuff, coil: DeviceLayout['coil'], c
     const [u, v] = ovalPoint(oval, direction * DEG, out);
     return new Vector3(xMm, ulnar * u, v).applyMatrix4(new Matrix4().makeRotationZ(turnRad).setPosition(originX, 0, AXIS_HEIGHT_MM));
   };
-  const slotPoint = (finger: Finger, xMm: number) => {
-    const [u, v] = slotMiddle(housed, housed.slots[finger], xMm);
-    return new Vector3(xMm, ulnar * u, AXIS_HEIGHT_MM + v);
-  };
-  const coilPoint = (finger: Finger) => coilOn(housed, ulnar, coil, finger, 0);
+  const top = legMm(cableMm), race = raceMm(housed.slotWidthMm);
   const routes = Object.fromEntries(FINGERS.map(finger => {
     const steps = 6, points: Waypoint[] = [{ frame: `${finger}:1`, local: tieOf(finger) }, { frame: 'hand', local: tips[finger].clone() }];
     // Along the channel over the back of the hand, from its knuckle to in line with its slot, then straight up to the
@@ -342,9 +391,10 @@ function laidOut(model: HandModel, cuff: WornCuff, coil: DeviceLayout['coil'], c
       points.push({ frame: 'hand', local: piecePoint(share * coverToMm, entriesDeg[finger] + (exitsDeg[finger] - entriesDeg[finger]) * share, channelOut) });
     }
     points.push({ frame: 'hand', local: piecePoint(lengthMm, exitsDeg[finger], bridge.holeOutMm) });
-    // Through the end wall and along its slot, which rises toward the elbow, to the coil's axle against the end wall.
-    points.push({ frame: 'forearm', local: slotPoint(finger, housed.fromMm) });
-    points.push({ frame: 'forearm', local: coilPoint(finger) });
+    // Through the end wall over the pulley's top and along its slot, which rises toward the elbow, to the top of the
+    // pulley with its carrier against the end wall. From there it goes round the pulley and back: a fixed length.
+    points.push({ frame: 'forearm', local: inSlot(housed, ulnar, finger, 0, top, race) });
+    points.push({ frame: 'forearm', local: inSlot(housed, ulnar, finger, pulleyAlongMm, top, race) });
     return [finger, points];
   })) as Record<Finger, Waypoint[]>;
 
@@ -354,14 +404,15 @@ function laidOut(model: HandModel, cuff: WornCuff, coil: DeviceLayout['coil'], c
 
   const housing: Housing = { ...housed, lengthMm: 0, sections: [], travelMm: 0, restSlideMm: { index: 0, middle: 0, ring: 0, little: 0 } };
   const layout: DeviceLayout = { model, ulnar, rings, handPiece, housing, coil, cableMm, routes, middleKnuckleMm, wristBackMm: model.wrist.depthMm / 2, cuff };
-  // The cable is longest with the finger closed and the wrist bent down as far as it goes, when its coil is against
-  // the end wall, and shortest with the finger straight and the wrist raised as far as it goes.
+  // The cable is longest with the finger closed and the wrist bent down as far as it goes, when its carrier is against
+  // the end wall, and shortest with the finger straight and the wrist raised as far as it goes. The carrier moves half
+  // as far as the cable, which runs round its pulley and back.
   const longest = (finger: Finger) => cableLength(layout, finger, poseAt(model, toRadians(WRIST_LOWEST_DEG), 1));
-  const travel = Math.max(...FINGERS.map(finger => longest(finger) - cableLength(layout, finger, poseAt(model, toRadians(WRIST_EXTENSION_MAX_DEG), 0))));
+  const travel = Math.max(...FINGERS.map(finger => longest(finger) - cableLength(layout, finger, poseAt(model, toRadians(WRIST_EXTENSION_MAX_DEG), 0)))) / 2;
   housing.travelMm = Math.max(10, travel + 5);
-  housing.restSlideMm = Object.fromEntries(FINGERS.map(finger => [finger, longest(finger) - cableLength(layout, finger, poseAt(model, 0, 0))])) as Record<Finger, number>;
-  // The coil's travel, the coil itself, and a lip at the far end for the strip's clip.
-  housing.lengthMm = housing.travelMm + coil.outsideMm + 4;
+  housing.restSlideMm = Object.fromEntries(FINGERS.map(finger => [finger, (longest(finger) - cableLength(layout, finger, poseAt(model, 0, 0))) / 2])) as Record<Finger, number>;
+  // The carrier's travel, the carrier itself, and a lip at the far end for the strip's clip.
+  housing.lengthMm = housing.travelMm + carrierSpanMm(coil, cableMm) + 4;
   housing.sections = sections(housing.lengthMm);
   return layout;
 }
@@ -411,7 +462,7 @@ function overJoint(a: Vector3, b: Vector3, radiusMm: number): { between: Vector3
 }
 
 export interface CablePath {
-  /** In the world, from the tie on the middle ring to the coil. */
+  /** In the world, from the tie on the middle ring to the top of the pulley, its carrier against the end wall. */
   points: Vector3[];
   /** Which points are the eyelet at the tine's tip, the first and the last in the back-of-hand piece's channel, and the
    * hole in the housing's end wall. */

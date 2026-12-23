@@ -13,7 +13,7 @@ import { ASSIST_DEFAULTS, assistFigures, coilSlideMm, settingsProblem, SPRINGS }
 import { cableLength, cablePath, coilMiddle, poseAt, WRIST_DOWN_DEG } from './device';
 import { FINGERS, fingertip, handModel, handProblem, poseHand, toRadians } from './handShape';
 import {
-  assistFor, wornWith, GROUPS, handAssistPlan, handAssistRecord, handAssistSettingsOf, isHandAssistEdited, PALM_CUFF_NEEDED, proposeHandAssist,
+  assistFor, wornWith, GROUPS, handAssistPlan, handAssistRecord, handAssistSettingsOf, isHandAssistEdited, PALM_CUFF_NEEDED, placeOf, proposeHandAssist,
   springLabel, updateHandAssist,
 } from './parts';
 import { handScene, simAt } from './sim';
@@ -114,6 +114,20 @@ describe('the springs open the hand and the wearer closes it', () => {
       const coilX = (closure: number) => coilMiddle(layout, finger, coilSlideMm(tables, finger, 0, closure)).x;
       expect(coilX(0)).toBeGreaterThan(coilX(1) + 30);
     }
+  });
+
+  // The captain's choice on this change's plan: a pulley at each spring, so the longer cable a tine pays out fits the
+  // forearm piece.
+  it('rolls each coil half as far as its finger pays out cable, round a pulley that takes about half the spring’s pull', () => {
+    const { model } = layout;
+    for (const finger of FINGERS) {
+      const paidOut = cableLength(layout, finger, poseAt(model, 0, 1)) - cableLength(layout, finger, poseAt(model, 0, 0));
+      const rolled = coilMiddle(layout, finger, coilSlideMm(tables, finger, 0, 0)).distanceTo(coilMiddle(layout, finger, coilSlideMm(tables, finger, 0, 1)));
+      expect(rolled).toBeCloseTo(paidOut / 2, 0);
+    }
+    // The two legs share the spring's pull, and the bearing passes 98% of the tension round it (The Crosby Group's
+    // sheave table), so the finger's leg gets at most 0.98 / 1.98 of it, less again for the bends on the way.
+    expect(figures.restN).toBeLessThan(figures.spring.forceN * 0.98 / 1.98);
   });
 
   it('opens the hand by the springs alone and lets the wearer close it with their grip, with the lightest spring that does', () => {
@@ -259,6 +273,25 @@ describe('the hand assist parts', () => {
     expect(handAssistPlan(kept, [], ASSIST_DEFAULTS).stale.map(item => item.instance.id)).toEqual([ring.id]);
     const replaced = updateHandAssist(bigger, [], ASSIST_DEFAULTS, true);
     expect(handAssistPlan(replaced, [], ASSIST_DEFAULTS)).toMatchObject({ stale: [], moved: [], missing: [] });
+  });
+
+  // The captain's choice on this change's plan: a design whose coils turned on axles gets a carrier and a pulley for each.
+  it('gives springs made to the last standard a carrier and a pulley in place of each axle when updated', () => {
+    const worn = acceptAll(proposed);
+    const kind = (instance: AssemblyDocument['instances'][number]) => placeOf(instance)?.key.split('#')[0];
+    // As the last standard left them: the coils on axles, with no pulleys.
+    const axles = worn.parts.map(part => handAssistRecord(part)?.piece === 'coil-carrier'
+      ? { ...part, metadata: { ...part.metadata, handAssist: { ...handAssistRecord(part)!, piece: 'coil-axle' } } } : part);
+    const before: AssemblyDocument = {
+      ...worn, parts: axles,
+      instances: worn.instances.filter(instance => kind(instance) !== 'pulley').map(instance => kind(instance) === 'coil-carrier'
+        ? { ...instance, metadata: { ...instance.metadata, handAssist: { ...placeOf(instance)!, key: placeOf(instance)!.key.replace('coil-carrier', 'coil-axle') } } } : instance),
+    };
+    expect(handAssistPlan(before, [], ASSIST_DEFAULTS)).toMatchObject({ added: ['coil-carrier', 'pulley'], obsolete: expect.arrayContaining([expect.anything()]) });
+    const updated = updateHandAssist(before, [], ASSIST_DEFAULTS);
+    const kinds = updated.instances.map(kind);
+    expect([kinds.filter(item => item === 'coil-axle').length, kinds.filter(item => item === 'coil-carrier').length, kinds.filter(item => item === 'pulley').length]).toEqual([0, 4, 4]);
+    expect(handAssistPlan(updated, [], ASSIST_DEFAULTS)).toMatchObject({ stale: [], moved: [], missing: [], added: [], obsolete: [] });
   });
 
   it('puts the forearm piece in the shell’s place when an update makes the springs, keeping a shell edited by hand unless asked', () => {

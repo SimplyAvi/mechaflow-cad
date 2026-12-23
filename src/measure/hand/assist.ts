@@ -3,15 +3,15 @@
  * the limit it is held to, where that limit comes from, and a plain pass or fail.
  *
  * Nothing here is powered: no motor, no battery, no sensor. A constant-force spring on each cable pulls it back toward
- * the elbow, which straightens the finger; the wearer closes the hand by gripping against the springs, and letting go
+ * the elbow through a pulley, which straightens the finger; the wearer closes the hand by gripping against the springs, and letting go
  * lets them open it again. When the springs cannot do that within the skin's and the finger's limits, the figures say
  * by how much. */
 
 import { Vector3 } from 'three';
 import { itemById } from '../../library/catalog';
-import { DEFAULT_CABLE_FACTOR, DEFAULT_TERMINATION_SHARE } from '../../layout/cables';
+import { DEFAULT_CABLE_FACTOR, DEFAULT_TERMINATION_SHARE, PULLEY_EFFICIENCY } from '../../layout/cables';
 import {
-  BRIDGE, CABLE_ITEM_ID, cablePath, deviceLayout, leversMm, pathLength, poseAt, SHELL_EDGE_DEG, turns, WRIST_DOWN_DEG, WRIST_LOWEST_DEG, wristClearance,
+  BRIDGE, CABLE_ITEM_ID, cablePath, deviceLayout, leversMm, pathLength, poseAt, PULLEY, returnLegMm, SHELL_EDGE_DEG, turns, WRIST_DOWN_DEG, WRIST_LOWEST_DEG, wristClearance,
   type CablePath, type DeviceLayout, type RingPlace, type WornCuff,
 } from './device';
 import { CLOSED_DEG, FINGERS, fingerNames, poseHand, toRadians, type Finger, type HandModel } from './handShape';
@@ -79,6 +79,14 @@ export const mmHg = (kPa: number) => kPa / KPA_PER_MMHG;
 /** Cable on the eyelets, the tongues and the channel. The library's figure for this cable on steel; on printed parts
  * and a lining with a PTFE strip under the cable it should be near it, but it is not measured. */
 export const FRICTION = 0.1;
+/** The share of a spring's pull on its cable: the cable runs round the pulley the spring pulls and back to the end
+ * wall, so the two legs share it. The bearing takes a little from whichever leg the cable runs toward: while the
+ * spring draws the cable in, the leg tied at the end wall pulls `1 / η` times the finger's, and while the wearer draws
+ * it out, `η` times. */
+export const PULLEY_SHARE = {
+  in: PULLEY_EFFICIENCY.bearing / (1 + PULLEY_EFFICIENCY.bearing),
+  out: 1 / (1 + PULLEY_EFFICIENCY.bearing),
+} as const;
 /** The torque that starts to open a closed finger, against the one that holds it straight: assumed, it grows as it
  * opens. */
 export const PULL_AT_CLOSED = 0.5;
@@ -105,8 +113,8 @@ export interface FingerFigures {
   finger: Finger;
   /** How much cable the finger takes up as it straightens, mm. */
   travelMm: number;
-  /** The cable from the tie on the middle ring to its spring, laid out on the hand closed with the wrist down as far as
-   * it goes, and to cut. */
+  /** The cable from the tie on the middle ring round its pulley and back to the end wall, laid out on the hand closed
+   * with the wrist down as far as it goes, and to cut. */
   lengthMm: number; cutMm: number;
   /** The most the relaxed wrist itself pulls this finger shut while it is raised, N at the middle ring: the springs have
    * to beat it on top of the stuck finger's own stiffness. */
@@ -205,22 +213,23 @@ function lookup(xs: readonly number[], ys: readonly number[], x: number): number
   return ys[i - 1]! + (ys[i]! - ys[i - 1]!) * share;
 }
 
-/** How far a finger's coil is rolled back from the housing's end wall, mm: the cable the finger and the wrist give
- * back from their longest, with the finger closed and the wrist down as far as it goes. */
+/** How far a finger's carrier is rolled back from the housing's end wall, mm: half the cable the finger and the wrist
+ * give back from their longest, with the finger closed and the wrist down as far as it goes, since the cable runs round
+ * its pulley and back. */
 export function coilSlideMm(tables: CableTables, finger: Finger, wristRad: number, closure: number): number {
   const longest = tables.fingerMm[finger].at(-1)! + lookup(tables.degrees, tables.wristMm[finger], WRIST_LOWEST_DEG);
-  return Math.max(0, longest - lookup(tables.closures, tables.fingerMm[finger], closure) - lookup(tables.degrees, tables.wristMm[finger], wristRad * 180 / Math.PI));
+  return Math.max(0, longest - lookup(tables.closures, tables.fingerMm[finger], closure) - lookup(tables.degrees, tables.wristMm[finger], wristRad * 180 / Math.PI)) / 2;
 }
 
 const projected = (ring: RingPlace) => ring.lengthMm * ring.bearingMm;
 const kPa = (newtons: number, mm2: number) => newtons / mm2 * 1000;
 
-/** The tension on each run of a cable, from the tie's to the coil's, per newton at the spring. Friction at every bend
+/** The tension on each run of a cable, from the tie's to the pulley's, per newton at the spring. Friction at every bend
  * takes from the pull on the way from the spring to the tie while the spring pulls the cable in, and adds to it while
  * the finger pulls the cable out. */
 function tensions(points: readonly Vector3[], drawn: 'in' | 'out'): number[] {
   const bends = turns(points), runs = new Array<number>(points.length - 1);
-  runs[runs.length - 1] = 1;
+  runs[runs.length - 1] = PULLEY_SHARE[drawn];
   // From run i + 1 to run i the cable turns round point i + 1, the bend `bends[i]`.
   for (let i = runs.length - 2; i >= 0; i--) runs[i] = runs[i + 1]! * Math.exp((drawn === 'out' ? 1 : -1) * FRICTION * bends[i]!);
   return runs;
@@ -271,11 +280,11 @@ export function assistFigures(layout: DeviceLayout, settings: HandAssistSettings
     }
     const restPosed = poseHand(model, poseAt(model, 0, 0)), rest = cablePath(layout, finger, restPosed);
     const factor = Math.exp(FRICTION * turns(rest.points).reduce((sum, bend) => sum + bend, 0));
-    const lengthMm = pathLength(cablePath(layout, finger, poseHand(model, poseAt(model, toRadians(WRIST_LOWEST_DEG), 1))).points);
+    const lengthMm = pathLength(cablePath(layout, finger, poseHand(model, poseAt(model, toRadians(WRIST_LOWEST_DEG), 1))).points) + returnLegMm(layout.cableMm);
     return {
       finger, travelMm: tables.fingerMm[finger].at(-1)! - tables.fingerMm[finger][0]!, lengthMm, cutMm: lengthMm + 2 * SPLICE_MM, wristPullN: wristPull,
       leverMm: { rest: leversMm(layout, finger, restPosed, rest)[0], least: leastLever },
-      perN: { open, close, steady: [1 / factor, factor], tension, closing, handPiece: [onHand(rest, tensions(rest.points, 'in')), onHandClosing] },
+      perN: { open, close, steady: [PULLEY_SHARE.in / factor, PULLEY_SHARE.out * factor], tension, closing, handPiece: [onHand(rest, tensions(rest.points, 'in')), onHandClosing] },
     };
   });
 
@@ -302,7 +311,7 @@ export function assistFigures(layout: DeviceLayout, settings: HandAssistSettings
     tensionN: Math.max(...fingers.map(item => item.perN.tension * force)),
     closing: { anchorKPa: most('anchorKPa'), middleKnuckleKPa: most('middleKnuckleKPa') },
     handPieceKPa: [0, 1].map(i => kPa(fingers.reduce((sum, item) => sum + item.perN.handPiece[i]! * force, 0), handArea)) as [number, number],
-    forearmPullN: FINGERS.length * force,
+    forearmPullN: FINGERS.length * force * PULLEY_SHARE.in,
     springMonths: spring.cycles / settings.graspsPerDay / 30.4,
     checks: [],
   };
@@ -350,7 +359,7 @@ function checksOf(figures: AssistFigures, settings: HandAssistSettings): Check[]
   return [
     {
       id: 'springs-open', label: 'Springs open the hand', pass: figures.openSpareN >= -1e-9,
-      basis: `${settings.stiffnessNm === STARTING_STIFFNESS.nm ? `A finger’s stiffness at its knuckle starts at ${torque(settings.stiffnessNm)} with the wrist level, ${STARTING_STIFFNESS.source}. Measure the wearer’s.` : `Your figure for a finger’s stiffness at its knuckle, ${torque(settings.stiffnessNm)} with the wrist level.`} Your figure for how far the wrist rises in use, ${angle(raise)}. The relaxed wrist’s own pull on the fingers is MyoHand’s (MyoHub/myo_sim, Apache-2.0). A closed finger is assumed to start opening at half the torque that holds it straight.`,
+      basis: `${settings.stiffnessNm === STARTING_STIFFNESS.nm ? `A finger’s stiffness at its knuckle starts at ${torque(settings.stiffnessNm)} with the wrist level, ${STARTING_STIFFNESS.source}. Measure the wearer’s.` : `Your figure for a finger’s stiffness at its knuckle, ${torque(settings.stiffnessNm)} with the wrist level.`} Your figure for how far the wrist rises in use, ${angle(raise)}. The relaxed wrist’s own pull on the fingers is MyoHand’s (MyoHub/myo_sim, Apache-2.0). Each spring pulls its cable round a pulley on a ${PULLEY.designation} ball bearing, which halves the pull and loses ${fixed((1 - PULLEY_EFFICIENCY.bearing) * 100, 0)}% at the bearing (The Crosby Group’s sheave efficiency table). A closed finger is assumed to start opening at half the torque that holds it straight.`,
       text: figures.openSpareN >= -1e-9
         ? `Each ${force} N spring opens its finger by itself, with at least ${fixed(figures.openSpareN, 2)} N to spare at the middle ring, from the wrist bent down ${Math.abs(WRIST_DOWN_DEG)}° to raised ${angle(raise)}. Its cable turns the knuckle with a lever of ${fixed(figures.leverMm.rest, 0)} mm or more with the finger straight, and ${fixed(figures.leverMm.least, 0)} mm or more as it closes. That counts the friction where the cable bends and the relaxed wrist’s own pull shutting the fingers as it rises, up to ${fixed(Math.max(...fingers.map(item => item.wristPullN)), 2)} N on the ${name(curled)}.`
         : `The ${force} N springs leave a finger ${fixed(-figures.openSpareN, 2)} N short of opening at its middle ring, between the wrist bent down ${Math.abs(WRIST_DOWN_DEG)}° and raised ${angle(raise)}. ${strongest ? 'No spring in the library is strong enough: this hand is too stiff for a spring assist. A clinician may stretch it first, or the wrist may be kept lower.' : 'Choose a stronger spring.'}`,
@@ -392,7 +401,7 @@ function checksOf(figures: AssistFigures, settings: HandAssistSettings): Check[]
     {
       id: 'spring-travel', label: 'Spring travel', pass: layout.housing.travelMm + spring.coil.outsideMm * 1.5 <= 610,
       basis: 'The maker’s extended length, 610 mm, less 1½ coils left wound.',
-      text: `Each coil travels up to ${fixed(layout.housing.travelMm, 0)} mm along its slot, from the finger closed with the wrist down ${Math.abs(WRIST_LOWEST_DEG)}° to straight with the wrist up ${WRIST_EXTENSION_MAX_DEG}°, of its 610 mm strip. It lasts ${spring.cycles.toLocaleString('en-US')} cycles: about ${fixed(figures.springMonths, 0)} months at ${settings.graspsPerDay} grasps a day.`,
+      text: `Each coil travels up to ${fixed(layout.housing.travelMm, 0)} mm along its slot, from the finger closed with the wrist down ${Math.abs(WRIST_LOWEST_DEG)}° to straight with the wrist up ${WRIST_EXTENSION_MAX_DEG}°, of its 610 mm strip: half the cable its finger takes up, since the cable runs round the pulley the coil pulls. It lasts ${spring.cycles.toLocaleString('en-US')} cycles: about ${fixed(figures.springMonths, 0)} months at ${settings.graspsPerDay} grasps a day.`,
     },
   ];
 }

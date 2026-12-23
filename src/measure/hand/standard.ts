@@ -20,7 +20,7 @@ import {
   ASSIST_DEFAULTS, handAssist, mmHg, settingsProblem, SKIN, STARTING_STIFFNESS, WRIST_CLEAR_MM,
   type AssistFigures, type CableTables, type Check, type HandAssistSettings, type SpringOption as SpringFigures,
 } from './assist';
-import { BRIDGE, CABLE_ITEM_ID, PIECE, TINE, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type RingPlace } from './device';
+import { BRIDGE, CABLE_ITEM_ID, PIECE, PULLEY, TINE, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type RingPlace } from './device';
 import { digitNames, FINGERS, fingerNames, handModel, handProblem, type Digit, type HandModel } from './handShape';
 import {
   HAND_STANDARD_ID, groupTitles, HAND_RECIPE, handAssistPlan, handAssistSettingsOf, liningGrams, pendingHandAssist, pieceSummary, placedHandAssist, proposeHandAssist, rationale,
@@ -331,6 +331,7 @@ function springsStep(layout: DeviceLayout, figures: AssistFigures, settings: Han
       { label: 'Grip to close the hand', value: words(`up to ${n(figures.closeN)} N at a middle ring`) },
       { label: 'Pull on a finger at rest', value: words(`up to ${n(figures.restN)} N`) },
       { label: 'Spring housing starts, from the wrist crease', value: length(layout.housing.fromMm) },
+      { label: 'Pulley on each coil', value: words(`${PULLEY.designation} ball bearing: the coil travels half the cable, at about half its pull`) },
       { label: 'Coil travel', value: length(layout.housing.travelMm, 0) },
       { label: 'Lasts', value: words(`${spring.cycles.toLocaleString('en-US')} cycles, about ${figures.springMonths.toFixed(0)} months at ${settings.graspsPerDay} grasps a day`) },
     ],
@@ -375,14 +376,15 @@ function checksStep(figures: AssistFigures): Made {
 function exportStep(pieces: PieceSummary[], cuffPieces: StandardDesign['cuffPieces'], figures: AssistFigures): Made {
   // The forearm piece takes the cuff shell's place: of the cuff, only its liner is made as it is.
   const liner = cuffPieces.filter(item => item.role === 'liner');
-  const printed = pieces.filter(item => item.kind !== 'spring');
+  const bought = (item: PieceSummary) => item.kind === 'spring' || item.kind === 'pulley';
+  const printed = pieces.filter(item => !bought(item));
   const worn = printed.reduce((sum, item) => sum + item.count, 0) + liner.length;
-  const springs = pieces.find(item => item.kind === 'spring')!;
+  const springs = pieces.find(item => item.kind === 'spring')!, pulleys = pieces.find(item => item.kind === 'pulley')!;
   const cable = figures.fingers.reduce((sum, item) => sum + item.cutMm, 0);
   return {
     decided: [
       { label: 'Printed parts', value: words(`${printed.length + liner.length} parts, ${worn} pieces worn`) },
-      { label: 'Bought', value: words(`${counted(springs.count)} ${springLabel(figures.spring.itemId).replace(/spring$/, 'springs')} and HMPE cable`) },
+      { label: 'Bought', value: words(`${counted(springs.count)} ${springLabel(figures.spring.itemId).replace(/spring$/, 'springs')}, ${counted(pulleys.count).toLowerCase()} ${PULLEY.designation} ball bearings for the pulleys, and HMPE cable`) },
       { label: 'Cable to cut, all four', value: length(cable, 0) },
       { label: 'Print files', value: words('STL in millimetres, each with the clinician note in its header') },
     ],
@@ -391,7 +393,7 @@ function exportStep(pieces: PieceSummary[], cuffPieces: StandardDesign['cuffPiec
       columns: ['How many', 'Made by'],
       rows: [
         ...liner.map(item => ({ label: item.name, cells: [words('1'), words('Printing')] })),
-        ...pieces.map(item => ({ label: item.name, cells: [words(String(item.count)), words(item.kind === 'spring' ? 'Bought' : 'Printing')] })),
+        ...pieces.map(item => ({ label: item.name, cells: [words(String(item.count)), words(bought(item) ? 'Bought' : 'Printing')] })),
       ],
     }],
     why: [
@@ -448,8 +450,9 @@ export function standardProgress(assembly: AssemblyDocument, documents: readonly
     if (placed.length && cuffPlaced) {
       try {
         const plan = handAssistPlan(assembly, documents, design.inputs.settings);
-        staleAssist = plan.stale.length + plan.moved.length;
+        staleAssist = plan.stale.length + plan.moved.length + plan.added.length;
         for (const item of [...plan.stale, ...plan.moved]) staleGroups.add(groupOfKey(item.place.key));
+        for (const kind of plan.added) staleGroups.add(groupOfKey(kind));
         // Only what is made: a shell edited by hand stands for the forearm piece before the springs are made, and their
         // step replaces it with the forearm piece, so it is not kept as it is.
         edited.push(...plan.edited.filter(item => placedGroups.has(groupOfKey(item.place.key))).map(item => item.instance.name));

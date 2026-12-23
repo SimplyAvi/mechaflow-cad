@@ -3,7 +3,7 @@ import { Box3, Matrix4, Vector3 } from 'three';
 import type { Vec3 } from '../../precision/model';
 import type { MeasuredReference } from '../../precision/documents';
 import { armShape, AXIS_HEIGHT_MM, ovalPoint, ovalSized, type Oval } from '../armShape';
-import { cablePath, coilMiddle, PIECE, poseAt, type DeviceLayout } from './device';
+import { cablePath, coilMiddle, PIECE, poseAt, pulleyRun, type DeviceLayout } from './device';
 import { at, FINGERS, fingertip, poseHand, type HandModel, type PosedHand } from './handShape';
 import type { HandView } from './HandLayer';
 import { cablesAt, simAt, type HandScene, type SimState, type SimStep } from './sim';
@@ -54,11 +54,7 @@ export function restView(model: HandModel, layout: DeviceLayout | null, showBone
   const device = layout && extras(layout, posed, finger => layout.housing.restSlideMm[finger]);
   return {
     model, forearm: null, posed, opacity: BESIDE, skin: SKIN, showBones, cup: null, labels: [],
-    cables: layout ? FINGERS.map(finger => {
-      const points = cablePath(layout, finger, posed).points;
-      points[points.length - 1] = coilMiddle(layout, finger, layout.housing.restSlideMm[finger]);
-      return points;
-    }) : [],
+    cables: layout ? FINGERS.map(finger => [...cablePath(layout, finger, posed).points.slice(0, -1), ...pulleyRun(layout, finger, layout.housing.restSlideMm[finger])]) : [],
     strips: device?.strips ?? [], strap: device?.strap ?? null,
   };
 }

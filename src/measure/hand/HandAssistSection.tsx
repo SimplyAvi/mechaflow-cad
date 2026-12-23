@@ -79,7 +79,7 @@ export function HandAssistSection({ reference, document, documents, session, uni
   const plan = useMemo(() => assembly && settings && worked?.value && placed.length ? attempt(() => handAssistPlan(assembly, documents, settings, worked.value!)).value : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as above.
     [assembly, asked, worked, placed.length, documents]);
-  const changes = plan ? plan.stale.length + plan.moved.length + plan.missing.length : 0;
+  const changes = plan ? plan.stale.length + plan.moved.length + plan.missing.length + plan.added.length : 0;
 
   const setHand = (key: 'lengthMm' | 'breadthMm', value: number | null) => session.change(next => {
     next.hand = { ...(next.hand ?? { lengthMm: null, breadthMm: null }), [key]: value };
@@ -210,7 +210,7 @@ function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: num
 
 /** The pieces in the design, grouped as they were proposed. */
 function Pieces({ placed, locked, onOpenPart }: { placed: PlacedPiece[]; locked: boolean; onOpenPart: (part: PartDocument) => void }) {
-  // A part placed more than once, as the axles and the springs are, is listed once.
+  // A part placed more than once, as the carriers, the bearings and the springs are, is listed once.
   const seen = new Set<string>();
   const unique = placed.filter(item => !seen.has(item.part.versionId) && seen.add(item.part.versionId));
   return <details className="measure-how">

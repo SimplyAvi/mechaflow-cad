@@ -67,11 +67,11 @@ describe('the hand assist on a small, a median and a large simulated hand', () =
     const { assembly } = await measured(arm);
     const worn = accepted(assembly, ASSIST_DEFAULTS);
     // Every group went in, the linings each their own part, of a washable lining material.
-    expect(handAssistPlan(worn, [], ASSIST_DEFAULTS)).toMatchObject({ stale: [], moved: [], missing: [] });
+    expect(handAssistPlan(worn, [], ASSIST_DEFAULTS)).toMatchObject({ stale: [], moved: [], missing: [], added: [] });
     const parts = new Map<string, PartDocument>();
     for (const instance of worn.instances) parts.set(instance.reference.versionId, resolvePart(worn, instance.reference));
     const kinds = [...parts.values()].map(part => handAssistRecord(part)?.piece ?? null);
-    expect(new Set(kinds)).toEqual(new Set([null, 'anchor-ring', 'thumb-ring', 'ring-lining', 'hand-shell', 'cable-cover', 'hand-lining', 'forearm-piece', 'coil-axle']));
+    expect(new Set(kinds)).toEqual(new Set([null, 'anchor-ring', 'thumb-ring', 'ring-lining', 'hand-shell', 'cable-cover', 'hand-lining', 'forearm-piece', 'coil-carrier']));
     const linings = [...parts.values()].filter(part => handAssistRecord(part)?.piece.endsWith('lining'));
     expect(linings.length).toBeGreaterThan(FINGERS.length);
     // The cuff liner's material: soft, washable and not harmed by sweat.

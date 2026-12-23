@@ -147,7 +147,7 @@
       {
         "id": "readout-stiff",
         "title": "A stiffer hand",
-        "narration": "Now say the finger is much stiffer, a severely spastic one, at about half a newton metre at the knuckle. The readout fails, and says by how much. Even the strongest spring falls about nine newtons short, and it would press the skin too hard all day. Nothing powered is offered in its place, so a clinician judges what comes next. Back to the published figure for a relaxed stroke hand, and every check passes again.",
+        "narration": "Now say the finger is much stiffer, a severely spastic one, at about half a newton metre at the knuckle. The readout fails, and says by how much. Even the strongest spring falls about ten newtons short, and it would press the skin too hard all day. Nothing powered is offered in its place, so a clinician judges what comes next. Back to the published figure for a relaxed stroke hand, and every check passes again.",
         "expected": "With a stiffness of 0.55 N·m, Springs open the hand fails, the panel says none of the springs fits the hand and offers nothing powered; with the stiffness put back to 0.03 N·m, All 13 checks pass."
       },
       {
