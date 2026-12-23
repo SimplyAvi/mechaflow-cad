@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { newAssembly, resolvePart, type AssemblyDocument, type MeasuredReference, type Proposal } from '../../precision/documents';
 import { acceptProposals, editProposal } from '../../precision/proposals';
 import { AXIS_HEIGHT_MM, ovalAround, ovalSized } from '../armShape';
@@ -10,7 +10,7 @@ import { withReference } from '../reference';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { sampleReference } from '../sample/reference';
 import { ASSIST_DEFAULTS, assistFigures, coilSlideMm, settingsProblem, SPRINGS } from './assist';
-import { cableLength, cablePath, coilMiddle, poseAt } from './device';
+import { cableLength, cablePath, coilMiddle, poseAt, WRIST_DOWN_DEG } from './device';
 import { FINGERS, fingertip, handModel, handProblem, poseHand, toRadians } from './handShape';
 import {
   assistFor, wornWith, GROUPS, handAssistPlan, handAssistRecord, handAssistSettingsOf, isHandAssistEdited, PALM_CUFF_NEEDED, proposeHandAssist,
@@ -66,14 +66,38 @@ describe('the springs open the hand and the wearer closes it', () => {
   const { layout, tables, figures } = assistFor(cuffed(reference), ASSIST_DEFAULTS);
 
   it('runs every cable over the back of the hand, the wrist and the forearm, never the palm', () => {
-    const posed = poseHand(layout.model, poseAt(layout.model, 0, 0));
+    const rest = poseHand(layout.model, poseAt(layout.model, 0, 0));
     for (const finger of FINGERS) {
-      const { points } = cablePath(layout, finger, posed);
+      const { points } = cablePath(layout, finger, rest);
       // The arm lies level with its back up, so the palm side is everything below the forearm's axis.
       expect(Math.min(...points.map(point => point.z))).toBeGreaterThan(AXIS_HEIGHT_MM + 10);
       // From the tie on the finger to the coil past the wrist, toward the elbow.
       expect(points[0]!.x).toBeLessThan(-100);
       expect(points.at(-1)!.x).toBeGreaterThan(30);
+    }
+    // Where a cable could cross toward the palm: round the knuckles as the hand closes, and over the wrist as it bends
+    // down as far as it goes in use or rises. Each part of the path is held to the back of what it crosses there.
+    const into = (frame: Matrix4) => {
+      const back = frame.clone().invert();
+      return (point: Vector3) => point.clone().applyMatrix4(back);
+    };
+    for (const [wristDeg, closure] of [[0, 1], [WRIST_DOWN_DEG, 1], [WRIST_DOWN_DEG, 0], [ASSIST_DEFAULTS.wristRaiseDeg, 0], [ASSIST_DEFAULTS.wristRaiseDeg, 1]] as const) {
+      const posed = poseHand(layout.model, poseAt(layout.model, toRadians(wristDeg), closure));
+      for (const finger of FINGERS) {
+        const path = cablePath(layout, finger, posed), { points } = path;
+        if (closure === 1) expect(Math.min(...path.wrapRad)).toBeGreaterThan(0);
+        // Round the middle knuckle: above the first bone, which that joint turns about.
+        const firstBone = into(posed.fingers[finger][0]);
+        for (const point of points.slice(1, path.guideAt)) expect(firstBone(point).z).toBeGreaterThan(0);
+        // Round the knuckle and along the back-of-hand piece: above the knuckle.
+        const hand = into(posed.hand), knuckleZ = layout.model.fingers[finger].knuckle.z;
+        for (const point of points.slice(path.guideAt + 1, path.leavesHandAt + 1)) expect(hand(point).z).toBeGreaterThan(knuckleZ);
+        // From the hand over the back of the wrist to its spring, along every straight run too: above the wrist's axis.
+        const forearm = into(posed.forearm), run = points.slice(path.leavesHandAt);
+        for (const [i, from] of run.slice(0, -1).entries()) {
+          for (let share = 0; share <= 1; share += 0.125) expect(forearm(from.clone().lerp(run[i + 1]!, share)).z).toBeGreaterThan(layout.model.wristAxis.z);
+        }
+      }
     }
     expect(figures.checks.find(check => check.id === 'palm-clear')).toMatchObject({ pass: true });
   });
