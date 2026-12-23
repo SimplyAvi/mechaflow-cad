@@ -554,7 +554,7 @@ function filled(blank: PartDocument, drawn: Drawn, record: Omit<HandAssistRecord
 /** Every piece of the hand assist for a layout, each part blank from `blankFor`. */
 function pieces(layout: DeviceLayout, measurementId: string, spring: string, blankFor: (key: string) => PartDocument): Piece[] {
   const list: Piece[] = [];
-  const add = (key: string, kind: Exclude<PieceKind, 'spring'>, digit: Digit | null, lines: HandAssistRecord['lines'], shape: (part: PartDocument, key: string) => Drawn,
+  const add = (key: string, kind: Exclude<PieceKind, BoughtKind>, digit: Digit | null, lines: HandAssistRecord['lines'], shape: (part: PartDocument, key: string) => Drawn,
     places: Piece['places']) => {
     const blank = blankFor(key);
     const part = filled(blank, shape(blank, key), { measurementId, piece: kind, digit, lines });
