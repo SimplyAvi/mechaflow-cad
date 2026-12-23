@@ -9,7 +9,7 @@ import {
 } from './cuff';
 import { CuffShellStrength } from './CuffShellStrength';
 import { AskReplace, LengthField } from './fields';
-import { CUFF_SHELL_MATERIALS } from './cuff';
+import { CUFF_SHELL_MATERIALS, openingNames, type CuffOpening } from './cuff';
 import { partMassKg } from '../precision/massProperties';
 import type { Rebuilt } from '../precision/partSolid';
 
@@ -153,7 +153,7 @@ function planned(...given: Parameters<typeof cuffPlan>): { made: ReturnType<type
   try { return { made: cuffPlan(...given), problem: '' }; } catch (cause) { return { made: null, problem: cause instanceof Error ? cause.message : String(cause) }; }
 }
 
-type Draft = { [K in Exclude<keyof CuffSettings, 'liner' | 'openingPercent' | 'straps' | 'shellMaterialId'>]: number | null } & { openingPercent: string; straps: string; liner: LinerKind; shellMaterialId: string };
+type Draft = { [K in Exclude<keyof CuffSettings, 'liner' | 'openingPercent' | 'openOn' | 'straps' | 'shellMaterialId'>]: number | null } & { openingPercent: string; openOn: CuffOpening; straps: string; liner: LinerKind; shellMaterialId: string };
 
 /** The accepted cuff's numbers, and remaking it from them. */
 function Numbers({ saved, reference, assembly, documents, units, locked, onUpdate, safetyFactor, shellKg }: {
@@ -209,6 +209,11 @@ function Numbers({ saved, reference, assembly, documents, units, locked, onUpdat
       {length('toMm', 'Ends from wrist', 'Last reading')}
       <label>Opening (% of width)
         <input type="text" inputMode="decimal" value={draft.openingPercent} disabled={locked} onChange={event => set('openingPercent', event.target.value)} />
+      </label>
+      <label>Open
+        <select value={draft.openOn} disabled={locked} onChange={event => set('openOn', event.target.value as CuffOpening)}>
+          {Object.entries(openingNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
       </label>
       <label>Liner
         <select value={draft.liner} disabled={locked} onChange={event => set('liner', event.target.value as LinerKind)}>

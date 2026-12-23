@@ -24,6 +24,8 @@ export const CUFF_RECIPE = 'forearm-cuff';
 export type CuffRole = 'shell' | 'liner';
 /** A cuff is always padded: nothing hard is drawn to lie against the skin. */
 export type LinerKind = 'tpu' | 'foam';
+/** Which side of the forearm the cuff leaves open. */
+export type CuffOpening = 'back' | 'palm';
 
 /** The numbers a cuff is made from, in millimetres. A null end follows the first or last reading. */
 export interface CuffSettings {
@@ -32,8 +34,11 @@ export interface CuffSettings {
   wallMm: number;
   fromMm: number | null;
   toMm: number | null;
-  /** The width of the opening along the top, as a share of the arm's width, in percent. */
+  /** The width of the opening, as a share of the arm's width, in percent. */
   openingPercent: number;
+  /** Open along the back of the forearm (the top), or along the palm side, so the back is whole and can carry a hand
+   * assist's springs. A palm-side cuff is drawn the same in its own file and placed turned over about the arm. */
+  openOn: CuffOpening;
   /** Zero for none. */
   ventMm: number;
   ventSpacingMm: number;
@@ -45,9 +50,13 @@ export interface CuffSettings {
 }
 
 export const CUFF_DEFAULTS: CuffSettings = {
-  gapMm: 3, wallMm: 2.4, fromMm: null, toMm: null, openingPercent: 70, ventMm: 12, ventSpacingMm: 32, straps: 2, strapWidthMm: 25, liner: 'tpu', shellMaterialId: 'mat-petg-generic',
+  gapMm: 3, wallMm: 2.4, fromMm: null, toMm: null, openingPercent: 70, openOn: 'back', ventMm: 12, ventSpacingMm: 32, straps: 2, strapWidthMm: 25, liner: 'tpu', shellMaterialId: 'mat-petg-generic',
 };
 export const linerChoiceNames: Readonly<Record<LinerKind, string>> = { tpu: 'Soft TPU', foam: 'Foam' };
+export const openingNames: Readonly<Record<CuffOpening, string>> = { back: 'Along the back', palm: 'Along the palm side' };
+const openingOfName = (name: string): CuffOpening | undefined => (Object.keys(openingNames) as CuffOpening[]).find(kind => openingNames[kind] === name);
+/** Where the opening is, in words that follow "open along". */
+export const openingWhere = (settings: Pick<CuffSettings, 'openOn'>): string => settings.openOn === 'palm' ? 'the palm side' : 'the top';
 const linerOfName = (name: string): LinerKind | undefined => (Object.keys(linerChoiceNames) as LinerKind[]).find(kind => linerChoiceNames[kind] === name);
 
 /** What a shell can be printed in, with the filament printer the cuff is set up for. */
@@ -274,6 +283,8 @@ export interface CuffLayout {
   stations: { atMm: number; flareMm: number; oval: Oval; edge: number }[];
   /** How high the arm's middle line is in the parts, so they rest on the floor. */
   liftMm: number;
+  /** The side left open: a palm-side cuff's parts are placed turned over about the arm. */
+  openOn: CuffOpening;
   straps: Strap[];
   /** The vents in each side and in the underside, as evenly spaced runs broken where a relief opening is. */
   side: VentRow[];
@@ -380,9 +391,11 @@ function pointFates(reference: MeasuredReference, band: Band, settings: CuffSett
   return reference.points.map((point): PointFate => {
     if (point.distanceMm === null) return { fate: 'unplaced' };
     if (point.distanceMm < fromMm - 1e-6 || point.distanceMm > toMm + 1e-6) return { fate: 'outside' };
-    const direction = directionAround(point.around, reference.arm);
-    if (direction === null) return { fate: 'unplaced' };
-    if (point.around === 'top') return { fate: 'open' };
+    const around = directionAround(point.around, reference.arm);
+    if (around === null) return { fate: 'unplaced' };
+    if (point.around === (settings.openOn === 'palm' ? 'underneath' : 'top')) return { fate: 'open' };
+    // A palm-side cuff is drawn open on top in its own frame and turned over about the arm: so is the point.
+    const direction = settings.openOn === 'palm' ? around + Math.PI : around;
     const [u, v] = ovalPoint(band.at(point.distanceMm).oval, direction);
     const found = reliefOver({ atMm: point.distanceMm, direction, acrossMm: tidy(u), heightMm: tidy(v) }, point.kind === 'bony', band, settings, fromMm, toMm);
     if (found.fate !== 'relief') return found;
@@ -504,17 +517,19 @@ export function cuffLayout(reference: MeasuredReference, settings: CuffSettings)
         }
         return found;
       };
-      bottom.push(...runs('underneath', 0));
+      // A palm-side cuff's underside in its own frame is the back of the forearm, where a hand assist's springs sit.
+      if (settings.openOn === 'palm') notes.push('No vents along the back of the forearm, which carries the springs of a hand assist.');
+      else bottom.push(...runs('underneath', 0));
       // On the side, below the strap slots and the edge of the liner.
       const lowestEdge = Math.min(...Array.from({ length: count }, (_, i) => edgeHeight(firstMm + i * settings.ventSpacingMm, 0)));
       const height = Math.min(0, lowestEdge - EDGE_WEB_MM - radius, ...straps.map(strap => strap.bottomMm - EDGE_WEB_MM - radius));
       const shallowest = Math.min(...stations.map(item => item.oval.halfDepth));
-      if (height - radius < -shallowest + 2) notes.push('The sides are too shallow for vents under the opening and strap slots, so only the underside is vented.');
+      if (height - radius < -shallowest + 2) notes.push(settings.openOn === 'palm' ? 'The sides are too shallow for vents beside the opening and strap slots, so it has none.' : 'The sides are too shallow for vents under the opening and strap slots, so only the underside is vented.');
       else side.push(...runs('sides', height));
     }
   }
   if (wallMm < 2) notes.push(`A wall under ${mm(2)} may crack when dropped or flex too much. Its strength under the arm's lift is checked in the shell numbers; being dropped is not.`);
-  return { fromMm, toMm, stations, liftMm, straps, side, bottom, reliefs, fates, strayMm: band.strayMm, notes };
+  return { fromMm, toMm, stations, liftMm, openOn: settings.openOn, straps, side, bottom, reliefs, fates, strayMm: band.strayMm, notes };
 }
 
 /** The usual two straps, or one where two would not fit or would cost a relief that one keeps. */
@@ -540,7 +555,7 @@ export function reliefNotes(reference: MeasuredReference, layout: CuffLayout): s
     const pad = 'Pad around that spot or have a clinician check it.';
     if (found.fate === 'relief') return `Relief opening cut over ${where}.${leftSquare(found.relief) ? ' Not all its edges could be rounded: smooth them by hand before wear.' : ''}`;
     if (found.fate === 'wrist' || found.fate === 'elbow' || found.fate === 'opening') {
-      const reached = found.fate === 'opening' ? 'the edge of the opening along the top' : `the ${found.fate} end of the cuff`;
+      const reached = found.fate === 'opening' ? `the edge of the opening along ${openingWhere(layout)}` : `the ${found.fate} end of the cuff`;
       return `${where} gets no relief opening: one there would reach ${reached}, so the cuff is left whole. ${pad}`;
     }
     if (found.fate === 'open') return `${where} is in the opening, so nothing covers it.`;
@@ -799,8 +814,11 @@ export function cuffPart(blank: PartDocument, measurementId: string, role: CuffR
   return part;
 }
 
-/** Where a cuff part goes: round the measured arm. */
-const cuffAt = (layout: CuffLayout): Vec3 => [0, 0, tidy(AXIS_HEIGHT_MM - layout.liftMm)];
+/** Where a cuff part goes: round the measured arm, its middle line on the arm's. A palm-side cuff is turned over about
+ * that line, so its opening, on top in its own file, is under the arm. */
+export const cuffPlacement = (layout: Pick<CuffLayout, 'liftMm' | 'openOn'>): Pick<AssemblyInstance, 'positionMm' | 'rotationRad'> => layout.openOn === 'palm'
+  ? { positionMm: [0, 0, tidy(AXIS_HEIGHT_MM + layout.liftMm)], rotationRad: [Math.PI, 0, 0] }
+  : { positionMm: [0, 0, tidy(AXIS_HEIGHT_MM - layout.liftMm)], rotationRad: [0, 0, 0] };
 
 /* The proposal */
 
@@ -820,7 +838,7 @@ export function shellRationale(settings: CuffSettings, layout: CuffLayout): stri
   };
   return [
     `Covers ${mm(layout.fromMm)} to ${mm(layout.toMm)} above the wrist crease, inside the measured readings. Nothing is guessed past them.`,
-    `The shell stands about ${mm(settings.gapMm)} off the measured skin${layout.strayMm > CLOSE_MM ? `, and up to ${mm(layout.strayMm)} more where the readings change sharply,` : ''} and is ${mm(settings.wallMm)} thick, printed in ${CUFF_SHELL_MATERIALS.find(item => item.materialId === settings.shellMaterialId)?.name ?? CUFF_MATERIALS.shell.name}. It is open along the top over ${settings.openingPercent}% of the arm’s width, so a stiff hand can get in and out.`,
+    `The shell stands about ${mm(settings.gapMm)} off the measured skin${layout.strayMm > CLOSE_MM ? `, and up to ${mm(layout.strayMm)} more where the readings change sharply,` : ''} and is ${mm(settings.wallMm)} thick, printed in ${CUFF_SHELL_MATERIALS.find(item => item.materialId === settings.shellMaterialId)?.name ?? CUFF_MATERIALS.shell.name}. It is open along ${openingWhere(settings)} over ${settings.openingPercent}% of the arm’s width, so a stiff hand can get in and out.`,
     `Both ends flare out by ${mm(FLARE_MM)} over the last ${mm(FLARE_LENGTH_MM)}, and their edges are rounded.`,
     ...layout.straps.length ? [`${layout.straps.length} ${layout.straps.length === 1 ? 'strap' : 'straps'}: cut hook-and-loop strap ${mm(settings.strapWidthMm)} wide, about ${layout.straps.map(strap => mm(strap.lengthMm)).join(' and ')} long. They should release before they dig in.`] : ['No strap slots, so nothing holds it on the arm.'],
     vents ? `${vents} vents of ${mm(settings.ventMm)}, clear of the ends, the opening and the strap slots.` : 'No vents.',
@@ -831,7 +849,7 @@ export function shellRationale(settings: CuffSettings, layout: CuffLayout): stri
     ...without(['tight'], 'the arm curves too tightly there'),
     NO_THUMB_RELIEF,
     ...layout.notes,
-    'It prints lying down with the opening up, which is much stronger than standing on end. The curved underside then needs support, and the printing check says so.',
+    `It prints lying down with the opening up, which is much stronger than standing on end. The curved ${settings.openOn === 'palm' ? 'back' : 'underside'} then needs support, and the printing check says so.`,
     'Numb areas, swelling, sores or stiff joints: take these to a clinician before going further.',
     PRESSURE_NOT_CHECKED,
     'Not a medical device. A clinician must check it before anyone wears it.',
@@ -880,18 +898,20 @@ function read(given: GivenValues, reference: MeasuredReference) {
   const fromMm = end('from', 'Starts, from the wrist crease', shape?.fromMm ?? 0);
   const toMm = end('to', 'Ends, from the wrist crease', shape?.toMm ?? 0);
   const openingPercent = number('opening', 'Opening, % of arm width', CUFF_DEFAULTS.openingPercent, null);
+  const openOn = openingOfName(String(take('openOn', 'Open', openingNames[CUFF_DEFAULTS.openOn], null)));
+  if (!openOn) throw Error(`Open must be one of ${Object.values(openingNames).join(', ')}.`);
   const ventMm = number('vent', 'Vent size (0 for none)', CUFF_DEFAULTS.ventMm, 'mm');
   const ventSpacingMm = number('ventSpacing', 'Vent spacing', CUFF_DEFAULTS.ventSpacingMm, 'mm');
   const width = Number(given['cuff.strapWidth']?.value ?? CUFF_DEFAULTS.strapWidthMm);
   const fitting = given['cuff.straps'] ? CUFF_DEFAULTS.straps
-    : strapsToStart(reference, { ...CUFF_DEFAULTS, gapMm, wallMm, fromMm, toMm, openingPercent, ventMm, ventSpacingMm, strapWidthMm: width });
+    : strapsToStart(reference, { ...CUFF_DEFAULTS, gapMm, wallMm, fromMm, toMm, openingPercent, openOn, ventMm, ventSpacingMm, strapWidthMm: width });
   const straps = number('straps', 'Straps', fitting, null);
   const strapWidthMm = number('strapWidth', 'Strap width', CUFF_DEFAULTS.strapWidthMm, 'mm');
   const liner = linerOfName(String(take('liner', 'Liner', linerChoiceNames[CUFF_DEFAULTS.liner], null)));
   if (!liner) throw Error(`Liner must be one of ${Object.values(linerChoiceNames).join(', ')}.`);
   const shell = shellMaterialOfName(String(take('shellMaterial', 'Shell material', CUFF_SHELL_MATERIALS.find(item => item.materialId === CUFF_DEFAULTS.shellMaterialId)!.name, null)));
   if (!shell) throw Error(`Shell material must be one of ${CUFF_SHELL_MATERIALS.map(item => item.name).join(', ')}.`);
-  const settings: CuffSettings = { gapMm, wallMm, fromMm, toMm, openingPercent, ventMm, ventSpacingMm, straps, strapWidthMm, liner, shellMaterialId: shell.materialId };
+  const settings: CuffSettings = { gapMm, wallMm, fromMm, toMm, openingPercent, openOn, ventMm, ventSpacingMm, straps, strapWidthMm, liner, shellMaterialId: shell.materialId };
   return { settings, list };
 }
 
@@ -914,7 +934,7 @@ export const forearmCuff: Recipe = {
       blank.versionId = identity();
       const part = cuffPart(blank, reference.id, role, settings, layout);
       // Anchored round the arm, so dragging in the view does not move it off.
-      const instance: AssemblyInstance = { id: `${prefix}-instance`, name: part.name, reference: referenceTo(part), positionMm: cuffAt(layout), rotationRad: [0, 0, 0], grounded: true, metadata: {} };
+      const instance: AssemblyInstance = { id: `${prefix}-instance`, name: part.name, reference: referenceTo(part), ...cuffPlacement(layout), grounded: true, metadata: {} };
       return {
         id: prefix, title, status: 'pending', requires, rationale,
         source: { recipeId: CUFF_RECIPE, recipeVersion: this.version, groupId, prompt, parameters },
@@ -937,7 +957,7 @@ const roleOf = (proposal: Proposal): CuffRole | undefined => proposal.changes.fl
 /** The numbers of an accepted piece, as if the user had set them, so the other is drawn to fit it. */
 function givenBy(settings: CuffSettings): GivenValues {
   const values: Record<string, number | string | null> = {
-    gap: settings.gapMm, wall: settings.wallMm, from: settings.fromMm, to: settings.toMm, opening: settings.openingPercent,
+    gap: settings.gapMm, wall: settings.wallMm, from: settings.fromMm, to: settings.toMm, opening: settings.openingPercent, openOn: openingNames[settings.openOn ?? 'back'],
     vent: settings.ventMm, ventSpacing: settings.ventSpacingMm, straps: settings.straps, strapWidth: settings.strapWidthMm, liner: linerChoiceNames[settings.liner],
     shellMaterial: CUFF_SHELL_MATERIALS.find(item => item.materialId === settings.shellMaterialId)?.name ?? CUFF_MATERIALS.shell.name,
   };
@@ -1037,15 +1057,19 @@ export function updateCuff(assembly: AssemblyDocument, reference: MeasuredRefere
   let instances = [...assembly.instances];
   for (const item of plan.stale.filter(replaces)) {
     const part = cuffPart(newPart(), reference.id, item.role, settings, plan.layout);
-    const [x, y, z] = item.instance.positionMm;
+    const [x, y, z] = item.instance.positionMm, was = cuffRecord(item.part)!;
     parts.push(part);
-    instances = instances.map(instance => instance.id === item.instance.id
-      ? { ...instance, reference: referenceTo(part), positionMm: [x, y, tidy(z + cuffRecord(item.part)!.liftMm - plan.layout.liftMm)] as Vec3 } : instance);
+    // The component keeps any move along and across the arm; its height follows the new lift. A cuff that changes
+    // the side it opens on is turned the other way, so it goes back round the arm.
+    const turned = (was.settings.openOn ?? 'back') !== plan.layout.openOn;
+    const place = turned ? cuffPlacement(plan.layout)
+      : { positionMm: [x, y, tidy(plan.layout.openOn === 'palm' ? z - was.liftMm + plan.layout.liftMm : z + was.liftMm - plan.layout.liftMm)] as Vec3 };
+    instances = instances.map(instance => instance.id === item.instance.id ? { ...instance, reference: referenceTo(part), ...place } : instance);
   }
   for (const role of plan.missing) {
     const part = cuffPart(newPart(), reference.id, role, settings, plan.layout);
     parts.push(part);
-    instances.push({ id: identity(), name: part.name, reference: referenceTo(part), positionMm: cuffAt(plan.layout), rotationRad: [0, 0, 0], grounded: true, metadata: {} });
+    instances.push({ id: identity(), name: part.name, reference: referenceTo(part), ...cuffPlacement(plan.layout), grounded: true, metadata: {} });
   }
   // Versions nothing places or plans any more are dropped.
   const used = new Set([...instances.map(instance => instance.reference.versionId), ...assembly.nodes.flatMap(node => node.part ? [node.part.versionId] : [])]);

@@ -1,9 +1,10 @@
 // @vitest-environment node
 /* Where everything on a cuff goes, its proposal and updating it, through the real proposal commands. */
+import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { openDocument, saveDocument } from '../precision/documentFile';
 import { newAssembly, resolvePart, type AroundArm, type AssemblyDocument, type BodyReading, type MeasuredReference } from '../precision/documents';
-import { removeInstance } from '../precision/mates';
+import { poseMatrix, removeInstance } from '../precision/mates';
 import { partMassKg } from '../precision/massProperties';
 import { acceptProposals, editProposal, rejectProposal } from '../precision/proposals';
 import { loadSketchSolver } from '../precision/sketchSolver';
@@ -258,12 +259,61 @@ describe('a forearm cuff', () => {
   });
 });
 
+describe('a cuff open along the palm side', () => {
+  // The captain's direction: the forearm piece of the hand assist is one printed part, its springs on the back of the
+  // forearm, so the cuff it is made from is whole along the back and opens on the palm side.
+  const palm = { ...CUFF_DEFAULTS, openOn: 'palm' as const };
+
+  it('is open under the arm and whole along the back, with no vents in the back', () => {
+    const sore = (around: AroundArm) => ({ id: around, kind: 'sore' as const, name: 'Graze', distanceMm: 100, around });
+    const note = (around: AroundArm, settings: CuffSettings) => reliefNotes({ ...measured, points: [sore(around)] }, cuffLayout({ ...measured, points: [sore(around)] }, settings))[0];
+    expect(note('underneath', palm)).toContain('is in the opening, so nothing covers it');
+    expect(note('top', palm)).toContain('is under the cuff');
+    expect(note('top', CUFF_DEFAULTS)).toContain('is in the opening, so nothing covers it');
+    const layout = cuffLayout(measured, palm);
+    expect(layout.bottom).toEqual([]);
+    expect(layout.side.length).toBeGreaterThan(0);
+    expect(layout.notes).toContain('No vents along the back of the forearm, which carries the springs of a hand assist.');
+    expect(cuffLayout(measured, CUFF_DEFAULTS).bottom.length).toBeGreaterThan(0);
+  });
+
+  it('is drawn as the usual cuff and placed turned over about the arm, its middle line on the arm’s', () => {
+    const proposed = proposeCuff(arm());
+    const turned = accept(editProposal(proposed, proposals(proposed)[0]!.id, { 'cuff.openOn': 'Along the palm side' }));
+    expect(proposals(turned)[0]!.rationale.join(' ')).toContain('It is open along the palm side over 70% of the arm’s width');
+    for (const instance of turned.instances) {
+      const part = resolvePart(turned, instance.reference), lift = cuffRecord(part)!.liftMm;
+      expect(instance.rotationRad).toEqual([Math.PI, 0, 0]);
+      expect(instance.positionMm[2] - lift).toBeCloseTo(AXIS_HEIGHT_MM);
+      // The middle of the band, under the arm in its own file, is over it as worn.
+      const under = new Vector3(100, 0, 0).applyMatrix4(poseMatrix(instance));
+      expect(under.z).toBeCloseTo(AXIS_HEIGHT_MM + lift);
+    }
+    expect(parts(turned).map(part => built(part)).length).toBe(2);
+    expect(() => editProposal(proposed, proposals(proposed)[0]!.id, { 'cuff.openOn': 'Along the side' })).toThrow('Open must be one of Along the back, Along the palm side.');
+  });
+
+  it('turns a cuff already worn over when the side it opens on changes, and back again', () => {
+    const first = accepted();
+    const turned = updateCuff(first, measured, [], { ...settingsOf(first), openOn: 'palm' });
+    for (const instance of turned.instances) {
+      expect(instance.rotationRad).toEqual([Math.PI, 0, 0]);
+      expect(instance.positionMm[2] - cuffRecord(resolvePart(turned, instance.reference))!.liftMm).toBeCloseTo(AXIS_HEIGHT_MM);
+    }
+    const back = updateCuff(turned, measured, [], { ...settingsOf(turned), openOn: 'back' });
+    for (const instance of back.instances) {
+      expect(instance.rotationRad).toEqual([0, 0, 0]);
+      expect(instance.positionMm[2] + cuffRecord(resolvePart(back, instance.reference))!.liftMm).toBeCloseTo(AXIS_HEIGHT_MM);
+    }
+  });
+});
+
 describe('the cuff proposal', () => {
   it('arrives as a shell and a liner to review, saying what was not checked, and accepting makes ordinary worn parts', () => {
     const proposed = proposeCuff(arm());
     const [shell, liner] = proposals(proposed);
     expect([shell!.title, liner!.title, liner!.requires]).toEqual(['Forearm cuff shell', 'Cuff liner, 3 mm soft TPU', [shell!.id]]);
-    expect(shell!.source.parameters.map(item => item.name)).toEqual(['gap', 'wall', 'from', 'to', 'opening', 'vent', 'ventSpacing', 'straps', 'strapWidth', 'liner', 'shellMaterial'].map(name => `cuff.${name}`));
+    expect(shell!.source.parameters.map(item => item.name)).toEqual(['gap', 'wall', 'from', 'to', 'opening', 'openOn', 'vent', 'ventSpacing', 'straps', 'strapWidth', 'liner', 'shellMaterial'].map(name => `cuff.${name}`));
     expect(shell!.rationale.join(' ')).toContain('Skin pressure: not checked.');
     expect(shell!.rationale.join(' ')).toContain('Not a medical device.');
     expect(proposed.instances).toEqual([]);
