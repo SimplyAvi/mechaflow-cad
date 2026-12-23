@@ -116,8 +116,8 @@ describe('the springs open the hand and the wearer closes it', () => {
     }
   });
 
-  // The captain's choice on this change's plan: a pulley at each spring, so the longer cable a tine pays out fits the
-  // forearm piece.
+  // The plan for the tines' longer lever: a pulley at each spring, so the longer cable a tine pays out fits the forearm
+  // piece.
   it('rolls each coil half as far as its finger pays out cable, round a pulley that takes about half the spring’s pull', () => {
     const { model } = layout;
     for (const finger of FINGERS) {
@@ -275,7 +275,7 @@ describe('the hand assist parts', () => {
     expect(handAssistPlan(replaced, [], ASSIST_DEFAULTS)).toMatchObject({ stale: [], moved: [], missing: [] });
   });
 
-  // The captain's choice on this change's plan: a design whose coils turned on axles gets a carrier and a pulley for each.
+  // The plan for the tines' longer lever: a design whose coils turned on axles gets a carrier and a pulley for each.
   it('gives springs made to the last standard a carrier and a pulley in place of each axle when updated', () => {
     const worn = acceptAll(proposed);
     const kind = (instance: AssemblyDocument['instances'][number]) => placeOf(instance)?.key.split('#')[0];
