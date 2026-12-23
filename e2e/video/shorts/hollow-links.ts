@@ -34,7 +34,10 @@ export const hollowLinks: Actions = {
       await showNote(page, noBodyNote);
       await expect(page.getByRole('note', { name: 'About this video' })).toHaveText(noBodyNote);
       await cut(async () => {
-        await page.getByRole('button', { name: 'Lay out a machine' }).click();
+        await page.getByRole('button', { name: 'New design…' }).click();
+        const start = page.getByRole('dialog', { name: 'New design' });
+        await start.getByRole('button', { name: 'Standard robotics' }).click();
+        await start.getByRole('button', { name: 'Lay out a machine' }).click();
         await layout(page).getByRole('button', { name: 'Add a first link' }).click();
         await field(layout(page), 'Length (mm)', '316');
         await layout(page).getByRole('button', { name: /^Add link from/ }).click();
@@ -119,6 +122,7 @@ export const hollowLinks: Actions = {
       await sentence(page, 0, 0);
       await page.getByRole('button', { name: 'New design…' }).click();
       const dialog = page.getByRole('dialog', { name: 'New design' });
+      await dialog.getByRole('button', { name: 'Standard robotics' }).click();
       await dialog.getByRole('button', { name: 'Measure something' }).waitFor();
       await dialog.getByRole('button', { name: 'Try with a sample arm' }).click();
       await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: 'Start with an average man’s arm' }).click();

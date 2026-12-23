@@ -794,7 +794,8 @@ export const prove: Actions = {
       const result = drive.getByRole('status', { name: /^Motor torque check/ });
       await expect(result).toContainText('Fail');
       // The payload is held at the 500 mm the brief asks for, longer than the 285 mm to the grasp point between the jaws, and says so; the arm's own weight beyond the joint now includes the elbow motor and the gripper's servo.
-      await expect(result).toContainText('Revolute 1 needs 6.3 N·m at its worst pose: 0.855 N·m for the 847 g beyond it, counting the weight of Elbow motor, Gripper actuator,');
+      await expect(result).toContainText('Revolute 1 needs 6.3 N·m at its worst pose');
+      await expect(result).toContainText('0.855 N·m for the 847 g beyond it, counting the weight of Elbow motor, Gripper actuator,');
       await expect(result).toContainText('4.9 N·m for the 1 kg payload at 500 mm, the stated reach, longer than the 285 mm to the grasp point on Gripper body, 0.541 N·m to speed it up');
       // An arm is held to lifting 25 lb with the person's own arm, which asks far more than its payload.
       await expect(result).toContainText('Lifting 25 lb takes 67.5 N·m at Revolute 1');

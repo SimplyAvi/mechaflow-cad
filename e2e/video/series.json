@@ -16,5 +16,11 @@
       { "slug": "weight-budget", "title": "The weight budget", "summary": "The mass of every part is added up against a target for the whole machine." },
       { "slug": "hollow-links", "title": "Hollow links and the lightest wall", "summary": "A link or a cuff shell can be hollow, and the app finds the thinnest wall that still holds." }
     ]
+  },
+  "hand": {
+    "title": "The hand assist, in simulation",
+    "videos": [
+      { "slug": "hand-assist", "title": "A hand assist worn on a lifelike hand", "summary": "A tension-cable assist for stuck-closed fingers, designed, worn on a simulated hand, and moved: the wrist rises, the fingers open and the cup is grabbed." }
+    ]
   }
 }
