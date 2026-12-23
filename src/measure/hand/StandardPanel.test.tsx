@@ -109,12 +109,15 @@ describe('the hand assist standard panel', () => {
   });
 
   // The approved plan: a hand too stiff for the springs gets its figures shown plainly, with nothing powered offered.
-  it('says plainly when no spring fits a hand too stiff for them, and offers nothing powered', () => {
+  it('says plainly when no spring fits a hand too stiff for them, offers nothing powered, and takes a stiffness typed in N·m', () => {
     // A severely spastic knuckle: about 0.55 N·m (Shi et al., Front Bioeng Biotechnol 2020).
-    open(built(withHandAssistSettings(assemblyFor(arm('arm-12')), { ...ASSIST_DEFAULTS, stiffnessNm: 0.55 })));
+    const calls = open(built(withHandAssistSettings(assemblyFor(arm('arm-12')), { ...ASSIST_DEFAULTS, stiffnessNm: 0.55 })));
     expect(panel()).toHaveTextContent('None of the springs fits this hand within every limit');
     expect(screen.queryByRole('button', { name: /Wrist control/ })).toBeNull();
     expect(panel()).not.toHaveTextContent(/Wrist control|motion sensors/);
+    // The goal's figure is a stiffness at each knuckle, so that is what the clinician types.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Finger stiffness at each knuckle (N·m)' }), { target: { value: '0.06' } });
+    expect(calls.onSettings).toHaveBeenCalledWith(expect.objectContaining({ stiffnessNm: 0.06 }), 'figures.stiffnessNm');
   });
 
   it('keeps the export behind the clinician’s tick', () => {
