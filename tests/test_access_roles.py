@@ -225,6 +225,9 @@ def test_kept_file_links_take_the_token_in_the_query_and_nothing_else_does(clien
     assert client.get(link).status_code == 401
     assert client.get(f"{link}?access_token={LAUNCH}").status_code == 404
     assert client.get(f"/api/projects?access_token={LAUNCH}").status_code == 401
+    # The slicer's files are fetched with the header, so its route does not take the query token.
+    assert client.get(f"/api/slicer/files/run/out.gcode?access_token={LAUNCH}").status_code == 401
+    assert client.get(f"/api/solver/runs/missing/files?access_token={LAUNCH}").status_code == 401
 
 
 def test_without_a_token_a_client_beyond_this_computer_is_refused(tmp_path: Path) -> None:

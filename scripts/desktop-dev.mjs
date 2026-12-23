@@ -177,6 +177,7 @@ try {
     // Where earlier versions of this launcher kept projects; work found there stays open.
     MECHAFLOW_EARLIER_WORKSPACE_ROOT: path.join(repoRoot, '.mechaflow-project'),
     MECHAFLOW_DESKTOP_SMOKE: process.env.MECHAFLOW_DESKTOP_SMOKE || '0',
+    MECHAFLOW_SMOKE_SOLVER: solver.command ? 'started' : 'absent',
   });
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

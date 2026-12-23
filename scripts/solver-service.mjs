@@ -21,9 +21,11 @@ export async function planSolverService({ repoRoot, host, frontendOrigin, takenP
   const python = env.MECHAFLOW_PYTHON
     || (fs.existsSync(installed) ? installed : process.platform === 'win32' ? 'python' : 'python3');
   const pythonPath = [path.join(repoRoot, 'backend'), env.PYTHONPATH].filter(Boolean).join(path.delimiter);
+  // The probe gets the host and token the service will get, so it fails only where the start would.
+  const token = randomBytes(24).toString('base64url');
   const probe = spawnSync(python, ['-c', 'import mechaflow_api.main'], {
     cwd: repoRoot,
-    env: { ...env, PYTHONPATH: pythonPath },
+    env: { ...env, PYTHONPATH: pythonPath, MECHAFLOW_API_HOST: host, MECHAFLOW_API_TOKEN: token },
     stdio: ['ignore', 'ignore', 'pipe'],
     encoding: 'utf8',
     timeout: 20_000,
@@ -36,7 +38,6 @@ export async function planSolverService({ repoRoot, host, frontendOrigin, takenP
   }
 
   const port = await getFreePort(host, takenPorts);
-  const token = randomBytes(24).toString('base64url');
   return {
     token,
     url: `http://${host}:${port}`,

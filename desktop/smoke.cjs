@@ -99,6 +99,21 @@ module.exports = async function runSmoke(window, appName) {
   );
   console.log(`${appName} rendered the 3D workspace (viewport ${viewport})`);
 
+  // The window's own solver client, built with the launch token, must reach the solver the launcher
+  // started, and the same address without the token must be refused.
+  if (process.env.MECHAFLOW_SMOKE_SOLVER === 'started') {
+    await inPage(window, 'the solver with the launch token', `
+      const { createSolverApi, solverBaseUrl } = await import('/src/solver/api.ts');
+      const status = await createSolverApi().status();
+      if (!status || typeof status !== 'object') throw new Error('the solver status was empty');
+      const refused = await fetch(solverBaseUrl() + '/api/solver/status');
+      if (refused.status !== 401) throw new Error('the solver answered ' + refused.status + ' without the token');
+    `);
+    console.log(`${appName} reached the solver with the launch token and was refused without it`);
+  } else if (process.env.CI) {
+    throw new Error('The launcher did not start the solver, so the launch token was not exercised. Install the backend with: pip install -e .');
+  }
+
   await inPage(window, 'two isolated projects', `
     await current('My project');
     await press('New part', '.precision-commands');

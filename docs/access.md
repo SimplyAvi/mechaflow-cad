@@ -14,7 +14,7 @@ The API has no sign-in screen. It is open in local single-user mode and enforces
 
 The host check lives in `create_app`, so it covers `scripts/run-dev.py` and the `MECHAFLOW_API_HOST` variable. A bind chosen only on the uvicorn command line is covered by the client-address refusal above.
 
-`npm start`, `npm run dev:full` and `npm run desktop:dev` make a new token for each launch (`scripts/solver-service.mjs`), give it to the Python service they start and to the window as `VITE_SOLVER_API_TOKEN`. The window sends it on solver and slicer calls, and on links to kept files as `?access_token=`, which only those file downloads accept. Keep tokens in the macOS Keychain or Secrets and pass them to the program, not in `.env` files.
+`npm start`, `npm run dev:full` and `npm run desktop:dev` make a new token for each launch (`scripts/solver-service.mjs`), give it to the Python service they start and to the window as `VITE_SOLVER_API_TOKEN`. The window sends it on solver and slicer calls, and on links to kept files as `?access_token=`, which only the solver's kept-file route accepts; the slicer's G-code is fetched with the header. Keep tokens in the macOS Keychain or Secrets and pass them to the program, not in `.env` files.
 
 ## Roles
 
@@ -32,6 +32,8 @@ Routes are classified in `required_permission` in `backend/mechaflow_api/access.
 ## Audit log
 
 Every non-read request and every refused request is recorded with time, role, a short token fingerprint (never the token), method, path, project, outcome and status. A project's entries are at `GET /api/projects/{id}/audit` (reviewer, owner, admin); all entries are at `GET /api/audit` (owner, admin). With enforcement on the log is appended to `<artifact dir>/audit/audit.jsonl` and reloaded at start; in local mode it stays in memory.
+
+`VITE_API_BASE_URL` must therefore point at the mock backend or at an API with no token: the window's project client (`src/lib/api.ts`) sends no token, so a token-protected API answers it 401. Only solver and slicer calls carry the launch token.
 
 Local tool readiness (`/api/local-analysis/*`) is catalog-level, so every role that opens a project can read it.
 
