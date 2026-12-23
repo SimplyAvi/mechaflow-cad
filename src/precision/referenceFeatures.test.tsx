@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GeometryKernel } from '../kernel/client';
-import { inProcessKernel } from '../test/inProcessKernel';
+import { heldKernel, inProcessKernel } from '../test/inProcessKernel';
 import { memoryProject } from '../test/memoryDirectory';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import { SavedDocuments } from './savedDocuments';
@@ -62,16 +62,6 @@ async function workspace(createKernel: () => GeometryKernel = inProcessKernel) {
     return view;
   };
   return { view: await mount(), mount, documents: new SavedDocuments(memory.workspace.project('projects/my-project')) };
-}
-
-/** The in-process kernel, whose answers can be held back. */
-function heldKernel() {
-  let release = () => {}, held = Promise.resolve();
-  const create = (): GeometryKernel => {
-    const kernel = inProcessKernel();
-    return { ...kernel, evaluate: async (part, options) => { await held; return kernel.evaluate(part, options); } };
-  };
-  return { create, hold: () => { held = new Promise<void>(resolve => { release = resolve; }); }, release: () => release() };
 }
 
 /** An 80 x 30 x 10 plate on XY. */

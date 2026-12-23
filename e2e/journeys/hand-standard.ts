@@ -93,6 +93,14 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
   ]) {
     await panel.getByRole('button', { name: make, exact: true }).click();
     await expect(title).toHaveText(next);
+    if (make !== 'Make the forearm piece and springs') continue;
+    // The forearm piece takes the kernel seconds to build; meanwhile the view names it where nothing covers the note.
+    const building = page.getByRole('status').filter({ hasText: 'Building the solid…' });
+    await expect(building).toContainText('Building the solid… Forearm piece');
+    expect(await building.evaluate(note => {
+      const box = note.getBoundingClientRect();
+      return note.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }), 'nothing covers the building note').toBe(true);
   }
 
   const checks = panel.getByRole('list', { name: 'Every check, the springs, the grip and finger force first' });

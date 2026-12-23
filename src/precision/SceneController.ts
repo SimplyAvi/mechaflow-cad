@@ -207,6 +207,9 @@ export interface SceneEvents {
   onLayoutDragEnd?: (commit: boolean) => void;
 }
 
+/** A solid that is in the model as it is now: not proposed, not in hand, not an earlier solid standing in. */
+const pickable = (part: SolidPart): boolean => !part.proposed && !part.carried && !part.rebuilding;
+
 /** A cosmetic thread: a fine helix on its hole or shaft, and a dashed circle where it starts. */
 function threadObjects(mark: KernelThread, ghost: boolean): Line[] {
   const { helix, circle } = threadLines(mark);
@@ -938,7 +941,7 @@ export class SceneController {
     if (picking !== this.picking) this.earlyPick = null;
     this.picking = picking;
     this.pickReady = ready;
-    const built = this.parts.filter(item => !item.proposed);
+    const built = this.parts.filter(item => !item.proposed && !item.rebuilding);
     const part = built.length === 1 && built[0].feature.kind === 'mesh' ? built[0] : null;
     this.topology.show(part?.feature.kind === 'mesh' ? part.feature.solid : null, highlight);
     this.topology.setResolution(this.width, this.height);
@@ -1791,12 +1794,12 @@ export class SceneController {
   }
 
   private pickable(): Mesh[] {
-    return this.meshes.filter((_, index) => !this.parts[index].proposed && !this.parts[index].carried);
+    return this.meshes.filter((_, index) => pickable(this.parts[index]));
   }
 
   /** Everything the current filter can select, in a stable order. */
   private selectable(): { id: string; element?: string }[] {
-    const built = this.parts.filter(part => !part.proposed && !part.carried);
+    const built = this.parts.filter(pickable);
     if (this.filter === 'body') return built.map(part => ({ id: part.id }));
     return built.flatMap(part => {
       const topology = solidTopology(part.feature);

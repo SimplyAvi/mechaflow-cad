@@ -63,8 +63,8 @@ const openGrab = async (page: Page, expect: StepContext['expect']): Promise<void
   await stepButton(page, 'Worn').click();
 };
 
-/** A part just made is not drawn until the kernel has built its solid, and the forearm piece takes many seconds: a frame
- * filmed before then shows the cuff liner with no forearm piece over it. */
+/** The kernel takes many seconds to build the forearm piece, and until it has, the view draws the cuff shell in its place
+ * and the building note: a frame filmed before then shows the cuff shell, not the forearm piece. */
 const solidsBuilt = async (page: Page, expect: StepContext['expect']): Promise<void> => {
   await expect(page.getByText('Building the solid…')).toBeHidden({ timeout: 120_000 });
 };

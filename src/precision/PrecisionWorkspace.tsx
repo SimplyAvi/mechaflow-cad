@@ -483,7 +483,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // Renaming or saving must not rebuild the meshes, so the scene follows the geometry only,
   // and moving a joint only moves them. A kernel solid is told apart by its revision, not
   // by its megabytes of mesh.
-  const solidKey = JSON.stringify({ document: activeDocument?.id, parts: shown.map(part => ({ id: part.id, feature: part.feature, color: part.color, proposed: part.proposed, ghost: part.ghost, carried: part.carried })) }, (key, value: unknown) => key === 'solid' ? undefined : value);
+  const solidKey = JSON.stringify({ document: activeDocument?.id, parts: shown.map(part => ({ id: part.id, feature: part.feature, color: part.color, proposed: part.proposed, ghost: part.ghost, carried: part.carried, rebuilding: part.rebuilding })) }, (key, value: unknown) => key === 'solid' ? undefined : value);
   const poseKey = JSON.stringify(shown.map(({ id, position, rotation, separation }) => ({ id, position, rotation, separation })));
   const jointKey = JSON.stringify(assembling.marker(modeling.selection));
   const wiringKey = JSON.stringify(wiringOverlay);
@@ -2158,9 +2158,6 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             </div>
           </>}
         </section>}
-        {building && !kernelError && !error && !modeling.editor.draft && <p className="precision-building" data-workspace-overlay="true" role="status">
-          Building the solid…
-        </p>}
         {kernelError && !error && !modeling.editor.draft && <section className="precision-empty" data-workspace-overlay="true" role="alert">
           <h2>This solid cannot be built</h2>
           <p>The geometry kernel is not running, so cuts, holes and fillets cannot be shown. The document is unchanged. {kernelError}</p>
@@ -2197,7 +2194,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           {documents.tabs.some(atRisk) && <p>There are unsaved changes. Save or download them before reloading.</p>}
           <button type="button" onClick={() => window.location.reload()}>Reload</button>
         </section>}
-        <ViewBar {...bar} />
+        {/* Above the view buttons, where on a wide view no chip, bar or panel of the design sits. */}
+        <ViewBar {...bar}>
+          {building && !kernelError && !error && !modeling.editor.draft && <p className="precision-building" data-workspace-overlay="true" role="status">
+            Building the solid…{modeling.buildingNames.length > 0 && <> <strong>{modeling.buildingNames[0]}{modeling.buildingNames.length > 1 && ` and ${modeling.buildingNames.length - 1} more`}</strong></>}
+          </p>}
+        </ViewBar>
       </div>
       <ReferencesPanel references={references} documents={documents} request={referencesView} open={referencesOpen}
         onChange={setReferencesView} onClose={closeReferences} onNewDesign={() => setDesigning(true)} />

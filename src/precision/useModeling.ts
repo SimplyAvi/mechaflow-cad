@@ -25,7 +25,7 @@ import { partMiddle } from './partSolid';
 import { loftOrder } from './loft';
 import { normalFrame, planeFramesOf, planeKeyOf, squareOver } from './planes';
 import { mateTree } from './mates';
-import { featureSize, type PlaneFrame, type SketchPlane, type SolidPart, type Vec3 } from './model';
+import { featureSize, type PlaneFrame, type SketchPlane, type SolidFeature, type SolidPart, type Vec3 } from './model';
 import {
   extrudeSketch, modeledBase, openSketch, partVisibility, profileChoices, putModifier, removeSketch, setExtrusionDepth, setPartVisibility, settleHoles, sketchOf, sketchesOf, waitingSketches, isPlaced,
   type VisibilityTarget,
@@ -369,6 +369,8 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   const checked = trialJobs.map(job => ({ id: job.id, rebuild: kernel.rebuild(job) }));
   const all = [...rebuilds, ...pickRebuild ? [pickRebuild] : []];
   const building = all.some(rebuild => rebuild.status === 'building');
+  // The parts the kernel is building now, by their jobs' ids.
+  const underway = jobs.filter((_, i) => rebuilds[i].status === 'building').map(job => job.id);
   const kernelError = all.flatMap(rebuild => rebuild.status === 'unavailable' ? [rebuild.message] : [])[0] ?? '';
   // The first feature of the open part that no longer rebuilds.
   const own = part && jobs.some(job => job.id === part.id) ? rebuilds[jobs.findIndex(job => job.id === part.id)] : null;
@@ -472,19 +474,34 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
   };
   // A joint being dragged is shown before it is recorded.
   const displayed = holding ?? assembling.shown ?? document;
+  // What each component of the displayed document was last drawn as. A new version of a part has
+  // no earlier solid in the kernel, so its component keeps this one on screen while it is built.
+  const drawnAs = useRef<{ document: string; features: Map<string, SolidFeature> }>({ document: '', features: new Map() });
   const solids = useMemo(() => {
     if (!displayed) return [];
     // While a profile is drawn the solid would cover it: hide it, or ghost it to place a cut.
     if (sketching && !drawingOnSolid) return [];
     if (displayed.kind === 'part' && !editor.draft && !connector.draft && !sketching && !partVisibility(displayed).body) return [];
-    const shown = documentSolids(displayed, rebuilt);
+    const earlier = drawnAs.current.document === displayed.id ? drawnAs.current.features : new Map<string, SolidFeature>();
+    // Only while it is being built: a part the kernel could not build is left out, so its old shape never hides the failure.
+    const shown = documentSolids(displayed, rebuilt, (instanceId, used) => underway.includes(used.versionId) ? earlier.get(instanceId) ?? null : null);
     const inHand = placement.carried?.instanceId;
     if (inHand) return shown.map(item => item.id === inHand ? { ...item, carried: true } : item);
     // Solid while its faces are there to be chosen, see-through once something is drawn over it,
     // or while a loft's profiles are chosen from inside it.
     return (sketching && session.draft) || editor.draft?.kind === 'loft' ? shown.map(item => ({ ...item, ghost: true })) : shown;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- exactKey stands for the kernel's solids.
-  }, [displayed, sketching, drawingOnSolid, Boolean(session?.draft), exactKey, editor.draft === null, editor.draft?.kind === 'loft', connector.draft === null]);
+  }, [displayed, sketching, drawingOnSolid, Boolean(session?.draft), exactKey, underway.join(), editor.draft === null, editor.draft?.kind === 'loft', connector.draft === null]);
+  useLayoutEffect(() => {
+    if (!displayed) return;
+    const features = drawnAs.current.document === displayed.id ? drawnAs.current.features : new Map<string, SolidFeature>();
+    for (const solid of solids) if (!solid.proposed) features.set(solid.id, solid.feature);
+    drawnAs.current = { document: displayed.id, features };
+  }, [displayed, solids]);
+  /** What the kernel is building now, by name: the components whose parts are being built, else the open part. */
+  const buildingNames = !building ? [] : displayed?.kind === 'assembly'
+    ? [...new Set(displayed.instances.filter(instance => underway.includes(resolvePart(displayed, instance.reference).versionId)).map(instance => instance.name))]
+    : part ? [part.name] : [];
 
   const selected = selection?.kind === 'solid' ? solids.find(solid => solid.id === selection.id) : undefined;
   const element = useMemo(() => {
@@ -1477,7 +1494,7 @@ export function useModeling(documents: Documents, createKernel?: () => GeometryK
     connector, openConnector, places,
     /** Whether the open panel takes faces or edges of the exact solid, which is `topology` once built. */
     picksTopology: pickJob !== null,
-    topology, highlight, setPreview, building, kernelError, failure, retryKernel: kernel.retry,
+    topology, highlight, setPreview, building, buildingNames, kernelError, failure, retryKernel: kernel.retry,
     session, sessionFrame, sketching, draft, tool, chooseTool,
     picked, toggle, constrain, target, openDimension, applyDimension, dimensionTool, unplaced, editing, moveDimension,
     defining, toggleDefine, keepSuggestions, keepAll, typeSuggestion, activateLabel,
