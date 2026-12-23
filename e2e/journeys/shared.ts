@@ -6848,12 +6848,9 @@ export const personStart = (id: string): Step => ({
     // Playwright refuses to click what is marked unavailable; the press itself is what must do nothing.
     await armLayout.click({ force: true });
     await expect(page.getByRole('complementary', { name: 'Layout' })).toHaveCount(0);
-    // It is moved by its tension cables, with no motor: Wrist control, which drives a gripper's servo, is not offered,
-    // and Standard parts lists no motor or motor driver.
-    const wrist = documentCommand(page, 'Wrist control');
-    await expect(wrist).toHaveAttribute('aria-disabled', 'true');
-    await wrist.click({ force: true });
-    await expect(page.getByRole('complementary', { name: 'Wrist control' })).toHaveCount(0);
+    // It is moved by its tension cables, with no motor: Wrist control, which drives a gripper's servo, is not on the
+    // ribbon, and Standard parts lists no motor or motor driver.
+    await expect(documentCommand(page, 'Wrist control')).toHaveCount(0);
     await documentCommand(page, 'Standard parts').click();
     let parts = page.getByRole('complementary', { name: 'Standard parts' });
     await expect(parts.getByRole('combobox', { name: 'Part type' }).getByRole('option', { name: 'Motors' })).toHaveCount(0);

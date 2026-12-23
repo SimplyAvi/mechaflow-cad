@@ -116,7 +116,7 @@ export interface CommandContext {
   layoutOpen: boolean;
   /** The design is for a forearm, wrist or hand, which shows the body and not the arm layout. */
   layoutHidden: boolean;
-  /** The design has no motor (a design for the forearm, wrist or hand), so Wrist control, which drives a gripper's servo, is not offered. */
+  /** The design has no motor (a design for the forearm, wrist or hand), so Wrist control, which drives a gripper's servo, is left off the ribbon. */
   noMotors: boolean;
   onToggleLayout: () => void;
   /** The layout tool in hand, while the layout is being worked on. */
@@ -451,7 +451,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       primary: Boolean(assembling.assembly) && !components.length, reason: locked, run: onInsert,
     },
     parts: {
-      icon: LibraryBig, label: 'Standard parts', shortcuts: [{ key: 'p' }], hint: 'Find an existing screw, bearing or motor, check it and price the design',
+      icon: LibraryBig, label: 'Standard parts', shortcuts: [{ key: 'p' }], hint: `Find an existing screw, bearing or ${noMotors ? 'spring' : 'motor'}, check it and price the design`,
       expanded: partsOpen, run: onToggleParts,
     },
     sourcing: {
@@ -506,8 +506,8 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     wristControl: {
       icon: Hand, label: 'Wrist control', expanded: wristOpen,
       hint: 'The wrist opens and closes the gripper: add its motion sensors and try it',
-      reason: noDocument || (noMotors && 'A design for a forearm, wrist or hand is moved by its tension cables, with no motor.')
-        || (!assembling.assembly && 'A wrist control belongs to an assembly.') || (!wristOpen && locked), run: onToggleWrist,
+      reason: noDocument || (!assembling.assembly && 'A wrist control belongs to an assembly.') || (!wristOpen && locked), run: onToggleWrist,
+      absent: noMotors,
     },
 
     tree: { icon: PanelLeft, label: 'Tree', shortcuts: [{ key: 't' }], hint: 'Show or hide the model tree', expanded: treeOpen, run: onToggleTree },

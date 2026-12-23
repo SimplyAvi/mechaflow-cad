@@ -2,7 +2,7 @@
 
 The person who wears or steers the arm opens and closes its hand with their wrist. There is no switch: the wrist comes up and the hand opens, the wrist goes down and the hand closes.
 
-**Wrist control** is on the ribbon beside **Preview motion**, under Explode & motion, on any assembly. It needs a [gripper](gripper.md): a revolute pinion with limits and two jaws that follow it.
+**Wrist control** is on the ribbon beside **Preview motion**, under Explode & motion, on any assembly except a design for a person's forearm, wrist or hand, which has no motor (its [hand assist](hand-assist.md) is moved by tension cables). It needs a [gripper](gripper.md): a revolute pinion with limits and two jaws that follow it.
 
 ![The wrist control panel beside a gripper, the wrist raised and the jaws open](screenshots/wrist-control-1440x900.png)
 
