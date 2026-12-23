@@ -40,7 +40,6 @@ interface Props {
   onMake: (step: 'rings' | 'cables' | 'springs') => void;
   onUpdate: () => void;
   onPlay: () => void;
-  onOpenWrist: () => void;
   onExport: (design: StandardDesign) => void;
   onClose: () => void;
 }
@@ -204,7 +203,7 @@ function Work(props: WorkProps) {
       {update}
     </>;
     case 'rings': case 'cables': case 'springs': {
-      const verbs = { rings: 'Make the rings and linings', cables: 'Make the hand piece and route the cables', springs: 'Make the spring housing and springs' } as const;
+      const verbs = { rings: 'Make the rings and linings', cables: 'Make the hand piece and route the cables', springs: 'Make the forearm piece and springs' } as const;
       return <>
         {step === 'springs' && design && <SpringChoice {...props} />}
         {state === 'next' && <div className="standard-actions">
@@ -254,11 +253,11 @@ function Measure({ document, session, units, locked, sampleHand, progress, probl
   </>;
 }
 
-type Draft = { openPullN: string; wristEffortNm: string; wristRaiseDeg: string; graspsPerDay: string };
+type Draft = { openPullN: string; gripN: string; wristRaiseDeg: string; graspsPerDay: string };
 const FIELDS: { key: keyof Draft; label: string }[] = [
   { key: 'openPullN', label: 'Pull that straightens a finger (N)' },
-  { key: 'wristEffortNm', label: 'Comfortable wrist lift (N·m)' },
-  { key: 'wristRaiseDeg', label: 'Comfortable wrist raise (°)' },
+  { key: 'gripN', label: 'Grip at a middle ring (N)' },
+  { key: 'wristRaiseDeg', label: 'Wrist raised in use (°)' },
   { key: 'graspsPerDay', label: 'Grasps a day' },
 ];
 
@@ -270,18 +269,18 @@ function FiguresFields({ document, locked, onSettings, onEndField }: { document:
   const [draft, setDraft] = useState<{ from: string; values: Draft } | null>(null);
   if (!saved) return null;
   const current: Draft = draft && draft.from === key ? draft.values
-    : { openPullN: String(saved.openPullN), wristEffortNm: String(saved.wristEffortNm), wristRaiseDeg: String(saved.wristRaiseDeg), graspsPerDay: String(saved.graspsPerDay) };
+    : { openPullN: String(saved.openPullN), gripN: String(saved.gripN), wristRaiseDeg: String(saved.wristRaiseDeg), graspsPerDay: String(saved.graspsPerDay) };
   const typed = (field: keyof Draft, text: string) => {
     const values = { ...current, [field]: text };
     const number = (value: string) => value.trim() ? Number(value) : Number.NaN;
-    const next: HandAssistSettings = { ...saved, openPullN: number(values.openPullN), wristEffortNm: number(values.wristEffortNm), wristRaiseDeg: number(values.wristRaiseDeg), graspsPerDay: number(values.graspsPerDay) };
+    const next: HandAssistSettings = { ...saved, openPullN: number(values.openPullN), gripN: number(values.gripN), wristRaiseDeg: number(values.wristRaiseDeg), graspsPerDay: number(values.graspsPerDay) };
     const fine = !settingsProblem(next);
     setDraft({ from: fine ? canonicalJson(next) : key, values });
     if (fine) onSettings(next, `figures.${field}`);
   };
   const problem = (() => {
     const number = (value: string) => value.trim() ? Number(value) : Number.NaN;
-    return settingsProblem({ ...saved, openPullN: number(current.openPullN), wristEffortNm: number(current.wristEffortNm), wristRaiseDeg: number(current.wristRaiseDeg), graspsPerDay: number(current.graspsPerDay) });
+    return settingsProblem({ ...saved, openPullN: number(current.openPullN), gripN: number(current.gripN), wristRaiseDeg: number(current.wristRaiseDeg), graspsPerDay: number(current.graspsPerDay) });
   })();
   return <fieldset className="standard-fields" disabled={locked}>
     <legend>The wearer’s figures</legend>
@@ -299,7 +298,7 @@ function FiguresFields({ document, locked, onSettings, onEndField }: { document:
       })}
     </div>
     {problem ? <p className="standard-problem" role="alert">{problem}</p>
-      : <p className="measure-note">Starting values until a clinician measures the wearer’s: the pull with the wrist level, the stuck finger’s stiffness alone.</p>}
+      : <p className="measure-note">Starting values until a clinician measures the wearer’s: the pull with the wrist level, the stuck finger’s stiffness alone, and the grip with a spring scale hooked under a middle ring.</p>}
   </fieldset>;
 }
 
@@ -313,7 +312,7 @@ function SpringChoice({ locked, onSettings, design }: WorkProps) {
   </label>;
 }
 
-function Checks({ design, document, locked, onSettings, onEndField, onOpenWrist }: WorkProps & { design: StandardDesign }) {
+function Checks({ design, document, locked, onSettings, onEndField }: WorkProps & { design: StandardDesign }) {
   const id = useId();
   const checks = checksInOrder(design.figures);
   const failed = checks.filter(check => !check.pass);
@@ -327,11 +326,10 @@ function Checks({ design, document, locked, onSettings, onEndField, onOpenWrist 
       {failed.length > 0 && <ul>{failed.map(check => <li key={check.id}><strong>{check.label}.</strong> {check.text}</li>)}</ul>}
       <FiguresFields document={document} locked={locked} onSettings={onSettings} onEndField={onEndField} />
     </div>}
-    {design.figures.needsSensors && <div className="measure-worn" role="alert">
-      <p>The wrist alone cannot open this hand without strain. The other way is the wrist motion sensors: Wrist control reads the wrist and drives a gripper, and that is powered. The standard adds no motor by itself.</p>
-      <div className="standard-actions"><button type="button" onClick={onOpenWrist}>Open Wrist control</button></div>
-    </div>}
-    <ul className="measure-hand-checks standard-checks" aria-label="Every check, wrist effort and finger force first">
+    {!design.figures.springs.some(option => option.fits) && <p className="measure-worn" role="status">
+      None of the springs fits this hand within every limit: the checks below say by how much. Nothing powered is offered in its place, so a clinician judges what follows.
+    </p>}
+    <ul className="measure-hand-checks standard-checks" aria-label="Every check, the springs, the grip and finger force first">
       {checks.map(check => <li key={check.id} data-pass={check.pass}>
         <span className="measure-hand-verdict">{check.pass ? 'Pass' : 'Fail'}</span>
         <div>

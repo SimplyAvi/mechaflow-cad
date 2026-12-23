@@ -796,7 +796,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     const assembly = activeDocument?.kind === 'assembly' ? activeDocument : null;
     let layout = null;
     try {
-      if (assembly && placedHandAssist(assembly, reference.id, projectWide()).length) layout = assistLayoutFor(assembly, handAssistSettingsOf(assembly), projectWide()).layout;
+      if (assembly && placedHandAssist(assembly, reference.id, projectWide()).length) layout = assistLayoutFor(assembly, projectWide()).layout;
     } catch {
       // The assist cannot be worked out as it is: its panel says why, and the hand is drawn without it.
     }
@@ -1067,11 +1067,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     const reference = measure.reference;
     if (!activeDocument || !reference) return;
     const waiting = 'A forearm cuff is waiting in Proposals. Nothing is made until you accept.';
+    // A hand design's cuff opens along the palm side, as the hand assist's forearm piece carries its springs on the back.
+    const stated = forHand ? { openOn: 'palm' as const } : {};
     try {
-      if (activeDocument.kind === 'assembly') documents.apply(proposeCuff(activeDocument), 'Propose forearm cuff', waiting);
+      if (activeDocument.kind === 'assembly') documents.apply(proposeCuff(activeDocument, stated), 'Propose forearm cuff', waiting);
       else {
         // A part holds one solid, so its cuff goes in a design of its own with a copy of the measurement.
-        const made = proposeCuff(withReference(newAssembly(`${activeDocument.name} forearm cuff`), structuredClone(reference)));
+        const made = proposeCuff(withReference(newAssembly(`${activeDocument.name} forearm cuff`), structuredClone(reference)), stated);
         documents.spawn(activeDocument, 'Propose forearm cuff', `${waiting} It is in a new design, ${made.name}.`, made);
       }
       measure.endField();
@@ -1170,7 +1172,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const STEP_SAID = {
     rings: 'The rings and their linings are on the hand. Next: the cables.',
     cables: 'The back-of-hand piece is on and the cables are routed. Next: the springs.',
-    springs: 'The springs are on the cuff. Next: the checks.',
+    springs: 'The forearm piece and its springs are on. Next: the checks.',
   } as const;
   /** How the last export of a design's parts went, for that design only. */
   const [standardExport, setStandardExport] = useState<(StandardExport & { documentId: string }) | null>(null);
@@ -2255,7 +2257,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       {measureOpen && <MeasurePanel session={measure} document={activeDocument!} documents={projectWide()} units={quantities} locked={sketching} safetyFactor={safetyFactor.value} rebuilt={assembling.rebuilt}
         onMakeRings={makeTestRings} onOpenRing={part => void documents.openPart(part)}
         onProposeCuff={proposeForearmCuff} onReviewCuff={reviewCuff} onUpdateCuff={updateForearmCuff}
-        onProposeHand={proposeHand} onUpdateHand={updateHand} onPlayHand={playHand} onOpenWrist={openWrist} onRemove={removeMeasured} onClose={closeMeasure}
+        onProposeHand={proposeHand} onUpdateHand={updateHand} onPlayHand={playHand} onRemove={removeMeasured} onClose={closeMeasure}
         sample={sampledArm ? { armId: sampledArm, open: photosFor === activeDocument!.id, onOpened: photosOpened } : undefined}
         askPhotos={{ open: !sampledArm && photosFor === activeDocument!.id, onOpened: photosOpened }}
         onStandard={forHand && activeDocument!.kind === 'assembly' ? openStandard : undefined} />}
@@ -2269,7 +2271,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onMake={step => standardStep(stepInfo(step).title, STEP_SAID[step], assembly => makeStep(assembly, step))}
         onUpdate={() => standardStep('Update to these measurements', 'Made again to these measurements and figures.', assembly => updateToStandard(assembly, projectWide()))}
         onPlay={() => { if (activeDocument?.kind === 'assembly') playHand(handAssistSettingsOf(activeDocument)); }}
-        onOpenWrist={openWrist} onExport={design => void exportStandard(design)} onClose={closeStandard} />}
+        onExport={design => void exportStandard(design)} onClose={closeStandard} />}
       {trying && <SampleArmDialog units={quantities} side={samplePerson?.side ?? null} onChoose={startSample} onClose={() => { setTrying(false); setSamplePerson(null); }} />}
       {layoutOpen && <LayoutPanel session={drawing} assembly={assembling.shown!} units={quantities} locked={sketching} onClose={closeLayout}
         onDragStarter={dragStarter} onAddStarter={addStarterLayout}

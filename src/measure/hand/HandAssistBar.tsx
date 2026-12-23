@@ -3,7 +3,7 @@
 import type { SimStep } from './sim';
 
 const stepNames: Readonly<Record<SimStep['id'], string>> = {
-  worn: 'Worn', open: 'Wrist up', reach: 'Reach', close: 'Wrist down', lift: 'Lift', hold: 'Hold', linings: 'Linings',
+  worn: 'Worn', reach: 'Reach', close: 'Grip', lift: 'Lift', release: 'Let go', linings: 'Linings',
 };
 
 export interface HandRun { seconds: number; playing: boolean; steps: readonly SimStep[]; durationS: number; step: SimStep }

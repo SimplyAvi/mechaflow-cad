@@ -802,6 +802,10 @@ export function cuffRecord(part: PartDocument): CuffRecord | null {
 /** The shape and what it is made of: what the table and the numbers decide. */
 const cuffDrawn = (part: PartDocument): string => digest(canonicalJson([drawnAs(part), part.material, part.manufacturing ?? null]));
 export const isCuffEdited = (part: PartDocument): boolean => madeAs(part) !== cuffRecord(part)?.made;
+/** The cuff's record for a part made from its shell with more added, as the hand assist's forearm piece is: the part
+ * stays the cuff's shell, drawn as the shell it was made from, so the cuff still tells when its own numbers change it,
+ * and nothing in it counts as edited by hand. */
+export const shellRecordFor = (part: PartDocument, shell: PartDocument): Record<string, CuffRecord> => ({ [CUFF]: { ...cuffRecord(shell)!, made: madeAs(part) } });
 
 /** Fill a blank part with one piece of the cuff. */
 export function cuffPart(blank: PartDocument, measurementId: string, role: CuffRole, settings: CuffSettings, layout: CuffLayout): PartDocument {
@@ -965,14 +969,16 @@ function givenBy(settings: CuffSettings): GivenValues {
 }
 
 /** The assembly with a cuff waiting for review, in place of one still undecided or rejected. What the
- * user had set on that one is kept, and a piece already accepted stays as it is. */
-export function proposeCuff(assembly: AssemblyDocument): AssemblyDocument {
+ * user had set on that one is kept, and a piece already accepted stays as it is. A side to open on that the request
+ * states, as the hand assist's does, is used unless the user set one. */
+export function proposeCuff(assembly: AssemblyDocument, stated: Partial<Pick<CuffSettings, 'openOn'>> = {}): AssemblyDocument {
   const placed = placedCuff(assembly, assembly.measuredReference?.id ?? '', []);
   const undecided = proposalsIn(assembly).filter(item => item.status !== 'accepted');
   const given: GivenValues = {};
   for (const { name, value, basis } of undecided.flatMap(item => item.source.parameters)) {
     if (basis !== 'defaulted') given[name] = { value, basis };
   }
+  if (stated.openOn) given['cuff.openOn'] ??= { value: openingNames[stated.openOn], basis: 'stated' };
   if (placed.length) Object.assign(given, givenBy(cuffSettingsOf(assembly, placed)));
   const acceptedShell = proposalsIn(assembly).find(item => item.status === 'accepted' && roleOf(item) === 'shell');
   const added = forearmCuff.build(assembly, identity(), null, given)

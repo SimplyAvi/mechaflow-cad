@@ -1,17 +1,20 @@
-/* What a hand assist asks of the wearer and the parts: how far the wrist moves the cables, how hard it must work to
- * open the hand, what the springs pull at rest, and how hard every piece presses on the skin. Each figure comes with
+/* What a hand assist asks of the wearer and the parts: whether the springs open the hand, how hard the wearer works to
+ * close it against them, what they pull at rest, and how hard every piece presses on the skin. Each figure comes with
  * the limit it is held to, where that limit comes from, and a plain pass or fail.
  *
- * Nothing here is powered. The wrist's own motion pulls the cables; a constant-force spring on each only keeps its
- * cable taut. When that cannot open the hand with a reasonable lift of the wrist, the figures say so and point to the
- * wrist motion sensors (Wrist control), which drive a gripper instead. No motor is added here. */
+ * Nothing here is powered: no motor, no battery, no sensor. A constant-force spring on each cable pulls it back toward
+ * the elbow, which straightens the finger; the wearer closes the hand by gripping against the springs, and letting go
+ * lets them open it again. When the springs cannot do that within the skin's and the finger's limits, the figures say
+ * by how much. */
 
 import { Vector3 } from 'three';
 import { itemById } from '../../library/catalog';
 import { DEFAULT_CABLE_FACTOR, DEFAULT_TERMINATION_SHARE } from '../../layout/cables';
-import { WRIST_DEFAULTS } from '../../precision/wrist';
-import { CABLE_ITEM_ID, cablePath, entryIndex, deviceLayout, KEEL, pathLength, poseAt, turns, type DeviceLayout, type RingPlace } from './device';
-import { CLOSED_DEG, FINGERS, fingerNames, poseHand, toRadians, type Finger, type HandModel, type HandPose } from './handShape';
+import {
+  BRIDGE, CABLE_ITEM_ID, cablePath, deviceLayout, pathLength, poseAt, SHELL_EDGE_DEG, turns, WRIST_DOWN_DEG, WRIST_LOWEST_DEG, wristClearance,
+  type CablePath, type DeviceLayout, type RingPlace, type WornCuff,
+} from './device';
+import { CLOSED_DEG, FINGERS, fingerNames, poseHand, toRadians, type Finger, type HandModel } from './handShape';
 import { flexionJoints, MIDDLE_JOINT_MAX_DEG, MYO_WRIST_RANGE_DEG, WRIST_EXTENSION_MAX_DEG } from './myoJoints';
 import { manifest } from './lifelike';
 import { wristPullN } from './wristPull';
@@ -20,30 +23,31 @@ import { skinClearance } from './skin';
 export interface HandAssistSettings {
   /** The pull at a finger's middle ring that straightens it, N, measured with the wrist level: the stuck finger's stiffness alone, since the relaxed wrist's own pull is added from a table. A starting value until measured. */
   openPullN: number;
-  /** The most the wearer can lift the hand at the wrist without strain, N·m. A starting value until measured. */
-  wristEffortNm: number;
-  /** How far the wearer raises the wrist comfortably, degrees above level. The hand must be open by then. */
+  /** The most the wearer can pull a finger closed at its middle ring without strain, N. A starting value until measured. */
+  gripN: number;
+  /** How far the wearer raises the wrist in use, degrees above level, as when reaching for a cup. The springs must hold
+   * the hand open up to here. */
   wristRaiseDeg: number;
   /** The constant-force spring on each cable, as a library item, or null for the one the design chooses. */
   springItemId: string | null;
   /** How many times a day the hand is opened and closed. */
   graspsPerDay: number;
 }
-export const ASSIST_DEFAULTS: HandAssistSettings = { openPullN: 1.2, wristEffortNm: 1, wristRaiseDeg: 35, springItemId: null, graspsPerDay: 100 };
+export const ASSIST_DEFAULTS: HandAssistSettings = { openPullN: 0.4, gripN: 3, wristRaiseDeg: 20, springItemId: null, graspsPerDay: 100 };
 /** What each setting may be. */
-export const ASSIST_LIMITS = { openPullN: [0.2, 30], wristEffortNm: [0.1, 20], wristRaiseDeg: [5, 80], graspsPerDay: [1, 2000] } as const;
+export const ASSIST_LIMITS = { openPullN: [0.1, 30], gripN: [0.2, 50], wristRaiseDeg: [0, 80], graspsPerDay: [1, 2000] } as const;
 
 export function settingsProblem(settings: HandAssistSettings): string | null {
   const outside = (value: number, [low, high]: readonly [number, number]) => !Number.isFinite(value) || value < low || value > high;
   if (outside(settings.openPullN, ASSIST_LIMITS.openPullN)) return `The pull that straightens a finger is ${ASSIST_LIMITS.openPullN[0]} to ${ASSIST_LIMITS.openPullN[1]} N.`;
-  if (outside(settings.wristEffortNm, ASSIST_LIMITS.wristEffortNm)) return `The wrist's comfortable lift is ${ASSIST_LIMITS.wristEffortNm[0]} to ${ASSIST_LIMITS.wristEffortNm[1]} N·m.`;
+  if (outside(settings.gripN, ASSIST_LIMITS.gripN)) return `The wearer’s grip at a middle ring is ${ASSIST_LIMITS.gripN[0]} to ${ASSIST_LIMITS.gripN[1]} N.`;
   if (outside(settings.wristRaiseDeg, ASSIST_LIMITS.wristRaiseDeg)) return `How far the wrist rises is ${ASSIST_LIMITS.wristRaiseDeg[0]}° to ${ASSIST_LIMITS.wristRaiseDeg[1]}°.`;
   if (outside(settings.graspsPerDay, ASSIST_LIMITS.graspsPerDay) || !Number.isInteger(settings.graspsPerDay)) return `Grasps a day is a whole number from ${ASSIST_LIMITS.graspsPerDay[0]} to ${ASSIST_LIMITS.graspsPerDay[1]}.`;
   if (settings.springItemId !== null && !SPRINGS.some(spring => spring.itemId === settings.springItemId)) return 'Choose one of the listed springs.';
   return null;
 }
 
-/** The constant-force springs the library has, as their maker rates them. */
+/** The constant-force springs the library has, as their maker rates them, lightest first. */
 export const SPRINGS = [
   { itemId: 'constant-force-1845n1', forceN: 0.89, cycles: 13000, coil: { outsideMm: 12.7, insideMm: 8.89, widthMm: 6.35 } },
   { itemId: 'constant-force-1845n2', forceN: 1.78, cycles: 13000, coil: { outsideMm: 14.27, insideMm: 10.16, widthMm: 6.35 } },
@@ -69,6 +73,8 @@ export const mmHg = (kPa: number) => kPa / KPA_PER_MMHG;
 export const FRICTION = 0.1;
 /** The pull that starts to open a closed finger, against the pull that straightens it: assumed, it grows as it opens. */
 export const PULL_AT_CLOSED = 0.5;
+/** The least room the cables leave over the back of the wrist, mm, with the wrist bent down as far as it goes in use. */
+export const WRIST_CLEAR_MM = 2;
 
 /** A figure and whether it is within its limit. */
 export interface Check {
@@ -82,33 +88,46 @@ export interface Check {
   basis: string;
 }
 
+/** Skin pressure under each piece a cable bears on, kPa. */
+export interface Pressures { anchorKPa: number; guideKPa: number; knuckleKPa: number; middleKnuckleKPa: number }
+
 export interface FingerFigures {
   finger: Finger;
   /** How much cable the finger takes up as it straightens, mm. */
   travelMm: number;
-  /** The wrist angle by which it is fully open, rad, or null if it is not by 80°. */
-  openAtRad: number | null;
-  /** The wrist's leverage on this cable, mm, and the cable per degree of wrist, at the wrist level. */
-  leverMm: number; perDegreeMm: number;
-  /** The cable from the tie on the middle ring to its spring, laid out on the hand closed with the wrist down, and to cut. */
+  /** The cable from the tie on the middle ring to its spring, laid out on the hand closed with the wrist down as far as
+   * it goes, and to cut. */
   lengthMm: number; cutMm: number;
-  /** Tension at the spring end of the cable while the finger is pulled open, at the worst point, N. */
-  openTensionN: number;
-  /** The most the relaxed wrist itself pulls this finger shut while it is pulled open, N at the middle ring: the cable
-   * has to beat it on top of the stuck finger's own stiffness. */
+  /** The most the relaxed wrist itself pulls this finger shut while it is raised, N at the middle ring: the springs have
+   * to beat it on top of the stuck finger's own stiffness. */
   wristPullN: number;
-  /** Skin pressure while the hand is pulled open, kPa: the middle ring, the first ring, the knuckle tongues. */
-  opening: { anchorKPa: number; guideKPa: number; knuckleKPa: number; middleKnuckleKPa: number };
-  /** The pull on the finger from its spring alone, N: what it applies taking up slack, friction against it, and the
-   * most it resists the finger closing further, friction with it. */
-  steadyN: [number, number];
+  /** Each figure per newton the spring pulls, so every spring is weighed from one run. */
+  perN: {
+    /** At every closure and wrist in use: what reaches the middle ring while the spring opens the finger, and what the
+     * finger needs there. The spring opens it when `reach * force >= need` at every one. */
+    open: { reach: number; need: number }[];
+    /** At the same poses: the cable's pull back at the middle ring while the wearer closes the finger against its
+     * spring, and what the finger's own stiffness and the raised wrist give toward closing. */
+    close: { pull: number; help: number }[];
+    /** The pull on the finger at rest, open with the wrist level: what the spring applies, friction against it, and
+     * the most it resists the finger closing further, friction with it. */
+    steady: [number, number];
+    /** The most tension anywhere in the cable while the wearer closes it, and the skin under each piece then. */
+    tension: number; closing: Pressures;
+    /** What the cable presses the back-of-hand piece with, at rest and while closing. */
+    handPiece: [number, number];
+  };
 }
 
-/** A spring against the limits at rest: the most it pulls a finger, N, and presses the skin under a middle ring, kPa. */
-export interface SpringAtRest {
+/** One spring against the hand: whether it opens it, what the wearer needs to close it, and the limits at rest. */
+export interface SpringOption {
   spring: Spring;
+  opens: boolean;
+  /** The most the wearer pulls at a middle ring to close the hand, N. */
+  closeN: number;
+  /** At rest: the most it pulls a finger, N, and presses the skin under a middle ring, kPa. */
   restN: number; restKPa: number;
-  fingerOk: boolean; closedOk: boolean; skinOk: boolean; fits: boolean;
+  gripOk: boolean; fingerOk: boolean; skinOk: boolean; fits: boolean;
 }
 
 export interface AssistFigures {
@@ -117,31 +136,31 @@ export interface AssistFigures {
   spring: Spring;
   /** Whether the design chose the spring, rather than the user. */
   chosen: boolean;
-  /** Every spring the library has against the limits at rest, in the order of SPRINGS. */
-  springs: SpringAtRest[];
-  /** Cable per degree of wrist, mm, least and most over the fingers. */
-  perDegreeMm: [number, number];
-  /** The wrist angle by which the whole hand is open, rad, or null. */
-  openAtRad: number | null;
-  /** The most the wrist must lift while opening the hand, N·m. */
-  wristTorqueNm: number;
-  /** The total pull the housing passes to the cuff while opening, N, and the press of the back-of-hand piece, kPa. */
-  cuffPullN: number; handPieceKPa: number;
+  /** Every spring the library has against the hand, in the order of SPRINGS. */
+  springs: SpringOption[];
+  /** The most the wearer pulls at a middle ring to close the hand against the chosen springs, N. */
+  closeN: number;
+  /** The least to spare when the springs open the hand, N at a middle ring: negative where they cannot. */
+  openSpareN: number;
+  /** The most the springs pull a finger at rest, N, and press the skin under a middle ring, kPa. */
+  restN: number; restKPa: number;
+  /** The most tension in any cable, N, and the skin under each piece while the wearer closes the hand, kPa. */
+  tensionN: number; closing: Pressures;
+  /** What the cables press the back-of-hand lining with on average, at rest and while closing, kPa. */
+  handPieceKPa: [number, number];
+  /** What the springs pull the forearm piece toward the hand with, together, N. */
+  forearmPullN: number;
   /** Months a spring lasts at the grasps a day given. */
   springMonths: number;
   checks: Check[];
-  /** Whether the wrist alone cannot open the hand without strain: the motion sensors are the other way. */
-  needsSensors: boolean;
 }
 
 /** Tables of the two parts of a cable that move: the finger end by closure, and across the wrist by angle. */
 export interface CableTables {
   /** Closures 0 to 1, and the cable from the tie to where it enters the hand piece at each. */
   closures: number[]; fingerMm: Record<Finger, number[]>;
-  /** Wrist angles in degrees, and the cable across the wrist at each. */
+  /** Wrist angles in degrees, and the cable from the bridge to the housing's end wall at each. */
   degrees: number[]; wristMm: Record<Finger, number[]>;
-  /** The cable's length as cut, taut at the closing angle with the finger closed: of the two moving parts. */
-  tautMm: Record<Finger, number>;
 }
 
 const span = (points: readonly Vector3[], from: number, to: number) => pathLength(points.slice(from, to + 1));
@@ -151,16 +170,14 @@ export function cableTables(layout: DeviceLayout): CableTables {
   const closures = Array.from({ length: 41 }, (_, i) => i / 40);
   const degrees = Array.from({ length: 141 }, (_, i) => i - 60);
   const fingerMm = Object.fromEntries(FINGERS.map(finger => [finger, closures.map(closure => {
-    const { points } = cablePath(layout, finger, poseHand(model, poseAt(model, 0, closure)));
-    return span(points, 0, entryIndex(layout, points));
+    const path = cablePath(layout, finger, poseHand(model, poseAt(model, 0, closure)));
+    return span(path.points, 0, path.entryAt);
   })])) as Record<Finger, number[]>;
   const wristMm = Object.fromEntries(FINGERS.map(finger => [finger, degrees.map(degree => {
-    const { points, leavesHandAt } = cablePath(layout, finger, poseHand(model, poseAt(model, toRadians(degree), 1)));
-    return points[leavesHandAt]!.distanceTo(points[leavesHandAt + 1]!);
+    const path = cablePath(layout, finger, poseHand(model, poseAt(model, toRadians(degree), 1)));
+    return span(path.points, path.leavesHandAt, path.capAt);
   })])) as Record<Finger, number[]>;
-  const close = WRIST_DEFAULTS.closeBelowRad * 180 / Math.PI;
-  const tautMm = Object.fromEntries(FINGERS.map(finger => [finger, fingerMm[finger].at(-1)! + lookup(degrees, wristMm[finger], close)])) as Record<Finger, number>;
-  return { closures, fingerMm, degrees, wristMm, tautMm };
+  return { closures, fingerMm, degrees, wristMm };
 }
 
 /** Linear between the table's points, held at its ends. */
@@ -172,231 +189,192 @@ function lookup(xs: readonly number[], ys: readonly number[], x: number): number
   return ys[i - 1]! + (ys[i]! - ys[i - 1]!) * share;
 }
 
-/** How far a finger can close with the wrist at `wristRad`, its cable taut: 1 is as closed as it rests. */
-export function closureAt(tables: CableTables, finger: Finger, wristRad: number): number {
-  const ends = tables.fingerMm[finger];
-  const left = tables.tautMm[finger] - lookup(tables.degrees, tables.wristMm[finger], wristRad * 180 / Math.PI);
-  // The finger end shortens as it opens: find the closure whose length is what the wrist leaves it.
-  if (left >= ends.at(-1)!) return 1;
-  if (left <= ends[0]!) return 0;
-  return lookup(ends, tables.closures, left);
-}
-
-/** How much cable the spring has taken up, mm: what the wrist and fingers leave slack. */
-export function slackAt(tables: CableTables, finger: Finger, wristRad: number, closure: number): number {
-  return Math.max(0, tables.tautMm[finger] - lookup(tables.degrees, tables.wristMm[finger], wristRad * 180 / Math.PI) - lookup(tables.closures, tables.fingerMm[finger], closure));
-}
-
-/** The wrist angle at which a finger is fully open, rad, or null if it is not by the table's last angle. */
-function openAt(tables: CableTables, finger: Finger): number | null {
-  const degree = tables.degrees.find(value => closureAt(tables, finger, toRadians(value)) <= 1e-6);
-  if (degree === undefined) return null;
-  // Between the last angle it was still closing and this one.
-  let low = toRadians(degree - 1), high = toRadians(degree);
-  for (let i = 0; i < 30; i++) {
-    const middle = (low + high) / 2;
-    if (closureAt(tables, finger, middle) > 1e-6) low = middle; else high = middle;
-  }
-  return high;
+/** How far a finger's coil is rolled back from the housing's end wall, mm: the cable the finger and the wrist give
+ * back from their longest, with the finger closed and the wrist down as far as it goes. */
+export function coilSlideMm(tables: CableTables, finger: Finger, wristRad: number, closure: number): number {
+  const longest = tables.fingerMm[finger].at(-1)! + lookup(tables.degrees, tables.wristMm[finger], WRIST_LOWEST_DEG);
+  return Math.max(0, longest - lookup(tables.closures, tables.fingerMm[finger], closure) - lookup(tables.degrees, tables.wristMm[finger], wristRad * 180 / Math.PI));
 }
 
 const projected = (ring: RingPlace) => ring.lengthMm * ring.bearingMm;
 const kPa = (newtons: number, mm2: number) => newtons / mm2 * 1000;
 
+/** The tension on each run of a cable, from the tie's to the coil's, per newton at the spring. Friction at every bend
+ * takes from the pull on the way from the spring to the tie while the spring pulls the cable in, and adds to it while
+ * the finger pulls the cable out. */
+function tensions(points: readonly Vector3[], drawn: 'in' | 'out'): number[] {
+  const bends = turns(points), runs = new Array<number>(points.length - 1);
+  runs[runs.length - 1] = 1;
+  // From run i + 1 to run i the cable turns round point i + 1, the bend `bends[i]`.
+  for (let i = runs.length - 2; i >= 0; i--) runs[i] = runs[i + 1]! * Math.exp((drawn === 'out' ? 1 : -1) * FRICTION * bends[i]!);
+  return runs;
+}
+
+/** What a run of cable pulls on the point it leaves, per newton at the spring. */
+const pulled = (points: readonly Vector3[], tension: readonly number[], at: number) =>
+  points[at + 1]!.clone().sub(points[at]!).normalize().multiplyScalar(tension[at]!);
+
 /** Work out every figure for a layout and settings. */
 export function assistFigures(layout: DeviceLayout, settings: HandAssistSettings, tables = cableTables(layout)): AssistFigures {
   const { model } = layout;
-  const close = WRIST_DEFAULTS.closeBelowRad, openLimit = toRadians(settings.wristRaiseDeg);
+  const raise = toRadians(settings.wristRaiseDeg);
+  const wrists = [toRadians(WRIST_DOWN_DEG), 0, raise / 2, raise];
   const ring = (finger: Finger, role: 'guide' | 'anchor') => layout.rings.find(item => item.digit === finger && item.role === role)!;
-  const axisPoint = model.wristAxis;
+  const stiffness = (closure: number) => settings.openPullN * (PULL_AT_CLOSED + (1 - PULL_AT_CLOSED) * (1 - closure));
 
-  let torque = 0, cuffPull = 0, handForce = 0;
   const fingers = FINGERS.map((finger): FingerFigures => {
     const anchor = ring(finger, 'anchor'), guide = ring(finger, 'guide');
     const first = model.fingers[finger].segments[0];
-    let openTension = 0, wristPull = 0, guideKPa = 0, knuckleKPa = 0, middleKnuckleKPa = 0, moment = 0, onHand = 0;
-    // Pull it open in steps, the wrist at the angle that leaves it at each closure, the pull growing as it opens.
-    for (let step = 0; step <= 20; step++) {
-      const closure = 1 - step / 20;
-      const wristRad = wristFor(tables, finger, closure, close);
+    const open: FingerFigures['perN']['open'] = [], close: FingerFigures['perN']['close'] = [];
+    const closing: Pressures = { anchorKPa: 0, guideKPa: 0, knuckleKPa: 0, middleKnuckleKPa: 0 };
+    let wristPull = 0, tension = 0, onHandClosing = 0;
+    // The hand piece holds the cable between where it enters the channel and where it leaves the bridge.
+    const onHand = (path: CablePath, runs: readonly number[]) =>
+      pulled(path.points, runs, path.leavesHandAt).sub(pulled(path.points, runs, path.entryAt - 1)).length();
+    for (const wristRad of wrists) for (let step = 0; step <= 10; step++) {
+      const closure = step / 10;
       const path = cablePath(layout, finger, poseHand(model, poseAt(model, wristRad, closure)));
-      // The pull that opens the stuck finger, and the pull of the raised wrist that shuts it, together.
       const raised = wristPullN(layout, finger, wristRad * 180 / Math.PI);
       wristPull = Math.max(wristPull, raised);
-      const pull = settings.openPullN * (PULL_AT_CLOSED + (1 - PULL_AT_CLOSED) * (1 - closure)) + raised;
-      // The tension grows from the tie toward the spring by the friction at every bend.
-      const tension = [pull];
-      for (const bend of turns(path.points)) tension.push(tension.at(-1)! * Math.exp(FRICTION * bend));
-      openTension = Math.max(openTension, tension.at(-1)!);
-      const { points } = path, pulled = (at: number) => points[at + 1]!.clone().sub(points[at]!).normalize().multiplyScalar(tension[at]!);
+      // The stuck finger and the raised wrist pull toward closing: the spring must beat them to open it, and they help
+      // the wearer close it.
+      open.push({ reach: tensions(path.points, 'in')[0]!, need: stiffness(closure) + raised });
+      const runs = tensions(path.points, 'out'), { points } = path;
+      close.push({ pull: runs[0]!, help: stiffness(closure) + raised });
+      tension = Math.max(tension, ...runs);
       // What the first ring's eyelet takes from the cable bending through it.
-      guideKPa = Math.max(guideKPa, kPa(pulled(path.guideAt).sub(pulled(path.guideAt - 1)).length(), projected(guide)));
+      closing.guideKPa = Math.max(closing.guideKPa, kPa(pulled(points, runs, path.guideAt).sub(pulled(points, runs, path.guideAt - 1)).length(), projected(guide)));
       // Over a knuckle, a cable lying on its tongue presses by its tension over the joint's radius and the tongue's width.
-      const entry = entryIndex(layout, points);
-      if (path.wrapRad[1] > 0) middleKnuckleKPa = Math.max(middleKnuckleKPa, kPa(tension[path.guideAt - 1]!, layout.knuckleMm[finger][1] * first.widthMm));
-      if (path.wrapRad[0] > 0) knuckleKPa = Math.max(knuckleKPa, kPa(tension[entry - 1]!, layout.knuckleMm[finger][0] * first.widthMm));
-      // The cable across the wrist pulls the hand toward bending down: the wrist lifts against that.
-      const leaves = path.leavesHandAt, across = pulled(leaves);
-      moment = Math.max(moment, Math.abs(new Vector3().crossVectors(points[leaves]!.clone().sub(axisPoint), across).y) / 1000);
-      // The hand piece holds the cable between where it enters and where it leaves.
-      onHand = Math.max(onHand, across.clone().sub(pulled(entry - 1)).length());
+      if (path.wrapRad[1] > 0) closing.middleKnuckleKPa = Math.max(closing.middleKnuckleKPa, kPa(runs[path.guideAt - 1]!, layout.knuckleMm[finger][1] * first.widthMm));
+      if (path.wrapRad[0] > 0) closing.knuckleKPa = Math.max(closing.knuckleKPa, kPa(runs[path.entryAt - 1]!, layout.knuckleMm[finger][0] * first.widthMm));
+      closing.anchorKPa = Math.max(closing.anchorKPa, kPa(runs[0]!, projected(anchor)));
+      onHandClosing = Math.max(onHandClosing, onHand(path, runs));
     }
-    torque += moment;
-    cuffPull += openTension;
-    handForce += onHand;
-    const path = cablePath(layout, finger, poseHand(model, poseAt(model, 0, 1)));
-    const lever = leverOf(path.points[path.leavesHandAt]!, path.points[path.leavesHandAt + 1]!, axisPoint);
-    const perDegreeMm = lookup(tables.degrees, tables.wristMm[finger], 0.5) - lookup(tables.degrees, tables.wristMm[finger], -0.5);
-    const travelMm = tables.fingerMm[finger].at(-1)! - tables.fingerMm[finger][0]!;
-    const lengthMm = pathLength(cablePath(layout, finger, poseHand(model, poseAt(model, close, 1))).points);
-    const steadyFactor = frictionAt(layout, finger, poseAt(model, close, 1));
+    const rest = cablePath(layout, finger, poseHand(model, poseAt(model, 0, 0)));
+    const factor = Math.exp(FRICTION * turns(rest.points).reduce((sum, bend) => sum + bend, 0));
+    const lengthMm = pathLength(cablePath(layout, finger, poseHand(model, poseAt(model, toRadians(WRIST_LOWEST_DEG), 1))).points);
     return {
-      finger, travelMm, openAtRad: openAt(tables, finger), leverMm: lever, perDegreeMm, lengthMm, cutMm: lengthMm + 2 * SPLICE_MM,
-      openTensionN: openTension, wristPullN: wristPull,
-      opening: { anchorKPa: kPa(settings.openPullN + wristPull, projected(anchor)), guideKPa, knuckleKPa, middleKnuckleKPa },
-      steadyN: [1 / steadyFactor, steadyFactor],
+      finger, travelMm: tables.fingerMm[finger].at(-1)! - tables.fingerMm[finger][0]!, lengthMm, cutMm: lengthMm + 2 * SPLICE_MM, wristPullN: wristPull,
+      perN: { open, close, steady: [1 / factor, factor], tension, closing, handPiece: [onHand(rest, tensions(rest.points, 'in')), onHandClosing] },
     };
   });
-  // The pull at rest scales with the spring: work it out per newton, then choose.
-  // The strongest spring whose pull at rest the finger takes: it keeps the cables tautest.
-  const springs = SPRINGS.map((spring): SpringAtRest => {
-    const restN = Math.max(...fingers.map(item => item.steadyN[0] * spring.forceN));
-    const restKPa = Math.max(...fingers.map(item => kPa(item.steadyN[0] * spring.forceN, projected(ring(item.finger, 'anchor')))));
-    const fingerOk = restN <= SKIN.fingerN + 1e-9, closedOk = restN <= PULL_AT_CLOSED * settings.openPullN + 1e-9, skinOk = restKPa <= SKIN.longMmHg * KPA_PER_MMHG;
-    return { spring, restN, restKPa, fingerOk, closedOk, skinOk, fits: fingerOk && closedOk && skinOk };
+
+  const restOf = (force: number) => Math.max(...fingers.map(item => item.perN.steady[0] * force));
+  const restKPaOf = (force: number) => Math.max(...fingers.map(item => kPa(item.perN.steady[0] * force, projected(ring(item.finger, 'anchor')))));
+  const spareOf = (force: number) => Math.min(...fingers.flatMap(item => item.perN.open.map(pose => pose.reach * force - pose.need)));
+  const closeOf = (force: number) => Math.max(0, ...fingers.flatMap(item => item.perN.close.map(pose => pose.pull * force - pose.help)));
+  const springs = SPRINGS.map((spring): SpringOption => {
+    const restN = restOf(spring.forceN), restKPa = restKPaOf(spring.forceN), closeN = closeOf(spring.forceN);
+    const opens = spareOf(spring.forceN) >= -1e-9, gripOk = closeN <= settings.gripN + 1e-9;
+    const fingerOk = restN <= SKIN.fingerN + 1e-9, skinOk = restKPa <= SKIN.longMmHg * KPA_PER_MMHG + 1e-9;
+    return { spring, opens, closeN, restN, restKPa, gripOk, fingerOk, skinOk, fits: opens && gripOk && fingerOk && skinOk };
   });
   const chosen = settings.springItemId === null;
-  const spring = chosen ? [...springs].reverse().find(item => item.fits)?.spring ?? SPRINGS[0] : SPRINGS.find(item => item.itemId === settings.springItemId)!;
-  fingers.forEach(item => { item.steadyN = [item.steadyN[0] * spring.forceN, item.steadyN[1] * spring.forceN]; });
-
-  const openAtRad = fingers.some(item => item.openAtRad === null) ? null : Math.max(...fingers.map(item => item.openAtRad!));
+  // The lightest spring that opens the hand: it is the easiest to close and the gentlest at rest.
+  const spring = chosen ? springs.find(item => item.opens)?.spring ?? SPRINGS.at(-1)! : SPRINGS.find(item => item.itemId === settings.springItemId)!;
+  const force = spring.forceN;
+  const most = (key: keyof Pressures) => Math.max(...fingers.map(item => item.perN.closing[key] * force));
   const handArea = layout.handPiece.lengthMm * Math.PI * (layout.handPiece.oval.halfWidth + layout.handPiece.oval.halfDepth) / 2;
   const figures: AssistFigures = {
     layout, fingers, spring, chosen, springs,
-    perDegreeMm: [Math.min(...fingers.map(item => item.perDegreeMm)), Math.max(...fingers.map(item => item.perDegreeMm))],
-    openAtRad, wristTorqueNm: torque, cuffPullN: cuffPull, handPieceKPa: kPa(handForce, handArea),
+    closeN: closeOf(force), openSpareN: spareOf(force), restN: restOf(force), restKPa: restKPaOf(force),
+    tensionN: Math.max(...fingers.map(item => item.perN.tension * force)),
+    closing: { anchorKPa: most('anchorKPa'), guideKPa: most('guideKPa'), knuckleKPa: most('knuckleKPa'), middleKnuckleKPa: most('middleKnuckleKPa') },
+    handPieceKPa: [0, 1].map(i => kPa(fingers.reduce((sum, item) => sum + item.perN.handPiece[i]! * force, 0), handArea)) as [number, number],
+    forearmPullN: FINGERS.length * force,
     springMonths: spring.cycles / settings.graspsPerDay / 30.4,
-    checks: [], needsSensors: false,
+    checks: [],
   };
-  figures.checks = checksOf(figures, settings, openLimit);
-  // Too much effort is what the wrist alone cannot get past; too little reach a deeper keel or a higher raise can.
-  figures.needsSensors = !figures.checks.find(check => check.id === 'wrist-effort')!.pass;
+  figures.checks = checksOf(figures, settings);
   return figures;
 }
 
 /** Splices at each end: the cable to add to the path. */
 const SPLICE_MM = 40;
 
-/** The wrist angle that leaves a finger at `closure`, its cable taut. */
-function wristFor(tables: CableTables, finger: Finger, closure: number, close: number): number {
-  let low = close, high = toRadians(tables.degrees.at(-1)!);
-  for (let i = 0; i < 40; i++) {
-    const middle = (low + high) / 2;
-    if (closureAt(tables, finger, middle) > closure) low = middle; else high = middle;
-  }
-  return (low + high) / 2;
-}
-
-/** How much the cable's friction multiplies a pull from one end to the other at a pose. */
-function frictionAt(layout: DeviceLayout, finger: Finger, pose: HandPose): number {
-  const { points } = cablePath(layout, finger, poseHand(layout.model, pose));
-  return Math.exp(FRICTION * turns(points).reduce((sum, bend) => sum + bend, 0));
-}
-
-/** How far the line from `from` to `to` passes from the wrist's axis, which runs along y through `axis`, mm. */
-function leverOf(from: Vector3, to: Vector3, axis: Vector3): number {
-  const direction = to.clone().sub(from).setY(0).normalize(), offset = from.clone().sub(axis).setY(0);
-  return Math.abs(offset.x * direction.z - offset.z * direction.x);
-}
-
 const fixed = (value: number, digits = 1) => value.toFixed(digits);
 const pressure = (value: number) => `${fixed(mmHg(value), 0)} mmHg (${fixed(value)} kPa)`;
 const angle = (rad: number, digits = 0) => `${rad >= 0 ? '+' : '−'}${Math.abs(rad * 180 / Math.PI).toFixed(digits)}°`;
 
-function checksOf(figures: AssistFigures, settings: HandAssistSettings, openLimit: number): Check[] {
-  const { fingers, spring } = figures;
-  const worst = <K extends keyof FingerFigures['opening']>(key: K) => fingers.reduce((best, item) => item.opening[key] > best.opening[key] ? item : best);
+/** Which finger has the most of a figure. */
+const worstOf = (figures: AssistFigures, value: (item: FingerFigures) => number): Finger =>
+  figures.fingers.reduce((best, item) => value(item) > value(best) ? item : best).finger;
+
+function checksOf(figures: AssistFigures, settings: HandAssistSettings): Check[] {
+  const { fingers, spring, layout } = figures, force = spring.forceN;
   const short = SKIN.shortMmHg * KPA_PER_MMHG, long = SKIN.longMmHg * KPA_PER_MMHG;
   const brand = `${SKIN.source}.`;
-  const press = (id: string, label: string, key: keyof FingerFigures['opening'], where: string): Check => {
-    const item = worst(key), value = item.opening[key];
+  const name = (finger: Finger) => fingerNames[finger].toLowerCase();
+  // What a spring presses and pulls goes down only with a lighter spring, and one too light leaves the hand shut.
+  const lighter = figures.springs.filter(item => item.spring.forceN < force);
+  const lighten = lighter.some(item => item.opens) ? ' Choose a lighter spring.'
+    : lighter.length ? ' No lighter spring opens this hand: a clinician should judge whether it can be worn.'
+    : ' This is the lightest spring in the library: a clinician should judge whether it can be worn.';
+  const press = (id: string, label: string, key: keyof Pressures, where: string): Check => {
+    const value = figures.closing[key], finger = worstOf(figures, item => item.perN.closing[key]), pass = value <= short + 1e-9;
     return {
-      id, label, pass: value <= short + 1e-9, basis: brand,
-      text: value === 0 ? `The cable does not lie on ${where} at any point while the hand opens.`
-        : `${pressure(value)} on ${where} of the ${fingerNames[item.finger].toLowerCase()}, for the seconds the hand is pulled open. The limit for an orthosis worn under 8 hours is ${SKIN.shortMmHg} mmHg.`,
+      id, label, pass, basis: brand,
+      text: value === 0 ? `The cable does not lie on ${where} at any point while the hand closes.`
+        : `${pressure(value)} on ${where} of the ${name(finger)}, while the wearer holds the hand closed against the springs. The limit for an orthosis worn under 8 hours is ${SKIN.shortMmHg} mmHg.${pass ? '' : lighten}`,
     };
   };
-  const anchor = press('anchor-pressure', 'Skin under the middle rings', 'anchorKPa', 'the skin under the middle ring');
-  if (!anchor.pass) {
-    const item = worst('anchorKPa');
-    const most = short / item.opening.anchorKPa * (settings.openPullN + item.wristPullN) - item.wristPullN;
-    anchor.text += ` Rings this size can take a pull of up to ${fixed(most)} N.`;
-  }
-  const steadyMost = Math.max(...fingers.map(item => item.steadyN[0])), resists = Math.max(...fingers.map(item => item.steadyN[1]));
-  const steadyPress = Math.max(...fingers.map(item => {
-    const ring = figures.layout.rings.find(place => place.digit === item.finger && place.role === 'anchor')!;
-    return kPa(item.steadyN[0], projected(ring));
-  }));
-  const open = figures.openAtRad;
-  const effort = figures.wristTorqueNm;
   const cable = itemById(CABLE_ITEM_ID)!;
   const breaking = cable.ratings.find(rating => rating.quantity === 'axialN')!.limit;
   const allowed = breaking * DEFAULT_TERMINATION_SHARE / DEFAULT_CABLE_FACTOR;
-  const tension = Math.max(...fingers.map(item => item.openTensionN));
-  const close = (rad: number) => angle(rad) === angle(openLimit) && Math.abs(rad - openLimit) > 1e-9;
+  const raise = toRadians(settings.wristRaiseDeg), curled = worstOf(figures, item => item.wristPullN);
+  const [handRest, handClosing] = figures.handPieceKPa;
+  const strongest = figures.springs.at(-1)!.spring.itemId === spring.itemId;
   return [
     {
-      // Whole degrees, unless that would show the two the same.
-      id: 'wrist-reach', label: 'Wrist up opens the hand', pass: open !== null && open <= openLimit + 1e-9,
-      basis: `Your figure for how far the wrist rises comfortably, ${angle(openLimit)}: daily tasks use about 30° (Palmer et al., J Hand Surg 1985) to 60° (Ryu et al., J Hand Surg 1991) of wrist extension. Closed by ${angle(WRIST_DEFAULTS.closeBelowRad)}, as the wrist rule closes.`,
-      text: open === null ? 'Even with the wrist raised 80° the fingers are not fully open: the cable has too little leverage at the wrist.'
-        : `The hand is fully open by ${angle(open, close(open) ? 1 : 0)} and fully closed by ${angle(WRIST_DEFAULTS.closeBelowRad)}, with ${fixed(figures.perDegreeMm[0], 2)} to ${fixed(figures.perDegreeMm[1], 2)} mm of cable per degree of wrist.${open > openLimit ? ` That is past the ${angle(openLimit, close(open) ? 1 : 0)} the wrist rises comfortably: raise the wrist further, or ask a clinician whether it can.` : ''}${figures.layout.handPiece.keel.heightMm > 7 ? ` A keel ${fixed(figures.layout.handPiece.keel.heightMm, 0)} mm deep under the heel of the hand holds the cables off the wrist for that.` : ''}`,
+      id: 'springs-open', label: 'Springs open the hand', pass: figures.openSpareN >= -1e-9,
+      basis: `Your figures for the pull that straightens a finger, ${fixed(settings.openPullN, 2)} N with the wrist level, and how far the wrist rises in use, ${angle(raise)}. The relaxed wrist’s own pull on the fingers is MyoHand’s (MyoHub/myo_sim, Apache-2.0). A closed finger is assumed to start opening at half the pull that straightens it.`,
+      text: figures.openSpareN >= -1e-9
+        ? `Each ${force} N spring opens its finger by itself, with at least ${fixed(figures.openSpareN, 2)} N to spare at the middle ring, from the wrist bent down ${Math.abs(WRIST_DOWN_DEG)}° to raised ${angle(raise)}. That counts the guides’ friction and the relaxed wrist’s own pull shutting the fingers as it rises, up to ${fixed(Math.max(...fingers.map(item => item.wristPullN)), 2)} N on the ${name(curled)}.`
+        : `The ${force} N springs leave a finger ${fixed(-figures.openSpareN, 2)} N short of opening at its middle ring, between the wrist bent down ${Math.abs(WRIST_DOWN_DEG)}° and raised ${angle(raise)}. ${strongest ? 'No spring in the library is strong enough: this hand is too stiff for a spring assist. A clinician may stretch it first, or the wrist may be kept lower.' : 'Choose a stronger spring.'}`,
     },
     {
-      id: 'wrist-effort', label: 'Wrist effort to open', pass: effort <= settings.wristEffortNm + 1e-9,
-      basis: `Your figure for what the wrist lifts comfortably, ${fixed(settings.wristEffortNm)} N·m. Measure it: a spring scale at the knuckles, pulled up as the wrist lifts.`,
-      text: `Opening all four fingers takes ${fixed(effort, 2)} N·m at the wrist, against ${fixed(settings.wristEffortNm, 2)} N·m it can lift comfortably. That counts the relaxed wrist’s own pull shutting the fingers as it rises, up to ${fixed(Math.max(...fingers.map(item => item.wristPullN)), 2)} N on the ${fingerNames[fingers.reduce((best, item) => item.wristPullN > best.wristPullN ? item : best).finger].toLowerCase()}.${effort > settings.wristEffortNm ? ' The wrist alone cannot open this hand without strain: use the wrist motion sensors in Wrist control, which drive a gripper instead.' : ''}`,
+      id: 'close-effort', label: 'Effort to close the hand', pass: figures.closeN <= settings.gripN + 1e-9,
+      basis: `Your figure for the wearer’s grip at a middle ring, ${fixed(settings.gripN, 1)} N. Measure it: a spring scale hooked under the middle ring, pulled as the finger closes.`,
+      // Springs too weak to open the hand leave nothing for the grip to push against.
+      text: figures.closeN < 0.005 ? `The springs do not hold this hand open, so it closes with no effort from the wearer, against the ${fixed(settings.gripN, 1)} N they can grip.`
+        : `Closing the hand against the springs takes up to ${fixed(figures.closeN, 2)} N at a middle ring, with the stuck finger’s own pull helping, against the ${fixed(settings.gripN, 1)} N the wearer can grip. The wearer holds that for as long as the hand stays closed.${figures.closeN > settings.gripN + 1e-9 ? lighter.some(item => item.opens) ? ' Choose a lighter spring.'
+        : `${lighter.length ? ' No lighter spring opens this hand' : ' This is the lightest spring in the library'}: a clinician should judge whether the grip can be trained.` : ''}`,
     },
     {
-      id: 'cable-strength', label: 'Cable strength', pass: tension <= allowed,
+      id: 'cable-strength', label: 'Cable strength', pass: figures.tensionN <= allowed,
       basis: `The cable's minimum breaking strength, ${fixed(breaking, 0)} N, with spliced ends at ${DEFAULT_TERMINATION_SHARE * 100}% and a design factor of ${DEFAULT_CABLE_FACTOR}.`,
-      text: `The most tension in a cable is ${fixed(tension, 2)} N, while the hand is pulled open, against ${fixed(allowed, 0)} N allowed.`,
+      text: `The most tension in a cable is ${fixed(figures.tensionN, 2)} N, while the wearer closes the hand, against ${fixed(allowed, 0)} N allowed.`,
     },
-    anchor,
+    press('anchor-pressure', 'Skin under the middle rings', 'anchorKPa', 'the skin under the middle ring'),
     press('guide-pressure', 'Skin under the first rings', 'guideKPa', 'the skin under the first ring'),
     press('knuckle-pressure', 'Knuckles, under the tongues', 'knuckleKPa', 'the knuckle, under the lining’s tongue,'),
     press('middle-knuckle-pressure', 'Middle knuckles, under the tongues', 'middleKnuckleKPa', 'the middle knuckle, under the lining’s tongue,'),
     {
-      id: 'hand-piece-pressure', label: 'Skin under the hand piece', pass: figures.handPieceKPa <= short + 1e-9,
+      id: 'hand-piece-pressure', label: 'Skin under the hand piece', pass: handRest <= long + 1e-9 && handClosing <= short + 1e-9,
       basis: `${brand} An average over the lining, so a screening figure only.`,
-      text: `About ${pressure(figures.handPieceKPa)} on average under the back-of-hand lining while the hand opens, against ${SKIN.shortMmHg} mmHg.`,
+      text: `About ${pressure(handRest)} on average under the back-of-hand lining at rest, against ${SKIN.longMmHg} mmHg for all-day wear, and ${pressure(handClosing)} while the hand is held closed, against ${SKIN.shortMmHg} mmHg.${handRest <= long + 1e-9 && handClosing <= short + 1e-9 ? '' : lighten}`,
     },
     {
-      id: 'finger-force', label: 'Pull on a finger at rest', pass: steadyMost <= SKIN.fingerN + 1e-9,
+      id: 'finger-force', label: 'Pull on a finger at rest', pass: figures.restN <= SKIN.fingerN + 1e-9,
       basis: `${brand} It gives 100 to 200 g as the steady pull on a finger.`,
-      text: `The spring pulls a finger with up to ${fixed(steadyMost, 2)} N all the time it is worn, against ${fixed(SKIN.fingerN, 2)} N (200 g). Through the friction of the guides it resists a finger closing further with up to ${fixed(resists, 2)} N.`,
+      text: `The springs pull a finger straight with up to ${fixed(figures.restN, 2)} N all the time it is worn, against ${fixed(SKIN.fingerN, 2)} N (200 g).${figures.restN <= SKIN.fingerN + 1e-9 ? '' : lighten}`,
     },
     {
-      id: 'rests-closed', label: 'Springs alone keep it closed', pass: steadyMost <= PULL_AT_CLOSED * settings.openPullN + 1e-9,
-      basis: `Assumed: a closed finger starts to open at about half the pull that straightens it, ${fixed(PULL_AT_CLOSED * settings.openPullN, 2)} N here.`,
-      text: steadyMost <= PULL_AT_CLOSED * settings.openPullN ? `At up to ${fixed(steadyMost, 2)} N the springs only keep the cables taut: the hand stays as the wrist sets it.`
-        : `At up to ${fixed(steadyMost, 2)} N the springs could start to open the hand by themselves. Choose a lighter spring.`,
-    },
-    {
-      id: 'steady-pressure', label: 'Skin at rest', pass: steadyPress <= long + 1e-9,
+      id: 'steady-pressure', label: 'Skin at rest', pass: figures.restKPa <= long + 1e-9,
       basis: `${brand} The limit for wearing it longer than 8 hours.`,
-      text: `The springs alone press up to ${pressure(steadyPress)} under a middle ring, against ${SKIN.longMmHg} mmHg for all-day wear.`,
+      text: `At rest the springs press up to ${pressure(figures.restKPa)} under a middle ring, against ${SKIN.longMmHg} mmHg for all-day wear.${figures.restKPa <= long + 1e-9 ? '' : lighten}`,
     },
     jointRangeCheck(settings),
-    skinCheck(figures, openLimit),
+    skinCheck(figures, raise),
+    wristCheck(layout, raise),
+    palmCheck(layout),
     {
-      id: 'spring-travel', label: 'Spring travel', pass: figures.layout.housing.travelMm + spring.coil.outsideMm * 1.5 <= 610,
+      id: 'spring-travel', label: 'Spring travel', pass: layout.housing.travelMm + spring.coil.outsideMm * 1.5 <= 610,
       basis: 'The maker’s extended length, 610 mm, less 1½ coils left wound.',
-      text: `Each coil travels up to ${fixed(figures.layout.housing.travelMm, 0)} mm in its housing, of its 610 mm strip. It lasts ${spring.cycles.toLocaleString('en-US')} cycles: about ${fixed(figures.springMonths, 0)} months at ${settings.graspsPerDay} grasps a day.`,
+      text: `Each coil travels up to ${fixed(layout.housing.travelMm, 0)} mm along its slot, from the finger closed with the wrist down ${Math.abs(WRIST_LOWEST_DEG)}° to straight with the wrist up ${WRIST_EXTENSION_MAX_DEG}°, of its 610 mm strip. It lasts ${spring.cycles.toLocaleString('en-US')} cycles: about ${fixed(figures.springMonths, 0)} months at ${settings.graspsPerDay} grasps a day.`,
     },
   ];
 }
-
 
 /** The pose a stuck hand is drawn in and the wrist the wearer raises to, against what joints and wrists do. The drawn pose
  * against MyoHand's finger ranges is held by lifelike.test.ts; only the wrist raise is a setting that can leave its range. */
@@ -412,53 +390,66 @@ function jointRangeCheck(settings: HandAssistSettings): Check {
 }
 
 /** The cable and every lining against the skin of the lifelike hand over every pose of the grab. */
-function skinCheck(figures: AssistFigures, openLimit: number): Check {
-  const { finger, clearMm } = skinClearance(figures.layout, openLimit);
+function skinCheck(figures: AssistFigures, raiseRad: number): Check {
+  const { finger, clearMm } = skinClearance(figures.layout, raiseRad);
   const pass = clearMm >= -SKIN_TOLERANCE_MM;
   return {
     id: 'nothing-through-skin', label: 'Nothing passes through the skin', pass,
     basis: 'The skin is the lifelike hand’s (MakeHuman’s base mesh, CC0), cut across each finger bone and across the palm. Each ring’s lining and the back-of-hand lining are made to lie on it, and the cable lies on a tongue above it. This check measures the cable; the project’s tests confirm the linings on the sample hands. The cup and the table are checked in the cup grab, where each bone stays clear of both.',
-    text: pass ? `Over every pose from the wrist at rest to raised, the cable stays ${fixed(Math.max(0, clearMm), 1)} mm or more outside the skin of every finger. Each lining is made to lie on the skin of the straight finger.`
+    text: pass ? `Over every pose from the wrist bent down ${Math.abs(WRIST_DOWN_DEG)}° to raised, the cable stays ${fixed(Math.max(0, clearMm), 1)} mm or more outside the skin of every finger. Each lining is made to lie on the skin of the straight finger.`
       : `The ${fingerNames[finger].toLowerCase()}’s cable passes ${fixed(-clearMm, 1)} mm into the skin at some pose. Make the rings and tongues stand further off the finger.`,
   };
 }
 /** Less than this into the skin is the cable pressing the skin, not passing through it: the skin gives that much. */
 const SKIN_TOLERANCE_MM = 0.5;
 
-/** The lowest keel that lets the wrist open every finger by the raise given, mm, or the highest there is. */
-export function keelFor(model: HandModel, cuff: Parameters<typeof deviceLayout>[1], coil: DeviceLayout['coil'], cableMm: number, raiseRad: number): number {
-  const close = WRIST_DEFAULTS.closeBelowRad;
-  const across = (layout: DeviceLayout, finger: Finger, wristRad: number) => {
-    const { points, leavesHandAt } = cablePath(layout, finger, poseHand(model, poseAt(model, wristRad, 1)));
-    return points[leavesHandAt]!.distanceTo(points[leavesHandAt + 1]!);
+/** The cables' run from the bridge to the forearm piece against the back of the wrist. */
+function wristCheck(layout: DeviceLayout, raiseRad: number): Check {
+  const { finger, clearMm, wristRad } = wristClearance(layout, toRadians(WRIST_DOWN_DEG), raiseRad);
+  const pass = clearMm >= WRIST_CLEAR_MM - 1e-9;
+  return {
+    id: 'wrist-clear', label: 'Cables clear the back of the wrist', pass,
+    basis: `The back of the wrist is drawn as high above its axis as the measured wrist is half deep. Down to ${Math.abs(WRIST_DOWN_DEG)}° covers the flexion of most daily tasks, which Palmer et al. (J Hand Surg 1985) put at 5° and Ryu et al. (J Hand Surg 1991) at up to 54°; bent further, a cable may touch the skin there.`,
+    text: pass ? `From the wrist bent down ${Math.abs(WRIST_DOWN_DEG)}° to raised ${angle(raiseRad)}, every cable runs at least ${fixed(clearMm, 1)} mm above the back of the wrist, held up by a bridge ${fixed(layout.handPiece.bridge.heightMm, 1)} mm tall on the wrist end of the back-of-hand piece.`
+      : `With the wrist at ${angle(wristRad)} the ${fingerNames[finger].toLowerCase()}’s cable comes within ${fixed(clearMm, 1)} mm of the back of the wrist, against ${WRIST_CLEAR_MM} mm, even with the tallest bridge, ${BRIDGE.mostMm} mm.`,
   };
-  const fingerEnd = (layout: DeviceLayout, finger: Finger, closure: number) => {
-    const { points } = cablePath(layout, finger, poseHand(model, poseAt(model, 0, closure)));
-    return span(points, 0, entryIndex(layout, points));
+}
+
+/** Nothing the assist lays on the hand crosses the palm, so it is clear for a grip. */
+function palmCheck(layout: DeviceLayout): Check {
+  const [little, thumb] = layout.handPiece.shellDeg;
+  const pass = little >= SHELL_EDGE_DEG.little - 1e-9 && thumb <= SHELL_EDGE_DEG.thumb + 1e-9;
+  const ring = Math.max(...layout.rings.map(item => (item.outerMm - item.skinMm) / 2));
+  return {
+    id: 'palm-clear', label: 'Nothing in the palm', pass,
+    basis: 'The palm is the side the hand grips with: below the little-finger edge and the thumb’s side, from the wrist to the knuckles.',
+    text: pass ? `The back-of-hand piece reaches ${fixed(Math.abs(little), 0)}° round the little-finger edge and stops ${fixed(180 - thumb, 0)}° above the thumb’s side, and every cable runs over the back of the hand, the wrist and the forearm. Under each finger there is only its rings’ ${fixed(ring, 1)} mm of wall and lining.`
+      : `The back-of-hand piece reaches round to ${fixed(little, 0)}° and ${fixed(thumb, 0)}°, past the palm’s edges.`,
   };
-  const enough = (keelMm: number) => {
-    const layout = deviceLayout(model, cuff, coil, cableMm, keelMm);
-    return FINGERS.every(finger => across(layout, finger, raiseRad) - across(layout, finger, close) >= fingerEnd(layout, finger, 1) - fingerEnd(layout, finger, 0));
-  };
-  if (enough(0)) return 0;
-  if (!enough(KEEL.mostMm)) return KEEL.mostMm;
-  let low = 0, high: number = KEEL.mostMm;
+}
+
+/** The lowest bridge on the back-of-hand piece that holds the cables off the back of the wrist, mm, or the tallest. */
+export function bridgeFor(model: HandModel, cuff: WornCuff, coil: DeviceLayout['coil'], cableMm: number): number {
+  const down = toRadians(WRIST_DOWN_DEG);
+  const clear = (bridgeMm: number) => wristClearance(deviceLayout(model, cuff, coil, cableMm, bridgeMm), down, down).clearMm >= WRIST_CLEAR_MM;
+  if (clear(0)) return 0;
+  if (!clear(BRIDGE.mostMm)) return BRIDGE.mostMm;
+  let low = 0, high: number = BRIDGE.mostMm;
   for (let i = 0; i < 14; i++) {
     const middle = (low + high) / 2;
-    if (enough(middle)) high = middle; else low = middle;
+    if (clear(middle)) high = middle; else low = middle;
   }
   return Math.ceil(high * 2) / 2;
 }
 
-/** The layout and figures for a hand and cuff. */
-export function assistLayout(model: HandModel, cuff: Parameters<typeof deviceLayout>[1], settings: HandAssistSettings): DeviceLayout {
+/** Where the pieces and cables go for a hand and cuff. */
+export function assistLayout(model: HandModel, cuff: WornCuff): DeviceLayout {
   const cable = itemById(CABLE_ITEM_ID)!.cable!;
-  const keelMm = keelFor(model, cuff, HOUSING_COIL, cable.diameterMm, toRadians(settings.wristRaiseDeg));
-  return deviceLayout(model, cuff, HOUSING_COIL, cable.diameterMm, keelMm);
+  return deviceLayout(model, cuff, HOUSING_COIL, cable.diameterMm, bridgeFor(model, cuff, HOUSING_COIL, cable.diameterMm));
 }
 
-export function handAssist(model: HandModel, cuff: Parameters<typeof deviceLayout>[1], settings: HandAssistSettings) {
-  const layout = assistLayout(model, cuff, settings);
+export function handAssist(model: HandModel, cuff: WornCuff, settings: HandAssistSettings) {
+  const layout = assistLayout(model, cuff);
   const tables = cableTables(layout);
   return { layout, tables, figures: assistFigures(layout, settings, tables) };
 }

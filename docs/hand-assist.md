@@ -1,8 +1,8 @@
 # Hand assist
 
-A hand assist helps a person whose fingers are stuck closed to open and close their hand with their own wrist. Raising the wrist opens the fingers and lowering it lets them close. Nothing is powered: there is no motor, no battery and no sensor. Tension cables run from a ring on each finger, through guides in padded pieces, to constant-force springs on the [forearm cuff](measuring.md#forearm-cuff). The springs keep the cables taut, and the wrist does the work.
+A hand assist helps a person whose fingers are stuck closed to open their hand. A constant-force spring on the back of the forearm pulls a tension cable back toward the elbow for each finger, and that holds the fingers open. The wearer closes the hand by gripping against the springs, and when they let go the springs open it again. Nothing is powered: there is no motor, no battery and no sensor. The cables run from a ring on each finger over the back of the hand and the back of the wrist to the springs, so nothing crosses the palm the hand grips with.
 
-It covers the hand, the wrist and the fingers only. The whole-arm features (links, motors, [wrist control](#when-the-wrist-is-not-enough)) are separate designs.
+It covers the forearm, the wrist and the fingers only. A design for the forearm, the wrist or the hand offers no motor: the whole-arm features (links, motors, [wrist control](wrist-control.md)) are separate designs.
 
 It is a design draft, not a medical device. A clinician must check fit, skin and joint movement before anyone wears it.
 
@@ -10,7 +10,7 @@ The [hand assist standard](hand-assist-standard.md) is the repeatable way to mak
 
 ## Starting
 
-Open **Measure arm** on an assembly with a measured arm and accept its forearm cuff. The springs sit on the cuff's shell. Under **Hand assist**, type the hand's two sizes, or take a sample arm's with one click:
+Open **Measure arm** on an assembly with a measured arm and accept its [forearm cuff](measuring.md#forearm-cuff), opening along the palm side: the springs go on the cuff's back. A cuff that opens along the back offers **Open the cuff along the palm side** first. Under **Hand assist**, type the hand's two sizes, or take a sample arm's with one click:
 
 - **Length**, from the wrist crease to the tip of the middle finger (120 to 260 mm).
 - **Breadth**, across the knuckles of the four fingers (55 to 130 mm).
@@ -25,34 +25,32 @@ The hand and forearm are drawn lifelike, bones under a skin, by [the lifelike ha
 2. Their linings.
 3. The back-of-hand piece and its cable cover.
 4. The back-of-hand lining.
-5. The spring housing and springs.
+5. The forearm piece and constant-force springs.
 
-A lining can only be accepted after what it lines. Once accepted, the hand assist shows on the see-through hand and the cuff in the 3D view.
+A lining can only be accepted after what it lines. The forearm piece takes the place of the cuff's shell. Once accepted, the hand assist shows on the see-through hand and the forearm in the 3D view.
 
-## How the wrist works it
+## How it works
 
 Each finger wears two rings:
 
 - **First ring:** on the first bone, with an eyelet the cable runs through.
 - **Middle ring:** on the middle bone. The cable is tied to it.
 
-From the middle ring the cable runs back:
+From the middle ring the cable runs back, all of it on the back of the hand and arm:
 
-- through the first ring's eyelet and over the knuckles;
+- through the first ring's eyelet and over the knuckles, on the linings' tongues;
 - into a channel under the back-of-hand piece's cover;
-- round the little-finger edge of the hand;
-- out through a **keel** under the heel of the hand;
-- across the palm side of the wrist;
-- into its spring's bore in the housing on the underside of the cuff, toward the little finger.
+- up through a **bridge** at the wrist end of the back-of-hand piece;
+- over the back of the wrist;
+- into its own slot in the spring housing on the back of the forearm piece, where it is tied to the axle its spring's coil turns on.
 
-The palm side of the wrist stretches as the wrist rises, so the path across it grows longer:
+The springs pull every cable back toward the elbow, so the fingers are held straight. To close the hand the wearer pushes the fingers closed against the springs, which pays cable out and rolls each coil toward the wrist. Letting go, the springs take the cable back and open the fingers.
 
-- **Wrist up:** the longer path pulls cable from the fingers, and they straighten.
-- **Wrist down:** the path shortens and gives the cable back. The stuck fingers close on their own, and each spring takes up its cable's slack.
+The wrist moves the cables too. Bending it down lengthens the path over its back and draws cable from the springs; raising it shortens the path. A relaxed hand's fingers also curl as the wrist rises, so the springs must hold them open there as well.
 
-The keel holds the cables away from the wrist's axis. That distance is their lever, so it sets how much cable moves per degree of wrist. The design picks the shallowest keel, from 0 to 30 mm, that opens every finger by the wrist raise given. For a median hand that is about 0.7 mm of cable per degree.
+The bridge holds the cables off the back of the wrist. The design picks the lowest bridge, up to 24 mm, that keeps every cable at least 2 mm above the back of the wrist as it bends down 30°. For a median hand that is about 11 mm.
 
-The housing sits up to 30 mm into the cuff, leaving 110 mm of the cuff past it, so the coils' travel stays on the shell.
+The spring housing starts up to 30 mm into the forearm piece from its wrist end and runs toward the elbow, so each coil's travel stays on the piece.
 
 Each cable is the library's HMPE cable (`cable-amsteel-blue-7-64`). The **Back-of-hand piece** proposal gives each finger's cut length, including 40 mm at each end for the splices.
 
@@ -61,12 +59,13 @@ Each cable is the library's HMPE cable (`cable-amsteel-blue-7-64`). The **Back-o
 | Piece | What it is | Material |
 | --- | --- | --- |
 | Finger rings | A first and a middle ring on each finger, and a thumb ring strapped to the back-of-hand piece to hold the thumb out of the way. They print standing on end, with no support. | The cuff shell's |
-| Ring linings | A soft sleeve in every ring. A lip at the knuckle end stops it against the ring, and a bead at the other end snaps past the ring's edge. A middle ring's lining runs on over the middle knuckle as a tongue, so the cable never lies on skin. They print standing on the bead with no support: the lip's underside is a cone the ring's edge seats on. | TPU, as the cuff liner |
-| Back-of-hand piece | A shell over the back of the hand and round its little-finger edge, ending at the knuckles. It carries the cable channel and the keel. Like the cuff, it needs support where the printing check marks overhangs. | The cuff shell's |
+| Ring linings | A soft sleeve in every ring. A lip at the knuckle end stops it against the ring, and a bead at the other end snaps past the ring's edge. A middle ring's lining runs on over the middle knuckle as a tongue, so the cable never lies on skin. They print standing on the bead with no support: the lip's underside is a cone the ring's edge seats on, and the tongue rises from the lip no flatter than that cone. | TPU, as the cuff liner |
+| Back-of-hand piece | A shell over the back of the hand and round its little-finger edge, ending at the knuckles and stopping short of the palm. It carries the cable channel and, at its wrist end, the bridge. Like the forearm piece, it needs support where the printing check marks overhangs. | The cuff shell's |
 | Cable cover | Snaps over the channel after the cables are laid in, so a cable can be replaced. | The cuff shell's |
 | Back-of-hand lining | A soft lining under the shell, held by hook-and-loop dots, with a tongue over each knuckle that the cable lies on. It needs support where the printing check marks overhangs. | TPU |
-| Spring housing, end cap and coil axles | A bore for each finger's coil, bonded to the cuff shell, with an end cap screwed on after the coils go in. | The cuff shell's |
-| Constant-force springs | One per finger, from the library (McMaster-Carr 1845N1, N2 or N4: 0.89, 1.78 or 3.56 N). Each coil turns on an axle the cable is tied to, and its strip clips over the far end of the housing. | Bought |
+| Forearm piece | The cuff's shell and the spring housing on its back, printed as one part. The housing has a slot along the back for each finger's coil, and the cable comes in through a hole in the slot's end wall at the wrist end. It prints lying down with the opening up; the housing then needs support where the printing check marks overhangs. The cuff's soft liner stays separate so it comes out to wash. | The cuff shell's |
+| Coil axles | One per finger: the cable is tied to it and the spring's coil turns on it. | The cuff shell's |
+| Constant-force springs | One per finger, from the library (McMaster-Carr 1845N1, N2 or N4: 0.89, 1.78 or 3.56 N). Each coil slides into its slot from the open elbow end, and its strip hooks round the slot's floor there. A worn one slides out and a new one slides in. | Bought |
 
 Every lining is its own part, and its thickness is in the fit: a ring is made round its lining, with 0.3 mm of ease so the lining slides in.
 
@@ -76,7 +75,7 @@ Every lining comes out:
 
 - a finger ring's lining pushes out from the bead end;
 - the back-of-hand lining peels off its hook-and-loop dots;
-- the cuff's liner lifts out through the open top.
+- the cuff's liner lifts out through the cuff's opening.
 
 Washing:
 
@@ -101,35 +100,38 @@ The section shows each figure with a plain pass or fail and where its limit come
 
 | Check | Passes when |
 | --- | --- |
-| Wrist up opens the hand | Every finger is fully open by the wrist raise given (35° unless changed). |
-| Wrist effort to open | The torque the wrist must lift while opening, counting the relaxed wrist's own pull on the fingers, is within the effort given (1 N·m unless changed). |
-| Cable strength | The worst tension while opening is within the cable's breaking load, less its splices and a safety factor. |
+| Springs open the hand | Each spring opens its finger by itself, from the wrist bent down 30° to raised as far as given (20° unless changed), counting the guides' friction and the relaxed wrist's own pull on the fingers. |
+| Effort to close the hand | Closing the hand against the springs takes no more than the wearer's grip at a middle ring (3 N unless changed). The wearer holds that for as long as the hand stays closed. |
+| Cable strength | The worst tension, while the wearer closes the hand, is within the cable's breaking load, less its splices and a safety factor. |
+| Skin under the middle rings, the first rings, the knuckles' tongues and the middle knuckles' tongues | The pressure while the wearer holds the hand closed against the springs is within 50 mmHg, the limit for an orthosis worn under 8 hours. |
+| Skin under the hand piece | The press of the back-of-hand piece is within 33 mmHg at rest and within 50 mmHg while the hand is held closed. |
+| Pull on a finger at rest | The spring pulls a finger with at most 200 g (1.96 N), the most for a steady pull: it pulls all the time the assist is worn. |
+| Skin at rest | The springs press the skin under a middle ring with at most 33 mmHg, the limit for all-day wear. |
 | Joints stay in their range | A stuck hand's closed pose and the wrist raise given are inside MyoHand's joint ranges (the finger middle joint widened to 100° and the wrist to 70° up, from the American Academy of Orthopaedic Surgeons' joint motion chart; MyoHand's own wrist stops at 45°, past which the wrist's pull is held at its 45° figure). |
-| Nothing passes through the skin | Over every pose from the wrist at rest to raised, no cable lies more than 0.5 mm inside the lifelike skin of a finger. The check measures the cable; the ring linings and the back-of-hand lining are made to the skin and held to it by `fit.test.ts`. The cup and the table are checked in the cup grab. |
-| Skin under the middle rings, the first rings and the knuckle tongues | The pressure while the hand is pulled open is within 50 mmHg, the limit for an orthosis worn under 8 hours. A ring too small for the pull says what pull it can take. |
-| Skin under the hand piece | The press of the back-of-hand piece is within 50 mmHg. |
-| Pull on a finger at rest | The spring alone pulls a finger with at most 200 g (1.96 N), the most for a steady pull. |
-| Springs alone keep it closed | The springs alone pull less than half of what starts to open a finger, so the hand stays closed until the wrist rises. |
-| Skin at rest | The springs alone press the skin under a middle ring with at most 33 mmHg, the limit for all-day wear. |
+| Nothing passes through the skin | Over every pose from the wrist bent down 30° to raised, no cable lies more than 0.5 mm inside the lifelike skin of a finger. The check measures the cable; the ring linings and the back-of-hand lining are made to the skin and held to it by `fit.test.ts`. The cup and the table are checked in the cup grab. |
+| Cables clear the back of the wrist | From the wrist bent down 30° to raised, every cable runs at least 2 mm above the back of the wrist. |
+| Nothing in the palm | The back-of-hand piece stays above the palm's edges, and every cable runs over the back of the hand, the wrist and the forearm. |
 | Spring travel | Each coil's travel fits its strip, and the spring lasts its rated 13,000 cycles. The section shows how many months that is at the grasps a day given (100 unless changed). |
 
 The pressure and finger-pull limits come from Brand and Hollister, *Clinical Mechanics of the Hand*, 3rd ed., 1999, as quoted by Punsola-Izard et al., [J Clin Med 2023;12(8):2855](https://doi.org/10.3390/jcm12082855).
 
+A failing check says by how much, and what would change it: a lighter spring that still opens the hand, or, when there is none, that a clinician should judge whether it can be worn.
+
 ### The wrist's own pull on the fingers
 
-A relaxed hand's fingers curl as the wrist rises, because the finger tendons run over it. Raising a relaxed MyoHand's wrist 40° curls the middle finger's knuckle 12° and its middle joint 14° beyond where they rest with the wrist level. The cable has to beat that on top of the stuck finger's stiffness.
+A relaxed hand's fingers curl as the wrist rises, because the finger tendons run over it. Raising a relaxed MyoHand's wrist 40° curls the middle finger's knuckle 12° and its middle joint 14° beyond where they rest with the wrist level. The springs have to beat that on top of the stuck finger's stiffness.
 
-`src/measure/hand/myoPull.json` is a table of that pull for each finger and wrist angle, read from MyoHand with muscles relaxed (`scripts/hand-assets/passive-pull.py`, MuJoCo 4.2.0, run once; the app does not load MuJoCo). `src/measure/hand/wristPull.ts` looks it up and turns the torque on a finger's knuckle and middle joint into the tension the cable must add, over the knuckle radii the cable bends round, scaled to the hand's size. It is about 0.5 N on a median hand's middle finger (0.65 N on a large hand's) and next to nothing on the ring finger, and is added to the opening pull at every step of the opening. It comes from a healthy hand: a stuck-closed hand pulls harder, which this does not count.
+`src/measure/hand/myoPull.json` is a table of that pull for each finger and wrist angle, read from MyoHand with muscles relaxed (`scripts/hand-assets/passive-pull.py`, MuJoCo 4.2.0, run once; the app does not load MuJoCo). `src/measure/hand/wristPull.ts` looks it up and turns the torque on a finger's knuckle and middle joint into the tension the cable must add, over the knuckle radii the cable bends round, scaled to the hand's size. It is up to about 0.2 N on the middle finger at a 20° raise and next to nothing on the others, and is added wherever the springs must hold the hand open. It comes from a healthy hand: a stuck-closed hand pulls harder, which this does not count.
 
-The pull that straightens a finger is a setting (1.2 N unless changed), an assumption to be checked on the person with the wrist level: the stuck finger's stiffness alone, since the wrist's own pull is added from the table. A finger is taken to start opening at half of it.
+The pull that straightens a finger is a setting (0.4 N unless changed), an assumption to be checked on the person with the wrist level: the stuck finger's stiffness alone, since the wrist's own pull is added from the table. A finger is taken to start opening at half of it. The wearer's grip at a middle ring is a setting too (3 N unless changed), to be measured with a spring scale hooked under the middle ring as the finger closes.
 
-The spring is chosen by the design unless one is picked: the strongest of the three whose pull at rest the fingers and the skin take.
+The spring is chosen by the design unless one is picked: the lightest of the three that opens the hand, which is the easiest to close and the gentlest at rest. When none opens it, the strongest is used and the checks say what follows.
 
-## When the wrist is not enough
+## When the hand is too stiff for the springs
 
-If the wrist cannot open the hand within the effort given, the **wrist effort** check fails. The section then says so and offers **Open Wrist control**, the wrist-motion-sensor option. A stiff hand or a weak wrist can do this, for example a hand that needs 12 N to open with a wearer who can lift 0.3 N·m.
+If no spring in the library opens the hand, **Springs open the hand** fails and says how far short the strongest falls, for example a hand that needs 12 N to straighten. The springs pull all the time, so the strongest also fails the pull on a finger and the skin checks. If the wearer's grip cannot close the hand against the springs, **Effort to close the hand** fails.
 
-The figures stay on show so the gap is plain. The hand assist never adds a motor by itself.
+The figures stay on show so the gap is plain, for a clinician to judge what follows. Nothing powered is offered in its place: the hand assist never adds a motor, a sensor or [wrist control](wrist-control.md).
 
 ## The sample hands
 
@@ -137,23 +139,24 @@ The figures stay on show so the gap is plain. The hand assist never adds a motor
 
 | Hand | Size | At the starting settings | What fixes it |
 | --- | --- | --- | --- |
-| `arm-01` | small | Fails: skin under the middle rings (66 mmHg), the first rings (64 mmHg) and the middle knuckles (61 mmHg) at a 1.2 N pull. | A 0.8 N pull. |
-| `arm-12` | median | All checks pass: about 0.8 mm of cable per degree, up to 3.9 N of cable tension, 0.37 N on a finger at rest, up to 44 mmHg on the skin, 0.89 N springs lasting about 4 months. | Nothing. |
-| `arm-24` | large | All checks pass. With a wrist that raises only 25° it fails: wrist reach, open only at 30°. | A 40° wrist raise. |
+| `arm-01` | small | Fails: skin under the middle rings, the first rings and the middle knuckles while the hand is held closed, and skin at rest. Its rings bear on so little skin that even the lightest spring presses too hard. | No wearer figure: it needs a spring lighter than the library's 0.89 N. |
+| `arm-12` | median | All checks pass: 0.89 N springs with about 0.2 N to spare, up to 1.1 N to close the hand, 0.8 N on a finger at rest, up to 47 mmHg on the skin while closed and 27 mmHg at rest, springs lasting about 4 months. | Nothing. |
+| `arm-24` | large | All checks pass. | Nothing. |
+
+A stiff hand, one that needs 12 N to straighten a finger, fails **Springs open the hand** on any of them.
 
 ## The cup grab
 
 **Play the cup grab** plays a simulated person wearing the hand assist on their forearm and hand. There is no upper arm and no torso. The bar over the view names each step, shows that nothing is powered, and can pause, replay or jump to a step:
 
-1. **Worn:** the person wearing it, its pieces named (the finger rings and their linings, the cables, the back-of-hand piece, the springs, the cuff and the thumb strap).
-2. **Wrist up:** the cables pull, and the stuck fingers straighten.
-3. **Reach:** the wrist stays up, so the hand stays open as the arm moves past the cup and onto it.
-4. **Wrist down:** the cables give back, and the fingers close until they meet the cup.
-5. **Lift:** the fingers hold the cup as the arm lifts it.
-6. **Hold.**
-7. **Linings:** off the hand, the ring linings and the back-of-hand lining come out and go back in.
+1. **Worn:** the person wearing it, its pieces named (the forearm piece, the constant-force springs, the cables, the finger rings and their linings, and the thumb strap).
+2. **Reach:** the springs hold the fingers open as the wrist rises and the arm moves past the cup and onto it.
+3. **Grip:** the wearer pushes the fingers closed against the springs until they meet the cup; the cables pay out and the coils roll toward the wrist.
+4. **Lift:** the wearer keeps gripping, and the fingers hold the cup as the arm lifts it.
+5. **Let go:** the cup goes back down, the wearer relaxes the grip, and the springs pull the cables back and open the fingers.
+6. **Linings:** off the hand, the ring linings and the back-of-hand lining come out and go back in.
 
-Each finger's closure comes from its cable: the wrist sets how far it can close, and the cup stops it. The cup is placed so that nothing passes through it on the way. As the wrist goes down, each finger closes until a bone would meet the cup and stays there, so no bone passes through the cup or the table at any moment.
+Each coil rolls along its slot by the cable its finger and the wrist pay out. The cup is placed so that nothing passes through it on the way. As the wearer grips, each finger closes until a bone would meet the cup and stays there, so no bone passes through the cup or the table at any moment.
 
 The play moves pieces only. It draws no forces on the skin and saves nothing.
 
@@ -162,6 +165,7 @@ The play moves pieces only. It draws no forces on the skin and saves nothing.
 The section says when the hand, the cuff or a figure has changed since the hand assist was made. **Update hand assist** then remakes, in one step, what changed:
 
 - A remade part keeps its component.
+- A spring housing and end cap from an earlier standard, which sat on the cuff's shell, are taken out: the forearm piece holds the springs now.
 - A piece whose part is unchanged but whose place moved, as when the hand's sizes change, is moved.
 - A part edited by hand is kept unless replacing it is confirmed.
 
@@ -170,7 +174,7 @@ The section says when the hand, the cuff or a figure has changed since the hand 
 | What | Where |
 | --- | --- |
 | The hand from its two sizes, posed | `src/measure/hand/handShape.ts` |
-| Where every ring, guide, the keel and the housing go, and each cable's path | `src/measure/hand/device.ts` |
+| Where every ring, guide, the bridge and the spring housing go, and each cable's path | `src/measure/hand/device.ts` |
 | The cable tables, figures and checks | `src/measure/hand/assist.ts` |
 | The relaxed wrist's pull on the fingers, and the skin clearance | `src/measure/hand/wristPull.ts`, `src/measure/hand/myoPull.json` and `src/measure/hand/skin.ts` |
 | Where the lifelike skin is under each piece | `src/measure/hand/fit.ts`, from `src/measure/hand/skinSections.json` |
@@ -188,4 +192,4 @@ The pieces are made to the lifelike hand's skin, not to an assumed oval (`src/me
 - **Back-of-hand piece and its lining.** Its oval is as wide and deep as the skin along the piece, measured in the piece's own turned frame, and grows by however far a corner of the skin stands past it. The skin of the hand is no longer drawn squeezed onto the oval, except on the thumb's side of the palm.
 - **Cable over the knuckles.** The cable bends round each joint at the skin's height over its centre plus the tongue, read from the same cuts, where it was a share of the palm's assumed depth.
 
-The first rings start past the web between fingers (39% of the bone on), so a first ring is round the finger and not the web. Each finger's first ring has its own place, which `fit.test.ts` holds at least 0.2 mm from the next finger's first ring through the cup grab. The middle rings still overlap their neighbours by about 7 mm from half closed to closed, a known gap. Not changed: the joints' places (the hand model's shares of its length and breadth), the wrist's axis, the keel's holes and the middle rings' places along their bones. The check that the skin stays out of the linings runs against the skin posed by the view's own skinning, through the wrist and the fingers of the cup grab (`fit.test.ts`), counting every vertex a ring's bone moves most when the finger is straight, and only vertices it moves by at least 90% where the finger bends. Skin beside a ring's joint end can still press up to 1.2 mm in from a quarter closed, a known gap. Nearer a joint the skin is blended with the next bone's and gathers when the joint bends, and no ring spans that.
+The first rings start past the web between fingers (39% of the bone on), so a first ring is round the finger and not the web. Each finger's first ring has its own place, which `fit.test.ts` holds at least 0.2 mm from the next finger's first ring through the cup grab. The middle rings still overlap their neighbours by about 7 mm from half closed to closed, a known gap. Not changed: the joints' places (the hand model's shares of its length and breadth), the wrist's axis and the middle rings' places along their bones. The check that the skin stays out of the linings runs against the skin posed by the view's own skinning, through the wrist and the fingers of the cup grab (`fit.test.ts`), counting every vertex a ring's bone moves most when the finger is straight, and only vertices it moves by at least 90% where the finger bends. Skin beside a ring's joint end can still press up to 1.2 mm in from a quarter closed, a known gap. Nearer a joint the skin is blended with the next bone's and gathers when the joint bends, and no ring spans that.

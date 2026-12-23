@@ -69,7 +69,7 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
       <section aria-label="Tools for these parts of the body">
         <h3>Tools</h3>
         {onOpenStandard && <>
-          <p><strong>Hand assist standard.</strong> Seven steps from their measurements to the parts of a hand assist their own wrist works, with no motor. Each step says what it decided and why.</p>
+          <p><strong>Hand assist standard.</strong> Seven steps from their measurements to the parts of a hand assist that springs hold open and their own grip closes, with no motor. Each step says what it decided and why.</p>
           <button type="button" onClick={onOpenStandard}>Open the hand assist standard</button>
         </>}
         {photos ? <ul className="person-tools">

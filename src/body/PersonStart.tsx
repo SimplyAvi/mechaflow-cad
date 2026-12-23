@@ -73,7 +73,7 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
             <span className="start-hint">{SAMPLE_ARMS.filter(arm => arm.side === side).length} simulated {side} forearms, no photos needed.</span>
           </button></li>
         </ul>
-        {leadsToHandStandard(chosen) && <p className="start-note">Then the hand assist standard takes it, in seven steps, from their measurements to the parts of a hand assist their own wrist works.</p>}
+        {leadsToHandStandard(chosen) && <p className="start-note">Then the hand assist standard takes it, in seven steps, from their measurements to the parts of a hand assist that springs hold open and their own grip closes.</p>}
       </> : <>
         <label className="person-height">Standing height
           <span><input type="number" inputMode="numeric" data-first min={lowest} max={highest} step={1} value={height} aria-invalid={!heightOk || undefined}

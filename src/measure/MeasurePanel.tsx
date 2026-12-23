@@ -12,7 +12,7 @@ import { samplePhotos } from './sample/camera';
 import { applyPhotos, isFromPhoto, photoNote, typedOver } from './photoValues';
 import { armShape, drawableReadings, pointPlace, readingState, type ArmShape } from './armShape';
 import { aroundNames, methodNames, newPoint, newReading, pointKindNames, SUGGESTED_DISTANCES_MM } from './reference';
-import { pendingCuff, placedCuff, type CuffSettings } from './cuff';
+import { cuffSettingsOf, pendingCuff, placedCuff, type CuffSettings } from './cuff';
 import { CuffSection } from './CuffSection';
 import { HandAssistSection } from './hand/HandAssistSection';
 import type { HandAssistSettings } from './hand/assist';
@@ -54,7 +54,6 @@ interface Props {
   onProposeHand: (settings: HandAssistSettings) => void;
   onUpdateHand: (settings: HandAssistSettings, replaceEdited: boolean) => void;
   onPlayHand: (settings: HandAssistSettings) => void;
-  onOpenWrist: () => void;
   onRemove: () => void;
   onClose: () => void;
   /** The sample arm this design was started from: its photos are drawn rather than asked for. */
@@ -65,7 +64,7 @@ interface Props {
   onStandard?: () => void;
 }
 
-export function MeasurePanel({ session, document, documents: given, units, locked, safetyFactor, rebuilt, onMakeRings, onOpenRing, onProposeCuff, onReviewCuff, onUpdateCuff, onProposeHand, onUpdateHand, onPlayHand, onOpenWrist, onRemove, onClose, sample, askPhotos, onStandard }: Props) {
+export function MeasurePanel({ session, document, documents: given, units, locked, safetyFactor, rebuilt, onMakeRings, onOpenRing, onProposeCuff, onReviewCuff, onUpdateCuff, onProposeHand, onUpdateHand, onPlayHand, onRemove, onClose, sample, askPhotos, onStandard }: Props) {
   const { reference, change, endField, focused, setFocused } = session;
   const documents = useSteadyDocuments(given);
   const id = useId();
@@ -226,7 +225,8 @@ export function MeasurePanel({ session, document, documents: given, units, locke
         onPropose={onProposeCuff} onReview={onReviewCuff} onUpdate={onUpdateCuff} onOpenPart={onOpenRing} />
       <HandAssistSection reference={reference} document={document} documents={documents} session={session} units={units} locked={locked}
         sampleHand={arm ? { lengthMm: arm.handLengthMm, breadthMm: arm.handBreadthMm } : null}
-        onPropose={onProposeHand} onReview={onReviewCuff} onUpdate={onUpdateHand} onPlay={onPlayHand} onOpenWrist={onOpenWrist} onOpenPart={onOpenRing} />
+        onPropose={onProposeHand} onReview={onReviewCuff} onUpdate={onUpdateHand} onPlay={onPlayHand} onOpenPart={onOpenRing}
+        onPalmSide={() => { if (document.kind === 'assembly') onUpdateCuff({ ...cuffSettingsOf(document, placedCuff(document, reference.id, documents)), openOn: 'palm' }, false); }} />
 
       <section aria-labelledby={`${id}-points`}>
         <h3 id={`${id}-points`}>Marked points</h3>
