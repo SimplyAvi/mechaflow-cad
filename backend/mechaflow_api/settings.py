@@ -58,6 +58,9 @@ class Settings:
         default_factory=lambda: _env_csv("MECHAFLOW_CORS_ORIGINS", DEFAULT_CORS_ORIGINS)
     )
     local_mode: bool = field(default_factory=lambda: _env_bool("MECHAFLOW_LOCAL_MODE", True))
+    # Launch token (role owner) and extra "role=token" pairs; both unset keeps local mode open.
+    api_token: str | None = field(default_factory=lambda: os.getenv("MECHAFLOW_API_TOKEN") or None)
+    role_tokens: str | None = field(default_factory=lambda: os.getenv("MECHAFLOW_ROLE_TOKENS") or None)
     artifact_dir: Path = field(default_factory=lambda: Path(os.getenv("MECHAFLOW_ARTIFACT_DIR", ".mechaflow-artifacts")))
 
 

@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from .access import AccessMiddleware, AuditLog, build_policy
 from .adapters import choose_adapter, get_adapter_for_job, list_adapter_statuses
 from .catalog import DEFAULT_ASSEMBLY, DEFAULT_MATERIALS, DEFAULT_REFERENCE_DESIGNS
 from .documents import AssemblyDocument, DocumentFile, PartDocument
@@ -252,6 +253,11 @@ def create_app(settings: Settings | None = None, project_store: ProjectStore | N
         redoc_url=f"{settings.api_prefix}/redoc",
     )
 
+    policy = build_policy(settings)
+    audit = AuditLog(settings.artifact_dir / "audit" / "audit.jsonl" if policy.enforced else None)
+    # Added before CORS so CORS stays outermost and answers preflights and decorates 401/403s.
+    app.add_middleware(AccessMiddleware, policy=policy, audit=audit, api_prefix=settings.api_prefix)
+
     allow_all_origins = settings.cors_origins == ("*",)
     app.add_middleware(
         CORSMiddleware,
@@ -345,6 +351,15 @@ def create_app(settings: Settings | None = None, project_store: ProjectStore | N
                     raise ValueError(f"analysis readiness constraint {constraint.id!r} references unknown parts: {sorted(unknown)}")
         if previews and preview_target_ids != set(target_ids):
             raise ValueError("analysis readiness previews must cover every imported project target")
+
+    @app.get(f"{settings.api_prefix}/audit", tags=["audit"])
+    def global_audit(limit: int = Query(default=200, ge=1, le=1000)) -> list[dict]:
+        return audit.entries(limit=limit)
+
+    @app.get(f"{settings.api_prefix}/projects/{{project_id}}/audit", tags=["audit"])
+    def project_audit(project_id: str, limit: int = Query(default=200, ge=1, le=1000)) -> list[dict]:
+        get_project_or_404(project_id)
+        return audit.entries(project_id=project_id, limit=limit)
 
     @app.get("/health", response_model=HealthResponse, tags=["platform"])
     def health() -> HealthResponse:
