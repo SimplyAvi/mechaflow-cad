@@ -116,6 +116,10 @@ def test_cors_preflight_needs_no_token(client: TestClient) -> None:
         headers={"Origin": "http://127.0.0.1:5173", "Access-Control-Request-Method": "POST"},
     )
     assert response.status_code == 200
+    # A refusal must carry the CORS headers too, or the window reads it as a network error.
+    refused = client.get("/api/projects", headers={"Origin": "http://127.0.0.1:5173"})
+    assert refused.status_code == 401
+    assert refused.headers["access-control-allow-origin"] == "http://127.0.0.1:5173"
 
 
 def test_audit_log_records_changes_and_refusals_without_tokens(client: TestClient, tmp_path: Path) -> None:
