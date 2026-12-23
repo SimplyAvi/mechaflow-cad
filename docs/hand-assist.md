@@ -110,7 +110,7 @@ The section shows each figure with a plain pass or fail and where its limit come
 | Joints stay in their range | A stuck hand's closed pose and the wrist raise given are inside MyoHand's joint ranges (the finger middle joint widened to 100° and the wrist to 70° up, from the American Academy of Orthopaedic Surgeons' joint motion chart; MyoHand's own wrist stops at 45°, past which the wrist's pull is held at its 45° figure). |
 | Nothing passes through the skin | Over every pose from the wrist bent down 30° to raised, no cable lies more than 0.5 mm inside the lifelike skin of a finger. The check measures the cable; the ring linings and the back-of-hand lining are made to the skin and held to it by `fit.test.ts`. The cup and the table are checked in the cup grab. |
 | Cables clear the back of the wrist | From the wrist bent down 30° to raised, every cable runs at least 2 mm above the back of the wrist. |
-| Nothing in the palm | The back-of-hand piece stays above the palm's edges, and every cable runs over the back of the hand, the wrist and the forearm. |
+| Nothing in the palm | The back-of-hand piece stays above the palm's edges, and the channel the cables cross the hand in lies inside it. |
 | Spring travel | Each coil's travel fits its strip, and the spring lasts its rated 13,000 cycles. The section shows how many months that is at the grasps a day given (100 unless changed). |
 
 The pressure and finger-pull limits come from Brand and Hollister, *Clinical Mechanics of the Hand*, 3rd ed., 1999, as quoted by Punsola-Izard et al., [J Clin Med 2023;12(8):2855](https://doi.org/10.3390/jcm12082855).

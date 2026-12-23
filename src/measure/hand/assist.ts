@@ -417,14 +417,18 @@ function wristCheck(layout: DeviceLayout, raiseRad: number): Check {
 
 /** Nothing the assist lays on the hand crosses the palm, so it is clear for a grip. */
 function palmCheck(layout: DeviceLayout): Check {
-  const [little, thumb] = layout.handPiece.shellDeg;
-  const pass = little >= SHELL_EDGE_DEG.little - 1e-9 && thumb <= SHELL_EDGE_DEG.thumb + 1e-9;
+  const { shellDeg: [little, thumb], coverDeg } = layout.handPiece;
+  // The piece is cut short of the thumb's side, so it can only reach the palm round the little-finger edge; the
+  // channel the cables run in can pass either edge of the piece, and a cable with it.
+  const shellClear = little >= SHELL_EDGE_DEG.little - 1e-9;
+  const channelIn = coverDeg[0] >= little - 1e-9 && coverDeg[1] <= thumb + 1e-9;
   const ring = Math.max(...layout.rings.map(item => (item.outerMm - item.skinMm) / 2));
   return {
-    id: 'palm-clear', label: 'Nothing in the palm', pass,
+    id: 'palm-clear', label: 'Nothing in the palm', pass: shellClear && channelIn,
     basis: 'The palm is the side the hand grips with: below the little-finger edge and the thumb’s side, from the wrist to the knuckles.',
-    text: pass ? `The back-of-hand piece reaches ${fixed(Math.abs(little), 0)}° round the little-finger edge and stops ${fixed(180 - thumb, 0)}° above the thumb’s side, and every cable runs over the back of the hand, the wrist and the forearm. Under each finger there is only its rings’ ${fixed(ring, 1)} mm of wall and lining.`
-      : `The back-of-hand piece reaches round to ${fixed(little, 0)}° and ${fixed(thumb, 0)}°, past the palm’s edges.`,
+    text: !shellClear ? `The back-of-hand piece reaches ${fixed(Math.abs(little), 0)}° round the little-finger edge, past the ${fixed(Math.abs(SHELL_EDGE_DEG.little), 0)}° where the palm starts.`
+      : !channelIn ? `The channel the cables run in reaches ${fixed(coverDeg[1], 0)}°, past the back-of-hand piece’s edge at ${fixed(thumb, 0)}° above the thumb’s side, so a cable would cross toward the palm.`
+      : `The back-of-hand piece reaches ${fixed(Math.abs(little), 0)}° round the little-finger edge and stops ${fixed(180 - thumb, 0)}° above the thumb’s side, and the channel the cables cross the hand in lies inside it. Under each finger there is only its rings’ ${fixed(ring, 1)} mm of wall and lining.`,
   };
 }
 
