@@ -20,6 +20,7 @@ import { handScene, simAt } from './sim';
 import { forearmSections, restView, simFrame, simView } from './view';
 import { skinClearance } from './skin';
 import { relaxedPull, wristPullN } from './wristPull';
+import { LOOSER_FINGER } from './standardTestSupport';
 
 /** A sample arm's true sizes typed in as readings, with its hand, as a quick stand-in for photo measuring. */
 function typedIn(id: string, hand?: { lengthMm: number; breadthMm: number }): MeasuredReference {
@@ -63,7 +64,9 @@ describe('the hand', () => {
 // open the fingers, so the wearer pushes forward to close the hand and lets go to open it, with the palm clear.
 describe('the springs open the hand and the wearer closes it', () => {
   const reference = typedIn('arm-12');
-  const { layout, tables, figures } = assistFor(cuffed(reference), ASSIST_DEFAULTS);
+  // A wearer whose grip can close the hand against its springs.
+  const wearer = { ...ASSIST_DEFAULTS, ...LOOSER_FINGER };
+  const { layout, tables, figures } = assistFor(cuffed(reference), wearer);
 
   it('runs every cable over the back of the hand, the wrist and the forearm, never the palm', () => {
     const rest = poseHand(layout.model, poseAt(layout.model, 0, 0));
@@ -81,7 +84,7 @@ describe('the springs open the hand and the wearer closes it', () => {
       const back = frame.clone().invert();
       return (point: Vector3) => point.clone().applyMatrix4(back);
     };
-    for (const [wristDeg, closure] of [[0, 1], [WRIST_DOWN_DEG, 1], [WRIST_DOWN_DEG, 0], [ASSIST_DEFAULTS.wristRaiseDeg, 0], [ASSIST_DEFAULTS.wristRaiseDeg, 1]] as const) {
+    for (const [wristDeg, closure] of [[0, 1], [WRIST_DOWN_DEG, 1], [WRIST_DOWN_DEG, 0], [wearer.wristRaiseDeg, 0], [wearer.wristRaiseDeg, 1]] as const) {
       const posed = poseHand(layout.model, poseAt(layout.model, toRadians(wristDeg), closure));
       for (const finger of FINGERS) {
         const path = cablePath(layout, finger, posed), { points } = path;
@@ -118,14 +121,14 @@ describe('the springs open the hand and the wearer closes it', () => {
 
   it('opens the hand by the springs alone and lets the wearer close it with their grip, with the lightest spring that does', () => {
     expect(figures.openSpareN).toBeGreaterThanOrEqual(0);
-    expect(figures.closeN).toBeLessThanOrEqual(ASSIST_DEFAULTS.gripN);
+    expect(figures.closeN).toBeLessThanOrEqual(wearer.gripN);
     expect(figures.chosen).toBe(true);
     expect(figures.spring).toBe(figures.springs.find(option => option.opens)!.spring);
     const passes = (id: string) => figures.checks.find(check => check.id === id)?.pass;
     expect([passes('springs-open'), passes('close-effort'), passes('finger-force'), passes('steady-pressure')]).toEqual([true, true, true, true]);
     expect(figures.checks.every(check => check.basis.length > 10)).toBe(true);
     // A grip weaker than the springs fails, and says so.
-    const weak = assistFigures(layout, { ...ASSIST_DEFAULTS, gripN: 0.5 }, tables).checks.find(check => check.id === 'close-effort')!;
+    const weak = assistFigures(layout, { ...wearer, gripN: 0.5 }, tables).checks.find(check => check.id === 'close-effort')!;
     expect(weak.pass).toBe(false);
   });
 
@@ -284,9 +287,11 @@ describe('the hand assist parts', () => {
 
 describe('the cup grab', () => {
   const reference = typedIn('arm-12');
-  const worn = acceptAll(proposeHandAssist(cuffed(reference), ASSIST_DEFAULTS));
-  const { layout, tables, figures } = assistFor(worn, ASSIST_DEFAULTS);
-  const scene = handScene(layout.model, layout, tables, figures, ASSIST_DEFAULTS);
+  // A wearer whose grip can close the hand against its springs.
+  const wearer = { ...ASSIST_DEFAULTS, ...LOOSER_FINGER };
+  const worn = acceptAll(proposeHandAssist(cuffed(reference), wearer));
+  const { layout, tables, figures } = assistFor(worn, wearer);
+  const scene = handScene(layout.model, layout, tables, figures, wearer);
   const forearm = forearmSections(layout.model, reference);
 
   it('opens on the person wearing it, every piece named, and shows the linings out', () => {

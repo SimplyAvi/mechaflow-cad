@@ -123,23 +123,32 @@ A relaxed hand's fingers curl as the wrist rises, because the finger tendons run
 
 `src/measure/hand/myoPull.json` is a table of that pull for each finger and wrist angle, read from MyoHand with muscles relaxed (`scripts/hand-assets/passive-pull.py`, MuJoCo 4.2.0, run once; the app does not load MuJoCo). `src/measure/hand/wristPull.ts` looks it up and turns the torque on a finger's knuckle and middle joint into the tension the cable must add, over the knuckle radii the cable bends round, scaled to the hand's size. It is up to about 0.2 N on the middle finger at a 20° raise and next to nothing on the others, and is added wherever the springs must hold the hand open. It comes from a healthy hand: a stuck-closed hand pulls harder, which this does not count.
 
-The pull that straightens a finger is a setting (0.4 N unless changed), an assumption to be checked on the person with the wrist level: the stuck finger's stiffness alone, since the wrist's own pull is added from the table. A finger is taken to start opening at half of it. The wearer's grip at a middle ring is a setting too (3 N unless changed), to be measured with a spring scale hooked under the middle ring as the finger closes.
+The pull that straightens a finger is a setting, to be measured on the person with the wrist level: the stuck finger's stiffness alone, since the wrist's own pull is added from the table. A finger is taken to start opening at half of it. Until it is measured it starts at 2 N, a relaxed stroke hand's, and the **Springs open the hand** check names that source:
+
+- Binder-Markey, Murray and Dewald ([Front Neurol 2021;12:687624](https://doi.org/10.3389/fneur.2021.687624), figure 3A) measured about 10 to 15 N·cm at the four fingers' knuckles together, with the wrist level and the knuckles straight. The stroke hands and their unaffected hands measured alike. Read from the figure and split evenly, that is about 0.03 N·m a finger.
+- The cable runs about 15 mm above the median sample hand's knuckle (12.6 mm on the smallest, 16.2 mm on the largest). Torque over that height is the cable's pull, 2 N, the same rule that turns the wrist's own pull into cable tension.
+
+At 2 N only the 3.56 N spring opens any sample hand, and it fails the grip, the pull on a finger and the skin on each (see [the sample hands](#the-sample-hands)). The wearer's grip at a middle ring is a setting too (3 N unless changed), to be measured with a spring scale hooked under the middle ring as the finger closes.
 
 The spring is chosen by the design unless one is picked: the lightest of the three that opens the hand, which is the easiest to close and the gentlest at rest. When none opens it, the strongest is used and the checks say what follows.
 
 ## When the hand is too stiff for the springs
 
-If no spring in the library opens the hand, **Springs open the hand** fails and says how far short the strongest falls, for example a hand that needs 12 N to straighten. The springs pull all the time, so the strongest also fails the pull on a finger and the skin checks. If the wearer's grip cannot close the hand against the springs, **Effort to close the hand** fails.
+If no spring in the library opens the hand, **Springs open the hand** fails and says how far short the strongest falls, for example a hand that needs 12 N to straighten. A spastic finger can be far stiffer: Shi et al. ([Front Bioeng Biotechnol 2020;8:592637](https://doi.org/10.3389/fbioe.2020.592637)) measured about 0.55 N·m at a severely spastic index knuckle, over 30 N at the cable. The springs pull all the time, so the strongest also fails the pull on a finger and the skin checks. If the wearer's grip cannot close the hand against the springs, **Effort to close the hand** fails.
 
 The figures stay on show so the gap is plain, for a clinician to judge what follows. Nothing powered is offered in its place: the hand assist never adds a motor, a sensor or [wrist control](wrist-control.md).
 
 ## The sample hands
 
-`src/measure/hand/handAssist.sample.test.ts` measures three sample arms from their photos, gives them the cuff and the hand assist, builds every part in the kernel, and plays the cup grab:
+`src/measure/hand/handAssist.sample.test.ts` measures three sample arms from their photos, gives them the cuff and the hand assist, builds every part in the kernel, and plays the cup grab for a wearer whose grip can close the hand.
 
-| Hand | Size | At the starting settings | What fixes it |
+At the starting pull, 2 N, every one of them fails the same seven checks: the effort to close the hand, the pull on a finger at rest, and the five skin checks under the rings and at rest. Only the 3.56 N spring opens them, so closing takes about 4.2 to 4.3 N against a 3 N grip, a finger is pulled with about 3.2 N at rest, and the skin under a middle ring sees 145 to 272 mmHg while the hand is held closed.
+
+A simulated wearer whose finger is looser, 0.4 N, a fifth of the published figure, is what the gate's journeys type to reach the parts:
+
+| Hand | Size | With a 0.4 N finger | What follows |
 | --- | --- | --- | --- |
-| `arm-01` | small | Fails: skin under the middle rings, the first rings and the middle knuckles while the hand is held closed, and skin at rest. Its rings bear on so little skin that even the lightest spring presses too hard. | No wearer figure: it needs a spring lighter than the library's 0.89 N. |
+| `arm-01` | small | Fails: skin under the middle rings, the first rings and the middle knuckles while the hand is held closed, and skin at rest. Its rings bear on so little skin that even the lightest spring presses too hard. | No wearer figure helps: it needs a spring lighter than the library's 0.89 N. |
 | `arm-12` | median | All checks pass: 0.89 N springs with about 0.2 N to spare, up to 1.1 N to close the hand, 0.8 N on a finger at rest, up to 47 mmHg on the skin while closed and 27 mmHg at rest, springs lasting about 4 months. | Nothing. |
 | `arm-24` | large | All checks pass. | Nothing. |
 

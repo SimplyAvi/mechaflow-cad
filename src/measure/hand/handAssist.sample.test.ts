@@ -19,6 +19,7 @@ import { ASSIST_DEFAULTS, type AssistFigures, type HandAssistSettings } from './
 import { FINGERS, type HandModel, type PosedHand, type Segment } from './handShape';
 import { assistFor, handAssistPlan, handAssistRecord, proposeHandAssist } from './parts';
 import { handScene, posedAssembly, simAt } from './sim';
+import { FAIL_AT_THE_START, LOOSER_FINGER } from './standardTestSupport';
 
 interface Measured { reference: MeasuredReference; assembly: AssemblyDocument }
 const runs = new Map<string, Promise<Measured>>();
@@ -51,18 +52,21 @@ function bones(model: HandModel, posed: PosedHand): { at: Vector3; radius: numbe
   ];
 }
 
+/** Each hand, and what still fails on it for a wearer with a looser finger. */
 const HANDS = [
   // The smallest arm: its rings bear on so little skin that even the lightest spring in the library presses it past the
   // limits, and no figure of the wearer's changes that.
-  { id: 'arm-01', size: 'small', fails: ['anchor-pressure', 'guide-pressure', 'middle-knuckle-pressure', 'steady-pressure'] },
-  { id: 'arm-12', size: 'median', fails: [] },
-  { id: 'arm-24', size: 'large', fails: [] },
+  { id: 'arm-01', size: 'small', looser: ['anchor-pressure', 'guide-pressure', 'middle-knuckle-pressure', 'steady-pressure'] },
+  { id: 'arm-12', size: 'median', looser: [] },
+  { id: 'arm-24', size: 'large', looser: [] },
 ] as const;
+/** A wearer with a looser finger than the standard starts from. */
+const LOOSER: HandAssistSettings = { ...ASSIST_DEFAULTS, ...LOOSER_FINGER };
 
 describe('the hand assist on a small, a median and a large simulated hand', () => {
   beforeAll(async () => { await loadOpenCv(); });
 
-  it.each(HANDS)('$id ($size) is sized from its photos, proposed, accepted and built', async ({ id, fails }) => {
+  it.each(HANDS)('$id ($size) is sized from its photos, proposed, accepted and built', async ({ id, looser }) => {
     const arm = SAMPLE_ARMS.find(item => item.id === id)!;
     const { assembly } = await measured(arm);
     const worn = accepted(assembly, ASSIST_DEFAULTS);
@@ -79,13 +83,18 @@ describe('the hand assist on a small, a median and a large simulated hand', () =
     // Nothing is powered: no motor, battery or controller anywhere.
     expect(worn.instances.map(instance => instance.name).join(' ')).not.toMatch(/motor|battery|controller|servo/i);
 
-    // The figures, in plain words, with what fails at the defaults and what follows.
+    // The figures, in plain words, with what fails at the starting figures and what follows.
     const { figures } = assistFor(worn, ASSIST_DEFAULTS);
     expect(figures.checks.map(check => check.id)).toEqual(expect.arrayContaining(['springs-open', 'close-effort', 'cable-strength', 'finger-force', 'anchor-pressure', 'steady-pressure', 'palm-clear']));
     for (const check of figures.checks) expect(check.text).toMatch(/\w+ \w+ \w+/);
-    expect(failing(figures)).toEqual(fails);
-    // Where the lightest spring still presses too hard, each failing check says so rather than offering anything else.
-    for (const check of figures.checks.filter(item => !item.pass)) expect(check.text).toMatch(/lightest spring in the library: a clinician should judge/);
+    expect(failing(figures)).toEqual(FAIL_AT_THE_START);
+    // Only the strongest spring opens the hand at the starting pull, so each failing check says no lighter one does.
+    for (const check of figures.checks.filter(item => !item.pass)) expect(check.text).toMatch(/No lighter spring opens this hand: a clinician should judge/);
+    // For a looser finger, where the lightest spring still presses too hard, each failing check says so rather than
+    // offering anything else.
+    const measuredFinger = assistFor(worn, LOOSER).figures;
+    expect(failing(measuredFinger)).toEqual(looser);
+    for (const check of measuredFinger.checks.filter(item => !item.pass)) expect(check.text).toMatch(/lightest spring in the library: a clinician should judge/);
 
     // Every part the kernel builds into a solid. Only the curved pieces, the forearm piece with the cuff's liner and the
     // back-of-hand shell and its lining, need support on a printer; the rings, their linings and the cover print without.
@@ -103,7 +112,8 @@ describe('the hand assist on a small, a median and a large simulated hand', () =
 
   it.each(HANDS)('$id ($size) is held open by its springs, closed round a cup by the grip and lifts it', async ({ id }) => {
     const arm = SAMPLE_ARMS.find(item => item.id === id)!;
-    const settings = ASSIST_DEFAULTS;
+    // A wearer whose grip can close the hand against its springs.
+    const settings = LOOSER;
     const worn = accepted((await measured(arm)).assembly, settings);
     const { layout, tables, figures } = assistFor(worn, settings), { model } = layout;
     const scene = handScene(model, layout, tables, figures, settings);

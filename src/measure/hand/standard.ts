@@ -17,7 +17,7 @@ import {
   proposeCuff, settingsProblem as cuffProblem, shellRationale, startingSettings, updateCuff, type CuffLayout, type CuffSettings,
 } from '../cuff';
 import {
-  ASSIST_DEFAULTS, handAssist, mmHg, settingsProblem, SKIN, WRIST_CLEAR_MM,
+  ASSIST_DEFAULTS, handAssist, mmHg, settingsProblem, SKIN, STARTING_PULL, WRIST_CLEAR_MM,
   type AssistFigures, type CableTables, type Check, type HandAssistSettings, type SpringOption as SpringFigures,
 } from './assist';
 import { BRIDGE, CABLE_ITEM_ID, PIECE, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type RingPlace } from './device';
@@ -232,6 +232,7 @@ function measureStep({ reference, settings }: StandardInputs, model: HandModel):
       starting
         ? 'The pull, the grip, the raise and the grasps a day are the standard’s starting values. Measure the wearer’s with a clinician: the pull with the wrist level, the stuck finger’s stiffness alone, and the grip with a spring scale hooked under a middle ring.'
         : 'The pull, the grip, the raise and the grasps a day are the wearer’s own, as entered.',
+      ...settings.openPullN === STARTING_PULL.newtons ? [`The starting pull, ${n(STARTING_PULL.newtons)} N, is ${STARTING_PULL.source}.`] : [],
     ],
   };
 }

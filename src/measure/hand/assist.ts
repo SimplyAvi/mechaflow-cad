@@ -33,7 +33,14 @@ export interface HandAssistSettings {
   /** How many times a day the hand is opened and closed. */
   graspsPerDay: number;
 }
-export const ASSIST_DEFAULTS: HandAssistSettings = { openPullN: 0.4, gripN: 3, wristRaiseDeg: 20, springItemId: null, graspsPerDay: 100 };
+/** Where the starting pull that straightens a finger comes from, for the readout to say: a relaxed stroke hand's
+ * knuckle stiffness, divided by how high the cable runs over the knuckle, as the relaxed wrist's own pull is. The
+ * stiffness is read from the figure and split evenly over four fingers; the height is the median sample hand's. */
+export const STARTING_PULL = {
+  newtons: 2,
+  source: 'a relaxed stroke hand’s: about 0.03 N·m at each knuckle with the wrist level and the knuckles straight (Binder-Markey, Murray and Dewald, Frontiers in Neurology 2021, figure 3A), over the 15 mm the cable runs above a median hand’s knuckle',
+} as const;
+export const ASSIST_DEFAULTS: HandAssistSettings = { openPullN: STARTING_PULL.newtons, gripN: 3, wristRaiseDeg: 20, springItemId: null, graspsPerDay: 100 };
 /** What each setting may be. */
 export const ASSIST_LIMITS = { openPullN: [0.1, 30], gripN: [0.2, 50], wristRaiseDeg: [0, 80], graspsPerDay: [1, 2000] } as const;
 
@@ -327,7 +334,7 @@ function checksOf(figures: AssistFigures, settings: HandAssistSettings): Check[]
   return [
     {
       id: 'springs-open', label: 'Springs open the hand', pass: figures.openSpareN >= -1e-9,
-      basis: `Your figures for the pull that straightens a finger, ${fixed(settings.openPullN, 2)} N with the wrist level, and how far the wrist rises in use, ${angle(raise)}. The relaxed wrist’s own pull on the fingers is MyoHand’s (MyoHub/myo_sim, Apache-2.0). A closed finger is assumed to start opening at half the pull that straightens it.`,
+      basis: `${settings.openPullN === STARTING_PULL.newtons ? `The pull that straightens a finger starts at ${fixed(settings.openPullN, 2)} N with the wrist level, ${STARTING_PULL.source}. Measure the wearer’s.` : `Your figure for the pull that straightens a finger, ${fixed(settings.openPullN, 2)} N with the wrist level.`} Your figure for how far the wrist rises in use, ${angle(raise)}. The relaxed wrist’s own pull on the fingers is MyoHand’s (MyoHub/myo_sim, Apache-2.0). A closed finger is assumed to start opening at half the pull that straightens it.`,
       text: figures.openSpareN >= -1e-9
         ? `Each ${force} N spring opens its finger by itself, with at least ${fixed(figures.openSpareN, 2)} N to spare at the middle ring, from the wrist bent down ${Math.abs(WRIST_DOWN_DEG)}° to raised ${angle(raise)}. That counts the guides’ friction and the relaxed wrist’s own pull shutting the fingers as it rises, up to ${fixed(Math.max(...fingers.map(item => item.wristPullN)), 2)} N on the ${name(curled)}.`
         : `The ${force} N springs leave a finger ${fixed(-figures.openSpareN, 2)} N short of opening at its middle ring, between the wrist bent down ${Math.abs(WRIST_DOWN_DEG)}° and raised ${angle(raise)}. ${strongest ? 'No spring in the library is strong enough: this hand is too stiff for a spring assist. A clinician may stretch it first, or the wrist may be kept lower.' : 'Choose a stronger spring.'}`,
