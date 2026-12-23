@@ -74,14 +74,19 @@ export function simView(scene: HandScene, state: SimState, forearm: { atMm: numb
     return new Vector3(-(ring.fromMm + ring.lengthMm / 2) + outMm, 0, ring.eyeletMm + 4).applyMatrix4(posed.fingers[finger][ring.segment]!);
   };
   if (state.step.id === 'worn') {
+    // A label that would cover another is left out, and the cables run over the back-of-hand piece and the springs sit
+    // on the forearm piece's back. So the rings, the back-of-hand piece and the forearm piece are named from their
+    // little-finger side, its edge and the far side of its middle, clear of the cables' and the springs' labels.
     const { housing } = layout, top = housing.sections[Math.floor(housing.sections.length / 2)]!;
     const springs = armPoint(layout, top.oval, top.atMm, 90, top.topMm + 10);
-    const piece = armPoint(layout, forearm.at(-1)!.oval, housing.fromMm + housing.lengthMm * 0.8, 20, 16);
-    const handTop = new Vector3(layout.handPiece.originX + layout.handPiece.lengthMm / 2, 0, AXIS_HEIGHT_MM + model(scene).palm.depthMm / 2 + 14);
+    const middleMm = (layout.cuff.layout.fromMm + layout.cuff.layout.toMm) / 2;
+    const middle = forearm.reduce((near, section) => Math.abs(section.atMm - middleMm) < Math.abs(near.atMm - middleMm) ? section : near);
+    const piece = armPoint(layout, middle.oval, middleMm, 135, 12);
+    const handEdge = new Vector3(layout.handPiece.originX + layout.handPiece.lengthMm / 2, layout.ulnar * model(scene).palm.widthMm / 2, AXIS_HEIGHT_MM + 4);
     labels.push(
-      { text: 'Finger rings, soft-lined', at: ringTop('middle', 'anchor') },
+      { text: 'Finger rings, soft-lined', at: ringTop('little', 'anchor') },
       { text: 'Cables', at: cables.index[Math.floor(cables.index.length / 2)]! },
-      { text: 'Back-of-hand piece', at: handTop.applyMatrix4(posed.hand) },
+      { text: 'Back-of-hand piece', at: handEdge.applyMatrix4(posed.hand) },
       { text: 'Constant-force springs', at: springs.applyMatrix4(posed.forearm) },
       { text: 'Forearm piece, one print', at: piece.applyMatrix4(posed.forearm) },
       { text: 'Thumb strap', at: strap[0].clone().lerp(strap[1], 0.5) },

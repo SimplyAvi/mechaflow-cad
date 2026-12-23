@@ -176,6 +176,10 @@ export const handAssist: Actions = {
       await expect(grab(page)).toContainText('Nothing is powered');
       await expect(grab(page)).toContainText('a soft-lined ring on each finger');
       await expect(grab(page)).toContainText('nothing crosses the palm');
+      // Each piece the narration names is labelled in the view; one that would cover another would be left out.
+      for (const label of ['Forearm piece, one print', 'Constant-force springs', 'Back-of-hand piece', 'Finger rings, soft-lined', 'Cables', 'Thumb strap']) {
+        await expect(page.locator('.hand-labels').getByText(label, { exact: true })).toBeVisible();
+      }
     },
   },
 
