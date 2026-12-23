@@ -103,8 +103,15 @@ module.exports = async function runSmoke(window, appName) {
   // started, and the same address without the token must be refused.
   if (process.env.MECHAFLOW_SMOKE_SOLVER === 'started') {
     await inPage(window, 'the solver with the launch token', `
-      const { createSolverApi, solverBaseUrl } = await import('/src/solver/api.ts');
-      const status = await createSolverApi().status();
+      const { createSolverApi, solverBaseUrl, SolverUnreachable } = await import('/src/solver/api.ts');
+      // The launcher opens the window without waiting for the solver, so ask until it answers.
+      const answered = async () => {
+        try { return await createSolverApi().status(); } catch (error) {
+          if (!(error instanceof SolverUnreachable)) throw error;
+          return null;
+        }
+      };
+      const status = await until('the solver to answer', answered);
       if (!status || typeof status !== 'object') throw new Error('the solver status was empty');
       const refused = await fetch(solverBaseUrl() + '/api/solver/status');
       if (refused.status !== 401) throw new Error('the solver answered ' + refused.status + ' without the token');

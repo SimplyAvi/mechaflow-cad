@@ -21,7 +21,7 @@ This covers FastAPI contracts, Pydantic schemas, seed data, catalog validation, 
 
 ### Frontend, mock API, and captain smoke
 
-CI installs npm dependencies and runs:
+CI installs the Python backend (`pip install -e .`, so the launcher can start the solver service) and npm dependencies, and runs:
 
 ```sh
 npm run lint
