@@ -1,13 +1,12 @@
 /* Video 02 of the hand series, The hand assist's readout, with no motor. It opens on the simulated person wearing the
- * assist (made out of the film, as in video 01), reads its checks, makes the hand much stiffer to show a failing readout
- * with nothing powered offered, puts the hand back, and exports the print files. */
+ * assist (made out of the film, as in video 01), reads its checks at the starting pull, a relaxed stroke hand's, where
+ * they fail, then for the simulated wearer's looser finger, where they pass, makes the hand much stiffer to show a
+ * failing readout with nothing powered offered, puts the finger back, and exports the print files. */
 import type { Page } from '@playwright/test';
-import { beat, cut, sentence, type, type Actions } from '../film';
-import { ALL_PASS, build, check, checks, grab, panel, title } from './hand-assist';
+import { beat, cut, said, sentence, type, type Actions } from '../film';
+import { ALL_PASS, build, check, checks, grab, LOOSER_FINGER, panel, pull, START_FAILS, title, toFix } from './hand-assist';
 
 const rail = (page: Page) => panel(page).getByRole('navigation', { name: 'Steps of the standard' });
-const pull = (page: Page) => panel(page).getByRole('textbox', { name: 'Pull that straightens a finger (N)' });
-const toFix = (page: Page, label: string) => panel(page).getByRole('group', { name: /^What to change/ }).getByRole('listitem').filter({ hasText: `${label}.` });
 const tree = (page: Page) => page.getByRole('navigation', { name: 'Feature tree' });
 
 export const handReadout: Actions = {
@@ -29,15 +28,52 @@ export const handReadout: Actions = {
     },
   },
 
-  'readout-checks': {
-    actions: async ({ page }) => {
+  'readout-start': {
+    actions: async ({ page, expect }) => {
       await sentence(page, 0, 0);
-      await checks(page).scrollIntoViewIfNeeded();
+      await rail(page).getByRole('button', { name: /^Step 1: / }).click();
+      await type(pull(page), '2');
       await sentence(page, 1);
-      await check(page, 'Springs open the hand').hover();
+      await rail(page).getByRole('button', { name: /^Step 6: / }).click();
+      await expect(panel(page).getByRole('status').filter({ hasText: START_FAILS })).toBeVisible();
+      await pull(page).hover();
       await sentence(page, 2);
-      await check(page, 'Effort to close the hand').hover();
+      const springs = check(page, 'Springs open the hand');
+      await springs.getByText('Where the limit comes from').click();
+      await springs.locator('details p').hover();
       await sentence(page, 3);
+      await panel(page).getByRole('status').filter({ hasText: START_FAILS }).hover();
+      await sentence(page, 4);
+      await springs.locator('div > p').first().hover();
+      await sentence(page, 5);
+      await toFix(page, 'Effort to close the hand').hover();
+      await said(page, 0.9);
+      await toFix(page, 'Skin at rest').hover();
+    },
+    check: async ({ page, expect }) => {
+      await expect(panel(page)).toContainText(START_FAILS);
+      await expect(check(page, 'Springs open the hand').locator('details p')).toContainText('Binder-Markey, Murray and Dewald, Frontiers in Neurology 2021');
+      await expect(toFix(page, 'Effort to close the hand')).toContainText(/takes up to 4\.\d\d N at a middle ring/);
+      await expect(toFix(page, 'Skin at rest')).toBeVisible();
+    },
+  },
+
+  'readout-checks': {
+    actions: async ({ page, expect }) => {
+      await sentence(page, 0, 0);
+      await pull(page).scrollIntoViewIfNeeded();
+      await pull(page).hover();
+      await sentence(page, 1);
+      await type(pull(page), LOOSER_FINGER);
+      await expect(panel(page)).toContainText(ALL_PASS);
+      await sentence(page, 2);
+      await panel(page).getByRole('status').filter({ hasText: ALL_PASS }).hover();
+      await sentence(page, 3);
+      await checks(page).scrollIntoViewIfNeeded();
+      await check(page, 'Springs open the hand').hover();
+      await sentence(page, 4);
+      await check(page, 'Effort to close the hand').hover();
+      await sentence(page, 5);
       await check(page, 'Pull on a finger at rest').hover();
     },
     check: async ({ page, expect }) => {
@@ -67,7 +103,7 @@ export const handReadout: Actions = {
       await sentence(page, 3);
       await panel(page).getByRole('status').filter({ hasText: 'None of the springs fits this hand' }).hover();
       await sentence(page, 4);
-      await type(pull(page), '0.4');
+      await type(pull(page), LOOSER_FINGER);
     },
     check: async ({ page, expect }) => {
       await expect(panel(page)).toContainText(ALL_PASS);

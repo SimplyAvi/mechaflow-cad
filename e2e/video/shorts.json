@@ -90,9 +90,15 @@
       },
       {
         "id": "hand-checks",
-        "title": "The checks",
-        "narration": "Then the checks. Every one passes for this hand. The springs open every finger by themselves, even against the relaxed wrist's own pull. Closing the hand takes a little over one newton at a middle ring, well within the wearer's grip. And nothing sits in the palm.",
-        "expected": "The checks step reads All 15 checks pass, with the springs opening the hand against the relaxed wrist's pull, the effort to close it within the grip, and nothing in the palm."
+        "title": "The checks at the starting pull",
+        "narration": "Then the checks, and seven of the fifteen fail. Until a clinician measures the wearer, the pull that straightens a finger starts at two newtons. That's a relaxed stroke hand, from a published study. At that pull, only the strongest spring opens the hand. So closing it takes over four newtons, more than the three the wearer can grip, and the rings press the skin too hard.",
+        "expected": "The checks step reads 7 of 15 checks fail at the starting pull of 2 newtons. Springs open the hand names Binder-Markey, Murray and Dewald 2021 as the figure's source and opens the hand only with the 3.56 N spring, and the effort to close the hand and the skin under the middle rings fail."
+      },
+      {
+        "id": "hand-looser",
+        "title": "The wearer's looser finger",
+        "narration": "This simulated wearer's finger is looser. It straightens with zero point four newtons, a fifth of the published figure. Type that in, and the standard asks to make the pieces again, now with the lightest spring. Now every check passes. The springs open every finger, even against the relaxed wrist's own pull. Closing takes a little over one newton, and nothing sits in the palm.",
+        "expected": "With 0.4 N typed for the pull that straightens a finger, the pieces are updated and the checks step reads All 15 checks pass, with 0.89 N springs opening the hand against the relaxed wrist's pull, the effort to close it a little over 1 N, and nothing in the palm."
       },
       {
         "id": "hand-reach",
@@ -139,16 +145,22 @@
         "expected": "The lifelike simulated forearm and hand are on screen wearing the hand assist, with the cup grab bar paused at Worn and reading Nothing is powered."
       },
       {
+        "id": "readout-start",
+        "title": "At the starting pull",
+        "narration": "First, the readout at the standard's starting figure. Until a clinician measures the wearer, the pull that straightens a finger is two newtons. That's a relaxed stroke hand, and the readout names the study it comes from. At that pull, seven of the fifteen checks fail. Only the strongest spring opens the hand. So closing it takes over four newtons, more than the wearer can grip, and the skin is pressed too hard all day.",
+        "expected": "With the pull put at 2 newtons, the checks step reads 7 of 15 checks fail, Springs open the hand names Binder-Markey, Murray and Dewald 2021 as the figure's source, and what to change lists the effort to close the hand and the skin at rest."
+      },
+      {
         "id": "readout-checks",
-        "title": "The readout for this hand",
-        "narration": "Here's the readout for this hand. The springs open every finger, with a little pull to spare. Closing the hand takes a little over one newton at a middle ring, against the three newtons the wearer can grip. And at rest, the springs pull a finger with less than the two hundred grams it can bear all day.",
-        "expected": "The checks step reads All 15 checks pass, and the first three checks, the springs opening the hand, the effort to close it and the pull on a finger at rest, each read Pass."
+        "title": "The wearer's looser finger",
+        "narration": "This simulated wearer's finger is looser. It straightens with zero point four newtons, a fifth of the published figure. Put that in, and every check passes. The springs open every finger, with a little pull to spare. Closing the hand takes a little over one newton at a middle ring, against the three newtons the wearer can grip. And at rest, the springs pull a finger with less than the two hundred grams it can bear all day.",
+        "expected": "With 0.4 N typed for the pull, the checks step reads All 15 checks pass, and the first three checks, the springs opening the hand, the effort to close it and the pull on a finger at rest, each read Pass."
       },
       {
         "id": "readout-stiff",
         "title": "A stiffer hand",
-        "narration": "Now say the hand is much stiffer, and needs twelve newtons to straighten a finger. The readout fails, and says by how much. Even the strongest spring falls about nine newtons short, and it would press the skin too hard all day. Nothing powered is offered in its place, so a clinician judges what comes next. Back to this hand's own figure, and every check passes again.",
-        "expected": "With a pull of 12 newtons, Springs open the hand fails, the panel says none of the springs fits the hand and offers nothing powered; with the pull put back, All 15 checks pass."
+        "narration": "Now say the hand is much stiffer, and needs twelve newtons to straighten a finger. The readout fails, and says by how much. Even the strongest spring falls about nine newtons short, and it would press the skin too hard all day. Nothing powered is offered in its place, so a clinician judges what comes next. Back to this wearer's looser finger, and every check passes again.",
+        "expected": "With a pull of 12 newtons, Springs open the hand fails, the panel says none of the springs fits the hand and offers nothing powered; with the pull put back to 0.4 N, All 15 checks pass."
       },
       {
         "id": "readout-files",
