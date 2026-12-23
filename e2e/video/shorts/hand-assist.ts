@@ -1,11 +1,10 @@
 /* Video 01 of the hand series, A hand assist worn on a lifelike hand. It opens on the simulated person wearing the assist
- * (a design made out of the film), then makes the design again on camera, step by step: the checks fail at the starting
- * pull, a relaxed stroke hand's, until the simulated wearer's looser finger is typed. Then it moves the cup grab with the
+ * (a design made out of the film), then makes the design again on camera, step by step, and moves the cup grab with the
  * bar's time slider at the pace of the words. Video 02 (hand-readout.ts) makes its design with the same steps. */
 import type { Locator, Page } from '@playwright/test';
 import type { StepContext } from '../../gate/types';
 import { newDesign, openWorkspace } from '../../journeys/shared';
-import { beat, cut, said, sentence, type, type Actions } from '../film';
+import { beat, cut, said, sentence, type Actions } from '../film';
 
 export const panel = (page: Page) => page.getByRole('complementary', { name: 'Hand assist standard' });
 export const grab = (page: Page) => page.getByRole('region', { name: 'Hand assist simulation' });
@@ -15,14 +14,7 @@ export const check = (page: Page, label: string) => checks(page).getByRole('list
 const slider = (page: Page) => grab(page).getByRole('slider', { name: 'Simulation time' });
 const stepButton = (page: Page, name: string) => grab(page).getByRole('list', { name: 'Steps' }).getByRole('button', { name, exact: true });
 
-export const ALL_PASS = 'All 15 checks pass. This design is to the standard.';
-/** What the checks say at the starting pull, a relaxed stroke hand's, on every sample hand. */
-export const START_FAILS = '7 of 15 checks fail.';
-export const pull = (page: Page) => panel(page).getByRole('textbox', { name: 'Pull that straightens a finger (N)' });
-/** The simulated wearer's finger, measured looser than the published stroke hand the standard starts from. */
-export const LOOSER_FINGER = '0.4';
-/** A failing check in the list of what to change. */
-export const toFix = (page: Page, label: string) => panel(page).getByRole('group', { name: /^What to change/ }).getByRole('listitem').filter({ hasText: `${label}.` });
+export const ALL_PASS = 'All 13 checks pass. This design is to the standard.';
 
 /** Where each step of the cup grab starts, in seconds, read from the bar by visiting each step (so it is read inside cut, out of the film). */
 const starts: Record<string, number> = {};
@@ -139,14 +131,12 @@ const frameHand = async (page: Page): Promise<void> => {
   for (let i = 0; i < 2; i++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(150); }
 };
 
-/** The design as a person makes it, from the start screen to the checks step with every check passing: made out of the film,
- * with the wearer's looser finger typed first, as it would be once measured. */
+/** The design as a person makes it, from the start screen to the checks step with every check passing: made out of the film. */
 const buildToChecks = async (context: StepContext): Promise<void> => {
   const { page, expect } = context;
   await openWorkspace(context);
   await startDesign(context, false);
   await readPhotos(context, false);
-  await pull(page).fill(LOOSER_FINGER);
   await fitCuff(context, false);
   await makePieces(context, false);
   await expect(panel(page)).toContainText(ALL_PASS);
@@ -220,68 +210,23 @@ export const handAssist: Actions = {
     actions: async (context) => makePieces(context, true),
     check: async ({ page, expect }) => {
       await expect(title(page)).toHaveText('Check the springs, the grip and the skin');
-      await expect(panel(page)).toContainText(START_FAILS);
+      await expect(panel(page)).toContainText(ALL_PASS);
     },
   },
 
   'hand-checks': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await panel(page).getByRole('status').filter({ hasText: START_FAILS }).hover();
-      await sentence(page, 1);
-      await pull(page).hover();
+      await checks(page).scrollIntoViewIfNeeded();
       await sentence(page, 2);
-      const springs = check(page, 'Springs open the hand');
-      await springs.getByText('Where the limit comes from').click();
-      await springs.locator('details p').hover();
-      await sentence(page, 3);
-      await springs.locator('div > p').first().hover();
-      await sentence(page, 4);
-      await check(page, 'Effort to close the hand').hover();
-      await said(page, 0.85);
-      await check(page, 'Skin under the middle rings').hover();
-    },
-    check: async ({ page, expect }) => {
-      await expect(panel(page)).toContainText(START_FAILS);
-      await expect(pull(page)).toHaveValue('2');
-      // The starting pull names the study it comes from, and only the strongest spring opens the hand.
-      await expect(check(page, 'Springs open the hand').locator('details p')).toContainText('Binder-Markey, Murray and Dewald, Frontiers in Neurology 2021');
-      await expect(check(page, 'Springs open the hand')).toContainText('Each 3.56 N spring opens its finger by itself');
-      await expect(check(page, 'Effort to close the hand')).toContainText(/takes up to 4\.\d\d N at a middle ring, .* against the 3\.0 N the wearer can grip/);
-      for (const label of ['Effort to close the hand', 'Skin under the middle rings']) await expect(check(page, label).locator('.measure-hand-verdict')).toHaveText('Fail');
-    },
-  },
-
-  'hand-looser': {
-    actions: async ({ page, expect }) => {
-      await sentence(page, 0, 0);
-      await pull(page).scrollIntoViewIfNeeded();
-      await pull(page).hover();
-      await sentence(page, 1);
-      await type(pull(page), LOOSER_FINGER);
-      await sentence(page, 2);
-      const update = panel(page).getByRole('button', { name: 'Update to these measurements' });
-      await panel(page).getByRole('status').filter({ hasText: 'Update the pieces to these figures first' }).hover();
-      await update.hover();
-      // The pieces are made again as the sentence ends; the wait for them is left out of the film.
-      await sentence(page, 3, 0.5);
-      await cut(async () => {
-        await update.click();
-        await expect(panel(page)).toContainText(ALL_PASS, { timeout: 60_000 });
-        await solidsBuilt(page, expect);
-      });
-      await panel(page).getByRole('status').filter({ hasText: ALL_PASS }).hover();
-      await sentence(page, 4);
       await check(page, 'Springs open the hand').hover();
-      await sentence(page, 5);
+      await sentence(page, 3);
       await check(page, 'Effort to close the hand').hover();
-      await said(page, 0.92);
+      await sentence(page, 4);
       await check(page, 'Nothing in the palm').hover();
     },
     check: async ({ page, expect }) => {
-      await expect(title(page)).toHaveText('Check the springs, the grip and the skin');
       await expect(panel(page)).toContainText(ALL_PASS);
-      await expect(check(page, 'Springs open the hand')).toContainText('Each 0.89 N spring opens its finger by itself');
       await expect(check(page, 'Springs open the hand')).toContainText('relaxed wrist’s own pull');
       await expect(check(page, 'Effort to close the hand')).toContainText(/takes up to 1\.\d\d N at a middle ring/);
       await expect(check(page, 'Nothing in the palm')).toContainText('Pass');
