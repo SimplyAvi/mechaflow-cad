@@ -2194,7 +2194,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           {documents.tabs.some(atRisk) && <p>There are unsaved changes. Save or download them before reloading.</p>}
           <button type="button" onClick={() => window.location.reload()}>Reload</button>
         </section>}
-        {/* Above the view buttons, where no chip, bar or panel of the design sits. */}
+        {/* Above the view buttons, where on a wide view no chip, bar or panel of the design sits. */}
         <ViewBar {...bar}>
           {building && !kernelError && !error && !modeling.editor.draft && <p className="precision-building" data-workspace-overlay="true" role="status">
             Building the solid…{modeling.buildingNames.length > 0 && <> <strong>{modeling.buildingNames[0]}{modeling.buildingNames.length > 1 && ` and ${modeling.buildingNames.length - 1} more`}</strong></>}

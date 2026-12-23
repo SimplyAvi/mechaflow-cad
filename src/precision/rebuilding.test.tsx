@@ -1,5 +1,5 @@
 /* A component stays in view while the kernel builds its part's new version, and the view says what is being
- * built. Asked for after the hand assist's forearm piece disappeared for the seconds the kernel took to rebuild it. */
+ * built. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { OcctKernel } from 'occt-wasm';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
