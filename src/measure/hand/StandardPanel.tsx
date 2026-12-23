@@ -253,9 +253,9 @@ function Measure({ document, session, units, locked, sampleHand, progress, probl
   </>;
 }
 
-type Draft = { openPullN: string; gripN: string; wristRaiseDeg: string; graspsPerDay: string };
+type Draft = { stiffnessNm: string; gripN: string; wristRaiseDeg: string; graspsPerDay: string };
 const FIELDS: { key: keyof Draft; label: string }[] = [
-  { key: 'openPullN', label: 'Pull that straightens a finger (N)' },
+  { key: 'stiffnessNm', label: 'Finger stiffness at each knuckle (N·m)' },
   { key: 'gripN', label: 'Grip at a middle ring (N)' },
   { key: 'wristRaiseDeg', label: 'Wrist raised in use (°)' },
   { key: 'graspsPerDay', label: 'Grasps a day' },
@@ -269,18 +269,18 @@ function FiguresFields({ document, locked, onSettings, onEndField }: { document:
   const [draft, setDraft] = useState<{ from: string; values: Draft } | null>(null);
   if (!saved) return null;
   const current: Draft = draft && draft.from === key ? draft.values
-    : { openPullN: String(saved.openPullN), gripN: String(saved.gripN), wristRaiseDeg: String(saved.wristRaiseDeg), graspsPerDay: String(saved.graspsPerDay) };
+    : { stiffnessNm: String(saved.stiffnessNm), gripN: String(saved.gripN), wristRaiseDeg: String(saved.wristRaiseDeg), graspsPerDay: String(saved.graspsPerDay) };
   const typed = (field: keyof Draft, text: string) => {
     const values = { ...current, [field]: text };
     const number = (value: string) => value.trim() ? Number(value) : Number.NaN;
-    const next: HandAssistSettings = { ...saved, openPullN: number(values.openPullN), gripN: number(values.gripN), wristRaiseDeg: number(values.wristRaiseDeg), graspsPerDay: number(values.graspsPerDay) };
+    const next: HandAssistSettings = { ...saved, stiffnessNm: number(values.stiffnessNm), gripN: number(values.gripN), wristRaiseDeg: number(values.wristRaiseDeg), graspsPerDay: number(values.graspsPerDay) };
     const fine = !settingsProblem(next);
     setDraft({ from: fine ? canonicalJson(next) : key, values });
     if (fine) onSettings(next, `figures.${field}`);
   };
   const problem = (() => {
     const number = (value: string) => value.trim() ? Number(value) : Number.NaN;
-    return settingsProblem({ ...saved, openPullN: number(current.openPullN), gripN: number(current.gripN), wristRaiseDeg: number(current.wristRaiseDeg), graspsPerDay: number(current.graspsPerDay) });
+    return settingsProblem({ ...saved, stiffnessNm: number(current.stiffnessNm), gripN: number(current.gripN), wristRaiseDeg: number(current.wristRaiseDeg), graspsPerDay: number(current.graspsPerDay) });
   })();
   return <fieldset className="standard-fields" disabled={locked}>
     <legend>The wearer’s figures</legend>
@@ -298,7 +298,7 @@ function FiguresFields({ document, locked, onSettings, onEndField }: { document:
       })}
     </div>
     {problem ? <p className="standard-problem" role="alert">{problem}</p>
-      : <p className="measure-note">Starting values until a clinician measures the wearer’s: the pull with the wrist level, the stuck finger’s stiffness alone, and the grip with a spring scale hooked under a middle ring.</p>}
+      : <p className="measure-note">Starting values until a clinician measures the wearer’s: the stiffness as the torque that holds the knuckle straight with the wrist level, the stuck finger’s own, and the grip with a spring scale hooked under a middle ring.</p>}
   </fieldset>;
 }
 

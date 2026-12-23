@@ -12,7 +12,7 @@ import { ASSIST_DEFAULTS } from './assist';
 import { withHandAssistSettings } from './parts';
 import { StandardPanel } from './StandardPanel';
 import { fitCuff, makeStep, updateToStandard } from './standard';
-import { arm, assemblyFor, LOOSER_FINGER, measured } from './standardTestSupport';
+import { arm, assemblyFor, measured } from './standardTestSupport';
 
 afterEach(cleanup);
 
@@ -65,7 +65,7 @@ describe('the hand assist standard panel', () => {
 
   it('opens on the cuff once measured, with the code, what it decided and why', () => {
     const calls = open(assemblyFor(arm('arm-12')));
-    expect(screen.getByText(/^HS3-[0-9A-F]{4}-[0-9A-F]{4}$/)).toBeInTheDocument();
+    expect(screen.getByText(/^HS4-[0-9A-F]{4}-[0-9A-F]{4}$/)).toBeInTheDocument();
     expect(step(1)).toHaveAccessibleName(/done$/);
     expect(step(2)).toHaveAttribute('aria-current', 'step');
     expect(within(panel()).getByRole('heading', { level: 3 })).toHaveTextContent('Fit the forearm cuff');
@@ -85,7 +85,7 @@ describe('the hand assist standard panel', () => {
   it('makes each group of pieces in turn', () => {
     const calls = open(fitCuff(assemblyFor(arm('arm-12'))));
     expect(within(panel()).getByRole('heading', { level: 3 })).toHaveTextContent('Size the finger rings and linings');
-    expect(screen.getByRole('table', { name: 'Each ring, made round its lining' }).querySelectorAll('tbody tr')).toHaveLength(9);
+    expect(screen.getByRole('table', { name: 'Each ring, made round its lining' }).querySelectorAll('tbody tr')).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: 'Make the rings and linings' }));
     expect(calls.onMake).toHaveBeenCalledWith('rings');
     fireEvent.click(step(4));
@@ -94,31 +94,34 @@ describe('the hand assist standard panel', () => {
   });
 
   it('says what fails and what to change, and leaves the export until it passes', () => {
-    // At the starting pull, a relaxed stroke hand's, only the strongest spring opens the large hand, and the wearer
-    // cannot close it against that spring.
-    const calls = open(built(assemblyFor(arm('arm-24'))));
+    // A wearer who grips only 0.5 N at a middle ring cannot close the large hand against its springs.
+    const calls = open(built(withHandAssistSettings(assemblyFor(arm('arm-24')), { ...ASSIST_DEFAULTS, gripN: 0.5 })));
     expect(within(panel()).getByRole('heading', { level: 3 })).toHaveTextContent('Check the springs, the grip and the skin');
     expect(step(6)).toHaveAccessibleName(/fails$/);
-    expect(panel()).toHaveTextContent('7 of 15 checks fail');
+    expect(panel()).toHaveTextContent('1 of 13 checks fail');
     const checks = screen.getByRole('list', { name: 'Every check, the springs, the grip and finger force first' });
     expect(within(checks).getAllByRole('listitem').slice(0, 2).map(item => item.querySelector('strong')!.textContent)).toEqual(['Springs open the hand', 'Effort to close the hand']);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Pull that straightens a finger (N)' }), { target: { value: '0.4' } });
-    expect(calls.onSettings).toHaveBeenCalledWith(expect.objectContaining({ openPullN: 0.4 }), 'figures.openPullN');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Grip at a middle ring (N)' }), { target: { value: '3' } });
+    expect(calls.onSettings).toHaveBeenCalledWith(expect.objectContaining({ gripN: 3 }), 'figures.gripN');
     fireEvent.click(step(7));
     expect(screen.getByRole('button', { name: 'Export the parts' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Play the cup grab' })).toBeDisabled();
   });
 
   // The approved plan: a hand too stiff for the springs gets its figures shown plainly, with nothing powered offered.
-  it('says plainly when no spring fits a hand too stiff for them, and offers nothing powered', () => {
-    open(built(withHandAssistSettings(assemblyFor(arm('arm-12')), { ...ASSIST_DEFAULTS, openPullN: 12 })));
+  it('says plainly when no spring fits a hand too stiff for them, offers nothing powered, and takes a stiffness typed in N·m', () => {
+    // A severely spastic knuckle: about 0.55 N·m (Shi et al., Front Bioeng Biotechnol 2020).
+    const calls = open(built(withHandAssistSettings(assemblyFor(arm('arm-12')), { ...ASSIST_DEFAULTS, stiffnessNm: 0.55 })));
     expect(panel()).toHaveTextContent('None of the springs fits this hand within every limit');
     expect(screen.queryByRole('button', { name: /Wrist control/ })).toBeNull();
     expect(panel()).not.toHaveTextContent(/Wrist control|motion sensors/);
+    // The goal's figure is a stiffness at each knuckle, so that is what the clinician types.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Finger stiffness at each knuckle (N·m)' }), { target: { value: '0.06' } });
+    expect(calls.onSettings).toHaveBeenCalledWith(expect.objectContaining({ stiffnessNm: 0.06 }), 'figures.stiffnessNm');
   });
 
   it('keeps the export behind the clinician’s tick', () => {
-    const document = built(withHandAssistSettings(assemblyFor(arm('arm-12')), { ...ASSIST_DEFAULTS, ...LOOSER_FINGER }));
+    const document = built(assemblyFor(arm('arm-12')));
     const calls = open(document);
     expect(within(panel()).getByRole('heading', { level: 3 })).toHaveTextContent('Try the cup grab and export the parts');
     expect(screen.getByRole('button', { name: 'Export the parts' })).toBeDisabled();
@@ -129,15 +132,13 @@ describe('the hand assist standard panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play the cup grab' }));
     expect(ticked.onPlay).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Export the parts' }));
-    expect(ticked.onExport).toHaveBeenCalledWith(expect.objectContaining({ code: expect.stringMatching(/^HS3-/) }));
+    expect(ticked.onExport).toHaveBeenCalledWith(expect.objectContaining({ code: expect.stringMatching(/^HS4-/) }));
   });
 
   it('walks a large hand from its sizes to its parts, and a fix to the wearer’s figures keeps the checks in view', () => {
     render(<Harness start={withReference(assemblyFor(arm('arm-24')), { ...measured(arm('arm-24')), hand: undefined }) as AssemblyDocument} />);
     const title = () => within(panel()).getByRole('heading', { level: 3 });
-    // A clinician measured a looser finger than the starting pull, and a grip of 0.5 N: too weak to close the hand
-    // against its springs.
-    fireEvent.change(screen.getByRole('textbox', { name: 'Pull that straightens a finger (N)' }), { target: { value: String(LOOSER_FINGER.openPullN) } });
+    // A clinician measured a grip of 0.5 N: too weak to close the hand against its springs.
     fireEvent.change(screen.getByRole('textbox', { name: 'Grip at a middle ring (N)' }), { target: { value: '0.5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use the simulated hand, 218 mm by 99 mm' }));
     expect(title()).toHaveTextContent('Fit the forearm cuff');
@@ -149,13 +150,13 @@ describe('the hand assist standard panel', () => {
       fireEvent.click(screen.getByRole('button', { name: made }));
       expect(title()).toHaveTextContent(next);
     }
-    expect(panel()).toHaveTextContent('1 of 15 checks fail');
+    expect(panel()).toHaveTextContent('1 of 13 checks fail');
     // The wearer's grip measured again, typed: the view stays where it is typed. The grip changes no piece.
     fireEvent.change(screen.getByRole('textbox', { name: 'Grip at a middle ring (N)' }), { target: { value: '3' } });
     expect(title()).toHaveTextContent('Check the springs, the grip and the skin');
     // The field stays under the typing hand when this keystroke makes the last check pass.
     expect(screen.getByRole('textbox', { name: 'Grip at a middle ring (N)' })).toBeInTheDocument();
-    expect(panel()).toHaveTextContent('All 15 checks pass. This design is to the standard.');
+    expect(panel()).toHaveTextContent('All 13 checks pass. This design is to the standard.');
     fireEvent.click(screen.getByRole('button', { name: 'Next step' }));
     expect(screen.getByRole('button', { name: 'Play the cup grab' })).toBeEnabled();
   });

@@ -11,7 +11,7 @@ import { matrixPose, poseMatrix } from '../../precision/mates';
 import { resolvePart, type AssemblyDocument } from '../../precision/documents';
 import { AXIS_HEIGHT_MM } from '../armShape';
 import { coilSlideMm, type AssistFigures, type CableTables, type HandAssistSettings } from './assist';
-import { cablePath, coilMiddle, type DeviceLayout } from './device';
+import { cablePath, pulleyRun, type DeviceLayout } from './device';
 import { FINGERS, poseHand, toRadians, type Finger, type HandModel, type HandPose, type PosedHand } from './handShape';
 import { handAssistRecord, placeOf, posedMatrix } from './parts';
 
@@ -258,11 +258,11 @@ export function posedAssembly(scene: HandScene, assembly: AssemblyDocument, stat
   };
 }
 
-/** The cable of each finger at a moment, in the world, its end on its coil's axle where the coil has rolled to. */
+/** The cable of each finger at a moment, in the world, round its pulley where the carrier has rolled to and back to the
+ * end wall. */
 export function cablesAt(scene: HandScene, state: SimState): Record<Finger, Vector3[]> {
   return Object.fromEntries(FINGERS.map(finger => {
-    const points = cablePath(scene.layout, finger, state.posed).points;
-    points[points.length - 1] = coilMiddle(scene.layout, finger, state.slideMm[finger]).applyMatrix4(state.posed.forearm);
-    return [finger, points];
+    const round = pulleyRun(scene.layout, finger, state.slideMm[finger]).map(point => point.applyMatrix4(state.posed.forearm));
+    return [finger, [...cablePath(scene.layout, finger, state.posed).points.slice(0, -1), ...round]];
   })) as Record<Finger, Vector3[]>;
 }

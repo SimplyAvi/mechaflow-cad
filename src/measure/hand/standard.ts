@@ -1,4 +1,4 @@
-/* The hand assist standard, HS-3: one fixed path from a person's hand and forearm to the parts of a hand assist on the
+/* The hand assist standard, HS-4: one fixed path from a person's hand and forearm to the parts of a hand assist on the
  * back of the hand and forearm, moved by cables and springs, with no motor: the springs hold the fingers open and the
  * wearer grips to close them. Seven steps, in order, each deciding from the measurements and from what the steps before
  * it decided, and each saying what it decided and why.
@@ -17,10 +17,10 @@ import {
   proposeCuff, settingsProblem as cuffProblem, shellRationale, startingSettings, updateCuff, type CuffLayout, type CuffSettings,
 } from '../cuff';
 import {
-  ASSIST_DEFAULTS, handAssist, mmHg, settingsProblem, SKIN, STARTING_PULL, WRIST_CLEAR_MM,
+  ASSIST_DEFAULTS, handAssist, mmHg, settingsProblem, SKIN, STARTING_STIFFNESS, WRIST_CLEAR_MM,
   type AssistFigures, type CableTables, type Check, type HandAssistSettings, type SpringOption as SpringFigures,
 } from './assist';
-import { BRIDGE, CABLE_ITEM_ID, PIECE, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type RingPlace } from './device';
+import { BRIDGE, CABLE_ITEM_ID, PIECE, PULLEY, TINE, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type RingPlace } from './device';
 import { digitNames, FINGERS, fingerNames, handModel, handProblem, type Digit, type HandModel } from './handShape';
 import {
   HAND_STANDARD_ID, groupTitles, HAND_RECIPE, handAssistPlan, handAssistSettingsOf, liningGrams, pendingHandAssist, pieceSummary, placedHandAssist, proposeHandAssist, rationale,
@@ -28,7 +28,7 @@ import {
   type PieceGroup, type PieceSummary, type PlacedPiece,
 } from './parts';
 
-export const STANDARD = { id: HAND_STANDARD_ID, name: 'Hand assist standard', prefix: 'HS3' } as const;
+export const STANDARD = { id: HAND_STANDARD_ID, name: 'Hand assist standard', prefix: 'HS4' } as const;
 
 export type StepId = 'measure' | 'cuff' | 'rings' | 'cables' | 'springs' | 'checks' | 'make';
 interface StepInfo {
@@ -81,7 +81,7 @@ export interface StandardInputs {
 
 export interface StandardDesign {
   inputs: StandardInputs;
-  /** HS3-XXXX-XXXX: the same for the same inputs, and different when any decision or any part differs. */
+  /** HS4-XXXX-XXXX: the same for the same inputs, and different when any decision or any part differs. */
   code: string;
   steps: StepDesign[];
   model: HandModel;
@@ -138,7 +138,7 @@ const count = (amount: number, one: string, many = `${one}s`) => `${amount} ${am
 const length = (mm: number, digits = 1): Value => ({ mm: round(mm, 2), digits });
 const words = (text: string): Value => ({ text });
 const sideName = (reference: MeasuredReference) => reference.arm === 'left' ? 'Left' : reference.arm === 'right' ? 'Right' : 'Not said, so drawn as a right hand';
-const ringName = (ring: RingPlace) => ring.role === 'thumb' ? 'Thumb ring' : `${fingerNames[ring.digit as Exclude<Digit, 'thumb'>]}, ${ring.role === 'guide' ? 'first ring' : 'middle ring'}`;
+const ringName = (ring: RingPlace) => ring.role === 'thumb' ? 'Thumb ring' : `${fingerNames[ring.digit as Exclude<Digit, 'thumb'>]}, middle ring`;
 /** The lines of a proposal's reasons that are about it alone: not the summary of checks, the power or the clinician. */
 const ownLines = (lines: string[]) => lines.filter(line => !/^(All \d+ checks pass|\d+ of \d+ checks fail|Nothing is powered|Not a medical device)/.test(line));
 
@@ -212,7 +212,7 @@ function measureStep({ reference, settings }: StandardInputs, model: HandModel):
       { label: 'Around the forearm, nearest the wrist', value: length(nearest.circumferenceMm, 0) },
       { label: 'Wrist, width', value: length(model.wrist.widthMm) },
       { label: 'Wrist, depth', value: length(model.wrist.depthMm) },
-      { label: 'Pull that straightens a finger', value: words(`${n(settings.openPullN)} N`) },
+      { label: 'Finger stiffness at each knuckle', value: words(`${n(settings.stiffnessNm, 3)} N·m`) },
       { label: 'Wearer’s grip at a middle ring', value: words(`${n(settings.gripN)} N`) },
       { label: 'Wrist raised in use', value: words(`${n(settings.wristRaiseDeg, 1)}°`) },
       { label: 'Grasps a day', value: words(String(settings.graspsPerDay)) },
@@ -230,9 +230,9 @@ function measureStep({ reference, settings }: StandardInputs, model: HandModel):
       fromReading ? 'The wrist’s width and depth come from the forearm reading nearest the wrist crease.' : 'No forearm reading is near the wrist crease, so the wrist’s width and depth come from the hand’s breadth.',
       'The forearm readings shape the cuff whose shell becomes the forearm piece. Nothing is drawn before the first reading or past the last.',
       starting
-        ? 'The pull, the grip, the raise and the grasps a day are the standard’s starting values. Measure the wearer’s with a clinician: the pull with the wrist level, the stuck finger’s stiffness alone, and the grip with a spring scale hooked under a middle ring.'
-        : 'The pull, the grip, the raise and the grasps a day are the wearer’s own, as entered.',
-      ...settings.openPullN === STARTING_PULL.newtons ? [`The starting pull, ${n(STARTING_PULL.newtons)} N, is ${STARTING_PULL.source}.`] : [],
+        ? 'The stiffness, the grip, the raise and the grasps a day are the standard’s starting values. Measure the wearer’s with a clinician: the stiffness with the wrist level, as the torque that holds the knuckle straight, and the grip with a spring scale hooked under a middle ring.'
+        : 'The stiffness, the grip, the raise and the grasps a day are the wearer’s own, as entered.',
+      ...settings.stiffnessNm === STARTING_STIFFNESS.nm ? [`The starting stiffness, ${n(STARTING_STIFFNESS.nm, 3)} N·m, is ${STARTING_STIFFNESS.source}.`] : [],
     ],
   };
 }
@@ -266,7 +266,7 @@ function ringsStep(layout: DeviceLayout, figures: AssistFigures, settings: HandA
   const rings = [...layout.rings].sort((a, b) => (a.digit === 'thumb' ? 1 : 0) - (b.digit === 'thumb' ? 1 : 0));
   return {
     decided: [
-      { label: 'Rings', value: words(`${layout.rings.length}: a first and a middle ring on each finger, and a thumb ring`) },
+      { label: 'Rings', value: words(`${layout.rings.length}: a middle ring on each finger, and a thumb ring`) },
       { label: 'Ring wall', value: length(PIECE.ringWallMm) },
       { label: 'Lining, soft TPU', value: length(PIECE.linerMm) },
       { label: 'Ease for the lining to slide in', value: length(PIECE.easeMm) },
@@ -295,16 +295,19 @@ function cablesStep(layout: DeviceLayout, figures: AssistFigures): Made {
       { label: 'Bridge at the wrist end of the back-of-hand piece', value: length(bridge.heightMm) },
       { label: 'Back-of-hand piece, long', value: length(layout.handPiece.lengthMm) },
       { label: 'Cable taken up as a finger straightens', value: { mmRange: [Math.min(...figures.fingers.map(item => item.travelMm)), Math.max(...figures.fingers.map(item => item.travelMm))], digits: 1 } },
+      { label: 'Tine tip above the middle ring’s tie', value: length(TINE.aboveMm, 0) },
+      { label: 'Cable’s lever at a straight knuckle', value: { mmRange: [figures.leverMm.rest, Math.max(...figures.fingers.map(item => item.leverMm.rest))], digits: 0 } },
       { label: 'Cable', value: words(cable?.name ?? CABLE_ITEM_ID) },
       { label: 'Cable diameter', value: length(layout.cableMm, 2) },
     ],
     tables: [{
       caption: 'Each finger’s cable',
-      columns: ['Path', 'Cut length', 'Taken up as it straightens'],
-      rows: figures.fingers.map(item => ({ label: fingerNames[item.finger], cells: [length(item.lengthMm), length(item.cutMm), length(item.travelMm)] })),
+      columns: ['Path', 'Cut length', 'Taken up as it straightens', 'Lever over the knuckle, straight', 'Least lever as it closes'],
+      rows: figures.fingers.map(item => ({ label: fingerNames[item.finger], cells: [length(item.lengthMm), length(item.cutMm), length(item.travelMm), length(item.leverMm.rest, 0), length(item.leverMm.least, 0)] })),
     }],
     why: [
-      'Each cable is tied to the middle ring, runs back through the first ring’s eyelet, over the knuckles on the linings’ tongues, each as high as the skin stands over that joint’s centre, along the channel under the cover of the back-of-hand piece, up through the bridge at its wrist end, over the back of the wrist and into its spring’s slot on the back of the forearm piece. Nothing crosses the palm.',
+      `Each cable is tied to the middle ring and rises from it to the eyelet at the tip of a tine on the cover of the back-of-hand piece, ${TINE.aboveMm} mm above the tie and ${Math.round(TINE.share * 100)}% of the way out from the knuckle. It runs back under the tine into the channel under the cover, up through the bridge at its wrist end, over the back of the wrist and into its spring’s slot on the back of the forearm piece. Nothing crosses the palm.`,
+      'Held up by the tine, the cable pulls the finger straight from well above its knuckle instead of lying on it, so a light spring holds a stiff finger. As the finger closes, the cable lies on the middle ring’s lining over the middle knuckle.',
       'The springs pull the cables back toward the elbow, which straightens the fingers. The wearer closes the hand by gripping against them, and letting go lets them open it again. Bending the wrist only rolls the coils along their slots.',
       tallest
         ? `The bridge is as tall as the standard allows, ${BRIDGE.mostMm} mm. Even so a cable comes near the back of the wrist bent down ${down}°: the checks say what follows.`
@@ -328,6 +331,7 @@ function springsStep(layout: DeviceLayout, figures: AssistFigures, settings: Han
       { label: 'Grip to close the hand', value: words(`up to ${n(figures.closeN)} N at a middle ring`) },
       { label: 'Pull on a finger at rest', value: words(`up to ${n(figures.restN)} N`) },
       { label: 'Spring housing starts, from the wrist crease', value: length(layout.housing.fromMm) },
+      { label: 'Pulley on each coil', value: words(`${PULLEY.designation} ball bearing: the coil travels half the cable, at about half its pull`) },
       { label: 'Coil travel', value: length(layout.housing.travelMm, 0) },
       { label: 'Lasts', value: words(`${spring.cycles.toLocaleString('en-US')} cycles, about ${figures.springMonths.toFixed(0)} months at ${settings.graspsPerDay} grasps a day`) },
     ],
@@ -372,14 +376,15 @@ function checksStep(figures: AssistFigures): Made {
 function exportStep(pieces: PieceSummary[], cuffPieces: StandardDesign['cuffPieces'], figures: AssistFigures): Made {
   // The forearm piece takes the cuff shell's place: of the cuff, only its liner is made as it is.
   const liner = cuffPieces.filter(item => item.role === 'liner');
-  const printed = pieces.filter(item => item.kind !== 'spring');
+  const bought = (item: PieceSummary) => item.kind === 'spring' || item.kind === 'pulley';
+  const printed = pieces.filter(item => !bought(item));
   const worn = printed.reduce((sum, item) => sum + item.count, 0) + liner.length;
-  const springs = pieces.find(item => item.kind === 'spring')!;
+  const springs = pieces.find(item => item.kind === 'spring')!, pulleys = pieces.find(item => item.kind === 'pulley')!;
   const cable = figures.fingers.reduce((sum, item) => sum + item.cutMm, 0);
   return {
     decided: [
       { label: 'Printed parts', value: words(`${printed.length + liner.length} parts, ${worn} pieces worn`) },
-      { label: 'Bought', value: words(`${counted(springs.count)} ${springLabel(figures.spring.itemId).replace(/spring$/, 'springs')} and HMPE cable`) },
+      { label: 'Bought', value: words(`${counted(springs.count)} ${springLabel(figures.spring.itemId).replace(/spring$/, 'springs')}, ${counted(pulleys.count).toLowerCase()} ${PULLEY.designation} ball bearings for the pulleys, and HMPE cable`) },
       { label: 'Cable to cut, all four', value: length(cable, 0) },
       { label: 'Print files', value: words('STL in millimetres, each with the clinician note in its header') },
     ],
@@ -388,7 +393,7 @@ function exportStep(pieces: PieceSummary[], cuffPieces: StandardDesign['cuffPiec
       columns: ['How many', 'Made by'],
       rows: [
         ...liner.map(item => ({ label: item.name, cells: [words('1'), words('Printing')] })),
-        ...pieces.map(item => ({ label: item.name, cells: [words(String(item.count)), words(item.kind === 'spring' ? 'Bought' : 'Printing')] })),
+        ...pieces.map(item => ({ label: item.name, cells: [words(String(item.count)), words(bought(item) ? 'Bought' : 'Printing')] })),
       ],
     }],
     why: [
@@ -445,8 +450,9 @@ export function standardProgress(assembly: AssemblyDocument, documents: readonly
     if (placed.length && cuffPlaced) {
       try {
         const plan = handAssistPlan(assembly, documents, design.inputs.settings);
-        staleAssist = plan.stale.length + plan.moved.length;
+        staleAssist = plan.stale.length + plan.moved.length + plan.added.length;
         for (const item of [...plan.stale, ...plan.moved]) staleGroups.add(groupOfKey(item.place.key));
+        for (const kind of plan.added) staleGroups.add(groupOfKey(kind));
         // Only what is made: a shell edited by hand stands for the forearm piece before the springs are made, and their
         // step replaces it with the forearm piece, so it is not kept as it is.
         edited.push(...plan.edited.filter(item => placedGroups.has(groupOfKey(item.place.key))).map(item => item.instance.name));

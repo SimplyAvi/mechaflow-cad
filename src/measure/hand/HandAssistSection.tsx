@@ -36,15 +36,15 @@ const attempt = <T,>(work: () => T): { value: T | null; problem: string } => {
 };
 
 /** A draft of the settings as typed: text where a number is being written. */
-type Draft = { openPullN: string; gripN: string; wristRaiseDeg: string; graspsPerDay: string; springItemId: string };
+type Draft = { stiffnessNm: string; gripN: string; wristRaiseDeg: string; graspsPerDay: string; springItemId: string };
 const draftOf = (settings: HandAssistSettings): Draft => ({
-  openPullN: String(settings.openPullN), gripN: String(settings.gripN), wristRaiseDeg: String(settings.wristRaiseDeg),
+  stiffnessNm: String(settings.stiffnessNm), gripN: String(settings.gripN), wristRaiseDeg: String(settings.wristRaiseDeg),
   graspsPerDay: String(settings.graspsPerDay), springItemId: settings.springItemId ?? '',
 });
 const settingsOf = (draft: Draft): HandAssistSettings => {
   const number = (text: string) => text.trim() ? Number(text) : Number.NaN;
   return {
-    openPullN: number(draft.openPullN), gripN: number(draft.gripN), wristRaiseDeg: number(draft.wristRaiseDeg),
+    stiffnessNm: number(draft.stiffnessNm), gripN: number(draft.gripN), wristRaiseDeg: number(draft.wristRaiseDeg),
     graspsPerDay: number(draft.graspsPerDay), springItemId: draft.springItemId || null,
   };
 };
@@ -79,7 +79,7 @@ export function HandAssistSection({ reference, document, documents, session, uni
   const plan = useMemo(() => assembly && settings && worked?.value && placed.length ? attempt(() => handAssistPlan(assembly, documents, settings, worked.value!)).value : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as above.
     [assembly, asked, worked, placed.length, documents]);
-  const changes = plan ? plan.stale.length + plan.moved.length + plan.missing.length : 0;
+  const changes = plan ? plan.stale.length + plan.moved.length + plan.missing.length + plan.added.length : 0;
 
   const setHand = (key: 'lengthMm' | 'breadthMm', value: number | null) => session.change(next => {
     next.hand = { ...(next.hand ?? { lengthMm: null, breadthMm: null }), [key]: value };
@@ -125,7 +125,7 @@ export function HandAssistSection({ reference, document, documents, session, uni
 
     {shown && !handMissing && palmSide && <>
       <div className="measure-grid" role="group" aria-label="The wearer’s figures">
-        {field('openPullN', 'Pull that straightens a finger (N)', ASSIST_LIMITS.openPullN)}
+        {field('stiffnessNm', 'Finger stiffness at each knuckle (N·m)', ASSIST_LIMITS.stiffnessNm)}
         {field('gripN', 'Grip at a middle ring (N)', ASSIST_LIMITS.gripN)}
         {field('wristRaiseDeg', 'Wrist raised in use (°)', ASSIST_LIMITS.wristRaiseDeg)}
         {field('graspsPerDay', 'Grasps a day', ASSIST_LIMITS.graspsPerDay)}
@@ -136,7 +136,7 @@ export function HandAssistSection({ reference, document, documents, session, uni
           </select>
         </label>
       </div>
-      <p className="measure-note">The pull, the grip and the raise are starting values: measure the wearer’s, with a clinician. Measure the pull with the wrist level: the stuck finger’s stiffness alone, as the relaxed wrist’s own pull is added for you. Measure the grip with a spring scale hooked under a middle ring.</p>
+      <p className="measure-note">The stiffness, the grip and the raise are starting values: measure the wearer’s, with a clinician. Measure the stiffness with the wrist level, as the torque that holds the knuckle straight: the stuck finger’s own, as the relaxed wrist’s pull is added for you. Measure the grip with a spring scale hooked under a middle ring.</p>
       {typedProblem && <p className="measure-problem" role="alert">{typedProblem}</p>}
       {worked?.problem && <p className="measure-problem" role="alert">{worked.problem}</p>}
       {figures && <Figures figures={figures} gripN={settings!.gripN} units={units} />}
@@ -175,7 +175,7 @@ export function HandAssistSection({ reference, document, documents, session, uni
 }
 
 /** The figures the design was asked for, then every check with its pass or fail. */
-const PLACES: Record<keyof Pressures, string> = { anchorKPa: 'middle ring', guideKPa: 'first ring', knuckleKPa: 'knuckle', middleKnuckleKPa: 'middle knuckle' };
+const PLACES: Record<keyof Pressures, string> = { anchorKPa: 'middle ring', middleKnuckleKPa: 'middle knuckle' };
 
 function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: number; units: Units }) {
   const id = useId();
@@ -185,6 +185,7 @@ function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: num
   return <div className="measure-hand-figures">
     <dl aria-label="What the design asks">
       <div><dt>Springs opening the hand</dt><dd>{figures.openSpareN >= 0 ? `${figures.openSpareN.toFixed(2)} N to spare` : `${(-figures.openSpareN).toFixed(2)} N short`}</dd></div>
+      <div><dt>Cable’s lever over a knuckle</dt><dd>{units.text('length', figures.leverMm.rest, { digits: 0 })} straight, {units.text('length', figures.leverMm.least, { digits: 0 })} or more as it closes</dd></div>
       <div><dt>Grip to close the hand</dt><dd>up to {figures.closeN.toFixed(2)} N at a middle ring, against {gripN} N</dd></div>
       <div><dt>Finger force at rest</dt><dd>{figures.restN.toFixed(2)} N, against {SKIN.fingerN.toFixed(2)} N</dd></div>
       <div><dt>Skin while gripping</dt><dd>up to {mmHg(kPa).toFixed(0)} mmHg, under a {PLACES[where]}</dd></div>
@@ -209,7 +210,7 @@ function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: num
 
 /** The pieces in the design, grouped as they were proposed. */
 function Pieces({ placed, locked, onOpenPart }: { placed: PlacedPiece[]; locked: boolean; onOpenPart: (part: PartDocument) => void }) {
-  // A part placed more than once, as the axles and the springs are, is listed once.
+  // A part placed more than once, as the carriers, the bearings and the springs are, is listed once.
   const seen = new Set<string>();
   const unique = placed.filter(item => !seen.has(item.part.versionId) && seen.add(item.part.versionId));
   return <details className="measure-how">

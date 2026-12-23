@@ -13,7 +13,6 @@ import { PIECE, poseAt } from './device';
 import { boneSkinDepthMm, outsideOval, skinSpan } from './fit';
 import { poseHand, toRadians } from './handShape';
 import { fitBody, groupFrames, manifest, parseHandAssets, poseSkin } from './lifelike';
-import { handScene, simAt } from './sim';
 import { skinClearance } from './skin';
 import { arm, assemblyFor } from './standardTestSupport';
 import { inputsOf, standardDesign } from './standard';
@@ -34,8 +33,6 @@ const STRAIGHT = 0;
 const WRISTS_DEG = [-28, 0, 20, 35] as const, CLOSURES = [0, 0.25, 0.5, 0.75, 1] as const;
 
 const HANDS = [{ id: 'arm-01', size: 'small' }, { id: 'arm-12', size: 'median' }, { id: 'arm-24', size: 'large' }, { id: 'arm-14', size: 'right' }] as const;
-/** Printed rings on neighbouring fingers must stay this far apart so one does not catch the next. */
-const RING_APART_MM = 0.2;
 const GROUP_OF = (digit: string, segment: number) => manifest.groups.indexOf(`${digit}${segment}`);
 
 describe.each(HANDS)('the pieces on the $size simulated hand ($id)', ({ id }) => {
@@ -84,29 +81,6 @@ describe.each(HANDS)('the pieces on the $size simulated hand ($id)', ({ id }) =>
     expect(Number.isFinite(worst.hand)).toBe(true);
   });
 
-  it('keeps each first ring apart from the first ring on the next finger through the cup grab', () => {
-    const NEXT = [['index', 'middle'], ['middle', 'ring'], ['ring', 'little']] as const;
-    const first = (digit: string) => layout.rings.find(ring => ring.digit === digit && ring.role === 'guide')!;
-    const scene = handScene(model, layout, design.tables, design.figures, design.inputs.settings);
-    let least = Infinity, where = '';
-    for (let i = 0; i <= 40; i++) {
-      const at = scene.durationS * i / 40, { posed } = simAt(scene, at);
-      for (const [a, b] of NEXT) {
-        const one = first(a), two = first(b);
-        const frames = groupFrames(posed), toOne = frames[GROUP_OF(a, one.segment)]!, toTwo = frames[GROUP_OF(b, two.segment)]!.clone().invert();
-        for (let along = 0; along <= 8; along++) for (let k = 0; k < 72; k++) {
-          const angle = 2 * Math.PI * k / 72;
-          const p = new Vector3(-(one.fromMm + one.lengthMm * along / 8), one.outerMm / 2 * Math.cos(angle), one.outerMm / 2 * Math.sin(angle)).applyMatrix4(toOne).applyMatrix4(toTwo);
-          // The distance from this point of one ring's outer face to the other ring's solid, a short cylinder along -x.
-          const past = Math.max(two.fromMm + p.x, -p.x - (two.fromMm + two.lengthMm), 0), out = Math.hypot(p.y, p.z) - two.outerMm / 2;
-          const gap = past === 0 ? out : out > 0 ? Math.hypot(past, out) : past;
-          if (gap < least) { least = gap; where = `${a} and ${b} ${at.toFixed(1)} s into the grab`; }
-        }
-      }
-    }
-    expect(least, `first rings closest, ${where}, mm`).toBeGreaterThan(RING_APART_MM);
-  });
-
   it('reads the same pass in plain words from the fit, which the standard’s check reports', () => {
     expect(skinClearance(layout, toRadians(35)).clearMm).toBeGreaterThan(-0.5);
     const check = design.figures.checks.find(item => item.id === 'nothing-through-skin')!;
@@ -118,17 +92,16 @@ describe.each(HANDS)('the pieces on the $size simulated hand ($id)', ({ id }) =>
 describe('a ring’s size comes from the skin’s cross-section', () => {
   it('is the circle round the bone that holds the skin under the ring, which a middle finger’s wider-than-round section sets', () => {
     const { layout } = standardDesign(inputsOf(assemblyFor(arm('arm-12')))!);
-    const ring = layout.rings.find(item => item.digit === 'middle' && item.role === 'guide')!;
-    const span = skinSpan(layout.model, 'middle', 0, ring.fromMm, ring.lengthMm);
-    expect(ring.boreMm - 2 * (PIECE.linerMm + PIECE.easeMm)).toBeCloseTo(20.9, 1);
-    // The first rings sit past the web between fingers, so the index finger's first ring is round the finger; a ring over the web would measure the web's width, about 26 mm.
-    const index = layout.rings.find(item => item.digit === 'index' && item.role === 'guide')!;
-    expect(index.skinMm).toBeCloseTo(21.7, 1);
+    const ring = layout.rings.find(item => item.digit === 'middle' && item.role === 'anchor')!;
+    const span = skinSpan(layout.model, 'middle', 1, ring.fromMm, ring.lengthMm);
+    // Read off the lifelike skin of the median hand, held straight: under its middle ring the middle finger is 21.9 mm
+    // across and 16.7 mm deep, so the ring is as wide as the finger, not as round as its mean.
+    expect(ring.boreMm - 2 * (PIECE.linerMm + PIECE.easeMm)).toBeCloseTo(21.9, 0);
     // The old size, the mean of the finger's width and depth, is smaller than the skin where it is widest.
-    const bone = layout.model.fingers.middle.segments[0];
+    const bone = layout.model.fingers.middle.segments[1];
     expect(ring.skinMm).toBeGreaterThan((bone.widthMm + bone.depthMm) / 2);
     // A point of the skin's own edge is on the skin; one a millimetre out is outside it.
-    expect(boneSkinDepthMm(layout.model, 'middle', 0, { x: -ring.fromMm - ring.lengthMm / 2, y: 0, z: span.halfDepthMm + 1 })).toBeLessThan(0);
-    expect(boneSkinDepthMm(layout.model, 'middle', 0, { x: -ring.fromMm - ring.lengthMm / 2, y: 0, z: 0 })).toBeGreaterThan(4);
+    expect(boneSkinDepthMm(layout.model, 'middle', 1, { x: -ring.fromMm - ring.lengthMm / 2, y: 0, z: span.halfDepthMm + 1 })).toBeLessThan(0);
+    expect(boneSkinDepthMm(layout.model, 'middle', 1, { x: -ring.fromMm - ring.lengthMm / 2, y: 0, z: 0 })).toBeGreaterThan(4);
   });
 });

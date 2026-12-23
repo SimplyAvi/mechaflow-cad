@@ -13,14 +13,13 @@ import { ASSIST_DEFAULTS, assistFigures, coilSlideMm, settingsProblem, SPRINGS }
 import { cableLength, cablePath, coilMiddle, poseAt, WRIST_DOWN_DEG } from './device';
 import { FINGERS, fingertip, handModel, handProblem, poseHand, toRadians } from './handShape';
 import {
-  assistFor, wornWith, GROUPS, handAssistPlan, handAssistRecord, handAssistSettingsOf, isHandAssistEdited, PALM_CUFF_NEEDED, proposeHandAssist,
+  assistFor, wornWith, GROUPS, handAssistPlan, handAssistRecord, handAssistSettingsOf, isHandAssistEdited, PALM_CUFF_NEEDED, placeOf, proposeHandAssist,
   springLabel, updateHandAssist,
 } from './parts';
 import { handScene, simAt } from './sim';
 import { forearmSections, restView, simFrame, simView } from './view';
 import { skinClearance } from './skin';
-import { relaxedPull, wristPullN } from './wristPull';
-import { LOOSER_FINGER } from './standardTestSupport';
+import { relaxedPull, wristTorqueNm } from './wristPull';
 
 /** A sample arm's true sizes typed in as readings, with its hand, as a quick stand-in for photo measuring. */
 function typedIn(id: string, hand?: { lengthMm: number; breadthMm: number }): MeasuredReference {
@@ -64,9 +63,7 @@ describe('the hand', () => {
 // open the fingers, so the wearer pushes forward to close the hand and lets go to open it, with the palm clear.
 describe('the springs open the hand and the wearer closes it', () => {
   const reference = typedIn('arm-12');
-  // A wearer whose grip can close the hand against its springs.
-  const wearer = { ...ASSIST_DEFAULTS, ...LOOSER_FINGER };
-  const { layout, tables, figures } = assistFor(cuffed(reference), wearer);
+  const { layout, tables, figures } = assistFor(cuffed(reference), ASSIST_DEFAULTS);
 
   it('runs every cable over the back of the hand, the wrist and the forearm, never the palm', () => {
     const rest = poseHand(layout.model, poseAt(layout.model, 0, 0));
@@ -84,17 +81,17 @@ describe('the springs open the hand and the wearer closes it', () => {
       const back = frame.clone().invert();
       return (point: Vector3) => point.clone().applyMatrix4(back);
     };
-    for (const [wristDeg, closure] of [[0, 1], [WRIST_DOWN_DEG, 1], [WRIST_DOWN_DEG, 0], [wearer.wristRaiseDeg, 0], [wearer.wristRaiseDeg, 1]] as const) {
+    for (const [wristDeg, closure] of [[0, 1], [WRIST_DOWN_DEG, 1], [WRIST_DOWN_DEG, 0], [ASSIST_DEFAULTS.wristRaiseDeg, 0], [ASSIST_DEFAULTS.wristRaiseDeg, 1]] as const) {
       const posed = poseHand(layout.model, poseAt(layout.model, toRadians(wristDeg), closure));
       for (const finger of FINGERS) {
         const path = cablePath(layout, finger, posed), { points } = path;
-        if (closure === 1) expect(Math.min(...path.wrapRad)).toBeGreaterThan(0);
+        if (closure === 1) expect(path.wrapRad).toBeGreaterThan(0);
         // Round the middle knuckle: above the first bone, which that joint turns about.
         const firstBone = into(posed.fingers[finger][0]);
-        for (const point of points.slice(1, path.guideAt)) expect(firstBone(point).z).toBeGreaterThan(0);
-        // Round the knuckle and along the back-of-hand piece: above the knuckle.
+        for (const point of points.slice(1, path.tipAt)) expect(firstBone(point).z).toBeGreaterThan(0);
+        // From the tine's tip along the back-of-hand piece: above the knuckle.
         const hand = into(posed.hand), knuckleZ = layout.model.fingers[finger].knuckle.z;
-        for (const point of points.slice(path.guideAt + 1, path.leavesHandAt + 1)) expect(hand(point).z).toBeGreaterThan(knuckleZ);
+        for (const point of points.slice(path.tipAt, path.leavesHandAt + 1)) expect(hand(point).z).toBeGreaterThan(knuckleZ);
         // From the hand over the back of the wrist to its spring, along every straight run too: above the wrist's axis.
         const forearm = into(posed.forearm), run = points.slice(path.leavesHandAt);
         for (const [i, from] of run.slice(0, -1).entries()) {
@@ -119,16 +116,30 @@ describe('the springs open the hand and the wearer closes it', () => {
     }
   });
 
+  // The captain's choice on this change's plan: a pulley at each spring, so the longer cable a tine pays out fits the
+  // forearm piece.
+  it('rolls each coil half as far as its finger pays out cable, round a pulley that takes about half the spring’s pull', () => {
+    const { model } = layout;
+    for (const finger of FINGERS) {
+      const paidOut = cableLength(layout, finger, poseAt(model, 0, 1)) - cableLength(layout, finger, poseAt(model, 0, 0));
+      const rolled = coilMiddle(layout, finger, coilSlideMm(tables, finger, 0, 0)).distanceTo(coilMiddle(layout, finger, coilSlideMm(tables, finger, 0, 1)));
+      expect(rolled).toBeCloseTo(paidOut / 2, 0);
+    }
+    // The two legs share the spring's pull, and the bearing passes 98% of the tension round it (The Crosby Group's
+    // sheave table), so the finger's leg gets at most 0.98 / 1.98 of it, less again for the bends on the way.
+    expect(figures.restN).toBeLessThan(figures.spring.forceN * 0.98 / 1.98);
+  });
+
   it('opens the hand by the springs alone and lets the wearer close it with their grip, with the lightest spring that does', () => {
     expect(figures.openSpareN).toBeGreaterThanOrEqual(0);
-    expect(figures.closeN).toBeLessThanOrEqual(wearer.gripN);
+    expect(figures.closeN).toBeLessThanOrEqual(ASSIST_DEFAULTS.gripN);
     expect(figures.chosen).toBe(true);
     expect(figures.spring).toBe(figures.springs.find(option => option.opens)!.spring);
     const passes = (id: string) => figures.checks.find(check => check.id === id)?.pass;
     expect([passes('springs-open'), passes('close-effort'), passes('finger-force'), passes('steady-pressure')]).toEqual([true, true, true, true]);
     expect(figures.checks.every(check => check.basis.length > 10)).toBe(true);
     // A grip weaker than the springs fails, and says so.
-    const weak = assistFigures(layout, { ...wearer, gripN: 0.5 }, tables).checks.find(check => check.id === 'close-effort')!;
+    const weak = assistFigures(layout, { ...ASSIST_DEFAULTS, gripN: 0.5 }, tables).checks.find(check => check.id === 'close-effort')!;
     expect(weak.pass).toBe(false);
   });
 
@@ -170,13 +181,15 @@ describe('the relaxed wrist pulls the fingers shut', () => {
   const { layout, figures } = assistFor(cuffed(reference), { ...ASSIST_DEFAULTS, wristRaiseDeg: 35 });
 
   it('adds to the pull the cable must give, the most on the finger the wrist curls most', () => {
-    const pull = (degrees: number) => wristPullN(layout, 'middle', degrees);
-    expect(pull(0)).toBe(0);
-    expect(pull(35)).toBeGreaterThan(pull(20));
+    const torque = (degrees: number) => wristTorqueNm(layout, 'middle', degrees);
+    expect(torque(0)).toEqual([0, 0]);
+    expect(torque(35)[0]).toBeGreaterThan(torque(20)[0]);
     const [index, middle, ring] = ['index', 'middle', 'ring'].map(finger => figures.fingers.find(item => item.finger === finger)!);
-    // Typed from the table for the median hand: a third to two thirds of a newton on the middle finger, next to none on the ring finger.
-    expect(middle!.wristPullN).toBeGreaterThan(0.3);
-    expect(middle!.wristPullN).toBeLessThan(0.8);
+    // Typed from the table for the median hand: MyoHand's middle finger is pulled 0.0066 N·m at its knuckle at 35°, about
+    // 0.008 N·m at this hand's size, which the cable beats over a lever of 44 to 60 mm: a tenth to a fifth of a newton.
+    // Next to none on the ring finger.
+    expect(middle!.wristPullN).toBeGreaterThan(0.1);
+    expect(middle!.wristPullN).toBeLessThan(0.25);
     expect(middle!.wristPullN).toBeGreaterThan(index!.wristPullN);
     expect(ring!.wristPullN).toBeLessThan(0.01);
     // The springs must beat it on top of the stuck finger's stiffness, and say so.
@@ -195,10 +208,10 @@ describe('the relaxed wrist pulls the fingers shut', () => {
     expect(at80.text).toMatch(/wrist is raised 80° but a wrist goes 70° up at most/);
   });
 
-  it('keeps every cable outside the skin, and fails it when the eyelets sit on the bone', () => {
+  it('keeps every cable outside the skin, and fails it when the tie sits on the bone', () => {
     expect(figures.checks.find(check => check.id === 'nothing-through-skin')).toMatchObject({ pass: true });
     expect(skinClearance(layout, toRadians(35)).clearMm).toBeGreaterThan(2);
-    // The tie and the eyelet moved down onto the bone's own axis: the cable then runs through the finger.
+    // The tie moved down onto the bone's own axis: the cable then runs through the finger.
     const sunk = { ...layout, routes: Object.fromEntries(FINGERS.map(finger => [finger, layout.routes[finger].map(point => /^\w+:\d$/.test(point.frame) ? { ...point, local: point.local.clone().setZ(0) } : point)])) as typeof layout.routes };
     const check = assistFigures(sunk, ASSIST_DEFAULTS).checks.find(item => item.id === 'nothing-through-skin')!;
     expect(check.pass).toBe(false);
@@ -262,6 +275,25 @@ describe('the hand assist parts', () => {
     expect(handAssistPlan(replaced, [], ASSIST_DEFAULTS)).toMatchObject({ stale: [], moved: [], missing: [] });
   });
 
+  // The captain's choice on this change's plan: a design whose coils turned on axles gets a carrier and a pulley for each.
+  it('gives springs made to the last standard a carrier and a pulley in place of each axle when updated', () => {
+    const worn = acceptAll(proposed);
+    const kind = (instance: AssemblyDocument['instances'][number]) => placeOf(instance)?.key.split('#')[0];
+    // As the last standard left them: the coils on axles, with no pulleys.
+    const axles = worn.parts.map(part => handAssistRecord(part)?.piece === 'coil-carrier'
+      ? { ...part, metadata: { ...part.metadata, handAssist: { ...handAssistRecord(part)!, piece: 'coil-axle' } } } : part);
+    const before: AssemblyDocument = {
+      ...worn, parts: axles,
+      instances: worn.instances.filter(instance => kind(instance) !== 'pulley').map(instance => kind(instance) === 'coil-carrier'
+        ? { ...instance, metadata: { ...instance.metadata, handAssist: { ...placeOf(instance)!, key: placeOf(instance)!.key.replace('coil-carrier', 'coil-axle') } } } : instance),
+    };
+    expect(handAssistPlan(before, [], ASSIST_DEFAULTS)).toMatchObject({ added: ['coil-carrier', 'pulley'], obsolete: expect.arrayContaining([expect.anything()]) });
+    const updated = updateHandAssist(before, [], ASSIST_DEFAULTS);
+    const kinds = updated.instances.map(kind);
+    expect([kinds.filter(item => item === 'coil-axle').length, kinds.filter(item => item === 'coil-carrier').length, kinds.filter(item => item === 'pulley').length]).toEqual([0, 4, 4]);
+    expect(handAssistPlan(updated, [], ASSIST_DEFAULTS)).toMatchObject({ stale: [], moved: [], missing: [], added: [], obsolete: [] });
+  });
+
   it('puts the forearm piece in the shell’s place when an update makes the springs, keeping a shell edited by hand unless asked', () => {
     const springs = (proposed.proposals as Proposal[]).find(item => item.id.endsWith(':springs'))!;
     const made = acceptProposals(proposed, (proposed.proposals as Proposal[]).filter(item => item.status === 'pending' && item !== springs).map(item => item.id));
@@ -286,11 +318,9 @@ describe('the hand assist parts', () => {
 
 describe('the cup grab', () => {
   const reference = typedIn('arm-12');
-  // A wearer whose grip can close the hand against its springs.
-  const wearer = { ...ASSIST_DEFAULTS, ...LOOSER_FINGER };
-  const worn = acceptAll(proposeHandAssist(cuffed(reference), wearer));
-  const { layout, tables, figures } = assistFor(worn, wearer);
-  const scene = handScene(layout.model, layout, tables, figures, wearer);
+  const worn = acceptAll(proposeHandAssist(cuffed(reference), ASSIST_DEFAULTS));
+  const { layout, tables, figures } = assistFor(worn, ASSIST_DEFAULTS);
+  const scene = handScene(layout.model, layout, tables, figures, ASSIST_DEFAULTS);
   const forearm = forearmSections(layout.model, reference);
 
   it('opens on the person wearing it, every piece named, and shows the linings out', () => {

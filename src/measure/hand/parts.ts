@@ -9,7 +9,7 @@
  * of the hand carries it, so the motion simulation moves it with the wrist and the fingers. Nothing here is powered.
  * See docs/hand-assist.md. */
 
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { libraryPartDocument } from '../../library/part';
 import {
   canonicalJson, identity, isBought, newPart, referenceTo, resolvePart,
@@ -17,6 +17,7 @@ import {
   type PrintSetup, type Proposal, type ProposalParameter, type SketchEntity, type SketchFeature, type SketchPoint,
 } from '../../precision/documents';
 import { editDocument } from '../../precision/documentFile';
+import { frameUv, planeFramesOf } from '../../precision/planes';
 import { digest } from '../../precision/exports';
 import { matrixPose, poseMatrix } from '../../precision/mates';
 import type { GivenValues, Recipe } from '../../precision/recipes';
@@ -25,27 +26,32 @@ import { CUFF_MATERIALS, cuffPart, cuffPlacement, cuffSettingsOf, isCuffEdited, 
 import { drawnAs, madeAs } from '../handEdits';
 import { ASSIST_DEFAULTS, assistLayout, handAssist, settingsProblem, SKIN, SPRINGS, type AssistFigures, type HandAssistSettings } from './assist';
 import {
-  CABLE_ITEM_ID, coilMiddle, frameOf, HOUSING_CORNERS, PIECE, poseAt, slotDirection, slotMiddle, WRIST_DOWN_DEG, wornCuff,
+  CABLE_ITEM_ID, coilMiddle, frameOf, HOUSING_CORNERS, PIECE, poseAt, PULLEY, PULLEY_ITEM_ID, pulleyEndsAt, pulleyMiddle, slotDirection, TINE, WRIST_DOWN_DEG, wornCuff,
   type DeviceLayout, type FrameName, type RingPlace,
 } from './device';
 import { FINGERS, fingerNames, handModel, handProblem, poseHand, type Digit, type Finger } from './handShape';
 
 export const HAND_RECIPE = 'hand-assist';
 
-/** Every kind of piece, each its own part. The springs are bought, from the library. */
-export type PieceKind = 'guide-ring' | 'anchor-ring' | 'thumb-ring' | 'ring-lining' | 'hand-shell' | 'cable-cover' | 'hand-lining'
-  | 'forearm-piece' | 'coil-axle' | 'spring';
-/** Pieces an earlier standard made that this one does not: a housing bonded to the cuff and its end cap. An update
- * takes them out, as the forearm piece holds the springs now. */
-type RetiredKind = 'spring-housing' | 'end-cap';
+/** Every kind of piece, each its own part. The springs and the pulleys' bearings are bought, from the library. */
+export type PieceKind = 'anchor-ring' | 'thumb-ring' | 'ring-lining' | 'hand-shell' | 'cable-cover' | 'hand-lining'
+  | 'forearm-piece' | 'coil-carrier' | BoughtKind;
+type BoughtKind = 'spring' | 'pulley';
+/** Pieces an earlier standard made that this one does not: a housing bonded to the cuff and its end cap, which the
+ * forearm piece's housing replaced, the ring on each finger's first bone that the cable ran through, which the cover's
+ * tines replaced, and the axle each coil turned on, which its carrier replaced. An update takes them out, with the
+ * first rings' linings. */
+type RetiredKind = 'spring-housing' | 'end-cap' | 'guide-ring' | 'coil-axle';
 /** Which proposal adds a piece: rings, their linings, the back-of-hand piece, its lining, the springs at the cuff. */
 export type PieceGroup = 'rings' | 'ring-linings' | 'hand-piece' | 'hand-lining' | 'springs';
 const groupOf: Readonly<Record<PieceKind | RetiredKind, PieceGroup>> = {
   'guide-ring': 'rings', 'anchor-ring': 'rings', 'thumb-ring': 'rings', 'ring-lining': 'ring-linings',
   'hand-shell': 'hand-piece', 'cable-cover': 'hand-piece', 'hand-lining': 'hand-lining',
-  'forearm-piece': 'springs', 'coil-axle': 'springs', spring: 'springs', 'spring-housing': 'springs', 'end-cap': 'springs',
+  'forearm-piece': 'springs', 'coil-carrier': 'springs', spring: 'springs', pulley: 'springs', 'spring-housing': 'springs', 'end-cap': 'springs',
+  'coil-axle': 'springs',
 };
-const groupOfPlace = (place: HandAssistPlace): PieceGroup | undefined => groupOf[place.key.split(/[:#]/)[0] as PieceKind];
+const kindOfPlace = (place: HandAssistPlace) => place.key.split(/[:#]/)[0] as PieceKind | RetiredKind;
+const groupOfPlace = (place: HandAssistPlace): PieceGroup | undefined => groupOf[kindOfPlace(place)];
 /** The forearm piece's key: there is one, in the cuff shell's place. */
 const FOREARM_KEY = 'forearm-piece#0';
 export const GROUPS: readonly PieceGroup[] = ['rings', 'ring-linings', 'hand-piece', 'hand-lining', 'springs'];
@@ -53,7 +59,7 @@ export const GROUPS: readonly PieceGroup[] = ['rings', 'ring-linings', 'hand-pie
 /** What the hand assist made of a part, kept on the part. */
 export interface HandAssistRecord {
   measurementId: string;
-  piece: Exclude<PieceKind, 'spring'> | RetiredKind;
+  piece: Exclude<PieceKind, BoughtKind> | RetiredKind;
   /** The finger or thumb a ring or a ring's lining is on. */
   digit: Digit | null;
   /** What a lining lines. */
@@ -69,7 +75,7 @@ export function handAssistRecord(part: PartDocument): HandAssistRecord | null {
     && typeof record.made === 'string' ? record as HandAssistRecord : null;
 }
 /** The hand assist standard the parts are made to, stamped in each part's record. */
-export const HAND_STANDARD_ID = 'HS-3';
+export const HAND_STANDARD_ID = 'HS-4';
 export const isHandAssistEdited = (part: PartDocument): boolean => madeAs(part) !== handAssistRecord(part)?.made;
 const drawnOf = (part: PartDocument): string => digest(canonicalJson([drawnAs(part), part.body?.color ?? null, part.material, part.manufacturing ?? null]));
 
@@ -79,7 +85,8 @@ export interface HandAssistPlace {
   /** The piece and which one: stable across remakes, so a remade part keeps its component. */
   key: string;
   frame: FrameName;
-  /** The finger whose cable moves it, for a coil and its axle, which roll along their slot as the cable moves. */
+  /** The finger whose cable moves it, for a coil, its carrier and its pulley, which roll along their slot as the cable
+   * moves. */
   coil: Finger | null;
 }
 export function placeOf(instance: AssemblyInstance): HandAssistPlace | null {
@@ -220,6 +227,8 @@ const RIGID = CUFF_MATERIALS.shell, SOFT = CUFF_MATERIALS.tpu;
 /** The linings sage, apart from the skin they lie on and the cuff's tan liner, so each shows where it is and comes out. */
 const COLORS = { rigid: '#356caa', cover: '#4b83c4', lining: '#8fbf9f' } as const;
 const standing: PrintSetup = { process: 'fdm', buildDirection: [1, 0, 0], layerHeightMm: 0.2, infillPercent: 100 };
+/** Standing on its wrist end, for the cover: its tines rise from the knuckle end. */
+const standingTinesUp: PrintSetup = { ...standing, buildDirection: [-1, 0, 0] };
 const flat: PrintSetup = { process: 'fdm', buildDirection: [0, 0, 1], layerHeightMm: 0.2, infillPercent: 100 };
 
 interface Drawn { name: string; features: PartFeature[]; body: string; color: string; material: { materialId: string; name: string }; manufacturing: PrintSetup }
@@ -237,7 +246,7 @@ function ringShape(part: PartDocument, place: RingPlace, key: string): Drawn {
   sketch.circle([0, R], place.boreMm);
   sketch.circle([0, R + d], PIECE.eyeletHoleMm);
   const done = sketch.done();
-  const name = place.role === 'thumb' ? 'Thumb ring' : `${fingerNames[place.digit as Finger]}, ${place.role === 'guide' ? 'first' : 'middle'} ring`;
+  const name = place.role === 'thumb' ? 'Thumb ring' : `${fingerNames[place.digit as Finger]}, middle ring`;
   return { name, features: [done, extrude(`${key}/ring`, 'Ring', done.id, place.lengthMm)], body: `${key}/ring`, color: COLORS.rigid, material: RIGID, manufacturing: standing };
 }
 /** Where a ring sits in its bone's frame. */
@@ -263,7 +272,7 @@ function liningShape(part: PartDocument, place: RingPlace, layout: DeviceLayout,
   const features: PartFeature[] = [section, { id: `${key}/sleeve`, kind: 'revolve', name: 'Sleeve', sketchId: section.id, axisId: axis, angleDeg: 360, metadata: {} }];
   if (place.role === 'anchor') {
     // On over the middle knuckle as far as the cable wraps it, bent right over.
-    const reach = place.fromMm - PIECE.lipWidthMm + layout.knuckleMm[place.digit as Finger][1] * 1.7;
+    const reach = place.fromMm - PIECE.lipWidthMm + layout.middleKnuckleMm[place.digit as Finger] * 1.7;
     const width = Math.min(8, 0.6 * place.bearingMm);
     const plane = `${key}/tongue-plane`;
     // Drawn side on and extruded across, from one side of the finger to the other. It starts on the lip's top, which it
@@ -276,7 +285,7 @@ function liningShape(part: PartDocument, place: RingPlace, layout: DeviceLayout,
     // The XZ plane faces -y: set off by minus half the width, it is drawn at +y and extruded back across the finger.
     features.push(offsetPlane(plane, 'Tongue plane', datum(part, 'XZ'), -width / 2), outline, extrude(`${key}/tongue`, 'Tongue', outline.id, width));
   }
-  const name = `${place.role === 'thumb' ? 'Thumb ring' : `${fingerNames[place.digit as Finger]}, ${place.role === 'guide' ? 'first' : 'middle'} ring`} lining`;
+  const name = `${place.role === 'thumb' ? 'Thumb ring' : `${fingerNames[place.digit as Finger]}, middle ring`} lining`;
   return { name, features, body: `${key}/sleeve`, color: COLORS.lining, material: SOFT, manufacturing: standing };
 }
 const liningAt = (place: RingPlace) => new Matrix4().makeTranslation(-(place.fromMm + place.lengthMm) - PIECE.beadWidthMm, 0, -liningSizes(place).lipR);
@@ -310,7 +319,8 @@ function shellShape(part: PartDocument, layout: DeviceLayout, key: string): Draw
   };
 }
 
-/** The cover over the cable channel: a curved roof on two feet, open at both ends for the cables. */
+/** The cover over the cable channel: a curved roof on two feet, open at both ends for the cables, with a tine standing
+ * out from its knuckle end over each finger. */
 function coverShape(part: PartDocument, layout: DeviceLayout, key: string): Drawn {
   const { handPiece } = layout, round = handRound(layout), { oval } = round;
   const from = onJoin(oval, handPiece.coverDeg[0], handPiece.coverDeg[1]), to = onJoin(oval, handPiece.coverDeg[1], from);
@@ -332,48 +342,100 @@ function coverShape(part: PartDocument, layout: DeviceLayout, key: string): Draw
   sketch.line(back, otherFoot);
   along(sketch, round, otherFoot, fromFoot, from, handOut, start);
   const section = sketch.done();
-  return { name: 'Cable cover', features: [section, extrude(`${key}/cover`, 'Cover', section.id, handPiece.coverToMm)], body: `${key}/cover`, color: COLORS.cover, material: RIGID, manufacturing: standing };
+  return {
+    name: 'Cable cover', features: [section, extrude(`${key}/cover`, 'Cover', section.id, handPiece.coverToMm), ...tineFeatures(part, layout, key, roof)],
+    body: `${key}/cover`, color: COLORS.cover, material: RIGID, manufacturing: standingTinesUp,
+  };
 }
 
-/** Where the lining's top is across the hand, `u` from the middle toward the little finger: the direction it faces. */
-function topDirection(oval: Oval, u: number): number {
-  let low = 2, high = 178;
-  for (let i = 0; i < 50; i++) {
-    const middle = (low + high) / 2;
-    if (ovalPoint(oval, middle * DEG)[0] > u) low = middle; else high = middle;
+/** How steep a printed face may lean toward the bed, from level, and still print without support: under the 45° a
+ * printer holds, so the check that measures it passes with room. */
+const PRINT_LEAN = Math.tan(40 * DEG);
+
+/**
+ * Each finger's tine: a bar from the cover's knuckle end out over the finger to an eyelet at the tip, where the cable
+ * comes up from the middle ring and turns back under the bar into the channel. The bar runs straight from where the
+ * cable enters the channel to the tip, so it is drawn side on, on an upright plane through the two, and the eyelet is
+ * bored along it from the tip. The cover prints standing on its wrist end, so every face that looks back toward the
+ * cover leans no further than a printer holds: the block under the eyelet and the bar's root on the cover are
+ * chamfered.
+ */
+function tineFeatures(part: PartDocument, layout: DeviceLayout, key: string, roof: number): PartFeature[] {
+  const { handPiece } = layout, round = handRound(layout), toPart = handPieceAt(layout).invert();
+  const wall = PIECE.eyeletHoleMm / 2 + PIECE.eyeletWallMm, width = 2 * wall, cableR = layout.cableMm / 2;
+  // Every plane here is upright: each goes through points of these two sketches, one above the other.
+  const below = sketcher(`${key}/tine-points`, 'Tine points', datum(part, 'XY'));
+  const abovePlane = `${key}/tine-points-plane`, above = sketcher(`${key}/tine-points-above`, 'Tine points above', abovePlane);
+  const RISE = 10;
+  const tines = FINGERS.map(finger => {
+    const tip = handPiece.tips[finger].clone().applyMatrix4(toPart);
+    const [entryY] = at(round, handPiece.entriesDeg[finger], handOut + PIECE.channelMm / 2);
+    const middle = at(round, handPiece.entriesDeg[finger], roof + PIECE.coverWallMm / 2)[1];
+    const run: Uv = [tip.x, tip.y - entryY], S = Math.hypot(...run), d: Uv = [run[0] / S, run[1] / S];
+    const front: Uv = [tip.x + d[0], tip.y + d[1]];
+    const points = {
+      entry: below.point([0, entryY]), tip: below.point([tip.x, tip.y]), front: below.point(front),
+      side: below.point([front[0] - d[1] * width, front[1] + d[0] * width]),
+      tipAbove: above.point([tip.x, tip.y]), frontAbove: above.point(front),
+    };
+    return { finger, tip, entryY, middle, S, d, front, points };
+  });
+  const [lower, upper] = [below.done(), above.done()];
+  const features: PartFeature[] = [lower, offsetPlane(abovePlane, 'Tine points above plane', datum(part, 'XY'), RISE), upper];
+  const through = (id: string, name: string, a: string, b: string, c: string): PartFeature => ({
+    id, kind: 'plane', name, metadata: {},
+    definition: { kind: 'points', points: [{ kind: 'sketch-point', sketchId: lower.id, pointId: a }, { kind: 'sketch-point', sketchId: lower.id, pointId: b }, { kind: 'sketch-point', sketchId: upper.id, pointId: c }] },
+  });
+  for (const { finger, points } of tines) {
+    const name = fingerNames[finger];
+    features.push(
+      through(`${key}/${finger}-tine-plane`, `${name} tine plane`, points.entry, points.tip, points.tipAbove),
+      offsetPlane(`${key}/${finger}-tine-side-plane`, `${name} tine side plane`, `${key}/${finger}-tine-plane`, -width / 2),
+      through(`${key}/${finger}-eyelet-plane`, `${name} tine eyelet plane`, points.front, points.side, points.frontAbove),
+    );
   }
-  return (low + high) / 2;
+  const frames = planeFramesOf({ datumPlanes: part.datumPlanes, features });
+  const BLOCK_MM = 2, ROOT_MM = 12;
+  for (const { finger, tip, entryY, middle, S, d } of tines) {
+    const name = fingerNames[finger];
+    // Side on: s along the bar from the cable's entry to the tip, z up.
+    const at3 = ([s, z]: Uv): [number, number, number] => [d[0] * s, entryY + d[1] * s, z];
+    const under = tip.z + cableR + TINE.clearMm, top = under + TINE.barMm, rootTop = middle + TINE.barMm;
+    const slope = (top - rootTop) / S;
+    const chamfer = BLOCK_MM + (under - (tip.z - wall)) / PRINT_LEAN;
+    // Where the root's chamfer, rising from inside the cover's roof, meets the bar's top.
+    const rootS = (rootTop - middle - ROOT_MM * PRINT_LEAN) / (PRINT_LEAN - slope);
+    const side = frames.get(`${key}/${finger}-tine-side-plane`)!;
+    const outline = sketcher(`${key}/${finger}-tine-outline`, `${name} tine outline`, `${key}/${finger}-tine-side-plane`);
+    outline.polygon(([[S, tip.z - wall], [S - BLOCK_MM, tip.z - wall], [S - chamfer, under], [0, middle], [-ROOT_MM, middle], [rootS, rootTop + slope * rootS], [S, top]] as Uv[])
+      .map(point => frameUv(side, at3(point))));
+    const bar = outline.done();
+    const eyelet = frames.get(`${key}/${finger}-eyelet-plane`)!;
+    const bore = sketcher(`${key}/${finger}-eyelet-outline`, `${name} tine eyelet outline`, `${key}/${finger}-eyelet-plane`);
+    bore.circle(frameUv(eyelet, [tip.x + d[0], tip.y + d[1], tip.z]), PIECE.eyeletHoleMm);
+    const hole = bore.done();
+    features.push(
+      bar, extrude(`${key}/${finger}-tine`, `${name} tine`, bar.id, width),
+      hole, { id: `${key}/${finger}-eyelet`, kind: 'cut', name: `${name} tine eyelet`, sketchId: hole.id, depthMm: tidy(chamfer + 3), metadata: {} },
+    );
+  }
+  return features;
 }
 
-/** The soft lining inside the shell, with a tongue over each knuckle for the cable to lie on. */
+/** The soft lining inside the shell. */
 function handLiningShape(part: PartDocument, layout: DeviceLayout, key: string): Drawn {
-  const { handPiece, model } = layout, round = handRound(layout);
+  const { handPiece } = layout, round = handRound(layout);
   const band = bandSketch(`${key}/section`, 'Lining section', datum(part, 'YZ'), round, handPiece.shellDeg, 0, PIECE.handGapMm, 'round');
-  const features: PartFeature[] = [band, extrude(`${key}/lining`, 'Lining', band.id, handPiece.lengthMm)];
-  const toPiece = new Matrix4().makeRotationZ(handPiece.turnRad).setPosition(handPiece.originX, 0, AXIS_HEIGHT_MM).invert();
-  for (const finger of FINGERS) {
-    const knuckle = model.fingers[finger].knuckle.clone().applyMatrix4(toPiece);
-    const u = layout.ulnar * knuckle.y, width = Math.min(10, 0.6 * model.fingers[finger].segments[0].widthMm);
-    // From the middle of the lining up to where the cable lies, as far over the knuckle as the cable wraps it.
-    const bottom = at(round, topDirection(handPiece.oval, u), PIECE.handGapMm / 2)[1];
-    const topZ = knuckle.z + layout.knuckleMm[finger][0] + handPiece.liftMm;
-    const reach = knuckle.x - layout.knuckleMm[finger][0] * 1.3;
-    const plane = `${key}/${finger}-plane`;
-    const strip = sketcher(`${key}/${finger}-outline`, `${fingerNames[finger]} tongue outline`, plane);
-    strip.polygon([[reach, knuckle.y - width / 2], [4, knuckle.y - width / 2], [4, knuckle.y + width / 2], [reach, knuckle.y + width / 2]]);
-    const outline = strip.done();
-    features.push(offsetPlane(plane, `${fingerNames[finger]} tongue plane`, datum(part, 'XY'), bottom), outline,
-      extrude(`${key}/${finger}-tongue`, `${fingerNames[finger]} tongue`, outline.id, Math.max(PIECE.tongueMm, topZ - bottom)));
-  }
-  return { name: 'Back-of-hand lining', features, body: `${key}/lining`, color: COLORS.lining, material: SOFT, manufacturing: standing };
+  return { name: 'Back-of-hand lining', features: [band, extrude(`${key}/lining`, 'Lining', band.id, handPiece.lengthMm)], body: `${key}/lining`, color: COLORS.lining, material: SOFT, manufacturing: standing };
 }
 const handPieceAt = (layout: DeviceLayout) =>
   new Matrix4().makeRotationZ(layout.handPiece.turnRad).setPosition(layout.handPiece.originX, 0, AXIS_HEIGHT_MM).multiply(new Matrix4().makeTranslation(0, 0, -layout.handPiece.liftMm));
 
 /** The forearm piece: the cuff's shell as the cuff draws it, with the spring housing on its back, printed in one. The
  * housing is blended through its sections from inside the shell's wall, so the two are one solid. Each finger's coil
- * has a slot along the back, open at the elbow end, where the coil slides in and its strip hooks round the slot's floor;
- * the cable comes in through a hole in the end wall at the wrist end. */
+ * has a slot along the back, open at the elbow end, where the coil slides in on its carrier and its strip hooks round
+ * the slot's floor; the cable comes in through a hole in the end wall at the wrist end, over the pulley, and goes back
+ * out under it through a second hole, where its end is spliced into an eye too wide to pull back through. */
 function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: string, key: string): PartDocument {
   const { cuff, housing, ulnar } = layout;
   const shell = cuffPart(blank, measurementId, 'shell', cuff.settings, cuff.layout);
@@ -405,14 +467,18 @@ function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: 
       .map(([x, v]) => [x!, toPart([slot.u, v!])[1]] as Uv));
     const slotSketch = outline.done();
     const holePlane = `${key}/${finger}-hole-plane`;
-    const hole = sketcher(`${key}/${finger}-hole-outline`, `${name} cable hole outline`, holePlane);
-    hole.circle(toPart(slotMiddle(housing, slot, housing.fromMm)), layout.cableMm + 1);
-    const holeSketch = hole.done();
+    // A sketch's circles inside one another are its holes, so each hole has its own.
+    const [cableIn, cableBack] = pulleyEndsAt(layout, finger).map((end, i) => {
+      const hole = sketcher(`${key}/${finger}-${i ? 'return-' : ''}hole-outline`, `${name} ${i ? 'return' : 'cable'} hole outline`, holePlane);
+      hole.circle(toPart(end), layout.cableMm + 1);
+      return hole.done();
+    }) as [SketchFeature, SketchFeature];
     features.push(
       offsetPlane(plane, `${name} slot plane`, datum(blank, 'XZ'), -(y + housing.slotWidthMm / 2)), slotSketch,
       { id: `${key}/${finger}-slot`, kind: 'cut', name: `${name} slot`, sketchId: slotSketch.id, depthMm: tidy(housing.slotWidthMm), metadata: {} },
-      offsetPlane(holePlane, `${name} cable hole plane`, datum(blank, 'YZ'), housing.fromMm - 0.5), holeSketch,
-      { id: `${key}/${finger}-hole`, kind: 'cut', name: `${name} cable hole`, sketchId: holeSketch.id, depthMm: PIECE.capMm + 1, metadata: {} },
+      offsetPlane(holePlane, `${name} cable hole plane`, datum(blank, 'YZ'), housing.fromMm - 0.5),
+      cableIn, { id: `${key}/${finger}-hole`, kind: 'cut', name: `${name} cable hole`, sketchId: cableIn.id, depthMm: PIECE.capMm + 1, metadata: {} },
+      cableBack, { id: `${key}/${finger}-return-hole`, kind: 'cut', name: `${name} return hole`, sketchId: cableBack.id, depthMm: PIECE.capMm + 1, metadata: {} },
     );
   }
   const part: PartDocument = { ...shell, name: 'Forearm piece', features, metadata: {} };
@@ -423,21 +489,40 @@ function forearmPiece(blank: PartDocument, layout: DeviceLayout, measurementId: 
   return part;
 }
 
-/** The pin a coil turns on: the cable is tied round it, either side of the coil. */
-const axleLength = (layout: DeviceLayout) => layout.coil.widthMm + 2;
-function axleShape(part: PartDocument, layout: DeviceLayout, key: string): Drawn {
-  const sketch = sketcher(`${key}/outline`, 'Axle outline', datum(part, 'XY'));
-  sketch.circle([0, 0], layout.coil.insideMm - PIECE.axleClearMm);
-  const done = sketch.done();
-  return { name: 'Coil axle', features: [done, extrude(`${key}/axle`, 'Axle', done.id, axleLength(layout))], body: `${key}/axle`, color: COLORS.rigid, material: RIGID, manufacturing: flat };
+/** What a coil and its pulley ride on along their slot: a side plate from the pulley's middle to the coil's, along
+ * one wall of the slot, with a peg the bearing presses onto and a pin the coil turns on. Drawn with x along the slot
+ * from the pulley toward the coil and z across it from the plate's outer face. */
+function carrierShape(part: PartDocument, layout: DeviceLayout, key: string): Drawn {
+  const apart = coilMiddle(layout, 'index', 0).distanceTo(pulleyMiddle(layout, 'index', 0));
+  const plate = sketcher(`${key}/plate-outline`, 'Side plate outline', datum(part, 'XY'));
+  plate.slot([0, 0], [apart, 0], PULLEY.outerMm);
+  const plateSketch = plate.done();
+  const pegPlane = `${key}/peg-plane`;
+  const peg = sketcher(`${key}/peg-outline`, 'Bearing peg outline', pegPlane);
+  peg.circle([0, 0], PULLEY.boreMm - PIECE.pegClearMm);
+  const pegSketch = peg.done();
+  const pin = sketcher(`${key}/pin-outline`, 'Coil pin outline', pegPlane);
+  pin.circle([apart, 0], layout.coil.insideMm - PIECE.axleClearMm);
+  const pinSketch = pin.done();
+  return {
+    name: 'Coil carrier', body: `${key}/plate`, color: COLORS.rigid, material: RIGID, manufacturing: flat,
+    features: [
+      plateSketch, extrude(`${key}/plate`, 'Side plate', plateSketch.id, PIECE.cheekMm),
+      offsetPlane(pegPlane, 'Peg plane', datum(part, 'XY'), PIECE.cheekMm),
+      pegSketch, extrude(`${key}/peg`, 'Bearing peg', pegSketch.id, PULLEY.widthMm + 0.5),
+      pinSketch, extrude(`${key}/pin`, 'Coil pin', pinSketch.id, layout.coil.widthMm + 0.5),
+    ],
+  };
 }
-/** A coil's middle at rest in its slot, rolled back from the end wall by its rest slide, its axis across the slot, in
- * arm coordinates; `widthMm` long along z. */
-function coilAt(layout: DeviceLayout, finger: Finger, widthMm: number): Matrix4 {
-  const middle = coilMiddle(layout, finger, layout.housing.restSlideMm[finger]);
-  const across = new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(0, 1, 0));
-  return new Matrix4().compose(middle, across, new Vector3(1, 1, 1)).multiply(new Matrix4().makeTranslation(0, 0, -widthMm / 2));
+/** Where a carrier, its pulley or its coil goes at rest, rolled back from the end wall by its rest slide, in arm
+ * coordinates: x along the slot toward the elbow, y up from the slot's floor, z across it from `besideMm` inside the
+ * slot's wall where the carrier's plate lies, on the little finger's side for either hand. */
+function inCarrier(layout: DeviceLayout, finger: Finger, middle: Vector3, besideMm: number): Matrix4 {
+  const along = slotDirection(layout, finger), up = new Vector3(-along.z, 0, along.x), across = new Vector3(0, -layout.ulnar, 0);
+  const wall = layout.housing.slotWidthMm / 2 - PIECE.coilClearMm / 2 - besideMm;
+  return new Matrix4().makeBasis(along, up.multiplyScalar(layout.ulnar), across).setPosition(middle.clone().addScaledVector(across, -wall));
 }
+const atRest = (layout: DeviceLayout, finger: Finger) => layout.housing.restSlideMm[finger];
 
 /* ---- Building them ---- */
 
@@ -469,7 +554,7 @@ function filled(blank: PartDocument, drawn: Drawn, record: Omit<HandAssistRecord
 /** Every piece of the hand assist for a layout, each part blank from `blankFor`. */
 function pieces(layout: DeviceLayout, measurementId: string, spring: string, blankFor: (key: string) => PartDocument): Piece[] {
   const list: Piece[] = [];
-  const add = (key: string, kind: Exclude<PieceKind, 'spring'>, digit: Digit | null, lines: HandAssistRecord['lines'], shape: (part: PartDocument, key: string) => Drawn,
+  const add = (key: string, kind: Exclude<PieceKind, BoughtKind>, digit: Digit | null, lines: HandAssistRecord['lines'], shape: (part: PartDocument, key: string) => Drawn,
     places: Piece['places']) => {
     const blank = blankFor(key);
     const part = filled(blank, shape(blank, key), { measurementId, piece: kind, digit, lines });
@@ -477,7 +562,7 @@ function pieces(layout: DeviceLayout, measurementId: string, spring: string, bla
   };
   for (const place of layout.rings) {
     const frame: FrameName = `${place.digit}:${place.segment}`;
-    const kind = place.role === 'thumb' ? 'thumb-ring' : place.role === 'guide' ? 'guide-ring' : 'anchor-ring';
+    const kind = place.role === 'thumb' ? 'thumb-ring' : 'anchor-ring';
     add(`${kind}:${place.digit}`, kind, place.digit, null, (part, key) => ringShape(part, place, key), [{ frame, local: ringAt(place), coil: null, name: '' }]);
   }
   for (const place of layout.rings) {
@@ -493,14 +578,17 @@ function pieces(layout: DeviceLayout, measurementId: string, spring: string, bla
     key: 'forearm-piece', kind: 'forearm-piece', group: 'springs', digit: null, lines: null, part: forearm,
     places: [{ frame: 'forearm', local: poseMatrix(cuffPlacement(layout.cuff.layout)), coil: null, name: forearm.name }],
   });
-  add('coil-axle', 'coil-axle', null, null, (part, key) => axleShape(part, layout, key),
-    FINGERS.map(finger => ({ frame: 'forearm' as const, local: coilAt(layout, finger, axleLength(layout)), coil: finger, name: `Coil axle, ${fingerNames[finger].toLowerCase()}` })));
-  const bought = libraryPartDocument(spring);
-  const width = SPRINGS.find(item => item.itemId === spring)!.coil.widthMm;
-  list.push({
-    key: 'spring', kind: 'spring', group: 'springs', digit: null, lines: null, part: bought,
-    places: FINGERS.map(finger => ({ frame: 'forearm' as const, local: coilAt(layout, finger, width), coil: finger, name: `${bought.name}, ${fingerNames[finger].toLowerCase()}` })),
-  });
+  add('coil-carrier', 'coil-carrier', null, null, (part, key) => carrierShape(part, layout, key),
+    FINGERS.map(finger => ({ frame: 'forearm' as const, local: inCarrier(layout, finger, pulleyMiddle(layout, finger, atRest(layout, finger)), 0), coil: finger, name: `Coil carrier, ${fingerNames[finger].toLowerCase()}` })));
+  const bought = (kind: BoughtKind, itemId: string, middle: (finger: Finger) => Vector3) => {
+    const part = libraryPartDocument(itemId);
+    list.push({
+      key: kind, kind, group: 'springs', digit: null, lines: null, part,
+      places: FINGERS.map(finger => ({ frame: 'forearm' as const, local: inCarrier(layout, finger, middle(finger), PIECE.cheekMm), coil: finger, name: `${part.name}, ${fingerNames[finger].toLowerCase()}` })),
+    });
+  };
+  bought('pulley', PULLEY_ITEM_ID, finger => pulleyMiddle(layout, finger, atRest(layout, finger)));
+  bought('spring', spring, finger => coilMiddle(layout, finger, atRest(layout, finger)));
   return list;
 }
 
@@ -510,7 +598,7 @@ export interface PieceSummary { key: string; kind: PieceKind; group: PieceGroup;
 export function pieceSummary(layout: DeviceLayout, springItemId: string, measurementId = 'standard'): PieceSummary[] {
   return pieces(layout, measurementId, springItemId, key => blankPart(`standard:${key}`)).map(piece => ({
     key: piece.key, kind: piece.kind, group: piece.group, digit: piece.digit, name: piece.part.name, count: piece.places.length,
-    drawn: piece.kind === 'spring' ? springItemId : handAssistRecord(piece.part)!.drawn, part: piece.part,
+    drawn: piece.kind === 'spring' ? springItemId : piece.kind === 'pulley' ? PULLEY_ITEM_ID : handAssistRecord(piece.part)!.drawn, part: piece.part,
   }));
 }
 
@@ -551,15 +639,16 @@ export function posedMatrix(layout: DeviceLayout, instance: AssemblyInstance, po
 /** The numbers of a proposal, and where each came from. */
 function read(given: GivenValues) {
   const list: ProposalParameter[] = [];
-  const number = (name: string, label: string, fallback: number, unit: 'mm' | null): number => {
-    const chosen = given[`hand.${name}`];
+  const number = (name: string, label: string, fallback: number, unit: 'mm' | null, chosen = given[`hand.${name}`]): number => {
     const typed = chosen?.value ?? fallback;
     list.push({ name: `hand.${name}`, label, value: typed, unit, basis: chosen?.basis ?? 'defaulted' });
     const value = typeof typed === 'string' && !typed.trim() ? Number.NaN : Number(typed);
     if (!Number.isFinite(value)) throw Error(`${label} must be a number.`);
     return value;
   };
-  const openPullN = number('openPull', 'Pull that straightens a finger, N', ASSIST_DEFAULTS.openPullN, null);
+  const pull = given['hand.openPull'];
+  const stiffnessNm = number('stiffness', 'Finger stiffness at each knuckle, N·m', ASSIST_DEFAULTS.stiffnessNm, null,
+    given['hand.stiffness'] ?? (pull && { ...pull, value: stiffnessFromPull(Number(pull.value)) }));
   const gripN = number('grip', 'Wearer’s grip at a middle ring, N', ASSIST_DEFAULTS.gripN, null);
   const wristRaiseDeg = number('wristRaise', 'Wrist raised in use, degrees', ASSIST_DEFAULTS.wristRaiseDeg, null);
   const graspsPerDay = number('grasps', 'Grasps a day', ASSIST_DEFAULTS.graspsPerDay, null);
@@ -567,11 +656,17 @@ function read(given: GivenValues) {
   list.push({ name: 'hand.spring', label: 'Spring', value: springName ?? CHOSEN, unit: null, basis: given['hand.spring']?.basis ?? 'defaulted' });
   const springItemId = springName === undefined || springName === CHOSEN ? null : SPRINGS.find(item => springLabel(item.itemId) === springName)?.itemId;
   if (springItemId === undefined) throw Error(`Spring must be one of ${[CHOSEN, ...SPRINGS.map(item => springLabel(item.itemId))].join(', ')}.`);
-  const settings: HandAssistSettings = { openPullN, gripN, wristRaiseDeg, graspsPerDay, springItemId };
+  const settings: HandAssistSettings = { stiffnessNm, gripN, wristRaiseDeg, graspsPerDay, springItemId };
   const problem = settingsProblem(settings);
   if (problem) throw Error(problem);
   return { settings, list };
 }
+/** The cable ran this far above the knuckle in HS-3, m, on the median sample hand: the pull it took at the middle ring
+ * to straighten a finger, a figure HS-3 asked for, turned the knuckle over it. */
+const HS3_LEVER_M = 0.015;
+/** A finger's stiffness at its knuckle from the pull HS-3 asked for, N·m, to the thousandth. */
+const stiffnessFromPull = (pullN: number) => Number((pullN * HS3_LEVER_M).toFixed(3));
+
 /** The spring choices as the review form lists them. */
 export const CHOSEN = 'Chosen by the design';
 export const springLabel = (itemId: string): string => {
@@ -648,32 +743,32 @@ export function rationale(group: PieceGroup, layout: DeviceLayout, figures: Assi
   const cables = figures.fingers.map(item => `${fingerNames[item.finger].toLowerCase()} ${mm(item.cutMm)}`).join(', ');
   switch (group) {
     case 'rings': return [
-      'A ring on the first bone of each finger with an eyelet the cable runs through, and a ring on the middle bone that the cable is tied to. Each first ring sits past the web between fingers, at its own place along the bone, so neighbouring first rings stay apart through the cup grab.',
+      `A ring on the middle bone of each finger with an eyelet on top that the cable is tied to. From there the cable rises to a tine on the back-of-hand piece, so the first bone needs no ring.`,
       `Each ring is ${mm(PIECE.ringWallMm)} thick round a ${mm(PIECE.linerMm)} lining, with ${mm(PIECE.easeMm)} of ease so the lining slides in. A thumb ring holds the thumb out of the way, strapped to the back-of-hand piece with hook-and-loop.`,
       'They print standing on end, with no support.', ...common,
     ];
     case 'ring-linings': return [
       `A soft TPU sleeve in every ring, ${mm(PIECE.linerMm)} thick: a lip at the knuckle end stops it against the ring, and a bead at the other end snaps past the ring’s edge to hold it in. A middle ring’s lining runs on over the middle knuckle as a tongue, so the cable never lies on skin. They print standing on the bead, with no support: the lip’s underside is a cone the ring’s edge seats on.`,
-      `About ${grams.rings.toFixed(0)} g of TPU for all nine: a few cents at a typical $20 to $30 a kilogram of filament, so a lining is cheap to reprint rather than wash.`,
+      `About ${grams.rings.toFixed(0)} g of TPU for all ${layout.rings.length}: a few cents at a typical $20 to $30 a kilogram of filament, so a lining is cheap to reprint rather than wash.`,
       ...LINING_CARE.slice(0, 1), ...LINING_CARE.slice(1), ...common,
     ];
     case 'hand-piece': return [
-      `A shell over the back of the hand and round its little-finger edge, ending on the line of the knuckles, ${mm(layout.handPiece.lengthMm)} long. The cables run from the finger rings over the knuckles into the channel under its cover, up through a bridge ${mm(bridge.heightMm)} tall at its wrist end, over the back of the wrist and into the springs on the back of the forearm piece. Nothing crosses the palm.`,
+      `A shell over the back of the hand and round its little-finger edge, ending on the line of the knuckles, ${mm(layout.handPiece.lengthMm)} long. Each cable rises from its finger’s middle ring to the eyelet at the tip of a tine on the cover, ${mm(TINE.aboveMm)} above the ring’s tie, so it turns the knuckle with a long lever. It runs back under the tine into the channel under the cover, up through a bridge ${mm(bridge.heightMm)} tall at its wrist end, over the back of the wrist and into the springs on the back of the forearm piece. Nothing crosses the palm.`,
       `The springs pull the cables back toward the elbow, which straightens the fingers. The wearer closes the hand by gripping against them, with up to ${figures.closeN.toFixed(2)} N at a middle ring, and letting go lets them open it again. The bridge holds the cables off the back of the wrist as it bends down to ${Math.abs(WRIST_DOWN_DEG)}°.`,
-      'The cover snaps over the channel after the cables are laid in, so a cable can be replaced. Both print standing on end: the cover with no support, the curved shell with support where the printing check marks overhangs, as the cuff does.',
+      'The cover snaps over the channel after the cables are laid in, so a cable can be replaced. Both print standing on end: the cover on its wrist end with no support, the underside of each tine leaning no more than 40° from upright, and the curved shell with support where the printing check marks overhangs, as the cuff does.',
       `Cables: cut four lengths of the library’s HMPE cable (${CABLE_ITEM_ID}): ${cables}, with ${mm(40)} at each end for the splices.`,
       ...common,
     ];
     case 'hand-lining': return [
-      `A soft TPU lining under the shell, ${mm(PIECE.handGapMm)} thick, held by hook-and-loop dots, with a tongue over each knuckle that the cable lies on. It prints standing on end, with support where the printing check marks overhangs.`,
+      `A soft TPU lining under the shell, ${mm(PIECE.handGapMm)} thick, held by hook-and-loop dots. It prints standing on end, with no support.`,
       `About ${grams.hand.toFixed(0)} g of TPU: well under a dollar to reprint.`,
       ...LINING_CARE, ...common,
     ];
     case 'springs': return [
-      `The forearm piece is the cuff’s shell with the spring housing on its back, printed as one part: it takes the shell’s place, and the cuff’s soft liner stays separate so it comes out to wash. The housing has a slot along the back for each finger’s coil, and the cable comes in through a hole in the slot’s end wall at the wrist end.`,
-      `Each ${figures.spring.forceN} N constant-force spring turns on a printed axle the cable is tied to. The coil slides into its slot from the open elbow end, and its strip hooks round the slot’s floor there. The springs pull the cables back, holding the fingers open; the wearer grips to close the hand against them.`,
+      `The forearm piece is the cuff’s shell with the spring housing on its back, printed as one part: it takes the shell’s place, and the cuff’s soft liner stays separate so it comes out to wash. The housing has a slot along the back for each finger’s coil, and two holes in the slot’s end wall at the wrist end for the cable.`,
+      `Each ${figures.spring.forceN} N constant-force spring turns on the pin of a printed carrier, with a ${PULLEY.designation} ball bearing pressed onto the carrier’s peg in front of it as a pulley. The cable comes in through the upper hole, goes round the pulley and back out through the lower hole, where its end is spliced into an eye too wide to pull back through, so the coil travels half as far as the cable and pulls it with about half its force. The carrier slides into its slot from the open elbow end, and the coil’s strip hooks round the slot’s floor there. The springs pull the cables back, holding the fingers open; the wearer grips to close the hand against them.`,
       `${figures.chosen ? 'Chosen by the design: the lightest spring in the library that opens the hand, so it is the easiest to close and the gentlest at rest.' : 'Chosen by you.'} At rest it pulls a finger with up to ${figures.restN.toFixed(2)} N, against ${SKIN.fingerN.toFixed(2)} N (200 g) for a steady pull.`,
-      `Each coil can travel ${mm(layout.housing.travelMm)}. It lasts ${figures.spring.cycles.toLocaleString('en-US')} cycles: about ${figures.springMonths.toFixed(0)} months at ${settings.graspsPerDay} grasps a day. A worn one slides out of its slot and a new one slides in.`,
+      `Each carrier can travel ${mm(layout.housing.travelMm)}. A spring lasts ${figures.spring.cycles.toLocaleString('en-US')} cycles: about ${figures.springMonths.toFixed(0)} months at ${settings.graspsPerDay} grasps a day. A worn one slides out of its slot and a new one slides in.`,
       'The forearm piece prints lying down with the opening up, as the cuff shell does; the housing on its back then needs support, and the printing check says so.', ...common,
     ];
   }
@@ -733,13 +828,14 @@ const SETTINGS = 'handAssistSettings';
  * that kept every one of them was never given the wearer's own: it starts again from this standard's. Only HS-2 saved
  * the wrist's lift, which tells its figures apart. */
 const HS2_START: Readonly<Record<string, number>> = { openPullN: 1.2, wristEffortNm: 1, wristRaiseDeg: 35, graspsPerDay: 100 };
+const startedAt = (earlier: Record<string, unknown>, start: Readonly<Record<string, number>>) => Object.entries(start).every(([name, value]) => earlier[name] === value);
 
 /** The numbers the hand assist in an assembly was last made from, or the starting ones. */
 export function handAssistSettingsOf(assembly: AssemblyDocument): HandAssistSettings {
   const saved = assembly.metadata[SETTINGS] as { measurementId?: string; groupId?: string; settings?: Partial<HandAssistSettings> } | undefined;
   const earlier = saved?.settings as Record<string, unknown> | undefined;
-  if (saved?.measurementId === assembly.measuredReference?.id && earlier && 'wristEffortNm' in earlier
-    && Object.entries(HS2_START).every(([name, value]) => earlier[name] === value)) {
+  if (saved?.measurementId === assembly.measuredReference?.id && earlier
+    && 'wristEffortNm' in earlier && startedAt(earlier, HS2_START)) {
     return { ...ASSIST_DEFAULTS, springItemId: (earlier.springItemId as string | null | undefined) ?? null };
   }
   const settingsIn = (parameters: readonly ProposalParameter[], fallback: HandAssistSettings): HandAssistSettings => {
@@ -750,8 +846,11 @@ export function handAssistSettingsOf(assembly: AssemblyDocument): HandAssistSett
     }
   };
   if (saved?.measurementId === assembly.measuredReference?.id && saved?.settings) {
-    // Only the numbers there are now: one an earlier standard kept, as the wrist's lift, is left behind.
-    const kept = Object.fromEntries(Object.entries(ASSIST_DEFAULTS).map(([name, value]) => [name, saved.settings![name as keyof HandAssistSettings] ?? value])) as unknown as HandAssistSettings;
+    // Only the numbers there are now: one an earlier standard kept, as the wrist's lift, is left behind, and the pull
+    // HS-3 kept becomes the stiffness it stood for.
+    const pull = earlier?.openPullN;
+    const now: Partial<HandAssistSettings> = { ...typeof pull === 'number' && { stiffnessNm: stiffnessFromPull(pull) }, ...saved.settings };
+    const kept = Object.fromEntries(Object.entries(ASSIST_DEFAULTS).map(([name, value]) => [name, now[name as keyof HandAssistSettings] ?? value])) as unknown as HandAssistSettings;
     const built = proposalsIn(assembly).find(item => item.source.groupId === saved.groupId && item.source.parameters.length);
     return built ? settingsIn(built.source.parameters, kept) : kept;
   }
@@ -769,7 +868,7 @@ export function withHandAssistSettings(assembly: AssemblyDocument, settings: Han
 /** The settings as values the recipe reads, marked as the user's. */
 function givenBy(settings: HandAssistSettings): GivenValues {
   return {
-    'hand.openPull': { value: settings.openPullN, basis: 'edited' }, 'hand.grip': { value: settings.gripN, basis: 'edited' },
+    'hand.stiffness': { value: settings.stiffnessNm, basis: 'edited' }, 'hand.grip': { value: settings.gripN, basis: 'edited' },
     'hand.wristRaise': { value: settings.wristRaiseDeg, basis: 'edited' }, 'hand.grasps': { value: settings.graspsPerDay, basis: 'edited' },
     'hand.spring': { value: settings.springItemId ? springLabel(settings.springItemId) : CHOSEN, basis: 'edited' },
   };
@@ -829,6 +928,9 @@ export interface HandAssistPlan {
   obsolete: PlacedPiece[];
   /** Groups neither placed nor waiting for review. */
   missing: PieceGroup[];
+  /** Kinds of piece this standard has that none of a placed group's components are, as the carriers and pulleys springs
+   * made to an earlier standard did without. An update adds them. */
+  added: PieceKind[];
 }
 export function handAssistPlan(assembly: AssemblyDocument, documents: readonly CadDocument[], settings: HandAssistSettings,
   worked: ReturnType<typeof assistFor> = assistFor(assembly, settings, documents)): HandAssistPlan {
@@ -839,7 +941,8 @@ export function handAssistPlan(assembly: AssemblyDocument, documents: readonly C
   const stale = placedNow.filter(item => {
     const piece = now.get(item.place.key);
     if (!piece) return false;
-    return piece.kind === 'spring' ? item.part.source.kind !== 'library' || item.part.source.itemId !== figures.spring.itemId
+    const bought = piece.kind === 'spring' ? figures.spring.itemId : piece.kind === 'pulley' ? PULLEY_ITEM_ID : null;
+    return bought ? item.part.source.kind !== 'library' || item.part.source.itemId !== bought
       : handAssistRecord(item.part)?.drawn !== handAssistRecord(piece.part)?.drawn;
   });
   const there = new Set(placedNow.map(item => groupOfPlace(item.place)));
@@ -854,7 +957,10 @@ export function handAssistPlan(assembly: AssemblyDocument, documents: readonly C
     const piece = now.get(item.place.key);
     return piece && !stale.includes(item) && !samePose(item.instance, placed(layout, reference.id, piece, index(item), item.instance.id));
   });
-  return { stale, edited: [...stale, ...obsolete].filter(item => item.edited), moved, obsolete, missing };
+  // Only a kind none of the group has: a component the user took out of a group stays out.
+  const kinds = new Set(placedNow.map(item => kindOfPlace(item.place)));
+  const added = [...new Set([...now.values()].filter(piece => there.has(piece.group) && !kinds.has(piece.kind)).map(piece => piece.kind))];
+  return { stale, edited: [...stale, ...obsolete].filter(item => item.edited), moved, obsolete, missing, added };
 }
 
 /** Make the hand assist match the hand, the cuff and the numbers, in one step. A part edited by hand is left as it is
@@ -891,7 +997,7 @@ export function updateHandAssist(assembly: AssemblyDocument, documents: readonly
   });
   // The forearm piece takes the shell's component, so it is never added beside the shell, kept or replaced.
   const inShell = plan.stale.some(item => item.place.key === FOREARM_KEY);
-  for (const piece of fresh.filter(item => plan.missing.includes(item.group) && !(inShell && item.key === 'forearm-piece'))) {
+  for (const piece of fresh.filter(item => (plan.missing.includes(item.group) || plan.added.includes(item.kind)) && !(inShell && item.key === 'forearm-piece'))) {
     use(piece);
     instances = [...instances, ...piece.places.map((_, i) => placed(layout, reference.id, piece, i, identity()))];
   }
