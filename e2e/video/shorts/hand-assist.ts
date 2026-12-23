@@ -1,22 +1,25 @@
 /* Video 01 of the hand series, A hand assist worn on a lifelike hand. It opens on the simulated person wearing the assist
  * (a design made out of the film), then makes the design again on camera, step by step, and moves the cup grab with the
- * bar's time slider at the pace of the words. */
+ * bar's time slider at the pace of the words. Video 02 (hand-readout.ts) makes its design with the same steps. */
 import type { Locator, Page } from '@playwright/test';
 import type { StepContext } from '../../gate/types';
 import { newDesign, openWorkspace } from '../../journeys/shared';
 import { beat, cut, said, sentence, type Actions } from '../film';
 
-const panel = (page: Page) => page.getByRole('complementary', { name: 'Hand assist standard' });
-const grab = (page: Page) => page.getByRole('region', { name: 'Hand assist simulation' });
-const title = (page: Page) => panel(page).getByRole('heading', { level: 3 });
-const checks = (page: Page) => panel(page).getByRole('list', { name: 'Every check, wrist effort and finger force first' });
+export const panel = (page: Page) => page.getByRole('complementary', { name: 'Hand assist standard' });
+export const grab = (page: Page) => page.getByRole('region', { name: 'Hand assist simulation' });
+export const title = (page: Page) => panel(page).getByRole('heading', { level: 3 });
+export const checks = (page: Page) => panel(page).getByRole('list', { name: 'Every check, the springs, the grip and finger force first' });
+export const check = (page: Page, label: string) => checks(page).getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) });
 const slider = (page: Page) => grab(page).getByRole('slider', { name: 'Simulation time' });
 const stepButton = (page: Page, name: string) => grab(page).getByRole('list', { name: 'Steps' }).getByRole('button', { name, exact: true });
+
+export const ALL_PASS = 'All 15 checks pass. This design is to the standard.';
 
 /** Where each step of the cup grab starts, in seconds, read from the bar by visiting each step (so it is read inside cut, out of the film). */
 const starts: Record<string, number> = {};
 const readStarts = async (page: Page): Promise<void> => {
-  for (const name of ['Worn', 'Wrist up', 'Reach', 'Wrist down', 'Lift', 'Hold']) {
+  for (const name of ['Worn', 'Reach', 'Grip', 'Lift', 'Let go', 'Linings']) {
     await stepButton(page, name).click();
     starts[name] = Number(await slider(page).inputValue());
   }
@@ -25,8 +28,9 @@ const readStarts = async (page: Page): Promise<void> => {
 
 /** Moves the cup grab by its time slider, one slider position per arrow key with no pointer glide, from one step's start to
  * the next one's, between two fractions of the narration, so the hand moves steadily and is where the words say it is. The
- * grab stays paused; nothing here depends on how fast the page runs. */
-const moveGrab = async (page: Page, from: string, to: string, fromShare: number, toShare: number): Promise<void> => {
+ * grab stays paused; nothing here depends on how fast the page runs. With `past`, it ends one press into the next step, so
+ * the bar names it; without, one press short, still in the step it moved through. */
+const moveGrab = async (page: Page, from: string, to: string, fromShare: number, toShare: number, past = true): Promise<void> => {
   const start = starts[from]!, end = starts[to]!;
   const range = slider(page);
   const position = async () => Number(await range.inputValue());
@@ -34,8 +38,8 @@ const moveGrab = async (page: Page, from: string, to: string, fromShare: number,
   // The slider moves to the segment's start only when the last segment did not end there; the jump happens out of the film.
   if (Math.abs(await position() - start) > step) await cut(() => range.fill(String(start)));
   await range.evaluate((element) => element.focus());
-  // One press past the end, so the bar has entered the step the words name.
-  const presses = Math.ceil((end - start) / step) + 1;
+  // Counted from where the slider is, which may be one press into the step after the last segment's `past`.
+  const presses = Math.round((end - await position()) / step) + (past ? 1 : -1);
   for (let i = 1; i <= presses; i++) {
     await said(page, fromShare + (toShare - fromShare) * i / presses);
     await page.keyboard.press('ArrowRight');
@@ -43,7 +47,7 @@ const moveGrab = async (page: Page, from: string, to: string, fromShare: number,
 };
 
 /** Opens the cup grab paused at its first step. */
-const openGrab = async (page: Page, expect: StepContext['expect']): Promise<void> => {
+export const openGrab = async (page: Page, expect: StepContext['expect']): Promise<void> => {
   await panel(page).getByRole('button', { name: 'Play the cup grab', exact: true }).click();
   const toggle = grab(page).getByRole('button', { name: /^(Pause|Play)/ });
   if ((await toggle.textContent()) === 'Pause') await toggle.click();
@@ -57,13 +61,14 @@ const sampleArm = async ({ page, expect }: StepContext): Promise<Locator> => {
   return photos;
 };
 
-/** Starts a design for a person's left hand and picks sample arm 12. */
+/** Starts a design for a person's left forearm, wrist and fingers and picks sample arm 12. */
 const startDesign = async (context: StepContext, film: boolean): Promise<void> => {
   const { page } = context;
   const dialog = await newDesign(context);
   await dialog.getByRole('button', { name: 'Design for a person' }).click();
   if (film) await sentence(page, 1);
-  await dialog.getByRole('button', { name: 'Hand and fingers', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Forearm', exact: true }).click();
+  await dialog.getByRole('button', { name: /^Forearm, wrist and fingers/ }).click();
   await dialog.getByRole('button', { name: 'Continue' }).click();
   if (film) await sentence(page, 2);
   await dialog.getByRole('radio', { name: 'Left' }).check();
@@ -98,35 +103,41 @@ const fitCuff = async ({ page, expect }: StepContext, film: boolean): Promise<vo
   await expect(title(page)).toHaveText('Size the finger rings and linings');
 };
 
-/** The rings and linings, the hand piece and cables, the spring housing and springs. */
+/** The rings and linings, the hand piece and cables, the forearm piece and springs. */
 const makePieces = async ({ page, expect }: StepContext, film: boolean): Promise<void> => {
   let next = 0;
   for (const [make, after] of [
     ['Make the rings and linings', 'Route the cables'],
     ['Make the hand piece and route the cables', 'Choose the springs'],
-    ['Make the spring housing and springs', 'Check wrist effort and finger force'],
+    ['Make the forearm piece and springs', 'Check the springs, the grip and the skin'],
   ]) {
     if (film) await sentence(page, next++);
     await panel(page).getByRole('button', { name: make, exact: true }).click();
-    await expect(title(page)).toHaveText(after);
+    await expect(title(page)).toHaveText(after!, { timeout: 60_000 });
   }
 };
 
-/** Zooms the view in on the worn hand, so the cuff, rings, cables and springs fill the space under the bar. */
-const frameHand = async (page: Page): Promise<void> => {
+/** Zooms the view in on the worn hand, so the forearm piece, rings, cables and springs fill the space under the bar. */
+export const frameHand = async (page: Page): Promise<void> => {
   await page.mouse.move(640, 745);
   for (let i = 0; i < 2; i++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(150); }
 };
 
-/** The design as a person makes it, from the start screen to the cup grab open at Worn: made out of the film for the opening. */
-const build = async (context: StepContext): Promise<void> => {
+/** The design as a person makes it, from the start screen to the checks step with every check passing: made out of the film. */
+export const buildToChecks = async (context: StepContext): Promise<void> => {
   const { page, expect } = context;
   await openWorkspace(context);
   await startDesign(context, false);
   await readPhotos(context, false);
   await fitCuff(context, false);
   await makePieces(context, false);
-  await expect(panel(page)).toContainText('All 14 checks pass. This design is to the standard.');
+  await expect(panel(page)).toContainText(ALL_PASS);
+};
+
+/** The same, on to the cup grab open at Worn. */
+export const build = async (context: StepContext): Promise<void> => {
+  const { page, expect } = context;
+  await buildToChecks(context);
   await panel(page).getByRole('button', { name: 'Next step' }).click();
   await expect(title(page)).toHaveText('Try the cup grab and export the parts');
   await openGrab(page, expect);
@@ -138,13 +149,14 @@ export const handAssist: Actions = {
     actions: async (context) => {
       await cut(() => build(context));
       await sentence(context.page, 0, 0);
-      await sentence(context.page, 4);
+      await sentence(context.page, 5);
       await grab(context.page).locator('.hand-bar-power').hover();
     },
     check: async ({ page, expect }) => {
       await expect(grab(page)).toHaveAttribute('data-step', 'worn');
       await expect(grab(page)).toContainText('Nothing is powered');
-      await expect(grab(page)).toContainText('a ring with a soft lining on each finger');
+      await expect(grab(page)).toContainText('a soft-lined ring on each finger');
+      await expect(grab(page)).toContainText('nothing crosses the palm');
     },
   },
 
@@ -184,8 +196,8 @@ export const handAssist: Actions = {
   'hand-pieces': {
     actions: async (context) => makePieces(context, true),
     check: async ({ page, expect }) => {
-      await expect(title(page)).toHaveText('Check wrist effort and finger force');
-      await expect(panel(page)).toContainText('All 14 checks pass. This design is to the standard.');
+      await expect(title(page)).toHaveText('Check the springs, the grip and the skin');
+      await expect(panel(page)).toContainText(ALL_PASS);
     },
   },
 
@@ -194,19 +206,24 @@ export const handAssist: Actions = {
       await sentence(page, 0, 0);
       await checks(page).scrollIntoViewIfNeeded();
       await sentence(page, 2);
-      await checks(page).getByRole('listitem').filter({ hasText: 'Wrist effort to open' }).hover();
+      await check(page, 'Springs open the hand').hover();
       await sentence(page, 3);
-      await checks(page).getByRole('listitem').filter({ hasText: 'Nothing passes through the skin' }).hover();
+      await check(page, 'Effort to close the hand').hover();
+      await sentence(page, 4);
+      await check(page, 'Nothing in the palm').hover();
     },
     check: async ({ page, expect }) => {
-      await expect(checks(page).getByRole('listitem').filter({ hasText: 'Wrist effort to open' })).toContainText('relaxed wrist’s own pull shutting the fingers');
-      await expect(checks(page).getByRole('listitem').filter({ hasText: 'Nothing passes through the skin' })).toContainText('Pass');
+      await expect(panel(page)).toContainText(ALL_PASS);
+      await expect(check(page, 'Springs open the hand')).toContainText('relaxed wrist’s own pull');
+      await expect(check(page, 'Effort to close the hand')).toContainText(/takes up to 1\.\d\d N at a middle ring/);
+      await expect(check(page, 'Nothing in the palm')).toContainText('Pass');
     },
   },
 
-  'hand-open': {
+  'hand-reach': {
     actions: async ({ page, expect }) => {
-      // Opening the grab, reading where its steps start and zooming on the hand all happen out of the film, so the wrist rises as its sentence begins.
+      // Opening the grab, reading where its steps start and zooming on the hand all happen out of the film, so the hand
+      // moves as its sentence begins.
       await cut(async () => {
         await panel(page).getByRole('button', { name: 'Next step' }).click();
         await openGrab(page, expect);
@@ -214,21 +231,30 @@ export const handAssist: Actions = {
         await frameHand(page);
       });
       await sentence(page, 1);
-      await moveGrab(page, 'Wrist up', 'Reach', 0.05, 0.6);
-      await moveGrab(page, 'Reach', 'Wrist down', 0.62, 0.97);
+      await moveGrab(page, 'Reach', 'Grip', 0.2, 0.97);
     },
     check: async ({ page, expect }) => {
-      await expect(grab(page)).toContainText('Wrist down: the cables give back and the fingers close');
+      await expect(grab(page)).toContainText('Grip: the wearer pushes the fingers closed against the springs');
     },
   },
 
   'hand-cup': {
     actions: async ({ page }) => {
-      await moveGrab(page, 'Wrist down', 'Lift', 0, 0.5);
-      await moveGrab(page, 'Lift', 'Hold', 0.52, 0.9);
+      await moveGrab(page, 'Grip', 'Lift', 0, 0.68);
+      await moveGrab(page, 'Lift', 'Let go', 0.7, 0.97);
     },
     check: async ({ page, expect }) => {
-      await expect(grab(page)).toContainText('Held. The wrist did the work');
+      await expect(grab(page)).toContainText('Let go: the cup goes back down');
+    },
+  },
+
+  'hand-let-go': {
+    actions: async ({ page }) => {
+      await moveGrab(page, 'Let go', 'Linings', 0, 0.8, false);
+    },
+    check: async ({ page, expect }) => {
+      await expect(grab(page)).toHaveAttribute('data-step', 'release');
+      await expect(grab(page)).toContainText('The springs pull the cables back and open the fingers');
     },
   },
 
@@ -237,11 +263,11 @@ export const handAssist: Actions = {
       await sentence(page, 1);
       await grab(page).getByRole('button', { name: 'Show bones' }).click();
       await sentence(page, 2);
-      await moveGrab(page, 'Wrist up', 'Reach', 0.31, 0.97);
+      await moveGrab(page, 'Grip', 'Lift', 0.31, 0.97);
     },
     check: async ({ page, expect }) => {
       await expect(grab(page).getByRole('button', { name: 'Show bones' })).toHaveAttribute('aria-pressed', 'true');
-      await expect(grab(page)).toContainText('Reach: the wrist stays up, so the hand stays open');
+      await expect(grab(page)).toContainText('Lift: the wearer keeps gripping');
     },
   },
 
