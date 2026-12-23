@@ -397,9 +397,77 @@ jobs:
           echo "The design journeys: $RESULT"
           [ "$RESULT" = success ]
 
+  # The narrated videos' steps (docs/walkthrough-video.md) run here as tests, without recording or narration, so a change
+  # that breaks a video step fails this job instead of main. The walkthrough needs the same solver and backend as the
+  # design gate, and PrusaSlicer for its slice step, which runs under a headless display.
+  video-check:
+    name: Video steps
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        timeout-minutes: 3
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        timeout-minutes: 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Set up Node.js
+        timeout-minutes: 3
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install Python dependencies
+        timeout-minutes: 4
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[dev]'
+
+      - name: Install Node.js dependencies
+        timeout-minutes: 4
+        run: npm ci
+
+      - name: Install solvers, PrusaSlicer and a headless display
+        timeout-minutes: 9
+        uses: ./.github/actions/apt-install
+        with:
+          cache-name: video
+          packages: gmsh calculix-ccx prusa-slicer xvfb
+          playwright-browser: chromium
+
+      - name: Install headless Chromium
+        timeout-minutes: 4
+        run: npx playwright install --only-shell chromium
+
+      - name: Run the video steps as tests
+        timeout-minutes: 25
+        run: |
+          mkdir -p ci-logs
+          xvfb-run -a npm run video:check 2>&1 | tee ci-logs/video-check.log
+
+      - name: Upload logs
+        if: ${{ !success() }}
+        timeout-minutes: 3
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-check-logs
+          path: |
+            ci-logs/
+            video-out/test-results/
+            video-out/failures/
+          if-no-files-found: ignore
+          retention-days: 14
+
   explain:
     name: Why the run passed or failed
-    needs: [python-validation, frontend-tests, frontend-smoke, frontend-validation, design-gate-journey, design-acceptance]
+    needs: [python-validation, frontend-tests, frontend-smoke, frontend-validation, design-gate-journey, design-acceptance, video-check]
     # Also after a failure, a time limit or a newer push.
     if: always()
     runs-on: ubuntu-latest
