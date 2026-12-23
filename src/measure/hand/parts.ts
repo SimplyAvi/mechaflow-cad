@@ -828,10 +828,6 @@ const SETTINGS = 'handAssistSettings';
  * that kept every one of them was never given the wearer's own: it starts again from this standard's. Only HS-2 saved
  * the wrist's lift, which tells its figures apart. */
 const HS2_START: Readonly<Record<string, number>> = { openPullN: 1.2, wristEffortNm: 1, wristRaiseDeg: 35, graspsPerDay: 100 };
-/** The figures HS-3 started every design at, saved as if typed like HS-2's. A design that kept every one never had the
- * wearer's own and starts again from this standard's; its pull would otherwise become a stiffness a fifth of the
- * published one. HS-3 saved the pull that straightens a finger, which tells its figures apart. */
-const HS3_START: Readonly<Record<string, number>> = { openPullN: 0.4, gripN: 3, wristRaiseDeg: 20, graspsPerDay: 100 };
 const startedAt = (earlier: Record<string, unknown>, start: Readonly<Record<string, number>>) => Object.entries(start).every(([name, value]) => earlier[name] === value);
 
 /** The numbers the hand assist in an assembly was last made from, or the starting ones. */
@@ -839,7 +835,7 @@ export function handAssistSettingsOf(assembly: AssemblyDocument): HandAssistSett
   const saved = assembly.metadata[SETTINGS] as { measurementId?: string; groupId?: string; settings?: Partial<HandAssistSettings> } | undefined;
   const earlier = saved?.settings as Record<string, unknown> | undefined;
   if (saved?.measurementId === assembly.measuredReference?.id && earlier
-    && ('wristEffortNm' in earlier ? startedAt(earlier, HS2_START) : !('stiffnessNm' in earlier) && startedAt(earlier, HS3_START))) {
+    && 'wristEffortNm' in earlier && startedAt(earlier, HS2_START)) {
     return { ...ASSIST_DEFAULTS, springItemId: (earlier.springItemId as string | null | undefined) ?? null };
   }
   const settingsIn = (parameters: readonly ProposalParameter[], fallback: HandAssistSettings): HandAssistSettings => {

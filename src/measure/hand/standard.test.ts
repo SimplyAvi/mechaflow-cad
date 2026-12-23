@@ -102,7 +102,8 @@ describe('the hand assist standard', () => {
   // still open, a pull typed for the wearer read as a stiffness over the lever HS-3 turned the knuckle with.
   describe('a design made to HS-3', () => {
     // What HS-3 saved with every design: its starting figures, kept as if typed, and the pull that straightens a finger.
-    const HS3_SAVED = { openPullN: 0.4, gripN: 3, wristRaiseDeg: 20, springItemId: null, graspsPerDay: 100 };
+    // It started at 2 N, a relaxed stroke hand's 0.03 N·m over its 15 mm lever.
+    const HS3_SAVED = { openPullN: 2, gripN: 3, wristRaiseDeg: 20, springItemId: null, graspsPerDay: 100 };
     const madeToHs3 = (saved: typeof HS3_SAVED) => {
       let assembly = fitCuff(assemblyFor(arm('arm-12')));
       for (const step of ['rings', 'cables', 'springs'] as const) assembly = makeStep(assembly, step);
@@ -129,7 +130,12 @@ describe('the hand assist standard', () => {
     it('reads a pull typed for the wearer as the stiffness it stood for', () => {
       // 0.8 N at the middle ring over HS-3's 15 mm lever: 0.012 N·m at the knuckle.
       expect(handAssistSettingsOf(madeToHs3({ ...HS3_SAVED, openPullN: 0.8 }))).toEqual({ ...ASSIST_DEFAULTS, stiffnessNm: 0.012 });
-      expect(handAssistSettingsOf(madeToHs3({ ...HS3_SAVED, gripN: 5 }))).toEqual({ ...ASSIST_DEFAULTS, stiffnessNm: 0.006, gripN: 5 });
+      expect(handAssistSettingsOf(madeToHs3({ ...HS3_SAVED, gripN: 5 }))).toEqual({ ...ASSIST_DEFAULTS, gripN: 5 });
+    });
+
+    it('keeps a looser finger typed at the other figures HS-3 started at', () => {
+      // 0.4 N, a looser finger a clinician measured, over HS-3's 15 mm lever: 0.006 N·m, never the starting stiffness.
+      expect(handAssistSettingsOf(madeToHs3({ ...HS3_SAVED, openPullN: 0.4 }))).toEqual({ ...ASSIST_DEFAULTS, stiffnessNm: 0.006 });
     });
   });
 
