@@ -1,8 +1,8 @@
 // @vitest-environment node
 /* The hand assist standard worked out for a small, a median and a large simulated hand: the same inputs give the same
  * design and code every time, any change to an input changes it, every step says what it decided and why, the
- * starting pull says where it comes from, and a design takes the steps in order as its pieces are made, a right hand
- * included.
+ * starting stiffness says where it comes from, and a design takes the steps in order as its pieces are made, a right
+ * hand included.
  * The whole path in the app is the gate's hand-standard and hand-standard-right journeys. */
 import { describe, expect, it } from 'vitest';
 import { newAssembly, type Proposal } from '../../precision/documents';
@@ -11,7 +11,7 @@ import type { SampleArm } from '../sample/arms';
 import { updateCuff } from '../cuff';
 import { ASSIST_DEFAULTS, SPRINGS, type HandAssistSettings } from './assist';
 import { handAssistRecord, handAssistSettingsOf, springLabel, withHandAssistSettings } from './parts';
-import { arm, assemblyFor, FAIL_AT_THE_START, LOOSER_FINGER, measured } from './standardTestSupport';
+import { arm, assemblyFor, measured } from './standardTestSupport';
 import { fitCuff, inputsOf, makeStep, standardDesign, standardProgress, STEPS, updateToStandard, type StandardInputs } from './standard';
 
 const inputs = (arm: SampleArm, settings: Partial<HandAssistSettings> = {}): StandardInputs => {
@@ -19,50 +19,44 @@ const inputs = (arm: SampleArm, settings: Partial<HandAssistSettings> = {}): Sta
   return { ...found, settings: { ...found.settings, ...settings } };
 };
 
-/** Each hand, and what still fails on it for a wearer with a looser finger. */
 const HANDS = [
-  // The smallest hand's rings bear on so little skin that even the lightest spring presses it past the limits.
-  { id: 'arm-01', size: 'small', looser: ['anchor-pressure', 'guide-pressure', 'knuckle-pressure', 'middle-knuckle-pressure', 'steady-pressure'] },
-  { id: 'arm-12', size: 'median', looser: [] },
-  { id: 'arm-24', size: 'large', looser: [] },
+  // The smallest hand's middle rings bear on so little skin that the lightest spring that opens it presses past the limits.
+  { id: 'arm-01', size: 'small', fails: ['anchor-pressure', 'middle-knuckle-pressure', 'steady-pressure'] },
+  { id: 'arm-12', size: 'median', fails: [] },
+  { id: 'arm-24', size: 'large', fails: [] },
 ] as const;
 
-const failing = (design: ReturnType<typeof standardDesign>) => design.figures.checks.filter(check => !check.pass).map(check => check.id);
-
 describe('the hand assist standard', () => {
-  it.each(HANDS)('gives $id ($size) the same design every time, and says plainly what fails at the start and for a looser finger', ({ id, looser }) => {
+  it.each(HANDS)('gives $id ($size) the same design every time, and says plainly what fails', ({ id, fails }) => {
     const first = standardDesign(inputs(arm(id)));
     const again = standardDesign(inputs(arm(id)));
     expect(again.code).toBe(first.code);
-    expect(again.code).toMatch(/^HS3-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    expect(again.code).toMatch(/^HS4-[0-9A-F]{4}-[0-9A-F]{4}$/);
     expect(JSON.stringify(again.steps)).toBe(JSON.stringify(first.steps));
-    expect(failing(first)).toEqual(FAIL_AT_THE_START);
-    expect(first.passes).toBe(false);
-    const measuredFinger = standardDesign(inputs(arm(id), LOOSER_FINGER));
-    expect(failing(measuredFinger)).toEqual(looser);
-    expect(measuredFinger.passes).toBe(looser.length === 0);
+    expect(first.figures.checks.filter(check => !check.pass).map(check => check.id)).toEqual(fails);
+    expect(first.passes).toBe(fails.length === 0);
     // Nothing else is offered in the springs' place: the checks that fail say a clinician judges what follows.
-    for (const check of [first, measuredFinger].flatMap(design => design.figures.checks).filter(item => !item.pass)) expect(check.text).toMatch(/a clinician should judge/);
+    for (const check of first.figures.checks.filter(item => !item.pass)) expect(check.text).toMatch(/a clinician should judge/);
   });
 
-  // The captain's choice: the pull starts at a published stroke hand's stiffness, and the readout names its source.
-  it('starts the pull that straightens a finger at a relaxed stroke hand’s 2 N, and says where that figure comes from', () => {
+  // The captain's choice: the stiffness starts at a published stroke hand's, and the readout names its source.
+  it('starts a finger’s stiffness at a relaxed stroke hand’s 0.03 N·m, and says where that figure comes from', () => {
     const design = standardDesign(inputs(arm('arm-12')));
     const measure = design.steps.find(step => step.id === 'measure')!;
-    expect(measure.decided.find(item => item.label === 'Pull that straightens a finger')!.value).toEqual({ text: '2 N' });
-    expect(measure.why.join(' ')).toContain('The starting pull, 2 N, is a relaxed stroke hand’s: about 0.03 N·m at each knuckle');
+    expect(measure.decided.find(item => item.label === 'Finger stiffness at each knuckle')!.value).toEqual({ text: '0.03 N·m' });
+    expect(measure.why.join(' ')).toContain('The starting stiffness, 0.03 N·m, is a relaxed stroke hand’s: about 0.03 N·m at each knuckle');
     const opens = (made: typeof design) => made.figures.checks.find(check => check.id === 'springs-open')!.basis;
-    expect(opens(design)).toMatch(/^The pull that straightens a finger starts at 2\.00 N with the wrist level, a relaxed stroke hand’s: .*\(Binder-Markey, Murray and Dewald, Frontiers in Neurology 2021, figure 3A\), over the 15 mm the cable runs above a median hand’s knuckle\. Measure the wearer’s\./);
+    expect(opens(design)).toMatch(/^A finger’s stiffness at its knuckle starts at 0\.03 N·m with the wrist level, a relaxed stroke hand’s: .*\(Binder-Markey, Murray and Dewald, Frontiers in Neurology 2021, figure 3A\)\. Measure the wearer’s\./);
     // A measured figure is the wearer's own, and no source is claimed for it.
-    const typed = standardDesign(inputs(arm('arm-12'), LOOSER_FINGER));
-    expect(opens(typed)).toMatch(/^Your figure for the pull that straightens a finger, 0\.40 N with the wrist level\./);
+    const typed = standardDesign(inputs(arm('arm-12'), { stiffnessNm: 0.02 }));
+    expect(opens(typed)).toMatch(/^Your figure for a finger’s stiffness at its knuckle, 0\.02 N·m with the wrist level\./);
     expect(JSON.stringify(typed.steps)).not.toContain('Binder-Markey');
   });
 
-  it('names this standard HS-3 in the code and in every part’s record, and still reads a part made before there were two', () => {
+  it('names this standard HS-4 in the code and in every part’s record, and still reads a part made before there were two', () => {
     const design = standardDesign(inputs(arm('arm-12')));
-    expect(design.code).toMatch(/^HS3-[0-9A-F]{4}-[0-9A-F]{4}$/);
-    for (const piece of design.pieces.filter(item => item.kind !== 'spring')) expect(handAssistRecord(piece.part)?.standard, `the ${piece.kind}'s record`).toBe('HS-3');
+    expect(design.code).toMatch(/^HS4-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    for (const piece of design.pieces.filter(item => item.kind !== 'spring')) expect(handAssistRecord(piece.part)?.standard, `the ${piece.kind}'s record`).toBe('HS-4');
     const { standard: _later, ...before } = handAssistRecord(design.pieces[0]!.part)!;
     expect(handAssistRecord({ ...design.pieces[0]!.part, metadata: { handAssist: before } })).not.toBeNull();
   });
@@ -79,14 +73,9 @@ describe('the hand assist standard', () => {
       { name: 'hand.grasps', label: 'Grasps a day', value: 100, unit: null, basis: 'edited' },
       { name: 'hand.spring', label: 'Spring', value: 'Chosen by the design', unit: null, basis: 'edited' },
     ];
-    /** A design for arm-12 made to this standard, every piece made. */
-    const made = () => {
+    const madeToHs2 = (saved: Record<string, unknown>) => {
       let assembly = fitCuff(assemblyFor(arm('arm-12')));
       for (const step of ['rings', 'cables', 'springs'] as const) assembly = makeStep(assembly, step);
-      return assembly;
-    };
-    const madeToHs2 = (saved: Record<string, unknown>) => {
-      const assembly = made();
       const kept = assembly.metadata.handAssistSettings as { measurementId: string; groupId: string };
       const parameters = HS2_PARAMETERS.map(item => item.name === 'hand.openPull' ? { ...item, value: saved.openPullN } : item);
       return {
@@ -95,21 +84,57 @@ describe('the hand assist standard', () => {
       } as typeof assembly;
     };
 
-    it('starts from this standard’s figures when it kept HS-2’s starting ones, and is this standard’s design once updated', () => {
+    it('starts from this standard’s figures when it kept HS-2’s starting ones, and passes once updated', () => {
       const assembly = madeToHs2(HS2_SAVED);
       expect(handAssistSettingsOf(assembly)).toEqual(ASSIST_DEFAULTS);
       const updated = updateToStandard(assembly, []);
-      expect(standardDesign(inputsOf(updated)!).code).toBe(standardDesign(inputsOf(made())!).code);
+      expect(standardDesign(inputsOf(updated)!).passes).toBe(true);
     });
 
     it('keeps a figure typed for the wearer, and leaves the wrist’s lift behind', () => {
+      // The pull typed, 0.8 N, read as a stiffness over the 15 mm lever HS-2 and HS-3 turned the knuckle with: 0.012 N·m.
       expect(handAssistSettingsOf(madeToHs2({ ...HS2_SAVED, openPullN: 0.8 })))
-        .toEqual({ openPullN: 0.8, gripN: ASSIST_DEFAULTS.gripN, wristRaiseDeg: 35, springItemId: null, graspsPerDay: 100 });
+        .toEqual({ stiffnessNm: 0.012, gripN: ASSIST_DEFAULTS.gripN, wristRaiseDeg: 35, springItemId: null, graspsPerDay: 100 });
+    });
+  });
+
+  // This change's plan: the standard becomes HS-4, which asks for a finger's stiffness at its knuckle, and HS-3 designs
+  // still open, a pull typed for the wearer read as a stiffness over the lever HS-3 turned the knuckle with.
+  describe('a design made to HS-3', () => {
+    // What HS-3 saved with every design: its starting figures, kept as if typed, and the pull that straightens a finger.
+    const HS3_SAVED = { openPullN: 0.4, gripN: 3, wristRaiseDeg: 20, springItemId: null, graspsPerDay: 100 };
+    const madeToHs3 = (saved: typeof HS3_SAVED) => {
+      let assembly = fitCuff(assemblyFor(arm('arm-12')));
+      for (const step of ['rings', 'cables', 'springs'] as const) assembly = makeStep(assembly, step);
+      const kept = assembly.metadata.handAssistSettings as { measurementId: string; groupId: string };
+      const parameters = [
+        { name: 'hand.openPull', label: 'Pull that straightens a finger, N', value: saved.openPullN, unit: null, basis: 'edited' },
+        { name: 'hand.grip', label: 'Wearer’s grip at a middle ring, N', value: saved.gripN, unit: null, basis: 'edited' },
+        { name: 'hand.wristRaise', label: 'Wrist raised in use, degrees', value: saved.wristRaiseDeg, unit: null, basis: 'edited' },
+        { name: 'hand.grasps', label: 'Grasps a day', value: saved.graspsPerDay, unit: null, basis: 'edited' },
+        { name: 'hand.spring', label: 'Spring', value: 'Chosen by the design', unit: null, basis: 'edited' },
+      ];
+      return {
+        ...assembly, metadata: { ...assembly.metadata, handAssistSettings: { ...kept, settings: saved } },
+        proposals: (assembly.proposals as Proposal[]).map(item => item.source.recipeId === 'hand-assist' ? { ...item, source: { ...item.source, parameters } } : item),
+      } as typeof assembly;
+    };
+
+    it('starts from this standard’s figures when it kept HS-3’s starting ones, and passes once updated', () => {
+      const assembly = madeToHs3(HS3_SAVED);
+      expect(handAssistSettingsOf(assembly)).toEqual(ASSIST_DEFAULTS);
+      expect(standardDesign(inputsOf(updateToStandard(assembly, []))!).passes).toBe(true);
+    });
+
+    it('reads a pull typed for the wearer as the stiffness it stood for', () => {
+      // 0.8 N at the middle ring over HS-3's 15 mm lever: 0.012 N·m at the knuckle.
+      expect(handAssistSettingsOf(madeToHs3({ ...HS3_SAVED, openPullN: 0.8 }))).toEqual({ ...ASSIST_DEFAULTS, stiffnessNm: 0.012 });
+      expect(handAssistSettingsOf(madeToHs3({ ...HS3_SAVED, gripN: 5 }))).toEqual({ ...ASSIST_DEFAULTS, stiffnessNm: 0.006, gripN: 5 });
     });
   });
 
   it('says for every step what it decided and why, in order', () => {
-    const design = standardDesign(inputs(arm('arm-12'), LOOSER_FINGER));
+    const design = standardDesign(inputs(arm('arm-12')));
     expect(design.steps.map(step => step.id)).toEqual(STEPS.map(step => step.id));
     expect(design.steps.map(step => step.number)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     for (const step of design.steps) {
@@ -117,11 +142,11 @@ describe('the hand assist standard', () => {
       expect(step.why.length, step.id).toBeGreaterThan(0);
     }
     const rings = design.steps.find(step => step.id === 'rings')!;
-    // Two rings on each finger and one on the thumb, each made round its lining.
-    expect(rings.tables[0]!.rows).toHaveLength(9);
+    // A middle ring on each finger and one on the thumb, each made round its lining.
+    expect(rings.tables[0]!.rows).toHaveLength(5);
     const springs = design.steps.find(step => step.id === 'springs')!;
     expect(springs.tables[0]!.rows).toHaveLength(3);
-    // For this wearer the spring used is the lightest that opens the hand, and it is within every limit.
+    // The spring used is the lightest that opens the hand, and it is within every limit.
     const used = design.springs.find(option => option.used)!;
     expect(used.fits).toBe(true);
     expect(design.springs.filter(option => option.opens && option.spring.forceN < used.spring.forceN)).toEqual([]);
@@ -141,8 +166,9 @@ describe('the hand assist standard', () => {
   });
 
   it('says when no spring opens a hand, and uses the strongest the table marks as used', () => {
-    // A pull of 12 N to straighten a finger: more than even the strongest, 3.56 N spring gives at a middle ring.
-    const design = standardDesign(inputs(arm('arm-12'), { openPullN: 12 }));
+    // A severely spastic knuckle, about 0.55 N·m (Shi et al., Front Bioeng Biotechnol 2020): over a lever of 40 to 60 mm
+    // it takes about 9 to 14 N at a middle ring, more than even the strongest, 3.56 N spring gives.
+    const design = standardDesign(inputs(arm('arm-12'), { stiffnessNm: 0.55 }));
     expect(design.springs.some(option => option.opens)).toBe(false);
     expect(design.figures.spring.forceN).toBe(3.56);
     const springs = design.steps.find(step => step.id === 'springs')!;
@@ -154,13 +180,10 @@ describe('the hand assist standard', () => {
   });
 
   it('says when the lightest spring that opens a hand is not within every limit', () => {
-    // At the starting pull only the strongest spring opens even the median hand.
-    const stiff = standardDesign(inputs(arm('arm-12')));
-    expect(stiff.figures.spring.forceN).toBe(3.56);
-    expect(stiff.steps.find(step => step.id === 'springs')!.why).toContain('The lightest that opens the hand, the 3.56 N constant-force spring, is not within every limit. The checks say what follows.');
-    const small = standardDesign(inputs(arm('arm-01'), LOOSER_FINGER));
-    expect(small.figures.spring.forceN).toBe(0.89);
-    expect(small.steps.find(step => step.id === 'springs')!.why).toContain('The lightest that opens the hand, the 0.89 N constant-force spring, is not within every limit. The checks say what follows.');
+    // The small hand's finger needs about 0.95 N at its middle ring to open, more than the 0.89 N spring gives.
+    const design = standardDesign(inputs(arm('arm-01')));
+    expect(design.figures.spring.forceN).toBe(1.78);
+    expect(design.steps.find(step => step.id === 'springs')!.why).toContain('The lightest that opens the hand, the 1.78 N constant-force spring, is not within every limit. The checks say what follows.');
   });
 
   it('says the cuff keeps its own settings once its wall is edited', () => {
@@ -199,21 +222,18 @@ describe('the hand assist standard', () => {
     assembly = makeStep(assembly, 'cables');
     assembly = makeStep(assembly, 'springs');
     expect(waiting()).toEqual([]);
-    // At the starting pull the checks fail, and the parts wait for them.
-    expect(progress().states).toMatchObject({ cables: 'done', springs: 'done', checks: 'fail', make: 'later' });
-    expect(progress().current).toBe('checks');
-    // A figure changed after the pieces are made asks for them to be made again: a looser finger takes a lighter spring.
-    assembly = withHandAssistSettings(assembly, { ...ASSIST_DEFAULTS, ...LOOSER_FINGER });
+    expect(progress().states).toMatchObject({ cables: 'done', springs: 'done', checks: 'pass', make: 'next' });
+    // A figure changed after the pieces are made asks for them to be made again: a finger twice as stiff takes a stronger spring.
+    assembly = withHandAssistSettings(assembly, { ...ASSIST_DEFAULTS, stiffnessNm: 0.06 });
     expect(progress().states.springs).toBe('update');
     expect(progress().current).toBe('springs');
     assembly = updateToStandard(assembly, []);
-    expect(progress().states).toMatchObject({ cuff: 'done', rings: 'done', cables: 'done', springs: 'done', checks: 'pass', make: 'next' });
+    expect(progress().states).toMatchObject({ cuff: 'done', rings: 'done', cables: 'done', springs: 'done' });
   });
 
   it('makes every piece for sample arm 14’s right hand', () => {
     // Making any step draws every proposed piece, the forearm piece's housing across the cuff's arcs among them.
-    // The wearer's looser finger is typed before the pieces are made, as the gate's right-hand journey does.
-    let assembly = withHandAssistSettings(fitCuff(assemblyFor(arm('arm-14'))), { ...ASSIST_DEFAULTS, ...LOOSER_FINGER });
+    let assembly = fitCuff(assemblyFor(arm('arm-14')));
     const progress = () => standardProgress(assembly, [], standardDesign(inputsOf(assembly)!));
     assembly = makeStep(assembly, 'rings');
     expect(progress().states).toMatchObject({ rings: 'done', cables: 'next' });

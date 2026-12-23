@@ -69,8 +69,8 @@ export function simView(scene: HandScene, state: SimState, forearm: { atMm: numb
   const { strips, strap } = extras(layout, posed, finger => state.slideMm[finger]);
   const cables = cablesAt(scene, state);
   const labels: HandView['labels'] = [];
-  const ringTop = (finger: typeof FINGERS[number], role: 'guide' | 'anchor', outMm = 0) => {
-    const ring = layout.rings.find(item => item.digit === finger && item.role === role)!;
+  const ringTop = (finger: typeof FINGERS[number], outMm = 0) => {
+    const ring = layout.rings.find(item => item.digit === finger && item.role === 'anchor')!;
     return new Vector3(-(ring.fromMm + ring.lengthMm / 2) + outMm, 0, ring.eyeletMm + 4).applyMatrix4(posed.fingers[finger][ring.segment]!);
   };
   if (state.step.id === 'worn') {
@@ -84,7 +84,8 @@ export function simView(scene: HandScene, state: SimState, forearm: { atMm: numb
     const piece = armPoint(layout, middle.oval, middleMm, 135, 12);
     const handEdge = new Vector3(layout.handPiece.originX + layout.handPiece.lengthMm / 2, layout.ulnar * model(scene).palm.widthMm / 2, AXIS_HEIGHT_MM + 4);
     labels.push(
-      { text: 'Finger rings, soft-lined', at: ringTop('little', 'anchor') },
+      { text: 'Finger rings, soft-lined', at: ringTop('little') },
+      { text: 'Tines lift the cables', at: layout.handPiece.tips.index.clone().add(new Vector3(0, 0, 8)).applyMatrix4(posed.hand) },
       { text: 'Cables', at: cables.index[Math.floor(cables.index.length / 2)]! },
       { text: 'Back-of-hand piece', at: handEdge.applyMatrix4(posed.hand) },
       { text: 'Constant-force springs', at: springs.applyMatrix4(posed.forearm) },
@@ -93,7 +94,7 @@ export function simView(scene: HandScene, state: SimState, forearm: { atMm: numb
     );
   }
   if (state.step.id === 'linings' && state.liningOutMm.ring > 2) {
-    labels.push({ text: 'Ring linings out', at: ringTop('index', 'anchor', -state.liningOutMm.ring) },
+    labels.push({ text: 'Ring linings out', at: ringTop('index', -state.liningOutMm.ring) },
       { text: 'Back-of-hand lining out', at: new Vector3(layout.handPiece.originX + layout.handPiece.lengthMm + state.liningOutMm.hand, 0, AXIS_HEIGHT_MM + model(scene).palm.depthMm / 2 + 8).applyMatrix4(posed.hand) });
   }
   return {

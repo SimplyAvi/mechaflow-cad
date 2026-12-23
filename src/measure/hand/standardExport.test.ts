@@ -16,9 +16,9 @@ describe('the export of a hand assist made to the standard', () => {
     expect(made.map(item => item.part.name)).not.toContain('Forearm cuff shell');
     expect(made.find(item => item.part.name === 'Coil axle')?.count).toBe(4);
     expect(made.some(item => /spring/i.test(item.part.name))).toBe(false);
-    // Nine rings and their nine linings, the back-of-hand shell, its cover and its lining, the forearm piece, an axle
-    // for each finger's coil and the cuff's liner.
-    expect(made.reduce((sum, item) => sum + item.count, 0)).toBe(9 + 9 + 3 + 1 + 4 + 1);
+    // Five rings, a middle ring on each finger and a thumb ring, and their five linings, the back-of-hand shell, its cover
+    // and its lining, the forearm piece, an axle for each finger's coil and the cuff's liner.
+    expect(made.reduce((sum, item) => sum + item.count, 0)).toBe(5 + 5 + 3 + 1 + 4 + 1);
     expect(madeParts(assemblyFor(arm('arm-12')), [])).toEqual([]);
   });
 

@@ -1,6 +1,6 @@
 /* How hard a relaxed hand's wrist pulls its own fingers shut. Raising the wrist stretches the finger tendons that run
  * over it, so a relaxed MyoHand's fingers curl: the cable has to beat that pull on top of the stiffness of a stuck
- * finger. The table is read from the MyoHand model by scripts/hand-assets/passive-pull.py (MyoHub/myo_sim, Apache-2.0,
+ * finger, at each joint over its lever there. The table is read from the MyoHand model by scripts/hand-assets/passive-pull.py (MyoHub/myo_sim, Apache-2.0,
  * run in MuJoCo 4.2.0 with muscles relaxed); the app only looks it up. */
 import pullJson from './myoPull.json';
 import { manifest } from './lifelike';
@@ -24,13 +24,9 @@ export function relaxedPull(finger: Finger, wristDeg: number): { torqueNm: [numb
 /** How much larger this hand's finger is than MyoHand's, by its first bone. */
 const sizeOf = (layout: DeviceLayout, finger: Finger) => layout.model.fingers[finger].segments[0].lengthMm / manifest.extents[`${finger}0`]!.lengthMm;
 
-/**
- * The extra pull on the cable, N, that holds a finger straight against the wrist's own pull at `wristDeg`. The cable
- * lies over the knuckle and the middle joint, so it pulls on each with its tension times that joint's radius: the
- * tension that balances the larger of the two. A bigger hand pulls with torque that grows as the cube of its size,
- * over a radius that grows as its size.
- */
-export function wristPullN(layout: DeviceLayout, finger: Finger, wristDeg: number): number {
+/** The relaxed wrist's own pull on this hand's finger at `wristDeg`, N·m at its knuckle and at its middle knuckle, toward
+ * the palm: MyoHand's, grown with the cube of the finger's size, as a bigger hand's muscles and bones are. */
+export function wristTorqueNm(layout: DeviceLayout, finger: Finger, wristDeg: number): [number, number] {
   const { torqueNm } = relaxedPull(finger, wristDeg), size = sizeOf(layout, finger);
-  return Math.max(0, ...torqueNm.map((torque, joint) => torque * size ** 3 / (layout.knuckleMm[finger][joint]! / 1000)));
+  return torqueNm.map(torque => Math.max(0, torque * size ** 3)) as [number, number];
 }
