@@ -82,4 +82,4 @@ CI does not replace a human visual review of the desktop cockpit. Before release
 
 ## Unsuitable checks for CI
 
-The full manual desktop demo requires a visible desktop session and human inspection, so it remains a local/manual release-readiness check. Real project FEA is also outside CI because the MVP does not require FreeCAD, Gmsh, CalculiX, cloud providers, licensed standards packs, billing policy, or solver credentials. CI keeps those paths honest by exercising the documented local-safe pre-solver package and solver-unavailable states instead of faking solver success.
+The full manual desktop demo requires a visible desktop session and human inspection, so it remains a local/manual release-readiness check. Project-level FEA is also outside CI because the MVP does not require FreeCAD, cloud providers, licensed standards packs, billing policy, or solver credentials. CI installs Gmsh and CalculiX for the part solver tests, the design gate and the video steps. CI keeps those project paths honest by exercising the documented local-safe pre-solver package and solver-unavailable states instead of faking solver success.

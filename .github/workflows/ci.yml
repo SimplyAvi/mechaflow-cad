@@ -461,6 +461,7 @@ jobs:
           path: |
             ci-logs/
             video-out/test-results/
+            video-out/failures/
           if-no-files-found: ignore
           retention-days: 14
 
