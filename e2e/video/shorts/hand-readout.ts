@@ -57,6 +57,9 @@ export const handReadout: Actions = {
       await type(pull(page), '12');
       await rail(page).getByRole('button', { name: /^Step 6: / }).click();
       await expect(toFix(page, 'Springs open the hand')).toContainText('No spring in the library is strong enough');
+      // The narration says the strongest spring falls about nine newtons short: the figure the panel shows.
+      const short = /leave a finger ([\d.]+) N short of opening/.exec(await toFix(page, 'Springs open the hand').innerText());
+      expect(Math.round(Number(short?.[1]))).toBe(9);
       await sentence(page, 1);
       await toFix(page, 'Springs open the hand').hover();
       await sentence(page, 2);

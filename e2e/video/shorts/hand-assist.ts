@@ -47,7 +47,7 @@ const moveGrab = async (page: Page, from: string, to: string, fromShare: number,
 };
 
 /** Opens the cup grab paused at its first step. */
-export const openGrab = async (page: Page, expect: StepContext['expect']): Promise<void> => {
+const openGrab = async (page: Page, expect: StepContext['expect']): Promise<void> => {
   await panel(page).getByRole('button', { name: 'Play the cup grab', exact: true }).click();
   const toggle = grab(page).getByRole('button', { name: /^(Pause|Play)/ });
   if ((await toggle.textContent()) === 'Pause') await toggle.click();
@@ -118,13 +118,13 @@ const makePieces = async ({ page, expect }: StepContext, film: boolean): Promise
 };
 
 /** Zooms the view in on the worn hand, so the forearm piece, rings, cables and springs fill the space under the bar. */
-export const frameHand = async (page: Page): Promise<void> => {
+const frameHand = async (page: Page): Promise<void> => {
   await page.mouse.move(640, 745);
   for (let i = 0; i < 2; i++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(150); }
 };
 
 /** The design as a person makes it, from the start screen to the checks step with every check passing: made out of the film. */
-export const buildToChecks = async (context: StepContext): Promise<void> => {
+const buildToChecks = async (context: StepContext): Promise<void> => {
   const { page, expect } = context;
   await openWorkspace(context);
   await startDesign(context, false);
