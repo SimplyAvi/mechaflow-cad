@@ -1,4 +1,4 @@
-/* The hand assist standard, HS-4: one fixed path from a person's hand and forearm to the parts of a hand assist on the
+/* The hand assist standard, HS-5: one fixed path from a person's hand and forearm to the parts of a hand assist on the
  * back of the hand and forearm, moved by cables and springs, with no motor: the springs hold the fingers open and the
  * wearer grips to close them. Seven steps, in order, each deciding from the measurements and from what the steps before
  * it decided, and each saying what it decided and why.
@@ -20,15 +20,15 @@ import {
   ASSIST_DEFAULTS, handAssist, mmHg, settingsProblem, SKIN, STARTING_STIFFNESS, WRIST_CLEAR_MM,
   type AssistFigures, type CableTables, type Check, type HandAssistSettings, type SpringOption as SpringFigures,
 } from './assist';
-import { BRIDGE, CABLE_ITEM_ID, PIECE, PULLEY, TINE, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type RingPlace } from './device';
+import { BRIDGE, CABLE_ITEM_ID, PIECE, PULLEY, SHEAVE, TINE, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type RingPlace } from './device';
 import { digitNames, FINGERS, fingerNames, handModel, handProblem, type Digit, type HandModel } from './handShape';
 import {
-  HAND_STANDARD_ID, groupTitles, HAND_RECIPE, handAssistPlan, handAssistSettingsOf, liningGrams, pendingHandAssist, pieceSummary, placedHandAssist, proposeHandAssist, rationale,
+  HAND_STANDARD_ID, groupOfKey, groupTitles, HAND_RECIPE, handAssistPlan, handAssistSettingsOf, liningGrams, pendingHandAssist, pieceSummary, placedHandAssist, proposeHandAssist, rationale,
   springLabel, updateHandAssist,
   type PieceGroup, type PieceSummary, type PlacedPiece,
 } from './parts';
 
-export const STANDARD = { id: HAND_STANDARD_ID, name: 'Hand assist standard', prefix: 'HS4' } as const;
+export const STANDARD = { id: HAND_STANDARD_ID, name: 'Hand assist standard', prefix: 'HS5' } as const;
 
 export type StepId = 'measure' | 'cuff' | 'rings' | 'cables' | 'springs' | 'checks' | 'make';
 interface StepInfo {
@@ -81,7 +81,7 @@ export interface StandardInputs {
 
 export interface StandardDesign {
   inputs: StandardInputs;
-  /** HS4-XXXX-XXXX: the same for the same inputs, and different when any decision or any part differs. */
+  /** HS5-XXXX-XXXX: the same for the same inputs, and different when any decision or any part differs. */
   code: string;
   steps: StepDesign[];
   model: HandModel;
@@ -288,7 +288,7 @@ function ringsStep(layout: DeviceLayout, figures: AssistFigures, settings: HandA
 function cablesStep(layout: DeviceLayout, figures: AssistFigures): Made {
   const cable = itemById(CABLE_ITEM_ID);
   const { bridge } = layout.handPiece;
-  const tallest = bridge.heightMm >= BRIDGE.mostMm;
+  const tallest = bridge.standMm >= BRIDGE.mostMm;
   const down = Math.abs(WRIST_DOWN_DEG);
   return {
     decided: [
@@ -296,6 +296,7 @@ function cablesStep(layout: DeviceLayout, figures: AssistFigures): Made {
       { label: 'Back-of-hand piece, long', value: length(layout.handPiece.lengthMm) },
       { label: 'Cable taken up as a finger straightens', value: { mmRange: [Math.min(...figures.fingers.map(item => item.travelMm)), Math.max(...figures.fingers.map(item => item.travelMm))], digits: 1 } },
       { label: 'Tine tip above the middle ring’s tie', value: length(TINE.aboveMm, 0) },
+      { label: 'Small pulleys on each cable', value: words(`Two ${SHEAVE.designation} ball bearings: at the tine’s tip and in the bridge`) },
       { label: 'Cable’s lever at a straight knuckle', value: { mmRange: [figures.leverMm.rest, Math.max(...figures.fingers.map(item => item.leverMm.rest))], digits: 0 } },
       { label: 'Cable', value: words(cable?.name ?? CABLE_ITEM_ID) },
       { label: 'Cable diameter', value: length(layout.cableMm, 2) },
@@ -306,12 +307,13 @@ function cablesStep(layout: DeviceLayout, figures: AssistFigures): Made {
       rows: figures.fingers.map(item => ({ label: fingerNames[item.finger], cells: [length(item.lengthMm), length(item.cutMm), length(item.travelMm), length(item.leverMm.rest, 0), length(item.leverMm.least, 0)] })),
     }],
     why: [
-      `Each cable is tied to the middle ring and rises from it to the eyelet at the tip of a tine on the cover of the back-of-hand piece, ${TINE.aboveMm} mm above the tie and ${Math.round(TINE.share * 100)}% of the way out from the knuckle. It runs back under the tine into the channel under the cover, up through the bridge at its wrist end, over the back of the wrist and into its spring’s slot on the back of the forearm piece. Nothing crosses the palm.`,
+      `Each cable is tied to the middle ring and rises from it over a small pulley at the tip of a tine on the cover of the back-of-hand piece, ${TINE.aboveMm} mm above the tie and ${Math.round(TINE.share * 100)}% of the way out from the knuckle. It runs back under the tine into the channel under the cover, up through the bridge at its wrist end and under a second pulley there, over the back of the wrist and into its spring’s slot on the back of the forearm piece. Nothing crosses the palm.`,
+      `Each small pulley is a ${SHEAVE.designation} ball bearing on a pin through the printed cheeks either side. Where the cable turns most, it rolls round them instead of sliding, so a lighter spring opens the hand and gripping presses the skin less.`,
       'Held up by the tine, the cable pulls the finger straight from well above its knuckle instead of lying on it, so a light spring holds a stiff finger. As the finger closes, the cable lies on the middle ring’s lining over the middle knuckle.',
       'The springs pull the cables back toward the elbow, which straightens the fingers. The wearer closes the hand by gripping against them, and letting go lets them open it again. Bending the wrist only rolls the coils along their slots.',
       tallest
-        ? `The bridge is as tall as the standard allows, ${BRIDGE.mostMm} mm. Even so a cable comes near the back of the wrist bent down ${down}°: the checks say what follows.`
-        : `The bridge is the lowest, up to ${BRIDGE.mostMm} mm, that holds every cable ${WRIST_CLEAR_MM} mm or more off the back of the wrist bent down ${down}°.`,
+        ? `The cables cross the bridge as high as the standard allows, ${BRIDGE.mostMm} mm. Even so a cable comes near the back of the wrist bent down ${down}°: the checks say what follows.`
+        : `The cables cross the bridge at the lowest height, up to ${BRIDGE.mostMm} mm, that holds every cable ${WRIST_CLEAR_MM} mm or more off the back of the wrist bent down ${down}°. The bridge stands taller than that to hold its pulleys.`,
       'The back-of-hand piece and its hook-and-loop lining are formed over the skin of the back of the hand as drawn, as wide and deep as it is along the piece, grown by however far a corner of the skin stands past that oval. The cover snaps over the channel after the cables are laid in, so a cable can be replaced. Each cut length adds 40 mm at each end for the splices.',
     ],
   };
@@ -376,15 +378,15 @@ function checksStep(figures: AssistFigures): Made {
 function exportStep(pieces: PieceSummary[], cuffPieces: StandardDesign['cuffPieces'], figures: AssistFigures): Made {
   // The forearm piece takes the cuff shell's place: of the cuff, only its liner is made as it is.
   const liner = cuffPieces.filter(item => item.role === 'liner');
-  const bought = (item: PieceSummary) => item.kind === 'spring' || item.kind === 'pulley';
+  const bought = (item: PieceSummary) => item.part.source.kind === 'library';
   const printed = pieces.filter(item => !bought(item));
   const worn = printed.reduce((sum, item) => sum + item.count, 0) + liner.length;
-  const springs = pieces.find(item => item.kind === 'spring')!, pulleys = pieces.find(item => item.kind === 'pulley')!;
+  const [springs, pulleys, sheaves, pins] = (['spring', 'pulley', 'sheave', 'sheave-pin'] as const).map(kind => pieces.find(item => item.kind === kind)!);
   const cable = figures.fingers.reduce((sum, item) => sum + item.cutMm, 0);
   return {
     decided: [
       { label: 'Printed parts', value: words(`${printed.length + liner.length} parts, ${worn} pieces worn`) },
-      { label: 'Bought', value: words(`${counted(springs.count)} ${springLabel(figures.spring.itemId).replace(/spring$/, 'springs')}, ${counted(pulleys.count).toLowerCase()} ${PULLEY.designation} ball bearings for the pulleys, and HMPE cable`) },
+      { label: 'Bought', value: words(`${counted(springs.count)} ${springLabel(figures.spring.itemId).replace(/spring$/, 'springs')}, ${counted(pulleys.count).toLowerCase()} ${PULLEY.designation} ball bearings for the pulleys, ${counted(sheaves.count).toLowerCase()} ${SHEAVE.designation} ball bearings for the small pulleys on the hand, ${counted(pins.count).toLowerCase()} ${pins.name}s for them to turn on, and HMPE cable`) },
       { label: 'Cable to cut, all four', value: length(cable, 0) },
       { label: 'Print files', value: words('STL in millimetres, each with the clinician note in its header') },
     ],
@@ -424,12 +426,6 @@ export interface StandardProgress {
   /** Of those, the ones edited by hand. */
   edited: string[];
 }
-
-const groupOfKey = (key: string): PieceGroup => {
-  const kind = key.split(/[:#]/)[0]!;
-  return kind === 'ring-lining' ? 'ring-linings' : kind.endsWith('-ring') ? 'rings' : kind === 'hand-shell' || kind === 'cable-cover' ? 'hand-piece'
-    : kind === 'hand-lining' ? 'hand-lining' : 'springs';
-};
 
 /** Which steps a design has taken, for these inputs and their design, or null for a design that cannot be worked out. */
 export function standardProgress(assembly: AssemblyDocument, documents: readonly CadDocument[], design: StandardDesign | null): StandardProgress {

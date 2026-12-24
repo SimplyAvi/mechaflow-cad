@@ -52,9 +52,9 @@ function bones(model: HandModel, posed: PosedHand): { at: Vector3; radius: numbe
 }
 
 const HANDS = [
-  // The smallest arm: its middle rings bear on so little skin that the lightest spring that opens its fingers presses it
-  // past the limits, and no figure of the wearer's changes that.
-  { id: 'arm-01', size: 'small', fails: ['anchor-pressure', 'middle-knuckle-pressure', 'steady-pressure'] },
+  // The smallest arm too: with pulleys where its cables turn and middle rings three quarters of the bone long, the
+  // lightest spring that opens its fingers keeps their skin within the limits.
+  { id: 'arm-01', size: 'small', fails: [] },
   { id: 'arm-12', size: 'median', fails: [] },
   { id: 'arm-24', size: 'large', fails: [] },
 ] as const;

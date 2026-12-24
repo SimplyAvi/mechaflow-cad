@@ -103,7 +103,7 @@ export function designSheet(design: StandardDesign, files: readonly SheetFile[])
   for (const check of checksInOrder(design.figures)) lines.push(`| ${cell(check.label)} | ${check.pass ? 'Pass' : 'Fail'} | ${cell(check.text)} | ${cell(check.basis)} |`);
   lines.push('', '## Files', '', '| File | Part | Print |', '| --- | --- | --- |');
   for (const file of files) lines.push(`| ${cell(file.path)} | ${cell(file.part)}${file.edited ? ' (edited by hand after the standard drew it)' : ''} | ${file.count} |`);
-  lines.push('', 'Each print file is in millimetres and stands the part the way it is to be printed. Buy the springs, the pulleys’ bearings and the cable; they are not printed.', '');
+  lines.push('', 'Each print file is in millimetres and stands the part the way it is to be printed. Buy the springs, the pulleys’ bearings, the small pulleys’ pins and the cable; they are not printed.', '');
   lines.push('## Linings: washing and replacing', '', ...LINING_CARE.map(line => `- ${line}`), '');
   return lines.join('\n');
 }

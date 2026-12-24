@@ -20,8 +20,9 @@ const inputs = (arm: SampleArm, settings: Partial<HandAssistSettings> = {}): Sta
 };
 
 const HANDS = [
-  // The smallest hand's middle rings bear on so little skin that the lightest spring that opens it presses past the limits.
-  { id: 'arm-01', size: 'small', fails: ['anchor-pressure', 'middle-knuckle-pressure', 'steady-pressure'] },
+  // The smallest hand too: with pulleys where its cables turn and middle rings three quarters of the bone long, the
+  // lightest spring that opens its fingers keeps their skin within the limits.
+  { id: 'arm-01', size: 'small', fails: [] },
   { id: 'arm-12', size: 'median', fails: [] },
   { id: 'arm-24', size: 'large', fails: [] },
 ] as const;
@@ -31,7 +32,7 @@ describe('the hand assist standard', () => {
     const first = standardDesign(inputs(arm(id)));
     const again = standardDesign(inputs(arm(id)));
     expect(again.code).toBe(first.code);
-    expect(again.code).toMatch(/^HS4-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    expect(again.code).toMatch(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/);
     expect(JSON.stringify(again.steps)).toBe(JSON.stringify(first.steps));
     expect(first.figures.checks.filter(check => !check.pass).map(check => check.id)).toEqual(fails);
     expect(first.passes).toBe(fails.length === 0);
@@ -53,10 +54,11 @@ describe('the hand assist standard', () => {
     expect(JSON.stringify(typed.steps)).not.toContain('Binder-Markey');
   });
 
-  it('names this standard HS-4 in the code and in every part’s record, and still reads a part made before there were two', () => {
+  // This change's plan: the standard becomes HS-5, with pulleys at the tines and the bridge.
+  it('names this standard HS-5 in the code and in every part’s record, and still reads a part made before there were two', () => {
     const design = standardDesign(inputs(arm('arm-12')));
-    expect(design.code).toMatch(/^HS4-[0-9A-F]{4}-[0-9A-F]{4}$/);
-    for (const piece of design.pieces.filter(item => item.kind !== 'spring' && item.kind !== 'pulley')) expect(handAssistRecord(piece.part)?.standard, `the ${piece.kind}'s record`).toBe('HS-4');
+    expect(design.code).toMatch(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    for (const piece of design.pieces.filter(item => item.part.source.kind !== 'library')) expect(handAssistRecord(piece.part)?.standard, `the ${piece.kind}'s record`).toBe('HS-5');
     const { standard: _later, ...before } = handAssistRecord(design.pieces[0]!.part)!;
     expect(handAssistRecord({ ...design.pieces[0]!.part, metadata: { handAssist: before } })).not.toBeNull();
   });
@@ -186,9 +188,9 @@ describe('the hand assist standard', () => {
   });
 
   it('says when the lightest spring that opens a hand is not within every limit', () => {
-    // The small hand's finger needs about 0.95 N at its middle ring to open, more than the 1.78 N spring gives through
-    // its pulley.
-    const design = standardDesign(inputs(arm('arm-01')));
+    // A stiffer finger on the median hand, 0.06 N·m, needs more than the 1.78 N spring gives, and the 3.56 N spring
+    // presses its skin past the limits.
+    const design = standardDesign(inputs(arm('arm-12'), { stiffnessNm: 0.06 }));
     expect(design.figures.spring.forceN).toBe(3.56);
     expect(design.steps.find(step => step.id === 'springs')!.why).toContain('The lightest that opens the hand, the 3.56 N constant-force spring, is not within every limit. The checks say what follows.');
   });

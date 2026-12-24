@@ -105,7 +105,7 @@ export const handReadout: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(panel(page).getByRole('status').filter({ hasText: /^Downloaded hand-assist-/ }))
-        .toHaveText(/^Downloaded hand-assist-HS4-[0-9A-F]{4}-[0-9A-F]{4}\.zip: the print files and the design sheet\.$/);
+        .toHaveText(/^Downloaded hand-assist-HS5-[0-9A-F]{4}-[0-9A-F]{4}\.zip: the print files and the design sheet\.$/);
       await expect(tree(page).getByRole('button', { name: /^(?!No study)/ }).first()).toHaveText(/^Forearm piece/);
     },
   },

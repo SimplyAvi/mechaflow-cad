@@ -86,9 +86,9 @@ describe('the springs open the hand and the wearer closes it', () => {
       for (const finger of FINGERS) {
         const path = cablePath(layout, finger, posed), { points } = path;
         if (closure === 1) expect(path.wrapRad).toBeGreaterThan(0);
-        // Round the middle knuckle: above the first bone, which that joint turns about.
-        const firstBone = into(posed.fingers[finger][0]);
-        for (const point of points.slice(1, path.tipAt)) expect(firstBone(point).z).toBeGreaterThan(0);
+        // Round the middle knuckle: on the back of the bones either side of it, above one or the other's axis.
+        const [firstBone, middleBone] = [into(posed.fingers[finger][0]), into(posed.fingers[finger][1])];
+        for (const point of points.slice(1, path.tipAt)) expect(Math.max(firstBone(point).z, middleBone(point).z)).toBeGreaterThan(0);
         // From the tine's tip along the back-of-hand piece: above the knuckle.
         const hand = into(posed.hand), knuckleZ = layout.model.fingers[finger].knuckle.z;
         for (const point of points.slice(path.tipAt, path.leavesHandAt + 1)) expect(hand(point).z).toBeGreaterThan(knuckleZ);
@@ -291,6 +291,20 @@ describe('the hand assist parts', () => {
     const updated = updateHandAssist(before, [], ASSIST_DEFAULTS);
     const kinds = updated.instances.map(kind);
     expect([kinds.filter(item => item === 'coil-axle').length, kinds.filter(item => item === 'coil-carrier').length, kinds.filter(item => item === 'pulley').length]).toEqual([0, 4, 4]);
+    expect(handAssistPlan(updated, [], ASSIST_DEFAULTS)).toMatchObject({ stale: [], moved: [], missing: [], added: [], obsolete: [] });
+  });
+
+  // This change's plan: a hand assist made to HS-4, whose cables turned in an eyelet at each tine's tip and a hole in the
+  // bridge, needs an update, which adds a pulley and its pin at each.
+  it('gives a back-of-hand piece made to the last standard its pulleys and their pins when updated', () => {
+    const worn = acceptAll(proposed);
+    const kind = (instance: AssemblyDocument['instances'][number]) => placeOf(instance)?.key.split('#')[0];
+    const before: AssemblyDocument = { ...worn, instances: worn.instances.filter(instance => kind(instance) !== 'sheave' && kind(instance) !== 'sheave-pin') };
+    expect(handAssistPlan(before, [], ASSIST_DEFAULTS)).toMatchObject({ added: ['sheave', 'sheave-pin'] });
+    const updated = updateHandAssist(before, [], ASSIST_DEFAULTS);
+    const kinds = updated.instances.map(kind);
+    // Two on each finger's cable: at the tine's tip and in the bridge.
+    expect([kinds.filter(item => item === 'sheave').length, kinds.filter(item => item === 'sheave-pin').length]).toEqual([2 * FINGERS.length, 2 * FINGERS.length]);
     expect(handAssistPlan(updated, [], ASSIST_DEFAULTS)).toMatchObject({ stale: [], moved: [], missing: [], added: [], obsolete: [] });
   });
 
