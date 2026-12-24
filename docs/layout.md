@@ -2,7 +2,7 @@
 
 A layout is a machine drawn before its parts are: links as lines, joints as points and envelopes as boxes, all sized in the document's units. It belongs to an assembly, sits beside the assembly's parts and is never required. Any number of joints and motors can be drawn, moved and taken away at any time, and every change undoes.
 
-**Lay out a machine** on the start screen opens a new assembly with the Layout panel open, the Link tool in hand and the view from the front. In any other assembly, **Layout** on the Assembly tab opens the panel, except in a design for a person that includes the forearm, wrist or hand, which [leaves the arm layout out](body-outline.md#what-a-design-for-the-forearm-wrist-or-hand-leaves-out).
+**Lay out a machine** on the start screen opens a new assembly with the Layout panel open, the Link tool in hand and the view from the front. In any other assembly, **Layout** on the Assembly tab opens the panel, except in a design for a person that includes the forearm, wrist or hand without both the shoulder and the elbow, which [leaves the arm layout out](body-outline.md#what-a-design-for-the-forearm-wrist-or-hand-leaves-out).
 
 ## Starters
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Journey, Step, StepContext } from '../gate/types';
-import { newDesign, openWorkspace } from './shared';
+import { newDesign, openWorkspace, unzip } from './shared';
 
 /** A simulated left arm, what its hand fails at the standard's starting figures, and the hand end the journey ends on. */
 interface Arm {
@@ -22,22 +22,10 @@ const CHECKS = { 'hand-standard': 22, 'powered-grip': 9 } as const;
 /** The print files: the upper arm's cuff shell and liner and the forearm's liner, with the hand's five rings, five linings, back-of-hand shell, cover and lining, forearm piece and coil carrier; or both cuffs. */
 const PRINTS = { 'hand-standard': 18, 'powered-grip': 4 } as const;
 
-/** The files in a ZIP the app wrote, each stored as it is. */
-function unzip(bytes: Buffer): Map<string, Buffer> {
-  const files = new Map<string, Buffer>();
-  for (let at = 0; bytes.readUInt32LE(at) === 0x04034b50;) {
-    const size = bytes.readUInt32LE(at + 18), nameLength = bytes.readUInt16LE(at + 26), extra = bytes.readUInt16LE(at + 28);
-    const start = at + 30 + nameLength + extra;
-    files.set(bytes.subarray(at + 30, at + 30 + nameLength).toString(), bytes.subarray(start, start + size));
-    at = start + size;
-  }
-  return files;
-}
-
 /**
  * One way through the arm assist standard, as a person takes it: a design for the left shoulder, upper arm, elbow, forearm
  * and hand, a simulated arm taken, the arm drawn, its lift rating, motor check and mass read, the summary's failures with what
- * would make each pass, the powered grip chosen where the hand fails, the arm drawn again to it, and the parts exported.
+ * would make each pass, the powered grip chosen where the hand fails, and the parts exported.
  */
 async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean): Promise<{ first: string; code: string; zip: Buffer }> {
   const { page, expect } = context;
@@ -79,12 +67,11 @@ async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean
     for (const label of arm.fails) await expect(fix).toContainText(label.replace('Hand: ', ''));
     await expect(panel.getByRole('button', { name: 'Export the parts', exact: true })).toBeDisabled();
     await page.screenshot({ path: context.outputPath(`arm-standard-${arm.name}-fails${rerun ? '-rerun' : ''}.png`) });
-    // The powered grip is the other hand end: it is chosen, the arm drawn again to it, and every check passes.
+    // The powered grip is the other hand end: it is chosen and every check passes.
     await step(3).click();
     await panel.getByRole('radio', { name: /^The powered grip/ }).check();
-    await step(4).click();
-    await expect(panel).toContainText('The person’s sizes changed since the arm was drawn.');
-    await panel.getByRole('button', { name: 'Draw the arm again to these sizes' }).click();
+    // The hand end is nothing the drawing reads: the arm stays drawn and no step asks for it again.
+    await expect(step(4)).toHaveAccessibleName(/done$/);
     await step(8).click();
   }
   await expect(panel).toContainText(`All ${CHECKS[arm.end]} checks pass. This design is to the standard.`);

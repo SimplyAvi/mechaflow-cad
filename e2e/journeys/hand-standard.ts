@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Journey, Step, StepContext } from '../gate/types';
-import { newDesign, openWorkspace } from './shared';
+import { newDesign, openWorkspace, unzip } from './shared';
 
 /** A simulated hand, what fails on it at the standard's starting figures, and the wearer's measured figure that
  * makes it pass, if any does (docs/hand-assist-standard.md, "The simulated hands"). */
@@ -36,18 +36,6 @@ const HANDS: readonly Hand[] = [
   { arm: '24', side: 'Left', name: 'large', fails: ['Effort to close the hand'], start: { field: 'Grip at a middle ring (N)', value: '0.5' }, fix: { field: 'Grip at a middle ring (N)', value: '3' } },
 ];
 const RIGHT_HAND: Hand = { arm: '14', side: 'Right', name: 'right', fails: [] };
-
-/** The files in a ZIP the app wrote, each stored as it is. */
-function unzip(bytes: Buffer): Map<string, Buffer> {
-  const files = new Map<string, Buffer>();
-  for (let at = 0; bytes.readUInt32LE(at) === 0x04034b50;) {
-    const size = bytes.readUInt32LE(at + 18), nameLength = bytes.readUInt16LE(at + 26), extra = bytes.readUInt16LE(at + 28);
-    const start = at + 30 + nameLength + extra;
-    files.set(bytes.subarray(at + 30, at + 30 + nameLength).toString(), bytes.subarray(start, start + size));
-    at = start + size;
-  }
-  return files;
-}
 
 /**
  * One way through the standard, as a person takes it: a design for the hand's side, the simulated arm's photos read,

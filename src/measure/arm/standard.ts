@@ -450,7 +450,7 @@ function liftStep(lift: LiftReadout | null): Made {
     why: [
       'The most the hand can lift is found by running the motor check backwards: the load at which the weakest joint’s motor just holds, at the design’s safety factor, with the person’s own arm and the machine’s weight on it and the cables counted.',
       `Bent means the upper arm hanging and the forearm level in front, the pose the 25 lb rating is for; straight out is the 20 lb rating, for short holds because the wearer’s back, not the motors, limits it.${reachM != null && reachM > NIOSH_FAR_M ? ` The hand is ${round(reachM * 100, 0)} cm out, past the ${round(NIOSH_FAR_M * 100, 0)} cm at which NIOSH recommends no lift at all; that is a warning and not an approval.` : reachM != null ? ` At ${round(reachM * 100, 0)} cm out NIOSH’s horizontal factor alone would allow ${lb(nioshLimitKg(reachM))}, for a two-handed lift in front of the body.` : ''}`,
-      'The rating is the 5 kg arm study’s: what it recommended and the captain accepted.',
+      'The rating is the 5 kg arm study’s: what that study recommended.',
     ],
   };
 }

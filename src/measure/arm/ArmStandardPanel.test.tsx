@@ -75,9 +75,10 @@ describe('the arm assist standard panel', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^The powered grip/ }));
     fireEvent.click(step(8));
     expect(panel()).toHaveTextContent(/All \d+ checks pass\. This design is to the standard\./);
-    // The sizes of the drawn arm no longer match the cuff the hand end makes, so it is drawn again before its parts leave.
-    expect(screen.getByRole('button', { name: 'Export the parts' })).toBeDisabled();
-    expect(panel()).toHaveTextContent('Draw the arm in step 4 to export the parts');
+    // The hand end is nothing the drawing reads, so the drawn arm stays as it was and only the clinician's tick is left.
+    expect(step(4)).toHaveAccessibleName(/done$/);
+    expect(panel()).not.toHaveTextContent('Draw the arm in step 4 to export the parts');
+    expect(screen.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' })).toBeEnabled();
   });
 
   it('exports only after a clinician is told to check this design’s code', () => {

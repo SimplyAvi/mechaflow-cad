@@ -18,6 +18,11 @@ describe('what the cuff holds', () => {
     expect(both.loadNm).toBeCloseTo(pounds(LIFT_LB) * STANDARD_GRAVITY * 0.341, 0);
     expect(both.momentNm).toBeCloseTo(both.armNm + both.loadNm, 9);
   });
+
+  it('is worked at the person’s standing height where there is one: a longer arm holds more at the elbow', () => {
+    expect(cuffMoment(measured, 'arm', 1.9).armNm).toBeGreaterThan(cuffMoment(measured, 'arm').armNm);
+    expect(cuffMoment(measured, 'arm', 1.7).armNm).toBeCloseTo(cuffMoment(measured, 'arm').armNm, 9);
+  });
 });
 
 describe('the shell wall against that load', () => {

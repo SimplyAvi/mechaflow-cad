@@ -5,17 +5,17 @@ import type { Units } from '../units/units';
 import { CUFF_LEAST_WALL_MM, type CuffSettings } from './cuff';
 import { cuffLoadNames, judgeCuffShell, lightestShellWall, type CuffLoadCase, type CuffWallSearch } from './cuffStrength';
 
-export function CuffShellStrength({ reference, settings, safetyFactor, shellKg, units, locked, onUseWall }: {
-  reference: MeasuredReference; settings: CuffSettings; safetyFactor: number;
+export function CuffShellStrength({ reference, settings, safetyFactor, statureM, shellKg, units, locked, onUseWall }: {
+  reference: MeasuredReference; settings: CuffSettings; safetyFactor: number; /** The standing height the arm's lengths are shares of, m; the default adult's where absent. */ statureM?: number;
   /** What the shell weighs now, kg, once it is built and while the numbers are the ones it was built with. */
   shellKg: number | null; units: Units; locked: boolean; onUseWall: (wallMm: number) => void;
 }) {
   const id = useId();
   const [loadCase, setLoadCase] = useState<CuffLoadCase>('arm');
   const [searched, setSearched] = useState<{ key: string; found: CuffWallSearch } | null>(null);
-  const key = JSON.stringify([reference, settings, loadCase, safetyFactor]);
+  const key = JSON.stringify([reference, settings, loadCase, safetyFactor, statureM]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by everything it reads, as text.
-  const judged = useMemo(() => judgeCuffShell(reference, settings, loadCase, safetyFactor), [key]);
+  const judged = useMemo(() => judgeCuffShell(reference, settings, loadCase, safetyFactor, statureM), [key]);
   // A search answers only for the numbers it was made with.
   const found = searched?.key === key ? searched.found : null;
   const saved = found?.ok && shellKg !== null ? shellKg * (1 - found.massRatio) : null;
@@ -30,7 +30,7 @@ export function CuffShellStrength({ reference, settings, safetyFactor, shellKg, 
       <strong>{judged.state === 'pass' ? 'Holds. ' : judged.state === 'fail' ? 'Too thin. ' : 'Not checked. '}</strong>{judged.why}
     </p>
     <div className="measure-actions">
-      <button type="button" disabled={locked || (judged.state === 'not-checked' && !judged.figures)} onClick={() => setSearched({ key, found: lightestShellWall(reference, settings, loadCase, safetyFactor) })}>Lightest wall</button>
+      <button type="button" disabled={locked || (judged.state === 'not-checked' && !judged.figures)} onClick={() => setSearched({ key, found: lightestShellWall(reference, settings, loadCase, safetyFactor, statureM) })}>Lightest wall</button>
       {found?.ok && found.wallMm !== settings.wallMm && <button type="button" className="is-primary" disabled={locked} onClick={() => onUseWall(found.wallMm)}>Use {units.text('length', found.wallMm)}</button>}
     </div>
     {found && <p className={`measure-note${found.ok ? '' : ' measure-problem'}`} role="status">

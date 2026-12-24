@@ -136,6 +136,7 @@ export interface LiftCase {
   lighterNm: number;
   basis: PersonArm['basis'];
   bodyKg: number;
+  statureM: number;
 }
 
 /** Whether a person lifting asks more of the joint than the design's own payload does. */
@@ -296,7 +297,7 @@ export function figuresOf(chain: Chain, shift: Shift = unshifted) {
       };
     };
     const lighterKg = lighterKgOf(liftKg);
-    lift = { ...lifted(liftKg, 'lift'), lighterKg, lighterNm: lifted(lighterKg, 'lighter').totalNm, basis: person.basis, bodyKg: person.bodyKg };
+    lift = { ...lifted(liftKg, 'lift'), lighterKg, lighterNm: lifted(lighterKg, 'lighter').totalNm, basis: person.basis, bodyKg: person.bodyKg, statureM: person.statureM };
   }
   return {
     ...payload, outward, moment, beyondKg, inertiaKgM2: inertia + (payloadKg ? payloadKg * payload.leverM ** 2 : 0), weightNm, accelerationNm,
@@ -564,7 +565,7 @@ export function liftLines(lift: LiftCase, need: TorqueNeed, units: Units): strin
 
 /** Who was assumed to be lifting. */
 export function personText(lift: LiftCase, units: Units): string {
-  const stature = units.prose(`${DEFAULT_ADULT.statureM} m`);
+  const stature = units.prose(`${lift.statureM} m`);
   const who = lift.basis === 'measured'
     ? `The forearm is weighed from the measured arm, which makes the body about ${units.text('mass', Math.round(lift.bodyKg))}; arm lengths are those of a ${stature} adult.`
     : `No measured arm, so a ${units.text('mass', DEFAULT_ADULT.massKg)}, ${stature} adult is assumed.`;

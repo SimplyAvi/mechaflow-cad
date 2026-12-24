@@ -101,6 +101,12 @@ describe('lifting for a person', () => {
     expect(personText(need.lift!, us)).not.toMatch(/ kg| m /);
   });
 
+  it('says the standing height of a design for a person, not the default adult’s', () => {
+    const tall = { ...humanArm(), person: { regions: ['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'] as const, side: 'left' as const, heightMm: 1900 } };
+    const need = jointLoads(tall as never, contextWith(2))[0]!.need!;
+    expect(personText(need.lift!, unitsFor('metric'))).toContain('a 70 kg, 1.9 m adult is assumed');
+  });
+
   it('keeps the design’s own payload case where that one asks more', () => {
     const need = jointLoads(humanArm(), contextWith(40))[0]!.need!;
     expect(need.totalNm).toBe(need.designNm);

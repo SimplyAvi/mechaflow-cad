@@ -10,7 +10,7 @@ import type { ZipEntry } from '../../print/zip';
 import { placedCuff } from '../cuff';
 import { WORN_HEADER, WORN_NOTE } from '../worn';
 import { LINING_CARE, placedHandAssist } from './parts';
-import { checksInOrder, STANDARD, type StandardDesign, type Value } from './standard';
+import { checksInOrder, STANDARD, type Decided, type StandardDesign, type Table, type Value } from './standard';
 
 /** A printed part of the design, as placed, and how many of it are worn. */
 export interface MadePart { part: PartDocument; count: number; edited: boolean }
@@ -34,13 +34,53 @@ export function madeParts(assembly: AssemblyDocument, documents: readonly CadDoc
   return [...byVersion.values()];
 }
 
-const valueText = (value: Value): string => {
+export const valueText = (value: Value): string => {
   const mm = (amount: number, digits = 1) => `${Number(amount.toFixed(digits))} mm`;
   if ('mm' in value) return mm(value.mm, value.digits);
   if ('mmRange' in value) return `${Number(value.mmRange[0].toFixed(value.digits ?? 1))} to ${mm(value.mmRange[1], value.digits)}`;
   return value.text;
 };
-const cell = (text: string) => text.replace(/\|/g, '\\|');
+export const cell = (text: string) => text.replace(/\|/g, '\\|');
+
+/** The design sheet's section for each step: what it decided, in tables, and why. Both assist standards' sheets read the same. */
+export function stepSections(steps: readonly { number: number; title: string; aim: string; decided: readonly Decided[]; tables: readonly Table[]; why: readonly string[] }[]): string[] {
+  const lines: string[] = [];
+  for (const step of steps) {
+    lines.push(`## ${step.number}. ${step.title}`, '', step.aim, '', '| Decided | |', '| --- | --- |');
+    for (const item of step.decided) lines.push(`| ${cell(item.label)} | ${cell(valueText(item.value))} |`);
+    for (const table of step.tables) {
+      lines.push('', `**${table.caption}**`, '', `| | ${table.columns.map(cell).join(' | ')} |`, `| --- |${table.columns.map(() => ' --- |').join('')}`);
+      for (const row of table.rows) lines.push(`| ${cell(row.label)} | ${row.cells.map(item => cell(valueText(item))).join(' | ')} |`);
+    }
+    lines.push('', 'Why:', '', ...step.why.map(line => `- ${line}`), '');
+  }
+  return lines;
+}
+
+/** A print file for each printed part, meshed by the kernel and named for its part: `print/<name>.stl`, numbered where two names
+ * agree. The entries are placed in `folder`; the files are the sheet's rows, in the same order as `items`. */
+export async function printEntries(
+  items: readonly { name: string; part: PartDocument; count: number }[], folder: string,
+  meshSolid: (part: KernelPart, tolerance: MeshTolerance) => Promise<KernelEvaluation>,
+  onProgress: (done: number, of: number) => void,
+): Promise<{ entries: ZipEntry[]; files: { path: string; part: string; count: number }[] }> {
+  const used = new Set<string>();
+  const entries: ZipEntry[] = [];
+  const files: { path: string; part: string; count: number }[] = [];
+  onProgress(0, items.length);
+  for (const [index, item] of items.entries()) {
+    // "Index finger, first ring" as "Index finger first ring", not with the comma made a dash.
+    const stem = fileStem(item.name.replace(/,\s*/g, ' '));
+    let path = `print/${stem}.stl`;
+    for (let n = 2; used.has(path); n++) path = `print/${stem} ${n}.stl`;
+    used.add(path);
+    const file = printFile(item.part, await exportMesh(item.part, meshSolid));
+    entries.push({ path: `${folder}/${path}`, bytes: stlBytes(file.mesh, file.placement, item.name, WORN_HEADER) });
+    files.push({ path, part: item.name, count: item.count });
+    onProgress(index + 1, items.length);
+  }
+  return { entries, files };
+}
 
 /** A print file in the ZIP, and how many of its part are worn. */
 export interface SheetFile { path: string; part: string; count: number; edited: boolean }
@@ -58,15 +98,7 @@ export function designSheet(design: StandardDesign, files: readonly SheetFile[])
     'Nothing is powered: no motor, no battery, no sensor. A constant-force spring on each cable, on the back of the forearm piece, pulls it back through a pulley to open the finger, and the wearer grips to close the hand.',
     '',
   ];
-  for (const step of design.steps) {
-    lines.push(`## ${step.number}. ${step.title}`, '', step.aim, '', '| Decided | |', '| --- | --- |');
-    for (const item of step.decided) lines.push(`| ${cell(item.label)} | ${cell(valueText(item.value))} |`);
-    for (const table of step.tables) {
-      lines.push('', `**${table.caption}**`, '', `| | ${table.columns.map(cell).join(' | ')} |`, `| --- |${table.columns.map(() => ' --- |').join('')}`);
-      for (const row of table.rows) lines.push(`| ${cell(row.label)} | ${row.cells.map(item => cell(valueText(item))).join(' | ')} |`);
-    }
-    lines.push('', 'Why:', '', ...step.why.map(line => `- ${line}`), '');
-  }
+  lines.push(...stepSections(design.steps));
   lines.push('## Every check', '', '| Check | Result | Figure | Limit from |', '| --- | --- | --- | --- |');
   for (const check of checksInOrder(design.figures)) lines.push(`| ${cell(check.label)} | ${check.pass ? 'Pass' : 'Fail'} | ${cell(check.text)} | ${cell(check.basis)} |`);
   lines.push('', '## Files', '', '| File | Part | Print |', '| --- | --- | --- |');
@@ -84,21 +116,8 @@ export async function standardFiles(
 ): Promise<ZipEntry[]> {
   const made = madeParts(assembly, documents);
   const folder = `hand-assist-${design.code}`;
-  const used = new Set<string>();
-  const entries: ZipEntry[] = [];
-  const files: SheetFile[] = [];
-  onProgress(0, made.length);
-  for (const [index, item] of made.entries()) {
-    // "Index finger, first ring" as "Index finger first ring", not with the comma made a dash.
-    const stem = fileStem(item.part.name.replace(/,\s*/g, ' '));
-    let path = `print/${stem}.stl`;
-    for (let n = 2; used.has(path); n++) path = `print/${stem} ${n}.stl`;
-    used.add(path);
-    const file = printFile(item.part, await exportMesh(item.part, meshSolid));
-    entries.push({ path: `${folder}/${path}`, bytes: stlBytes(file.mesh, file.placement, item.part.name, WORN_HEADER) });
-    files.push({ path, part: item.part.name, count: item.count, edited: item.edited });
-    onProgress(index + 1, made.length);
-  }
+  const { entries, files: printed } = await printEntries(made.map(item => ({ name: item.part.name, part: item.part, count: item.count })), folder, meshSolid, onProgress);
+  const files: SheetFile[] = printed.map((file, i) => ({ ...file, edited: made[i]!.edited }));
   const sheet = designSheet(design, files);
   return [{ path: `${folder}/design-sheet.md`, bytes: new TextEncoder().encode(sheet) }, ...entries];
 }

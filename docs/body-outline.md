@@ -20,7 +20,7 @@ One side is asked for the whole design when any part picked comes in pairs; the 
 
 ## What a design for the forearm, wrist or hand leaves out
 
-A design for the forearm, wrist or hand shows the simulated body and what it wears. The arm **Layout** (its links, pulleys, cables and motors in the view, the Layout panel and the lift readout) is not offered: the Layout command and the Link, Envelope and Cable tools are unavailable, with the reason on hover, and **Draw the layout** is not on the empty design. A design for any other part (head, shoulder, upper arm, elbow, chest, leg or foot) and every design under standard robotics keep the Layout unchanged. The arm layout code stays for later arm-length work, and it is separate from the finger tension cables that open and close the fingers (`hidesArmLayout` in `src/body/person.ts`).
+A design for the forearm, wrist or hand shows the simulated body and what it wears. Unless it also takes in the shoulder and the elbow, which is a whole-arm design that keeps the Layout and is taken through the [arm assist standard](arm-assist-standard.md), the arm **Layout** (its links, pulleys, cables and motors in the view, the Layout panel and the lift readout) is not offered: the Layout command and the Link, Envelope and Cable tools are unavailable, with the reason on hover, and **Draw the layout** is not on the empty design. A design for any other part (head, shoulder, upper arm, elbow, chest, leg or foot) and every design under standard robotics keep the Layout unchanged. The arm layout code is what a whole-arm design uses, and it is separate from the finger tension cables that open and close the fingers (`hidesArmLayout` in `src/body/person.ts`).
 
 ## What the design keeps
 

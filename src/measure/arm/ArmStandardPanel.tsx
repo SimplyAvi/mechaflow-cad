@@ -1,16 +1,17 @@
 /* The arm assist standard, step by step: where the design is on the way, and for the step on show what it decided, why, what
  * passes or fails and what would make a failure pass. Nothing here decides anything: standard.ts does, the same way every time.
  * See docs/arm-assist-standard.md. */
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useId, useMemo, useState } from 'react';
 import type { AssemblyDocument } from '../../precision/documents';
 import type { Units } from '../../units/units';
 import type { SampleArm } from '../sample/arms';
 import type { HandAssistSettings } from '../hand/assist';
 import { FiguresFields } from '../hand/StandardPanel';
+import { attempt, StepDecisions, StepRail, useStepFocus } from '../StandardShell';
 import '../hand/standard.css';
 import './arm.css';
 import { armProgress, handEndOf, inputsOf, type ArmProgress, type StepState } from './progress';
-import { armDesign, ARM_STANDARD, handEndNames, STEPS, type ArmCheck, type ArmDesign, type HandEnd, type StepId, type Value } from './standard';
+import { armDesign, ARM_STANDARD, handEndNames, STEPS, type ArmCheck, type ArmDesign, type HandEnd, type StepId } from './standard';
 
 /** How far an export of the parts has got. */
 export interface ArmExport { done: number; of: number; problem?: string; file?: string }
@@ -40,17 +41,6 @@ interface Props {
 }
 
 const SHORT: Readonly<Record<StepId, string>> = { body: 'Body', cuffs: 'Cuffs', hand: 'Hand', motors: 'Motors', lift: 'Lift', motor: 'Motor', mass: 'Mass', summary: 'Result' };
-const STATE_WORDS: Readonly<Record<StepState, string>> = { done: 'done', next: 'to do next', later: 'not yet', update: 'needs an update', pass: 'passes', fail: 'fails' };
-
-const attempt = <T,>(work: () => T): { value: T | null; problem: string } => {
-  try { return { value: work(), problem: '' }; } catch (cause) { return { value: null, problem: cause instanceof Error ? cause.message : String(cause) }; }
-};
-
-function shown(value: Value, units: Units): string {
-  if ('mm' in value) return units.text('length', value.mm);
-  if ('mmRange' in value) return `${units.figure('length', value.mmRange[0])} to ${units.text('length', value.mmRange[1])}`;
-  return value.text;
-}
 
 export function ArmStandardPanel(props: Props) {
   const { units, title, exporting, onClose } = props;
@@ -77,16 +67,7 @@ export function ArmStandardPanel(props: Props) {
   const step = design?.steps[index] ?? null;
   const info = STEPS[index]!;
   const state = progress.states[viewing];
-  const heading = useRef<HTMLHeadingElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  const moved = useRef(false);
-  useEffect(() => {
-    if (moved.current) {
-      if (scroller.current) scroller.current.scrollTop = 0;
-      heading.current?.focus({ preventScroll: true });
-    }
-    moved.current = true;
-  }, [viewing]);
+  const { heading, scroller } = useStepFocus(viewing);
 
   return <aside className="precision-queue standard-panel arm-standard" aria-label="Arm assist standard">
     <div className="queue-heading">
@@ -100,17 +81,7 @@ export function ArmStandardPanel(props: Props) {
         {design ? <>Design code <strong data-code={design.code}>{design.code}</strong></> : 'No design code until the arm is measured.'}
       </p>
     </div>
-    <nav className="standard-rail" aria-label="Steps of the standard">
-      <ol>
-        {STEPS.map((item, i) => <li key={item.id} data-state={progress.states[item.id]}>
-          <button type="button" aria-current={item.id === viewing ? 'step' : undefined} onClick={() => setViewing(item.id)}
-            aria-label={`Step ${i + 1}: ${item.title}, ${STATE_WORDS[progress.states[item.id]]}`}>
-            <span className="standard-dot" aria-hidden="true">{progress.states[item.id] === 'done' || progress.states[item.id] === 'pass' ? '✓' : progress.states[item.id] === 'fail' ? '!' : i + 1}</span>
-            <span className="standard-short" aria-hidden="true">{SHORT[item.id]}</span>
-          </button>
-        </li>)}
-      </ol>
-    </nav>
+    <StepRail steps={STEPS} short={SHORT} states={progress.states} viewing={viewing} onView={setViewing} />
     <div ref={scroller} className="standard-scroll">
       <section key={viewing} className="standard-step" aria-labelledby={`${id}-title`}>
         <p className="standard-number">Step {index + 1} of {STEPS.length}</p>
@@ -118,19 +89,7 @@ export function ArmStandardPanel(props: Props) {
         <p className="standard-aim">{info.aim}</p>
         <Status state={state} step={viewing} design={design} progress={progress} />
         <Work {...props} document={props.document} step={viewing} design={design} progress={progress} problem={worked.problem} act={act} />
-        {step && <>
-          <h4>Decided</h4>
-          <dl className="standard-decided">
-            {step.decided.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{shown(item.value, units)}</dd></div>)}
-          </dl>
-          {step.tables.map(table => <table key={table.caption} className="standard-table">
-            <caption>{table.caption}</caption>
-            <thead><tr><th scope="col"><span className="sr-only">Which</span></th>{table.columns.map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
-            <tbody>{table.rows.map(row => <tr key={row.label}><th scope="row">{row.label}</th>{row.cells.map((cell, i) => <td key={i}>{shown(cell, units)}</td>)}</tr>)}</tbody>
-          </table>)}
-          <h4>Why</h4>
-          <ul className="standard-why">{step.why.map(line => <li key={line}>{line}</li>)}</ul>
-        </>}
+        {step && <StepDecisions step={step} units={units} />}
         {design && viewing !== 'summary' && <CheckList checks={design.checks.filter(check => check.step === viewing)} label={`Checks of ${info.title.toLowerCase()}`} />}
       </section>
     </div>
@@ -146,7 +105,9 @@ function Status({ state, step, design, progress }: { state: StepState; step: Ste
   let text: string | null = null;
   const failed = design?.failures.length ?? 0;
   if (step === 'summary' && design) text = design.passes ? `All ${design.checks.length} checks pass. This design is to the standard.` : `${failed} of ${design.checks.length} checks fail. The design is not to the standard until they pass.`;
-  else if (state === 'update') text = 'The person’s sizes changed since the arm was drawn. Draw it again to match.';
+  else if (state === 'update') text = !progress.drawn ? 'The drawn arm is missing a point the standard drew. Draw it again.'
+    : progress.edited ? 'The person’s sizes changed since the arm was drawn, and the layout was moved by hand. It is kept as it is until you draw the arm again, which replaces it.'
+    : 'The person’s sizes changed since the arm was drawn. Draw it again to match.';
   else if (state === 'fail') text = `${design!.checks.filter(check => check.step === step && !check.pass).length} of ${design!.checks.filter(check => check.step === step).length} checks of this step fail.`;
   else if (state === 'pass') text = `All ${design!.checks.filter(check => check.step === step).length} checks of this step pass.`;
   else if (state === 'later') text = 'Pick a simulated arm or measure the forearm first.';
@@ -172,7 +133,7 @@ function Work(props: WorkProps) {
       {progress.drawn && <p className="measure-note">Drag any point of the back frame, a drum or a pulley in the layout: every check after this step is worked again from where it now stands.</p>}
       {!design && problem && <p className="standard-problem" role="alert">{problem}</p>}
     </>;
-    case 'summary': return design ? <Summary {...props} design={design} drawn={progress.drawn} /> : null;
+    case 'summary': return design ? <Summary {...props} design={design} drawn={progress.drawn && !progress.stale} /> : null;
     default: return null;
   }
 }
@@ -180,12 +141,11 @@ function Work(props: WorkProps) {
 function Body({ document, arms, locked, units, onSimulated, onMeasure }: WorkProps) {
   const reference = document.measuredReference;
   const current = /^Sample arm (\d{2}):/.exec(reference?.notes ?? '')?.[1];
-  const [chosen, setChosen] = useState('');
   const id = useId();
   return <>
     <div className="standard-fields">
       <label htmlFor={`${id}-arm`}>Simulated arm</label>
-      <select id={`${id}-arm`} value={chosen || (current ? `arm-${current}` : '')} disabled={locked} onChange={event => { setChosen(event.target.value); if (event.target.value) onSimulated(event.target.value); }}>
+      <select id={`${id}-arm`} value={current ? `arm-${current}` : ''} disabled={locked} onChange={event => { if (event.target.value) onSimulated(event.target.value); }}>
         <option value="">Choose a simulated arm</option>
         {arms.map(arm => <option key={arm.id} value={arm.id}>{arm.id.replace('arm-', 'Arm ')}: {arm.name}, forearm {units.text('length', arm.forearmLengthMm)}</option>)}
       </select>
@@ -206,7 +166,7 @@ function Hand({ document, locked, onHandEnd, onSettings, onEndField }: WorkProps
       <legend>What is at the end of the arm</legend>
       {(['hand-standard', 'powered-grip'] as const).map(option => <label key={option} className="standard-radio">
         <input type="radio" name={`${id}-hand-end`} checked={handEnd === option} onChange={() => onHandEnd(option)} />
-        {handEndNames[option]}{option === 'hand-standard' ? ' (chosen)' : ''}
+        {handEndNames[option]}{option === 'hand-standard' ? ' (recommended)' : ''}
       </label>)}
     </fieldset>
     {handEnd === 'hand-standard' && <FiguresFields document={document} locked={locked} onSettings={onSettings} onEndField={onEndField} />}

@@ -58,6 +58,8 @@ export interface Segment {
 export interface PersonArm {
   /** The body the segment masses are shares of. */
   bodyKg: number;
+  /** The standing height the segment lengths are shares of, m. */
+  statureM: number;
   /** The forearm was weighed from the design's measured arm, or everything is the default adult. */
   basis: 'measured' | 'default';
   segments: Segment[];
@@ -105,7 +107,7 @@ export function personArm(reference?: MeasuredReference, statureM: number = DEFA
     'upper arm': gripM + lengthM.forearm + (1 - SEGMENTS['upper arm'].centre) * lengthM['upper arm'],
   };
   return {
-    bodyKg, basis: forearm ? 'measured' : 'default',
+    bodyKg, statureM, basis: forearm ? 'measured' : 'default',
     segments: (['upper arm', 'forearm', 'hand'] as const).map(name => ({
       name, kg: SEGMENTS[name].mass * bodyKg, lengthM: lengthM[name], behindLoadM: behindLoadM[name],
     })),

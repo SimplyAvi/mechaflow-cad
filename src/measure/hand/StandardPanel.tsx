@@ -1,18 +1,19 @@
 /* The hand assist standard, step by step: where the design is on the way, and for the step on show what it decided,
  * why, and the one thing to do next. Nothing here decides anything itself: standard.ts does, the same way every time.
  * See docs/hand-assist-standard.md. */
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { canonicalJson, type AssemblyDocument, type CadDocument } from '../../precision/documents';
 import type { Units } from '../../units/units';
 import { Screening } from '../CuffSection';
 import { LengthField, useSteadyDocuments } from '../fields';
+import { attempt, StepDecisions, StepRail, useStepFocus } from '../StandardShell';
 import type { MeasureSession } from '../useMeasure';
 import type { WornGate } from '../worn';
 import { ASSIST_LIMITS, settingsProblem, SPRINGS, type HandAssistSettings } from './assist';
 import { springLabel } from './parts';
 import {
   checksInOrder, inputsOf, standardDesign, standardProgress, STANDARD, STEPS, stepMakes,
-  type StandardDesign, type StepId, type StepState, type Value,
+  type StandardDesign, type StepId, type StepState,
 } from './standard';
 import './standard.css';
 
@@ -45,11 +46,6 @@ interface Props {
 }
 
 const SHORT: Readonly<Record<StepId, string>> = { measure: 'Measure', cuff: 'Cuff', rings: 'Rings', cables: 'Cables', springs: 'Springs', checks: 'Checks', make: 'Make' };
-const STATE_WORDS: Readonly<Record<StepState, string>> = { done: 'done', next: 'to do next', later: 'not yet', update: 'needs an update', pass: 'passes', fail: 'fails' };
-
-const attempt = <T,>(work: () => T): { value: T | null; problem: string } => {
-  try { return { value: work(), problem: '' }; } catch (cause) { return { value: null, problem: cause instanceof Error ? cause.message : String(cause) }; }
-};
 
 export function StandardPanel(props: Props) {
   const { document, units, title, exporting, playing, onClose } = props;
@@ -77,17 +73,7 @@ export function StandardPanel(props: Props) {
   const step = design?.steps[index] ?? null;
   const info = STEPS[index]!;
   const state = progress.states[viewing];
-  const heading = useRef<HTMLHeadingElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  const moved = useRef(false);
-  // Another step opens at its top, with its heading focused for a screen reader.
-  useEffect(() => {
-    if (moved.current) {
-      if (scroller.current) scroller.current.scrollTop = 0;
-      heading.current?.focus({ preventScroll: true });
-    }
-    moved.current = true;
-  }, [viewing]);
+  const { heading, scroller } = useStepFocus(viewing);
   const go = (next: StepId) => setViewing(next);
 
   return <aside className="precision-queue standard-panel" aria-label="Hand assist standard">
@@ -102,17 +88,7 @@ export function StandardPanel(props: Props) {
         {design ? <>Design code <strong data-code={design.code}>{design.code}</strong></> : 'No design code until the hand and forearm are measured.'}
       </p>
     </div>
-    <nav className="standard-rail" aria-label="Steps of the standard">
-      <ol>
-        {STEPS.map((item, i) => <li key={item.id} data-state={progress.states[item.id]}>
-          <button type="button" aria-current={item.id === viewing ? 'step' : undefined} onClick={() => go(item.id)}
-            aria-label={`Step ${i + 1}: ${item.title}, ${STATE_WORDS[progress.states[item.id]]}`}>
-            <span className="standard-dot" aria-hidden="true">{progress.states[item.id] === 'done' || progress.states[item.id] === 'pass' ? '✓' : progress.states[item.id] === 'fail' ? '!' : i + 1}</span>
-            <span className="standard-short" aria-hidden="true">{SHORT[item.id]}</span>
-          </button>
-        </li>)}
-      </ol>
-    </nav>
+    <StepRail steps={STEPS} short={SHORT} states={progress.states} viewing={viewing} onView={go} />
     <div ref={scroller} className="standard-scroll">
       <section key={viewing} className="standard-step" aria-labelledby={`${id}-title`}>
         <p className="standard-number">Step {index + 1} of {STEPS.length}</p>
@@ -120,19 +96,7 @@ export function StandardPanel(props: Props) {
         <p className="standard-aim">{info.aim}</p>
         <Status state={state} step={viewing} design={design} progress={progress} />
         <Work {...props} step={viewing} design={design} progress={progress} problem={worked.problem} act={act} />
-        {step && <>
-          <h4>Decided</h4>
-          <dl className="standard-decided">
-            {step.decided.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{shown(item.value, units)}</dd></div>)}
-          </dl>
-          {step.tables.map(table => <table key={table.caption} className="standard-table">
-            <caption>{table.caption}</caption>
-            <thead><tr><th scope="col"><span className="sr-only">Which</span></th>{table.columns.map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
-            <tbody>{table.rows.map(row => <tr key={row.label}><th scope="row">{row.label}</th>{row.cells.map((cell, i) => <td key={i}>{shown(cell, units)}</td>)}</tr>)}</tbody>
-          </table>)}
-          <h4>Why</h4>
-          <ul className="standard-why">{step.why.map(line => <li key={line}>{line}</li>)}</ul>
-        </>}
+        {step && <StepDecisions step={step} units={units} />}
       </section>
     </div>
     <div className="standard-foot">
@@ -141,14 +105,6 @@ export function StandardPanel(props: Props) {
       <button type="button" disabled={index === STEPS.length - 1} onClick={() => go(STEPS[index + 1]!.id)}>Next step</button>
     </div>
   </aside>;
-}
-
-/** A decided figure in the user's units, to the three figures a tape or calipers read. The design sheet keeps the
- * millimetres to the places the standard gives. */
-function shown(value: Value, units: Units): string {
-  if ('mm' in value) return units.text('length', value.mm);
-  if ('mmRange' in value) return `${units.figure('length', value.mmRange[0])} to ${units.text('length', value.mmRange[1])}`;
-  return value.text;
 }
 
 function Status({ state, step, design, progress }: { state: StepState; step: StepId; design: StandardDesign | null; progress: ReturnType<typeof standardProgress> }) {
