@@ -93,6 +93,10 @@ export const PULLEY_SHARE = {
 export const PULL_AT_CLOSED = 0.5;
 /** The least room the cables leave over the back of the wrist, mm, with the wrist bent down as far as it goes in use. */
 export const WRIST_CLEAR_MM = 2;
+/** A cable's minimum breaking load, N, and the most tension it is allowed: what its spliced ends keep of that, over the
+ * cable design factor. */
+export const CABLE_BREAKING_N = itemById(CABLE_ITEM_ID)!.ratings.find(rating => rating.quantity === 'axialN')!.limit;
+export const CABLE_ALLOWED_N = CABLE_BREAKING_N * DEFAULT_TERMINATION_SHARE / DEFAULT_CABLE_FACTOR;
 
 /** A figure and whether it is within its limit. */
 export interface Check {
@@ -357,9 +361,7 @@ function checksOf(figures: AssistFigures, settings: HandAssistSettings): Check[]
         : `${pressure(value)} on ${where} of the ${name(finger)}, while the wearer holds the hand closed against the springs. The limit for an orthosis worn under 8 hours is ${SKIN.shortMmHg} mmHg.${pass ? '' : lighten}`,
     };
   };
-  const cable = itemById(CABLE_ITEM_ID)!;
-  const breaking = cable.ratings.find(rating => rating.quantity === 'axialN')!.limit;
-  const allowed = breaking * DEFAULT_TERMINATION_SHARE / DEFAULT_CABLE_FACTOR;
+  const [breaking, allowed] = [CABLE_BREAKING_N, CABLE_ALLOWED_N];
   const raise = toRadians(settings.wristRaiseDeg), curled = worstOf(figures, item => item.wristPullN);
   const [handRest, handClosing] = figures.handPieceKPa;
   const strongest = figures.springs.at(-1)!.spring.itemId === spring.itemId;

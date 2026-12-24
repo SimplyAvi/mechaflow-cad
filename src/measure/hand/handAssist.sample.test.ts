@@ -10,14 +10,16 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { evaluatePart } from '../../kernel/evaluate';
 import type { KernelSolid } from '../../kernel/types';
-import { pinMisfits } from '../../library/pinCheck';
+import { judgePins, pinMisfits } from '../../library/pinCheck';
 import { pinJointsOf, pinSpans, type PinJoint } from '../../library/pinJoints';
+import { DEFAULT_SAFETY_FACTOR } from '../../library/selection';
 import { findingsFor } from '../../precision/findings';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type MeasuredReference, type PartDocument, type Proposal } from '../../precision/documents';
 import { poseMatrix } from '../../precision/mates';
 import type { Rebuilt } from '../../precision/partSolid';
 import { acceptProposals } from '../../precision/proposals';
 import { loadKernel, loadOpenCv, measureSampleArm, proposeSampleCuff } from '../../test/sampleArmRun';
+import { METRIC } from '../../units/units';
 import { CUFF_MATERIALS } from '../cuff';
 import { SAMPLE_ARMS, type SampleArm } from '../sample/arms';
 import { ASSIST_DEFAULTS, type AssistFigures, type HandAssistSettings } from './assist';
@@ -148,6 +150,9 @@ describe('the hand assist on a small, a median and a large simulated hand', () =
       const wristward = new Vector3(1, 0, 0).transformDirection(poseMatrix(shell));
       expect([1, -1].some(sign => slidesOut(solid, shell, joint, sign * PIECE.sheaveCheekMm, wristward)), joint.pin.name).toBe(true);
     }
+    // And each of those rows passes, judged against the load stated on the pin's holes.
+    const rows = judgePins(worn, { rebuilt, units: METRIC, safetyFactor: DEFAULT_SAFETY_FACTOR }).filter(row => pins.some(joint => row.id === `pin:${joint.id}`));
+    expect(rows.map(row => row.state)).toEqual(pins.map(() => 'pass'));
   }, 120_000);
 
   it.each(HANDS)('$id ($size) is held open by its springs, closed round a cup by the grip and lifts it', async ({ id }) => {

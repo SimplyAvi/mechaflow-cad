@@ -27,7 +27,7 @@ import type { GivenValues, Recipe } from '../../precision/recipes';
 import { arcFacing, AXIS_HEIGHT_MM, ovalPoint, type Oval } from '../armShape';
 import { CUFF_MATERIALS, cuffPart, cuffPlacement, cuffSettingsOf, isCuffEdited, openingNames, placedCuff, shellRecordFor } from '../cuff';
 import { drawnAs, madeAs } from '../handEdits';
-import { ASSIST_DEFAULTS, assistLayout, handAssist, settingsProblem, SKIN, SPRINGS, type AssistFigures, type HandAssistSettings } from './assist';
+import { ASSIST_DEFAULTS, assistLayout, CABLE_ALLOWED_N, handAssist, settingsProblem, SKIN, SPRINGS, type AssistFigures, type HandAssistSettings } from './assist';
 import {
   CABLE_ITEM_ID, coilMiddle, frameOf, HOUSING_CORNERS, PIECE, poseAt, PULLEY, PULLEY_ITEM_ID, pulleyEndsAt, pulleyMiddle, SHEAVE, SHEAVE_ITEM_ID, sheaveRimMm,
   slotDirection, TINE, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type FrameName, type RingPlace,
@@ -320,8 +320,10 @@ const SHEAVE_FORK_MM = SHEAVE_POCKET_MM + 2 * PIECE.sheaveCheekMm;
 /** The pin each small pulley turns on: a hardened dowel through the bearing's bore, as long as the fork is wide. */
 const SHEAVE_PIN: PinReference = { component: 'pin', type: 'dowel-hardened', diameterMm: SHEAVE.boreMm, lengthMm: SHEAVE_FORK_MM, grade: 'hardened' };
 export const SHEAVE_PIN_ITEM_ID = pinItemId(SHEAVE_PIN);
-/** Pressed into both cheeks: the bearing turns on its balls, not on the pin. */
-const SHEAVE_PIN_HOLE: PinHoleStandard = { ...SHEAVE_PIN, fit: 'press' };
+/** Pressed into both cheeks: the bearing turns on its balls, not on the pin. The load across the pin is stated as the
+ * most both legs of the cable round it are allowed, so it does not change with the spring chosen, across the plane
+ * either side of the bearing: the bearing is bought and has no hole, so the joint would show only one. */
+const SHEAVE_PIN_HOLE: PinHoleStandard = { ...SHEAVE_PIN, fit: 'press', check: { shearN: 2 * CABLE_ALLOWED_N, planes: 2 } };
 /** The slot a bridge pin slides along in its fork's first cheek as it goes in with its pulley, a little wider than it. */
 const PIN_SLOT_MM = SHEAVE.boreMm + 0.2;
 
