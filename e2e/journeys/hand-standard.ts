@@ -178,6 +178,10 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
     await panel.getByRole('button', { name: 'Play the cup grab', exact: true }).click();
     const grab = page.getByRole('region', { name: 'Hand assist simulation' });
     await expect(grab).toContainText('Nothing is powered');
+    // The gate runs with reduced motion, under which only the cup grab's slider and steps move it: three frames on, it
+    // is still at its start.
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
+    await expect(grab.getByRole('slider', { name: 'Simulation time' })).toHaveValue('0');
     // Jumped to a step, the cup grab waits there, and the panel says it is open rather than playing.
     await grab.getByRole('list', { name: 'Steps' }).getByRole('button', { name: 'Grip', exact: true }).click();
     await expect(panel.getByText('The cup grab is open, paused', { exact: true })).toBeVisible();
