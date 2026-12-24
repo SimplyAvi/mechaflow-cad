@@ -167,8 +167,12 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
     await panel.getByRole('button', { name: 'Play the cup grab', exact: true }).click();
     const grab = page.getByRole('region', { name: 'Hand assist simulation' });
     await expect(grab).toContainText('Nothing is powered');
+    // Jumped to a step, the cup grab waits there, and the panel says it is open rather than playing.
+    await grab.getByRole('list', { name: 'Steps' }).getByRole('button', { name: 'Grip', exact: true }).click();
+    await expect(panel.getByText('The cup grab is open, paused', { exact: true })).toBeVisible();
     await grab.getByRole('button', { name: 'Close the simulation' }).click();
     await expect(grab).toBeHidden();
+    await expect(panel.getByText(/^The cup grab is /)).toHaveCount(0);
   }
   const code = (await panel.getByText(/^HS4-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent())!;
   const exportParts = panel.getByRole('button', { name: 'Export the parts', exact: true });
