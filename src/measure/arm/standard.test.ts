@@ -78,6 +78,15 @@ describe('the arm assist standard', () => {
     expect(large.upperMm).toBe(small.upperMm);
   });
 
+  it('says which lengths are the arm’s own and which are shares of height, each in a clause of its own', () => {
+    const lengths = (assembly: AssemblyDocument) => work(assembly).steps[0]!.why.find(line => line.startsWith('The upper arm'))!;
+    expect(lengths(designOf(MEDIAN))).toContain('The forearm’s length is the simulated arm’s own. The hand’s length is the one measured for it.');
+    const photographed = editDocument(designOf(MEDIAN), draft => { delete draft.measuredReference!.forearmLengthMm; });
+    expect(lengths(photographed)).toContain('The forearm is 14.6% of height. The hand’s length is the one measured for it.');
+    const unhanded = withHandEnd(editDocument(photographed, draft => { delete draft.measuredReference!.hand; }), 'powered-grip');
+    expect(lengths(unhanded)).toContain('The forearm is 14.6% of height. The hand is 10.8% of height.');
+  });
+
   it('says what would make each failure pass, and gives the small arm’s failed hand checks the hand assist standard’s words', () => {
     const small = work(designOf(SMALL));
     expect(small.passes).toBe(false);
