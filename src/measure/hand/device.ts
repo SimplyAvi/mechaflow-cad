@@ -80,8 +80,8 @@ const HOUSING_INTO_MM = 30, HOUSING_LEAST_INTO_MM = 4;
  * corners each section's floor and top have. */
 export const HOUSING_SECTIONS = 5, HOUSING_CORNERS = 9;
 /** The bridge on the wrist end of the back-of-hand piece that the cables leave by: its length, the run the cables take
- * from the channel up to it, and the most it stands. It holds the cables off the back of the wrist as the wrist bends
- * down. */
+ * from the channel up to it, and the highest the cables may cross it. It holds the cables off the back of the wrist as
+ * the wrist bends down, and stands taller than where they cross to hold a small pulley over each. */
 export const BRIDGE = { lengthMm: 14, rampMm: 9, mostMm: 24 } as const;
 /** The tine over each finger that lifts its cable off the finger, with the finger straight and the wrist level: the
  * cable meets its pulley this share of the way from the knuckle to the middle ring's tie and this far above the tie, so
