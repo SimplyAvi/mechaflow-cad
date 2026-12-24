@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { Locator } from '@playwright/test';
 import type { Journey, Step, StepContext } from '../gate/types';
 import { newDesign, openWorkspace, unzip } from './shared';
 
@@ -38,6 +39,8 @@ const HANDS: readonly Hand[] = [
 ];
 const RIGHT_HAND: Hand = { arm: '14', side: 'Right', name: 'right', fails: [] };
 
+const codeShown = async (panel: Locator): Promise<string> => (await panel.getByText(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent())!;
+
 /**
  * One way through the standard, as a person takes it: a design for the hand's side, the simulated arm's photos read,
  * the simulated hand's sizes taken, the cuff fitted, the rings, cables and springs made, the checks read, the cup grab
@@ -73,6 +76,7 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
   await panel.getByRole('button', { name: /^Use the simulated hand, / }).click();
   await expect(rail.getByRole('button', { name: /^Step 1: .*, done$/ })).toBeVisible();
   await expect(title).toHaveText('Fit the forearm cuff');
+  const shownMeasured = await codeShown(panel);
   await expect(panel.getByRole('heading', { name: 'Why' })).toBeVisible();
 
   await panel.getByRole('button', { name: 'Fit the cuff…' }).click();
@@ -165,7 +169,9 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
     await expect(grab).toBeHidden();
     await expect(panel.getByText(/^The cup grab is /)).toHaveCount(0);
   }
-  const code = (await panel.getByText(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent())!;
+  const code = await codeShown(panel);
+  // With the figure typed first, the code shown once the hand is measured is the one its parts are exported under.
+  if (rerun) expect(code).toBe(shownMeasured);
   const exportParts = panel.getByRole('button', { name: 'Export the parts', exact: true });
   await expect(exportParts).toBeDisabled();
   await panel.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }).check();
