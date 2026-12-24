@@ -3,7 +3,7 @@ import { Box3, Matrix4, Vector3 } from 'three';
 import type { Vec3 } from '../../precision/model';
 import type { MeasuredReference } from '../../precision/documents';
 import { armShape, AXIS_HEIGHT_MM, ovalPoint, ovalSized, type Oval } from '../armShape';
-import { cablePath, coilMiddle, PIECE, poseAt, pulleyRun, type DeviceLayout } from './device';
+import { cablePath, coilMiddle, PIECE, poseAt, pulleyRun, type CablePath, type DeviceLayout } from './device';
 import { at, FINGERS, fingertip, poseHand, type HandModel, type PosedHand } from './handShape';
 import type { HandView } from './HandLayer';
 import { cablesAt, simAt, type HandScene, type SimState, type SimStep } from './sim';
@@ -73,8 +73,9 @@ export function simView(scene: HandScene, state: SimState, forearm: { atMm: numb
     // A label that would cover another is left out, and the cables run over the back-of-hand piece and the springs sit
     // on the forearm piece's back. So the rings, the back-of-hand piece and the forearm piece are named from their
     // little-finger side, its edge and the far side of its middle, clear of the cables' and the springs' labels. The
-    // cables are named halfway to their spring's end wall, wherever the pulley has rolled to. No spot near the tines
-    // clears the cables' and the back-of-hand piece's labels, so the tines go unlabelled.
+    // cables are named halfway along the back-of-hand piece's channel, counted in points from where they enter it to
+    // where they leave the hand, so the points drawn round the small pulleys do not move the name onto the tines. No
+    // spot near the tines clears the cables' and the back-of-hand piece's labels, so the tines go unlabelled.
     const { housing } = layout, top = housing.sections[Math.floor(housing.sections.length / 2)]!;
     const springs = armPoint(layout, top.oval, top.atMm, 90, top.topMm + 10);
     const middleMm = (layout.cuff.layout.fromMm + layout.cuff.layout.toMm) / 2;
@@ -83,7 +84,7 @@ export function simView(scene: HandScene, state: SimState, forearm: { atMm: numb
     const handEdge = new Vector3(layout.handPiece.originX + layout.handPiece.lengthMm / 2, layout.ulnar * model(scene).palm.widthMm / 2, AXIS_HEIGHT_MM + 4);
     labels.push(
       { text: 'Finger rings, soft-lined', at: ringTop('little') },
-      { text: 'Cables', at: cables.index[Math.floor((cablePath(layout, 'index', posed).capAt + 1) / 2)]! },
+      { text: 'Cables', at: cables.index[channelMiddle(cablePath(layout, 'index', posed))]! },
       { text: 'Back-of-hand piece', at: handEdge.applyMatrix4(posed.hand) },
       { text: 'Constant-force springs', at: springs.applyMatrix4(posed.forearm) },
       { text: 'Forearm piece, one print', at: piece.applyMatrix4(posed.forearm) },
@@ -101,6 +102,7 @@ export function simView(scene: HandScene, state: SimState, forearm: { atMm: numb
   };
 }
 const model = (scene: HandScene) => scene.model;
+const channelMiddle = ({ entryAt, leavesHandAt }: CablePath) => Math.floor((entryAt + leavesHandAt) / 2);
 
 /** How a step is looked at: from the back of the hand, a little ahead of the fingers and above, or for the person
  * wearing it and the linings from further round; and what is framed, over the whole step. The worn step and the linings
