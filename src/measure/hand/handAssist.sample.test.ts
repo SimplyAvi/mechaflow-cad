@@ -135,7 +135,7 @@ describe('the hand assist on a small, a median and a large simulated hand', () =
     expect(supported.sort()).toEqual(['Back-of-hand shell', 'Cuff liner', 'Forearm piece']);
 
     // Each small pulley's pin goes through a hole made for it in both cheeks of its fork, so the pin's row in Checks
-    // reads the two, and nothing there disagrees with the pin: the review chose the project's pin holes for them.
+    // reads the two, and nothing there disagrees with the pin.
     const rebuilt: Rebuilt = part => solids.has(part.versionId) ? { solid: solids.get(part.versionId)!, revision: part.versionId } : null;
     const pins = pinJointsOf(worn, undefined, rebuilt).filter(joint => joint.item.itemId === SHEAVE_PIN_ITEM_ID);
     expect(pins).toHaveLength(2 * FINGERS.length);
