@@ -324,14 +324,17 @@ function placeSketch(kernel: OcctKernel, build: Build, sketch: SketchFeature, so
   build.frames.set(sketch.id, normalFrame(planarNormal(kernel, face), tuple(kernel.getSurfaceCenterOfMass(face))));
 }
 
-/** How far the solid reaches along `direction`, from the plane through the origin. */
+/** How far the solid reaches along `direction`, from the plane through the origin, or a little further. It only sizes
+ * tools that must pass the solid, so the loose box, which always holds the exact one, is enough; on a blended face the
+ * exact box takes the kernel longer than the cut. */
 function reach(kernel: OcctKernel, shape: ShapeHandle, direction: Vec3): [number, number] {
-  const box = kernel.getBoundingBox(shape, false);
+  const box = kernel.getBoundingBox(shape, { precise: false });
   const corners = [box.xmin, box.xmax].flatMap(x => [box.ymin, box.ymax].flatMap(y => [box.zmin, box.zmax].map(z => dot([x, y, z], direction))));
   return [Math.min(...corners), Math.max(...corners)];
 }
+/** At least the solid's diagonal, for a length that has to pass it. */
 const diagonal = (kernel: OcctKernel, shape: ShapeHandle): number => {
-  const box = kernel.getBoundingBox(shape, false);
+  const box = kernel.getBoundingBox(shape, { precise: false });
   return Math.hypot(box.xmax - box.xmin, box.ymax - box.ymin, box.zmax - box.zmin);
 };
 
