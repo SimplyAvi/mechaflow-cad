@@ -24,11 +24,14 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   forearm: 19,
   'forearm-sample': 47,
   'body-start': 24,
-  // Each step takes one simulated hand through the standard twice from its photos, meshing 26 parts for each export:
-  // the slowest of the three took 52.9 s on a laptop. Times 1.8, that is 96 s.
-  'hand-standard': 96,
-  // One right hand through the standard once, with one export: half the work of a step above, given that step's whole
-  // figure until a CI run measures it.
+  // Each step takes one simulated hand through the standard twice from its photos, meshing 26 parts for each export.
+  // On CI the median hand's took 126.6 s (run 51654940419), 2.06 times its 61.4 s on a laptop; at that ratio the small
+  // hand's 76.9 s on the laptop is 158 s, and the two average 143 s a step.
+  'hand-standard': 143,
+  // The large hand's step, which also measures the small and median hands to tell the three designs apart: 85.5 s on
+  // the laptop, 176 s at the same ratio.
+  'hand-standard-large': 176,
+  // One right hand through the standard once, with one export, given 96 s before CI measured it: 39.0 s in the same run.
   'hand-standard-right': 96,
   // Each step takes one simulated arm through the standard twice, drawing the arm and meshing 18 or 4 parts for each export:
   // the slowest of the three took 62.3 s on a laptop. Times 1.8, that is 112 s.

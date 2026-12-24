@@ -3,7 +3,7 @@
  * design and code every time, any change to an input changes it, every step says what it decided and why, the
  * starting stiffness says where it comes from, and a design takes the steps in order as its pieces are made, a right
  * hand included.
- * The whole path in the app is the gate's hand-standard and hand-standard-right journeys. */
+ * The whole path in the app is the gate's hand-standard, hand-standard-large and hand-standard-right journeys. */
 import { describe, expect, it } from 'vitest';
 import { newAssembly, type Proposal } from '../../precision/documents';
 import { withReference } from '../reference';

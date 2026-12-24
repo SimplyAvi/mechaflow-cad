@@ -25,7 +25,7 @@ const CHECKS = 13;
  * shell, its cover and its lining, the forearm piece, the coil carrier and the cuff's liner. */
 const PRINTS = 16;
 
-const HANDS: readonly Hand[] = [
+const HANDS: readonly [Hand, Hand, Hand] = [
   // The small hand passes at the starting figures: pulleys where its cables turn and long middle rings keep its skin
   // within the limits with the lightest spring that opens it.
   { arm: '01', side: 'Left', name: 'small', fails: [] },
@@ -37,18 +37,17 @@ const HANDS: readonly Hand[] = [
   },
   { arm: '24', side: 'Left', name: 'large', fails: ['Effort to close the hand'], start: { field: 'Grip at a middle ring (N)', value: '0.5' }, fix: { field: 'Grip at a middle ring (N)', value: '3' } },
 ];
+const [SMALL, MEDIAN, LARGE] = HANDS;
 const RIGHT_HAND: Hand = { arm: '14', side: 'Right', name: 'right', fails: [] };
 
 const codeShown = async (panel: Locator): Promise<string> => (await panel.getByText(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent())!;
 
 /**
- * One way through the standard, as a person takes it: a design for the hand's side, the simulated arm's photos read,
- * the simulated hand's sizes taken, the cuff fitted, the rings, cables and springs made, the checks read, the cup grab
- * played and the parts exported. The first time the wearer's figure is typed when a check fails, as a clinician would
- * measure it, and a stiffer finger typed once the checks pass has the pieces made again to it and back; the second time
- * the figure is typed first, as it would be once known.
+ * The start of the standard, as a person takes it: a design for the hand's side, the simulated arm's photos read and
+ * the simulated hand's sizes taken, with a wearer's figure typed first if one is given. The standard shows the design's
+ * code from here on.
  */
-async function throughTheStandard(context: StepContext, hand: Hand, rerun: boolean): Promise<{ code: string; zip: Buffer }> {
+async function measured(context: StepContext, hand: Hand, typed?: { field: string; value: string }) {
   const { page, expect } = context;
   await openWorkspace(context);
   const dialog = await newDesign(context);
@@ -71,11 +70,28 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
   const title = panel.getByRole('heading', { level: 3 });
   const rail = panel.getByRole('navigation', { name: 'Steps of the standard' });
   await expect(title).toHaveText('Measure the hand and forearm');
-  const typed = rerun ? hand.fix : hand.start;
   if (typed) await panel.getByRole('textbox', { name: typed.field }).fill(typed.value);
   await panel.getByRole('button', { name: /^Use the simulated hand, / }).click();
   await expect(rail.getByRole('button', { name: /^Step 1: .*, done$/ })).toBeVisible();
   await expect(title).toHaveText('Fit the forearm cuff');
+  return { panel, title, rail };
+}
+
+/** A hand's design code as the standard shows it once the hand is measured with the figure its design is exported to:
+ * what tells hands' designs apart, without making their parts. */
+async function measuredCode(context: StepContext, hand: Hand): Promise<string> {
+  return codeShown((await measured(context, hand, hand.fix)).panel);
+}
+
+/**
+ * One way through the standard, as a person takes it: the hand measured, the cuff fitted, the rings, cables and springs
+ * made, the checks read, the cup grab played and the parts exported. The first time the wearer's figure is typed when a
+ * check fails, as a clinician would measure it, and a stiffer finger typed once the checks pass has the pieces made
+ * again to it and back; the second time the figure is typed first, as it would be once known.
+ */
+async function throughTheStandard(context: StepContext, hand: Hand, rerun: boolean): Promise<{ code: string; zip: Buffer }> {
+  const { page, expect } = context;
+  const { panel, title, rail } = await measured(context, hand, rerun ? hand.fix : hand.start);
   const shownMeasured = await codeShown(panel);
   await expect(panel.getByRole('heading', { name: 'Why' })).toBeVisible();
 
@@ -185,11 +201,12 @@ async function throughTheStandard(context: StepContext, hand: Hand, rerun: boole
   return { code, zip: readFileSync(await file.path()) };
 }
 
-const handStandard = (hand: Hand): Step => ({
+/** A hand through the standard twice, and then, if others are named, each of them measured to tell its design apart. */
+const handStandard = (hand: Hand, others: readonly Hand[] = []): Step => ({
   id: `hand-standard.${hand.name}`,
-  title: `The ${hand.name} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}${hand.stiffer ? 'its pieces made again to a stiffer finger, which fails the skin checks in plain words and offers nothing powered, and back, ' : ''}and taken through again to the same design code and the same exported files`,
+  title: `The ${hand.name} simulated hand (sample arm ${hand.arm}) taken through the hand assist standard from its photos to its parts, ${hand.fails.length ? 'failing in plain words until the wearer’s measured figure is typed, ' : ''}${hand.stiffer ? 'its pieces made again to a stiffer finger, which fails the skin checks in plain words and offers nothing powered, and back, ' : ''}and taken through again to the same design code and the same exported files${others.length ? `, with a design code none of the ${others.map(other => other.name).join(' and ')} hands has` : ''}`,
   run: async (context) => {
-    const { expect, memory } = context;
+    const { expect } = context;
     const first = await throughTheStandard(context, hand, false);
     const second = await throughTheStandard(context, hand, true);
     expect(second.code, 'the same hand and figures give the same design').toBe(first.code);
@@ -208,21 +225,31 @@ const handStandard = (hand: Hand): Step => ({
     expect([...again.keys()]).toEqual([...files.keys()]);
 
     // Three hands, three designs.
-    const others = Object.entries(memory).filter(([key]) => key.startsWith('hand-standard-code-')).map(([, code]) => code);
-    expect(others).not.toContain(first.code);
-    memory[`hand-standard-code-${hand.name}`] = first.code;
+    const codes = [first.code];
+    for (const other of others) codes.push(await measuredCode(context, other));
+    expect(new Set(codes).size, `${codes.join(', ')}: a design for each hand`).toBe(codes.length);
   },
 });
 
-/** The hand assist standard on three simulated hands, each taken through twice. Each step starts a design of its own. */
+/** The hand assist standard on the small and median simulated hands, each taken through twice. Each step starts a
+ * design of its own. */
 export const handStandardJourney: Journey = {
   id: 'hand-standard',
   title: 'The hand assist standard, from a simulated hand’s photos to its parts, the same every time',
-  steps: HANDS.map(handStandard),
+  steps: [handStandard(SMALL), handStandard(MEDIAN)],
 };
 
-/** The standard on a right hand, taken through once. A journey of its own: the three left hands' job has no room for
- * a fourth step (docs/design-acceptance-gate.md, "Time limits"). */
+/** The large hand, in a journey of its own: with the small hand's export, the three hands took more than 70% of one
+ * job's limit (docs/design-acceptance-gate.md, "Time limits"). It also measures the other two hands, so the check that
+ * three hands have three designs stays in one job. */
+export const handStandardLargeJourney: Journey = {
+  id: 'hand-standard-large',
+  title: 'The hand assist standard on a large simulated hand, from its photos to its parts, the same every time, and a design for each of three hands',
+  steps: [handStandard(LARGE, [SMALL, MEDIAN])],
+};
+
+/** The standard on a right hand, taken through once. A journey of its own: neither job of the left hands has room for
+ * another step (docs/design-acceptance-gate.md, "Time limits"). */
 export const handStandardRightJourney: Journey = {
   id: 'hand-standard-right',
   title: 'The hand assist standard on a right hand, from its photos to its parts',
