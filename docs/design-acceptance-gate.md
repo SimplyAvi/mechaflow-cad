@@ -8,7 +8,7 @@ The design acceptance gate builds the app, starts the real FastAPI backend, and 
 - a forearm measured with a tape, from photo files, and live with a simulated camera, for something worn, and a [sample forearm](sample-arms.md) tried from its photos to its cuff (`e2e/journeys/forearm.ts`)
 - a new design started for a person on the [body outline](body-outline.md), and one for standard robotics (`e2e/journeys/body-start.ts`)
 - a small, a median and a large simulated hand each taken through the [hand assist standard](hand-assist-standard.md) twice, from its photos to its exported parts, the large hand in a journey of its own that also tells the three hands' designs apart, and a right hand once, in another (`e2e/journeys/hand-standard.ts`)
-- a small, a median and a large simulated arm each taken through the [arm assist standard](arm-assist-standard.md) twice, from its sizes to its exported parts, to the same design code and the same files (the small arm to its failing hand checks first, then to a pass with the powered grip) (`e2e/journeys/arm-standard.ts`, the large arm in a journey of its own)
+- a small, a median and a large simulated arm each taken through the [arm assist standard](arm-assist-standard.md) twice, from its sizes to its exported parts, to the same design code and the same files (the small arm to a pass, then with stiffer fingers to its failing hand checks, then to a pass with the powered grip) (`e2e/journeys/arm-standard.ts`, the large arm in a journey of its own)
 
 ## What a green run proves
 

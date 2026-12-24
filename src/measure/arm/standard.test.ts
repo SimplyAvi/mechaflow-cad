@@ -10,6 +10,7 @@ import { movePoint, removePoint } from '../../layout/edit';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { editDocument, openDocument, saveDocument } from '../../precision/documentFile';
 import { SAMPLE_ARMS } from '../sample/arms';
+import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
 import { armProgress, drawArm, editedByHand, inputsOf, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
 import { armDesign, ARM_STANDARD, STEPS, TARGET_KG } from './standard';
 
@@ -21,6 +22,9 @@ const designOf = (id: string): AssemblyDocument =>
   withSimulatedArm(withPerson(newAssembly(`Left arm, ${id}`), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left')), arm(id));
 const blankOf = () => withPerson(newAssembly('x'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left'));
 const work = (assembly: AssemblyDocument) => armDesign(inputsOf(assembly, SAFETY)!);
+/** The wearer's fingers typed at 0.06 N·m, twice a relaxed stroke hand's stiffness: the small hand fits at the starting
+ * figures, and this takes the next spring up, which presses its skin past the limits (docs/hand-assist-standard.md). */
+const stiffer = (assembly: AssemblyDocument) => withHandAssistSettings(assembly, { ...handAssistSettingsOf(assembly), stiffnessNm: 0.06 });
 
 describe('the arm assist standard', () => {
   it.each([[SMALL], [MEDIAN], [LARGE]])('gives simulated arm %s the same design and code from the same inputs, and every step says what it decided and why', id => {
@@ -87,10 +91,11 @@ describe('the arm assist standard', () => {
     expect(lengths(unhanded)).toContain('The forearm is 14.6% of height. The hand is 10.8% of height.');
   });
 
-  it('says what would make each failure pass, and gives the small arm’s failed hand checks the hand assist standard’s words', () => {
-    const small = work(designOf(SMALL));
+  it('says what would make each failure pass, and gives a stiffer small hand’s failed checks the hand assist standard’s words', () => {
+    expect(work(designOf(SMALL)).passes).toBe(true);
+    const small = work(stiffer(designOf(SMALL)));
     expect(small.passes).toBe(false);
-    expect(small.failures.length).toBeGreaterThan(0);
+    expect(small.failures.map(check => check.label)).toEqual(['Hand: Skin under the middle rings', 'Hand: Middle knuckles, under the tongues', 'Hand: Skin at rest']);
     for (const check of small.failures) expect(check.fix, check.id).toMatch(/\S/);
     expect(small.failures.every(check => check.step === 'hand')).toBe(true);
     expect(work(designOf(MEDIAN)).passes).toBe(true);

@@ -8,12 +8,16 @@ interface Arm {
   name: 'small' | 'median' | 'large';
   /** The checks that fail with the hand assist standard's hand, in the order the summary lists them. */
   fails: string[];
-  /** Where it ends: the hand assist standard's hand, or the powered grip, which the small arm's hand fails its skin checks without. */
+  /** Where it ends: the hand assist standard's hand, or the powered grip, which the stiffer small hand fails its skin checks without. */
   end: 'hand-standard' | 'powered-grip';
+  /** A finger stiffness typed on the hand end's step once the arm passes at the starting figures. */
+  stiffness?: string;
 }
 
 const ARMS: readonly Arm[] = [
-  { arm: '01', name: 'small', fails: ['Hand: Skin under the middle rings', 'Hand: Middle knuckles, under the tongues', 'Hand: Skin at rest'], end: 'powered-grip' },
+  // The small arm's hand fits at the starting figures. Twice a relaxed stroke hand's stiffness takes the next spring up,
+  // which presses the small hand's skin past the limits (docs/hand-assist-standard.md, "The simulated hands").
+  { arm: '01', name: 'small', stiffness: '0.06', fails: ['Hand: Skin under the middle rings', 'Hand: Middle knuckles, under the tongues', 'Hand: Skin at rest'], end: 'powered-grip' },
   { arm: '12', name: 'median', fails: [], end: 'hand-standard' },
   { arm: '24', name: 'large', fails: [], end: 'hand-standard' },
 ];
@@ -59,6 +63,12 @@ async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean
 
   await step(8).click();
   await expect(title).toHaveText('Pass or fail, design code and parts');
+  if (arm.stiffness) {
+    await expect(panel).toContainText(`All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
+    await step(3).click();
+    await panel.getByRole('textbox', { name: 'Finger stiffness at each knuckle (N·m)' }).fill(arm.stiffness);
+    await step(8).click();
+  }
   const first = (await panel.getByText(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent())!;
   if (arm.fails.length) {
     // Plain words: how many fail, which, and what would make each pass.
@@ -103,7 +113,7 @@ async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean
 
 const armStandard = (arm: Arm): Step => ({
   id: `arm-standard.${arm.name}`,
-  title: `The ${arm.name} simulated arm (sample arm ${arm.arm}) taken through the arm assist standard from its sizes to its parts, ${arm.fails.length ? 'failing in plain words at the hand assist standard’s hand with what would make each check pass, then passing with the powered grip, ' : ''}and taken through again to the same design code and the same exported files`,
+  title: `The ${arm.name} simulated arm (sample arm ${arm.arm}) taken through the arm assist standard from its sizes to its parts, ${arm.stiffness ? 'passing at the hand assist standard’s starting figures, then with stiffer fingers ' : ''}${arm.fails.length ? 'failing in plain words at the hand assist standard’s hand with what would make each check pass, then passing with the powered grip, ' : ''}and taken through again to the same design code and the same exported files`,
   run: async (context) => {
     const { expect, memory } = context;
     const first = await throughTheStandard(context, arm, false);
