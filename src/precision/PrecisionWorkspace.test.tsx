@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { placeInHand } from '../test/placing';
+import { items } from '../library/catalog';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryProject } from '../test/memoryDirectory';
 import { partFromPrimitive } from './documentAdapter';
@@ -601,11 +602,11 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       const pictures = panel().getByRole('group', { name: 'Browse as' });
       expect(within(pictures).getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
       expect(panel().getByRole('listbox', { name: 'Parts' })).toHaveClass('is-pictures');
-      expect(listed()).toHaveLength(141);
+      expect(listed()).toHaveLength(items.length);
       expect(listed().every(option => option.querySelector('svg.part-picture'))).toBe(true);
       fireEvent.click(within(pictures).getByRole('button', { name: 'List' }));
       expect(panel().getByRole('listbox', { name: 'Parts' })).toHaveClass('is-list');
-      expect(listed()).toHaveLength(141);
+      expect(listed()).toHaveLength(items.length);
       // The chosen part is drawn with its sizes beside the facts, and its everyday names.
       fireEvent.click(panel().getByRole('option', { name: /608ZZ/ }));
       expect(panel().getByRole('img', { name: /Simplified outline of 608ZZ deep groove ball bearing/ })).toBeVisible();
@@ -615,7 +616,9 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
     it('finds parts in everyday words and says what to try when none match', async () => {
       await project().mount();
       click('Standard parts');
-      for (const [words, count] of [['bolt', 47], ['allen screw', 47], ['wheel bearing', 4], ['shaft', 21]] as const) {
+      // A bearing, a motor and a coupling each go on a shaft.
+      const inCategories = (...categories: string[]) => items.filter(item => categories.includes(item.category)).length;
+      for (const [words, count] of [['bolt', 47], ['allen screw', 47], ['wheel bearing', inCategories('bearing')], ['shaft', inCategories('bearing', 'motor', 'coupling')]] as const) {
         search(words);
         expect(panel().getByRole('status')).toHaveTextContent(`${count} parts`);
         expect(listed()).toHaveLength(count);
@@ -649,7 +652,7 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       expect(listed()).toHaveLength(1);
       expect(listed()[0]).toHaveTextContent('M5 × 16 socket head cap screw');
       fireEvent.click(panel().getByRole('button', { name: 'Clear filters' }));
-      expect(listed()).toHaveLength(141);
+      expect(listed()).toHaveLength(items.length);
       fireEvent.change(panel().getByRole('combobox', { name: /Rated for at least/ }), { target: { value: 'torqueNm' } });
       type(/^Torque needed/, '1');
       // The motor that gives it, and the couplings rated to carry it.
@@ -664,19 +667,20 @@ describe('3D workspace (renderer covered by SceneController tests)', () => {
       click('Standard parts');
       const options = () => listed();
       search('bearing');
+      const last = options().length - 1;
       fireEvent.keyDown(panel().getByRole('searchbox'), { key: 'ArrowDown' });
       fireEvent.keyDown(options()[0], { key: 'ArrowRight' });
       expect(options()[1]).toHaveFocus();
       fireEvent.keyDown(options()[1], { key: 'End' });
-      expect(options()[3]).toHaveFocus();
-      fireEvent.keyDown(options()[3], { key: 'ArrowLeft' });
-      expect(options()[2]).toHaveFocus();
+      expect(options()[last]).toHaveFocus();
+      fireEvent.keyDown(options()[last], { key: 'ArrowLeft' });
+      expect(options()[last - 1]).toHaveFocus();
       fireEvent.click(within(panel().getByRole('group', { name: 'Browse as' })).getByRole('button', { name: 'List' }));
       // A list has one column, so sideways does nothing and down steps on.
-      fireEvent.keyDown(options()[2], { key: 'ArrowRight' });
-      expect(options()[2]).toHaveFocus();
-      fireEvent.keyDown(options()[2], { key: 'ArrowDown' });
-      expect(options()[3]).toHaveFocus();
+      fireEvent.keyDown(options()[last - 1], { key: 'ArrowRight' });
+      expect(options()[last - 1]).toHaveFocus();
+      fireEvent.keyDown(options()[last - 1], { key: 'ArrowDown' });
+      expect(options()[last]).toHaveFocus();
     });
 
     it('closes on Escape and gives focus back to what opened it', async () => {
