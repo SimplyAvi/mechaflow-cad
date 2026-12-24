@@ -101,6 +101,17 @@ describe('lifting for a person', () => {
     expect(personText(need.lift!, us)).not.toMatch(/ kg| m /);
   });
 
+  it('takes the forearm and the hand at the measured arm’s own lengths where it holds them, and the rest as shares of height', () => {
+    const reading = { id: 'r', distanceMm: 60, circumferenceMm: 190, widthMm: 66, method: null };
+    const reference = { id: 'm', kind: 'forearm' as const, arm: 'left' as const, readings: [reading, { ...reading, id: 's', distanceMm: 150 }], points: [], posture: '', takenOn: '', notes: '', forearmLengthMm: 290, hand: { lengthMm: 205, breadthMm: 90 } };
+    const lengths = (arm: ReturnType<typeof personArm>) => Object.fromEntries(arm.segments.map(segment => [segment.name, segment.lengthM]));
+    const own = lengths(personArm(reference, 1.75)), shared = lengths(personArm({ ...reference, forearmLengthMm: undefined, hand: undefined }, 1.75));
+    expect(own.forearm).toBeCloseTo(0.29, 9);
+    expect(own.hand).toBeCloseTo(0.205, 9);
+    expect(own['upper arm']).toBeCloseTo(shared['upper arm']!, 9);
+    expect(shared.forearm).toBeCloseTo(0.146 * 1.75, 9);
+  });
+
   it('says the standing height of a design for a person, not the default adult’s', () => {
     const tall = { ...humanArm(), person: { regions: ['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'] as const, side: 'left' as const, heightMm: 1900 } };
     const need = jointLoads(tall as never, contextWith(2))[0]!.need!;

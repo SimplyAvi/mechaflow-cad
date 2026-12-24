@@ -5554,6 +5554,13 @@
         "hand": {
           "$ref": "#/$defs/HandMeasure",
           "default": null
+        },
+        "forearmLengthMm": {
+          "default": null,
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "title": "Forearmlengthmm",
+          "type": "number"
         }
       },
       "required": [
@@ -9613,7 +9620,7 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "2.52",
+      "const": "2.53",
       "title": "Schema Version",
       "type": "string"
     },

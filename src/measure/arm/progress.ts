@@ -42,6 +42,7 @@ export function simulatedReference(arm: SampleArm): MeasuredReference {
     return { ...reading, id: `${arm.id}-${i}`, distanceMm, circumferenceMm: Math.round(size.circumferenceMm), widthMm: Math.round(size.widthMm), method: 'calipers' };
   });
   reference.hand = { lengthMm: arm.handLengthMm, breadthMm: arm.handBreadthMm };
+  reference.forearmLengthMm = arm.forearmLengthMm;
   return reference;
 }
 

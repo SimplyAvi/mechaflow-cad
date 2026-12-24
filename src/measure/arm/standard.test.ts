@@ -68,6 +68,16 @@ describe('the arm assist standard', () => {
     expect(taller.code).not.toBe(short.code);
   });
 
+  it('draws the forearm and the hand at the simulated arm’s own lengths, and the upper arm at the person’s height', () => {
+    const small = work(designOf(SMALL)).sizes, large = work(designOf(LARGE)).sizes;
+    expect(small.foreMm).toBe(Math.round(arm(SMALL).forearmLengthMm));
+    expect(large.foreMm).toBe(Math.round(arm(LARGE).forearmLengthMm));
+    // The hand's centre is Winter's 0.506 of its length from the wrist.
+    expect(large.handCentreMm).toBe(Math.round(0.506 * arm(LARGE).handLengthMm));
+    expect(large.foreMm).toBeGreaterThan(small.foreMm);
+    expect(large.upperMm).toBe(small.upperMm);
+  });
+
   it('says what would make each failure pass, and gives the small arm’s failed hand checks the hand assist standard’s words', () => {
     const small = work(designOf(SMALL));
     expect(small.passes).toBe(false);
