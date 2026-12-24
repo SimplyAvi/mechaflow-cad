@@ -25,9 +25,9 @@ describe('the numbering', () => {
     }
   });
 
-  it('keeps the walkthrough in the order it is filmed, and the four arm videos in the order they were made', () => {
+  it('keeps the walkthrough in the order it is filmed, and the five arm videos in the order they were made', () => {
     expect(loadSeries('walkthrough').videos.map((video) => video.name)).toEqual(['01-design', '02-prove', '03-wire', '04-make']);
-    expect(loadSeries('arm').videos.map((video) => video.name)).toEqual(['01-real-parts-library', '02-motor-wound-cable', '03-weight-budget', '04-hollow-links']);
+    expect(loadSeries('arm').videos.map((video) => video.name)).toEqual(['01-real-parts-library', '02-motor-wound-cable', '03-weight-budget', '04-hollow-links', '05-arm-standard']);
   });
 
   it('gives every video a title and a one-sentence summary', () => {

@@ -14,7 +14,8 @@
       { "slug": "real-parts-library", "title": "Real parts for the light arm", "summary": "Joint modules, a battery pack and a carbon tube are in the parts library, and the motor check picks from them." },
       { "slug": "motor-wound-cable", "title": "A motor that winds the cable", "summary": "A motor winds a cable on a drum, so the tension follows the load, and the app warns when the cable pulls the wrong way." },
       { "slug": "weight-budget", "title": "The weight budget", "summary": "The mass of every part is added up against a target for the whole machine." },
-      { "slug": "hollow-links", "title": "Hollow links and the lightest wall", "summary": "A link or a cuff shell can be hollow, and the app finds the thinnest wall that still holds." }
+      { "slug": "hollow-links", "title": "Hollow links and the lightest wall", "summary": "A link or a cuff shell can be hollow, and the app finds the thinnest wall that still holds." },
+      { "slug": "arm-standard", "title": "The arm assist standard, step by step", "summary": "A simulated arm taken through all eight steps of the arm assist standard, from its sizes to its parts, with what the app cannot draw yet said plainly." }
     ]
   },
   "hand": {

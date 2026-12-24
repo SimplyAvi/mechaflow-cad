@@ -1,0 +1,277 @@
+/* Video 05 of the arm series, The arm assist standard, step by step. The app can't yet draw a person wearing the finished arm,
+ * a battery, or the whole arm lifting a load, so the opening and the closing say so on screen and aloud; between them a simulated
+ * arm is taken through the eight steps, and the hand end is shown as the hand assist's cup grab on the simulated forearm and hand. */
+import type { Page } from '@playwright/test';
+import type { StepContext } from '../../gate/types';
+import { newDesign, openWorkspace } from '../../journeys/shared';
+import { cut, sentence, type Actions } from '../film';
+import { frameHand, moveGrab, openGrab, makePieces, panel as handPanel, grab, readStarts, solidsBuilt, title as handTitle } from './hand-assist';
+
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Arm assist standard' });
+const title = (page: Page) => panel(page).getByRole('heading', { level: 3 });
+const rail = (page: Page) => panel(page).getByRole('navigation', { name: 'Steps of the standard' });
+const step = (page: Page, number: number) => rail(page).getByRole('button', { name: new RegExp(`^Step ${number}:`) });
+const checks = (page: Page, name: string) => panel(page).getByRole('list', { name: `Checks of ${name}` });
+const check = (page: Page, list: string, label: string) => checks(page, list).getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) });
+
+const NOTE = 'MechaFlow can’t yet draw a person wearing the finished arm, its harness, the cables along the body or a battery. This view shows only the machine.';
+const OUTRO_NOTE = 'Not shown, because MechaFlow can’t draw it yet: a body wearing the arm, a battery, and the whole arm lifting a load with the wrist working the hand.';
+
+const showNote = (page: Page, text: string) => page.evaluate((note) => {
+  document.querySelectorAll('[aria-label="About this video"]').forEach((old) => old.remove());
+  const banner = document.createElement('div');
+  banner.setAttribute('role', 'note');
+  banner.setAttribute('aria-label', 'About this video');
+  banner.textContent = note;
+  banner.style.cssText = 'position:fixed;top:600px;left:50%;transform:translateX(-50%);max-width:880px;padding:14px 22px;border-radius:10px;background:rgba(20,28,40,0.92);color:#fff;font:600 20px/1.4 system-ui,sans-serif;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,0.35);pointer-events:none;z-index:2147483646';
+  document.body.append(banner);
+}, text);
+
+const removeNote = (page: Page) => page.evaluate(() => document.querySelectorAll('[aria-label="About this video"]').forEach((old) => old.remove()));
+
+/** Moves the pointer to a label drawn in the view; the labels are painted over the canvas and can't be hovered. */
+const pointAt = async (page: Page, label: string): Promise<void> => {
+  const box = await page.getByText(label, { exact: true }).first().boundingBox();
+  if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
+};
+
+/** The arm seen from the front, near enough to read its labels. */
+const frameArm = async (page: Page): Promise<void> => {
+  await page.getByRole('button', { name: 'Front', exact: true }).click();
+  await page.mouse.move(640, 480);
+  for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(150); }
+};
+
+/** Starts a design for a person's left shoulder, upper arm, elbow, forearm and hand and picks sample arm 12. */
+const startDesign = async (context: StepContext, film: boolean): Promise<void> => {
+  const { page } = context;
+  const dialog = await newDesign(context);
+  await dialog.getByRole('button', { name: 'Design for a person' }).click();
+  if (film) await sentence(page, 1);
+  for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers']) await dialog.getByRole('button', { name: region, exact: true }).click();
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  if (film) await sentence(page, 2);
+  await dialog.getByRole('radio', { name: 'Left' }).check();
+  if (film) await sentence(page, 3);
+  await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
+  await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: /^Sample arm 12:/ }).click();
+};
+
+const drawArm = async ({ page, expect }: StepContext): Promise<void> => {
+  await panel(page).getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
+  await expect(title(page)).toHaveText('What the arm can lift');
+};
+
+export const armStandard: Actions = {
+  'arm-worn': {
+    actions: async (context) => {
+      const { page } = context;
+      await cut(async () => {
+        await openWorkspace(context);
+        await startDesign(context, false);
+        await drawArm(context);
+        await panel(page).getByRole('button', { name: 'Close' }).click().catch(() => page.keyboard.press('Escape'));
+        await frameArm(page);
+      });
+      await showNote(page, NOTE);
+      await sentence(page, 6);
+      await pointAt(page, 'Forearm cuff');
+      await sentence(page, 6, -1.2);
+      await pointAt(page, 'Hand end');
+    },
+    check: async ({ page, expect }) => {
+      await expect(page.getByRole('note', { name: 'About this video' })).toHaveText(NOTE);
+      await expect(page.getByText('Forearm cuff', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('Hand end', { exact: true }).first()).toBeVisible();
+    },
+  },
+
+  'arm-start': {
+    actions: async (context) => {
+      const { page } = context;
+      await cut(async () => {
+        await removeNote(page);
+        await openWorkspace(context);
+        // The reload offers to restore the design just filmed; a new design starts clean.
+        await page.getByRole('button', { name: 'Discard' }).click();
+      });
+      await sentence(page, 0, 0);
+      await startDesign(context, true);
+    },
+    check: async ({ page, expect }) => {
+      await expect(panel(page)).toBeVisible();
+      await expect(title(page)).toHaveText('Motors and cables');
+    },
+  },
+
+  'arm-body': {
+    actions: async ({ page, expect }) => {
+      await sentence(page, 0, 0);
+      await rail(page).hover();
+      await sentence(page, 1);
+      await step(page, 1).click();
+      await expect(title(page)).toHaveText('Body and size');
+      await sentence(page, 3);
+      await step(page, 2).click();
+      await expect(title(page)).toHaveText('Forearm and upper-arm cuffs');
+      await sentence(page, 4);
+      await step(page, 3).click();
+      await expect(title(page)).toHaveText('The hand end');
+      await sentence(page, 5);
+      await panel(page).getByRole('radio', { name: /^The hand assist standard/ }).hover();
+    },
+    check: async ({ page, expect }) => {
+      await expect(panel(page).getByRole('radio', { name: /^The hand assist standard/ })).toBeChecked();
+      await expect(panel(page).getByRole('radio', { name: /^The powered grip/ })).not.toBeChecked();
+    },
+  },
+
+  'arm-motors': {
+    actions: async (context) => {
+      const { page, expect } = context;
+      await step(page, 4).click();
+      await expect(title(page)).toHaveText('Motors and cables');
+      await sentence(page, 1);
+      await panel(page).getByText('The two motors at the back', { exact: true }).hover();
+      await sentence(page, 2);
+      await panel(page).getByText('Cable', { exact: true }).first().hover();
+      await sentence(page, 3);
+      await drawArm(context);
+      await frameArm(page);
+      await sentence(page, 4);
+      await page.getByText('The arm is drawn in the layout: drag any point to move it.').hover();
+    },
+    check: async ({ page, expect }) => {
+      await expect(title(page)).toHaveText('What the arm can lift');
+      await expect(page.getByText('Forearm cuff', { exact: true }).first()).toBeVisible();
+    },
+  },
+
+  'arm-lift': {
+    actions: async ({ page }) => {
+      await sentence(page, 0, 0);
+      await panel(page).getByText('Lifts, elbow bent', { exact: true }).hover();
+      await sentence(page, 2);
+      await panel(page).getByText('Lifts, arm straight out', { exact: true }).hover();
+      await sentence(page, 3);
+      await panel(page).getByText('Rated, elbow bent', { exact: true }).hover();
+    },
+    check: async ({ page, expect }) => {
+      await expect(title(page)).toHaveText('What the arm can lift');
+      await expect(panel(page)).toContainText('50.7 lb, held by the Shoulder motor');
+      await expect(panel(page)).toContainText('26.6 lb, held by the Elbow motor');
+      await expect(panel(page)).toContainText('All 2 checks of this step pass.');
+    },
+  },
+
+  'arm-motor': {
+    actions: async ({ page, expect }) => {
+      await step(page, 6).click();
+      await expect(title(page)).toHaveText('Motor check and cable sides');
+      await sentence(page, 1);
+      await check(page, 'motor check and cable sides', 'Shoulder motor').hover();
+      await sentence(page, 2);
+      await check(page, 'motor check and cable sides', 'Elbow motor').hover();
+      await sentence(page, 3);
+      await check(page, 'motor check and cable sides', 'Cable sides').hover();
+    },
+    check: async ({ page, expect }) => {
+      await expect(check(page, 'motor check and cable sides', 'Shoulder motor')).toContainText('with a safety factor of 2');
+      await expect(check(page, 'motor check and cable sides', 'Elbow motor')).toContainText('100:1');
+      await expect(check(page, 'motor check and cable sides', 'Cable sides')).toContainText('Pass');
+    },
+  },
+
+  'arm-mass': {
+    actions: async ({ page, expect }) => {
+      await step(page, 7).click();
+      await expect(title(page)).toHaveText('Mass and the lightest walls');
+      await sentence(page, 1);
+      await panel(page).getByText('The machine weighs', { exact: true }).hover();
+      await sentence(page, 2);
+      await panel(page).getByText('Of it, on the arm', { exact: true }).hover();
+      await sentence(page, 3);
+      await panel(page).getByText('Left to spare', { exact: true }).hover();
+      await sentence(page, 4);
+      await checks(page, 'mass and the lightest walls').hover();
+    },
+    check: async ({ page, expect }) => {
+      await expect(panel(page)).toContainText('1.8 kg');
+      await expect(panel(page)).toContainText('3.2 kg');
+      await expect(panel(page)).toContainText('All 4 checks of this step pass.');
+    },
+  },
+
+  'arm-result': {
+    actions: async ({ page, expect }) => {
+      await step(page, 8).click();
+      await expect(title(page)).toHaveText('Pass or fail, design code and parts');
+      await sentence(page, 1);
+      await panel(page).getByRole('status').filter({ hasText: 'All 22 checks pass' }).hover();
+      await sentence(page, 2);
+      await panel(page).getByText(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/).hover();
+      await sentence(page, 4);
+      await panel(page).getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }).check();
+      await sentence(page, 5);
+      const download = page.waitForEvent('download', { timeout: 300_000 });
+      await panel(page).getByRole('button', { name: 'Export the parts', exact: true }).click();
+      // Every printed part is meshed by the kernel first, which takes minutes and has nothing new to show.
+      await cut(async () => { await download; });
+    },
+    check: async ({ page, expect }) => {
+      await expect(panel(page)).toContainText('All 22 checks pass. This design is to the standard.');
+      await expect(panel(page)).toContainText(/Downloaded arm-assist-AS1-[0-9A-F]{4}-[0-9A-F]{4}\.zip/);
+    },
+  },
+
+  'arm-hand-reach': {
+    actions: async (context) => {
+      const { page, expect } = context;
+      // The hand end's own standard is made on the same design out of the film, then its cup grab is opened paused at its first step.
+      await cut(async () => {
+        await page.getByRole('button', { name: 'Hand standard', exact: true }).click();
+        const hand = handPanel(page);
+        await hand.getByRole('button', { name: 'Fit the cuff…' }).click();
+        for (const no of await hand.getByRole('radio', { name: 'No' }).all()) await no.check();
+        await hand.getByRole('button', { name: 'Fit the cuff', exact: true }).click();
+        await expect(handTitle(page)).toHaveText('Size the finger rings and linings');
+        await makePieces(context, false);
+        await hand.getByRole('button', { name: 'Next step' }).click();
+        await openGrab(page, expect);
+        await readStarts(page);
+        await frameHand(page);
+        await solidsBuilt(page, expect);
+      });
+      await sentence(page, 0, 0);
+      await sentence(page, 1);
+      await moveGrab(page, 'Reach', 'Grip', 0.25, 0.97);
+    },
+    check: async ({ page, expect }) => {
+      await expect(grab(page)).toContainText('Grip: the wearer pushes the fingers closed against the springs');
+    },
+  },
+
+  'arm-hand-grip': {
+    actions: async ({ page }) => {
+      await moveGrab(page, 'Grip', 'Lift', 0, 0.45);
+      await moveGrab(page, 'Lift', 'Let go', 0.47, 0.7);
+      await moveGrab(page, 'Let go', 'Linings', 0.72, 0.97, false);
+    },
+    check: async ({ page, expect }) => {
+      await expect(grab(page)).toHaveAttribute('data-step', 'release');
+      await expect(grab(page)).toContainText('The springs pull the cables back and open the fingers');
+    },
+  },
+
+  'arm-outro': {
+    actions: async ({ page }) => {
+      await sentence(page, 1, 0.4);
+      await showNote(page, OUTRO_NOTE);
+      await sentence(page, 3);
+      await grab(page).getByText('Simulated person, not a real one.').hover();
+    },
+    check: async ({ page, expect }) => {
+      await expect(page.getByRole('note', { name: 'About this video' })).toHaveText(OUTRO_NOTE);
+    },
+  },
+};
