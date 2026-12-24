@@ -209,7 +209,7 @@
       {
         "id": "arm-mass",
         "title": "The mass budget",
-        "narration": "Step seven adds up the mass. The whole machine weighs one point eight kilograms, against a target of five. Most of that is on the arm, and a little at the back. That leaves three point two kilograms to spare. Every link is also the thinnest wall that still holds.",
+        "narration": "Step seven adds up the mass. The whole machine weighs one point eight kilograms, against a target of five. Most of the weight sits on the arm, and a little at the back. That leaves three point two kilograms to spare. Every link is also the thinnest wall that still holds.",
         "expected": "The mass step shows the machine at 1.8 kg against the 5 kg target with 3.2 kg to spare, and its four checks pass."
       },
       {
@@ -221,7 +221,7 @@
       {
         "id": "arm-hand-reach",
         "title": "The hand end, reaching",
-        "narration": "The hand end is the hand assist, and here it is moving on the simulated forearm and hand. The springs pull every cable back, so the fingers stay open. The wrist rises a little, and the hand reaches the cup still open.",
+        "narration": "The hand end is the hand assist, and now it moves on the simulated forearm and hand. The springs pull every cable back, so the fingers stay open. The wrist rises a little, and the hand reaches the cup still open.",
         "expected": "The hand assist's cup grab plays on the simulated forearm and hand, reaching with the fingers held open."
       },
       {
