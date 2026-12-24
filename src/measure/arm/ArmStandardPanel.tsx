@@ -105,7 +105,7 @@ function Status({ state, step, design, progress }: { state: StepState; step: Ste
   let text: string | null = null;
   const failed = design?.failures.length ?? 0;
   if (step === 'summary' && design) text = design.passes ? `All ${design.checks.length} checks pass. This design is to the standard.` : `${failed} of ${design.checks.length} checks fail. The design is not to the standard until they pass.`;
-  else if (state === 'update') text = !progress.drawn ? 'The drawn arm is missing a point the standard drew. Draw it again.'
+  else if (state === 'update') text = progress.missing ? 'The drawn arm is missing a point the standard drew. Draw it again.'
     : progress.edited ? 'The person’s sizes changed since the arm was drawn, and the layout was moved by hand. It is kept as it is until you draw the arm again, which replaces it.'
     : 'The person’s sizes changed since the arm was drawn. Draw it again to match.';
   else if (state === 'fail') text = `${design!.checks.filter(check => check.step === step && !check.pass).length} of ${design!.checks.filter(check => check.step === step).length} checks of this step fail.`;

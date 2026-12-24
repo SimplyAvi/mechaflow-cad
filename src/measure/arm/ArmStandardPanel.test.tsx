@@ -72,6 +72,8 @@ describe('the arm assist standard panel', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Simulated arm' }), { target: { value: 'arm-24' } });
     expect(step(4)).toHaveAccessibleName(/needs an update$/);
     fireEvent.click(step(4));
+    expect(panel()).toHaveTextContent('The person’s sizes changed since the arm was drawn. Draw it again to match.');
+    expect(panel()).not.toHaveTextContent('missing a point');
     expect(screen.getByRole('button', { name: 'Draw the arm again to these sizes' })).toBeEnabled();
   });
 

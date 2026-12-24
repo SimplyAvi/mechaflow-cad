@@ -58,15 +58,18 @@ export const layoutDigest = (assembly: AssemblyDocument): string => digest(canon
 /** The cuff the standard makes: the forearm's own settings, open along the palm side where the hand assist's springs ride on its back. */
 const cuffOf = (reference: MeasuredReference, handEnd: HandEnd): CuffSettings => ({ ...startingSettings(reference), ...(handEnd === 'hand-standard' ? { openOn: 'palm' as const } : {}) });
 
-/** What the machine is drawn from: the readings, the person's height and the safety factor. The cuffs follow from the readings, and
- * the hand end changes nothing the drawing reads, so choosing another does not make the drawing out of date. */
+/** What the machine is drawn from: the readings, the forearm's and the hand's lengths, the person's height and the safety factor.
+ * The cuffs follow from the readings, and the hand end and the hand's breadth change nothing the drawing reads, so changing
+ * either does not make the drawing out of date. */
 const machineKey = (inputs: Pick<ArmInputs, 'reference' | 'person' | 'safetyFactor'>): string => digest(canonicalJson({
   readings: drawableReadings(inputs.reference.readings).map(item => [item.distanceMm, item.circumferenceMm, item.widthMm]),
-  hand: inputs.reference.hand, side: inputs.person.side, heightMm: inputs.person.heightMm, safetyFactor: inputs.safetyFactor,
+  handLengthMm: inputs.reference.hand?.lengthMm ?? null, forearmLengthMm: inputs.reference.forearmLengthMm ?? null, side: inputs.person.side, heightMm: inputs.person.heightMm, safetyFactor: inputs.safetyFactor,
 }));
 
 /** The points of a drawn machine that the standard reads back; a drawing missing any is no longer the machine it drew. */
 const pointIds = (ids: MachineIds): string[] => [ids.shoulder, ids.elbow, ids.anchor, ids.hook, ids.shoulderDrum, ids.elbowDrum, ids.guide, ids.hinge];
+/** Whether the machine the standard drew has lost a point of its layout since. */
+const lostPoint = (assembly: AssemblyDocument): boolean => { const made = savedOf(assembly).made; return Boolean(made) && !pointIds(made!.ids).every(id => hasPoint(assembly, id)); };
 
 /** Whether the layout in the document has been moved by hand since the standard drew it. */
 export const editedByHand = (assembly: AssemblyDocument): boolean => {
@@ -82,7 +85,7 @@ export function inputsOf(assembly: AssemblyDocument, safetyFactor: number): ArmI
   const handEnd = handEndOf(assembly);
   const base = { reference, person, handEnd, cuff: cuffOf(reference, handEnd), hand: handAssistSettingsOf(assembly), safetyFactor };
   const made = savedOf(assembly).made;
-  const drawn = made && pointIds(made.ids).every(id => hasPoint(assembly, id));
+  const drawn = made && !lostPoint(assembly);
   const kept = drawn && (made.layout !== layoutDigest(assembly) || made.key === machineKey(base));
   return { ...base, machine: kept ? assembly : null, ids: kept ? made.ids : null };
 }
@@ -97,6 +100,8 @@ export interface ArmProgress {
   drawn: boolean;
   stale: boolean;
   edited: boolean;
+  /** The drawing has lost a point the standard drew, which is why it is no longer read back. */
+  missing: boolean;
 }
 
 /** Which steps a design has taken. A step with checks reads Pass or Fail as soon as the arm is measured, worked on the machine the
@@ -124,7 +129,7 @@ export function armProgress(assembly: AssemblyDocument, design: ArmDesign | null
   // What is still to do comes before what fails, since a failure is read once the arm is drawn.
   const order = STEPS.map(step => step.id);
   const current = order.find(id => states[id] === 'next' || states[id] === 'update') ?? order.find(id => states[id] === 'fail') ?? 'summary';
-  return { states, current, drawn, stale, edited };
+  return { states, current, drawn, stale, edited, missing: lostPoint(assembly) };
 }
 
 /** The design with the arm drawn again from the person's sizes: the layout and its motors replaced by the machine the standard

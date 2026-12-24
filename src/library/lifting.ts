@@ -58,9 +58,9 @@ export interface Segment {
 export interface PersonArm {
   /** The body the segment masses are shares of. */
   bodyKg: number;
-  /** The standing height the segment lengths are shares of, m. */
+  /** The standing height the lengths are shares of, m: every segment's, but a forearm or hand length the measurement holds, which is used as it is. */
   statureM: number;
-  /** The forearm was weighed from the design's measured arm, or everything is the default adult. */
+  /** The forearm was weighed from the design's measured arm, or the whole body is the default adult's mass. */
   basis: 'measured' | 'default';
   segments: Segment[];
 }
@@ -72,7 +72,7 @@ const areaMm2 = (oval: Oval): number => {
 
 /** The whole forearm's mass from its measured sections, and its length. The readings stop short of both
  * ends, so the first and last section are taken to carry on to the wrist and the elbow. A measured arm
- * records no elbow, so its length is the default adult's unless the readings reach farther. */
+ * records no elbow, so its length is `defaultLengthM`, the forearm's own length or its share of height, unless the readings reach farther. */
 function measuredForearm(reference: MeasuredReference, defaultLengthM: number): { kg: number; lengthM: number } | null {
   const shape = armShape(reference.readings);
   if (!shape || shape.readings.length < 2) return null;

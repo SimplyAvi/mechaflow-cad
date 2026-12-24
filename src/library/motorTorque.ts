@@ -567,7 +567,7 @@ export function liftLines(lift: LiftCase, need: TorqueNeed, units: Units): strin
 export function personText(lift: LiftCase, units: Units): string {
   const stature = units.prose(`${lift.statureM} m`);
   const who = lift.basis === 'measured'
-    ? `The forearm is weighed from the measured arm, which makes the body about ${units.text('mass', Math.round(lift.bodyKg))}; arm lengths are those of a ${stature} adult.`
+    ? `The forearm is weighed from the measured arm, which makes the body about ${units.text('mass', Math.round(lift.bodyKg))}; arm lengths are shares of a ${stature} standing height, but for a forearm or hand length the measurement holds.`
     : `No measured arm, so a ${units.text('mass', DEFAULT_ADULT.massKg)}, ${stature} adult is assumed.`;
   return `${who} Segment figures from Winter, table 4.1.`;
 }

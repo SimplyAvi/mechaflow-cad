@@ -8,7 +8,7 @@ import { personBrief, withPerson } from '../../body/person';
 import { layoutOf } from '../../layout/geometry';
 import { movePoint, removePoint } from '../../layout/edit';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
-import { openDocument, saveDocument } from '../../precision/documentFile';
+import { editDocument, openDocument, saveDocument } from '../../precision/documentFile';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { armProgress, drawArm, editedByHand, inputsOf, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
 import { armDesign, ARM_STANDARD, STEPS, TARGET_KG } from './standard';
@@ -114,7 +114,7 @@ describe('every simulated arm', () => {
     expect(design.steps.map(step => step.id)).toEqual(STEPS.map(step => step.id));
     for (const step of design.steps) expect(step.decided.length, `${step.id} decided`).toBeGreaterThan(0);
     for (const check of design.failures) expect(check.fix, check.id).toMatch(/\S/);
-    expect(design.passes).toBe(design.failures.length === 0);
+    expect(design.passes).toBe(design.checks.every(check => check.pass));
   });
 
   it('names a motor and reduction for a lift or motor check that misses, and the mass to take off for one over 5 kg', () => {
@@ -123,8 +123,18 @@ describe('every simulated arm', () => {
     const missed = harsh.failures.filter(check => check.step === 'lift' || check.step === 'motor');
     expect(missed.length).toBeGreaterThan(0);
     for (const check of missed) expect(check.fix, check.id).toMatch(/motor|reduction|:1/i);
-    const heavy = harsh.checks.find(check => check.id === 'mass')!;
-    if (!heavy.pass) expect(heavy.fix).toMatch(/^Take off /);
+  });
+
+  it('says how much to take off a machine over 5 kg, here one whose hook was dragged 20 m out', () => {
+    const drawn = drawArm(designOf(MEDIAN), SAFETY);
+    const hook = work(drawn).ids.hook;
+    const at = layoutOf(drawn).points.find(point => point.id === hook)!.atMm;
+    const heavy = work(movePoint(drawn, hook, [at[0]! + 20000, at[1]!, at[2]!]));
+    const mass = heavy.checks.find(check => check.id === 'mass')!;
+    expect(heavy.budget.totalKg).toBeGreaterThan(TARGET_KG);
+    expect(mass.pass).toBe(false);
+    expect(mass.fix).toMatch(/^Take off \d/);
+    expect(heavy.passes).toBe(false);
   });
 });
 
@@ -165,7 +175,7 @@ describe('the arm drawn into a design', () => {
     // Another arm for the same person leaves a layout moved by hand as it is, and says so rather than drawing over it.
     const resized = withSimulatedArm(moved, arm(LARGE));
     expect(work(resized).source).toBe('drawn');
-    expect(armProgress(resized, work(resized))).toMatchObject({ edited: true, drawn: true, stale: true, states: { motors: 'update' } });
+    expect(armProgress(resized, work(resized))).toMatchObject({ edited: true, drawn: true, stale: true, missing: false, states: { motors: 'update' } });
     // The checks were worked on the moved layout: its shoulder cable is longer, so the machine weighs more.
     expect(after.budget.totalKg).toBeGreaterThan(design.budget.totalKg);
   });
@@ -186,12 +196,23 @@ describe('the arm drawn into a design', () => {
     expect(armProgress(powered, work(powered))).toMatchObject({ drawn: true, stale: false, states: { motors: 'done' } });
   });
 
-  it('is not made out of date by the hand end, but is by a changed height, and is then asked to be drawn again', () => {
+  it('is made out of date by a changed height, says the sizes changed and not that a point is missing, and is asked to be drawn again', () => {
     const drawn = drawArm(designOf(MEDIAN), SAFETY);
     const taller = withPerson(drawn, personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left', 1900));
     const design = work(taller);
     expect(design.source).toBe('proposed');
-    expect(armProgress(taller, design)).toMatchObject({ drawn: false, stale: true, states: { motors: 'update' } });
+    expect(armProgress(taller, design)).toMatchObject({ drawn: false, stale: true, missing: false, states: { motors: 'update' } });
+  });
+
+  it('is made out of date by the forearm’s or hand’s length, which the drawing reads, and not by the hand’s breadth, which it does not', () => {
+    const drawn = drawArm(designOf(MEDIAN), SAFETY);
+    const withReference = (change: (reference: NonNullable<AssemblyDocument['measuredReference']>) => void) => editDocument(drawn, draft => { change(draft.measuredReference!); });
+    const broader = withReference(reference => { reference.hand = { ...reference.hand!, breadthMm: reference.hand!.breadthMm! + 10 }; });
+    expect(armProgress(broader, work(broader))).toMatchObject({ drawn: true, stale: false });
+    const longer = withReference(reference => { reference.forearmLengthMm = reference.forearmLengthMm! + 20; });
+    expect(armProgress(longer, work(longer))).toMatchObject({ stale: true, states: { motors: 'update' } });
+    const handLonger = withReference(reference => { reference.hand = { ...reference.hand!, lengthMm: reference.hand!.lengthMm! + 20 }; });
+    expect(armProgress(handLonger, work(handLonger))).toMatchObject({ stale: true });
   });
 
   it('falls back to the arm it would draw when a pulley or drum is deleted, instead of throwing', () => {
@@ -200,10 +221,10 @@ describe('the arm drawn into a design', () => {
     const without = removePoint(drawn, guide);
     const design = work(without);
     expect(design.source).toBe('proposed');
-    expect(armProgress(without, design)).toMatchObject({ drawn: false, stale: true, states: { motors: 'update' } });
+    expect(armProgress(without, design)).toMatchObject({ drawn: false, stale: true, missing: true, states: { motors: 'update' } });
   });
 
-  it('is saved in the document file and read back as the same design, with no new field in the file', () => {
+  it('is saved in the document file and read back as the same design, the standard’s own record in the free-form metadata', () => {
     const drawn = withClinicianCheck(withHandEnd(drawArm(designOf(LARGE), SAFETY), 'hand-standard'), 'AS1-0000-0000', true);
     const back = openDocument(JSON.parse(JSON.stringify(saveDocument(drawn)))).document as AssemblyDocument;
     expect(work(back).code).toBe(work(drawn).code);

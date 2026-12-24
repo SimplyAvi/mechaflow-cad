@@ -6,7 +6,7 @@ import { CUFF_LEAST_WALL_MM, type CuffSettings } from './cuff';
 import { cuffLoadNames, judgeCuffShell, lightestShellWall, type CuffLoadCase, type CuffWallSearch } from './cuffStrength';
 
 export function CuffShellStrength({ reference, settings, safetyFactor, statureM, shellKg, units, locked, onUseWall }: {
-  reference: MeasuredReference; settings: CuffSettings; safetyFactor: number; /** The standing height the arm's lengths are shares of, m; the default adult's where absent. */ statureM?: number;
+  reference: MeasuredReference; settings: CuffSettings; safetyFactor: number; /** The standing height the arm's lengths are shares of, m, but for a forearm or hand length the measurement holds; the default adult's where absent. */ statureM?: number;
   /** What the shell weighs now, kg, once it is built and while the numbers are the ones it was built with. */
   shellKg: number | null; units: Units; locked: boolean; onUseWall: (wallMm: number) => void;
 }) {

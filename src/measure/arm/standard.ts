@@ -336,9 +336,9 @@ function bodyStep({ reference, person, handEnd }: ArmInputs, sizes: Sizes): Made
     tables: [],
     why: [
       'The forearm is measured from photos, or read from a simulated arm; its readings shape the forearm cuff and weigh the forearm the motors have to lift.',
-      `The upper arm, and the segments of the arm beyond it, are taken from standard body proportions (Drillis and Contini, in Winter) at ${(person.heightMm / 10).toFixed(0)} cm tall: ${round(SEGMENTS['upper arm'].length * 100, 1)}% of height for the upper arm, ${round(SEGMENTS.forearm.length * 100, 1)}% for the forearm. They are averages, not this person’s bones.`,
+      `The upper arm is taken from standard body proportions (Drillis and Contini, in Winter) at ${(person.heightMm / 10).toFixed(0)} cm tall: ${round(SEGMENTS['upper arm'].length * 100, 1)}% of height. ${reference.forearmLengthMm ? 'The forearm’s length is the simulated arm’s own' : `The forearm is ${round(SEGMENTS.forearm.length * 100, 1)}% of height`}${reference.hand?.lengthMm ? ', and so is the hand’s' : `, and the hand ${round(SEGMENTS.hand.length * 100, 1)}%`}. A share of height is an average, not this person’s bones.`,
       'The segment masses are shares of the body’s mass (Dempster), the body’s mass found from the measured forearm’s volume. A clinician replaces them where they have the real figures.',
-      handEnd === 'hand-standard' ? 'The hand’s two sizes are taken for the hand assist standard.' : 'The hand end is the powered grip, which needs no hand size.',
+      handEnd === 'hand-standard' ? 'The hand’s two sizes are taken for the hand assist standard.' : 'The hand end is the powered grip, which needs no hand size beyond the hand’s length, which sets where the palm hook hangs.',
     ],
   };
 }
