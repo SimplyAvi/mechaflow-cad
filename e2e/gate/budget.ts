@@ -33,6 +33,7 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // Each step takes one simulated arm through the standard twice, drawing the arm and meshing 18 or 4 parts for each export:
   // the slowest of the three took 62.3 s on a laptop. Times 1.8, that is 112 s.
   'arm-standard': 112,
+  'arm-standard-large': 112,
 };
 
 /**

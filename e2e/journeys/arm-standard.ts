@@ -141,9 +141,16 @@ const armStandard = (arm: Arm): Step => ({
   },
 });
 
-/** The arm assist standard on three simulated arms, each taken through twice. Each step starts a design of its own. */
+/** The small and the median simulated arm, each taken through the arm assist standard twice. Each step starts a design of its own. */
 export const armStandardJourney: Journey = {
   id: 'arm-standard',
-  title: 'The arm assist standard, from a simulated arm’s sizes to its parts, the same every time',
-  steps: ARMS.map(armStandard),
+  title: 'The arm assist standard on a small and a median simulated arm, from their sizes to their parts, the same every time',
+  steps: ARMS.slice(0, 2).map(armStandard),
+};
+
+/** The large arm, in a journey of its own: with the other two the job would pass its time share. */
+export const armStandardLargeJourney: Journey = {
+  id: 'arm-standard-large',
+  title: 'The arm assist standard on a large simulated arm, from its sizes to its parts, the same every time',
+  steps: ARMS.slice(2).map(armStandard),
 };
