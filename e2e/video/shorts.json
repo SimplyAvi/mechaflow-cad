@@ -233,7 +233,7 @@
       {
         "id": "arm-outro",
         "title": "What was not shown",
-        "narration": "That's the whole standard, in simulation. This hand is the hand alone, not the whole arm lifting a load. And MechaFlow can't yet show a person wearing the arm, or its battery. Everything here is simulated, and a clinician must check any design before anyone wears it.",
+        "narration": "That's the whole standard, in simulation. This hand is the hand alone, not the whole arm lifting a load. And MechaFlow can't yet show a person wearing the arm, or its battery. Everything you've seen is simulated, and a clinician must check any design before anyone wears it.",
         "expected": "A note over the hand says the video did not show a body wearing the arm, a battery or the whole arm lifting a load, and that everything is simulated."
       }
     ]
