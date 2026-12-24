@@ -262,7 +262,7 @@ const FIELDS: { key: keyof Draft; label: string }[] = [
 ];
 
 /** The wearer's own figures, kept with the design as they are typed. */
-function FiguresFields({ document, locked, onSettings, onEndField }: { document: AssemblyDocument; locked: boolean; onSettings: Props['onSettings']; onEndField: () => void }) {
+export function FiguresFields({ document, locked, onSettings, onEndField }: { document: AssemblyDocument; locked: boolean; onSettings: Props['onSettings']; onEndField: () => void }) {
   const id = useId();
   const saved = inputsOf(document)?.settings ?? null;
   const key = canonicalJson(saved);

@@ -47,7 +47,7 @@ const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] =
     { label: 'Fasteners', large: ['fasteners'] },
     { label: 'Explode & motion', medium: ['explode', 'previewMotion', 'wristControl'] },
     { label: 'Electrical', large: ['wiring'] },
-    { label: 'Body', large: ['measure', 'handStandard'] },
+    { label: 'Body', large: ['measure', 'handStandard', 'armStandard'] },
   ],
   analyze: [
     { label: 'Studies', large: ['study'], medium: ['analyses'] },

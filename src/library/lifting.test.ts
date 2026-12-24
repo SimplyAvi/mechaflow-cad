@@ -9,7 +9,7 @@ import { setGraspPoint } from '../precision/grasp';
 import { newAssembly, type AssemblyDocument, type MeasuredReference } from '../precision/documents';
 import { STANDARD_GRAVITY } from '../precision/studies';
 import { unitsFor } from '../units/units';
-import { LIFT_LB, personArm, pounds } from './lifting';
+import { LIFT_LB, personArm, pounds, statureOf } from './lifting';
 import { liftLines, liftStatusText, personText } from './motorTorque';
 import { sharedView } from './view';
 
@@ -38,6 +38,29 @@ const measured = (scale: number): MeasuredReference => {
   const sizes: [number, number, number][] = [[15, 170, 58], [105, 230, 76], [195, 265, 88]];
   return { ...reference, readings: sizes.map(([distanceMm, circumferenceMm, widthMm], i) => ({ ...reference.readings[i]!, distanceMm, circumferenceMm: circumferenceMm * scale, widthMm: widthMm * scale })) };
 };
+
+/* A design for a person is lifted at the person's own standing height: Winter's shares of stature, worked here for a 1.9 m person. */
+describe('lifting for a person of another height', () => {
+  it('lengthens each segment with the standing height of the person the design is for', () => {
+    const lengths = (stature: number) => Object.fromEntries(personArm(undefined, stature).segments.map(segment => [segment.name, segment.lengthM]));
+    expect(lengths(1.9)['upper arm']).toBeCloseTo(0.186 * 1.9, 9);
+    expect(lengths(1.9).forearm).toBeCloseTo(0.146 * 1.9, 9);
+    expect(lengths(1.9).hand).toBeCloseTo(0.108 * 1.9, 9);
+  });
+  it('works a design’s motor check with the arm of the person it is for, so the arm’s own weight about a joint follows the person’s height', () => {
+    const armNm = (heightMm: number | null) => {
+      const base = humanArm();
+      const design = heightMm === null ? base : { ...base, person: { regions: ['shoulder', 'elbow', 'forearm'], side: 'left', heightMm } } as AssemblyDocument;
+      return jointLoads(design, contextWith(0))[0]!.need!.lift!.armNm;
+    };
+    expect(Math.abs(armNm(1900) - armNm(1700))).toBeGreaterThan(0.1);
+    expect(armNm(1700)).toBeCloseTo(armNm(null), 9);
+  });
+  it('reads the height from the person the design is for, and 1.7 m where it is for no one', () => {
+    expect(statureOf({ person: { regions: ['shoulder'], side: 'left', heightMm: 1900 } })).toBe(1.9);
+    expect(statureOf({})).toBe(1.7);
+  });
+});
 
 describe('lifting for a person', () => {
   it('works each joint out from the load in the hand and the arm beyond that joint', () => {

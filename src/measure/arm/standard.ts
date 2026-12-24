@@ -6,21 +6,21 @@
  *
  * Nothing here is random and nothing reads the clock, so the same inputs always give the same design. See docs/arm-assist-standard.md. */
 import { SEGMENTS, nioshLimitKg, personArm, poundsText, pounds, RATED_BENT_LB, RATED_REACH_LB, NIOSH_FAR_M } from '../../library/lifting';
-import { candidateMass, continuousTorque, GEAR_RATIOS, judge, type TorqueNeed } from '../../library/motorTorque';
+import { candidateMass, GEAR_RATIOS, type TorqueNeed } from '../../library/motorTorque';
 import { itemById } from '../../library/catalog';
 import { sharedView, type LibraryView } from '../../library/view';
-import { elbowOf, jointLoads, type JointLoad, type LoadContext } from '../../layout/loads';
+import { jointLoads, type JointLoad, type LoadContext } from '../../layout/loads';
 import { liftReadout, type LiftReadout, type PoseLift } from '../../layout/liftReadout';
 import { massBudget, WEARABLE_TARGET_KG, type MassBudget } from '../../layout/massBudget';
 import { lightestWall, linkStrength } from '../../layout/linkCheck';
-import { layoutOf, linkLengthMm, standInOf, isLink } from '../../layout/geometry';
+import { layoutOf, standInOf, isLink } from '../../layout/geometry';
 import { adviceText, sideAdvice, otherSideOf } from '../../layout/windAdvice';
 import { mountOf } from '../../layout/mounts';
 import { canonicalJson, newPart, type AssemblyDocument, type MeasuredReference, type PartDocument, type PersonBrief } from '../../precision/documents';
 import { digest } from '../../precision/exports';
 import { unitsFor } from '../../units/units';
 import { drawableReadings } from '../armShape';
-import { CUFF_SHELL_MATERIALS, CUFF_MATERIALS, cuffPart, cuffRecord, linerChoiceNames, startingSettings, type CuffLayout, type CuffSettings } from '../cuff';
+import { CUFF_SHELL_MATERIALS, CUFF_MATERIALS, cuffPart, cuffRecord, linerChoiceNames, type CuffLayout, type CuffSettings } from '../cuff';
 import type { HandAssistSettings } from '../hand/assist';
 import { standardDesign as handDesign, type StandardDesign as HandDesign, type Value, type Decided, type Table } from '../hand/standard';
 import { cuffKg, upperReference, upperSettings, UPPER_ARM_RATIO } from './cuffs';
@@ -31,10 +31,10 @@ export type { Value, Decided, Table };
 
 export const ARM_STANDARD = { id: 'AS-1', name: 'Arm assist standard', prefix: 'AS1' } as const;
 
-/** What is at the end of the arm: the hand assist standard's hand (recommended: no motor, the wrist opens the fingers), or the
+/** What is at the end of the arm: the hand assist standard's hand (recommended: no motor, springs open the fingers and the wearer grips), or the
  * study's powered grip on the wrist control. */
 export type HandEnd = 'hand-standard' | 'powered-grip';
-export const handEndNames: Readonly<Record<HandEnd, string>> = { 'hand-standard': 'The hand assist standard: no motor, the wrist opens the fingers', 'powered-grip': 'The powered grip, worked by the wrist control' };
+export const handEndNames: Readonly<Record<HandEnd, string>> = { 'hand-standard': 'The hand assist standard: no motor, springs open the fingers and the wearer grips', 'powered-grip': 'The powered grip, worked by the wrist control' };
 
 export type StepId = 'body' | 'cuffs' | 'hand' | 'motors' | 'lift' | 'motor' | 'mass' | 'summary';
 export interface StepInfo { id: StepId; title: string; aim: string }
@@ -109,6 +109,8 @@ export interface ArmDesign {
   budget: MassBudget;
   hand: HandDesign | null;
   parts: ExportPart[];
+  /** What is bought, not printed, and how many of each. */
+  bought: { name: string; count: number }[];
   forearmCuff: { settings: CuffSettings; layout: CuffLayout; kg: number };
   upperCuff: { reference: MeasuredReference; settings: CuffSettings; layout: CuffLayout; kg: number };
 }
@@ -270,27 +272,30 @@ export function armDesign(inputs: ArmInputs): ArmDesign {
   checks.sort((a, b) => STEPS.findIndex(step => step.id === a.step) - STEPS.findIndex(step => step.id === b.step));
 
   const cuffs: ExportPart[] = [];
-  const cuffOf = (name: string, ref: MeasuredReference, settings: CuffSettings, layoutOf_: CuffLayout) => {
-    for (const role of ['shell', 'liner'] as const) {
+  // The hand assist's forearm piece is the forearm cuff's shell with the springs on its back, so only the liner is made beside it.
+  const cuffOf = (name: string, ref: MeasuredReference, settings: CuffSettings, layoutOf_: CuffLayout, roles: readonly ('shell' | 'liner')[] = ['shell', 'liner']) => {
+    for (const role of roles) {
       const part = cuffPart(newPart(), ref.id, role, settings, layoutOf_);
       cuffs.push({ name: `${name} ${role === 'shell' ? 'shell' : 'liner'}`, part, count: 1 });
     }
   };
-  cuffOf('Forearm cuff', reference, inputs.cuff, forearm.layout);
+  cuffOf('Forearm cuff', reference, inputs.cuff, forearm.layout, hand ? ['liner'] : ['shell', 'liner']);
   cuffOf('Upper arm cuff', upperRef, upperSet, upper.layout);
-  const parts = [...cuffs, ...(hand ? hand.pieces.map(piece => ({ name: piece.name, part: piece.part, count: piece.count })) : [])];
+  const isBought = (piece: HandDesign['pieces'][number]) => piece.kind === 'spring' || piece.kind === 'pulley';
+  const parts = [...cuffs, ...(hand ? hand.pieces.filter(piece => !isBought(piece)).map(piece => ({ name: piece.name, part: piece.part, count: piece.count })) : [])];
+  const bought = hand ? hand.pieces.filter(isBought).map(piece => ({ name: piece.name, count: piece.count })) : [];
 
   const failures = checks.filter(check => !check.pass);
   const decided = {
     body: bodyStep(inputs, sizes), cuffs: cuffsStep(inputs, forearm, upper, upperRef, upperSet), hand: handStep(inputs, hand),
-    motors: motorsStep(machine, ids, loads, sizes, safetyFactor), lift: liftStep(lift, machine, ids, context), motor: motorStep(loads, ids, advice, safetyFactor),
+    motors: motorsStep(machine, ids, loads, sizes, safetyFactor), lift: liftStep(lift), motor: motorStep(loads, ids, advice, safetyFactor),
     mass: massStep(budget, strengths, target, layout), summary: summaryStep(checks, parts),
   } satisfies Record<StepId, Made>;
   const steps = STEPS.map((info, index): StepDesign => ({ ...info, number: index + 1, ...decided[info.id] }));
   const code = designCode(steps, checks, parts, hand?.code ?? null);
   return {
     inputs, code, steps, checks, failures, passes: failures.length === 0, sizes, machine, ids, source: proposed ? 'proposed' : 'drawn',
-    lift, loads, budget, hand, parts, forearmCuff: { settings: inputs.cuff, layout: forearm.layout, kg: forearm.kg },
+    lift, loads, budget, hand, parts, bought, forearmCuff: { settings: inputs.cuff, layout: forearm.layout, kg: forearm.kg },
     upperCuff: { reference: upperRef, settings: upperSet, layout: upper.layout, kg: upper.kg },
   };
 }
@@ -380,12 +385,12 @@ function handStep(inputs: ArmInputs, hand: HandDesign | null): Made {
       { label: 'Hand end', value: words(handEndNames['hand-standard']) },
       { label: 'Hand assist design code', value: words(hand.code) },
       { label: 'Hand assist checks', value: words(`${passing} of ${hand.figures.checks.length} pass`) },
-      { label: 'Printed parts of the hand', value: words(String(hand.pieces.reduce((sum, piece) => sum + piece.count, 0))) },
+      { label: 'Printed parts of the hand', value: words(String(hand.pieces.filter(piece => piece.kind !== 'spring' && piece.kind !== 'pulley').reduce((sum, piece) => sum + piece.count, 0))) },
       { label: 'Heavy loads hang from', value: words('the palm hook on the forearm frame') },
     ],
     tables: [],
     why: [
-      'The hand assist standard makes the hand’s rings, linings, cables and springs from the hand’s two sizes and the wearer’s figures. Nothing in it is powered: the wrist opens the fingers.',
+      'The hand assist standard makes the hand’s rings, linings, cables and springs from the hand’s two sizes and the wearer’s figures. Nothing in it is powered: springs on the forearm piece open the fingers and the wearer grips to close them.',
       hook,
       'Its own checks join this standard’s: a failing one says what would make it pass.',
     ],
@@ -429,7 +434,7 @@ function motorsStep(machine: AssemblyDocument, ids: MachineIds, loads: JointLoad
   };
 }
 
-function liftStep(lift: LiftReadout | null, machine: AssemblyDocument, ids: MachineIds, context: LoadContext): Made {
+function liftStep(lift: LiftReadout | null): Made {
   const show = (pose: PoseLift | null | undefined, why: string | null) => words(pose?.maxKg != null ? `${pose.capped ? 'at least ' : ''}${lb(pose.maxKg)}${pose.limit ? `, held by the ${pose.limit.name} motor` : ''}` : `not worked out: ${pose?.why ?? why ?? 'no elbow to bend'}`);
   const reachM = lift?.reach.handM;
   return {

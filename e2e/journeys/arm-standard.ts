@@ -1,0 +1,149 @@
+import { readFileSync } from 'node:fs';
+import type { Journey, Step, StepContext } from '../gate/types';
+import { newDesign, openWorkspace } from './shared';
+
+/** A simulated left arm, what its hand fails at the standard's starting figures, and the hand end the journey ends on. */
+interface Arm {
+  arm: string;
+  name: 'small' | 'median' | 'large';
+  /** The checks that fail with the hand assist standard's hand, in the order the summary lists them. */
+  fails: string[];
+  /** Where it ends: the hand assist standard's hand, or the powered grip, which the small arm's hand fails its skin checks without. */
+  end: 'hand-standard' | 'powered-grip';
+}
+
+const ARMS: readonly Arm[] = [
+  { arm: '01', name: 'small', fails: ['Hand: Skin under the middle rings', 'Hand: Middle knuckles, under the tongues', 'Hand: Skin at rest'], end: 'powered-grip' },
+  { arm: '12', name: 'median', fails: [], end: 'hand-standard' },
+  { arm: '24', name: 'large', fails: [], end: 'hand-standard' },
+];
+/** The checks of a design with the hand assist standard's hand, and with the powered grip: nine of the arm's and the hand assist standard's thirteen. */
+const CHECKS = { 'hand-standard': 22, 'powered-grip': 9 } as const;
+/** The print files: the upper arm's cuff shell and liner and the forearm's liner, with the hand's five rings, five linings, back-of-hand shell, cover and lining, forearm piece and coil carrier; or both cuffs. */
+const PRINTS = { 'hand-standard': 18, 'powered-grip': 4 } as const;
+
+/** The files in a ZIP the app wrote, each stored as it is. */
+function unzip(bytes: Buffer): Map<string, Buffer> {
+  const files = new Map<string, Buffer>();
+  for (let at = 0; bytes.readUInt32LE(at) === 0x04034b50;) {
+    const size = bytes.readUInt32LE(at + 18), nameLength = bytes.readUInt16LE(at + 26), extra = bytes.readUInt16LE(at + 28);
+    const start = at + 30 + nameLength + extra;
+    files.set(bytes.subarray(at + 30, at + 30 + nameLength).toString(), bytes.subarray(start, start + size));
+    at = start + size;
+  }
+  return files;
+}
+
+/**
+ * One way through the arm assist standard, as a person takes it: a design for the left shoulder, upper arm, elbow, forearm
+ * and hand, a simulated arm taken, the arm drawn, its lift rating, motor check and mass read, the summary's failures with what
+ * would make each pass, the powered grip chosen where the hand fails, the arm drawn again to it, and the parts exported.
+ */
+async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean): Promise<{ first: string; code: string; zip: Buffer }> {
+  const { page, expect } = context;
+  await openWorkspace(context);
+  const dialog = await newDesign(context);
+  await dialog.getByRole('button', { name: 'Design for a person' }).click();
+  for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers']) await dialog.getByRole('button', { name: region, exact: true }).click();
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await dialog.getByRole('radio', { name: 'Left' }).check();
+  await expect(dialog).toContainText('Then the arm assist standard takes it, in eight steps');
+  await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
+  await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: new RegExp(`^Sample arm ${arm.arm}:`) }).click();
+
+  const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
+  const title = panel.getByRole('heading', { level: 3 });
+  const rail = panel.getByRole('navigation', { name: 'Steps of the standard' });
+  const step = (number: number) => rail.getByRole('button', { name: new RegExp(`^Step ${number}:`) });
+  const checks = (name: string) => panel.getByRole('list', { name });
+  await expect(title).toHaveText('Motors and cables');
+  await expect(step(1)).toHaveAccessibleName(/done$/);
+  const drawn = panel.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ });
+  await drawn.click();
+  await expect(title).toHaveText('What the arm can lift');
+  await expect(checks('Checks of what the arm can lift')).toContainText('25 lb rating');
+  await expect(panel).toContainText('All 2 checks of this step pass.');
+  await step(6).click();
+  await expect(title).toHaveText('Motor check and cable sides');
+  await expect(checks('Checks of motor check and cable sides')).toContainText('Cable sides');
+  await step(7).click();
+  await expect(checks('Checks of mass and the lightest walls')).toContainText('against 5 kg');
+
+  await step(8).click();
+  await expect(title).toHaveText('Pass or fail, design code and parts');
+  const first = (await panel.getByText(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent())!;
+  if (arm.fails.length) {
+    // Plain words: how many fail, which, and what would make each pass.
+    await expect(panel).toContainText(`${arm.fails.length} of ${CHECKS['hand-standard']} checks fail. The design is not to the standard until they pass.`);
+    const fix = panel.getByRole('group', { name: 'What would make each failure pass' });
+    for (const label of arm.fails) await expect(fix).toContainText(label.replace('Hand: ', ''));
+    await expect(panel.getByRole('button', { name: 'Export the parts', exact: true })).toBeDisabled();
+    await page.screenshot({ path: context.outputPath(`arm-standard-${arm.name}-fails${rerun ? '-rerun' : ''}.png`) });
+    // The powered grip is the other hand end: it is chosen, the arm drawn again to it, and every check passes.
+    await step(3).click();
+    await panel.getByRole('radio', { name: /^The powered grip/ }).check();
+    await step(4).click();
+    await expect(panel).toContainText('The person’s sizes changed since the arm was drawn.');
+    await panel.getByRole('button', { name: 'Draw the arm again to these sizes' }).click();
+    await step(8).click();
+  }
+  await expect(panel).toContainText(`All ${CHECKS[arm.end]} checks pass. This design is to the standard.`);
+  await page.screenshot({ path: context.outputPath(`arm-standard-${arm.name}-passes${rerun ? '-rerun' : ''}.png`) });
+  const code = (await panel.getByText(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent())!;
+
+  if (!rerun && arm.name === 'median') {
+    // The motors are moved by dragging in the layout, which the standard reads back: the panel hands over to it.
+    await step(4).click();
+    await panel.getByRole('button', { name: 'Open the layout to move the motors' }).click();
+    await expect(page.getByRole('complementary', { name: /^Layout/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Arm standard', exact: true }).click();
+    await expect(panel).toBeVisible();
+    await step(8).click();
+  }
+
+  const exportParts = panel.getByRole('button', { name: 'Export the parts', exact: true });
+  await expect(exportParts).toBeDisabled();
+  await panel.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }).check();
+  // Every printed part is meshed by the kernel in the browser first.
+  const download = page.waitForEvent('download', { timeout: 120_000 });
+  await exportParts.click();
+  await expect(panel.getByText(new RegExp(`^Exporting \\d+ of ${PRINTS[arm.end]}…$`))).toBeVisible();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe(`arm-assist-${code}.zip`);
+  await expect(panel).toContainText(`Downloaded arm-assist-${code}.zip: the print files and the design sheet.`);
+  return { first, code, zip: readFileSync(await file.path()) };
+}
+
+const armStandard = (arm: Arm): Step => ({
+  id: `arm-standard.${arm.name}`,
+  title: `The ${arm.name} simulated arm (sample arm ${arm.arm}) taken through the arm assist standard from its sizes to its parts, ${arm.fails.length ? 'failing in plain words at the hand assist standard’s hand with what would make each check pass, then passing with the powered grip, ' : ''}and taken through again to the same design code and the same exported files`,
+  run: async (context) => {
+    const { expect, memory } = context;
+    const first = await throughTheStandard(context, arm, false);
+    const second = await throughTheStandard(context, arm, true);
+    expect(second.first, 'the same arm gives the same design to start with').toBe(first.first);
+    expect(second.code, 'the same arm and choices give the same design').toBe(first.code);
+    const files = unzip(first.zip);
+    const sheet = files.get(`arm-assist-${first.code}/design-sheet.md`)?.toString() ?? '';
+    expect(sheet).toMatch(new RegExp(`^# Arm assist ${first.code}\\n`));
+    expect(sheet).toContain('every check passes, so the design is to the standard.');
+    const prints = [...files.keys()].filter(name => name.endsWith('.stl'));
+    expect(prints).toHaveLength(PRINTS[arm.end]);
+    for (const name of prints) expect(files.get(name)!.subarray(0, 80).toString()).toContain('not a medical device');
+    const again = unzip(second.zip);
+    expect([...files.keys()].filter(name => !again.get(name)?.equals(files.get(name)!)), 'the same design exports the same files, byte for byte').toEqual([]);
+    expect([...again.keys()]).toEqual([...files.keys()]);
+
+    // Three arms, three designs.
+    const others = Object.entries(memory).filter(([key]) => key.startsWith('arm-standard-code-')).map(([, code]) => code);
+    expect(others).not.toContain(first.code);
+    memory[`arm-standard-code-${arm.name}`] = first.code;
+  },
+});
+
+/** The arm assist standard on three simulated arms, each taken through twice. Each step starts a design of its own. */
+export const armStandardJourney: Journey = {
+  id: 'arm-standard',
+  title: 'The arm assist standard, from a simulated arm’s sizes to its parts, the same every time',
+  steps: ARMS.map(armStandard),
+};
