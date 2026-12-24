@@ -17,14 +17,16 @@ const arm = (id: string) => SAMPLE_ARMS.find(item => item.id === id)!;
 const blank = () => withPerson(newAssembly('Left arm'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left'));
 
 function Harness({ start, calls }: { start: AssemblyDocument; calls: { onExport: () => void; onOpenLayout: () => void } }) {
-  const [document, setDocument] = useState(start);
-  return <ArmStandardPanel document={document} units={METRIC} locked={false} title="Left shoulder, upper arm, elbow, forearm and hand"
+  const [past, setPast] = useState<AssemblyDocument[]>([]);
+  const [document, set] = useState(start);
+  const setDocument = (change: (current: AssemblyDocument) => AssemblyDocument) => { setPast(earlier => [...earlier, document]); set(change(document)); };
+  return <><button type="button" onClick={() => { set(past[past.length - 1]!); setPast(past.slice(0, -1)); }}>Undo</button><ArmStandardPanel document={document} units={METRIC} locked={false} title="Left shoulder, upper arm, elbow, forearm and hand"
     arms={SAMPLE_ARMS.filter(item => item.side === 'left')} safetyFactor={2} exporting={null}
     cleared={(document.metadata.armStandard as { cleared?: string } | undefined)?.cleared ?? null}
     onClinician={(code, ticked) => setDocument(current => withClinicianCheck(current, code, ticked))}
     onSimulated={id => setDocument(current => withSimulatedArm(current, arm(id)))} onMeasure={() => {}} onSettings={() => {}} onEndField={() => {}}
     onHandEnd={handEnd => setDocument(current => withHandEnd(current, handEnd))} onDraw={() => setDocument(current => drawArm(current, 2))}
-    onOpenLayout={calls.onOpenLayout} onExport={calls.onExport} onClose={() => {}} />;
+    onOpenLayout={calls.onOpenLayout} onExport={calls.onExport} onClose={() => {}} /></>;
 }
 const panel = () => screen.getByRole('complementary', { name: 'Arm assist standard' });
 const step = (number: number) => screen.getByRole('button', { name: new RegExp(`^Step ${number}:`) });
@@ -40,6 +42,17 @@ describe('the arm assist standard panel', () => {
     expect(screen.getByText(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/)).toBeInTheDocument();
     expect(step(1)).toHaveAccessibleName(/done$/);
     expect(step(4)).toHaveAccessibleName(/to do next$/);
+  });
+
+  it('shows the arm the design holds, so Undo of taking another arm shows the earlier one again', () => {
+    render(<Harness start={withSimulatedArm(blank(), arm('arm-12'))} calls={{ onExport: vi.fn(), onOpenLayout: vi.fn() }} />);
+    fireEvent.click(step(1));
+    const select = screen.getByRole('combobox', { name: 'Simulated arm' }) as HTMLSelectElement;
+    expect(select.value).toBe('arm-12');
+    fireEvent.change(select, { target: { value: 'arm-24' } });
+    expect(select.value).toBe('arm-24');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(select.value).toBe('arm-12');
   });
 
   it('draws the arm in one click, moves on to the lift, and works every check again for another arm', () => {
