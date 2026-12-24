@@ -40,6 +40,13 @@ const frameArm = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: 'Front', exact: true }).click();
   await page.mouse.move(640, 480);
   for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(150); }
+  // The zoom is about the middle of the view, which leaves the arm in its top left corner; a shift-drag pans it into the middle.
+  await page.keyboard.down('Shift');
+  await page.mouse.move(700, 400);
+  await page.mouse.down();
+  await page.mouse.move(790, 480, { steps: 10 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
 };
 
 /** Starts a design for a person's left shoulder, upper arm, elbow, forearm and hand and picks sample arm 12. */
@@ -149,7 +156,7 @@ export const armStandard: Actions = {
 
   'arm-lift': {
     actions: async ({ page }) => {
-      await sentence(page, 0, 0);
+      await sentence(page, 1);
       await panel(page).getByText('Lifts, elbow bent', { exact: true }).hover();
       await sentence(page, 2);
       await panel(page).getByText('Lifts, arm straight out', { exact: true }).hover();
@@ -170,7 +177,7 @@ export const armStandard: Actions = {
       await expect(title(page)).toHaveText('Motor check and cable sides');
       await sentence(page, 1);
       await check(page, 'motor check and cable sides', 'Shoulder motor').hover();
-      await sentence(page, 2);
+      await sentence(page, 1, -2.5);
       await check(page, 'motor check and cable sides', 'Elbow motor').hover();
       await sentence(page, 3);
       await check(page, 'motor check and cable sides', 'Cable sides').hover();
@@ -210,9 +217,10 @@ export const armStandard: Actions = {
       await panel(page).getByRole('status').filter({ hasText: 'All 22 checks pass' }).hover();
       await sentence(page, 2);
       await panel(page).getByText(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/).hover();
+      await sentence(page, 3);
+      await panel(page).getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }).hover();
       await sentence(page, 4);
       await panel(page).getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }).check();
-      await sentence(page, 5);
       const download = page.waitForEvent('download', { timeout: 300_000 });
       await panel(page).getByRole('button', { name: 'Export the parts', exact: true }).click();
       // Every printed part is meshed by the kernel first, which takes minutes and has nothing new to show.
@@ -253,9 +261,9 @@ export const armStandard: Actions = {
 
   'arm-hand-grip': {
     actions: async ({ page }) => {
-      await moveGrab(page, 'Grip', 'Lift', 0, 0.45);
-      await moveGrab(page, 'Lift', 'Let go', 0.47, 0.7);
-      await moveGrab(page, 'Let go', 'Linings', 0.72, 0.97, false);
+      await moveGrab(page, 'Grip', 'Lift', 0, 0.47);
+      await moveGrab(page, 'Lift', 'Let go', 0.49, 0.62);
+      await moveGrab(page, 'Let go', 'Linings', 0.63, 0.97, false);
     },
     check: async ({ page, expect }) => {
       await expect(grab(page)).toHaveAttribute('data-step', 'release');

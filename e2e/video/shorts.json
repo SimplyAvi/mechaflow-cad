@@ -227,7 +227,7 @@
       {
         "id": "arm-hand-grip",
         "title": "The hand end, gripping",
-        "narration": "Now the wearer grips. They push their fingers closed against the springs, and the cables pay out over the back of the hand. Then the cup is lifted, and the wearer keeps gripping. Then the cup goes down, the wearer lets go, and the springs open the hand again.",
+        "narration": "Now the wearer grips. They push their fingers closed against the springs, and the cables pay out over the back of the hand. Each finger stops where its bones meet the cup, so nothing passes through it. Then the cup is lifted, and the wearer keeps gripping. Then the cup goes down, and the wearer lets go. The springs pull the cables back, and the fingers open again on their own. Nothing at the hand is powered.",
         "expected": "The cup grab grips, lifts and lets go, and the springs open the hand again."
       },
       {
