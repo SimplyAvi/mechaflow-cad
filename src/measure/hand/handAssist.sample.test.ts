@@ -7,19 +7,21 @@
  * springs hold the hand open, the wearer's grip closes it round the cup and letting go opens it, no bone passes through
  * the cup or the table, and the linings come out and go back in. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { evaluatePart } from '../../kernel/evaluate';
 import type { KernelSolid } from '../../kernel/types';
 import { pinMisfits } from '../../library/pinCheck';
-import { pinJointsOf, pinSpans } from '../../library/pinJoints';
+import { pinJointsOf, pinSpans, type PinJoint } from '../../library/pinJoints';
 import { findingsFor } from '../../precision/findings';
-import { resolvePart, type AssemblyDocument, type MeasuredReference, type PartDocument, type Proposal } from '../../precision/documents';
+import { resolvePart, type AssemblyDocument, type AssemblyInstance, type MeasuredReference, type PartDocument, type Proposal } from '../../precision/documents';
+import { poseMatrix } from '../../precision/mates';
 import type { Rebuilt } from '../../precision/partSolid';
 import { acceptProposals } from '../../precision/proposals';
 import { loadKernel, loadOpenCv, measureSampleArm, proposeSampleCuff } from '../../test/sampleArmRun';
 import { CUFF_MATERIALS } from '../cuff';
 import { SAMPLE_ARMS, type SampleArm } from '../sample/arms';
 import { ASSIST_DEFAULTS, type AssistFigures, type HandAssistSettings } from './assist';
+import { PIECE, SHEAVE } from './device';
 import { FINGERS, type HandModel, type PosedHand, type Segment } from './handShape';
 import { assistFor, handAssistPlan, handAssistRecord, proposeHandAssist, SHEAVE_PIN_ITEM_ID } from './parts';
 import { handScene, posedAssembly, simAt } from './sim';
@@ -53,6 +55,30 @@ function bones(model: HandModel, posed: PosedHand): { at: Vector3; radius: numbe
     ...posed.thumb.flatMap((frame, i) => along(frame, model.thumb.segments[i]!)),
     ...FINGERS.flatMap(finger => posed.fingers[finger].flatMap((frame, i) => along(frame, model.fingers[finger].segments[i]!))),
   ];
+}
+
+/** Whether a small pulley and its pin, the pin set `overMm` along its own line, slide `direction` clear of `holder`
+ * placed as `at`: rays from round the pin along its length and from round the pulley's outer ring. A dowel runs back
+ * along its own Z from its origin. */
+function slidesOut(holder: KernelSolid, at: AssemblyInstance, { pin, reference }: PinJoint, overMm: number, direction: Vector3): boolean {
+  const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(holder.positions, 3)).setIndex(new BufferAttribute(holder.indices, 1));
+  const mesh = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }));
+  mesh.matrixAutoUpdate = false;
+  mesh.matrix.copy(poseMatrix(at));
+  mesh.updateMatrixWorld(true);
+  const pose = poseMatrix(pin), axis = new Vector3(0, 0, 1).transformDirection(pose);
+  const middle = new Vector3(...pin.positionMm).addScaledVector(axis, -reference.lengthMm / 2);
+  const side = new Vector3(0, 0, 1).projectOnPlane(axis).normalize(), across = axis.clone().cross(side);
+  const round = (from: Vector3, radiusMm: number, count: number) => Array.from({ length: count }, (_, k) =>
+    from.clone().addScaledVector(side, radiusMm * Math.cos(2 * Math.PI * k / count)).addScaledVector(across, radiusMm * Math.sin(2 * Math.PI * k / count)));
+  const starts: Vector3[] = [];
+  for (let along = -reference.lengthMm / 2 + 0.1; along < reference.lengthMm / 2; along += 0.5) {
+    const at = middle.clone().addScaledVector(axis, along + overMm);
+    starts.push(at, ...round(at, reference.diameterMm / 2 - 0.05, 8));
+  }
+  for (const along of [-1, 0, 1].map(share => share * (SHEAVE.widthMm / 2 - 0.05))) starts.push(...round(middle.clone().addScaledVector(axis, along), SHEAVE.outerMm / 2 - 0.05, 16));
+  const ray = new Raycaster();
+  return starts.every(start => { ray.set(start, direction); return !ray.intersectObject(mesh, false).length; });
 }
 
 const HANDS = [
@@ -115,6 +141,12 @@ describe('the hand assist on a small, a median and a large simulated hand', () =
       const holder = joint.pin.name.endsWith('bridge') ? 'Back-of-hand shell' : 'Cable cover';
       expect(pinSpans(joint).map(hole => hole.partName), joint.pin.name).toEqual([holder, holder]);
       expect(pinMisfits(joint), joint.pin.name).toEqual([]);
+      if (holder === 'Cable cover') continue;
+      // The bridge's forks stand closer together than a pin is long, so each pin goes in with its pulley from the
+      // wrist end, set over a cheek's thickness to one side, before it is pressed across.
+      const shell = joint.owners[0]!, solid = solids.get(shell.reference.versionId)!;
+      const wristward = new Vector3(1, 0, 0).transformDirection(poseMatrix(shell));
+      expect([1, -1].some(sign => slidesOut(solid, shell, joint, sign * PIECE.sheaveCheekMm, wristward)), joint.pin.name).toBe(true);
     }
   }, 120_000);
 

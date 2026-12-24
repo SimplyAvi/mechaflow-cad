@@ -322,6 +322,8 @@ const SHEAVE_PIN: PinReference = { component: 'pin', type: 'dowel-hardened', dia
 export const SHEAVE_PIN_ITEM_ID = pinItemId(SHEAVE_PIN);
 /** Pressed into both cheeks: the bearing turns on its balls, not on the pin. */
 const SHEAVE_PIN_HOLE: PinHoleStandard = { ...SHEAVE_PIN, fit: 'press' };
+/** The slot a bridge pin slides along in its fork's first cheek as it goes in with its pulley, a little wider than it. */
+const PIN_SLOT_MM = SHEAVE.boreMm + 0.2;
 
 /** A plane through three points of sketches, each named by its sketch and its point. */
 const throughPoints = (id: string, name: string, points: [string, string][]): PartFeature => ({
@@ -351,7 +353,10 @@ const pinHole = (id: string, name: string, face: FaceReference, out: Vector3, ce
  * the cables off the back of the wrist. Each cable climbs through the bridge in a straight line from the channel, so it
  * runs through a slot from where the cable is at the bridge's hand end to where it is under its pulley, cut through the
  * bridge's length: a sketch's holes can only be circles. Each pulley turns in a fork standing on the bridge over its
- * cable, in a pocket from the cable's slot to the fork's top, open at the wrist end, on a pin through both cheeks. */
+ * cable, in a pocket from the cable's slot to the fork's top, open at the wrist end, on a pin through both cheeks. The
+ * forks stand closer together than a pin is long, so no pin goes in from the side: each goes in with its pulley from
+ * the wrist end, set over toward the fork's first side, along a slot in that cheek, and is then pressed across into the
+ * second cheek. The slot is closed toward the hand, the way the cable pulls the pulley. */
 function shellShape(part: PartDocument, layout: DeviceLayout, key: string): Drawn {
   const { handPiece } = layout, { bridge } = handPiece, round = handRound(layout), toPart = handPieceAt(layout).invert();
   const band = bandSketch(`${key}/section`, 'Shell section', datum(part, 'YZ'), round, handPiece.shellDeg, PIECE.handGapMm, handOut, 'round');
@@ -387,8 +392,8 @@ function shellShape(part: PartDocument, layout: DeviceLayout, key: string): Draw
     const done = outline.done();
     return [done, { id: `${key}/${finger}-pocket`, kind: 'cut', name: `${fingerNames[finger]} pulley pocket`, sketchId: done.id, depthMm: tidy(handPiece.lengthMm + 1 - pocketFrom), metadata: {} }];
   });
-  // Each pin's roof is drawn on the pulley's own plane, through its cable's line at the pulley and a point toward the
-  // hand from it.
+  // Each pin's roof and slot are drawn on the pulley's own plane, through its cable's line at the pulley and a point
+  // toward the hand from it.
   const pointsPlane = `${key}/pulley-points-plane`, nearPlane = `${key}/pulley-points-near-plane`;
   const atPulley = sketcher(`${key}/pulley-points`, 'Pulley points', pointsPlane), near = sketcher(`${key}/pulley-points-near`, 'Pulley points toward the hand', nearPlane);
   const lines = FINGERS.map(finger => ({
@@ -406,11 +411,22 @@ function shellShape(part: PartDocument, layout: DeviceLayout, key: string): Draw
   // Each pin goes in through its fork's first side, whose outward normal is from the pin's middle toward that side. The
   // shell is built from its knuckle end toward the wrist: the roof's point faces that way.
   const bridgeFrame = frames.get(plane)!;
-  const pins = FINGERS.flatMap(finger => {
+  const pins = FINGERS.flatMap((finger): PartFeature[] => {
     const [first, , , last] = about(finger, 0, 1, 1).map(([u, v]) => new Vector3(...framePoint(bridgeFrame, u, v)));
-    return pinHole(`${key}/${finger}-pin-hole`, `${fingerNames[finger]} bridge pin hole`, { featureId: `${key}/${finger}-fork`, face: `side:${key}/${finger}-fork-outline/e1` },
-      first!.sub(last!).normalize(), new Vector3().setFromMatrixPosition(handPiece.pulleys[finger].bridge).applyMatrix4(toPart),
-      new Vector3(...standing.buildDirection), `${key}/${finger}-pulley-plane`, frames);
+    const out = first!.sub(last!).normalize(), center = new Vector3().setFromMatrixPosition(handPiece.pulleys[finger].bridge).applyMatrix4(toPart);
+    const pulleyPlane = `${key}/${finger}-pulley-plane`, frame = frames.get(pulleyPlane)!, name = fingerNames[finger];
+    // The slot is drawn on the pulley's own plane, from the pin's middle to past the wrist end, and cut from there
+    // through the first cheek alone.
+    const from = frameUv(frame, center.toArray()), to = frameUv(frame, [handPiece.lengthMm + 1, center.y, center.z]);
+    const slot = sketcher(`${key}/${finger}-pin-slot-outline`, `${name} bridge pin slot outline`, pulleyPlane);
+    const [du, dv] = [to[0] - from[0], to[1] - from[1]], length = Math.hypot(du, dv), [pu, pv] = [-dv / length * PIN_SLOT_MM / 2, du / length * PIN_SLOT_MM / 2];
+    slot.polygon([[from[0] + pu, from[1] + pv], [to[0] + pu, to[1] + pv], [to[0] - pu, to[1] - pv], [from[0] - pu, from[1] - pv]]);
+    const slotSketch = slot.done();
+    return [
+      ...pinHole(`${key}/${finger}-pin-hole`, `${name} bridge pin hole`, { featureId: `${key}/${finger}-fork`, face: `side:${key}/${finger}-fork-outline/e1` },
+        out, center, new Vector3(...standing.buildDirection), pulleyPlane, frames),
+      slotSketch, { id: `${key}/${finger}-pin-slot`, kind: 'cut', name: `${name} bridge pin slot`, sketchId: slotSketch.id, depthMm: SHEAVE_FORK_MM / 2 + 0.5, reversed: out.dot(new Vector3(...frame.n)) < 0, metadata: {} },
+    ];
   });
   return {
     name: 'Back-of-hand shell', body: `${key}/shell`, color: COLORS.rigid, material: RIGID, manufacturing: standing,
@@ -872,7 +888,7 @@ export function rationale(group: PieceGroup, layout: DeviceLayout, figures: Assi
     ];
     case 'hand-piece': return [
       `A shell over the back of the hand and round its little-finger edge, ending on the line of the knuckles, ${mm(layout.handPiece.lengthMm)} long. Each cable rises from its finger’s middle ring over a small pulley at the tip of a tine on the cover, ${mm(TINE.aboveMm)} above the ring’s tie, so it turns the knuckle with a long lever. It runs back under the tine into the channel under the cover, up through a bridge at its wrist end and under a second pulley there, in a fork standing ${mm(bridge.heightMm)} tall on the bridge, over the back of the wrist and into the springs on the back of the forearm piece. Nothing crosses the palm.`,
-      `Each small pulley is a ${SHEAVE.designation} ball bearing, ${SHEAVE.boreMm} × ${SHEAVE.outerMm} × ${SHEAVE.widthMm} mm, on a ${SHEAVE.boreMm} × ${SHEAVE_FORK_MM} mm hardened dowel pin pressed through the printed cheeks either side: ${2 * FINGERS.length} of each for a hand. Rolling, each takes about ${Math.round((1 - PULLEY_EFFICIENCY.bearing) * 100)}% of the pull, less than the cable would lose sliding round so sharp a turn, so a lighter spring opens the hand and gripping presses less. That share is a sheave table’s figure for pulleys many times the cord’s width; at this size it is not measured.`,
+      `Each small pulley is a ${SHEAVE.designation} ball bearing, ${SHEAVE.boreMm} × ${SHEAVE.outerMm} × ${SHEAVE.widthMm} mm, on a ${SHEAVE.boreMm} × ${SHEAVE_FORK_MM} mm hardened dowel pin pressed through the printed cheeks either side: ${2 * FINGERS.length} of each for a hand. The bridge’s forks stand too close together for a pin to go in from the side: each goes in with its pulley from the wrist end, along a slot in one cheek, and is then pressed across into the other. Rolling, each takes about ${Math.round((1 - PULLEY_EFFICIENCY.bearing) * 100)}% of the pull, less than the cable would lose sliding round so sharp a turn, so a lighter spring opens the hand and gripping presses less. That share is a sheave table’s figure for pulleys many times the cord’s width; at this size it is not measured.`,
       `The springs pull the cables back toward the elbow, which straightens the fingers. The wearer closes the hand by gripping against them, with up to ${figures.closeN.toFixed(2)} N at a middle ring, and letting go lets them open it again. The bridge holds the cables off the back of the wrist as it bends down to ${Math.abs(WRIST_DOWN_DEG)}°.`,
       'The cover snaps over the channel after the cables are laid in, so a cable can be replaced. Both print standing on end: the cover on its wrist end with no support, every face of each tine that looks back toward the cover leaning no more than 40° from upright and each pin’s hole roofed to a point toward the tip, and the curved shell with support where the printing check marks overhangs, as the cuff does.',
       `Cables: cut four lengths of the library’s HMPE cable (${CABLE_ITEM_ID}): ${cables}, with ${mm(40)} at each end for the splices.`,
