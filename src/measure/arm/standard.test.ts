@@ -117,12 +117,18 @@ describe('every simulated arm', () => {
     expect(design.passes).toBe(design.checks.every(check => check.pass));
   });
 
-  it('names a motor and reduction for a lift or motor check that misses, and the mass to take off for one over 5 kg', () => {
-    // A safety factor of 20 asks more of every motor than the library's lightest choice gives.
-    const harsh = armDesign({ ...inputsOf(designOf(MEDIAN), 20)! });
-    const missed = harsh.failures.filter(check => check.step === 'lift' || check.step === 'motor');
+  it('names a motor and reduction that holds, or says none does, for a lift or motor check that misses', () => {
+    // A hook dragged 300 mm out loads the motors the drawing chose past what they hold, and the library has one that does.
+    const drawn = drawArm(designOf(MEDIAN), SAFETY);
+    const hook = work(drawn).ids.hook;
+    const at = layoutOf(drawn).points.find(point => point.id === hook)!.atMm;
+    const near = work(movePoint(drawn, hook, [at[0]! + 300, at[1]!, at[2]!]));
+    expect(near.failures.find(check => check.id === 'motor-elbow')!.fix).toMatch(/^Use .+ at \d+:1 on the elbow/);
+    const far = armDesign({ ...inputsOf(designOf(MEDIAN), 20)! });
+    const missed = far.failures.filter(check => check.step === 'lift' || check.step === 'motor');
     expect(missed.length).toBeGreaterThan(0);
     for (const check of missed) expect(check.fix, check.id).toMatch(/motor|reduction|:1/i);
+    expect(far.failures.find(check => check.id === 'motor-shoulder')!.fix).toMatch(/^No library motor holds the shoulder/);
   });
 
   it('says how much to take off a machine over 5 kg, here one whose hook was dragged 20 m out', () => {
