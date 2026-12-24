@@ -16,7 +16,7 @@ It is a design draft, not a medical device. A clinician must check fit, skin and
 
 ## The steps
 
-The panel shows the seven steps as a line of dots: done, to do next, not yet, needs an update, passes or fails. Each step opens on what it is for, then its one action, then **Decided** (each figure in the units on screen) and **Why**. The steps go in order: a piece waits for the one it hangs from.
+The panel shows the seven steps as a line of dots: done, to do next, not yet, needs an update, passes or fails. Each step opens on what it is for, then its one action, then **Decided** (each figure in the units on screen) and **Why**. The steps go in order: a piece waits for the one it hangs from. The line at the panel's foot says how far an export has got and, while the cup grab is open, whether it is playing, paused, waiting at its start or at its end.
 
 | Step | What it decides | The rule |
 | --- | --- | --- |
