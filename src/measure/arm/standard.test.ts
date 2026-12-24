@@ -23,7 +23,8 @@ const designOf = (id: string): AssemblyDocument =>
 const blankOf = () => withPerson(newAssembly('x'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left'));
 const work = (assembly: AssemblyDocument) => armDesign(inputsOf(assembly, SAFETY)!);
 /** The wearer's fingers typed at 0.06 N·m, twice a relaxed stroke hand's stiffness: the small hand fits at the starting
- * figures, and this takes the next spring up, which presses its skin past the limits (docs/hand-assist-standard.md). */
+ * figures, and this takes the 3.56 N spring, which presses its skin past the limits (docs/arm-assist-standard.md, "The
+ * simulated arms"). */
 const stiffer = (assembly: AssemblyDocument) => withHandAssistSettings(assembly, { ...handAssistSettingsOf(assembly), stiffnessNm: 0.06 });
 
 describe('the arm assist standard', () => {

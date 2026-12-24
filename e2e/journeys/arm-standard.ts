@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Journey, Step, StepContext } from '../gate/types';
 import { newDesign, openWorkspace, unzip } from './shared';
 
-/** A simulated left arm, what its hand fails at the standard's starting figures, and the hand end the journey ends on. */
+/** A simulated left arm, what its hand fails at the starting figures or the stiffness typed for it, and the hand end the journey ends on. */
 interface Arm {
   arm: string;
   name: 'small' | 'median' | 'large';
@@ -15,8 +15,8 @@ interface Arm {
 }
 
 const ARMS: readonly Arm[] = [
-  // The small arm's hand fits at the starting figures. Twice a relaxed stroke hand's stiffness takes the next spring up,
-  // which presses the small hand's skin past the limits (docs/hand-assist-standard.md, "The simulated hands").
+  // The small arm's hand fits at the starting figures. Twice a relaxed stroke hand's stiffness takes the 3.56 N spring,
+  // which presses the small hand's skin past the limits (docs/arm-assist-standard.md, "The simulated arms").
   { arm: '01', name: 'small', stiffness: '0.06', fails: ['Hand: Skin under the middle rings', 'Hand: Middle knuckles, under the tongues', 'Hand: Skin at rest'], end: 'powered-grip' },
   { arm: '12', name: 'median', fails: [], end: 'hand-standard' },
   { arm: '24', name: 'large', fails: [], end: 'hand-standard' },
