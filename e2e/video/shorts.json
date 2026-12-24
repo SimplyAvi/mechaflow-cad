@@ -172,9 +172,9 @@
     "steps": [
       {
         "id": "arm-worn",
-        "title": "What MechaFlow can draw of the arm",
-        "narration": "This is the arm assist as MechaFlow draws it. First, a plain fact. MechaFlow can't yet draw a simulated person wearing the finished arm. So there's no harness on a body here, no cables along the back, and no battery. This view shows only the machine itself. Two anchored motors wind the cables for the shoulder and the elbow. The labels name the cuffs and the hand end.",
-        "expected": "The arm layout is on screen with its motors, links, forearm cuff and hand end labelled, and a note over it says MechaFlow can't yet draw a body wearing the arm, a battery or a lift."
+        "title": "What MechaFlow can draw of the wearer",
+        "narration": "This is a simulated forearm and hand, the wearer of the arm assist. First, a plain fact. MechaFlow can't yet draw a simulated person wearing the finished arm. So there's no harness on a body here, no cables along the back, and no battery. The rings and numbers are the measured sections of the forearm. The arm itself comes later, drawn as a machine of links, motors and cables.",
+        "expected": "The simulated forearm and hand are on screen with a note over them saying MechaFlow can't yet draw a person wearing the arm, its harness, cables along the body or a battery."
       },
       {
         "id": "arm-start",

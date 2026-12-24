@@ -14,7 +14,7 @@ const step = (page: Page, number: number) => rail(page).getByRole('button', { na
 const checks = (page: Page, name: string) => panel(page).getByRole('list', { name: `Checks of ${name}` });
 const check = (page: Page, list: string, label: string) => checks(page, list).getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) });
 
-const NOTE = 'MechaFlow can’t yet draw a person wearing the finished arm, its harness, the cables along the body or a battery. This view shows only the machine.';
+const NOTE = 'MechaFlow can’t yet draw a person wearing the finished arm, its harness, the cables along the body or a battery. This is only the simulated forearm and hand.';
 const OUTRO_NOTE = 'Not shown, because MechaFlow can’t draw it yet: a body wearing the arm, a battery, and the whole arm lifting a load with the wrist working the hand.';
 
 const showNote = (page: Page, text: string) => page.evaluate((note) => {
@@ -23,7 +23,7 @@ const showNote = (page: Page, text: string) => page.evaluate((note) => {
   banner.setAttribute('role', 'note');
   banner.setAttribute('aria-label', 'About this video');
   banner.textContent = note;
-  banner.style.cssText = 'position:fixed;top:600px;left:50%;transform:translateX(-50%);max-width:880px;padding:14px 22px;border-radius:10px;background:rgba(20,28,40,0.92);color:#fff;font:600 20px/1.4 system-ui,sans-serif;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,0.35);pointer-events:none;z-index:2147483646';
+  banner.style.cssText = 'position:fixed;top:72px;left:50%;transform:translateX(-50%);max-width:880px;padding:14px 22px;border-radius:10px;background:rgba(20,28,40,0.92);color:#fff;font:600 20px/1.4 system-ui,sans-serif;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,0.35);pointer-events:none;z-index:2147483646';
   document.body.append(banner);
 }, text);
 
@@ -73,23 +73,22 @@ export const armStandard: Actions = {
   'arm-worn': {
     actions: async (context) => {
       const { page } = context;
+      // The note is over the ribbon, clear of the hand, which the later notes and the view keep in sight.
       await cut(async () => {
         await openWorkspace(context);
         await startDesign(context, false);
-        await drawArm(context);
-        await panel(page).getByRole('button', { name: 'Close' }).click().catch(() => page.keyboard.press('Escape'));
-        await frameArm(page);
+        await panel(page).getByRole('button', { name: 'Close' }).click();
       });
       await showNote(page, NOTE);
-      await sentence(page, 6);
-      await pointAt(page, 'Forearm cuff');
-      await sentence(page, 6, -1.2);
-      await pointAt(page, 'Hand end');
+      await sentence(page, 4);
+      await pointAt(page, '60 mm');
     },
     check: async ({ page, expect }) => {
+      // What the app draws before the arm is: the measured forearm and hand, with no machine on them.
+      await expect(page.locator('canvas[aria-label="3D viewport"]')).toHaveAttribute('data-hand-shown', 'hand');
+      await expect(page.getByText('150 mm', { exact: true })).toBeVisible();
+      await expect(page.getByText('Anchored', { exact: true })).toHaveCount(0);
       await expect(page.getByRole('note', { name: 'About this video' })).toHaveText(NOTE);
-      await expect(page.getByText('Forearm cuff', { exact: true }).first()).toBeVisible();
-      await expect(page.getByText('Hand end', { exact: true }).first()).toBeVisible();
     },
   },
 
@@ -166,6 +165,8 @@ export const armStandard: Actions = {
     check: async ({ page, expect }) => {
       await expect(title(page)).toHaveText('What the arm can lift');
       await expect(panel(page)).toContainText('50.7 lb, held by the Shoulder motor');
+      await expect(panel(page)).toContainText('against the 25 lb rating');
+      await expect(panel(page)).toContainText('against the 20 lb rating');
       await expect(panel(page)).toContainText('26.6 lb, held by the Elbow motor');
       await expect(panel(page)).toContainText('All 2 checks of this step pass.');
     },
@@ -183,8 +184,10 @@ export const armStandard: Actions = {
       await check(page, 'motor check and cable sides', 'Cable sides').hover();
     },
     check: async ({ page, expect }) => {
-      await expect(check(page, 'motor check and cable sides', 'Shoulder motor')).toContainText('with a safety factor of 2');
-      await expect(check(page, 'motor check and cable sides', 'Elbow motor')).toContainText('100:1');
+      for (const motor of ['Shoulder motor', 'Elbow motor']) {
+        await expect(check(page, 'motor check and cable sides', motor)).toContainText('100:1');
+        await expect(check(page, 'motor check and cable sides', motor)).toContainText('with a safety factor of 2');
+      }
       await expect(check(page, 'motor check and cable sides', 'Cable sides')).toContainText('Pass');
     },
   },
@@ -203,6 +206,7 @@ export const armStandard: Actions = {
       await checks(page, 'mass and the lightest walls').hover();
     },
     check: async ({ page, expect }) => {
+      await expect(checks(page, 'mass and the lightest walls')).toContainText('1.8 kg against 5 kg');
       await expect(panel(page)).toContainText('1.8 kg');
       await expect(panel(page)).toContainText('3.2 kg');
       await expect(panel(page)).toContainText('All 4 checks of this step pass.');
@@ -279,6 +283,8 @@ export const armStandard: Actions = {
       await grab(page).getByText('Simulated person, not a real one.').hover();
     },
     check: async ({ page, expect }) => {
+      await expect(grab(page)).toHaveAttribute('data-step', 'release');
+      await expect(grab(page).getByText('Simulated person, not a real one.')).toBeVisible();
       await expect(page.getByRole('note', { name: 'About this video' })).toHaveText(OUTRO_NOTE);
     },
   },
