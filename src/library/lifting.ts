@@ -87,9 +87,12 @@ export const isArm = (assembly: AssemblyDocument): boolean => {
   return domain === undefined || domain.id === 'arm' || assembly.measuredReference !== undefined;
 };
 
-/** The arm of the person who lifts: from the design's measured forearm where there is one. */
-export function personArm(reference?: MeasuredReference): PersonArm {
-  const lengthOf = (name: SegmentName) => SEGMENTS[name].length * DEFAULT_ADULT.statureM;
+/** The stature a design's person stands at, m: their standing height where the design is for a person, else the default adult's. */
+export const statureOf = (assembly: Pick<AssemblyDocument, 'person'>): number => assembly.person ? assembly.person.heightMm / 1000 : DEFAULT_ADULT.statureM;
+
+/** The arm of the person who lifts: from the design's measured forearm where there is one, its segments' lengths as shares of `statureM`. */
+export function personArm(reference?: MeasuredReference, statureM: number = DEFAULT_ADULT.statureM): PersonArm {
+  const lengthOf = (name: SegmentName) => SEGMENTS[name].length * statureM;
   const forearm = reference ? measuredForearm(reference, lengthOf('forearm')) : null;
   // The other segments keep their published share of the body the measured forearm comes from.
   const bodyKg = forearm ? forearm.kg / SEGMENTS.forearm.mass : DEFAULT_ADULT.massKg;

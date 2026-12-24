@@ -16,7 +16,7 @@ import { componentBounds } from '../precision/useAssembly';
 import { toStored, type Units } from '../units/units';
 import { dutyOf, items, ratedSpeed, type LibraryItem, type Rating, type RatedSpeed } from './catalog';
 import { MOTOR_DRIVE, type MotorDrive } from './driveRecord';
-import { carriedSegments, DEFAULT_ADULT, foldedSegments, isArm, liftKgOf, lighterKgOf, personArm, poundsText, type PersonArm, type SegmentName } from './lifting';
+import { carriedSegments, DEFAULT_ADULT, foldedSegments, isArm, liftKgOf, lighterKgOf, personArm, poundsText, statureOf, type PersonArm, type SegmentName } from './lifting';
 import { atWorst, bearingOn, positionText, tooManySlides, travelsOf, unshifted, type Shift, type SlidePosition } from './travel';
 import { itemFor, type LibraryView } from './view';
 
@@ -347,7 +347,7 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
     origin: { id: joint.parentId, at: new Vector3(...origin) }, axis, masses, reach,
     grasp: holder && { id: holder.id, at: new Vector3(...graspAt!), name: holder.name, onJoint: beyondIds.includes(holder.id) },
     payloadKg, reachM: atBase ? metres(stated(needs, 'reach')) : null, accelerationRadS2,
-    person: isArm(assembly) ? personArm(assembly.measuredReference) : null, liftKg: liftKgOf(assembly),
+    person: isArm(assembly) ? personArm(assembly.measuredReference, statureOf(assembly)) : null, liftKg: liftKgOf(assembly),
     hold: held => Math.max(...held.map(load => load.nm)),
   };
   const travels = bearingOn(travelsOf(assembly, rebuilt), [joint.parentId, ...beyondIds]);

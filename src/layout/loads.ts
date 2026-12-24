@@ -10,7 +10,7 @@ import {
   candidates, DEFAULT_GEAR_EFFICIENCY, figuresOf, judge, kilograms, liftGoverns, metres, setMotorDrive, stated, supplyOf, swingOf,
   type Candidate, type CableStage, type Chain, type TorqueNeed, type Verdict,
 } from '../library/motorTorque';
-import { isArm, liftKgOf, personArm } from '../library/lifting';
+import { isArm, liftKgOf, personArm, statureOf } from '../library/lifting';
 import { atWorst, bearingOn, HOLD_SLIDES, tooManySlides, travelsOf, type Shift, type Travel } from '../library/travel';
 import { graspWorld } from '../precision/grasp';
 import { resolvePart, type AssemblyDocument, type AssemblyInstance, type Layout, type LayoutCable, type LayoutPoint, type Mate } from '../precision/documents';
@@ -241,7 +241,7 @@ function turning(mate: Mate | undefined, assembly: AssemblyDocument, layout: Lay
     origin: { id: jointId, at: new Vector3(...point.atMm) }, axis, masses: carried.masses, reach: carried.reach, grasp: carried.grasp, payloadKg, accelerationRadS2,
     // A stated reach describes the arm stretched out, so it does not set the lever of the posed arm.
     reachM: isBaseJoint(layout, point.id) && !context.asPosed ? metres(stated(context.needs, 'reach')) : null,
-    person: isArm(assembly) ? personArm(assembly.measuredReference) : null, liftKg: liftKgOf(assembly),
+    person: isArm(assembly) ? personArm(assembly.measuredReference, statureOf(assembly)) : null, liftKg: liftKgOf(assembly),
     ...context.posedArm && { posedArm: context.posedArm },
   };
   const drawnAt = (shift: Shift): Layout => ({
