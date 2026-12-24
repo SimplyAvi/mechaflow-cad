@@ -9,15 +9,19 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { evaluatePart } from '../../kernel/evaluate';
+import type { KernelSolid } from '../../kernel/types';
+import { pinMisfits } from '../../library/pinCheck';
+import { pinJointsOf, pinSpans } from '../../library/pinJoints';
 import { findingsFor } from '../../precision/findings';
 import { resolvePart, type AssemblyDocument, type MeasuredReference, type PartDocument, type Proposal } from '../../precision/documents';
+import type { Rebuilt } from '../../precision/partSolid';
 import { acceptProposals } from '../../precision/proposals';
 import { loadKernel, loadOpenCv, measureSampleArm, proposeSampleCuff } from '../../test/sampleArmRun';
 import { CUFF_MATERIALS } from '../cuff';
 import { SAMPLE_ARMS, type SampleArm } from '../sample/arms';
 import { ASSIST_DEFAULTS, type AssistFigures, type HandAssistSettings } from './assist';
 import { FINGERS, type HandModel, type PosedHand, type Segment } from './handShape';
-import { assistFor, handAssistPlan, handAssistRecord, proposeHandAssist } from './parts';
+import { assistFor, handAssistPlan, handAssistRecord, proposeHandAssist, SHEAVE_PIN_ITEM_ID } from './parts';
 import { handScene, posedAssembly, simAt } from './sim';
 
 interface Measured { reference: MeasuredReference; assembly: AssemblyDocument }
@@ -91,15 +95,27 @@ describe('the hand assist on a small, a median and a large simulated hand', () =
     // Every part the kernel builds into a solid. Only the curved pieces, the forearm piece with the cuff's liner and the
     // back-of-hand shell, need support on a printer; the rings, the linings and the cover with its tines print without.
     const kernel = await loadKernel();
-    const supported: string[] = [];
+    const supported: string[] = [], solids = new Map<string, KernelSolid>();
     for (const part of parts.values()) {
       if (part.source.kind === 'library') continue;
       const { solid, failure } = evaluatePart(kernel, structuredClone(part));
       expect(failure?.message ?? null, part.name).toBeNull();
       expect(solid!.positions.length, part.name).toBeGreaterThan(0);
+      solids.set(part.versionId, solid!);
       if (findingsFor(part, { mesh: solid!, faces: solid!.faces }).find(finding => finding.id === 'overhang')?.state !== 'ok') supported.push(part.name);
     }
     expect(supported.sort()).toEqual(['Back-of-hand shell', 'Cuff liner', 'Forearm piece']);
+
+    // Each small pulley's pin goes through a hole made for it in both cheeks of its fork, so the pin's row in Checks
+    // reads the two, and nothing there disagrees with the pin: the review chose the project's pin holes for them.
+    const rebuilt: Rebuilt = part => solids.has(part.versionId) ? { solid: solids.get(part.versionId)!, revision: part.versionId } : null;
+    const pins = pinJointsOf(worn, undefined, rebuilt).filter(joint => joint.item.itemId === SHEAVE_PIN_ITEM_ID);
+    expect(pins).toHaveLength(2 * FINGERS.length);
+    for (const joint of pins) {
+      const holder = joint.pin.name.endsWith('bridge') ? 'Back-of-hand shell' : 'Cable cover';
+      expect(pinSpans(joint).map(hole => hole.partName), joint.pin.name).toEqual([holder, holder]);
+      expect(pinMisfits(joint), joint.pin.name).toEqual([]);
+    }
   }, 120_000);
 
   it.each(HANDS)('$id ($size) is held open by its springs, closed round a cup by the grip and lifts it', async ({ id }) => {

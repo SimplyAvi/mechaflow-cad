@@ -81,7 +81,7 @@ const HOUSING_INTO_MM = 30, HOUSING_LEAST_INTO_MM = 4;
 export const HOUSING_SECTIONS = 5, HOUSING_CORNERS = 9;
 /** The bridge on the wrist end of the back-of-hand piece that the cables leave by: its length, the run the cables take
  * from the channel up to it, and the highest the cables may cross it. It holds the cables off the back of the wrist as
- * the wrist bends down, and stands taller than where they cross to hold a small pulley over each. */
+ * the wrist bends down, and a fork on it over each stands taller than where they cross to hold a small pulley. */
 export const BRIDGE = { lengthMm: 14, rampMm: 9, mostMm: 24 } as const;
 /** The tine over each finger that lifts its cable off the finger, with the finger straight and the wrist level: the
  * cable meets its pulley this share of the way from the knuckle to the middle ring's tie and this far above the tie, so
@@ -131,7 +131,7 @@ export interface HandPiece {
   /** The bridge at the wrist end: how far it stands above the shell, the height the cables pass it at, as tall as the
    * wrist needs, its length and span, and how far out each cable runs through it, under its pulley and at its hand end.
    * The cable climbs in a straight line from the end of the cover to under the pulley, so each hole is a slot from the
-   * one to the other; above it the pulley sits in a pocket open to the top and the wrist end. */
+   * one to the other; above it the pulley sits in a fork, in a pocket open to the top and the wrist end. */
   bridge: { heightMm: number; standMm: number; holeOutMm: number; holeInMm: number; lengthMm: number; spanDeg: [number, number]; pulleyAtMm: number };
   /** Where each finger's cable meets the pulley at the tip of its tine, wrist level and finger straight, in the hand's
    * frame: the cable comes down from there to the tie. */
@@ -374,8 +374,8 @@ function laidOut(model: HandModel, cuff: WornCuff, coil: DeviceLayout['coil'], c
   const coverDeg: [number, number] = [Math.min(...used) - 9, Math.max(...used) + 9];
   const shellDeg: [number, number] = [Math.min(coverDeg[0] - 8, SHELL_EDGE_DEG.little), Math.min(coverDeg[1] + 14, SHELL_EDGE_DEG.thumb)];
   // The cables pass the bridge a wall above where it stands on the shell, so a bridge of no height still holds them
-  // clear of it. Each pulley sits on its cable, as near the wrist end as its pocket lets it, and the bridge stands as
-  // tall as the pulleys.
+  // clear of it. Each pulley sits on its cable, as near the wrist end as its pocket lets it, and the forks that hold
+  // them make the bridge as tall as the pulleys.
   const rim = sheaveRimMm(cableMm);
   const standMm = Math.max(bridgeMm, PIECE.eyeletHoleMm + 2 * PIECE.eyeletWallMm);
   const holeOutMm = handOut + standMm - PIECE.eyeletWallMm - PIECE.eyeletHoleMm / 2;

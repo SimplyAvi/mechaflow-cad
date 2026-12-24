@@ -313,7 +313,7 @@ function cablesStep(layout: DeviceLayout, figures: AssistFigures): Made {
       'The springs pull the cables back toward the elbow, which straightens the fingers. The wearer closes the hand by gripping against them, and letting go lets them open it again. Bending the wrist only rolls the coils along their slots.',
       tallest
         ? `The cables cross the bridge as high as the standard allows, ${BRIDGE.mostMm} mm. Even so a cable comes near the back of the wrist bent down ${down}°: the checks say what follows.`
-        : `The cables cross the bridge at the lowest height, up to ${BRIDGE.mostMm} mm, that holds every cable ${WRIST_CLEAR_MM} mm or more off the back of the wrist bent down ${down}°. The bridge stands taller than that to hold its pulleys.`,
+        : `The cables cross the bridge at the lowest height, up to ${BRIDGE.mostMm} mm, that holds every cable ${WRIST_CLEAR_MM} mm or more off the back of the wrist bent down ${down}°. Over each cable a fork on the bridge stands taller than that to hold its pulley.`,
       'The back-of-hand piece and its hook-and-loop lining are formed over the skin of the back of the hand as drawn, as wide and deep as it is along the piece, grown by however far a corner of the skin stands past that oval. The cover snaps over the channel after the cables are laid in, so a cable can be replaced. Each cut length adds 40 mm at each end for the splices.',
     ],
   };

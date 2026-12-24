@@ -12,14 +12,15 @@
 import { Matrix4, Vector3 } from 'three';
 import { libraryPartDocument } from '../../library/part';
 import { pinItemId } from '../../library/standards';
+import { toFaceUV } from '../../kernel/references';
 import { PULLEY_EFFICIENCY } from '../../layout/cables';
 import {
   canonicalJson, identity, isBought, newPart, referenceTo, resolvePart,
-  type AssemblyDocument, type AssemblyInstance, type CadDocument, type PartDocument, type PartFeature, type PlanePoint,
+  type AssemblyDocument, type AssemblyInstance, type CadDocument, type FaceReference, type PartDocument, type PartFeature, type PinHoleStandard, type PinReference, type PlanePoint,
   type PrintSetup, type Proposal, type ProposalParameter, type SketchEntity, type SketchFeature, type SketchPoint,
 } from '../../precision/documents';
 import { editDocument } from '../../precision/documentFile';
-import { frameUv, planeFramesOf } from '../../precision/planes';
+import { framePoint, frameUv, planeFramesOf } from '../../precision/planes';
 import { digest } from '../../precision/exports';
 import { matrixPose, poseMatrix } from '../../precision/mates';
 import type { GivenValues, Recipe } from '../../precision/recipes';
@@ -138,17 +139,14 @@ function sketcher(id: string, name: string, planeId: string) {
       const ids = corners.map(point);
       ids.forEach((start, i) => this.line(start, ids[(i + 1) % ids.length]!));
     },
-    /** A round hole that prints without support with its axis across the way the part is built, `up` that way in the
-     * sketch: on that side it comes to a point, its two sides leaning from it no further than a printer holds. */
-    teardrop(center: Uv, diameterMm: number, up: Uv) {
+    /** The roof over a round hole whose axis lies across the way the part is built, `up` that way in the sketch, that
+     * lets it print without support: a point on that side, its two sides leaning from it no further than a printer holds
+     * and touching the hole's wall where the wall leans that far, closed across the hole below them. */
+    roof(center: Uv, diameterMm: number, up: Uv) {
       const r = diameterMm / 2, length = Math.hypot(...up), [uu, uv] = [up[0] / length, up[1] / length];
       const at = (along: number, across: number): Uv => [center[0] + uu * along - uv * across, center[1] + uv * along + uu * across];
       const [sin, cos] = [Math.sin(LEAN), Math.cos(LEAN)];
-      const [left, apex, right] = [point(at(r * sin, r * cos)), point(at(r / sin, 0)), point(at(r * sin, -r * cos))];
-      this.line(left, apex);
-      this.line(apex, right);
-      // Back round the far side, away from the point: clockwise as drawn.
-      this.arc(right, left, center, true);
+      this.polygon([at(r * sin, r * cos), at(r / sin, 0), at(r * sin, -r * cos)]);
     },
     /** A slot `widthMm` wide with round ends, from one end's middle to the other's. */
     slot(from: Uv, to: Uv, widthMm: number) {
@@ -320,50 +318,76 @@ const handOut = PIECE.handGapMm + PIECE.handWallMm;
 const SHEAVE_POCKET_MM = SHEAVE.widthMm + 2 * PIECE.sheaveClearMm;
 const SHEAVE_FORK_MM = SHEAVE_POCKET_MM + 2 * PIECE.sheaveCheekMm;
 /** The pin each small pulley turns on: a hardened dowel through the bearing's bore, as long as the fork is wide. */
-export const SHEAVE_PIN_ITEM_ID = pinItemId({ component: 'pin', type: 'dowel-hardened', diameterMm: SHEAVE.boreMm, lengthMm: SHEAVE_FORK_MM, grade: 'hardened' });
+const SHEAVE_PIN: PinReference = { component: 'pin', type: 'dowel-hardened', diameterMm: SHEAVE.boreMm, lengthMm: SHEAVE_FORK_MM, grade: 'hardened' };
+export const SHEAVE_PIN_ITEM_ID = pinItemId(SHEAVE_PIN);
+/** Pressed into both cheeks: the bearing turns on its balls, not on the pin. */
+const SHEAVE_PIN_HOLE: PinHoleStandard = { ...SHEAVE_PIN, fit: 'press' };
 
 /** A plane through three points of sketches, each named by its sketch and its point. */
 const throughPoints = (id: string, name: string, points: [string, string][]): PartFeature => ({
   id, kind: 'plane', name, metadata: {},
   definition: { kind: 'points', points: points.map(([sketchId, pointId]) => ({ kind: 'sketch-point', sketchId, pointId })) as [PlanePoint, PlanePoint, PlanePoint] },
 });
-/** A cut through a pin's hole, from a plane set off past one face of what it goes through to past the other: the hole's
- * ends never lie on those faces. */
-const pinHole = (id: string, name: string, plane: string, from: string, widthMm: number, center: Vector3, up: Vector3, frames: ReturnType<typeof planeFramesOf>): PartFeature[] => {
-  const frame = frames.get(from)!, [u, v] = frameUv(frame, center.toArray()), [uu, uv] = frameUv(frame, center.clone().add(up).toArray());
-  const sketch = sketcher(`${id}-outline`, `${name} outline`, plane);
-  sketch.teardrop([u, v], SHEAVE.boreMm, [uu - u, uv - v]);
-  const done = sketch.done();
-  return [offsetPlane(plane, `${name} plane`, from, -widthMm / 2 - 0.5), done, { id, kind: 'cut', name, sketchId: done.id, depthMm: widthMm + 1, metadata: {} }];
+/**
+ * The hole for a small pulley's pin, through both cheeks of the fork it turns in: a hole made for the pin, as the Hole
+ * tool makes one, so the pin's row in Checks reads the hole in each cheek. It is drilled from `face`, the outer face of
+ * one cheek, whose outward normal is `out`, to past the other. A roof cut over it, on the side `up` the part is built
+ * toward, lets it print without support. The roof is drawn on a plane set off from the pulley's own `plane` past one
+ * cheek and cut through both, so none of its faces lies on a cheek's.
+ */
+const pinHole = (id: string, name: string, face: FaceReference, out: Vector3, center: Vector3, up: Vector3, plane: string, frames: ReturnType<typeof planeFramesOf>): PartFeature[] => {
+  const hole: PartFeature = {
+    id, kind: 'hole', name, face, at: toFaceUV(center.toArray(), out.toArray()), diameterMm: SHEAVE.boreMm, depthMm: SHEAVE_FORK_MM + 0.5, standard: SHEAVE_PIN_HOLE, metadata: {},
+  };
+  const frame = frames.get(plane)!, [u, v] = frameUv(frame, center.toArray()), [uu, uv] = frameUv(frame, center.clone().add(up).toArray());
+  const roofPlane = `${id}-roof-plane`, sketch = sketcher(`${id}-roof-outline`, `${name} roof outline`, roofPlane);
+  sketch.roof([u, v], SHEAVE.boreMm, [uu - u, uv - v]);
+  const roof = sketch.done();
+  return [hole, offsetPlane(roofPlane, `${name} roof plane`, plane, -SHEAVE_FORK_MM / 2 - 0.5), roof,
+    { id: `${id}-roof`, kind: 'cut', name: `${name} roof`, sketchId: roof.id, depthMm: SHEAVE_FORK_MM + 1, metadata: {} }];
 };
 
 /** The shell over the back of the hand and round its little-finger edge, with the bridge on its wrist end that holds
  * the cables off the back of the wrist. Each cable climbs through the bridge in a straight line from the channel, so it
  * runs through a slot from where the cable is at the bridge's hand end to where it is under its pulley, cut through the
- * bridge's length: a sketch's holes can only be circles. Each pulley sits in a pocket from its cable's slot to the
- * bridge's top, open at the wrist end, on a pin across it through the bridge either side. */
+ * bridge's length: a sketch's holes can only be circles. Each pulley turns in a fork standing on the bridge over its
+ * cable, in a pocket from the cable's slot to the fork's top, open at the wrist end, on a pin through both cheeks. */
 function shellShape(part: PartDocument, layout: DeviceLayout, key: string): Drawn {
   const { handPiece } = layout, { bridge } = handPiece, round = handRound(layout), toPart = handPieceAt(layout).invert();
   const band = bandSketch(`${key}/section`, 'Shell section', datum(part, 'YZ'), round, handPiece.shellDeg, PIECE.handGapMm, handOut, 'round');
   const plane = `${key}/bridge-plane`, slotPlane = `${key}/bridge-slot-plane`, pocketPlane = `${key}/pocket-plane`;
-  const bridgeSketch = bandSketch(`${key}/bridge-section`, 'Bridge section', plane, round, bridge.spanDeg, handOut - 0.6, handOut + bridge.heightMm, 'square');
+  const bridgePlane = offsetPlane(plane, 'Bridge plane', datum(part, 'YZ'), handPiece.lengthMm - bridge.lengthMm);
+  const bridgeSketch = bandSketch(`${key}/bridge-section`, 'Bridge section', plane, round, bridge.spanDeg, handOut - 0.6, handOut + bridge.standMm, 'square');
   const slots = FINGERS.flatMap((finger): PartFeature[] => {
     const outline = sketcher(`${key}/${finger}-slot-outline`, `${fingerNames[finger]} cable slot outline`, slotPlane);
     outline.slot(at(round, handPiece.exitsDeg[finger], bridge.holeInMm), at(round, handPiece.exitsDeg[finger], bridge.holeOutMm), PIECE.eyeletHoleMm);
     const done = outline.done();
     return [done, { id: `${key}/${finger}-slot`, kind: 'cut', name: `${fingerNames[finger]} cable slot`, sketchId: done.id, depthMm: tidy(bridge.lengthMm + 1), metadata: {} }];
   });
+  // Each pulley turns square to the line its cable leaves the bridge along, straight out from the round: its fork and
+  // its pocket are drawn about that line, `half` to either side of it, so their sides stand square to the pin. The
+  // first side is on the left going out.
+  const about = (finger: Finger, from: number, to: number, half: number): Uv[] => {
+    const [base, over] = [at(round, handPiece.exitsDeg[finger], from), at(round, handPiece.exitsDeg[finger], to)];
+    const length = Math.hypot(over[0] - base[0], over[1] - base[1]);
+    const [au, av] = [-(over[1] - base[1]) / length * half, (over[0] - base[0]) / length * half];
+    return [[base[0] + au, base[1] + av], [over[0] + au, over[1] + av], [over[0] - au, over[1] - av], [base[0] - au, base[1] - av]];
+  };
+  // Each fork rises from inside the bridge, where the cables cross it, to the pulley's top.
+  const forks = FINGERS.flatMap((finger): PartFeature[] => {
+    const outline = sketcher(`${key}/${finger}-fork-outline`, `${fingerNames[finger]} pulley fork outline`, plane);
+    outline.polygon(about(finger, handOut + bridge.standMm - 1, handOut + bridge.heightMm, SHEAVE_FORK_MM / 2));
+    const done = outline.done();
+    return [done, extrude(`${key}/${finger}-fork`, `${fingerNames[finger]} pulley fork`, done.id, bridge.lengthMm)];
+  });
   const pocketFrom = bridge.pulleyAtMm - SHEAVE.outerMm / 2 - PIECE.sheaveClearMm;
   const pockets = FINGERS.flatMap((finger): PartFeature[] => {
-    const [base, over] = [at(round, handPiece.exitsDeg[finger], bridge.holeOutMm), at(round, handPiece.exitsDeg[finger], handOut + bridge.heightMm + 1)];
-    const length = Math.hypot(over[0] - base[0], over[1] - base[1]), half = SHEAVE_POCKET_MM / 2;
-    const [au, av] = [-(over[1] - base[1]) / length * half, (over[0] - base[0]) / length * half];
     const outline = sketcher(`${key}/${finger}-pocket-outline`, `${fingerNames[finger]} pulley pocket outline`, pocketPlane);
-    outline.polygon([[base[0] + au, base[1] + av], [over[0] + au, over[1] + av], [over[0] - au, over[1] - av], [base[0] - au, base[1] - av]]);
+    outline.polygon(about(finger, bridge.holeOutMm, handOut + bridge.heightMm + 1, SHEAVE_POCKET_MM / 2));
     const done = outline.done();
     return [done, { id: `${key}/${finger}-pocket`, kind: 'cut', name: `${fingerNames[finger]} pulley pocket`, sketchId: done.id, depthMm: tidy(handPiece.lengthMm + 1 - pocketFrom), metadata: {} }];
   });
-  // Each pin's hole is drawn on the pulley's own plane, through its cable's line at the pulley and a point toward the
+  // Each pin's roof is drawn on the pulley's own plane, through its cable's line at the pulley and a point toward the
   // hand from it.
   const pointsPlane = `${key}/pulley-points-plane`, nearPlane = `${key}/pulley-points-near-plane`;
   const atPulley = sketcher(`${key}/pulley-points`, 'Pulley points', pointsPlane), near = sketcher(`${key}/pulley-points-near`, 'Pulley points toward the hand', nearPlane);
@@ -378,16 +402,21 @@ function shellShape(part: PartDocument, layout: DeviceLayout, key: string): Draw
     offsetPlane(pointsPlane, 'Pulley points plane', datum(part, 'YZ'), bridge.pulleyAtMm), pointsSketch,
     offsetPlane(nearPlane, 'Pulley points toward the hand plane', datum(part, 'YZ'), bridge.pulleyAtMm - 5), nearSketch, ...pulleyPlanes,
   ];
-  const frames = planeFramesOf({ datumPlanes: part.datumPlanes, features: placing });
-  // The shell is built from its knuckle end toward the wrist: the hole's point faces that way.
-  const pins = FINGERS.flatMap(finger => pinHole(`${key}/${finger}-pin-hole`, `${fingerNames[finger]} bridge pin hole`, `${key}/${finger}-pin-plane`,
-    `${key}/${finger}-pulley-plane`, SHEAVE_FORK_MM, new Vector3().setFromMatrixPosition(handPiece.pulleys[finger].bridge).applyMatrix4(toPart),
-    new Vector3(...standing.buildDirection), frames));
+  const frames = planeFramesOf({ datumPlanes: part.datumPlanes, features: [bridgePlane, ...placing] });
+  // Each pin goes in through its fork's first side, whose outward normal is from the pin's middle toward that side. The
+  // shell is built from its knuckle end toward the wrist: the roof's point faces that way.
+  const bridgeFrame = frames.get(plane)!;
+  const pins = FINGERS.flatMap(finger => {
+    const [first, , , last] = about(finger, 0, 1, 1).map(([u, v]) => new Vector3(...framePoint(bridgeFrame, u, v)));
+    return pinHole(`${key}/${finger}-pin-hole`, `${fingerNames[finger]} bridge pin hole`, { featureId: `${key}/${finger}-fork`, face: `side:${key}/${finger}-fork-outline/e1` },
+      first!.sub(last!).normalize(), new Vector3().setFromMatrixPosition(handPiece.pulleys[finger].bridge).applyMatrix4(toPart),
+      new Vector3(...standing.buildDirection), `${key}/${finger}-pulley-plane`, frames);
+  });
   return {
     name: 'Back-of-hand shell', body: `${key}/shell`, color: COLORS.rigid, material: RIGID, manufacturing: standing,
     features: [
       band, extrude(`${key}/shell`, 'Shell', band.id, handPiece.lengthMm),
-      offsetPlane(plane, 'Bridge plane', datum(part, 'YZ'), handPiece.lengthMm - bridge.lengthMm), bridgeSketch, extrude(`${key}/bridge`, 'Bridge', bridgeSketch.id, bridge.lengthMm),
+      bridgePlane, bridgeSketch, extrude(`${key}/bridge`, 'Bridge', bridgeSketch.id, bridge.lengthMm), ...forks,
       offsetPlane(slotPlane, 'Cable slot plane', datum(part, 'YZ'), handPiece.lengthMm - bridge.lengthMm - 0.5), ...slots,
       offsetPlane(pocketPlane, 'Pulley pocket plane', datum(part, 'YZ'), pocketFrom), ...pockets, ...placing, ...pins,
     ],
@@ -433,7 +462,7 @@ const PRINT_LEAN = Math.tan(LEAN);
  * pulley turns in line with it, so both are drawn side on, on an upright plane through the two, and the pocket between
  * the cheeks is cut from them. The cover prints standing on its wrist end, so every face that looks back toward the
  * cover leans no further than a printer holds: the cheeks' back edge and the bar's root on the cover are chamfered, and
- * the pin's hole comes to a point toward the tip.
+ * the pin's hole has a roof that comes to a point toward the tip.
  */
 function tineFeatures(part: PartDocument, layout: DeviceLayout, key: string, roof: number): PartFeature[] {
   const { handPiece } = layout, round = handRound(layout), toPart = handPieceAt(layout).invert();
@@ -490,9 +519,10 @@ function tineFeatures(part: PartDocument, layout: DeviceLayout, key: string, roo
     features.push(
       bar, extrude(`${key}/${finger}-tine`, `${name} tine`, bar.id, SHEAVE_FORK_MM),
       pocket, { id: `${key}/${finger}-pocket`, kind: 'cut', name: `${name} tine pocket`, sketchId: pocket.id, depthMm: SHEAVE_POCKET_MM, metadata: {} },
-      // The cover is built toward the tines' tips: the hole's point faces that way.
-      ...pinHole(`${key}/${finger}-pin-hole`, `${name} tine pin hole`, `${key}/${finger}-pin-plane`, `${key}/${finger}-tine-plane`, SHEAVE_FORK_MM,
-        new Vector3(...at3([sc, zc])), new Vector3(...standingTinesUp.buildDirection), frames),
+      // The pin goes in through the tine's far side, where the extrusion ends. The cover is built toward the tines'
+      // tips: the roof's point faces that way.
+      ...pinHole(`${key}/${finger}-pin-hole`, `${name} tine pin hole`, { featureId: `${key}/${finger}-tine`, face: 'end' }, new Vector3(...side.n),
+        new Vector3(...at3([sc, zc])), new Vector3(...standingTinesUp.buildDirection), `${key}/${finger}-tine-plane`, frames),
     );
   }
   return features;
@@ -841,10 +871,10 @@ export function rationale(group: PieceGroup, layout: DeviceLayout, figures: Assi
       ...LINING_CARE.slice(0, 1), ...LINING_CARE.slice(1), ...common,
     ];
     case 'hand-piece': return [
-      `A shell over the back of the hand and round its little-finger edge, ending on the line of the knuckles, ${mm(layout.handPiece.lengthMm)} long. Each cable rises from its finger’s middle ring over a small pulley at the tip of a tine on the cover, ${mm(TINE.aboveMm)} above the ring’s tie, so it turns the knuckle with a long lever. It runs back under the tine into the channel under the cover, up through a bridge ${mm(bridge.heightMm)} tall at its wrist end and under a second pulley there, over the back of the wrist and into the springs on the back of the forearm piece. Nothing crosses the palm.`,
+      `A shell over the back of the hand and round its little-finger edge, ending on the line of the knuckles, ${mm(layout.handPiece.lengthMm)} long. Each cable rises from its finger’s middle ring over a small pulley at the tip of a tine on the cover, ${mm(TINE.aboveMm)} above the ring’s tie, so it turns the knuckle with a long lever. It runs back under the tine into the channel under the cover, up through a bridge at its wrist end and under a second pulley there, in a fork standing ${mm(bridge.heightMm)} tall on the bridge, over the back of the wrist and into the springs on the back of the forearm piece. Nothing crosses the palm.`,
       `Each small pulley is a ${SHEAVE.designation} ball bearing, ${SHEAVE.boreMm} × ${SHEAVE.outerMm} × ${SHEAVE.widthMm} mm, on a ${SHEAVE.boreMm} × ${SHEAVE_FORK_MM} mm hardened dowel pin pressed through the printed cheeks either side: ${2 * FINGERS.length} of each for a hand. Rolling, each takes about ${Math.round((1 - PULLEY_EFFICIENCY.bearing) * 100)}% of the pull, less than the cable would lose sliding round so sharp a turn, so a lighter spring opens the hand and gripping presses less. That share is a sheave table’s figure for pulleys many times the cord’s width; at this size it is not measured.`,
       `The springs pull the cables back toward the elbow, which straightens the fingers. The wearer closes the hand by gripping against them, with up to ${figures.closeN.toFixed(2)} N at a middle ring, and letting go lets them open it again. The bridge holds the cables off the back of the wrist as it bends down to ${Math.abs(WRIST_DOWN_DEG)}°.`,
-      'The cover snaps over the channel after the cables are laid in, so a cable can be replaced. Both print standing on end: the cover on its wrist end with no support, every face of each tine that looks back toward the cover leaning no more than 40° from upright and each pin’s hole coming to a point toward the tip, and the curved shell with support where the printing check marks overhangs, as the cuff does.',
+      'The cover snaps over the channel after the cables are laid in, so a cable can be replaced. Both print standing on end: the cover on its wrist end with no support, every face of each tine that looks back toward the cover leaning no more than 40° from upright and each pin’s hole roofed to a point toward the tip, and the curved shell with support where the printing check marks overhangs, as the cuff does.',
       `Cables: cut four lengths of the library’s HMPE cable (${CABLE_ITEM_ID}): ${cables}, with ${mm(40)} at each end for the splices.`,
       ...common,
     ];
