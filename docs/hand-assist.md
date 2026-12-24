@@ -151,7 +151,7 @@ A severely spastic finger, 0.55 N·m at the knuckle, fails **Springs open the ha
 
 ## The cup grab
 
-**Play the cup grab** plays a simulated person wearing the hand assist on their forearm and hand. There is no upper arm and no torso. The bar over the view names each step, shows that nothing is powered, and can pause, replay or jump to a step:
+**Play the cup grab** plays a simulated person wearing the hand assist on their forearm and hand. There is no upper arm and no torso. The bar over the view names each step, shows that nothing is powered, and can pause, replay or jump to a step. With reduced motion turned on in the system, it waits at its start and only its slider and steps move it, as **Preview motion** does:
 
 1. **Worn:** the person wearing it, its pieces named (the forearm piece, the constant-force springs, the cables, the finger rings and their linings, and the thumb strap).
 2. **Reach:** the springs hold the fingers open as the wrist rises and the arm moves past the cup and onto it.
