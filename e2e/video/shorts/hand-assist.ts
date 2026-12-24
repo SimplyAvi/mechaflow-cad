@@ -235,7 +235,8 @@ export const handAssist: Actions = {
       await expect(check(page, 'Springs open the hand').locator('details p')).toContainText('Binder-Markey, Murray and Dewald, Frontiers in Neurology 2021');
       await expect(check(page, 'Springs open the hand')).toContainText(/Its cable turns the knuckle with a lever of \d+ mm or more with the finger straight/);
       await expect(check(page, 'Springs open the hand')).toContainText('relaxed wrist’s own pull');
-      await expect(check(page, 'Effort to close the hand')).toContainText(/takes up to 1\.\d\d N at a middle ring/);
+      // The narration says closing the hand takes less than one newton at a middle ring.
+      await expect(check(page, 'Effort to close the hand')).toContainText(/takes up to 0\.\d\d N at a middle ring/);
       await expect(check(page, 'Nothing in the palm')).toContainText('Pass');
     },
   },
