@@ -4,7 +4,7 @@ import { OcctKernel } from 'occt-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import featuredFile from '../../tests/fixtures/documents/featured.mfpart.json';
 import modeledFile from '../../tests/fixtures/documents/modeled.mfpart.json';
-import { newPart, type EdgeReference, type FaceReference, type ModifierFeature, type PartDocument, type PartFeature, type SketchFeature } from '../precision/documents';
+import { newPart, resolvePart, type EdgeReference, type FaceReference, type ModifierFeature, type PartDocument, type PartFeature, type SketchFeature } from '../precision/documents';
 import type { SketchPlane, Vec3 } from '../precision/model';
 import { extrudeSketch, featureName, putModifier, removeFeature, replaceSketch, revolveSketch, setExtrusionDepth, settleHoles, sketchOf } from '../precision/partAuthoring';
 import { axisChoices } from '../precision/revolve';
@@ -23,6 +23,8 @@ import { kernelPart, type KernelEdge, type KernelFace, type KernelSolid } from '
 import { featureFrom } from '../precision/featureDraft';
 import { edgeDistance } from '../precision/useFeatureEditor';
 import { holesOf } from '../library/fasteners';
+import { fitCuff, makeStep } from '../measure/hand/standard';
+import { arm, assemblyFor } from '../measure/hand/standardTestSupport';
 
 let kernel: OcctKernel;
 beforeAll(async () => { kernel = await OcctKernel.init(); });
@@ -293,6 +295,18 @@ describe('cut and hole', () => {
     const missed = evaluate(cut(base, rectangle(10, 10, 200, 200)));
     expect(missed.solid!.volumeMm3).toBeCloseTo(24000, 6);
   });
+
+  // A rebuild carries a part's volume through each cut and boss by what it removes or adds, rather than working out the
+  // whole solid's again. The median simulated hand's forearm piece has lofts, fifteen cuts, a pattern and a fillet.
+  it('reports the volume of the solid it built, after many cuts and a blended face', () => {
+    const assembly = makeStep(makeStep(makeStep(fitCuff(assemblyFor(arm('arm-12'))), 'rings'), 'cables'), 'springs');
+    const piece = assembly.instances.map(instance => resolvePart(assembly, instance.reference)).find(part => part.name === 'Forearm piece')!;
+    const evaluation = evaluatePart(kernel, kernelPart(piece), { brep: true });
+    expect(evaluation.failure).toBeNull();
+    const integrated = kernel.getVolume(kernel.fromBREP(evaluation.brep!));
+    kernel.releaseAll();
+    expect(Math.abs(evaluation.solid!.volumeMm3 - integrated) / integrated).toBeLessThan(1e-6);
+  }, 120_000);
 });
 
 describe('fillet and chamfer', () => {

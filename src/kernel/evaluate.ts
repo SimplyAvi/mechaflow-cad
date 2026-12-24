@@ -324,14 +324,17 @@ function placeSketch(kernel: OcctKernel, build: Build, sketch: SketchFeature, so
   build.frames.set(sketch.id, normalFrame(planarNormal(kernel, face), tuple(kernel.getSurfaceCenterOfMass(face))));
 }
 
-/** How far the solid reaches along `direction`, from the plane through the origin. */
+/** How far the solid reaches along `direction`, from the plane through the origin, or a little further. It only sizes
+ * tools that must pass the solid, so the loose box, which always holds the exact one, is enough; on a blended face the
+ * exact box takes the kernel longer than the cut. */
 function reach(kernel: OcctKernel, shape: ShapeHandle, direction: Vec3): [number, number] {
-  const box = kernel.getBoundingBox(shape, false);
+  const box = kernel.getBoundingBox(shape, { precise: false });
   const corners = [box.xmin, box.xmax].flatMap(x => [box.ymin, box.ymax].flatMap(y => [box.zmin, box.zmax].map(z => dot([x, y, z], direction))));
   return [Math.min(...corners), Math.max(...corners)];
 }
+/** At least the solid's diagonal, for a length that has to pass it. */
 const diagonal = (kernel: OcctKernel, shape: ShapeHandle): number => {
-  const box = kernel.getBoundingBox(shape, false);
+  const box = kernel.getBoundingBox(shape, { precise: false });
   return Math.hypot(box.xmax - box.xmin, box.ymax - box.ymin, box.zmax - box.zmin);
 };
 
@@ -345,20 +348,26 @@ function markBroken(kernel: OcctKernel, build: Build, what: 'skin' | 'opening', 
   }
 }
 
-/** A solid's volume, worked out once: on a curved solid it takes longer than the cut that made it. */
+/** A solid's volume, worked out once: on a curved solid it takes longer than the cut that made it. A cut or a boss
+ * carries it on by what it removes or adds, so a solid with a blended face, whose volume took the kernel over a second
+ * each time on a laptop, is not worked out again after every later cut. */
 const volumes = new WeakMap<Named, number>();
 function volumeOf(kernel: OcctKernel, solid: Named): number {
   const known = volumes.get(solid) ?? kernel.getVolume(solid.shape);
   volumes.set(solid, known);
   return known;
 }
+/** The volume two solids share: only their faces inside each other are worked out, not the whole of either. */
+const overlap = (kernel: OcctKernel, a: ShapeHandle, b: ShapeHandle): number => kernel.getVolume(kernel.common(a, b));
 
 function subtract(kernel: OcctKernel, solid: Named, tool: Named, featureId: string, miss: string): Named {
   const before = volumeOf(kernel, solid);
   const history = kernel.cutWithHistory(solid.shape, tool.shape, [...hashes(kernel, solid.shape), ...hashes(kernel, tool.shape)], HASHES);
   const names = inherit(kernel, [solid, tool], history, () => ({ featureId, face: 'cut' }));
   const next = onlySolid(kernel, history.result, names);
-  if (!(before - volumeOf(kernel, next) > before * 1e-9)) throw new FeatureError(miss);
+  const removed = overlap(kernel, solid.shape, tool.shape);
+  if (!(removed > before * 1e-9)) throw new FeatureError(miss);
+  volumes.set(next, before - removed);
   checkSeat(kernel, solid, next, tool);
   return next;
 }
@@ -425,9 +434,11 @@ function addMaterial(kernel: OcctKernel, build: Build, solid: Named, boss: Named
     for (const position of positions) if (position >= 0) names[position] ??= name;
   }
   const next = onlySolid(kernel, merged.result, names.map(name => name ?? { featureId, face: 'boss' }));
-  if (!(volumeOf(kernel, next) - before > before * 1e-9)) {
+  const added = volumeOf(kernel, boss) - overlap(kernel, solid.shape, boss.shape);
+  if (!(added > before * 1e-9)) {
     throw new FeatureError('This adds nothing: it is inside the solid already. Make it larger or move its sketch.');
   }
+  volumes.set(next, before + added);
   markBroken(kernel, build, 'opening', boss.shape, featureId);
   return next;
 }
