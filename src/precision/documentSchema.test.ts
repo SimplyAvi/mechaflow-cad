@@ -331,6 +331,13 @@ describe('documents shared with the backend', () => {
     expect(() => openDocument({ ...handed, schema_version: '2.50' })).not.toThrow();
   });
 
+  it('keeps a measured forearm’s own length, refuses one that is not a length, and opens a 2.52 arm unchanged with none', () => {
+    const long = patched(measured(), { '/document/measuredReference/forearmLengthMm': 262 });
+    expect(openDocument(long)).toEqual(long);
+    for (const value of [0, -1, 'long']) expect(() => openDocument(patched(measured(), { '/document/measuredReference/forearmLengthMm': value })), String(value)).toThrow();
+    expect(openDocument({ ...measured(), schema_version: '2.52' })).toEqual({ ...measured(), schema_version: DOCUMENT_SCHEMA_VERSION });
+  });
+
   it('keeps what photos made of a line, and which of its sizes are theirs', () => {
     const file = measured({ photo: { distanceMm: 60, circumferenceMm: 182, widthMm: 66, used: ['width'] } });
     expect(openDocument(file)).toEqual(file);
@@ -659,7 +666,7 @@ describe('earlier saved documents', () => {
   });
 
   // 2.52 adds only the assembly's optional lifting load, so an earlier layout changes its number alone.
-  it.each(['2.45', '2.46', '2.47', '2.48', '2.49', '2.50', '2.51'])('opens a %s layout unchanged as the current version', version => {
+  it.each(['2.45', '2.46', '2.47', '2.48', '2.49', '2.50', '2.51', '2.52'])('opens a %s layout unchanged as the current version', version => {
     expect(openDocument({ ...laidOut, schema_version: version })).toEqual({ ...laidOut, schema_version: DOCUMENT_SCHEMA_VERSION });
   });
 

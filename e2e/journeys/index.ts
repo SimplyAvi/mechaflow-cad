@@ -1,4 +1,5 @@
 import type { Journey } from '../gate/types';
+import { armStandardJourney, armStandardLargeJourney } from './arm-standard';
 import { bodyStart } from './body-start';
 import { forearm, forearmSample } from './forearm';
 import { handStandardJourney, handStandardRightJourney } from './hand-standard';
@@ -6,4 +7,4 @@ import { humanHand } from './human-hand';
 import { robotArm, robotArmMake, robotArmWire } from './robot-arm';
 import { vehicle } from './vehicle';
 
-export const journeys: Journey[] = [robotArm, robotArmWire, robotArmMake, humanHand, vehicle, forearm, forearmSample, bodyStart, handStandardJourney, handStandardRightJourney];
+export const journeys: Journey[] = [robotArm, robotArmWire, robotArmMake, humanHand, vehicle, forearm, forearmSample, bodyStart, handStandardJourney, handStandardRightJourney, armStandardJourney, armStandardLargeJourney];

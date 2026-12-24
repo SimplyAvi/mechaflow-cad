@@ -58,7 +58,9 @@ export interface Segment {
 export interface PersonArm {
   /** The body the segment masses are shares of. */
   bodyKg: number;
-  /** The forearm was weighed from the design's measured arm, or everything is the default adult. */
+  /** The standing height the lengths are shares of, m: every segment's, but a forearm or hand length the measurement holds, which is used as it is. */
+  statureM: number;
+  /** The forearm was weighed from the design's measured arm, or the whole body is the default adult's mass. */
   basis: 'measured' | 'default';
   segments: Segment[];
 }
@@ -70,7 +72,7 @@ const areaMm2 = (oval: Oval): number => {
 
 /** The whole forearm's mass from its measured sections, and its length. The readings stop short of both
  * ends, so the first and last section are taken to carry on to the wrist and the elbow. A measured arm
- * records no elbow, so its length is the default adult's unless the readings reach farther. */
+ * records no elbow, so its length is `defaultLengthM`, the forearm's own length or its share of height, unless the readings reach farther. */
 function measuredForearm(reference: MeasuredReference, defaultLengthM: number): { kg: number; lengthM: number } | null {
   const shape = armShape(reference.readings);
   if (!shape || shape.readings.length < 2) return null;
@@ -87,9 +89,14 @@ export const isArm = (assembly: AssemblyDocument): boolean => {
   return domain === undefined || domain.id === 'arm' || assembly.measuredReference !== undefined;
 };
 
-/** The arm of the person who lifts: from the design's measured forearm where there is one. */
-export function personArm(reference?: MeasuredReference): PersonArm {
-  const lengthOf = (name: SegmentName) => SEGMENTS[name].length * DEFAULT_ADULT.statureM;
+/** The stature a design's person stands at, m: their standing height where the design is for a person, else the default adult's. */
+export const statureOf = (assembly: Pick<AssemblyDocument, 'person'>): number => assembly.person ? assembly.person.heightMm / 1000 : DEFAULT_ADULT.statureM;
+
+/** The arm of the person who lifts: from the design's measured forearm where there is one, its segments' lengths as shares of
+ * `statureM`, except a forearm and a hand whose own length the measurement holds, which are used as they are. */
+export function personArm(reference?: MeasuredReference, statureM: number = DEFAULT_ADULT.statureM): PersonArm {
+  const lengthOf = (name: SegmentName) => name === 'forearm' && reference?.forearmLengthMm ? reference.forearmLengthMm / 1000
+    : name === 'hand' && reference?.hand?.lengthMm ? reference.hand.lengthMm / 1000 : SEGMENTS[name].length * statureM;
   const forearm = reference ? measuredForearm(reference, lengthOf('forearm')) : null;
   // The other segments keep their published share of the body the measured forearm comes from.
   const bodyKg = forearm ? forearm.kg / SEGMENTS.forearm.mass : DEFAULT_ADULT.massKg;
@@ -102,7 +109,7 @@ export function personArm(reference?: MeasuredReference): PersonArm {
     'upper arm': gripM + lengthM.forearm + (1 - SEGMENTS['upper arm'].centre) * lengthM['upper arm'],
   };
   return {
-    bodyKg, basis: forearm ? 'measured' : 'default',
+    bodyKg, statureM, basis: forearm ? 'measured' : 'default',
     segments: (['upper arm', 'forearm', 'hand'] as const).map(name => ({
       name, kg: SEGMENTS[name].mass * bodyKg, lengthM: lengthM[name], behindLoadM: behindLoadM[name],
     })),

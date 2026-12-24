@@ -1009,7 +1009,7 @@ def test_an_earlier_file_with_a_load_set_for_lifting_keeps_it_and_takes_the_curr
     assert opened["document"]["liftLoadKg"] == 9.0718474
 
 
-@pytest.mark.parametrize("version", ["2.45", "2.46", "2.47", "2.48", "2.49", "2.50", "2.51"])
+@pytest.mark.parametrize("version", ["2.45", "2.46", "2.47", "2.48", "2.49", "2.50", "2.51", "2.52"])
 def test_an_earlier_layout_opens_unchanged_as_the_current_version(version: str) -> None:
     """2.52 adds only the assembly's optional lifting load, so a 2.51 file changes its number alone."""
     saved = load("laid-out.mfassembly.json")
@@ -1135,6 +1135,18 @@ def test_a_measured_reference_that_cannot_be_right_is_refused(change: dict, said
     saved = load("referenced.mfpart.json")
     with pytest.raises(ValueError, match=said):
         read_document(with_measurement(saved, {**MEASURED_REFERENCE, **change}))
+
+
+def test_a_forearm_length_round_trips_is_refused_when_not_a_length_and_a_2_52_arm_opens_without_one() -> None:
+    saved = load("referenced.mfpart.json")
+    measured = with_measurement(saved, {**MEASURED_REFERENCE, "forearmLengthMm": 262})
+    schema_validator().validate(measured)
+    assert dump_document(read_document(measured)) == measured
+    for value in (0, -1, "long"):
+        with pytest.raises(ValueError, match="forearmLengthMm"):
+            read_document(with_measurement(saved, {**MEASURED_REFERENCE, "forearmLengthMm": value}))
+    plain = with_measurement(saved, MEASURED_REFERENCE)
+    assert dump_document(read_document({**plain, "schema_version": "2.52"})) == plain
 
 
 def test_a_measured_hand_round_trips_and_a_2_50_arm_opens_unchanged_with_no_hand() -> None:

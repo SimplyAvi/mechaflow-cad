@@ -8,7 +8,7 @@ import { HEIGHT_RANGE_MM } from './proportions';
 import type { PersonBrief } from '../precision/documents';
 import './body.css';
 
-export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOpenMeasure, onOpenStandard, hasMeasurements, onClose }: {
+export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOpenMeasure, onOpenStandard, onOpenArmStandard, hasMeasurements, onClose }: {
   person: PersonBrief;
   /** How many checks the person's region leaves out of the Checks panel. */
   hidden: number;
@@ -19,6 +19,8 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
   onOpenMeasure: () => void;
   /** For the hand or wrist: open the hand assist standard. */
   onOpenStandard?: () => void;
+  /** For the shoulder, elbow and forearm together: open the arm assist standard. */
+  onOpenArmStandard?: () => void;
   /** Whether the design holds an arm that was measured or simulated. */
   hasMeasurements: boolean;
   onClose: () => void;
@@ -71,6 +73,10 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
         {onOpenStandard && <>
           <p><strong>Hand assist standard.</strong> Seven steps from their measurements to the parts of a hand assist that springs hold open and their own grip closes, with no motor. Each step says what it decided and why.</p>
           <button type="button" onClick={onOpenStandard}>Open the hand assist standard</button>
+        </>}
+        {onOpenArmStandard && <>
+          <p><strong>Arm assist standard.</strong> Eight steps from their sizes to a lift rating, a motor check and the parts of a cable-tension arm worn on the back. Each step says what it decided and why.</p>
+          <button type="button" onClick={onOpenArmStandard}>Open the arm assist standard</button>
         </>}
         {photos ? <ul className="person-tools">
           <li><strong>Forearm cuff.</strong> A padded cuff made to the measured arm, with a soft liner against the skin, so a cable can pull without rubbing.</li>

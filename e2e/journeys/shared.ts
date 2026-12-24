@@ -6925,3 +6925,15 @@ export const roboticsStart = (id: string): Step => ({
     await leaveForCockpit(context);
   },
 });
+
+/** The files in a ZIP the app wrote, each stored as it is. */
+export function unzip(bytes: Buffer): Map<string, Buffer> {
+  const files = new Map<string, Buffer>();
+  for (let at = 0; bytes.readUInt32LE(at) === 0x04034b50;) {
+    const size = bytes.readUInt32LE(at + 18), nameLength = bytes.readUInt16LE(at + 26), extra = bytes.readUInt16LE(at + 28);
+    const start = at + 30 + nameLength + extra;
+    files.set(bytes.subarray(at + 30, at + 30 + nameLength).toString(), bytes.subarray(start, start + size));
+    at = start + size;
+  }
+  return files;
+}

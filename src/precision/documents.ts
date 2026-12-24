@@ -7,7 +7,7 @@ import type { SketchPlane, PrimitiveFeature, Vec3 } from './model';
 /** Native canonical data only. No camera, mesh, exploded placement or React state.
  * These types mirror the backend models in `backend/mechaflow_api/documents.py`, from
  * which `schema/document.schema.json` is generated. See docs/document-schema.md. */
-export const DOCUMENT_SCHEMA_VERSION = '2.52';
+export const DOCUMENT_SCHEMA_VERSION = '2.53';
 export type Metadata = Record<string, unknown>;
 export interface DatumPlane { id: string; name: string; plane: SketchPlane }
 export interface SketchPoint { id: string; uv: [number, number] }
@@ -423,6 +423,9 @@ export interface MeasuredReference {
   notes: string;
   /** The hand past the wrist crease, for a hand assist (2.51). */
   hand?: HandMeasure;
+  /** The forearm's own length from the wrist crease to the elbow, mm (2.53), where it is known: a simulated arm's. Left out, the
+   * forearm is a share of the person's standing height. */
+  forearmLengthMm?: number;
 }
 /** A hand's two sizes by ruler, each null until typed: from the wrist crease to the tip of the middle finger, and
  * across the knuckles of the four fingers. */

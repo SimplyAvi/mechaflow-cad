@@ -1,0 +1,110 @@
+/* The arm assist standard's panel, without a workspace or a kernel: it asks for a simulated arm first, draws the arm in one
+ * click and moves on to its checks, says plainly what fails and what would make it pass, and keeps the export behind the
+ * clinician's tick. */
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { personBrief, withPerson } from '../../body/person';
+import { newAssembly, type AssemblyDocument } from '../../precision/documents';
+import { METRIC } from '../../units/units';
+import { SAMPLE_ARMS } from '../sample/arms';
+import { ArmStandardPanel } from './ArmStandardPanel';
+import { drawArm, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
+
+afterEach(cleanup);
+
+const arm = (id: string) => SAMPLE_ARMS.find(item => item.id === id)!;
+const blank = () => withPerson(newAssembly('Left arm'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left'));
+
+function Harness({ start, calls }: { start: AssemblyDocument; calls: { onExport: () => void; onOpenLayout: () => void } }) {
+  const [past, setPast] = useState<AssemblyDocument[]>([]);
+  const [document, set] = useState(start);
+  const setDocument = (change: (current: AssemblyDocument) => AssemblyDocument) => { setPast(earlier => [...earlier, document]); set(change(document)); };
+  return <><button type="button" onClick={() => { set(past[past.length - 1]!); setPast(past.slice(0, -1)); }}>Undo</button><ArmStandardPanel document={document} units={METRIC} locked={false} title="Left shoulder, upper arm, elbow, forearm and hand"
+    arms={SAMPLE_ARMS.filter(item => item.side === 'left')} safetyFactor={2} exporting={null}
+    cleared={(document.metadata.armStandard as { cleared?: string } | undefined)?.cleared ?? null}
+    onClinician={(code, ticked) => setDocument(current => withClinicianCheck(current, code, ticked))}
+    onSimulated={id => setDocument(current => withSimulatedArm(current, arm(id)))} onMeasure={() => {}} onSettings={() => {}} onEndField={() => {}}
+    onHandEnd={handEnd => setDocument(current => withHandEnd(current, handEnd))} onDraw={() => setDocument(current => drawArm(current, 2))}
+    onOpenLayout={calls.onOpenLayout} onExport={calls.onExport} onClose={() => {}} /></>;
+}
+const panel = () => screen.getByRole('complementary', { name: 'Arm assist standard' });
+const step = (number: number) => screen.getByRole('button', { name: new RegExp(`^Step ${number}:`) });
+const heading = () => within(panel()).getByRole('heading', { level: 3 });
+
+describe('the arm assist standard panel', () => {
+  it('asks for a simulated arm first, then opens on drawing the arm with the design code', () => {
+    render(<Harness start={blank()} calls={{ onExport: vi.fn(), onOpenLayout: vi.fn() }} />);
+    expect(heading()).toHaveTextContent('Body and size');
+    expect(panel()).toHaveTextContent('No design code until the arm is measured.');
+    expect(step(4)).toHaveAccessibleName(/not yet$/);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Simulated arm' }), { target: { value: 'arm-12' } });
+    expect(screen.getByText(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/)).toBeInTheDocument();
+    expect(step(1)).toHaveAccessibleName(/done$/);
+    expect(step(4)).toHaveAccessibleName(/to do next$/);
+  });
+
+  it('shows the arm the design holds, so Undo of taking another arm shows the earlier one again', () => {
+    render(<Harness start={withSimulatedArm(blank(), arm('arm-12'))} calls={{ onExport: vi.fn(), onOpenLayout: vi.fn() }} />);
+    fireEvent.click(step(1));
+    const select = screen.getByRole('combobox', { name: 'Simulated arm' }) as HTMLSelectElement;
+    expect(select.value).toBe('arm-12');
+    fireEvent.change(select, { target: { value: 'arm-24' } });
+    expect(select.value).toBe('arm-24');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(select.value).toBe('arm-12');
+  });
+
+  it('draws the arm in one click, moves on to the lift, and works every check again for another arm', () => {
+    const calls = { onExport: vi.fn(), onOpenLayout: vi.fn() };
+    render(<Harness start={withSimulatedArm(blank(), arm('arm-12'))} calls={calls} />);
+    fireEvent.click(step(4));
+    fireEvent.click(screen.getByRole('button', { name: 'Draw the arm' }));
+    expect(heading()).toHaveTextContent('What the arm can lift');
+    expect(step(4)).toHaveAccessibleName(/done$/);
+    expect(step(5)).toHaveAccessibleName(/passes$/);
+    expect(within(panel()).getByRole('list', { name: /^Checks of what the arm can lift/ })).toHaveTextContent('Lift, elbow bent');
+    fireEvent.click(step(4));
+    fireEvent.click(screen.getByRole('button', { name: 'Open the layout to move the motors' }));
+    expect(calls.onOpenLayout).toHaveBeenCalledOnce();
+    // Another arm leaves the drawing for the first one's sizes: its step asks for an update.
+    fireEvent.click(step(1));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Simulated arm' }), { target: { value: 'arm-24' } });
+    expect(step(4)).toHaveAccessibleName(/needs an update$/);
+    fireEvent.click(step(4));
+    expect(panel()).toHaveTextContent('The person’s sizes changed since the arm was drawn. Draw it again to match.');
+    expect(panel()).not.toHaveTextContent('missing a point');
+    expect(screen.getByRole('button', { name: 'Draw the arm again to these sizes' })).toBeEnabled();
+  });
+
+  it('says what fails and what would make it pass, and offers nothing to export until every check passes', () => {
+    const calls = { onExport: vi.fn(), onOpenLayout: vi.fn() };
+    render(<Harness start={drawArm(withSimulatedArm(blank(), arm('arm-01')), 2)} calls={calls} />);
+    fireEvent.click(step(8));
+    expect(panel()).toHaveTextContent(/\d+ of \d+ checks fail\. The design is not to the standard until they pass\./);
+    const fix = within(panel()).getByRole('group', { name: 'What would make each failure pass' });
+    expect(within(fix).getAllByRole('listitem').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Export the parts' })).toBeDisabled();
+    // The powered grip is the other hand end: with no hand checks the small arm passes.
+    fireEvent.click(step(3));
+    fireEvent.click(screen.getByRole('radio', { name: /^The powered grip/ }));
+    fireEvent.click(step(8));
+    expect(panel()).toHaveTextContent(/All \d+ checks pass\. This design is to the standard\./);
+    // The hand end is nothing the drawing reads, so the drawn arm stays as it was and only the clinician's tick is left.
+    expect(step(4)).toHaveAccessibleName(/done$/);
+    expect(panel()).not.toHaveTextContent('Draw the arm in step 4 to export the parts');
+    expect(screen.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' })).toBeEnabled();
+  });
+
+  it('exports only after a clinician is told to check this design’s code', () => {
+    const calls = { onExport: vi.fn(), onOpenLayout: vi.fn() };
+    render(<Harness start={drawArm(withSimulatedArm(blank(), arm('arm-12')), 2)} calls={calls} />);
+    fireEvent.click(step(8));
+    const exportButton = screen.getByRole('button', { name: 'Export the parts' });
+    expect(exportButton).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }));
+    expect(exportButton).toBeEnabled();
+    fireEvent.click(exportButton);
+    expect(calls.onExport).toHaveBeenCalledWith(expect.objectContaining({ code: expect.stringMatching(/^AS1-/), passes: true }));
+  });
+});

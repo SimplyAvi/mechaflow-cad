@@ -10,6 +10,7 @@ import {
 import { CuffShellStrength } from './CuffShellStrength';
 import { AskReplace, LengthField } from './fields';
 import { CUFF_SHELL_MATERIALS, openingNames, type CuffOpening } from './cuff';
+import { statureOf } from '../library/lifting';
 import { partMassKg } from '../precision/massProperties';
 import type { Rebuilt } from '../precision/partSolid';
 
@@ -233,7 +234,7 @@ function Numbers({ saved, reference, assembly, documents, units, locked, onUpdat
       {length('strapWidthMm', 'Strap width')}
     </div>
     {problem && <p className="measure-problem" role="alert">{problem}</p>}
-    {made && <CuffShellStrength reference={reference} settings={settings} safetyFactor={safetyFactor} shellKg={asSaved ? shellKg : null} units={units} locked={locked}
+    {made && <CuffShellStrength reference={reference} settings={settings} safetyFactor={safetyFactor} statureM={statureOf(assembly)} shellKg={asSaved ? shellKg : null} units={units} locked={locked}
       onUseWall={wallMm => set('wallMm', wallMm)} />}
     {made?.layout.notes.map(note => <p key={note} className="measure-note">{note}</p>)}
     {made && <Reliefs reference={reference} settings={settings} />}

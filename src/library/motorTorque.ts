@@ -16,7 +16,7 @@ import { componentBounds } from '../precision/useAssembly';
 import { toStored, type Units } from '../units/units';
 import { dutyOf, items, ratedSpeed, type LibraryItem, type Rating, type RatedSpeed } from './catalog';
 import { MOTOR_DRIVE, type MotorDrive } from './driveRecord';
-import { carriedSegments, DEFAULT_ADULT, foldedSegments, isArm, liftKgOf, lighterKgOf, personArm, poundsText, type PersonArm, type SegmentName } from './lifting';
+import { carriedSegments, DEFAULT_ADULT, foldedSegments, isArm, liftKgOf, lighterKgOf, personArm, poundsText, statureOf, type PersonArm, type SegmentName } from './lifting';
 import { atWorst, bearingOn, positionText, tooManySlides, travelsOf, unshifted, type Shift, type SlidePosition } from './travel';
 import { itemFor, type LibraryView } from './view';
 
@@ -136,6 +136,7 @@ export interface LiftCase {
   lighterNm: number;
   basis: PersonArm['basis'];
   bodyKg: number;
+  statureM: number;
 }
 
 /** Whether a person lifting asks more of the joint than the design's own payload does. */
@@ -296,7 +297,7 @@ export function figuresOf(chain: Chain, shift: Shift = unshifted) {
       };
     };
     const lighterKg = lighterKgOf(liftKg);
-    lift = { ...lifted(liftKg, 'lift'), lighterKg, lighterNm: lifted(lighterKg, 'lighter').totalNm, basis: person.basis, bodyKg: person.bodyKg };
+    lift = { ...lifted(liftKg, 'lift'), lighterKg, lighterNm: lifted(lighterKg, 'lighter').totalNm, basis: person.basis, bodyKg: person.bodyKg, statureM: person.statureM };
   }
   return {
     ...payload, outward, moment, beyondKg, inertiaKgM2: inertia + (payloadKg ? payloadKg * payload.leverM ** 2 : 0), weightNm, accelerationNm,
@@ -347,7 +348,7 @@ export function torqueNeed(assembly: AssemblyDocument, mateId: string, needs: Re
     origin: { id: joint.parentId, at: new Vector3(...origin) }, axis, masses, reach,
     grasp: holder && { id: holder.id, at: new Vector3(...graspAt!), name: holder.name, onJoint: beyondIds.includes(holder.id) },
     payloadKg, reachM: atBase ? metres(stated(needs, 'reach')) : null, accelerationRadS2,
-    person: isArm(assembly) ? personArm(assembly.measuredReference) : null, liftKg: liftKgOf(assembly),
+    person: isArm(assembly) ? personArm(assembly.measuredReference, statureOf(assembly)) : null, liftKg: liftKgOf(assembly),
     hold: held => Math.max(...held.map(load => load.nm)),
   };
   const travels = bearingOn(travelsOf(assembly, rebuilt), [joint.parentId, ...beyondIds]);
@@ -564,9 +565,9 @@ export function liftLines(lift: LiftCase, need: TorqueNeed, units: Units): strin
 
 /** Who was assumed to be lifting. */
 export function personText(lift: LiftCase, units: Units): string {
-  const stature = units.prose(`${DEFAULT_ADULT.statureM} m`);
+  const stature = units.prose(`${lift.statureM} m`);
   const who = lift.basis === 'measured'
-    ? `The forearm is weighed from the measured arm, which makes the body about ${units.text('mass', Math.round(lift.bodyKg))}; arm lengths are those of a ${stature} adult.`
+    ? `The forearm is weighed from the measured arm, which makes the body about ${units.text('mass', Math.round(lift.bodyKg))}; arm lengths are shares of a ${stature} standing height, but for a forearm or hand length the measurement holds.`
     : `No measured arm, so a ${units.text('mass', DEFAULT_ADULT.massKg)}, ${stature} adult is assumed.`;
   return `${who} Segment figures from Winter, table 4.1.`;
 }

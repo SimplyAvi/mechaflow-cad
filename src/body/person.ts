@@ -2,7 +2,7 @@
 
 import { editDocument } from '../precision/documentFile';
 import type { AssemblyDocument, BodyRegionId, CadDocument, PersonBrief } from '../precision/documents';
-import { inBodyOrder, isPaired, measuresFromPhotos, regionsTitle } from './regions';
+import { inBodyOrder, isPaired, leadsToArmStandard, measuresFromPhotos, regionsTitle } from './regions';
 import { DEFAULT_HEIGHT_MM } from './proportions';
 
 /** What a design for a person starts from: the regions each once, from the head down. Only the head and neck and the chest and back have no side. */
@@ -39,8 +39,9 @@ export const personSetup = (person: PersonBrief): string => {
   return rest.length ? `${photos}; the ${regionsTitle(rest, person.side).toLowerCase()} from ${proportions}.` : `${photos}.`;
 };
 
+/** A design for the forearm, wrist or hand: one that also takes in the shoulder and elbow is a whole arm, the arm assist standard's, which has its layout and motors. */
 const forHand = (person: PersonBrief | null): boolean =>
-  person !== null && person.regions.some(id => id === 'forearm' || id === 'wrist' || id === 'hand');
+  person !== null && person.regions.some(id => id === 'forearm' || id === 'wrist' || id === 'hand') && !leadsToArmStandard(person.regions);
 
 /** Whether the arm Layout (links, pulleys, cables, motors and the lift readout) stays out of the design: a design for the forearm, wrist or hand is shown as the simulated body and what it wears, not as a machine's free-body drawing. Arm-length regions keep it for later work. */
 export const hidesArmLayout = forHand;

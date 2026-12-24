@@ -18,8 +18,8 @@ export const cuffLoadNames: Readonly<Record<CuffLoadCase, string>> = {
 const RING_MOMENT = 0.318;
 
 /** The moment the cuff holds, at the elbow end of the forearm, N·m, and how it is made up. */
-export function cuffMoment(reference: MeasuredReference, loadCase: CuffLoadCase): { momentNm: number; armNm: number; loadNm: number } {
-  const person = personArm(reference);
+export function cuffMoment(reference: MeasuredReference, loadCase: CuffLoadCase, statureM?: number): { momentNm: number; armNm: number; loadNm: number } {
+  const person = personArm(reference, statureM);
   const forearm = person.segments.find(item => item.name === 'forearm')!, hand = person.segments.find(item => item.name === 'hand')!;
   // The load is held at the middle of the hand: the forearm and the hand's own reach from the elbow.
   const leverM = forearm.lengthM + SEGMENTS.hand.centre * hand.lengthM;
@@ -36,8 +36,8 @@ export interface CuffStrength {
 }
 
 /** The stress in the shell wall at these numbers. */
-function shellStress(reference: MeasuredReference, settings: CuffSettings, loadCase: CuffLoadCase) {
-  const layout = cuffLayout(reference, settings), moment = cuffMoment(reference, loadCase);
+function shellStress(reference: MeasuredReference, settings: CuffSettings, loadCase: CuffLoadCase, statureM?: number) {
+  const layout = cuffLayout(reference, settings), moment = cuffMoment(reference, loadCase, statureM);
   const lengthMm = layout.toMm - layout.fromMm;
   const middle = layout.stations.reduce((best, item) => Math.abs(item.atMm - (layout.fromMm + layout.toMm) / 2) < Math.abs(best.atMm - (layout.fromMm + layout.toMm) / 2) ? item : best);
   // The ring's radius is taken to the middle of the wall, from the average of the half width and half depth.
@@ -59,11 +59,11 @@ export function ringStress(momentNm: number, lengthMm: number, radiusMm: number,
 }
 
 /** The shell wall of these numbers against what holds the arm, at the design's safety factor. */
-export function judgeCuffShell(reference: MeasuredReference, settings: CuffSettings, loadCase: CuffLoadCase, safetyFactor: number): CuffStrength {
+export function judgeCuffShell(reference: MeasuredReference, settings: CuffSettings, loadCase: CuffLoadCase, safetyFactor: number, statureM?: number): CuffStrength {
   const material = materialById(settings.shellMaterialId), rated = material && strengthOf(material);
   if (!material || !rated) return { state: 'not-checked', why: 'The shell\u2019s material has no strength figure in the material table.', steps: [] };
   let found: ReturnType<typeof shellStress>;
-  try { found = shellStress(reference, settings, loadCase); } catch (cause) { return { state: 'not-checked', why: cause instanceof Error ? cause.message : String(cause), steps: [] }; }
+  try { found = shellStress(reference, settings, loadCase, statureM); } catch (cause) { return { state: 'not-checked', why: cause instanceof Error ? cause.message : String(cause), steps: [] }; }
   const margin = rated.mpa / (found.stressMpa * safetyFactor);
   const text = `${Number(found.stressMpa.toFixed(1))} N/mm² against ${rated.mpa} N/mm² at a safety factor of ${safetyFactor}`;
   const steps = [
@@ -83,10 +83,10 @@ export type CuffWallSearch = { ok: true; wallMm: number; wasMm: number; held: bo
 
 /** The thinnest wall, to a tenth of a millimetre and no less than the cuff's own least, that holds. `massRatio` is the shell's
  * mass at that wall over its mass now, taken as the wall's ratio, which is close because the shell is a thin band. */
-export function lightestShellWall(reference: MeasuredReference, settings: CuffSettings, loadCase: CuffLoadCase, safetyFactor: number): CuffWallSearch {
-  const now = judgeCuffShell(reference, settings, loadCase, safetyFactor);
+export function lightestShellWall(reference: MeasuredReference, settings: CuffSettings, loadCase: CuffLoadCase, safetyFactor: number, statureM?: number): CuffWallSearch {
+  const now = judgeCuffShell(reference, settings, loadCase, safetyFactor, statureM);
   if (!now.figures && now.state === 'not-checked') return { ok: false, why: now.why };
-  const wallMm = thinnestWall(CUFF_LEAST_WALL_MM, CUFF_MOST_WALL_MM, wall => judgeCuffShell(reference, { ...settings, wallMm: wall }, loadCase, safetyFactor).state === 'pass');
+  const wallMm = thinnestWall(CUFF_LEAST_WALL_MM, CUFF_MOST_WALL_MM, wall => judgeCuffShell(reference, { ...settings, wallMm: wall }, loadCase, safetyFactor, statureM).state === 'pass');
   return wallMm === null
     ? { ok: false, why: `No wall up to ${CUFF_MOST_WALL_MM} mm holds ${cuffLoadNames[loadCase].toLowerCase()} in ${materialById(settings.shellMaterialId)?.name}. Choose a stronger material or a longer cuff.` }
     : { ok: true, wallMm, wasMm: settings.wallMm, held: now.state === 'pass', massRatio: wallMm / settings.wallMm };

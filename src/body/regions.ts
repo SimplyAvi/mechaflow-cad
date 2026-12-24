@@ -114,3 +114,8 @@ export const checksForAll = (ids: readonly BodyRegionId[]): Set<string> => new S
 /** Whether a design for these regions leads on to the hand assist standard: the hand and fingers or the wrist are among
  * them. See docs/hand-assist-standard.md. */
 export const leadsToHandStandard = (ids: readonly BodyRegionId[]): boolean => ids.some(id => id === 'hand' || id === 'wrist');
+
+/** Whether a design for these regions leads on to the arm assist standard: the shoulder and elbow are among them, with
+ * the forearm, wrist or hand they carry. The upper arm lies between the two. See docs/arm-assist-standard.md. */
+export const leadsToArmStandard = (ids: readonly BodyRegionId[]): boolean =>
+  ids.includes('shoulder') && ids.includes('elbow') && ids.some(id => id === 'forearm' || id === 'wrist' || id === 'hand');
