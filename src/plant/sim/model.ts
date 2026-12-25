@@ -1,0 +1,242 @@
+/* What a plant is made of, as data: the shops, the stations in them, the machines and robots in each station, how each
+ * of those fails and what it shows before it does, and where material waits between stations. The layer is shared by
+ * every plant MechaFlow simulates (a car plant and a dish soap plant so far), so nothing here names a product: a unit
+ * is anything a station takes in and gives out, counted or measured, and a tank is a buffer whose capacity is litres.
+ * See docs/plant-simulation.md. */
+
+/** Every time in the simulation is in seconds from the start of the shift. */
+export type Seconds = number;
+
+/** How a quantity of material is counted: whole units, or measured in litres or kilograms. */
+export type Measure = 'count' | 'litre' | 'kilogram';
+
+/** A published or estimated figure's origin, so a reader can tell a sourced number from an assumption. */
+export interface Basis {
+  /** What the figure rests on, in a few words, such as "ISO 20816-3 zone B/C boundary for a rigid mount". */
+  text: string;
+  /** A link to the source when there is one. */
+  url?: string;
+  /** An estimate is said to be one wherever it is shown. */
+  estimate?: boolean;
+}
+
+export interface AreaDef {
+  id: string;
+  name: string;
+  /** What this shop or area does, in one sentence. */
+  does: string;
+}
+
+export interface BufferDef {
+  id: string;
+  name: string;
+  /** How much it holds, in its measure: bodies on a conveyor, litres in a tank. */
+  capacity: number;
+  measure: Measure;
+  kind: 'conveyor' | 'storage' | 'rack' | 'tank' | 'vehicle-loop';
+  area?: string;
+  /** What it holds when the shift starts. */
+  initial?: number;
+}
+
+/** Material that comes from outside the plant: coil steel, bought parts, raw chemicals. It keeps its buffer full. */
+export interface SourceDef {
+  id: string;
+  name: string;
+  into: string;
+  /** How much one delivery adds; the buffer is topped up after every take, so a source never runs dry. */
+  quantity: number;
+  unitName: string;
+}
+
+/** A signal a machine shows that rises as it wears, read every cycle: vibration, a temperature, a tip's diameter. */
+export interface SignalDef {
+  id: string;
+  name: string;
+  unit: string;
+  /** Its value on a healthy, freshly serviced machine. */
+  start: number;
+  /** Its value when the shift starts, for a machine that has run since it was last serviced; `start` when not given. */
+  initial?: number;
+  /** Past this the machine asks for maintenance. */
+  warn: number;
+  /** At this the failure mode that reads it happens. */
+  limit: number;
+  /** How much it rises each cycle. */
+  risePerCycle: number;
+  /** Spread of each rise, as a fraction of it, so two machines of one kind do not wear in step. */
+  noise?: number;
+  basis: Basis;
+}
+
+/** Who can put a failure right: an operator clears a jam at the cell, a technician repairs anything else. */
+export type RepairBy = 'operator' | 'maintenance';
+
+export interface RepairDef {
+  /** Hands-on time once the person is there and the machine is safe to work on. */
+  minutes: number;
+  by: RepairBy;
+  /** Steps in plain words, shown to the person doing them. */
+  steps: string[];
+  /** A spare the repair uses, if any. */
+  spare?: string;
+  /** Signals the repair returns to their start value. */
+  resets?: string[];
+  /** Whether the machine must be locked out first. A jam cleared through an interlocked guard is not. */
+  lockout: boolean;
+}
+
+export type AlarmPriority = 'critical' | 'high' | 'medium' | 'low';
+
+/**
+ * One way a piece of equipment fails.
+ *  - wear: a signal rises each cycle and the mode happens when it reaches its limit, after a warning at its warn level;
+ *  - random: no warning, at a mean number of running hours apart (an electronic fault, a burst hose);
+ *  - jam: like random, short, and cleared at the cell by an operator.
+ * A mode stops the station, or, with effect `defects`, lets it run and makes bad units once its signal passes warn.
+ */
+export interface FailureModeDef {
+  id: string;
+  name: string;
+  cause: 'wear' | 'random' | 'jam';
+  /** For wear: the id of the signal (on the same equipment) that drives it. */
+  signal?: string;
+  /** For random and jam: mean running hours between failures. */
+  mtbfHours?: number;
+  effect: 'stop' | 'defects';
+  /** For effect `defects`: the share of units made bad when the signal is at its limit, rising from none at warn. */
+  defectRate?: number;
+  /** The defect a unit carries when this mode makes one. */
+  defect?: string;
+  priority: AlarmPriority;
+  repair: RepairDef;
+  basis?: Basis;
+}
+
+/** Something the machine does on its own every so many cycles that keeps wear down: tip dressing, a nozzle wipe, a rinse. */
+export interface RoutineDef {
+  id: string;
+  name: string;
+  everyCycles: number;
+  seconds: number;
+  /** The signal it lowers, and by how much each time. */
+  lowers: { signal: string; by: number };
+}
+
+export type EquipmentKind = 'robot' | 'machine' | 'conveyor' | 'tool' | 'vehicle' | 'sensor' | 'vessel' | 'pump' | 'person';
+
+/** A machine, a robot or a group of identical ones in a station, with what it is and how it fails. */
+export interface EquipmentDef {
+  id: string;
+  name: string;
+  kind: EquipmentKind;
+  /** How many identical ones; their failures are counted for the group. */
+  count?: number;
+  does: string;
+  /** Ratings such as payload and reach, as label and value. */
+  spec?: Array<[string, string]>;
+  signals?: SignalDef[];
+  failureModes: FailureModeDef[];
+  routines?: RoutineDef[];
+}
+
+/** How a station's working space keeps people safe while its machines move. */
+export interface SafetyCellDef {
+  guards: Array<'fence' | 'interlocked-door' | 'light-curtain' | 'area-scanner' | 'speed-and-separation' | 'power-and-force-limit' | 'two-hand-control'>;
+  /** Stop category when a guard opens: 0 cuts power at once, 1 brakes under power then cuts it, 2 holds under power. */
+  stopCategory: 0 | 1 | 2;
+  describe: string;
+  basis?: Basis;
+}
+
+export interface QualityDef {
+  /** The share of units a healthy station makes bad, and what is wrong with them. */
+  defectRate?: number;
+  defect?: string;
+  /** An inspection: finds a defect a unit carries with this probability and sends the unit to the station's reject buffer. */
+  inspects?: { detection: number; checks: string; method: string; basis?: Basis };
+  /** Rework: takes every defect off a unit. */
+  rework?: boolean;
+  /** Every unit waits after its cycle until a quality inspector releases it, such as a batch waiting on a lab test. */
+  hold?: { reason: string };
+}
+
+export interface StationInput {
+  buffer: string;
+  /** How much one cycle takes from it: one body, or half a litre. */
+  take: number;
+}
+
+export interface StationDef {
+  id: string;
+  name: string;
+  area: string;
+  /** A short kind, such as `spot-weld-cell`, that a plant's own drawings and words can key on. */
+  kind: string;
+  does: string;
+  /** One cycle takes `take` from every input: two inputs make an assembly. */
+  inputs: StationInput[];
+  output: { buffer: string; make: number; unitName: string };
+  /** Where an inspection sends a unit it finds bad. */
+  reject?: string;
+  cycleSeconds: number;
+  equipment: EquipmentDef[];
+  cell?: SafetyCellDef;
+  quality?: QualityDef;
+}
+
+/** The people a plant has on a shift; each acts in one role. Names are made up: everyone here is simulated. */
+export interface PersonDef {
+  id: string;
+  name: string;
+  role: RoleId;
+  /** The areas they look after, for an operator; empty means the whole plant. */
+  areas?: string[];
+}
+
+export type RoleId = 'operator' | 'team-leader' | 'maintenance' | 'quality' | 'supervisor' | 'engineer' | 'admin';
+
+/** How long the simulated crew takes for each step when no person at the screen takes it, in seconds. */
+export interface CrewTimes {
+  acknowledge: Seconds;
+  dispatch: Seconds;
+  travel: Seconds;
+  lockout: Seconds;
+  verify: Seconds;
+  approve: Seconds;
+  reset: Seconds;
+  release: Seconds;
+}
+
+/** A failure the plant is told to have at a set time, for a drill, a test or a film, instead of waiting for chance. */
+export interface ScenarioFault {
+  at: Seconds;
+  station: string;
+  equipment: string;
+  mode: string;
+}
+
+export interface PlantDefinition {
+  id: string;
+  name: string;
+  /** What the plant makes, in one sentence for someone who has never seen it. */
+  summary: string;
+  product: { name: string; unit: string; units: string; measure: Measure };
+  /** The target time between finished units at the end of the line: the plan. */
+  taktSeconds: Seconds;
+  /** The fastest the line can finish one unit with nothing stopped, its slowest station's cycle: OEE's ideal time. */
+  idealCycleSeconds: Seconds;
+  shiftSeconds: Seconds;
+  /** The clock time the shift starts, as hours and minutes, for display only. */
+  shiftStart: { hour: number; minute: number };
+  areas: AreaDef[];
+  buffers: BufferDef[];
+  sources: SourceDef[];
+  stations: StationDef[];
+  /** Buffers whose units leave the plant as its product; they are counted and emptied as they arrive. */
+  sinks: string[];
+  people: PersonDef[];
+  crew?: Partial<CrewTimes>;
+  /** Failures set for this plant's training run. */
+  scenario?: ScenarioFault[];
+}
