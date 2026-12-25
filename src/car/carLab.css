@@ -1,5 +1,5 @@
 /* The car lab: a page over the workspace, in the colours of the other pages over it (sourcing.css). */
-.car-lab { position: fixed; inset: 0; z-index: 20; overflow: auto; background: #eef1f4; color: #263444; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+.car-lab { position: fixed; inset: 0; z-index: 20; display: grid; grid-template-rows: auto minmax(0, 1fr); background: #eef1f4; color: #263444; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
 .car-lab:focus { outline: none; }
 .car-lab :focus-visible { outline: 2px solid #225f9f; outline-offset: 2px; }
 .car-lab :is(h2, h3, h4, p, dl, dd, figure) { margin: 0; }
@@ -8,15 +8,39 @@
 .car-lab button.primary, .car-lab .car-lab-close { border-color: #263444; background: #263444; color: white; }
 .car-lab button.primary:hover, .car-lab .car-lab-close:hover { background: #3a4b60; }
 
-.car-lab-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 16px; border-bottom: 1px solid #d4dce4; background: #fbfcfd; }
+.car-lab-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 16px; border-bottom: 1px solid #d4dce4; background: #fbfcfd; }
 .car-lab-bar h2 { font-size: 15px; }
 .car-lab-bar .car-lab-close { margin-left: auto; }
-.car-lab-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-left: 12px; }
-.car-lab .car-lab-tabs button { border-color: transparent; background: transparent; color: #596a7c; font-weight: 600; }
-.car-lab .car-lab-tabs button:hover { background: #e7edf3; color: #263444; }
-.car-lab .car-lab-tabs button[aria-selected="true"] { border-color: #225f9f; background: #dce8f4; color: #174f8a; }
+.car-lab .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.car-lab-kicker { color: #225f9f; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 
-.car-lab-page { box-sizing: border-box; max-width: 1180px; margin: 0 auto; padding: 16px 16px 48px; }
+.car-lab-body { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 0; }
+.car-lab-rail { overflow: auto; padding: 14px 10px; border-right: 1px solid #d4dce4; background: #f7f9fb; }
+.car-lab-rail .car-lab-kicker { padding: 0 8px 8px; color: #596a7c; }
+.car-lab-rail ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.car-lab .car-lab-rail button { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 8px; width: 100%; padding: 7px 8px; border-color: transparent; background: transparent; text-align: left; }
+.car-lab .car-lab-rail button:hover { background: #e7edf3; }
+.car-lab .car-lab-rail button[aria-current="step"] { border-color: #b9cde3; background: #dce8f4; }
+.car-lab-step-number { display: grid; grid-row: span 2; place-items: center; width: 24px; height: 24px; border: 1px solid #b9c5d2; border-radius: 50%; background: white; color: #596a7c; font-size: 12px; font-weight: 600; }
+.car-lab-rail [aria-current="step"] .car-lab-step-number { border-color: #225f9f; background: #225f9f; color: white; }
+.car-lab-rail .is-done .car-lab-step-number { border-color: #1f7a4d; background: #1f7a4d; color: white; }
+.car-lab-step-name { font-weight: 600; }
+.car-lab-step-hint { color: #596a7c; font-size: 12px; }
+
+.car-lab-page { box-sizing: border-box; overflow: auto; padding: 16px 24px 48px; }
+.car-lab-page > * { max-width: 1180px; }
+.car-lab-step-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); align-items: start; gap: 16px 24px; margin: 16px 0 20px; }
+.car-lab-step-head > div { display: grid; gap: 8px; }
+.car-lab-page .car-lab-step-head h3 { margin: 0; padding: 0; border: 0; font-size: 20px; }
+.car-lab-step-head h3:focus { outline: none; }
+.car-lab-purpose { max-width: 720px; font-size: 14px; }
+.car-lab-going { max-width: 720px; padding: 8px 12px; border-left: 3px solid #225f9f; background: #e8eef5; }
+.car-lab-try { padding: 12px 14px; border: 1px solid #d4dce4; border-radius: 6px; background: white; }
+.car-lab-try ol { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; counter-reset: try; }
+.car-lab-try li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; counter-increment: try; }
+.car-lab-try li::before { content: counter(try); display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #263444; color: white; font-size: 11px; font-weight: 600; }
+.car-lab-step-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 28px; padding-top: 12px; border-top: 1px solid #d4dce4; }
+.car-lab-step-foot p { flex: 1; min-width: 200px; }
 .car-lab-page h3 { margin-top: 24px; padding-bottom: 5px; border-bottom: 2px solid #263444; font-size: 15px; }
 .car-lab-page h4 { font-size: 13px; }
 .car-lab-quiet { color: #596a7c; font-size: 12px; }
@@ -24,7 +48,6 @@
 .car-lab-note { padding: 8px 12px; border-left: 3px solid #a65d09; background: white; color: #5b3a0c; }
 .car-lab-status:not(:empty) { margin-top: 8px; padding: 8px 12px; border-left: 3px solid #225f9f; background: white; overflow-wrap: anywhere; }
 .car-lab-problem { margin-top: 8px; padding-left: 8px; border-left: 3px solid #a65d09; color: #8a4c06; overflow-wrap: anywhere; }
-.car-lab-subhead { margin-top: 16px; color: #596a7c; font-size: 11px !important; letter-spacing: 0.06em; text-transform: uppercase; }
 
 .car-lab-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
 .car-lab-figure { padding: 10px 14px; border: 1px solid #d4dce4; border-radius: 6px; background: white; }
@@ -34,20 +57,16 @@
 .car-lab-figures.is-totals { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); margin-top: 16px; }
 .car-lab-figures.is-totals + p { margin-top: 6px; }
 
-.car-lab-steps { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: step; }
-.car-lab-steps li { display: grid; grid-template-columns: 28px 200px minmax(0, 1fr); align-items: center; gap: 12px; counter-increment: step; }
-.car-lab-steps li::before { content: counter(step); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #263444; color: white; font-size: 12px; font-weight: 600; }
-.car-lab .car-lab-steps button { text-align: left; font-weight: 600; }
-.car-lab-later { display: grid; gap: 4px; margin: 6px 0 0; padding: 0 0 0 18px; color: #596a7c; }
-.car-lab-later strong { color: #263444; }
-.car-lab-later-note { margin-top: 16px !important; padding: 8px 12px; border: 1px dashed #b9c5d2; border-radius: 6px; color: #596a7c; }
+.car-lab-later-note { max-width: 720px; padding: 8px 12px; border: 1px dashed #b9c5d2; border-radius: 6px; color: #596a7c; }
 
-.car-lab-decisions { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
-.car-lab-decisions li { display: grid; align-content: start; gap: 4px; padding: 12px 14px; border: 1px solid #d4dce4; border-radius: 6px; background: white; }
-.car-lab-decisions h4 { color: #596a7c; font-size: 11px !important; letter-spacing: 0.06em; text-transform: uppercase; }
-.car-lab-choice { font-weight: 600; }
-
-.car-lab-next { display: flex; justify-content: flex-end; margin-top: 24px !important; }
+.car-lab-decisions { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); align-items: start; gap: 6px 10px; margin: 10px 0 0; padding: 0; list-style: none; }
+.car-lab-decisions li { border: 1px solid #d4dce4; border-radius: 6px; background: white; }
+.car-lab-decisions summary { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 4px; padding: 8px 12px; font-weight: 600; cursor: pointer; list-style: none; }
+.car-lab-decisions summary::-webkit-details-marker { display: none; }
+.car-lab-decisions summary::before { content: ""; width: 0; height: 0; margin-top: 4px; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 7px solid #596a7c; transition: transform 90ms ease-out; }
+.car-lab-decisions details[open] summary::before { transform: rotate(90deg); }
+.car-lab-decisions details > p { padding: 0 12px 8px 26px; }
+.car-lab-topic { display: block; color: #596a7c; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
 
 .car-lab-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; }
 .car-lab-systems { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; margin-top: 16px; }
@@ -56,9 +75,9 @@
 .car-lab-mass { display: block; grid-column: 1 / -1; height: 4px; border-radius: 2px; background: #e6ebf0; }
 .car-lab-mass > span { display: block; height: 100%; border-radius: 2px; background: #225f9f; }
 
-.car-lab-system { scroll-margin-top: 56px; }
+.car-lab-system { scroll-margin-top: 8px; }
 .car-lab-system > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-top: 24px; padding-bottom: 5px; border-bottom: 2px solid #263444; }
-.car-lab-system > header h3 { margin: 0; padding: 0; border: 0; }
+.car-lab-system > header h4 { font-size: 14px; }
 .car-lab-system > p { margin-top: 4px; }
 
 .car-lab-table { max-width: 100%; margin-top: 10px; overflow-x: auto; border: 1px solid #d4dce4; border-radius: 6px; background: white; }
@@ -101,9 +120,13 @@
 .car-lab-light.is-white { background: white; }
 
 @media (max-width: 760px) {
-  .car-lab-tabs { margin-left: 0; }
-  .car-lab-steps li { grid-template-columns: 28px minmax(0, 1fr); }
-  .car-lab-steps li > span { grid-column: 2; }
+  .car-lab-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .car-lab-rail { padding: 8px; border-right: 0; border-bottom: 1px solid #d4dce4; }
+  .car-lab-rail .car-lab-kicker { display: none; }
+  .car-lab-rail ol { display: flex; gap: 4px; overflow-x: auto; }
+  .car-lab .car-lab-rail button { width: 180px; }
+  .car-lab-page { padding: 12px 12px 40px; }
+  .car-lab-step-head { grid-template-columns: minmax(0, 1fr); }
   .car-lab-sheet { grid-template-columns: minmax(0, 1fr); }
   .car-lab-timing { grid-template-columns: minmax(0, 1fr); }
   .car-lab-table table { min-width: 720px; }
