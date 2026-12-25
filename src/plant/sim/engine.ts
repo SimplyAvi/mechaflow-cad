@@ -253,8 +253,9 @@ function takeFrom(sim: Simulation, buffer: string, quantity: number): Unit[] {
       taken.push(run.units.shift()!);
       needed -= head.quantity;
     } else {
-      // A piece cut from a bigger unit, such as half a litre from a batch, keeps the batch as its lot.
-      taken.push({ ...head, id: `${head.id}.${nextId(sim, `cut:${head.id}`)}`, quantity: needed, lot: head.name, defects: [...head.defects] });
+      // A piece cut from a bigger unit, such as half a litre from a batch, keeps the batch's name, so what is made from
+      // it names that batch as its lot.
+      taken.push({ ...head, id: `${head.id}.${nextId(sim, `cut:${head.id}`)}`, quantity: needed, defects: [...head.defects] });
       head.quantity -= needed;
       needed = 0;
     }

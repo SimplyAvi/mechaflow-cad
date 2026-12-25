@@ -59,7 +59,7 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 - **Plant layout.** A plant is areas, buffers, sources, stations and sinks.
   - A station takes units from its input buffers, works for its cycle time and puts the unit in its output buffer.
   - It is starved when an input is empty and blocked when its output is full.
-- **Units.** A unit is counted, such as a car body, or measured in litres or kilograms. Splitting a measured unit keeps its lot.
+- **Units.** A unit is counted, such as a car body, or measured in litres or kilograms. A piece cut from a measured unit keeps its name, so what is made from it names that batch as its lot.
 - **Wear signals.**
   - Each machine has signals that rise every cycle with noise, such as a bearing's vibration or a weld cap's face diameter.
   - Crossing the warning level raises a low-priority alarm and a predictive work order.
