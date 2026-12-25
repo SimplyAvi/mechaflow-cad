@@ -22,6 +22,7 @@ import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
 import { LayoutLayer, type LayoutView, type LayoutViewPoint } from '../layout/LayoutScene';
 import { MeasureLayer } from '../measure/MeasureLayer';
 import { HandLayer, type HandView } from '../measure/hand/HandLayer';
+import { HipsLayer, type HipsView } from '../measure/hips/HipsLayer';
 import type { MeasureView } from '../measure/view';
 import { motorPose } from '../layout/mounts';
 import { animationProgress, createGeometry, displayPosition, type SolidPart, type Vec3 } from './model';
@@ -259,6 +260,7 @@ export class SceneController {
   private layout: LayoutLayer;
   private measure: MeasureLayer;
   private hand: HandLayer;
+  private hips: HipsLayer;
   private layoutMode: LayoutMode = { editable: false, drawing: false, through: null };
   private drag: ({ pointerId: number; id: string; start: Point; active: boolean; mounts?: string[] } & (
     { kind: 'joint'; move: (to: Point) => JointValues } | { kind: 'free'; move: (to: Point, snap: boolean) => FreeMove }
@@ -381,6 +383,8 @@ export class SceneController {
     this.scene.add(this.measure.group);
     this.hand = new HandLayer(canvas);
     this.scene.add(this.hand.group);
+    this.hips = new HipsLayer(canvas);
+    this.scene.add(this.hips.group);
     this.resizeObserver = new ResizeObserver(this.resize);
     this.resizeObserver.observe(canvas);
     this.resize();
@@ -407,6 +411,7 @@ export class SceneController {
     this.layout.resize(width, height);
     this.measure.resize(width, height);
     this.hand.resize(width, height);
+    this.hips.resize(width, height);
     for (const mark of this.mateMarks) if (mark instanceof Line2) mark.material.resolution.set(width, height);
     if (this.highlight instanceof Line2) this.highlight.material.resolution.set(width, height);
     this.wiring?.traverse(object => { if (object instanceof Line2) object.material.resolution.set(width, height); });
@@ -455,6 +460,7 @@ export class SceneController {
     this.layout.place(this.camera, this.glyphs.update(this.centerOnScreen, this.layout.markerBoxes(this.camera)));
     this.measure.place(this.camera);
     this.hand.place(this.camera);
+    this.hips.place(this.camera);
     this.reportGrabPoint();
     this.reportOrientation(forward);
     this.canvas.dataset.sceneReady = 'true';
@@ -1106,10 +1112,16 @@ export class SceneController {
     this.invalidate();
   }
 
+  /** The wearer of a hip assist, posed by the scenario the tablet plays, or none. */
+  setHips(view: HipsView | null): void {
+    this.hips.set(view);
+    this.invalidate();
+  }
+
   /** Frame everything currently displayed, keeping the viewing direction. */
   fit(): void {
     this.solids.updateMatrixWorld(true);
-    const bounds = new Box3().setFromObject(this.solids).union(this.sketch.bounds).union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds).union(this.hand.bounds);
+    const bounds = new Box3().setFromObject(this.solids).union(this.sketch.bounds).union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds).union(this.hand.bounds).union(this.hips.bounds);
     // An empty document keeps the current navigation.
     if (!bounds.isEmpty()) {
       const covered = this.covered();
@@ -1139,7 +1151,7 @@ export class SceneController {
     this.solids.updateMatrixWorld(true);
     const bounds = new Box3();
     this.meshes.forEach((mesh, i) => { if (!this.parts[i].carried) bounds.expandByObject(mesh); });
-    bounds.union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds).union(this.hand.bounds);
+    bounds.union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds).union(this.hand.bounds).union(this.hips.bounds);
     if (bounds.isEmpty()) return;
     this.camera.updateMatrixWorld(true);
     const covered = this.covered();
@@ -1180,16 +1192,21 @@ export class SceneController {
   }
 
   /** Look from `direction` at a box, framed as `fit` frames everything, below a bar over the top of the view that
-   * carries `data-covers-view`: how a simulation shows each of its steps. */
+   * carries `data-covers-view` and right of one down its left side that carries `data-covers-left`: how a simulation
+   * shows each of its steps. */
   frameBox(box: { min: Vec3; max: Vec3 }, direction: Vec3): void {
     orientCamera(this.camera, this.controls.target, direction);
+    const view = this.canvas.getBoundingClientRect();
     const bar = this.canvas.parentElement?.querySelector('[data-covers-view]')?.getBoundingClientRect();
-    const top = bar ? Math.max(0, Math.min(this.height / 2, bar.bottom - this.canvas.getBoundingClientRect().top)) : 0;
+    const top = bar ? Math.max(0, Math.min(this.height / 2, bar.bottom - view.top)) : 0;
+    const side = this.canvas.parentElement?.querySelector('[data-covers-left]')?.getBoundingClientRect();
+    const left = side?.width ? Math.max(0, Math.min(this.width / 2, side.right - view.left)) : 0;
     const covered = this.covered();
     const height = this.height - covered.bottom - top;
-    this.controls.target.copy(fitCamera(this.camera, new Box3(new Vector3(...box.min), new Vector3(...box.max)), (this.width - covered.right) / height));
+    this.controls.target.copy(fitCamera(this.camera, new Box3(new Vector3(...box.min), new Vector3(...box.max)), (this.width - covered.right - left) / height));
     const perPixel = (this.camera.top - this.camera.bottom) / height;
     this.camera.right += covered.right * perPixel;
+    this.camera.left -= left * perPixel;
     this.camera.bottom -= covered.bottom * perPixel;
     this.camera.top += top * perPixel;
     this.camera.updateProjectionMatrix();
@@ -1881,6 +1898,7 @@ export class SceneController {
     this.layout.dispose();
     this.measure.dispose();
     this.hand.dispose();
+    this.hips.dispose();
     this.controls.dispose();
     this.endDrag(false);
     this.endStroke(false);
