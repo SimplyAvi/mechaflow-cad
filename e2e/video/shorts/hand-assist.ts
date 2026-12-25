@@ -195,7 +195,9 @@ export const handAssist: Actions = {
       await sentence(page, 0, 0);
       await palmSide(page);
       await sentence(page, 1);
-      await page.mouse.move(720, 690, { steps: 12 });
+      // The pointer comes to rest on the background just under the palm: over the palm itself, the pick would go through
+      // the skin and light the back-of-hand lining, naming it over the palm as the words say the palm is clear.
+      await page.mouse.move(640, 800, { steps: 12 });
     },
     check: async ({ page, expect }) => {
       // Turned to the palm side, the labels of the parts on the back are left out: through the arm, they would seem to name
@@ -203,6 +205,8 @@ export const handAssist: Actions = {
       for (const label of ['Cables', 'Constant-force springs', 'Back-of-hand piece', 'Thumb strap']) {
         await expect(page.locator('.hand-labels').getByText(label, { exact: true })).toBeHidden();
       }
+      // No part is lit or named under the pointer.
+      await expect(page.getByRole('status', { name: 'Relationship' })).toBeHidden();
     },
   },
 
