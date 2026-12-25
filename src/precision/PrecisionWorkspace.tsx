@@ -539,11 +539,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const measuredView = useMemo(() => measure.reference && !measure.hidden && !sketching && !hipsOpen ? measureView(measure.reference, measuredFocus, unitsFor(system)) : null,
     [measure.reference, measure.hidden, sketching, hipsOpen, measuredFocus, system]);
   const measuredArm = Boolean(measuredView?.bounds);
-  // The person a whole-arm design is for, standing in the view: with the hand drawn, it is joined at the designed arm's wrist.
+  // The person a whole-arm design is for, standing in the view, sized from the measured arm: with the hand drawn, it is
+  // joined at the designed arm's wrist.
   const wearer = useMemo(() => {
     if (activeDocument?.kind !== 'assembly' || measure.hidden || sketching || hipsOpen) return null;
-    const reference = measure.reference && handSizesOf(measure.reference) ? measure.reference : null;
-    return wearerOf(activeDocument, reference);
+    return wearerOf(activeDocument, measure.reference);
   }, [activeDocument, measure.reference, measure.hidden, sketching, hipsOpen]);
   const hasContent = extruding || settled.length > 0 || drawnLayout || measuredArm || Boolean(wearer) || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
@@ -845,7 +845,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const handView = handRun && forearm ? simView(handRun.scene, handRun.state, forearm, measure.showBones) : restHand;
   // In the cup grab the person sits at the table the simulation draws, so the standing body gives way.
   const standing = useMemo(() => wearer && !simulating ? {
-    body: { posed: wearer.posed, side: wearer.side, trim: wearer.armFrame ? { side: wearer.side, keepMm: BODY_FOREARM_KEPT_MM } : null },
+    body: { posed: wearer.posed, side: wearer.side, trim: wearer.forearmToMm !== null ? { side: wearer.side, keepMm: BODY_FOREARM_KEPT_MM } : null },
     armFrame: wearer.armFrame,
   } : null, [wearer, simulating]);
   const showHand = useEffectEvent(() => scene.current?.setHand(handView, standing));

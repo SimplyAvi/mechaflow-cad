@@ -121,6 +121,16 @@ describe('the person an arm assist design is for', () => {
     }
   });
 
+  it('sizes the body from a measured arm with no hand sizes, and cuts no forearm for a lifelike hand that is not drawn', () => {
+    // Sample arm 12 with its hand left unmeasured: its forearm is still 267 mm, so the body still meets the drawn layout.
+    const design = drawnFor('arm-12', 'left'), reference = { ...design.measuredReference!, hand: undefined };
+    const wearer = wearerOf(design, reference)!, joints = armJoints(wearer.posed, 'left');
+    expectNear(joints.elbow, [UPPER_ARM_MM, 0, 1432]);
+    expectNear(joints.wrist, [UPPER_ARM_MM + 267, 0, 1432]);
+    expectNear(new Vector3(0, 0, AXIS_HEIGHT_MM).applyMatrix4(wearer.armFrame!).toArray(), [UPPER_ARM_MM + 267, 0, 1432]);
+    expect(wearer.forearmToMm).toBeNull();
+  });
+
   it('stands a body sized from the standard proportions before an arm is measured, the arm level forward', () => {
     const blank = withPerson(newAssembly('Arm'), personBrief(WHOLE_ARM, 'right'));
     const wearer = wearerOf(blank, null)!, joints = armJoints(wearer.posed, 'right');

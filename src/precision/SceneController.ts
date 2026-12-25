@@ -1122,7 +1122,7 @@ export class SceneController {
   setHand(view: HandView | null, wearer: { body: BodyView; armFrame: Matrix4 | null } | null = null): void {
     this.body.set(wearer?.body ?? null);
     this.measure.setFrame(wearer?.armFrame ?? null);
-    this.hand.setFrame(wearer?.armFrame ?? null);
+    this.hand.setFrame(view ? wearer?.armFrame ?? null : null);
     this.hand.set(view);
     this.invalidate();
   }

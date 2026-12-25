@@ -12,6 +12,7 @@ import { HEIGHT_OF, LENGTH_OF } from '../../body/proportions';
 import type { AssemblyDocument, MeasuredReference, PersonBrief, Proposal } from '../../precision/documents';
 import { AXIS_HEIGHT_MM, drawableReadings } from '../armShape';
 import { CUFF_RECIPE, placedCuff } from '../cuff';
+import { handSizesOf } from '../hand/handShape';
 import { HAND_RECIPE, placedHandAssist } from '../hand/parts';
 import { UPPER_ARM_RATIO } from './cuffs';
 import { sizesOf } from './machine';
@@ -35,13 +36,13 @@ const transposed = (t: Turn): Turn => [[t[0][0], t[1][0], t[2][0]], [t[0][1], t[
 export function wearerSize(reference: MeasuredReference | null, person: Pick<PersonBrief, 'heightMm'>): BodySize {
   const H = person.heightMm;
   if (!reference) return { heightMm: H, arm: proportionalArm(H) };
-  const sizes = sizesOf(reference, person), readings = drawableReadings(reference.readings);
+  const sizes = sizesOf(reference, person), readings = drawableReadings(reference.readings), hand = handSizesOf(reference);
   const widest = readings.length ? Math.max(...readings.map(item => item.circumferenceMm)) : undefined;
   return {
     heightMm: H,
     arm: {
-      upperArmMm: sizes.upperMm, forearmMm: sizes.foreMm, handMm: reference.hand?.lengthMm ?? LENGTH_OF.hand * H,
-      forearmGirthMm: widest, upperArmGirthMm: widest === undefined ? undefined : widest * UPPER_ARM_RATIO, handBreadthMm: reference.hand?.breadthMm ?? undefined,
+      upperArmMm: sizes.upperMm, forearmMm: sizes.foreMm, handMm: hand?.lengthMm ?? LENGTH_OF.hand * H,
+      forearmGirthMm: widest, upperArmGirthMm: widest === undefined ? undefined : widest * UPPER_ARM_RATIO, handBreadthMm: hand?.breadthMm,
     },
   };
 }
@@ -79,9 +80,10 @@ export interface Wearer {
   posed: PosedBody;
   side: Side;
   /** From the arm coordinates the lifelike hand and the measured forearm are drawn in to the world, or null with no arm
-   * measured, when the body's own forearm and hand are drawn. */
+   * measured. */
   armFrame: Matrix4 | null;
-  /** How far from the wrist crease the lifelike forearm is drawn, to meet the body's. */
+  /** How far from the wrist crease the lifelike forearm is drawn, to meet the body's, which is cut there; or null when
+   * the measured arm has no usable hand sizes, so no lifelike hand is drawn and the body keeps its own forearm and hand. */
   forearmToMm: number | null;
 }
 
@@ -111,5 +113,5 @@ export function wearerOf(assembly: AssemblyDocument, reference: MeasuredReferenc
   // The arm's middle line is AXIS_HEIGHT_MM above the arm coordinates' floor; it runs through the body's wrist joint.
   const origin = new Vector3(...frame.origin).addScaledVector(z, -AXIS_HEIGHT_MM);
   const armFrame = new Matrix4().makeBasis(x, y, z).setPosition(origin);
-  return { posed, side, armFrame, forearmToMm: size.arm.forearmMm - HAND_FOREARM_SHORT_MM };
+  return { posed, side, armFrame, forearmToMm: handSizesOf(reference) ? size.arm.forearmMm - HAND_FOREARM_SHORT_MM : null };
 }

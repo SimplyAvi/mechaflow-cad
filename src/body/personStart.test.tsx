@@ -1,6 +1,7 @@
 // Starting a design for a person, and for standard robotics, from the first screen: the body outline, how the size is taken,
 // what the design keeps, and what the Checks panel lists. See docs/body-outline.md.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Vector3, type Matrix4 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PrecisionWorkspace from '../precision/PrecisionWorkspace';
 import { parseDocument } from '../precision/documentFile';
@@ -8,7 +9,11 @@ import { inProcessKernel } from '../test/inProcessKernel';
 import { memoryProject } from '../test/memoryDirectory';
 import { REGIONS } from './regions';
 
-vi.mock('../precision/SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({}) }));
+/** The person standing in the view, as the workspace last handed it to the scene. */
+const scene = vi.hoisted(() => ({ wearer: null as { body: { trim: unknown }; armFrame: Matrix4 | null } | null }));
+vi.mock('../precision/SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({
+  setHand: (_view: unknown, wearer: typeof scene.wearer) => { scene.wearer = wearer; },
+}) }));
 
 const workspace = async () => {
   const memory = memoryProject();
@@ -254,6 +259,30 @@ describe('designing for a person', () => {
     const measure = await screen.findByRole('complementary', { name: 'Measure' });
     expect(within(measure).getByRole('radio', { name: 'Left' })).toBeChecked();
     expect(documentName()).toHaveValue('Left wrist');
+  });
+
+  it('wears an arm measured with a tape but no hand sizes at the standing person\'s wrist, the body keeping its own hand', async () => {
+    await workspace();
+    press('Design for a person');
+    for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers']) press(region, parts());
+    next();
+    fireEvent.click(screen.getByRole('radio', { name: 'Left' }));
+    fireEvent.click(screen.getByRole('button', { name: /Measure their arm/ }));
+    const measure = await screen.findByRole('complementary', { name: 'Measure' });
+    // Two forearm readings from the tape, distance from the wrist, around and across, mm; the hand is not measured yet.
+    for (const [row, values] of [[1, ['15', '165', '58']], [2, ['120', '235', '74']]] as const) {
+      ['distance from wrist', 'around', 'width'].forEach((name, i) =>
+        fireEvent.change(within(measure).getByRole('textbox', { name: `Reading ${row}, ${name}` }), { target: { value: values[i] } }));
+    }
+    await waitFor(() => expect(scene.wearer?.armFrame).toBeTruthy());
+    // The measured rings go on the body's forearm, its arm level forward before the arm is drawn: the shoulder at 81.8% of
+    // 1750 mm, the upper arm and forearm 18.6% and 14.6% of it long, each rounded to the millimetre by the standard.
+    const wrist = new Vector3(0, 0, 60).applyMatrix4(scene.wearer!.armFrame!);
+    expect(Math.abs(wrist.x - (325.5 + 255.5))).toBeLessThan(1.5);
+    expect(Math.abs(wrist.y)).toBeLessThan(1);
+    expect(Math.abs(wrist.z - 1431.5)).toBeLessThan(1);
+    // No lifelike hand is drawn without the hand's sizes, so the body's own forearm and hand stay whole.
+    expect(scene.wearer!.body.trim).toBeNull();
   });
 
   it('sizes a part with no photo measuring from the standard proportions at a height, and keeps the height', async () => {
