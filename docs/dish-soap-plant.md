@@ -85,15 +85,15 @@ The steps follow the ISA-88 procedural model: each batch runs a procedure of uni
 
 ### Neutralisation in R-311
 
-6. **Charge water.** 3,500 kg of purified water at 25 °C through the dosing skid WD-301's mass flow meter.
-7. **Charge caustic.** 318 kg of 50% caustic soda, caustic into water and never the reverse ([caustic soda][cameo-naoh]). This is 2% more than the LABSA's certificate acidity needs (1,200 kg × 0.130 = 156 kg of NaOH, 312 kg of 50% solution), so the premix ends slightly alkaline and no free sulfonic acid reaches the mixer.
-8. **Dose acid under cooling.** 1,200 kg of LABSA, dosed under agitation with chilled glycol on the jacket. The neutralisation is strongly exothermic ([US4153625][us4153625]): a strong acid and base release 57 to 58 kJ per mole of water formed ([LibreTexts][neutralisation-heat]), about 222 MJ for this charge, enough to raise the 5,018 kg charge by about 11 K if no heat were removed. The dosing rate is set by the temperature: the skid slows the acid above 45 °C and stops it at 55 °C, and the safety controller closes the acid valve at 60 °C (all *estimate*; the continuous process in [US4153625][us4153625] runs at 50 to 100 °C, and the plant keeps well below to protect the SLES that follows). Heat-sensitive additives never go into the hot premix ([Bran+Luebbe AutoBlend][autoblend]).
-9. **Check and hold.** Agitate 15 minutes; the inline pH probe AT-324 confirms the premix is alkaline. The premix (5,018 kg, about 25% sodium LAS) waits in R-311 until M-321 calls for it.
+6. **Charge water.** 2,000 kg of purified water at 25 °C through the dosing skid WD-301's mass flow meter.
+7. **Charge caustic.** 318 kg of 50% caustic soda (159 kg of NaOH), caustic into water and never the reverse ([caustic soda][cameo-naoh]). The LABSA's sulfonic acid and free sulfuric acid need 157.3 kg of NaOH (see [Inside R-311](#inside-r-311)), so the caustic is about 1% in excess: the premix ends slightly alkaline and no free sulfonic acid reaches the mixer. Diluting the caustic warms the water too, and the acid waits until the jacket has it below 30 °C (*estimate*).
+8. **Dose acid under cooling.** 1,200 kg of LABSA, dosed under agitation with chilled glycol on the jacket. The neutralisation is strongly exothermic ([US4153625][us4153625]): a strong acid and base release 57 to 58 kJ per mole of water formed ([LibreTexts][neutralisation-heat]), about 224 MJ for this charge, enough to raise the 3,518 kg charge by about 18 K if no heat were removed, from below 30 °C to well past 40 °C. The dosing rate is set by the temperature: the skid slows the acid above 35 °C and stops it at 38 °C, and the safety controller closes the acid valves at 40 °C (all *estimate*). With the jacket working the batch stays near 30 to 33 °C (*estimate*), so the trip is reached only when the cooling is lost and the skid's own slowing and stopping fail too. The whole reaction's heat cannot boil the batch, so the trip protects the premix and the SLES it meets next rather than the vessel; the continuous process in [US4153625][us4153625] runs at 50 to 100 °C, and the plant keeps well below. Heat-sensitive additives never go into the hot premix ([Bran+Luebbe AutoBlend][autoblend]).
+9. **Check and hold.** Agitate 15 minutes; the inline pH probe AT-324 confirms the premix is alkaline. The premix (3,518 kg, about 35% sodium LAS) waits in R-311 until M-321 calls for it.
 
 ### Blending in M-321
 
-10. **Charge water.** 2,822 kg of purified water at 30 °C.
-11. **Transfer premix.** The 5,018 kg premix from R-311 by the lobe pump P-312.
+10. **Charge water.** 4,322 kg of purified water at 30 °C.
+11. **Transfer premix.** The 3,518 kg premix from R-311 by the lobe pump P-312.
 12. **Add SLES paste.** 1,200 kg of SLES 70% slowly under agitation, with the high-shear mixer HS-321 recirculating through its loop and returning below the liquid surface. The paste always goes into water, never water onto paste, and the blend stays well below 27% SLES, because between about 30 and 60% the paste passes through a stiff gel that stalls agitators and traps air ([Silverson][silverson-sles], [Texapon N 70][texapon], [STEOL CS-270][steol]). Air raises the viscosity too, so the return stays submerged.
 13. **Add betaine.** 500 kg of CAPB 30%.
 14. **Cool and add minors.** Cool to below 35 °C (*estimate*), then add the preservative (10 kg), fragrance (30 kg) and dye solution (10 kg) from the day tanks.
@@ -116,10 +116,10 @@ Mass is conserved at every step: what goes into a vessel either stays in it, lea
 
 | Stream | Into R-311, kg | Into M-321, kg | Total, kg |
 | --- | ---: | ---: | ---: |
-| Purified water | 3,500 | 2,822 | 6,322 |
+| Purified water | 2,000 | 4,322 | 6,322 |
 | Sodium hydroxide 50% | 318 | | 318 |
 | LABSA 96% | 1,200 | | 1,200 |
-| Premix from R-311 | | 5,018 | (internal) |
+| Premix from R-311 | | 3,518 | (internal) |
 | SLES 70% | | 1,200 | 1,200 |
 | CAPB 30% | | 500 | 500 |
 | Brine 25% | | 400 | 400 |
@@ -127,13 +127,13 @@ Mass is conserved at every step: what goes into a vessel either stays in it, lea
 | Preservative | | 10 | 10 |
 | Fragrance | | 30 | 30 |
 | Dye solution 1% | | 10 | 10 |
-| **Total** | **5,018** | **10,000** | **10,000** |
+| **Total** | **3,518** | **10,000** | **10,000** |
 
 ### Inside R-311
 
-The LABSA's 1,200 kg is 1,156.8 kg of sulfonic acid (3,615 mol at 320 g/mol), 15.6 kg of free sulfuric acid (159 mol), 20.4 kg of free oil and the rest water ([LABSA data sheet][labsa]: 96.4% active, 1.3% free sulfuric acid, 1.7% free oil). The certificate's total acidity of 130 mg NaOH per gram calls for 156.0 kg of NaOH (3,900 mol); 159.0 kg is charged (3,975 mol). The reaction turns the acids into 1,236 kg of sodium LAS and 22.6 kg of sodium sulfate and forms 70.3 kg of water, all inside the same 5,018 kg: neutralisation changes what the mass is, not how much there is. The 75 mol of caustic left over is taken up in M-321 by the citric acid (5.0 kg, 26 mol, which can take 78 mol), leaving sodium citrate.
+The LABSA's 1,200 kg is 1,156.8 kg of sulfonic acid (3,615 mol at 320 g/mol), 15.6 kg of free sulfuric acid (159 mol, each giving up two protons), 20.4 kg of free oil and 7.2 kg of water ([LABSA data sheet][labsa]: 96.4% active, 1.3% free sulfuric acid, 1.7% free oil). Together the acids carry 3,933 mol of acid, which takes 157.3 kg of NaOH; 159.0 kg is charged (3,975 mol), about 1% more. This agrees with the data sheet's total acidity of 130 mg NaOH per gram: the composition gives 131 mg/g. The reaction turns the acids into 1,236 kg of sodium LAS and 22.6 kg of sodium sulfate and forms 70.9 kg of water, all inside the same 3,518 kg: neutralisation changes what the mass is, not how much there is. The 42 mol (1.7 kg) of caustic left over is taken up in M-321 by the citric acid (5.0 kg, 26 mol, which can take 78 mol), leaving sodium citrate.
 
-Heat: 3,900 mol × 57 kJ/mol = 222 MJ. With a heat capacity of 3.9 kJ/(kg·K) (*estimate* for a dilute surfactant slurry) the charge would rise 11.4 K with no cooling; dosing the acid over 38 minutes asks about 100 kW of the jacket, inside the chiller's duty (see [CH-711](#ch-711-glycol-chiller)).
+Heat: 3,933 mol × 57 kJ/mol = 224 MJ. With a heat capacity of 3.6 kJ/(kg·K) (*estimate* for a 35% surfactant paste) the charge would rise 17.7 K with no cooling; dosing the acid over 38 minutes asks about 100 kW of the jacket, inside the chiller's duty (see [CH-711](#ch-711-glycol-chiller)).
 
 ### Out of the batch
 
@@ -331,11 +331,11 @@ Each data sheet gives the machine's purpose, capacity and rate, materials of con
 #### R-311 neutralisation reactor
 
 - **Purpose:** neutralises LABSA with caustic into the sodium LAS premix, under cooling.
-- **Capacity and rate:** 6 m³ (a 5,018 kg charge fills it to about 80%); about 1.5 hours a premix.
+- **Capacity and rate:** 4.5 m³ (a 3,518 kg charge fills it to about 75%); about 1.5 hours a premix.
 - **Materials:** 316L stainless steel, dished ends, glycol cooling jacket; agitator A-311 with a pitched-blade turbine and a double mechanical seal.
 - **Drive and power:** A-311 11 kW with gearbox and variable speed drive.
 - **Instruments and signals:** two product temperature sensors (TT-311A to the controller, TT-311B to the safety controller), radar level LT-311, load cells WT-311, recirculation pH AT-311, jacket glycol flow FT-312 and inlet and outlet temperatures TT-312 and TT-313, agitator current and speed, manway switch ZS-311.
-- **Interlocks:** acid dosing needs the agitator proven running, glycol flowing, the water and caustic charged and the temperature under 45 °C; the acid slows above 45 °C and stops at 55 °C; the safety controller closes both acid block valves and stops P-112 at 60 °C or at high-high level; the agitator stops when the manway opens.
+- **Interlocks:** acid dosing needs the agitator proven running, glycol flowing, the water and caustic charged and the temperature under 30 °C; the acid slows above 35 °C and stops at 38 °C; the safety controller closes both acid block valves and stops P-112 at 40 °C or at high-high level; the agitator stops when the manway opens.
 - **Failure modes:** jacket fouling (less heat removed); agitator gearbox and bearing wear; agitator seal leak; temperature sensor drift; pH probe drift.
 - **Maintenance:** by the agitator, seal, gearbox and instrument plans; vessel inspection every two years under a confined-space permit.
 - **Hazards:** corrosive contents, heat, rotating agitator, confined space.
@@ -721,7 +721,7 @@ Each failure mode below is named with its ISO 14224 failure mode code, so the pl
 | TK-112 LABSA | Heating loss or overheating (PDE) | Product temperature | Below 30 or above 45 °C | Below 25 or above 50 °C | Heating valve closes above 50 °C | Storage at 30 to 40 °C ([LABSA data sheet][labsa]); limits *estimate* |
 | TK-113 caustic | Heat tracing failure (FTF) | Product and line temperature, tracing current | Below 20 °C | Below 15 °C | P-113 blocked below 15 °C | A 51% solution starts to crystallise at 12.3 °C and a 52.6% one at about 22 °C ([Wikipedia][naoh-wiki]); limits *estimate* |
 | R-311 | Jacket fouling (IHT, degraded) | Heat transfer coefficient UA from glycol flow and the four temperatures, against clean | 85% of clean | 75% of clean | Clean the jacket | *Estimate*; Alfa Laval cleans exchangers on monitored condition, not a fixed interval ([Alfa Laval][phe-alfa]) |
-| R-311 | Temperature excursion while dosing acid (process) | TT-311A and TT-311B | 45 °C, acid slows | 55 °C, acid stops | 60 °C, the safety controller closes both acid valves | *Estimate* (see step 8 of [Process steps](#process-steps)); runaway protection by independent trips ([HSE][hse-reaction]) |
+| R-311 | Temperature excursion while dosing acid (process) | TT-311A and TT-311B | 35 °C, acid slows | 38 °C, acid stops | 40 °C, the safety controller closes both acid valves | *Estimate* (see step 8 of [Process steps](#process-steps)); an independent trip catches a cooling loss the control did not stop ([HSE][hse-reaction]) |
 | R-311 | Temperature sensor drift (AIR) | TT-311A against TT-311B | 1.0 °C apart | 2.0 °C apart | Calibrate both | *Estimate* |
 | WD-301 | Coriolis meter zero drift (AIR, incipient) | Metered mass against the receiving vessel's load cells, per charge | 0.5% apart | 1.0% apart | Verify the meter, re-zero | *Estimate* |
 | WD-301 and WT-321 | Load cell drift (AIR, incipient) | Check against a test weight or a metered water charge | Half the allowed error | The allowed error | Recalibrate | OIML R76 class III allowed errors of ±0.5e to ±1.5e at verification, twice that in service ([OIML R76-1][oiml-r76]) |
@@ -981,7 +981,7 @@ The safety controller SIS-802 is separate from the process controller PLC-801 an
 
 | Function | Sensor | Action | Reset |
 | --- | --- | --- | --- |
-| R-311 high-high temperature | TT-311B, independent of the control sensor | Both acid block valves close and P-112 stops | Supervisor-approved restart once below 50 °C |
+| R-311 high-high temperature | TT-311B, independent of the control sensor | Both acid block valves close and P-112 stops | Supervisor-approved restart once below 35 °C |
 | High-high level on every tank | Independent level switch, at least 75 mm above the high alarm | The inlet valve closes and the feeding pump stops | Operator, after the level falls; proof tested yearly ([API 2350][api2350]) |
 | Emergency stop | Mushroom buttons on every machine and along the line | Stop category 0 or 1 for the zone | Releasing the button never restarts; the operator resets, then starts as a separate action ([Directive 2006/42/EC][mach-directive]) |
 | Guard doors | Coded interlock switches | The machine stops (category 1) and cannot start while open | Operator reset after closing, then a separate start |
@@ -1053,7 +1053,7 @@ Each item below is easy to overlook when planning a plant from its main machines
 | 1 | Checking a delivery before it goes into a tank | A tanker of the wrong material, or a good material into the wrong tank, spoils a whole tank or, with acid into caustic, boils violently | Quality samples each tanker and checks it against its certificate of analysis before unloading; the unloading station has a dedicated coupling per material and the transfer starts only when the selected tank matches the delivery's material and quality has released it |
 | 2 | Caustic soda freezing | 50% sodium hydroxide starts to crystallise at about 12 °C, and a slightly stronger delivery at about 22 °C, blocking lines and pumps ([Wikipedia][naoh-wiki]) | TK-113 and its lines are heat traced, with a low temperature warning and alarm |
 | 3 | The gel phase of the main surfactant | Diluting 70% sodium laureth sulfate paste passes through a very thick gel range, which stalls agitators and traps air | The recipe adds the paste to water under agitation, never water to paste, and the mixer's motor current is watched during that phase |
-| 4 | The heat of neutralisation | Sulfonic acid and caustic soda give off heat; dosing too fast boils the batch or damages the vessel's lining | Acid dosing is slowed by the reactor's temperature, stopped at high temperature and tripped at high-high temperature by the safety controller |
+| 4 | The heat of neutralisation | Sulfonic acid and caustic soda give off heat; dosed too fast or with the cooling lost, the premix overheats and can end off specification | Acid dosing is slowed by the reactor's temperature and stopped at high temperature; if the cooling fails and that control does not stop the acid, the safety controller trips it at high-high temperature |
 | 5 | Bacteria in the product | Cleaning products, dish soap among them, have been recalled for bacteria such as *Pseudomonas* and *Burkholderia* ([CPSC, The Laundress][recall-laundress]) | Purified water is filtered, treated by reverse osmosis and UV and kept circulating; each batch is tested for microbes before it ships; the preservative's efficacy is tested |
 | 6 | Air in the product | Foam and air make light fills, short weights and bottles that look underfilled | A deaerator before the holding tanks, and the filler fills from the bottom |
 | 7 | Short weight | Selling by volume is regulated: the average must reach the nominal and few bottles may fall below the tolerable negative error ([GOV.UK][packers-rules]) | The checkweigher weighs every bottle, rejects short ones and feeds a control chart with run rules that quality acts on |
@@ -1144,7 +1144,7 @@ The dish soap plant is built on the shared plant simulation layer in `src/plant/
 | `BufferDef` with `kind: 'storage'` | Empty bottles, caps, labels, case blanks and film; rejected bottles; finished pallets |
 | `SourceDef` | Each raw material delivery into its bulk tank, town water into F-201, and the packaging materials. The layer's sources top up after every take and never run dry, which suits packaging; raw materials need deliveries with lots (addition 4) |
 | `StationDef` | Each machine or group that turns one thing into another: water treatment, the brine dissolver, R-311, M-321, the transfer through F-331 and DA-341, each packaging machine, WW-601 |
-| `inputs` and `output` | The recipe: R-311 takes 3,500 kg water, 318 kg caustic and 1,200 kg LABSA and makes one 5,018 kg premix; M-321 takes the premix, 2,822 kg water, SLES, CAPB, brine and the minors and makes one 10,000 kg batch; the filler takes 0.52 kg from a holding tank and makes one bottle; the case packer takes 12 bottles and one erected case and makes one case. Every station's make equals the sum of its takes by mass, so mass is conserved by construction |
+| `inputs` and `output` | The recipe: R-311 takes 2,000 kg water, 318 kg caustic and 1,200 kg LABSA and makes one 3,518 kg premix; M-321 takes the premix, 4,322 kg water, SLES, CAPB, brine and the minors and makes one 10,000 kg batch; the filler takes 0.52 kg from a holding tank and makes one bottle; the case packer takes 12 bottles and one erected case and makes one case. Every station's make equals the sum of its takes by mass, so mass is conserved by construction |
 | `EquipmentDef` | The machines inside a station: A-311, the jacket and TT-311A and B in R-311; A-321, HS-321, AT-323, AT-324 and WT-321 in M-321; each pump in the station it feeds (`kind: 'pump'`); the 24 filling heads as one group (`count: 24`) |
 | `SignalDef` and wear failure modes | Each row of [Failure modes and their limits](#failure-modes-and-their-limits) that grows with use: bearing vibration, seal pot level, bag filter differential pressure, RO normalised flow, UV intensity, cap torque, fill spread. `warn` is the table's warning limit, `limit` the alarm at which the mode happens, and `basis` carries the table's source or the word estimate |
 | Random failure modes | Sudden failures with their mean time between failures: a bag burst, a reject mechanism failure, a power supply failure, a burst hose |
@@ -1243,7 +1243,7 @@ Each decision below says what was chosen and why. Where a published source settl
 | 2 | The plant definition is written once the layer has landed on `main`, not alongside this document | The layer is still being built on its own branch; writing the definition against code that is still changing would mean writing it twice. The additions it needs are listed in [How the plant maps onto the shared plant layer](#how-the-plant-maps-onto-the-shared-plant-layer) |
 | 3 | The product is a 22% active hand dishwashing liquid of LAS, SLES and CAPB in a 500 mL bottle, 12 to a case | The most common surfactant system in the category, inside the published range ([The product](#the-product)); 500 mL is a common retail size |
 | 4 | Batches of 10 t, with a separate neutralisation reactor before the main mixer | Most liquid detergent plants are batch plants; the reactor keeps the heat and the corrosive raw materials in one small cooled vessel and lets the next premix be made while the mixer finishes. A continuous plant ([Bran+Luebbe AutoBlend][autoblend]) suits larger outputs of fewer products |
-| 5 | LABSA is neutralised with 2% excess caustic, then citric acid brings the pH back | A small excess makes sure no free acid is left; the citric acid turns the excess into sodium citrate and sets the pH ([Recipe](#recipe)) |
+| 5 | LABSA is neutralised with about 1% excess caustic, then citric acid brings the pH back | A small excess makes sure no free acid is left; the citric acid turns the excess into sodium citrate and sets the pH ([Recipe](#recipe)) |
 | 6 | Tanks are measured in kilograms in the simulation, with litres shown from density | The recipe and the mass balance are by mass, so mass is conserved exactly from tanker to pallet |
 | 7 | Caustic soda is kept above 20 °C | Near 50% it starts to crystallise at about 12 °C, and at about 22 °C if slightly stronger ([Wikipedia][naoh-wiki]) |
 | 8 | Hot water at most 60 °C heats the plant, with no steam boiler | SLES paste is warmed with water at most 60 °C, never steam ([Texapon N 70 specification][texapon-spec]); no other step needs steam, and a boiler would add its own hazards and inspections |
@@ -1270,6 +1270,7 @@ Each decision below says what was chosen and why. Where a published source settl
 | 29 | The plant view uses option A, the process flow, with option B as a drawer and options C and D as tabs | Chosen when the preview was reviewed; reasons in [The chosen layout](#the-chosen-layout) |
 | 30 | The plant's videos are their own numbered series, `soap-plant`, starting at 01 | They stay apart from the project's other video series |
 | 31 | Every figure is sourced or marked *estimate*; standards that are sold are read through published summaries | So a reader can tell what rests on a source and what on judgement, and a better figure can replace an estimate later |
+| 32 | R-311 makes a 35% premix from 2,000 kg of water; the rest of the water goes into M-321 | The smaller charge warms about 18 K on the reaction's whole heat, so a cooling loss can reach the 40 °C trip; with 3,500 kg it warmed about 11 K and the trip guarded nothing. The trip protects the premix's quality, since the heat cannot boil the batch (*estimate*) |
 
 ## Sources
 
