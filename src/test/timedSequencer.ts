@@ -5,6 +5,12 @@ import { join, relative, sep } from 'node:path';
 /** Each test file's seconds, by its path from the repository root, as `npm run test:times` last measured them. */
 export const FILE_SECONDS = 'src/test/fileSeconds.json';
 
+/**
+ * What a file costs to start besides its tests, which the record leaves out: vitest's import, setup and environment
+ * times came to about 2 s a file on CI. Without it the files that take no time at all would all go to one part.
+ */
+export const START_SECONDS = 2;
+
 type Spec = { moduleId: string };
 type Context = { config: { root: string; shard?: { index: number; count: number } } };
 
@@ -45,7 +51,7 @@ export class TimedSequencer {
   private timed<T extends Spec>(specs: readonly T[]) {
     return specs.map(spec => {
       const path = relative(this.ctx.config.root, spec.moduleId).split(sep).join('/');
-      return { spec, path, seconds: this.seconds(path) };
+      return { spec, path, seconds: START_SECONDS + this.seconds(path) };
     }).sort((a, b) => b.seconds - a.seconds || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   }
 }
