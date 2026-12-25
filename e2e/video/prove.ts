@@ -36,8 +36,12 @@ const savedNamed = async (context: StepContext, name: string): Promise<void> => 
   await rest(context.page);
 };
 
-/** A hole through a face of the part on screen, at a point on that face. */
+/** A hole through a face of the part on screen, at a point on that face, made once the part's tree lists it. */
 const drill = async (page: Page, face: string, x: number, y: number, diameter: number): Promise<void> => {
+  // Not the footer's Hole made: after the first hole it already says so while the next is still being checked, and a
+  // save meanwhile changes the part, so the app refuses that hole and the part is kept without it.
+  const holes = (await featureTree(page)).getByRole('button', { name: /^Hole \d+\b/ });
+  const made = await holes.count();
   await documentCommand(page, 'Hole').click();
   await page.getByRole('combobox', { name: 'Start face' }).selectOption({ label: face });
   await openExactValues(page);
@@ -46,7 +50,7 @@ const drill = async (page: Page, face: string, x: number, y: number, diameter: n
   await type(page.getByRole('textbox', { name: /Center [YZ]/ }), String(y));
   await type(page.getByRole('textbox', { name: /Diameter/ }), String(diameter));
   await page.getByRole('button', { name: 'Create hole' }).click();
-  await expect(page.getByRole('contentinfo')).toContainText('Hole made');
+  await expect(holes).toHaveCount(made + 1);
 };
 
 /** Models a plastic bar in an empty node of the tree, with the pivot holes it turns about, and comes back to the design. How it is
