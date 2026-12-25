@@ -26,11 +26,11 @@ export const personOf = (sim: Simulation, id: string): PersonDef => {
   return found;
 };
 
-/** The work order a person has been sent to and not yet seen closed: a technician has one job at a time. */
 /** A repair done at the station but not yet tested, which holds back the approval of the station's restart. */
 const untestedRepair = (sim: Simulation, station: string): WorkOrder | undefined =>
   sim.workOrders.find(order => order.station === station && order.kind !== 'jam' && order.state === 'repaired');
 
+/** The work order a person has been sent to and not yet seen closed: a technician has one job at a time. */
 export const jobOf = (sim: Simulation, person: string): WorkOrder | undefined =>
   sim.workOrders.find(order => order.assignee === person && order.state !== 'closed');
 
