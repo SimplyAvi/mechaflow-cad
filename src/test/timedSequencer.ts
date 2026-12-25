@@ -7,7 +7,8 @@ export const FILE_SECONDS = 'src/test/fileSeconds.json';
 
 /**
  * What a file costs to start besides its tests, which the record leaves out: vitest's transform, setup, import and
- * environment times came to 1.8 s a file on CI. Without it the files that take no time at all would all go to one part.
+ * environment times came to 1.8 s a file on CI, rounded up here; 1 s or 3 s gives the same parts as 2 s. Without it
+ * the files that take no time at all would all go to one part.
  */
 const START_SECONDS = 2;
 
