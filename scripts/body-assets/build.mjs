@@ -246,7 +246,7 @@ const segments = (() => {
     });
     return best;
   };
-  const count = new Float64Array(GROUPS.length), moment = GROUPS.map(() => [0, 0, 0]);
+  const count = new Float64Array(GROUPS.length), moment = GROUPS.map(() => [0, 0, 0]), square = GROUPS.map(() => [0, 0, 0]);
   for (let y = box[1][0] + GRID / 2; y < box[1][1]; y += GRID) for (let z = box[2][0] + GRID / 2; z < box[2][1]; z += GRID) {
     const crossings = [];
     for (const k of buckets.get(Math.floor(y / cell) * 100000 + Math.floor(z / cell)) ?? []) {
@@ -265,10 +265,16 @@ const segments = (() => {
       const g = nearest([x, y, z]);
       count[g]++;
       moment[g] = add(moment[g], [x, y, z]);
+      square[g] = add(square[g], [x * x, y * y, z * z]);
     }
   }
   const total = count.reduce((s, c) => s + c, 0);
-  return Object.fromEntries(GROUPS.map((g, k) => [g, { share: r4(count[k] / total), centre: mul(moment[k], 1 / count[k]).map(r1) }]));
+  // The radius of gyration about the centre of mass for turning about the y axis, the one a sit-to-stand turns about;
+  // each filled cell adds its own turn, a side squared over six.
+  return Object.fromEntries(GROUPS.map((g, k) => {
+    const c = mul(moment[k], 1 / count[k]), q = mul(square[k], 1 / count[k]);
+    return [g, { share: r4(count[k] / total), centre: c.map(r1), gyrationMm: r1(Math.sqrt(q[0] - c[0] ** 2 + q[2] - c[2] ** 2 + GRID ** 2 / 6)) }];
+  }));
 })();
 
 /* ---- the file ---- */
@@ -325,7 +331,7 @@ const manifest = {
   source: { project: 'makehumancommunity/makehuman', url: 'https://github.com/makehumancommunity/makehuman', commit, license: 'CC0-1.0', files: 'makehuman/data/3dobjs/base.obj (body group), makehuman/data/rigs/default.mhskel, makehuman/data/rigs/default_weights.mhw' },
   heightMm: r1(heightMm), volumeL: r1(volume * 1e-6), densityKgM3: DENSITY, massKg: r1(massKg),
   volumeCubicMm3: volumeCubic.map(c => Number(c.toPrecision(10))),
-  groups: GROUPS.map(name => ({ name, parent: PARENT[name], pivot: pivots[name].map(r1), tip: tips[name].map(r1), massShare: segments[name].share, centre: segments[name].centre })),
+  groups: GROUPS.map(name => ({ name, parent: PARENT[name], pivot: pivots[name].map(r1), tip: tips[name].map(r1), massShare: segments[name].share, centre: segments[name].centre, gyrationMm: segments[name].gyrationMm })),
   sections, behindHipMm: r1(behindHip), besideHipMm: r1(besideHip), frontOfKneeMm: r1(frontOfKnee), besideKneeMm: r1(besideKnee), belowHipMm: r1(belowHip),
   skin: { vertexCount: skin.length, indexCount: triangles.length * 3, layout: skinPack.layout },
 };

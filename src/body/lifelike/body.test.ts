@@ -59,6 +59,15 @@ describe('a body fitted to a person', () => {
     expect(height / body.heightMm).toBeLessThan(0.58);
   });
 
+  it('turns about each segment’s centre of mass as Winter’s segments do', () => {
+    // Winter, table 4.1: the radius of gyration about the centre of mass is 0.302 of the leg's length and 0.323 of the
+    // thigh's. This body's thigh stops at the buttock's fold, which leaves its far mass out: it is held to a quarter.
+    const body = fitBody(skin, PEOPLE[1]!), frames = bodyFrames(body, { turns: {} });
+    const length = (from: GroupName, to: GroupName) => body.pivots[from][2] - body.pivots[to][2];
+    expect(Math.abs(massOf(body, frames, 'shank.L').gyrationMm / (0.302 * length('shank.L', 'foot.L')) - 1)).toBeLessThan(0.1);
+    expect(Math.abs(massOf(body, frames, 'thigh.L').gyrationMm / (0.323 * length('thigh.L', 'shank.L')) - 1)).toBeLessThan(0.25);
+  });
+
   it('is refused for a weight far outside the height’s range', () => {
     expect(fits({ heightMm: 1700, massKg: 130 })).toBe(false);
     expect(() => fitBody(skin, { heightMm: 1700, massKg: 130 })).toThrow();

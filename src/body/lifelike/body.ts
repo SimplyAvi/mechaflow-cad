@@ -23,8 +23,9 @@ export interface BodyManifest {
   heightMm: number; volumeL: number; densityKgM3: number; massKg: number;
   /** The volume the skin holds at the mesh's own height, as a cubic in the girth (fitBody), from the constant term up. */
   volumeCubicMm3: [number, number, number, number];
-  /** Each group's joint, the far end of its middle line, its share of the whole mass and its centre of mass, standing. */
-  groups: { name: GroupName; parent: GroupName | null; pivot: Vec3; tip: Vec3; massShare: number; centre: Vec3 }[];
+  /** Each group's joint, the far end of its middle line, its share of the whole mass, its centre of mass standing, and its
+   * radius of gyration about that centre for a turn about the y axis. */
+  groups: { name: GroupName; parent: GroupName | null; pivot: Vec3; tip: Vec3; massShare: number; centre: Vec3; gyrationMm: number }[];
   sections: Record<'chest' | 'belt' | 'thigh' | 'shank', SkinSection>;
   behindHipMm: number; besideHipMm: number; frontOfKneeMm: number; besideKneeMm: number; belowHipMm: number;
   skin: { vertexCount: number; indexCount: number; layout: Record<'positions' | 'groups' | 'weights' | 'indices', Layout> };
@@ -201,9 +202,11 @@ export function carried(frames: readonly Matrix4[], name: GroupName, point: Vec3
 
 /** A group's mass at the fitted body's weight, and where its centre of mass is in the pose. Each group keeps the share of
  * the mass the mesh gives it (filled on a 10 mm grid at one density), so a heavier body is heavier in the same shares. */
-export function massOf(body: Pick<FittedBody, 'massKg' | 'scale'>, frames: readonly Matrix4[], name: GroupName): { massKg: number; centre: Vec3 } {
+export function massOf(body: Pick<BodySkeleton, 'massKg' | 'scale'>, frames: readonly Matrix4[], name: GroupName): { massKg: number; centre: Vec3; gyrationMm: number } {
   const g = groupAt(name);
-  return { massKg: g.massShare * body.massKg, centre: carried(frames, name, g.centre.map(v => v * body.scale) as Vec3) };
+  // The radius of gyration scales with the height only: for a turn about y it is mostly the segment's length, which the
+  // girth leaves alone.
+  return { massKg: g.massShare * body.massKg, centre: carried(frames, name, g.centre.map(v => v * body.scale) as Vec3), gyrationMm: g.gyrationMm * body.scale };
 }
 
 /** Where a group's joint is in the pose. */
