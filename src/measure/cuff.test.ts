@@ -277,6 +277,7 @@ describe('a cuff open along the palm side', () => {
     expect(cuffLayout(measured, CUFF_DEFAULTS).bottom.length).toBeGreaterThan(0);
   });
 
+  // Builds the shell and the liner with the kernel: about 23 s on a CI runner, and past 30 s on a slow one.
   it('is drawn as the usual cuff and placed turned over about the arm, its middle line on the arm’s', () => {
     const proposed = proposeCuff(arm());
     const turned = accept(editProposal(proposed, proposals(proposed)[0]!.id, { 'cuff.openOn': 'Along the palm side' }));
@@ -291,7 +292,7 @@ describe('a cuff open along the palm side', () => {
     }
     expect(parts(turned).map(part => built(part)).length).toBe(2);
     expect(() => editProposal(proposed, proposals(proposed)[0]!.id, { 'cuff.openOn': 'Along the side' })).toThrow('Open must be one of Along the back, Along the palm side.');
-  });
+  }, 60_000);
 
   it('turns a cuff already worn over when the side it opens on changes, and back again', () => {
     const first = accepted();
@@ -432,6 +433,7 @@ describe('updating an accepted cuff', () => {
     expect([plan.missing, plan.stale, plan.edited]).toEqual([[], [], []]);
   });
 
+  // Builds the shell with the kernel: about 15 s on a CI runner, and 21 s on a slow one.
   it('remakes the parts in place, and keeps the numbers', () => {
     const made = accepted();
     const next = update(made, change({ circumferenceMm: 240 }), { wallMm: 3, toMm: 105 });
@@ -443,7 +445,7 @@ describe('updating an accepted cuff', () => {
     expect(cuffPlan(next, reference, [], settingsOf(next)).stale).toEqual([]);
     expect(() => openDocument(saveDocument(next))).not.toThrow();
     built(parts(next)[0]!);
-  });
+  }, 60_000);
 
   it.each([
     ['Vent spacing', { ventMm: 0 }, { ventSpacingMm: Number.NaN }],
