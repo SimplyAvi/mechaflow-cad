@@ -1,5 +1,9 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Matrix4, Vector3, type Mesh, Quaternion, type MeshBasicMaterial, type Scene } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadBodySkin } from '../body/bodySkin';
 import { SceneController, type ViewOrientation } from './SceneController';
 import type { SolidPart } from './model';
 import type { SketchFeature } from './documents';
@@ -761,6 +765,30 @@ describe('scene controller', () => {
     w.scene.setRelations(null);
     expect(colors(w.scene)).toEqual({ left: 'aabbcc', right: 'e09a2b' });
     expect(w.canvas.dataset.relationParts).toBeUndefined();
+    w.scene.dispose();
+  });
+});
+
+describe('the person standing in the view', () => {
+  /** The body's skin as the app serves it, for a fetch that would otherwise find no server under test; nothing else is served. */
+  const serveSkin = () => {
+    const bytes = readFileSync(resolve(process.cwd(), 'public/body/skin.bin'));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/body/skin.bin'
+      ? { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }
+      : { ok: false, status: 404 }));
+  };
+
+  it('leaves the view of a design with no person where the user moved it when the body could have arrived', async () => {
+    serveSkin();
+    const w = workspace();
+    // Panned well to the side, the two plates are out of view.
+    for (let i = 0; i < 12; i++) w.press('ArrowLeft');
+    const moved = w.scene.snapshot().camera;
+    await loadBodySkin();
+    await Promise.resolve();
+    w.flush();
+    expect(w.scene.snapshot().camera).toEqual(moved);
+    expect(w.canvas.dataset.bodyShown).toBeUndefined();
     w.scene.dispose();
   });
 });

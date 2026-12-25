@@ -29,14 +29,23 @@ export class BodyLayer {
   /** What the triangles were cut for, so they are cut again only when that changes. */
   private trimKey: string | null = null;
   private material = new MeshStandardMaterial({ color: BODY_SKIN, roughness: 0.78 });
+  private loading = false;
   private disposed = false;
 
-  constructor(private canvas: HTMLCanvasElement, onReady: () => void) {
+  /** `onReady` is called when the skin arrives with a person waiting to be drawn, who is drawn then. */
+  constructor(private canvas: HTMLCanvasElement, private onReady: () => void) {}
+
+  /** The skin is fetched the first time a person is to be drawn, so a design without one neither fetches it nor has its
+   * view refitted when it arrives. */
+  private load(): void {
+    if (this.loading) return;
+    this.loading = true;
     loadBodySkin().then(skin => {
       if (this.disposed) return;
       this.skin = skin;
+      if (!this.view) return;
       this.set(this.view);
-      onReady();
+      this.onReady();
     }, error => {
       console.error('The body did not load', error);
       this.canvas.dataset.bodyShown = 'failed';
@@ -49,6 +58,7 @@ export class BodyLayer {
     for (const name of ['bodyShown', 'bodyHeight', 'bodyShoulder', 'bodyElbow', 'bodySide', 'bodyTrimmed'] as const) delete this.canvas.dataset[name];
     if (!view || !this.skin) {
       if (this.mesh) this.mesh.visible = false;
+      if (view) this.load();
       return;
     }
     const skin = this.skin;
