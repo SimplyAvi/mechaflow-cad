@@ -1,9 +1,10 @@
 /* The figures a plant is run by, worked out from the simulation's own clock and counts, never estimated:
- * OEE = availability x performance x quality = good units x ideal cycle / elapsed time. Availability is the share of
- * time the end of the line was not held up by a stopped station; performance is how close to its ideal cycle it made
- * units the rest of the time, and passes 100% only while stock built up before the shift lets it outrun its slowest
- * station; quality is the share of finished units made right the first time, with no defect and no rework. The plan,
- * takt, is a separate figure: target. */
+ * OEE = availability x performance x quality = units right the first time x ideal cycle / elapsed time.
+ * Availability is the share of time the line was not down: down is while some station is stopped (DOWN in state.ts)
+ * and no station at the end of the line is working, without tracing which stop holds the end up. Performance is how
+ * close to its ideal cycle the line made units the rest of the time, and passes 100% only while stock built up before
+ * the shift lets it outrun its slowest station. Quality is the share of finished units made right the first time, with
+ * no defect and no rework. The plan, takt, is a separate figure: target. */
 import { stationDef } from './engine';
 import type { Seconds } from './model';
 import { DOWN, STOPPED, type Simulation, type StationStatus } from './state';

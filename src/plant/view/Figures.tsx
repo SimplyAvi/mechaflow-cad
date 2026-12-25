@@ -9,7 +9,7 @@ export function Figures({ sim }: { sim: Simulation }) {
   const longest = Math.max(1, ...lost.map(item => item.seconds));
   const units = sim.def.product.units;
   const tiles: Array<{ label: string; value: string; note: string }> = [
-    { label: 'Availability', value: percent(figures.availability), note: `${span(figures.downSeconds)} held up by stops` },
+    { label: 'Availability', value: percent(figures.availability), note: `${span(figures.downSeconds)} with the line down` },
     { label: 'Performance', value: percent(figures.performance), note: `against a ${sim.def.idealCycleSeconds} s ideal cycle` },
     { label: 'Quality', value: percent(figures.quality), note: `${figures.firstPass} right first time, ${figures.good - figures.firstPass} reworked` },
     { label: `${units[0].toUpperCase()}${units.slice(1)} made`, value: String(figures.finished), note: `${figures.target} planned by now` },

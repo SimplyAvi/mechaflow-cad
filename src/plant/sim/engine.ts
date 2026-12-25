@@ -218,8 +218,9 @@ export function refreshAll(sim: Simulation): void {
     run.status = status;
     run.since = sim.now;
   }
-  // The line is down while a station is stopped and the end of the line is not working because of it: a stop that
-  // the buffers ride through costs nothing, and the end of the line waiting with nothing stopped is lost speed instead.
+  // The line is down while some station is stopped and no station at the end of the line is working. Which stop holds
+  // the end up is not traced. A stop the buffers ride through costs no availability, and the end of the line waiting
+  // with nothing stopped is lost speed instead.
   const down = anyDown && endStations(sim).every(station => sim.stations[station.id].status !== 'working');
   if (down && sim.lineDown.since === null) sim.lineDown.since = sim.now;
   if (!down && sim.lineDown.since !== null) {

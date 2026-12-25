@@ -91,7 +91,7 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 
 **Figures** (`src/plant/sim/figures.ts`):
 
-- **Availability.** The share of the shift in which the end of the line was not held up by a stopped station.
+- **Availability.** The share of the shift in which the line was not down. The line is down while some station is stopped, by a fault, repair, lockout, safety stop, hold, pause or planned stop, and no station at the end of the line is working. The simulation does not trace which stop holds the end up.
 - **Performance.** Units made times the ideal cycle, divided by the time the line could run.
 - **Quality.** The share of finished units made right the first time, with no defect and no rework.
 - **OEE.** Availability times performance times quality.
