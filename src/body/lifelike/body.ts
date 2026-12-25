@@ -21,7 +21,8 @@ export interface SkinSection { atMm: Vec3; girthMm: number; depthMm: number; wid
 export interface BodyManifest {
   source: { project: string; url: string; commit: string; license: string; files: string };
   heightMm: number; volumeL: number; densityKgM3: number; massKg: number;
-  groups: { name: GroupName; parent: GroupName | null; pivot: Vec3; tip: Vec3 }[];
+  /** Each group's joint, the far end of its middle line, its share of the whole mass and its centre of mass, standing. */
+  groups: { name: GroupName; parent: GroupName | null; pivot: Vec3; tip: Vec3; massShare: number; centre: Vec3 }[];
   sections: Record<'chest' | 'belt' | 'thigh' | 'shank', SkinSection>;
   behindHipMm: number; besideHipMm: number; frontOfKneeMm: number; besideKneeMm: number; belowHipMm: number;
   skin: { vertexCount: number; indexCount: number; layout: Record<'positions' | 'groups' | 'weights' | 'indices', Layout> };
@@ -188,6 +189,13 @@ export function bodyFrames(body: Pick<FittedBody, 'pivots'>, pose: BodyPose): Ma
 export function carried(frames: readonly Matrix4[], name: GroupName, point: Vec3): Vec3 {
   const v = new Vector3(...point).applyMatrix4(frames[index.get(name)!]!);
   return [v.x, v.y, v.z];
+}
+
+/** A group's mass at the fitted body's weight, and where its centre of mass is in the pose. Each group keeps the share of
+ * the mass the mesh gives it (filled on a 10 mm grid at one density), so a heavier body is heavier in the same shares. */
+export function massOf(body: Pick<FittedBody, 'massKg' | 'scale'>, frames: readonly Matrix4[], name: GroupName): { massKg: number; centre: Vec3 } {
+  const g = groupAt(name);
+  return { massKg: g.massShare * body.massKg, centre: carried(frames, name, g.centre.map(v => v * body.scale) as Vec3) };
 }
 
 /** Where a group's joint is in the pose. */

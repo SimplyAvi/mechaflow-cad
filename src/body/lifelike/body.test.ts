@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HEIGHT_OF } from '../proportions';
-import { BODY, bodyFrames, fitBody, fits, GROUP_NAMES, jointOf, parseBodySkin, poseBody, volumeOf, type Vec3 } from './body';
+import { BODY, bodyFrames, fitBody, fits, GROUP_NAMES, jointOf, massOf, parseBodySkin, poseBody, volumeOf, type GroupName, type Vec3 } from './body';
 
 const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
 const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
@@ -44,6 +44,20 @@ describe('a body fitted to a person', () => {
       }
     });
   }
+
+  it('shares its mass among the segments as Winter’s table does, its centre of mass at 55 to 58% of its height', () => {
+    // D. A. Winter, Biomechanics and Motor Control of Human Movement, table 4.1: thigh 0.100, leg 0.0465, foot 0.0145 of
+    // the whole mass, head, arms and trunk 0.678. The whole body's centre of mass stands at 55 to 58% of the height.
+    const body = fitBody(skin, PEOPLE[1]!), frames = bodyFrames(body, { turns: {} });
+    const share = (names: GroupName[]) => names.reduce((sum, name) => sum + massOf(body, frames, name).massKg, 0) / body.massKg;
+    expect(share(['thigh.L'])).toBeCloseTo(0.1, 1);
+    expect(share(['shank.L'])).toBeCloseTo(0.0465, 2);
+    expect(share(['foot.L'])).toBeCloseTo(0.0145, 2);
+    expect(share(GROUP_NAMES.filter(name => !/^(thigh|shank|foot)/.test(name)))).toBeCloseTo(0.678, 1);
+    const height = GROUP_NAMES.reduce((sum, name) => { const m = massOf(body, frames, name); return sum + m.massKg * m.centre[2]; }, 0) / body.massKg;
+    expect(height / body.heightMm).toBeGreaterThan(0.55);
+    expect(height / body.heightMm).toBeLessThan(0.58);
+  });
 
   it('is refused for a weight far outside the height’s range', () => {
     expect(fits({ heightMm: 1700, massKg: 130 })).toBe(false);

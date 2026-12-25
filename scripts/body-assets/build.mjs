@@ -212,6 +212,65 @@ const besideKnee = Math.max(...skin.filter(p => Math.abs(p[2] - knee[2]) < 0.02 
 // How far below the hip joints the skin of the seat of the body reaches, standing: what the hips rest on when seated.
 const belowHip = hip[2] - Math.min(...skin.filter((p, k) => GROUPS[dominant(k)] === 'pelvis' && Math.abs(p[1]) < Math.abs(hip[1]) && p[0] < hip[0]).map(p => p[2]));
 
+/* ---- each group's share of the mass, and where its centre of mass is ----
+ * The skin is filled on a 10 mm grid (a point is inside when a line from it along x crosses the skin an odd number of
+ * times) and each filled cell goes to the group whose middle line is nearest. At one density throughout, a group's
+ * share of the cells is its share of the mass. */
+const GRID = 10;
+/** How far below the hip joints the fold under the buttock is, as a share of height: about 7 cm on an adult. With it the
+ * thigh's share of the mass comes out at Winter's tenth, which a cut at the joint itself overstates by a third. */
+const FOLD = 0.04;
+const segments = (() => {
+  const box = [0, 1, 2].map(a => [Math.min(...skin.map(p => p[a])), Math.max(...skin.map(p => p[a]))]);
+  const cell = 20, buckets = new Map();
+  triangles.forEach((t, k) => {
+    const ys = t.map(v => skin[v][1]), zs = t.map(v => skin[v][2]);
+    for (let by = Math.floor(Math.min(...ys) / cell); by <= Math.floor(Math.max(...ys) / cell); by++)
+      for (let bz = Math.floor(Math.min(...zs) / cell); bz <= Math.floor(Math.max(...zs) / cell); bz++) {
+        const key = by * 100000 + bz;
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(k);
+      }
+  });
+  const axes = GROUPS.map(g => [pivots[g], tips[g]]);
+  const foldZ = pivots['thigh.L'][2] - FOLD * heightMm;
+  const legs = new Set(GROUPS.filter(g => /^(thigh|shank|foot)/.test(g)).map(g => GROUPS.indexOf(g)));
+  const nearest = p => {
+    let best = 0, bestD = Infinity;
+    axes.forEach(([a, b], g) => {
+      // The thigh starts at the fold under the buttock, below the hip joint: what is above it is the pelvis's.
+      if (legs.has(g) && p[2] > foldZ) return;
+      const d = sub(b, a), t = Math.min(1, Math.max(0, dot(sub(p, a), d) / Math.max(1e-9, dot(d, d))));
+      const e = len(sub(p, add(a, mul(d, t))));
+      if (e < bestD) { bestD = e; best = g; }
+    });
+    return best;
+  };
+  const count = new Float64Array(GROUPS.length), moment = GROUPS.map(() => [0, 0, 0]);
+  for (let y = box[1][0] + GRID / 2; y < box[1][1]; y += GRID) for (let z = box[2][0] + GRID / 2; z < box[2][1]; z += GRID) {
+    const crossings = [];
+    for (const k of buckets.get(Math.floor(y / cell) * 100000 + Math.floor(z / cell)) ?? []) {
+      const [a, b, c] = triangles[k].map(v => skin[v]);
+      // Where the line through (y, z) along x meets the triangle, by its barycentric weights in the y-z plane.
+      const d = (b[1] - a[1]) * (c[2] - a[2]) - (c[1] - a[1]) * (b[2] - a[2]);
+      if (Math.abs(d) < 1e-12) continue;
+      const u = ((y - a[1]) * (c[2] - a[2]) - (c[1] - a[1]) * (z - a[2])) / d;
+      const v = ((b[1] - a[1]) * (z - a[2]) - (y - a[1]) * (b[2] - a[2])) / d;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      crossings.push(a[0] + u * (b[0] - a[0]) + v * (c[0] - a[0]));
+    }
+    crossings.sort((p, q) => p - q);
+    for (let x = box[0][0] + GRID / 2; x < box[0][1]; x += GRID) {
+      if (crossings.filter(c => c < x).length % 2 === 0) continue;
+      const g = nearest([x, y, z]);
+      count[g]++;
+      moment[g] = add(moment[g], [x, y, z]);
+    }
+  }
+  const total = count.reduce((s, c) => s + c, 0);
+  return Object.fromEntries(GROUPS.map((g, k) => [g, { share: r4(count[k] / total), centre: mul(moment[k], 1 / count[k]).map(r1) }]));
+})();
+
 /* ---- the file ---- */
 const pack = parts => {
   let offset = 0;
@@ -236,7 +295,7 @@ writeFileSync(out.skin, skinPack.buffer);
 const manifest = {
   source: { project: 'makehumancommunity/makehuman', url: 'https://github.com/makehumancommunity/makehuman', commit, license: 'CC0-1.0', files: 'makehuman/data/3dobjs/base.obj (body group), makehuman/data/rigs/default.mhskel, makehuman/data/rigs/default_weights.mhw' },
   heightMm: r1(heightMm), volumeL: r1(volume * 1e-6), densityKgM3: DENSITY, massKg: r1(massKg),
-  groups: GROUPS.map(name => ({ name, parent: PARENT[name], pivot: pivots[name].map(r1), tip: tips[name].map(r1) })),
+  groups: GROUPS.map(name => ({ name, parent: PARENT[name], pivot: pivots[name].map(r1), tip: tips[name].map(r1), massShare: segments[name].share, centre: segments[name].centre })),
   sections, behindHipMm: r1(behindHip), besideHipMm: r1(besideHip), frontOfKneeMm: r1(frontOfKnee), besideKneeMm: r1(besideKnee), belowHipMm: r1(belowHip),
   skin: { vertexCount: skin.length, indexCount: triangles.length * 3, layout: skinPack.layout },
 };
@@ -246,4 +305,5 @@ console.log(`skin ${skin.length} vertices ${triangles.length} triangles (${skinP
 console.log(`height ${heightMm.toFixed(0)} mm, volume ${(volume * 1e-6).toFixed(1)} L, mass ${massKg.toFixed(1)} kg`);
 console.log('sections', JSON.stringify(sections));
 console.log(`behind hip ${behindHip.toFixed(0)} mm, beside hip ${besideHip.toFixed(0)}, front of knee ${frontOfKnee.toFixed(0)} mm, beside knee ${besideKnee.toFixed(0)}, below hip ${belowHip.toFixed(0)} mm`);
+console.log('segments', JSON.stringify(segments));
 console.log('pivots', JSON.stringify(Object.fromEntries(GROUPS.map(g => [g, pivots[g].map(Math.round)]))));
