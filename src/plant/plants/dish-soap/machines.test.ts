@@ -1,4 +1,4 @@
-/* The dish soap plant's machines: every machine the brief's start list names has a data sheet with all nine parts,
+/* The dish soap plant's machines: every machine such a plant needs has a data sheet with all nine parts,
  * each sheet has its place in the simulation, and each figure says what it rests on. */
 import { describe, expect, it } from 'vitest';
 import { checkDefinition, type Basis, type DataSheet, type Fact } from '../../sim';
@@ -8,7 +8,7 @@ import { sources } from './sources';
 const sheets = dishSoapPlant.machines!;
 const sheet = (tag: string): DataSheet => sheets.find(candidate => candidate.tag === tag)!;
 
-/** The brief's start list of machines, each with the tags of the data sheets that cover it (docs/dish-soap-plant.md). */
+/** The machines a dish soap plant needs, each with the tags of the data sheets that cover it (docs/dish-soap-plant.md). */
 const START_LIST: Array<[string, string[]]> = [
   ['bulk tanker unloading station', ['U-101']],
   ['raw material bulk tanks: SLES paste, LABSA, 50% sodium hydroxide, and the betaine', ['TK-111', 'TK-112', 'TK-113', 'TK-114']],
@@ -55,7 +55,7 @@ const isFigure = (part: (typeof FACT_PARTS)[number], text: string): boolean =>
   (part === 'capacity' || part === 'drive' ? /\d/ : QUANTITY).test(withoutNames(text));
 
 describe('the dish soap plant\'s machines', () => {
-  // Intent: the goal's requirement 1, "every machine the process needs, each with a data sheet", and its start list.
+  // Intent: every machine the process needs has a data sheet, and no sheet is of a machine it does not need.
   it('has a data sheet for every machine of the start list, and no other', () => {
     for (const [machine, tags] of START_LIST) {
       for (const tag of tags) expect(sheets.some(candidate => candidate.tag === tag), `${machine}: ${tag}`).toBe(true);
@@ -64,8 +64,8 @@ describe('the dish soap plant\'s machines', () => {
     expect(sheets).toHaveLength(42);
   });
 
-  // Intent: requirement 1's nine parts: "purpose, capacity and rate, materials of construction, drive and power,
-  // instruments and signals, interlocks, failure modes, maintenance plan, hazards".
+  // Intent: a data sheet gives a machine's purpose, capacity and rate, materials of construction, drive and power,
+  // instruments and signals, interlocks, failure modes, maintenance plan and hazards.
   it('fills all nine parts of every data sheet', () => {
     for (const machine of sheets) {
       expect(machine.purpose.trim(), `${machine.tag} purpose`).not.toBe('');
@@ -84,7 +84,7 @@ describe('the dish soap plant\'s machines', () => {
     }
   });
 
-  // Intent: the step's "every machine of docs/dish-soap-plant.md as stations, tanks and buffers": a sheet is found on
+  // Intent: every machine of the design is a station, a tank or a buffer of the simulation: a sheet is found on
   // the floor, and nothing runs on the floor without a sheet. The supply and the controls are the simulation's own
   // work, and say so.
   it('places every machine in the simulation, or says why it is outside the flow', () => {
@@ -101,15 +101,15 @@ describe('the dish soap plant\'s machines', () => {
 
     const placed = new Set(sheets.flatMap(machine => machine.at.flatMap(place => ('station' in place ? [place.station] : []))));
     expect(dishSoapPlant.stations.map(station => station.id).filter(id => !placed.has(id))).toEqual([]);
-    // The design's fourteen vessels; its two holding tanks are one buffer.
+    // The design's tanks and vessels, as the simulation's buffers; its two holding tanks are one buffer.
     const tanks = ['tk-111', 'tk-112', 'tk-113', 'tk-114', 'tk-121', 'tk-122', 'tk-123', 'tk-124', 'tk-131', 'tk-205', 'r-311', 'm-321', 'holding', 'tk-363'];
     const tanked = new Set(sheets.flatMap(machine => machine.at.flatMap(place => ('buffer' in place ? [place.buffer] : []))));
     expect(tanks.filter(id => !tanked.has(id))).toEqual([]);
     expect(tanks.filter(id => !dishSoapPlant.buffers.some(buffer => buffer.id === id))).toEqual([]);
   });
 
-  // Intent: the goal's requirement 2 and the step's "figures sourced or labelled estimates": a sourced figure carries
-  // its link, taken from the design's list of sources, and any other figure says it is an estimate.
+  // Intent: figures are sourced or labelled estimates: a sourced figure carries its link, taken from the design's
+  // list of sources, and any other figure says it is an estimate.
   it('gives every figure a source with its link, or calls it an estimate', () => {
     const links = new Set<string>(Object.values(sources).map(source => source.url));
     const bases: Array<[string, Basis]> = [];
@@ -154,7 +154,7 @@ describe('the dish soap plant\'s machines', () => {
 });
 
 describe('the dish soap plant\'s own figures', () => {
-  // Intent: the step's "figures sourced or labelled estimates", for the figures the stations run on: each phase's
+  // Intent: figures are sourced or labelled estimates, the figures the stations run on included: each phase's
   // quantity and time, each drive's power and each check's detection say what they rest on.
   it('says what each phase, drive and check rests on', () => {
     const links = new Set<string>(Object.values(sources).map(source => source.url));

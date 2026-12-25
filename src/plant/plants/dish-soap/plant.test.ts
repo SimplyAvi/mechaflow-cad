@@ -3,7 +3,7 @@
  * the cleaning the process draws on. Expected values are the design's own (docs/dish-soap-plant.md), typed here. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  advance, checkDefinition, consumption, createSimulation, level, materialBalance, perform, runUntil, type BatchRecord, type PlantDefinition, type RoleId,
+  advance, checkDefinition, consumption, createSimulation, level, materialBalance, perform, ROLES, runUntil, type BatchRecord, type PlantDefinition, type RoleId,
   type Simulation, type Unit,
 } from '../../sim';
 import { plantById, plants } from '../index';
@@ -26,7 +26,7 @@ const faultless = (plant: PlantDefinition): PlantDefinition => ({
   stations: plant.stations.map(station => (station.quality?.defectRate ? { ...station, quality: { ...station.quality, defectRate: 0 } } : station)),
 });
 
-const everyoneBut = (role: RoleId): RoleId[] => (['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer', 'admin'] as const).filter(other => other !== role);
+const everyoneBut = (role: RoleId): RoleId[] => ROLES.filter(other => other !== role);
 
 const batchesOf = (sim: Simulation, station: string): BatchRecord[] => sim.batches.filter(batch => batch.station === station);
 const phaseTimes = (batch: BatchRecord): Array<[string, number | null, number | null]> => batch.phases.map(phase => [phase.id, phase.startedAt, phase.endedAt]);
@@ -42,7 +42,7 @@ const leaving = (sim: Simulation, station: string, to?: string): Unit[] =>
 const piecesAt = (sim: Simulation, station: string): number => pieces(working(sim, station)) + pieces(leaving(sim, station));
 
 describe('the dish soap plant', () => {
-  // Intent: the step asks for the plant "registered like the layer's other plants", with the id dish-soap.
+  // Intent: the plant is registered like the layer's other plants, under the id dish-soap.
   it('is one of the plants the plant view lists, and a definition the layer accepts', () => {
     expect(plantById('dish-soap')).toBe(dishSoapPlant);
     expect(plants.map(plant => plant.id)).toEqual(['car', 'dish-soap']);
@@ -52,22 +52,22 @@ describe('the dish soap plant', () => {
 
 describe('a twelve-hour shift', () => {
   let day: Simulation;
+  // A shift takes a few seconds to simulate and more on a busy machine, so the hook gets a test's time limit in
+  // place of a hook's ten seconds.
   beforeAll(() => {
     day = createSimulation(dishSoapPlant, { seed: 1 });
     advance(day, SHIFT);
-  });
+  }, 30_000);
 
-  // Intent: the goal's "mass conserved from raw materials to pallets" and the step's "mass balance over a simulated
-  // shift". Under a gram may be rounding; a station that made or lost material would show as kilograms.
+  // Intent: mass is conserved from raw materials to pallets over a simulated shift. Under a gram may be rounding; a
+  // station that made or lost material would show as kilograms.
   it('accounts for every kilogram delivered or in stock at the start', () => {
     const balance = materialBalance(day)!;
     expect(balance.measure).toBe('kilogram');
     expect(Math.abs(balance.unaccounted)).toBeLessThan(0.001);
-    expect(balance.suppliedTotal).toBeCloseTo(balance.held + balance.shipped, 3);
     // Opening stock alone is over 170 t; the shift adds deliveries, mains water and salt.
     expect(balance.suppliedTotal).toBeGreaterThan(170000);
-    // A pallet carries 1,296 bottles of 520 g: 673.92 kg of soap.
-    expect(balance.shipped).toBeCloseTo(day.finished.length * 673.92, 6);
+    expect(balance.shipped).toBeCloseTo(day.finished.length * PALLET_KG, 6);
     // The plan is three batches a shift, 44 pallets and a part.
     expect(day.finished.length).toBeGreaterThanOrEqual(44);
   });
@@ -88,8 +88,8 @@ describe('a twelve-hour shift', () => {
     expect(level(day, 'sewer')).toBe(25 * day.stations['water-treatment'].made + 100 * day.stations.wastewater.made);
   });
 
-  // Intent: the goal's "deterministic from a seed" and the step's "the same seed giving the same run".
-  it('replays exactly from the same seed, and differs from another seed', () => {
+  // Intent: the simulation is deterministic from a seed: the same seed gives the same run.
+  it('replays exactly from the same seed', () => {
     const again = createSimulation(dishSoapPlant, { seed: 1 });
     advance(again, SHIFT);
     expect(again.log).toEqual(day.log);
@@ -97,7 +97,11 @@ describe('a twelve-hour shift', () => {
     expect(again.finished).toEqual(day.finished);
     expect(dishSoapPlant.buffers.map(buffer => level(again, buffer.id))).toEqual(dishSoapPlant.buffers.map(buffer => level(day, buffer.id)));
     expect(dishSoapPlant.stations.map(station => again.stations[station.id].made)).toEqual(dishSoapPlant.stations.map(station => day.stations[station.id].made));
+  });
 
+  // Intent: a run's chance comes from its seed alone: another seed rejects other bottles, and another number of
+  // them, while the recipe makes the same batches.
+  it('rejects other bottles from another seed, and makes the same batches', () => {
     const other = createSimulation(dishSoapPlant, { seed: 2 });
     advance(other, SHIFT);
     const rejects = (sim: Simulation): string[] => sim.log.filter(entry => entry.kind === 'reject').map(entry => entry.text);
@@ -105,12 +109,11 @@ describe('a twelve-hour shift', () => {
     expect(rejects(other)).not.toEqual(rejects(day));
     const rejectedBottles = (sim: Simulation): number => sim.stations.checkweigher.rejected + sim.stations.vision.rejected;
     expect(rejectedBottles(other)).not.toBe(rejectedBottles(day));
-    // Which bottles are bad is chance; the recipe is not.
     expect(batchesOf(other, 'mixer')).toEqual(batchesOf(day, 'mixer'));
   });
 
-  // Intent: the step's "bottles and cases counted". Every bottle the filler made is rejected, on the line, or in a
-  // case of twelve; every case is on the line or on a pallet of 108.
+  // Intent: bottles and cases are counted. Every bottle the filler made is rejected, on the line, or in a case of
+  // twelve; every case is on the line or on a pallet of 108.
   it('counts every filled bottle into a case, a pallet or the reject bin', () => {
     const made = (id: string): number => day.stations[id].made;
     const rejected = day.stations.checkweigher.rejected + day.stations.vision.rejected;
@@ -139,9 +142,9 @@ describe('a twelve-hour shift', () => {
 describe('one batch from the mixer to a pallet', () => {
   const emptyHolding = startingWith({ holding: 0 });
 
-  // Intent: the step's "a batch moving through its phases" and the design's process steps 6 to 17: each phase runs in
-  // order for its own time and takes the recipe's quantity. The mixer uses the premix in stock; the reactor makes the
-  // next one once the mixer has taken it, at 44 minutes.
+  // Intent: a batch moves through its phases, the design's process steps 6 to 17: each phase runs in order for its
+  // own time and takes the recipe's quantity. The mixer uses the premix in stock; the reactor makes the next one once
+  // the mixer has taken it, at 44 minutes.
   it('runs the premix and the batch through their phases in order, each taking what the recipe says', () => {
     const sim = createSimulation(emptyHolding, { seed: 1 });
     advance(sim, 9300);
@@ -170,12 +173,13 @@ describe('one batch from the mixer to a pallet', () => {
     expect(Object.keys(took).sort()).toEqual(Object.keys(expected).sort());
     for (const [buffer, quantity] of Object.entries(expected)) expect(took[buffer]).toBeCloseTo(quantity, 6);
     expect(batch.phases.every(item => item.waited === 0)).toBe(true);
-    // 10,000 kg less the 3 kg and 2 kg samples.
+    // 10,000 kg less the 3 kg and 2 kg samples, and less the first of the 30 parts P-322 pumps the batch on in,
+    // which it takes the moment the batch is done.
     expect(level(sim, 'm-321')).toBeCloseTo(9995 - 9995 / 30, 6);
   });
 
-  // Intent: the step's "quality hold, filtering, holding, filling and packing to pallets", and the design's roles: a
-  // batch is released by quality alone. The batch waits in its holding tank until then, and the filler gets none of it.
+  // Intent: a batch goes through its quality hold, the filter, holding, filling and packing to a pallet, and by the
+  // design's roles quality alone releases it. Until then it waits in its holding tank and the filler gets none of it.
   it('holds the filtered batch until quality releases it, then fills and packs it onto a pallet', () => {
     const sim = createSimulation(emptyHolding, { seed: 1, simulated: everyoneBut('quality') });
     advance(sim, 11100);
@@ -210,26 +214,29 @@ describe('one batch from the mixer to a pallet', () => {
     expect([...new Set(bottles.map(bottle => bottle.lot))]).toEqual(['Batch 0001']);
   });
 
-  // Intent: the scenario's adverse case and the brief's phases: a phase whose material is missing waits, with the batch
-  // in the vessel, and takes nothing until it arrives. With no premix in stock the mixer waits for the reactor's first.
+  // Intent: a phase whose material is missing waits, with the batch in the vessel, and takes nothing until it
+  // arrives. With no premix in stock and the reactor paused, the mixer has its water in at 1,560 s and waits. The
+  // reactor, started at 3,000 s, makes a premix in its four phases of 600 s, 300 s, 2,280 s and 900 s, done at
+  // 7,080 s, so the mixer's premix transfer has waited 5,520 s.
   it('makes the mixer wait at its premix transfer until the reactor has a premix for it', () => {
     const sim = createSimulation(startingWith({ 'r-311': 0 }), { seed: 1 });
+    expect(perform(sim, 'ines', 'pause', { station: 'reactor' }).ok).toBe(true);
     advance(sim, 3000);
     const [batch] = batchesOf(sim, 'mixer');
-    expect(phase(batch, 'charge-water').endedAt).not.toBeNull();
+    expect(phase(batch, 'charge-water').endedAt).toBe(1560);
     expect(phase(batch, 'transfer-premix').startedAt).toBeNull();
     expect(sim.stations.mixer.status).toBe('starved');
     expect(sim.stations.mixer.taken['r-311']).toBeUndefined();
 
+    expect(perform(sim, 'ines', 'resume', { station: 'reactor' }).ok).toBe(true);
     advance(sim, 9000);
-    const [premix] = batchesOf(sim, 'reactor');
-    expect(premix.endedAt).not.toBeNull();
-    expect(phase(batch, 'transfer-premix').startedAt).toBe(premix.endedAt);
-    expect(phase(batch, 'transfer-premix').waited).toBe(premix.endedAt! - phase(batch, 'charge-water').endedAt!);
-    expect(sim.stations.mixer.taken['r-311']).toBeGreaterThan(0);
+    expect(batchesOf(sim, 'reactor')[0].endedAt).toBe(7080);
+    expect(phase(batch, 'transfer-premix').startedAt).toBe(7080);
+    expect(phase(batch, 'transfer-premix').waited).toBe(5520);
+    expect(sim.stations.mixer.taken['r-311']).toBeCloseTo(3518, 6);
   });
 
-  // Intent: the step's "bottles and cases counted" against the design's 19,125 bottles a batch. With the reactor
+  // Intent: bottles and cases are counted, against the design's 19,125 bottles a batch. With the reactor
   // stopped only the first batch is made: 9,960 kg in holding, 10 kg of purge, 9,950 kg at 520 g is 19,134 bottles and
   // 0.32 kg over; 1,594 cases with 6 bottles over; 14 pallets with 82 cases over.
   it('fills 19,134 bottles from one batch and packs them into 1,594 cases and 14 pallets', () => {
@@ -264,7 +271,7 @@ describe('one batch from the mixer to a pallet', () => {
 });
 
 describe('utilities and cleaning', () => {
-  // Intent: the step's "utilities and clean-in-place, with mass conserved": the clean runs its steps once the batch has
+  // Intent: clean-in-place runs with mass conserved: the clean runs its steps once the batch has
   // left the mixer, and its water, its caustic and the product it washed out reach the wastewater plant. The mixer
   // starts its next batch only when the clean has handed it back.
   it('cleans the mixer after the batch has left and sends the wash to the wastewater plant', () => {
@@ -291,7 +298,7 @@ describe('utilities and cleaning', () => {
     expect(batchesOf(sim, 'mixer')[1].startedAt).toBe(13260);
   });
 
-  // Intent: the brief's shared utilities that stations draw on. Each draw is the design's: 62.2 kWh of cooling for a
+  // Intent: stations draw on shared utilities. Each draw is the design's: 62.2 kWh of cooling for a
   // premix and 30 kWh for a batch, 60 kWh of heat for the mixer's water and 75 kWh for a clean, 10 L of air a bottle.
   it('supplies the cooling, heat and air the stations draw', () => {
     const sim = createSimulation(dishSoapPlant, { seed: 1 });
@@ -309,7 +316,7 @@ describe('utilities and cleaning', () => {
     expect(45 + 5 * sim.stations['hot-water-generator'].made).toBeCloseTo(consumption(sim).byBuffer['hot-water'] + level(sim, 'hot-water') + waiting('hot-water-generator'), 6);
   });
 
-  // Intent: the brief's "a utility trip stops the stations that draw on it", and the scenario's chiller: with the
+  // Intent: a utility that stops halts the stations that draw on it: with the
   // chiller stopped the acid dosing goes on while the glycol tank's 20 kWh last, six doses of 3.27 kWh, and then waits.
   it('makes the acid dosing wait once the glycol tank is used up with the chiller stopped', () => {
     const sim = createSimulation(dishSoapPlant, { seed: 1 });

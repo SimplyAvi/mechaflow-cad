@@ -15,8 +15,8 @@ const factsAt = (station: string): Record<string, string> => {
 };
 
 describe('a station panel', () => {
-  // Intent: the goal's "figures sourced or labelled" and "the app must look good and explain itself": a tank's
-  // amount was written as a bare number, 0 of 12420. The mixer's 12 m3 at 1,035 kg/m3 hold 12,420 kg.
+  // Intent: the screen explains itself: an amount says what it counts, where a bare 0 of 12420 does not. The
+  // mixer's 12 m3 at 1,035 kg/m3 hold 12,420 kg.
   it('writes what a tank holds in its unit and what a queue holds as a count', () => {
     expect(factsAt('transfer')['M-321 finished batch']).toBe('0 of 12,420 kg');
     const wrapper = factsAt('wrapper');
