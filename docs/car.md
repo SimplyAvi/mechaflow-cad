@@ -2,7 +2,7 @@
 
 MF-1 is a car designed in full in MechaFlow: a five-seat, five-door compact hatchback with a transverse 1.6 liter four-cylinder gasoline engine, the MF16, a six-speed manual gearbox and front-wheel drive. **It is a simulated design.** No part of it has been made, bought or tested, and every figure is a design figure or an estimate.
 
-It is the car the [screening analyses](analyses.md) of a car design can be held against, and the car a plant planner builds from: its whole parts list is one file, [`data/cars/mf1.json`](../data/cars/mf1.json).
+It is the car the [screening analyses](analyses.md) of a car design can be held against, and the car a plant planner builds from: its whole parts list is one file, [`data/cars/mf1.json`](../data/cars/mf1.json). The published figures it is checked against, with their sources and where sources disagree, are in [MF-1 car figures](car-figures.md).
 
 ## In the app
 
@@ -21,11 +21,11 @@ Its code is in `src/car/`: `design.ts` reads the file and works out what follows
 | --- | --- |
 | Body | Five-door hatchback, five seats, welded steel shell with press-hardened boron steel pillars and sills |
 | Size | 4300 mm long, 1790 mm wide, 1450 mm high, 2640 mm wheelbase |
-| Drag | Target drag coefficient 0.29 on a frontal area of 2.15 m² |
-| Mass | 1170 kg curb mass with a full tank, against a 1250 kg budget, 61 percent on the front wheels |
-| Tires | 205/55 R16 91V, low rolling resistance, and a sealant kit instead of a spare |
-| Brakes | Ventilated 280 mm front discs, solid 262 mm rear discs, ABS and stability control, electric parking brake |
-| Gearbox | Six-speed manual transaxle: 3.636, 2.143, 1.444, 1.096, 0.892, 0.743, reverse 3.545, final drive 4.06 |
+| Drag | Target drag coefficient 0.29 on a frontal area of 2.21 m², a drag area of 0.64 m² |
+| Mass | 1171 kg curb mass with a full tank, against a 1250 kg budget, 61 percent on the front wheels |
+| Tires | 205/55 R16 91V, rolling resistance 0.007 (class B on the EU label), 310 mm rolling radius, and a sealant kit instead of a spare |
+| Brakes | Ventilated 280 mm front discs, solid 272 mm rear discs, ABS and stability control, electric parking brake |
+| Gearbox | Six-speed manual transaxle: 3.77, 2.05, 1.37, 1.04, 0.84, 0.69, reverse 3.70, final drive 4.06 |
 
 ## The engine
 
