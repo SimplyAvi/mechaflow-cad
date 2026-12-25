@@ -6,10 +6,10 @@ import { join, relative, sep } from 'node:path';
 export const FILE_SECONDS = 'src/test/fileSeconds.json';
 
 /**
- * What a file costs to start besides its tests, which the record leaves out: vitest's import, setup and environment
- * times came to about 2 s a file on CI. Without it the files that take no time at all would all go to one part.
+ * What a file costs to start besides its tests, which the record leaves out: vitest's transform, setup, import and
+ * environment times came to 1.8 s a file on CI. Without it the files that take no time at all would all go to one part.
  */
-export const START_SECONDS = 2;
+const START_SECONDS = 2;
 
 type Spec = { moduleId: string };
 type Context = { config: { root: string; shard?: { index: number; count: number } } };

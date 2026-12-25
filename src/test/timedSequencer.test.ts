@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { FILE_SECONDS, START_SECONDS, TimedSequencer } from './timedSequencer';
+import { FILE_SECONDS, TimedSequencer } from './timedSequencer';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const record: Record<string, number> = JSON.parse(readFileSync(join(root, FILE_SECONDS), 'utf8'));
@@ -30,9 +30,11 @@ describe('splitting the test files over CI parts', () => {
   });
 
   it('gives each of CI’s parts within 5% of an even share of the time, starting each file included', () => {
-    const share = (total + START_SECONDS * recorded.length) / ciParts;
+    // vitest's Duration lines on four CI runs: transform, setup, import and environment came to 1.8 s a test file.
+    const startSeconds = 1.8;
+    const share = (total + startSeconds * recorded.length) / ciParts;
     for (const part of parts(ciParts, recorded.map(path => ({ moduleId: join(root, path) })))) {
-      expect(part.reduce((sum, path) => sum + START_SECONDS + record[path]!, 0)).toBeLessThan(share * 1.05);
+      expect(part.reduce((sum, path) => sum + startSeconds + record[path]!, 0)).toBeLessThan(share * 1.05);
     }
   });
 
