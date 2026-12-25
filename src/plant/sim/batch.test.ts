@@ -113,7 +113,7 @@ const drinksPlant: PlantDefinition = {
 const firstBatch = (sim: ReturnType<typeof createSimulation>) => sim.batches[0];
 
 describe('a batch made in phases', () => {
-  // Intent: the plant brief asks the layer for recipes and phases in the ISA-88 sense: a batch moves through its
+  // Intent: recipes and phases in the ISA-88 sense: a batch moves through its
   // phases in order, and each phase takes its own material when it starts, not when the batch starts.
   it('takes each phase\'s material when that phase starts and records when each phase ran', () => {
     const sim = createSimulation(drinksPlant, { seed: 3 });
@@ -132,7 +132,7 @@ describe('a batch made in phases', () => {
     expect(firstBatch(sim).phases[1].took).toEqual({ syrup: 400, glycol: 8 });
   });
 
-  // Intent: the brief asks for batch vessels with a quality hold and for each batch loss to follow a named route; the
+  // Intent: a batch vessel has a quality hold, and each batch loss follows a named route; the
   // sample the release waits on goes to the lab while the batch itself stays held.
   it('sends the lab sample on its way while the batch waits for its release', () => {
     const sim = createSimulation(drinksPlant, { seed: 3, simulated: ['operator'] });
@@ -144,7 +144,7 @@ describe('a batch made in phases', () => {
     expect(level(sim, 'blend')).toBeCloseTo(1999 - FILL_KG, 6);
   });
 
-  // Intent: the brief asks for shared utilities that stations draw on, so that losing a utility stops the stations
+  // Intent: stations draw on shared utilities, so that losing a utility stops the stations
   // that need it. With the chiller paused the syrup dose waits, with the water already in the vessel.
   it('holds a phase that needs cooling until the chiller has made it', () => {
     const sim = createSimulation(drinksPlant, { seed: 3 });
@@ -162,8 +162,8 @@ describe('a batch made in phases', () => {
     expect(level(sim, 'syrup')).toBe(2900);
   });
 
-  // Intent: a vessel that makes its batch in place cannot start the next one on top of it (the brief's batch
-  // vessels). The filler empties the 1,999 kg batch in 3,998 fills of half a second from its release at 1,800 s.
+  // Intent: a vessel that makes its batch in place cannot start the next one on top of it.
+  // The filler empties the 1,999 kg batch in 3,998 fills of half a second from its release at 1,800 s.
   it('starts the next batch only when the vessel has been emptied', () => {
     const sim = createSimulation(drinksPlant, { seed: 3 });
     advance(sim, 3798);
@@ -175,7 +175,7 @@ describe('a batch made in phases', () => {
 });
 
 describe('a plant that balances its material', () => {
-  // Intent: the brief asks for mass conserved from raw materials to packed product. Every kilogram the sources put in
+  // Intent: mass is conserved from raw materials to packed product. Every kilogram the sources put in
   // is in a tank, in a station, in a bottle on a conveyor, in the lab, in the rework tank or shipped in a case.
   it('accounts for every kilogram after two hours of blending, filling, rejecting and packing', () => {
     const sim = createSimulation(drinksPlant, { seed: 3 });
@@ -188,7 +188,7 @@ describe('a plant that balances its material', () => {
     expect(sim.finished.length).toBeGreaterThan(100);
   });
 
-  // Intent: the brief asks that a rejected bottle returns its real contents and that sold units are counted: a case
+  // Intent: a rejected bottle returns its real contents, and sold units are counted: a case
   // holds 24 bottles, and each emptied reject gives its half kilogram to the rework tank.
   it('counts bottles through cases and returns each rejected bottle\'s contents to the rework tank', () => {
     const sim = createSimulation(drinksPlant, { seed: 3 });
@@ -207,7 +207,7 @@ describe('a plant that balances its material', () => {
     expect(filler.made).toBe(level(sim, 'filled') + level(sim, 'checked') + level(sim, 'rejects') + emptied + inMachines + cased);
   });
 
-  // Intent: the brief asks that each loss follows a named route, with mass conserved: what a station sends aside
+  // Intent: each loss follows a named route, with mass conserved: what a station sends aside
   // comes off what its counted units carry. A filler that drips 5 g a bottle takes 505 g and puts 500 g in the bottle.
   it('takes what a filler drips off what each bottle carries', () => {
     const dripping: PlantDefinition = {
@@ -238,7 +238,7 @@ describe('a plant that balances its material', () => {
     expect(checkDefinition(drinksPlant)).toEqual([]);
   });
 
-  // Intent: mass conserved, for a vessel that waits for its cleaning (the brief's clean-in-place): the token that says
+  // Intent: mass conserved, for a vessel that waits for its clean-in-place: the token that says
   // the vessel is clean is counted but carries no material, so the vessel's kilograms are still checked.
   it('checks a vessel that also takes a counted token, such as one for a cleaned vessel', () => {
     const tokened: StationDef = {
@@ -274,7 +274,7 @@ describe('a check that sees one thing', () => {
       : station)),
   });
 
-  // Intent: the brief's quality checks are a checkweigher for weight and a camera for cap, label and code: a check
+  // Intent: a line checks weight with a checkweigher and cap, label and code with a camera: a check
   // finds only the faults it can see. The filler here underfills one bottle in fifty.
   it('rejects only the defects it names and lets the others pass', () => {
     const weighing = createSimulation(checking(['Underfilled']), { seed: 3 });
@@ -291,7 +291,7 @@ describe('a check that sees one thing', () => {
 });
 
 describe('what a plant uses', () => {
-  // Intent: the brief asks for energy and water meters per station. At 590 s the chiller has worked 590 s at 20 kW,
+  // Intent: energy and water are metered per station. At 590 s the chiller has worked 590 s at 20 kW,
   // and the vessel has drawn two of its four 2 kWh doses of cooling, at 300 s and 450 s.
   it('meters what each station took and the electricity its drive drew', () => {
     const sim = createSimulation(drinksPlant, { seed: 3 });
@@ -302,7 +302,7 @@ describe('what a plant uses', () => {
     expect(used.electricity).toEqual([{ station: 'chiller', name: 'Glycol chiller', kWh: (20 * 590) / 3600 }]);
   });
 
-  // Intent: a density on a material, so a tank in kilograms also shows litres (the brief's first layer addition).
+  // Intent: a density on a material, so a tank in kilograms also shows litres.
   it('shows a tank in kilograms in litres too when it knows its density', () => {
     const sim = createSimulation(drinksPlant, { seed: 3 });
     expect(litresIn(sim, 'syrup')).toEqual({ litres: 3000 / 1.3, capacityLitres: 3000 / 1.3 });

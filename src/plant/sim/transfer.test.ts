@@ -1,5 +1,5 @@
 /* Moving material on without making anything new of it: a tanker's load goes into a tank only when the tank can take
- * all of it, and what is drawn from the tank afterwards still names the delivery it came from. */
+ * all of it, and what it pumped into the tank keeps the delivery's name. */
 import { describe, expect, it } from 'vitest';
 import { advance, createSimulation, level, type PlantDefinition } from './index';
 
@@ -40,7 +40,7 @@ const syrupRoom: PlantDefinition = {
 };
 
 describe('unloading into a tank', () => {
-  // Intent: the plant brief asks for continuous liquid transfer between tanks, and the plant's unloading interlock
+  // Intent: liquid is transferred between tanks, and an unloading interlock
   // lets a transfer start only when the tank's free volume exceeds the delivery. The 30,000 kg tank opens with
   // 10,000 kg; it has room for 24,000 kg once ten 400 kg doses have left it, the tenth at 5,400 s. Until then the
   // tanker stands at the bay with its load, so the station is blocked by the tank, not starved of a delivery.
