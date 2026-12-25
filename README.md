@@ -30,6 +30,7 @@ The repository now contains a working local MVP foundation plus planning docs:
 - Seed catalog, material, manufacturing, integration, ready-example, task, and handoff data in `catalog/` and `data/`.
 - CI-backed validation for Python, catalog, frontend, smoke, and captain desktop smoke paths.
 - A [plant simulation](docs/plant-simulation.md): a seeded shift in a car body plant, with its robots' wear and failures, alarms, repairs played by role, safety cells, quality checks and OEE.
+- A simulated [dish soap plant](docs/dish-soap-plant.md) on the same plant layer: 34 stations from tanker unloading through neutralisation, blending in phases, a quality hold, filtering, filling and packing to pallets, with clean-in-place and utilities, every kilogram accounted for and a data sheet for each of its 42 machines. Its machines do not fail yet.
 - A CI [design acceptance gate](docs/design-acceptance-gate.md) that drives robot-arm, human-hand, car and measured-forearm design journeys in a real browser.
 - [STL and 3MF export](docs/slicing.md) of a part with watertight and manifold checks, a comparison of which way up to print, and opening or slicing it in [PrusaSlicer](docs/slicer-evaluation.md) when that is installed.
 - A car design with [screening analyses](docs/analyses.md) of top speed, acceleration and mass, each labeled with how far it can be trusted, and combustion, thermal, drivetrain and crash shown as unsupported.
@@ -100,7 +101,7 @@ Read these before scoping significant work:
 6. [Project files](docs/project-files.md), [Wiring and electronics MVP](docs/wiring-electronics.md), and [Local solver execution and readiness](docs/local-solver-execution.md) - current boundary docs for major product surfaces.
 7. [Validation policy](docs/validation.md) - local and CI validation requirements.
 8. [Reference design catalog](docs/reference-design-catalog.md), [Integration adapter plan](docs/integrations/README.md), [Dependency license verification](docs/dependency-license-verification.md), and [Open-source integration candidates](docs/open-source-integrations.md) - source, license, and future adapter constraints.
-9. [Dish soap plant](docs/dish-soap-plant.md) - research and design basis for a planned simulated dish soap plant: recipe and mass balance, machine data sheets, failure limits, maintenance, quality, safety, roles, and how it maps onto the shared plant simulation layer.
+9. [Dish soap plant](docs/dish-soap-plant.md) - research and design basis for the simulated dish soap plant: recipe and mass balance, machine data sheets, failure limits, maintenance, quality, safety, roles, how it maps onto the shared plant simulation layer, and what of it is built.
 
 Machine-readable seeds:
 

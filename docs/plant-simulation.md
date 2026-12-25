@@ -9,7 +9,7 @@ MechaFlow can simulate a factory that makes what you design. A simulated shift s
 
 Everything is simulated. No machine, sensor or person outside the browser is involved.
 
-Open it from the 3D workspace header with **Plant simulation**, or go to `/?workspace=plant`. `&plant=<id>` picks a plant; the car plant is the default. **3D workspace** goes back.
+Open it from the 3D workspace header with **Plant simulation**, or go to `/?workspace=plant`. `&plant=<id>` picks a plant: `car`, the default, or `dish-soap`. **3D workspace** goes back.
 
 ## The screen
 
@@ -21,7 +21,7 @@ The screen has an overview strip across the top, the floor map on the left, and 
   - Choose a speed: real time, 10 times, 1 minute a second or 5 minutes a second.
   - Turn the simulated crew on or off.
   - Restart the shift.
-  - The clock shows the time of day and how far into the 8-hour shift it is.
+  - The clock shows the time of day and how far into the shift it is.
 - **Plant levels.** A bar under the toolbar names the level on screen. Picking a station on the map adds its shop and the station itself, which open its line and its cell when clicked, and, for a role that sees work orders, the station's work order. The open level is marked, and **Plant** goes back to the whole floor. A level opens at its top, and so does one that a pick on the shift timeline makes show another shop, cell or work order.
   - **Shop**: only that shop's stations, drawn no larger than full size, with the shop's availability for a role that sees figures. Under the line, a list says in words how a stop spreads:
     - which stations before it are blocked or still filling the buffers between;
@@ -50,12 +50,12 @@ The screen has an overview strip across the top, the floor map on the left, and 
   - **Your next step**: the steps your role may take now, with **Run until something needs you**, which plays the shift until a new step appears. A dispatch step offers one button per technician.
 - **Floor map.** Its heading names the shops, and its key shows how each station state looks and, for a role that sees alarms, each alarm priority.
   - Each shop is a labelled area, and material flows left to right.
-  - A plant too wide for the screen runs on in bands. Each shop is a block, and a line longer than a band continues in the band below.
+  - The map is at most six stations wide. A plant with more areas than fit sets them out in bands, one under another. A line longer than a band runs on in the next band, named as continued, with a line drawn from the end of one to the start of the other. An area whose stations do not feed one another, such as a tank farm, is set out in rows of four.
   - Each station is a box. It names its state in words with an icon, as well as by colour, and shows its count of good and bad units.
-  - A station with an active alarm carries its most urgent alarm's priority: 1 critical in a square, 2 high in a triangle, 3 medium in a diamond, 4 low in a circle.
-  - The chip on each flow shows how full the buffer between two stations is.
-  - A buffer no line carries on, because the station taking from it is in another shop or band, shows its level once, in a chip under the station that fills it.
-  - What reaches a station from elsewhere, a supplier's delivery or a buffer filled far away, comes in as a chip beside or above it. Several share one chip, such as **5 feeds**, that names each when pointed at.
+  - A station with an active alarm carries a red diamond.
+  - The chip on each flow shows how full the buffer between two stations is. An amount too long for the gap sits above its line. A full queue is marked amber; a tank or a store standing full is not, since that is how it should stand.
+  - Only flows between neighbours are lines. What a station takes from elsewhere on the map is a chip of its own, above or beside the station. Several are one chip that counts them, such as "11 feeds", and names each with its level when pointed at; the faceplate lists them too.
+  - A tank that no neighbour draws from shows its level under the station that fills it.
   - Click or press Enter on a station to open its faceplate.
 - **Waiting for someone else**, beside the map.
   - Steps that wait for another role or person, with who may take each.
@@ -92,9 +92,21 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 - **Plant layout.** A plant is areas, buffers, sources, stations and sinks.
   - A station takes units from its input buffers, works for its cycle time and puts the unit in its output buffer.
   - It is starved when an input is empty and blocked when its output is full.
-- **Units.** A unit is counted, such as a car body, or measured in litres, kilograms or kilowatt-hours.
-  - A piece cut from a measured unit keeps its name, so what is made from it names that batch as its lot.
-  - A counted unit a station makes one for one from another, such as a car from its painted body, keeps that unit's number. Units that become one another this way, from a floor panel to a finished car, are numbered in one sequence, together with those standing on the line when the shift begins, so no two units share a name.
+  - A station may also start only into an empty output (`emptyFirst`), as a vessel that must be emptied before the next batch, or only once its output has room for all it makes (`roomFirst`), as a tanker that unloads only when the tank can take the whole load. While it waits for that with its material ready, it is blocked.
+  - A station may send set amounts down other routes each cycle (`also`), such as a sample to the laboratory or rinse water to a drain.
+  - A station may pass material on without making anything new of it (`output.moves`), so what it pumped keeps its name and its lot.
+- **Units.** A unit is counted, such as a car body, or measured in litres, kilograms or kilowatt-hours. A piece cut from a measured unit keeps its name, so what is made from it names that batch as its lot. A buffer measured in kilograms may give its material's density, so its litres can be shown.
+- **Batches in phases.** A station may make its batch in phases in the ISA-88 sense (`phases`): charge, dose, transfer, react, mix, heat, cool, hold, sample, rinse or wash.
+  - Each phase has its time and takes its own material when it starts, in equal steps where it doses.
+  - A phase whose material is not there waits, taking nothing, with the batch in the vessel, and goes on when it arrives.
+  - Each batch is kept as a record (`sim.batches`): when each phase started and ended, how long it waited and what it took.
+  - `checkDefinition` refuses phases whose takes do not add up to the station's inputs, or whose times do not add up to its cycle.
+- **Material balance.** A plant may name the measure its material is balanced in (`balance`), such as kilograms.
+  - A counted unit then carries the material it holds (`content`), such as a bottle's fill, and may hold a number of pieces (`pieces`), such as a case of twelve.
+  - `checkDefinition` refuses a station whose inputs and outputs do not balance.
+  - `materialBalance` (`src/plant/sim/balance.ts`) gives what came in, what is held in buffers and stations, what left, and what is unaccounted for, which is zero.
+  - `consumption` gives what each station took from each buffer, and the electricity each used from its drives' rating (`power`) and its working time.
+- **Utilities.** Compressed air, cooling and heat are buffers like any other, in litres or kilowatt-hours: a compressor, chiller or heater fills one and the stations that need it take from it, so a stopped utility starves them once its store is used up.
 - **Wear signals.**
   - Each machine has signals that rise every cycle with noise, such as a bearing's vibration or a weld cap's face diameter.
   - Crossing the warning level raises a low-priority alarm and a predictive work order.
@@ -121,8 +133,8 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
   - A reset never restarts.
 - **Quality.**
   - A station makes a share of bad units even when healthy, and more once a wear failure sets in.
-  - An inspection finds a bad unit with the probability its definition gives, and sends it to a reject buffer. An inspection that names the defects it finds sees only those.
-  - A rework station takes off the defects the check that rejected the unit found, and the unit goes back to be checked again. A paint repair sands out dirt but leaves a weak weld in the body.
+  - An inspection finds a bad unit with the probability its definition gives, and sends it to a reject buffer. It may name the defects it can find (`finds`), so a checkweigher finds a light bottle and not a crooked label.
+  - A rework station takes the defects off. In the car plant, the reworked body is measured again.
   - A station can hold every unit until a quality inspector tests and releases it, such as a batch waiting on a lab test.
 - **Alarms.** Alarms follow ISA-18.2: priority, acknowledgement, and clearing when the cause is gone.
 
@@ -145,6 +157,8 @@ A plant may give `parts`, a route for each line of its product's parts list: whe
 The layer names no product. A tank is a buffer measured in litres, so a plant that mixes and fills liquids uses the same engine as one that welds bodies.
 
 Each figure in a definition carries its basis: a standard, a source, or a note that it is the model's own estimate.
+
+A plant may carry a data sheet for each of its machines (`machines`): its purpose, capacity, materials of construction, drive, instruments, interlocks, failure modes, maintenance plan and hazards, each fact with its basis, and where the machine sits in the plant. `checkDefinition` refuses a sheet with a part left empty, a sourced fact without a link, or a place the plant does not have.
 
 ## Car plant
 
@@ -199,6 +213,24 @@ The car plant builds MechaFlow's MF-1 car (`src/plant/plants/car/`, one file a s
 - Each raises its warning while the machine still runs.
 - The press line's main drive bearing vibration rises toward the ISO 20816-3 zone limits.
 
+## Dish soap plant
+
+The second plant makes hand dishwashing liquid (`src/plant/plants/dish-soap/`). [Dish soap plant](dish-soap-plant.md) is its design: recipe, mass balance, machines, limits and sources.
+
+| Area | Stations | What happens |
+| --- | --- | --- |
+| Receiving and storage | Four tanker unloading routes, four drum emptying routes, the brine dissolver | 24 t tanker loads and drums go into bulk and day tanks when there is room; salt is dissolved to 25% brine |
+| Purified water | The water treatment train, the purified water loop | Mains water is filtered, softened and passed through reverse osmosis, whose reject goes to the sewer |
+| Processing | The premix reactor, the main mixer, the transfer to holding, the feed to the filler | A 3,518 kg premix is neutralised under cooling, a 10,000 kg batch is blended in ten phases, pumped through the filter and deaerator into a holding tank, held until quality releases it, and fed to the filler |
+| Packaging line L-401 | Thirteen stations from the bottle unscrambler to the pallet labeller, and the rework bench | 0.52 kg into each bottle at 120 a minute, twelve bottles to a case, 108 cases to a pallet |
+| Cleaning | The clean-in-place skid | Cleans the mixer after each batch in five steps and hands it back cleaned |
+| Wastewater | The wastewater plant | Takes the rinse water and sends it to the sewer |
+| Utilities | The air compressor, the glycol chiller, the hot water generator | Supply the air, cooling and heat the stations draw |
+
+Its material is balanced in kilograms from tankers to pallets: every kilogram that came in is in a tank, a bottle, a named loss route or on a pallet. Its 42 machine data sheets are typed data in `sheets/`, each placed on the station, tank or equipment it describes.
+
+The plant runs a 12-hour shift from 06:00 with eight people. Its machines do not fail yet: failure modes, wear signals, safety cells and the plant's own figures come with its next steps.
+
 ## Roles
 
 Seventeen people are on the car plant's shift: an operator for each shop or pair of shops, a team leader, four maintenance technicians, two quality inspectors, a shift supervisor, a plant engineer and an administrator. `src/plant/sim/roles.ts` holds what each role may do and see. The People panel shows the same table.
@@ -231,11 +263,15 @@ The crew takes a step only while it is still open and still the crew's. If you s
   - safety cells;
   - quality, and what each inspection can see;
   - each shop's availability;
-  - a plant measured in litres.
+  - a plant measured in litres;
+  - batches made in phases, a quality hold, utilities and the material balance;
+  - unloading into a tank and material passed on with its name;
+  - machine data sheets.
 
-  `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan. `src/plant/view/*.test.ts*` cover the floor map's layout and alarm priority marks, one shop's line drawn on its own, the overview's words, which work order its sentence is about at a station with two open, a work order's sentence and stages through one repair, through two at one station and with a tested repair's guard open, and the station panel, with a state under a minute old said as just now. `src/plant/view/levels.test.ts` covers the shop and cell levels: how a stop spreads along a line, a cell's groups with the failed or wearing one, its readings the most urgent first, and what an alarm there means, with what a stop costs each hour. `src/plant/view/relay.test.ts` covers the repair level: each step in the lane of whoever took it and when, the sign-offs before a restart, the time a stop cost and none before the station stops, a jam given to the operator through to its restart, and which work order a station shows. `src/plant/view/RepairLevel.test.tsx` covers what the repair level says of the step under way: whose turn it is while someone works on it, and waiting while another technician's lock holds it. `src/plant/view/timeline.test.ts` covers the shift timeline: each stop from when it stopped to when it ran again with every status it went through, one that lasted no time included, a stop and its work order running to now, the waits of a whole shop and none shorter than 2 minutes, each work order in the steps it took, each alarm, and the lanes each role sees. `src/plant/view/ShiftTimeline.test.tsx` covers where each mark is drawn and for how long against the shift's hours, the line at now, marks that overlap in time taking rows of their own, and each stretch of a work order shaded by who took its step, a plant engineer or quality inspector included, with the key naming each shade.
+  `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan. `src/plant/view/*.test.ts*` cover the floor map's layout and alarm priority marks, one shop's line drawn on its own, the overview's words, which work order its sentence is about at a station with two open, a work order's sentence and stages through one repair, through two at one station and with a tested repair's guard open, and the station panel. `src/plant/view/levels.test.ts` covers the shop and cell levels: how a stop spreads along a line, a cell's groups with the failed or wearing one, its readings the most urgent first, and what an alarm there means, with what a stop costs each hour. `src/plant/view/relay.test.ts` covers the repair level: each step in the lane of whoever took it and when, the sign-offs before a restart, the time a stop cost and none before the station stops, a jam given to the operator through to its restart, and which work order a station shows. `src/plant/view/RepairLevel.test.tsx` covers what the repair level says of the step under way: whose turn it is while someone works on it, and waiting while another technician's lock holds it. `src/plant/view/timeline.test.ts` covers the shift timeline: each stop from when it stopped to when it ran again with every status it went through, one that lasted no time included, a stop and its work order running to now, the waits of a whole shop and none shorter than 2 minutes, each work order in the steps it took, each alarm, and the lanes each role sees. `src/plant/view/ShiftTimeline.test.tsx` covers where each mark is drawn and for how long against the shift's hours, the line at now, marks that overlap in time taking rows of their own, and each stretch of a work order shaded by who took its step, a plant engineer or quality inspector included, with the key naming each shade.
+- `src/plant/plants/dish-soap/*.test.ts` run the dish soap plant: its mass balance over a shift, the same seed giving the same run, a batch through its phases, bottles, cases and pallets counted, cleaning and utilities, and every machine's data sheet.
 
-  Run them with `npx vitest run src/plant`.
+  Run them all with `npx vitest run src/plant`.
 - The `plant` journey of the [design acceptance gate](design-acceptance-gate.md) (`e2e/journeys/plant.ts`) runs a shift in the browser. It covers:
   - the overview strip, the map's key, and the alarm, OEE and output staying in view while the map scrolls, with the rest of the figures scrolling in their own column, and the screen keeping to a window 1,000 px wide with the next step whole and nothing to scroll under What this view is for;
   - the framing fault answered with the crew, while the cells before it block and the line after it starves, with its priority on the map and its shop's stopped station written under the shop's bar;

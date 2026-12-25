@@ -2,6 +2,8 @@
 
 This is the research and design basis for the simulated dish soap plant: a plant that makes liquid hand dishwashing detergent in 500 mL bottles, from the tanker that delivers its raw materials to the wrapped pallet. It sets out the recipe and its process steps with a mass balance per batch, every machine with its data sheet, each machine's failure modes with the reading that shows each one and its limits, the planned maintenance, the quality specification and checks, the safety hazards and interlocks, the people who run the plant and what each may see and do, and the things a plant owner would otherwise miss. It then maps the plant onto the shared plant simulation layer and records every design decision.
 
+The plant is built as a definition the shared layer runs, in `src/plant/plants/dish-soap/`, and opens at `/?workspace=plant&plant=dish-soap`: its tanks, stations and recipe phases from tankers to pallets, its cleaning and utilities, and every data sheet below as typed data, with its material balanced in kilograms. Its machines do not fail yet. [What is built](#what-is-built) says how far the build has come.
+
 Everything here is simulated. No machine is bought, no chemical is handled and no real plant is touched; the plant exists only as a definition the simulation runs.
 
 **How figures are marked.** A figure taken from a published source links that source. A figure no public source gave is marked *estimate*, and is a sensible engineering value that the simulation may use until a better one is found. Standards that are sold rather than published (ISO 20816-3, ISO 10816-7, ISO 14224, ISA-18.2, ISA-88, ISA-101 and others) were read through their makers' summaries and the secondary sources linked beside each figure.
@@ -165,6 +167,8 @@ One mixer making a batch every 3 to 3.5 hours keeps one line at 120 bottles a mi
 Every machine has a tag that says its area and its place: 100 receiving and storage, 200 water, 300 processing, 400 the packaging line, 500 cleaning, 600 wastewater, 700 utilities, 800 control. Instrument tags follow the ISA-5.1 letters (LT level transmitter, LSHH high-high level switch, TT temperature, PT pressure, PDT differential pressure, FT flow, AT analyser, WT weight, VT vibration, JT power, ZS position switch).
 
 Each data sheet gives the machine's purpose, capacity and rate, materials of construction, drive and power, instruments and signals, interlocks, failure modes, maintenance and hazards. The failure modes are set out with their readings and limits in [Failure modes and their limits](#failure-modes-and-their-limits), and the maintenance with its intervals in [Planned maintenance](#planned-maintenance). Sizes, powers and rates not linked to a source are *estimates* fitted to the batch and line above.
+
+The same data sheets are typed data in `src/plant/plants/dish-soap/sheets/`, where each fact carries its source's link or the word estimate, and each machine is placed on the station, tank or equipment that stands for it in the simulation. A change to a data sheet is made in both places.
 
 ### Receiving and storage
 
@@ -701,7 +705,7 @@ The controls are simulated too; they are listed because they are machines the pl
 
 ## Failure modes and their limits
 
-Each failure mode below is named with its ISO 14224 failure mode code, so the plant's failure records read like a real plant's. ISO 14224 is sold, not published; the codes come from a maintenance system that uses them ([Tetra Pak failure modes][tetra-modes]) and its mechanisms from the same source ([Tetra Pak mechanisms][tetra-mechanisms]): BRD breakdown, ELP external leak of process medium, ELU external leak of utility medium, INL internal leak, FTS fail to start, STP fail to stop, FTC and FTO fail to close and open, VIB vibration, NOI noise, OHE overheating, PDE parameter deviation, AIR abnormal instrument reading, PLU plugged, SER minor in-service problem, LOO low output, HIO high output, ERO erratic output, UST spurious stop, DOP delayed operation, IHT insufficient heat transfer, NOO no output. Each failure is also given its severity in ISO 14224's words: critical (the function stops at once), degraded (a function is compromised but not lost) or incipient (an imperfection that may grow into a degraded or critical failure) ([ISO 14224 seminar][iso14224-seminar]). The standard places equipment in a nine-level hierarchy (industry, business category, installation, plant, section, equipment unit, subunit, component, part) ([Reliamag][iso14224-hierarchy]), which the maintenance system follows: plant `dish-soap`, sections by area, equipment units by tag.
+Each failure mode below is named with its ISO 14224 failure mode code, so the plant's failure records read like a real plant's. ISO 14224 is sold, not published; the codes come from a maintenance system that uses them ([Tetra Pak failure modes][tetra-modes]) and its mechanisms from the same source ([Tetra Pak mechanisms][tetra-mechanisms]): BRD breakdown, ELP external leak of process medium, ELU external leak of utility medium, INL internal leak, FTS fail to start, FTF fail to function on demand, STP fail to stop, FTC and FTO fail to close and open, VIB vibration, NOI noise, OHE overheating, PDE parameter deviation, AIR abnormal instrument reading, PLU plugged, SER minor in-service problem, LOO low output, HIO high output, ERO erratic output, UST spurious stop, DOP delayed operation, IHT insufficient heat transfer, NOO no output, STD structural deficiency. Each failure is also given its severity in ISO 14224's words: critical (the function stops at once), degraded (a function is compromised but not lost) or incipient (an imperfection that may grow into a degraded or critical failure) ([ISO 14224 seminar][iso14224-seminar]). The standard places equipment in a nine-level hierarchy (industry, business category, installation, plant, section, equipment unit, subunit, component, part) ([Reliamag][iso14224-hierarchy]), which the maintenance system follows: plant `dish-soap`, sections by area, equipment units by tag.
 
 **How a failure grows in the simulation.** Most failures are wear-driven: a wear variable grows with run hours, cycles or throughput (faster when the machine runs hard or hot), a condition reading is computed from it with measurement noise, and the reading crosses first the warning and then the alarm limit before the machine fails. Some failures are sudden and are drawn at random at their own rate. Every limit below is the one the simulation uses.
 
@@ -1193,66 +1197,70 @@ A was chosen because it explains itself to a newcomer and a video viewer at once
 
 The dish soap plant is built on the shared plant simulation layer in `src/plant/sim/`, the same seeded discrete-event engine the car plant uses. There is one engine, never a second one. Each plant registers in `src/plant/plants/index.ts`; this one's id is `dish-soap`, so it opens at `?workspace=plant&plant=dish-soap`.
 
-**What this mapping was checked against.** The layer is not yet on `main`. It was read on the branch that builds the car plant, at the commit that describes the plant simulation, the car plant and its roles; the engine's model is unchanged there since the commit that adds the tests for safety cells, quality checks and a plant in litres. There a plant is a `PlantDefinition` of areas, buffers, sources, stations, sinks and people. A station takes from its input buffers each cycle and makes units into its output buffer, and is starved when an input is empty and blocked when its output is full. Its equipment carries wear signals with a warning level and a limit, and failure modes that are wear-driven, random or jams. A failure raises an alarm and a work order that goes through lockout, repair, verification and an approved restart. Seven roles act within their permissions, and a simulated crew takes the steps nobody at the screen may. The figures give OEE and downtime by station and status. The layer's own test runs a lemonade plant measured in litres whose batches wait for a quality release, so a liquid plant already runs on it. The same branch has the shared plant screen in `src/plant/view/`, described in its `docs/plant-simulation.md`; [The shared plant screen](#the-shared-plant-screen) says how option A sits in it. Names below are the layer's; where the layer changes before this plant is built, this section is corrected to match.
+**Where the layer stands.** The layer is not yet on `main`. The plant's branch carries it as it stands on the branch that builds the car plant, brought in as commits of their own that fall away once the layer is on `main`. The plant definition in `src/plant/plants/dish-soap/` is built on it, and [What is built](#what-is-built) says which of the additions below stand in the layer and which still wait. In the layer a plant is a `PlantDefinition` of areas, buffers, sources, stations, sinks and people. A station takes from its input buffers each cycle and makes units into its output buffer, and is starved when an input is empty and blocked when its output is full. Its equipment carries wear signals with a warning level and a limit, and failure modes that are wear-driven, random or jams. A failure raises an alarm and a work order that goes through lockout, repair, verification and an approved restart. Seven roles act within their permissions, and a simulated crew takes the steps nobody at the screen may. The figures give OEE and downtime by station and status. The layer's own test runs a lemonade plant measured in litres whose batches wait for a quality release, so a liquid plant already runs on it. The shared plant screen is in `src/plant/view/`, described in [Plant simulation](plant-simulation.md); [The shared plant screen](#the-shared-plant-screen) says how option A sits in it. Names below are the layer's. A row that ends in *later* is designed here and built in a later step.
 
 ### Concept by concept
 
 | Layer concept | In the dish soap plant |
 | --- | --- |
 | `AreaDef` | Receiving and storage (100), water (200), processing (300), packaging (400), cleaning (500), wastewater (600), utilities (700) |
-| `BufferDef` with `kind: 'tank'` | Every tank and vessel holding material: TK-111 to TK-114, TK-121 to TK-124, TK-131, TK-205, TK-361 and TK-362, TK-363, the CIP tanks. Measured in kilograms (`measure: 'kilogram'`), since the recipe and the mass balance are by mass; litres are shown from the material's density |
+| `BufferDef` with `kind: 'tank'` | Every tank and vessel holding material: TK-111 to TK-114, TK-121 to TK-124, TK-131, TK-205, the two holding tanks as one buffer, TK-363, the CIP recovered water tank, and the batch waiting in R-311 and in M-321. Measured in kilograms (`measure: 'kilogram'`), since the recipe and the mass balance are by mass, each with its material's density so litres can be shown. The air receiver is a tank in litres, and the glycol buffer and the hot water circuit are tanks in kilowatt-hours |
 | `BufferDef` with `kind: 'conveyor'` | The conveyors between packaging machines, in bottles, sized by their accumulation: 360 bottles for 3 minutes before the filler, 240 for 2 minutes before the labeller and before the case packer |
-| `BufferDef` with `kind: 'storage'` | Empty bottles, caps, labels, case blanks and film; rejected bottles; finished pallets |
-| `SourceDef` | Each raw material delivery into its bulk tank, town water into F-201, and the packaging materials. The layer's sources top up after every take and never run dry, which suits packaging; raw materials need deliveries with lots (addition 4) |
+| `BufferDef` with `kind: 'storage'` | Empty bottles, caps, labels, case blanks, pallets and film; rejected bottles; finished pallets; and the places material leaves to, which only fill: the sewer, the laboratory's samples, the retained samples, the spent filter bags and the emptied bottles |
+| `SourceDef` | Each raw material as whole deliveries: a 24,000 kg tanker load or a drum stands at its station, and an unloading station pumps it into the tank once the tank has room for all of it. Town water, gas and the packaging materials are sources too. The layer's sources top up after every take and never run dry, so the next tanker is always waiting; deliveries on a schedule, with lots and a release, need addition 4 |
 | `StationDef` | Each machine or group that turns one thing into another: water treatment, the brine dissolver, R-311, M-321, the transfer through F-331 and DA-341, each packaging machine, WW-601 |
-| `inputs` and `output` | The recipe: R-311 takes 2,000 kg water, 318 kg caustic and 1,200 kg LABSA and makes one 3,518 kg premix; M-321 takes the premix, 4,322 kg water, SLES, CAPB, brine and the minors and makes one 10,000 kg batch; the filler takes 0.52 kg from a holding tank and makes one bottle; the case packer takes 12 bottles and one erected case and makes one case. The recipe writes each station's make as the sum of its takes by mass, but the layer balances only what it counts: a bottle made from 0.52 kg is afterwards one count, and the losses in [Out of the batch](#out-of-the-batch) (cleaning, samples, filter hold-up, the contents of rejected bottles) have no route. Mass is conserved in the simulation once addition 7 lets a unit carry its quantity and sends each loss down a named route |
+| `inputs` and `output` | The recipe: R-311 takes 2,000 kg water, 318 kg caustic and 1,200 kg LABSA and makes one 3,518 kg premix; M-321 takes the premix, 4,322 kg water, SLES, CAPB, brine and the minors and makes one 10,000 kg batch; the filler takes 0.52 kg from a holding tank and makes one bottle; the case packer takes 12 bottles and one erected case and makes one case. The plant is balanced in kilograms (`balance: 'kilogram'`): each station's make and side outputs add up to its takes, a bottle carries its 0.52 kg, a case and a pallet carry the bottles they hold, and each loss in [Out of the batch](#out-of-the-batch) (cleaning, samples, filter hold-up, the line purge, the contents of rejected bottles) leaves down a route of its own, so the simulation accounts for every kilogram from tanker to pallet |
 | `EquipmentDef` | The machines inside a station: A-311, the jacket and TT-311A and B in R-311; A-321, HS-321, AT-323, AT-324 and WT-321 in M-321; each pump in the station it feeds (`kind: 'pump'`); the 24 filling heads as one group (`count: 24`) |
-| `SignalDef` and wear failure modes | Each row of [Failure modes and their limits](#failure-modes-and-their-limits) that grows with use: bearing vibration, seal pot level, bag filter differential pressure, RO normalised flow, UV intensity, cap torque, fill spread. `warn` is the table's warning limit, `limit` the alarm at which the mode happens, and `basis` carries the table's source or the word estimate |
-| Random failure modes | Sudden failures with their mean time between failures: a bag burst, a reject mechanism failure, a power supply failure, a burst hose |
-| Jam failure modes | Minor stops an operator clears at the machine: a cap chute jam, a label misfeed, a conveyor jam, a film break |
-| `effect: 'defects'` with an inspection | Faults that make bad product rather than stopping: a worn filling seal makes light bottles, which CW-407 finds; a smudged code, which VI-408 finds; each with its `reject` buffer |
-| `RoutineDef` | Work a machine does by itself every so many cycles: F-201's backwash, SF-202's regeneration, the filler's nozzle wipe, the labeller's peel edge clean |
-| `SafetyCellDef` | PZ-413's fence, gate switch and light curtain; the guard doors of the filler, capper, labeller, case packer and wrapper, each with its stop category |
-| `QualityDef.hold` | M-321's batch waits for the lab's release, as in the layer's litres test; release is the quality role's alone |
-| `RepairDef` | Each failure's repair: minutes, who, steps, the spare it uses, the signals it resets, and whether lockout comes first. Every repair inside a guard or on a pump is locked out |
+| `SignalDef` and wear failure modes | Each row of [Failure modes and their limits](#failure-modes-and-their-limits) that grows with use: bearing vibration, seal pot level, bag filter differential pressure, RO normalised flow, UV intensity, cap torque, fill spread. `warn` is the table's warning limit, `limit` the alarm at which the mode happens, and `basis` carries the table's source or the word estimate. The limits are in each machine's data sheet already; as signals that wear, *later* |
+| Random failure modes | Sudden failures with their mean time between failures: a bag burst, a reject mechanism failure, a power supply failure, a burst hose; *later* |
+| Jam failure modes | Minor stops an operator clears at the machine: a cap chute jam, a label misfeed, a conveyor jam, a film break; *later* |
+| `effect: 'defects'` with an inspection | Faults that make bad product rather than stopping: a worn filling seal makes light bottles, which CW-407 finds; a smudged code, which VI-408 finds; each with its `reject` buffer. The healthy line's few bad bottles, the two inspections and the reject bin are built; defects from wear, *later* |
+| `RoutineDef` | Work a machine does by itself every so many cycles: F-201's backwash, SF-202's regeneration, the filler's nozzle wipe, the labeller's peel edge clean; *later* |
+| `SafetyCellDef` | PZ-413's fence, gate switch and light curtain; the guard doors of the filler, capper, labeller, case packer and wrapper, each with its stop category; *later* |
+| `QualityDef.hold` | The batch waits for the lab's release once P-322 has pumped it into a holding tank, so the mixer is free to be cleaned; release is the quality role's alone |
+| `RepairDef` | Each failure's repair: minutes, who, steps, the spare it uses, the signals it resets, and whether lockout comes first. Every repair inside a guard or on a pump is locked out; *later* |
 | `shiftSeconds` and `shiftStart` | A 12-hour shift (43,200 seconds) starting at 06:00 for the day shift and at 18:00 for the night shift |
 | `PersonDef` and `RoleId` | Operators for processing and packaging, two maintenance technicians, a quality inspector, a shift supervisor, an administrator, and the plant engineer who sets up drills for training runs |
-| `ScenarioFault` | The faults each training run and each video shows, set at a time so the run replays |
-| Station status and `DOWN` | Faulted, locked out, in repair, awaiting restart, held and planned stop are downtime; starved and blocked are not, which is PackML's suspended state; a routine is a speed loss |
-| `plantFigures` | OEE of the packaging line and downtime by station and status, which the soap plant's overview shows by cause |
+| `ScenarioFault` | The faults each training run and each video shows, set at a time so the run replays; *later* |
+| Station status and `DOWN` | Faulted, locked out, in repair, awaiting restart, held and planned stop are downtime; starved and blocked are not, which is PackML's suspended state; a routine is a speed loss. A tanker waiting for room in its tank, and a reactor waiting for the mixer to take its premix, are blocked |
+| `plantFigures` | OEE of the packaging line and downtime by station and status, which the soap plant's overview shows by cause. The figures count pallets and read the line at PL-415; an overview in bottles, *later* |
+| `PhaseDef` and `sim.batches` | The phases of R-311, M-321, the brine dissolver, the transfer, the palletiser and the clean-in-place programme, each with its time, its material and its basis, and a record of every batch's phases |
+| `StationDef.also` | The routes a station sends set amounts down beside its product: samples, filter hold-up, the residue for cleaning, the line purge, the reverse osmosis reject, the recovered final rinse and the cleaned mixer |
+| `PlantDefinition.machines` | The 42 data sheets of [Machines](#machines) as typed data, each placed on the station, tank or equipment it describes |
 
 ### Machine by machine
 
-| Machine | Layer element | Fit |
+| Machine | Layer element as built | What still waits |
 | --- | --- | --- |
-| U-101 tanker unloading | Sources into TK-111 to TK-114, with P-101 as equipment of a transfer station | Needs deliveries with lots and a release before unloading (addition 4) |
-| TK-111, TK-112, TK-113, TK-114 | Tank buffers | Their temperature and level readings and high-high trips need addition 3 |
-| U-115 drum and IBC station | Sources into the day tanks, through a transfer station | As U-101 |
-| TK-121 to TK-124 | Tank buffers | Fits |
-| TK-131 brine dissolver | Station taking salt and water and making brine into its own tank buffer | Fits |
-| F-201, SF-202, RO-203, UV-204 | One water treatment station, each unit its equipment, F-201's backwash and SF-202's regeneration as routines | Fits; the RO's cleaning needs addition 5 |
-| TK-205 and P-206 | Tank buffer and the loop pump | Fits |
-| WD-301 dosing skid | Equipment of R-311 and M-321: meters and load cells | Their drift needs addition 6 |
-| R-311 neutralisation reactor | Batch station, its agitator, jacket and sensors as equipment | Its phases need addition 2; its heat and temperature trip need addition 3 |
-| M-321 main mixer | Batch station with a quality hold | Fits as in the litres test; its phases need addition 2 |
-| Transfer pumps | Equipment of the station whose transfer each makes | Fits |
-| AT-323, AT-324 | Equipment of M-321 | Drift needs addition 6 |
-| F-331 bag filter, DA-341 deaerator | Equipment of the transfer station from M-321 to the holding tanks | Fits: differential pressure is a wear signal per cycle of transfer, the bag a spare |
-| TK-361, TK-362 | Tank buffers | The hold moves here from the mixer with addition 4 |
-| TK-363 rework | Tank buffer fed by a station that empties rejected bottles back to liquid | Fits: a station may take bottles and make kilograms |
-| QC-371 quality lab | The quality role and the crew's release time | The 30 to 60 minute release is the crew's `release` time; results and samples need addition 7 |
-| UN-401, AR-402 | Stations with conveyor buffers | Fits |
-| FL-403 and CP-404 monoblock | One station with two equipment groups, the 24 filling heads and the 8 capping heads | Fits: a stop of either stops the station, as the monoblock does; fill weights need addition 7 |
-| LB-405, CD-406, VI-408 | Stations; VI-408 inspects | Fits |
-| CW-407 checkweigher | Station that inspects, with a reject buffer | Fits as a detection rate; a weight against T1 needs addition 7 |
-| CV-409 conveyors | Conveyor buffers; their drives as equipment of the station they feed | Fits |
-| CE-410, PK-411, CS-412 | Stations; PK-411 takes bottles and a case | Fits: two inputs make an assembly |
-| PZ-413 palletiser | Station with a safety cell, taking 108 cases | Fits |
-| SW-414, PL-415 | Stations; film breaks are jams | Fits |
-| CIP-501 | Not a station that makes product | Needs addition 5 |
-| WW-601 | Station from a rinse water tank to discharge | Fits; its pH limit needs addition 3 |
-| AC-701, AD-702, CH-711, HW-721, E-722, EL-731 | Not yet expressible: stations draw on no shared supply | Needs addition 11 |
-| PLC-801 to CMMS-806 | Not modelled as stations at first | Their failures can be random failures of the stations they serve |
+| U-101 tanker unloading | Four unloading stations, one per material, each pumping a 24,000 kg load from the tanker at the bay into its tank once the tank has room for all of it, with P-101 as equipment | Deliveries with lots and a release before unloading (addition 4) |
+| TK-111, TK-112, TK-113, TK-114 | Tank buffers in kilograms with their density | Temperature and level readings and high-high trips (addition 3) |
+| U-115 drum and IBC station | Four emptying stations, one per minor ingredient, from the drum at the station into its day tank | As U-101 |
+| TK-121 to TK-124 | Tank buffers | |
+| TK-131 brine dissolver | A station that makes 4,000 kg of 25% brine in four phases (charge water, tip salt, dissolve, filter) into its tank whenever the tank has room | |
+| F-201, SF-202, RO-203, UV-204 | One water treatment station, each unit its equipment: 100 kg of mains water a minute makes 75 kg of purified water into TK-205 and 25 kg of reject to the sewer | F-201's backwash and SF-202's regeneration as routines; the RO's cleaning (addition 5) |
+| TK-205 and P-206 | A tank buffer, and a station that moves 200 kg a minute into the loop every user draws from | |
+| WD-301 dosing skid | Equipment of R-311 and M-321: meters and load cells | Their drift (addition 6) |
+| R-311 neutralisation reactor | A batch station in four phases (charge water, charge caustic, dose acid in 19 steps under cooling from the glycol store, check and hold); the premix stays in the vessel until the mixer takes it, and the next starts only into an empty vessel | Its temperature from the reaction's heat and its trip (addition 3) |
+| M-321 main mixer | A batch station in ten phases (prepare, charge water, take the premix, add SLES, add betaine, cool, add the minors, set the pH, thicken with brine, sample), which starts only once it has been cleaned | Dosing until a reading is reached, and the batch states (addition 2) |
+| Transfer pumps | Equipment of the station whose transfer each makes | |
+| AT-323, AT-324 | Equipment of M-321 | Their readings and drift (additions 3 and 6) |
+| F-331 bag filter, DA-341 deaerator | Equipment of the transfer station P-322, which sends 5 kg of each batch to the spent bags and leaves 30 kg behind for cleaning | Differential pressure as a wear signal |
+| TK-361, TK-362 | One tank buffer of both tanks' capacity; the batch pumped into it waits there for quality's release | Which tank a batch is in (addition 4) |
+| TK-363 rework | A tank buffer fed by the rework bench, which empties each rejected bottle's 0.52 kg into it, and by the line purge | Returning its content to a later batch (addition 4) |
+| QC-371 quality lab | The quality role and the crew's 30 minute release; the mixer sends 3 kg to the laboratory and 2 kg to the retained samples each batch | Results and limits (addition 7) |
+| UN-401, AR-402 | Stations with conveyor buffers; the rinser draws 10 L of air a bottle | |
+| FL-403 and CP-404 monoblock | One station with two equipment groups, the 24 filling heads and the 8 capping heads, taking 0.52 kg from the filler bowl, a bottle and a cap | Fill weights as measurements (addition 7) |
+| LB-405, CD-406, VI-408 | Stations; VI-408 finds 99% of the label and code faults | |
+| CW-407 checkweigher | A station that finds every underfilled bottle, with the reject bin | A weight against T1 (addition 7) |
+| CV-409 conveyors | Conveyor buffers; their drives as equipment of the station they feed | |
+| CE-410, PK-411, CS-412 | Stations; PK-411 takes twelve bottles and an erected case | |
+| PZ-413 palletiser | A station in two phases that takes an empty pallet, 108 cases in six layers and the gripper's air | Its safety cell |
+| SW-414, PL-415 | Stations; PL-415 is the end of the line | Film breaks as jams |
+| CIP-501 | A station that cleans the mixer after each batch in five phases (drain, pre-rinse, caustic wash, rinse, final rinse), taking the residue, the recovered water, heat, caustic and purified water, sending the rinse water to WW-601 and handing the mixer back cleaned | Cleaning as a planned stop of the cleaned machine, and changeovers (addition 5) |
+| WW-601 | A station from the equalisation tank to the sewer at 5 m³/h | Its pH limit (addition 3); sludge and pH chemicals |
+| AC-701 and AD-702, CH-711, HW-721 and E-722 | Stations that fill a store the users draw from: the air receiver in litres, the glycol buffer and the hot water circuit in kilowatt-hours | A trip or a dip that stops them (their failure modes) |
+| EL-731 | Not in the flow: electricity is metered from each station's drive rating and working time | Power as a supply a dip interrupts (addition 11) |
+| PLC-801 to CMMS-806 | Not in the flow: they move no material | Their failures as failures of the stations they serve |
 
 ### Roles
 
@@ -1264,8 +1272,8 @@ The layer's screen already holds most of option A. Its floor map is A's Level 1 
 
 | Option A needs | The shared screen at the commit above | Change |
 | --- | --- | --- |
-| The process above and the packaging line below, utilities underneath | The floor map places each station one column to the right of its furthest feeder, worked out from the plant's own flow, so the whole plant reads as one band from left to right | Addition 16 |
-| Tanks and vessels drawn with their level | Each station is a box with its state, counts and an alarm diamond; each buffer has a chip saying how full it is | Addition 16 |
+| The process above and the packaging line below, utilities underneath | Built: the floor map sets the areas out in bands of at most six stations, worked out from the plant's own flow, so receiving and water are on top, processing under them, the packaging line in two bands, and cleaning, wastewater and utilities at the bottom | Addition 16, as built |
+| Tanks and vessels drawn with their level | Each station is a box with its state, counts and an alarm diamond; each buffer has a chip saying how much it holds, and a tank no neighbour draws from has its chip under the station that fills it | Drawing a tank as a vessel with a level bar is still open |
 | Readings with low as well as high limits, such as low torque or a pH band | The signal meter runs from a fresh machine's value up to its limit | Addition 3 |
 | A stack light on each machine | The state in words, an icon and a colour | Addition 15 |
 | A trend of each reading on the faceplate | Shown, from the signal's recent values | None |
@@ -1296,6 +1304,43 @@ Each is added to `src/plant/sim/`, or for the screen to `src/plant/view/`, gener
 
 The layer already covers what the soap plant needs beyond these: tanks in litres or kilograms, batches held for a quality release, a liquid filled into counted bottles, assemblies from two inputs, safety cells with stop categories, wear signals with warnings, random failures and jams, defects found by inspection with rejects and rework, routines, work orders with lockout and verification, role permissions, the simulated crew, drills, seeded replay and OEE.
 
+### What is built
+
+The plant definition is in `src/plant/plants/dish-soap/`: `recipe.ts` holds the recipe, the batch's routes and the line's rates; `receiving.ts`, `processing.ts`, `packaging.ts` and `services.ts` hold each area's tanks and stations; `sheets/` holds the 42 data sheets; `sources.ts` holds every published source the sheets cite; and `index.ts` puts the plant together. It has 34 stations and runs a 12-hour shift from a seed. Its machines do not fail yet: the failure modes, readings and limits are in the data sheets, and wearing, failing and repairing them is a later step.
+
+What the build added to the layer, generically and with tests of its own:
+
+| Addition | State | What stands in the layer |
+| --- | --- | --- |
+| 1 Density | Partly | A buffer in kilograms may give its density, and `litresIn` gives its litres. The screen does not show litres yet |
+| 2 Batch phases | Partly | A station's cycle may be split into phases of eleven kinds, each with its time, its own material taken when it starts or in equal steps, a wait while that material is missing, and a record per batch. Ending a phase on a reading, and the held, stopped and aborted states, are not there |
+| 3 Process readings and trips | Not yet | |
+| 4 Lots with a status | Not yet | Material that is only pumped on keeps its name and its lot; a batch is held at the station that pumped it, not as a lot |
+| 5 Cleaning and changeover | Partly | Cleaning runs as a station in phases that takes water, chemicals and heat and hands back a "cleaned" token the next batch needs. It is not yet a planned stop of the machine cleaned, and there is no changeover table |
+| 6 Measured and true values | Not yet | |
+| 7 Measured units, samples, control charts | Partly | A counted unit carries the material it holds, so a rejected bottle gives its real contents back, and a station sends set amounts down named routes, such as samples. Measurements with a spread, lab results, numeric limits and control charts are not there |
+| 8 Wear by time or throughput, planned work orders | Not yet | |
+| 9 Spare parts | Not yet | |
+| 10 Fuller alarm handling and the shift log | Not yet | |
+| 11 Shared utilities | Partly | A utility is a store in litres or kilowatt-hours that one station fills and others take from, so a stopped chiller starves the phases that need cooling once the store is used up. Electric power as a supply is not there |
+| 12 Bypasses and permits | Not yet | |
+| 13 Energy and water meters | Partly | `consumption` gives what each station took from each buffer and the electricity it used. Totals per batch and per tonne, and the screen, are not there |
+| 14 Output in sold units | Partly | A plant names the piece it sells, a unit holds a number of pieces, and `piecesIn` counts them. The shift figures still count the end of the line's units, which are pallets |
+| 15 Downtime by cause, stack light | Not yet | |
+| 16 Floor map for a big plant | Built, another way | Areas in bands of at most six stations, a long line running on in the next band, areas of unconnected stations in rows, flows from elsewhere as chips, tank levels at the station that fills them. No area setting was needed, and tanks are not drawn as vessels |
+| 17 History of states and batches | Partly | Each batch's phases with their times, waits and takes. No history of station states, and no screen for either |
+| 18 A plant's own role table | Not yet | |
+
+The build also added what the list above did not foresee:
+
+- **A material balance.** A plant names the measure its material is balanced in; the definition is refused if a station's inputs and outputs do not balance, and `materialBalance` gives what came in, what is held, what left and what is unaccounted for.
+- **Side outputs.** A station sends set amounts down other routes each cycle.
+- **Waiting for room.** A station may start only into an empty output, or only once its output has room for all it makes; while it waits with its material ready it reads as blocked.
+- **Material passed on.** A station may move material on under the name and lot it came with.
+- **What a check finds.** An inspection may name the defects it can find.
+- **Data sheets.** A plant may carry a typed data sheet per machine, checked for its nine parts, its sources and its place in the plant.
+- **Kilowatt-hours** as a measure, and each measure's unit written out on the screen.
+
 ## Design decisions
 
 Each decision below says what was chosen and why. Where a published source settles a point it is linked in the section that uses it.
@@ -1303,11 +1348,11 @@ Each decision below says what was chosen and why. Where a published source settl
 | # | Decision | Why |
 | --- | --- | --- |
 | 1 | The plant runs on the shared plant layer in `src/plant/sim/`, with no engine of its own; it registers as `dish-soap` and opens at `?workspace=plant&plant=dish-soap` | One engine for every plant keeps one set of rules for wear, failures, work orders, roles and OEE, and what the soap plant needs is added to it generically |
-| 2 | The plant definition is written once the layer has landed on `main`, not alongside this document | The layer is still being built on its own branch; writing the definition against code that is still changing would mean writing it twice. The additions it needs are listed in [How the plant maps onto the shared plant layer](#how-the-plant-maps-onto-the-shared-plant-layer) |
+| 2 | The plant definition is built on the layer as it stands on the car plant's branch, brought onto the plant's branch as commits of their own, rather than waiting for the layer to land on `main` | The first design chose to wait, so the definition would not be written twice against changing code. The layer had still not landed when the build was due, and it had settled enough to build on; the brought-in commits fall away when the plant's branch is rebased onto a `main` that holds the layer, and the additions the plant made are listed in [What is built](#what-is-built) for the layer's owner |
 | 3 | The product is a 22% active hand dishwashing liquid of LAS, SLES and CAPB in a 500 mL bottle, 12 to a case | The most common surfactant system in the category, inside the published range ([The product](#the-product)); 500 mL is a common retail size |
 | 4 | Batches of 10 t, with a separate neutralisation reactor before the main mixer | Most liquid detergent plants are batch plants; the reactor keeps the heat and the corrosive raw materials in one small cooled vessel and lets the next premix be made while the mixer finishes. A continuous plant ([Bran+Luebbe AutoBlend][autoblend]) suits larger outputs of fewer products |
 | 5 | LABSA is neutralised with about 1% excess caustic, then citric acid brings the pH back | A small excess makes sure no free acid is left; the citric acid turns the excess into sodium citrate and sets the pH ([Recipe](#recipe)) |
-| 6 | Tanks are measured in kilograms in the simulation, with litres shown from density | The recipe and the mass balance are by mass, so with addition 7 the simulation accounts for every kilogram from tanker to pallet |
+| 6 | Tanks are measured in kilograms in the simulation, each with its density so litres can be shown | The recipe and the mass balance are by mass, so the simulation accounts for every kilogram from tanker to pallet |
 | 7 | Caustic soda is kept above 20 °C | Near 50% it starts to crystallise at about 12 °C, and at about 22 °C if slightly stronger ([Wikipedia][naoh-wiki]) |
 | 8 | Hot water at 85 °C serves cleaning and sanitisation, a tempered circuit at most 60 °C heats the tank coils and the mixer's jacket, and there is no steam boiler | SLES paste is warmed with water at most 60 °C, never steam ([Texapon N 70 specification][texapon-spec]); the caustic cleaning step wants 70 to 85 °C ([Tractian CIP][tractian-cip]); no step needs steam, and a boiler would add its own hazards and inspections |
 | 9 | An air-cooled glycol chiller rather than a cooling tower | No open warm water in which Legionella grows ([CDC][cdc-legionella]) |
@@ -1335,6 +1380,30 @@ Each decision below says what was chosen and why. Where a published source settl
 | 31 | Every figure is sourced or marked *estimate*; standards that are sold are read through published summaries | So a reader can tell what rests on a source and what on judgement, and a better figure can replace an estimate later |
 | 32 | R-311 makes a 35% premix from 2,000 kg of water; the rest of the water goes into M-321 | The smaller charge warms about 18 K on the reaction's whole heat, so a cooling loss can reach the 40 °C trip; with 3,500 kg it warmed about 11 K and the trip guarded nothing. The trip protects the premix's quality, since the heat cannot boil the batch (*estimate*) |
 | 33 | CAPB is delivered by tanker into a bulk tank of its own, TK-114, through a fourth coupling at U-101 | The recipe takes 500 kg a batch, 15 t a week, which is three IBCs a day through U-115 or one tanker in ten days; the dosing skid already meters it through FT-305, and the first design gave it no tank (*estimate*) |
+| 34 | Each raw material has an unloading route of its own in the simulation: four at U-101 and four at U-115 | A station in the layer fills one buffer. One route per material keeps each tank's interlock, room for the whole load, and each delivery's name apart. U-101's one pump serves all four, so its electricity is counted only while a route unloads |
+| 35 | Deliveries are whole loads: 24,000 kg by tanker, a 180 to 250 kg drum of each minor, 1,000 kg of bagged salt. A load waits at its station until the tank has room for all of it, and the next is always there | The data sheet's overfill interlock lets a transfer start only when the tank's free volume exceeds the delivery. A road tanker's payload and the drum sizes are *estimates*. Deliveries on a schedule come with lots (addition 4); until then no raw material runs out |
+| 36 | A shift opens as a running plant does: bulk and day tanks part full, a finished premix in R-311, 8,000 kg of released product in the holding tanks, the mixer cleaned, the utilities' stores full | The line fills from the first minute and the shift's first batch starts at once, so a 12-hour run shows the plant at work rather than starting up. The opening amounts are *estimates* |
+| 37 | The water train makes 4.5 m³/h of purified water from 6 m³/h of mains water, and sends 1.5 m³/h of reject to the sewer | RO-203's data sheet gives 5 m³/h of permeate at 75% recovery, which needs 6.7 m³/h of feed; F-201 and SF-202 pass 6 m³/h. The simulation takes the filters as the limit: 6 × 0.75 = 4.5 m³/h. A shift's three batches and their cleaning use about 9 m³ each, well inside it |
+| 38 | P-206's loop is a station that moves 200 kg a minute into a 600 kg loop | Every user's draw is then limited to the loop pump's 12 m³/h together, and a stopped loop pump starves all of them at once |
+| 39 | Brine is made in 4,000 kg lots whenever TK-131 has room for one | One dissolving run serves ten batches; making 400 kg for each batch would tie the dissolver to the mixer's clock for no gain (*estimate*) |
+| 40 | The premix is made ahead and waits in R-311 until the mixer takes it; the reactor starts again only into an empty vessel | Decision 4's reason for a separate reactor: the next premix is ready while the mixer finishes |
+| 41 | A batch is held for quality once it is in a holding tank, not in the mixer, and the simulated inspector releases it after 30 minutes | The mixer is cleaned while the laboratory works, as the first design intended with addition 4. The layer holds a station, not a lot, so the hold sits on the transfer station P-322 and a held batch keeps the next one out of the holding tanks; at three batches a shift that never binds. 30 minutes is the short end of the 30 to 60 minute release |
+| 42 | The two holding tanks are one buffer of both tanks' capacity | The layer draws from a buffer, not from whichever of two tanks is released; telling the tanks apart comes with lots (addition 4) |
+| 43 | The mixer and its transfer line are cleaned in place after every batch, and nothing else is cleaned in a shift | A product that relies on its preservative is kept apart from the last batch's residue (*estimate*). The holding tanks, the filler and the reactor are cleaned at a changeover or weekly, which comes with changeovers (addition 5). The mixer starts a batch only with the "cleaned and ready" token the cleaning hands back |
+| 44 | The mixer's batch takes 155 minutes, and with the 30 minute transfer and the 36 minute clean a batch starts every 221 minutes: three in a 12-hour shift | The times of [Timing and capacity](#timing-and-capacity) as phases, with a 60 second prepare phase; three batches a shift is the six a day the plant is sized for |
+| 45 | Each loss of [Out of the batch](#out-of-the-batch) is a route: 3 kg to the laboratory and 2 kg retained from the mixer, 5 kg to the spent filter bags and 30 kg left for cleaning at the transfer, and the line purge as 0.1 kg of every 99.6 kg fed to the filler | The purge is spread over the batch instead of taken at its start and end, since the layer has no start and end of a batch at the filler yet; it adds up to the same 10 kg. With about ten rejected bottles a batch, TK-363 receives the table's 15 kg |
+| 46 | A rejected bottle is emptied at the rework bench into TK-363 and the bottle goes for recycling; TK-363's content is not yet returned to a later batch | The return needs a lot's genealogy and quality's rework decision (addition 4), so the tank only fills for now: about 15 kg a batch into a 2 m³ tank |
+| 47 | Bottles, caps, labels, cases, pallets and film are counted, not weighed | The balance follows the liquid. A pallet carries 1,296 bottles and their 673.92 kg of product |
+| 48 | CW-407 finds every underfilled bottle and nothing else; VI-408 finds 99% of misplaced labels and unreadable codes | A checkweigher weighs every bottle and cannot see a label; the vision system's 99% is an *estimate* |
+| 49 | A healthy line underfills 0.02% of bottles, misplaces the label on 0.02% and prints an unreadable code on 0.01% | *Estimates* for a line in good order, so a shift shows a few rejects; wear raises them in a later step |
+| 50 | Utilities are stores the users draw from: a 3,000 L air receiver, 20 kWh of chilled glycol and 45 kWh of hot water | The reactor draws the reaction's 224 MJ, 62.2 kWh, from the glycol as the acid is dosed; the store covers about six of the nineteen doses, so a stopped chiller halts the dosing within minutes, as the temperature trip would. The stores' sizes, the mixer's 30 kWh of cooling and 60 kWh of heat, the clean's 75 kWh, the rinser's 10 L a bottle and the gripper's 20 L a case are *estimates* |
+| 51 | Electricity is each station's drive rating times the time it worked | No power meter is simulated yet. Motors rarely draw their rating, so the figure is an upper *estimate* |
+| 52 | The sewer, the laboratory's samples, the retained samples, the spent filter bags and the emptied bottles are buffers that only fill | The balance can then say where every kilogram went, not only that it left |
+| 53 | The wastewater plant passes on what it receives; its sludge and its pH chemicals are not simulated | Both are small beside 2 t of rinse water a clean, and the pH limit needs process readings (addition 3) |
+| 54 | A station waiting only for room, such as a tanker at a full tank, reads as blocked | Its material is there; "starved" would send a reader looking for a missing delivery |
+| 55 | The shift figures still read the line in pallets at PL-415, and each quality hold counts as time the line was down while PL-415 waits for a pallet | The layer's rule: the line is down while some station is stopped and none at the end of the line is working, and it does not trace which stop holds the end up. An overview in bottles with downtime by cause is a later step (additions 14 and 15) |
+| 56 | On the floor map only flows between neighbours are lines; what a station takes from elsewhere is a chip, several of them one chip that counts them | The mixer takes from twelve buffers across three areas; twelve lines across the map would hide the flow they are meant to show. The faceplate lists every input with its level |
+| 57 | Station names on the map are short, such as "U-101 unloading SLES" and "P-322 transfer to holding" | A name has two lines of a map box; the faceplate and the data sheet say the rest |
 
 ## Sources
 
