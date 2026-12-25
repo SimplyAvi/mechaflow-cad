@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { startBackend } from '../gate/backend';
 import { workspacePath } from '../gate/environment';
-import { readProjectStorage, writeProjectStorage } from '../gate/projectStorage';
+import { idlePath, readProjectStorage, writeProjectStorage } from '../gate/projectStorage';
 import type { StepContext } from '../gate/types';
 import { design } from './design';
 import { episodeSteps, outputDirectory, recording, runEpisode, syncFlash, wantedEpisodes, type Actions, type EpisodeId } from './film';
@@ -52,6 +52,9 @@ test('the walkthrough, step by step', async ({ browser, baseURL }) => {
       };
       try {
         await runEpisode(episode, episodeSteps(episode, actions), stepContext, syncedAt);
+        // The app is left first: after a save it goes on tidying the project folder, and a file it removes while
+        // the copy walks the folder stops the copy (NotFoundError). Once it is left, what is stored is what the next episode opens.
+        await page.goto(idlePath);
         writeFileSync(join(outputDirectory, 'storage', `${episode}.json`), JSON.stringify(await readProjectStorage(page)));
       } finally {
         const video = page.video();
