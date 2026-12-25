@@ -30,11 +30,13 @@ export interface MaterialBalance {
   unaccounted: number;
 }
 
+const measures = (sim: Simulation): Map<string, Measure> => new Map(sim.def.buffers.map(buffer => [buffer.id, buffer.measure]));
+
 /** The plant's material balance at this moment, or null for a plant that does not keep one. */
 export function materialBalance(sim: Simulation): MaterialBalance | null {
   const measure = sim.def.balance;
   if (!measure) return null;
-  const measureOf = new Map(sim.def.buffers.map(buffer => [buffer.id, buffer.measure]));
+  const measureOf = measures(sim);
   const supplied: Holding[] = [];
   const inBuffers: Holding[] = [];
   for (const buffer of sim.def.buffers) {
@@ -66,7 +68,7 @@ export interface Consumption {
 
 /** What the plant has used so far. */
 export function consumption(sim: Simulation): Consumption {
-  const measureOf = new Map(sim.def.buffers.map(buffer => [buffer.id, buffer.measure]));
+  const measureOf = measures(sim);
   const taken: Consumption['taken'] = [];
   const byBuffer: Record<string, number> = {};
   const electricity: Consumption['electricity'] = [];
@@ -82,9 +84,6 @@ export function consumption(sim: Simulation): Consumption {
   }
   return { taken, byBuffer, electricity, electricityTotal: electricity.reduce((sum, item) => sum + item.kWh, 0) };
 }
-
-/** How many sold pieces sit in a buffer's units: the bottles in the cases on a conveyor. */
-export const piecesIn = (sim: Simulation, buffer: string): number => sim.buffers[buffer].units.reduce((sum, unit) => sum + (unit.pieces ?? 0), 0);
 
 /** How full a tank is by volume, for a buffer measured in kilograms that says its density; null otherwise. */
 export function litresIn(sim: Simulation, buffer: string): { litres: number; capacityLitres: number } | null {

@@ -3,7 +3,7 @@
  * (docs/dish-soap-plant.md#cleaning). A utility is a station that makes what it supplies into a small store, so a
  * station that needs it waits when the store is empty. */
 import type { BufferDef, PhaseDef, SourceDef, StationDef } from '../../sim';
-import { drives, m3, part } from './parts';
+import { LEDGER, drives, m3, part } from './parts';
 import { DENSITY, OUT } from './recipe';
 import { cite, estimate } from './sources';
 
@@ -22,21 +22,19 @@ export const CIP = {
 
 /** What a clean sends to the wastewater plant: the product it washed out, the pre-rinse, the caustic bleed and the
  * rinse. The final rinse goes back to the recovered water tank. */
-export const CIP_TO_WASTEWATER_KG = OUT.cleaningLoss + CIP.preRinse + CIP.makeUpWater + CIP.makeUpCaustic + CIP.rinse;
+const CIP_TO_WASTEWATER_KG = OUT.cleaningLoss + CIP.preRinse + CIP.makeUpWater + CIP.makeUpCaustic + CIP.rinse;
 
 /** Cooling, heat and air each utility makes in one cycle. */
-export const CHILLER_KWH_PER_MINUTE = 2.5;
-export const HEATER_KWH_PER_MINUTE = 5;
-export const HEATER_EFFICIENCY = 0.9;
-export const COMPRESSOR_L_PER_CYCLE = 500;
-export const WASTEWATER_KG_PER_CYCLE = 100;
-
-const LEDGER_KG = 100_000_000;
+const CHILLER_KWH_PER_MINUTE = 2.5;
+const HEATER_KWH_PER_MINUTE = 5;
+const HEATER_EFFICIENCY = 0.9;
+const COMPRESSOR_L_PER_CYCLE = 500;
+const WASTEWATER_KG_PER_CYCLE = 100;
 
 export const buffers: BufferDef[] = [
   { id: 'cip-recovered', name: 'CIP recovered water tank', capacity: m3(3, DENSITY.water), measure: 'kilogram', kind: 'tank', area: 'cleaning', initial: CIP.preRinse, density: DENSITY.water },
   { id: 'ww-eq', name: 'WW-601 equalisation tank', capacity: m3(50, DENSITY.water), measure: 'kilogram', kind: 'tank', area: 'wastewater', initial: 5000, density: DENSITY.water },
-  { id: 'sewer', name: 'Water sent to the sewer', capacity: LEDGER_KG, measure: 'kilogram', kind: 'storage', area: 'wastewater', density: DENSITY.water },
+  { id: 'sewer', name: 'Water sent to the sewer', capacity: LEDGER, measure: 'kilogram', kind: 'storage', area: 'wastewater', density: DENSITY.water },
   { id: 'air', name: 'Compressed air receiver', capacity: 3000, measure: 'litre', kind: 'tank', area: 'utilities', initial: 3000 },
   { id: 'glycol', name: 'Chilled glycol buffer tank', capacity: 20, measure: 'kilowatt-hour', kind: 'tank', area: 'utilities', initial: 20 },
   { id: 'gas', name: 'Gas supply', capacity: 2 * HEATER_KWH_PER_MINUTE / HEATER_EFFICIENCY, measure: 'kilowatt-hour', kind: 'storage', area: 'utilities' },

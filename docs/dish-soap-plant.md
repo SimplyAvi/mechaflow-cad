@@ -1306,7 +1306,7 @@ The layer already covers what the soap plant needs beyond these: tanks in litres
 
 ### What is built
 
-The plant definition is in `src/plant/plants/dish-soap/`: `recipe.ts` holds the recipe, the batch's routes and the line's rates; `receiving.ts`, `processing.ts`, `packaging.ts` and `services.ts` hold each area's tanks and stations; `sheets/` holds the 42 data sheets; `sources.ts` holds every published source the sheets cite; and `index.ts` puts the plant together. It has 34 stations and runs a 12-hour shift from a seed. Its machines do not fail yet: the failure modes, readings and limits are in the data sheets, and wearing, failing and repairing them is a later step.
+The plant definition is in `src/plant/plants/dish-soap/`: `recipe.ts` holds the recipe, the batch's routes and the line's rates; `receiving.ts`, `processing.ts`, `packaging.ts` and `services.ts` hold each area's tanks and stations; `sheets/` holds the 42 data sheets; `sources.ts` holds the design's published sources, which the sheets and the stations' figures cite; and `index.ts` puts the plant together. It has 34 stations and runs a 12-hour shift from a seed. Its machines do not fail yet: the failure modes, readings and limits are in the data sheets, and wearing, failing and repairing them is a later step.
 
 What the build added to the layer, generically and with tests of its own:
 
@@ -1325,7 +1325,7 @@ What the build added to the layer, generically and with tests of its own:
 | 11 Shared utilities | Partly | A utility is a store in litres or kilowatt-hours that one station fills and others take from, so a stopped chiller starves the phases that need cooling once the store is used up. Electric power as a supply is not there |
 | 12 Bypasses and permits | Not yet | |
 | 13 Energy and water meters | Partly | `consumption` gives what each station took from each buffer and the electricity it used. Totals per batch and per tonne, and the screen, are not there |
-| 14 Output in sold units | Partly | A plant names the piece it sells, a unit holds a number of pieces, and `piecesIn` counts them. The shift figures still count the end of the line's units, which are pallets |
+| 14 Output in sold units | Partly | A plant names the piece it sells, and a unit holds a number of pieces. The shift figures still count the end of the line's units, which are pallets |
 | 15 Downtime by cause, stack light | Not yet | |
 | 16 Floor map for a big plant | Built, another way | Areas in bands of at most six stations, a long line running on in the next band, areas of unconnected stations in rows, flows from elsewhere as chips, tank levels at the station that fills them. No area setting was needed, and tanks are not drawn as vessels |
 | 17 History of states and batches | Partly | Each batch's phases with their times, waits and takes. No history of station states, and no screen for either |

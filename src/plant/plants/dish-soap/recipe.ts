@@ -18,7 +18,7 @@ export const RECIPE = {
   dye: 10,
 } as const;
 
-export const BATCH_KG = 10000;
+const BATCH_KG = 10000;
 
 export const recipeBasis: Basis = citeEstimate('us11884898', 'The plant\'s own formula at about 22% surfactant, inside the 15 to 40% the patent prefers.');
 
@@ -60,7 +60,7 @@ export const MIXED_KG = BATCH_KG - OUT.qcSamples - OUT.retainedSamples;
 export const HELD_KG = MIXED_KG - OUT.filterHoldUp - OUT.cleaningLoss;
 
 /** Of the rework, the part that is line purge; the rest is what rejected bottles held. */
-export const PURGE_KG = 10;
+const PURGE_KG = 10;
 /** P-361 feeds the filler in parts of this size, and each part gives up its share of the purge on the way, so a
  * batch's 9,960 kg reach the filler as 9,950 kg in a hundred parts. */
 export const FEED_PART_KG = HELD_KG / 100;

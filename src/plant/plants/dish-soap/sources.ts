@@ -155,7 +155,7 @@ export const sources = {
   'evocon-price': { title: 'Evocon, pricing', url: 'https://evocon.com/pricing/' },
 } as const satisfies Record<string, { title: string; url: string }>;
 
-export type SourceKey = keyof typeof sources;
+type SourceKey = keyof typeof sources;
 
 /** A figure a published source gives. `text` says what the source gives; without it the source's title stands. */
 export const cite = (key: SourceKey, text?: string): Basis => ({ text: text ?? sources[key].title, url: sources[key].url });

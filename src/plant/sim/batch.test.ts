@@ -4,7 +4,7 @@
  * the cases. */
 import { describe, expect, it } from 'vitest';
 import {
-  advance, checkDefinition, consumption, createSimulation, level, litresIn, materialBalance, perform, piecesIn, type PlantDefinition, type StationDef,
+  advance, checkDefinition, consumption, createSimulation, level, litresIn, materialBalance, perform, type PlantDefinition, type StationDef,
 } from './index';
 
 const FILL_KG = 0.5;
@@ -199,7 +199,6 @@ describe('a plant that balances its material', () => {
     expect(level(sim, 'rework')).toBeCloseTo(emptied * FILL_KG, 6);
     expect(sim.finished[0].unit.pieces).toBe(BOTTLES_PER_CASE);
     expect(sim.finished[0].unit.content).toBeCloseTo(BOTTLES_PER_CASE * FILL_KG, 9);
-    expect(piecesIn(sim, 'checked')).toBe(level(sim, 'checked'));
     // Every bottle the filler made is on a conveyor, in a machine, rejected, or in a case.
     const filler = sim.stations.filler;
     const inMachines = ['filler', 'checkweigher', 'packer', 'emptier'].reduce((sum, id) =>

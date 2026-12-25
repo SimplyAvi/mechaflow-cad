@@ -3,7 +3,7 @@
  * (docs/dish-soap-plant.md#packaging-line-l-401). Bottles, caps, labels, cases, pallets and film are counted, never
  * weighed, so the plant's mass balance is of soap alone. */
 import type { BufferDef, SafetyCellDef, SourceDef, StationDef } from '../../sim';
-import { drives, m3, part } from './parts';
+import { LEDGER, drives, m3, part } from './parts';
 import { BOTTLES_PER_CASE, CASES_PER_PALLET, DEFECTS, DENSITY, FILL_KG, RATE, fillBasis, palletBasis } from './recipe';
 import { cite, citeEstimate, estimate } from './sources';
 
@@ -12,13 +12,12 @@ const each = (perMinute: number): number => 60 / perMinute;
 
 /** Litres of free air one bottle's rinse uses, and one case's lift by the palletiser's vacuum gripper. Both are
  * estimates: a one-second blow through a 3 mm nozzle at 6 bar, and a vacuum generator held through one lift. */
-export const RINSE_AIR_L = 10;
-export const GRIP_AIR_L = 20;
+const RINSE_AIR_L = 10;
+const GRIP_AIR_L = 20;
 
-export const DEFECT = { underfilled: 'Underfilled', label: 'Label out of place', code: 'Code unreadable' } as const;
+const DEFECT = { underfilled: 'Underfilled', label: 'Label out of place', code: 'Code unreadable' } as const;
 
 const LAYERS = 6;
-const LEDGER = 1_000_000;
 
 const guardDoors: SafetyCellDef = {
   guards: ['interlocked-door'],

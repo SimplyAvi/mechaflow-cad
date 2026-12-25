@@ -11,5 +11,9 @@ export const part = (id: string, name: string, kind: EquipmentKind, does: string
 export const drives = (kW: number, of: string): NonNullable<StationDef['power']> =>
   ({ kW, basis: estimate(`Estimate: ${of}, from the data sheet's drive ratings, taken as drawn in full whenever the station works.`) });
 
+/** The capacity of a ledger: a store for what has left the flow for good (samples, waste, the sewer, the warehouse).
+ * It takes whatever arrives, so its level is the total sent there, and it is sized never to fill. */
+export const LEDGER = 100_000_000;
+
 /** What a tank of this many cubic metres holds, in kilograms, at this many kilograms a litre. */
 export const m3 = (cubicMetres: number, density: number): number => Math.round(cubicMetres * 1000 * density);

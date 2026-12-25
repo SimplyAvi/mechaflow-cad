@@ -7,14 +7,14 @@ import { DENSITY } from './recipe';
 import { estimate } from './sources';
 
 /** One road tanker's load, in kilograms. */
-export const TANKER_KG = 24000;
+const TANKER_KG = 24000;
 /** Purified water the loop pump P-206 passes in a minute: 12 m³/h. */
-export const LOOP_KG_PER_MINUTE = 200;
+const LOOP_KG_PER_MINUTE = 200;
 /** What the water train treats in a minute and what the reverse osmosis unit passes of it: F-201 and SF-202 take
  * 6 m³/h, and RO-203 turns three quarters of its feed into permeate and sends the rest to drain. */
-export const MAINS_KG_PER_MINUTE = 100;
-export const PERMEATE_KG_PER_MINUTE = 75;
-export const BRINE_BATCH_KG = 4000;
+const MAINS_KG_PER_MINUTE = 100;
+const PERMEATE_KG_PER_MINUTE = 75;
+const BRINE_BATCH_KG = 4000;
 const brineBasis = estimate('Estimate: 1,000 kg of salt in 3,000 kg of water, a 25% brine in a batch the 5 m³ tank has room for.');
 
 interface Bulk {

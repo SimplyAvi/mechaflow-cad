@@ -2,23 +2,20 @@
  * and the batch goes through the bag filter and the deaerator into a holding tank, where it waits for quality's
  * release before P-361 feeds it to the filler (docs/dish-soap-plant.md#process-steps). */
 import type { BufferDef, PhaseDef, SourceDef, StationDef } from '../../sim';
-import { drives, m3, part } from './parts';
+import { LEDGER, drives, m3, part } from './parts';
 import {
   DENSITY, FEED_PART_KG, HELD_KG, MIXED_KG, MIXER_COOLING_KWH, MIXER_HEATING_KWH, MIXER_WATER_KG, NEUTRALISATION_KWH, OUT, PREMIX, PREMIX_KG,
   PURGE_PART_KG, RECIPE, mixerCoolingBasis, mixerHeatingBasis, neutralisationBasis, outBasis, recipeBasis,
 } from './recipe';
 import { cite, estimate } from './sources';
 
-/** A ledger of material that has left the batch for good: it holds whatever arrives, so its level is the total. */
-const LEDGER_KG = 1_000_000;
-
 export const buffers: BufferDef[] = [
   { id: 'r-311', name: 'R-311 premix', capacity: m3(4.5, DENSITY.premix), measure: 'kilogram', kind: 'tank', area: 'processing', initial: PREMIX_KG, density: DENSITY.premix },
   { id: 'mixer-clean', name: 'M-321 cleaned and ready', capacity: 1, measure: 'count', kind: 'storage', area: 'processing', initial: 1 },
   { id: 'm-321', name: 'M-321 finished batch', capacity: m3(12, DENSITY.product), measure: 'kilogram', kind: 'tank', area: 'processing', density: DENSITY.product },
-  { id: 'qc-lab', name: 'QC-371 batch samples', capacity: LEDGER_KG, measure: 'kilogram', kind: 'storage', area: 'processing', density: DENSITY.product },
-  { id: 'retained', name: 'QC-371 retained samples', capacity: LEDGER_KG, measure: 'kilogram', kind: 'storage', area: 'processing', density: DENSITY.product },
-  { id: 'filter-waste', name: 'F-331 spent bags and hold-up', capacity: LEDGER_KG, measure: 'kilogram', kind: 'storage', area: 'processing', density: DENSITY.product },
+  { id: 'qc-lab', name: 'QC-371 batch samples', capacity: LEDGER, measure: 'kilogram', kind: 'storage', area: 'processing', density: DENSITY.product },
+  { id: 'retained', name: 'QC-371 retained samples', capacity: LEDGER, measure: 'kilogram', kind: 'storage', area: 'processing', density: DENSITY.product },
+  { id: 'filter-waste', name: 'F-331 spent bags and hold-up', capacity: LEDGER, measure: 'kilogram', kind: 'storage', area: 'processing', density: DENSITY.product },
   { id: 'residue', name: 'Product left in M-321 and its line', capacity: 2 * OUT.cleaningLoss, measure: 'kilogram', kind: 'tank', area: 'processing', density: DENSITY.product },
   {
     id: 'holding', name: 'TK-361 and TK-362 holding tanks', capacity: 2 * m3(15, DENSITY.product), measure: 'kilogram', kind: 'tank', area: 'processing',
