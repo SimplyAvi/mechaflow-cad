@@ -16,9 +16,9 @@ None of these is MF16. They bracket what a production 1.6 litre port-injected en
 | Toyota 3ZZ-FE power, torque | 81 at 6000 rpm; 150 at 4400 rpm | kW; N·m | [Toyota ZZ engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZZ_engine) | Read again. Built 2000 to 2012. |
 | Toyota 1ZZ-FE valves (1.8 L sibling, same 79.0 mm bore) | intake 32.0, exhaust 27.5; lift 9.3 and 8.4 | mm | [motorreviewer, Toyota 1ZZ-FE](https://www.motorreviewer.com/engine.php?engine_id=160) | Read again. 0.41 and 0.35 of bore (derived). |
 | Toyota 1ZR-FE bore × stroke | 80.5 × 78.5 | mm | [Toyota ZR engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZR_engine) | 1598 cc. One other source gives a 75.5 mm stroke; see below. |
-| Toyota 1ZR-FE compression ratio | 10.2 | :1 | [Toyota ZR engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZR_engine) | Search summary. |
-| Toyota 1ZR-FE power, torque | 92 at 6000 rpm; 157 at 5200 rpm | kW; N·m | [Toyota ZR engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZR_engine) | Search summary; 120 to 125 hp and 150 to 160 N·m by market. |
-| Toyota ZR cam phaser range | 55 intake, 40 exhaust | ° crank | [toyota-club.net, ZR engines](https://toyota-club.net/files/faq/12-11-01_faq_zr-engine_eng.htm) | Search summary; the page did not load. |
+| Toyota 1ZR-FE compression ratio | 10.2 | :1 | [Toyota ZR engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZR_engine) | Read again. |
+| Toyota 1ZR-FE power, torque | 91 at 6400 rpm; 153 at 5200 rpm | kW; N·m | [Toyota ZR engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZR_engine) | Read again; net rating. A research summary gave 92 kW at 6000 rpm and 157 N·m; see below. |
+| Toyota ZR cam phaser range | 55 intake, 40 exhaust | ° crank | [toyota-club.net, ZR engines](https://toyota-club.net/files/faq/12-11-01_faq_zr-engine_eng.htm) | Search summary; the page now answers 404 and the web archive holds no copy. Not used by the design. |
 | Hyundai Gamma 1.6 MPi bore × stroke | 77.0 × 85.4 | mm | [Hyundai Gamma engine (Wikipedia)](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine) | 1591 cc. |
 | Hyundai Gamma 1.6 MPi compression ratio | 10.5; 11.0 for a later version | :1 | [Hyundai Gamma engine (Wikipedia)](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine) | The page's table and text disagree. |
 | Hyundai Gamma 1.6 MPi power, torque | 97 to 99 at 6300 rpm; 157 at 4850 rpm | kW; N·m | [Hyundai Gamma engine (Wikipedia)](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine) | Text gives 123 to 134 PS at 6000 to 6300 rpm and 151 to 157 N·m. Dual cam phasers. |
@@ -26,8 +26,8 @@ None of these is MF16. They bracket what a production 1.6 litre port-injected en
 | Honda L15 bore × stroke, compression | 73.0 × 89.4; 10.4 to 10.8 | mm; :1 | [Honda L engine (Wikipedia)](https://en.wikipedia.org/wiki/Honda_L_engine) | 1497 cc; 10.4 for L15A, 10.8 for i-DSI. |
 | Toyota 2NR-FKE bore × stroke, compression | 72.5 × 90.6; 13.5 | mm; :1 | [toyota-club.net, NR engines](https://toyota-club.net/files/faq/13-01-01_faq_nr-engine_eng.htm) | 1496 cc, run on a late-closing intake cycle. |
 | Toyota 2NR-FKE power, torque | 80 (109 PS) at 6000 rpm; 136 at 4400 rpm | kW; N·m | [toyota-club.net, NR engines](https://toyota-club.net/files/faq/13-01-01_faq_nr-engine_eng.htm) | Japanese rating on RON 91 fuel. |
-| Mean effective pressure at peak torque | MF16 12.2; comparables 11.4 to 12.4 | bar | [ZZ](https://en.wikipedia.org/wiki/Toyota_ZZ_engine), [ZR](https://en.wikipedia.org/wiki/Toyota_ZR_engine), [Gamma](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine), [EA211](https://en.wikipedia.org/wiki/Volkswagen_EA211_engine), [NR](https://toyota-club.net/files/faq/13-01-01_faq_nr-engine_eng.htm) | Derived: 4π·T / displacement. 3ZZ-FE 11.8, 1ZR-FE 12.3, Gamma 12.4, EA211 12.2, 2NR-FKE 11.4. |
-| Mean effective pressure at peak power | MF16 11.0; comparables 10.1 to 11.6 | bar | [ZZ](https://en.wikipedia.org/wiki/Toyota_ZZ_engine), [ZR](https://en.wikipedia.org/wiki/Toyota_ZR_engine), [Gamma](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine), [EA211](https://en.wikipedia.org/wiki/Volkswagen_EA211_engine) | Derived: 120·P / (displacement · rpm). 3ZZ-FE 10.1, EA211 10.5, 1ZR-FE 11.5, Gamma 11.6. |
+| Mean effective pressure at peak torque | MF16 12.2; comparables 11.4 to 12.4 | bar | [ZZ](https://en.wikipedia.org/wiki/Toyota_ZZ_engine), [ZR](https://en.wikipedia.org/wiki/Toyota_ZR_engine), [Gamma](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine), [EA211](https://en.wikipedia.org/wiki/Volkswagen_EA211_engine), [NR](https://toyota-club.net/files/faq/13-01-01_faq_nr-engine_eng.htm) | Derived: 4π·T / displacement. 2NR-FKE 11.4, 3ZZ-FE 11.8, 1ZR-FE 12.0, EA211 12.2, Gamma 12.4. |
+| Mean effective pressure at peak power | MF16 11.0; comparables 10.1 to 11.6 | bar | [ZZ](https://en.wikipedia.org/wiki/Toyota_ZZ_engine), [ZR](https://en.wikipedia.org/wiki/Toyota_ZR_engine), [Gamma](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine), [EA211](https://en.wikipedia.org/wiki/Volkswagen_EA211_engine) | Derived: 120·P / (displacement · rpm). 3ZZ-FE 10.1, EA211 10.5, 1ZR-FE 10.7, Gamma 11.6. |
 
 ## Engine efficiency
 
@@ -49,7 +49,7 @@ None of these is MF16. They bracket what a production 1.6 litre port-injected en
 | Wiebe burn shape | a 5, m 2; duration 40 to 80 | 1; ° crank | [Shivapuji and Dasappa 2013](https://cgpl.iisc.ac.in/dasappa/img/pdf/journals/Experiments%20and%20zero%20D%20modeling%20studies%20using%20specific%20Wiebe%20coefficients%20for%20producer%20gas%20as%20fuel.pdf) | Called typical for hydrocarbon fuels. |
 | Wiebe a for a chosen end of burn | 2.3026 for 90 %; 6.9078 for 99.9 % | 1 | [Alam 2021](https://depcik.ku.edu/sites/depcik/files/images/Alam2021.pdf) | Search summary. a = −ln(1 − burned fraction), so a 5 is 99.3 % burned. |
 | Wiebe fitted to a supercharged gas engine | a 10.2 to 18.8, m 1.87 to 2.53; about 80 | 1; ° crank | [Palermo, combustion modelling](https://iris.unipa.it/bitstream/10447/562835/4/innovative_MFB_function-revised.pdf) | Other fuel and boost; shows the spread of fitted values. |
-| Woschni heat transfer | h = 3.26·D^−0.2·p^0.8·T^−0.53·w^0.8; w = C1·Sp + C2·(Vd·T1/(p1·V1))·(p − pmot); C1 6.18 gas exchange, 2.28 otherwise; C2 0 compression, 0.00324 combustion and expansion | W/(m²·K); D in m, p in kPa, T in K; C2 in m/(s·K) | [libICEpost Woschni model](https://libice-post.readthedocs.io/en/latest/autoapi/libICEpost/src/engineModel/HeatTransferModel/Woschni/index.html) | Confirmed in [FSU lecture notes](https://web1.eng.famu.fsu.edu/~shih/propulsion/lecture%20notes/Convective%20Heat%20Transfer.pdf). Swirl adds 0.417 or 0.308 × swirl ratio to C1. |
+| Woschni heat transfer | h = 3.26·D^−0.2·p^0.8·T^−0.53·w^0.8; w = C1·Sp + C2·(Vd·T1/(p1·V1))·(p − pmot); C1 6.18 gas exchange, 2.28 otherwise; C2 0 compression, 0.00324 combustion and expansion | W/(m²·K); D in m, p in kPa, T in K; C2 in m/(s·K) | [libICEpost Woschni model](https://libice-post.readthedocs.io/en/latest/autoapi/libICEpost/src/engineModel/HeatTransferModel/Woschni/index.html) | C1 confirmed in [Colorado State engine heat transfer notes](https://www.engr.colostate.edu/~allan/heat_trans/page7a/page7a.html). Swirl adds 0.417 or 0.308 × swirl ratio to C1. |
 | Douaud-Eyzat ignition delay | τ = 17.68·(ON/100)^3.402·p^−1.7·exp(3800/T) | ms; p in atm, T in K | [SAE 780080](https://saemobilus.sae.org/papers/four-octane-number-method-predicting-anti-knock-behavior-fuels-engines-780080) | Search summaries only; the paper is sold. Used with the Livengood-Wu integral; fitted on octane 80 to 100. |
 
 ## Body and aerodynamics
@@ -60,7 +60,7 @@ The VW Golf VIII is the closest published match: 4284 × 1789 × 1456 mm on a 26
 | --- | --- | --- | --- | --- |
 | Golf VIII drag coefficient | 0.275 | Cd | [Volkswagen Golf Mk8 (Wikipedia)](https://en.wikipedia.org/wiki/Volkswagen_Golf_Mk8) | Golf VII 0.29 on the same page. |
 | Golf VIII drag area | 0.61 | m² | [Volkswagen Golf Mk8 (Wikipedia)](https://en.wikipedia.org/wiki/Volkswagen_Golf_Mk8) | MF-1's 0.29 × 2.15 is 0.62 (derived). |
-| Golf VIII frontal area | 2.21 | m² | [Volkswagen newsroom, Golf technical data](https://www.volkswagen-newsroom.com/en/the-new-golf-international-vehicle-presentation-5609/the-technical-data-of-the-new-golf-5626) | Search summary; the page now answers 404. 0.275 × 2.21 = 0.61 matches the drag area. |
+| Golf VIII frontal area | 2.21 | m² | [Volkswagen newsroom, Golf technical data (web archive copy of 6 February 2026)](https://web.archive.org/web/20260206201946/https://www.volkswagen-newsroom.com/en/the-new-golf-international-vehicle-presentation-5609/the-technical-data-of-the-new-golf-5626) | Read again on the archived copy; the live page now answers 404. The same table gives Cd 0.275 and 4284 × 1789 × 1456 mm. 0.275 × 2.21 = 0.61 matches the drag area. |
 | Golf VIII kerb mass | 1255 to 1465 | kg | [Volkswagen Golf Mk8 (Wikipedia)](https://en.wikipedia.org/wiki/Volkswagen_Golf_Mk8) | By engine. MF-1's 1250 is at the light end. |
 | Drag rating method | Cd = 0.16 + 0.0095 × (sum of nine zone ratings) | Cd | [hpwizard, vehicle aerodynamics](https://hpwizard.com/aerodynamics.html) | After Fenton, 1996, and the MIRA method ([SAE 690189](https://saemobilus.sae.org/content/690189), about ±7 %). The zone ratings are drawings, not text. |
 | Drag rating wheel term | C·(W/D)² / ((W/D)² + 0.02) per wheel; C 0.0134 full fender to 0.1100 open wheel | Cd per wheel | [hpwizard, vehicle aerodynamics](https://hpwizard.com/aerodynamics.html) | W/D is about 0.324 for 205/55 R16 (derived). |
@@ -80,13 +80,13 @@ The VW Golf VIII is the closest published match: 4284 × 1789 × 1456 mm on a 26
 | Simulator rolling resistance | 0.007 | Crr | [Regulation (EU) 2020/740, Annex I](https://eur-lex.europa.eu/eli/reg/2020/740/oj) | A low rolling resistance tire is class A or B; 0.007 sits on that boundary. |
 | 205/55 R16 nominal diameter, circumference | about 632; about 1985 | mm | [MVW wheel circumference calculator](https://www.mvwautotechniek.nl/en/wheel-circumference-calculator) | From nominal sizes; sidewall 112.75 mm. |
 | 205/55 R16 dynamic rolling radius | 305 to 310; the simulator uses 310 | mm | [MVW loaded circumference calculator](https://www.mvwautotechniek.nl/en/afrolomtrek-calculator/) | From a calculator's loaded diameter, 616.9 mm. No tire maker data book found. |
-| 205/55 R16 tire mass | 8.4 to 9.6 | kg | [Kal Tire, Pirelli Cinturato P7](https://www.kaltire.com/en/tires/cinturato-p7/168821.html) | Retail listings in pounds, converted. One blog's 2.8 to 3.2 kg is not used. |
+| 205/55 R16 tire mass | 8.4 to 9.6 | kg | [tiresize.com, Pirelli Cinturato P7 205/55R16](https://tiresize.com/tires/Pirelli/Cinturato-P7-205-55R16.htm) | Read again: 19 lb (8.6 kg). The rest of the range is retail listings of 18.5 to 21.2 lb on Kal Tire pages that now answer 410. One blog's 2.8 to 3.2 kg is not used. |
 
 ## Gearing
 
 | Figure | Value | Unit | Source | Note |
 | --- | --- | --- | --- | --- |
-| Kia Ceed 1.6 GDI six-speed | 3.77, 2.05, 1.37, 1.04, 0.84, 0.69; reverse 3.70; final 4.06 | ratio | [cars-data.com, Kia Ceed 1.6 GDI](https://www.cars-data.com/en/kia-ceed-1-6-gdi-specs/18952/tech) | Search summary; the page refused a direct read. The closest naturally aspirated 1.6 set; the design uses it. |
+| Kia Ceed 1.6 GDI six-speed | 3.77, 2.05, 1.37, 1.04, 0.84, 0.69; reverse 3.70; final 4.06 | ratio | [cars-data.com, Kia Ceed 1.6 GDI](https://www.cars-data.com/en/kia-ceed-1-6-gdi-specs/18952/tech) | Search summary; the page now redirects to one that lists no ratios. The closest naturally aspirated 1.6 set; the design uses it. |
 | Opel Astra J M32-6, 1.6 turbo | 3.82, 2.16, 1.48, 1.07, 0.88, 0.74; reverse 3.55; final 3.94 | ratio | [Vauxhall Astra J workshop manual, M32-6](https://workshop-manuals.com/vauxhall/astra-j/transmission/transaxle/manual_transmission_m32-6/specifications/manual_gearbox_specifications/) | A turbo engine. 1.4 turbo column: 3.82 to 0.61, final 4.18. |
 | Opel M32-6 dry mass | 53.5 to 55.5 | kg | [Vauxhall Astra J workshop manual, M32-6](https://workshop-manuals.com/vauxhall/astra-j/transmission/transaxle/manual_transmission_m32-6/specifications/manual_gearbox_specifications/) | The only gearbox mass found. |
 | Toyota Corolla hatchback SE manual | 3.54, 2.05, 1.37, 1.02, 0.84, 0.69; reverse 3.23 | ratio | [TrueCar, 2022 Corolla Hatchback SE](https://www.truecar.com/toyota/corolla-hatchback/2022/se-manual/specs/) | Search summary; a 2.0 L engine; final drive not listed. |
@@ -145,7 +145,7 @@ The VW Golf VIII is the closest published match: 4284 × 1789 × 1456 mm on a 26
 | Figure | Value | Unit | Source | Note |
 | --- | --- | --- | --- | --- |
 | FASTSim licence | Apache-2.0 | — | [FASTSim on GitHub](https://github.com/NatLabRockies/fastsim) | Free; Python and Rust, with EPA cycles bundled. Version 3.1.0. |
-| FASTSim against EPA dynamometer data | within 5.2 % on 16 conditions, 2.4 % RMS; 6.4 % RMS on road | % | [NREL/TP-5400-81097](https://www.nrel.gov/docs/fy22osti/81097.pdf) | Search summary. |
+| FASTSim against measured fuel use | within 5.2 % on 16 dynamometer tests, 2.4 % RMS; 5.6 % RMS on road | % | [NREL/TP-5400-81097](https://docs.nlr.gov/docs/fy22osti/81097.pdf) | Read again. A model calibrated to one 2011 Ford Fusion, tested from −17 to +35 °C. The research summary's 6.4 % on road is 5.6 % in the report. |
 | wltp gear-choice tool licence | EUPL 1.1 or later; archived 2021 | — | [JRCSTU/wltp on GitHub](https://github.com/JRCSTU/wltp) | Free; can cross-check gear choice. |
 | EPA drive schedule files | US government work, no licence line on the page | — | [EPA dynamometer drive schedules](https://www.epa.gov/vehicle-and-fuel-emissions-testing/dynamometer-drive-schedules) | Public domain is an inference from [17 U.S.C. 105](https://www.copyright.gov/title17/92chap1.html#105). Cite the EPA address beside any copy. |
 | UN GTR No. 15 trace | no reuse licence found | — | [UNECE GTRs](https://unece.org/transport/standards/transport/vehicle-regulations-wp29/global-technical-regulations-gtrs) | Do not commit a copy of the trace; read it from the downloaded PDF at run time. DieselNet's copy is copyrighted. |
@@ -165,7 +165,7 @@ No paid tool is needed. The licences and prices of Autonomie, ADVISOR, GT-SUITE 
 | Red telltales in a shared display | not cancelable while the condition lasts | — | [FMVSS 101, 49 CFR 571.101 S5.5.6](https://www.ecfr.gov/current/title-49/section-571.101) | Read again. Brake, airbag, tire pressure, stability control, high beam, turn and seat belt telltales may not share one space (S5.5.2). |
 | Throttle return to idle | 1 at 4536 kg GVWR or less; 3 in −18 to −40 °C | s | [FMVSS 124, 49 CFR 571.124 S5.3](https://www.ecfr.gov/current/title-49/subtitle-B/chapter-V/part-571/subpart-B/section-571.124) | Read again. Also after one severance or disconnection. |
 | Brake override of the throttle | brake wins when both pedals are held; a delay of about 1 | s | [77 FR 22638, 2012 proposal](https://www.govinfo.gov/content/pkg/FR-2012-04-16/html/2012-9065.htm) | [Withdrawn in 2019](https://www.govinfo.gov/content/pkg/FR-2019-05-14/html/2019-09820.htm) because every US light vehicle had it from model year 2018. Industry practice, not a rule. |
-| Pedal sensor plausibility | volts of sensor 1 − 2 × volts of sensor 2 below 0.5 | V | [Bosch Motorsport MS 6 manual](https://www.manualslib.com/manual/1174634/Bosch-Ms-6.html?page=40) | Search excerpt; sensor 2 at half the slope. Monitoring follows the three-level [E-Gas concept](https://nvdungx.github.io/EGAS-concept). |
+| Pedal sensor plausibility | volts of sensor 1 − 2 × volts of sensor 2 below 0.5 | V | [Bosch Motorsport MS 6 manual](https://www.manualslib.com/manual/1174634/Bosch-Ms-6.html?page=40) | Read again; or below the limit set as UAPSCM_MAX. Sensor 2 runs at half the slope. Monitoring follows the three-level [E-Gas concept](https://nvdungx.github.io/posts/EGAS-concept/). |
 
 ## Fault warnings and diagnostics
 
@@ -211,6 +211,7 @@ From the European schedule of the Kia Gamma 1.6 MPI, a chain-driven 1.6 L port-i
 | Figure | Sources say | The design uses | Why |
 | --- | --- | --- | --- |
 | 1ZR-FE stroke | 78.5 mm (Wikipedia); 75.5 mm (one other) | 78.5 mm | 80.5 × 78.5 gives the 1598 cc both quote; 75.5 gives 1537 cc. |
+| 1ZR-FE power, torque | 92 kW at 6000 rpm, 157 N·m (research summary); 91 kW at 6400 rpm, 153 N·m net (Wikipedia, read again) | 91 kW, 153 N·m | It is the page as read. Either rating sits inside the comparables' range. |
 | Gamma 1.6 MPi compression, power | 10.5 in the table, 11.0 in the text; 132 PS in the table, 123 to 134 PS in the text | 10.5 and 97 kW | The table gives one row per engine code, while the text mixes versions; the page is marked as needing an update. |
 | Honda L15 compression | 10.4 (L15A); 10.8 (i-DSI) | Neither | Two versions of the engine, both below MF16's 11.5. |
 | Intake and exhaust valve size | 0.35 to 0.37 × bore by a rule of thumb (27.7 to 29.2 mm at 79 mm, no source); 32.0 and 27.5 mm on the 1ZZ-FE with the same bore | MF16's 30.0 and 25.0 mm | Between the two. The 1ZZ-FE feeds 449 cc cylinders, MF16 400 cc. |
@@ -228,6 +229,7 @@ From the European schedule of the Kia Gamma 1.6 MPI, a chain-driven 1.6 L port-i
 | WLTC class 3b time stopped | 242 s (DieselNet); 234 samples below 0.1 km/h | The trace itself | The simulator reads the speed trace, so the count follows from it. |
 | E10 lower heating value | 41.3 to 42.1 MJ/kg measured; 41.3 from EU defaults | 41.3 MJ/kg, 30.9 MJ/L | Reproducible from a legal table and inside the measured range; the lower value is cautious for fuel use. |
 | E10 air-fuel ratio | 14.1, 14.02, 13.82 | 14.1 | Mixing 14.7 petrol with 9.0 ethanol at 10.4 % by mass gives 14.1. |
+| FASTSim error on the road | 6.4 % RMS (research summary); 5.6 % RMS (NREL report, read again) | 5.6 % | It is the report as read; the figure only says how far a calibrated model can be trusted. |
 | EPA label adjustment | city 0.004091 and 1.1601 now; 0.003259 and 1.1805 in 2012 | The current values | The regulation in force. |
 | Spark plugs, first coolant change | Kia: 60 000 km; 210 000 km or 120 months. Hyundai: 75 000 km; 180 000 km or 10 years | Kia | The Kia page names the engine; the Hyundai page does not. |
 | Mean takeover time | 2.72 s and 2.65 s in the same review | 2.7 s | MF-1 has no automated driving; this only bounds a driver's reaction to a warning. |
@@ -236,7 +238,7 @@ From the European schedule of the Kia Gamma 1.6 MPI, a chain-driven 1.6 L port-i
 
 ## What changes in the design
 
-- **Frontal area: 2.15 → 2.21 m².** The Golf VIII, 1 mm narrower and 6 mm taller, has 2.21 m². MF-1's 2.15 m² fills 83 % of width × height against the Golf's 85 %. Keeping Cd 0.29 makes the drag area 0.64 m², so top speed and fuel use come out more cautious. The 2.21 m² is one source, a search summary.
+- **Frontal area: 2.15 → 2.21 m².** The Golf VIII, 1 mm narrower and 6 mm taller, has 2.21 m². MF-1's 2.15 m² fills 83 % of width × height against the Golf's 85 %. Keeping Cd 0.29 makes the drag area 0.64 m², so top speed and fuel use come out more cautious. The 2.21 m² is one source, Volkswagen's own data table, read on the web archive's copy.
 
 Every other figure of the design sits inside what the sources show: power, torque and their speeds, bore and stroke (a Toyota 3ZZ-FE twin), valves, mass, drag coefficient, discs, tires.
 
