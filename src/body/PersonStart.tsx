@@ -3,14 +3,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { BodyOutline } from './BodyOutline';
 import { personBrief } from './person';
-import { inBodyOrder, isPaired, leadsToArmStandard, leadsToHandStandard, measuresFromPhotos, REGIONS, regionOf, regionsNoun, regionsTitle, sizesOf, type BodyRegionId } from './regions';
+import { inBodyOrder, isPaired, leadsToArmStandard, leadsToHandStandard, leadsToHipsStandard, measuresFromPhotos, REGIONS, regionOf, regionsNoun, regionsTitle, sizesOf, type BodyRegionId } from './regions';
 import { DEFAULT_HEIGHT_MM, HEIGHT_RANGE_MM } from './proportions';
 import type { PersonBrief } from '../precision/documents';
 import { SAMPLE_ARMS } from '../measure/sample/arms';
 import './body.css';
 
-/** How the person's size is to be taken: from photos of their arm, from a simulated arm, or from the standard proportions. */
-export type SizeHow = 'photos' | 'sample' | 'proportions';
+/** How the person's size is to be taken: from photos of their arm, from a simulated arm, from the standard proportions, or
+ * from a simulated wearer of the hip assist. */
+export type SizeHow = 'photos' | 'sample' | 'proportions' | 'wearer';
 
 /** The wearable most asked for: wrapped round the forearm, across the wrist and onto the fingers. */
 const WRAP: readonly BodyRegionId[] = ['forearm', 'wrist', 'hand'];
@@ -85,6 +86,10 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
         </ul>
         <p className="start-note">From standard body proportions, not measured. Photo measuring covers the forearm, wrist and hand so far, so how round it is has to be taken by hand.</p>
         <button type="button" className="person-go" disabled={!heightOk} onClick={() => onStart(person(), 'proportions')}>Start designing for the {noun}</button>
+        {leadsToHipsStandard(chosen) && <>
+          <p className="start-note">Or try the hip assist standard on a lifelike simulated wearer: nine steps from their body to an elastic suit worn on both legs, with no motor, that helps them stand up, steadies the knees and stays out of the way.</p>
+          <button type="button" className="person-go" disabled={!heightOk} onClick={() => onStart(person(), 'wearer')}>Try a simulated wearer</button>
+        </>}
       </>}
       <button type="button" className="start-back" onClick={() => setSizing(false)}>Back to the body</button>
     </div>;

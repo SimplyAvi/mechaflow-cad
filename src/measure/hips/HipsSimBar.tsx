@@ -1,0 +1,87 @@
+/* The overseer's tablet for the hip assist, beside the simulated wearer: which scenario plays, play and the time, each
+ * cord's pull and state, how much of their own strength the wearer is using, the presses the wearer or the overseer can
+ * make, and every alert the monitor has raised with who puts it right and how. An alert stays open until a repair is signed
+ * off after it. Under reduced motion only the slider moves it. */
+import { useId } from 'react';
+import '../measure.css';
+import './hips.css';
+import { REPAIRS } from './standard';
+import type { Played, Press, Scenario, ScenarioId, Shown } from './scenarios';
+import { CORD_WORDS, type Alert } from './suit';
+
+const GROUPS: readonly [Scenario['group'], string][] = [['moves', 'Moves'], ['safety', 'Safety'], ['drills', 'Fault drills']];
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+/** A joint whose moment the model finds below zero bends the other way: seated, the seat and floor carry the cords' pull to
+ * straighten the legs, and standing straight the knee rests on its ligaments. Neither is the wearer's strength. */
+const joint = (name: string, share: number) => `${name} ${percent(Math.max(0, share))}`;
+const strengthWords = ({ effort, sample }: Shown) => !effort ? 'not worked in this scenario'
+  : sample.seated && effort.knee <= 0 && effort.hip <= 0 ? 'none: the seat and floor carry the cords’ pull'
+    : `${joint('knee', effort.knee)}, ${joint('hip', effort.hip)}`;
+
+export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, reducedMotion, seeThrough, onSeeThrough, onChoose, onPlay, onSeek, onPress, onClose }: {
+  scenarios: readonly Scenario[]; played: Played; shown: Shown; seconds: number; playing: boolean; open: readonly Alert[]; reducedMotion: boolean; seeThrough: boolean; onSeeThrough: (on: boolean) => void;
+  onChoose: (id: ScenarioId) => void; onPlay: (on: boolean) => void; onSeek: (seconds: number) => void; onPress: (kind: Press['kind']) => void; onClose: () => void;
+}) {
+  const id = useId();
+  const { scenario, duration } = played;
+  const live = scenario.live;
+  const steady = shown.state.includes('steady');
+  const off = shown.state.filter(state => state === 'released' || state === 'open');
+  const lastRehook = [...played.presses].reverse().find(press => press.kind === 'rehook');
+  const refused = lastRehook && shown.t > lastRehook.at + 0.05 && off.length > 0;
+  const raised = shown.alerts.length;
+  return <section className="hand-bar hips-bar" aria-label="Overseer’s tablet" data-workspace-overlay="true" data-covers-left="true" data-scenario={scenario.id}>
+    <div className="hand-bar-head">
+      <strong>Overseer’s tablet</strong>
+      <span className="hand-bar-power">No motor: elastic cords</span>
+      <button type="button" className="hand-bar-close" aria-label="Close the overseer’s tablet" onClick={onClose}>×</button>
+    </div>
+    <label className="hips-bar-choose" htmlFor={`${id}-scenario`}>Scenario</label>
+    <select id={`${id}-scenario`} value={scenario.id} onChange={event => onChoose(event.target.value as ScenarioId)}>
+      {GROUPS.map(([group, label]) => <optgroup key={group} label={label}>
+        {scenarios.filter(item => item.group === group).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </optgroup>)}
+    </select>
+    <p className="hand-bar-caption hips-bar-caption">{scenario.caption}</p>
+    <div className="motion-bar-controls">
+      {!reducedMotion && <button type="button" onClick={() => onPlay(!playing)}>{playing ? 'Pause' : seconds >= duration ? 'Play again' : 'Play'}</button>}
+      <input type="range" aria-label="Scenario time" aria-valuetext={`${seconds.toFixed(1)} of ${duration.toFixed(1)} seconds`}
+        min={0} max={duration} step={0.01} value={seconds} onChange={event => onSeek(Number(event.target.value))} />
+      <span className="hips-bar-time">{seconds.toFixed(1)} s</span>
+      <button type="button" aria-pressed={seeThrough} onClick={() => onSeeThrough(!seeThrough)}>See through</button>
+    </div>
+
+    <dl className="hips-bar-cords" aria-label="The cords now">
+      {(['Left', 'Right'] as const).map((side, i) => <div key={side} data-state={shown.state[i]}>
+        <dt>{side} cord</dt>
+        <dd>{CORD_WORDS[shown.state[i]!]}, {Math.round(shown.tension[i]!)} N</dd>
+      </div>)}
+      <div>
+        <dt>Their own strength</dt>
+        <dd>{strengthWords(shown)}</dd>
+      </div>
+    </dl>
+
+    <div className="hips-bar-presses" role="group" aria-label="Wearer’s and overseer’s controls">
+      <button type="button" disabled={!live} onClick={() => onPress(steady ? 'steady-off' : 'steady-on')}>{steady ? 'Slide back to Rise' : 'Slide to Steady'}</button>
+      <button type="button" disabled={!live || off.length === 2} onClick={() => onPress('release')}>Pull the tabs</button>
+      <button type="button" disabled={!live || off.length === 0} onClick={() => onPress('rehook')}>Hook the cords on</button>
+      <button type="button" disabled={!live || open.length === 0} onClick={() => onPress('repaired')}>Sign off the repair</button>
+    </div>
+    {!live && <p className="hips-bar-note">Played as the standard worked it: nothing can be pressed in it.</p>}
+    {refused && <p className="hips-bar-note" role="status">Not hooked on: a cord hooks on only with its path short, sitting back with the legs stretched out.</p>}
+
+    <section aria-label="Alerts" className="hips-bar-alerts">
+      {raised === 0 ? <p className="hips-bar-note">No alerts.</p> : <ul>
+        {shown.alerts.map(alert => {
+          const repair = REPAIRS[alert.id], isOpen = open.includes(alert);
+          return <li key={`${alert.id}-${alert.t}`} data-open={isOpen} data-call={alert.call || undefined}>
+            <strong>{alert.call ? 'Call: ' : ''}{alert.text}</strong> <span className="hips-bar-time">{alert.t.toFixed(1)} s{isOpen ? '' : ', repaired'}</span>
+            {isOpen && <p>{repair.who}: {repair.repair}</p>}
+          </li>;
+        })}
+      </ul>}
+    </section>
+    <p className="hand-bar-note">Simulated person, not a real one. Nothing is saved.</p>
+  </section>;
+}

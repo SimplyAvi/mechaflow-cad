@@ -4,6 +4,15 @@ The hip assist standard sizes a passive suit worn from the chest to the shanks f
 
 Everything in it is simulated, on the [lifelike simulated body](lifelike-body.md) fitted to the wearer's height and weight. Nothing here is built, bought or tried on anyone. It is a design draft, not a medical device: a clinician must check fit, skin and strength before anyone wears it.
 
+## Where it starts
+
+1. **New design…**, then **Design for a person**, then pick the **Hip** with the **Thigh**, **Knee** or **Lower leg** on the [body outline](body-outline.md), and **Continue**. The standard is offered when the hip and a part of the leg below it are both among the parts.
+2. Type the **Standing height** and press **Try a simulated wearer**. That takes the simulated wearer nearest that height (below) and opens the standard at once, with the suit worn on the lifelike body, seated on a chair, in the 3D view. **Simulated wearer** in the first step changes the wearer, and every step and check is worked again.
+
+**Hip standard** in the Body group of the Assembly tab, and **Open the hip assist standard** in the person panel, open it again.
+
+Each step has a **Show** button that plays its scenario on the wearer, and the **overseer's tablet** at the top left of the view plays every scenario. It has the scenario and its time, each cord's pull and state (loose grey, pulling amber, Steady blue, let go dashed, open or snapped red), how much of their own strength the wearer is using, the wearer's and overseer's presses (**Slide to Steady**, **Pull the tabs**, **Hook the cords on**, **Sign off the repair**) and every alert with who puts it right. **See through** fades the skin to show the cords' routes. Under reduced motion only the time slider moves a scenario. `src/measure/hips/worn.ts` draws the suit on the posed body: every strap, panel, frame, cuff and cord follows its own bone, and each cord's drawn path is the length the standard works out.
+
 ## The suit
 
 - **Chest harness**: a 50 mm chest band below the armpits and two padded shoulder straps, worn as a vest. It holds the top of both cords, and its straps carry their pull onto the shoulders, as a backpack's do. It carries the **monitor**.
@@ -88,6 +97,8 @@ The captain asked for this work to go on without waiting for approval, so these 
 - `src/measure/hips/rise.test.ts`: standing up keeps the weight over the feet and asks about what people need; sitting down leans before the knees bend; a stop part way up goes back smoothly.
 - `src/measure/hips/standard.test.ts`: every simulated wearer passes every check; the checks the captain's words ask for are there; the design code follows the wearer.
 - `src/measure/hips/scenarios.test.ts`: the cords hook on sitting back with the legs out and not sitting upright.
+- `src/measure/hips/worn.test.ts`: for each simulated wearer, the drawn suit leaves the seat and the front and top of the thighs free, and each drawn cord lengthens seated by what the standard works out.
+- `e2e/journeys/hips-standard.ts` (the `hips-standard` journey of the [design acceptance gate](design-acceptance-gate.md)): the middling wearer from the body outline through every step, read off the tablet as each scenario plays on the worn body; and the small and large wearers' designs, each passing, with their own design codes.
 
 ## Sources
 

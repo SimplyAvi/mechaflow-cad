@@ -1,0 +1,28 @@
+/* The hip assist standard shares the hand assist standard's worksheet; it has nine steps to its seven. The overseer's tablet
+ * sits at the left of the view, so the wearer in the middle stays in sight. */
+.hips-standard .standard-rail ol { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+.hips-standard .standard-rail ol::before { right: 5%; left: 5%; }
+.hips-standard .standard-remedy { color: var(--pw-graphite); }
+.hips-standard .standard-fields select { width: 100%; }
+
+.hand-bar.hips-bar { top: 12px; left: 12px; translate: none; width: 300px; min-width: 0; max-height: calc(100% - 24px); overflow-y: auto; border-top-color: #2f8fd8; }
+.hips-bar select { width: 100%; min-height: 28px; margin: 2px 0 4px; }
+.precision-app .hips-bar-choose { color: var(--pw-muted); font-size: 11px; }
+.precision-app .hand-bar-caption.hips-bar-caption { min-height: 0; font-size: 12.5px; }
+.hips-bar-time { color: var(--pw-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hips-bar-cords { display: grid; gap: 2px; margin: 6px 0; font-size: 12px; }
+.hips-bar-cords > div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 6px; border-left: 3px solid #9aa7b4; border-radius: 0 4px 4px 0; background: var(--pw-canvas, #f6f7f9); }
+.hips-bar-cords > div[data-state="pulling"] { border-left-color: #f0a800; }
+.hips-bar-cords > div[data-state="steady"] { border-left-color: #2f8fd8; }
+.hips-bar-cords > div[data-state="open"], .hips-bar-cords > div[data-state="snapped"] { border-left-color: #e5484d; }
+.hips-bar-cords dt { color: var(--pw-muted); }
+.hips-bar-cords dd { margin: 0; color: var(--pw-graphite); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hips-bar-presses { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 4px 0; }
+.precision-app .hips-bar-presses button { white-space: normal; }
+.precision-app .hips-bar-note { margin: 4px 0; color: var(--pw-muted); font-size: 11.5px; }
+.hips-bar-alerts ul { display: grid; gap: 4px; margin: 4px 0; padding: 0; list-style: none; font-size: 12px; }
+.hips-bar-alerts li { padding: 4px 6px; border-left: 3px solid var(--pw-line); border-radius: 0 4px 4px 0; }
+.hips-bar-alerts li[data-open="true"] { border-left-color: #c98a00; background: #fff8e6; }
+.hips-bar-alerts li[data-open="true"][data-call] { border-left-color: #e5484d; background: #fdecec; }
+.precision-app .hips-bar-alerts li p { margin: 2px 0 0; color: var(--pw-graphite); }
+@media (max-width: 760px) { .hand-bar.hips-bar { top: 100px; width: calc(100% - 16px); } }

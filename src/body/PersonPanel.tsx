@@ -8,7 +8,7 @@ import { HEIGHT_RANGE_MM } from './proportions';
 import type { PersonBrief } from '../precision/documents';
 import './body.css';
 
-export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOpenMeasure, onOpenStandard, onOpenArmStandard, hasMeasurements, onClose }: {
+export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOpenMeasure, onOpenStandard, onOpenArmStandard, onOpenHipsStandard, hasMeasurements, onClose }: {
   person: PersonBrief;
   /** How many checks the person's region leaves out of the Checks panel. */
   hidden: number;
@@ -21,6 +21,8 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
   onOpenStandard?: () => void;
   /** For the shoulder, elbow and forearm together: open the arm assist standard. */
   onOpenArmStandard?: () => void;
+  /** The hip assist standard, for a design for the hips and legs. */
+  onOpenHipsStandard?: () => void;
   /** Whether the design holds an arm that was measured or simulated. */
   hasMeasurements: boolean;
   onClose: () => void;
@@ -77,6 +79,10 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
         {onOpenArmStandard && <>
           <p><strong>Arm assist standard.</strong> Eight steps from their sizes to a lift rating, a motor check and the parts of a cable-tension arm worn on the back. Each step says what it decided and why.</p>
           <button type="button" onClick={onOpenArmStandard}>Open the arm assist standard</button>
+        </>}
+        {onOpenHipsStandard && <>
+          <p><strong>Hip assist standard.</strong> Nine steps on a lifelike simulated wearer to an elastic suit worn on both legs, with no motor, that helps them stand up and steadies the knees, out of the way of sitting, walking and the hands. Each step says what it decided and why.</p>
+          <button type="button" onClick={onOpenHipsStandard}>Open the hip assist standard</button>
         </>}
         {photos ? <ul className="person-tools">
           <li><strong>Forearm cuff.</strong> A padded cuff made to the measured arm, with a soft liner against the skin, so a cable can pull without rubbing.</li>
