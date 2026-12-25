@@ -309,6 +309,10 @@ function stopClock(sim: Simulation, run: StationRun): void {
 
 /** Stops a cycle under way where it is; it finishes the time it has left when the station runs again. */
 export function freeze(sim: Simulation, run: StationRun): void {
+  if (run.routine?.endsAt != null) {
+    run.routine.left = run.routine.endsAt - sim.now;
+    run.routine.endsAt = null;
+  }
   if (run.cycleEndsAt === null) return;
   run.frozenLeft = run.cycleEndsAt - sim.now;
   run.cycleEndsAt = null;
@@ -320,6 +324,10 @@ export function freeze(sim: Simulation, run: StationRun): void {
 export function resume(sim: Simulation, id: string): void {
   const run = sim.stations[id];
   if (halted(run)) return;
+  if (run.routine) {
+    if (run.routine.endsAt === null) scheduleRoutineEnd(sim, id, run.routine.left);
+    return;
+  }
   if (run.frozenLeft !== null && run.current) {
     const left = run.frozenLeft;
     run.frozenLeft = null;
@@ -465,14 +473,23 @@ function startRoutines(sim: Simulation, def: StationDef, run: StationRun): void 
       run.sinceRoutine[routineKey] += 1;
       if (run.sinceRoutine[routineKey] < routine.everyCycles || run.routine) continue;
       run.sinceRoutine[routineKey] = 0;
-      run.routine = { id: routineKey, endsAt: sim.now + routine.seconds };
-      schedule(sim, { at: run.routine.endsAt, kind: 'routine-end', station: def.id, equipment: equipment.id, mode: routine.id });
+      run.routine = { id: routineKey, endsAt: null, left: routine.seconds };
+      scheduleRoutineEnd(sim, def.id, routine.seconds);
     }
   }
 }
 
+function scheduleRoutineEnd(sim: Simulation, station: string, seconds: Seconds): void {
+  const routine = sim.stations[station].routine!;
+  const [equipment, id] = routine.id.split('/');
+  routine.endsAt = sim.now + seconds;
+  schedule(sim, { at: routine.endsAt, kind: 'routine-end', station, equipment, mode: id });
+}
+
 function routineEnd(sim: Simulation, event: SimEvent): void {
   const run = sim.stations[event.station!];
+  // A routine held by a stop was given a new end when the station ran again; the end it was first given has passed.
+  if (run.routine?.endsAt !== event.at) return;
   const routine = equipmentDef(sim, event.station!, event.equipment!).routines!.find(candidate => candidate.id === event.mode)!;
   const signalKey = key(event.equipment!, routine.lowers.signal);
   const signal = equipmentDef(sim, event.station!, event.equipment!).signals!.find(candidate => candidate.id === routine.lowers.signal)!;

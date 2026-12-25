@@ -90,7 +90,9 @@ export interface StationRun {
   awaitingApproval: boolean;
   paused: boolean;
   planned: boolean;
-  routine: { id: string; endsAt: Seconds } | null;
+  /** The routine under way, by `equipment/routine`. While the station is halted it holds the seconds it has left
+   * instead of an end, and finishes them once the station runs again. */
+  routine: { id: string; endsAt: Seconds | null; left: Seconds } | null;
   cycles: number;
   /** Running seconds, the clock random failures are drawn against. */
   runningSeconds: Seconds;

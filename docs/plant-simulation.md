@@ -64,7 +64,7 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
   - Each machine has signals that rise every cycle with noise, such as a bearing's vibration or a weld cap's face diameter.
   - Crossing the warning level raises a low-priority alarm and a predictive work order.
   - Reaching the limit sets off that signal's failure: a stop, or defects.
-  - Routines lower a signal, such as tip dressing every ten cycles.
+  - Routines lower a signal, such as tip dressing every ten cycles. A routine stops with its station and finishes once the station runs again.
 - **Random failures and jams.** These come at random with an exponential spread around each failure mode's mean time between failures.
   - A jam is cleared at the cell: open the guard, clear it, close the guard, reset, restart.
   - A failure needs a repair.

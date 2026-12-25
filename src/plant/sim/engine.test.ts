@@ -2,7 +2,7 @@
  * work order they raise, stations stopping each other through their buffers, and the figures the shift is run by. */
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
-import { advance, createSimulation, plantFigures, runUntil, type PlantDefinition, type SignalDef } from './index';
+import { advance, createSimulation, perform, plantFigures, runUntil, type PlantDefinition, type SignalDef } from './index';
 
 const withoutDrill: PlantDefinition = { ...carPlant, scenario: [] };
 const capFace = (station: string): SignalDef =>
@@ -60,5 +60,25 @@ describe('the plant simulation', () => {
     expect(figures.target).toBe(480);
     expect(figures.availability).toBeLessThan(1);
     expect(figures.downtime[0]).toMatchObject({ station: 'framing', status: 'in-repair', seconds: 25 * 60 });
+  });
+
+  // Intent: a routine such as tip dressing is machine work, so it stops with its station. Review finding: a routine
+  // went on while its station's guard was open and finished behind the stop.
+  it('holds a routine while its station is stopped and finishes it once the station runs again', () => {
+    const sim = createSimulation(withoutDrill, { seed: 7, simulated: [] });
+    expect(runUntil(sim, current => current.stations.underbody.status === 'routine', 3600)).toBe(true);
+    const dressing = carPlant.stations.find(station => station.id === 'underbody')!.equipment[0].routines![0];
+    const caps = sim.stations.underbody.signals['welders/cap-face'];
+    const left = sim.stations.underbody.routine!.endsAt! - sim.now;
+    expect(perform(sim, 'maya', 'open-guard', { station: 'underbody' }).ok).toBe(true);
+    advance(sim, sim.now + 2 * dressing.seconds);
+    expect(sim.stations.underbody.routine).not.toBeNull();
+    expect(sim.stations.underbody.signals['welders/cap-face']).toBe(caps);
+
+    for (const action of ['close-guard', 'reset', 'restart'] as const) expect(perform(sim, 'maya', action, { station: 'underbody' }).ok).toBe(true);
+    expect(sim.stations.underbody.status).toBe('routine');
+    advance(sim, sim.now + left);
+    expect(sim.stations.underbody.routine).toBeNull();
+    expect(sim.stations.underbody.signals['welders/cap-face']).toBeCloseTo(Math.max(capFace('underbody').start, caps - dressing.lowers.by), 10);
   });
 });
