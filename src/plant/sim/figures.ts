@@ -1,0 +1,120 @@
+/* The figures a plant is run by, worked out from the simulation's own clock and counts, never estimated:
+ * OEE = availability x performance x quality = good units x ideal cycle / elapsed time. Availability is the share of
+ * time the end of the line was not held up by a stopped station; performance is how close to its ideal cycle it made
+ * units the rest of the time, and passes 100% only while stock built up before the shift lets it outrun its slowest
+ * station; quality is the share of finished units with nothing wrong. The plan, takt, is a separate figure: target. */
+import { stationDef } from './engine';
+import type { Seconds } from './model';
+import { DOWN, STOPPED, type Simulation, type StationStatus } from './state';
+
+export interface Downtime {
+  station: string;
+  name: string;
+  status: StationStatus;
+  seconds: Seconds;
+}
+
+export interface PlantFigures {
+  elapsed: Seconds;
+  /** Units the plan asked for by now: elapsed time over takt. */
+  target: number;
+  finished: number;
+  good: number;
+  /** Finished units that left with a defect no inspection caught. */
+  escaped: number;
+  /** Finished units that never needed rework. */
+  firstPass: number;
+  availability: number;
+  performance: number;
+  quality: number;
+  oee: number;
+  perHour: number;
+  targetPerHour: number;
+  downSeconds: Seconds;
+  /** Down time by station and cause, longest first. */
+  downtime: Downtime[];
+  /** Mean minutes from a failure to its station running again, over closed repairs. */
+  meanRepairMinutes: number | null;
+  repairs: number;
+  openAlarms: number;
+  openWorkOrders: number;
+}
+
+/** Seconds a station has spent in each status, counting the one it is in now. */
+export function timeIn(sim: Simulation, station: string): Record<StationStatus, Seconds> {
+  const run = sim.stations[station];
+  return { ...run.time, [run.status]: run.time[run.status] + (sim.now - run.since) };
+}
+
+export function plantFigures(sim: Simulation): PlantFigures {
+  const elapsed = sim.now;
+  const takt = sim.def.taktSeconds;
+  const finished = sim.finished.length;
+  const good = sim.finished.filter(item => item.good).length;
+  const downSeconds = sim.lineDown.seconds + (sim.lineDown.since === null ? 0 : elapsed - sim.lineDown.since);
+  const running = elapsed - downSeconds;
+  const availability = elapsed > 0 ? running / elapsed : 0;
+  const performance = running > 0 ? (finished * sim.def.idealCycleSeconds) / running : 0;
+  const quality = finished > 0 ? good / finished : 0;
+  const downtime: Downtime[] = [];
+  for (const def of sim.def.stations) {
+    const time = timeIn(sim, def.id);
+    for (const status of STOPPED) {
+      if (time[status] > 0 && DOWN.has(status)) downtime.push({ station: def.id, name: def.name, status, seconds: time[status] });
+    }
+  }
+  downtime.sort((a, b) => b.seconds - a.seconds);
+  const closed = sim.workOrders.filter(order => order.closedAt !== null && order.kind !== 'predictive' && order.stoppedAt !== null);
+  return {
+    elapsed,
+    target: Math.floor(elapsed / takt),
+    finished,
+    good,
+    escaped: finished - good,
+    firstPass: sim.finished.filter(item => item.good && item.unit.reworked === 0).length,
+    availability,
+    performance,
+    quality,
+    oee: availability * performance * quality,
+    perHour: elapsed > 0 ? (finished * 3600) / elapsed : 0,
+    targetPerHour: 3600 / takt,
+    downSeconds,
+    downtime,
+    meanRepairMinutes: closed.length ? closed.reduce((sum, order) => sum + (order.closedAt! - order.stoppedAt!), 0) / closed.length / 60 : null,
+    repairs: closed.length,
+    openAlarms: sim.alarms.filter(alarm => alarm.active || !alarm.acknowledged).length,
+    openWorkOrders: sim.workOrders.filter(order => order.state !== 'closed').length,
+  };
+}
+
+export interface StationFigures {
+  status: StationStatus;
+  made: number;
+  madeBad: number;
+  rejected: number;
+  reworked: number;
+  /** Share of the shift it was not stopped for a reason of its own. */
+  availability: number;
+  /** Share of the shift it was waiting on its neighbours. */
+  starved: number;
+  blocked: number;
+  cycleSeconds: Seconds;
+}
+
+export function stationFigures(sim: Simulation, station: string): StationFigures {
+  const run = sim.stations[station];
+  const time = timeIn(sim, station);
+  const elapsed = sim.now || 1;
+  const down = [...DOWN].reduce((sum, status) => sum + time[status], 0);
+  return {
+    status: run.status,
+    made: run.made,
+    madeBad: run.madeBad,
+    rejected: run.rejected,
+    reworked: run.reworked,
+    availability: 1 - down / elapsed,
+    starved: time.starved / elapsed,
+    blocked: time.blocked / elapsed,
+    cycleSeconds: stationDef(sim, station).cycleSeconds,
+  };
+}
