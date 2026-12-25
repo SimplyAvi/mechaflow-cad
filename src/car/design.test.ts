@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import data from '../../data/cars/mf1.json';
 import { engineGeometry, mf1, parseCarDesign, partsOf } from './design';
-import { orderedParts, partsCsv, partsJson } from './partsFile';
+import { partsCsv, partsJson } from './partsFile';
 
 /* The captain asked for a car with "an engine fully designed", with the "control aspects ... for a human intervening",
  * and the car factory builds from this parts list, so these test the figures the engine's design implies, the
@@ -111,7 +111,14 @@ describe('the parts list leaves the app whole', () => {
   it('writes JSON with the same lines, in the order of the systems, and their total', () => {
     const file = JSON.parse(partsJson(mf1));
     expect(file).toMatchObject({ design: 'mf1', name: 'MF-1', version: 1 });
-    expect(file.parts.map((part: { id: string }) => part.id)).toEqual(orderedParts(mf1).map(part => part.id));
+    // The design lists its systems, and each system's assemblies, in the order a reader takes them.
+    const rank = (part: { system: string; assembly: string }) => [mf1.systems.findIndex(item => item.id === part.system), mf1.assemblies.findIndex(item => item.id === part.assembly)];
+    const ranks = file.parts.map(rank);
+    for (let index = 1; index < ranks.length; index++) {
+      const [system, assembly] = ranks[index];
+      const [before, beforeAssembly] = ranks[index - 1];
+      expect(system > before || (system === before && assembly >= beforeAssembly), file.parts[index].id).toBe(true);
+    }
     expect(file.parts.map((part: { id: string }) => part.id).sort()).toEqual(mf1.parts.map(part => part.id).sort());
     const lines = file.parts.reduce((sum: number, part: { lineMassKg: number }) => sum + part.lineMassKg, 0);
     expect(file.totals.massKg).toBeCloseTo(lines, 3);
