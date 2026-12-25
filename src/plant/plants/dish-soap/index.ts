@@ -39,7 +39,7 @@ const people: PersonDef[] = [
 export const dishSoapPlant: PlantDefinition = {
   id: 'dish-soap',
   name: 'Dish soap plant',
-  summary: 'Makes hand dishwashing liquid in 10,000 kg batches and fills it into 500 mL bottles, twelve to a case and 108 cases to a pallet.',
+  summary: 'Makes dish soap in 10,000 kg batches and fills 500 mL bottles, 12 to a case, 108 cases to a pallet.',
   product: { name: 'Pallet of dish soap', unit: 'pallet', units: 'pallets', measure: 'count', piece: { station: 'filler', unit: 'bottle', units: 'bottles' } },
   balance: 'kilogram',
   // Three batches a shift, six a day: 57,375 bottles in twelve hours.
