@@ -29,6 +29,7 @@ The repository now contains a working local MVP foundation plus planning docs:
 - Portable `.mfcad.json` project files that round-trip units, authored visual geometry metadata, assemblies, wiring, MVP project state, and cached evidence metadata.
 - Seed catalog, material, manufacturing, integration, ready-example, task, and handoff data in `catalog/` and `data/`.
 - CI-backed validation for Python, catalog, frontend, smoke, and captain desktop smoke paths.
+- A [plant simulation](docs/plant-simulation.md): a seeded shift in a car body plant, with its robots' wear and failures, alarms, repairs played by role, safety cells, quality checks and OEE.
 - A CI [design acceptance gate](docs/design-acceptance-gate.md) that drives robot-arm, human-hand, car and measured-forearm design journeys in a real browser.
 - [STL and 3MF export](docs/slicing.md) of a part with watertight and manifold checks, a comparison of which way up to print, and opening or slicing it in [PrusaSlicer](docs/slicer-evaluation.md) when that is installed.
 - A car design with [screening analyses](docs/analyses.md) of top speed, acceleration and mass, each labeled with how far it can be trusted, and combustion, thermal, drivetrain and crash shown as unsupported.
