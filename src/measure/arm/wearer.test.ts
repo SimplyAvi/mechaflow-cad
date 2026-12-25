@@ -14,6 +14,7 @@ import { personBrief, withPerson } from '../../body/person';
 import { movePoint } from '../../layout/edit';
 import { newAssembly } from '../../precision/documents';
 import { AXIS_HEIGHT_MM } from '../armShape';
+import { fitCuff } from '../hand/standard';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { drawArm, savedOf, withSimulatedArm } from './progress';
 import { BODY_FOREARM_KEPT_MM, wearerOf } from './wearer';
@@ -114,6 +115,13 @@ describe('the person an arm assist design is for', () => {
     // At 1750 mm the shoulder is at 1431.5 mm and the upper arm and forearm 18.6% and 14.6% of the height long.
     expectNear(joints.shoulder, [0, 0, 1431.5]);
     expectNear(joints.wrist, [325.5 + 255.5, 0, 1431.5]);
+  });
+
+  it('stands no body once the hand assist standard has made its forearm cuff on the measured arm, which the hand is drawn in', () => {
+    const design = drawnFor('arm-12', 'left');
+    expect(wearerOf(design, design.measuredReference!)).not.toBeNull();
+    const cuffed = fitCuff(design);
+    expect(wearerOf(cuffed, cuffed.measuredReference!)).toBeNull();
   });
 
   it('stands no body in a design for the forearm and hand alone, which the hand assist standard draws', () => {
