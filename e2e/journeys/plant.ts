@@ -125,6 +125,11 @@ export const plant: Journey = {
         await expect(panel(page)).toContainText('Roller-hems the door, hood and tailgate skins over their inner panels');
         const machines = panel(page).getByRole('region', { name: 'Machines' });
         await expect(machines.getByRole('heading', { level: 4 })).toHaveText(['4 roller hemming robots', '4 handling robots']);
+
+        await station(page, 'Inline measuring').click();
+        await expect(facts('Process')).toHaveText('Inspection cell');
+        await expect(facts('Robots')).toHaveText('4');
+        await expect(machines.getByRole('heading', { level: 4 })).toHaveText(['4 measuring robots']);
       },
     },
     {

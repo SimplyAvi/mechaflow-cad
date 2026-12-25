@@ -227,7 +227,7 @@ export const stations: StationDef[] = [
       },
     },
     equipment: [{
-      id: 'gauging', name: '4 measuring robots', kind: 'sensor', count: 4,
+      id: 'gauging', name: '4 measuring robots', kind: 'robot', count: 4,
       does: 'Carry laser line sensors over the body and compare each point with its nominal.',
       failureModes: [{
         id: 'calibration', name: 'Sensor out of calibration', cause: 'random', mtbfHours: 1500, effect: 'stop', priority: 'medium',
