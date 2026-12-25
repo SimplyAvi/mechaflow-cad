@@ -1,7 +1,7 @@
 /* The lifelike whole body as the 3D view draws it: the posed skin, solid, standing on the floor. Like the measured arm and
  * the lifelike hand it is the person a design is for, not geometry: it casts no shadow, cannot be picked and has no
  * weight. The canvas says what is drawn, for the tests: whether the body stands there, how tall it is, its side's
- * shoulder joint, and the side whose forearm and hand another layer draws in its place. */
+ * shoulder and elbow joints, and the side whose forearm and hand another layer draws in its place. */
 import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
 import { loadBodySkin, poseSkin, trimmedIndices, type BodySkin } from './bodySkin';
 import { armJoints, crownOf, type PosedBody, type Side } from './lifelikeBody';
@@ -46,7 +46,7 @@ export class BodyLayer {
   set(view: BodyView | null): void {
     this.view = view;
     this.bounds.makeEmpty();
-    for (const name of ['bodyShown', 'bodyHeight', 'bodyShoulder', 'bodySide', 'bodyTrimmed'] as const) delete this.canvas.dataset[name];
+    for (const name of ['bodyShown', 'bodyHeight', 'bodyShoulder', 'bodyElbow', 'bodySide', 'bodyTrimmed'] as const) delete this.canvas.dataset[name];
     if (!view || !this.skin) {
       if (this.mesh) this.mesh.visible = false;
       return;
@@ -78,7 +78,9 @@ export class BodyLayer {
 
     this.canvas.dataset.bodyShown = 'standing';
     this.canvas.dataset.bodyHeight = String(Math.round(crownOf(view.posed)[2]));
-    this.canvas.dataset.bodyShoulder = at(armJoints(view.posed, view.side).shoulder);
+    const joints = armJoints(view.posed, view.side);
+    this.canvas.dataset.bodyShoulder = at(joints.shoulder);
+    this.canvas.dataset.bodyElbow = at(joints.elbow);
     this.canvas.dataset.bodySide = view.side;
     if (view.trim) this.canvas.dataset.bodyTrimmed = view.trim.side;
   }

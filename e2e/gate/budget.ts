@@ -85,6 +85,9 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // clock ticks late while the shift plays. With the whole-workflow steps it would pass its job's share, so those are
   // a journey of their own.
   'soap-plant-shift': 5,
+  // One right arm drawn in a new design and its elbow dragged, with no export: 4.9 s on a laptop, 9 s times 1.8; given
+  // 30 s before CI measures it.
+  'arm-standard-right': 30,
   // Each step works out one or two simulated wearers' suits in the browser and plays their scenarios on the lifelike body:
   // the slower of the two took 8.9 s on a laptop. Times 1.8, that is 16 s.
   'hips-standard': 16,

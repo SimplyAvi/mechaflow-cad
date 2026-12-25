@@ -26,22 +26,45 @@ const CHECKS = { 'hand-standard': 22, 'powered-grip': 9 } as const;
 /** The print files: the upper arm's cuff shell and liner and the forearm's liner, with the hand's five rings, five linings, back-of-hand shell, cover and lining, forearm piece and coil carrier; or both cuffs. */
 const PRINTS = { 'hand-standard': 18, 'powered-grip': 4 } as const;
 
-/**
- * One way through the arm assist standard, as a person takes it: a design for the left shoulder, upper arm, elbow, forearm
- * and hand, a simulated arm taken, the arm drawn, its lift rating, motor check and mass read, the summary's failures with what
- * would make each pass, the powered grip chosen where the hand fails, and the parts exported.
- */
-async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean): Promise<{ first: string; code: string; zip: Buffer }> {
+/** A new design for a person's shoulder, upper arm, elbow, forearm and hand on one side, with a simulated arm taken. */
+async function startDesign(context: StepContext, side: 'Left' | 'Right', sampleArm: string): Promise<void> {
   const { page, expect } = context;
   await openWorkspace(context);
   const dialog = await newDesign(context);
   await dialog.getByRole('button', { name: 'Design for a person' }).click();
   for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers']) await dialog.getByRole('button', { name: region, exact: true }).click();
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await dialog.getByRole('radio', { name: 'Left' }).check();
+  await dialog.getByRole('radio', { name: side }).check();
   await expect(dialog).toContainText('Then the arm assist standard takes it, in eight steps');
   await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
-  await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: new RegExp(`^Sample arm ${arm.arm}:`) }).click();
+  await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: new RegExp(`^Sample arm ${sampleArm}:`) }).click();
+}
+
+/**
+ * The person the design is for, standing in the view: the lifelike body at the default standing height of 1750 mm with the
+ * designed arm level forward from the shoulder, as the standard draws it, and the lifelike hand drawn at that arm's wrist.
+ * The shoulder joint is at 81.8% of the height, 1431.5 mm, under the layout's shoulder point, which is rounded to 1432 mm;
+ * the elbow is the upper arm's 18.6% of the height, 326 mm, in front of it.
+ */
+async function expectStanding({ page, expect }: StepContext, side: 'left' | 'right'): Promise<void> {
+  const viewport = page.getByRole('application', { name: '3D viewport' });
+  await expect(viewport).toHaveAttribute('data-body-shown', 'standing');
+  await expect(viewport).toHaveAttribute('data-body-height', '1750');
+  await expect(viewport).toHaveAttribute('data-body-side', side);
+  await expect(viewport).toHaveAttribute('data-body-shoulder', '0,0,1431.5');
+  await expect(viewport).toHaveAttribute('data-body-elbow', '326,0,1431.5');
+  await expect(viewport).toHaveAttribute('data-hand-worn', 'wrist');
+}
+
+/**
+ * One way through the arm assist standard, as a person takes it: a design for the left shoulder, upper arm, elbow, forearm
+ * and hand, a simulated arm taken, the person standing in the view, the arm drawn along their arm, its lift rating, motor
+ * check and mass read, the summary's failures with what would make each pass, the powered grip chosen where the hand fails,
+ * and the parts exported.
+ */
+async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean): Promise<{ first: string; code: string; zip: Buffer }> {
+  const { page, expect } = context;
+  await startDesign(context, 'Left', arm.arm);
 
   const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
   const title = panel.getByRole('heading', { level: 3 });
@@ -50,9 +73,11 @@ async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean
   const checks = (name: string) => panel.getByRole('list', { name });
   await expect(title).toHaveText('Motors and cables');
   await expect(step(1)).toHaveAccessibleName(/done$/);
+  if (!rerun) await expectStanding(context, 'left');
   const drawn = panel.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ });
   await drawn.click();
   await expect(title).toHaveText('What the arm can lift');
+  if (!rerun) await expectStanding(context, 'left');
   await expect(checks('Checks of what the arm can lift')).toContainText('25 lb rating');
   await expect(panel).toContainText('All 2 checks of this step pass.');
   await step(6).click();
@@ -150,4 +175,42 @@ export const armStandardLargeJourney: Journey = {
   id: 'arm-standard-large',
   title: 'The arm assist standard on a large simulated arm, from its sizes to its parts, the same every time',
   steps: ARMS.slice(2).map(armStandard),
+};
+
+/** A right arm, mirrored from the left arms above: the person stands with their right arm level forward, then along the
+ * drawn arm. The standard's own figures are the same for either side, so it is not taken on to its parts. */
+export const armStandardRightJourney: Journey = {
+  id: 'arm-standard-right',
+  title: 'The arm assist standard on a right simulated arm: the person it is for standing in the view, before and after the arm is drawn',
+  steps: [{
+    id: 'arm-standard-right.arm-06',
+    title: 'A right arm (sample arm 06) in a new arm assist design: the simulated person stands in the view at their height with the simulated hand at the right wrist, and the drawn arm lies along their right arm',
+    run: async (context) => {
+      const { page, expect } = context;
+      await startDesign(context, 'Right', '06');
+      const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
+      const title = panel.getByRole('heading', { level: 3 });
+      await expect(title).toHaveText('Motors and cables');
+      await expectStanding(context, 'right');
+      await page.screenshot({ path: context.outputPath('arm-standard-right-standing.png') });
+      await panel.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
+      await expect(title).toHaveText('What the arm can lift');
+      await expectStanding(context, 'right');
+      await page.screenshot({ path: context.outputPath('arm-standard-right-drawn.png') });
+
+      // The elbow dragged down in the layout: the person's elbow goes with it.
+      await panel.getByRole('navigation', { name: 'Steps of the standard' }).getByRole('button', { name: /^Step 4:/ }).click();
+      await panel.getByRole('button', { name: 'Open the layout to move the motors' }).click();
+      await expect(page.getByRole('complementary', { name: /^Layout/ })).toBeVisible();
+      const viewport = page.getByRole('application', { name: '3D viewport' }), box = (await viewport.boundingBox())!;
+      // The layout's points in the order the standard draws them: the shoulder, then the elbow.
+      const [, elbow] = Object.values(JSON.parse((await viewport.getAttribute('data-layout-points'))!) as Record<string, [number, number]>);
+      await page.mouse.move(box.x + elbow![0], box.y + elbow![1]);
+      await page.mouse.down();
+      await page.mouse.move(box.x + elbow![0], box.y + elbow![1] + 60, { steps: 8 });
+      await page.mouse.up();
+      await expect.poll(async () => Number((await viewport.getAttribute('data-body-elbow'))?.split(',')[2]), 'the body\'s elbow, lowered with the layout\'s').toBeLessThan(1431.5 - 20);
+      await page.screenshot({ path: context.outputPath('arm-standard-right-elbow-moved.png') });
+    },
+  }],
 };
