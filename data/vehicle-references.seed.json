@@ -254,5 +254,54 @@
       "united states"
     ],
     "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "California Air Resources Board",
+    "identifier": "13 CCR 1968.2",
+    "title": "OBD II malfunction and diagnostic system requirements",
+    "summary": "California's on-board diagnostics rules for 2004 and later passenger cars, light-duty trucks and medium-duty vehicles: which faults the controller must detect, such as misfire and catalyst decline, how the malfunction indicator lamp lights, blinks and goes out, and how trouble codes are stored and cleared. The official current text is in the California Code of Regulations; this CARB page points to it and to the amendment orders.",
+    "url": "https://ww2.arb.ca.gov/resources/documents/obd-ii-regulations-and-rulemaking",
+    "tags": [
+      "vehicle",
+      "on-board diagnostics",
+      "fault warnings",
+      "malfunction indicator",
+      "california",
+      "united states"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "standard",
+    "issuingBody": "SAE International",
+    "identifier": "SAE J1979",
+    "edition": "2025",
+    "title": "E/E diagnostic test modes",
+    "summary": "The messages a scan tool and a vehicle's OBD system exchange: services such as current data, freeze frame, stored and pending trouble codes, clearing codes and test results, and parameter IDs, such as engine speed and coolant temperature, with their scaling. Equivalent to ISO 15031-5. Sold by SAE; the parameter definitions are in its digital annex, J1979-DA.",
+    "url": "https://saemobilus.sae.org/standards/j1979_202505-e-e-diagnostic-test-modes",
+    "tags": [
+      "vehicle",
+      "on-board diagnostics",
+      "scan tool",
+      "diagnostic services"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "standard",
+    "issuingBody": "SAE International",
+    "identifier": "SAE J2012",
+    "edition": "2025",
+    "title": "Diagnostic trouble code definitions",
+    "summary": "The standard format and titles of the trouble codes an OBD system reports, such as P0300 for a random misfire, and the ranges left to each manufacturer. Sold by SAE; the full code list is in its digital annex, J2012-DA.",
+    "url": "https://saemobilus.sae.org/standards/j2012_202509-diagnostic-trouble-code-definitions",
+    "tags": [
+      "vehicle",
+      "on-board diagnostics",
+      "trouble codes",
+      "fault warnings"
+    ],
+    "retrievedOn": "2026-12-25"
   }
 ]
