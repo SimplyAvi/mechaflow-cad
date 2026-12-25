@@ -65,7 +65,7 @@ describe('the hand assist standard panel', () => {
 
   it('opens on the cuff once measured, with the code, what it decided and why', () => {
     const calls = open(assemblyFor(arm('arm-12')));
-    expect(screen.getByText(/^HS4-[0-9A-F]{4}-[0-9A-F]{4}$/)).toBeInTheDocument();
+    expect(screen.getByText(/^HS5-[0-9A-F]{4}-[0-9A-F]{4}$/)).toBeInTheDocument();
     expect(step(1)).toHaveAccessibleName(/done$/);
     expect(step(2)).toHaveAttribute('aria-current', 'step');
     expect(within(panel()).getByRole('heading', { level: 3 })).toHaveTextContent('Fit the forearm cuff');
@@ -132,7 +132,7 @@ describe('the hand assist standard panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play the cup grab' }));
     expect(ticked.onPlay).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Export the parts' }));
-    expect(ticked.onExport).toHaveBeenCalledWith(expect.objectContaining({ code: expect.stringMatching(/^HS4-/) }));
+    expect(ticked.onExport).toHaveBeenCalledWith(expect.objectContaining({ code: expect.stringMatching(/^HS5-/) }));
   });
 
   // Open is not playing, as Pause, a step or the slider stops the cup grab. The figures are the cup grab as the app plays

@@ -11,7 +11,7 @@ import { Vector3 } from 'three';
 import { itemById } from '../../library/catalog';
 import { DEFAULT_CABLE_FACTOR, DEFAULT_TERMINATION_SHARE, PULLEY_EFFICIENCY } from '../../layout/cables';
 import {
-  BRIDGE, CABLE_ITEM_ID, cablePath, deviceLayout, leversMm, pathLength, poseAt, PULLEY, returnLegMm, SHELL_EDGE_DEG, turns, WRIST_DOWN_DEG, WRIST_LOWEST_DEG, wristClearance,
+  BRIDGE, CABLE_ITEM_ID, cablePath, deviceLayout, leversMm, pathLength, poseAt, PULLEY, returnLegMm, SHEAVE, SHELL_EDGE_DEG, turns, WRIST_DOWN_DEG, WRIST_LOWEST_DEG, wristClearance,
   type CablePath, type DeviceLayout, type RingPlace, type WornCuff,
 } from './device';
 import { CLOSED_DEG, FINGERS, fingerNames, poseHand, toRadians, type Finger, type HandModel } from './handShape';
@@ -76,8 +76,9 @@ export const SKIN = {
 } as const;
 export const KPA_PER_MMHG = 0.133322;
 export const mmHg = (kPa: number) => kPa / KPA_PER_MMHG;
-/** Cable on the eyelets, the tongues and the channel. The library's figure for this cable on steel; on printed parts
- * and a lining with a PTFE strip under the cable it should be near it, but it is not measured. */
+/** Cable sliding where it bends with no pulley under it, as on the tongues and into the channel. The library's figure
+ * for this cable on steel; on printed parts and a lining with a PTFE strip under the cable it should be near it,
+ * but it is not measured. */
 export const FRICTION = 0.1;
 /** The share of a spring's pull on its cable: the cable runs round the pulley the spring pulls and back to the end
  * wall, so the two legs share it. The bearing takes a little from whichever leg the cable runs toward: while the
@@ -92,6 +93,10 @@ export const PULLEY_SHARE = {
 export const PULL_AT_CLOSED = 0.5;
 /** The least room the cables leave over the back of the wrist, mm, with the wrist bent down as far as it goes in use. */
 export const WRIST_CLEAR_MM = 2;
+/** A cable's minimum breaking load, N, and the most tension it is allowed: what its spliced ends keep of that, over the
+ * cable design factor. */
+export const CABLE_BREAKING_N = itemById(CABLE_ITEM_ID)!.ratings.find(rating => rating.quantity === 'axialN')!.limit;
+export const CABLE_ALLOWED_N = CABLE_BREAKING_N * DEFAULT_TERMINATION_SHARE / DEFAULT_CABLE_FACTOR;
 
 /** A figure and whether it is within its limit. */
 export interface Check {
@@ -226,12 +231,19 @@ const kPa = (newtons: number, mm2: number) => newtons / mm2 * 1000;
 
 /** The tension on each run of a cable, from the tie's to the pulley's, per newton at the spring. Friction at every bend
  * takes from the pull on the way from the spring to the tie while the spring pulls the cable in, and adds to it while
- * the finger pulls the cable out. */
-function tensions(points: readonly Vector3[], drawn: 'in' | 'out'): number[] {
+ * the finger pulls the cable out. Round a small pulley the bearing takes its share once, however far the cable wraps:
+ * the share Crosby gives for a whole sheave. */
+function tensions(path: Pick<CablePath, 'points' | 'sheaves'>, drawn: 'in' | 'out'): number[] {
+  const { points, sheaves } = path;
   const bends = turns(points), runs = new Array<number>(points.length - 1);
   runs[runs.length - 1] = PULLEY_SHARE[drawn];
+  const sheaveAt = (point: number) => sheaves.find(([first, last]) => point >= first && point <= last);
   // From run i + 1 to run i the cable turns round point i + 1, the bend `bends[i]`.
-  for (let i = runs.length - 2; i >= 0; i--) runs[i] = runs[i + 1]! * Math.exp((drawn === 'out' ? 1 : -1) * FRICTION * bends[i]!);
+  for (let i = runs.length - 2; i >= 0; i--) {
+    const sheave = sheaveAt(i + 1);
+    const loss = sheave ? (i + 1 === sheave[0] ? 1 / PULLEY_EFFICIENCY.bearing : 1) : Math.exp(FRICTION * bends[i]!);
+    runs[i] = runs[i + 1]! * (drawn === 'out' ? loss : 1 / loss);
+  }
   return runs;
 }
 
@@ -268,8 +280,8 @@ export function assistFigures(layout: DeviceLayout, settings: HandAssistSettings
       wristPull = Math.max(wristPull, need - stiff);
       // The stuck finger and the raised wrist pull toward closing: the spring must beat them to open it, and they help
       // the wearer close it.
-      open.push({ reach: tensions(path.points, 'in')[0]!, need });
-      const runs = tensions(path.points, 'out');
+      open.push({ reach: tensions(path, 'in')[0]!, need });
+      const runs = tensions(path, 'out');
       close.push({ pull: runs[0]!, help: need });
       tension = Math.max(tension, ...runs);
       // Over the middle knuckle, a cable lying on its tongue presses by its tension over the joint's radius and the
@@ -279,12 +291,11 @@ export function assistFigures(layout: DeviceLayout, settings: HandAssistSettings
       onHandClosing = Math.max(onHandClosing, onHand(path, runs));
     }
     const restPosed = poseHand(model, poseAt(model, 0, 0)), rest = cablePath(layout, finger, restPosed);
-    const factor = Math.exp(FRICTION * turns(rest.points).reduce((sum, bend) => sum + bend, 0));
     const lengthMm = pathLength(cablePath(layout, finger, poseHand(model, poseAt(model, toRadians(WRIST_LOWEST_DEG), 1))).points) + returnLegMm(layout.cableMm);
     return {
       finger, travelMm: tables.fingerMm[finger].at(-1)! - tables.fingerMm[finger][0]!, lengthMm, cutMm: lengthMm + 2 * SPLICE_MM, wristPullN: wristPull,
       leverMm: { rest: leversMm(layout, finger, restPosed, rest)[0], least: leastLever },
-      perN: { open, close, steady: [PULLEY_SHARE.in / factor, PULLEY_SHARE.out * factor], tension, closing, handPiece: [onHand(rest, tensions(rest.points, 'in')), onHandClosing] },
+      perN: { open, close, steady: [tensions(rest, 'in')[0]!, tensions(rest, 'out')[0]!], tension, closing, handPiece: [onHand(rest, tensions(rest, 'in')), onHandClosing] },
     };
   });
 
@@ -350,16 +361,14 @@ function checksOf(figures: AssistFigures, settings: HandAssistSettings): Check[]
         : `${pressure(value)} on ${where} of the ${name(finger)}, while the wearer holds the hand closed against the springs. The limit for an orthosis worn under 8 hours is ${SKIN.shortMmHg} mmHg.${pass ? '' : lighten}`,
     };
   };
-  const cable = itemById(CABLE_ITEM_ID)!;
-  const breaking = cable.ratings.find(rating => rating.quantity === 'axialN')!.limit;
-  const allowed = breaking * DEFAULT_TERMINATION_SHARE / DEFAULT_CABLE_FACTOR;
+  const [breaking, allowed] = [CABLE_BREAKING_N, CABLE_ALLOWED_N];
   const raise = toRadians(settings.wristRaiseDeg), curled = worstOf(figures, item => item.wristPullN);
   const [handRest, handClosing] = figures.handPieceKPa;
   const strongest = figures.springs.at(-1)!.spring.itemId === spring.itemId;
   return [
     {
       id: 'springs-open', label: 'Springs open the hand', pass: figures.openSpareN >= -1e-9,
-      basis: `${settings.stiffnessNm === STARTING_STIFFNESS.nm ? `A finger’s stiffness at its knuckle starts at ${torque(settings.stiffnessNm)} with the wrist level, ${STARTING_STIFFNESS.source}. Measure the wearer’s.` : `Your figure for a finger’s stiffness at its knuckle, ${torque(settings.stiffnessNm)} with the wrist level.`} Your figure for how far the wrist rises in use, ${angle(raise)}. The relaxed wrist’s own pull on the fingers is MyoHand’s (MyoHub/myo_sim, Apache-2.0). Each spring pulls its cable round a pulley on a ${PULLEY.designation} ball bearing, which halves the pull and loses ${fixed((1 - PULLEY_EFFICIENCY.bearing) * 100, 0)}% at the bearing (The Crosby Group’s sheave efficiency table). A closed finger is assumed to start opening at half the torque that holds it straight.`,
+      basis: `${settings.stiffnessNm === STARTING_STIFFNESS.nm ? `A finger’s stiffness at its knuckle starts at ${torque(settings.stiffnessNm)} with the wrist level, ${STARTING_STIFFNESS.source}. Measure the wearer’s.` : `Your figure for a finger’s stiffness at its knuckle, ${torque(settings.stiffnessNm)} with the wrist level.`} Your figure for how far the wrist rises in use, ${angle(raise)}. The relaxed wrist’s own pull on the fingers is MyoHand’s (MyoHub/myo_sim, Apache-2.0). Each spring pulls its cable round a pulley on a ${PULLEY.designation} ball bearing, which halves the pull and loses ${fixed((1 - PULLEY_EFFICIENCY.bearing) * 100, 0)}% at the bearing (The Crosby Group’s sheave efficiency table). On the hand the cable runs round a ${SHEAVE.designation} ball bearing at the tip of its tine and another in the bridge, each losing the same share. That share is the table’s figure for sheaves many times the rope’s width; for a ${SHEAVE.outerMm} mm pulley under a ${fixed(layout.cableMm, 1)} mm cord it is not measured, so a check passed by a narrow margin rests on it. Where else the cable bends it slides, at a friction coefficient of ${FRICTION}. A closed finger is assumed to start opening at half the torque that holds it straight.`,
       text: figures.openSpareN >= -1e-9
         ? `Each ${force} N spring opens its finger by itself, with at least ${fixed(figures.openSpareN, 2)} N to spare at the middle ring, from the wrist bent down ${Math.abs(WRIST_DOWN_DEG)}° to raised ${angle(raise)}. Its cable turns the knuckle with a lever of ${fixed(figures.leverMm.rest, 0)} mm or more with the finger straight, and ${fixed(figures.leverMm.least, 0)} mm or more as it closes. That counts the friction where the cable bends and the relaxed wrist’s own pull shutting the fingers as it rises, up to ${fixed(Math.max(...fingers.map(item => item.wristPullN)), 2)} N on the ${name(curled)}.`
         : `The ${force} N springs leave a finger ${fixed(-figures.openSpareN, 2)} N short of opening at its middle ring, between the wrist bent down ${Math.abs(WRIST_DOWN_DEG)}° and raised ${angle(raise)}. ${strongest ? 'No spring in the library is strong enough: this hand is too stiff for a spring assist. A clinician may stretch it first, or the wrist may be kept lower.' : 'Choose a stronger spring.'}`,

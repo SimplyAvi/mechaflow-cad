@@ -5,12 +5,14 @@ import { describe, expect, it } from 'vitest';
 import { personBrief, withPerson } from '../../body/person';
 import { newAssembly } from '../../precision/documents';
 import { SAMPLE_ARMS } from '../sample/arms';
+import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
 import { inputsOf, withSimulatedArm } from './progress';
 import { armDesign, STEPS } from './standard';
 import { designSheet } from './standardExport';
 
-const designFor = (id: string) => armDesign(inputsOf(withSimulatedArm(
-  withPerson(newAssembly(id), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left')), SAMPLE_ARMS.find(item => item.id === id)!), 2)!);
+const measured = (id: string) => withSimulatedArm(
+  withPerson(newAssembly(id), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left')), SAMPLE_ARMS.find(item => item.id === id)!);
+const designFor = (id: string) => armDesign(inputsOf(measured(id), 2)!);
 const files = (design: ReturnType<typeof designFor>) => design.parts.map(part => ({ path: `print/${part.name}.stl`, part: part.name, count: part.count }));
 
 describe('the design sheet of an arm made to the standard', () => {
@@ -29,7 +31,10 @@ describe('the design sheet of an arm made to the standard', () => {
   });
 
   it('says for a design that fails how many checks fail and what would make each pass', () => {
-    const design = designFor('arm-01');
+    // The small arm's wearer with fingers twice a relaxed stroke hand's stiffness, whose springs press the skin past the limits.
+    const small = measured('arm-01');
+    const design = armDesign(inputsOf(withHandAssistSettings(small, { ...handAssistSettingsOf(small), stiffnessNm: 0.06 }), 2)!);
+    expect(design.passes).toBe(false);
     const sheet = designSheet(design, files(design));
     expect(sheet).toContain(`${design.failures.length} of ${design.checks.length} checks fail, so the design is not to the standard yet.`);
     const row = sheet.split('\n').find(line => line.includes(`| ${design.failures[0]!.label} | Fail |`))!;

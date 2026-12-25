@@ -9,6 +9,7 @@ import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { METRIC } from '../../units/units';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { ArmStandardPanel } from './ArmStandardPanel';
+import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
 import { drawArm, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
 
 afterEach(cleanup);
@@ -79,7 +80,9 @@ describe('the arm assist standard panel', () => {
 
   it('says what fails and what would make it pass, and offers nothing to export until every check passes', () => {
     const calls = { onExport: vi.fn(), onOpenLayout: vi.fn() };
-    render(<Harness start={drawArm(withSimulatedArm(blank(), arm('arm-01')), 2)} calls={calls} />);
+    // The small arm's wearer with fingers twice a relaxed stroke hand's stiffness, whose springs press the skin past the limits.
+    const small = withSimulatedArm(blank(), arm('arm-01'));
+    render(<Harness start={drawArm(withHandAssistSettings(small, { ...handAssistSettingsOf(small), stiffnessNm: 0.06 }), 2)} calls={calls} />);
     fireEvent.click(step(8));
     expect(panel()).toHaveTextContent(/\d+ of \d+ checks fail\. The design is not to the standard until they pass\./);
     const fix = within(panel()).getByRole('group', { name: 'What would make each failure pass' });

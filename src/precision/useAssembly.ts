@@ -385,7 +385,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
     playMotion(on: boolean) { setRun(current => current && { ...current, playing: on }); },
     /** The hand assist's cup grab in progress, or null. */
     hand: handRunning && handState && { scene: handRunning.scene, seconds: handRunning.seconds, playing: handRunning.playing, state: handState },
-    startHand(scene: HandScene) {
+    startHand(scene: HandScene, autoplay: boolean) {
       if (!assembly) return;
       cancelPlacement();
       setMating(null);
@@ -394,7 +394,7 @@ export function useAssembly(documents: Documents, { attempt, selectSolid, select
       setRanging(null);
       setRun(null);
       setWristRun(null);
-      setHandRun({ base: assembly, scene, seconds: 0, playing: true });
+      setHandRun({ base: assembly, scene, seconds: 0, playing: autoplay });
     },
     /** Play or pause; played at the end, it starts again. */
     playHand(on: boolean) { setHandRun(current => current && { ...current, playing: on, seconds: on && current.seconds >= current.scene.durationS ? 0 : current.seconds }); },

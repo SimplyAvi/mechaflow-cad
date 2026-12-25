@@ -287,9 +287,13 @@ jobs:
             limit_minutes: 3
             step_minutes: 5
           - journey: hand-standard
-            name: hand assist standard on three simulated hands
+            name: hand assist standard on a small and a median hand
             limit_minutes: 8
             step_minutes: 10
+          - journey: hand-standard-large
+            name: hand assist standard on a large hand, and three hands' designs
+            limit_minutes: 5
+            step_minutes: 7
           - journey: hand-standard-right
             name: hand assist standard on a right hand
             limit_minutes: 3

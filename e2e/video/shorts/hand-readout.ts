@@ -51,6 +51,8 @@ export const handReadout: Actions = {
         await expect(check(page, label).locator('.measure-hand-verdict')).toHaveText('Pass');
       }
       await expect(check(page, 'Springs open the hand').locator('details p')).toContainText('Binder-Markey, Murray and Dewald, Frontiers in Neurology 2021');
+      // The narration says closing the hand takes less than one newton, against the three the wearer can grip.
+      await expect(check(page, 'Effort to close the hand')).toContainText(/takes up to 0\.\d\d N at a middle ring/);
       await expect(check(page, 'Effort to close the hand')).toContainText('against the 3.0 N the wearer can grip');
       await expect(check(page, 'Pull on a finger at rest')).toContainText('1.96 N (200 g)');
     },
@@ -63,9 +65,9 @@ export const handReadout: Actions = {
       await type(stiffness(page), '0.55');
       await rail(page).getByRole('button', { name: /^Step 6: / }).click();
       await expect(toFix(page, 'Springs open the hand')).toContainText('No spring in the library is strong enough');
-      // The narration says the strongest spring falls about ten newtons short: the figure the panel shows.
+      // The narration says the strongest spring falls more than nine newtons short: the figure the panel shows.
       const short = /leave a finger ([\d.]+) N short of opening/.exec(await toFix(page, 'Springs open the hand').innerText());
-      expect(Math.round(Number(short?.[1]))).toBe(10);
+      expect(Math.floor(Number(short?.[1]))).toBe(9);
       await sentence(page, 1);
       await toFix(page, 'Springs open the hand').hover();
       await sentence(page, 2);
@@ -105,7 +107,7 @@ export const handReadout: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(panel(page).getByRole('status').filter({ hasText: /^Downloaded hand-assist-/ }))
-        .toHaveText(/^Downloaded hand-assist-HS4-[0-9A-F]{4}-[0-9A-F]{4}\.zip: the print files and the design sheet\.$/);
+        .toHaveText(/^Downloaded hand-assist-HS5-[0-9A-F]{4}-[0-9A-F]{4}\.zip: the print files and the design sheet\.$/);
       await expect(tree(page).getByRole('button', { name: /^(?!No study)/ }).first()).toHaveText(/^Forearm piece/);
     },
   },

@@ -41,7 +41,7 @@ class SeedDataValidationTest(unittest.TestCase):
             "names a missing source": lambda data: data["motors"][0]["ratings"][0].update(sourceId="nowhere"),
             "needs a retrievedOn date": lambda data: data["sources"][0].pop("retrievedOn"),
             "kind must be one of": lambda data: data["sources"][0].update(kind="catalog"),
-            "price must be positive": lambda data: data["bearings"][1]["price"].update(amountUsd=0),
+            "price must be positive": lambda data: next(bearing for bearing in data["bearings"] if bearing["price"])["price"].update(amountUsd=0),
             "mass must be positive": lambda data: data["washers"]["sizes"][0].update(massG=0),
             "mass names a missing source": lambda data: data["motors"][0].update(massSourceId="nowhere"),
             "pack price must be positive": lambda data: data["screws"]["sizes"][0]["price"]["6"].update(packUsd=0),

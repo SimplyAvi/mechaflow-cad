@@ -16,7 +16,7 @@ import { lightestWall, linkStrength } from '../../layout/linkCheck';
 import { layoutOf, standInOf, isLink } from '../../layout/geometry';
 import { adviceText, sideAdvice, otherSideOf } from '../../layout/windAdvice';
 import { mountOf } from '../../layout/mounts';
-import { canonicalJson, newPart, type AssemblyDocument, type MeasuredReference, type PartDocument, type PersonBrief } from '../../precision/documents';
+import { canonicalJson, isBought, newPart, type AssemblyDocument, type MeasuredReference, type PartDocument, type PersonBrief } from '../../precision/documents';
 import { digest } from '../../precision/exports';
 import { unitsFor } from '../../units/units';
 import { drawableReadings } from '../armShape';
@@ -281,9 +281,8 @@ export function armDesign(inputs: ArmInputs): ArmDesign {
   };
   cuffOf('Forearm cuff', reference, inputs.cuff, forearm.layout, hand ? ['liner'] : ['shell', 'liner']);
   cuffOf('Upper arm cuff', upperRef, upperSet, upper.layout);
-  const isBought = (piece: HandDesign['pieces'][number]) => piece.kind === 'spring' || piece.kind === 'pulley';
-  const parts = [...cuffs, ...(hand ? hand.pieces.filter(piece => !isBought(piece)).map(piece => ({ name: piece.name, part: piece.part, count: piece.count })) : [])];
-  const bought = hand ? hand.pieces.filter(isBought).map(piece => ({ name: piece.name, count: piece.count })) : [];
+  const parts = [...cuffs, ...(hand ? hand.pieces.filter(piece => !isBought(piece.part)).map(piece => ({ name: piece.name, part: piece.part, count: piece.count })) : [])];
+  const bought = hand ? hand.pieces.filter(piece => isBought(piece.part)).map(piece => ({ name: piece.name, count: piece.count })) : [];
 
   const failures = checks.filter(check => !check.pass);
   const decided = {
@@ -385,7 +384,7 @@ function handStep(inputs: ArmInputs, hand: HandDesign | null): Made {
       { label: 'Hand end', value: words(handEndNames['hand-standard']) },
       { label: 'Hand assist design code', value: words(hand.code) },
       { label: 'Hand assist checks', value: words(`${passing} of ${hand.figures.checks.length} pass`) },
-      { label: 'Printed parts of the hand', value: words(String(hand.pieces.filter(piece => piece.kind !== 'spring' && piece.kind !== 'pulley').reduce((sum, piece) => sum + piece.count, 0))) },
+      { label: 'Printed parts of the hand', value: words(String(hand.pieces.filter(piece => !isBought(piece.part)).reduce((sum, piece) => sum + piece.count, 0))) },
       { label: 'Heavy loads hang from', value: words('the palm hook on the forearm frame') },
     ],
     tables: [],

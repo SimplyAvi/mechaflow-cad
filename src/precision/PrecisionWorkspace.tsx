@@ -1141,7 +1141,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       // An exploded view puts the parts off the hand.
       scene.current?.setExploded(false);
       setExploded(false);
-      assembling.startHand(handScene(layout.model, layout, tables, figures, settings));
+      assembling.startHand(handScene(layout.model, layout, tables, figures, settings), !prefersReducedMotion());
     } catch (cause) {
       documents.announce(cause instanceof Error ? cause.message : String(cause));
     }

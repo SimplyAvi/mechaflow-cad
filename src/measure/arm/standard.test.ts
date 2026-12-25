@@ -10,6 +10,7 @@ import { movePoint, removePoint } from '../../layout/edit';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { editDocument, openDocument, saveDocument } from '../../precision/documentFile';
 import { SAMPLE_ARMS } from '../sample/arms';
+import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
 import { armProgress, drawArm, editedByHand, inputsOf, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
 import { armDesign, ARM_STANDARD, STEPS, TARGET_KG } from './standard';
 
@@ -21,6 +22,10 @@ const designOf = (id: string): AssemblyDocument =>
   withSimulatedArm(withPerson(newAssembly(`Left arm, ${id}`), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left')), arm(id));
 const blankOf = () => withPerson(newAssembly('x'), personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left'));
 const work = (assembly: AssemblyDocument) => armDesign(inputsOf(assembly, SAFETY)!);
+/** The wearer's fingers typed at 0.06 N·m, twice a relaxed stroke hand's stiffness: the small hand fits at the starting
+ * figures, and this takes the 3.56 N spring, which presses its skin past the limits (docs/arm-assist-standard.md, "The
+ * simulated arms"). */
+const stiffer = (assembly: AssemblyDocument) => withHandAssistSettings(assembly, { ...handAssistSettingsOf(assembly), stiffnessNm: 0.06 });
 
 describe('the arm assist standard', () => {
   it.each([[SMALL], [MEDIAN], [LARGE]])('gives simulated arm %s the same design and code from the same inputs, and every step says what it decided and why', id => {
@@ -87,10 +92,11 @@ describe('the arm assist standard', () => {
     expect(lengths(unhanded)).toContain('The forearm is 14.6% of height. The hand is 10.8% of height.');
   });
 
-  it('says what would make each failure pass, and gives the small arm’s failed hand checks the hand assist standard’s words', () => {
-    const small = work(designOf(SMALL));
+  it('says what would make each failure pass, and gives a stiffer small hand’s failed checks the hand assist standard’s words', () => {
+    expect(work(designOf(SMALL)).passes).toBe(true);
+    const small = work(stiffer(designOf(SMALL)));
     expect(small.passes).toBe(false);
-    expect(small.failures.length).toBeGreaterThan(0);
+    expect(small.failures.map(check => check.label)).toEqual(['Hand: Skin under the middle rings', 'Hand: Middle knuckles, under the tongues', 'Hand: Skin at rest']);
     for (const check of small.failures) expect(check.fix, check.id).toMatch(/\S/);
     expect(small.failures.every(check => check.step === 'hand')).toBe(true);
     expect(work(designOf(MEDIAN)).passes).toBe(true);
@@ -107,12 +113,16 @@ describe('the arm assist standard', () => {
     expect(standard.parts.map(part => part.name)).not.toContain('Forearm cuff shell');
   });
 
-  it('exports the cuffs of the forearm and the upper arm and the printed parts of the hand, and buys the springs and bearings', () => {
+  it('exports the cuffs of the forearm and the upper arm and the printed parts of the hand, and buys the springs, bearings and pins', () => {
     const design = work(designOf(MEDIAN));
     const names = design.parts.map(part => part.name);
     expect(names).toEqual(expect.arrayContaining(['Forearm cuff liner', 'Upper arm cuff shell', 'Upper arm cuff liner', 'Forearm piece', 'Coil carrier']));
-    expect(design.bought.map(item => item.count)).toEqual([4, 4]);
-    expect(design.bought.map(item => item.name).join(' ')).toMatch(/bearing/);
+    // The small pulleys' bearings and pins are bought as the springs' pulleys are, so none of them is a print file.
+    expect(design.bought).toEqual([
+      { name: '625ZZ deep groove ball bearing', count: 4 }, { name: 'Constant-force spring, 1.78 N (0.4 lb)', count: 4 },
+      { name: '683ZZ deep groove ball bearing', count: 8 }, { name: 'Ø3 × 8 hardened dowel pin', count: 8 },
+    ]);
+    expect(names.filter(name => design.bought.some(item => item.name === name))).toEqual([]);
   });
 });
 

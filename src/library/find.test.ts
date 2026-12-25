@@ -21,7 +21,7 @@ describe('everyday words', () => {
     expect(categories('wheel bearing')).toEqual(new Set(['bearing']));
     expect(categories('shaft')).toEqual(new Set(['bearing', 'motor', 'coupling']));
     expect(ids('bolt')).toHaveLength(items.filter(entry => entry.category === 'screw').length);
-    expect(ids('wheel bearing')).toHaveLength(4);
+    expect(ids('wheel bearing')).toHaveLength(items.filter(entry => entry.category === 'bearing').length);
   });
 
   it('keeps finding what already worked', () => {

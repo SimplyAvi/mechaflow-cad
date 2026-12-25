@@ -26,7 +26,7 @@ The panel shows the eight steps as dots on a line, the step to do next marked, a
 
 ### When a check fails
 
-A design that fails is not to the standard until it passes. The summary's **What would make each failure pass** lists each failing check with its remedy. Nothing is exported until every check passes, the arm is drawn and a clinician has been told to check this design's code. A failing hand check at the hand assist standard's starting figures is the hand assist standard's own (for example the small simulated arm's skin checks, which no figure of the wearer's fixes); choosing the powered grip, drawing the arm again, removes the hand's checks.
+A design that fails is not to the standard until it passes. The summary's **What would make each failure pass** lists each failing check with its remedy. Nothing is exported until every check passes, the arm is drawn and a clinician has been told to check this design's code. A failing hand check is the hand assist standard's own (for example the small simulated arm's skin checks once its wearer's fingers are typed twice as stiff as a relaxed stroke hand's, which no lighter spring fixes); choosing the powered grip, drawing the arm again, removes the hand's checks.
 
 A motor that needs a reduction comes from the library as a bare motor; a bare motor's gearbox is not weighed by the library, so its mass is a floor, and the standard prefers a joint module or a bare motor with no reduction where one holds the joint.
 
@@ -42,7 +42,7 @@ The design is worked out only from the measured arm (with its forearm and hand l
 
 | Arm | Hand end | Result |
 | --- | --- | --- |
-| Small (sample arm 01) | Hand assist standard | Fails the three skin checks of the hand; passes with the powered grip |
+| Small (sample arm 01) | Hand assist standard | Passes; with fingers twice as stiff (0.06 N·m) it fails the three skin checks of the hand and passes with the powered grip |
 | Median (sample arm 12) | Hand assist standard | Passes |
 | Large (sample arm 24) | Hand assist standard | Passes |
 

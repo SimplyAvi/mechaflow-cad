@@ -91,7 +91,7 @@
       {
         "id": "hand-checks",
         "title": "The checks",
-        "narration": "Then the checks, and all thirteen pass for this hand. Until a clinician measures the wearer, each finger is as stiff as a relaxed stroke hand, a figure from a published study. Lifted on its tine, each cable turns the knuckle with a long lever. So the springs open every finger by themselves, even against the relaxed wrist's own pull. Closing the hand takes about one newton at a middle ring, well within the wearer's grip. And nothing sits in the palm.",
+        "narration": "Then the checks, and all thirteen pass for this hand. Until a clinician measures the wearer, each finger is as stiff as a relaxed stroke hand, a figure from a published study. Lifted on its tine, each cable turns the knuckle with a long lever. So the springs open every finger by themselves, even against the relaxed wrist's own pull. Closing the hand takes less than one newton at a middle ring, well within the wearer's grip. And nothing sits in the palm.",
         "expected": "The checks step reads All 13 checks pass. Springs open the hand names Binder-Markey, Murray and Dewald 2021 as the starting stiffness's source and gives the cable's lever over the knuckle, the effort to close the hand is within the grip, and nothing is in the palm."
       },
       {
@@ -141,13 +141,13 @@
       {
         "id": "readout-checks",
         "title": "The readout for this hand",
-        "narration": "Here's the readout for this hand. Until a clinician measures the wearer, each finger is taken to be as stiff as a relaxed stroke hand. The readout names the study. The springs open every finger, with a little pull to spare. Closing the hand takes about one newton at a middle ring, against the three newtons the wearer can grip. And at rest, the springs pull a finger with less than the two hundred grams it can bear all day.",
+        "narration": "Here's the readout for this hand. Until a clinician measures the wearer, each finger is taken to be as stiff as a relaxed stroke hand. The readout names the study. The springs open every finger, with a little pull to spare. Closing the hand takes less than one newton at a middle ring, against the three newtons the wearer can grip. And at rest, the springs pull a finger with less than the two hundred grams it can bear all day.",
         "expected": "The checks step reads All 13 checks pass, Springs open the hand names Binder-Markey, Murray and Dewald 2021 as the starting stiffness's source, and the first three checks, the springs opening the hand, the effort to close it and the pull on a finger at rest, each read Pass."
       },
       {
         "id": "readout-stiff",
         "title": "A stiffer hand",
-        "narration": "Now say the finger is much stiffer, a severely spastic one, at about half a newton metre at the knuckle. The readout fails, and says by how much. Even the strongest spring falls about ten newtons short, and it would press the skin too hard all day. Nothing powered is offered in its place, so a clinician judges what comes next. Back to the published figure for a relaxed stroke hand, and every check passes again.",
+        "narration": "Now say the finger is much stiffer, a severely spastic one, at about half a newton metre at the knuckle. The readout fails, and says by how much. Even the strongest spring falls more than nine newtons short, and it would press the skin too hard all day. Nothing powered is offered in its place, so a clinician judges what comes next. Back to the published figure for a relaxed stroke hand, and every check passes again.",
         "expected": "With a stiffness of 0.55 N·m, Springs open the hand fails, the panel says none of the springs fits the hand and offers nothing powered; with the stiffness put back to 0.03 N·m, All 13 checks pass."
       },
       {
