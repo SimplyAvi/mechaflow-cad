@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import { TimedSequencer } from './src/test/timedSequencer.ts';
 
 const parsePort = (value: string | undefined, fallback: number): number => {
   if (!value) return fallback;
@@ -56,6 +57,8 @@ export default defineConfig(({ mode, command }) => {
       globals: true,
       // Whole-workspace renders take about a second each, several times that on a loaded runner.
       testTimeout: 30_000,
+      // CI's frontend test parts take their files by recorded time (docs/ci.md#what-keeps-a-failure-explainable).
+      sequence: { sequencer: TimedSequencer },
     },
   };
 });
