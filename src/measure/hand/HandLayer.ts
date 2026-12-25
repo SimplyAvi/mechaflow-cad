@@ -270,7 +270,7 @@ export class HandLayer {
       const width = element.offsetWidth, height = element.offsetHeight;
       const box = { x: x - width / 2, y: y - height - 6, width, height };
       // Edge on, a side's label still sits on the outline it names; past that it is seen through the arm.
-      const away = label.facing !== undefined && label.facing.dot(looking) > FACING_AWAY;
+      const away = label.facing !== undefined && label.facing.clone().transformDirection(this.group.matrix).dot(looking) > FACING_AWAY;
       element.hidden = at.z > 1 || away || placed.some(other => box.x < other.x + other.width && box.x + width > other.x && box.y < other.y + other.height && box.y + height > other.y);
       if (element.hidden) return;
       placed.push(box);
