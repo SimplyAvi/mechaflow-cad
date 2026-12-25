@@ -81,4 +81,32 @@ describe('the plant simulation', () => {
     expect(sim.stations.underbody.routine).toBeNull();
     expect(sim.stations.underbody.signals['welders/cap-face']).toBeCloseTo(Math.max(capFace('underbody').start, caps - dressing.lowers.by), 10);
   });
+
+  // Intent: a wear signal left alone runs from its warning to a stop: the work order its warning asked for becomes the
+  // repair of a breakdown, and the line around the stopped station blocks and starves while the stop counts as
+  // downtime. Review finding: no test ran a wear signal to a stop.
+  it('stops a press when its bearing vibration reaches the limit after the warning nobody answered', () => {
+    const plant = structuredClone(withoutDrill);
+    const bearing = plant.stations.find(station => station.id === 'press-outer')!.equipment[0].signals!.find(signal => signal.id === 'main-bearing')!;
+    bearing.initial = 7.05;
+    const sim = createSimulation(plant, { seed: 7, simulated: [] });
+    expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'bearing'), 3600)).toBe(true);
+    const order = sim.workOrders.find(candidate => candidate.mode === 'bearing')!;
+    expect(order).toMatchObject({ kind: 'predictive', station: 'press-outer', state: 'requested' });
+    expect(sim.stations['press-outer'].status).toBe('working');
+
+    expect(runUntil(sim, current => current.stations['press-outer'].fault !== null, 4 * 3600)).toBe(true);
+    const stoppedAt = sim.now;
+    expect(sim.stations['press-outer'].signals['presses/main-bearing']).toBe(bearing.limit);
+    expect(order).toMatchObject({ kind: 'corrective', state: 'requested', stoppedAt });
+    expect(order.history.map(entry => entry.text)).toContain('It failed before it was repaired.');
+    expect(sim.alarms.filter(alarm => alarm.workOrder === order.id).map(alarm => alarm.priority)).toEqual(['low', 'critical']);
+
+    advance(sim, stoppedAt + 2 * 3600);
+    expect(sim.stations['press-outer'].status).toBe('faulted');
+    expect(sim.stations.sides.status).toBe('starved');
+    expect(sim.stations.framing.status).toBe('starved');
+    expect(sim.stations.underbody.status).toBe('blocked');
+    expect(plantFigures(sim).downtime).toContainEqual({ station: 'press-outer', name: 'Press line A', status: 'faulted', seconds: 2 * 3600 });
+  });
 });
