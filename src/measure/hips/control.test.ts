@@ -67,6 +67,16 @@ describe('what it does by itself', () => {
     expect([s.mode, s.fault]).toEqual(['lowering', 'cable-slack']);
   });
 
+  it('keeps the fault it lowered the wearer for once seated, until a technician signs off the repair', () => {
+    let s = run(risingState, steps(8, (_, t) => ({ ...rising, t: 1 + t, tension: [0, 330] })), false);
+    s = run(s, steps(60, (_, t) => ({ ...seated, t: 1.1 + t, tension: [0, 0] })), false);
+    expect([s.mode, s.fault]).toEqual(['fault', 'cable-slack']);
+    s = run(s, steps(60, (_, t) => ({ ...seated, t: 1.8 + t })));
+    expect(s.powered).toBe(false);
+    expect(step(s, { ...seated, t: 2.5, resume: true }, settings, DT).mode).toBe('fault');
+    expect(step(s, { ...seated, t: 2.5, repaired: true }, settings, DT).mode).toBe('seated');
+  });
+
   it('catches a knee bending fast with the chest upright, but helps a sit that the chest’s lean announced', () => {
     const buckling = (i: number, t: number): Reading => ({ ...standingReading, t, knee: [i * 1.2 * DEG, i * 1.2 * DEG], kneeRate: [120 * DEG, 120 * DEG] });
     expect(run(standingState, steps(8, buckling)).mode).toBe('catching');

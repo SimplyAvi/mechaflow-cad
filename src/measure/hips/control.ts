@@ -166,7 +166,7 @@ export function step(state: ControlState, r: Reading, settings: Settings, dt: nu
   if (s.powered && hold('over', over) >= CUT_S) { cut('fault', 'Too much pull: the power is cut at once.', 'over-tension'); return s; }
   if (!s.powered || s.mode === 'stopped' || s.mode === 'fault' || s.mode === 'fall') {
     s.command = SIDES.map(i => Math.max(0, state.command[i] - STOP_NPS * dt)) as Pair;
-    if (s.mode === 'stopped' && s.powered && s.command.every(n => n === 0)) s.powered = false;
+    if ((s.mode === 'stopped' || s.mode === 'fault') && s.powered && s.command.every(n => n === 0)) s.powered = false;
     // Starting again: after a stop, Resume; after a fault or a fall, only once a technician has signed off the repair.
     const still = r.hipsOnSeat || Math.max(r.knee[0], r.knee[1]) < STRAIGHT;
     const may = s.mode === 'stopped' ? r.resume : r.repaired;
@@ -261,7 +261,11 @@ export function step(state: ControlState, r: Reading, settings: Settings, dt: nu
       // A stop part way up leaves the wearer where they cannot hold themselves: it lowers them with all it may give, then,
       // seated, helps lift the chest back before the power goes off.
       target = SIDES.map(i => (r.hipsOnSeat ? leaning : 1) * lawN(settings, r.knee[i], settings.catchN)) as Pair;
-      if ((r.hipsOnSeat && r.trunk < ARM_OFF) || r.t - s.since > LOWER_S) to('stopped', 'Seated after lowering: the drives’ power goes off.');
+      // Lowered for a fault, it stays in the fault, which only a technician's repair clears.
+      if ((r.hipsOnSeat && r.trunk < ARM_OFF) || r.t - s.since > LOWER_S) {
+        if (s.fault) to('fault', 'Seated after lowering: the drives’ power goes off until the fault is repaired.', { fault: s.fault });
+        else to('stopped', 'Seated after lowering: the drives’ power goes off.');
+      }
       break;
   }
   // A Stop or a fault met in this step has changed the mode behind the switch's back.
