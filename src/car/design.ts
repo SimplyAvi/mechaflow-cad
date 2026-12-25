@@ -1,0 +1,332 @@
+/* A car designed in full is data (data/cars/<id>.json): what the car and its engine are, why each call was made, and
+ * every part it is built from. This reads it strictly, so a part cannot be listed without saying what it is made of,
+ * how it is made and where it goes, and works out the figures that follow from it rather than storing them. */
+
+import mf1Data from '../../data/cars/mf1.json';
+
+export type PartSource = 'make' | 'buy';
+export type ControlKind = 'driver' | 'service';
+export type WarningColor = 'red' | 'amber' | 'white';
+
+export interface CarPart {
+  id: string;
+  /** The part number a plant and its suppliers would use. */
+  number: string;
+  name: string;
+  system: string;
+  assembly: string;
+  quantity: number;
+  unitMassKg: number;
+  material: string;
+  /** How it is made, in order. A bought part's process is its supplier's. */
+  process: string[];
+  source: PartSource;
+  /** How it is fixed to what it goes on. */
+  join: string;
+  role: string;
+  /** A part the driver or a technician works. */
+  control: ControlKind | null;
+  /** The warning lights this part's signal can turn on. */
+  feeds: string[];
+}
+
+export interface CarSystem { id: string; number: string; name: string; role: string }
+export interface CarAssembly { id: string; system: string; name: string }
+export interface Named { id: string; name: string }
+export interface CarProcess extends Named { kind: string }
+export interface CarWarning { id: string; name: string; color: WarningColor; meaning: string; driverAction: string }
+export interface Decision { id: string; topic: string; choice: string; alternatives: string[]; why: string }
+
+export interface ValveTiming {
+  intakeOpensBeforeTdcDeg: number;
+  intakeClosesAfterBdcDeg: number;
+  exhaustOpensBeforeBdcDeg: number;
+  exhaustClosesAfterTdcDeg: number;
+}
+
+export interface EngineSpec {
+  code: string;
+  name: string;
+  type: string;
+  cylinders: number;
+  arrangement: string;
+  boreMm: number;
+  strokeMm: number;
+  connectingRodMm: number;
+  compressionRatio: number;
+  firingOrder: number[];
+  valvesPerCylinder: number;
+  camshafts: string;
+  intakeValveMm: number;
+  exhaustValveMm: number;
+  intakeLiftMm: number;
+  exhaustLiftMm: number;
+  /** At the camshaft phasers' rest position. */
+  valveTiming: ValveTiming;
+  camPhasingDeg: { intakeAdvance: number; exhaustRetard: number };
+  throttleBoreMm: number;
+  idleRpm: number;
+  redlineRpm: number;
+  fuelCutRpm: number;
+  injection: string;
+  ignition: string;
+  emissionsControl: string;
+  oilL: number;
+  coolantL: number;
+  fuel: { name: string; lowerHeatingValueMjKg: number; densityKgL: number; stoichiometricAirFuel: number };
+}
+
+export interface CarSpec {
+  bodyStyle: string;
+  seats: number;
+  layout: string;
+  lengthMm: number;
+  widthMm: number;
+  heightMm: number;
+  wheelbaseMm: number;
+  frontTrackMm: number;
+  rearTrackMm: number;
+  groundClearanceMm: number;
+  frontalAreaM2: number;
+  dragCoefficientTarget: number;
+  massBudgetKg: number;
+  /** Share of the curb mass on the front wheels. */
+  frontAxleShare: number;
+  fuelTankL: number;
+  tire: { size: string; rollingRadiusMm: number; rollingResistance: number };
+  brakes: { frontDiscMm: number; frontDiscThicknessMm: number; rearDiscMm: number; rearDiscThicknessMm: number };
+}
+
+export interface DrivetrainSpec {
+  gearbox: string;
+  /** First gear first. */
+  gearRatios: number[];
+  reverseRatio: number;
+  finalDrive: number;
+  clutch: string;
+  drivenWheels: string;
+}
+
+export interface CarDesign {
+  id: string;
+  name: string;
+  title: string;
+  version: number;
+  summary: string;
+  car: CarSpec;
+  engine: EngineSpec;
+  drivetrain: DrivetrainSpec;
+  decisions: Decision[];
+  systems: CarSystem[];
+  assemblies: CarAssembly[];
+  materials: Named[];
+  processes: CarProcess[];
+  warnings: CarWarning[];
+  parts: CarPart[];
+}
+
+type Json = Record<string, unknown>;
+const fail = (message: string): never => { throw Error(`Car design: ${message}`); };
+
+function record(value: unknown, where: string, required: string[], optional: string[] = []): Json {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return fail(`${where} must be an object.`);
+  const keys = Object.keys(value);
+  const unknown = keys.filter(key => !required.includes(key) && !optional.includes(key));
+  if (unknown.length) fail(`${where} has unknown field ${unknown.join(', ')}.`);
+  const missing = required.filter(key => !keys.includes(key));
+  if (missing.length) fail(`${where} is missing ${missing.join(', ')}.`);
+  return value as Json;
+}
+const list = (value: unknown, where: string): unknown[] => Array.isArray(value) ? value : fail(`${where} must be a list.`);
+const text = (value: unknown, where: string): string =>
+  typeof value === 'string' && value.trim() ? value : fail(`${where} must be text.`);
+const texts = (value: unknown, where: string): string[] => list(value, where).map(item => text(item, where));
+const positive = (value: unknown, where: string): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fail(`${where} must be a positive number.`);
+const whole = (value: unknown, where: string): number =>
+  Number.isInteger(value) && (value as number) > 0 ? value as number : fail(`${where} must be a whole number above zero.`);
+const oneOf = <T extends string>(value: unknown, allowed: readonly T[], where: string): T =>
+  allowed.includes(value as T) ? value as T : fail(`${where} must be one of ${allowed.join(', ')}.`);
+function distinct(values: string[], where: string): void {
+  const repeated = values.find((value, i) => values.indexOf(value) !== i);
+  if (repeated !== undefined) fail(`${where} repeats ${repeated}.`);
+}
+function figures<T>(value: unknown, where: string, numbers: string[], words: string[] = []): T {
+  const spec = record(value, where, [...numbers, ...words]);
+  numbers.forEach(key => positive(spec[key], `${where} ${key}`));
+  words.forEach(key => text(spec[key], `${where} ${key}`));
+  return spec as T;
+}
+
+function parseEngine(value: unknown): EngineSpec {
+  const numbers = ['cylinders', 'boreMm', 'strokeMm', 'connectingRodMm', 'compressionRatio', 'valvesPerCylinder', 'intakeValveMm', 'exhaustValveMm',
+    'intakeLiftMm', 'exhaustLiftMm', 'throttleBoreMm', 'idleRpm', 'redlineRpm', 'fuelCutRpm', 'oilL', 'coolantL'];
+  const words = ['code', 'name', 'type', 'arrangement', 'camshafts', 'injection', 'ignition', 'emissionsControl'];
+  const spec = record(value, 'engine', [...numbers, ...words, 'firingOrder', 'valveTiming', 'camPhasingDeg', 'fuel']);
+  numbers.forEach(key => positive(spec[key], `engine ${key}`));
+  words.forEach(key => text(spec[key], `engine ${key}`));
+  const cylinders = whole(spec.cylinders, 'engine cylinders');
+  const order = list(spec.firingOrder, 'engine firingOrder').map(item => whole(item, 'engine firingOrder'));
+  if (order.length !== cylinders || [...order].sort((a, b) => a - b).some((item, i) => item !== i + 1)) {
+    fail('engine firingOrder must name each cylinder once.');
+  }
+  if (positive(spec.connectingRodMm, 'engine connectingRodMm') <= positive(spec.strokeMm, 'engine strokeMm') / 2) {
+    fail('engine connectingRodMm must be longer than the crank throw.');
+  }
+  if (positive(spec.compressionRatio, 'engine compressionRatio') <= 1) fail('engine compressionRatio must be above 1.');
+  if (!(positive(spec.idleRpm, 'engine idleRpm') < positive(spec.redlineRpm, 'engine redlineRpm')
+    && positive(spec.redlineRpm, 'engine redlineRpm') <= positive(spec.fuelCutRpm, 'engine fuelCutRpm'))) {
+    fail('engine idle, redline and fuel cut must rise in that order.');
+  }
+  const timing = record(spec.valveTiming, 'engine valveTiming', ['intakeOpensBeforeTdcDeg', 'intakeClosesAfterBdcDeg', 'exhaustOpensBeforeBdcDeg', 'exhaustClosesAfterTdcDeg']);
+  Object.entries(timing).forEach(([key, angle]) => {
+    if (typeof angle !== 'number' || !Number.isFinite(angle) || Math.abs(angle) >= 90) fail(`engine valveTiming ${key} must be an angle under 90 degrees.`);
+  });
+  return {
+    ...(spec as unknown as EngineSpec),
+    firingOrder: order,
+    camPhasingDeg: figures(spec.camPhasingDeg, 'engine camPhasingDeg', ['intakeAdvance', 'exhaustRetard']),
+    fuel: figures(spec.fuel, 'engine fuel', ['lowerHeatingValueMjKg', 'densityKgL', 'stoichiometricAirFuel'], ['name']),
+  };
+}
+
+function parseCar(value: unknown): CarSpec {
+  const numbers = ['seats', 'lengthMm', 'widthMm', 'heightMm', 'wheelbaseMm', 'frontTrackMm', 'rearTrackMm', 'groundClearanceMm',
+    'frontalAreaM2', 'dragCoefficientTarget', 'massBudgetKg', 'frontAxleShare', 'fuelTankL'];
+  const spec = record(value, 'car', [...numbers, 'bodyStyle', 'layout', 'tire', 'brakes']);
+  numbers.forEach(key => positive(spec[key], `car ${key}`));
+  text(spec.bodyStyle, 'car bodyStyle');
+  text(spec.layout, 'car layout');
+  if ((spec.frontAxleShare as number) >= 1) fail('car frontAxleShare must be a share under 1.');
+  return {
+    ...(spec as unknown as CarSpec),
+    tire: figures(spec.tire, 'car tire', ['rollingRadiusMm', 'rollingResistance'], ['size']),
+    brakes: figures(spec.brakes, 'car brakes', ['frontDiscMm', 'frontDiscThicknessMm', 'rearDiscMm', 'rearDiscThicknessMm']),
+  };
+}
+
+function parseDrivetrain(value: unknown): DrivetrainSpec {
+  const spec = record(value, 'drivetrain', ['gearbox', 'gearRatios', 'reverseRatio', 'finalDrive', 'clutch', 'drivenWheels']);
+  const ratios = list(spec.gearRatios, 'drivetrain gearRatios').map(item => positive(item, 'drivetrain gearRatios'));
+  if (!ratios.length || ratios.some((ratio, i) => i > 0 && ratio >= ratios[i - 1])) fail('drivetrain gearRatios must fall from first gear up.');
+  return {
+    gearbox: text(spec.gearbox, 'drivetrain gearbox'), gearRatios: ratios, reverseRatio: positive(spec.reverseRatio, 'drivetrain reverseRatio'),
+    finalDrive: positive(spec.finalDrive, 'drivetrain finalDrive'), clutch: text(spec.clutch, 'drivetrain clutch'), drivenWheels: text(spec.drivenWheels, 'drivetrain drivenWheels'),
+  };
+}
+
+export function parseCarDesign(raw: unknown): CarDesign {
+  const root = record(raw, 'the file', ['id', 'name', 'title', 'version', 'summary', 'car', 'engine', 'drivetrain', 'decisions', 'systems', 'assemblies',
+    'materials', 'processes', 'warnings', 'parts']);
+  const named = (value: unknown, where: string, extra: string[] = []): Json[] => {
+    const items = list(value, where).map(item => {
+      const entry = record(item, where, ['id', ...extra]);
+      text(entry.id, `${where} id`);
+      return entry;
+    });
+    distinct(items.map(item => String(item.id)), where);
+    return items;
+  };
+
+  const systems = named(root.systems, 'systems', ['number', 'name', 'role']).map((item): CarSystem => ({
+    id: String(item.id), number: text(item.number, 'system number'), name: text(item.name, 'system name'), role: text(item.role, 'system role'),
+  }));
+  const systemIds = systems.map(item => item.id);
+  const assemblies = named(root.assemblies, 'assemblies', ['system', 'name']).map((item): CarAssembly => ({
+    id: String(item.id), system: oneOf(item.system, systemIds, `assembly ${String(item.id)} system`), name: text(item.name, 'assembly name'),
+  }));
+  const materials = named(root.materials, 'materials', ['name']).map((item): Named => ({ id: String(item.id), name: text(item.name, 'material name') }));
+  const processes = named(root.processes, 'processes', ['name', 'kind']).map((item): CarProcess => ({
+    id: String(item.id), name: text(item.name, 'process name'), kind: text(item.kind, 'process kind'),
+  }));
+  const warnings = named(root.warnings, 'warnings', ['name', 'color', 'meaning', 'driverAction']).map((item): CarWarning => ({
+    id: String(item.id), name: text(item.name, 'warning name'), color: oneOf(item.color, ['red', 'amber', 'white'] as const, `warning ${String(item.id)} color`),
+    meaning: text(item.meaning, 'warning meaning'), driverAction: text(item.driverAction, 'warning driverAction'),
+  }));
+  const decisions = named(root.decisions, 'decisions', ['topic', 'choice', 'alternatives', 'why']).map((item): Decision => ({
+    id: String(item.id), topic: text(item.topic, 'decision topic'), choice: text(item.choice, 'decision choice'),
+    alternatives: texts(item.alternatives, 'decision alternatives'), why: text(item.why, 'decision why'),
+  }));
+
+  const ids = { material: materials.map(item => item.id), process: processes.map(item => item.id), warning: warnings.map(item => item.id) };
+  const parts = list(root.parts, 'parts').map((item): CarPart => {
+    const part = record(item, 'part', ['id', 'number', 'name', 'system', 'assembly', 'quantity', 'unitMassKg', 'material', 'process', 'source', 'join', 'role'], ['control', 'feeds']);
+    const at = `part ${text(part.id, 'part id')}`;
+    const system = oneOf(part.system, systemIds, `${at} system`);
+    const assembly = assemblies.find(entry => entry.id === part.assembly) ?? fail(`${at} names the unknown assembly ${String(part.assembly)}.`);
+    if (assembly.system !== system) fail(`${at} is in ${system} but its assembly ${assembly.id} is in ${assembly.system}.`);
+    const process = texts(part.process, `${at} process`).map(step => oneOf(step, ids.process, `${at} process`));
+    if (!process.length) fail(`${at} must say how it is made.`);
+    return {
+      id: String(part.id), number: text(part.number, `${at} number`), name: text(part.name, `${at} name`), system, assembly: assembly.id,
+      quantity: whole(part.quantity, `${at} quantity`), unitMassKg: positive(part.unitMassKg, `${at} unitMassKg`),
+      material: oneOf(part.material, ids.material, `${at} material`), process, source: oneOf(part.source, ['make', 'buy'] as const, `${at} source`),
+      join: text(part.join, `${at} join`), role: text(part.role, `${at} role`),
+      control: part.control === undefined ? null : oneOf(part.control, ['driver', 'service'] as const, `${at} control`),
+      feeds: part.feeds === undefined ? [] : texts(part.feeds, `${at} feeds`).map(id => oneOf(id, ids.warning, `${at} feeds`)),
+    };
+  });
+  distinct(parts.map(part => part.id), 'parts');
+  distinct(parts.map(part => part.number), 'part numbers');
+  const unused = [
+    ...systems.filter(system => !parts.some(part => part.system === system.id)).map(system => `system ${system.id}`),
+    ...assemblies.filter(assembly => !parts.some(part => part.assembly === assembly.id)).map(assembly => `assembly ${assembly.id}`),
+    ...warnings.filter(warning => !parts.some(part => part.feeds.includes(warning.id))).map(warning => `warning ${warning.id}`),
+  ];
+  // An empty group or a warning nothing can raise would show on screen as if the design held it.
+  if (unused.length) fail(`nothing in the parts list uses ${unused.join(', ')}.`);
+
+  return {
+    id: text(root.id, 'id'), name: text(root.name, 'name'), title: text(root.title, 'title'), version: whole(root.version, 'version'),
+    summary: text(root.summary, 'summary'), car: parseCar(root.car), engine: parseEngine(root.engine), drivetrain: parseDrivetrain(root.drivetrain),
+    decisions, systems, assemblies, materials, processes, warnings, parts,
+  };
+}
+
+export const mf1: CarDesign = parseCarDesign(mf1Data);
+
+/** Mass of one line of the list: every piece of it. */
+export const lineMassKg = (part: CarPart): number => part.quantity * part.unitMassKg;
+
+/** What the listed parts weigh together. With the fluids and a full tank in the list, for a whole car this is its curb mass. */
+export const massKg = (parts: readonly CarPart[]): number => parts.reduce((sum, part) => sum + lineMassKg(part), 0);
+
+export const pieces = (parts: readonly CarPart[]): number => parts.reduce((sum, part) => sum + part.quantity, 0);
+
+export const partsOf = (design: CarDesign, system: string): CarPart[] => design.parts.filter(part => part.system === system);
+
+export interface EngineGeometry {
+  /** Swept by one piston, in cubic millimetres. */
+  sweptPerCylinderMm3: number;
+  displacementCc: number;
+  /** Left above one piston at top dead center. */
+  clearancePerCylinderCc: number;
+  crankThrowMm: number;
+  /** Connecting rod length over crank throw. */
+  rodRatio: number;
+  strokeToBore: number;
+  /** Mean piston speed at the redline, in meters a second. */
+  pistonSpeedAtRedlineMs: number;
+  intakeDurationDeg: number;
+  exhaustDurationDeg: number;
+  /** Crank angle with both valves open round top dead center. */
+  overlapDeg: number;
+}
+
+export function engineGeometry(engine: EngineSpec): EngineGeometry {
+  const swept = Math.PI / 4 * engine.boreMm ** 2 * engine.strokeMm;
+  const timing = engine.valveTiming;
+  return {
+    sweptPerCylinderMm3: swept,
+    displacementCc: swept * engine.cylinders / 1000,
+    clearancePerCylinderCc: swept / (engine.compressionRatio - 1) / 1000,
+    crankThrowMm: engine.strokeMm / 2,
+    rodRatio: engine.connectingRodMm / (engine.strokeMm / 2),
+    strokeToBore: engine.strokeMm / engine.boreMm,
+    // Two strokes a revolution.
+    pistonSpeedAtRedlineMs: 2 * engine.strokeMm / 1000 * engine.redlineRpm / 60,
+    intakeDurationDeg: timing.intakeOpensBeforeTdcDeg + 180 + timing.intakeClosesAfterBdcDeg,
+    exhaustDurationDeg: timing.exhaustOpensBeforeBdcDeg + 180 + timing.exhaustClosesAfterTdcDeg,
+    overlapDeg: timing.intakeOpensBeforeTdcDeg + timing.exhaustClosesAfterTdcDeg,
+  };
+}
