@@ -65,7 +65,7 @@ const LENGTHS_S: Readonly<Record<SimStep['id'], number>> = { worn: 4.5, reach: 3
 /** What each step shows, in a sentence or two, with the figures of this hand. */
 function captions(figures: AssistFigures): Record<SimStep['id'], string> {
   return {
-    worn: 'Worn on the forearm and hand: one printed forearm piece with a constant-force spring for each finger on its back, the back-of-hand piece, and a soft-lined ring on each finger. The cables run along the back of the hand and wrist; nothing crosses the palm. Nothing is powered.',
+    worn: 'Worn on the forearm and hand: one printed forearm piece with a constant-force spring for each finger on its back, the back-of-hand piece, and a soft-lined ring on each finger. The cables run along the back of the hand and wrist, and the thumb strap goes over the back of the web; nothing sits in the palm or under the wrist. Nothing is powered.',
     reach: 'Reach: the springs pull the cables back toward the elbow, so the fingers stay open as the wrist rises and the arm moves to the cup.',
     close: `Grip: the wearer pushes the fingers closed against the springs, ${figures.closeN.toFixed(1)} N at a middle ring at most, until they meet the cup. The cables pay out and the coils roll toward the wrist.`,
     lift: 'Lift: the wearer keeps gripping, and the fingers hold the cup as the arm lifts it.',

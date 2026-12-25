@@ -3,7 +3,7 @@ import { Box3, Matrix4, Vector3 } from 'three';
 import type { Vec3 } from '../../precision/model';
 import type { MeasuredReference } from '../../precision/documents';
 import { armShape, AXIS_HEIGHT_MM, ovalPoint, ovalSized, type Oval } from '../armShape';
-import { cablePath, coilMiddle, PIECE, poseAt, pulleyRun, type CablePath, type DeviceLayout } from './device';
+import { cablePath, coilMiddle, PIECE, poseAt, pulleyRun, thumbStrap, type CablePath, type DeviceLayout } from './device';
 import { at, FINGERS, fingertip, poseHand, type HandModel, type PosedHand } from './handShape';
 import type { HandView } from './HandLayer';
 import { cablesAt, simAt, type HandScene, type SimState, type SimStep } from './sim';
@@ -38,13 +38,7 @@ function extras(layout: DeviceLayout, posed: PosedHand, slideMm: (finger: typeof
     const onFloor = (xMm: number) => new Vector3(xMm, layout.ulnar * slot.u, AXIS_HEIGHT_MM + slot.floorMm + slot.slope * (xMm - housing.fromMm) + 0.5);
     return [onFloor(coilMiddle(layout, finger, slideMm(finger)).x), onFloor(hook)].map(point => point.applyMatrix4(posed.forearm)) as [Vector3, Vector3];
   });
-  const thumbRing = layout.rings.find(ring => ring.role === 'thumb')!;
-  const ringTop = new Vector3(-(thumbRing.fromMm + thumbRing.lengthMm / 2), 0, thumbRing.outerMm / 2).applyMatrix4(posed.thumb[1]);
-  const { handPiece } = layout;
-  const edge = new Matrix4().makeRotationZ(handPiece.turnRad).setPosition(handPiece.originX, 0, AXIS_HEIGHT_MM);
-  const [u, v] = ovalPoint(handPiece.oval, handPiece.shellDeg[0] * Math.PI / 180, PIECE.handGapMm + PIECE.handWallMm);
-  const anchor = new Vector3(handPiece.lengthMm / 2, layout.ulnar * u, v).applyMatrix4(edge).applyMatrix4(posed.hand);
-  return { strips, strap: [ringTop, anchor] as [Vector3, Vector3] };
+  return { strips, strap: thumbStrap(layout, posed) };
 }
 
 /** The hand beside the design, palm down, wrist level and fingers straight: see-through, with the cables when the hand
@@ -82,13 +76,17 @@ export function simView(scene: HandScene, state: SimState, forearm: { atMm: numb
     const middle = forearm.reduce((near, section) => Math.abs(section.atMm - middleMm) < Math.abs(near.atMm - middleMm) ? section : near);
     const piece = armPoint(layout, middle.oval, middleMm, 135, 12);
     const handEdge = new Vector3(layout.handPiece.originX + layout.handPiece.lengthMm / 2, layout.ulnar * model(scene).palm.widthMm / 2, AXIS_HEIGHT_MM + 4);
+    // The way each named side faces, canonical, in the frame it rides on: the back is 90°, the little finger's edge 0°.
+    // The back-of-hand piece is named on its little-finger edge, which it covers from the back round to the side.
+    const facing = (frame: Matrix4, degrees: number) =>
+      new Vector3(0, layout.ulnar * Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)).transformDirection(frame);
     labels.push(
-      { text: 'Finger rings, soft-lined', at: ringTop('little') },
-      { text: 'Cables', at: cables.index[channelMiddle(cablePath(layout, 'index', posed))]! },
-      { text: 'Back-of-hand piece', at: handEdge.applyMatrix4(posed.hand) },
-      { text: 'Constant-force springs', at: springs.applyMatrix4(posed.forearm) },
-      { text: 'Forearm piece, one print', at: piece.applyMatrix4(posed.forearm) },
-      { text: 'Thumb strap', at: strap[0].clone().lerp(strap[1], 0.5) },
+      { text: 'Finger rings, soft-lined', at: ringTop('little'), facing: facing(posed.fingers.little[1], 90) },
+      { text: 'Cables', at: cables.index[channelMiddle(cablePath(layout, 'index', posed))]!, facing: facing(posed.hand, 90) },
+      { text: 'Back-of-hand piece', at: handEdge.applyMatrix4(posed.hand), facing: facing(posed.hand, 45) },
+      { text: 'Constant-force springs', at: springs.applyMatrix4(posed.forearm), facing: facing(posed.forearm, 90) },
+      { text: 'Forearm piece, one print', at: piece.applyMatrix4(posed.forearm), facing: facing(posed.forearm, 135) },
+      { text: 'Thumb strap', at: strap[0].clone().lerp(strap[1], 0.5), facing: facing(posed.hand, 135) },
     );
   }
   if (state.step.id === 'linings' && state.liningOutMm.ring > 2) {

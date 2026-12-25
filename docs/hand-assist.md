@@ -1,6 +1,6 @@
 # Hand assist
 
-A hand assist helps a person whose fingers are stuck closed to open their hand. A constant-force spring on the back of the forearm pulls a tension cable back toward the elbow for each finger, and that holds the fingers open. The wearer closes the hand by gripping against the springs, and when they let go the springs open it again. Nothing is powered: there is no motor, no battery and no sensor. The cables run from a ring on each finger over the back of the hand and the back of the wrist to the springs, so nothing crosses the palm the hand grips with.
+A hand assist helps a person whose fingers are stuck closed to open their hand. A constant-force spring on the back of the forearm pulls a tension cable back toward the elbow for each finger, and that holds the fingers open. The wearer closes the hand by gripping against the springs, and when they let go the springs open it again. Nothing is powered: there is no motor, no battery and no sensor. The cables run from a ring on each finger over the back of the hand and the back of the wrist to the springs, so nothing sits in the palm the hand grips with or under the wrist it rests on.
 
 It covers the forearm, the wrist and the fingers only. A design for the forearm, the wrist or the hand offers no motor: the whole-arm features (links, motors, [wrist control](wrist-control.md)) are separate designs.
 
@@ -59,7 +59,7 @@ Each cable is the library's HMPE cable (`cable-amsteel-blue-7-64`). The **Back-o
 
 | Piece | What it is | Material |
 | --- | --- | --- |
-| Finger rings | A middle ring on each finger, with the eyelet its cable is tied to, and a thumb ring strapped to the back-of-hand piece to hold the thumb out of the way. They print standing on end, with no support. | The cuff shell's |
+| Finger rings | A middle ring on each finger, with the eyelet its cable is tied to, and a thumb ring to hold the thumb out of the way, strapped over the back of the web between the thumb and the index finger to the back-of-hand piece's edge above the thumb's side. They print standing on end, with no support. | The cuff shell's |
 | Ring linings | A soft sleeve in every ring. A lip at the knuckle end stops it against the ring, and a bead at the other end snaps past the ring's edge. A middle ring's lining runs on over the middle knuckle as a tongue, so the cable never lies on skin. They print standing on the bead with no support: the lip's underside is a cone the ring's edge seats on, and the tongue rises from the lip no flatter than that cone. | TPU, as the cuff liner |
 | Back-of-hand piece | A shell over the back of the hand and round its little-finger edge, ending at the knuckles and stopping short of the palm. It carries the cable channel and, at its wrist end, the bridge, with a fork over each cable's hole for a small pulley and a pin hole through both cheeks, slotted in one so the pin goes in from the wrist end. Like the forearm piece, it needs support where the printing check marks overhangs. | The cuff shell's |
 | Cable cover | Snaps over the channel after the cables are laid in, so a cable can be replaced. A tine stands out over each finger from its knuckle end, its tip a fork round a small pulley, with a hole through both cheeks for the pulley's pin. It prints standing on its wrist end with no support: no face that looks down leans more than 40° from upright, and over each pin hole a roof comes to a point up the build. | The cuff shell's |
@@ -114,7 +114,7 @@ The section shows each figure with a plain pass or fail and where its limit come
 | Joints stay in their range | A stuck hand's closed pose and the wrist raise given are inside MyoHand's joint ranges (the finger middle joint widened to 100° and the wrist to 70° up, from the American Academy of Orthopaedic Surgeons' joint motion chart; MyoHand's own wrist stops at 45°, past which the wrist's pull is held at its 45° figure). |
 | Nothing passes through the skin | Over every pose from the wrist bent down 30° to raised, no cable lies more than 0.5 mm inside the lifelike skin of a finger. The check measures the cable; the ring linings and the back-of-hand lining are made to the skin and held to it by `fit.test.ts`. The cup and the table are checked in the cup grab. |
 | Cables clear the back of the wrist | From the wrist bent down 30° to raised, every cable runs at least 2 mm above the back of the wrist. |
-| Nothing in the palm | The back-of-hand piece stays above the palm's edges, and the channel the cables cross the hand in lies inside it. |
+| Nothing in the palm or under the wrist | The back-of-hand piece stays above the palm's edges, and the channel the cables cross the hand in lies inside it. Every cable along its whole run, every small pulley and its pin, the channel's cover, the bridge, the spring housing, each spring and the pulley it pulls stay above the middle of what they lie over (the finger, the hand, the wrist or the forearm), from the wrist bent down 60° to raised 70° with the fingers straight, half closed and closed. The thumb strap never runs under the palm. |
 | Spring travel | Each coil's travel fits its strip, and the spring lasts its rated 13,000 cycles. The section shows how many months that is at the grasps a day given (100 unless changed). |
 
 The pressure and finger-pull limits come from Brand and Hollister, *Clinical Mechanics of the Hand*, 3rd ed., 1999, as quoted by Punsola-Izard et al., [J Clin Med 2023;12(8):2855](https://doi.org/10.3390/jcm12082855).
@@ -153,7 +153,7 @@ A severely spastic finger, 0.55 N·m at the knuckle, fails **Springs open the ha
 
 **Play the cup grab** plays a simulated person wearing the hand assist on their forearm and hand. There is no upper arm and no torso. The bar over the view names each step, shows that nothing is powered, and can pause, replay or jump to a step. With reduced motion turned on in the system, it waits at its start and only its slider and steps move it, as **Preview motion** does:
 
-1. **Worn:** the person wearing it, its pieces named (the forearm piece, the constant-force springs, the cables, the finger rings and their linings, and the thumb strap).
+1. **Worn:** the person wearing it, its pieces named (the forearm piece, the constant-force springs, the cables, the finger rings and their linings, and the thumb strap). The names are on the back of the arm, where the pieces are: turned to the palm side, the view leaves out the names it would show through the arm.
 2. **Reach:** the springs hold the fingers open as the wrist rises and the arm moves past the cup and onto it.
 3. **Grip:** the wearer pushes the fingers closed against the springs until they meet the cup; the cables pay out and the coils roll toward the wrist on their carriers.
 4. **Lift:** the wearer keeps gripping, and the fingers hold the cup as the arm lifts it.

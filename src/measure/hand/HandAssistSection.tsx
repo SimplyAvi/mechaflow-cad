@@ -95,7 +95,7 @@ export function HandAssistSection({ reference, document, documents, session, uni
 
   return <section className="measure-hand" aria-labelledby={`${id}-title`}>
     <h3 id={`${id}-title`}>Hand assist</h3>
-    <p className="measure-note">A ring with a soft lining on each finger, a back-of-hand piece, and a cable from each finger over the back of the hand and wrist to a constant-force spring on the forearm piece. The springs hold the fingers open; the wearer grips to close them, and letting go opens them again. Nothing crosses the palm, and nothing is powered.</p>
+    <p className="measure-note">A ring with a soft lining on each finger, a back-of-hand piece, and a cable from each finger over the back of the hand and wrist to a constant-force spring on the forearm piece. The springs hold the fingers open; the wearer grips to close them, and letting go opens them again. Nothing sits in the palm or under the wrist, and nothing is powered.</p>
 
     <fieldset className="measure-hand-size" disabled={locked}>
       <legend>The hand</legend>

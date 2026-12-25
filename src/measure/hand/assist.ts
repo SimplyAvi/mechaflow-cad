@@ -11,7 +11,8 @@ import { Vector3 } from 'three';
 import { itemById } from '../../library/catalog';
 import { DEFAULT_CABLE_FACTOR, DEFAULT_TERMINATION_SHARE, PULLEY_EFFICIENCY } from '../../layout/cables';
 import {
-  BRIDGE, CABLE_ITEM_ID, cablePath, deviceLayout, leversMm, pathLength, poseAt, PULLEY, returnLegMm, SHEAVE, SHELL_EDGE_DEG, turns, WRIST_DOWN_DEG, WRIST_LOWEST_DEG, wristClearance,
+  backClearance, BRIDGE, CABLE_ITEM_ID, cablePath, deviceLayout, leversMm, pathLength, poseAt, PULLEY, returnLegMm, SHEAVE, SHELL_EDGE_DEG, strapInPalmMm, thumbStrap, turns,
+  WRIST_DOWN_DEG, WRIST_LOWEST_DEG, wristClearance,
   type CablePath, type DeviceLayout, type RingPlace, type WornCuff,
 } from './device';
 import { CLOSED_DEG, FINGERS, fingerNames, poseHand, toRadians, type Finger, type HandModel } from './handShape';
@@ -454,20 +455,32 @@ function wristCheck(layout: DeviceLayout, raiseRad: number): Check {
   };
 }
 
-/** Nothing the assist lays on the hand crosses the palm, so it is clear for a grip. */
+/** Nothing the assist lays on the hand crosses the palm or the underside of the wrist, so neither is in the way of
+ * using the hand: the back-of-hand piece stops short of the palm, every cable part rides on the back at every pose, and
+ * the thumb's strap goes over the back of the web. */
 function palmCheck(layout: DeviceLayout): Check {
   const { shellDeg: [little, thumb], coverDeg } = layout.handPiece;
   // The piece is cut short of the thumb's side, so it can only reach the palm round the little-finger edge; the
   // channel the cables run in can pass either edge of the piece, and a cable with it.
   const shellClear = little >= SHELL_EDGE_DEG.little - 1e-9;
   const channelIn = coverDeg[0] >= little - 1e-9 && coverDeg[1] <= thumb + 1e-9;
+  const [down, up] = [WRIST_LOWEST_DEG, WRIST_EXTENSION_MAX_DEG];
+  const lowest = backClearance(layout, toRadians(down), toRadians(up));
+  const rest = poseHand(layout.model, poseAt(layout.model, 0, 0));
+  const strapMm = strapInPalmMm(layout, rest, thumbStrap(layout, rest));
+  const onBack = lowest.heightMm > 0;
   const ring = Math.max(...layout.rings.map(item => (item.outerMm - item.skinMm) / 2));
+  const part = `${lowest.finger ? `${fingerNames[lowest.finger].toLowerCase()}’s ` : ''}${lowest.part}`;
+  const over = lowest.over === 'finger' ? 'its finger' : `the ${lowest.over}`;
+  const pose = lowest.pose ? `, with the wrist at ${angle(lowest.pose.wristRad)} and the fingers ${lowest.pose.closure === 0 ? 'straight' : lowest.pose.closure === 1 ? 'closed' : 'half closed'}` : '';
   return {
-    id: 'palm-clear', label: 'Nothing in the palm', pass: shellClear && channelIn,
-    basis: 'The palm is the side the hand grips with: below the little-finger edge and the thumb’s side, from the wrist to the knuckles.',
+    id: 'palm-clear', label: 'Nothing in the palm or under the wrist', pass: shellClear && channelIn && onBack && strapMm === 0,
+    basis: `The palm and the underside of the wrist are the sides a hand grips, rests and works on: below the middle of the fingers, the hand, the wrist and the forearm. Measured are every cable along its whole run, the small pulleys and their pins, the channel’s cover, the bridge, the spring housing, each spring and the pulley it pulls at both ends of its travel, the back-of-hand piece’s edges and the thumb strap, from the wrist bent down ${Math.abs(down)}° to raised ${up}° with the fingers straight, half closed and closed.`,
     text: !shellClear ? `The back-of-hand piece reaches ${fixed(Math.abs(little), 0)}° round the little-finger edge, past the ${fixed(Math.abs(SHELL_EDGE_DEG.little), 0)}° where the palm starts.`
       : !channelIn ? `The channel the cables run in reaches ${fixed(coverDeg[1], 0)}°, past the back-of-hand piece’s edge at ${fixed(thumb, 0)}° above the thumb’s side, so a cable would cross toward the palm.`
-      : `The back-of-hand piece reaches ${fixed(Math.abs(little), 0)}° round the little-finger edge and stops ${fixed(180 - thumb, 0)}° above the thumb’s side, and the channel the cables cross the hand in lies inside it. Under each finger there is only its ring’s ${fixed(ring, 1)} mm of wall and lining.`,
+      : !onBack ? `The ${part} sits ${fixed(-lowest.heightMm, 1)} mm ${lowest.over === 'wrist' || lowest.over === 'forearm' ? 'under' : 'below'} the middle of ${over}${lowest.over === 'wrist' || lowest.over === 'forearm' ? '' : ', on the palm side'}${pose}. Every cable part must ride on the back.`
+      : strapMm > 0 ? `The thumb strap runs ${fixed(strapMm, 0)} mm under the palm on its way to the back-of-hand piece. It must go over the back of the web to the piece’s edge above the thumb’s side.`
+      : `Every cable and every part it runs through rides on the back: the lowest, the ${part}, stands ${fixed(lowest.heightMm, 1)} mm above the middle of ${over}${pose}. The back-of-hand piece reaches ${fixed(Math.abs(little), 0)}° round the little-finger edge and stops ${fixed(180 - thumb, 0)}° above the thumb’s side, where the thumb strap ties to it over the back of the web. Under each finger there is only its ring’s ${fixed(ring, 1)} mm of wall and lining.`,
   };
 }
 

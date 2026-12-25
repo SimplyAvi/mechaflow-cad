@@ -131,6 +131,23 @@ export const frameHand = async (page: Page): Promise<void> => {
   for (let i = 0; i < 2; i++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(150); }
 };
 
+/** Turns the view to the palm side of the worn left hand, near enough to see the whole hand below the bar. */
+export const palmSide = async (page: Page): Promise<void> => {
+  await page.getByRole('toolbar', { name: 'View' }).getByRole('button', { name: 'Back', exact: true }).click();
+  await page.mouse.move(700, 650);
+  await page.mouse.wheel(0, -300);
+  await page.waitForTimeout(150);
+  // The zoom leaves the thumb under the bar; a shift-drag on the background pans it down into the open.
+  await page.keyboard.down('Shift');
+  await page.mouse.move(1000, 560);
+  await page.mouse.down();
+  await page.mouse.move(1000, 650, { steps: 10 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  // The drag leaves the view focused, and its focus outline would frame the picture.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+};
+
 /** The design as a person makes it, from the start screen to the checks step with every check passing: made out of the film. */
 const buildToChecks = async (context: StepContext): Promise<void> => {
   const { page, expect } = context;
@@ -165,11 +182,31 @@ export const handAssist: Actions = {
       await expect(grab(page)).toHaveAttribute('data-step', 'worn');
       await expect(grab(page)).toContainText('Nothing is powered');
       await expect(grab(page)).toContainText('a soft-lined ring on each finger');
-      await expect(grab(page)).toContainText('nothing crosses the palm');
+      await expect(grab(page)).toContainText('nothing sits in the palm or under the wrist');
       // Each piece the narration names is labelled in the view; one that would cover another would be left out.
       for (const label of ['Forearm piece, one print', 'Constant-force springs', 'Back-of-hand piece', 'Finger rings, soft-lined', 'Cables', 'Thumb strap']) {
         await expect(page.locator('.hand-labels').getByText(label, { exact: true })).toBeVisible();
       }
+    },
+  },
+
+  'hand-palm': {
+    actions: async ({ page }) => {
+      await sentence(page, 0, 0);
+      await palmSide(page);
+      await sentence(page, 1);
+      // The pointer comes to rest on the background just under the palm: over the palm itself, the pick would go through
+      // the skin and light the back-of-hand lining, naming it over the palm as the words say the palm is clear.
+      await page.mouse.move(640, 800, { steps: 12 });
+    },
+    check: async ({ page, expect }) => {
+      // Turned to the palm side, the labels of the parts on the back are left out: through the arm, they would seem to name
+      // something in the palm. The worn step shows each of them from the back.
+      for (const label of ['Cables', 'Constant-force springs', 'Back-of-hand piece', 'Thumb strap']) {
+        await expect(page.locator('.hand-labels').getByText(label, { exact: true })).toBeHidden();
+      }
+      // No part is lit or named under the pointer.
+      await expect(page.getByRole('status', { name: 'Relationship' })).toBeHidden();
     },
   },
 
@@ -227,7 +264,7 @@ export const handAssist: Actions = {
       await sentence(page, 3);
       await check(page, 'Effort to close the hand').hover();
       await sentence(page, 4);
-      await check(page, 'Nothing in the palm').hover();
+      await check(page, 'Nothing in the palm or under the wrist').hover();
     },
     check: async ({ page, expect }) => {
       await expect(panel(page)).toContainText(ALL_PASS);
@@ -237,7 +274,7 @@ export const handAssist: Actions = {
       await expect(check(page, 'Springs open the hand')).toContainText('relaxed wrist’s own pull');
       // The narration says closing the hand takes less than one newton at a middle ring.
       await expect(check(page, 'Effort to close the hand')).toContainText(/takes up to 0\.\d\d N at a middle ring/);
-      await expect(check(page, 'Nothing in the palm')).toContainText('Pass');
+      await expect(check(page, 'Nothing in the palm or under the wrist')).toContainText('Pass');
     },
   },
 

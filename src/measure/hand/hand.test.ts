@@ -3,14 +3,16 @@ import { renderHook } from '@testing-library/react';
 import { Matrix4, Vector3 } from 'three';
 import { newAssembly, resolvePart, type AssemblyDocument, type MeasuredReference, type Proposal } from '../../precision/documents';
 import { acceptProposals, editProposal } from '../../precision/proposals';
-import { AXIS_HEIGHT_MM, ovalAround, ovalSized } from '../armShape';
+import { AXIS_HEIGHT_MM, ovalAround, ovalPoint, ovalSized } from '../armShape';
 import { placedCuff, proposeCuff } from '../cuff';
 import { useSteadyDocuments } from '../fields';
 import { withReference } from '../reference';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { sampleReference } from '../sample/reference';
 import { ASSIST_DEFAULTS, assistFigures, coilSlideMm, settingsProblem, SPRINGS } from './assist';
-import { cableLength, cablePath, coilMiddle, poseAt, WRIST_DOWN_DEG } from './device';
+import {
+  backClearance, cableLength, cablePath, coilMiddle, PIECE, poseAt, strapInPalmMm, thumbStrap, WRIST_DOWN_DEG, WRIST_LOWEST_DEG,
+} from './device';
 import { FINGERS, fingertip, handModel, handProblem, poseHand, toRadians } from './handShape';
 import {
   assistFor, wornWith, GROUPS, handAssistPlan, handAssistRecord, handAssistSettingsOf, isHandAssistEdited, PALM_CUFF_NEEDED, placeOf, proposeHandAssist,
@@ -20,6 +22,7 @@ import { handScene, simAt } from './sim';
 import { forearmSections, restView, simFrame, simView } from './view';
 import { skinClearance } from './skin';
 import { relaxedPull, wristTorqueNm } from './wristPull';
+import { WRIST_EXTENSION_MAX_DEG } from './myoJoints';
 
 /** A sample arm's true sizes typed in as readings, with its hand, as a quick stand-in for photo measuring. */
 function typedIn(id: string, hand?: { lengthMm: number; breadthMm: number }): MeasuredReference {
@@ -100,6 +103,45 @@ describe('the springs open the hand and the wearer closes it', () => {
       }
     }
     expect(figures.checks.find(check => check.id === 'palm-clear')).toMatchObject({ pass: true });
+  });
+
+  // The captain's ruling: the cables and every cable part run along the back of the hand, wrist and forearm only, so
+  // nothing in the palm or under the wrist gets in the way of using the hand.
+  it('keeps every cable part and the thumb strap off the palm and the underside of the wrist, on either hand and any size', () => {
+    for (const [id, side] of [['arm-01', 'left'], ['arm-24', 'left'], ['arm-14', 'right']] as const) {
+      const worn = assistFor(cuffed({ ...typedIn(id), arm: side }), ASSIST_DEFAULTS);
+      const rest = poseHand(worn.layout.model, poseAt(worn.layout.model, 0, 0));
+      expect(worn.figures.checks.find(check => check.id === 'palm-clear'), id).toMatchObject({ pass: true, label: 'Nothing in the palm or under the wrist' });
+      expect(backClearance(worn.layout, toRadians(WRIST_LOWEST_DEG), toRadians(WRIST_EXTENSION_MAX_DEG)).heightMm, id).toBeGreaterThan(0);
+      // The strap the view draws ends on the back of the hand piece, above the hand's middle, and never under the palm.
+      const strap = restView(worn.layout.model, worn.layout).strap!;
+      expect(strap[1].clone().applyMatrix4(rest.hand.clone().invert()).z, id).toBeGreaterThan(AXIS_HEIGHT_MM);
+      expect(strapInPalmMm(worn.layout, rest, strap), id).toBe(0);
+    }
+  });
+
+  it('fails the palm check for a cable under the wrist, a pulley on the palm side or the housing under the forearm, and measures a strap across the palm', () => {
+    const palm = (moved: typeof layout) => checksFor(moved).find(check => check.id === 'palm-clear')!;
+    const checksFor = (moved: typeof layout) => assistFigures(moved, ASSIST_DEFAULTS, tables).checks;
+    const middle = (point: Vector3) => point.setZ(2 * AXIS_HEIGHT_MM - point.z);
+    // The route the standard before HS-3 took: the index finger's cable crossing under the wrist to a spring under the
+    // forearm.
+    const underWrist = { ...layout, routes: { ...layout.routes, index: layout.routes.index.map(point => point.frame === 'forearm' ? { ...point, local: middle(point.local.clone()) } : point) } };
+    expect(palm(underWrist)).toMatchObject({ pass: false, text: expect.stringMatching(/^The index finger’s cable sits [\d.]+ mm under the middle of the (wrist|forearm), with the wrist at/) });
+    // The index finger's tine pulley turned down under the hand.
+    const { pulleys } = layout.handPiece, tip = pulleys.index.tip.clone().setPosition(middle(new Vector3().setFromMatrixPosition(pulleys.index.tip)));
+    const pulleyDown = { ...layout, handPiece: { ...layout.handPiece, pulleys: { ...pulleys, index: { ...pulleys.index, tip } } } };
+    expect(palm(pulleyDown)).toMatchObject({ pass: false, text: expect.stringMatching(/^The index finger’s (tine pulley|cable) sits [\d.]+ mm below the middle of the hand, on the palm side/) });
+    // The spring housing wrapped on round the sides under the forearm, with no cable in it there.
+    const housingRound = { ...layout, housing: { ...layout.housing, sections: layout.housing.sections.map(section => ({ ...section, spanDeg: [-30, 210] as [number, number] })) } };
+    expect(palm(housingRound)).toMatchObject({ pass: false, text: expect.stringMatching(/^The spring housing sits [\d.]+ mm under the middle of the forearm\./) });
+    // The thumb strap as it was drawn before, from the thumb's ring across the palm to the little-finger edge of the
+    // back-of-hand piece, runs under at least half the palm's width.
+    const rest = poseHand(layout.model, poseAt(layout.model, 0, 0)), { handPiece } = layout;
+    const [u, v] = ovalPoint(handPiece.oval, handPiece.shellDeg[0] * Math.PI / 180, PIECE.handGapMm + PIECE.handWallMm);
+    const littleEdge = new Vector3(handPiece.lengthMm / 2, layout.ulnar * u, v)
+      .applyMatrix4(new Matrix4().makeRotationZ(handPiece.turnRad).setPosition(handPiece.originX, 0, AXIS_HEIGHT_MM)).applyMatrix4(rest.hand);
+    expect(strapInPalmMm(layout, rest, [thumbStrap(layout, rest)[0], littleEdge])).toBeGreaterThan(layout.model.palm.widthMm / 2);
   });
 
   it('pays cable out as a finger closes and bends the wrist down, so the spring pulls it back toward the elbow to open it', () => {
