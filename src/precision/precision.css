@@ -55,6 +55,8 @@
 .precision-app h1 span { margin-left: 6px; font-weight: 400; color: var(--pw-muted); letter-spacing: 0; }
 .preview-badge { padding: 1px 7px; border: 1px solid var(--pw-line); border-radius: 999px; color: var(--pw-muted); font-size: 11px; }
 .header-actions, .header-lookup { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+/* Two text links side by side get the space a button's padding gives the others, or they read as one. */
+.header-actions a + a { margin-left: 12px; }
 .header-project { display: flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; }
 .header-project .project-switcher { flex: none; max-width: 100%; }
 /* Below this the purpose button would run into the lookup beside it. */
