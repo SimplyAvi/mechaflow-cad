@@ -363,7 +363,7 @@ Rotary lobe pumps move the thick streams: P-101 tanker unloading, P-111 SLES, P-
 - **Instruments and signals:** suction and discharge pressure, motor current, speed, bearing housing vibration and temperature on pumps above 5 kW, seal pot level on double seals.
 - **Interlocks:** a lobe pump trips on high discharge pressure, since a positive displacement pump against a closed valve bursts something; a centrifugal pump stops on low suction level or no flow (no dry running); every pump stops when its route is not proven.
 - **Failure modes:** mechanical seal leak; bearing wear (vibration and temperature); cavitation; motor overload; worn lobes (low output).
-- **Maintenance:** by the pump plan: seal checks each shift, bearings greased by hours, vibration readings monthly, seals renewed on condition.
+- **Maintenance:** by the pump plan: seal checks each shift, vibration readings monthly, bearings and seals renewed on condition (*estimate*).
 - **Hazards:** rotating shafts, the contents' own hazards at a leaking seal.
 
 #### AT-323 inline viscometer and AT-324 pH probe
@@ -399,7 +399,7 @@ Rotary lobe pumps move the thick streams: P-101 tanker unloading, P-111 SLES, P-
 - **Instruments and signals:** vacuum PT-341, level LT-341, foam probe, outlet density.
 - **Interlocks:** the inlet closes on high level or foam reaching the vacuum line.
 - **Failure modes:** vacuum pump wear (poor vacuum); foam carry-over.
-- **Maintenance:** vacuum pump seal water and bearings by hours; vessel cleaned in each CIP.
+- **Maintenance:** vacuum pump seal water and bearings every 8,000 hours (*estimate*); vessel cleaned in each CIP.
 - **Hazards:** vacuum vessel; rotating pump.
 
 #### TK-361 and TK-362 holding tanks
@@ -571,7 +571,7 @@ The line fills 500 mL bottles at 120 a minute. The filler and capper are a monob
 - **Instruments and signals:** gripper vacuum level, case count, pallet present, robot joint torques.
 - **Interlocks:** the robot stops when the cell gate opens or the light curtain is broken, and restarts only after a person resets it from outside the cell.
 - **Failure modes:** vacuum loss (dropped cases); suction cup wear; pallet dispenser jams; robot gear wear.
-- **Maintenance:** suction cups every 1,000 hours; robot reducer grease by its maker's hours; the cell's safety devices tested monthly.
+- **Maintenance:** suction cups every 1,000 hours; robot reducer grease every 10,000 hours (*estimate*); the cell's safety devices tested monthly.
 - **Hazards:** the robot's reach; falling cases.
 
 #### SW-414 stretch wrapper and PL-415 pallet labeller
@@ -794,16 +794,33 @@ Few failure rates are published openly. Running motor-driven pumps fail to run a
 
 ## Planned maintenance
 
-Planned maintenance comes due by run hours, cycles or the calendar, whichever is first, and raises a work order a set time ahead (a week for calendar tasks, 10% of the interval for hours and cycles, *estimate*). Condition-based tasks come due when a reading crosses its warning limit (see the tables above). Each task names who does it.
+Planned maintenance comes due by run hours, cycles or the calendar, whichever is first, and raises a work order a set time ahead (a week for calendar tasks, 10% of the interval for hours and cycles, *estimate*). Condition-based tasks come due when a reading crosses its warning limit (see the tables above). Each task names who does it. The table holds every planned task in the machines' data sheets, so the simulation can raise each one; consumables such as label rolls, ink, film and caps are changed when the machine warns, not on a plan.
 
 | Interval | Machine | Task | By | Source |
 | --- | --- | --- | --- | --- |
+| Before each use | U-101 hoses | Inspect | Operator | *Estimate* |
+| Each delivery | TK-111 to TK-113 | Level against the delivery's mass | Automatic | *Estimate* |
+| Each batch | WD-301 | Metered mass against the receiving vessel's load cells | Automatic | *Estimate* |
+| Each batch | AT-323 | Compare with the lab's Brookfield reading | Quality | *Estimate* |
 | Each shift | Packaging line | Clean guides, sensors and lenses; checkweigher reject test with a test pack, 20 passes | Operator | [Thermo Fisher][checkweigher] |
 | Each shift | All pumps with seals | Seal and leak round | Operator | *Estimate* |
 | Hourly and at each changeover | CP-404 | Torque audit of every head | Quality | *Estimate* |
+| Daily | QC-371 | Check the balance | Quality | *Estimate* |
 | Daily or at each product change | CW-407 | Calibration | Quality | [Thermo Fisher][checkweigher] |
+| At each changeover | VI-408 | Check the reference images | Quality | *Estimate* |
+| At each product changeover | F-331 | Change the bag | Operator | *Estimate* |
+| At each ribbon change | PL-415 | Clean the printhead | Operator | *Estimate* |
 | Every 24 h or at 1.0 to 1.2 bar | F-201 | Backwash (automatic) | Automatic | [Chemical Engineering][mmf-backwash] |
 | Weekly | AT-311, AT-324 | Two-point pH calibration | Technician | *Estimate*; Yokogawa calibrates at most monthly in clean service ([Yokogawa][ph-yokogawa]) |
+| Weekly | WW-601 pH probes | Two-point pH calibration | Technician | *Estimate* |
+| Weekly | FL-403 | Check each head's weigh cell with test weights | Technician | *Estimate* |
+| Weekly | U-115 | Check the scale with a test weight | Technician | *Estimate* |
+| Weekly | SF-202 | Top up the salt | Operator | *Estimate* |
+| Weekly | CD-406 | Clean the printhead | Operator | *Estimate* |
+| Weekly | CE-410, PK-411, CS-412 | Clean the glue nozzles | Operator | *Estimate* |
+| Weekly | SW-414 | Clean the pre-stretch rollers | Operator | *Estimate* |
+| Weekly | TK-361, TK-362, TK-363 | Clean in place, unless a product change cleaned them that week | Operator | *Estimate* |
+| Weekly | PLC-801, SIS-802 and the other controllers | Back up every program | Technician | *Estimate* |
 | Weekly | TK-205 loop | Microbe samples at each point of use | Quality | [Lab Manager][usp-water] |
 | Weekly | Eyewash and safety showers | Activate each | Operator | [ISEA][eyewash] |
 | Every 40 h of running | LB-405 | Clean the adhesive roller | Operator | [UNITEC-D labeller guide][unitec-label] |
@@ -814,6 +831,14 @@ Planned maintenance comes due by run hours, cycles or the calendar, whichever is
 | Monthly | TK-205 loop | Hot-water sanitisation at 80 °C | Technician | *Estimate* |
 | Monthly | All pumps and agitators above 5 kW | Vibration route | Technician | *Estimate* |
 | Monthly | PZ-413 cell | Test the gate switch and light curtain | Technician | *Estimate* |
+| Monthly | TK-112 | Change the breather's desiccant | Operator | *Estimate* |
+| Monthly | TK-121 to TK-124 | Check the load cells with a test weight | Technician | *Estimate* |
+| Monthly | WT-311, WT-321 | Check the load cells against a metered water charge | Technician | *Estimate* |
+| Monthly | WD-301 | Meter verification by the meter's own check | Technician | [Emerson][micromotion-smv]; interval *estimate* |
+| Monthly | CP-404 | Check the clutches | Technician | *Estimate* |
+| Monthly | CV-409 | Check the chains for wear | Technician | *Estimate* |
+| Monthly | CIP-501 | Calibrate the conductivity probes | Technician | *Estimate* |
+| Monthly | WW-601 | Service the flotation skimmer | Technician | *Estimate* |
 | Every 1,000 h | LB-405 | Full audit | Technician | [UNITEC-D labeller guide][unitec-label] |
 | Every 1,000 h | PZ-413 | Change gripper cups | Technician | *Estimate* |
 | Every 2,000 h or yearly | AC-701 | Coolant filter, separator, air filter; check the 109 °C switch | Technician | [Ingersoll Rand manual][ir-manual] |
@@ -823,19 +848,39 @@ Planned maintenance comes due by run hours, cycles or the calendar, whichever is
 | Quarterly | CH-711 | Clean condenser coils | Technician | *Estimate* |
 | Every six months | E-722 | Inspect, clean on condition | Technician | [Paul Mueller][phe-mueller] |
 | Every six months | U-101 | Coupling seals | Technician | *Estimate* |
+| Every six months | TK-205 | Change the vent filter | Technician | *Estimate* |
+| Every six months | F-331 | Renew the lid seal | Technician | *Estimate* |
+| Every six months | AR-402 | Change the point-of-use filters, sooner on differential pressure | Technician | *Estimate* |
+| Every six months | CH-711 | Check the glycol strength | Technician | *Estimate* |
+| Every six months | EL-731 | Test the UPS battery | Technician | *Estimate* |
+| Each autumn | TK-113 | Check the heat tracing and its current | Technician | *Estimate* |
 | Every 8,000 h or two years | AC-701 | Coolant change | Technician | [Ingersoll Rand manual][ir-manual] |
+| Every 8,000 h | DA-341 | Vacuum pump bearings and seal water | Technician | *Estimate* |
 | Every 8,000 to 10,000 h or yearly | UV-204 | Lamp | Technician | [UNH][uv-guide], [Sanitron][uv-sanitron] |
 | Every 10,000 h or two years | A-311, A-321 | Gear oil (mineral) | Technician | [Flender][flender] |
+| Every 10,000 h | PZ-413 | Grease the robot's reducers | Technician | *Estimate* |
 | About 11,000 h | Motors with 6314 bearings | Regrease, halved in hostile conditions | Technician | [EC&M][regrease] |
 | Up to 14,000 h | CD-406 | Core service | Technician | [Videojet 1000 Line][videojet] |
 | Every 16,000 h or four years | AC-701 | Motor bearings | Technician | [Ingersoll Rand manual][ir-manual] |
 | Yearly | All instruments that judge product | Calibration with a certificate | Technician | *Estimate* |
-| Yearly | All safety functions | Proof test, and lockout procedures inspected | Technician and supervisor | [API 2350][api2350], OSHA 1910.147(c)(6) ([OSHA][osha-loto]) |
+| Yearly | All safety functions, TSH-723 among them | Proof test, and lockout procedures inspected | Technician and supervisor | [API 2350][api2350], OSHA 1910.147(c)(6) ([OSHA][osha-loto]) |
 | Yearly | WD-301 valves | Stroke test and signature | Technician | [AIChE, Beall][stiction] |
 | Yearly | U-101 hoses | Pressure test | Technician | *Estimate* |
-| Every two years | Bulk, holding and process vessels | Internal inspection under a confined-space permit | Technician and supervisor | *Estimate* |
+| Yearly | TK-111, TK-112 | Pressure test the heating coils | Technician | *Estimate* |
+| Yearly | F-201 | Top up the media | Technician | *Estimate* |
+| Yearly | TK-121 to TK-124 pumps | Service | Technician | *Estimate* |
+| Yearly | UN-401 drive chain, CV-409 gearmotors | Service | Technician | *Estimate* |
+| Yearly | CE-410, PK-411, CS-412 | Clean the hot-melt tank | Technician | *Estimate* |
+| Yearly | SW-414 | Turntable bearings | Technician | *Estimate* |
+| Yearly | CH-711 | Refrigerant leak check | Technician | *Estimate* |
+| Yearly | HW-721 | Burner service | Technician | *Estimate* |
+| Yearly | EL-731 | Thermographic survey of the switchboards | Technician | *Estimate* |
+| Every two years | U-101 hoses | Replace | Technician | *Estimate* |
+| Every two years | Bulk, holding and process vessels | Internal inspection under a confined-space permit, with CIP-501's spray balls checked | Technician and supervisor | *Estimate* |
+| Every three years | PLC-801, SIS-802 and the other controllers | Replace the batteries | Technician | *Estimate* |
 | Three to five years | RO-203 | Membranes | Technician | *Estimate* |
-| On condition | Seals, bags, RO cleaning, E-722 cleaning, chains | When the reading crosses its warning limit | Technician | Tables above |
+| Five to seven years | SF-202 | Resin | Technician | *Estimate* |
+| On condition | Seals, pump bearings, bags, TK-131's cartridge, pH electrodes, RO cleaning, E-722 cleaning, chains | When the reading crosses its warning limit | Technician | Tables above |
 
 ## Downtime by cause
 
