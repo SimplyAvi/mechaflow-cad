@@ -165,7 +165,7 @@ export const handAssist: Actions = {
       await expect(grab(page)).toHaveAttribute('data-step', 'worn');
       await expect(grab(page)).toContainText('Nothing is powered');
       await expect(grab(page)).toContainText('a soft-lined ring on each finger');
-      await expect(grab(page)).toContainText('nothing crosses the palm');
+      await expect(grab(page)).toContainText('nothing sits in the palm or under the wrist');
       // Each piece the narration names is labelled in the view; one that would cover another would be left out.
       for (const label of ['Forearm piece, one print', 'Constant-force springs', 'Back-of-hand piece', 'Finger rings, soft-lined', 'Cables', 'Thumb strap']) {
         await expect(page.locator('.hand-labels').getByText(label, { exact: true })).toBeVisible();
@@ -227,7 +227,7 @@ export const handAssist: Actions = {
       await sentence(page, 3);
       await check(page, 'Effort to close the hand').hover();
       await sentence(page, 4);
-      await check(page, 'Nothing in the palm').hover();
+      await check(page, 'Nothing in the palm or under the wrist').hover();
     },
     check: async ({ page, expect }) => {
       await expect(panel(page)).toContainText(ALL_PASS);
@@ -237,7 +237,7 @@ export const handAssist: Actions = {
       await expect(check(page, 'Springs open the hand')).toContainText('relaxed wrist’s own pull');
       // The narration says closing the hand takes less than one newton at a middle ring.
       await expect(check(page, 'Effort to close the hand')).toContainText(/takes up to 0\.\d\d N at a middle ring/);
-      await expect(check(page, 'Nothing in the palm')).toContainText('Pass');
+      await expect(check(page, 'Nothing in the palm or under the wrist')).toContainText('Pass');
     },
   },
 

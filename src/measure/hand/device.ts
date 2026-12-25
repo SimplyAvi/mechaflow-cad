@@ -2,9 +2,9 @@
  * takes through them, for any pose of the wrist and fingers. Geometry only: what that means for force and skin is in
  * assist.ts.
  *
- * Everything rides on the back of the hand and arm, and nothing crosses the palm. Each finger's cable is tied to a ring
- * on its middle bone and rises from it, nearly square to the finger, over a small pulley at the tip of a tine that
- * stands out over the finger from the cover of the back-of-hand piece. From there it runs back along under the tine into
+ * Everything rides on the back of the hand, wrist and arm, and nothing sits in the palm or under the wrist. Each
+ * finger's cable is tied to a ring on its middle bone and rises from it, nearly square to the finger, over a small pulley
+ * at the tip of a tine that stands out over the finger from the cover of the back-of-hand piece. From there it runs back along under the tine into
  * the channel under the cover, under a second small pulley in the bridge at the wrist end, over the back of the wrist
  * and through the end wall of the spring housing on the back of the forearm piece, round a pulley that a constant-force
  * spring pulls toward the elbow, and back to the end wall, where it is tied. The pulley halves the cable's travel, so
@@ -20,7 +20,7 @@ import parts from '../../../data/standard-parts.seed.json';
 import type { MeasuredReference } from '../../precision/documents';
 import { armShape, AXIS_HEIGHT_MM, ovalPoint, type Oval } from '../armShape';
 import { bandAlong, cuffLayout, type CuffLayout, type CuffSettings } from '../cuff';
-import { backHeightMm, backOfHandSkin, outsideOval, skinSpan } from './fit';
+import { backHeightMm, backOfHandSkin, outsideOval, palmOutline, skinSpan } from './fit';
 import { WRIST_EXTENSION_MAX_DEG } from './myoJoints';
 import { FINGERS, at, poseHand, toRadians, type Digit, type Finger, type HandModel, type HandPose, type PosedHand, type Segment } from './handShape';
 
@@ -60,6 +60,9 @@ export const SHEAVE_ITEM_ID = 'bearing-683zz';
 export const SHEAVE = parts.bearings.find(bearing => bearing.itemId === SHEAVE_ITEM_ID)!;
 /** How far a cable's middle runs from a small pulley's axle: over its outer ring. */
 export const sheaveRimMm = (cableMm: number) => (SHEAVE.outerMm + cableMm) / 2;
+/** A small pulley's pocket, with room either side of it, and the fork round it, as wide as the pin it turns on is long. */
+export const SHEAVE_POCKET_MM = SHEAVE.widthMm + 2 * PIECE.sheaveClearMm;
+export const SHEAVE_FORK_MM = SHEAVE_POCKET_MM + 2 * PIECE.sheaveCheekMm;
 
 /** The cable: braided HMPE from the library. */
 export const CABLE_ITEM_ID = 'cable-amsteel-blue-7-64';
@@ -604,6 +607,117 @@ export function wristClearance(layout: DeviceLayout, downRad: number, upRad: num
     }
   }
   return worst;
+}
+
+/** The strap's ends along the back-of-hand piece are kept this share of its length in from either end. */
+const STRAP_END = 0.2;
+/** The thumb's strap: from the top of its ring, over the back of the web between the thumb and the index finger, to the
+ * outside of the back-of-hand piece's edge above the thumb's side, level with the ring along the piece. Tied there, not
+ * round the little-finger edge, it never crosses the palm. */
+export function thumbStrap(layout: DeviceLayout, posed: PosedHand): [Vector3, Vector3] {
+  const ring = layout.rings.find(item => item.role === 'thumb')!;
+  const top = new Vector3(-(ring.fromMm + ring.lengthMm / 2), 0, ring.outerMm / 2).applyMatrix4(posed.thumb[ring.segment]!);
+  const { handPiece } = layout;
+  const piece = posed.hand.clone().multiply(new Matrix4().makeRotationZ(handPiece.turnRad).setPosition(handPiece.originX, 0, AXIS_HEIGHT_MM));
+  const along = top.clone().applyMatrix4(piece.clone().invert()).x;
+  const xMm = Math.min((1 - STRAP_END) * handPiece.lengthMm, Math.max(STRAP_END * handPiece.lengthMm, along));
+  const [u, v] = ovalPoint(handPiece.oval, handPiece.shellDeg[1] * DEG, PIECE.handGapMm + PIECE.handWallMm);
+  return [top, new Vector3(xMm, layout.ulnar * u, v).applyMatrix4(piece)];
+}
+
+/** How much of a strap, in the world with the hand posed so, runs under the palm or the wrist, mm: below the hand's
+ * middle and between the skin's sides there. */
+export function strapInPalmMm(layout: DeviceLayout, posed: PosedHand, strap: [Vector3, Vector3]): number {
+  const { model } = layout, toHand = posed.hand.clone().invert();
+  const [a, b] = strap.map(point => point.clone().applyMatrix4(toHand)) as [Vector3, Vector3];
+  const steps = 40;
+  let insideMm = 0;
+  for (let i = 0; i < steps; i++) {
+    const point = a.clone().lerp(b, (i + 0.5) / steps);
+    if (point.x < model.palm.knuckleX || point.z >= AXIS_HEIGHT_MM) continue;
+    const sides = palmOutline(model, Math.min(0, point.x)).filter(skin => skin.z < 0).map(skin => skin.y);
+    if (point.y >= Math.min(...sides) && point.y <= Math.max(...sides)) insideMm += a.distanceTo(b) / steps;
+  }
+  return insideMm;
+}
+
+/** One of the assist's cable parts, at the pose it sits lowest in, for `backClearance`. */
+export interface BackReading {
+  part: 'cable' | 'tine pulley' | 'bridge pulley' | 'channel cover' | 'bridge' | 'spring housing' | 'spring' | 'coil pulley';
+  finger: Finger | null;
+  /** What it lies over, and how far it stands above that one's middle toward the back, mm: negative is on the palm side,
+   * or under the wrist. A finger's middle is its bones' axis, the hand's and the forearm's their middle line, the wrist's
+   * the middle line halfway between the two as it bends. */
+  over: 'finger' | 'hand' | 'wrist' | 'forearm';
+  heightMm: number;
+  /** The pose it sits lowest at, or null for a part fixed to its piece, which every pose carries with it. */
+  pose: { wristRad: number; closure: number } | null;
+}
+
+/** The lowest any cable, or any part a cable runs through or is pulled by, sits toward the palm, from the wrist bent down
+ * by `downRad` to raised by `upRad`, with the fingers straight, half closed and closed: the pulleys and the pins they
+ * turn on, the cover over the channel, the bridge, the spring housing, each spring's coil and strip, and the pulley it
+ * pulls, at both ends of its travel. */
+export function backClearance(layout: DeviceLayout, downRad: number, upRad: number): BackReading {
+  const { model, handPiece, housing } = layout, handOut = PIECE.handGapMm + PIECE.handWallMm;
+  let lowest: BackReading = { part: 'cable', finger: null, over: 'hand', heightMm: Infinity, pose: null };
+  const read = (reading: BackReading) => { if (reading.heightMm < lowest.heightMm) lowest = reading; };
+  const fixed = (part: BackReading['part'], finger: Finger | null, over: BackReading['over'], heightMm: number) => read({ part, finger, over, heightMm, pose: null });
+  // A piece's sides are where it meets the shell under it, the lowest it reaches round the arm.
+  const sides = (oval: Oval, spanDeg: [number, number], out: number) => Math.min(...spanDeg.map(direction => ovalPoint(oval, direction * DEG, out)[1]));
+  fixed('channel cover', null, 'hand', sides(handPiece.oval, handPiece.coverDeg, handOut));
+  fixed('bridge', null, 'hand', sides(handPiece.oval, handPiece.bridge.spanDeg, handOut));
+  for (const section of housing.sections) fixed('spring housing', null, 'forearm', sides(section.oval, section.spanDeg, section.floorMm));
+  // A small pulley's outer ring turns in the plane of its frame's first and third columns, on a pin along the second
+  // that is as long as its fork is wide.
+  const sheave = (frame: Matrix4) => {
+    const e = frame.elements;
+    return e[14]! - AXIS_HEIGHT_MM - Math.max(SHEAVE.outerMm / 2 * Math.hypot(e[2]!, e[10]!), SHEAVE_FORK_MM / 2 * Math.abs(e[6]!));
+  };
+  const hook = housing.fromMm + PIECE.capMm + housing.lengthMm;
+  for (const finger of FINGERS) {
+    fixed('tine pulley', finger, 'hand', sheave(handPiece.pulleys[finger].tip));
+    fixed('bridge pulley', finger, 'hand', sheave(handPiece.pulleys[finger].bridge));
+    for (const slideMm of [0, housing.travelMm]) {
+      fixed('spring', finger, 'forearm', coilMiddle(layout, finger, slideMm).z - AXIS_HEIGHT_MM - layout.coil.outsideMm / 2);
+      fixed('coil pulley', finger, 'forearm', pulleyMiddle(layout, finger, slideMm).z - AXIS_HEIGHT_MM - PULLEY.outerMm / 2);
+      for (const point of pulleyRun(layout, finger, slideMm)) fixed('cable', finger, 'forearm', point.z - AXIS_HEIGHT_MM);
+    }
+    // The strip runs along the slot's floor from the coil to where it hooks round the floor at the elbow end.
+    const slot = housing.slots[finger];
+    fixed('spring', finger, 'forearm', slot.floorMm + Math.min(0, slot.slope * (hook - housing.fromMm)));
+  }
+  const toWristAxis = new Matrix4().makeTranslation(model.wristAxis.x, model.wristAxis.y, model.wristAxis.z);
+  const fromWristAxis = toWristAxis.clone().invert();
+  const steps = 6, samples = 8;
+  for (let i = 0; i <= steps; i++) {
+    const wristRad = downRad + (upRad - downRad) * i / steps;
+    for (const closure of [0, 0.5, 1]) {
+      const posed = poseHand(model, poseAt(model, wristRad, closure));
+      const wrist = posed.forearm.clone().multiply(toWristAxis).multiply(new Matrix4().makeRotationY(wristRad / 2)).multiply(fromWristAxis);
+      const [toHand, toWrist, toForearm] = [posed.hand, wrist, posed.forearm].map(frame => frame.clone().invert()) as [Matrix4, Matrix4, Matrix4];
+      const middle = (frame: Matrix4) => (point: Vector3) => point.clone().applyMatrix4(frame).z - AXIS_HEIGHT_MM;
+      for (const finger of FINGERS) {
+        const { points, tipAt, leavesHandAt, capAt } = cablePath(layout, finger, posed);
+        // From the tie over the middle knuckle to the tine's pulley the cable lies over the finger, on the outside of
+        // the middle knuckle's bend: it is on the back if it is above either bone's axis.
+        const bones = posed.fingers[finger].slice(0, 2).map(frame => frame.clone().invert());
+        const overFinger = (point: Vector3) => Math.max(...bones.map(bone => point.clone().applyMatrix4(bone).z));
+        const runs: [number, number, BackReading['over'], (point: Vector3) => number][] = [
+          [0, tipAt, 'finger', overFinger], [tipAt, leavesHandAt, 'hand', middle(toHand)],
+          [leavesHandAt, capAt, 'wrist', middle(toWrist)], [capAt, points.length - 1, 'forearm', middle(toForearm)],
+        ];
+        for (const [from, to, over, height] of runs) {
+          for (let k = from; k < to; k++) {
+            for (let s = 0; s <= samples; s++) {
+              read({ part: 'cable', finger, over, heightMm: height(points[k]!.clone().lerp(points[k + 1]!, s / samples)), pose: { wristRad, closure } });
+            }
+          }
+        }
+      }
+    }
+  }
+  return lowest;
 }
 
 export { at };

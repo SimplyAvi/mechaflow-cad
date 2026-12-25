@@ -29,7 +29,8 @@ import { CUFF_MATERIALS, cuffPart, cuffPlacement, cuffSettingsOf, isCuffEdited, 
 import { drawnAs, madeAs } from '../handEdits';
 import { ASSIST_DEFAULTS, assistLayout, CABLE_ALLOWED_N, handAssist, settingsProblem, SKIN, SPRINGS, type AssistFigures, type HandAssistSettings } from './assist';
 import {
-  CABLE_ITEM_ID, coilMiddle, frameOf, HOUSING_CORNERS, PIECE, poseAt, PULLEY, PULLEY_ITEM_ID, pulleyEndsAt, pulleyMiddle, SHEAVE, SHEAVE_ITEM_ID, sheaveRimMm,
+  CABLE_ITEM_ID, coilMiddle, frameOf, HOUSING_CORNERS, PIECE, poseAt, PULLEY, PULLEY_ITEM_ID, pulleyEndsAt, pulleyMiddle, SHEAVE, SHEAVE_FORK_MM, SHEAVE_ITEM_ID,
+  SHEAVE_POCKET_MM, sheaveRimMm,
   slotDirection, TINE, WRIST_DOWN_DEG, wornCuff, type DeviceLayout, type FrameName, type RingPlace,
 } from './device';
 import { FINGERS, fingerNames, handModel, handProblem, poseHand, type Digit, type Finger } from './handShape';
@@ -314,9 +315,6 @@ const liningAt = (place: RingPlace) => new Matrix4().makeTranslation(-(place.fro
 const handRound = (layout: DeviceLayout): Round => ({ oval: layout.handPiece.oval, mirror: layout.ulnar, liftMm: layout.handPiece.liftMm });
 const handOut = PIECE.handGapMm + PIECE.handWallMm;
 
-/** A small pulley's pocket, with room either side of it, and the fork round it, as wide as the pin it turns on is long. */
-const SHEAVE_POCKET_MM = SHEAVE.widthMm + 2 * PIECE.sheaveClearMm;
-const SHEAVE_FORK_MM = SHEAVE_POCKET_MM + 2 * PIECE.sheaveCheekMm;
 /** The pin each small pulley turns on: a hardened dowel through the bearing's bore, as long as the fork is wide. */
 const SHEAVE_PIN: PinReference = { component: 'pin', type: 'dowel-hardened', diameterMm: SHEAVE.boreMm, lengthMm: SHEAVE_FORK_MM, grade: 'hardened' };
 export const SHEAVE_PIN_ITEM_ID = pinItemId(SHEAVE_PIN);
@@ -880,7 +878,7 @@ export function rationale(group: PieceGroup, layout: DeviceLayout, figures: Assi
   switch (group) {
     case 'rings': return [
       `A ring on the middle bone of each finger with an eyelet on top that the cable is tied to. From there the cable rises to a tine on the back-of-hand piece, so the first bone needs no ring.`,
-      `Each ring is ${mm(PIECE.ringWallMm)} thick round a ${mm(PIECE.linerMm)} lining, with ${mm(PIECE.easeMm)} of ease so the lining slides in. A thumb ring holds the thumb out of the way, strapped to the back-of-hand piece with hook-and-loop.`,
+      `Each ring is ${mm(PIECE.ringWallMm)} thick round a ${mm(PIECE.linerMm)} lining, with ${mm(PIECE.easeMm)} of ease so the lining slides in. A thumb ring holds the thumb out of the way, strapped with hook-and-loop over the back of the web to the back-of-hand piece’s edge above the thumb’s side.`,
       'They print standing on end, with no support.', ...common,
     ];
     case 'ring-linings': return [
@@ -889,7 +887,7 @@ export function rationale(group: PieceGroup, layout: DeviceLayout, figures: Assi
       ...LINING_CARE.slice(0, 1), ...LINING_CARE.slice(1), ...common,
     ];
     case 'hand-piece': return [
-      `A shell over the back of the hand and round its little-finger edge, ending on the line of the knuckles, ${mm(layout.handPiece.lengthMm)} long. Each cable rises from its finger’s middle ring over a small pulley at the tip of a tine on the cover, ${mm(TINE.aboveMm)} above the ring’s tie, so it turns the knuckle with a long lever. It runs back under the tine into the channel under the cover, up through a bridge at its wrist end and under a second pulley there, in a fork standing ${mm(bridge.heightMm)} tall on the bridge, over the back of the wrist and into the springs on the back of the forearm piece. Nothing crosses the palm.`,
+      `A shell over the back of the hand and round its little-finger edge, ending on the line of the knuckles, ${mm(layout.handPiece.lengthMm)} long. Each cable rises from its finger’s middle ring over a small pulley at the tip of a tine on the cover, ${mm(TINE.aboveMm)} above the ring’s tie, so it turns the knuckle with a long lever. It runs back under the tine into the channel under the cover, up through a bridge at its wrist end and under a second pulley there, in a fork standing ${mm(bridge.heightMm)} tall on the bridge, over the back of the wrist and into the springs on the back of the forearm piece. Nothing sits in the palm or under the wrist.`,
       `Each small pulley is a ${SHEAVE.designation} ball bearing, ${SHEAVE.boreMm} × ${SHEAVE.outerMm} × ${SHEAVE.widthMm} mm, on a ${SHEAVE.boreMm} × ${SHEAVE_FORK_MM} mm hardened dowel pin pressed through the printed cheeks either side: ${2 * FINGERS.length} of each for a hand. The bridge’s forks stand too close together for a pin to go in from the side: each goes in with its pulley from the wrist end, along a slot in one cheek, and is then pressed across into the other. Rolling, each takes about ${Math.round((1 - PULLEY_EFFICIENCY.bearing) * 100)}% of the pull, less than the cable would lose sliding round so sharp a turn, so a lighter spring opens the hand and gripping presses less. That share is a sheave table’s figure for pulleys many times the cord’s width; at this size it is not measured.`,
       `The springs pull the cables back toward the elbow, which straightens the fingers. The wearer closes the hand by gripping against them, with up to ${figures.closeN.toFixed(2)} N at a middle ring, and letting go lets them open it again. The bridge holds the cables off the back of the wrist as it bends down to ${Math.abs(WRIST_DOWN_DEG)}°.`,
       'The cover snaps over the channel after the cables are laid in, so a cable can be replaced. Both print standing on end: the cover on its wrist end with no support, every face of each tine that looks back toward the cover leaning no more than 40° from upright and each pin’s hole roofed to a point toward the tip, and the curved shell with support where the printing check marks overhangs, as the cuff does.',
