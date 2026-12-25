@@ -3394,9 +3394,9 @@ const blockByKeyboard = async (context: StepContext): Promise<void> => {
   const { page, expect } = context;
   await openWorkspace(context);
   await expect(page.getByRole('button', { name: 'New part' }).first()).toBeEnabled();
-  // The header's five controls (project, purpose, fabrication lookup, help, cockpit), then
+  // The header's six controls (project, purpose, fabrication lookup, help, plant simulation, cockpit), then
   // the whole ribbon as one stop, walked with arrows.
-  for (let stop = 0; stop < 6; stop++) await page.keyboard.press('Tab');
+  for (let stop = 0; stop < 7; stop++) await page.keyboard.press('Tab');
   const ribbon = page.getByRole('toolbar', { name: 'CAD commands' });
   await expect(ribbon.getByRole('button', { name: 'New design…' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
