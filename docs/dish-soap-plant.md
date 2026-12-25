@@ -1126,13 +1126,13 @@ Option A was chosen when the preview was reviewed, with the others inside it:
 - **Every view** carries a line saying in words what is happening and one button for the signed-in role's next step, so the next step is never in doubt.
 - **Narrow windows:** below about 1,100 px the packaging line folds under the process and the faceplate becomes a sheet from the bottom.
 
-A was chosen because it explains itself to a newcomer and a video viewer at once; it shows a failure where it happens (a stopped monoblock and the empty bottles backing up before it are one picture); it is ISA-101's Level 1, the way real overviews in Ignition, WinCC Unified and AVEVA's library are built; and B, C and D each lose least as a drawer or a tab inside it. The plant view's frame belongs to the shared plant layer, which the car plant uses too; if the shared frame settles on another layout, the soap plant keeps the flow as its Level 1 drawing inside it.
+A was chosen because it explains itself to a newcomer and a video viewer at once; it shows a failure where it happens (a stopped monoblock and the empty bottles backing up before it are one picture); it is ISA-101's Level 1, the way real overviews in Ignition, WinCC Unified and AVEVA's library are built; and B, C and D each lose least as a drawer or a tab inside it. The plant view's frame belongs to the shared plant layer, which the car plant uses too; [The shared plant screen](#the-shared-plant-screen) says how much of A that frame already holds and what it still needs.
 
 ## How the plant maps onto the shared plant layer
 
 The dish soap plant is built on the shared plant simulation layer in `src/plant/sim/`, the same seeded discrete-event engine the car plant uses. There is one engine, never a second one. Each plant registers in `src/plant/plants/index.ts`; this one's id is `dish-soap`, so it opens at `?workspace=plant&plant=dish-soap`.
 
-**What this mapping was checked against.** The layer is not yet on `main`. It was read on the branch that builds the car plant, at the commit that adds the tests for safety cells, quality checks and a plant in litres. There a plant is a `PlantDefinition` of areas, buffers, sources, stations, sinks and people. A station takes from its input buffers each cycle and makes units into its output buffer, and is starved when an input is empty and blocked when its output is full. Its equipment carries wear signals with a warning level and a limit, and failure modes that are wear-driven, random or jams. A failure raises an alarm and a work order that goes through lockout, repair, verification and an approved restart. Seven roles act within their permissions, and a simulated crew takes the steps nobody at the screen may. The figures give OEE and downtime by station and status. The layer's own test runs a lemonade plant measured in litres whose batches wait for a quality release, so a liquid plant already runs on it. Names below are the layer's; where the layer changes before this plant is built, this section is corrected to match.
+**What this mapping was checked against.** The layer is not yet on `main`. It was read on the branch that builds the car plant, at the commit that describes the plant simulation, the car plant and its roles; the engine's model is unchanged there since the commit that adds the tests for safety cells, quality checks and a plant in litres. There a plant is a `PlantDefinition` of areas, buffers, sources, stations, sinks and people. A station takes from its input buffers each cycle and makes units into its output buffer, and is starved when an input is empty and blocked when its output is full. Its equipment carries wear signals with a warning level and a limit, and failure modes that are wear-driven, random or jams. A failure raises an alarm and a work order that goes through lockout, repair, verification and an approved restart. Seven roles act within their permissions, and a simulated crew takes the steps nobody at the screen may. The figures give OEE and downtime by station and status. The layer's own test runs a lemonade plant measured in litres whose batches wait for a quality release, so a liquid plant already runs on it. The same branch has the shared plant screen in `src/plant/view/`, described in its `docs/plant-simulation.md`; [The shared plant screen](#the-shared-plant-screen) says how option A sits in it. Names below are the layer's; where the layer changes before this plant is built, this section is corrected to match.
 
 ### Concept by concept
 
@@ -1196,9 +1196,22 @@ The dish soap plant is built on the shared plant simulation layer in `src/plant/
 
 The layer's seven roles hold the five in [People in the loop](#people-in-the-loop): operator, maintenance technician, quality inspector, shift supervisor and administrator are the layer's own, and the layer's plant engineer sets up drills. The soap plant leaves out the layer's team leader, since its shift is small enough for the supervisor to approve restarts. The layer already enforces the restart rule the soap plant follows: a technician verifies a repair, a supervisor approves the restart, and an operator restarts. What the layer does not yet have is listed below as additions 4, 7, 10 and 12: quality's hold, rework and reject decisions on lots, shelving, bypass permits and the shift log.
 
+### The shared plant screen
+
+The layer's screen already holds most of option A. Its floor map is A's Level 1 drawing, its station panel is A's faceplate, its alarm, work order and quality panels hold what B's drawer shows, its shift figures are C's strip, and its "What is going on" sentences and "Your next step" buttons are A's line and next button. A "Waiting for someone else" list names whose turn it is, with an Act as button that switches to that person.
+
+| Option A needs | The shared screen at the commit above | Change |
+| --- | --- | --- |
+| The process above and the packaging line below, utilities underneath | The floor map places each station one column to the right of its furthest feeder, worked out from the plant's own flow, so the whole plant reads as one band from left to right | Addition 16 |
+| Tanks and vessels drawn with their level | Each station is a box with its state, counts and an alarm diamond; each buffer has a chip saying how full it is | Addition 16 |
+| Readings with low as well as high limits, such as low torque or a pH band | The signal meter runs from a fresh machine's value up to its limit | Addition 3 |
+| A stack light on each machine | The state in words, an icon and a colour | Addition 15 |
+| A trend of each reading on the faceplate | Shown, from the signal's recent values | None |
+| C's timeline and D's batch tab | Not yet | Addition 17, with additions 2 and 15 |
+
 ### Generic additions the layer needs
 
-Each is added to `src/plant/sim/` generically, named for what it is and never for soap, with its own tests, so the car plant can use it too.
+Each is added to `src/plant/sim/`, or for the screen to `src/plant/view/`, generically, named for what it is and never for soap, with its own tests, so the car plant can use it too.
 
 1. **A density on each material**, so a tank measured in kilograms also shows litres and how full it is by volume.
 2. **Batch phases and states in the ISA-88 sense.** A batch station's cycle split into phases (charge, agitate, dose until a reading is reached, hold, sample and wait, transfer), each with its own time or end condition, and the states held, restarting, stopping, stopped, aborting and aborted, so a batch can be held mid-phase and resumed.
@@ -1215,6 +1228,8 @@ Each is added to `src/plant/sim/` generically, named for what it is and never fo
 13. **Energy and water meters**, per station, totalled per batch, shift and tonne.
 14. **Output in the units people sell.** A unit may hold a number of sold units (a case holds 12 bottles, a pallet 1,296), so output against plan and OEE's counts read in bottles wherever the line ends.
 15. **Downtime by cause and a stack light per station.** Faulted time split by the work order's timeline into waiting for a technician, repair and waiting for a part; planned stops split by their reason; and one stack light colour per station derived from its status and alarms, in the precedence of [What every machine shows](#what-every-machine-shows).
+16. **A floor drawn in rows and by kind.** An area may start a new row of the floor map, so a plant whose areas feed each other from top to bottom reads as one drawing rather than one long line; a station or buffer may say how it is drawn, so a tank or vessel shows its level; and a flow from one row to another is drawn as a line between them.
+17. **A history of states and batches.** Every change of a station's status kept with its time, so a timeline can show the shift as bands, and each batch's phases and results kept with their times, so a batch view can show where each batch is and what went into it.
 
 The layer already covers what the soap plant needs beyond these: tanks in litres or kilograms, batches held for a quality release, a liquid filled into counted bottles, assemblies from two inputs, safety cells with stop categories, wear signals with warnings, random failures and jams, defects found by inspection with rejects and rework, routines, work orders with lockout and verification, role permissions, the simulated crew, drills, seeded replay and OEE.
 
