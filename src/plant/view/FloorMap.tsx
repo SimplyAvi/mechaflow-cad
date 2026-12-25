@@ -1,7 +1,7 @@
 /* The plant floor from above as a flow: each station a box showing its state in words and icon, the buffers between
  * them with what they hold, and the shops they sit in. A station is picked by clicking it or pressing Enter on it. */
 import type { KeyboardEvent } from 'react';
-import { level, statusNames, type BufferDef, type Simulation, type StationDef } from '../sim';
+import { level, sees, statusNames, type BufferDef, type RoleId, type Simulation, type StationDef } from '../sim';
 import { layoutFloor } from './layout';
 import { STATUS_LOOK } from './look';
 
@@ -15,6 +15,8 @@ const RIGHT = 116;
 
 interface Props {
   sim: Simulation;
+  /** The role of the person at the screen: only a role that sees alarms sees each station's count of them. */
+  role: RoleId;
   selected: string | null;
   onSelect: (station: string) => void;
 }
@@ -22,7 +24,7 @@ interface Props {
 const amount = (buffer: BufferDef, value: number): string =>
   buffer.measure === 'count' ? `${Math.round(value)}/${buffer.capacity}` : `${Math.round(value).toLocaleString('en')} ${buffer.measure === 'litre' ? 'L' : 'kg'}`;
 
-export function FloorMap({ sim, selected, onSelect }: Props) {
+export function FloorMap({ sim, role, selected, onSelect }: Props) {
   const def = sim.def;
   const { placed, columns, rows } = layoutFloor(def);
   const at = new Map(placed.map(item => [item.station.id, { x: LEFT + item.column * COLUMN, y: TOP + item.row * ROW }]));
@@ -128,7 +130,7 @@ export function FloorMap({ sim, selected, onSelect }: Props) {
         const run = sim.stations[station.id];
         const look = STATUS_LOOK[run.status];
         const Icon = look.icon;
-        const alarms = sim.alarms.filter(alarm => alarm.station === station.id && alarm.active).length;
+        const alarms = sees(role, 'alarms') ? sim.alarms.filter(alarm => alarm.station === station.id && alarm.active).length : 0;
         return <g key={station.id} role="button" tabIndex={0} aria-pressed={selected === station.id}
           aria-label={`${station.name}: ${statusNames[run.status]}`} className={`plant-station tone-${look.tone}${selected === station.id ? ' is-selected' : ''}`}
           onClick={() => onSelect(station.id)} onKeyDown={pick(station)}>

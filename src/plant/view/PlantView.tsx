@@ -90,7 +90,7 @@ export default function PlantView({ search = window.location.search }: { search?
 
     <main className="plant-main">
       <div className="plant-floor-area">
-        <FloorMap sim={sim} selected={selected} onSelect={select} />
+        <FloorMap sim={sim} role={me.role} selected={selected} onSelect={select} />
         {sees(me.role, 'figures') && <Figures sim={sim} />}
       </div>
       <div className="plant-side">

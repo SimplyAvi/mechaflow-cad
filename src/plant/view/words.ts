@@ -2,7 +2,7 @@
  * which waiting steps are the person's own. Plain functions of the simulation, so anything that describes the plant can
  * use them, not only the screen. */
 import {
-  DOWN, equipmentDef, modeDef, pendingSteps, personOf, roleNames, statusNames, waitsForPerson,
+  DOWN, equipmentDef, modeDef, pendingSteps, personOf, roleNames, sees, statusNames, waitsForPerson,
   type PendingStep, type PersonDef, type Simulation, type StationStatus, type WorkOrder, type WorkOrderState,
 } from '../sim';
 
@@ -110,7 +110,8 @@ export interface StepsForPerson {
 
 export function stepsFor(sim: Simulation, personId: string): StepsForPerson {
   const me = personOf(sim, personId);
-  const waiting = pendingSteps(sim).filter(step => waitsForPerson(sim, step));
+  // A role that may not see alarms is not shown the steps that answer them either.
+  const waiting = pendingSteps(sim).filter(step => waitsForPerson(sim, step) && (step.action !== 'acknowledge' || sees(me.role, 'alarms')));
   const isMine = (step: PendingStep): boolean => (step.person ? step.person === me.id : step.roles.includes(me.role));
   return {
     mine: waiting.filter(isMine),
