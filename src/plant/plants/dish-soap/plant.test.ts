@@ -103,6 +103,8 @@ describe('a twelve-hour shift', () => {
     const rejects = (sim: Simulation): string[] => sim.log.filter(entry => entry.kind === 'reject').map(entry => entry.text);
     expect(rejects(day).length).toBeGreaterThan(0);
     expect(rejects(other)).not.toEqual(rejects(day));
+    const rejectedBottles = (sim: Simulation): number => sim.stations.checkweigher.rejected + sim.stations.vision.rejected;
+    expect(rejectedBottles(other)).not.toBe(rejectedBottles(day));
     // Which bottles are bad is chance; the recipe is not.
     expect(batchesOf(other, 'mixer')).toEqual(batchesOf(day, 'mixer'));
   });
