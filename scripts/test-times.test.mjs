@@ -67,7 +67,9 @@ function project() {
 }
 // Without vitest's own variables, so that the run inside does not take itself for one of this run's workers.
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('VITEST')));
-const testTimes = dir => spawnSync('npm', ['run', 'test:times'], { cwd: dir, env, encoding: 'utf8', shell: process.platform === 'win32' });
+// spawnSync holds the test's thread, so vitest's timeout cannot stop a stuck run: this limit, under it, does.
+const testTimes = dir => spawnSync('npm', ['run', 'test:times'],
+  { cwd: dir, env, encoding: 'utf8', timeout: 50_000, shell: process.platform === 'win32' });
 
 // Each run starts npm and a whole vitest run of its own, several seconds on a loaded runner.
 describe('npm run test:times, run the way a maintainer runs it', { timeout: 60_000 }, () => {
@@ -75,7 +77,7 @@ describe('npm run test:times, run the way a maintainer runs it', { timeout: 60_0
     const dir = project();
     try {
       const run = testTimes(dir);
-      expect(run.status, run.stderr).toBe(0);
+      expect(run.status, run.error?.message ?? run.stderr).toBe(0);
       expect(run.stdout).toContain("Wrote 2 test files' times to src/test/fileSeconds.json.");
       const written = JSON.parse(readFileSync(join(dir, record), 'utf8'));
       expect(Object.keys(written)).toEqual(['src/first.test.mjs', 'src/second.test.mjs']);
@@ -91,7 +93,7 @@ describe('npm run test:times, run the way a maintainer runs it', { timeout: 60_0
       writeFileSync(join(dir, 'src/second.test.mjs'), testFile('joins again', 'ba'));
       const before = readFileSync(join(dir, record), 'utf8');
       const run = testTimes(dir);
-      expect(run.status).toBe(1);
+      expect(run.status, run.error?.message ?? run.stderr).toBe(1);
       expect(run.stderr).toContain('src/test/fileSeconds.json is unchanged: the run did not pass: 1 test in 1 file failed.');
       expect(readFileSync(join(dir, record), 'utf8')).toBe(before);
     } finally {
