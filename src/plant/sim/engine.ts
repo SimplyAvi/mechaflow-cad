@@ -3,11 +3,10 @@
  * raises signals every cycle, a signal past its warning level asks for maintenance, and a failure stops the station
  * until people put it right (actions.ts). Events at one time run in the order they were scheduled, and every draw
  * comes from the seeded source, so a run replays exactly. */
-import type { EquipmentDef, FailureModeDef, PlantDefinition, RoleId, Seconds, SignalDef, StationDef } from './model';
-import { checkParts } from './parts';
+import { measureUnits, type BufferDef, type EquipmentDef, type FailureModeDef, type Measure, type PhaseDef, type PlantDefinition, type RoleId, type Seconds, type SignalDef, type SourceDef, type StationDef, type StationInput } from './model';
 import { seeded } from './random';
 import { ROLES } from './roles';
-import { DOWN, type ActiveFault, type Alarm, type LogEntry, type SimEvent, type Simulation, type StationRun, type StationStatus, type Unit, type WorkOrder } from './state';
+import { DOWN, type ActiveFault, type Alarm, type BatchPhase, type LogEntry, type SimEvent, type Simulation, type StationRun, type StationStatus, type Unit, type WorkOrder } from './state';
 
 const DEFAULT_CREW = { acknowledge: 30, dispatch: 60, travel: 240, lockout: 120, verify: 180, approve: 60, reset: 20, release: 600 };
 
@@ -26,6 +25,11 @@ export function checkDefinition(def: PlantDefinition): string[] {
     named(station.output.buffer, `Station ${station.id}`);
     if (station.reject) named(station.reject, `Station ${station.id}'s rejects`);
     if (station.quality?.inspects && !station.reject) problems.push(`Station ${station.id} inspects but has no reject buffer.`);
+    for (const side of station.also ?? []) {
+      named(side.buffer, `Station ${station.id}'s ${side.name.toLowerCase()}`);
+      if (!(side.quantity > 0)) problems.push(`Station ${station.id}: ${side.name.toLowerCase()} needs a quantity above zero.`);
+    }
+    problems.push(...checkPhases(station));
     for (const equipment of station.equipment) {
       const signals = new Set((equipment.signals ?? []).map(signal => signal.id));
       for (const mode of equipment.failureModes) {
@@ -37,7 +41,59 @@ export function checkDefinition(def: PlantDefinition): string[] {
       }
     }
   }
-  problems.push(...checkMachines(def));
+  problems.push(...checkBalance(def), ...checkMachines(def));
+  return problems;
+}
+
+const CLOSE = 1e-6;
+
+/** What is wrong with a station's phases: together they must be the station's whole cycle, in time and in material. */
+function checkPhases(station: StationDef): string[] {
+  if (!station.phases) return [];
+  const problems: string[] = [];
+  if (!station.phases.length) problems.push(`Station ${station.id} has an empty list of phases.`);
+  for (const phase of station.phases) {
+    if (!(phase.seconds >= 0)) problems.push(`Station ${station.id}: phase ${phase.id} needs a time of zero or more.`);
+    if (phase.steps !== undefined && !(Number.isInteger(phase.steps) && phase.steps >= 1)) problems.push(`Station ${station.id}: phase ${phase.id} needs a whole number of steps.`);
+  }
+  const seconds = station.phases.reduce((sum, phase) => sum + phase.seconds, 0);
+  if (Math.abs(seconds - station.cycleSeconds) > CLOSE) problems.push(`Station ${station.id}: its phases take ${seconds} s, its cycle ${station.cycleSeconds} s.`);
+  const taken = new Map<string, number>();
+  for (const phase of station.phases) for (const take of phase.takes ?? []) taken.set(take.buffer, (taken.get(take.buffer) ?? 0) + take.take);
+  for (const input of station.inputs) {
+    const phased = taken.get(input.buffer) ?? 0;
+    if (Math.abs(phased - input.take) > CLOSE) problems.push(`Station ${station.id}: its phases take ${round(phased)} from ${input.buffer}, its inputs ${input.take}.`);
+    taken.delete(input.buffer);
+  }
+  for (const buffer of taken.keys()) problems.push(`Station ${station.id}: a phase takes from ${buffer}, which is not one of its inputs.`);
+  return problems;
+}
+
+/** What is wrong with a plant's material balance, where it keeps one: every station must send out what it takes in. */
+function checkBalance(def: PlantDefinition): string[] {
+  const problems: string[] = [];
+  const measures = new Map(def.buffers.map(buffer => [buffer.id, buffer.measure]));
+  const piece = def.product.piece;
+  if (piece && !def.stations.some(station => station.id === piece.station)) problems.push(`The plant's ${piece.unit} is made at station "${piece.station}", which the plant does not have.`);
+  for (const station of def.stations) {
+    const out = measures.get(station.output.buffer);
+    if (station.output.contents && (!def.balance || out !== def.balance)) problems.push(`Station ${station.id} makes what its inputs held, which needs a balance in its output's measure.`);
+    if (!def.balance) continue;
+    const taken = station.inputs.reduce((sum, input) => sum + (measures.get(input.buffer) === def.balance ? input.take : 0), 0);
+    const carried = station.inputs.some(input => measures.get(input.buffer) === 'count');
+    const aside = (station.also ?? []).reduce((sum, side) => sum + (measures.get(side.buffer) === def.balance ? side.quantity : 0), 0);
+    const unit = measureUnits[def.balance];
+    if (out === def.balance && !station.output.contents) {
+      // Counted inputs may carry material of their own, which only a run can tell; fixed takes must already add up.
+      if (!carried && Math.abs(taken - aside - station.output.make) > CLOSE) {
+        problems.push(`Station ${station.id} takes ${round(taken)} ${unit} and sends out ${round(aside + station.output.make)} ${unit}: the difference has no route.`);
+      }
+    } else if (out !== def.balance && out !== 'count' && taken - aside > CLOSE) {
+      problems.push(`Station ${station.id} takes ${round(taken)} ${unit} and sends out ${round(aside)} ${unit}: the difference has no route.`);
+    } else if (taken - aside < -CLOSE && !carried) {
+      problems.push(`Station ${station.id} takes ${round(taken)} ${unit} and sends ${round(aside)} ${unit} down its side routes.`);
+    }
+  }
   return problems;
 }
 
@@ -73,8 +129,49 @@ function checkMachines(def: PlantDefinition): string[] {
 
 const key = (...parts: string[]): string => parts.join('/');
 
+/** A definition's lookups, built once: the engine asks them on every event. */
+interface Index {
+  stations: Map<string, StationDef>;
+  buffers: Map<string, BufferDef>;
+  sinks: Set<string>;
+  sources: Map<string, SourceDef[]>;
+  /** Stations that put something into each buffer: product, rejects or a side output. */
+  feeders: Map<string, StationDef[]>;
+  takers: Map<string, StationDef[]>;
+}
+
+const indexes = new WeakMap<PlantDefinition, Index>();
+const NONE: readonly never[] = [];
+
+function indexOf(def: PlantDefinition): Index {
+  const known = indexes.get(def);
+  if (known) return known;
+  const index: Index = {
+    stations: new Map(def.stations.map(station => [station.id, station])),
+    buffers: new Map(def.buffers.map(buffer => [buffer.id, buffer])),
+    sinks: new Set(def.sinks),
+    sources: new Map(),
+    feeders: new Map(),
+    takers: new Map(),
+  };
+  const add = <T>(map: Map<string, T[]>, buffer: string, item: T): void => {
+    const list = map.get(buffer) ?? [];
+    if (!list.includes(item)) list.push(item);
+    map.set(buffer, list);
+  };
+  for (const source of def.sources) add(index.sources, source.into, source);
+  for (const station of def.stations) {
+    add(index.feeders, station.output.buffer, station);
+    if (station.reject) add(index.feeders, station.reject, station);
+    for (const side of station.also ?? []) add(index.feeders, side.buffer, station);
+    for (const input of station.inputs) add(index.takers, input.buffer, station);
+  }
+  indexes.set(def, index);
+  return index;
+}
+
 export const stationDef = (sim: Simulation, id: string): StationDef => {
-  const found = sim.def.stations.find(station => station.id === id);
+  const found = indexOf(sim.def).stations.get(id);
   if (!found) throw new Error(`No station ${id}`);
   return found;
 };
@@ -91,11 +188,17 @@ export const modeDef = (sim: Simulation, station: string, equipment: string, id:
   return found;
 };
 
-export const level = (sim: Simulation, buffer: string): number => sim.buffers[buffer].units.reduce((sum, unit) => sum + unit.quantity, 0);
+const capacity = (sim: Simulation, buffer: string): number => indexOf(sim.def).buffers.get(buffer)!.capacity;
+const measureOf = (sim: Simulation, buffer: string): Measure => indexOf(sim.def).buffers.get(buffer)!.measure;
+const isSink = (sim: Simulation, buffer: string): boolean => indexOf(sim.def).sinks.has(buffer);
 
-const capacity = (sim: Simulation, buffer: string): number => sim.def.buffers.find(candidate => candidate.id === buffer)!.capacity;
-const measureOf = (sim: Simulation, buffer: string) => sim.def.buffers.find(candidate => candidate.id === buffer)!.measure;
-const isSink = (sim: Simulation, buffer: string): boolean => sim.def.sinks.includes(buffer);
+/** How much a buffer holds. A counted unit is always one, so a conveyor of thousands of bottles is read by its length. */
+export const level = (sim: Simulation, buffer: string): number =>
+  measureOf(sim, buffer) === 'count' ? sim.buffers[buffer].units.length : sim.buffers[buffer].units.reduce((sum, unit) => sum + unit.quantity, 0);
+
+/** How much of the plant's balanced material a unit is or carries, given the measure of where it sits. */
+export const materialIn = (sim: Simulation, unit: Unit, measure: Measure): number =>
+  measure === sim.def.balance ? unit.quantity : measure === 'count' ? unit.content ?? 0 : 0;
 
 function nextId(sim: Simulation, counter: string): number {
   sim.counters[counter] = (sim.counters[counter] ?? 0) + 1;
@@ -170,6 +273,7 @@ function newUnit(sim: Simulation, name: string, quantity: number, from?: Unit[])
 
 function fill(sim: Simulation, buffer: string, quantity: number, name: string): void {
   const run = sim.buffers[buffer];
+  sim.supplied[buffer] = (sim.supplied[buffer] ?? 0) + quantity;
   if (measureOf(sim, buffer) === 'count') {
     for (let i = 0; i < quantity; i += 1) run.units.push(newUnit(sim, name, 1));
   } else if (quantity > 0) {
@@ -178,7 +282,7 @@ function fill(sim: Simulation, buffer: string, quantity: number, name: string): 
 }
 
 function topUpSources(sim: Simulation, buffer: string): void {
-  for (const source of sim.def.sources.filter(candidate => candidate.into === buffer)) {
+  for (const source of indexOf(sim.def).sources.get(buffer) ?? NONE) {
     while (level(sim, buffer) + source.quantity <= capacity(sim, buffer)) fill(sim, buffer, source.quantity, source.unitName);
   }
 }
@@ -192,7 +296,8 @@ function emptyTime(): Record<StationStatus, Seconds> {
 
 function newStationRun(sim: Simulation, station: StationDef): StationRun {
   const run: StationRun = {
-    id: station.id, current: null, cycleEndsAt: null, frozenLeft: null, cycleToken: 0, out: [], held: false, fault: null,
+    id: station.id, current: null, cycleEndsAt: null, frozenLeft: null, cycleToken: 0, step: null, waitingSince: null,
+    batch: null, material: 0, taken: {}, out: [], held: false, fault: null,
     guardOpen: false, safetyLatched: false, needsRestart: false, locks: [], repair: null, awaitingApproval: false,
     paused: false, planned: false, routine: null, cycles: 0, runningSeconds: 0, workingSince: null, nextFailure: {},
     signals: {}, warned: [], sinceRoutine: {}, status: 'starved', since: 0, statuses: [{ status: 'starved', at: 0 }], time: emptyTime(), made: 0, madeBad: 0,
@@ -225,7 +330,8 @@ export function createSimulation(def: PlantDefinition, options: SimulationOption
   const seed = options.seed ?? 1;
   const sim: Simulation = {
     def, seed, random: seeded(seed), now: 0, seq: 0, queue: [], buffers: {}, stations: {}, alarms: [], workOrders: [],
-    log: [], trends: {}, finished: [], counters: {}, numbering: numberingOf(def), simulated: new Set(options.simulated ?? ROLES),
+    log: [], trends: {}, finished: [], batches: [], supplied: {}, shipped: 0, counters: {},
+    simulated: new Set(options.simulated ?? ROLES),
     crewTimes: { ...DEFAULT_CREW, ...def.crew }, planned: new Set(), lineDown: { seconds: 0, since: null },
     areaDown: Object.fromEntries(def.areas.map(area => [area.id, { seconds: 0, since: null }])),
   };
@@ -356,25 +462,129 @@ function takeFrom(sim: Simulation, buffer: string, quantity: number): Unit[] {
   return taken;
 }
 
-/** Stations that feed or reject into a buffer, which may move once it has room. */
-const feeders = (sim: Simulation, buffer: string): StationDef[] =>
-  sim.def.stations.filter(station => station.output.buffer === buffer || station.reject === buffer);
-const takers = (sim: Simulation, buffer: string): StationDef[] =>
-  sim.def.stations.filter(station => station.inputs.some(input => input.buffer === buffer));
+/** Stations that feed, reject or send a side output into a buffer, which may move once it has room. */
+const feeders = (sim: Simulation, buffer: string): readonly StationDef[] => indexOf(sim.def).feeders.get(buffer) ?? NONE;
+const takers = (sim: Simulation, buffer: string): readonly StationDef[] => indexOf(sim.def).takers.get(buffer) ?? NONE;
 
-export function tryStart(sim: Simulation, id: string): void {
-  const run = sim.stations[id];
-  if (!canStart(run)) return;
-  const def = stationDef(sim, id);
-  if (def.inputs.some(input => level(sim, input.buffer) + 1e-9 < input.take)) return;
-  const current: Unit[] = [];
-  for (const input of def.inputs) current.push(...takeFrom(sim, input.buffer, input.take));
-  run.current = current;
-  begin(sim, run, def.cycleSeconds);
-  for (const input of def.inputs) {
+/** One step of a station's phases: a phase is one step, or as many equal ones as it says. */
+interface Step {
+  phase: PhaseDef;
+  /** Which of the phase's steps this is, from one. */
+  part: number;
+  of: number;
+  seconds: Seconds;
+  takes: StationInput[];
+}
+
+const plans = new WeakMap<StationDef, Step[]>();
+
+function planOf(def: StationDef): Step[] | null {
+  if (!def.phases) return null;
+  let plan = plans.get(def);
+  if (!plan) {
+    plan = def.phases.flatMap(phase => {
+      const of = phase.steps ?? 1;
+      const takes = (phase.takes ?? []).map(take => ({ buffer: take.buffer, take: take.take / of }));
+      return Array.from({ length: of }, (_, index) => ({ phase, part: index + 1, of, seconds: phase.seconds / of, takes }));
+    });
+    plans.set(def, plan);
+  }
+  return plan;
+}
+
+const lacks = (sim: Simulation, takes: readonly StationInput[]): boolean => takes.some(input => level(sim, input.buffer) + 1e-9 < input.take);
+
+/** Takes what a cycle or a step needs into the station, and keeps the station's ledgers of it. */
+function takeInputs(sim: Simulation, run: StationRun, takes: readonly StationInput[]): void {
+  run.current ??= [];
+  for (const input of takes) {
+    const units = takeFrom(sim, input.buffer, input.take);
+    const measure = measureOf(sim, input.buffer);
+    for (const unit of units) {
+      run.taken[input.buffer] = (run.taken[input.buffer] ?? 0) + unit.quantity;
+      if (sim.def.balance) run.material += materialIn(sim, unit, measure);
+    }
+    run.current.push(...units);
+  }
+}
+
+/** A take leaves room behind it: sources top the buffer up, and whatever was waiting to go into it may move. */
+function afterTakes(sim: Simulation, takes: readonly StationInput[]): void {
+  for (const input of takes) {
     topUpSources(sim, input.buffer);
     for (const feeder of feeders(sim, input.buffer)) unload(sim, feeder.id);
   }
+}
+
+export function tryStart(sim: Simulation, id: string): void {
+  const run = sim.stations[id];
+  const def = stationDef(sim, id);
+  const plan = planOf(def);
+  if (plan && run.step !== null) {
+    if (run.waitingSince !== null) startStep(sim, def, run, plan);
+    return;
+  }
+  if (!canStart(run)) return;
+  if (def.emptyFirst && level(sim, def.output.buffer) > 1e-9) return;
+  if (plan) {
+    // A batch starts once its first charge is there; later phases wait with the batch in the vessel.
+    if (lacks(sim, plan[0].takes)) return;
+    const number = nextId(sim, `batch:${id}`);
+    run.batch = `${id}-${serial(number)}`;
+    sim.batches.push({
+      id: run.batch, station: id, number, startedAt: sim.now, endedAt: null, made: null,
+      phases: def.phases!.map(phase => ({ id: phase.id, name: phase.name, startedAt: null, endedAt: null, waited: 0, took: {} })),
+    });
+    run.current = [];
+    run.step = 0;
+    startStep(sim, def, run, plan);
+    return;
+  }
+  if (lacks(sim, def.inputs)) return;
+  takeInputs(sim, run, def.inputs);
+  begin(sim, run, def.cycleSeconds);
+  afterTakes(sim, def.inputs);
+}
+
+const phaseRecord = (sim: Simulation, run: StationRun, phase: PhaseDef): BatchPhase =>
+  sim.batches.find(batch => batch.id === run.batch)!.phases.find(candidate => candidate.id === phase.id)!;
+
+/** Starts the step a station's phases have reached, or leaves it waiting when a buffer it takes from is short. */
+function startStep(sim: Simulation, def: StationDef, run: StationRun, plan: Step[]): void {
+  if (halted(run)) return;
+  const step = plan[run.step!];
+  const record = phaseRecord(sim, run, step.phase);
+  if (lacks(sim, step.takes)) {
+    run.waitingSince ??= sim.now;
+    return;
+  }
+  if (run.waitingSince !== null) record.waited += sim.now - run.waitingSince;
+  run.waitingSince = null;
+  record.startedAt ??= sim.now;
+  takeInputs(sim, run, step.takes);
+  for (const take of step.takes) record.took[take.buffer] = (record.took[take.buffer] ?? 0) + take.take;
+  begin(sim, run, step.seconds);
+  afterTakes(sim, step.takes);
+}
+
+/** A step of a station's phases is over. Says whether the cycle goes on to another step; after the last it is the
+ * cycle that ends. */
+function stepEnd(sim: Simulation, id: string): boolean {
+  const def = stationDef(sim, id);
+  const run = sim.stations[id];
+  const plan = planOf(def);
+  if (!plan || run.step === null) return false;
+  const step = plan[run.step];
+  if (step.part === step.of) phaseRecord(sim, run, step.phase).endedAt = sim.now;
+  if (run.step === plan.length - 1) {
+    run.step = null;
+    return false;
+  }
+  stopClock(sim, run);
+  run.cycleEndsAt = null;
+  run.step += 1;
+  startStep(sim, def, run, plan);
+  return true;
 }
 
 /** Starts or restarts the clock on a cycle with this much left, and schedules any random failure that falls inside it. */
@@ -432,28 +642,42 @@ export function resume(sim: Simulation, id: string): void {
 
 export function unload(sim: Simulation, id: string): void {
   const run = sim.stations[id];
-  if (halted(run) || run.held) return;
+  if (halted(run)) return;
   const returns = stationDef(sim, id).quality?.rework === true;
-  while (run.out.length) {
-    const { unit, to } = run.out[0];
+  // Product leaves in the order it was made, so the first unit without room keeps the rest behind it, and a quality
+  // hold keeps all of it. What the cycle sent down a route of its own, such as the sample a release waits on, goes
+  // whenever its own buffer has room. Starting a taker can come back here, so the list is read afresh every time.
+  let productWaits = run.held;
+  let index = 0;
+  while (index < run.out.length) {
+    const { unit, to, side } = run.out[index];
+    if (productWaits && !side) {
+      index += 1;
+      continue;
+    }
     if (isSink(sim, to)) {
-      run.out.shift();
-      finish(sim, unit);
+      run.out.splice(index, 1);
+      finish(sim, unit, to);
       continue;
     }
     // A reworked unit goes back to the check that sent it away, where it held a place before. Holding it back while
     // that queue is full would leave the check waiting on rework and rework on the check, and the line stopped for good.
-    if (!returns && level(sim, to) + unit.quantity > capacity(sim, to) + 1e-9) break;
-    run.out.shift();
+    if (!returns && level(sim, to) + unit.quantity > capacity(sim, to) + 1e-9) {
+      if (!side) productWaits = true;
+      index += 1;
+      continue;
+    }
+    run.out.splice(index, 1);
     sim.buffers[to].units.push(unit);
     for (const taker of takers(sim, to)) tryStart(sim, taker.id);
   }
   tryStart(sim, id);
 }
 
-function finish(sim: Simulation, unit: Unit): void {
+function finish(sim: Simulation, unit: Unit, sink: string): void {
   const good = unit.defects.length === 0;
   sim.finished.push({ at: sim.now, unit, good });
+  if (sim.def.balance) sim.shipped += materialIn(sim, unit, measureOf(sim, sink));
   log(sim, { kind: good ? 'finished' : 'escaped', text: good ? `${unit.name} finished.` : `${unit.name} left the plant with ${unit.defects.map(defect => defect.name).join(', ')}.` });
 }
 
@@ -501,7 +725,26 @@ function cycleEnd(sim: Simulation, id: string): void {
   const crossed = riseSignals(sim, def, run);
   for (const { equipment, signal } of crossed) warn(sim, def, equipment, signal);
 
-  const made = makeUnits(sim, def, inputs);
+  const material = run.material;
+  run.material = 0;
+  let aside = 0;
+  for (const side of def.also ?? []) {
+    const counted = measureOf(sim, side.buffer) === 'count';
+    const units = counted ? Array.from({ length: side.quantity }, () => newUnit(sim, side.unitName, 1, inputs)) : [newUnit(sim, side.unitName, side.quantity, inputs)];
+    for (const unit of units) {
+      // A sample or a purge is not judged as product is: it carries no defect to the tank or the bench it goes to.
+      unit.defects = [];
+      run.out.push({ unit, to: side.buffer, side: true });
+    }
+    if (measureOf(sim, side.buffer) === sim.def.balance) aside += side.quantity;
+  }
+  const made = makeUnits(sim, def, inputs, material - aside);
+  if (run.batch) {
+    const batch = sim.batches.find(candidate => candidate.id === run.batch)!;
+    batch.endedAt = sim.now;
+    batch.made = made[0]?.name ?? null;
+    run.batch = null;
+  }
   for (const unit of made) {
     for (const { rate, name } of defectsNow(def, run)) {
       if (sim.random.chance(rate)) unit.defects.push({ name, station: id, at: sim.now });
@@ -546,7 +789,22 @@ function cycleEnd(sim: Simulation, id: string): void {
   unload(sim, id);
 }
 
-function makeUnits(sim: Simulation, def: StationDef, inputs: Unit[]): Unit[] {
+/** What a cycle makes of its inputs. `material` is the balanced material the cycle has left for its product. */
+function makeUnits(sim: Simulation, def: StationDef, inputs: Unit[], material: number): Unit[] {
+  const made = shapeUnits(sim, def, inputs, material);
+  if (measureOf(sim, def.output.buffer) !== 'count') return made;
+  // A counted unit carries the material it was made from, and how many sold pieces it is or holds.
+  const piece = sim.def.product.piece;
+  const pieces = inputs.reduce((sum, unit) => sum + (unit.pieces ?? 0), 0);
+  for (const unit of made) {
+    if (sim.def.balance) unit.content = material / made.length;
+    if (piece?.station === def.id) unit.pieces = 1;
+    else if (pieces > 0) unit.pieces = pieces / made.length;
+  }
+  return made;
+}
+
+function shapeUnits(sim: Simulation, def: StationDef, inputs: Unit[], material: number): Unit[] {
   const { buffer, make, unitName } = def.output;
   const first = inputs[0];
   const number = first?.name.match(/(\d+)$/)?.[1];
@@ -558,7 +816,7 @@ function makeUnits(sim: Simulation, def: StationDef, inputs: Unit[]): Unit[] {
     }];
   }
   if (measureOf(sim, buffer) === 'count') return Array.from({ length: make }, () => newUnit(sim, unitName, 1, inputs));
-  return [newUnit(sim, unitName, make, inputs)];
+  return [newUnit(sim, unitName, def.output.contents ? material : make, inputs)];
 }
 
 function startRoutines(sim: Simulation, def: StationDef, run: StationRun): void {
@@ -719,7 +977,7 @@ export function processEvent(sim: Simulation, event: SimEvent): void {
   switch (event.kind) {
     case 'cycle-end': {
       const run = sim.stations[event.station!];
-      if (event.token === run.cycleToken && run.cycleEndsAt !== null) cycleEnd(sim, event.station!);
+      if (event.token === run.cycleToken && run.cycleEndsAt !== null && !stepEnd(sim, event.station!)) cycleEnd(sim, event.station!);
       break;
     }
     case 'failure': failureEvent(sim, event); break;

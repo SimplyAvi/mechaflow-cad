@@ -23,6 +23,10 @@ export interface Unit {
   defects: Defect[];
   reworked: number;
   startedAt: Seconds;
+  /** For a counted unit in a plant that balances its material: how much of that material it was made from. */
+  content?: number;
+  /** How many of the plant's sold pieces it is or holds: one for a bottle, twelve for a case of them. */
+  pieces?: number;
 }
 
 export interface BufferRun {
@@ -78,8 +82,20 @@ export interface StationRun {
   frozenLeft: Seconds | null;
   /** Bumped whenever a scheduled cycle end no longer stands, so a stale one is ignored. */
   cycleToken: number;
-  /** Finished units waiting for room in a buffer, or for a quality release. */
-  out: Array<{ unit: Unit; to: string }>;
+  /** The step of its phases under way or waiting for material, counted through every phase's steps; null between
+   * cycles and for a station without phases. */
+  step: number | null;
+  /** Since when the step has waited for material it lacks; null while it works. */
+  waitingSince: Seconds | null;
+  /** The batch record its phases are written to. */
+  batch: string | null;
+  /** Balanced material in the cycle under way. */
+  material: number;
+  /** All it has taken so far, by buffer, in that buffer's measure. */
+  taken: Record<string, number>;
+  /** Finished units waiting for room in a buffer, or for a quality release. `side` marks what the cycle sent down a
+   * route of its own, which a quality hold does not keep back. */
+  out: Array<{ unit: Unit; to: string; side?: boolean }>;
   held: boolean;
   fault: ActiveFault | null;
   guardOpen: boolean;
@@ -223,6 +239,30 @@ export interface CrewStep {
   technician?: string;
 }
 
+/** One phase of one batch: when it ran, how long it waited for material, and what it took. */
+export interface BatchPhase {
+  id: string;
+  name: string;
+  startedAt: Seconds | null;
+  endedAt: Seconds | null;
+  /** Seconds its steps waited for material before they could start. */
+  waited: Seconds;
+  /** What it took, by buffer. */
+  took: Record<string, number>;
+}
+
+/** One run of a station's phases from the first charge to the finished batch. */
+export interface BatchRecord {
+  id: string;
+  station: string;
+  number: number;
+  startedAt: Seconds;
+  endedAt: Seconds | null;
+  /** The name of the unit it made, once made. */
+  made: string | null;
+  phases: BatchPhase[];
+}
+
 export interface Simulation {
   def: PlantDefinition;
   seed: number;
@@ -238,6 +278,12 @@ export interface Simulation {
   /** Each signal's readings, by `station/equipment/signal`, one per cycle. */
   trends: Record<string, Array<[Seconds, number]>>;
   finished: Array<{ at: Seconds; unit: Unit; good: boolean }>;
+  /** Every batch a station with phases has started, oldest first. */
+  batches: BatchRecord[];
+  /** What sources and opening stock have put into each buffer, in that buffer's measure. */
+  supplied: Record<string, number>;
+  /** Balanced material that has left the plant in finished units. */
+  shipped: number;
   counters: Record<string, number>;
   /** The number sequence each unit name draws from, by the name that leads it. Names a station turns into one another
    * one for one share a sequence, so a unit keeps its number through every rename and no two units share a name. */

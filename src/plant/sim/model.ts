@@ -177,6 +177,39 @@ export interface StationInput {
   take: number;
 }
 
+/** What a phase of a batch does, in the words of ISA-88's equipment phases, for a plant's drawings and words to key on. */
+export type PhaseKind = 'charge' | 'dose' | 'transfer' | 'react' | 'mix' | 'heat' | 'cool' | 'hold' | 'sample' | 'rinse' | 'wash';
+
+/**
+ * One phase of a station's cycle, in the ISA-88 sense: a batch vessel charges, doses, mixes, holds and is sampled in
+ * turn, and each phase takes its own material when it starts. A phase waits, with the batch in the vessel, until that
+ * material is there.
+ */
+export interface PhaseDef {
+  id: string;
+  name: string;
+  kind: PhaseKind;
+  /** What it does and why, in one sentence. */
+  does: string;
+  seconds: Seconds;
+  /** What it takes from buffers. Over a station's phases these add up to its `inputs`. */
+  takes?: StationInput[];
+  /** Split into this many equal steps, each taking its share when it starts and lasting its share of the time, for a
+   * dose that goes in a little at a time against a reading or a cooling duty. One step when not given. */
+  steps?: number;
+  basis?: Basis;
+}
+
+/** Something a cycle sends out besides its product, down a route of its own: a sample to the laboratory, hold-up in a
+ * filter, a reject stream to drain. It leaves when the cycle ends and waits, like the product, for room where it goes. */
+export interface SideOutput {
+  /** What the route is, in a few words, such as "Quality control sample". */
+  name: string;
+  buffer: string;
+  quantity: number;
+  unitName: string;
+}
+
 export interface StationDef {
   id: string;
   name: string;
@@ -189,10 +222,21 @@ export interface StationDef {
   processes?: string[];
   /** One cycle takes `take` from every input: two inputs make an assembly. */
   inputs: StationInput[];
-  output: { buffer: string; make: number; unitName: string };
+  /** `contents: true` makes a measured output as large as what the cycle took in, less its side outputs, instead of
+   * the fixed `make`: emptying a rejected bottle gives back what that bottle held. */
+  output: { buffer: string; make: number; unitName: string; contents?: boolean };
   /** Where an inspection sends a unit it finds bad. */
   reject?: string;
   cycleSeconds: number;
+  /** The cycle as phases in order; their seconds add up to `cycleSeconds` and their takes to `inputs`. */
+  phases?: PhaseDef[];
+  /** What else each cycle sends out, and where. */
+  also?: SideOutput[];
+  /** A vessel that makes its batch in place: the output buffer is the vessel itself, so the next cycle starts only
+   * once that buffer has been emptied. */
+  emptyFirst?: boolean;
+  /** What its drives draw from the electrical supply while it works, for the energy figures. */
+  power?: { kW: number; basis: Basis };
   equipment: EquipmentDef[];
   cell?: SafetyCellDef;
   quality?: QualityDef;
@@ -315,7 +359,12 @@ export interface PlantDefinition {
   name: string;
   /** What the plant makes, in one sentence for someone who has never seen it. */
   summary: string;
-  product: { name: string; unit: string; units: string; measure: Measure };
+  /** `piece` names the unit people buy when the plant ships it packed, such as a bottle on a pallet: the station
+   * whose output is one piece. Every packed unit then carries how many pieces it holds. */
+  product: { name: string; unit: string; units: string; measure: Measure; piece?: { station: string; unit: string; units: string } };
+  /** The measure the plant's material is balanced in. When set, a counted unit carries how much of that material it
+   * was made from (a bottle its fill), so the balance follows material through counted units to the end of the line. */
+  balance?: 'litre' | 'kilogram';
   /** The target time between finished units at the end of the line: the plan. */
   taktSeconds: Seconds;
   /** The fastest the line can finish one unit with nothing stopped, its slowest station's cycle: OEE's ideal time. */
