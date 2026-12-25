@@ -163,9 +163,10 @@ export interface QualityDef {
   defectRate?: number;
   defect?: string;
   /** An inspection: finds a defect a unit carries with this probability and sends the unit to the station's reject
-   * buffer. It sees only the defects `finds` names, by name, and every defect when that is not given. */
+   * buffer. `finds` names the defects it can find, for a check that sees one thing only, as a scale sees weight and
+   * not a crooked label; every defect when not given. */
   inspects?: { detection: number; checks: string; method: string; finds?: string[]; basis?: Basis };
-  /** Rework: takes off a unit the defects the inspection that rejected it found, and leaves the rest. */
+  /** Rework: takes every defect off a unit. */
   rework?: boolean;
   /** Every unit waits after its cycle until a quality inspector releases it, such as a batch waiting on a lab test. */
   hold?: { reason: string };

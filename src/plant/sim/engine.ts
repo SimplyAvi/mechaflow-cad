@@ -75,12 +75,27 @@ function checkBalance(def: PlantDefinition): string[] {
   const measures = new Map(def.buffers.map(buffer => [buffer.id, buffer.measure]));
   const piece = def.product.piece;
   if (piece && !def.stations.some(station => station.id === piece.station)) problems.push(`The plant's ${piece.unit} is made at station "${piece.station}", which the plant does not have.`);
+  // The counted buffers whose units can carry material: those a station makes or rejects into after taking material
+  // in, itself or through counted units that carry some. Bought-in bottles carry none, and neither does a token that
+  // stands for a permission, such as a vessel cleaned and ready, so a station taking only those is still checked.
+  const carrying = new Set<string>();
+  for (let grew = def.balance !== undefined; grew;) {
+    grew = false;
+    for (const station of def.stations) {
+      if (!station.inputs.some(input => measures.get(input.buffer) === def.balance || carrying.has(input.buffer))) continue;
+      for (const buffer of [station.output.buffer, station.reject]) {
+        if (buffer === undefined || measures.get(buffer) !== 'count' || carrying.has(buffer)) continue;
+        carrying.add(buffer);
+        grew = true;
+      }
+    }
+  }
   for (const station of def.stations) {
     const out = measures.get(station.output.buffer);
     if (station.output.contents && (!def.balance || out !== def.balance)) problems.push(`Station ${station.id} makes what its inputs held, which needs a balance in its output's measure.`);
     if (!def.balance) continue;
     const taken = station.inputs.reduce((sum, input) => sum + (measures.get(input.buffer) === def.balance ? input.take : 0), 0);
-    const carried = station.inputs.some(input => measures.get(input.buffer) === 'count');
+    const carried = station.inputs.some(input => carrying.has(input.buffer));
     const aside = (station.also ?? []).reduce((sum, side) => sum + (measures.get(side.buffer) === def.balance ? side.quantity : 0), 0);
     const unit = measureUnits[def.balance];
     if (out === def.balance && !station.output.contents) {
@@ -752,8 +767,7 @@ function cycleEnd(sim: Simulation, id: string): void {
     }
     let to = def.output.buffer;
     const inspects = def.quality?.inspects;
-    const visible = inspects ? unit.defects.filter(defect => !inspects.finds || inspects.finds.includes(defect.name)) : [];
-    if (inspects && visible.some(() => sim.random.chance(inspects.detection))) {
+    if (inspects && unit.defects.some(defect => (!inspects.finds || inspects.finds.includes(defect.name)) && sim.random.chance(inspects.detection))) {
       to = def.reject!;
       run.rejected += 1;
       log(sim, { kind: 'reject', station: id, text: `${def.name} rejected ${unit.name}: ${visible.map(defect => defect.name).join(', ')}.` });

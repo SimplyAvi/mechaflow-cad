@@ -219,6 +219,23 @@ describe('a plant that balances its material', () => {
     expect(checkDefinition(drinksPlant)).toEqual([]);
   });
 
+  // Intent: mass conserved, for a vessel that waits for its cleaning (the brief's clean-in-place): the token that says
+  // the vessel is clean is counted but carries no material, so the vessel's kilograms are still checked.
+  it('checks a vessel that also takes a counted token, such as one for a cleaned vessel', () => {
+    const tokened: StationDef = {
+      ...mixer,
+      inputs: [{ buffer: 'ready', take: 1 }, ...mixer.inputs],
+      output: { ...mixer.output, make: 2000 },
+      phases: mixer.phases!.map(phase => (phase.id === 'charge' ? { ...phase, takes: [{ buffer: 'ready', take: 1 }, ...phase.takes!] } : phase)),
+    };
+    const wrong: PlantDefinition = {
+      ...drinksPlant,
+      buffers: [...drinksPlant.buffers, { id: 'ready', name: 'Vessel cleaned and ready', capacity: 1, measure: 'count', kind: 'storage', area: 'process', initial: 1 }],
+      stations: drinksPlant.stations.map(station => (station.id === 'mixer' ? tokened : station)),
+    };
+    expect(checkDefinition(wrong)).toEqual(['Station mixer takes 2000 kg and sends out 2001 kg: the difference has no route.']);
+  });
+
   // Intent: phases are the station's whole cycle; a recipe whose phases dose less than the station's inputs is refused.
   it('refuses phases that do not add up to the station\'s inputs and cycle', () => {
     const short: StationDef = { ...mixer, phases: mixer.phases!.map(phase => (phase.id === 'dose' ? { ...phase, seconds: 500, takes: [{ buffer: 'syrup', take: 300 }, { buffer: 'glycol', take: 8 }] } : phase)) };
@@ -227,6 +244,30 @@ describe('a plant that balances its material', () => {
       'Station mixer: its phases take 1100 s, its cycle 1200 s.',
       'Station mixer: its phases take 300 from syrup, its inputs 400.',
     ]);
+  });
+});
+
+describe('a check that sees one thing', () => {
+  const checking = (finds: string[]): PlantDefinition => ({
+    ...drinksPlant,
+    stations: drinksPlant.stations.map(station => (station.id === 'checkweigher'
+      ? { ...station, quality: { inspects: { detection: 1, checks: 'One thing about every bottle', method: 'In motion', finds } } }
+      : station)),
+  });
+
+  // Intent: the brief's quality checks are a checkweigher for weight and a camera for cap, label and code: a check
+  // finds only the faults it can see. The filler here underfills one bottle in fifty.
+  it('rejects only the defects it names and lets the others pass', () => {
+    const weighing = createSimulation(checking(['Underfilled']), { seed: 3 });
+    advance(weighing, 2 * 3600);
+    expect(weighing.stations.checkweigher.rejected).toBeGreaterThan(10);
+    expect(weighing.finished.every(item => item.good)).toBe(true);
+
+    const looking = createSimulation(checking(['Crooked label']), { seed: 3 });
+    advance(looking, 2 * 3600);
+    expect(looking.stations.filler.madeBad).toBeGreaterThan(10);
+    expect(looking.stations.checkweigher.rejected).toBe(0);
+    expect(looking.finished.some(item => !item.good)).toBe(true);
   });
 });
 
