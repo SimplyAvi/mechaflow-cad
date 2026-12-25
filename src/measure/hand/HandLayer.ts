@@ -4,7 +4,7 @@
  * picked. The parts themselves are the assembly's solids, posed by the simulation. The labels repeat what the panel
  * and the captions say, so they are hidden from assistive technology. */
 import {
-  Box3, BoxGeometry, BufferAttribute, BufferGeometry, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  Box3, BoxGeometry, BufferAttribute, BufferGeometry, Group, LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   Vector2, Vector3, type Camera,
 } from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
@@ -17,7 +17,7 @@ import { fitBody, groupFrames, loadHandAssets, poseSkin, type FittedBody, type H
 export interface HandView {
   model: HandModel;
   /** The forearm's sections from the wrist crease toward the elbow, in arm coordinates, or null to leave the forearm to
-   * the measured arm. Kept the same object while the same person is shown, so only their pose is redrawn. */
+   * the measured arm. The skin is fitted again only when they or the hand's sizes change, so only the pose is redrawn. */
   forearm: { atMm: number; oval: Oval }[] | null;
   posed: PosedHand;
   /** Each finger's cable, a spring strip for each coil, and the thumb's strap, in the world. */
@@ -60,8 +60,8 @@ export class HandLayer {
   /** The space the person and the cup take up, for fitting the view. */
   readonly bounds = new Box3();
   private view: HandView | null = null;
-  /** What the body was built for: the hand's sizes and side, and the forearm. */
-  private built: { key: string; forearm: HandView['forearm'] } | null = null;
+  /** What the body was built for: the hand's sizes and side, and the forearm's sections. */
+  private built: { key: string; forearm: string } | null = null;
   private skin = new MeshStandardMaterial({ color: '#c9916e', roughness: 0.78, vertexColors: true });
   private boneMaterial = new MeshStandardMaterial({ color: BONE, roughness: 0.55 });
   /** Writes the skin's depth and nothing else, so a see-through skin shows only its nearest surface. */
@@ -78,6 +78,8 @@ export class HandLayer {
   private height = 1;
 
   constructor(private canvas: HTMLCanvasElement) {
+    // The hand is drawn in arm coordinates; worn on the lifelike body, the group's matrix takes them to the body's wrist.
+    this.group.matrixAutoUpdate = false;
     this.root.className = 'measure-labels hand-labels';
     this.root.setAttribute('aria-hidden', 'true');
     canvas.after(this.root);
@@ -170,7 +172,16 @@ export class HandLayer {
       return mesh;
     });
     this.body = { fitted, positions, skin, nearest, bones };
-    this.built = { key: bodyKey(view.model), forearm: view.forearm };
+    this.built = { key: bodyKey(view.model), forearm: JSON.stringify(view.forearm) };
+  }
+
+  /** Where the arm coordinates the hand is drawn in are in the world: at the lifelike body's wrist, or where they are.
+   * It takes effect with the next `set`. */
+  setFrame(frame: Matrix4 | null): void {
+    this.group.matrix.copy(frame ?? new Matrix4());
+    this.group.matrixWorldNeedsUpdate = true;
+    if (frame) this.canvas.dataset.handWorn = 'wrist';
+    else delete this.canvas.dataset.handWorn;
   }
 
   set(view: HandView | null): void {
@@ -183,7 +194,7 @@ export class HandLayer {
       delete this.canvas.dataset.handShown;
       return;
     }
-    if (this.assets && (!this.built || this.built.key !== bodyKey(view.model) || this.built.forearm !== view.forearm)) this.build(view, this.assets);
+    if (this.assets && (!this.built || this.built.key !== bodyKey(view.model) || this.built.forearm !== JSON.stringify(view.forearm))) this.build(view, this.assets);
 
     const body = this.body;
     if (body) {
@@ -227,6 +238,7 @@ export class HandLayer {
       const { model, posed } = view;
       for (const finger of FINGERS) this.bounds.expandByPoint(fingertip(model, posed, finger));
       this.bounds.expandByPoint(at(posed.hand, model.palm.knuckleX)).expandByPoint(at(posed.forearm, view.forearm ? view.forearm.at(-1)!.atMm : 0));
+      this.bounds.applyMatrix4(this.group.matrix);
     }
     if (body) this.canvas.dataset.handShown = view.forearm ? 'person' : 'hand';
     else delete this.canvas.dataset.handShown;
@@ -252,7 +264,7 @@ export class HandLayer {
     const looking = camera.getWorldDirection(new Vector3());
     this.view.labels.forEach((label, i) => {
       const element = this.root.children[i] as HTMLElement;
-      const at = label.at.clone().project(camera);
+      const at = label.at.clone().applyMatrix4(this.group.matrix).project(camera);
       const x = (at.x + 1) * this.width / 2, y = (1 - at.y) * this.height / 2;
       element.hidden = false;
       const width = element.offsetWidth, height = element.offsetHeight;

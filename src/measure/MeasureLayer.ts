@@ -2,7 +2,7 @@
  * an outline at each reading, and the marked points. It is a reference, not geometry: it casts no
  * shadow, cannot be picked and writes no depth, so whatever is designed around it shows through.
  * The Measure panel says the same in words, so the labels are hidden from assistive technology. */
-import { Box3, BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, Vector3, type Camera } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, Vector3, type Camera } from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -24,7 +24,11 @@ export class MeasureLayer {
   private width = 1;
   private height = 1;
 
+  /** Worn on the lifelike body: from the arm coordinates the arm is drawn in to the body's forearm. */
+  private worn: Matrix4 | null = null;
+
   constructor(private canvas: HTMLCanvasElement) {
+    this.group.matrixAutoUpdate = false;
     this.root.className = 'measure-labels';
     this.root.setAttribute('aria-hidden', 'true');
     canvas.after(this.root);
@@ -42,6 +46,15 @@ export class MeasureLayer {
     this.bounds.makeEmpty();
   }
 
+  /** Draws the measured arm on the lifelike body's forearm, or where its arm coordinates are. On the body the lifelike
+   * forearm, fitted to the same readings, is the skin, so only the outlines, marks and names are drawn, over it. */
+  setFrame(frame: Matrix4 | null): void {
+    this.worn = frame;
+    this.group.matrix.copy(frame ?? new Matrix4());
+    this.group.matrixWorldNeedsUpdate = true;
+    this.set(this.view);
+  }
+
   set(view: MeasureView | null): void {
     this.clear();
     this.view = view;
@@ -49,7 +62,7 @@ export class MeasureLayer {
     delete this.canvas.dataset.measuredSections;
     if (!view) return;
     this.canvas.dataset.measuredSections = String(view.sections.length);
-    if (view.surface) {
+    if (view.surface && !this.worn) {
       const geometry = new BufferGeometry();
       geometry.setAttribute('position', new BufferAttribute(view.surface.positions, 3));
       geometry.setAttribute('normal', new BufferAttribute(view.surface.normals, 3));
@@ -60,7 +73,7 @@ export class MeasureLayer {
       this.group.add(skin);
     }
     for (const section of view.sections) {
-      const material = new LineMaterial({ color: section.focused ? FOCUS : EDGE, linewidth: section.focused ? 4 : 1.6, transparent: true, depthWrite: false });
+      const material = new LineMaterial({ color: section.focused ? FOCUS : EDGE, linewidth: section.focused ? 4 : 1.6, transparent: true, depthWrite: false, depthTest: !this.worn });
       material.resolution.set(this.width, this.height);
       const line = new Line2(new LineGeometry().setPositions(section.line.flatMap(point => [...point])), material);
       line.renderOrder = section.focused ? 4 : 3;
@@ -73,7 +86,7 @@ export class MeasureLayer {
       return group;
     });
     if (this.markers.length) this.group.add(...this.markers);
-    if (view.bounds) this.bounds.set(new Vector3(...view.bounds[0]), new Vector3(...view.bounds[1]));
+    if (view.bounds) this.bounds.set(new Vector3(...view.bounds[0]), new Vector3(...view.bounds[1])).applyMatrix4(this.group.matrix);
     this.root.replaceChildren(...view.labels.map(label => {
       const element = document.createElement('div');
       element.className = `measure-label is-${label.tone}`;
@@ -102,7 +115,7 @@ export class MeasureLayer {
     const order = this.view.labels.map((label, i) => ({ label, i })).sort((a, b) => Number(b.label.tone === 'focused') - Number(a.label.tone === 'focused'));
     for (const { label, i } of order) {
       const element = this.root.children[i] as HTMLElement;
-      const at = new Vector3(...label.at).project(camera);
+      const at = new Vector3(...label.at).applyMatrix4(this.group.matrix).project(camera);
       // Names go under, so they do not fight the distances over the tops of the sections.
       const under = label.tone === 'point' || label.tone === 'sore';
       const x = (at.x + 1) * this.width / 2, y = (1 - at.y) * this.height / 2 + (under ? 8 : -4);
