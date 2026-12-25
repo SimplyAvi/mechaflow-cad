@@ -3,8 +3,8 @@
  * fails, its safety cell and its quality checks. */
 import { DoorClosed, DoorOpen, Pause, Play, Power, RotateCcw } from 'lucide-react';
 import {
-  can, level, measureUnits, partsAt, personOf, sees, statusNames, type ActionId, type Basis, type BufferDef, type EquipmentDef, type FailureModeDef,
-  type PartRoute, type Simulation, type Target,
+  can, level, measureUnits, personOf, sees, statusNames, type ActionId, type BufferDef, type EquipmentDef, type FailureModeDef, type Simulation,
+  type Target,
 } from '../sim';
 import { STATUS_LOOK } from './look';
 import { SignalMeter } from './SignalMeter';
@@ -38,24 +38,6 @@ function causeWords(equipment: EquipmentDef, mode: FailureModeDef): string {
 /** What a buffer holds of what it can: 3 of 6 for a queue, 9,960 of 20,700 kg for a tank. */
 const held = (buffer: BufferDef, value: number): string =>
   `${Math.round(value).toLocaleString('en')} of ${buffer.capacity.toLocaleString('en')}${buffer.measure === 'count' ? '' : ` ${measureUnits[buffer.measure]}`}`;
-
-const words = (id: string): string => id.replace(/-/g, ' ');
-
-/** Where a figure comes from, linked when it has a page. */
-function Source({ basis }: { basis: Basis }) {
-  return basis.url ? <a href={basis.url} target="_blank" rel="noreferrer">{basis.text}</a> : <>{basis.text}</>;
-}
-
-/** Parts of the product with what happens to each here; a long list starts folded so the panel stays short. */
-function PartList({ title, routes, says }: { title: string; routes: PartRoute[]; says: (route: PartRoute) => string }) {
-  if (!routes.length) return null;
-  return <details className="plant-parts" open={routes.length <= 6}>
-    <summary>{title} ({routes.length})</summary>
-    <ul>{routes.map(route => <li key={route.part}>
-      <strong>{route.name}{route.quantity > 1 ? ` × ${route.quantity}` : ''}</strong>: {says(route)}
-    </li>)}</ul>
-  </details>;
-}
 
 export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
   const def = sim.def.stations.find(candidate => candidate.id === station)!;
