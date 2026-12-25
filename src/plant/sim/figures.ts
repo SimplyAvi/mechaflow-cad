@@ -2,7 +2,8 @@
  * OEE = availability x performance x quality = good units x ideal cycle / elapsed time. Availability is the share of
  * time the end of the line was not held up by a stopped station; performance is how close to its ideal cycle it made
  * units the rest of the time, and passes 100% only while stock built up before the shift lets it outrun its slowest
- * station; quality is the share of finished units with nothing wrong. The plan, takt, is a separate figure: target. */
+ * station; quality is the share of finished units made right the first time, with no defect and no rework. The plan,
+ * takt, is a separate figure: target. */
 import { stationDef } from './engine';
 import type { Seconds } from './model';
 import { DOWN, STOPPED, type Simulation, type StationStatus } from './state';
@@ -55,7 +56,8 @@ export function plantFigures(sim: Simulation): PlantFigures {
   const running = elapsed - downSeconds;
   const availability = elapsed > 0 ? running / elapsed : 0;
   const performance = running > 0 ? (finished * sim.def.idealCycleSeconds) / running : 0;
-  const quality = finished > 0 ? good / finished : 0;
+  const firstPass = sim.finished.filter(item => item.good && item.unit.reworked === 0).length;
+  const quality = finished > 0 ? firstPass / finished : 0;
   const downtime: Downtime[] = [];
   for (const def of sim.def.stations) {
     const time = timeIn(sim, def.id);
@@ -71,7 +73,7 @@ export function plantFigures(sim: Simulation): PlantFigures {
     finished,
     good,
     escaped: finished - good,
-    firstPass: sim.finished.filter(item => item.good && item.unit.reworked === 0).length,
+    firstPass,
     availability,
     performance,
     quality,

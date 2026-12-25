@@ -93,7 +93,7 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 
 - **Availability.** The share of the shift in which the end of the line was not held up by a stopped station.
 - **Performance.** Units made times the ideal cycle, divided by the time the line could run.
-- **Quality.** The share of units that passed.
+- **Quality.** The share of finished units made right the first time, with no defect and no rework.
 - **OEE.** Availability times performance times quality.
 
 ### Adding a plant
