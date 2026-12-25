@@ -232,7 +232,7 @@ export function refreshAll(sim: Simulation): void {
 export const statusNames: Readonly<Record<StationStatus, string>> = {
   'in-repair': 'in repair',
   'locked-out': 'locked out',
-  'safety-stop': 'safety stop',
+  'safety-stop': 'in a safety stop',
   faulted: 'stopped by a fault',
   'awaiting-restart': 'waiting for restart approval',
   held: 'held for quality',

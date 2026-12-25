@@ -181,15 +181,15 @@ export const plant: Journey = {
         await station(page, 'Body side cell').click();
         const controls = panel(page).getByRole('group', { name: 'What you can do at Body side cell' });
         await controls.getByRole('button', { name: 'Open the guard' }).click();
-        await expect(station(page, 'Body side cell')).toHaveAccessibleName('Body side cell: safety stop');
+        await expect(station(page, 'Body side cell')).toHaveAccessibleName('Body side cell: in a safety stop');
         await controls.getByRole('button', { name: 'Restart' }).click();
         await expect(page.getByRole('alert').filter({ hasText: 'Not done: The guard is open: close it, reset at the cell, then restart.' })).toBeVisible();
         await controls.getByRole('button', { name: 'Close the guard' }).click();
         await controls.getByRole('button', { name: 'Reset the safety stop' }).click();
         await expect(page.getByRole('status').filter({ hasText: 'it waits for a restart and does not start by itself' })).toBeVisible();
-        await expect(station(page, 'Body side cell')).toHaveAccessibleName('Body side cell: safety stop');
+        await expect(station(page, 'Body side cell')).toHaveAccessibleName('Body side cell: in a safety stop');
         await controls.getByRole('button', { name: 'Restart' }).click();
-        await expect(station(page, 'Body side cell')).not.toHaveAccessibleName('Body side cell: safety stop');
+        await expect(station(page, 'Body side cell')).not.toHaveAccessibleName('Body side cell: in a safety stop');
       },
     },
     {
