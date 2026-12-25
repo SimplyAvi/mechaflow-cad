@@ -36,7 +36,7 @@ const places: Record<string, SheetPlace[] | { outside: string }> = {
   'F-331': [station('transfer', 'f-331')],
   'DA-341': [station('transfer', 'da-341')],
   'TK-361 and TK-362': [buffer('holding'), station('filler-feed', 'agitators')],
-  'TK-363': [buffer('tk-363')],
+  'TK-363': [buffer('tk-363'), station('rework')],
   'QC-371': [buffer('qc-lab'), buffer('retained')],
   'UN-401': [station('unscrambler')],
   'AR-402': [station('rinser')],

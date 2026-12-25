@@ -479,15 +479,16 @@ export const servicesSheets: SheetText[] = [
     name: 'Control system',
     area: 'control',
     purpose: 'Runs the plant\'s equipment, safety functions, screens, batches and records; machines the plant depends on, with their own failures.',
-    capacity: [],
-    materials: [
+    capacity: [
       { text: 'PLC-801: process and line controllers.' },
       { text: 'SIS-802: safety controller.' },
       { text: 'SCADA-803: operator screens.' },
       { text: 'BATCH-804: batch manager.' },
       { text: 'HIS-805: historian.' },
       { text: 'CMMS-806: maintenance system.' },
+      { text: 'Serves every machine of the plant: each station, tank, instrument and safety function reports to it.' },
     ],
+    materials: [{ text: 'Controllers and remote racks in closed steel cabinets; servers and screens in the control room.', basis: estimate() }],
     drive: [{ text: 'A 10 kVA uninterruptible supply on EL-731 feeds the controllers and screens for 30 minutes.', basis: estimate() }],
     instruments: [
       { text: 'SCADA-803: the plant view, with ISA-101 displays and ISA-18.2 alarms.' },
