@@ -526,6 +526,7 @@ export function tryStart(sim: Simulation, id: string): void {
   }
   if (!canStart(run)) return;
   if (def.emptyFirst && level(sim, def.output.buffer) > 1e-9) return;
+  if (def.roomFirst && level(sim, def.output.buffer) + def.output.make > capacity(sim, def.output.buffer) + 1e-9) return;
   if (plan) {
     // A batch starts once its first charge is there; later phases wait with the batch in the vessel.
     if (lacks(sim, plan[0].takes)) return;
@@ -816,7 +817,8 @@ function shapeUnits(sim: Simulation, def: StationDef, inputs: Unit[], material: 
     }];
   }
   if (measureOf(sim, buffer) === 'count') return Array.from({ length: make }, () => newUnit(sim, unitName, 1, inputs));
-  return [newUnit(sim, unitName, def.output.contents ? material : make, inputs)];
+  const unit = newUnit(sim, unitName, def.output.contents ? material : make, inputs);
+  return [def.output.moves && first ? { ...unit, name: first.name, lot: first.lot } : unit];
 }
 
 function startRoutines(sim: Simulation, def: StationDef, run: StationRun): void {

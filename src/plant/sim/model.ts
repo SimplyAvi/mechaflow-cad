@@ -224,7 +224,15 @@ export interface StationDef {
   inputs: StationInput[];
   /** `contents: true` makes a measured output as large as what the cycle took in, less its side outputs, instead of
    * the fixed `make`: emptying a rejected bottle gives back what that bottle held. */
-  output: { buffer: string; make: number; unitName: string; contents?: boolean };
+  output: {
+    buffer: string;
+    make: number;
+    unitName: string;
+    contents?: boolean;
+    /** The output is the first input carried on, as a pump, a filter or a transfer line does: it keeps that unit's name
+     * and lot, so what is later made from it names the delivery or batch it came from. */
+    moves?: boolean;
+  };
   /** Where an inspection sends a unit it finds bad. */
   reject?: string;
   cycleSeconds: number;
@@ -235,6 +243,9 @@ export interface StationDef {
   /** A vessel that makes its batch in place: the output buffer is the vessel itself, so the next cycle starts only
    * once that buffer has been emptied. */
   emptyFirst?: boolean;
+  /** Starts a cycle only when its output buffer has room for what the cycle makes: a tanker is unloaded only into
+   * a tank that can take its whole load. */
+  roomFirst?: boolean;
   /** What its drives draw from the electrical supply while it works, for the energy figures. */
   power?: { kW: number; basis: Basis };
   equipment: EquipmentDef[];
