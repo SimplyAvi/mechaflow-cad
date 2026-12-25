@@ -31,8 +31,9 @@ describe('standing up from a knee-high chair', () => {
 });
 
 describe('sitting down and stopping part way up', () => {
-  it('sits down after leaning the chest forward with the knees still straight', () => {
-    // The lean is the wearer's cue to the suit that they mean to sit (control.ts): at least 10° before the knees bend.
+  it('sits down by leaning the chest forward before the knees bend', () => {
+    // The taught way to sit (SIT_LEAN): the monitor tells it from a knee giving way by the lean, so the trunk must be more
+    // than 10° forward of standing before the knees bend at all.
     const down = sit(body, plan), straight = down.samples.filter(s => s.knee < DEG);
     expect(Math.max(...straight.map(s => s.trunk - body.segments.trunk.restAngle))).toBeGreaterThan(10 * DEG);
     expect(down.samples.at(-1)!.seated).toBe(true);
