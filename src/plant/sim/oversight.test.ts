@@ -94,6 +94,54 @@ describe('people repairing a stopped station', () => {
     expect(actedAtFraming().map(entry => entry.person)).toEqual(['maya', 'priya', 'sam', 'sam', 'sam', 'sam', 'priya']);
   });
 
+  // Intent: two technicians at one station each finish their own repair. Review finding: a second repair started while
+  // the first was under way took its place, and the first work order never finished.
+  it('lets a second technician repair a station only once the first repair there is done', () => {
+    const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+    expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
+    expect(perform(sim, 'ken', 'inject-fault', { station: 'respot', equipment: 'welders', mode: 'gun-servo' }).ok).toBe(true);
+    const caps = sim.workOrders.find(order => order.mode === 'cap-wear')!;
+    const servo = sim.workOrders.find(order => order.mode === 'gun-servo')!;
+    expect(perform(sim, 'priya', 'dispatch', { station: 'respot', workOrder: caps.id, technician: 'sam' }).ok).toBe(true);
+    expect(perform(sim, 'priya', 'dispatch', { station: 'respot', workOrder: servo.id, technician: 'grace' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    expect(perform(sim, 'sam', 'lock', { station: 'respot', workOrder: caps.id }).ok).toBe(true);
+    expect(perform(sim, 'grace', 'lock', { station: 'respot', workOrder: servo.id }).ok).toBe(true);
+    expect(perform(sim, 'sam', 'repair', { station: 'respot', workOrder: caps.id }).ok).toBe(true);
+
+    expect(perform(sim, 'grace', 'repair', { station: 'respot', workOrder: servo.id })).toEqual({
+      ok: false, reason: 'Sam Ortiz is repairing Respot line now; start once that repair is done.',
+    });
+    expect(pendingSteps(sim).filter(step => step.action === 'repair')).toEqual([]);
+    advance(sim, sim.now + 10 * 60);
+    expect(caps.state).toBe('repaired');
+    expect(perform(sim, 'grace', 'repair', { station: 'respot', workOrder: servo.id }).ok).toBe(true);
+    advance(sim, sim.now + 35 * 60);
+    expect(servo.state).toBe('repaired');
+  });
+
+  // Intent: a drill is practice on a running station, never a second failure laid over a repair under way.
+  it('refuses a drill at a station that is locked out, in repair or waiting for its restart approval', () => {
+    const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+    expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
+    const caps = sim.workOrders.find(order => order.mode === 'cap-wear')!;
+    const target = { station: 'respot', workOrder: caps.id };
+    const drill = () => perform(sim, 'ken', 'inject-fault', { station: 'respot', equipment: 'welders', mode: 'gun-servo' });
+    const refused = { ok: false, reason: 'Respot line is stopped for a repair; drill once its restart is approved.' };
+    expect(perform(sim, 'priya', 'dispatch', { ...target, technician: 'sam' }).ok).toBe(true);
+    expect(runUntil(sim, () => caps.state === 'on-site' && sim.stations.respot.cycleEndsAt === null, sim.now + 600)).toBe(true);
+    expect(perform(sim, 'sam', 'lock', target).ok).toBe(true);
+    expect(drill()).toEqual(refused);
+    expect(perform(sim, 'sam', 'repair', target).ok).toBe(true);
+    expect(drill()).toEqual(refused);
+    advance(sim, sim.now + 10 * 60);
+    expect(perform(sim, 'sam', 'unlock', target).ok).toBe(true);
+    expect(perform(sim, 'sam', 'verify', target).ok).toBe(true);
+    expect(drill()).toEqual(refused);
+    expect(perform(sim, 'priya', 'approve-restart', target).ok).toBe(true);
+    expect(drill().ok).toBe(true);
+  });
+
   // Intent: administrators and users have separate roles; the administrator manages people and sees the floor, and
   // runs no machine.
   it('gives the administrator no machine to run and no alarms to see', () => {

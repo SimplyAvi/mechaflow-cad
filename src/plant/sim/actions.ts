@@ -140,6 +140,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
       return refuse(sim, person, target, 'put your own lock on first: nobody works inside a cell that can move.');
     }
     if (order.state !== 'locked-out' && order.state !== 'on-site') return refuse(sim, person, target, `${order.id} is not ready to repair.`);
+    if (run.repair) return refuse(sim, person, target, `${personOf(sim, run.repair.person).name} is repairing ${name(sim, order.station)} now; start once that repair is done.`);
     const minutes = mode.repair.minutes;
     run.repair = { endsAt: sim.now + minutes * 60, person: person.id, workOrder: order.id };
     order.state = 'in-repair';
@@ -287,6 +288,9 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
   'inject-fault'(sim, person, run, target) {
     if (!target.equipment || !target.mode) return refuse(sim, person, target, 'say which machine and which failure.');
     if (run.fault) return refuse(sim, person, target, 'this station is already stopped by a fault.');
+    if (run.repair || run.locks.length || run.awaitingApproval) {
+      return refuse(sim, person, target, `${name(sim, target.station)} is stopped for a repair; drill once its restart is approved.`);
+    }
     const fault = fail(sim, target.station, target.equipment, target.mode, true);
     if (!fault) return refuse(sim, person, target, 'the drill could not start.');
     return done(sim, person, target, `started a drill: ${modeDef(sim, target.station, target.equipment, target.mode).name} at ${name(sim, target.station)}.`);
@@ -338,7 +342,7 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
         if (run.cycleEndsAt === null) steps.push({ action: 'lock', target, roles: ['maintenance'], person: technician, text: `Lock out ${station}`, after: times.lockout });
         break;
       case 'locked-out':
-        steps.push({ action: 'repair', target, roles: ['maintenance'], person: technician, text: `Repair ${equipmentDef(sim, order.station, order.equipment).name}`, after: 10 });
+        if (!run.repair) steps.push({ action: 'repair', target, roles: ['maintenance'], person: technician, text: `Repair ${equipmentDef(sim, order.station, order.equipment).name}`, after: 10 });
         break;
       case 'repaired':
         if (run.locks.some(lock => lock.person === technician)) steps.push({ action: 'unlock', target, roles: ['maintenance'], person: technician, text: `Take the lock off ${station}`, after: 30 });
