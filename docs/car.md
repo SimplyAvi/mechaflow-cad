@@ -6,12 +6,14 @@ It is the car the [screening analyses](analyses.md) of a car design can be held 
 
 ## In the app
 
-Start a combustion car with **New design**, then choose **Analyze**, **Car lab**. The car lab is a page over the workspace with four pages; **Close car lab** or Escape goes back.
+Start a combustion car with **New design**, then choose **Analyze**, **Car lab**. The car lab is a guided page over the workspace with six numbered steps down the left; **Close car lab** or Escape goes back. Each step says what it is for and what is going on, gives a short **Try this** list with the figures to expect, and ends with **Back** and a **Next** button that names the next step. Any step can be opened from the left at any time, and a step gets a tick once its **Done when** is met.
 
-- **Overview**: the car's key figures, what the car lab holds and what it does not simulate yet, and every design decision with what else was weighed.
-- **Parts list**: the totals, a button for each system with its mass to jump to it, and each system's parts by assembly, with **Download CSV** and **Download JSON**.
-- **Engine**: the engine sheet. The valve timing diagram has a slider for each cam phaser, so moving the cams shows the valve overlap change.
-- **Controls and warnings**: the driver controls, the service points and each warning light with what it means, what the driver does and the parts that turn it on.
+1. **The car and its parts**: the car's key figures, every design decision with why and what else was weighed, and the parts list: the totals, a button for each system with its mass to jump to it, and each system's parts by assembly, with **Download CSV** and **Download JSON**. Done when the list is downloaded.
+2. **Engine**: the engine sheet. The valve timing diagram has a slider for each cam phaser, so moving the cams shows the valve overlap change. Done when a cam phaser is turned.
+3. **Drag and top speed**: not built yet; it shows the figures the simulation will start from, such as the drag area, rolling resistance and gearing.
+4. **Fuel on drive cycles**: not built yet; it shows the fuel, tank, engine and mass the simulation will start from.
+5. **Drive it**: for now, the driver controls and each warning light with what it means, what the driver does and the parts that turn it on.
+6. **Service**: for now, the service points.
 
 Its code is in `src/car/`: `design.ts` reads the file and works out what follows from it, `partsFile.ts` writes the downloads and `CarLab.tsx` is the page.
 

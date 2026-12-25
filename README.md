@@ -31,7 +31,7 @@ The repository now contains a working local MVP foundation plus planning docs:
 - A CI [design acceptance gate](docs/design-acceptance-gate.md) that drives robot-arm, human-hand, car and measured-forearm design journeys in a real browser.
 - [STL and 3MF export](docs/slicing.md) of a part with watertight and manifold checks, a comparison of which way up to print, and opening or slicing it in [PrusaSlicer](docs/slicer-evaluation.md) when that is installed.
 - A car design with [screening analyses](docs/analyses.md) of top speed, acceleration and mass, each labeled with how far it can be trusted, and combustion, thermal, drivetrain and crash shown as unsupported.
-- The [MF-1 car](docs/car.md), a complete simulated compact car with a 1.6 liter engine, in the car lab: its whole parts list with a CSV and JSON download, its engine design sheet and valve timing, its driver and service controls and its warning lights.
+- The [MF-1 car](docs/car.md), a complete simulated compact car with a 1.6 liter engine, in a guided six-step car lab: its whole parts list with a CSV and JSON download, its engine design sheet and valve timing, its driver and service controls and its warning lights.
 - [Sourcing](docs/sourcing.md): your shops ranked for each custom part and each design, make against buy, one-shop batching, and supplier-neutral quote packets. Prices and lead times are your own dated estimates, never quotes.
 
 ## Honest limitations
