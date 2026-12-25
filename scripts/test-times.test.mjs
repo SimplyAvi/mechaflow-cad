@@ -25,9 +25,16 @@ describe('refreshing the recorded test times', () => {
     expect(refusal(passed, recordOf(['src/measure/share.test.ts', 'src/layout/winding.test.ts', 'src/measure/removedLongAgo.test.ts']), root)).toBeNull();
   });
 
-  it('refuses a run where a test failed', () => {
-    const failed = { ...passed, success: false, numFailedTests: 1, numFailedTestSuites: 1 };
-    expect(refusal(failed, recordOf(['src/measure/share.test.ts']), root)).toBe('the run did not pass: 1 test and 1 file failed');
+  it('refuses a run where a test failed, and says how many files failed', () => {
+    // A real report of a run where one file failed two tests: vitest counted two failed suites, the file and its describe.
+    const failed = {
+      success: false, numFailedTests: 2, numFailedTestSuites: 2,
+      testResults: [
+        { name: `${root}scripts/test-times.test.mjs`, startTime: 1798179841771, endTime: 1798179841773.2412, status: 'passed' },
+        { name: `${root}src/test/timedSequencer.test.ts`, startTime: 1798179841772, endTime: 1798179841824.018, status: 'failed' },
+      ],
+    };
+    expect(refusal(failed, recordOf(['src/test/timedSequencer.test.ts']), root)).toBe('the run did not pass: 2 tests in 1 file failed');
   });
 
   it('refuses a run that left out a test file the record has', () => {

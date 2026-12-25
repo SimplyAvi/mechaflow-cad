@@ -25,7 +25,9 @@ export function secondsFrom(report, root) {
 /** Why a report cannot replace the record, or null when it can. A recorded file that no longer exists is dropped. */
 export function refusal(report, record, root) {
   if (!report.success || report.numFailedTests > 0 || report.numFailedTestSuites > 0) {
-    return `the run did not pass: ${count(report.numFailedTests, 'test')} and ${count(report.numFailedTestSuites, 'file')} failed`;
+    // numFailedTestSuites counts each failed describe block as well as each failed file.
+    const files = report.testResults.filter(file => file.status === 'failed').length;
+    return `the run did not pass: ${count(report.numFailedTests, 'test')} in ${count(files, 'file')} failed`;
   }
   const measured = secondsFrom(report, root);
   const left = Object.keys(record).filter(path => !(path in measured) && existsSync(join(root, path)));
