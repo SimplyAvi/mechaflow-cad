@@ -66,7 +66,7 @@ const allowed: Readonly<Record<ActionId, readonly RoleId[]>> = {
 };
 
 const visible: Readonly<Record<RoleId, readonly PanelId[]>> = {
-  operator: ['floor', 'alarms', 'quality'],
+  operator: ['floor', 'alarms', 'quality', 'figures'],
   'team-leader': ['floor', 'alarms', 'work-orders', 'quality', 'figures'],
   maintenance: ['floor', 'alarms', 'signals', 'work-orders'],
   quality: ['floor', 'alarms', 'quality', 'figures'],
