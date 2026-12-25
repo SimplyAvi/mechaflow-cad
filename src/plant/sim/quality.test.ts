@@ -32,8 +32,8 @@ describe('quality checks', () => {
     expect(weak.length).toBeGreaterThan(0);
   });
 
-  // Intent: a quality check and its rework loop never stop the line for good. Review finding: with caps near their
-  // limit, rejects filled the rework queue and the measuring queue until each waited on the other all shift.
+  // Intent: a quality check and its rework loop never stop the line for good, even when rejects fill both the rework
+  // queue and the measuring queue.
   it('keeps measuring and reworking when bad bodies come faster than the rework booth puts them right', () => {
     const plant = structuredClone({ ...carPlant, scenario: [] });
     plant.stations.find(station => station.id === 'respot')!.equipment[0].signals![0].initial = 7.9;

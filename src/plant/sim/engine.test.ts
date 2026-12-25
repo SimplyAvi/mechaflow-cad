@@ -27,7 +27,6 @@ describe('the plant simulation', () => {
     expect(order).toMatchObject({ station: 'respot', equipment: 'welders', mode: 'cap-wear', state: 'requested' });
     const alarm = sim.alarms.find(candidate => candidate.workOrder === order.id)!;
     expect(alarm).toMatchObject({ priority: 'low', kind: 'warning', active: true });
-    // Review finding: the next step read "past its limit it makes bad bodys", though defects start at the warning level.
     expect(alarm.next).toBe('Plan "Change the electrode caps on every gun" soon: weak spot weld defects start past its warning level and grow as it nears its limit of 8 mm.');
     const signal = capFace('respot');
     const value = sim.stations.respot.signals['welders/cap-face'];
@@ -49,7 +48,7 @@ describe('the plant simulation', () => {
   });
 
   // Intent: the overview reads the shift the way a plant does: OEE is bodies made right the first time at the line's
-  // ideal cycle over the time that passed, so a reworked body does not count as good (review finding), and the
+  // ideal cycle over the time that passed, so a reworked body does not count as good, and the
   // shift's downtime is set against the station that caused it.
   it('works out OEE as bodies right the first time at the ideal cycle over the shift', () => {
     const sim = createSimulation(carPlant, { seed: 7 });
@@ -62,8 +61,7 @@ describe('the plant simulation', () => {
     expect(figures.downtime[0]).toMatchObject({ station: 'framing', status: 'in-repair', seconds: 25 * 60 });
   });
 
-  // Intent: a routine such as tip dressing is machine work, so it stops with its station. Review finding: a routine
-  // went on while its station's guard was open and finished behind the stop.
+  // Intent: a routine such as tip dressing is machine work, so it stops with its station, even behind an open guard.
   it('holds a routine while its station is stopped and finishes it once the station runs again', () => {
     const sim = createSimulation(withoutDrill, { seed: 7, simulated: [] });
     expect(runUntil(sim, current => current.stations.underbody.status === 'routine', 3600)).toBe(true);
@@ -84,7 +82,7 @@ describe('the plant simulation', () => {
 
   // Intent: a wear signal left alone runs from its warning to a stop: the work order its warning asked for becomes the
   // repair of a breakdown, and the line around the stopped station blocks and starves while the stop counts as
-  // downtime. Review finding: no test ran a wear signal to a stop.
+  // downtime.
   it('stops a press when its bearing vibration reaches the limit after the warning nobody answered', () => {
     const plant = structuredClone(withoutDrill);
     const bearing = plant.stations.find(station => station.id === 'press-outer')!.equipment[0].signals!.find(signal => signal.id === 'main-bearing')!;
