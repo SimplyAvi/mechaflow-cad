@@ -50,7 +50,7 @@ import { facingDirection, type StandardView } from './camera';
 import type { PlaneFrame, SolidPart, Vec3 } from './model';
 import type { EdgeReference, FaceReference } from './documents';
 import { faceKey } from '../kernel/references';
-import { cockpitHref } from './route';
+import { cockpitHref, plantHref } from './route';
 import type { ProjectDirectory } from './projectDirectory';
 import { atRisk, saveState, useDocuments, type DocumentSession } from './useDocuments';
 import { AutosaveStatus } from './AutosaveStatus';
@@ -2070,6 +2070,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       </div>
       <nav className="header-actions" aria-label="Workspace">
         <CommandButton command={commands.help} size="medium" singleKeys={singleKeys} onExplain={explain} />
+        <a href={plantHref(window.location)}>Plant simulation</a>
         <a href={cockpitHref(window.location)}>Classic cockpit</a>
       </nav>
     </header>
