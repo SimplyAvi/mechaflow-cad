@@ -61,8 +61,14 @@
       {
         "id": "hand-worn",
         "title": "Worn on a simulated forearm and hand",
-        "narration": "This is a simulated person wearing the hand assist. One printed forearm piece wraps the forearm, with a constant-force spring for each finger on its back. A piece lies over the back of the hand, and every finger wears a ring with a soft lining. Each cable rises from its ring to a short tine over the finger. Then it runs over the back of the hand and the wrist, to its spring. Nothing crosses the palm, so the hand is free to grip. And nothing is powered. There's no motor, no battery and no sensor.",
+        "narration": "This is a simulated person wearing the hand assist. One printed forearm piece wraps the forearm, with a constant-force spring for each finger on its back. A piece lies over the back of the hand, and every finger wears a ring with a soft lining. Each cable rises from its ring to a short tine over the finger. Then it runs over the back of the hand and the wrist, to its spring. And nothing is powered. There's no motor, no battery and no sensor.",
         "expected": "The lifelike simulated forearm and hand are on screen wearing the forearm piece with its springs, the back-of-hand piece with its tines, the rings and their linings and the cables on the back of the hand, with the cup grab bar paused at Worn and reading Nothing is powered."
+      },
+      {
+        "id": "hand-palm",
+        "title": "The palm and the wrist stay clear",
+        "narration": "Now turn it to the palm side. The palm is clear, and so is the underside of the wrist. Every cable, pulley and spring rides on the back of the hand, the wrist and the forearm. Even the thumb's strap goes over the back of the web to the back-of-hand piece. So nothing gets in the way when the hand grips or rests.",
+        "expected": "Seen from the palm side, the palm and the underside of the wrist are clear: only the rings round the fingers and the thumb and the forearm piece's edges show there, and no label of a part on the back shows through."
       },
       {
         "id": "hand-start",
@@ -91,8 +97,8 @@
       {
         "id": "hand-checks",
         "title": "The checks",
-        "narration": "Then the checks, and all thirteen pass for this hand. Until a clinician measures the wearer, each finger is as stiff as a relaxed stroke hand, a figure from a published study. Lifted on its tine, each cable turns the knuckle with a long lever. So the springs open every finger by themselves, even against the relaxed wrist's own pull. Closing the hand takes less than one newton at a middle ring, well within the wearer's grip. And nothing sits in the palm.",
-        "expected": "The checks step reads All 13 checks pass. Springs open the hand names Binder-Markey, Murray and Dewald 2021 as the starting stiffness's source and gives the cable's lever over the knuckle, the effort to close the hand is within the grip, and nothing is in the palm."
+        "narration": "Then the checks, and all thirteen pass for this hand. Until a clinician measures the wearer, each finger is as stiff as a relaxed stroke hand, a figure from a published study. Lifted on its tine, each cable turns the knuckle with a long lever. So the springs open every finger by themselves, even against the relaxed wrist's own pull. Closing the hand takes less than one newton at a middle ring, well within the wearer's grip. And nothing sits in the palm or under the wrist.",
+        "expected": "The checks step reads All 13 checks pass. Springs open the hand names Binder-Markey, Murray and Dewald 2021 as the starting stiffness's source and gives the cable's lever over the knuckle, the effort to close the hand is within the grip, and nothing is in the palm or under the wrist."
       },
       {
         "id": "hand-reach",
