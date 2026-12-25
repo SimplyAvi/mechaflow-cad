@@ -175,7 +175,7 @@ function CarStep({ design, onDownload }: { design: CarDesign; onDownload: (exten
             <th scope="col">Material</th><th scope="col">How it is made</th><th scope="col">Make or buy</th>
           </tr></thead>
           {byAssembly(design, system.id).map(({ group: assembly, parts }) => <tbody key={assembly.id}>
-            <tr className="car-lab-assembly"><th scope="colgroup" colSpan={8}>{assembly.name}</th></tr>
+            <tr className="car-lab-assembly"><th scope="rowgroup" colSpan={8}>{assembly.name}</th></tr>
             {parts.map(part => <tr key={part.id}>
               <td className="car-lab-number">{part.number}</td>
               <th scope="row">{part.name}<span>{part.role}</span>
