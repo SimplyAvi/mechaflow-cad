@@ -1,6 +1,6 @@
 /* The dish soap plant: a 10,000 kg batch of hand dishwashing liquid from raw materials to wrapped pallets of 500 mL
- * bottles, with the utilities, the cleaning and the wastewater plant it needs (docs/dish-soap-plant.md). Its failures,
- * condition readings and work orders are added on top of this definition; here every machine runs as designed. */
+ * bottles, with the utilities, the cleaning and the wastewater plant it needs (docs/dish-soap-plant.md). Every machine
+ * runs as designed: the definition gives the engine no failure modes, so a run has no breakdowns and no work orders. */
 import type { AreaDef, PersonDef, PlantDefinition } from '../../sim';
 import * as packaging from './packaging';
 import * as processing from './processing';

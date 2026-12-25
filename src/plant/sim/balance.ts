@@ -57,7 +57,7 @@ export function materialBalance(sim: Simulation): MaterialBalance | null {
 export interface Consumption {
   /** What each station has taken from each buffer, in that buffer's measure. */
   taken: Array<{ station: string; buffer: string; measure: Measure; quantity: number }>;
-  /** The same takes added up by buffer, for buffers that hold a utility or a material people meter. */
+  /** The same takes added up by buffer. */
   byBuffer: Record<string, number>;
   /** Electricity each station's drives drew while it worked, in kilowatt-hours. */
   electricity: Array<{ station: string; name: string; kWh: number }>;

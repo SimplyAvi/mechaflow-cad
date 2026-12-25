@@ -59,11 +59,11 @@ const places: Record<string, SheetPlace[] | { outside: string }> = {
   'CH-711': [station('chiller'), buffer('glycol')],
   'HW-721 and E-722': [station('hot-water-generator'), buffer('hot-water')],
   'EL-731': {
-    outside: 'Every station\'s drives draw on it, and the electricity each station meters is its load. It becomes a machine of its own when the plant simulates power dips.',
+    outside: 'Every station\'s drives draw on it, and the electricity each station meters is its load. No material passes through it, and the simulation has no power dip to stop it.',
   },
   'PLC-801 to CMMS-806': {
     outside: 'The simulation itself does its work: the batch phases, the interlocks that make a phase wait, the alarms, the work orders and the log. '
-      + 'Its own failures are simulated with the plant\'s failures.',
+      + 'It has no failure of its own in the simulation.',
   },
 };
 

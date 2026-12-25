@@ -41,7 +41,6 @@ export function layoutFloor(def: PlantDefinition): FloorLayout {
   const rejectorOf = (station: StationDef): StationDef | undefined => def.stations.find(candidate =>
     candidate.area === station.area && candidate.reject !== undefined && station.inputs.every(input => input.buffer === candidate.reject));
 
-  // Columns within each area, from its own flow.
   const local = new Map<string, number>();
   const visiting = new Set<string>();
   const columnOf = (station: StationDef): number => {
@@ -66,7 +65,6 @@ export function layoutFloor(def: PlantDefinition): FloorLayout {
     if (rejector) local.set(station.id, local.get(rejector.id)!);
   }
 
-  // Blocks into bands.
   const cell = new Map<string, { band: number; column: number; row?: number }>();
   const blocks: Block[] = [];
   let band = 0;

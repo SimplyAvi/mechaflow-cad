@@ -178,7 +178,7 @@ export interface StationInput {
   take: number;
 }
 
-/** What a phase of a batch does, in the words of ISA-88's equipment phases, for a plant's drawings and words to key on. */
+/** What a phase of a batch does, in the words of ISA-88's equipment phases. The engine runs every kind the same way. */
 export type PhaseKind = 'charge' | 'dose' | 'transfer' | 'react' | 'mix' | 'heat' | 'cool' | 'hold' | 'sample' | 'rinse' | 'wash';
 
 /**
@@ -285,7 +285,8 @@ export interface SheetReading {
   action: string;
 }
 
-/** A way a machine fails, as its data sheet lists it. A plant turns the ones it simulates into `FailureModeDef`s. */
+/** A way a machine fails, as its data sheet lists it. The engine does not act on it: a failure it runs is a
+ * `FailureModeDef` on the station's equipment. */
 export interface SheetFailureMode {
   name: string;
   /** Its ISO 14224 failure mode code, such as VIB or ELP, where one fits. */
@@ -312,7 +313,7 @@ export type SheetPlace = { station: string; equipment?: string } | { buffer: str
 
 /** A machine's data sheet: what an engineer reads before buying, running or repairing it. */
 export interface DataSheet {
-  /** The machine's tag on the plant's drawings, such as "P-322". */
+  /** The machine's tag on the plant's drawings, such as "P-101". */
   tag: string;
   name: string;
   area: string;

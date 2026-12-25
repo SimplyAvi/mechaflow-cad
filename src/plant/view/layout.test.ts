@@ -1,11 +1,10 @@
-/* Where the floor map puts each station: the car plant it was first drawn for, and a plant wider than a screen. */
+/* Where the floor map puts each station, for a plant that fits one band and for one wider than a screen. */
 import { describe, expect, it } from 'vitest';
 import type { PlantDefinition } from '../sim';
 import { carPlant } from '../plants/car';
 import { dishSoapPlant } from '../plants/dish-soap';
 import { layoutFloor } from './layout';
 
-/** Each station's band, column and row. */
 const cells = (def: PlantDefinition): Record<string, number[]> =>
   Object.fromEntries(layoutFloor(def).placed.map(item => [item.station.id, [item.band, item.column, item.row]]));
 
