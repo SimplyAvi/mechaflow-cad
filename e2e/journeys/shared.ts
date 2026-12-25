@@ -2,7 +2,6 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Step, StepContext } from '../gate/types';
 import { armPlanSize } from '../video/plan';
-import { items } from '../../src/library/catalog';
 import { PAGES } from '../../src/measure/photo/layout';
 import { aroundOval, dotPlaces, edgePlaces, FOREARM, onSheet, render, seenAt, shots, sizeAt } from '../../src/measure/photo/scene';
 import { SIDE_ASKED } from '../../src/measure/photo/viewpoint';
@@ -1396,8 +1395,9 @@ export const partPictures = (id: string): Step => ({
 
     // Browsing is by picture: each option shows its part, and a list is one press away.
     await expect(parts.getByRole('button', { name: 'Pictures' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(options).toHaveCount(items.length);
-    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(items.length);
+    // The catalog's part count, typed: the gate's Node cannot import src/library/catalog.ts, whose JSON import has no type attribute.
+    await expect(options).toHaveCount(142);
+    await expect(options.filter({ has: page.locator('svg.part-picture') })).toHaveCount(142);
 
     // Words people use find parts the catalog names differently.
     for (const [words, name] of [
