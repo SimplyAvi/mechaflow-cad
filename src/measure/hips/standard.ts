@@ -4,27 +4,28 @@
 import { canonicalJson } from '../../precision/documents';
 import { digest } from '../../precision/exports';
 import type { Decided, Table, Value } from '../hand/standard';
-import { ARM_LEAN, CATCH_LOST, CONFIRM_S, LAW_FROM, LAW_FULL, LEAN_FULL, LIFT_LEAN, LIFT_RATE, MODE_NAMES, SIT_LEAN } from './control';
 import {
-  CABLE_FACTOR, DRUM_RATIO, HOURS_WORN, KNEE_LEVER_MAX_MM, MASS_LIMIT_KG, PRESSURE_KPA, RISE_TARGET,
-  SEAT_CLEARANCE_MM, STANDS_A_DAY, SUIT_SIZES, hipsDesign, type HipsDesign, type Wearer,
+  ARMREST_GAP_MM, CABLE_FACTOR, CATCH_BEND, MASS_LIMIT_KG, PRESSURE_KPA, PULL_CAP_N, RISE_TARGET, SEAT_CLEARANCE_MM,
+  SUIT_SIZES, TABLE_KNEE_MM, TRAINING_GAIN, WALK, hipsDesign, type HipsDesign, type Wearer,
 } from './design';
-import { DROP_BEND, GIVE_WAY_S } from './sim';
+import { SIT_LEAN } from './rise';
+import { GIVE_WAY_S } from './sim';
+import { HOOK_ROOM_M, type AlertId } from './suit';
 
 export type { Value, Decided, Table };
-export const HIPS_STANDARD = { id: 'HU-1', name: 'Hip assist standard', prefix: 'HU1' } as const;
+export const HIPS_STANDARD = { id: 'HU-2', name: 'Hip assist standard', prefix: 'HU2' } as const;
 
-export type StepId = 'body' | 'fitting' | 'cables' | 'rise' | 'stability' | 'drive' | 'controls' | 'donning' | 'summary';
+export type StepId = 'body' | 'fitting' | 'cords' | 'technique' | 'stability' | 'training' | 'controls' | 'donning' | 'summary';
 export interface StepInfo { id: StepId; title: string; aim: string }
 export const STEPS: readonly StepInfo[] = [
-  { id: 'body', title: 'Body and size', aim: 'The wearer as a lifelike simulated body at their height and weight, their strength, and the suit size that fits.' },
-  { id: 'fitting', title: 'The fitting', aim: 'The chest band, back panel, hip belt, frames and cuffs, each wide enough that its pull is comfortable on the skin.' },
-  { id: 'cables', title: 'Cables and levers', aim: 'Where each cord runs, how far behind the hip and in front of the knee, and the cord strong enough for it.' },
-  { id: 'rise', title: 'Standing up with the chest lift', aim: 'Lean forward and lift the chest: the pull that brings standing up, and sitting down, within the wearer’s strength.' },
-  { id: 'stability', title: 'Leg stability and falls', aim: 'Catching a knee that gives way, balance standing, a stop part way up, and letting go in a fall.' },
-  { id: 'drive', title: 'Drive and battery', aim: 'The drives, drums and battery from the parts library, and the suit’s mass.' },
-  { id: 'controls', title: 'Controls, stops and repairs', aim: 'Who sees and does what, each fault drilled through the controller, and how each is put right.' },
-  { id: 'donning', title: 'Putting it on', aim: 'Putting the suit on and taking it off seated, and the self-test before each use.' },
+  { id: 'body', title: 'Body and strength', aim: 'The wearer as a lifelike simulated body at their height and weight, their strength, and the suit size that fits.' },
+  { id: 'fitting', title: 'The fitting, out of the way', aim: 'The harness, back panel, belt, frames and cuffs: where each sits so it never gets in the way of sitting, standing, walking or the hands.' },
+  { id: 'cords', title: 'Cords and bands', aim: 'Where each cord runs, its band and its slack: loose for walking, a low pull for standing up, and links that open before it can hurt.' },
+  { id: 'technique', title: 'Standing up the natural way', aim: 'The technique the wearer is trained to, chosen from how the joints load, and what standing up and sitting down then ask of them.' },
+  { id: 'stability', title: 'Steadying the legs and falls', aim: 'Steady for standing still, a knee giving way, going back to the seat part way up, and falls.' },
+  { id: 'training', title: 'Training and weaning', aim: 'What training adds, and the lighter bands the wearer steps down through until they need none.' },
+  { id: 'controls', title: 'Controls, alerts and repairs', aim: 'Who sees and does what, each fault drilled through the monitor, and how each is put right.' },
+  { id: 'donning', title: 'Putting it on', aim: 'Putting the suit on and taking it off seated, and the self-check before each use.' },
   { id: 'summary', title: 'Pass or fail and design code', aim: 'Every check in one list, what would make each failure pass, and the design code.' },
 ];
 export const stepInfo = (id: StepId): StepInfo => STEPS.find(step => step.id === id)!;
@@ -49,47 +50,59 @@ const nm = (value: number) => `${value.toFixed(1)} N·m`;
 const pct = (value: number) => `${Math.round(value * 100)}%`;
 const deg = (value: number) => `${Math.round(value * DEG)}°`;
 const kg = (value: number) => `${value.toFixed(2)} kg`;
+const cm = (metres: number) => `${(metres * 100).toFixed(1)} cm`;
 
 /** The roles that use the suit, and what each may see and do. */
 export const ROLES = [
-  { role: 'Wearer', sees: 'The chest unit’s light and buzzer: ready, helping, fault.', may: 'Stand up, sit down, press Stop, hold Resume after a stop.', not: 'Change any pull or limit; clear a fault.' },
-  { role: 'Overseer', sees: 'The tablet: the mode, each cord’s pull, battery, warnings and the log, live.', may: 'Stop, Power off, Resume after a stop; call for help.', not: 'Change any pull or limit; clear a fault.' },
-  { role: 'Clinician', sees: 'All the overseer sees, the wearer’s strength tests and each day’s summary.', may: 'Set the wearer’s strength and the most pull, up to the design’s; turn modes on or off; fit the suit.', not: 'Raise any pull past the design’s; clear a fault.' },
-  { role: 'Technician', sees: 'The log, the self-test, each part’s hours and faults.', may: 'Repair and replace parts, run the self-test, clear a fault once it passes.', not: 'Change the clinician’s settings.' },
+  { role: 'Wearer', sees: 'The slides and tabs by touch; the monitor’s buzz when it raises an alert.', may: 'Stand up and sit down; slide each cord to Steady and back; pull a tab to let a cord go; hook it back on.', not: 'Change a band or the fit.' },
+  { role: 'Overseer', sees: 'The tablet: each cord’s pull and slide, the alerts and the log, live.', may: 'Pull a tab when beside the wearer; hook a cord back on; refit a slipped strap to its marks; call for help.', not: 'Change a band grade or the fit; sign off a repair.' },
+  { role: 'Clinician', sees: 'All the overseer sees, the wearer’s strength tests and each day’s stand-ups, tries and alerts.', may: 'Teach the technique; fit the suit and mark the straps; set the band grade and the training plan.', not: 'Sign off a repair to a cord, band or link.' },
+  { role: 'Technician', sees: 'The log, the self-check, each band’s and link’s history.', may: 'Replace bands, ropes, links, straps and the coin cell; sign off a repair once the self-check passes.', not: 'Change the band grade or the training plan.' },
 ] as const;
 
-/** What each fault looks like to the overseer, who puts it right, and how it is signed off. */
-export const REPAIRS: Readonly<Record<string, { shows: string; who: string; repair: string }>> = {
-  'cable-slack': { shows: 'Fault light, buzzer; the tablet names the slack cord.', who: 'Technician', repair: 'Seat the cord back on its arcs or replace it at the shank quick-release; self-test pulls each cord to 50 N.' },
-  'over-tension': { shows: 'Power cut, fault light; the tablet names the cord and the pull it reached.', who: 'Technician', repair: 'Free or replace the jammed drum or clutch; self-test; the clinician checks the skin under the cuffs.' },
-  'sensor-disagree': { shows: 'Fault light; the tablet names the knee unit.', who: 'Technician', repair: 'Re-seat or replace the knee unit; zero it seated and standing; self-test.' },
-  'motor-hot': { shows: 'Warning at 70 °C, then no rises at 80 °C.', who: 'Wearer', repair: 'Rest seated until the drive reads under 60 °C; the suit carries on by itself.' },
-  'battery-low': { shows: 'Warning at 20%, then no rises at 5%: the rest is kept for one sit-down.', who: 'Wearer or overseer', repair: 'Charge, or swap the battery seated.' },
-  'strap-slip': { shows: 'Fault light; the tablet shows how far the cord’s standing length moved.', who: 'Overseer', repair: 'Refit the slipped strap to its marks; the suit zeroes the cords standing.' },
-  'link-lost': { shows: 'A warning on the chest unit; the tablet shows when it last heard.', who: 'Overseer', repair: 'Bring the tablet in range. The suit keeps working, with the chest unit’s Stop.' },
-  'fall': { shows: 'Cords let go; the tablet calls the overseer at once.', who: 'Overseer, then technician', repair: 'See to the wearer first. A technician inspects the frames and cords before the next use.' },
+/** What each alert looks like to the overseer, who puts it right, and how. */
+export const REPAIRS: Readonly<Record<AlertId, { shows: string; who: string; repair: string }>> = {
+  'fall': { shows: 'The tablet calls the overseer at once; the monitor buzzes.', who: 'Overseer, then technician', repair: 'See to the wearer first. A technician looks over the frames, cords and links before the next use.' },
+  'tries': { shows: 'The tablet calls the overseer: the hips left the seat and came back, twice.', who: 'Overseer, then clinician', repair: 'Help the wearer rest. The clinician goes over the technique, or a stiffer band grade.' },
+  'gave-way': { shows: 'The tablet calls the overseer: a knee bent fast while standing.', who: 'Overseer, then clinician', repair: 'Check on the wearer. The clinician decides whether to stand still in Steady.' },
+  'cord-off': { shows: 'The tablet names the cord that carries nothing.', who: 'Technician', repair: 'Seat the rope back on its arcs, or replace the cord; then the self-check.' },
+  'cord-worn': { shows: 'The tablet asks for new bands.', who: 'Technician', repair: 'Replace both bands with the clinician’s grade; then the self-check.' },
+  'strap-slip': { shows: 'The tablet names the cord that starts pulling late.', who: 'Overseer', repair: 'Refit the strap to its marks, seated.' },
+  'breakaway': { shows: 'The tablet says which link opened.', who: 'Wearer or overseer', repair: 'Sit back with the legs stretched out and press the link closed. Twice in a day, the clinician looks at why.' },
+  'let-go': { shows: 'The tablet says which cord was let go.', who: 'Wearer', repair: 'Sit back with the legs stretched out and hook the cord back on at the hip.' },
+  'monitor-battery': { shows: 'The tablet asks for a new coin cell.', who: 'Wearer or overseer', repair: 'Change the cell. The cords work without it.' },
+  'link-lost': { shows: 'The tablet says when it last heard.', who: 'Overseer', repair: 'Bring the tablet in range. The cords work without it.' },
 };
 
-/** Putting it on and taking it off, seated in a chair with arms or on the edge of a bed. Minutes are estimates. */
+/** Putting it on and taking it off, seated in a chair or on the edge of a bed. Minutes are estimates. */
 export const DONNING = [
   { step: 'Sit on the front of the chair, feet flat.', who: 'Wearer', seated: true, minutes: 0.2 },
-  { step: 'Put the hip belt round the hips, drives at the back; close its buckle in front.', who: 'Wearer or overseer', seated: true, minutes: 0.8 },
-  { step: 'Close the chest band; the back panel clips to the belt.', who: 'Wearer or overseer', seated: true, minutes: 0.6 },
-  { step: 'Line each knee frame’s hinge up with the knee’s crease; close the thigh and shank cuffs.', who: 'Overseer', seated: true, minutes: 1.4 },
-  { step: 'Clip each cord into its shank quick-release.', who: 'Overseer', seated: true, minutes: 0.4 },
-  { step: 'Power on: the self-test runs seated.', who: 'Wearer', seated: true, minutes: 0.5 },
-  { step: 'Taking it off: power off, unclip the cords, then the reverse order.', who: 'Wearer or overseer', seated: true, minutes: 2 },
+  { step: 'Put the hip belt round the hips and buckle it in front; each slide at Rise, each tab home.', who: 'Wearer or overseer', seated: true, minutes: 0.8 },
+  { step: 'Put the harness on as a vest; close its chest band; clip the back panel to the belt.', who: 'Wearer or overseer', seated: true, minutes: 0.8 },
+  { step: 'Line each knee frame’s hinge up with the knee’s crease; close the thigh and shank cuffs to their marks.', who: 'Overseer', seated: true, minutes: 1.4 },
+  { step: 'Sit back with the legs stretched out; clip each cord to its shank link.', who: 'Wearer or overseer', seated: true, minutes: 0.4 },
+  { step: 'The self-check, seated.', who: 'Wearer', seated: true, minutes: 0.5 },
+  { step: 'Taking it off: pull both tabs, then the reverse order.', who: 'Wearer or overseer', seated: true, minutes: 2 },
 ] as const;
 
-/** What the suit checks each time it is powered on, seated, before it helps. */
-export const SELF_TEST = [
-  'Each drive pulls its cord to 50 N for a second: the load cell and the drive’s current agree.',
-  'The cord moves under 5 mm at that pull: it is clipped in and on its arcs.',
-  'The chest, thigh and shank units read gravity the same way to within 3°.',
-  'The knee’s bend by its units and by its cord agree to within 15°.',
-  'The Stop button is pressed and released once.',
-  'The battery has more than its reserve; each drive is under 70 °C.',
+/** What the wearer and the monitor check each time the suit is put on, seated, before standing up. */
+export const SELF_CHECK = [
+  'Each slide is at Rise and each tab is home: the monitor reads their switches.',
+  'Sitting upright with the feet drawn back, each cord’s gauge reads within a fifth of what it should at those bends.',
+  'Leaning forward a little, both cords’ pulls rise together.',
+  'Each breakaway link is closed: the monitor reads its switch.',
+  'The coin cell has more than a tenth left and the tablet is in touch.',
+  'The bands show no cracks and do not feel sticky.',
 ];
+
+/** The four phases of standing up (Schenkman et al. 1990) and the muscles that lead each, from the leg and back muscles'
+ * order of firing (Goulart and Valls-Solé 1999; Tebbache et al. 2021). */
+export const PHASES = [
+  { phase: 'Leaning forward, hips still on the seat', muscles: 'The shin muscle draws the shanks forward over the feet; the back muscles start to brace the trunk.' },
+  { phase: 'The hips leave the seat', muscles: 'The back muscles, then the thigh’s front and back and the buttock together, catch the leaning trunk.' },
+  { phase: 'Rising', muscles: 'The thigh’s front straightens the knees, the buttock and the hamstrings the hips, the back muscles the trunk.' },
+  { phase: 'Standing', muscles: 'The calf muscles last, holding the body over the feet.' },
+] as const;
 
 export function hipsStandard(wearer: Wearer): HipsStandard {
   const design = hipsDesign(wearer);
@@ -110,10 +123,20 @@ function designCode(steps: StepDesign[], checks: HipsCheck[]): string {
   return `${HIPS_STANDARD.prefix}-${hash.slice(0, 4)}-${hash.slice(4, 8)}`;
 }
 
+/** The cords through standing up: their pull as the hips leave the seat, at their most and when they are loose again. */
+export function phasesOf(d: HipsDesign) {
+  const frames = d.runs.rise.frames, off = d.plan.seatOff * d.plan.duration;
+  const pull = (f: (typeof frames)[number]) => Math.min(f.tension[0], f.tension[1]);
+  const atOff = frames.find(f => f.t >= off - 1e-9) ?? frames.at(-1)!;
+  const most = frames.reduce((a, f) => pull(f) > pull(a) ? f : a);
+  const loose = frames.find(f => f.t > most.t && pull(f) <= d.cords.tidyN + 1e-9) ?? frames.at(-1)!;
+  return { seatOffS: off, offN: pull(atOff), mostN: pull(most), mostS: most.t, looseS: loose.t };
+}
+
 type Made = Pick<StepDesign, 'decided' | 'tables' | 'why'>;
 
 function madeFor(id: StepId, d: HipsDesign): Made {
-  const { wearer, levers, settings, efforts } = d;
+  const { wearer, levers, cords, efforts } = d;
   switch (id) {
     case 'body': return {
       decided: [
@@ -129,130 +152,166 @@ function madeFor(id: StepId, d: HipsDesign): Made {
       }],
       why: [
         'The body is the lifelike simulated body fitted to the wearer’s height and weight: its skin, joints and each part’s share of the mass come from the same model the view draws.',
-        `Standing up unhelped would take ${pct(efforts.rise.kneeWithout)} of the wearer’s knee strength and ${pct(efforts.rise.hipWithout)} of their hip strength: more than they have, which is what the suit is for.`,
+        `Standing up the usual way unhelped would take ${pct(efforts.usual.knee)} of the wearer’s knee strength and ${pct(efforts.usual.hip)} of their hip strength: more than they have, which is what the suit and the training are for.`,
       ],
     };
     case 'fitting': return {
-      decided: d.fitting.filter(p => p.widthMm).map(p => ({ label: `${p.name} width`, value: mm(p.widthMm!) })),
-      tables: [{
-        caption: 'What each piece carries with the cords at their cut-off pull',
-        columns: ['Round the body', 'Force', 'Pressure'],
-        rows: d.fitting.filter(p => p.girthMm).map(p => ({ label: p.name, cells: [mm(p.girthMm!), text(n(p.forceN!)), text(`${p.pressureKPa!.toFixed(1)} kPa`)] })),
-      }],
-      why: d.fitting.map(p => `${p.name}: ${p.role}`),
-    };
-    case 'cables': return {
       decided: [
+        ...d.fitting.filter(p => p.widthMm).map(p => ({ label: `${p.name} width`, value: mm(p.widthMm!) })),
+        { label: 'Hip arc over the seat', value: mm(d.room.seatMm) },
+        { label: 'Knee arc’s top, seated', value: mm(d.room.tableMm) },
+        { label: 'Across the hip frames', value: mm(d.room.widthMm) },
+        { label: 'Suit mass', value: text(kg(d.massKg)) },
+      ],
+      tables: [
+        { caption: 'Where each piece sits, out of the way', columns: ['Does', 'Sits'], rows: d.fitting.map(p => ({ label: p.name, cells: [text(p.role), text(p.where)] })) },
+        {
+          caption: 'What each piece carries with the cords at their breakaway pull',
+          columns: ['Round the body', 'Force', 'Pressure'],
+          rows: d.fitting.filter(p => p.girthMm && p.pressureKPa !== null).map(p => ({ label: p.name, cells: [mm(p.girthMm!), text(n(p.forceN!)), text(`${p.pressureKPa!.toFixed(1)} kPa`)] })),
+        },
+        { caption: 'The suit’s mass', columns: ['Mass', 'From'], rows: d.parts.map(p => ({ label: p.name, cells: [text(`${p.grams} g`), text(p.basis)] })) },
+      ],
+      why: [
+        'Nothing is on the front of the thighs or the knees, where the hands push to stand up, and nothing is under the seat or the buttocks. The arms and the hands are free: the harness sits below the armpits.',
+        'The hip frames and the knee frames ride beside the joints, hinged at them, so they bend with the legs and fit between a chair’s arms and under a table.',
+        'There is no motor and no battery for power. The only battery is the monitor’s coin cell, which drives nothing.',
+      ],
+    };
+    case 'cords': return {
+      decided: [
+        { label: 'Lever behind the low back', value: mm(levers.lumbar * 1000) },
         { label: 'Lever behind the hip', value: mm(levers.hip * 1000) },
         { label: 'Lever in front of the knee', value: mm(levers.knee * 1000) },
-        { label: 'Cord', value: text(d.cable.item.name) },
-        { label: 'Cord travel, seated to standing', value: mm(d.cable.travelMm) },
-        { label: 'Cord length, drum to shank', value: mm(d.cable.lengthMm) },
-      ],
-      tables: [],
-      why: [
-        'Each cord runs from its drive on the back of the belt, round the hip frame’s arc behind the hip, down the outside of the thigh, round the knee frame’s arc in front of the knee, to the shank cuff. Pulling it straightens the hip and the knee together.',
-        `Seated, the hip arc passes under the hip: it is as long as clears the seat by ${SEAT_CLEARANCE_MM} mm.`,
-        `The knee arc is 100 mm, as the Myosuit’s, and longer only where the comfort limit on the pull would leave standing up out of reach, to at most ${KNEE_LEVER_MAX_MM} mm.`,
-      ],
-    };
-    case 'rise': return {
-      decided: [
-        { label: 'Most pull standing up', value: text(n(settings.maxN)) },
-        { label: 'Readies at a lean of', value: text(`${deg(ARM_LEAN)}, the pull growing with the lean to ${deg(LEAN_FULL)}`) },
-        { label: 'Chest lift', value: text(`After a lean of ${deg(LIFT_LEAN)}, the chest coming back at ${deg(LIFT_RATE)} a second`) },
-        { label: 'Pull follows the knee', value: text(`None at ${deg(LAW_FROM)}, the whole of it from ${deg(LAW_FULL)}`) },
-        { label: 'Sitting down cue', value: text(`Lean the chest ${deg(SIT_LEAN)} forward, knees straight`) },
-        { label: 'Back panel', value: text(`${nm(d.back.panelNm)} of the low back’s ${nm(d.back.peakNm)}`) },
+        { label: 'Slack in Rise', value: text(cm(cords.slack)) },
+        { label: 'Band in Rise', value: text(`${d.band.tubes} latex tubes side by side, ${Math.round(d.band.restMm)} mm at rest, ${Math.round(cords.stiffness)} N/m`) },
+        { label: 'Band in Steady', value: text(`${d.band.steadyTubes} latex tubes, ${Math.round(d.band.steadyRestMm)} mm at rest, ${Math.round(cords.steadyStiffness)} N/m, with ${cm(cords.steadySlack)} slack`) },
+        { label: 'Rope', value: text(`${d.rope.item.name}, ${Math.round(d.rope.lengthMm)} mm each`) },
+        { label: 'Breakaway links', value: text(`At the harness ${n(cords.breakN)}, at the shank cuff ${n(cords.steadyBreakN)}`) },
       ],
       tables: [{
-        caption: 'The most of their own strength the wearer uses',
-        columns: ['Knee', 'Hip'],
+        caption: 'Each cord’s path, longer than standing, and its pull in Rise',
+        columns: ['Longer by', 'Pull'],
         rows: [
-          { label: 'Standing up, without the suit', cells: [text(pct(efforts.rise.kneeWithout)), text(pct(efforts.rise.hipWithout))] },
-          { label: 'Standing up, with it', cells: [text(pct(efforts.rise.knee)), text(pct(efforts.rise.hip))] },
-          { label: 'Sitting down, without the suit', cells: [text(pct(efforts.sit.kneeWithout)), text(pct(efforts.sit.hipWithout))] },
-          { label: 'Sitting down, with it', cells: [text(pct(efforts.sit.knee)), text(pct(efforts.sit.hip))] },
+          { label: 'Walking, the deepest step', cells: [text(cm(d.lengths.walking)), text(n(d.pulls.walking))] },
+          { label: 'Sitting back, the legs stretched out', cells: [text(cm(d.lengths.lounge)), text(n(d.pulls.lounge))] },
+          { label: 'Sitting upright, the feet drawn back', cells: [text(cm(d.lengths.seated)), text(n(d.pulls.seated))] },
+          { label: 'Leaning to a table', cells: [text(cm(d.lengths.table)), text(n(d.pulls.table))] },
+          { label: 'The deepest lean standing up or sitting down', cells: [text(cm(d.lengths.peak)), text(n(d.pulls.peak))] },
         ],
       }],
       why: [
-        'The wearer leans forward and lifts the chest. The lean readies the pull, which grows with it, since the hips work hardest braking and lifting the leaning trunk; the chest lift, the trunk turning back up, says the rise is on.',
-        `If the hips stay on the seat ${CONFIRM_S} s after a chest lift, it was a stretch: the pull eases off with the lean and it stands down.`,
-        'The cords straighten the hips and knees; the low back and the core still hold the trunk to the pelvis. The back panel only keeps the spine from slumping: lifting the chest stays the wearer’s own work, which keeps the core in use.',
-        `The pull is the least, in 10 N steps, that brings the wearer’s effort to what healthy older adults use: ${pct(RISE_TARGET.knee)} at the knee and ${pct(RISE_TARGET.hip)} at the hip.`,
+        'Each cord runs from the harness down the back panel, round the hip frame’s arc behind the hip, down the outside of the thigh and round the knee frame’s arc in front of the knee, to the shank cuff. Leaning forward and bending the hips and knees lengthens its path; lifting the chest and straightening shortens it.',
+        'Past its slack the band stretches as the wearer leans and bends, storing the energy of the lean, and gives most of it back as they lift the chest and straighten. The pull comes from the wearer’s own movement, not from a motor.',
+        `The slack is ${cm(cords.slack - d.lengths.walking)} longer than the deepest step of walking lengthens the path (the hip at ${deg(WALK.hip)}, the knee at ${deg(WALK.knee)} together), so walking leaves the cords loose.`,
+        `The band is as stiff as pulls ${n(PULL_CAP_N)} at the deepest lean of standing up or sitting down, nine tenths of the harness link’s ${n(cords.breakN)}.`,
+        `Sitting upright, each cord pulls ${n(d.pulls.seated)}. To sit a long while, the wearer pulls the tabs and hooks back on before standing; sitting back with the legs stretched out leaves the cords loose to hook on.`,
       ],
     };
-    case 'stability': return {
-      decided: [
-        { label: 'Catch pull', value: text(n(settings.catchN)) },
-        { label: 'Cut-off pull', value: text(n(settings.cutN)) },
-        { label: 'Knee giving way, deepest bend with the suit', value: text(deg(d.buckle.suit.deepest)) },
-        { label: 'Without it', value: text(d.buckle.none.dropped ? `Past ${deg(DROP_BEND)}: the wearer drops` : deg(d.buckle.none.deepest)) },
-      ],
-      tables: [{
-        caption: 'Stopping part way up: the most of their strength the wearer uses going back down',
-        columns: ['Knee', 'Hip'],
-        rows: [
-          { label: 'Stop: the suit lowers the wearer', cells: [text(pct(efforts.lowering.knee)), text(pct(efforts.lowering.hip))] },
-          { label: 'Power off: the wearer on their own', cells: [text(pct(efforts.lowering.kneeUnpowered)), text(pct(efforts.lowering.hipUnpowered))] },
-        ],
-      }],
-      why: [
-        `A knee giving way is simulated as the knee’s muscles giving nothing for ${GIVE_WAY_S} s while standing. The suit sees the knee bend fast with the chest upright and pulls up to the catch pull at once.`,
-        `A catch that cannot hold by ${deg(CATCH_LOST)} lowers the wearer to the seat instead.`,
-        'Stop part way up lowers the wearer to the seat. Power off leaves them on their own strength, which this wearer does not have: the overseer’s Power off is for a suit that is doing harm, and the tablet says so.',
-        'In a fall the suit lets go at once and calls the overseer: holding a falling person to a frame does more harm than letting them fall free.',
-      ],
-    };
-    case 'drive': {
-      const drive = d.drive;
+    case 'technique': {
+      const ph = phasesOf(d), t = d.technique, usual = d.study.find(x => x.technique.id === 'usual')!;
       return {
-        decided: drive ? [
-          { label: 'Drives', value: text(`Two ${drive.motor.name}`) },
-          { label: 'Drum radius', value: mm(drive.drumMm) },
-          { label: 'Battery', value: text(drive.pack.name) },
-          { label: 'Stand-ups a charge', value: text(`${d.energy.standUps}, with ${HOURS_WORN} hours worn`) },
-          { label: 'Suit mass', value: text(kg(d.massKg)) },
-        ] : [{ label: 'Drives', value: text('No drive in the library pulls, peaks and keeps up with the cord') }],
+        decided: [
+          { label: 'Feet', value: text(`Drawn back until the shanks lean ${deg(t.shankTilt)} forward`) },
+          { label: 'Lean by the time the hips leave the seat', value: text(deg(t.lean)) },
+          { label: 'Taking', value: text(`${t.duration} s`) },
+          { label: 'Most pull', value: text(`${n(ph.mostN)}, ${Math.round((ph.mostS - ph.seatOffS) * 1000)} ms after the hips leave the seat`) },
+          { label: 'Low back', value: text(`The cords carry ${pct(d.back.share)} of its ${nm(d.back.peakNm)} at its most`) },
+        ],
         tables: [
-          ...drive ? [{
-            caption: 'What each drum needs and what its drive gives',
-            columns: ['Needs', 'Gives'],
+          {
+            caption: 'The techniques tried: the most of their strength the wearer uses standing up',
+            columns: ['Weight over the feet', 'Knee, without', 'Hip, without', 'Knee, with', 'Hip, with'],
+            rows: d.study.map(x => ({ label: x.technique.id === 'usual' ? 'The usual way' : `Feet ${deg(x.technique.shankTilt)}, lean ${deg(x.technique.lean)}${x.technique.id === t.id ? ' (chosen)' : ''}`, cells: [text(x.balanced ? 'Yes' : 'No'), text(pct(x.bare.knee)), text(pct(x.bare.hip)), text(pct(x.suit.knee)), text(pct(x.suit.hip))] })),
+          },
+          {
+            caption: 'The phases of standing up, the muscles that lead each, and the cords',
+            columns: ['Muscles', 'The cords'],
+            rows: PHASES.map((p, i) => ({ label: p.phase, cells: [text(p.muscles), text([
+              `Stretch as the trunk leans, to ${n(ph.offN)} as the hips leave the seat.`,
+              `Pull most, ${n(ph.mostN)}, just after: when the knees and hips work hardest.`,
+              `Give their stretch back as the chest lifts; loose ${(ph.looseS - ph.seatOffS).toFixed(1)} s after the hips leave the seat.`,
+              'Loose in Rise, so the wearer can walk; held short in Steady, to stand still.',
+            ][i]!)] })),
+          },
+          {
+            caption: 'The most of their own strength the wearer uses, with the technique',
+            columns: ['Knee', 'Hip', 'Low back'],
             rows: [
-              { label: 'Torque standing up', cells: [text(nm(drive.needNm)), text(nm(drive.haveNm))] },
-              { label: 'Torque at the cut-off pull', cells: [text(nm(drive.needPeakNm)), text(nm(drive.havePeakNm))] },
-              { label: 'Cord speed', cells: [text(`${drive.needMps.toFixed(2)} m/s`), text(`${drive.haveMps.toFixed(2)} m/s`)] },
+              { label: 'Standing up, without the suit', cells: [text(pct(efforts.technique.knee)), text(pct(efforts.technique.hip)), text('')] },
+              { label: 'Standing up, with it', cells: [text(pct(efforts.today.knee)), text(pct(efforts.today.hip)), text(pct(efforts.today.back))] },
+              { label: 'Sitting down, with it', cells: [text(pct(efforts.sit.knee)), text(pct(efforts.sit.hip)), text('')] },
             ],
-          }] : [],
-          { caption: 'The suit’s mass', columns: ['Mass'], rows: d.parts.map(p => ({ label: p.name, cells: [text(`${p.grams} g`)] })) },
+          },
         ],
         why: [
-          'Each drive is a joint module from the library, its gearbox and driver inside it, winding the cord on a drum; a clutch lets the cord run free when the power is off.',
-          'The drum is as big as keeps up with the cord at the battery’s voltage and as small as keeps the pull within the drive’s rating, the middle way between.',
-          `The battery is the lightest pack of the library’s cells that runs the drives and lasts a day of ${STANDS_A_DAY} stand-ups and sit-downs and ${HOURS_WORN} hours worn, using no more than four fifths of it.`,
-          `In a catch the drive lets the cord out at up to ${d.cable.payoutMps.toFixed(2)} m/s while braking: faster than it winds, which a drive does as a generator. That is not modelled here.`,
+          'The wearer draws the feet back, leans the chest forward over the knees, and lifts the chest as the hips leave the seat. Feet drawn back bring the body over the feet sooner and lower what the hips must give (Janssen et al. 2002); leaning further moves load from the knees to the hips (Yoshioka et al. 2007), and a slower rise lowers both peaks a little (Yoshioka et al. 2009).',
+          `Of the techniques tried, this one leaves the most strength in hand at whichever of the knee and the hip works harder, the weight staying over the feet once the hips are off the seat. The usual way, unhelped, would take ${pct(usual.bare.knee)} at the knee and ${pct(usual.bare.hip)} at the hip.`,
+          'The cords add to the wearer’s own muscles in their natural order: they stretch while the shin and back muscles lean the body forward, and pull most when the thighs, buttocks and back take the weight. Lifting the chest stays the wearer’s own work, which keeps the core and the back in use.',
+          `To sit down the wearer leans the chest ${deg(SIT_LEAN)} forward, then bends the knees: the rise backwards, a little slower (Kerr et al. 1997). The thighs work lengthening, braking the body, and the cords take some of that load as they stretch. Leaning first lets the monitor tell sitting down from a knee giving way.`,
         ],
       };
     }
+    case 'stability': return {
+      decided: [
+        { label: 'Steady', value: text(`Each slide clamps its rope at the belt: the short band pulls from ${deg(cords.steadySlack / (levers.knee + levers.hip / 2))} of knee bend`) },
+        { label: 'A knee giving way, in Steady', value: text(`Bends to ${deg(d.buckle.steady.deepest)} and straightens`) },
+        { label: 'In Rise', value: text(d.buckle.rise.dropped ? 'Not caught: the cords are loose standing' : deg(d.buckle.rise.deepest)) },
+        { label: 'Without the suit', value: text(d.buckle.none.dropped ? 'The wearer drops' : deg(d.buckle.none.deepest)) },
+      ],
+      tables: [{
+        caption: 'Going back to the seat from part way up: the most of their strength the wearer uses',
+        columns: ['Knee', 'Hip'],
+        rows: [
+          { label: 'With the cords kept on', cells: [text(pct(efforts.keptOn.knee)), text(pct(efforts.keptOn.hip))] },
+          { label: 'With both tabs pulled', cells: [text(pct(efforts.letGo.knee)), text(pct(efforts.letGo.hip))] },
+        ],
+      }],
+      why: [
+        `Standing still, the wearer moves each slide to Steady. A knee giving way is simulated as the knee’s muscles giving nothing for ${GIVE_WAY_S} s; the short band catches it as it bends.`,
+        'Before walking, the slides go back to Rise: in Steady the first step would pull the shank links open.',
+        'Part way up, the wearer who cannot go on sits back with the cords on: they take the weight as the body goes back down. The tabs are for a cord doing harm, not for sitting back.',
+        'In a fall the cords neither hold nor push: the body tips whole at the ankles, which bends no joint, so they stay as loose as they were. The monitor calls the overseer.',
+        `Reaching to the floor seated stretches the cords past their limit; the links open first, at ${n(cords.breakN)}, and the monitor says so.`,
+      ],
+    };
+    case 'training': return {
+      decided: [
+        { label: 'Training adds', value: text(`${pct(TRAINING_GAIN.knee)} at the knee and ${pct(TRAINING_GAIN.hip)} at the hip`) },
+        { label: 'Standing up after training, no suit', value: text(`${pct(efforts.weaned.knee)} at the knee, ${pct(efforts.weaned.hip)} at the hip`) },
+      ],
+      tables: [{
+        caption: 'After training: the most of their strength the wearer uses standing up, with each band grade',
+        columns: ['Knee', 'Hip', 'Within a healthy older adult’s'],
+        rows: [
+          ...d.grades.map(g => ({ label: g.share === 1 ? 'The band as fitted' : `${Math.round(g.share * 3)} thirds of its stiffness`, cells: [text(pct(g.knee)), text(pct(g.hip)), text(g.within ? 'Yes' : 'No')] })),
+          { label: 'No suit', cells: [text(pct(efforts.weaned.knee)), text(pct(efforts.weaned.hip)), text(efforts.weaned.knee <= RISE_TARGET.knee && efforts.weaned.hip <= RISE_TARGET.hip ? 'Yes' : 'No')] },
+        ],
+      }],
+      why: [
+        `The training is the resistance training older adults gain from (Peterson et al. 2010), and practising the technique with the suit on: eight weeks of practice change how older adults stand up (Schot et al. 2003).`,
+        `A healthy older adult uses ${pct(RISE_TARGET.knee)} of their knee strength and ${pct(RISE_TARGET.hip)} of their hip strength to stand up (Samuel et al. 2013). The clinician steps the wearer down to a lighter band while they stay within it.`,
+      ],
+    };
     case 'controls': return {
-      decided: [{ label: 'Modes', value: text(Object.values(MODE_NAMES).join(', ')) }],
+      decided: [{ label: 'The wearer’s controls', value: text('A Rise–Steady slide and a pull-tab beside each hip; nothing else to press') }],
       tables: [
         { caption: 'Who sees and does what', columns: ['Sees', 'May', 'May not'], rows: ROLES.map(r => ({ label: r.role, cells: [text(r.sees), text(r.may), text(r.not)] })) },
-        { caption: 'Each fault, drilled through the controller', columns: ['Put wrong', 'It did', 'Repair'], rows: d.drills.map(x => ({ label: x.label, cells: [text(x.injected), text(`${MODE_NAMES[x.mode]}${x.fault ? `, ${x.fault}` : ''}${x.respondedS !== null ? ` in ${Math.round(x.respondedS * 1000)} ms` : ''}`), text(REPAIRS[x.fault ?? x.id]?.repair ?? 'Resume when ready.')] })) },
+        { caption: 'Each fault, drilled on the simulated wearer', columns: ['Done or put wrong', 'The monitor', 'Repair'], rows: d.drills.map(x => ({ label: x.label, cells: [text(x.injected), text(x.alert && x.raisedS !== null ? `${x.run.alerts.find(a => a.id === x.alert)!.text} At ${x.raisedS.toFixed(2)} s.` : 'Nothing'), text(x.alert ? REPAIRS[x.alert].repair : '')] })) },
       ],
       why: [
-        'Stop is on the chest unit and on the overseer’s tablet. Part way up it lowers the wearer to the seat; seated or standing it brings the pull down and turns the drives off.',
-        'After a Stop, holding Resume starts it again. After a fault or a fall only a technician’s sign-off does, once the self-test passes.',
-        'The controller watches every cord’s pull, the knee units against the cords, the drives’ heat, the battery, the straps and the tablet’s link all the time, and names what it saw.',
+        'The wearer controls the suit with their own hands and body: the slides and the tabs are beside the hips, where the hands rest seated and standing. Nothing needs power to work.',
+        'The monitor on the harness reads each cord’s gauge, the motion units and the switches on the slides, tabs and links. It drives nothing; it tells the overseer’s tablet and buzzes, and the overseer goes to the wearer when it calls.',
+        'After a fault only a technician’s sign-off clears it, once the self-check passes; the tablet keeps it until then.',
       ],
     };
     case 'donning': return {
       decided: [{ label: 'Time to put on', value: text(`About ${Math.round(DONNING.slice(0, -1).reduce((s, x) => s + x.minutes, 0))} minutes, seated`) }],
       tables: [
         { caption: 'Putting it on and taking it off', columns: ['Who', 'Seated', 'Minutes'], rows: DONNING.map(x => ({ label: x.step, cells: [text(x.who), text(x.seated ? 'Yes' : 'No'), text(x.minutes.toFixed(1))] })) },
-        { caption: 'The self-test at power on', columns: ['Checks'], rows: SELF_TEST.map((x, i) => ({ label: `${i + 1}`, cells: [text(x)] })) },
+        { caption: 'The self-check before each use', columns: ['Checks'], rows: SELF_CHECK.map((x, i) => ({ label: `${i + 1}`, cells: [text(x)] })) },
       ],
-      why: ['Everything is done seated and in front of the body: the belt’s buckle is in front and the drives ride at the back, so no one reaches behind them. The suit is sized by height (S, M, L), and every strap closes over its own range of girth.'],
+      why: [`Everything is done seated and in front of the body. The suit is sized by height (${SUIT_SIZES.map(s => s.name).join(', ')}); every strap closes over its own range of girth, and the clinician marks each strap’s place at the first fitting.`],
     };
     case 'summary': return { decided: [], tables: [], why: [] };
   }
@@ -261,7 +320,7 @@ function madeFor(id: StepId, d: HipsDesign): Made {
 function checksOf(d: HipsDesign): HipsCheck[] {
   const out: HipsCheck[] = [];
   const add = (step: StepId, id: string, label: string, pass: boolean, textValue: string, basis: string, fix: string) => out.push({ id, step, label, pass, text: textValue, basis, fix: pass ? null : fix });
-  const { efforts, settings, levers } = d;
+  const { efforts, cords, levers, room } = d;
 
   add('body', 'size', 'A suit size fits', d.size !== null, d.size ? `Size ${d.size} fits ${d.wearer.heightMm} mm.` : `No size fits ${d.wearer.heightMm} mm.`,
     `The sizes are by height: ${SUIT_SIZES.map(s => `${s.name} ${s.heightMm[0]} to ${s.heightMm[1]} mm`).join(', ')}.`, 'A frame made to the wearer’s own hip-to-knee length.');
@@ -269,62 +328,67 @@ function checksOf(d: HipsDesign): HipsCheck[] {
   for (const p of d.fitting.filter(x => x.pressureKPa !== null)) add('fitting', `pressure-${p.id}`, `${p.name}: pressure`, p.pressureKPa! <= PRESSURE_KPA,
     `${p.pressureKPa!.toFixed(1)} kPa at ${n(p.forceN!)}, ${p.widthMm} mm wide.`, `Discomfort starts from about ${PRESSURE_KPA} kPa on the limbs (Kermavnar et al. 2018). The force is taken over half the girth.`, 'A wider strap.');
   for (const p of d.fitting.filter(x => x.comfortN !== null)) add('fitting', `comfort-${p.id}`, `${p.name}: pull`, p.forceN! <= p.comfortN!,
-    `${n(p.forceN!)} at most, against ${n(p.comfortN!)}.`, 'The pull people tolerated there, the mean less one standard deviation (Yandell et al. 2020). The power is cut at it.', 'A lower cut-off pull.');
-  for (const p of d.fitting.filter(x => x.roomMm !== null)) add('fitting', `room-${p.id}`, `${p.name}: room`, p.widthMm! <= p.roomMm!,
-    `${p.widthMm} mm wide where ${Math.round(p.roomMm!)} mm is free.`, 'A cuff may take at most 45% of its segment’s length, leaving room for the frame’s hinge and the shoe.', 'A lower pull, so the cuff can be narrower.');
+    `${n(p.forceN!)} at most, against ${n(p.comfortN!)}.`, 'The pull people tolerated there, the mean less one standard deviation (Yandell et al. 2020). The breakaway links open below it.', 'A lower breakaway pull.');
+  for (const p of d.fitting.filter(x => x.roomMm !== null && x.girthMm !== null)) add('fitting', `room-${p.id}`, `${p.name}: room`, p.widthMm! <= p.roomMm!,
+    `${p.widthMm} mm wide where ${Math.round(p.roomMm!)} mm is free.`, 'A cuff may take at most 45% of its segment’s length, leaving room for the knee frame and the shoe.', 'A lower breakaway pull, so the cuff can be narrower.');
+  add('fitting', 'seat', 'Nothing under the seat', levers.hip <= d.hipLeverLimit + 1e-9 && room.seatMm >= SEAT_CLEARANCE_MM - 1e-9,
+    `Seated, the hip arc passes ${Math.round(room.seatMm)} mm over the seat.`, `At least ${SEAT_CLEARANCE_MM} mm, so the wearer never sits on a frame.`, 'A shorter hip arc.');
+  add('fitting', 'table', 'Fits under a table', room.tableMm <= TABLE_KNEE_MM,
+    `Seated, the knee arc’s top is ${Math.round(room.tableMm)} mm off the floor.`, `At most ${TABLE_KNEE_MM} mm, the knee clearance the ADA 2010 Standards (306.3.3) ask under a table.`, 'A shorter knee arc, or one that folds seated.');
+  add('fitting', 'armrests', 'Fits between a chair’s arms', room.widthMm <= ARMREST_GAP_MM,
+    `${Math.round(room.widthMm)} mm across the hip frames.`, `At most ${ARMREST_GAP_MM} mm, the least gap between fixed armrests the draft BSR/HFES 100-2026 (5.19.7) asks.`, 'Slimmer hip frames.');
+  add('fitting', 'mass', 'Light', d.massKg <= MASS_LIMIT_KG, `${kg(d.massKg)}, with no motor and no battery for power.`,
+    `At most ${MASS_LIMIT_KG} kg: under half the Myosuit’s 4.09 kg (Schmidt et al. 2017). A passive suit of bands and struts weighed 970 g (Kong et al. 2026).`, 'Lighter frames.');
 
-  add('cables', 'hip-clears-seat', 'The hip arc clears the seat', levers.hip <= d.hipLeverLimit + 1e-9, `${Math.round(levers.hip * 1000)} mm, where ${Math.round(d.hipLeverLimit * 1000)} mm clears.`,
-    `Seated, the arc passes under the hip joint, which is ${Math.round(d.body.seatedHipAbove * 1000)} mm above the seat; it must clear it by ${SEAT_CLEARANCE_MM} mm.`, 'A shorter hip arc.');
-  add('cables', 'knee-clears', 'The knee arc clears the knee', levers.knee >= d.kneeLeverLeast - 1e-9, `${Math.round(levers.knee * 1000)} mm, where the knee’s front needs ${Math.round(d.kneeLeverLeast * 1000)} mm.`,
-    'The arc stands at least 10 mm off the front of the knee, so the cord never rubs it.', 'A longer knee arc.');
-  add('cables', 'cord-strength', 'The cord is strong enough', d.cable.factor >= CABLE_FACTOR, `${d.cable.item.designation}: ${n(d.cable.item.ratings[0]!.limit)}, ${d.cable.factor.toFixed(1)} times the cut-off pull.`,
-    `At least ${CABLE_FACTOR} times: twice the 5 ASME B30.9 asks of synthetic rope slings.`, 'A thicker cord.');
+  add('cords', 'walking', 'Walking leaves the cords loose', d.pulls.walking <= cords.tidyN + 1e-9,
+    `The deepest step lengthens the path ${cm(d.lengths.walking)}, within the ${cm(cords.slack)} slack: the cords pull only their ${n(cords.tidyN)} take-up.`,
+    `Older adults’ hip and knee at their most bent in walking, the knee two standard deviations over (Fukuchi et al. 2018).`, 'More slack.');
+  add('cords', 'hook-on', 'Sitting back loosens the cords to hook on', d.lengths.lounge <= cords.slack + HOOK_ROOM_M,
+    `Sitting back with the legs stretched out lengthens the path ${cm(d.lengths.lounge)}, within the slack and ${Math.round(HOOK_ROOM_M * 1000)} mm.`,
+    'Hooking a cord on under pull takes more than hands can give.', 'More slack, or a lower hip arc.');
+  add('cords', 'low-pull', 'A low pull', d.pulls.peak <= PULL_CAP_N + 1e-6,
+    `${n(d.pulls.peak)} at most standing up and sitting down.`, `At most ${n(PULL_CAP_N)}, nine tenths of the harness link’s ${n(cords.breakN)}: half the shoulders’ comfort limit (Yandell et al. 2020), as both cords hang from them.`, 'A softer band.');
+  add('cords', 'rope', 'The rope is strong enough', d.rope.factor >= CABLE_FACTOR,
+    `${d.rope.item.designation}: ${n(d.rope.item.ratings[0]!.limit)}, ${d.rope.factor.toFixed(1)} times the harness link’s pull.`, `At least ${CABLE_FACTOR} times: twice the 5 ASME B30.9 asks of synthetic rope slings.`, 'A thicker rope.');
 
-  add('rise', 'rise-knee', 'Standing up: the knee', efforts.rise.knee <= RISE_TARGET.knee, `${pct(efforts.rise.knee)} of the wearer’s knee strength, from ${pct(efforts.rise.kneeWithout)} without the suit.`,
-    `At most ${pct(RISE_TARGET.knee)}, what healthy older adults use (Samuel et al. 2013).`, 'More pull, a longer knee arc, or a higher seat.');
-  add('rise', 'rise-hip', 'Standing up: the hip', efforts.rise.hip <= RISE_TARGET.hip, `${pct(efforts.rise.hip)} of the wearer’s hip strength, from ${pct(efforts.rise.hipWithout)} without the suit.`,
-    `At most ${pct(RISE_TARGET.hip)}, what healthy older adults use (Samuel et al. 2013).`, 'More pull or a longer hip arc.');
-  add('rise', 'sit-knee', 'Sitting down: the knee', efforts.sit.knee <= RISE_TARGET.knee, `${pct(efforts.sit.knee)}, from ${pct(efforts.sit.kneeWithout)} without the suit.`,
-    `At most ${pct(RISE_TARGET.knee)}: sitting is modelled as the rise run backwards and held to the rising figure.`, 'More pull sitting down.');
-  add('rise', 'sit-hip', 'Sitting down: the hip', efforts.sit.hip <= RISE_TARGET.hip, `${pct(efforts.sit.hip)}, from ${pct(efforts.sit.hipWithout)} without the suit.`,
-    `At most ${pct(RISE_TARGET.hip)}, as standing up.`, 'More pull sitting down.');
-  const lift = d.runs.rise.log.find(e => e.mode === 'rising'), off = d.plan.seatOff * d.plan.duration;
-  add('rise', 'chest-lift', 'The chest lift starts the rise', Boolean(lift) && lift!.t - off <= 0.3 && d.runs.rise.frames.at(-1)!.mode === 'standing',
-    lift ? `It saw the chest lift ${Math.round((lift.t - off) * 1000)} ms after the hips left the seat, and the wearer ends standing.` : 'It never saw the chest lift.',
-    'Within 0.3 s of the hips leaving the seat, when the knees work hardest.', 'A lower chest-lift rate.');
-  const stretchEnd = d.runs.stretch.frames.at(-1)!;
-  add('rise', 'stretch', 'A stretch is not a rise', stretchEnd.mode === 'seated' && stretchEnd.command[0] < settings.maxN * 0.1, `Leaning forward and sitting back, it ends ${MODE_NAMES[stretchEnd.mode].toLowerCase()} pulling ${n(stretchEnd.command[0])}.`,
-    `If the hips stay seated ${CONFIRM_S} s after a chest lift it stands down.`, 'A shorter wait before standing down.');
+  const balanced = d.study.find(x => x.technique.id === d.technique.id)!.balanced;
+  add('technique', 'balance', 'The weight stays over the feet', balanced,
+    'From the moment the hips leave the seat, the floor’s push stays between the heel and the toes, with the suit and without.', 'Otherwise the wearer tips back onto the seat or forward.', 'Draw the feet further back, or lean less.');
+  add('technique', 'stands', 'The wearer stands up by themselves', efforts.today.knee <= 1 && efforts.today.hip <= 1,
+    `${pct(efforts.today.knee)} of their knee strength and ${pct(efforts.today.hip)} of their hip strength, from ${pct(efforts.usual.knee)} and ${pct(efforts.usual.hip)} the usual way without the suit.`,
+    'Within the strength they have today, with the technique and the cords.', 'A stiffer band, a higher seat or more practice of the technique.');
+  add('technique', 'sits', 'The wearer sits down by themselves', efforts.sit.knee <= 1 && efforts.sit.hip <= 1,
+    `${pct(efforts.sit.knee)} at the knee and ${pct(efforts.sit.hip)} at the hip.`, 'Within the strength they have today.', 'A stiffer band.');
+  const quiet = [...d.runs.rise.alerts, ...d.runs.sit.alerts];
+  add('technique', 'no-false-alerts', 'Standing up and sitting down raise no alert', quiet.length === 0,
+    quiet.length ? `It raised ${quiet.map(x => x.id).join(', ')}.` : 'The monitor stays quiet through both.', 'An overseer called for nothing learns to stop coming.', 'Change the monitor’s limits, or the taught way to sit.')
+  add('technique', 'core', 'The back is helped and stays in use', efforts.today.back > 0 && efforts.today.back < 1,
+    `The back’s own muscles carry ${pct(efforts.today.back)} of what standing up the usual way asks of them.`, 'The suit helps the back, never takes it over: lifting the chest stays the wearer’s work.', 'A shorter lever behind the low back.');
 
-  add('stability', 'catch', 'A knee giving way is caught', !d.buckle.suit.dropped && d.buckle.suit.recovered && d.buckle.suit.deepest < CATCH_LOST,
-    `It bends to ${deg(d.buckle.suit.deepest)} and straightens again; without the suit ${d.buckle.none.dropped ? 'the wearer drops' : `it bends to ${deg(d.buckle.none.deepest)}`}.`,
-    `A give-way of ${GIVE_WAY_S} s with no knee muscle at all, worked forward from the forces. Caught means held under ${deg(CATCH_LOST)} and straight again.`, 'A faster catch or more catch pull.');
+  add('stability', 'catch', 'Steady catches a knee giving way', !d.buckle.steady.dropped && !d.buckle.steady.opened && d.buckle.steady.recovered && d.buckle.steady.deepest <= CATCH_BEND + 1e-9,
+    `It bends to ${deg(d.buckle.steady.deepest)} and straightens, the link closed; without the suit ${d.buckle.none.dropped ? 'the wearer drops' : `it bends to ${deg(d.buckle.none.deepest)}`}.`,
+    `A give-way of ${GIVE_WAY_S} s with no knee muscle at all, worked forward from the forces. Caught means held within ${deg(CATCH_BEND)}, about what a knee bends taking the weight at each step (Fukuchi et al. 2018).`, 'A stiffer Steady band.');
+  add('stability', 'gave-way-alert', 'The monitor sees a knee give way', d.buckle.alerts.some(a => a.id === 'gave-way'),
+    d.buckle.alerts.some(a => a.id === 'gave-way') ? 'It calls the overseer.' : 'It saw nothing.', 'The overseer should know, even when Steady caught it.', 'A lower bend or rate for the monitor’s give-way alert.');
   const footLength = d.standing.toe - d.standing.heel, margin = 0.2 * footLength;
-  add('stability', 'balance', 'Standing balance with the suit on', d.standing.com >= d.standing.heel + margin && d.standing.com <= d.standing.toe - margin,
+  add('stability', 'stand-balance', 'Standing balance with the suit on', d.standing.com >= d.standing.heel + margin && d.standing.com <= d.standing.toe - margin,
     `The centre of mass stands ${Math.round((d.standing.com - d.standing.heel) * 1000)} mm in front of the heel, of a ${Math.round(footLength * 1000)} mm foot.`,
-    'Over the middle three fifths of the foot, so the suit’s weight at the back does not tip the wearer.', 'Move the battery to the front of the belt.');
-  add('stability', 'stop-lowers', 'Stop part way up lowers to the seat', d.runs.stop.frames.at(-1)!.mode === 'stopped' && efforts.lowering.knee <= 1 && efforts.lowering.hip <= 1,
-    `It lowers the wearer using ${pct(efforts.lowering.knee)} of the knee and ${pct(efforts.lowering.hip)} of the hip, then turns off; with the power cut it would take ${pct(efforts.lowering.kneeUnpowered)}.`,
-    'Within the wearer’s strength, so they are lowered, not dropped.', 'More pull lowering.');
-  for (const [key, label] of [['fallBack', 'backward'], ['fallForward', 'forward']] as const) {
-    const run = d.runs[key], at = run.log.find(e => e.mode === 'fall'), free = at && run.frames.find(f => f.t >= at.t && f.command[0] === 0);
-    add('stability', `fall-${label}`, `A fall ${label}: it lets go`, Boolean(at && free && free.t - at.t <= 0.1),
-      at && free ? `It saw the fall ${Math.round((at.t - 1) * 1000)} ms after it began and let the cords go ${Math.round((free.t - at.t) * 1000)} ms later.` : 'It never let go.',
-      'Within 0.1 s of seeing it, so the suit never holds a falling wearer to its frame.', 'A faster let-go.');
-  }
+    'Over the middle three fifths of the foot, so the suit’s weight at the back does not tip the wearer.', 'Lighter parts at the back.');
+  add('stability', 'sit-back', 'Back to the seat from part way up', efforts.keptOn.knee <= 1 && efforts.keptOn.hip <= 1,
+    `With the cords on, ${pct(efforts.keptOn.knee)} at the knee and ${pct(efforts.keptOn.hip)} at the hip.`, 'Within the wearer’s strength, so they sit back, not drop.', 'A stiffer band.');
 
-  const drive = d.drive;
-  add('drive', 'drive', 'A drive from the library fits', Boolean(drive), drive ? `Two ${drive.motor.designation} on ${drive.drumMm} mm drums, from a ${drive.pack.designation} pack.` : 'None pulls, peaks and keeps up with the cord.',
-    `A joint module whose rated torque carries the most pull standing up, whose peak carries the cut-off pull, and whose speed keeps up with the cord, on a drum no smaller than ${DRUM_RATIO} times the cord across and no bigger than 75 mm.`, 'Less pull, a slower rise, or a stronger drive.');
-  if (drive) {
-    add('drive', 'battery', 'The battery lasts a day', d.energy.usableWh >= d.energy.dayWh, `${d.energy.dayWh.toFixed(0)} Wh a day, from ${d.energy.usableWh.toFixed(0)} Wh it may use.`,
-      `${STANDS_A_DAY} stand-ups and sit-downs, two standard deviations over the 71 a day older adults make (Grant et al. 2011), and ${HOURS_WORN} hours worn.`, 'A bigger battery.');
-  }
-  add('drive', 'mass', 'The suit is light enough', d.massKg <= MASS_LIMIT_KG, `${kg(d.massKg)} with the drives and battery.`,
-    `At most ${MASS_LIMIT_KG} kg: the Myosuit weighed 4.1 to 4.6 kg (Schmidt et al. 2017).`, 'A lighter battery or drive, or lighter soft parts.');
+  add('training', 'trained', 'After training, standing up as a healthy older adult does', efforts.trained.knee <= RISE_TARGET.knee && efforts.trained.hip <= RISE_TARGET.hip,
+    `${pct(efforts.trained.knee)} at the knee and ${pct(efforts.trained.hip)} at the hip, with the band as fitted.`,
+    `At most ${pct(RISE_TARGET.knee)} and ${pct(RISE_TARGET.hip)}, what healthy older adults use (Samuel et al. 2013), with what training adds (Peterson et al. 2010).`, 'A stiffer band, or longer training.');
+  add('training', 'trained-sit', 'After training, sitting down too', efforts.trainedSit.knee <= RISE_TARGET.knee && efforts.trainedSit.hip <= RISE_TARGET.hip,
+    `${pct(efforts.trainedSit.knee)} at the knee and ${pct(efforts.trainedSit.hip)} at the hip.`, 'Held to the standing-up shares; people use less to sit down (Samuel et al. 2013).', 'A stiffer band.');
 
-  for (const x of d.drills) add('controls', `drill-${x.id}`, x.label, x.pass, `${x.injected} It: ${MODE_NAMES[x.mode].toLowerCase()}${x.fault ? `, naming ${x.fault}` : ''}${x.respondedS !== null ? `, in ${Math.round(x.respondedS * 1000)} ms` : ''}.`,
-    x.expected, 'Change the controller until the drill gives what is expected.');
+  add('training', 'weaned', 'After training, standing up without the suit', efforts.weaned.knee <= 1 && efforts.weaned.hip <= 1,
+    `${pct(efforts.weaned.knee)} at the knee and ${pct(efforts.weaned.hip)} at the hip, with the technique and no suit.`,
+    'Within the strength they have after training, so the wearer can get up by themselves.', 'Longer training.');
+
+  for (const x of d.drills) add('controls', `drill-${x.id}`, x.label, x.pass,
+    `${x.injected} ${x.raisedS !== null ? `The monitor raised it at ${x.raisedS.toFixed(2)} s.` : 'The monitor raised nothing.'}`, x.expected, 'Change the monitor or the cords until the drill gives what is expected.');
 
   add('donning', 'seated', 'It goes on seated', DONNING.every(x => x.seated), 'Every step of putting it on and taking it off is done seated.',
     'A wearer who cannot stand unhelped cannot stand to put the suit on.', 'Change the step that needs standing.');

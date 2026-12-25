@@ -1,0 +1,187 @@
+/* The hip assist's cords and its monitor. The suit has no motor and no battery for power: each leg's cord is a latex band
+ * in series with a thin rope, from the chest harness down the back panel, round an arc beside and behind the hip, down the
+ * outside of the thigh, round an arc beside and in front of the knee, to the shank cuff. Bending forward at the low back and
+ * the hip and bending the knee lengthen its path; past its slack the band stretches and pulls, which straightens all three
+ * together, as the back's, the buttock's and the thigh's own muscles do in standing up. The slack is longer than walking
+ * ever lengthens the path, so walking leaves the cord loose; sitting upright with the feet drawn back stretches it a little,
+ * and leaning forward to stand stretches it most.
+ *
+ * What a person does with it is mechanical: a slide on the belt beside each hip moves its cord from Rise to Steady, where a
+ * short stiff band clamped at the belt takes over for standing still; a pull-tab beside each hip lets its cord go at once;
+ * breakaway links at the harness and the shank cuff open if a cord is ever pulled past its limit. A small monitor on the chest harness (motion sensors, a
+ * strain gauge on each cord, a switch on each tab and link, on a coin cell) drives nothing: it tells the overseer's tablet
+ * what is happening and raises alerts. Everything here is simulated. */
+
+const DEG = Math.PI / 180;
+export type Side = 0 | 1;
+export const SIDES: readonly Side[] = [0, 1];
+export type Pair = [left: number, right: number];
+
+/** Where each cord's path bends and how far from each joint it runs, m: behind the low back on the back panel, behind the
+ * hip on the hip frame's arc, in front of the knee on the knee frame's arc. */
+export interface Levers { lumbar: number; hip: number; knee: number }
+/** How far a moment's bends lengthen a cord's path from standing, m. Bends are past standing, flexion positive. */
+export const lengthening = (levers: Levers, bends: { lumbar: number; hip: number; knee: number }): number =>
+  levers.lumbar * bends.lumbar + levers.hip * bends.hip + levers.knee * bends.knee;
+
+export interface Cords {
+  levers: Levers;
+  /** The long band's stiffness, N/m of stretch, as fitted; and the short stiff band's, which carries the cord in Steady. */
+  stiffness: number; steadyStiffness: number;
+  /** The path's lengthening from standing before the band starts to stretch, m: in Rise, for walking, standing up and
+   * sitting down; in Steady, for standing still. */
+  slack: number; steadySlack: number;
+  /** The share of the stretch's energy the band gives back as it shortens (rubber's hysteresis keeps the rest). */
+  returnShare: number;
+  /** Each cord has two breakaway links. The one at the harness opens over this pull, N, which protects the shoulders; in
+   * Steady the slide clamps the rope at the belt, past that link, and the one at the shank cuff opens over its own. */
+  breakN: number; steadyBreakN: number;
+  /** The light take-up band that keeps a loose cord tidy pulls this much, N. */
+  tidyN: number;
+}
+
+/* ---- What the wearer, the overseer and a technician do, and what goes wrong ---- */
+
+/** Something done to the suit or gone wrong with it, from a time on. A side of null is both. */
+export type Event =
+  | { at: number; kind: 'steady-on' | 'steady-off' | 'release' | 'rehook'; side: Side | null }
+  | { at: number; kind: 'cord-snaps'; side: Side }
+  /** The band has lost this share of its stiffness, as rubber does with use and age. */
+  | { at: number; kind: 'cord-worn'; share: number }
+  /** A strap has slipped this far down the limb, so the cord is this much longer before it pulls, m. */
+  | { at: number; kind: 'strap-slip'; side: Side; by: number }
+  | { at: number; kind: 'monitor-battery-low' | 'link-lost' }
+  /** A technician has put it right and checked it: the cords as fitted, the monitor's battery and link back. */
+  | { at: number; kind: 'repaired' };
+
+/** Each cord's state at a moment. */
+export type CordState = 'loose' | 'pulling' | 'steady' | 'released' | 'open' | 'snapped';
+export const CORD_WORDS: Readonly<Record<CordState, string>> = {
+  loose: 'Loose', pulling: 'Pulling', steady: 'Steady', released: 'Let go', open: 'Breakaway open', snapped: 'Snapped',
+};
+
+export interface CordsNow {
+  state: [CordState, CordState];
+  tension: Pair;
+  /** The band's stretch, m. */
+  stretch: Pair;
+  steady: [boolean, boolean];
+  /** What a technician must put right before the cords are as fitted again. */
+  worn: number; slip: Pair;
+}
+
+export const cordsAtStart = (): CordsNow => ({ state: ['loose', 'loose'], tension: [0, 0], stretch: [0, 0], steady: [false, false], worn: 0, slip: [0, 0] });
+
+/** How far past its slack a cord's path may be and still be hooked back on by hand, m. */
+export const HOOK_ROOM_M = 0.005;
+const slackOf = (cords: Cords, s: Pick<CordsNow, 'steady' | 'slip'>, i: Side) => (s.steady[i] ? cords.steadySlack : cords.slack) + s.slip[i];
+
+/** The cords at a moment: what the body's bends and what has been done to them make of each. Pure: each step from the last. */
+export function cordsStep(before: CordsNow, cords: Cords, length: Pair, t: number, events: readonly Event[]): CordsNow {
+  const s: CordsNow = { state: [...before.state], tension: [0, 0], stretch: [0, 0], steady: [...before.steady], worn: before.worn, slip: [...before.slip] };
+  for (const e of events) {
+    if (Math.abs(e.at - t) > 0.005) continue;
+    const sides = 'side' in e && e.side !== null ? [e.side] : SIDES;
+    if (e.kind === 'steady-on' || e.kind === 'steady-off') for (const i of sides) s.steady[i] = e.kind === 'steady-on';
+    if (e.kind === 'release') for (const i of sides) s.state[i] = 'released';
+    // A cord hooks back on only while its path is no longer than its slack: hooking it under pull takes more than hands
+    // can give, which is why it is done with the legs stretched out.
+    if (e.kind === 'rehook') for (const i of sides) if ((s.state[i] === 'released' || s.state[i] === 'open') && length[i] <= slackOf(cords, s, i) + HOOK_ROOM_M) s.state[i] = 'loose';
+    if (e.kind === 'cord-snaps') s.state[e.side] = 'snapped';
+    if (e.kind === 'cord-worn') s.worn = e.share;
+    if (e.kind === 'strap-slip') s.slip[e.side] = e.by;
+    if (e.kind === 'repaired') { s.worn = 0; s.slip = [0, 0]; s.state = s.state.map(x => x === 'snapped' || x === 'open' || x === 'released' ? 'loose' : x) as CordsNow['state']; }
+  }
+  for (const i of SIDES) {
+    if (s.state[i] === 'released' || s.state[i] === 'open' || s.state[i] === 'snapped') continue;
+    const stiffness = (s.steady[i] ? cords.steadyStiffness : cords.stiffness) * (1 - s.worn);
+    const slack = slackOf(cords, s, i);
+    const stretch = Math.max(0, length[i] - slack);
+    // Shortening, the band pulls by its return share of what it pulled stretching at the same stretch: the two branches
+    // of rubber's hysteresis loop, the area between them lost as heat.
+    const shortening = stretch < before.stretch[i] - 1e-9;
+    const pull = stiffness * stretch * (shortening ? cords.returnShare : 1);
+    s.stretch[i] = stretch;
+    if (pull > (s.steady[i] ? cords.steadyBreakN : Math.min(cords.breakN, cords.steadyBreakN))) { s.state[i] = 'open'; s.stretch[i] = 0; continue; }
+    s.tension[i] = Math.max(cords.tidyN, pull);
+    s.state[i] = s.steady[i] ? 'steady' : stretch > 0 ? 'pulling' : 'loose';
+  }
+  return s;
+}
+
+/* ---- The monitor: what it watches and tells the tablet ---- */
+
+export type AlertId = 'fall' | 'tries' | 'gave-way' | 'cord-off' | 'cord-worn' | 'strap-slip' | 'breakaway' | 'let-go' | 'monitor-battery' | 'link-lost';
+export interface Alert { t: number; id: AlertId; text: string; /** Whether the overseer is called to the wearer, not only told. */ call: boolean }
+
+/** What the monitor reads at a moment: its chest unit's tilt and turn rate, each knee's bend and rate from the thigh and
+ * shank units, whether the hips are on the seat (the thigh units' angle and the jolt of sitting), each cord's strain gauge,
+ * its own coin cell and the link to the tablet. */
+export interface Reading {
+  t: number; trunk: number; trunkRate: number; knee: number; kneeRate: number; hipsOnSeat: boolean;
+  tension: Pair;
+  /** What each cord should pull at these bends as it was fitted, N: the monitor works it from the motion units. */
+  expected: Pair;
+  /** How much later than fitted each cord starts to pull, m: the strain gauge against the bends. */
+  late: Pair;
+  /** Each pull-tab's and breakaway link's switch: let go, or open. */
+  released: [boolean, boolean]; open: [boolean, boolean];
+  battery: number; link: boolean;
+}
+
+/** A fall: the trunk turning this fast, or tipped this far back or forward, with the hips off the seat. */
+export const FALL_RATE = 150 * DEG, FALL_BACK = -15 * DEG, FALL_FORWARD = 75 * DEG;
+/** A knee giving way: standing with the trunk within this of upright, a knee bending past this, this fast. Sitting down
+ * the taught way leans the chest past it first (rise.ts, SIT_LEAN). */
+export const GIVE_BEND = 10 * DEG, GIVE_RATE = 35 * DEG, UPRIGHT = 10 * DEG;
+/** Hips that leave the seat and are back on it within this long, without standing, are a try that did not make it; this
+ * many in a row call the overseer. */
+export const TRY_S = 1.5, TRIES = 2;
+/** A cord is judged only while it should pull at least this much, N, and over at least this long, s: a moment's
+ * disagreement as the band settles is not a fault. */
+export const JUDGE_N = 40, JUDGE_S = 0.2;
+/** A cord carrying under this share of what it should is off its arc or broken; both carrying under this share are wearing. */
+export const OFF_SHARE = 0.3, WORN_SHARE = 0.8;
+/** A cord that starts pulling this much later than fitted has had its strap slip, m. */
+export const SLIP_M = 0.02;
+/** The coin cell's share left at which it is to be changed. */
+export const MONITOR_LOW = 0.1;
+
+export interface Watch {
+  alerts: Alert[];
+  /** When the hips last left the seat, and the tries in a row. */
+  offAt: number | null; tries: number; standing: boolean;
+  /** Since when each cord has carried under its share, and both under the wearing share. */
+  offSince: [number | null, number | null]; wornSince: number | null;
+}
+export const watchAtStart = (): Watch => ({ alerts: [], offAt: null, tries: 0, standing: false, offSince: [null, null], wornSince: null });
+
+export function watchStep(before: Watch, r: Reading): Watch {
+  const w: Watch = { ...before, alerts: [...before.alerts], offSince: [...before.offSince] };
+  const raise = (id: AlertId, text: string, call: boolean) => { if (!w.alerts.some(a => a.id === id)) w.alerts.push({ t: r.t, id, text, call }); };
+  if (!r.hipsOnSeat && (Math.abs(r.trunkRate) > FALL_RATE || r.trunk < FALL_BACK || r.trunk > FALL_FORWARD)) raise('fall', 'A fall: go to the wearer.', true);
+  const standingNow = !r.hipsOnSeat && r.knee < 8 * DEG;
+  if (standingNow) { w.standing = true; w.tries = 0; w.offAt = null; }
+  if (w.standing && r.knee > GIVE_BEND && r.kneeRate > GIVE_RATE && r.trunk < UPRIGHT) raise('gave-way', 'A knee gave way while standing.', true);
+  if (before.offAt === null && !r.hipsOnSeat && !w.standing) w.offAt = r.t;
+  if (r.hipsOnSeat) {
+    if (w.offAt !== null && r.t - w.offAt < TRY_S && !w.standing) { w.tries += 1; if (w.tries >= TRIES) raise('tries', `${w.tries} tries to stand up without standing: check on the wearer.`, true); }
+    w.offAt = null; w.standing = false;
+  }
+  // Each cord's pull against what it should pull at these bends, held over a fifth of a second.
+  const judged = [0, 1].map(i => r.expected[i]! >= JUDGE_N && !r.released[i] && !r.open[i]);
+  const share = [0, 1].map(i => r.tension[i]! / Math.max(r.expected[i]!, 1e-9));
+  for (const i of SIDES) {
+    w.offSince[i] = judged[i] && share[i]! < OFF_SHARE ? before.offSince[i] ?? r.t : null;
+    if (w.offSince[i] !== null && r.t - w.offSince[i]! >= JUDGE_S) raise('cord-off', `The ${i === 0 ? 'left' : 'right'} cord is carrying nothing: it is off its arc or broken.`, false);
+  }
+  const wearing = judged.every(Boolean) && share.every(x => x >= OFF_SHARE && x < WORN_SHARE);
+  w.wornSince = wearing ? before.wornSince ?? r.t : null;
+  if (w.wornSince !== null && r.t - w.wornSince >= JUDGE_S) raise('cord-worn', 'Both cords pull under four fifths of their fitting: the bands are wearing. Change them.', false);
+  if (r.released.some(Boolean)) raise('let-go', `The ${r.released[0] && r.released[1] ? 'cords have' : r.released[0] ? 'left cord has' : 'right cord has'} been let go with the pull-tab. Hook back on with the legs stretched out.`, false);
+  if (r.open.some(Boolean)) raise('breakaway', 'A breakaway link has opened: the cord was pulled past its limit. Hook it back with the legs stretched out.', false);
+  if (r.late.some(x => x >= SLIP_M)) raise('strap-slip', 'A strap has slipped: the cord no longer starts pulling where it was fitted. Refit it.', false);
+  if (r.battery <= MONITOR_LOW) raise('monitor-battery', 'The monitor’s coin cell is low. The suit works without it; change the cell.', false);
+  if (!r.link) raise('link-lost', 'The tablet has lost touch with the monitor. The suit works without it.', false);
+  return w;
+}
