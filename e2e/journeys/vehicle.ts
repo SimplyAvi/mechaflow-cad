@@ -490,9 +490,6 @@ export const vehicle: Journey = {
     solverResult,
     fabrication,
     sourcing,
-    partsList,
-    partsDownload,
-    engineSheet,
     shared.threeStarts('car'),
     shared.layoutMachine('car'),
     shared.fullyDefine('car'),
@@ -501,4 +498,14 @@ export const vehicle: Journey = {
     shared.optionalPurpose('car'),
     shared.loft('car', 'Body shell'),
   ],
+};
+
+/**
+ * The MF-1 car in the car lab, which CI runs as a job of its own so the car journey keeps its room. Every step here
+ * starts its own car, so none needs what another journey left behind.
+ */
+export const carLab: Journey = {
+  id: 'car-lab',
+  title: 'MF-1 car in the car lab: parts list, download and engine',
+  steps: [partsList, partsDownload, engineSheet],
 };
