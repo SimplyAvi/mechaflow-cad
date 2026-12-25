@@ -74,7 +74,7 @@ The steps follow the ISA-88 procedural model ([ISA-88.00.01][isa88], [Wikipedia]
 
 ### Receiving and storage
 
-1. **Tanker delivery.** A tanker of LABSA, SLES or caustic soda arrives with a certificate of analysis. Quality samples it and checks identity and the key figure (LABSA total acidity, SLES active matter, caustic concentration by density) before releasing it. Only then may the unloading station U-101 couple the tanker to the matching tank, and the transfer starts only when the tank selected matches the delivery's material and has room for it.
+1. **Tanker delivery.** A tanker of LABSA, SLES, CAPB or caustic soda arrives with a certificate of analysis. Quality samples it and checks identity and the key figure (LABSA total acidity, SLES active matter, caustic concentration by density) before releasing it. Only then may the unloading station U-101 couple the tanker to the matching tank, and the transfer starts only when the tank selected matches the delivery's material and has room for it.
 2. **Storage.** LABSA is kept at 30 to 40 °C, the range in which it pumps, in 316 stainless steel; sulfur trioxide can collect in the tank's headspace, and its shelf life is 6 months ([LABSA data sheet][labsa]). SLES 70% paste is kept warm too: it pumps poorly below 20 °C and not at all below 10 °C, and is warmed with water at most 60 °C, never steam ([Texapon N 70 specification][texapon-spec]); Stepan's grade asks for 32 to 43 °C with rotary positive displacement pumps ([STEOL CS-270][steol]). Caustic soda near 50% starts to crystallise at about 12 °C, and at about 22 °C if it is only slightly stronger (52.6%) ([Wikipedia, sodium hydroxide][naoh-wiki]), so its tank and lines are heat traced and kept above 20 °C.
 3. **Minor ingredients.** Fragrance, dye solution, preservative and citric acid arrive in drums and IBCs at the drum and IBC station U-115, are released by quality, and are pumped into their day tanks TK-121 to TK-124.
 4. **Brine.** The brine dissolver TK-131 dissolves bagged salt in purified water to 25% and filters it. Solid salt is never added to the batch: Texapon's maker asks for salt as a solution ([Texapon N 70][texapon]).
@@ -174,7 +174,7 @@ Each data sheet gives the machine's purpose, capacity and rate, materials of con
 - **Capacity and rate:** one 20 to 25 t tanker in about an hour; P-101 rotary lobe pump, 30 m³/h.
 - **Materials:** 316L stainless steel pipework; reinforced PTFE-lined hoses; a dry-break coupling per material, each a different size or key so a caustic hose cannot meet the acid line.
 - **Drive and power:** P-101 7.5 kW motor on a variable speed drive.
-- **Instruments and signals:** coupling position switches ZS-101A to C (which material is coupled), tanker earth monitor, flow meter and totaliser FT-101, discharge pressure PT-101, pump motor current.
+- **Instruments and signals:** coupling position switches ZS-101A to D (which material is coupled), tanker earth monitor, flow meter and totaliser FT-101, discharge pressure PT-101, pump motor current.
 - **Interlocks:** the transfer starts only when the coupled material matches the selected tank, quality has released the delivery, the tank's free volume exceeds the delivery, and the earth monitor is healthy. It stops at the tank's high level and is tripped at its high-high level by the safety controller.
 - **Failure modes:** hose or coupling leak; pump seal leak; pump bearing wear.
 - **Maintenance:** hoses inspected before each use, pressure tested yearly and replaced every two years; coupling seals every six months; the pump by the lobe pump plan.
@@ -215,6 +215,18 @@ Each data sheet gives the machine's purpose, capacity and rate, materials of con
 - **Failure modes:** heat tracing failure (the caustic crystallises in lines and pumps); level drift; pump seal leak.
 - **Maintenance:** heat tracing checked each autumn and its current watched; as TK-111 otherwise.
 - **Hazards:** severe burns to eyes and skin; heat and spattering when diluted.
+
+#### TK-114 CAPB bulk tank
+
+- **Purpose:** holds the cocamidopropyl betaine 30% solution, the one bulk raw material that needs no heating.
+- **Capacity and rate:** 30 m³ (about 31 t at 1.04 kg/L, two weeks at 30 batches a week, *estimate*); P-114 centrifugal pump 10 m³/h into the dosing skid.
+- **Materials:** 316L stainless steel, since the solution carries about 5% salt (*estimate*); a filtered vent.
+- **Drive and power:** P-114 4 kW.
+- **Instruments and signals:** radar level LT-114, independent high-high level switch LSHH-114, product temperature TT-114, P-114 discharge pressure and current.
+- **Interlocks:** P-114 runs only above low-low level; unloading only from the CAPB coupling; high-high level trip.
+- **Failure modes:** level transmitter drift; microbial growth in a tank left with a diluted heel; pump seal leak.
+- **Maintenance:** as TK-111, without the heating coil test; a microbe count on the tank's sample point monthly (*estimate*).
+- **Hazards:** the solution irritates eyes and skin (*estimate* from the usual supplier classification; the delivered grade's safety data sheet decides); spills are slippery; the tank is a confined space.
 
 #### U-115 drum and IBC station
 
@@ -354,7 +366,7 @@ Each data sheet gives the machine's purpose, capacity and rate, materials of con
 
 #### Transfer pumps
 
-Rotary lobe pumps move the thick streams: P-101 tanker unloading, P-111 SLES, P-112 LABSA, P-312 premix to M-321, P-322 M-321 through F-331 and DA-341 to holding, and P-361 holding tanks to the filler. Centrifugal pumps move the thin ones: P-113 caustic, P-131 brine, P-206 purified water, and the CIP pumps P-501 and P-502.
+Rotary lobe pumps move the thick streams: P-101 tanker unloading, P-111 SLES, P-112 LABSA, P-312 premix to M-321, P-322 M-321 through F-331 and DA-341 to holding, and P-361 holding tanks to the filler. Centrifugal pumps move the thin ones: P-113 caustic, P-114 CAPB, P-131 brine, P-206 purified water, and the CIP pumps P-501 and P-502.
 
 - **Purpose:** move each material along its route at the rate the step asks.
 - **Capacity and rate:** lobe pumps 5 to 30 m³/h; centrifugal pumps 10 to 20 m³/h.
@@ -699,7 +711,7 @@ Each failure mode below is named with its ISO 14224 failure mode code, so the pl
 
 | Machine | Failure mode | Reading | Warning | Alarm | Trip or action | Source |
 | --- | --- | --- | --- | --- | --- | --- |
-| Centrifugal pumps P-113, P-131, P-206, P-501, P-502 | Bearing wear (VIB, degraded) | Bearing housing vibration, mm/s RMS | 5.1 (top of zone B) | 6.4 | 10.6, held 10 s | ISO 10816-7 category II, up to 200 kW, via [Europump][europump] |
+| Centrifugal pumps P-113, P-114, P-131, P-206, P-501, P-502 | Bearing wear (VIB, degraded) | Bearing housing vibration, mm/s RMS | 5.1 (top of zone B) | 6.4 | 10.6, held 10 s | ISO 10816-7 category II, up to 200 kW, via [Europump][europump] |
 | Lobe pumps P-101, P-111, P-112, P-312, P-322, P-361 | Bearing and timing gear wear (VIB, degraded) | Bearing housing vibration, mm/s RMS | 4.5 (zone B/C boundary) | 5.6 (1.25 × B/C) | 8.9 (1.25 × C/D) | ISO 20816-3 group 2, flexible mounting, and its alarm and trip practice, via [Vibromera][vibromera]; the pumps are below the group's 15 kW floor, so it is a yardstick (*estimate*) |
 | Agitators A-311, A-321 | Gearbox bearing and gear wear (VIB, degraded) | Gearbox vibration, mm/s RMS | 2.8 (B/C) | 3.5 | 5.6 | ISO 20816-3 group 2, rigid, via [Vibromera][vibromera] |
 | Pumps and agitators above 5 kW | Bearing overheating (OHE, degraded) | Bearing temperature, °C | 90 | 100 | 110 | Inside TECO's alarm band of 90 to 110 °C and trip band of 95 to 120 °C for grease-lubricated bearings ([TECO][teco]) |
@@ -799,7 +811,7 @@ Planned maintenance comes due by run hours, cycles or the calendar, whichever is
 | Interval | Machine | Task | By | Source |
 | --- | --- | --- | --- | --- |
 | Before each use | U-101 hoses | Inspect | Operator | *Estimate* |
-| Each delivery | TK-111 to TK-113 | Level against the delivery's mass | Automatic | *Estimate* |
+| Each delivery | TK-111 to TK-114 | Level against the delivery's mass | Automatic | *Estimate* |
 | Each batch | WD-301 | Metered mass against the receiving vessel's load cells | Automatic | *Estimate* |
 | Each batch | AT-323 | Compare with the lab's Brookfield reading | Quality | *Estimate* |
 | Each shift | Packaging line | Clean guides, sensors and lenses; checkweigher reject test with a test pack, 20 passes | Operator | [Thermo Fisher][checkweigher] |
@@ -832,6 +844,7 @@ Planned maintenance comes due by run hours, cycles or the calendar, whichever is
 | Monthly | All pumps and agitators above 5 kW | Vibration route | Technician | *Estimate* |
 | Monthly | PZ-413 cell | Test the gate switch and light curtain | Technician | *Estimate* |
 | Monthly | TK-112 | Change the breather's desiccant | Operator | *Estimate* |
+| Monthly | TK-114 | Microbe count at the tank's sample point | Quality | *Estimate* |
 | Monthly | TK-121 to TK-124 | Check the load cells with a test weight | Technician | *Estimate* |
 | Monthly | WT-311, WT-321 | Check the load cells against a metered water charge | Technician | *Estimate* |
 | Monthly | WD-301 | Meter verification by the meter's own check | Technician | [Emerson][micromotion-smv]; interval *estimate* |
@@ -1187,7 +1200,7 @@ The dish soap plant is built on the shared plant simulation layer in `src/plant/
 | Layer concept | In the dish soap plant |
 | --- | --- |
 | `AreaDef` | Receiving and storage (100), water (200), processing (300), packaging (400), cleaning (500), wastewater (600), utilities (700) |
-| `BufferDef` with `kind: 'tank'` | Every tank and vessel holding material: TK-111 to TK-113, TK-121 to TK-124, TK-131, TK-205, TK-361 and TK-362, TK-363, the CIP tanks. Measured in kilograms (`measure: 'kilogram'`), since the recipe and the mass balance are by mass; litres are shown from the material's density |
+| `BufferDef` with `kind: 'tank'` | Every tank and vessel holding material: TK-111 to TK-114, TK-121 to TK-124, TK-131, TK-205, TK-361 and TK-362, TK-363, the CIP tanks. Measured in kilograms (`measure: 'kilogram'`), since the recipe and the mass balance are by mass; litres are shown from the material's density |
 | `BufferDef` with `kind: 'conveyor'` | The conveyors between packaging machines, in bottles, sized by their accumulation: 360 bottles for 3 minutes before the filler, 240 for 2 minutes before the labeller and before the case packer |
 | `BufferDef` with `kind: 'storage'` | Empty bottles, caps, labels, case blanks and film; rejected bottles; finished pallets |
 | `SourceDef` | Each raw material delivery into its bulk tank, town water into F-201, and the packaging materials. The layer's sources top up after every take and never run dry, which suits packaging; raw materials need deliveries with lots (addition 4) |
@@ -1212,8 +1225,8 @@ The dish soap plant is built on the shared plant simulation layer in `src/plant/
 
 | Machine | Layer element | Fit |
 | --- | --- | --- |
-| U-101 tanker unloading | Sources into TK-111 to TK-113, with P-101 as equipment of a transfer station | Needs deliveries with lots and a release before unloading (addition 4) |
-| TK-111, TK-112, TK-113 | Tank buffers | Their temperature and level readings and high-high trips need addition 3 |
+| U-101 tanker unloading | Sources into TK-111 to TK-114, with P-101 as equipment of a transfer station | Needs deliveries with lots and a release before unloading (addition 4) |
+| TK-111, TK-112, TK-113, TK-114 | Tank buffers | Their temperature and level readings and high-high trips need addition 3 |
 | U-115 drum and IBC station | Sources into the day tanks, through a transfer station | As U-101 |
 | TK-121 to TK-124 | Tank buffers | Fits |
 | TK-131 brine dissolver | Station taking salt and water and making brine into its own tank buffer | Fits |
@@ -1321,6 +1334,7 @@ Each decision below says what was chosen and why. Where a published source settl
 | 30 | The plant's videos are their own numbered series, `soap-plant`, starting at 01 | They stay apart from the project's other video series |
 | 31 | Every figure is sourced or marked *estimate*; standards that are sold are read through published summaries | So a reader can tell what rests on a source and what on judgement, and a better figure can replace an estimate later |
 | 32 | R-311 makes a 35% premix from 2,000 kg of water; the rest of the water goes into M-321 | The smaller charge warms about 18 K on the reaction's whole heat, so a cooling loss can reach the 40 °C trip; with 3,500 kg it warmed about 11 K and the trip guarded nothing. The trip protects the premix's quality, since the heat cannot boil the batch (*estimate*) |
+| 33 | CAPB is delivered by tanker into a bulk tank of its own, TK-114, through a fourth coupling at U-101 | The recipe takes 500 kg a batch, 15 t a week, which is three IBCs a day through U-115 or one tanker in ten days; the dosing skid already meters it through FT-305, and the first design gave it no tank (*estimate*) |
 
 ## Sources
 
