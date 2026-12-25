@@ -1,5 +1,9 @@
 // @vitest-environment node
 /* npm run test:times must refresh the times CI's frontend test parts are split by, from whole passing runs only (docs/ci.md). */
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { refusal, secondsFrom } from './test-times.mjs';
@@ -40,5 +44,58 @@ describe('refreshing the recorded test times', () => {
   it('refuses a run that left out a test file the record has', () => {
     expect(refusal(passed, recordOf(['src/measure/share.test.ts', 'src/layout/winding.test.ts', 'src/App.test.tsx']), root))
       .toBe('the run left out 1 test file the record has, such as src/App.test.tsx; measure the whole suite');
+  });
+});
+
+// A project of its own, so that the repository's record is never rewritten: this script under the repository's own
+// npm script, the repository's vitest, a record holding a file that is gone, and two test files.
+const record = 'src/test/fileSeconds.json';
+const testFile = (name, joined) => `import { expect, it } from 'vitest';\nit('${name}', () => expect(['a', 'b'].join('')).toBe('${joined}'));\n`;
+function project() {
+  const dir = mkdtempSync(join(tmpdir(), 'test-times-'));
+  mkdirSync(join(dir, 'scripts'));
+  mkdirSync(join(dir, 'src/test'), { recursive: true });
+  copyFileSync(join(root, 'scripts/test-times.mjs'), join(dir, 'scripts/test-times.mjs'));
+  symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'), 'junction');
+  const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ type: 'module', scripts: { 'test:times': scripts['test:times'] } }));
+  writeFileSync(join(dir, 'vitest.config.mjs'), "export default { test: { include: ['src/**/*.test.mjs'] } };\n");
+  writeFileSync(join(dir, record), `${JSON.stringify({ 'src/first.test.mjs': 1, 'src/removedLongAgo.test.mjs': 12.3 }, null, 2)}\n`);
+  writeFileSync(join(dir, 'src/first.test.mjs'), testFile('joins', 'ab'));
+  writeFileSync(join(dir, 'src/second.test.mjs'), testFile('joins again', 'ab'));
+  return dir;
+}
+// Without vitest's own variables, so that the run inside does not take itself for one of this run's workers.
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('VITEST')));
+const testTimes = dir => spawnSync('npm', ['run', 'test:times'], { cwd: dir, env, encoding: 'utf8', shell: process.platform === 'win32' });
+
+// Each run starts npm and a whole vitest run of its own, several seconds on a loaded runner.
+describe('npm run test:times, run the way a maintainer runs it', { timeout: 60_000 }, () => {
+  it('rewrites the record from a whole passing run, with every test file and none that is gone', () => {
+    const dir = project();
+    try {
+      const run = testTimes(dir);
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.stdout).toContain("Wrote 2 test files' times to src/test/fileSeconds.json.");
+      const written = JSON.parse(readFileSync(join(dir, record), 'utf8'));
+      expect(Object.keys(written)).toEqual(['src/first.test.mjs', 'src/second.test.mjs']);
+      for (const seconds of Object.values(written)) expect(Math.round(seconds * 10) / 10).toBe(seconds);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves the record as it was after a run where a test failed, and says why', () => {
+    const dir = project();
+    try {
+      writeFileSync(join(dir, 'src/second.test.mjs'), testFile('joins again', 'ba'));
+      const before = readFileSync(join(dir, record), 'utf8');
+      const run = testTimes(dir);
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain('src/test/fileSeconds.json is unchanged: the run did not pass: 1 test in 1 file failed.');
+      expect(readFileSync(join(dir, record), 'utf8')).toBe(before);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
