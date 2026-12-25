@@ -134,7 +134,7 @@ Build on the kind of Mac you will run it on: the app is for that processor.
 
 ### The macOS warning
 
-The app is not signed with an Apple Developer ID and is not notarized, because that needs a paid Apple Developer Program membership (about 99 US dollars a year, from general knowledge, not checked here). It is ad-hoc signed only, which is free: `scripts/ad-hoc-sign.cjs` runs `codesign --sign -` on the bundle after packaging, and electron-builder is told to sign nothing (`mac.identity: null`), so no certificate is used and no keychain is read. macOS Gatekeeper therefore warns about it when it came from a download or a `.dmg`. To open it anyway:
+The app is not signed with an Apple Developer ID and is not notarized, because that needs a paid Apple Developer Program membership (about 99 US dollars a year, from general knowledge, not checked here). It is ad-hoc signed only, which is free: `scripts/ad-hoc-sign.cjs` runs `codesign --sign -` on the bundle after packaging, and electron-builder is told to sign nothing (`mac.identity: null`), so no certificate is used and no keychain is read. macOS Gatekeeper may therefore warn about it, mainly when it came from a download. If macOS warns, open it anyway:
 
 1. Drag `MechaFlow CAD` into Applications and double-click it once. macOS says it cannot verify the app; choose `Done`.
 2. Open System Settings, then Privacy & Security, scroll to Security and click `Open Anyway` next to `MechaFlow CAD`, then confirm with your password. This is needed once.
