@@ -69,6 +69,14 @@ export function situation(sim: Simulation): Situation {
     .filter(({ run }) => DOWN.has(run.status))
     .sort((a, b) => SEVERITY.indexOf(a.run.status) - SEVERITY.indexOf(b.run.status));
   const planned = Math.floor(sim.now / def.taktSeconds);
+  const working = def.stations.some(station => ['working', 'routine'].includes(sim.stations[station.id].status));
+  if (!stopped.length && !working) {
+    return {
+      tone: 'stopped',
+      headline: 'No station is working: each one is blocked or waiting for parts.',
+      lines: [`${sim.finished.length} ${sim.finished.length === 1 ? def.product.unit : def.product.units} made, ${planned} planned by now.`],
+    };
+  }
   if (!stopped.length) {
     return {
       tone: 'running',
