@@ -11,6 +11,10 @@ Everything in it is simulated: a simulated body and arm stand in for the person,
 
 **Arm standard** in the Body group of the Assembly tab, and **Open the arm assist standard** in the person panel, open it again. A design for the whole arm keeps the [layout](layout.md), the motors and their checks; a design for the forearm, wrist or hand alone does not (see [body outline](body-outline.md)).
 
+## The person in the view
+
+A design for the whole arm shows the person it is for in the 3D view: the [lifelike simulated body](lifelike-body.md#in-an-arm-assist-design) standing on the floor at their standing height, on the design's side, with the designed arm as long and as big round as the arm measured or simulated for it. Before the arm is drawn, that arm is held level forward from the shoulder, palm down, the way the standard draws it; once drawn, it lies along the layout from the shoulder point through the elbow toward the palm hook, and turns with a point dragged in the layout. The simulated forearm and hand the hand assist is fitted to are drawn at the body's wrist, with the measured sections over the skin. The person gives way during the hand assist's cup grab, and once the hand assist standard's cuff or pieces are made in the design. The person is not drawn wearing the finished arm: there is no harness, no cables along the body and no battery.
+
 ## The steps
 
 The panel shows the eight steps as dots on a line, the step to do next marked, and each step's figures under **Decided** with the reasons under **Why**. Each step that has checks shows them, Pass or Fail, with where the limit comes from.
@@ -56,8 +60,9 @@ The standard keeps the hand end chosen, how the machine in the layout was drawn 
 
 - `src/measure/arm/standard.test.ts`: the same design for the small, median and large arm, the rating and mass, a taller person, the failures and their remedies, the powered grip, the arm drawn into a design and one moved by hand, and a saved file read back.
 - `src/measure/arm/ArmStandardPanel.test.tsx` and `standardExport.test.ts`: the panel's steps and the design sheet.
-- `e2e/journeys/arm-standard.ts`: the gate journey, three simulated arms each taken through the whole standard twice to the same design code and the same exported files.
+- `src/measure/arm/wearer.test.ts`: the person standing in the view, sized, posed along the layout and joined to the simulated hand ([lifelike body](lifelike-body.md#in-an-arm-assist-design)).
+- `e2e/journeys/arm-standard.ts`: the gate journeys, three simulated left arms each taken through the whole standard twice to the same design code and the same exported files, the person standing in the view for each, and a right arm (sample arm 06) drawn along the standing person, whose elbow follows the layout's when it is dragged.
 
 ## Code
 
-`src/measure/arm/`: `standard.ts` (the steps and checks), `machine.ts` and `machineChoice.ts` (the arm drawn from a person's sizes and its motors chosen), `cuffs.ts`, `progress.ts` (where a design stands and the actions on the document), `standardExport.ts` and `ArmStandardPanel.tsx`.
+`src/measure/arm/`: `standard.ts` (the steps and checks), `machine.ts` and `machineChoice.ts` (the arm drawn from a person's sizes and its motors chosen), `cuffs.ts`, `progress.ts` (where a design stands and the actions on the document), `wearer.ts` (the person standing in the view), `standardExport.ts` and `ArmStandardPanel.tsx`.
