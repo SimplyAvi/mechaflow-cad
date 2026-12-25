@@ -1,5 +1,5 @@
 /* What the 3D view draws of a hand assist's wearer: at rest beside the design, or at a moment of the cup grab. */
-import { Box3, Vector3 } from 'three';
+import { Box3, Matrix4, Vector3 } from 'three';
 import type { Vec3 } from '../../precision/model';
 import type { MeasuredReference } from '../../precision/documents';
 import { armShape, AXIS_HEIGHT_MM, ovalPoint, ovalSized, type Oval } from '../armShape';
@@ -76,13 +76,17 @@ export function simView(scene: HandScene, state: SimState, forearm: { atMm: numb
     const middle = forearm.reduce((near, section) => Math.abs(section.atMm - middleMm) < Math.abs(near.atMm - middleMm) ? section : near);
     const piece = armPoint(layout, middle.oval, middleMm, 135, 12);
     const handEdge = new Vector3(layout.handPiece.originX + layout.handPiece.lengthMm / 2, layout.ulnar * model(scene).palm.widthMm / 2, AXIS_HEIGHT_MM + 4);
+    // The way each named side faces, canonical, in the frame it rides on: the back is 90°, the little finger's edge 0°.
+    // The back-of-hand piece is named on its little-finger edge, which it covers from the back round to the side.
+    const facing = (frame: Matrix4, degrees: number) =>
+      new Vector3(0, layout.ulnar * Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)).transformDirection(frame);
     labels.push(
-      { text: 'Finger rings, soft-lined', at: ringTop('little') },
-      { text: 'Cables', at: cables.index[channelMiddle(cablePath(layout, 'index', posed))]! },
-      { text: 'Back-of-hand piece', at: handEdge.applyMatrix4(posed.hand) },
-      { text: 'Constant-force springs', at: springs.applyMatrix4(posed.forearm) },
-      { text: 'Forearm piece, one print', at: piece.applyMatrix4(posed.forearm) },
-      { text: 'Thumb strap', at: strap[0].clone().lerp(strap[1], 0.5) },
+      { text: 'Finger rings, soft-lined', at: ringTop('little'), facing: facing(posed.fingers.little[1], 90) },
+      { text: 'Cables', at: cables.index[channelMiddle(cablePath(layout, 'index', posed))]!, facing: facing(posed.hand, 90) },
+      { text: 'Back-of-hand piece', at: handEdge.applyMatrix4(posed.hand), facing: facing(posed.hand, 45) },
+      { text: 'Constant-force springs', at: springs.applyMatrix4(posed.forearm), facing: facing(posed.forearm, 90) },
+      { text: 'Forearm piece, one print', at: piece.applyMatrix4(posed.forearm), facing: facing(posed.forearm, 135) },
+      { text: 'Thumb strap', at: strap[0].clone().lerp(strap[1], 0.5), facing: facing(posed.hand, 135) },
     );
   }
   if (state.step.id === 'linings' && state.liningOutMm.ring > 2) {

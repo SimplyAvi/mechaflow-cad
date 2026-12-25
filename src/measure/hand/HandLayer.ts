@@ -30,10 +30,14 @@ export interface HandView {
   skin: string;
   /** Draw the skin see-through over the bones. */
   showBones: boolean;
-  labels: { text: string; at: Vector3 }[];
+  /** Each label at what it names, and, for one on the back of the arm, the way that side faces: seen from the other
+   * side, through the arm, it would seem to name what is there, so it is left out. */
+  labels: { text: string; at: Vector3; facing?: Vector3 }[];
 }
 
 const CABLE = '#f0a800', STRIP = '#7d8894', STRAP = '#3b4350', CUP = '#e6edf3', TABLE = '#b98d62', BONE = '#ece4d0';
+/** A label on a side whose facing leans this far from the camera, as a cosine, is on the far side of the arm. */
+const FACING_AWAY = 0.2;
 /** How see-through the skin is over the bones. */
 const BONES_SHOWN_OPACITY = 0.3;
 /** Fingernails, creases and knuckle wrinkles are the skin's colour times these, at their strongest. */
@@ -245,6 +249,7 @@ export class HandLayer {
   place(camera: Camera): void {
     if (!this.view) return;
     const placed: { x: number; y: number; width: number; height: number }[] = [];
+    const looking = camera.getWorldDirection(new Vector3());
     this.view.labels.forEach((label, i) => {
       const element = this.root.children[i] as HTMLElement;
       const at = label.at.clone().project(camera);
@@ -252,7 +257,9 @@ export class HandLayer {
       element.hidden = false;
       const width = element.offsetWidth, height = element.offsetHeight;
       const box = { x: x - width / 2, y: y - height - 6, width, height };
-      element.hidden = at.z > 1 || placed.some(other => box.x < other.x + other.width && box.x + width > other.x && box.y < other.y + other.height && box.y + height > other.y);
+      // Edge on, a side's label still sits on the outline it names; past that it is seen through the arm.
+      const away = label.facing !== undefined && label.facing.dot(looking) > FACING_AWAY;
+      element.hidden = at.z > 1 || away || placed.some(other => box.x < other.x + other.width && box.x + width > other.x && box.y < other.y + other.height && box.y + height > other.y);
       if (element.hidden) return;
       placed.push(box);
       element.style.left = `${x}px`;
