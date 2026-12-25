@@ -155,7 +155,7 @@ The rework tank's content goes back into a later batch of the same product, at m
 | --- | --- | --- |
 | R-311 neutralisation | about 1.5 h | Water and caustic 15 min, acid 38 min under cooling, hold 15 min, transfer 20 min (*estimate*) |
 | M-321 blend | about 2.5 h | Charges 45 min, SLES 30 min, minors and pH 20 min, brine in steps 30 min, sample 15 min, then transfer 30 min (*estimate*; published cycles are 2 to 4 h with a 30 to 60 min quality release, *estimate*) |
-| Quality release | 30 to 60 min | Lab checks while the batch waits in a holding tank; the microbe result follows within 48 h, so released batches are kept traceable until it is in |
+| Quality release | 30 to 60 min | Lab checks while the batch waits in a holding tank; the microbe result follows within 48 h, so the batch's pallets stay on hold until it is in |
 | Filling 19,125 bottles | 2.66 h at 120 bottles a minute | 3.7 t an hour at full rate |
 
 One mixer making a batch every 3 to 3.5 hours keeps one line at 120 bottles a minute busy at an OEE near 80%, so the plant is balanced: two shifts make about 6 batches, 60 t, or 115,000 bottles a day. The 12 m³ mixer and two 15 m³ holding tanks give one and a half batches of buffer between making and filling.
@@ -883,7 +883,202 @@ The plant's alarms follow ISA-18.2 (IEC 62682), read through its makers' and use
 
 ### Work orders
 
-A work order is raised by an alarm, by a counter or date coming due, or by an operator's call. It moves through requested, taken, locked out, repaired, tested, signed off and closed, and records its failure mode, mechanism and cause in ISO 14224 terms, the parts used, the labour hours and who did each step and when. The technician's lockout follows OSHA 1910.147: prepare, shut down, isolate, apply each person's own lock, release stored energy, verify isolation; each lock is removed by the person who applied it; a group lockout has each person put their own lock on the group device ([OSHA][osha-loto]).
+A work order is raised by an alarm, by a counter or date coming due, or by an operator's call. It moves through requested, assigned, on site, locked out, in repair, repaired, verified and closed, the machine restarts only after a supervisor approves it, and the work order records its failure mode, mechanism and cause in ISO 14224 terms, the parts used, the labour hours and who did each step and when. The technician's lockout follows OSHA 1910.147: prepare, shut down, isolate, apply each person's own lock, release stored energy, verify isolation; each lock is removed by the person who applied it; a group lockout has each person put their own lock on the group device ([OSHA][osha-loto]).
+
+## Quality specification and checks
+
+Quality decides what ships. Every batch is held in a holding tank until quality has released it, and the filler draws only from a released tank. The checks follow the structure of ISO 22716, the good manufacturing practice guideline for cosmetics (personnel, premises, equipment, raw materials, production, finished products, the laboratory, out-of-specification product, waste, deviations, complaints and recalls, change control, audit and documentation, [DIN table of contents][iso22716]); a detergent is not a cosmetic, so following it is the plant's own choice.
+
+### Product specification
+
+| Property | Limit | Method | Source |
+| --- | --- | --- | --- |
+| Appearance | Clear green uniform liquid, free of abrasives and solvents; no separation after 24 h at 4.5 ± 0.5 °C | Visual, cold test | [ARS 1465][ars1465] |
+| pH, neat | 6.5 to 8.0 | pH meter at 20 °C | *Estimate*, inside the standard's range |
+| pH of a 1% solution | 6.0 to 9.0 | ISO 10523 | [ARS 1465][ars1465] |
+| Viscosity | 800 to 1,200 mPa·s at 20 °C | Brookfield RT, spindle 31, at 40 to 60% torque | Method and the 300 to 2,000 mPa·s range (500 to 1,500 preferred) from [P&G, US11884898][us11884898]; the narrower limit is the plant's (*estimate*) |
+| Anionic active matter | 20.0 to 21.6% (target 20.8%) | ISO 2271 two-phase titration | Method from [ARS 1465][ars1465]; limit from the recipe (*estimate* ±0.8 points) |
+| Insoluble matter | 0.50% at most | Filtration | [ARS 1465][ars1465] |
+| Density | 1.030 to 1.040 g/mL at 20 °C | Density meter | *Estimate* |
+| Sodium chloride | 1.10 to 1.40% (target 1.25%) | Chloride titration | *Estimate*; P&G's range is 0.05 to 2% ([US11884898][us11884898]) |
+| Clear point | 5 °C at most | Cooling test | *Estimate* |
+| Colour and odour | Match the retained standard, neat and at 60 °C | Panel | Odour test at 60 °C from [ARS 1465][ars1465] |
+| Microbes | Total count under 100 CFU/g; *Pseudomonas aeruginosa* and *Burkholderia cepacia* complex absent in 1 g | Plate count, 48 h | No household detergent standard was found; the cosmetics standard ISO 17516 allows 1,000 CFU/g in general and 100 for products for small children ([summary][iso17516]), and the plant takes the tighter value |
+| Preservative efficacy | ISO 11930 criteria A: bacteria down 3 log by day 7, yeast 1 log by day 7, mould no increase by day 14 | Challenge test of each new formula | [ISO 11930 criteria][iso11930] |
+
+The microbe result comes 48 hours after sampling, so a batch may be filled once its chemical results pass, but its pallets stay on quality hold until the microbe result is in (*estimate*, a common practice that saves holding-tank space). Bacteria have caused cleaning-product recalls: Fabuloso multi-purpose cleaner for *Pseudomonas* (about 4.9 million bottles, [CPSC][recall-fabuloso]), The Laundress detergents and household cleaners including dish soap for *Burkholderia cepacia* complex and others (about 8 million, [CPSC][recall-laundress]), Dr. Brown's bottle and dish soap ([CPSC][recall-drbrowns]) and Woolite Delicates for *Pseudomonas* ([CPSC][recall-woolite]). Source water, dead legs, product left in idle equipment and cold demineralised water tanks are the usual routes in ([PCI Magazine][hygiene]), which is why the purified water loop circulates hot and is sanitised monthly.
+
+### Fill quantity
+
+The bottle is sold as 500 mL with the ℮ mark, which needs the average-quantity rules of Directive 76/211/EEC ([UK legislation copy][eec76-211]):
+
+- **Tolerable negative error (TNE):** 3% from 300 to 500 mL, so 15 mL, or 15.5 g at 1.035 g/mL.
+- **T1** (nominal less one TNE) 485 mL = 502.0 g; **T2** (less two TNE) 470 mL = 486.4 g.
+- **The three packers' rules:** the average is not below the nominal 517.5 g; no more than 2.5% of bottles fall below T1; none falls below T2 ([GOV.UK][packers-rules]). In the US the maximum allowable variation for 500 mL is 14.7 mL ([NIST Handbook 133][hb133]).
+- **Target:** 520.0 g, 2.5 g over the nominal, which is 2.5 standard deviations of the filler's 1.0 g spread. The checkweigher rejects every bottle under T1, so no bottle below T1 ships.
+- **℮ mark** at least 3 mm high, and the quantity figures at least 4 mm high for 200 to 1,000 mL ([Directive 76/211/EEC][eec76-211-eurlex]).
+
+### Fill weight control chart
+
+The checkweigher feeds an X̄-R chart, one subgroup of five consecutive bottles every five minutes, with the centre line x̿ and limits x̿ ± A2·R̄ (A2 = 0.577 for five) and an R chart from 0 to D4·R̄ (D4 = 2.115) ([NIST/SEMATECH][nist-xbar]). The limits come from 25 subgroups at the start of each run and are not recalculated while the run lasts. The chart applies the Western Electric rules ([NIST/SEMATECH][nist-rules]):
+
+1. One point beyond 3σ.
+2. Two of three in a row beyond 2σ on the same side.
+3. Four of five in a row beyond 1σ on the same side.
+4. Eight in a row on one side of the centre line.
+
+and one Nelson rule for drift, six points in a row rising or falling ([SAS, Nelson tests][nelson]). With the 3σ rule alone a false alarm comes about every 371 points, and with all four Western Electric rules about every 92 ([NIST/SEMATECH][nist-rules]), so at one point every five minutes the operator can expect a false signal about once a shift: the alarm says which rule broke and asks for a look, not a stop. Rule 1 below the centre line, or a running average under 517.5 g, raises a quality hold on the bottles since the last good subgroup. A range out of limits points at one head, and the per-head weights on the filler say which.
+
+### Other line checks
+
+| Check | When | By | Limit or source |
+| --- | --- | --- | --- |
+| First-off check: weight, cap, label, code | Each start and changeover | Operator, quality signs | All pass before the line runs on |
+| Cap application torque | Hourly per head and at each changeover | Quality | 13 to 17 in·lb for a 28 mm cap ([eBottles][ebottles]) |
+| Cap removal torque | Daily, 24 h after capping | Quality | At least 6 in·lb ([eBottles][ebottles]); removal is about half of application ([Enercon][enercon]) |
+| Label and code | Each changeover and hourly; vision checks every bottle | Operator | Right label roll for the product, code readable |
+| Checkweigher test pack | Each shift start and changeover, 20 passes | Operator | Rejected every time ([Thermo Fisher][checkweigher]) |
+| Mock recall | Twice a year | Quality and supervisor | Trace a raw material lot to its pallets and back within 4 hours (*estimate*) |
+
+### Raw material and water checks
+
+Each delivery is quarantined until quality has checked it against its certificate of analysis and tested identity (appearance, active, pH or density, *estimate*). Only a released delivery can be unloaded (see [U-101](#u-101-tanker-unloading-station)). Purified water is tested continuously for conductivity at the RO and weekly for microbes at every point of use, with an action level of 100 CFU/mL ([Lab Manager][usp-water]).
+
+### Labelling
+
+The label follows EU Regulation 648/2004: surfactants and other listed ingredients above 0.2% in the bands under 5%, 5 to 15%, 15 to 30% and 30% or more; preservatives at any amount; fragrance allergens above 0.01%; a website with the full ingredient list; and the maker's name, address and telephone ([EUR-Lex][reg648]). For this recipe the label reads "15 to 30% anionic surfactants, under 5% amphoteric surfactants, perfume, preservative" with the preservative named. Regulation (EU) 2026/405 replaces it from 23 September 2029, allows part of the label to be digital, and requires a batch number or other element that makes the product traceable ([EUR-Lex][reg2026]). The plant's labels already meet both.
+
+### Lot and date codes and genealogy
+
+- **Batch number:** B-YYWW-NN, the year, the week and the batch of that week: B-2412-04 is the fourth batch of week 12 of 2024.
+- **Bottle code:** the batch number, the line, the best-before date and the minute of filling, printed by CD-406 and read by VI-408.
+- **Case and pallet:** each case carries the batch and the case count; each pallet carries a label with a serial shipping container code, its product, quantity and batch numbers.
+- **Genealogy:** every raw material delivery has a lot; bulk tanks hold several lots at once, so the genealogy keeps each tank's lots by the time they went in and out (first in, first out); each batch records the tanks and lots it drew, its rework, its holding tank and its bottles, cases and pallets. A recall query goes either way, from a raw material lot to every pallet or from a bottle to every raw material lot.
+- **Retained samples:** two bottles of every batch are kept for the shelf life plus one year (*estimate*), counted in the [mass balance](#out-of-the-batch).
+
+## Safety
+
+The plant's hazards and the ways it keeps people safe are below. In the simulation every safety function acts as described, and every bypass, permit and lock is a recorded action by a named person.
+
+### Chemical hazards and protective equipment
+
+| Material | Hazards (GHS) | Protective equipment | Source |
+| --- | --- | --- | --- |
+| Sodium hydroxide 50% | H290, H314 severe skin burns and eye damage, H318; Danger | Nitrile gloves 0.11 mm (480 minutes' breakthrough), goggles, face shield when coupling | [SDS][sds-naoh] |
+| LABSA | H290, H302, H314; Danger; reacts violently with caustic | Rubber or PVC gloves, apron, face shield | [SDS][sds-labsa] |
+| SLES 70% | H315, H318, H412; Danger | Chemical goggles, gloves | [SDS][sds-sles] |
+| Citric acid | H319 eye irritation; Warning | Safety glasses with side shields | [SDS][sds-citric] |
+| Sodium chloride | Not hazardous | None beyond the area's | [SDS][sds-nacl] |
+| Preservative (MIT and BIT blend) | H318, H317 skin sensitisation, H412; the concentrates are toxic if inhaled; Danger | Gloves, goggles; closed transfer | [SDS][sds-preservative] |
+| Fragrance oil | H227 combustible (flash point 74 °C), H304, H315, H319, H317; Danger | Gloves, goggles; bonding and earthing | [SDS][sds-fragrance] |
+
+Eyewash and safety showers stand within 10 seconds' walk of every place caustic, LABSA or SLES is handled, give 15 minutes of tepid water at 16 to 38 °C, and are run weekly and inspected yearly ([ISEA][eyewash]).
+
+### Safety functions and interlocks
+
+The safety controller SIS-802 is separate from the process controller PLC-801 and acts on its own sensors, and after a trip the plant stays safe until a person resets it; bypass switches are protected by key or password, every bypass is shown on screen, and the operator is warned while one is active (IEC 61511-1:2003, clauses 11.2.4, 11.2.7, 11.7.1.3, 11.7.1.4 and 11.8.3, [Indian standard copy][iec61511]).
+
+| Function | Sensor | Action | Reset |
+| --- | --- | --- | --- |
+| R-311 high-high temperature | TT-311B, independent of the control sensor | Both acid block valves close and P-112 stops | Supervisor-approved restart once below 50 °C |
+| High-high level on every tank | Independent level switch, at least 75 mm above the high alarm | The inlet valve closes and the feeding pump stops | Operator, after the level falls; proof tested yearly ([API 2350][api2350]) |
+| Emergency stop | Mushroom buttons on every machine and along the line | Stop category 0 or 1 for the zone | Releasing the button never restarts; the operator resets, then starts as a separate action ([Directive 2006/42/EC][mach-directive]) |
+| Guard doors | Coded interlock switches | The machine stops (category 1) and cannot start while open | Operator reset after closing, then a separate start |
+| PZ-413 cell | Light curtain and gate switch | The robot stops before anyone reaches it | Reset from outside the cell |
+| LABSA and caustic never meet | Separate couplings, lines and bund drains | Physical separation | Not resettable |
+| Caustic and acid unloading | Coupling switch and selected tank | The transfer starts only when they match | Automatic |
+| CIP to a vessel | Vessel's manway switch and lockout | No chemical flows to a vessel that is open or locked out | Automatic |
+| Power return | Supply monitor | Every machine stays stopped until a person restarts it | Operator |
+
+Stop categories follow IEC 60204-1: category 0 cuts power at once, category 1 brakes to a stop and then cuts power, category 2 stops and keeps power on ([Lenze][stop-cats]). Interlock switches are coded so they are hard to defeat, as ISO 14119 asks of a machine designer ([Machinebuilding.net][iso14119]). The runaway protection for R-311 follows the HSE's order: control of dosing by temperature first, then an independent trip, with emergency cooling from the glycol ([HSE][hse-reaction]).
+
+### Lockout and tagout
+
+Lockout follows OSHA 29 CFR 1910.147 in its order: prepare, shut down, isolate, apply each person's own lock, release stored energy, verify the isolation ([OSHA][osha-loto]). In the simulation:
+
+- each machine lists its energy sources (electric, pneumatic, hydraulic, stored pressure, gravity, heat and chemical) and its isolation points;
+- a work order cannot move to repair until every isolation point carries the technician's lock and zero energy is verified;
+- a machine cannot start while any lock is on it, whoever asks;
+- each lock is removed only by the person who applied it; removing an absent person's lock follows the standard's documented procedure, approved by the supervisor;
+- a group lockout puts every person's lock on the group device;
+- lockout procedures are inspected yearly.
+
+### Permits
+
+- **Confined space entry** (every tank, R-311, M-321 and the pits): a permit issued by the supervisor as entry supervisor; the atmosphere tested in order, oxygen first, then combustible gases, then toxic gases; entry only with oxygen between 19.5 and 23.5% and combustibles under 10% of the lower flammable limit; an attendant outside who calls rescue; the permit lasts no longer than the job ([OSHA 1910.146][osha-confined]).
+- **Hot work** (welding, grinding, cutting): combustibles moved 35 ft (10.7 m) away, a fire watch during the work and for 60 minutes after it; OSHA asks at least 30 minutes ([OSHA 1910.252][osha-hotwork]) and NFPA 51B's sample permit one hour ([BPA, NFPA 51B permit][nfpa51b]), and the plant takes the longer.
+- **Interlock bypass:** a time-limited permit with a reason, asked by an operator or technician and approved by the supervisor; it ends on its own (see [People in the loop](#people-in-the-loop)).
+
+### Containment and spills
+
+- Every bulk tank stands in a bund holding 110% of the largest tank in it, or 25% of all the tanks in it if that is more ([HSE][hse-bunds], [GOV.UK][gov-oil]); LABSA and caustic stand in separate bunds.
+- Bund and tank farm drains are closed by a valve that is opened only after the water in the bund has been checked.
+- Spill kits for acids and alkalis sit beside each tank farm and the unloading bay. A spill is a recorded event that sends the nearest operator, stops the transfer, raises an alarm and, when it is in a drain, holds the wastewater discharge.
+
+### Other hazards
+
+- **Slips:** surfactant spills are very slippery; spills are cleaned at once and the floors drain to the wastewater plant.
+- **Noise:** the compressor room and the packaging line; hearing protection in marked areas.
+- **Manual handling:** drums and IBCs moved by forklift and drum handler only.
+- **Hot surfaces:** hot water, heat exchangers and compressor.
+- **Electrical:** only authorised electricians work inside switchboards, under lockout.
+
+## People in the loop
+
+Every action a person takes is recorded with who did it and when, in simulated time, and every role sees and does only its own part (least privilege, control AC-6 of [NIST SP 800-53][nist-800-53], which SP 800-82 carries into control systems through role-based access, [NIST SP 800-82][nist-800-82]). The roles follow the split real plants use: the people who run the process, the people who repair the machines, the people who judge the product, the person who oversees the shift, and the person who manages accounts. Lockout follows [OSHA 29 CFR 1910.147][osha-loto]: only an authorized employee applies a lock, each person applies and removes their own, and an affected employee (the operator) is told but never applies or removes one.
+
+| Role | Sees | Does | Never does |
+| --- | --- | --- | --- |
+| Operator | The plant overview, the machines of their area with their stack lights and readings, the alarms, the batch in progress and its phase, the work orders on their machines and their status, the shift log | Starts and stops machines (only when nothing is locked out and every permissive holds); resets an emergency stop or a guard door once the cause is cleared, then starts again as a separate action; acknowledges alarms; shelves an alarm with a reason and a time limit (at most to the end of the shift); holds a batch; calls maintenance, which raises a work order; restarts a machine once the supervisor has approved its restart | Applies or removes a lock, repairs, releases or rejects a batch, bypasses an interlock, changes a limit or a recipe |
+| Maintenance technician | Condition readings and their trends, run-hour and cycle counters, work orders, lockout points and energy sources of each machine, spare parts stock, the failure history of each machine | Takes a work order; applies their own lock to every energy source and verifies zero energy; records the failure mode, mechanism and cause (ISO 14224 codes); takes a spare part from stock; repairs; removes their own lock; checks guards are on; runs the test run and verifies the repair | Starts production, acknowledges or shelves process alarms, releases a batch, removes another person's lock, approves a bypass |
+| Quality | Batch records, samples and lab results, the specification, the fill weight control chart, the lot genealogy from raw material lot to bottle | Takes samples; enters results; holds, releases, reworks or rejects a batch; holds the line's output when the fill weight chart breaks a rule; releases raw material deliveries after their checks | Operates machines, applies locks, approves a bypass, changes the specification alone |
+| Supervisor | Everything above, read only: the overview, output against plan, OEE, downtime by cause and machine, open alarms and work orders, holds, spare parts, energy and water | Approves a machine's restart once the technician has verified its repair; approves an interlock bypass under a time-limited permit with a reason; issues confined-space and hot-work permits as the entry supervisor; sets work order priority; approves the removal of an absent person's lock under the documented procedure; keeps the shift log and leads the handover | Releases a batch (quality's own decision), repairs, operates machines |
+| Administrator | People, their roles and the plant's configuration versions, and the audit log | Adds and removes people and roles; loads a new configuration version once a supervisor has approved it | Any process, maintenance or quality action |
+
+Two decisions always take two people: an interlock bypass (the operator or technician asks, the supervisor approves, and it expires on its own), and a return to service (the technician verifies the repair, the supervisor approves the restart, and the operator restarts). A batch is never released by the person who made it. IEC 61511 asks that bypasses be protected by key or password and shown on screen, but sets no two-person rule ([IEC 61511-1][iec61511]); a second person's approval is the plant's own choice, the dual authorisation of NIST SP 800-53 AC-3(2) ([NIST SP 800-53][nist-800-53]). That control warns against holding up an immediate safety response, so nothing that stops or trips the plant ever waits for approval: anyone may press an emergency stop, and only restarting needs the steps above.
+
+An operator works in one area at a time (processing or packaging), and a person may hold more than one role only where the duties do not conflict: no one both makes and releases a batch, or both asks for and approves a bypass (separation of duties, AC-5 of [NIST SP 800-53][nist-800-53]). Accounts are personal; there is no shared login.
+
+### Shift handover
+
+At each shift change the outgoing and incoming supervisors meet face to face and go through the shift log together, both spoken and written ([HSE, shift handover][hse-handover]). The log lists what the CCPS asks a handover to cover: the state of the process, upsets, equipment out for maintenance, anything bypassed or off-line, contractor work and permits ([CCPS Process Safety Beacon][ccps-handover]). In the simulation the log is filled from the record: open locks, bypasses, permits, holds, shelved alarms, open work orders and the shift's output and losses. The incoming supervisor accepts it, which is a recorded action, before taking charge.
+
+## What a plant owner would otherwise miss
+
+Each item below is easy to overlook when planning a plant from its main machines, and each says how this build covers it.
+
+| # | Aspect | Why it matters | How this build covers it |
+| --- | --- | --- | --- |
+| 1 | Checking a delivery before it goes into a tank | A tanker of the wrong material, or a good material into the wrong tank, spoils a whole tank or, with acid into caustic, boils violently | Quality samples each tanker and checks it against its certificate of analysis before unloading; the unloading station has a dedicated coupling per material and the transfer starts only when the selected tank matches the delivery's material and quality has released it |
+| 2 | Caustic soda freezing | 50% sodium hydroxide starts to crystallise at about 12 °C, and a slightly stronger delivery at about 22 °C, blocking lines and pumps ([Wikipedia][naoh-wiki]) | TK-113 and its lines are heat traced, with a low temperature warning and alarm |
+| 3 | The gel phase of the main surfactant | Diluting 70% sodium laureth sulfate paste passes through a very thick gel range, which stalls agitators and traps air | The recipe adds the paste to water under agitation, never water to paste, and the mixer's motor current is watched during that phase |
+| 4 | The heat of neutralisation | Sulfonic acid and caustic soda give off heat; dosing too fast boils the batch or damages the vessel's lining | Acid dosing is slowed by the reactor's temperature, stopped at high temperature and tripped at high-high temperature by the safety controller |
+| 5 | Bacteria in the product | Cleaning products, dish soap among them, have been recalled for bacteria such as *Pseudomonas* and *Burkholderia* ([CPSC, The Laundress][recall-laundress]) | Purified water is filtered, treated by reverse osmosis and UV and kept circulating; each batch is tested for microbes before it ships; the preservative's efficacy is tested |
+| 6 | Air in the product | Foam and air make light fills, short weights and bottles that look underfilled | A deaerator before the holding tanks, and the filler fills from the bottom |
+| 7 | Short weight | Selling by volume is regulated: the average must reach the nominal and few bottles may fall below the tolerable negative error ([GOV.UK][packers-rules]) | The checkweigher weighs every bottle, rejects short ones and feeds a control chart with run rules that quality acts on |
+| 8 | Finding every bottle of a bad batch | A recall needs every bottle of a batch and every batch of a raw material lot | Every bottle carries a lot and date code; the genealogy links bottle, case, pallet, batch and raw material lots; a mock recall is part of the quality checks |
+| 9 | Wrong label on good product | Two products on one line can swap labels, which is a recall | The labeller checks the label roll's barcode at each changeover and the vision system reads every label |
+| 10 | Changeover and cleaning | Colour and fragrance carry over from one product to the next | Clean-in-place between products by a changeover table (light to dark, unfragranced to fragranced) with rinse conductivity as the check |
+| 11 | Rework | Off-specification product must go somewhere traceable | A rework tank, a limit on how much rework a batch may take, and rework recorded in the genealogy |
+| 12 | Retained samples | Complaints months later need the original product | A retained sample of every batch is kept and logged |
+| 13 | Calibration | A drifting scale, pH probe or checkweigher makes bad product look good | Calibration due dates and reference checks on every instrument that judges product, and calibration as its own downtime cause |
+| 14 | Spare parts and their lead times | A repair that waits days for a part stops the line | A spare parts store with stock, reorder points and lead times; waiting for a part is its own downtime cause |
+| 15 | Technician availability | One technician per shift cannot be in two places | Work orders queue for the technicians on shift; waiting for a technician is its own downtime cause |
+| 16 | Compressed air touching the product | The air rinser blows air into open bottles | Dried compressed air with coalescing filters, and activated carbon at the air rinser to reach ISO 8573-1 oil class 1 ([Atlas Copco][iso8573]) |
+| 17 | Static and flammable fragrance | Some fragrance oils are flammable liquids | The fragrance day tank is bonded and grounded, kept in a small bunded area and dosed in a closed line |
+| 18 | Spills and drains | A burst hose of caustic or acid reaches the drains | Every bulk tank stands in a bund of at least 110% of the largest tank in it ([HSE][hse-bunds]), drains from tank farms are closed by a valve, and spill kits and a spill response sit beside the tanks |
+| 19 | Confined spaces | Tanks and the mixer are entered for inspection and repair | Entry only under a permit with an atmosphere test, an attendant and a rescue plan |
+| 20 | Hot work | Welding and grinding near fragrance or packaging is a fire risk | A hot-work permit with a fire watch for 60 minutes after the work ([BPA, NFPA 51B permit][nfpa51b]) |
+| 21 | Power dips and restarts | A short power dip trips drives and contactors; an automatic restart surprises people | Power dips are simulated; after one, machines stay stopped until a person restarts them, and the control system rides through on a UPS |
+| 22 | Alarm floods | A trip upstream raises dozens of alarms at once, hiding the one that matters | Flood detection, suppression of consequential alarms by plant state, and alarm priorities kept to a sound mix (see [Alarms](#alarms)) |
+| 23 | Shift handover | Locks, bypasses and holds forgotten at a handover cause accidents | A shift log with the open locks, bypasses, holds, alarms and work orders that the incoming supervisor accepts (see [Shift handover](#shift-handover)) |
+| 24 | Who may do what | Shared logins and broad rights let anyone release a batch or bypass a trip | Personal accounts, least privilege by role and an audit log of every action |
+| 25 | Wastewater | Surfactant rinse water is high in chemical oxygen demand and can foam in sewers | Rinse water goes to a pretreatment plant (equalisation and pH correction) with its own readings and limits, such as pH 6 to 9 ([40 CFR 417.162][cfr417]) |
+| 26 | Energy and water per tonne | Running costs and environmental reporting | Each station meters its energy and water; the overview shows them per tonne made |
+| 27 | Pallet stability and pallet labels | A badly wrapped pallet falls over in a truck; an unlabelled pallet cannot be traced | The stretch wrapper's film force is watched and each pallet gets a scannable label with its contents and lots |
+| 28 | Packaging that varies | A new bottle or cap supplier changes how caps seat and how bottles run | Incoming packaging checks, and cap torque checked by quality every hour |
+| 29 | Safety showers and eyewash | Caustic and acid splashes need water within seconds | Showers and eyewash stations within 10 seconds of every place caustic, acid or sulfonic acid is handled, tested weekly |
+| 30 | Shelf life | A product that separates or thins in a warm warehouse comes back | Stability samples of new formulas stored warm and cold and checked on a schedule |
 
 ## Sources
 
@@ -987,6 +1182,52 @@ Downtime, OEE, stack lights and alarms:
 - [ISA, the high-performance HMI][isa-hphmi]
 - [Ignition, high-performance HMI techniques][ignition-hphmi]
 
+Quality, labelling and fill quantity:
+
+- [DIN, EN ISO 22716 table of contents][iso22716]
+- [Umbrex, ISO 17516 microbiological limits][iso17516]
+- [Microchem Laboratory, ISO 11930 acceptance criteria][iso11930]
+- [CPSC, Fabuloso multi-purpose cleaner recall][recall-fabuloso]
+- [CPSC, The Laundress detergent and household cleaner recall][recall-laundress]
+- [CPSC, Dr. Brown's bottle and dish soap recall][recall-drbrowns]
+- [CPSC, Woolite Delicates recall][recall-woolite]
+- [PCI Magazine, plant hygiene][hygiene]
+- [Directive 76/211/EEC annexes, UK legislation copy][eec76-211]
+- [Directive 76/211/EEC, EUR-Lex][eec76-211-eurlex]
+- [GOV.UK, packaged goods weights and measures][packers-rules]
+- [NIST Handbook 133 appendix][hb133]
+- [NIST/SEMATECH, Shewhart X-bar and R charts][nist-xbar]
+- [NIST/SEMATECH, what are control charts, run rules][nist-rules]
+- [SAS, tests for special causes (Nelson)][nelson]
+- [Regulation (EC) 648/2004 on detergents][reg648]
+- [Regulation (EU) 2026/405 on detergents][reg2026]
+
+Safety:
+
+- [ITW Reagents, sodium hydroxide 50% safety data sheet][sds-naoh]
+- [Ittehad Chemicals, LABSA safety data sheet][sds-labsa]
+- [Redox, SLES safety data sheet][sds-sles]
+- [Sigma-Aldrich, citric acid safety data sheet][sds-citric]
+- [Sigma-Aldrich, sodium chloride safety data sheet][sds-nacl]
+- [Thor, ACTICIDE MBS safety data sheet][sds-preservative]
+- [Scent Memory, lemon crème fragrance oil safety data sheet][sds-fragrance]
+- [IEC 61511-1:2003, Indian standard copy][iec61511]
+- [Directive 2006/42/EC on machinery][mach-directive]
+- [Lenze, stop categories][stop-cats]
+- [Machinebuilding.net, EN ISO 14119][iso14119]
+- [OSHA 29 CFR 1910.146, permit-required confined spaces][osha-confined]
+- [OSHA 29 CFR 1910.252, welding, cutting and brazing][osha-hotwork]
+- [Bonneville Power Administration, NFPA 51B hot work permit][nfpa51b]
+- [HSE, secondary containment][hse-bunds]
+- [GOV.UK, storing oil at a home or business][gov-oil]
+
+People, access and handover:
+
+- [NIST SP 800-53 Rev. 5][nist-800-53]
+- [NIST SP 800-82 Rev. 3][nist-800-82]
+- [HSE, shift handover][hse-handover]
+- [CCPS Process Safety Beacon, shift handover][ccps-handover]
+
 [us6897187]: https://patents.google.com/patent/US6897187B2/en
 [us11884898]: https://patents.google.com/patent/US11884898B2/en
 [us11160741]: https://patents.google.com/patent/US11160741B2/en
@@ -1075,3 +1316,40 @@ Downtime, OEE, stack lights and alarms:
 [yokogawa-alarms]: https://www.yokogawa.com/in/library/resources/media-publications/implementing-alarm-management-per-the-ansi-isa-182-standard-control-engineering/
 [isa-hphmi]: https://www.isa.org/web/acom/article/the-high-performance-hmi
 [ignition-hphmi]: https://docs.inductiveautomation.com/docs/8.3/ignition-modules/vision/common-tasks-in-vision/high-performance-hmitechniques
+[iso22716]: https://www.din.de/de/mitwirken/normenausschuesse/nal/veroeffentlichungen/wdc-beuth:din21:105014072/toc-1402077/download
+[iso17516]: https://umbrex.com/resources/frameworks/cosmetics-personal-care-frameworks/iso-17516-cosmetic-microbiological-limits/
+[iso11930]: https://microchemlab.com/information/iso-11930-acceptance-criteria/
+[recall-fabuloso]: https://www.cpsc.gov/Recalls/2023/Colgate-Palmolive-Recalls-Fabuloso-Multi-Purpose-Cleaners-Due-to-Risk-of-Exposure-to-Bacteria
+[recall-laundress]: https://www.cpsc.gov/Recalls/2023/The-Laundress-Recalls-Laundry-Detergent-and-Household-Cleaning-Products-Due-to-Risk-of-Exposure-to-Bacteria
+[recall-drbrowns]: https://www.cpsc.gov/Recalls/2017/Dr-Browns-Natural-Bottle-Dish-Soaps-Recalled-by-Handi-Craft-Company
+[recall-woolite]: https://www.cpsc.gov/Recalls/2025/Woolite-Delicates-Detergent-Recalled-by-Reckitt-Due-to-Risk-of-Exposure-to-Bacteria-Sold-Exclusively-on-Amazon-com
+[hygiene]: https://www.pcimag.com/articles/86257-plant-hygiene-a-vital-component-of-the-manufacturing-process
+[eec76-211]: https://legislation.gov.uk/eudr/1976/211/annexes/data.htm?view=plain
+[eec76-211-eurlex]: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:31976L0211
+[packers-rules]: https://www.gov.uk/guidance/packaged-goods-weights-and-measures-regulations
+[hb133]: https://www.nist.gov/document/2026-hb-133-appendix
+[nist-xbar]: https://itl.nist.gov/div898/handbook/pmc/section3/pmc321.htm
+[nist-rules]: https://itl.nist.gov/div898/handbook/pmc/section3/pmc32.htm
+[nelson]: https://support.sas.com/documentation/cdl/en/qcug/66857/HTML/default/qcug_shewhart_sect540.htm
+[reg648]: https://eur-lex.europa.eu/eli/reg/2004/648/oj
+[reg2026]: https://eur-lex.europa.eu/eli/reg/2026/405/oj/eng
+[sds-naoh]: https://www.itwreagents.com/download_file/sds/141571/gb/sds_141571_en.pdf
+[sds-labsa]: https://ittehadchemicals.com/wp-content/uploads/2026/02/MSDS-LABSA.pdf
+[sds-sles]: https://redox.com/wp-content/sds/3414.pdf
+[sds-citric]: https://gustavus.edu/chemistry/concertFiles/media/Citric_Acid_SDS.pdf
+[sds-nacl]: https://isolab.ess.washington.edu/laboratory/safety/sds/sodium-chloride.pdf
+[sds-preservative]: https://www.hommel-hercules.com/uploads/datenblaetter/42202100_SDB.pdf
+[sds-fragrance]: https://cdn.shopify.com/s/files/1/0536/2194/8596/files/LEMON_CREME_SDS.pdf
+[iec61511]: https://law.resource.org/pub/in/bis/S05/is.iec.61511.1.2003.pdf
+[mach-directive]: https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32006L0042
+[stop-cats]: https://www.lenze.com/en-de/go/akb/200502242/1
+[iso14119]: https://machinebuilding.net/en-iso-141192013-the-standard-for-guard-interlocking-devices
+[osha-confined]: https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.146
+[osha-hotwork]: https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.252
+[nfpa51b]: https://www.bpa.gov/-/media/Aep/customers-and-contractors/safety/hot-work-permit.pdf
+[hse-bunds]: https://hse.gov.uk/comah/sragtech/techmeascontain.htm
+[gov-oil]: https://www.gov.uk/storing-oil-at-a-home-or-business
+[nist-800-53]: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-53r5.pdf
+[nist-800-82]: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-82r3.pdf
+[hse-handover]: https://www.hse.gov.uk/humanfactors/topics/shift-handover.htm
+[ccps-handover]: https://aiche.org/sites/default/files/beacon-article/202409beaconenglish.pdf
