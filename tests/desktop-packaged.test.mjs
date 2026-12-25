@@ -73,6 +73,22 @@ describe('the built page server', () => {
 });
 
 describe('the packaged runtime', () => {
+  it('allows the API to be called from the page address it actually got when the preferred port is busy', async () => {
+    const taken = net.createServer();
+    await new Promise(resolve => taken.listen(0, '127.0.0.1', resolve));
+    stops.push(() => new Promise(resolve => taken.close(resolve)));
+    const busy = taken.address().port;
+    const runtime = await track(await startPackagedRuntime({ appRoot: repoRoot, distDir: dist, preferredPort: busy }));
+    expect(new URL(runtime.url).port).not.toBe(String(busy));
+    const health = await fetch(`${runtime.apiUrl}/health`, { headers: { origin: runtime.url } });
+    expect(health.headers.get('access-control-allow-origin')).toBe(runtime.url);
+  });
+
+  it('refuses to start, with a message the app shows, when the built page is missing', async () => {
+    await fs.rm(path.join(dist, 'index.html'));
+    await expect(startPackagedRuntime({ appRoot: repoRoot, distDir: dist, preferredPort: 0 })).rejects.toThrow(/built page is missing/);
+  });
+
   it('starts the mock API inside the app and lets the page reach it', async () => {
     const runtime = await track(await startPackagedRuntime({ appRoot: repoRoot, distDir: dist, preferredPort: 0 }));
     expect(runtime.apiUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);

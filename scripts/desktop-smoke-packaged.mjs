@@ -2,15 +2,33 @@
 // Launches the built Mac app itself (npm run package:mac first) through the same smoke walk
 // `npm run desktop:smoke` uses, so what is proved is the bundle a person double-clicks:
 // its own page server, its own API, no Vite and no Node on the path.
+// With `--dmg [file]` (npm run desktop:smoke:installer) it opens the installer instead: it
+// mounts the .dmg read-only at a scratch folder and runs the app found inside.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const bundle = process.env.MECHAFLOW_PACKAGED_APP
+const dmgFlag = process.argv.indexOf('--dmg');
+let bundle = process.env.MECHAFLOW_PACKAGED_APP
   || ['mac-arm64', 'mac'].map(dir => path.join(repoRoot, 'release', dir, 'MechaFlow CAD.app')).find(existsSync);
+if (dmgFlag !== -1) {
+  const given = process.argv[dmgFlag + 1];
+  const dmg = given && !given.startsWith('--') ? path.resolve(given)
+    : readdirSync(path.join(repoRoot, 'release')).filter(name => name.endsWith('.dmg')).map(name => path.join(repoRoot, 'release', name))[0];
+  if (!dmg || !existsSync(dmg)) throw new Error('No .dmg found. Run npm run package:mac:installer first.');
+  const mount = realpathSync(mkdtempSync(path.join(tmpdir(), 'mechaflow-packaged-dmg-')));
+  const attached = spawnSync('hdiutil', ['attach', '-nobrowse', '-readonly', '-noverify', '-mountpoint', mount, dmg], { encoding: 'utf8' });
+  if (attached.status !== 0) throw new Error(`Could not open ${dmg}: ${attached.stderr}`);
+  process.on('exit', () => {
+    spawnSync('hdiutil', ['detach', mount, '-force']);
+    rmSync(mount, { recursive: true, force: true });
+  });
+  bundle = path.join(mount, 'MechaFlow CAD.app');
+  console.log(`Opened installer ${dmg}`);
+}
 if (!bundle || !existsSync(bundle)) throw new Error('No built app found. Run npm run package:mac first.');
 
 const workspace = realpathSync(mkdtempSync(path.join(tmpdir(), 'mechaflow-packaged-smoke-')));
@@ -41,6 +59,7 @@ for (const fragment of [
   'MechaFlow CAD rendered the 3D workspace',
   'MechaFlow CAD renamed a project and kept its documents',
   'MechaFlow CAD rendered the classic cockpit',
+  'MechaFlow CAD reached its built-in API',
 ]) {
   if (!(typeof fragment === 'string' ? output.includes(fragment) : fragment.test(output))) {
     throw new Error(`Packaged app smoke did not report: ${fragment}`);

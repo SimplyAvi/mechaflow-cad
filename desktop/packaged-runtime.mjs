@@ -3,9 +3,9 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
-import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { getFreePort } from '../scripts/port-utils.mjs';
 
 /** The address the packaged build is compiled against (`npm run build:app`). The page is
  * built once, but the API's port is only known at launch, so served text files swap this
@@ -22,19 +22,15 @@ const TYPES = {
 };
 const SWAPPED = new Set(['.html', '.js', '.mjs', '.css', '.json']);
 
-const canListen = (port, host) => new Promise(resolve => {
-  const probe = net.createServer();
-  probe.once('error', () => resolve(false));
-  probe.listen(port, host, () => probe.close(() => resolve(true)));
-});
-
-/** Serves `distDir` on `host`, at `preferredPort` when free and otherwise any free port. */
+/** Serves `distDir` on `host`, at `preferredPort` when free and otherwise any free port. The
+ * page's address is held as soon as this returns; the API's address is given later with
+ * `setApiUrl`, once the API, which needs the page's address for its CORS list, is up. */
 export async function serveBuiltPage({ distDir, apiUrl, host = '127.0.0.1', preferredPort = PREFERRED_PORT }) {
   const root = path.resolve(distDir);
   const server = http.createServer(async (request, response) => {
     try {
       const { pathname } = new URL(request.url ?? '/', 'http://local');
-      const wanted = path.resolve(root, `.${path.posix.normalize(decodeURIComponent(pathname))}`);
+      const wanted = path.resolve(root, `.${decodeURIComponent(pathname)}`);
       if (wanted !== root && !wanted.startsWith(root + path.sep)) {
         response.writeHead(403).end('Forbidden');
         return;
@@ -54,24 +50,26 @@ export async function serveBuiltPage({ distDir, apiUrl, host = '127.0.0.1', pref
       response.writeHead(500).end('Server error');
     }
   });
-  const port = (await canListen(preferredPort, host)) ? preferredPort : 0;
-  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
+  const listenOn = port => new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => { server.off('error', reject); resolve(); });
+  });
+  // Listening is the only race-free way to learn a port is ours.
+  await listenOn(preferredPort).catch(error => {
+    if (error.code !== 'EADDRINUSE' || preferredPort === 0) throw error;
+    return listenOn(0);
+  });
   return {
+    setApiUrl: url => { apiUrl = url; },
     origin: `http://${host}:${server.address().port}`,
     close: () => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }),
   };
 }
 
-const freePort = host => new Promise((resolve, reject) => {
-  const probe = net.createServer();
-  probe.once('error', reject);
-  probe.listen(0, host, () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
-});
-
 /** Runs `scripts/mock-backend.mjs` as a child. `execPath` is Electron's own binary when
  * packaged: ELECTRON_RUN_AS_NODE makes it behave as plain Node, so no Node install is needed. */
 export async function startMockApi({ appRoot, origin, host = '127.0.0.1', execPath = process.execPath }) {
-  const port = await freePort(host);
+  const port = await getFreePort(host);
   const child = spawn(execPath, [path.join(appRoot, 'scripts', 'mock-backend.mjs')], {
     cwd: appRoot,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -108,20 +106,22 @@ export async function startMockApi({ appRoot, origin, host = '127.0.0.1', execPa
   throw new Error('The built-in API did not start in time.');
 }
 
-/** The API has to be up before the page is served, because the page is told the API's address. */
+/** Serves the built page and starts the API it talks to. The page is listening before the
+ * API starts, so the origin the API allows is the one the window loads. */
 export async function startPackagedRuntime({ appRoot, distDir = path.join(appRoot, 'dist-app'), execPath, host = '127.0.0.1', preferredPort }) {
-  // The page's origin is needed for the API's CORS list and the API's address for the page, so
-  // reserve the page's port first by serving once the API address is known.
-  const port = preferredPort ?? PREFERRED_PORT;
-  const pagePort = port !== 0 && (await canListen(port, host)) ? port : await freePort(host);
-  const api = await startMockApi({ appRoot, origin: `http://${host}:${pagePort}`, host, execPath });
-  let page;
+  // A bundle without its page would otherwise open a window that says "Not found".
+  if (!(await fs.stat(path.join(distDir, 'index.html')).catch(() => undefined))) {
+    throw new Error('The built page is missing from this app, so it cannot open. Reinstall MechaFlow CAD.');
+  }
+  const page = await serveBuiltPage({ distDir, apiUrl: API_PLACEHOLDER, host, preferredPort });
+  let api;
   try {
-    page = await serveBuiltPage({ distDir, apiUrl: api.apiUrl, host, preferredPort: pagePort });
+    api = await startMockApi({ appRoot, origin: page.origin, host, execPath });
   } catch (error) {
-    await api.stop();
+    await page.close();
     throw error;
   }
+  page.setApiUrl(api.apiUrl);
   return {
     url: page.origin, apiUrl: api.apiUrl,
     stop: async () => { await api.stop(); await page.close(); },

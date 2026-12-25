@@ -130,11 +130,11 @@ npm run package:mac:installer  # also a .dmg and a .zip in release/
 
 Build on the kind of Mac you will run it on: the app is for that processor.
 
-`npm run desktop:smoke:packaged` launches the built app headlessly through the same smoke walk as `npm run desktop:smoke` (workspace, projects, rename, reopen, classic cockpit) and confirms its own API started.
+`npm run desktop:smoke:packaged` launches the built app headlessly through the same smoke walk as `npm run desktop:smoke` (workspace, projects, rename, reopen, classic cockpit) and confirms the page received answers from the app's own API. `npm run desktop:smoke:installer` does the same from inside the `.dmg`, mounted read-only at a scratch folder. A bundle whose built page is missing shows the "cannot start" dialog instead of an empty window.
 
 ### The macOS warning
 
-The app is not signed with an Apple Developer ID and is not notarized, because that needs a paid Apple Developer Program membership (about 99 US dollars a year, from general knowledge, not checked here). It is ad-hoc signed only, which is free and uses no keychain or certificate. macOS Gatekeeper therefore warns about it when it came from a download or a `.dmg`. To open it anyway:
+The app is not signed with an Apple Developer ID and is not notarized, because that needs a paid Apple Developer Program membership (about 99 US dollars a year, from general knowledge, not checked here). It is ad-hoc signed only, which is free: `scripts/ad-hoc-sign.cjs` runs `codesign --sign -` on the bundle after packaging, and electron-builder is told to sign nothing (`mac.identity: null`), so no certificate is used and no keychain is read. macOS Gatekeeper therefore warns about it when it came from a download or a `.dmg`. To open it anyway:
 
 1. Drag `MechaFlow CAD` into Applications and double-click it once. macOS says it cannot verify the app; choose `Done`.
 2. Open System Settings, then Privacy & Security, scroll to Security and click `Open Anyway` next to `MechaFlow CAD`, then confirm with your password. This is needed once.

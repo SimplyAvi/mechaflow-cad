@@ -74,6 +74,10 @@ For future Precision CAD Canvas reboot-section publication branches, also run th
 npm run publication:path -- --candidate <publication-branch> --target origin/main --supported-base <accepted-reboot-base>
 ```
 
+## Packaged Mac app
+
+CI does not build the Mac app (a macOS runner job is a follow-up). `npm test` covers its page server, built-in API start and shipped-file list (`tests/desktop-packaged.test.mjs`, `tests/desktop-shipped-files.test.mjs`). Before a release, on a Mac, run `npm run package:mac:installer`, then `npm run desktop:smoke:packaged` and `npm run desktop:smoke:installer`; see [Install as a Mac app](desktop.md#install-as-a-mac-app).
+
 ## Manual desktop demo coverage
 
 CI uses `xvfb-run` to provide a headless display for the Electron smoke path and disables Electron's Linux setuid sandbox only for the GitHub-hosted runner, where the downloaded helper cannot retain its required ownership and mode. That proves the one-command desktop launcher can start the mock API, Vite frontend, and Electron shell noninteractively without claiming a full desktop security environment.
