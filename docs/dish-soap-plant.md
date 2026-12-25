@@ -75,7 +75,7 @@ The steps follow the ISA-88 procedural model: each batch runs a procedure of uni
 ### Receiving and storage
 
 1. **Tanker delivery.** A tanker of LABSA, SLES or caustic soda arrives with a certificate of analysis. Quality samples it and checks identity and the key figure (LABSA total acidity, SLES active matter, caustic concentration by density) before releasing it. Only then may the unloading station U-101 couple the tanker to the matching tank, and the transfer starts only when the tank selected matches the delivery's material and has room for it.
-2. **Storage.** LABSA is kept at 30 to 40 °C, the range in which it pumps, in 316 stainless steel; sulfur trioxide can collect in the tank's headspace, and its shelf life is 6 months ([LABSA data sheet][labsa]). SLES 70% paste is kept warm too: it pumps poorly below 20 °C and not at all below 10 °C, and is warmed with water at most 60 °C, never steam ([Texapon N 70 specification][texapon-spec]); Stepan's grade asks for 32 to 43 °C with rotary positive displacement pumps ([STEOL CS-270][steol]). Caustic soda 50% must stay warm enough not to crystallise (about 12 °C, *estimate* until sourced), so its tank and lines are heat traced.
+2. **Storage.** LABSA is kept at 30 to 40 °C, the range in which it pumps, in 316 stainless steel; sulfur trioxide can collect in the tank's headspace, and its shelf life is 6 months ([LABSA data sheet][labsa]). SLES 70% paste is kept warm too: it pumps poorly below 20 °C and not at all below 10 °C, and is warmed with water at most 60 °C, never steam ([Texapon N 70 specification][texapon-spec]); Stepan's grade asks for 32 to 43 °C with rotary positive displacement pumps ([STEOL CS-270][steol]). Caustic soda near 50% starts to crystallise at about 12 °C, and at about 22 °C if it is only slightly stronger (52.6%) ([Wikipedia, sodium hydroxide][naoh-wiki]), so its tank and lines are heat traced and kept above 20 °C.
 3. **Minor ingredients.** Fragrance, dye solution, preservative and citric acid arrive in drums and IBCs at the drum and IBC station U-115, are released by quality, and are pumped into their day tanks TK-121 to TK-124.
 4. **Brine.** The brine dissolver TK-131 dissolves bagged salt in purified water to 25% and filters it. Solid salt is never added to the batch: Texapon's maker asks for salt as a solution ([Texapon N 70][texapon]).
 
@@ -160,6 +160,731 @@ The rework tank's content goes back into a later batch of the same product, at m
 
 One mixer making a batch every 3 to 3.5 hours keeps one line at 120 bottles a minute busy at an OEE near 80%, so the plant is balanced: two shifts make about 6 batches, 60 t, or 115,000 bottles a day. The 12 m³ mixer and two 15 m³ holding tanks give one and a half batches of buffer between making and filling.
 
+## Machines
+
+Every machine has a tag that says its area and its place: 100 receiving and storage, 200 water, 300 processing, 400 the packaging line, 500 cleaning, 600 wastewater, 700 utilities, 800 control. Instrument tags follow the ISA-5.1 letters (LT level transmitter, LSHH high-high level switch, TT temperature, PT pressure, PDT differential pressure, FT flow, AT analyser, WT weight, VT vibration, JT power, ZS position switch).
+
+Each data sheet gives the machine's purpose, capacity and rate, materials of construction, drive and power, instruments and signals, interlocks, failure modes, maintenance and hazards. The failure modes are set out with their readings and limits in [Failure modes and their limits](#failure-modes-and-their-limits), and the maintenance with its intervals in [Planned maintenance](#planned-maintenance). Sizes, powers and rates not linked to a source are *estimates* fitted to the batch and line above.
+
+### Receiving and storage
+
+#### U-101 tanker unloading station
+
+- **Purpose:** couples a road tanker to the bulk tank of its own material and pumps the load in.
+- **Capacity and rate:** one 20 to 25 t tanker in about an hour; P-101 rotary lobe pump, 30 m³/h.
+- **Materials:** 316L stainless steel pipework; reinforced PTFE-lined hoses; a dry-break coupling per material, each a different size or key so a caustic hose cannot meet the acid line.
+- **Drive and power:** P-101 7.5 kW motor on a variable speed drive.
+- **Instruments and signals:** coupling position switches ZS-101A to C (which material is coupled), tanker earth monitor, flow meter and totaliser FT-101, discharge pressure PT-101, pump motor current.
+- **Interlocks:** the transfer starts only when the coupled material matches the selected tank, quality has released the delivery, the tank's free volume exceeds the delivery, and the earth monitor is healthy. It stops at the tank's high level and is tripped at its high-high level by the safety controller.
+- **Failure modes:** hose or coupling leak; pump seal leak; pump bearing wear.
+- **Maintenance:** hoses inspected before each use, pressure tested yearly and replaced every two years; coupling seals every six months; the pump by the lobe pump plan.
+- **Hazards:** corrosive splash from LABSA and caustic, a moving tanker, a whipping hose, spills. The bay is bunded with a closed drain valve, and a safety shower and eyewash stand within 10 seconds' walk.
+
+#### TK-111 SLES bulk tank
+
+- **Purpose:** holds SLES 70% paste warm enough to pump.
+- **Capacity and rate:** 50 m³ (about 55 t, a week and a half at 30 batches a week); P-111 rotary lobe pump 10 m³/h.
+- **Materials:** 316L stainless steel, insulated; warm-water heating coil. Stepan advises 316 stainless steel and rotary positive displacement pumps for this paste ([STEOL CS-270][steol]).
+- **Drive and power:** P-111 5.5 kW on a variable speed drive.
+- **Instruments and signals:** radar level LT-111, independent high-high level switch LSHH-111, product temperature TT-111, heating water valve, P-111 discharge pressure and current.
+- **Interlocks:** P-111 runs only above low-low level and above 20 °C; the heating water closes at 45 °C product and is never above 60 °C ([Texapon N 70 specification][texapon-spec]); unloading only from the SLES coupling.
+- **Failure modes:** cold paste that will not pump; heating coil leak (water dilutes the paste into its gel range); level transmitter drift; the pump's own modes.
+- **Maintenance:** level checked against each delivery's mass; heating coil pressure test yearly; tank inspection every two years under a confined-space permit.
+- **Hazards:** the paste damages eyes; spills are very slippery; the tank is a confined space.
+
+#### TK-112 LABSA bulk tank
+
+- **Purpose:** holds LABSA at 30 to 40 °C, where it pumps.
+- **Capacity and rate:** 50 m³; P-112 rotary lobe pump 5 m³/h into the dosing skid.
+- **Materials:** 316L stainless steel ([LABSA data sheet][labsa]), insulated with a warm-water coil; a desiccant breather, since sulfur trioxide gathers in the headspace.
+- **Drive and power:** P-112 4 kW on a variable speed drive.
+- **Instruments and signals:** radar level LT-112, LSHH-112, TT-112, P-112 discharge pressure and current.
+- **Interlocks:** unloading only from the LABSA coupling; P-112 runs only when R-311 has asked for acid and both acid block valves are proven open; high-high level trip.
+- **Failure modes:** heating loss (the acid thickens); level transmitter drift; pump seal leak.
+- **Maintenance:** as TK-111; the breather's desiccant changed monthly.
+- **Hazards:** LABSA is corrosive and can permanently damage eyes and skin (UN2584, class 8) ([CAMEO][cameo-labsa]); it reacts violently with caustic, so the two never share a line, a bund drain or a hose.
+
+#### TK-113 caustic soda bulk tank
+
+- **Purpose:** holds 50% sodium hydroxide.
+- **Capacity and rate:** 30 m³ (about 45 t); P-113 centrifugal pump 10 m³/h.
+- **Materials:** 316L stainless steel, insulated and heat traced; no aluminium, zinc or galvanised parts anywhere it reaches, since caustic attacks them and gives off hydrogen ([CAMEO][cameo-naoh]).
+- **Drive and power:** P-113 5.5 kW.
+- **Instruments and signals:** LT-113, LSHH-113, TT-113 product and line temperatures, heat tracing current, P-113 pressure and current.
+- **Interlocks:** P-113 runs only above low-low level and above 15 °C; unloading only from the caustic coupling; high-high level trip.
+- **Failure modes:** heat tracing failure (the caustic crystallises in lines and pumps); level drift; pump seal leak.
+- **Maintenance:** heat tracing checked each autumn and its current watched; as TK-111 otherwise.
+- **Hazards:** severe burns to eyes and skin; heat and spattering when diluted.
+
+#### U-115 drum and IBC station
+
+- **Purpose:** empties drums and intermediate bulk containers of the minor ingredients into their day tanks.
+- **Capacity and rate:** one IBC (1 m³) in about 20 minutes; a 1,500 kg platform scale.
+- **Materials:** 316L stainless steel lines; an air-operated double-diaphragm pump P-115 with PTFE diaphragms.
+- **Drive and power:** compressed air from AC-701.
+- **Instruments and signals:** container barcode scanner, scale weight WT-115, earth monitor for the fragrance.
+- **Interlocks:** the transfer runs only when the scanned container's material matches the day tank and its lot is released; the fragrance transfer only with the earth clamp proven.
+- **Failure modes:** diaphragm rupture; scale drift.
+- **Maintenance:** diaphragms every 2,000 hours of running; scale checked with a test weight weekly.
+- **Hazards:** manual handling; flammable fragrance (bonded and grounded, kept in a small bund); the preservative sensitises skin.
+
+#### TK-121 to TK-124 day tanks
+
+- **Purpose:** hold the minor ingredients next to the mixer: TK-121 fragrance (1 m³), TK-122 dye solution (0.5 m³), TK-123 preservative (0.5 m³), TK-124 citric acid 50% (1 m³).
+- **Capacity and rate:** dosing by loss in weight at up to 5 kg/min each.
+- **Materials:** 316L stainless steel; each on three load cells.
+- **Drive and power:** a small gear or diaphragm dosing pump each, 0.37 kW.
+- **Instruments and signals:** load cells WT-121 to 124, low level, dosing valve positions.
+- **Interlocks:** a dose runs only when the batch phase asks for that material; the fragrance tank is bonded and grounded.
+- **Failure modes:** load cell drift; dosing pump wear (slow dose).
+- **Maintenance:** load cells checked with a test weight monthly; pumps yearly.
+- **Hazards:** as U-115.
+
+#### TK-131 brine dissolver
+
+- **Purpose:** dissolves bagged salt in purified water to a 25% brine.
+- **Capacity and rate:** 5 m³; a batch of brine in 45 minutes; P-131 centrifugal pump 10 m³/h through a 25 µm cartridge filter.
+- **Materials:** 316L stainless steel; a bag-tip hopper with a dust extraction hood.
+- **Drive and power:** agitator 2.2 kW; P-131 3 kW.
+- **Instruments and signals:** LT-131, density AT-131 (25% brine reads about 1.19 g/mL), filter differential pressure PDT-131.
+- **Interlocks:** brine is released to the skid only when AT-131 reads 24.5 to 25.5%.
+- **Failure modes:** undissolved salt; cartridge filter plugging; agitator modes.
+- **Maintenance:** cartridge changed on differential pressure; agitator by the agitator plan.
+- **Hazards:** manual handling of 25 kg bags; slippery floors.
+
+### Purified water
+
+#### F-201 multimedia filter
+
+- **Purpose:** takes suspended solids out of the mains water.
+- **Capacity and rate:** 6 m³/h.
+- **Materials:** lined steel vessel; sand, anthracite and garnet; automatic backwash valves.
+- **Drive and power:** none of its own (mains pressure); the backwash uses the mains.
+- **Instruments and signals:** differential pressure PDT-201, inlet turbidity.
+- **Interlocks:** one backwash at a time across the water train, so the purified water tank is never starved by two.
+- **Failure modes:** bed plugging (high differential pressure); breakthrough (turbidity).
+- **Maintenance:** backwash at 1.0 to 1.2 bar differential pressure or every 24 hours ([Chemical Engineering][mmf-backwash]); media topped up yearly.
+- **Hazards:** pressure vessel.
+
+#### SF-202 softener
+
+- **Purpose:** takes calcium and magnesium out so they do not scale the reverse osmosis membranes.
+- **Capacity and rate:** duplex, one column in service while the other regenerates; 6 m³/h.
+- **Materials:** fibreglass vessels, cation resin, a salt brine tank.
+- **Drive and power:** none (mains pressure).
+- **Instruments and signals:** treated volume per column, outlet hardness AT-202 (an online calcium monitor) ([Chemical Processing][softening]).
+- **Interlocks:** a column regenerates at about 90% of its rated capacity ([Solenis][softener]).
+- **Failure modes:** hardness breakthrough; resin fouling; empty brine tank.
+- **Maintenance:** salt topped up weekly; resin replaced every five to seven years.
+- **Hazards:** salt handling.
+
+#### RO-203 reverse osmosis unit
+
+- **Purpose:** takes out dissolved salts and organics; the heart of the purified water.
+- **Capacity and rate:** 5 m³/h permeate at 75% recovery; the reject goes to drain.
+- **Materials:** 316L stainless steel high-pressure side, fibreglass pressure vessels, polyamide membranes; sodium metabisulfite dosing to remove chlorine before the membranes, with an ORP probe ([Lab Manager][usp-water]); a 5 µm cartridge pre-filter.
+- **Drive and power:** high-pressure pump 7.5 kW.
+- **Instruments and signals:** feed and permeate conductivity, permeate and reject flow, feed, concentrate and permeate pressures (so flow, salt passage and pressure drop can be normalised), ORP, pre-filter differential pressure.
+- **Interlocks:** the high-pressure pump stops on low feed pressure and on high ORP (chlorine reaching the membranes); permeate is sent to drain while its conductivity is above the limit.
+- **Failure modes:** membrane fouling and scaling; membrane damage (salt passage); pump modes.
+- **Maintenance:** clean in place when normalised permeate flow falls 10%, salt passage rises 5 to 10% or pressure drop rises 10 to 15% ([Water Technology][ro-cleaning]); membranes replaced every three to five years (*estimate*).
+- **Hazards:** high pressure; cleaning chemicals.
+
+#### UV-204 ultraviolet unit
+
+- **Purpose:** kills microbes in the permeate before it is stored.
+- **Capacity and rate:** 6 m³/h.
+- **Materials:** 316L stainless steel chamber, quartz sleeve, low-pressure 254 nm lamp.
+- **Drive and power:** 0.2 kW.
+- **Instruments and signals:** UV intensity sensor, lamp hours, lamp status.
+- **Interlocks:** water bypasses to drain, never to the tank, when intensity is below its alarm limit.
+- **Failure modes:** lamp ageing; sleeve fouling; lamp failure.
+- **Maintenance:** lamp every 8,000 to 10,000 hours or yearly ([UNH][uv-guide], [Sanitron][uv-sanitron]); sleeve cleaned monthly.
+- **Hazards:** UV light on the eyes during maintenance.
+
+#### TK-205 purified water tank and P-206 loop
+
+- **Purpose:** stores purified water and keeps it moving round a loop to the points of use.
+- **Capacity and rate:** 20 m³ tank; P-206 centrifugal pump 12 m³/h round the loop at at least 1 m/s.
+- **Materials:** 316L stainless steel, orbital-welded loop, a 0.2 µm vent filter.
+- **Drive and power:** P-206 7.5 kW.
+- **Instruments and signals:** LT-205, loop return conductivity AT-205 and temperature, sample valves for the weekly microbe test.
+- **Interlocks:** P-206 stops on low-low level; the loop is sanitised with 80 °C water on a schedule, with points of use locked out while it is hot.
+- **Failure modes:** biofilm (a rising microbe count); vent filter blocked; pump modes.
+- **Maintenance:** hot-water sanitisation monthly; vent filter every six months; microbe samples weekly.
+- **Hazards:** hot water during sanitisation; confined space.
+
+### Processing
+
+#### WD-301 weigh and dosing skid
+
+- **Purpose:** measures every bulk material into R-311 and M-321 by mass.
+- **Capacity and rate:** Coriolis mass flow meters FT-301 water, FT-302 caustic, FT-303 LABSA, FT-304 SLES, FT-305 CAPB, FT-306 brine, each at 0.1 to 0.2% of reading (*estimate*); the minors by loss in weight from their day tanks.
+- **Materials:** 316L stainless steel; double block valves in series on the acid and caustic lines.
+- **Drive and power:** the raw material pumps; valves on compressed air.
+- **Instruments and signals:** each meter's mass, flow, density and drive gain; each valve's position; the dosing controllers' outputs.
+- **Interlocks:** one route per material at a time; acid and caustic never routed to the same vessel at the same moment; the acid dose is slowed and stopped by R-311's temperature.
+- **Failure modes:** meter zero drift; control valve stiction; a block valve passing.
+- **Maintenance:** meter verification monthly by the meter's own check (Micro Motion's checks tube stiffness to about 4% and proves span, not zero, *snippet only*) and against the load cells of the receiving vessel each batch; valve stroke test yearly.
+- **Hazards:** corrosive lines under pressure.
+
+#### R-311 neutralisation reactor
+
+- **Purpose:** neutralises LABSA with caustic into the sodium LAS premix, under cooling.
+- **Capacity and rate:** 6 m³ (a 5,018 kg charge fills it to about 80%); about 1.5 hours a premix.
+- **Materials:** 316L stainless steel, dished ends, glycol cooling jacket; agitator A-311 with a pitched-blade turbine and a double mechanical seal.
+- **Drive and power:** A-311 11 kW with gearbox and variable speed drive.
+- **Instruments and signals:** two product temperature sensors (TT-311A to the controller, TT-311B to the safety controller), radar level LT-311, load cells WT-311, recirculation pH AT-311, jacket glycol flow FT-312 and inlet and outlet temperatures TT-312 and TT-313, agitator current and speed, manway switch ZS-311.
+- **Interlocks:** acid dosing needs the agitator proven running, glycol flowing, the water and caustic charged and the temperature under 45 °C; the acid slows above 45 °C and stops at 55 °C; the safety controller closes both acid block valves and stops P-112 at 60 °C or at high-high level; the agitator stops when the manway opens.
+- **Failure modes:** jacket fouling (less heat removed); agitator gearbox and bearing wear; agitator seal leak; temperature sensor drift; pH probe drift.
+- **Maintenance:** by the agitator, seal, gearbox and instrument plans; vessel inspection every two years under a confined-space permit.
+- **Hazards:** corrosive contents, heat, rotating agitator, confined space.
+
+#### M-321 main mixer
+
+- **Purpose:** blends the premix with water, SLES, betaine, minors and brine into finished soap.
+- **Capacity and rate:** 12 m³ (a 10 t batch at 1.035 kg/L is 9.7 m³, 80% full); about 2.5 hours a batch.
+- **Materials:** 316L stainless steel, jacketed for hot water or glycol; agitator A-321, an anchor with scrapers and a pitched-blade turbine on one shaft; high-shear rotor-stator mixer HS-321 in a recirculation loop that returns below the liquid surface ([Silverson][silverson-sles]); three load cells WT-321.
+- **Drive and power:** A-321 15 kW, HS-321 22 kW, both on variable speed drives. Silverson's batch high-shear mixers run from 1 to 200 hp ([Silverson batch mixers][silverson-batch]).
+- **Instruments and signals:** WT-321 batch weight, LT-321, TT-321, jacket temperatures, inline viscometer AT-323 and pH probe AT-324 in the HS-321 loop, motor currents and speeds of A-321 and HS-321, gearbox vibration VT-321 and oil temperature, manway switch ZS-321.
+- **Interlocks:** the agitators stop when the manway opens; HS-321 runs only with its loop valves open and the level above its minimum (no dry running); high-high level trip; the batch may leave only to a holding tank that is empty and clean.
+- **Failure modes:** agitator gearbox wear and oil ageing; motor overload in the SLES gel range; agitator seal leak; high-shear rotor and stator wear; load cell drift.
+- **Maintenance:** by the agitator, gearbox, seal, high-shear and load cell plans.
+- **Hazards:** rotating agitators, hot water in the jacket, confined space.
+
+#### Transfer pumps
+
+Rotary lobe pumps move the thick streams: P-101 tanker unloading, P-111 SLES, P-112 LABSA, P-312 premix to M-321, P-322 M-321 through F-331 and DA-341 to holding, and P-361 holding tanks to the filler. Centrifugal pumps move the thin ones: P-113 caustic, P-131 brine, P-206 purified water, and the CIP pumps P-501 and P-502.
+
+- **Purpose:** move each material along its route at the rate the step asks.
+- **Capacity and rate:** lobe pumps 5 to 30 m³/h; centrifugal pumps 10 to 20 m³/h.
+- **Materials:** 316L stainless steel wetted parts; lobe pumps with double flushed mechanical seals on product and SLES, single seals elsewhere; EPDM or FKM elastomers to suit each material.
+- **Drive and power:** 3 to 7.5 kW motors; the lobe pumps on variable speed drives.
+- **Instruments and signals:** suction and discharge pressure, motor current, speed, bearing housing vibration and temperature on pumps above 5 kW, seal pot level on double seals.
+- **Interlocks:** a lobe pump trips on high discharge pressure, since a positive displacement pump against a closed valve bursts something; a centrifugal pump stops on low suction level or no flow (no dry running); every pump stops when its route is not proven.
+- **Failure modes:** mechanical seal leak; bearing wear (vibration and temperature); cavitation; motor overload; worn lobes (low output).
+- **Maintenance:** by the pump plan: seal checks each shift, bearings greased by hours, vibration readings monthly, seals renewed on condition.
+- **Hazards:** rotating shafts, the contents' own hazards at a leaking seal.
+
+#### AT-323 inline viscometer and AT-324 pH probe
+
+- **Purpose:** read the batch's viscosity and pH while it is made, so brine and citric acid are dosed against readings, not guesses.
+- **Capacity and rate:** viscometer 0 to 5,000 mPa·s, temperature compensated to 20 °C; pH 2 to 12.
+- **Materials:** 316L stainless steel sensor bodies; glass pH electrode with a gel reference.
+- **Drive and power:** 24 V instrument power.
+- **Instruments and signals:** viscosity, pH, sensor temperature; for the pH probe also slope, offset and reference impedance.
+- **Interlocks:** a reading outside its plausible range or a failed calibration takes the dosing loop to manual and asks quality.
+- **Failure modes:** viscometer drift against the lab; pH electrode ageing (slope and offset), reference fouling.
+- **Maintenance:** viscometer compared with the lab's Brookfield reading every batch; pH two-point calibration weekly, electrode replaced on slope or offset.
+- **Hazards:** none beyond the line's.
+
+#### F-331 bag filter
+
+- **Purpose:** catches gel lumps, undissolved salt and foreign matter before the holding tanks.
+- **Capacity and rate:** single size-2 bag housing, 20 m³/h; 100 µm polypropylene bag (*estimate*; 100 to 200 µm is usual).
+- **Materials:** 316L stainless steel housing with a hinged lid on a swing bolt and a vent.
+- **Drive and power:** none (P-322 pushes through it).
+- **Instruments and signals:** differential pressure PDT-331, lid closed switch ZS-331.
+- **Interlocks:** P-322 runs only with the lid proven closed; the housing must be drained and vented before the lid opens.
+- **Failure modes:** bag loading (rising differential pressure); bag burst (a sudden fall).
+- **Maintenance:** bag changed on differential pressure or after each product changeover; lid seal every six months.
+- **Hazards:** product under pressure when the lid is opened; spills.
+
+#### DA-341 vacuum deaerator
+
+- **Purpose:** takes the air out of the batch so bottles fill without foam and to the right weight.
+- **Capacity and rate:** thin-film vacuum deaerator, 20 m³/h, at about -0.8 bar gauge.
+- **Materials:** 316L stainless steel; a liquid-ring vacuum pump.
+- **Drive and power:** vacuum pump 4 kW; discharge through P-322's second stage or its own lobe pump.
+- **Instruments and signals:** vacuum PT-341, level LT-341, foam probe, outlet density.
+- **Interlocks:** the inlet closes on high level or foam reaching the vacuum line.
+- **Failure modes:** vacuum pump wear (poor vacuum); foam carry-over.
+- **Maintenance:** vacuum pump seal water and bearings by hours; vessel cleaned in each CIP.
+- **Hazards:** vacuum vessel; rotating pump.
+
+#### TK-361 and TK-362 holding tanks
+
+- **Purpose:** hold finished batches while quality checks them, then feed the filler.
+- **Capacity and rate:** 15 m³ each, one and a half batches; P-361 to the filler at up to 6 m³/h.
+- **Materials:** 316L stainless steel, cone bottom, slow agitator, sample valve.
+- **Drive and power:** agitator 2.2 kW.
+- **Instruments and signals:** LT-361 and 362, TT-361 and 362, the batch's quality status.
+- **Interlocks:** a tank feeds the filler only when its batch is released; a tank receives a batch only when empty and cleaned; one tank fills while the other feeds.
+- **Failure modes:** level drift; agitator modes; microbial growth in a tank left with a heel.
+- **Maintenance:** cleaned between products and at least weekly; inspection every two years.
+- **Hazards:** confined space.
+
+#### TK-363 rework tank
+
+- **Purpose:** collects line purges and the contents of rejected bottles for return to a later batch.
+- **Capacity and rate:** 2 m³ on load cells.
+- **Materials:** 316L stainless steel; agitator 1.1 kW.
+- **Instruments and signals:** WT-363, the lots whose product it holds.
+- **Interlocks:** rework returns only to a batch of the same product, at most 2% of it, and only once quality has released the rework.
+- **Failure modes:** load cell drift; microbial growth if left too long (the rework is used within 72 hours or discarded).
+- **Maintenance:** cleaned weekly.
+- **Hazards:** as the holding tanks.
+
+#### QC-371 quality lab
+
+- **Purpose:** checks raw materials, batches, packaging and water, and keeps retained samples.
+- **Capacity and rate:** a batch's full check in 30 to 60 minutes; microbe results in 48 hours.
+- **Materials:** pH meter, Brookfield viscometer, density meter, titrators for anionic active matter (ISO 2271) and salt, colour and odour panel, incubator, cap torque tester, test weights for the checkweigher, a retained-sample store.
+- **Drive and power:** bench instruments.
+- **Instruments and signals:** each result with its sample, method, analyst and time.
+- **Interlocks:** a batch, delivery or rework is released only with every result in and inside its specification, by someone other than the person who made it.
+- **Failure modes:** an instrument out of calibration; a sample mixed up; a queue of samples that holds batches.
+- **Maintenance:** instruments calibrated on a calendar; the balance checked daily.
+- **Hazards:** chemicals in small amounts; the incubator's cultures.
+
+### Packaging line L-401
+
+The line fills 500 mL bottles at 120 a minute. The filler and capper are a monoblock: they share one drive and starwheels, so a stop of either stops both at once, and filled bottles never stand open. Accumulation tables hold about three minutes of empty bottles before the filler, two minutes of capped bottles before the labeller and two minutes before the case packer (*estimates*), so a short stop downstream does not stop the filler and a short stop upstream does not starve the packer. Each machine runs faster than the line so that it can empty its accumulation after a stop: the filler is the constraint, and the rest are rated at 125 to 150% of its speed.
+
+#### UN-401 bottle unscrambler
+
+- **Purpose:** turns bottles from the bulk hopper upright and spaced onto the conveyor.
+- **Capacity and rate:** 180 bottles a minute.
+- **Materials:** stainless steel frame, food-grade plastic guides.
+- **Drive and power:** 3 kW.
+- **Instruments and signals:** hopper level, fallen-bottle detection, outfeed full photoeye.
+- **Interlocks:** guard doors stop it and need a person to reset; it pauses when the outfeed is full.
+- **Failure modes:** bottle jams (minor stops); orientation sensor faults.
+- **Maintenance:** guides and sensors cleaned each shift; drive chain yearly.
+- **Hazards:** pinch points; manual hopper loading.
+
+#### AR-402 air rinser
+
+- **Purpose:** turns each bottle over and blows it out with clean, ionised compressed air.
+- **Capacity and rate:** 180 bottles a minute.
+- **Materials:** stainless steel; point-of-use filters bringing the air to ISO 8573-1 oil class 1 (at most 0.01 mg/m³) ([Atlas Copco][iso8573]).
+- **Drive and power:** 1.5 kW plus compressed air.
+- **Instruments and signals:** air pressure PT-402, ioniser status, filter differential pressure.
+- **Interlocks:** the rinser stops the line's infeed when the air pressure is below 4 bar, so unrinsed bottles never reach the filler.
+- **Failure modes:** low air pressure; filter blocked; ioniser failure.
+- **Maintenance:** point-of-use filters every six months or on differential pressure.
+- **Hazards:** noise; compressed air.
+
+#### FL-403 filler
+
+- **Purpose:** fills each bottle to its target weight from the bottom up, so the soap does not foam.
+- **Capacity and rate:** rotary net-weight filler, 24 heads, 120 bottles a minute. A commercial filler of this kind runs 33 to 667 bottles a minute with 15 to 66 heads and a standard deviation under 0.5 g at 1 L, and lists dishwashing liquid among its products ([Hema QCARE][hema]); the plant's filler holds a standard deviation of 1.0 g on 520 g (*estimate*).
+- **Materials:** 316L stainless steel product contact parts, EPDM seals, cleaned in place.
+- **Drive and power:** 5.5 kW main drive shared with CP-404; a load cell per head.
+- **Instruments and signals:** weight per head per bottle, fill time per head, bowl level and pressure, nozzle drip detection, guard door switches.
+- **Interlocks:** no bottle, no fill; guard doors stop it (stop category 1) and need a person to reset; it stops with the capper.
+- **Failure modes:** nozzle valve seal wear (drips and a wide spread of weights); weigh cell drift; foam overfill.
+- **Maintenance:** nozzle seals every 2,000 hours; weigh cells checked with test weights weekly; cleaned in place at each changeover.
+- **Hazards:** pinch points at the starwheels; slippery floors.
+
+#### CP-404 capper
+
+- **Purpose:** feeds, places and tightens a 28 mm cap on each bottle to its torque.
+- **Capacity and rate:** rotary 8-head chuck capper, 120 bottles a minute, with a cap sorter and elevator.
+- **Materials:** stainless steel; chucks with replaceable rubber inserts; magnetic torque clutches per head.
+- **Drive and power:** shares FL-403's drive; cap elevator 0.75 kW.
+- **Instruments and signals:** application torque per head (servo heads read it directly; the audit tester confirms it), cap present and cap height sensors, chuck insert cycle counters.
+- **Interlocks:** guard doors as the filler; it stops itself after five low-torque bottles in a row from one head, and the bottles go to reject.
+- **Failure modes:** chuck insert wear (low torque); clutch magnet weakening (wide torque spread); cap chute jams (minor stops); cross-threaded or cocked caps.
+- **Maintenance:** chuck inserts every 1.5 million cycles (*estimate*); clutches checked monthly; torque audit by quality hourly and at each changeover.
+- **Hazards:** rotating heads, pinch points.
+
+#### LB-405 labeller
+
+- **Purpose:** applies a front and a back pressure-sensitive label.
+- **Capacity and rate:** 150 bottles a minute; label placement within ±0.5 mm ([UNITEC-D labeller guide][unitec-label]).
+- **Materials:** stainless steel; servo label heads.
+- **Drive and power:** 4 kW.
+- **Instruments and signals:** label gap sensors, web break detection, roll barcode scanner, label-present sensor.
+- **Interlocks:** the roll's barcode must match the product at each changeover before it runs; guard doors.
+- **Failure modes:** misfeeds and skewed labels; web breaks; sensor dirt.
+- **Maintenance:** adhesive roller cleaned every 40 hours, peel edge every 200 hours, sensors calibrated every 500 hours, a full audit every 1,000 hours ([UNITEC-D labeller guide][unitec-label]); label rolls changed on the low-roll warning.
+- **Hazards:** pinch points at the applicator.
+
+#### CD-406 lot and date coder
+
+- **Purpose:** prints the lot, best-before date and time on each bottle's shoulder.
+- **Capacity and rate:** continuous ink jet, two lines of text at line speed.
+- **Materials:** printhead in stainless steel; ink and make-up fluid cartridges.
+- **Drive and power:** 0.2 kW.
+- **Instruments and signals:** ink viscosity and level, make-up level, printhead status, print confirmation.
+- **Interlocks:** the line does not start unless the coder's message matches the batch now filling.
+- **Failure modes:** nozzle blockage; ink viscosity drift; empty cartridges; missing prints (caught by VI-408).
+- **Maintenance:** core service at up to 14,000 hours ([Videojet 1000 Line][videojet]); cartridges as they run out; printhead cleaned weekly.
+- **Hazards:** solvent ink vapour, flammable make-up fluid.
+
+#### CW-407 checkweigher with reject
+
+- **Purpose:** weighs every bottle and rejects any outside its limits.
+- **Capacity and rate:** 150 bottles a minute, weighing to a standard deviation of 0.3 g (*estimate*). Automatic checkweighers are governed by OIML R51 rather than the non-automatic scale rules.
+- **Materials:** stainless steel; air-blast reject into a locked bin.
+- **Drive and power:** 1 kW plus compressed air.
+- **Instruments and signals:** each weight, the running mean and standard deviation, reject confirmation, bin full, metal-free test pack results.
+- **Interlocks:** a failed reject confirmation or a full bin stops the line, so a bad bottle never passes because the reject failed; light bottles below 502.0 g are always rejected.
+- **Failure modes:** zero drift and span drift; reject mechanism failure.
+- **Maintenance:** reject check with a test pack 20 times at the start of every shift and at each changeover, calibration daily or at each product change ([Thermo Fisher][checkweigher]).
+- **Hazards:** none beyond the line's.
+
+#### VI-408 vision inspection
+
+- **Purpose:** checks every bottle's cap height, label presence and position, and that the code is present and readable.
+- **Capacity and rate:** 150 bottles a minute.
+- **Materials:** cameras and LED lights in stainless housings.
+- **Drive and power:** 0.3 kW.
+- **Instruments and signals:** pass and fail per check, false reject rate, light intensity.
+- **Interlocks:** shares the checkweigher's reject confirmation.
+- **Failure modes:** lighting ageing (false rejects); a lens fouled; a wrong reference image after changeover.
+- **Maintenance:** lenses cleaned each shift; reference images checked at each changeover.
+- **Hazards:** none beyond the line's.
+
+#### CV-409 conveyors and accumulation
+
+- **Purpose:** carry bottles and cases between machines and hold the accumulation that decouples them.
+- **Capacity and rate:** table-top chain conveyors at up to 150 bottles a minute; three accumulation tables.
+- **Materials:** stainless steel frames, plastic chains, lubricated by dry lube.
+- **Drive and power:** about 15 drives of 0.75 to 1.5 kW each.
+- **Instruments and signals:** photoeyes for full, low and jammed; motor currents.
+- **Interlocks:** a photoeye blocked for more than 3 seconds is a jam; each drive stops on overload.
+- **Failure modes:** jams; chain wear and stretch; drive overload.
+- **Maintenance:** chains checked for wear monthly; gearmotors yearly.
+- **Hazards:** pinch points at transfers.
+
+#### CE-410 case erector, PK-411 case packer and CS-412 case sealer
+
+- **Purpose:** form a case from a flat blank, put 12 bottles in it and seal it.
+- **Capacity and rate:** 12 cases a minute each (the line makes 10).
+- **Materials:** stainless steel frames; hot-melt glue units; vacuum suction cups; the packer's pick-and-place head.
+- **Drive and power:** 3 to 5 kW each with servos; hot-melt units 3 kW.
+- **Instruments and signals:** glue temperature, vacuum level, blank magazine low, bottle count per case, case present.
+- **Interlocks:** guard doors and light curtains stop them (stop category 1) and need a person to reset; no case, no pack.
+- **Failure modes:** glue too cold or nozzle blocked (open cases); suction cup wear (dropped blanks); miscounted cases; jams.
+- **Maintenance:** suction cups every 500 hours; glue nozzles cleaned weekly; hot-melt tank yearly.
+- **Hazards:** hot melt burns at 160 to 180 °C; pinch points.
+
+#### PZ-413 palletiser
+
+- **Purpose:** stacks cases on a pallet, 18 cases a layer, 6 layers.
+- **Capacity and rate:** a robot with a vacuum gripper, 12 cases a minute; a pallet every 11 minutes at line rate.
+- **Materials:** a fenced cell with a light curtain at the pallet exit; pallet dispenser.
+- **Drive and power:** robot 6 kW; vacuum generators on compressed air.
+- **Instruments and signals:** gripper vacuum level, case count, pallet present, robot joint torques.
+- **Interlocks:** the robot stops when the cell gate opens or the light curtain is broken, and restarts only after a person resets it from outside the cell.
+- **Failure modes:** vacuum loss (dropped cases); suction cup wear; pallet dispenser jams; robot gear wear.
+- **Maintenance:** suction cups every 1,000 hours; robot reducer grease by its maker's hours; the cell's safety devices tested monthly.
+- **Hazards:** the robot's reach; falling cases.
+
+#### SW-414 stretch wrapper and PL-415 pallet labeller
+
+- **Purpose:** wrap each pallet in stretch film so it travels in one piece, and label it with a scannable label that names its contents and lots.
+- **Capacity and rate:** turntable wrapper, 30 pallets an hour; print-and-apply labeller putting a GS1 pallet label on two faces.
+- **Materials:** steel frame, powered pre-stretch carriage.
+- **Drive and power:** 3 kW wrapper; 0.5 kW labeller.
+- **Instruments and signals:** film force, film break detection, rotations; label printed and verified by scanner.
+- **Interlocks:** the turntable stops when its zone's photoeye or gate trips; a pallet whose label does not scan is held at the exit.
+- **Failure modes:** film breaks (Lantech counts 3 to 7 a roll as typical on high-speed wrappers and lists seven causes, [Lantech][lantech]); label jams and failed scans.
+- **Maintenance:** pre-stretch rollers cleaned weekly; turntable bearings yearly; labeller printhead cleaned at each ribbon change.
+- **Hazards:** the turning pallet; forklift traffic at the exit.
+
+### Cleaning
+
+#### CIP-501 clean-in-place skid
+
+- **Purpose:** cleans the vessels and lines between products and on a schedule, without taking them apart.
+- **Capacity and rate:** three tanks (recovered water, 1.5% caustic, 1% acid), each 3 m³; supply pump P-501 20 m³/h so the lines see at least 1.5 m/s; return pump P-502.
+- **Materials:** 316L stainless steel; plate heat exchanger heated from HW-721; spray balls in each vessel.
+- **Drive and power:** P-501 7.5 kW, P-502 4 kW.
+- **Instruments and signals:** supply and return conductivity AT-501 and AT-502 (1% caustic reads about 40 mS/cm at 25 °C, [ABB][abb-cip]), supply and return temperature, supply flow, tank levels, route valve positions.
+- **Interlocks:** a route is cleaned only when it is proven isolated from product by double-seat valves; a vessel cannot be in production and in cleaning at once; its manway must be closed; each step completes only when its temperature, flow, concentration and time were all held.
+- **Failure modes:** caustic too weak (conductivity); return too cold; supply pump modes; a route valve leaking.
+- **Maintenance:** conductivity probes calibrated monthly; spray balls checked at each vessel inspection.
+- **Hazards:** hot caustic and acid; the skid's own bund.
+
+The plant's cleaning steps (from [Tractian CIP][tractian-cip]): pre-rinse with water at up to 40 °C for 3 to 5 minutes; caustic 1 to 2% at 70 to 85 °C for 15 to 30 minutes at at least 1.5 m/s; intermediate rinse 3 to 5 minutes; acid 0.5 to 1.5% at 65 to 75 °C for 10 to 20 minutes where scale is expected; final rinse until the return conductivity matches the incoming water.
+
+### Wastewater
+
+#### WW-601 wastewater pretreatment
+
+- **Purpose:** collects rinse and cleaning water, evens out its flow and strength, corrects its pH and takes out solids before it goes to the sewer.
+- **Capacity and rate:** 50 m³ equalisation tank (more than a day's flow); 5 m³/h through pH correction and a dissolved air flotation unit (*estimate*; a shampoo plant pilot chose flotation then biological treatment, *snippet only*).
+- **Materials:** coated concrete or fibreglass tank, 316L stainless steel dosing, flotation unit in steel.
+- **Drive and power:** mixers, dosing pumps and a recycle pump, about 10 kW in all.
+- **Instruments and signals:** level, pH in and out, temperature, discharge flow, composite sampler for chemical oxygen demand (COD) and surfactants.
+- **Interlocks:** discharge stops when the outlet pH is outside 6 to 9; high level in the equalisation tank warns the cleaning programme to wait.
+- **Failure modes:** pH probe drift; foaming; dosing pump failure; tank full.
+- **Maintenance:** pH probes calibrated weekly; flotation skimmer monthly.
+- **Hazards:** acid and caustic dosing chemicals; confined space.
+
+For a liquid detergent plant that discharges directly to a river, US rules allow per 1,000 kg of product at most 1.80 kg of COD on any day and 0.60 kg as a 30-day average, 0.60 and 0.20 kg of BOD5, 0.39 and 0.13 kg of surfactants, and a pH of 6 to 9 ([40 CFR 417.162][cfr417]). The plant discharges to a sewer, where the local sewer authority sets the limits; these figures are its yardstick.
+
+### Utilities
+
+#### AC-701 air compressor and AD-702 dryer
+
+- **Purpose:** supply dry, clean compressed air to valves, cylinders, the air rinser and the packaging line.
+- **Capacity and rate:** oil-injected rotary screw compressor, 5 m³/min at 7.5 bar; refrigerated dryer to a pressure dew point of +3 °C (ISO 8573-1 class 4) with coalescing filters, and activated carbon at the air rinser for oil class 1 ([Atlas Copco][iso8573]).
+- **Materials:** packaged units; a 3 m³ air receiver.
+- **Drive and power:** compressor 30 kW; dryer 1.5 kW.
+- **Instruments and signals:** discharge pressure and temperature, run and load hours, dew point, filter differential pressures, compressor power.
+- **Interlocks:** the compressor shuts down on high discharge temperature (109 °C on Ingersoll Rand's oil-flooded screw, [Ingersoll Rand manual][ir-manual]); the air rinser stops the line on low pressure.
+- **Failure modes:** overheating (dirty cooler, low oil); separator blocked; dryer failure (wet air); air leaks.
+- **Maintenance:** coolant filter, separator and air filter yearly or at 2,000 hours; coolant every two years or 8,000 hours; motor bearings at four years or 16,000 hours ([Ingersoll Rand manual][ir-manual]).
+- **Hazards:** stored pressure, noise, hot surfaces.
+
+#### CH-711 glycol chiller
+
+- **Purpose:** cools R-311 during neutralisation and M-321 before the minors go in.
+- **Capacity and rate:** air-cooled chiller, 150 kW at 5 °C glycol supply, 30% propylene glycol (the reactor asks about 100 kW while acid is dosed).
+- **Materials:** packaged unit; buffer tank; glycol pumps.
+- **Drive and power:** about 55 kW electrical.
+- **Instruments and signals:** supply and return temperature, flow, condenser pressure, compressor oil pressure, phase balance.
+- **Interlocks:** the chiller's own protections: a freeze thermostat that stops it and keeps the pump running, a low-flow inhibit, a condenser limit that unloads it at high head pressure, a minimum oil pressure of 12 psid and a phase unbalance trip at 30% ([Trane CVGF][trane]). The reactor's acid dosing needs glycol flow.
+- **Failure modes:** low glycol flow; dirty condenser (high head pressure); refrigerant loss; compressor failure.
+- **Maintenance:** condenser coils cleaned quarterly; glycol strength checked every six months; refrigerant leak check yearly.
+- **Hazards:** refrigerant; rotating fans.
+
+An air-cooled chiller is chosen over a cooling tower so the plant has no open warm water in which Legionella grows ([CDC][cdc-legionella]); see [Design decisions](#design-decisions).
+
+#### HW-721 hot water generator and E-722 heat exchanger
+
+- **Purpose:** supply 85 °C water to the CIP heat exchanger, the tank heating coils, the mixer's jacket and the purified water loop's sanitisation.
+- **Capacity and rate:** 300 kW; E-722 is a gasketed plate heat exchanger that separates the hot water circuit from the CIP and sanitisation circuits.
+- **Materials:** packaged hot water boiler; stainless steel plates with EPDM gaskets.
+- **Drive and power:** gas fired, or electric where the site prefers (*estimate*); circulating pumps 3 kW.
+- **Instruments and signals:** supply and return temperatures, flow, burner status, E-722 pressure drop and approach temperature.
+- **Interlocks:** the boiler's own flame and over-temperature protection; high temperature trip on each heated tank.
+- **Failure modes:** burner failure; E-722 fouling (pressure drop and approach temperature rise); gasket leaks.
+- **Maintenance:** burner service yearly; E-722 inspected at least every six months ([Paul Mueller][phe-mueller]) and cleaned on its monitored condition ([Alfa Laval][phe-alfa]).
+- **Hazards:** hot water burns.
+
+#### EL-731 electrical supply
+
+- **Purpose:** distribute power to every machine and keep the controls alive through dips.
+- **Capacity and rate:** 1,000 kVA transformer to 400 V; motor control centres MCC-1 (processing and utilities) and MCC-2 (packaging); a 10 kVA uninterruptible supply for the controllers and screens for 30 minutes.
+- **Materials:** switchgear in steel enclosures.
+- **Drive and power:** a connected load of about 600 kW, about 400 kW running.
+- **Instruments and signals:** voltage, current and energy per MCC, earth fault, UPS state.
+- **Interlocks:** after a dip or an outage every machine stays stopped until a person restarts it.
+- **Failure modes:** voltage dips that trip drives (many drives trip at 90% voltage or less; most dips fall to 60 to 70% for under 20 to 30 cycles, [PG&E][pge-vfd]); breaker trips; UPS battery ageing.
+- **Maintenance:** thermographic survey of switchboards yearly; UPS battery test every six months.
+- **Hazards:** electric shock and arc flash; only authorised electricians work inside.
+
+### Control system
+
+The controls are simulated too; they are listed because they are machines the plant depends on, with their own failures.
+
+| Tag | What it is | What it does |
+| --- | --- | --- |
+| PLC-801 | Process and line controllers | Run the equipment phases, interlocks and the line's drives |
+| SIS-802 | Safety controller | Runs the safety functions independently of PLC-801: R-311 high-high temperature, every high-high level, emergency stops, guard doors and light curtains |
+| SCADA-803 | Operator screens | The plant view: ISA-101 displays and ISA-18.2 alarms |
+| BATCH-804 | Batch manager | ISA-88 recipes, batch control and the electronic batch record |
+| HIS-805 | Historian | Every reading with its time, for trends and reports |
+| CMMS-806 | Maintenance system | Assets, work orders, counters, the maintenance plan and spare parts |
+
+- **Failure modes:** controller power supply failure; network loss to a remote rack (the outputs go to their safe state); historian disk full; a screen frozen.
+- **Maintenance:** controller batteries every three years; backups of every program weekly; a safety-function proof test yearly.
+- **Hazards:** a change to a program or a limit changes what the plant does: changes are made by named people, approved and logged (see [People in the loop](#people-in-the-loop)).
+
+## Failure modes and their limits
+
+Each failure mode below is named with its ISO 14224 failure mode code, so the plant's failure records read like a real plant's. ISO 14224 is sold, not published; the codes come from a maintenance system that uses them ([Tetra Pak failure modes][tetra-modes]) and its mechanisms from the same source ([Tetra Pak mechanisms][tetra-mechanisms]): BRD breakdown, ELP external leak of process medium, ELU external leak of utility medium, INL internal leak, FTS fail to start, STP fail to stop, FTC and FTO fail to close and open, VIB vibration, NOI noise, OHE overheating, PDE parameter deviation, AIR abnormal instrument reading, PLU plugged, SER minor in-service problem, LOO low output, HIO high output, ERO erratic output, UST spurious stop, DOP delayed operation, IHT insufficient heat transfer, NOO no output. Each failure is also given its severity in ISO 14224's words: critical (the function stops at once), degraded (a function is compromised but not lost) or incipient (an imperfection that may grow into a degraded or critical failure) ([ISO 14224 seminar][iso14224-seminar]). The standard places equipment in a nine-level hierarchy (industry, business category, installation, plant, section, equipment unit, subunit, component, part) ([Reliamag][iso14224-hierarchy]), which the maintenance system follows: plant `dish-soap`, sections by area, equipment units by tag.
+
+**How a failure grows in the simulation.** Most failures are wear-driven: a wear variable grows with run hours, cycles or throughput (faster when the machine runs hard or hot), a condition reading is computed from it with measurement noise, and the reading crosses first the warning and then the alarm limit before the machine fails. Some failures are sudden and are drawn at random at their own rate. Every limit below is the one the simulation uses.
+
+**What the limits do.** A warning is a low-priority alarm and lights the machine's amber light. An alarm is a high-priority alarm, lights red if the machine stops, and asks for action now. A trip stops the machine automatically, either through its own protection or through the safety controller, and needs a person to reset it.
+
+### Pumps, agitators and motors
+
+| Machine | Failure mode | Reading | Warning | Alarm | Trip or action | Source |
+| --- | --- | --- | --- | --- | --- | --- |
+| Centrifugal pumps P-113, P-131, P-206, P-501, P-502 | Bearing wear (VIB, degraded) | Bearing housing vibration, mm/s RMS | 5.1 (top of zone B) | 6.4 | 10.6, held 10 s | ISO 10816-7 category II, up to 200 kW, via [Europump][europump] |
+| Lobe pumps P-101, P-111, P-112, P-312, P-322, P-361 | Bearing and timing gear wear (VIB, degraded) | Bearing housing vibration, mm/s RMS | 4.5 (zone B/C boundary) | 5.6 (1.25 × B/C) | 8.9 (1.25 × C/D) | ISO 20816-3 group 2, flexible mounting, and its alarm and trip practice, via [Vibromera][vibromera]; the pumps are below the group's 15 kW floor, so it is a yardstick (*estimate*) |
+| Agitators A-311, A-321 | Gearbox bearing and gear wear (VIB, degraded) | Gearbox vibration, mm/s RMS | 2.8 (B/C) | 3.5 | 5.6 | ISO 20816-3 group 2, rigid, via [Vibromera][vibromera] |
+| Pumps and agitators above 5 kW | Bearing overheating (OHE, degraded) | Bearing temperature, °C | 90 | 100 | 110 | Inside TECO's alarm band of 90 to 110 °C and trip band of 95 to 120 °C for grease-lubricated bearings ([TECO][teco]) |
+| All pumps | Mechanical seal leak (ELP, incipient then degraded) | Seal pot level on double seals; leak detector or round on single seals | Pot level up 10% of span in 24 h (*estimate*) | Pot high level, or a leak seen | Renew the seal | Seals take part in 60.4% of pump failures ([Reliamag][pump-mtbf]); API 682 aims at three years of uninterrupted service, and the 25,000-hour figure is being dropped from it ([TAMU tutorial][api682], [Reliamag][pump-mtbf]) |
+| Centrifugal pumps | Cavitation (NOI, degraded) | NPSH margin ratio from suction pressure and vapour pressure | Below 1.2 | Below 1.1, or head down 3% | Stop and find the suction restriction | Minimum margin ratios of 1.1 to 1.2 for chemical service ([ANSI/HI 9.6.1][hi961]) |
+| Lobe pumps | Worn lobes and clearances (LOO, degraded) | Flow at set speed and viscosity, against new | Down 5% | Down 10% | Overhaul | *Estimate* |
+| All motors | Overload (OHE, degraded) | Motor current, % of full-load current | 105% for 60 s | 110% | Class 10 overload relay (trips in 4 to 10 s at 7.2 times its setting) | [Schneider TeSys][tesys]; warning and alarm *estimates* |
+| A-321 during the SLES step | Gel stall (OHE) | Agitator current against its recipe profile | 15% above profile | 25% above profile | Stop SLES dosing until the current falls | *Estimate*; the gel range is from [Silverson][silverson-sles] |
+| A-311, A-321 | Gear oil ageing (OHE, incipient) | Oil temperature, °C, and hours since the oil change | 85 °C | 95 °C | Change the oil | Mineral oil lasts 2 years or 10,000 hours at 80 °C, and each 10 K hotter roughly halves it ([Flender][flender]); temperatures *estimate* |
+| HS-321 | Rotor and stator wear (LOO, degraded) | Time to reach the target viscosity, against new | 20% longer | 40% longer | Inspect and renew rotor and stator | *Estimate* |
+
+### Tanks, vessels and dosing
+
+| Machine | Failure mode | Reading | Warning | Alarm | Trip or action | Source |
+| --- | --- | --- | --- | --- | --- | --- |
+| Every tank | Overfill (process) | Level, % of span | High, 90% | High-high, 95%, from an independent switch | The safety controller closes the inlet and stops the pump | API 2350: the high-high level is the one alarm it requires, with an automatic overfill system at or above it, levels at least 75 mm apart, proof tested yearly ([PROCESS Worldwide][api2350]) |
+| Every tank with a radar level | Level transmitter drift (AIR, incipient) | Radar level against the mass balance of what went in and out | 2% of span apart | 5% apart | Calibrate | *Estimate* |
+| TK-111 SLES | Cold paste (PDE) | Product temperature | Below 25 °C | Below 20 °C | P-111 blocked below 20 °C | [Texapon N 70 specification][texapon-spec]: poor flow below 20 °C, none below 10 °C |
+| TK-112 LABSA | Heating loss or overheating (PDE) | Product temperature | Below 30 or above 45 °C | Below 25 or above 50 °C | Heating valve closes above 50 °C | Storage at 30 to 40 °C ([LABSA data sheet][labsa]); limits *estimate* |
+| TK-113 caustic | Heat tracing failure (FTF) | Product and line temperature, tracing current | Below 20 °C | Below 15 °C | P-113 blocked below 15 °C | A 51% solution starts to crystallise at 12.3 °C and a 52.6% one at about 22 °C ([Wikipedia][naoh-wiki]); limits *estimate* |
+| R-311 | Jacket fouling (IHT, degraded) | Heat transfer coefficient UA from glycol flow and the four temperatures, against clean | 85% of clean | 75% of clean | Clean the jacket | *Estimate*; Alfa Laval cleans exchangers on monitored condition, not a fixed interval ([Alfa Laval][phe-alfa]) |
+| R-311 | Temperature excursion while dosing acid (process) | TT-311A and TT-311B | 45 °C, acid slows | 55 °C, acid stops | 60 °C, the safety controller closes both acid valves | *Estimate* (see step 8 of [Process steps](#process-steps)); runaway protection by independent trips ([HSE][hse-reaction]) |
+| R-311 | Temperature sensor drift (AIR) | TT-311A against TT-311B | 1.0 °C apart | 2.0 °C apart | Calibrate both | *Estimate* |
+| WD-301 | Coriolis meter zero drift (AIR, incipient) | Metered mass against the receiving vessel's load cells, per charge | 0.5% apart | 1.0% apart | Verify the meter, re-zero | *Estimate* |
+| WD-301 and WT-321 | Load cell drift (AIR, incipient) | Check against a test weight or a metered water charge | Half the allowed error | The allowed error | Recalibrate | OIML R76 class III allowed errors of ±0.5e to ±1.5e at verification, twice that in service ([OIML R76-1][oiml-r76]) |
+| WD-301 | Control valve stiction (ERO, incipient) | Dead band from the controller output and valve position | Above 1% | Above 2% | Overhaul the valve | ISA-75.25.01 dead band and the 0.2% step test ([AIChE, Beall][stiction]); limits *estimate* |
+| WD-301 | Block valve passing (INL, degraded) | Meter counts flow with the route closed | Any flow over 2 kg per hour | Over 10 kg per hour | Lock out and repair the valve | *Estimate* |
+
+### Instruments and filters
+
+| Machine | Failure mode | Reading | Warning | Alarm | Trip or action | Source |
+| --- | --- | --- | --- | --- | --- | --- |
+| AT-311, AT-324 pH probes | Electrode ageing (AIR, incipient) | Slope and offset at calibration | Slope below 92% or offset beyond ±20 mV | Slope below 85% or offset beyond ±30 mV | Replace the electrode | A new probe reads in the upper 90s; replace in the mid-to-low 80s or beyond ±30 mV ([Yokogawa][ph-yokogawa]) |
+| AT-311, AT-324 | Reference junction fouling (AIR) | Reference impedance | Above 30 kΩ | Above 100 kΩ | Clean or replace | Clean under 10 to 15 kΩ, drifting at 30 to 35 kΩ, in error above 100 kΩ ([Yokogawa][ph-yokogawa]) |
+| AT-323 viscometer | Drift against the lab (AIR) | Inline reading against the lab's Brookfield reading of the same sample | 5% apart | 10% apart | Recalibrate | *Estimate* |
+| F-331 bag filter | Bag loading (PLU, incipient) | Differential pressure above clean, bar | 0.7 | 1.0 | Change the bag | Bags are spent at about 1 bar (15 psid, [Rosedale][rosedale]) and never above 25 psi ([Schroeder][schroeder]); a thick liquid raises the pressure drop by its viscosity ([Pall][pall]), so the clean value is taken at the start of each batch |
+| F-331 | Bag burst (BRD, critical) | Differential pressure falls suddenly to near zero | | Fall of 0.3 bar in a minute | Stop P-322; quality holds the batch | *Estimate* |
+| DA-341 | Vacuum pump wear (LOO, degraded) | Vacuum, bar gauge | Above -0.7 | Above -0.5 | Overhaul the pump | *Estimate* |
+
+### Water treatment
+
+| Machine | Failure mode | Reading | Warning | Alarm | Trip or action | Source |
+| --- | --- | --- | --- | --- | --- | --- |
+| F-201 | Bed plugging (PLU) | Differential pressure, bar | 1.0, backwash due | 1.2 after a backwash | Inspect the media | Backwash at 1.0 to 1.2 bar or every 24 h ([Chemical Engineering][mmf-backwash]) |
+| SF-202 | Hardness breakthrough (PDE) | Outlet hardness, mg/L as CaCO3 | 1 | 2 | Regenerate early; check the brine | Regenerate at about 90% of rated capacity ([Solenis][softener]); limits *estimate* |
+| RO-203 | Membrane fouling (LOO, degraded) | Normalised permeate flow, against the start-up value | Down 10% | Down 20% | Clean in place | Clean at a 10% fall; waiting for 30% makes cleaning very difficult ([Water Technology][ro-cleaning]) |
+| RO-203 | Rising salt passage (PDE) | Permeate conductivity, against the start-up value | 1.5 times | 2 times, or above 20 µS/cm | Permeate to drain, clean or replace membranes | Salt passage up 5 to 10% is a cleaning trigger ([Water Technology][ro-cleaning]); limits *estimate* |
+| UV-204 | Lamp ageing or sleeve fouling (LOO) | UV intensity, % of a new lamp | 80% | 70% | Water to drain; clean the sleeve or change the lamp | Alarm below 70% of a new lamp's output ([Wyckomar][uv-wyckomar]) |
+| TK-205 loop | Biofilm (PDE) | Weekly microbe count, CFU/mL | 50 | 100 | Sanitise the loop; quality reviews batches made since the last good count | Action level 100 CFU/mL ([Lab Manager][usp-water]) |
+
+### Packaging line
+
+| Machine | Failure mode | Reading | Warning | Alarm | Trip or action | Source |
+| --- | --- | --- | --- | --- | --- | --- |
+| FL-403 | Nozzle valve seal wear (ERO, degraded) | Standard deviation of fill weight over the last 60 bottles, g | 2.0 | 3.0 | Change the nozzle seals | Normal 1.0 g (*estimate*); limits *estimate* |
+| FL-403 | Weigh cell drift (AIR) | Head weight against the checkweigher, per head | 1.0 g apart | 2.0 g apart | Calibrate the head | *Estimate* |
+| CP-404 | Chuck insert wear (PDE, degraded) | Application torque, in·lb, mean of the last 60 caps | Below 12.5 or above 17.5 | Below 12 or above 18 | The capper stops after five low-torque bottles in a row from one head | Application torque 13 to 17 in·lb for a 28 mm cap on a plastic bottle ([eBottles][ebottles]); limits *estimate* |
+| CP-404 | Removal torque out of range (PDE) | Quality's removal torque test, in·lb | | Below 6 after 24 h | Hold the line's output since the last good test | Removal torque is about half the application torque ([Enercon][enercon]); 6 to 8 in·lb after 24 h ([eBottles][ebottles]) |
+| CP-404 | Cap chute jam (SER) | Cap-present sensor gaps | 3 in 10 minutes | 6 in 10 minutes | Minor stop | *Estimate* |
+| LB-405 | Placement drift and misfeeds (ERO) | Placement error, mm; misfeeds per 1,000 | Beyond ±0.5 mm, or 2 per 1,000 | Beyond ±0.8 mm, or 3 per 1,000 or 3 in a row | Stop and clean the sensors | Placement within ±0.5 mm ([UNITEC-D labeller guide][unitec-label]); the rest *estimate* |
+| CD-406 | Print missing or unreadable (NOO) | Vision code read rate | Below 99.5% | Below 99% | Stop; reprint check | *Estimate* |
+| CD-406 | Core due (incipient) | Core hours | 13,000 | 14,000 | Service the core | Up to 14,000 hours core life, with an alert when due ([Videojet 1000 Line][videojet]) |
+| CW-407 | Zero or span drift (AIR) | Test pack weight against its known weight | 0.3 g | 0.5 g | Recalibrate; hold output since the last good check | Test pack checks at each shift start and changeover ([Thermo Fisher][checkweigher]); limits *estimate* |
+| CW-407 | Reject failure (FTF, critical) | Reject confirmation sensor | | One failed confirmation | Line stops | Fail-safe design (*estimate*) |
+| VI-408 | False rejects (ERO) | Rejects later found good, % | 0.5% | 1% | Clean, check the lighting and reference | *Estimate* |
+| CV-409 | Jam (SER) | Photoeye blocked | | Blocked over 3 s | Conveyor stops; minor stop | *Estimate* |
+| CV-409 | Chain wear (STD, incipient) | Chain elongation, % | 2% | 3% | Replace the chain | *Estimate* |
+| CE-410, CS-412 | Glue too cold (PDE) | Hot-melt temperature, °C | 10 °C below setpoint | 20 °C below setpoint | Stop; cases not glued go to reject | *Estimate* |
+| PZ-413 | Vacuum loss (LOO, degraded) | Gripper vacuum, bar gauge | Above -0.5 | Above -0.4 | Robot stops before lifting | The gripper is rated at -0.6 bar (*snippet only*); limits *estimate* |
+| SW-414 | Film breaks (SER) | Breaks per roll | 3 | 7 | Clean the pre-stretch rollers, check film and settings | 3 to 7 breaks a roll is typical on high-speed wrappers ([Lantech][lantech]) |
+
+### Utilities
+
+| Machine | Failure mode | Reading | Warning | Alarm | Trip or action | Source |
+| --- | --- | --- | --- | --- | --- | --- |
+| AC-701 | Overheating (OHE) | Discharge temperature, °C | 100 | 105 | 109, compressor shuts down | High-temperature switch at 109 °C ([Ingersoll Rand manual][ir-manual]); causes are ambient, ventilation, oil level, dirty coolers and overdue filters ([Atlas Copco][ac-overheat]); warning and alarm *estimate* |
+| AD-702 | Wet air (PDE) | Pressure dew point, °C | Above +5 | Above +7 | Change to the standby dryer | ISO 8573-1 class 4 is +3 °C ([Atlas Copco][iso8573]); limits *estimate* |
+| CH-711 | Low glycol flow (LOO) | Glycol flow, % of design | Below 70% | Below 50% | Chiller inhibited (non-latching) | Loss of flow is a non-latching inhibit on the reference chiller ([Trane CVGF][trane]); limits *estimate* |
+| CH-711 | Freezing glycol (process) | Leaving glycol temperature, °C | 3 | 2 | Freeze thermostat stops the chiller, pump keeps running | [Trane CVGF][trane]; temperatures *estimate* |
+| E-722 | Fouling (IHT, degraded) | Pressure drop against clean; approach temperature against clean | 1.3 times, or 2 °C | 1.5 times, or 4 °C | Clean | Watch pressure drop, service at least every six months ([Paul Mueller][phe-mueller]); limits *estimate* |
+| CIP-501 | Weak caustic (PDE) | Supply conductivity converted to concentration | 0.1% below setpoint | 0.2% below setpoint | Step fails and repeats | About 40 mS/cm for 1% caustic at 25 °C ([ABB][abb-cip]); limits *estimate* |
+| CIP-501 | Return too cold (PDE) | Return temperature, °C | Below 70 | Below 65 | Step time restarts | *Estimate*, from the 70 to 85 °C caustic step ([Tractian CIP][tractian-cip]) |
+| EL-731 | Voltage dip (process) | Supply voltage, % of nominal | Below 90% | Below 70% | Drives trip; everything stays stopped until restarted by a person | Many drives trip at 90%; most dips fall to 60 to 70% for under 20 to 30 cycles ([PG&E][pge-vfd]); the SEMI F47 ride-through is 50% for 200 ms, 70% for 0.5 s and 80% for 1 s ([PG&E bulletin][pge-sag]) |
+| WW-601 | pH out of range (PDE) | Outlet pH | Below 6.5 or above 8.5 | Below 6 or above 9 | Discharge stops | pH 6 to 9 ([40 CFR 417.162][cfr417]) |
+
+### Published failure rates
+
+Few failure rates are published openly. Running motor-driven pumps fail to run about 3.5 times in a million hours in a nuclear plant survey that counts only complete failures ([INL][inl-pumps]); chemical plant pumps reach only 50 to 60% of refinery pump life, and ANSI process pumps average 2.5 years between failures, 4.5 at the best plants ([Reliamag][pump-mtbf]). Large motors failed 0.0714 times per unit-year in an IEEE survey ([Reliamag][motor-mtbf]). The simulation draws its sudden failures from these where they exist and from *estimates* elsewhere (screw compressors 50 to 150, positive displacement pumps 20 to 100 and agitator gearboxes 5 to 20 failures in a million hours).
+
+## Planned maintenance
+
+Planned maintenance comes due by run hours, cycles or the calendar, whichever is first, and raises a work order a set time ahead (a week for calendar tasks, 10% of the interval for hours and cycles, *estimate*). Condition-based tasks come due when a reading crosses its warning limit (see the tables above). Each task names who does it.
+
+| Interval | Machine | Task | By | Source |
+| --- | --- | --- | --- | --- |
+| Each shift | Packaging line | Clean guides, sensors and lenses; checkweigher reject test with a test pack, 20 passes | Operator | [Thermo Fisher][checkweigher] |
+| Each shift | All pumps with seals | Seal and leak round | Operator | *Estimate* |
+| Hourly and at each changeover | CP-404 | Torque audit of every head | Quality | *Estimate* |
+| Daily or at each product change | CW-407 | Calibration | Quality | [Thermo Fisher][checkweigher] |
+| Every 24 h or at 1.0 to 1.2 bar | F-201 | Backwash (automatic) | Automatic | [Chemical Engineering][mmf-backwash] |
+| Weekly | AT-311, AT-324 | Two-point pH calibration | Technician | *Estimate*; Yokogawa calibrates at most monthly in clean service ([Yokogawa][ph-yokogawa]) |
+| Weekly | TK-205 loop | Microbe samples at each point of use | Quality | [Lab Manager][usp-water] |
+| Weekly | Eyewash and safety showers | Activate each | Operator | [ISEA][eyewash] |
+| Every 40 h of running | LB-405 | Clean the adhesive roller | Operator | [UNITEC-D labeller guide][unitec-label] |
+| Every 200 h | LB-405 | Clean the peel edge | Operator | [UNITEC-D labeller guide][unitec-label] |
+| Every 500 h | LB-405 | Calibrate the sensors | Technician | [UNITEC-D labeller guide][unitec-label] |
+| Every 500 h | CE-410, PK-411 | Change suction cups | Technician | *Estimate* |
+| Monthly | UV-204 | Clean the quartz sleeve | Technician | [UNH][uv-guide] |
+| Monthly | TK-205 loop | Hot-water sanitisation at 80 °C | Technician | *Estimate* |
+| Monthly | All pumps and agitators above 5 kW | Vibration route | Technician | *Estimate* |
+| Monthly | PZ-413 cell | Test the gate switch and light curtain | Technician | *Estimate* |
+| Every 1,000 h | LB-405 | Full audit | Technician | [UNITEC-D labeller guide][unitec-label] |
+| Every 1,000 h | PZ-413 | Change gripper cups | Technician | *Estimate* |
+| Every 2,000 h or yearly | AC-701 | Coolant filter, separator, air filter; check the 109 °C switch | Technician | [Ingersoll Rand manual][ir-manual] |
+| Every 2,000 h | FL-403 | Nozzle seals | Technician | *Estimate* |
+| Every 2,000 h | U-115 | Diaphragm pump diaphragms | Technician | *Estimate* |
+| Every 1.5 million cycles | CP-404 | Chuck inserts | Technician | *Estimate* |
+| Quarterly | CH-711 | Clean condenser coils | Technician | *Estimate* |
+| Every six months | E-722 | Inspect, clean on condition | Technician | [Paul Mueller][phe-mueller] |
+| Every six months | U-101 | Coupling seals | Technician | *Estimate* |
+| Every 8,000 h or two years | AC-701 | Coolant change | Technician | [Ingersoll Rand manual][ir-manual] |
+| Every 8,000 to 10,000 h or yearly | UV-204 | Lamp | Technician | [UNH][uv-guide], [Sanitron][uv-sanitron] |
+| Every 10,000 h or two years | A-311, A-321 | Gear oil (mineral) | Technician | [Flender][flender] |
+| About 11,000 h | Motors with 6314 bearings | Regrease, halved in hostile conditions | Technician | [EC&M][regrease] |
+| Up to 14,000 h | CD-406 | Core service | Technician | [Videojet 1000 Line][videojet] |
+| Every 16,000 h or four years | AC-701 | Motor bearings | Technician | [Ingersoll Rand manual][ir-manual] |
+| Yearly | All instruments that judge product | Calibration with a certificate | Technician | *Estimate* |
+| Yearly | All safety functions | Proof test, and lockout procedures inspected | Technician and supervisor | [API 2350][api2350], OSHA 1910.147(c)(6) ([OSHA][osha-loto]) |
+| Yearly | WD-301 valves | Stroke test and signature | Technician | [AIChE, Beall][stiction] |
+| Yearly | U-101 hoses | Pressure test | Technician | *Estimate* |
+| Every two years | Bulk, holding and process vessels | Internal inspection under a confined-space permit | Technician and supervisor | *Estimate* |
+| Three to five years | RO-203 | Membranes | Technician | *Estimate* |
+| On condition | Seals, bags, RO cleaning, E-722 cleaning, chains | When the reading crosses its warning limit | Technician | Tables above |
+
+## Downtime by cause
+
+The packaging line's OEE follows the usual definitions ([OEE.com][oee-calc]): availability is run time over planned production time, performance is ideal cycle time times total count over run time, and quality is good count over total count. Only time with no intention to run (breaks, no orders) is left out of planned production time; planned stops such as cleaning and changeovers count as availability losses. Six big losses sort what remains ([OEE.com][oee-losses]). The 85% often called world class (90% availability, 95% performance, 99% quality) comes from discrete manufacturing; most plants are nearer 60% ([OEE.com][oee-world]).
+
+Every minute a machine is not making good product is booked to one cause, so downtime by cause and by machine adds up to the time lost.
+
+| Cause | When it applies | OEE loss | Who ends it |
+| --- | --- | --- | --- |
+| Planned maintenance | A planned work order with the machine locked out | Availability | Technician, then operator sign-off |
+| Cleaning and changeover | CIP, a product or bottle size change | Availability (setup) | Operator, CIP skid |
+| Calibration | An instrument that judges product is being calibrated or verified | Availability | Technician or quality |
+| Breakdown | A failure stopped the machine and repair has started | Availability (equipment failure) | Technician |
+| Waiting for a technician | A work order is raised but no technician has taken it | Availability (counted with the breakdown, shown apart) | Supervisor sets priority |
+| Waiting for a spare part | The repair needs a part that is not in stock | Availability (counted with the breakdown, shown apart) | Stores, supplier |
+| Minor stop | A stop under 5 minutes that an operator clears (jams, misfeeds) | Performance (idling and minor stops) | Operator |
+| Reduced speed | Running below the ideal rate | Performance | Operator |
+| Starved | The machine is ready but nothing reaches it from upstream | Not the machine's own loss; booked to the upstream cause | Whoever ends the upstream cause |
+| Blocked | The machine is ready but cannot pass product on | Not the machine's own loss; booked to the downstream cause | Whoever ends the downstream cause |
+| Quality hold | No released product to fill, or output held by quality | Availability | Quality |
+| Rejects and rework | Bottles rejected at the checkweigher or vision, or start-up rejects | Quality | Operator, quality |
+
+Packaging machines follow the PackML state model, in which a machine is held when its own trouble stops it and suspended when it is starved or blocked from outside ([OPC UA PackML][packml-states], [Beckhoff PackML][packml-beckhoff]), so each stop falls to its cause without anyone typing it. The PackML counters for processed and defective product and the first stop reason ([OPC 30050][packtags]) give the OEE.
+
+## Maintenance signals, stack lights and alarms
+
+### What every machine shows
+
+Every machine carries:
+
+- **A stack light** with green for running, amber for needs attention (a warning, a minor stop, or starved or blocked), red for stopped or faulted (a trip, an emergency stop, a breakdown) and blue for needs a person (waiting for a technician, a reset, a sign-off or a quality decision). These are the common colour codes, based on IEC 60073 ([Wikipedia, stack light][stack-light]); blue is IEC 60073's colour for a mandatory action. Only one colour is lit at a time, chosen in that order of precedence: red, blue, amber, green.
+- **Its counters**: run hours, cycles or throughput since the last service of each maintainable part, and the interval it is due at.
+- **Its condition readings** with their warning and alarm limits, trend and the normal band.
+- **Its state**: running, stopped, held or suspended for packaging machines, the ISA-88 state of a batch unit, or locked out.
+- **Its work orders and its failure history**.
+
+### Alarms
+
+The plant's alarms follow ISA-18.2 (IEC 62682), read through its makers' and users' published summaries:
+
+- **States**: normal; unacknowledged; acknowledged; returned to normal but unacknowledged; latched (unacknowledged and acknowledged); shelved; suppressed by design; out of service ([ICONICS][iconics-states]). An unacknowledged alarm sounds, shows its colour and symbol and blinks; once acknowledged it keeps its colour and symbol and stops blinking ([Siemens 2010][siemens-2010]). Shelved, suppressed and out-of-service alarms are still evaluated, just not shown ([OPC UA Part 9][opc-alarms]).
+- **Shelving**: the operator may shelve an alarm only with a reason and for a set time, after which it returns by itself; the plant lists every shelved alarm. Shelving is required control system functionality in the 2016 edition ([exida][exida-shelving]), the reason entry gives traceability ([Siemens 2021][siemens-2021]), and a time limit is the engineering control that keeps shelving honest ([IChemE][icheme-alarms]).
+- **Suppressed by design**: consequential alarms are suppressed by plant state, for example a pump's low flow after the pump has tripped, or by batch phase ([Siemens 2010][siemens-2010]).
+- **Out of service**: only with a documented reason and an interim measure, and tested before it returns ([Siemens 2010][siemens-2010]).
+- **Flood**: more than 10 alarms in 10 minutes for one operator; the flood ends when the rate falls below 5 in 10 minutes ([IChemE][icheme-alarms]). In a flood the alarm list sorts by priority and the plant view shows the first alarm of the flood.
+- **Targets**, measured over at least 30 days: about 1 alarm per 10 minutes per operator (6 an hour, 150 a day) as acceptable, 2 per 10 minutes as the most that is manageable; under 1% of time in flood; no chattering alarms; fewer than 5 stale alarms (active over 24 hours) a day; priorities split about 80% low, 15% medium and 5% high ([Siemens 2010][siemens-2010], [Yokogawa][yokogawa-alarms]). The simulation reports these figures, so a plant design that floods its operator shows it.
+- **Priorities on screen**: the plant uses three. High (red, a square marked 1), medium (amber, a triangle marked 2) and low (teal, a diamond marked 3). Shape, number and colour together mean colour is never the only cue, as ISA-101 asks ([ISA, high-performance HMI][isa-hphmi]); Ignition's high-performance symbols use the same red square and amber triangle ([Ignition][ignition-hphmi]).
+- **Changes**: every change to a limit, priority or suppression is made by a named person, approved, and logged with the old and new value ([Siemens 2021][siemens-2021]).
+
+### Work orders
+
+A work order is raised by an alarm, by a counter or date coming due, or by an operator's call. It moves through requested, taken, locked out, repaired, tested, signed off and closed, and records its failure mode, mechanism and cause in ISO 14224 terms, the parts used, the labour hours and who did each step and when. The technician's lockout follows OSHA 1910.147: prepare, shut down, isolate, apply each person's own lock, release stored energy, verify isolation; each lock is removed by the person who applied it; a group lockout has each person put their own lock on the group device ([OSHA][osha-loto]).
+
 ## Sources
 
 Formulation and process:
@@ -186,6 +911,82 @@ Formulation and process:
 - [Tractian, clean-in-place][tractian-cip]
 - [ABB, conductivity measurement in CIP][abb-cip]
 
+Machines and their makers' data:
+
+- [Silverson, batch mixers technical information][silverson-batch]
+- [Chemical Engineering, backwash tuning for sand filtration][mmf-backwash]
+- [Chemical Processing, sodium softening][softening]
+- [Solenis, troubleshooting softener capacity][softener]
+- [Water Technology, membrane cleaning and normalisation of reverse osmosis][ro-cleaning]
+- [University of New Hampshire, UV lamps and sleeves][uv-guide]
+- [Sanitron S17A UV steriliser manual][uv-sanitron]
+- [Wyckomar, UV monitor manual][uv-wyckomar]
+- [Atlas Copco, ISO 8573-1 compressed air classes][iso8573]
+- [Atlas Copco, compressor overheating][ac-overheat]
+- [Ingersoll Rand, rotary screw compressor manual][ir-manual]
+- [Trane CVGF chiller, standard protections][trane]
+- [CDC, Legionella in cooling towers][cdc-legionella]
+- [Paul Mueller, plate heat exchanger maintenance][phe-mueller]
+- [Alfa Laval, cleaning gasketed plate heat exchangers][phe-alfa]
+- [BW Packaging, Hema QCARE weigh filler][hema]
+- [UNITEC-D, labelling machine maintenance][unitec-label]
+- [Videojet 1000 Line continuous inkjet][videojet]
+- [Thermo Fisher, checkweigher performance][checkweigher]
+- [eBottles, application and removal torque][ebottles]
+- [Enercon, application and removal torque][enercon]
+- [Lantech, film breaks on stretch wrappers][lantech]
+- [40 CFR 417.162, soap and detergent effluent limits][cfr417]
+- [PG&E, drive trips on voltage sags][pge-vfd]
+- [PG&E, power quality bulletin on SEMI F47][pge-sag]
+
+Failure modes, limits and maintenance intervals:
+
+- [Tetra Pak maintenance system, ISO 14224 failure modes][tetra-modes]
+- [Tetra Pak maintenance system, failure mechanisms][tetra-mechanisms]
+- [Selvik and Isaksen, ISO 14224 seminar][iso14224-seminar]
+- [Reliamag, asset hierarchy in a maintenance system][iso14224-hierarchy]
+- [Europump, guidelines on pump vibration][europump]
+- [Vibromera, ISO 20816-3 zones][vibromera]
+- [TECO-Westinghouse, RTD alarm and trip settings][teco]
+- [Reliamag, pump reliability and MTBF statistics][pump-mtbf]
+- [Texas A&M Turbomachinery Laboratory, API 682 tutorial][api682]
+- [ANSI/HI 9.6.1-2017, NPSH margin][hi961]
+- [Schneider Electric, TeSys overload relays][tesys]
+- [Siemens Flender B3..E gear unit manual][flender]
+- [EC&M, motor bearing relubrication][regrease]
+- [OIML R76-1, non-automatic weighing instruments][oiml-r76]
+- [Beall, control valve performance, AIChE][stiction]
+- [Yokogawa, pH troubleshooting][ph-yokogawa]
+- [Rosedale, when to replace a filter bag][rosedale]
+- [Schroeder, liquid bag elements][schroeder]
+- [Pall, Poly-Fine II cartridges][pall]
+- [INL, motor-driven pumps component performance][inl-pumps]
+- [Reliamag, large motor reliability studies][motor-mtbf]
+- [Wikipedia, sodium hydroxide][naoh-wiki]
+- [HSE, reaction control measures][hse-reaction]
+- [PROCESS Worldwide, API 2350 overfill protection][api2350]
+- [OSHA 29 CFR 1910.147, lockout/tagout][osha-loto]
+- [ISEA, emergency eyewash and shower equipment][eyewash]
+
+Downtime, OEE, stack lights and alarms:
+
+- [OEE.com, calculating OEE][oee-calc]
+- [OEE.com, six big losses][oee-losses]
+- [OEE.com, world-class OEE][oee-world]
+- [OPC UA PackML, state machine][packml-states]
+- [Beckhoff, PackML overview][packml-beckhoff]
+- [OPC 30050 PackML, PackTags][packtags]
+- [Wikipedia, stack light][stack-light]
+- [ICONICS, alarm state transition diagram][iconics-states]
+- [Siemens, setting a new standard in alarm management (2010)][siemens-2010]
+- [Siemens, alarm management white paper (2021)][siemens-2021]
+- [OPC UA Part 9, alarms and conditions][opc-alarms]
+- [exida, the alarm shelving ebook][exida-shelving]
+- [IChemE Safety Centre, lead metrics for alarm rationalisation][icheme-alarms]
+- [Yokogawa, implementing alarm management per ISA-18.2][yokogawa-alarms]
+- [ISA, the high-performance HMI][isa-hphmi]
+- [Ignition, high-performance HMI techniques][ignition-hphmi]
+
 [us6897187]: https://patents.google.com/patent/US6897187B2/en
 [us11884898]: https://patents.google.com/patent/US11884898B2/en
 [us11160741]: https://patents.google.com/patent/US11160741B2/en
@@ -207,3 +1008,70 @@ Formulation and process:
 [cptc-water]: https://cptclabs.com/?p=3822
 [tractian-cip]: https://tractian.com/en/glossary/clean-in-place-cip
 [abb-cip]: https://library.e.abb.com/public/96a860fcfa48bb14c12569580054601a/AG_CIP.pdf
+[silverson-batch]: https://silverson.com/images/uploads/products/Silverson-Batch-Mixer-Technical-Info.pdf
+[mmf-backwash]: https://chemengonline.com/backwash-tuning-for-reliable-sand-filtration
+[softening]: https://www.chemicalprocessing.com/utilities-energy/water-steam/article/55380508/sodium-softening-the-workhorse-of-industrial-boiler-makeup-water-treatment
+[softener]: https://www.solenis.com/en/resources/blog/troubleshooting-water-softener-capacity-problems/
+[ro-cleaning]: https://www.watertechonline.com/home/article/14171304/membrane-cleaning-fundamentals-cleaning-criteria-and-normalization-of-reverse-osmosis-systems
+[uv-guide]: https://www.unh.edu/wttac/WTTAC_Water_Tech_Guide_Vol2/uv_lampnsleeve.html
+[uv-sanitron]: https://www.manualslib.com/manual/1162453/Sanitron-S17a.html?page=8
+[uv-wyckomar]: https://cdn.shopify.com/s/files/1/0808/5553/1840/files/Wyckomar_UVMonitorManual-V3.pdf
+[iso8573]: https://www.atlascopco.com/en-pk/compressors/air-compressor-blog/understanding-iso-classes-for-compressed-air-quality
+[ac-overheat]: https://www.atlascopco.com/en-uk/compressors/air-compressor-blog/compressor-overheating
+[ir-manual]: https://marine.manualsonline.com/manuals/mfg/ingersollrand/80445364.html?p=35
+[trane]: https://www.manualslib.com/manual/181063/Trane-Cvgf.html?page=16
+[cdc-legionella]: https://www.cdc.gov/control-legionella/php/toolkit/cooling-towers-module.html
+[phe-mueller]: https://www.paulmueller.com/academy/good-maintenance-habits-for-plate-heat-exchangers
+[phe-alfa]: https://www.alfalaval.com/en-us/microsites/gasketed-plate-heat-exchangers/service/cleaning/
+[hema]: https://www.bwpackaging.com/products/rigid-filling/fillers-liquid-viscous/hema-qcare
+[unitec-label]: https://www.unitecd.com/en/precision-maintenance-guide-labeling-machine-sensor-adjustment-peeling-edge-optimization-and-adhesive-roller-cleaning/
+[videojet]: https://global.videojet.com/wp-content/uploads/dam/pdf/NA%20-%20English/Brochure/br-1000-line-us.pdf
+[checkweigher]: https://www.thermofisher.com/blog/food/10-tips-for-top-checkweigher-performance/
+[ebottles]: https://ebottles.com/blogs/articles/application-and-removal-torque-guidelines
+[enercon]: https://www.enerconind.com/sealing/library-resource/understanding-application-removal-torque/
+[lantech]: https://www.lantech.com/7-reasons-film-breaks-on-a-stretch-wrapper-and-why-you-should-care/
+[cfr417]: https://www.law.cornell.edu/cfr/text/40/417.162
+[pge-vfd]: https://PGE.com/assets/pge/docs/contact-us/report-an-issue/VFDSag_Impact_Mitigation.pdf
+[pge-sag]: https://PGE.com/assets/pge/docs/contact-us/report-an-issue/Power_Quality_Bulletin_Issue3.pdf
+[tetra-modes]: https://maintenance.tetrapak.com/service/tpms/help/b-features/ampc/maintenance-plan-development/failure-analysis-configuration/failure-modes/failure-modes.html
+[tetra-mechanisms]: https://maintenance.tetrapak.com/service/tpms/help/b-features/ampc/maintenance-plan-development/failure-analysis-configuration/failure-mechanisms/failure-mechanisms.html
+[iso14224-seminar]: https://standard.no/globalassets/fagomrader-sektorer/petroleum/stavanger/1350-2016-04-26-iso-seminar-iso-14224-presentation-by-selvik-and-isaksen.pdf
+[iso14224-hierarchy]: https://reliamag.com/guides/how-to-build-asset-hierarchy-cmms/
+[europump]: https://www.europump.net/files/Publications/Guides/Guidelines%200n%20Pump%20Vibration%20First%20edition%20Final%20July%202013.pdf
+[vibromera]: https://vibromera.eu/glossary/iso-20816-3
+[teco]: https://www.tecowestinghouse.com/Stock_Motor_PDF/RTD_Alarm_Trip_Settings.pdf
+[pump-mtbf]: https://reliamag.com/topics/guides/pump-reliability-mtbf-statistics
+[api682]: https://turbolab.tamu.edu/wp-content/uploads/2018/08/Tutorial_10.pdf
+[hi961]: https://law.resource.org/pub/us/cfr/ibr/inc/ansi/ansi.hi.9.6.1.2017.pdf
+[tesys]: https://images.kempstoncontrols.com/page_assets/manu_landing/schneider/TeSys%20Overload%20Relays.pdf
+[flender]: https://manualslib.com/manual/1621116/Siemens-Flender-B3-E-Series.html?page=88
+[regrease]: https://www.ecmweb.com/maintenance-repair-operations/motors/article/21269810/best-practices-for-electric-motor-bearing-relubrication
+[oiml-r76]: https://www.oiml.org/en/files/pdf_r/r076-1-e06.pdf
+[stiction]: https://www.aiche.org/sites/default/files/community/291721/aiche-community-site-page/3556681/2243sptcbeall.pdf
+[ph-yokogawa]: https://www.yokogawa.com/us/library/resources/media-publications/succeed-at-ph-troubleshooting/
+[rosedale]: https://www.rosedaleproducts.com/when-to-replace-a-filter-bag-i-56.html
+[schroeder]: https://catalog.schroederindustries.com/Asset/PPM_catalogPgs_F.pdf
+[pall]: https://www.pall.com/content/dam/pall/chemicals-polymers/literature-library/non-gated/PolyFineII.pdf
+[inl-pumps]: https://nrcoe.inl.gov/publicdocs/CompPerf/mdp-2011.pdf
+[motor-mtbf]: https://reliamag.com/articles/large-motor-reliability-studies/
+[naoh-wiki]: https://en.wikipedia.org/wiki/Sodium_hydroxide
+[hse-reaction]: https://www.hse.gov.uk/comah/sragtech/techmeasreaction.htm
+[api2350]: https://www.process-worldwide.com/reducing-the-risk-of-overfillswhat-you-should-consider-now-a-f3e6e57af890592a3bee703829163984/
+[osha-loto]: https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.147
+[eyewash]: https://safetyequipment.org/emergency-eyewash-shower-equipment/
+[oee-calc]: https://www.oee.com/calculating-oee/
+[oee-losses]: https://www.oee.com/oee-six-big-losses/
+[oee-world]: https://www.oee.com/world-class-oee/
+[packml-states]: https://reference.opcfoundation.org/v104/PackML/v100/docs/6.3.8
+[packml-beckhoff]: https://beckhoff-usa-community.github.io/SPT-Libraries/Getting_Started/PackML%20Overview.html
+[packtags]: https://reference.opcfoundation.org/specs/OPC-30050/6.3.4
+[stack-light]: https://en.wikipedia.org/wiki/Stack_light
+[iconics-states]: https://documentation.iconics.com/v10.97.3/Content/Alarming/Alarm%20Server/Alarm%20References/alarm-state-transition-diagram.htm
+[siemens-2010]: https://cache.industry.siemens.com/dl/files/836/109772836/att_1002094/v1/WP_Alarm_Management_ISA_18.pdf
+[siemens-2021]: https://assets.new.siemens.com/siemens/assets/api/uuid:234f1026-298f-49dc-8961-0c5223c38588/white-paper-alarm-management-2021-final.pdf
+[opc-alarms]: https://reference.opcfoundation.org/Core/Part9/4.8
+[exida-shelving]: https://www.exida.com/Resources/Whitepapers/the-alarm-shelving-ebook
+[icheme-alarms]: https://www.icheme.org/media/17392/lc-0151_21-lead-process-safety-metrics-alarm-rationalisation-final.pdf
+[yokogawa-alarms]: https://www.yokogawa.com/in/library/resources/media-publications/implementing-alarm-management-per-the-ansi-isa-182-standard-control-engineering/
+[isa-hphmi]: https://www.isa.org/web/acom/article/the-high-performance-hmi
+[ignition-hphmi]: https://docs.inductiveautomation.com/docs/8.3/ignition-modules/vision/common-tasks-in-vision/high-performance-hmitechniques
