@@ -100,6 +100,7 @@ Read these before scoping significant work:
 6. [Project files](docs/project-files.md), [Wiring and electronics MVP](docs/wiring-electronics.md), and [Local solver execution and readiness](docs/local-solver-execution.md) - current boundary docs for major product surfaces.
 7. [Validation policy](docs/validation.md) - local and CI validation requirements.
 8. [Reference design catalog](docs/reference-design-catalog.md), [Integration adapter plan](docs/integrations/README.md), [Dependency license verification](docs/dependency-license-verification.md), and [Open-source integration candidates](docs/open-source-integrations.md) - source, license, and future adapter constraints.
+9. [Dish soap plant](docs/dish-soap-plant.md) - research and design basis for a planned simulated dish soap plant: recipe and mass balance, machine data sheets, failure limits, maintenance, quality, safety, roles, and how it maps onto the shared plant simulation layer.
 
 Machine-readable seeds:
 

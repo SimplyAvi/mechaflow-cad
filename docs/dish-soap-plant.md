@@ -1080,6 +1080,181 @@ Each item below is easy to overlook when planning a plant from its main machines
 | 29 | Safety showers and eyewash | Caustic and acid splashes need water within seconds | Showers and eyewash stations within 10 seconds of every place caustic, acid or sulfonic acid is handled, tested weekly |
 | 30 | Shelf life | A product that separates or thins in a warm warehouse comes back | Stability samples of new formulas stored warm and cold and checked on a schedule |
 
+## How the plant reads on screen
+
+The plant view is drawn in the project's own look: the precision workspace's pale grey canvas, graphite text, thin grey lines and one blue for selection, with amber and red kept for trouble. ISA-101 and the high-performance HMI practice behind it ask for grey screens at rest, bright colour only for abnormal states, alarms coded by shape, colour and text together so colour is never the only cue, analog bars that show the normal range and how close a value is to its limits, and displays in levels from the whole area (Level 1, not used for control) through a unit and a machine down to diagnostics ([ISA][isa-hphmi], [ISA, Level 1 displays][isa-level1]).
+
+### What real plant tools do
+
+Before designing the view, these real tools' public documentation was read. Nothing is bought: the plant view is the project's own web app, and the prices are given only so a reader can compare.
+
+| Tool | What it shows that the plant view takes | Licence and list price |
+| --- | --- | --- |
+| Ignition Perspective (Inductive Automation) | Grey screens with red, yellow and orange kept for problems; an alarm indicator beside the equipment, a red rectangle marked 1 for critical and a yellow triangle marked 2 for high; each state also in words ([Ignition][ignition-hphmi]); an analog indicator with desired, alarm and interlock bands ([Ignition][ignition-mai]); an alarm table that asks for a duration to shelve ([Ignition][ignition-alarms]) | Commercial: platform $1,200, Perspective module $11,225 ([Inductive Automation][ignition-price]) |
+| AVEVA InTouch with its Situational Awareness Library | Alarms coded by colour, shape and text, with a border that blinks until acknowledged; severity as a shape and a number beside the symbol ([AVEVA][aveva-datasheet]) | Commercial: $1,850 to $20,600 ([AVEVA][aveva-price]) |
+| Siemens WinCC Unified | A plant hierarchy overview where an object shows an alarm icon only while it has an active alarm, and an alarm view that follows the selected object ([Siemens][wincc-overview]); Performance Insight's OEE, MTBF, MTTR and a state chart per machine ([Siemens][siemens-pi]) | Commercial, price not published |
+| MaintainX | Work orders as a list with details beside it, statuses Open, In Progress, On Hold, Completed, Canceled ([MaintainX][maintainx-wo]); condition rules on meters ("3 of the last 5 readings") that raise a request or a work order ([MaintainX][maintainx-cbm]); a lockout procedure template with each step signed ([MaintainX][maintainx-loto]) | Commercial: free tier, then $20 to $75 per user a month ([MaintainX][maintainx-price]) |
+| Fiix | Work orders by priority, a calendar of each technician's workload, triggers by date, meter or sensor ([Fiix][fiix-wo]) | Commercial: free tier, then $45 or $75 per user a month ([Fiix][fiix-price]) |
+| Atlas CMMS | An asset tree, preventive work by calendar, event or meter, low-stock alerts ([Atlas CMMS][atlas-cmms]) | Open source, AGPLv3 ([GitHub][atlas-gh]); hosted plans from $10 per user a month |
+| FUXA | A web-based SCADA editor with SVG widgets | Open source, MIT ([GitHub][fuxa]) |
+| Rapid SCADA | SCADA server and web views | Open source, Apache 2.0 ([GitHub][rapidscada]) |
+| Vorne XL | A line scoreboard of OEE, target and actual count, a timeline of running, down and changeover, and top losses ([Vorne][vorne]) | Commercial: $4,490 to $4,990 one-time |
+| Evocon | A factory timeline and live view, shift view, and states such as slow speed, breakdown and changeover ([Evocon][evocon]) | Commercial: $219 to $379 per machine a month ([Evocon][evocon-price]) |
+
+### Four options
+
+A preview showed the same moment of a simulated shift four ways: the capper stopped on low cap torque, a filler nozzle dripping, and a batch on quality hold for low viscosity while the next batch is being thickened.
+
+| Option | First question it answers | Gives up |
+| --- | --- | --- |
+| A. Process flow: the whole plant as one grey drawing from tanks to pallets, a strip of output and OEE on top, and a faceplate for the selected machine with its stack light, readings against their limits, trend, counters and the actions the signed-in role may take | Where is the plant, and where is it in trouble? | Dense on a small screen; work orders and history are one click away |
+| B. Alarms and work orders: a plant tree, the alarm list with its ISA-18.2 states and a guided response for each alarm, and work orders on a board from request to approved restart | What needs me now, and who is fixing what? | No picture of the plant; a newcomer cannot see how the machines connect |
+| C. Line timeline and OEE: every machine's state as a band across the shift, OEE and output against plan, downtime by cause and the shift log | How is the shift going, and where did the time go? | Looks backwards; acting on a live problem takes a second screen |
+| D. Batch journey: each batch's recipe phases, lab results and release, and its mass from raw material lots to bottles | Where is each batch, is it good, and what went into it? | The packaging line's machines and their failures are hard to see |
+
+### The chosen layout
+
+Option A was chosen when the preview was reviewed, with the others inside it:
+
+- **Level 1** is A's flow, grey at rest, generated from the plant definition's stations, tanks and routes so the drawing can never disagree with the simulation, with C's output and OEE strip above it.
+- **Level 2** is a unit: the mixer and its phases, the water train, the packaging line.
+- **Level 3** is a machine's faceplate: its stack light, readings with their limits, trend, counters and the actions the signed-in role may take.
+- **Level 4** is diagnostics: failure modes, wear, calibration and the work order history.
+- **B is a drawer** on every level: the alarms with their states, shelving with a reason and a time limit, the flood count, each guided step naming whose it is, and the work order board.
+- **C and D are tabs** beside the flow: the timeline for the supervisor and the batches for quality, each opening on the role it serves.
+- **Every view** carries a line saying in words what is happening and one button for the signed-in role's next step, so the next step is never in doubt.
+- **Narrow windows:** below about 1,100 px the packaging line folds under the process and the faceplate becomes a sheet from the bottom.
+
+A was chosen because it explains itself to a newcomer and a video viewer at once; it shows a failure where it happens (a stopped monoblock and the empty bottles backing up before it are one picture); it is ISA-101's Level 1, the way real overviews in Ignition, WinCC Unified and AVEVA's library are built; and B, C and D each lose least as a drawer or a tab inside it. The plant view's frame belongs to the shared plant layer, which the car plant uses too; if the shared frame settles on another layout, the soap plant keeps the flow as its Level 1 drawing inside it.
+
+## How the plant maps onto the shared plant layer
+
+The dish soap plant is built on the shared plant simulation layer in `src/plant/sim/`, the same seeded discrete-event engine the car plant uses. There is one engine, never a second one. Each plant registers in `src/plant/plants/index.ts`; this one's id is `dish-soap`, so it opens at `?workspace=plant&plant=dish-soap`.
+
+**What this mapping was checked against.** The layer is not yet on `main`. It was read on the branch that builds the car plant, at the commit that adds the tests for safety cells, quality checks and a plant in litres. There a plant is a `PlantDefinition` of areas, buffers, sources, stations, sinks and people. A station takes from its input buffers each cycle and makes units into its output buffer, and is starved when an input is empty and blocked when its output is full. Its equipment carries wear signals with a warning level and a limit, and failure modes that are wear-driven, random or jams. A failure raises an alarm and a work order that goes through lockout, repair, verification and an approved restart. Seven roles act within their permissions, and a simulated crew takes the steps nobody at the screen may. The figures give OEE and downtime by station and status. The layer's own test runs a lemonade plant measured in litres whose batches wait for a quality release, so a liquid plant already runs on it. Names below are the layer's; where the layer changes before this plant is built, this section is corrected to match.
+
+### Concept by concept
+
+| Layer concept | In the dish soap plant |
+| --- | --- |
+| `AreaDef` | Receiving and storage (100), water (200), processing (300), packaging (400), cleaning (500), wastewater (600), utilities (700) |
+| `BufferDef` with `kind: 'tank'` | Every tank and vessel holding material: TK-111 to TK-113, TK-121 to TK-124, TK-131, TK-205, TK-361 and TK-362, TK-363, the CIP tanks. Measured in kilograms (`measure: 'kilogram'`), since the recipe and the mass balance are by mass; litres are shown from the material's density |
+| `BufferDef` with `kind: 'conveyor'` | The conveyors between packaging machines, in bottles, sized by their accumulation: 360 bottles for 3 minutes before the filler, 240 for 2 minutes before the labeller and before the case packer |
+| `BufferDef` with `kind: 'storage'` | Empty bottles, caps, labels, case blanks and film; rejected bottles; finished pallets |
+| `SourceDef` | Each raw material delivery into its bulk tank, town water into F-201, and the packaging materials. The layer's sources top up after every take and never run dry, which suits packaging; raw materials need deliveries with lots (addition 4) |
+| `StationDef` | Each machine or group that turns one thing into another: water treatment, the brine dissolver, R-311, M-321, the transfer through F-331 and DA-341, each packaging machine, WW-601 |
+| `inputs` and `output` | The recipe: R-311 takes 3,500 kg water, 318 kg caustic and 1,200 kg LABSA and makes one 5,018 kg premix; M-321 takes the premix, 2,822 kg water, SLES, CAPB, brine and the minors and makes one 10,000 kg batch; the filler takes 0.52 kg from a holding tank and makes one bottle; the case packer takes 12 bottles and one erected case and makes one case. Every station's make equals the sum of its takes by mass, so mass is conserved by construction |
+| `EquipmentDef` | The machines inside a station: A-311, the jacket and TT-311A and B in R-311; A-321, HS-321, AT-323, AT-324 and WT-321 in M-321; each pump in the station it feeds (`kind: 'pump'`); the 24 filling heads as one group (`count: 24`) |
+| `SignalDef` and wear failure modes | Each row of [Failure modes and their limits](#failure-modes-and-their-limits) that grows with use: bearing vibration, seal pot level, bag filter differential pressure, RO normalised flow, UV intensity, cap torque, fill spread. `warn` is the table's warning limit, `limit` the alarm at which the mode happens, and `basis` carries the table's source or the word estimate |
+| Random failure modes | Sudden failures with their mean time between failures: a bag burst, a reject mechanism failure, a power supply failure, a burst hose |
+| Jam failure modes | Minor stops an operator clears at the machine: a cap chute jam, a label misfeed, a conveyor jam, a film break |
+| `effect: 'defects'` with an inspection | Faults that make bad product rather than stopping: a worn filling seal makes light bottles, which CW-407 finds; a smudged code, which VI-408 finds; each with its `reject` buffer |
+| `RoutineDef` | Work a machine does by itself every so many cycles: F-201's backwash, SF-202's regeneration, the filler's nozzle wipe, the labeller's peel edge clean |
+| `SafetyCellDef` | PZ-413's fence, gate switch and light curtain; the guard doors of the filler, capper, labeller, case packer and wrapper, each with its stop category |
+| `QualityDef.hold` | M-321's batch waits for the lab's release, as in the layer's litres test; release is the quality role's alone |
+| `RepairDef` | Each failure's repair: minutes, who, steps, the spare it uses, the signals it resets, and whether lockout comes first. Every repair inside a guard or on a pump is locked out |
+| `PersonDef` and `RoleId` | Operators for processing and packaging, two maintenance technicians, a quality inspector, a shift supervisor, an administrator, and the plant engineer who sets up drills for training runs |
+| `ScenarioFault` | The faults each training run and each video shows, set at a time so the run replays |
+| Station status and `DOWN` | Faulted, locked out, in repair, awaiting restart, held and planned stop are downtime; starved and blocked are not, which is PackML's suspended state; a routine is a speed loss |
+| `plantFigures` | OEE of the packaging line and downtime by station and status, which the soap plant's overview shows by cause |
+
+### Machine by machine
+
+| Machine | Layer element | Fit |
+| --- | --- | --- |
+| U-101 tanker unloading | Sources into TK-111 to TK-113, with P-101 as equipment of a transfer station | Needs deliveries with lots and a release before unloading (addition 4) |
+| TK-111, TK-112, TK-113 | Tank buffers | Their temperature and level readings and high-high trips need addition 3 |
+| U-115 drum and IBC station | Sources into the day tanks, through a transfer station | As U-101 |
+| TK-121 to TK-124 | Tank buffers | Fits |
+| TK-131 brine dissolver | Station taking salt and water and making brine into its own tank buffer | Fits |
+| F-201, SF-202, RO-203, UV-204 | One water treatment station, each unit its equipment, F-201's backwash and SF-202's regeneration as routines | Fits; the RO's cleaning needs addition 5 |
+| TK-205 and P-206 | Tank buffer and the loop pump | Fits |
+| WD-301 dosing skid | Equipment of R-311 and M-321: meters and load cells | Their drift needs addition 6 |
+| R-311 neutralisation reactor | Batch station, its agitator, jacket and sensors as equipment | Its phases need addition 2; its heat and temperature trip need addition 3 |
+| M-321 main mixer | Batch station with a quality hold | Fits as in the litres test; its phases need addition 2 |
+| Transfer pumps | Equipment of the station whose transfer each makes | Fits |
+| AT-323, AT-324 | Equipment of M-321 | Drift needs addition 6 |
+| F-331 bag filter, DA-341 deaerator | Equipment of the transfer station from M-321 to the holding tanks | Fits: differential pressure is a wear signal per cycle of transfer, the bag a spare |
+| TK-361, TK-362 | Tank buffers | The hold moves here from the mixer with addition 4 |
+| TK-363 rework | Tank buffer fed by a station that empties rejected bottles back to liquid | Fits: a station may take bottles and make kilograms |
+| QC-371 quality lab | The quality role and the crew's release time | The 30 to 60 minute release is the crew's `release` time; results and samples need addition 7 |
+| UN-401, AR-402 | Stations with conveyor buffers | Fits |
+| FL-403 and CP-404 monoblock | One station with two equipment groups, the 24 filling heads and the 8 capping heads | Fits: a stop of either stops the station, as the monoblock does; fill weights need addition 7 |
+| LB-405, CD-406, VI-408 | Stations; VI-408 inspects | Fits |
+| CW-407 checkweigher | Station that inspects, with a reject buffer | Fits as a detection rate; a weight against T1 needs addition 7 |
+| CV-409 conveyors | Conveyor buffers; their drives as equipment of the station they feed | Fits |
+| CE-410, PK-411, CS-412 | Stations; PK-411 takes bottles and a case | Fits: two inputs make an assembly |
+| PZ-413 palletiser | Station with a safety cell, taking 108 cases | Fits |
+| SW-414, PL-415 | Stations; film breaks are jams | Fits |
+| CIP-501 | Not a station that makes product | Needs addition 5 |
+| WW-601 | Station from a rinse water tank to discharge | Fits; its pH limit needs addition 3 |
+| AC-701, AD-702, CH-711, HW-721, E-722, EL-731 | Not yet expressible: stations draw on no shared supply | Needs addition 11 |
+| PLC-801 to CMMS-806 | Not modelled as stations at first | Their failures can be random failures of the stations they serve |
+
+### Roles
+
+The layer's seven roles hold the five in [People in the loop](#people-in-the-loop): operator, maintenance technician, quality inspector, shift supervisor and administrator are the layer's own, and the layer's plant engineer sets up drills. The soap plant leaves out the layer's team leader, since its shift is small enough for the supervisor to approve restarts. The layer already enforces the restart rule the soap plant follows: a technician verifies a repair, a supervisor approves the restart, and an operator restarts. What the layer does not yet have is listed below as additions 4, 7, 10 and 12: quality's hold, rework and reject decisions on lots, shelving, bypass permits and the shift log.
+
+### Generic additions the layer needs
+
+Each is added to `src/plant/sim/` generically, named for what it is and never for soap, with its own tests, so the car plant can use it too.
+
+1. **A density on each material**, so a tank measured in kilograms also shows litres and how full it is by volume.
+2. **Batch phases and states in the ISA-88 sense.** A batch station's cycle split into phases (charge, agitate, dose until a reading is reached, hold, sample and wait, transfer), each with its own time or end condition, and the states held, restarting, stopping, stopped, aborting and aborted, so a batch can be held mid-phase and resumed.
+3. **Process readings and trips.** Readings that come from the plant's state rather than from wear, such as a tank's level, a vessel's temperature from the heat a reaction gives off and its cooling takes away, or a discharge's pH, with low, high and high-high limits that raise alarms and trip stations independently of the station's own control.
+4. **Lots with a status and a genealogy.** Each delivery and batch gets its own lot number and a status (quarantined, released, on hold, rework, rejected) that a station checks before it takes the lot, so material can wait for release in a buffer rather than in the station that made it; every unit records all the lots it was made from, not only its first.
+5. **Cleaning and changeover.** A planned stop with a reason and steps, taking time, water, chemicals and energy, started by a changeover table that says what one product needs before the next.
+6. **Measured and true values.** An instrument reads the true value plus drift and noise, so a drifting meter, load cell, pH probe or checkweigher is a failure mode found by calibration, and calibration is a planned stop of its own.
+7. **Measured units, samples and control charts.** A unit may carry a measurement drawn around a mean with a spread, such as a bottle's fill weight; an inspection may judge it against a numeric limit; a sample taken from a lot gives a result after a lab time; and a chart with run rules watches a stream of measurements.
+8. **Wear by running time, throughput or calendar, and planned work orders.** A signal may rise per running hour, per kilogram passed or per day as well as per cycle, and a counter or date brings a planned (preventive) work order due.
+9. **Spare parts in stock.** A store with stock, a reorder point and a lead time, so a repair that needs a part that is out becomes waiting-for-part downtime.
+10. **Fuller alarm handling and the shift log.** Shelving with a reason and an expiry, suppression by plant state, out of service, flood detection over ten minutes, the alarm figures of [Alarms](#alarms), an ISO 14224 code on each failure mode for the failure history, and a shift log the incoming supervisor accepts.
+11. **Shared utilities.** Compressed air, chilled glycol, hot water and electric power as supplies that stations draw on, so a compressor trip or a voltage dip stops or slows the stations that need them.
+12. **Interlock bypasses and work permits.** A bypass that needs an approver and expires on its own, and confined-space and hot-work permits that a repair can require before it starts.
+13. **Energy and water meters**, per station, totalled per batch, shift and tonne.
+14. **Output in the units people sell.** A unit may hold a number of sold units (a case holds 12 bottles, a pallet 1,296), so output against plan and OEE's counts read in bottles wherever the line ends.
+15. **Downtime by cause and a stack light per station.** Faulted time split by the work order's timeline into waiting for a technician, repair and waiting for a part; planned stops split by their reason; and one stack light colour per station derived from its status and alarms, in the precedence of [What every machine shows](#what-every-machine-shows).
+
+The layer already covers what the soap plant needs beyond these: tanks in litres or kilograms, batches held for a quality release, a liquid filled into counted bottles, assemblies from two inputs, safety cells with stop categories, wear signals with warnings, random failures and jams, defects found by inspection with rejects and rework, routines, work orders with lockout and verification, role permissions, the simulated crew, drills, seeded replay and OEE.
+
+## Design decisions
+
+Each decision below says what was chosen and why. Where a published source settles a point it is linked in the section that uses it.
+
+| # | Decision | Why |
+| --- | --- | --- |
+| 1 | The plant runs on the shared plant layer in `src/plant/sim/`, with no engine of its own; it registers as `dish-soap` and opens at `?workspace=plant&plant=dish-soap` | One engine for every plant keeps one set of rules for wear, failures, work orders, roles and OEE, and what the soap plant needs is added to it generically |
+| 2 | The plant definition is written once the layer has landed on `main`, not alongside this document | The layer is still being built on its own branch; writing the definition against code that is still changing would mean writing it twice. The additions it needs are listed in [How the plant maps onto the shared plant layer](#how-the-plant-maps-onto-the-shared-plant-layer) |
+| 3 | The product is a 22% active hand dishwashing liquid of LAS, SLES and CAPB in a 500 mL bottle, 12 to a case | The most common surfactant system in the category, inside the published range ([The product](#the-product)); 500 mL is a common retail size |
+| 4 | Batches of 10 t, with a separate neutralisation reactor before the main mixer | Most liquid detergent plants are batch plants; the reactor keeps the heat and the corrosive raw materials in one small cooled vessel and lets the next premix be made while the mixer finishes. A continuous plant ([Bran+Luebbe AutoBlend][autoblend]) suits larger outputs of fewer products |
+| 5 | LABSA is neutralised with 2% excess caustic, then citric acid brings the pH back | A small excess makes sure no free acid is left; the citric acid turns the excess into sodium citrate and sets the pH ([Recipe](#recipe)) |
+| 6 | Tanks are measured in kilograms in the simulation, with litres shown from density | The recipe and the mass balance are by mass, so mass is conserved exactly from tanker to pallet |
+| 7 | Caustic soda is kept above 20 °C | Near 50% it starts to crystallise at about 12 °C, and at about 22 °C if slightly stronger ([Wikipedia][naoh-wiki]) |
+| 8 | Hot water at most 60 °C heats the plant, with no steam boiler | SLES paste is warmed with water at most 60 °C, never steam ([Texapon N 70 specification][texapon-spec]); no other step needs steam, and a boiler would add its own hazards and inspections |
+| 9 | An air-cooled glycol chiller rather than a cooling tower | No open warm water in which Legionella grows ([CDC][cdc-legionella]) |
+| 10 | An oil-injected screw compressor with activated carbon at the air rinser, rather than an oil-free compressor | Only the rinser's air touches the product; carbon filtration brings that air to ISO 8573-1 oil class 1 ([Atlas Copco][iso8573]) at a lower cost than making all the plant's air oil-free (*estimate*) |
+| 11 | Filler and capper as one monoblock | A stop of either stops both, so there is no buffer between them to fill; the plant is simpler to run and to show. Accumulation before the filler, the labeller and the case packer absorbs short stops |
+| 12 | One packaging line at 120 bottles a minute, its machines rated 125 to 150% | The fastest machine downstream can catch up after a stop upstream, and the filler is the line's pace |
+| 13 | A 100 µm bag filter and a vacuum deaerator before the holding tanks | Foam is the problem at filling ([GEA][gea-dish]); the bag catches gel lumps and undissolved salt (*estimate*) |
+| 14 | 108 cases a pallet, 18 a layer and 6 layers | A common pallet pattern for 12-bottle cases on a 1,200 by 1,000 mm pallet (*estimate*) |
+| 15 | Fill target 520.0 g, and the checkweigher rejects every bottle under T1 | 2.5 standard deviations above the nominal 517.5 g, so the average-quantity rules are met with 0.48% giveaway ([Fill quantity](#fill-quantity)) |
+| 16 | Microbes under 100 CFU/g | No household detergent standard was found; the plant takes the tighter of ISO 17516's two cosmetics limits |
+| 17 | Microbe results come after release: a batch may be filled once its chemical results pass, and its pallets stay on hold until the microbe result is in | Frees the holding tanks two days earlier while nothing ships untested (*estimate*) |
+| 18 | ISO 22716 structures the quality system | A detergent is not a cosmetic, but the cosmetics practice covers what the plant needs, and many plants make both |
+| 19 | Labels meet both Regulation 648/2004 and Regulation 2026/405 | The new regulation applies from 23 September 2029; meeting both now avoids a label change later |
+| 20 | Failures are named by ISO 14224 codes and severities | The failure history then reads like a real plant's and can be compared with published data |
+| 21 | Three alarm priorities shown: high as a red square marked 1, medium as an amber triangle marked 2, low as a teal diamond marked 3; the layer's fourth priority, critical, is not used, and safety trips show as safety stops | ISA-18.2 practice splits about 80% low, 15% medium and 5% high, and treats a fourth priority as optional ([Alarms](#alarms)); Ignition's high-performance symbols use the same red square and amber triangle; no source gave a diamond to any priority, so the teal diamond is the plant's own |
+| 22 | One stack light colour per machine, in the precedence red, blue, amber, green | The common stack light colours ([Wikipedia][stack-light]); one colour at a time keeps the overview readable |
+| 23 | OEE leaves only breaks and time without orders out of planned production time; cleaning, changeovers and planned maintenance are availability losses | The definition on [OEE.com][oee-calc]; it matches the layer's downtime statuses |
+| 24 | Packaging machines follow PackML: held for their own trouble, suspended when starved or blocked | Each stop then falls to its cause by itself ([Downtime by cause](#downtime-by-cause)); the layer's starved and blocked statuses are PackML's suspended |
+| 25 | A hot-work fire watch lasts 60 minutes after the work | NFPA 51B asks one hour and OSHA at least 30 minutes; the plant takes the longer ([Permits](#permits)) |
+| 26 | An interlock bypass needs a second person's approval and expires on its own | IEC 61511 asks for key or password protection and indication but sets no two-person rule; the second approval is the plant's own choice, as NIST SP 800-53's dual authorisation. Nothing that stops the plant waits for approval |
+| 27 | After a repair the technician verifies, the supervisor approves the restart and the operator restarts | The shared layer's rule, kept for every plant; the soap plant does not use the layer's team leader role |
+| 28 | Five roles plus the plant engineer for drills | The split real plants use ([People in the loop](#people-in-the-loop)); the engineer sets the faults a training run or a video shows |
+| 29 | The plant view uses option A, the process flow, with option B as a drawer and options C and D as tabs | Chosen when the preview was reviewed; reasons in [The chosen layout](#the-chosen-layout) |
+| 30 | The plant's videos are their own numbered series, `soap-plant`, starting at 01 | They stay apart from the project's other video series |
+| 31 | Every figure is sourced or marked *estimate*; standards that are sold are read through published summaries | So a reader can tell what rests on a source and what on judgement, and a better figure can replace an estimate later |
+
 ## Sources
 
 Formulation and process:
@@ -1228,6 +1403,30 @@ People, access and handover:
 - [HSE, shift handover][hse-handover]
 - [CCPS Process Safety Beacon, shift handover][ccps-handover]
 
+Plant screens and maintenance tools:
+
+- [ISA, Modern DCS graphics: Level 1 overview displays][isa-level1]
+- [Ignition, moving analog indicator][ignition-mai]
+- [Ignition, Perspective alarm status table][ignition-alarms]
+- [Inductive Automation, price list][ignition-price]
+- [AVEVA, InTouch HMI data sheet][aveva-datasheet]
+- [AVEVA, InTouch HMI pricing][aveva-price]
+- [Siemens, WinCC Unified plant overview][wincc-overview]
+- [Siemens, Performance Insight][siemens-pi]
+- [MaintainX, view and filter work orders][maintainx-wo]
+- [MaintainX, condition-based maintenance][maintainx-cbm]
+- [MaintainX, lockout/tagout procedure][maintainx-loto]
+- [MaintainX, pricing][maintainx-price]
+- [Fiix, work orders][fiix-wo]
+- [Fiix, pricing][fiix-price]
+- [Atlas CMMS][atlas-cmms]
+- [Atlas CMMS source][atlas-gh]
+- [FUXA][fuxa]
+- [Rapid SCADA][rapidscada]
+- [Vorne XL][vorne]
+- [Evocon, OEE software][evocon]
+- [Evocon, pricing][evocon-price]
+
 [us6897187]: https://patents.google.com/patent/US6897187B2/en
 [us11884898]: https://patents.google.com/patent/US11884898B2/en
 [us11160741]: https://patents.google.com/patent/US11160741B2/en
@@ -1353,3 +1552,24 @@ People, access and handover:
 [nist-800-82]: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-82r3.pdf
 [hse-handover]: https://www.hse.gov.uk/humanfactors/topics/shift-handover.htm
 [ccps-handover]: https://aiche.org/sites/default/files/beacon-article/202409beaconenglish.pdf
+[isa-level1]: https://www.isa.org/web/acom/article/modern-dcs-graphics-level-1-overview-displays
+[ignition-mai]: https://docs.inductiveautomation.com/docs/7.9/appendix/components/display/moving-analog-indicator
+[ignition-alarms]: https://docs.inductiveautomation.com/docs/8.3/appendix/components/perspective-components/perspective-display-palette/perspective-alarm-status-table
+[ignition-price]: https://inductiveautomation.com/pricing/list
+[aveva-datasheet]: https://www.aveva.com/content/dam/aveva/documents/perspectives/datasheets/Datasheet_InTouchHMI.pdf.coredownload.inline.pdf
+[aveva-price]: https://www.aveva.com/en/info/intouch-hmi-pricing/
+[wincc-overview]: https://docs.tia.siemens.cloud/r/en-us/v20/configuring-plant-hierarchies-rt-unified/visualizing-plant-objects-in-runtime-rt-unified/operating-plant-overview-in-runtime-rt-unified
+[siemens-pi]: https://www.siemens.com/en-us/products/simatic-apps/performance-insight/
+[maintainx-wo]: https://help.getmaintainx.com/view-and-filter-work-orders
+[maintainx-cbm]: https://help.getmaintainx.com/set-up-condition-based-maintenance
+[maintainx-loto]: https://www.getmaintainx.com/procedures/d/IfcAcAZVaW4/lockout-tagout-procedure
+[maintainx-price]: https://getmaintainx.com/pricing
+[fiix-wo]: https://fiixsoftware.com/cmms/work-orders
+[fiix-price]: https://fiixsoftware.com/pricing/
+[atlas-cmms]: https://atlas-cmms.com/
+[atlas-gh]: https://github.com/Grashjs/cmms
+[fuxa]: https://github.com/frangoteam/FUXA
+[rapidscada]: https://github.com/rapidscada/scada-v6
+[vorne]: https://www.vorne.com/xl
+[evocon]: https://evocon.com/oee-software/
+[evocon-price]: https://evocon.com/pricing/
