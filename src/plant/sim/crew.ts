@@ -2,12 +2,10 @@
  * screen may take, after the time a person would need for it, through the same checked actions a person uses, so
  * the crew can be refused too. Who goes: the person a step names, else the first allowed role's people, those who
  * look after the station's area first. */
-import { act, pendingSteps, personOf, stepKey, waitsForPerson, type PendingStep } from './actions';
+import { act, jobOf, pendingSteps, personOf, stepKey, waitsForPerson, type PendingStep } from './actions';
 import { schedule, stationDef } from './engine';
 import type { PersonDef } from './model';
 import type { SimEvent, Simulation } from './state';
-
-const OPEN_STATES = new Set(['assigned', 'on-site', 'locked-out', 'in-repair', 'repaired', 'verified']);
 
 function chooseCrew(sim: Simulation, step: PendingStep): PersonDef | undefined {
   if (step.person) return personOf(sim, step.person);
@@ -19,8 +17,7 @@ function chooseCrew(sim: Simulation, step: PendingStep): PersonDef | undefined {
 }
 
 const freeTechnician = (sim: Simulation): PersonDef | undefined =>
-  sim.def.people.find(person => person.role === 'maintenance'
-    && !sim.workOrders.some(order => order.assignee === person.id && OPEN_STATES.has(order.state)));
+  sim.def.people.find(person => person.role === 'maintenance' && !jobOf(sim, person.id));
 
 /** Schedules each step the crew should take and has not planned yet. */
 export function planCrew(sim: Simulation): void {

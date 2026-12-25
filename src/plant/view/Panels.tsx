@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { BellRing, Siren } from 'lucide-react';
 import {
-  can, personOf, roleDuties, roleNames, rolesFor, stationDef, type ActionId, type Alarm, type RoleId, type Simulation, type Target,
+  can, jobOf, personOf, ROLES, roleDuties, roleNames, rolesFor, stationDef, type ActionId, type Alarm, type Simulation, type Target,
 } from '../sim';
 import { clockAt, orderProgress, stagesOf } from './words';
 
@@ -63,7 +63,6 @@ export function WorkOrderList({ sim }: { sim: Simulation }) {
   </section>;
 }
 
-const ROLE_ORDER: RoleId[] = ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer', 'admin'];
 const ACTION_WORDS: Readonly<Partial<Record<ActionId, string>>> = {
   acknowledge: 'Acknowledge alarms', dispatch: 'Send a technician', lock: 'Lock out', repair: 'Repair', unlock: 'Take their own lock off',
   verify: 'Test a repair', 'approve-restart': 'Approve a restart after a repair', 'clear-jam': 'Clear a jam', reset: 'Reset a safety stop',
@@ -71,11 +70,10 @@ const ACTION_WORDS: Readonly<Partial<Record<ActionId, string>>> = {
 };
 
 export function PeopleList({ sim, person }: { sim: Simulation; person: string }) {
-  const busyWith = (id: string) => sim.workOrders.find(order => order.assignee === id && order.state !== 'closed');
   return <section className="plant-panel" aria-labelledby="plant-people-title">
     <h2 id="plant-people-title">People on shift</h2>
     <ul className="plant-people">{sim.def.people.map(candidate => {
-      const job = busyWith(candidate.id);
+      const job = jobOf(sim, candidate.id);
       return <li key={candidate.id}>
         <p><strong>{candidate.name}</strong>{candidate.id === person ? ' (you)' : ''} · {roleNames[candidate.role]}{candidate.areas?.length ? `, ${candidate.areas.map(area => sim.def.areas.find(item => item.id === area)?.name).join(', ')}` : ''}</p>
         <p className="plant-muted">{job ? `On ${job.id} at ${stationDef(sim, job.station).name}.` : roleDuties[candidate.role]}</p>
@@ -83,10 +81,10 @@ export function PeopleList({ sim, person }: { sim: Simulation; person: string })
     })}</ul>
     <table className="plant-permissions">
       <caption>Who may do what</caption>
-      <thead><tr><th scope="col">Action</th>{ROLE_ORDER.map(role => <th key={role} scope="col">{roleNames[role]}</th>)}</tr></thead>
+      <thead><tr><th scope="col">Action</th>{ROLES.map(role => <th key={role} scope="col">{roleNames[role]}</th>)}</tr></thead>
       <tbody>{(Object.keys(ACTION_WORDS) as ActionId[]).map(action => <tr key={action}>
         <th scope="row">{ACTION_WORDS[action]}</th>
-        {ROLE_ORDER.map(role => <td key={role}>{rolesFor(action).includes(role) ? 'Yes' : <span className="plant-muted">No</span>}</td>)}
+        {ROLES.map(role => <td key={role}>{rolesFor(action).includes(role) ? 'Yes' : <span className="plant-muted">No</span>}</td>)}
       </tr>)}</tbody>
     </table>
   </section>;

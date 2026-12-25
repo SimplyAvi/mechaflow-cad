@@ -25,6 +25,9 @@ export type ActionId =
 
 export type PanelId = 'floor' | 'alarms' | 'signals' | 'work-orders' | 'quality' | 'figures' | 'people' | 'drills';
 
+/** Every role, in the order a plant's people are listed: from the floor up, the administrator last. */
+export const ROLES: readonly RoleId[] = ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer', 'admin'];
+
 export const roleNames: Readonly<Record<RoleId, string>> = {
   operator: 'Operator',
   'team-leader': 'Team leader',
@@ -79,3 +82,10 @@ export const can = (role: RoleId, action: ActionId): boolean => allowed[action].
 export const sees = (role: RoleId, panel: PanelId): boolean => visible[role].includes(panel);
 /** The roles that may take an action, for a refusal that says who to ask. */
 export const rolesFor = (action: ActionId): readonly RoleId[] => allowed[action];
+
+/** Any one of these roles, as a sentence names them: an operator; a team leader, shift supervisor or maintenance technician. */
+export function anyOf(roles: readonly RoleId[]): string {
+  const names = roles.map(role => roleNames[role].toLowerCase());
+  const words = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0];
+  return `${/^[aeiou]/.test(words) ? 'an' : 'a'} ${words}`;
+}

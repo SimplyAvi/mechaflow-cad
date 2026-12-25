@@ -4,7 +4,7 @@
  * the screen shows a person their own, and the simulated crew (crew.ts) takes the rest. */
 import { clearAlarm, equipmentDef, fail, freeze, log, modeDef, raiseAlarm, refreshAll, resume, schedule, stationDef, unload } from './engine';
 import type { PersonDef, RoleId, Seconds } from './model';
-import { can, roleNames, rolesFor, type ActionId } from './roles';
+import { anyOf, can, rolesFor, type ActionId } from './roles';
 import type { Simulation, StationRun, WorkOrder } from './state';
 
 export interface Target {
@@ -26,9 +26,9 @@ export const personOf = (sim: Simulation, id: string): PersonDef => {
   return found;
 };
 
-const OPEN_STATES = new Set(['assigned', 'on-site', 'locked-out', 'in-repair', 'repaired', 'verified']);
-const busy = (sim: Simulation, technician: string): boolean =>
-  sim.workOrders.some(order => order.assignee === technician && OPEN_STATES.has(order.state));
+/** The work order a person has been sent to and not yet seen closed: a technician has one job at a time. */
+export const jobOf = (sim: Simulation, person: string): WorkOrder | undefined =>
+  sim.workOrders.find(order => order.assignee === person && order.state !== 'closed');
 
 const orderOf = (sim: Simulation, target: Target): WorkOrder | undefined =>
   target.workOrder ? sim.workOrders.find(order => order.id === target.workOrder)
@@ -36,13 +36,6 @@ const orderOf = (sim: Simulation, target: Target): WorkOrder | undefined =>
 
 const hasGuard = (sim: Simulation, station: string): boolean =>
   (stationDef(sim, station).cell?.guards ?? []).some(guard => guard === 'interlocked-door' || guard === 'light-curtain' || guard === 'area-scanner');
-
-const withArticle = (words: string): string => `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`;
-
-const joinRoles = (roles: readonly RoleId[]): string => {
-  const names = roles.map(role => roleNames[role].toLowerCase());
-  return withArticle(names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0]);
-};
 
 function refuse(sim: Simulation, person: PersonDef, target: Target, reason: string): Outcome {
   log(sim, { kind: 'refused', station: target.station, person: person.id, text: `${person.name}: ${reason}` });
@@ -61,7 +54,7 @@ const name = (sim: Simulation, station: string): string => stationDef(sim, stati
 export function act(sim: Simulation, personId: string, action: ActionId, target: Target): Outcome {
   const person = personOf(sim, personId);
   if (!can(person.role, action)) {
-    return refuse(sim, person, target, `${withArticle(roleNames[person.role].toLowerCase())} may not ${verbs[action]}; ask ${joinRoles(rolesFor(action))}.`);
+    return refuse(sim, person, target, `${anyOf([person.role])} may not ${verbs[action]}; ask ${anyOf(rolesFor(action))}.`);
   }
   const run = sim.stations[target.station];
   if (!run) return refuse(sim, person, target, `there is no station ${target.station}.`);
@@ -107,7 +100,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (!technicianId) return refuse(sim, person, target, 'say which technician to send.');
     const technician = sim.def.people.find(candidate => candidate.id === technicianId);
     if (!technician || technician.role !== 'maintenance') return refuse(sim, person, target, 'only a maintenance technician can be sent to a repair.');
-    if (busy(sim, technician.id)) return refuse(sim, person, target, `${technician.name} is on another job.`);
+    if (jobOf(sim, technician.id)) return refuse(sim, person, target, `${technician.name} is on another job.`);
     order.state = 'assigned';
     order.assignee = technician.id;
     order.arrivesAt = sim.now + sim.crewTimes.travel;

@@ -4,11 +4,10 @@
  * whoever the screen acts as. */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  advance, createSimulation, pendingSteps, perform, runUntil, setSimulated, stepKey, waitsForPerson,
+  advance, createSimulation, pendingSteps, perform, ROLES, runUntil, setSimulated, stepKey, waitsForPerson,
   type ActionId, type Outcome, type PlantDefinition, type RoleId, type Simulation, type Target,
 } from '../sim';
 
-const ALL_ROLES: RoleId[] = ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer', 'admin'];
 /** Real milliseconds between clock steps while the plant plays. */
 const TICK_MS = 200;
 export const SPEEDS = [1, 10, 60, 300] as const;
@@ -40,7 +39,7 @@ const waitingKeys = (sim: Simulation): string[] => pendingSteps(sim).filter(step
 const simulatedFor = (def: PlantDefinition, person: string, crew: boolean): RoleId[] => {
   if (!crew) return [];
   const role = def.people.find(candidate => candidate.id === person)?.role;
-  return ALL_ROLES.filter(candidate => candidate !== role);
+  return ROLES.filter(candidate => candidate !== role);
 };
 
 export const firstPerson = (def: PlantDefinition): string =>

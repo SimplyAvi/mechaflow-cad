@@ -2,7 +2,7 @@
  * which waiting steps are the person's own. Plain functions of the simulation, so anything that describes the plant can
  * use them, not only the screen. */
 import {
-  DOWN, equipmentDef, modeDef, pendingSteps, personOf, roleNames, sees, statusNames, waitsForPerson,
+  DOWN, equipmentDef, modeDef, pendingSteps, personOf, sees, statusNames, waitsForPerson,
   type PendingStep, type PersonDef, type Simulation, type StationStatus, type WorkOrder, type WorkOrderState,
 } from '../sim';
 
@@ -120,13 +120,6 @@ export function stepsFor(sim: Simulation, personId: string): StepsForPerson {
       people: step.person ? [personOf(sim, step.person)] : sim.def.people.filter(person => step.roles.includes(person.role)),
     })),
   };
-}
-
-/** Who may take a step, with its article: a team leader or shift supervisor, an operator. */
-export function whoMay(step: PendingStep): string {
-  const names = step.roles.map(role => roleNames[role].toLowerCase());
-  const words = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0];
-  return `${/^[aeiou]/.test(words) ? 'an' : 'a'} ${words}`;
 }
 
 export interface Stage { label: string; state: 'done' | 'current' | 'next' }

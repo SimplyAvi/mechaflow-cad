@@ -5,10 +5,10 @@
  * comes from the seeded source, so a run replays exactly. */
 import type { EquipmentDef, FailureModeDef, PlantDefinition, RoleId, Seconds, SignalDef, StationDef } from './model';
 import { seeded } from './random';
+import { ROLES } from './roles';
 import { DOWN, type ActiveFault, type Alarm, type LogEntry, type SimEvent, type Simulation, type StationRun, type StationStatus, type Unit, type WorkOrder } from './state';
 
 const DEFAULT_CREW = { acknowledge: 30, dispatch: 60, travel: 240, lockout: 120, verify: 180, approve: 60, reset: 20, release: 600 };
-const ALL_ROLES: RoleId[] = ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer', 'admin'];
 
 /** What is wrong with a definition, in words; an empty list means it can run. */
 export function checkDefinition(def: PlantDefinition): string[] {
@@ -164,7 +164,7 @@ export function createSimulation(def: PlantDefinition, options: SimulationOption
   const seed = options.seed ?? 1;
   const sim: Simulation = {
     def, seed, random: seeded(seed), now: 0, seq: 0, queue: [], buffers: {}, stations: {}, alarms: [], workOrders: [],
-    log: [], trends: {}, finished: [], counters: {}, simulated: new Set(options.simulated ?? ALL_ROLES),
+    log: [], trends: {}, finished: [], counters: {}, simulated: new Set(options.simulated ?? ROLES),
     crewTimes: { ...DEFAULT_CREW, ...def.crew }, planned: new Set(), lineDown: { seconds: 0, since: null },
   };
   for (const buffer of def.buffers) sim.buffers[buffer.id] = { id: buffer.id, units: [] };

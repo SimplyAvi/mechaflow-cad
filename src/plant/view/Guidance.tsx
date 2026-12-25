@@ -2,9 +2,9 @@
  * person at the screen as buttons, the steps waiting for someone else with a way to act as them, and the answer to
  * the last thing the person tried. */
 import { CircleAlert, CircleCheck, FastForward, UserRound } from 'lucide-react';
-import { roleNames, type ActionId, type Outcome, type Simulation, type Target } from '../sim';
+import { anyOf, roleNames, type ActionId, type Outcome, type Simulation, type Target } from '../sim';
 import { StepButtons } from './StepButton';
-import { situation, stepsFor, whoMay } from './words';
+import { situation, stepsFor } from './words';
 
 interface Props {
   sim: Simulation;
@@ -42,7 +42,7 @@ export function Guidance({ sim, person, crew, last, onAct, onActAs, onRunUntilNe
     {others.length > 0 && <div className="plant-others" role="region" aria-label="Waiting for someone else">
       <h3>Waiting for someone else</h3>
       <ul>{others.map(({ step, people }) => <li key={`${step.action}-${step.target.workOrder ?? step.target.alarm ?? step.target.station}`}>
-        <span>{step.text}: a job for {step.person ? people[0].name : whoMay(step)}.</span>
+        <span>{step.text}: a job for {step.person ? people[0].name : anyOf(step.roles)}.</span>
         {people.slice(0, 2).map(candidate => <button key={candidate.id} type="button" onClick={() => onActAs(candidate.id)}>
           <UserRound size={14} aria-hidden="true" /> Act as {candidate.name}, {roleNames[candidate.role].toLowerCase()}
         </button>)}

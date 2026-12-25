@@ -1,9 +1,7 @@
 /* A waiting step as the button that takes it. Sending a technician names who goes: a team leader picks one of the
  * free technicians, and a technician takes the job themselves. */
 import type { ActionId, PendingStep, Simulation, Target } from '../sim';
-import { personOf } from '../sim';
-
-const OPEN = new Set(['assigned', 'on-site', 'locked-out', 'in-repair', 'repaired', 'verified']);
+import { jobOf, personOf } from '../sim';
 
 interface Props {
   sim: Simulation;
@@ -21,7 +19,7 @@ export function StepButtons({ sim, person, step, onAct }: Props) {
     return <button type="button" className="plant-step-button" onClick={() => onAct('dispatch', step.target)}>Take {step.target.workOrder} yourself</button>;
   }
   const technicians = sim.def.people.filter(candidate => candidate.role === 'maintenance');
-  const busy = (id: string) => sim.workOrders.some(order => order.assignee === id && OPEN.has(order.state));
+  const busy = (id: string) => jobOf(sim, id) !== undefined;
   return <div className="plant-step-choices" role="group" aria-label={step.text}>
     {technicians.map(technician => <button key={technician.id} type="button" className="plant-step-button" disabled={busy(technician.id)}
       title={busy(technician.id) ? `${technician.name} is on another job` : undefined}
