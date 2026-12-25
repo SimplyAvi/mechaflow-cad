@@ -1199,12 +1199,17 @@ export class SceneController {
   /** Canvas pixels behind the inspector: a panel beside the model, or a sheet across the bottom.
    * A panel that leaves almost nothing showing is not worked around. */
   private covered(): { right: number; bottom: number; top: number } {
-    const view = this.canvas.getBoundingClientRect(), top = this.notesOver(view);
+    const view = this.canvas.getBoundingClientRect();
     const panel = this.canvas.parentElement?.querySelector('.task-panel')?.getBoundingClientRect();
-    if (!panel?.width) return { right: 0, bottom: 0, top };
-    const beside = view.right - panel.left, below = view.bottom - panel.top;
-    if (panel.width < this.width / 2) return { right: beside > 0 && beside < this.width / 2 ? beside : 0, bottom: 0, top };
-    return { right: 0, bottom: below > 0 && below < this.height * 0.75 ? below : 0, top };
+    let right = 0, bottom = 0;
+    if (panel?.width) {
+      const beside = view.right - panel.left, below = view.bottom - panel.top;
+      if (panel.width < this.width / 2) right = beside > 0 && beside < this.width / 2 ? beside : 0;
+      else bottom = below > 0 && below < this.height * 0.75 ? below : 0;
+    }
+    // Like a panel, the notes are worked around only while a quarter of the view's height is left to frame in.
+    const notes = this.notesOver(view), top = this.height - bottom - notes >= this.height / 4 ? notes : 0;
+    return { right, bottom, top };
   }
 
   /** How far down the view the notes over its top left reach, while a person stands in it: they fill the view from head to
