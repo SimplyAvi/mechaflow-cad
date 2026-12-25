@@ -1,0 +1,133 @@
+/* The hip assist's scenarios as the overseer's tablet plays them on the simulated wearer: standing up, sitting down,
+ * sitting back to hook the cords on, a knee giving way, and each fault drill, with whatever the wearer or the overseer does
+ * on the way: a slide to Steady or back, a tab pulled, the cords hooked back on, a repair signed off. Each is run through
+ * the same cords, monitor and body model as the standard's checks (design.ts), so what is shown is what was checked.
+ * Everything here is simulated. */
+import { LOUNGE, type HipsDesign } from './design';
+import { fallPath, loungePath, riseTilts, risePath, sitPath, stretchPath, work, type MoveSample, type Path, type Tilts } from './rise';
+import { simulate } from './sim';
+import { cordsAtStart, type Alert, type CordState, type CordsNow, type Event, type Pair } from './suit';
+
+export type ScenarioId = 'stand-up' | 'sit-down' | 'hook-on' | 'knee-gives' | 'knee-gives-rise' | 'knee-gives-bare' | `drill-${string}`;
+export interface Scenario {
+  id: ScenarioId; label: string; group: 'moves' | 'safety' | 'drills';
+  /** What it shows, in a sentence. */
+  caption: string;
+  /** Whether presses are taken: a knee giving way is played as it was worked. */
+  live: boolean;
+}
+
+/** What the wearer or the overseer does, from the tablet: both slides, both tabs, hooking both cords on, a technician's
+ * sign-off. */
+export type Press = { at: number; kind: 'steady-on' | 'steady-off' | 'release' | 'rehook' | 'repaired' };
+
+/** A moment as the tablet and the 3D view show it. */
+export interface Shown {
+  t: number; sample: MoveSample;
+  /** Each cord's pull, N, and state. */
+  tension: Pair; state: [CordState, CordState];
+  /** The share of the knee's and the hip's own strength the wearer uses, or null where it was not worked. */
+  effort: { knee: number; hip: number } | null;
+  alerts: Alert[];
+}
+export interface Played { scenario: Scenario; frames: Shown[]; duration: number; presses: Press[] }
+
+/** Seated or standing still before a scenario starts, and after it ends, s: time to see the suit worn and how it ends. */
+export const LEAD_S = 0.8, TAIL_S = 1.5;
+/** A press near the end of a scenario carries it on this long, to show what follows. */
+export const AFTER_PRESS_S = 1.5;
+/** A fall is drawn no further over than this: the body is on the floor by then. */
+const FLOOR_TIP = 80 * Math.PI / 180;
+/** Hooking on: sitting back with the legs out, holding there, and drawing the feet back, s; the cords hook on mid-hold. */
+const LOUNGE_MOVE_S = 1.5, LOUNGE_HOLD_S = 1.5;
+
+const held = (path: Path, before: number, after: number): Path => {
+  const at = (t: number) => Math.min(path.duration, Math.max(0, t - before));
+  return { duration: before + path.duration + after, tilts: t => path.tilts(at(t)), seat: t => path.seat(at(t)), ...path.feet && { feet: (t: number) => path.feet!(at(t)) } };
+};
+
+/** The knee's bend in a give-way laid onto the standing body: the shank and the thigh each turn by half of it. */
+function buckled(standing: Tilts, frames: HipsDesign['buckle']['steady']['frames']): Path {
+  const bend = (t: number) => {
+    const i = frames.findIndex(f => f.t >= t);
+    if (i <= 0) return i === 0 ? frames[0]!.knee : frames.at(-1)!.knee;
+    const a = frames[i - 1]!, b = frames[i]!;
+    return a.knee + (b.knee - a.knee) * (t - a.t) / (b.t - a.t);
+  };
+  return { duration: frames.at(-1)!.t, tilts: t => { const q = bend(t); return { ...standing, shank: standing.shank + q / 2, thigh: standing.thigh - q / 2 }; }, seat: () => 0 };
+}
+
+const tipped = (path: Path): Path => ({ ...path, tilts: t => { const a = path.tilts(t); const c = (x: number) => Math.max(-FLOOR_TIP, Math.min(FLOOR_TIP, x)); return { shank: c(a.shank), thigh: c(a.thigh), pelvis: c(a.pelvis), trunk: c(a.trunk) }; } });
+
+const DRILL_GROUP: Readonly<Record<string, Scenario['group']>> = { 'fall-back': 'safety', 'fall-forward': 'safety', 'let-go': 'safety', 'breakaway': 'safety' };
+
+export function scenariosOf(design: HipsDesign): Scenario[] {
+  return [
+    { id: 'stand-up', label: 'Stand up', group: 'moves', live: true, caption: `Feet back, lean forward, lift the chest: the cords give back the lean’s stretch, up to ${Math.round(design.pulls.peak)} N, and the wearer stands.` },
+    { id: 'sit-down', label: 'Sit down', group: 'moves', live: true, caption: 'Lean forward and bend: the cords stretch and take some of the weight on the way down.' },
+    { id: 'hook-on', label: 'Hook the cords on', group: 'moves', live: true, caption: 'Sitting back with the legs stretched out, the cords are loose to hook on; drawing the feet back stretches them ready to stand.' },
+    { id: 'knee-gives', label: 'Knee gives way, Steady', group: 'safety', live: false, caption: 'Standing in Steady, the knees give way for 0.3 s: the short bands catch them.' },
+    { id: 'knee-gives-rise', label: 'Knee gives way, Rise', group: 'safety', live: false, caption: 'The same give-way in Rise: the cords are loose standing and do not catch it.' },
+    { id: 'knee-gives-bare', label: 'Knee gives way, no suit', group: 'safety', live: false, caption: 'The same give-way without the suit: the knees fold.' },
+    ...design.drills.map(drill => ({ id: `drill-${drill.id}` as ScenarioId, label: drill.label, group: DRILL_GROUP[drill.id] ?? 'drills', live: true, caption: `${drill.injected} ${drill.expected}` })),
+  ];
+}
+
+const shownOf = (f: { t: number; sample: MoveSample; tension: Pair; state: [CordState, CordState]; effort: { knee: number; hip: number }; alerts: Alert[] }): Shown =>
+  ({ t: f.t, sample: f.sample, tension: f.tension, state: f.state, effort: { knee: f.effort.knee, hip: f.effort.hip }, alerts: f.alerts });
+
+/** A scenario played with the presses so far: worked again from the start with each, the same way every time. */
+export function play(design: HipsDesign, id: ScenarioId, presses: readonly Press[] = []): Played {
+  const scenario = scenariosOf(design).find(item => item.id === id);
+  if (!scenario) throw Error(`No scenario ${id}.`);
+  const { worn, plan, cords, strength } = design;
+  const sorted = scenario.live ? [...presses].sort((a, b) => a.at - b.at) : [];
+
+  if (id === 'knee-gives' || id === 'knee-gives-rise' || id === 'knee-gives-bare') {
+    const buckle = id === 'knee-gives' ? design.buckle.steady : id === 'knee-gives-rise' ? design.buckle.rise : design.buckle.none;
+    const move = work(worn, held(buckled(riseTilts(worn, plan, plan.duration), buckle.frames), LEAD_S, TAIL_S), plan.seat, 'buckle');
+    const at = (t: number) => [...buckle.frames].reverse().find(f => f.t <= t - LEAD_S) ?? buckle.frames[0]!;
+    const state: CordState = id === 'knee-gives' ? 'steady' : 'loose';
+    const frames = move.samples.map(sample => {
+      const f = at(sample.t), tension: Pair = id === 'knee-gives-bare' ? [0, 0] : [f.tension, f.tension];
+      const alerts = id === 'knee-gives' ? design.buckle.alerts.filter(a => a.t <= sample.t - LEAD_S).map(a => ({ ...a, t: a.t + LEAD_S })) : [];
+      return { t: sample.t, sample, tension, state: [state, state] as Shown['state'], effort: null, alerts };
+    });
+    return { scenario, frames, duration: move.duration, presses: [] };
+  }
+
+  // What the scenario moves through, what is done or put wrong in it, and how the cords start.
+  let path: Path, events: Event[] = [], from: CordsNow | undefined;
+  if (id === 'stand-up') path = risePath(worn, plan);
+  else if (id === 'sit-down') path = sitPath(worn, plan);
+  else if (id === 'hook-on') {
+    path = loungePath(worn, plan, LOUNGE, LOUNGE_MOVE_S, LOUNGE_HOLD_S);
+    events = [{ at: LEAD_S + LOUNGE_MOVE_S + LOUNGE_HOLD_S / 2, kind: 'rehook', side: null }];
+    from = { ...cordsAtStart(), state: ['released', 'released'] };
+  } else {
+    const drill = design.drills.find(item => `drill-${item.id}` === id)!;
+    if (drill.move.kind === 'try+try') {
+      // Two tries are played as they were worked, after the lead.
+      const lead = drill.move.samples[0]!, count = Math.round(LEAD_S * 100);
+      const move = { ...drill.move, duration: drill.move.duration + LEAD_S, samples: [...Array.from({ length: count }, (_, i) => ({ ...lead, t: i / 100 })), ...drill.move.samples.map(s => ({ ...s, t: s.t + LEAD_S }))] };
+      const frames = simulate(move, cords, strength).frames.map(shownOf);
+      return { scenario, frames, duration: frames.at(-1)!.t, presses: [] };
+    }
+    path = drill.move.kind === 'reach' ? stretchPath(worn, plan, 70 * Math.PI / 180)
+      : drill.move.kind === 'fall' ? tipped(fallPath(1, drill.id === 'fall-back' ? -1 : 1)) : risePath(worn, plan);
+    events = drill.events.map(e => ({ ...e, at: e.at + LEAD_S }));
+    from = drill.from;
+  }
+  // A press near the end carries the scenario on, still, to show what follows.
+  const last = sorted.at(-1);
+  const shown = held(path, LEAD_S, TAIL_S);
+  const extra = last && last.at > shown.duration - AFTER_PRESS_S ? last.at - (shown.duration - AFTER_PRESS_S) : 0;
+  const whole = held(path, LEAD_S, TAIL_S + extra);
+  // Presses land on the simulation's 10 ms steps.
+  const pressed = sorted.map(p => ({ at: Math.round(p.at * 100) / 100, kind: p.kind, side: null }) as Event);
+  const frames = simulate(work(worn, whole, plan.seat, id), cords, strength, [...events, ...pressed], from).frames.map(shownOf);
+  return { scenario, frames, duration: frames.at(-1)!.t, presses: sorted };
+}
+
+/** The moment shown at a time of a played scenario. */
+export const shownAt = (played: Played, t: number): Shown => played.frames[Math.min(played.frames.length - 1, Math.max(0, Math.round(t * 100)))]!;
