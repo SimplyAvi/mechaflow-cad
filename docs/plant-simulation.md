@@ -40,7 +40,7 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
   - An **Act as** button switches to that person. With the simulated crew on, the crew takes these steps after a realistic delay.
 - **Panels.** Tabs your role may see:
   - **Station**: the faceplate. It shows what the station does, the part it makes, its process and how many robots it has, its counts and the controls at its cell, its safety cell and quality check, and each machine's signals and failure modes.
-  - **Alarms**: priority by shape and word, acknowledgement and the next step.
+  - **Alarms**: priority by shape and word, acknowledgement and the response each alarm asks for.
   - **Work orders**: each repair's stages, from reported to restart approved, with its history.
   - **Quality**: held stations, with test and release, and the latest rejects.
   - **People**: who is on the shift, and who may do what.

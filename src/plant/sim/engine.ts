@@ -537,7 +537,7 @@ function warn(sim: Simulation, def: StationDef, equipment: EquipmentDef, signal:
     });
     raiseAlarm(sim, {
       station: def.id, equipment: equipment.id, priority: 'low', kind: 'warning', workOrder: order.id,
-      text: `${equipment.name} needs maintenance soon: ${signal.name.toLowerCase()} ${round(value)} ${signal.unit} (warning at ${signal.warn}, limit ${signal.limit}).`,
+      text: `Maintenance due soon: ${equipment.name}, ${signal.name.toLowerCase()} ${round(value)} ${signal.unit} (warning at ${signal.warn}, limit ${signal.limit}).`,
       next: mode.effect === 'defects'
         ? `Plan "${mode.repair.steps[0] ?? mode.name}" soon: ${(mode.defect ?? mode.name).toLowerCase()} defects start past its warning level and grow as it nears its limit of ${signal.limit} ${signal.unit}.`
         : `Send a technician while it still runs: it stops at ${signal.limit} ${signal.unit}.`,
@@ -570,7 +570,7 @@ export function fail(sim: Simulation, station: string, equipment: string, mode: 
   const alarm = raiseAlarm(sim, {
     station, equipment, priority: modeInfo.priority, kind: 'fault', workOrder: order.id,
     text: `${def.name} stopped: ${equipmentInfo.name}, ${modeInfo.name.toLowerCase()}.`,
-    next: jam ? 'An operator opens the guard, clears it, closes the guard, resets and restarts.' : 'Acknowledge it, then send a maintenance technician.',
+    next: jam ? 'An operator opens the guard, clears it, closes the guard, resets and restarts.' : 'Send a maintenance technician to repair it.',
   });
   run.fault = { equipment, mode, at: sim.now, alarm: alarm.id, workOrder: order.id };
   if (modeInfo.cause !== 'wear') run.nextFailure[key(equipment, mode)] = run.runningSeconds + drawFailure(sim, equipmentInfo, modeInfo);

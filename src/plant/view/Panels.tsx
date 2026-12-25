@@ -31,7 +31,7 @@ export function AlarmList({ sim, person, onAct }: ActProps) {
         <div>
           <p><strong>{alarm.id}</strong> · {clockAt(sim, alarm.at)} · {stationDef(sim, alarm.station).name}</p>
           <p>{alarm.text}</p>
-          <p className="plant-muted">{alarm.acknowledged ? `Acknowledged by ${personOf(sim, alarm.acknowledged.person).name}. ` : 'Not acknowledged. '}{alarm.active ? `Next: ${alarm.next}` : 'Cleared.'}</p>
+          <p className="plant-muted">{alarm.acknowledged ? `Acknowledged by ${personOf(sim, alarm.acknowledged.person).name}. ` : 'Not acknowledged. '}{alarm.active ? `Response: ${alarm.next}` : 'Cleared.'}</p>
         </div>
         {!alarm.acknowledged && can(me.role, 'acknowledge') && <button type="button" onClick={() => onAct('acknowledge', { station: alarm.station, alarm: alarm.id })}>Acknowledge</button>}
       </li>)}</ul>}

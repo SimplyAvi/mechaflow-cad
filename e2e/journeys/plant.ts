@@ -104,7 +104,7 @@ export const plant: Journey = {
         await expect(nextStep(page).getByRole('button', { name: 'Acknowledge A-0002 at Respot line' })).toBeVisible();
         const alarm = panel(page).getByRole('listitem').filter({ hasText: 'A-0002' });
         await expect(alarm).toContainText('Low');
-        await expect(alarm).toContainText('needs maintenance soon: electrode cap face diameter');
+        await expect(alarm).toContainText('Maintenance due soon: 16 spot welding robots, electrode cap face diameter');
         await nextStep(page).getByRole('button', { name: 'Acknowledge A-0002 at Respot line' }).click();
         await actAs(page, 'Dana Brooks, shift supervisor');
         await station(page, 'Respot line').click();
