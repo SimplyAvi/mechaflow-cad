@@ -25,9 +25,9 @@ describe('the numbering', () => {
     }
   });
 
-  it('keeps the walkthrough in the order it is filmed, and the four arm videos in the order they were made', () => {
+  it('keeps the walkthrough in the order it is filmed, and the five arm videos in the order they were made', () => {
     expect(loadSeries('walkthrough').videos.map((video) => video.name)).toEqual(['01-design', '02-prove', '03-wire', '04-make']);
-    expect(loadSeries('arm').videos.map((video) => video.name)).toEqual(['01-real-parts-library', '02-motor-wound-cable', '03-weight-budget', '04-hollow-links']);
+    expect(loadSeries('arm').videos.map((video) => video.name)).toEqual(['01-real-parts-library', '02-motor-wound-cable', '03-weight-budget', '04-hollow-links', '05-arm-standard']);
   });
 
   it('gives every video a title and a one-sentence summary', () => {
@@ -59,7 +59,7 @@ describe('ORDER.md', () => {
     const text = orderMarkdown(series, { '04-hollow-links': 100.4 });
     expect(text.split('\n')[0]).toBe('# Watch in this order: The light arm, in simulation');
     const rows = text.split('\n').filter((line) => /^\| \d\d /.test(line));
-    expect(rows.map((row) => row.slice(0, 4))).toEqual(['| 01', '| 02', '| 03', '| 04']);
+    expect(rows.map((row) => row.slice(0, 4))).toEqual(['| 01', '| 02', '| 03', '| 04', '| 05']);
     expect(rows[3]).toContain('[Hollow links and the lightest wall](04-hollow-links.mp4)');
     expect(rows[3]).toContain('| 1:40 |');
     expect(rows[0]).toContain('not in this folder');
@@ -71,7 +71,7 @@ describe('ORDER.md', () => {
     expect(namingProblems(series, ['04-hollow-links.mp4', '04-hollow-links.srt', '04-hollow-links.png', 'ORDER.md'])).toEqual([]);
     expect(namingProblems(series, ['hollow-links.mp4'])).toHaveLength(1);
     expect(namingProblems(series, ['3-weight-budget.mp4'])[0]).toMatch(/two-digit number/);
-    expect(namingProblems(series, ['02-hollow-links.mp4'])[0]).toMatch(/should be 04-hollow-links\.mp4: it is video 4 of 4/);
+    expect(namingProblems(series, ['02-hollow-links.mp4'])[0]).toMatch(/should be 04-hollow-links\.mp4: it is video 4 of 5/);
     expect(namingProblems(series, ['05-something-else.mp4'])[0]).toMatch(/not a video of the arm series/);
     expect(namingProblems(series, ['01-design.mp4'])[0]).toMatch(/not a video of the arm series/);
   });

@@ -18,7 +18,7 @@ export const ALL_PASS = 'All 13 checks pass. This design is to the standard.';
 
 /** Where each step of the cup grab starts, in seconds, read from the bar by visiting each step (so it is read inside cut, out of the film). */
 const starts: Record<string, number> = {};
-const readStarts = async (page: Page): Promise<void> => {
+export const readStarts = async (page: Page): Promise<void> => {
   for (const name of ['Worn', 'Reach', 'Grip', 'Lift', 'Let go', 'Linings']) {
     await stepButton(page, name).click();
     starts[name] = Number(await slider(page).inputValue());
@@ -30,7 +30,7 @@ const readStarts = async (page: Page): Promise<void> => {
  * the next one's, between two fractions of the narration, so the hand moves steadily and is where the words say it is. The
  * grab stays paused; nothing here depends on how fast the page runs. With `past`, it ends one press into the next step, so
  * the bar names it; without, one press short, still in the step it moved through. */
-const moveGrab = async (page: Page, from: string, to: string, fromShare: number, toShare: number, past = true): Promise<void> => {
+export const moveGrab = async (page: Page, from: string, to: string, fromShare: number, toShare: number, past = true): Promise<void> => {
   const start = starts[from]!, end = starts[to]!;
   const range = slider(page);
   const position = async () => Number(await range.inputValue());
@@ -47,7 +47,7 @@ const moveGrab = async (page: Page, from: string, to: string, fromShare: number,
 };
 
 /** Opens the cup grab paused at its first step. */
-const openGrab = async (page: Page, expect: StepContext['expect']): Promise<void> => {
+export const openGrab = async (page: Page, expect: StepContext['expect']): Promise<void> => {
   await panel(page).getByRole('button', { name: 'Play the cup grab', exact: true }).click();
   const toggle = grab(page).getByRole('button', { name: /^(Pause|Play)/ });
   if ((await toggle.textContent()) === 'Pause') await toggle.click();
@@ -57,7 +57,7 @@ const openGrab = async (page: Page, expect: StepContext['expect']): Promise<void
 
 /** The kernel takes many seconds to build the forearm piece, and until it has, the view draws the cuff shell in its place
  * and the building note: a frame filmed before then shows the cuff shell, not the forearm piece. */
-const solidsBuilt = async (page: Page, expect: StepContext['expect']): Promise<void> => {
+export const solidsBuilt = async (page: Page, expect: StepContext['expect']): Promise<void> => {
   await expect(page.getByText('Building the solid…')).toBeHidden({ timeout: 120_000 });
 };
 
@@ -110,7 +110,7 @@ const fitCuff = async ({ page, expect }: StepContext, film: boolean): Promise<vo
 };
 
 /** The rings and linings, the hand piece and cables, the forearm piece and springs. */
-const makePieces = async ({ page, expect }: StepContext, film: boolean): Promise<void> => {
+export const makePieces = async ({ page, expect }: StepContext, film: boolean): Promise<void> => {
   let next = 0;
   for (const [make, after] of [
     ['Make the rings and linings', 'Route the cables'],
@@ -126,7 +126,7 @@ const makePieces = async ({ page, expect }: StepContext, film: boolean): Promise
 };
 
 /** Zooms the view in on the worn hand, so the forearm piece, rings, cables and springs fill the space under the bar. */
-const frameHand = async (page: Page): Promise<void> => {
+export const frameHand = async (page: Page): Promise<void> => {
   await page.mouse.move(640, 745);
   for (let i = 0; i < 2; i++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(150); }
 };

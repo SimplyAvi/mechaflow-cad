@@ -3,7 +3,7 @@
 // that folder's ORDER.md.
 //   node scripts/video/assemble.mjs [--series walkthrough] [--only design,prove] [--out video-out]
 //
-// The video opens on a title card with its two-digit number, the card is read aloud ("Video 4 of 4, ..."), and the
+// The video opens on a title card with its two-digit number, the card is read aloud ("Video 4 of 5, ..."), and the
 // card is also the file's cover art and NN-name.png. Each step then keeps its picture for as long as its words and a
 // short tail, and no longer (pace.mjs), with the words laid over it sentence by sentence. A clip at
 // <out>/inserts/<step id>.mp4 is played after that step, before the next.
