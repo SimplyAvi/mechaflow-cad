@@ -418,7 +418,8 @@ Rotary lobe pumps move the thick streams: P-101 tanker unloading, P-111 SLES, P-
 
 - **Purpose:** collects line purges and the contents of rejected bottles for return to a later batch.
 - **Capacity and rate:** 2 m³ on load cells.
-- **Materials:** 316L stainless steel; agitator 1.1 kW.
+- **Materials:** 316L stainless steel.
+- **Drive and power:** agitator 1.1 kW; an air-operated diaphragm pump returns the rework to M-321, measured by loss in weight on WT-363 (*estimate*).
 - **Instruments and signals:** WT-363, the lots whose product it holds.
 - **Interlocks:** rework returns only to a batch of the same product, at most 2% of it, and only once quality has released the rework.
 - **Failure modes:** load cell drift; microbial growth if left too long (the rework is used within 72 hours or discarded).
@@ -1484,7 +1485,7 @@ Plant screens and maintenance tools:
 [api682]: https://turbolab.tamu.edu/wp-content/uploads/2018/08/Tutorial_10.pdf
 [hi961]: https://law.resource.org/pub/us/cfr/ibr/inc/ansi/ansi.hi.9.6.1.2017.pdf
 [tesys]: https://images.kempstoncontrols.com/page_assets/manu_landing/schneider/TeSys%20Overload%20Relays.pdf
-[flender]: https://manualslib.com/manual/1621116/Siemens-Flender-B3-E-Series.html?page=88
+[flender]: https://manualslib.com/manual/1621116/Siemens-Flender-B3-E-Series.html?page=87
 [regrease]: https://www.ecmweb.com/maintenance-repair-operations/motors/article/21269810/best-practices-for-electric-motor-bearing-relubrication
 [oiml-r76]: https://www.oiml.org/en/files/pdf_r/r076-1-e06.pdf
 [stiction]: https://www.aiche.org/sites/default/files/community/291721/aiche-community-site-page/3556681/2243sptcbeall.pdf
