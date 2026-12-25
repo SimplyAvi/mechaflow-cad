@@ -42,7 +42,7 @@ None of these is MF16. They bracket what a production 1.6 litre port-injected en
 | Figure | Value | Unit | Source | Note |
 | --- | --- | --- | --- | --- |
 | Chen-Flynn friction, Reitz set | FMEP = C + PF·Pmax + MPSF·Sp + MPSSF·Sp²; C 0.25, PF 0.005, MPSF 0.1, MPSSF 0 | bar; Pmax in bar, Sp in m/s | [Reitz, Princeton CEFRC 2018, hour 3](https://cefrc.princeton.edu/sites/g/files/toruqf1071/files/reitz_princeton-day1-hour3-2018.pdf) | Cites SAE 650733. Tuning constants per engine. MF16's Sp is 16.3 m/s at 6000 rpm and 17.7 at 6500 (derived: 2 · stroke · rpm / 60). |
-| Chen-Flynn friction, x-engineer set | A 0.3, B 0.006, C 0.05, D 0.00085 | bar; bar·s/m; bar·s²/m² | [x-engineer, FMEP](https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/) | A second set for the same form; see below. |
+| Chen-Flynn friction, x-engineer set | FMEP = A + B·Pmax + C·Sf + D·Sf²; A 0.3, B 0.006, C 0.05, D 0.00085; Sf = ω·S/2 | bar; Pmax in bar, Sf in m/s (ω in rad/s, S the stroke in m) | [x-engineer, FMEP](https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/) | The same form on a speed factor instead of mean piston speed: Sf is π/2, about 1.57, times Sp. MF16's Sf is 17.1 m/s at 4000 rpm (derived). See below. |
 | Pumping mean effective pressure | 0.4 | bar | [Reitz, Princeton CEFRC 2018, hour 3](https://cefrc.princeton.edu/sites/g/files/toruqf1071/files/reitz_princeton-day1-hour3-2018.pdf) | A model input at one point, not a speed correlation. |
 | Full-load total friction, spark ignition | 0.97 + 0.15·(N/1000) + 0.05·(N/1000)² | bar; N in rpm | [Engine-Simulation issue 36](https://github.com/thegoodcorg/Engine-Simulation/issues/36) | Second-hand from one place, attributed to Heywood eq. 13.15 and elsewhere to Barnes-Moss. 1.87 bar at 3000 rpm, 3.67 at 6000 (derived). |
 | Sandoval-Heywood friction | component model: rings, crank, valve train, pumping, accessories | — | [SAE 2003-01-0725](https://saemobilus.sae.org/papers/improved-friction-model-spark-ignition-engines-2003-01-0725) | Abstract only; coefficients not read. |
@@ -108,7 +108,7 @@ The VW Golf VIII is the closest published match: 4284 × 1789 × 1456 mm on a 26
 | Figure | Value | Unit | Source | Note |
 | --- | --- | --- | --- | --- |
 | Ford Fusion 2013 mass by system (kerb 1560 kg) | body in white 326; closures 98; glazing 37; seats 70; dressed engine 101; transmission and driveline 106; wheels and tires 103; brakes 61; battery 14; wiring 28; fuel, cooling and mounts 133; bumpers 37 | kg | [Advanced Materials & Processes, March 2015, p. 19](https://static.asminternational.org/amp/201503/files/assets/basic-html/page-19.html) | A mid-size sedan. × 0.80 for MF-1 (derived, ±10 % or more): body in white about 260, dressed engine 81, wheels and tires 82. |
-| Coolant heat at full load, petrol | 25 to 30 % of fuel energy; brake power 28 to 35 % | % | [Heat balance slide deck](https://www.slideshare.net/slideshow/comprehensive-heat-balance-analysis-in-internal-combustion-engines/289273193) | Search summary. For MF16 at 88 kW: about 65 to 85 kW (derived). |
+| Coolant heat at full load, petrol | 25 to 30 % of fuel energy; brake power 28 to 35 % | % | [Heat balance slide deck](https://www.slideshare.net/slideshow/comprehensive-heat-balance-analysis-in-internal-combustion-engines/289273193) | Search summary. For MF16 at 88 kW: about 63 to 94 kW (derived: 88 kW ÷ 0.35 to 0.28 brake efficiency × 0.25 to 0.30). |
 | Coolant and oil heat, textbook problem | 60 of 190 | kW | [Rose-Hulman ME410, Heywood problem 3.6](https://rose-hulman.edu/ME410/PDFs/HW3-6.pdf) | About 32 % at 30 % brake efficiency. Exercise inputs, not a measurement. |
 
 ## Drive cycles and fuel economy rules
@@ -216,7 +216,7 @@ From the European schedule of the Kia Gamma 1.6 MPI, a chain-driven 1.6 L port-i
 | Honda L15 compression | 10.4 (L15A); 10.8 (i-DSI) | Neither | Two versions of the engine, both below MF16's 11.5. |
 | Intake and exhaust valve size | 0.35 to 0.37 × bore by a rule of thumb (27.7 to 29.2 mm at 79 mm, no source); 32.0 and 27.5 mm on the 1ZZ-FE with the same bore | MF16's 30.0 and 25.0 mm | Between the two. The 1ZZ-FE feeds 449 cc cylinders, MF16 400 cc. |
 | Chen-Flynn friction constants | Reitz: C 0.25, PF 0.005, MPSF 0.1, MPSSF 0; x-engineer: 0.3, 0.006, 0.05, 0.00085 | The Reitz set, as a starting point | It comes from a lecture citing the original paper. Both are per-engine constants, so C is tuned until MF16 meets its power and torque targets. |
-| Full-load friction correlation | Chen-Flynn sets give about 1.3 to 1.6 bar at 4000 rpm (derived at 60 bar peak pressure); the Heywood correlation gives 2.37 bar | Chen-Flynn | The Heywood line is second-hand and fitted to older engines; it stays an upper bound. |
+| Full-load friction correlation | Chen-Flynn sets give about 1.6 to 1.8 bar at 4000 rpm (derived at 60 bar peak pressure: Reitz 1.64 on Sp, x-engineer 1.76 on Sf); the Heywood correlation gives 2.37 bar | Chen-Flynn | The Heywood line is second-hand and fitted to older engines; it stays an upper bound. |
 | Heywood friction correlation's origin | Heywood eq. 13.15 in one place; Barnes-Moss in another | Neither as checked | Same numbers; the textbook was not read. |
 | Wiebe a and m | a 5, m 2 (hydrocarbon default); a 10.2 to 18.8, m 1.87 to 2.53 (fitted to a supercharged gas engine); a 6.9078 for 99.9 % burned | a 5, m 2 | MF16 burns petrol, unboosted. a only sets where the burn is called complete; burn duration, 40 to 80°, is what is tuned. |
 | Douaud-Eyzat constant | 17.68; 17.69 and 18.69 also seen | 17.68 | The value most summaries quote; the paper is sold and was not read. |
@@ -240,7 +240,7 @@ From the European schedule of the Kia Gamma 1.6 MPI, a chain-driven 1.6 L port-i
 
 - **Frontal area: 2.15 → 2.21 m².** The Golf VIII, 1 mm narrower and 6 mm taller, has 2.21 m². MF-1's 2.15 m² fills 83 % of width × height against the Golf's 85 %. Keeping Cd 0.29 makes the drag area 0.64 m², so top speed and fuel use come out more cautious. The 2.21 m² is one source, Volkswagen's own data table, read on the web archive's copy.
 
-Every other figure of the design sits inside what the sources show: power, torque and their speeds, bore and stroke (a Toyota 3ZZ-FE twin), valves, mass, drag coefficient, discs, tires.
+Every other figure of the design sits inside what the sources show, except two left open under [What no source settled](#what-no-source-settled): the 262 mm rear disc is below both comparables read, and compression 11.5 is above the comparables that run a normal intake cycle. Inside the sources: power, torque and their speeds, bore and stroke (a Toyota 3ZZ-FE twin), valves, mass, drag coefficient, front disc, tires.
 
 ## What no source settled
 
@@ -251,7 +251,7 @@ Every other figure of the design sits inside what the sources show: power, torqu
 - Heywood's and Sandoval-Heywood's friction coefficients from the books and papers themselves.
 - Douaud-Eyzat constants from the paper.
 - How Wiebe burn duration changes with speed (Giglio and di Gaeta, 2020, full text restricted).
-- Whether compression 11.5 runs free of knock on RON 95 with port injection: the comparables run 10.2 to 11.0. The knock model will tell.
+- Whether compression 11.5 runs free of knock on RON 95 with port injection: the comparables on a normal intake cycle run 10.2 to 11.0, and the 2NR-FKE reaches 13.5 only with a late-closing intake. The knock model will tell.
 - The MIRA zone rating table, drag per millimetre of ride height, the effect of a hatchback roof spoiler, and frontal areas of other compact hatchbacks.
 - Gear ratios of a naturally aspirated 1.6 L six-speed from a maker's own document.
 - A tire maker's loaded radius and road Crr for 205/55 R16.
