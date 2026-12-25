@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
-/** Each test file's seconds, by its path from the repository root, as `npm run test:times` last measured them. */
+/** Each test file's seconds, by its path from the repository root; `npm run test:times` replaces them whole. */
 export const FILE_SECONDS = 'src/test/fileSeconds.json';
 
 /**
