@@ -50,7 +50,7 @@ const panelGroups = (tab: Tab, sketching: boolean, assembly: boolean): Group[] =
     { label: 'Body', large: ['measure', 'handStandard', 'armStandard'] },
   ],
   analyze: [
-    { label: 'Studies', large: ['study'], medium: ['analyses'] },
+    { label: 'Studies', large: ['study'], medium: ['analyses', 'carLab'] },
     { label: 'Check', large: ['checks'], medium: assembly ? ['assemblyFit', 'sizing'] : [] },
     { label: 'Rationale', medium: ['decisions', 'report'] },
   ],

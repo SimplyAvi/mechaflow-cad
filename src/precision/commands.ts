@@ -1,10 +1,11 @@
 import {
-  Activity, Anchor, Bolt, BookMarked, Box, Boxes, Cable, Check, Circle, CircleQuestionMark, DraftingCompass, Drill, Download, Equal, Expand, Eye,
+  Activity, Anchor, Bolt, BookMarked, Box, Boxes, Cable, CarFront, Check, Circle, CircleQuestionMark, DraftingCompass, Drill, Download, Equal, Expand, Eye,
   Factory, FilePlus, FileText, FlaskConical, FlipHorizontal2, FolderOpen, Gauge, Hand, Hexagon, Inbox, LibraryBig, Link2, ListChecks, ListOrdered, ListTree, LocateFixed, Maximize2, MousePointer2,
   MoveVertical, PackageMinus, PackagePlus, PanelLeft, Plug, RectangleHorizontal, Redo2, Rotate3d, Ruler, RulerDimensionLine, Save, Scale, ScanLine,
   Slash, Spline, Square, SquareArrowOutUpRight, SquareDashed, SquarePen, SquareRoundCorner, Store, Trash2, Undo2, VectorSquare, WandSparkles, Waypoints, X, type LucideIcon,
 } from 'lucide-react';
 import { analysisProblem } from '../analysis/run';
+import { carLabProblem } from '../car/lab';
 import {
   ArcIcon, CenterlineIcon, ChamferIcon, CircularPatternIcon, CloseProfileIcon, CoincidentIcon, CutIcon, DatumPlaneIcon, ExtrudeIcon, HorizontalIcon,
   LayoutLinkIcon, LinearPatternIcon, LoftIcon, ParallelIcon, PerpendicularIcon, RevolveIcon, PinIcon, ScrewIcon, SealGrooveIcon, TangentIcon, TensionCableIcon, ThreadIcon, KeywayIcon, RingGrooveIcon, BearingSeatIcon, ShaftIcon, VerticalIcon, FittingIcon, CouplingEndIcon,
@@ -61,7 +62,7 @@ const constraintIcons: Record<ConstraintKind, LucideIcon> = {
 const onDocument = [
   'save', 'download', 'partTree', 'drawing', 'newSketch', 'editSketch', 'startLine', 'startRectangle', 'startCircle', 'startArc', 'startPolygon',
   'extrude', 'revolve', 'loft', 'editDepth', 'cut', 'hole', 'thread', 'keyway', 'ringGroove', 'sealGroove', 'bearingSeat', 'couplingSeat', 'linearPattern', 'circularPattern', 'mirror', 'fillet', 'chamfer', 'datumPlane', 'connector',
-  'fasteners', 'study', 'decisions', 'analyses', 'checks', 'fit', 'measure',
+  'fasteners', 'study', 'decisions', 'analyses', 'carLab', 'checks', 'fit', 'measure',
 ] as const;
 
 export const standardViews: { view: StandardView; label: string; key: string }[] = [
@@ -95,6 +96,7 @@ export interface CommandContext {
   decisionsOpen: boolean;
   analysesOpen: boolean;
   onToggleAnalyses: () => void;
+  onCarLab: () => void;
   checksOpen: boolean;
   /** Checks that fail or are out of date, across the open design. */
   toFix: number;
@@ -157,7 +159,7 @@ export interface CommandContext {
   waiting: number;
 }
 
-export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, layoutHidden, noMotors, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, standardOpen, onToggleStandard, armStandardOpen, onToggleArmStandard, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, onCarLab, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, layoutHidden, noMotors, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, standardOpen, onToggleStandard, armStandardOpen, onToggleArmStandard, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, base, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -422,6 +424,11 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       icon: Activity, label: 'Analyses', expanded: analysesOpen, hint: 'Screen the targets of a car design, and see what is not analyzed',
       reason: locked || noDocument || analysisProblem(assembling.assembly ?? null),
       run: onToggleAnalyses,
+    },
+    carLab: {
+      icon: CarFront, label: 'Car lab', hint: 'The MF-1 car: its parts list, engine design, controls and warning lights',
+      reason: locked || noDocument || carLabProblem(assembling.assembly ?? null),
+      run: onCarLab,
     },
     checks: {
       icon: ListChecks, label: 'Checks', expanded: checksOpen, hint: 'Every need you stated and every check, each passing, failing, not checked or out of date',

@@ -105,6 +105,8 @@ import { DrawingView } from '../drawing/DrawingView';
 import { withExport } from './exports';
 import { acceptedFacts, ReportView } from '../report/ReportView';
 import { AnalysisPanel } from '../analysis/AnalysisPanel';
+import { CarLab } from '../car/CarLab';
+import { mf1 } from '../car/design';
 import { ProposeForm } from './ProposeForm';
 import { addsGeometry, pendingProposals, previewDocument } from './proposals';
 import { NodeInspector } from './NodeInspector';
@@ -411,10 +413,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // Analyses belong to a design, so the panel waits while a part is on screen.
   const analyzed = side === 'analyses' && activeDocument?.kind === 'assembly' ? activeDocument : null;
   /** The full-screen view over the workspace: the rationale report, sourcing, the fabrication
-   * lookup, or a part's drawing by its id. */
-  const [overlay, setOverlay] = useState<'report' | 'sourcing' | 'fabrication' | { drawing: string } | null>(null);
+   * lookup, the car lab, or a part's drawing by its id. */
+  const [overlay, setOverlay] = useState<'report' | 'sourcing' | 'fabrication' | 'car-lab' | { drawing: string } | null>(null);
   const drawn = overlay !== null && typeof overlay === 'object' && modeling.part?.id === overlay.drawing ? modeling.part : null;
-  const covered = overlay === 'report' || overlay === 'sourcing' || overlay === 'fabrication' || drawn !== null;
+  const covered = overlay === 'report' || overlay === 'sourcing' || overlay === 'fabrication' || overlay === 'car-lab' || drawn !== null;
   /** Where focus was, so closing the view puts it back. */
   const overlayOpener = useRef<HTMLElement | null>(null);
   const setQueueOpen = (open: boolean) => setSide(current => open ? 'proposals' : current === 'proposals' ? null : current);
@@ -1918,6 +1920,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       if (!analyzed && !roomForTree()) setTreeOpen(false);
     },
     onSourcing: () => openOverlay('sourcing'),
+    onCarLab: () => openOverlay('car-lab'),
     onToggleParts: () => partsOpen ? closeParts() : openParts(), onProposeFasteners: proposeFasteners, onSizeFasteners: sizeFasteners,
     onToggleWiring: () => {
       setSide(wiringOpen ? null : 'wiring');
@@ -2404,6 +2407,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       project: projects.active?.name ?? 'Unsaved project', purpose: charter?.purpose ?? '', ...acceptedFacts(charter), library: library.view,
       documents: projectWide(), date: new Date().toISOString().slice(0, 10), units: unitsFor(system),
     }} />}
+    {overlay === 'car-lab' && <CarLab design={mf1} onClose={closeOverlay} />}
     {overlay === 'sourcing' && <SourcingView
       documents={projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document))}
       activeId={activeDocument?.id ?? null} openProject={openProject} shared={sharedDirectory} library={library.view} rebuilt={assembling.rebuilt}
