@@ -39,8 +39,9 @@ describe('a safety cell', () => {
     const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
     expect(runUntil(sim, current => current.workOrders.some(order => order.kind === 'jam'), 8 * 3600)).toBe(true);
     const jam = sim.workOrders.find(order => order.kind === 'jam')!;
+    expect(jam).toMatchObject({ station: 'press-outer', equipment: 'transfer', mode: 'misfeed' });
     const station = jam.station;
-    const operator = carPlant.stations.find(candidate => candidate.id === station)!.area === 'press' ? 'luis' : 'maya';
+    const operator = 'luis';
     expect(sim.stations[station].status).toBe('faulted');
 
     expect(perform(sim, operator, 'clear-jam', { station })).toEqual({ ok: false, reason: 'open the guard first: the guard stops the robots before a hand goes in.' });
