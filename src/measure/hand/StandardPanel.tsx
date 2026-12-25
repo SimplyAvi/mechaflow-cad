@@ -19,6 +19,8 @@ import './standard.css';
 
 /** How far an export of the parts has got. */
 export interface StandardExport { done: number; of: number; problem?: string; file?: string }
+/** Where the open cup grab is, in seconds of its whole run. */
+export interface CupGrab { playing: boolean; seconds: number; durationS: number }
 
 interface Props {
   document: AssemblyDocument;
@@ -32,8 +34,8 @@ interface Props {
   sampleHand: { lengthMm: number; breadthMm: number } | null;
   exporting: StandardExport | null;
   worn: WornGate | null;
-  /** The cup grab is playing. */
-  playing: boolean;
+  /** The cup grab, while it is open. */
+  cupGrab: CupGrab | null;
   onMeasure: (photos: boolean) => void;
   onSettings: (settings: HandAssistSettings, field: string) => void;
   onEndField: () => void;
@@ -48,7 +50,7 @@ interface Props {
 const SHORT: Readonly<Record<StepId, string>> = { measure: 'Measure', cuff: 'Cuff', rings: 'Rings', cables: 'Cables', springs: 'Springs', checks: 'Checks', make: 'Make' };
 
 export function StandardPanel(props: Props) {
-  const { document, units, title, exporting, playing, onClose } = props;
+  const { document, units, title, exporting, cupGrab, onClose } = props;
   const documents = useSteadyDocuments(props.documents);
   const id = useId();
   const inputs = useMemo(() => inputsOf(document, documents), [document, documents]);
@@ -101,10 +103,19 @@ export function StandardPanel(props: Props) {
     </div>
     <div className="standard-foot">
       <button type="button" disabled={index === 0} onClick={() => go(STEPS[index - 1]!.id)}>Back</button>
-      <span>{exporting && !exporting.file && !exporting.problem ? `Exporting ${exporting.done} of ${exporting.of}…` : playing ? 'The cup grab is playing' : ''}</span>
+      <span>{exporting && !exporting.file && !exporting.problem ? `Exporting ${exporting.done} of ${exporting.of}…` : cupGrabSaid(cupGrab)}</span>
       <button type="button" disabled={index === STEPS.length - 1} onClick={() => go(STEPS[index + 1]!.id)}>Next step</button>
     </div>
   </aside>;
+}
+
+/** Open is not the same as playing: Pause, a step or the slider stops the cup grab, and it stops by itself at its end. */
+function cupGrabSaid(grab: CupGrab | null): string {
+  if (!grab) return '';
+  if (grab.playing) return 'The cup grab is playing';
+  if (grab.seconds <= 0) return 'The cup grab is open, waiting at its start';
+  if (grab.seconds >= grab.durationS) return 'The cup grab is open, at its end';
+  return 'The cup grab is open, paused';
 }
 
 function Status({ state, step, design, progress }: { state: StepState; step: StepId; design: StandardDesign | null; progress: ReturnType<typeof standardProgress> }) {
@@ -298,12 +309,12 @@ function Checks({ design, document, locked, onSettings, onEndField }: WorkProps 
   </>;
 }
 
-function Make({ design, progress, locked, exporting, worn, playing, onPlay, onExport }: WorkProps & { design: StandardDesign }) {
+function Make({ design, progress, locked, exporting, worn, cupGrab, onPlay, onExport }: WorkProps & { design: StandardDesign }) {
   const ready = progress.states.make === 'next';
   const exported = exporting?.file;
   return <>
     <div className="standard-actions">
-      <button type="button" className={ready && !playing ? 'is-primary' : undefined} disabled={!ready || playing} onClick={onPlay}>Play the cup grab</button>
+      <button type="button" className={ready && !cupGrab ? 'is-primary' : undefined} disabled={!ready || cupGrab !== null} onClick={onPlay}>Play the cup grab</button>
     </div>
     {worn && <label className="measure-check standard-tick">
       <input type="checkbox" checked={worn.checked} disabled={locked || !ready} onChange={event => worn.onChange(event.target.checked)} />

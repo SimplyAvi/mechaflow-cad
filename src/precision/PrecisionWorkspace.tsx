@@ -2327,7 +2327,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         locked={sketching} title={person ? personTitle(person) : activeDocument!.name}
         sampleHand={standardArm ? { lengthMm: standardArm.handLengthMm, breadthMm: standardArm.handBreadthMm } : null}
         exporting={standardExport?.documentId === activeDocument!.id ? standardExport : null}
-        worn={wornGate(activeDocument!, madeParts(activeDocument as AssemblyDocument, projectWide()).map(item => item.part), next => documents.apply(next, 'Clinician check'))} playing={simulating}
+        worn={wornGate(activeDocument!, madeParts(activeDocument as AssemblyDocument, projectWide()).map(item => item.part), next => documents.apply(next, 'Clinician check'))}
+        cupGrab={handRun && { playing: handRun.playing, seconds: handRun.seconds, durationS: handRun.scene.durationS }}
         onMeasure={measureForStandard} onSettings={setStandardFigures} onEndField={() => { typingFigure.current = null; }}
         onFitCuff={() => standardStep('Fit forearm cuff', 'The forearm cuff is in the design. Next: the finger rings and linings.', fitCuff)}
         onMake={step => standardStep(stepInfo(step).title, STEP_SAID[step], assembly => makeStep(assembly, step))}

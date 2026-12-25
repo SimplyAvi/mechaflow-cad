@@ -10,7 +10,7 @@ import type { MeasureSession } from '../useMeasure';
 import { withReference } from '../reference';
 import { ASSIST_DEFAULTS } from './assist';
 import { withHandAssistSettings } from './parts';
-import { StandardPanel } from './StandardPanel';
+import { StandardPanel, type CupGrab } from './StandardPanel';
 import { fitCuff, makeStep, updateToStandard } from './standard';
 import { arm, assemblyFor, measured } from './standardTestSupport';
 
@@ -18,14 +18,14 @@ afterEach(cleanup);
 
 const built = (document: AssemblyDocument) => makeStep(makeStep(makeStep(fitCuff(document), 'rings'), 'cables'), 'springs');
 
-function open(document: AssemblyDocument, { checked = false, sampleHand = null as { lengthMm: number; breadthMm: number } | null } = {}) {
+function open(document: AssemblyDocument, { checked = false, sampleHand = null as { lengthMm: number; breadthMm: number } | null, cupGrab = null as CupGrab | null } = {}) {
   const calls = {
     change: vi.fn(), onMeasure: vi.fn(), onSettings: vi.fn(), onFitCuff: vi.fn(), onMake: vi.fn(), onUpdate: vi.fn(),
     onPlay: vi.fn(), onExport: vi.fn(), onWorn: vi.fn(),
   };
   const session = { change: calls.change, endField: () => {} } as unknown as MeasureSession;
   render(<StandardPanel document={document} documents={[]} session={session} units={METRIC} locked={false} title="Left hand and fingers"
-    sampleHand={sampleHand} exporting={null} worn={{ checked, onChange: calls.onWorn }} playing={false}
+    sampleHand={sampleHand} exporting={null} worn={{ checked, onChange: calls.onWorn }} cupGrab={cupGrab}
     onMeasure={calls.onMeasure} onSettings={calls.onSettings} onEndField={() => {}} onFitCuff={calls.onFitCuff} onMake={calls.onMake}
     onUpdate={calls.onUpdate} onPlay={calls.onPlay} onExport={calls.onExport} onClose={() => {}} />);
   return calls;
@@ -44,7 +44,7 @@ function Harness({ start }: { start: AssemblyDocument }) {
     endField: () => {},
   } as unknown as MeasureSession;
   return <StandardPanel document={document} documents={[]} session={session} units={METRIC} locked={false} title="Left hand and fingers"
-    sampleHand={{ lengthMm: 218, breadthMm: 99 }} exporting={null} worn={null} playing={false} onMeasure={() => {}}
+    sampleHand={{ lengthMm: 218, breadthMm: 99 }} exporting={null} worn={null} cupGrab={null} onMeasure={() => {}}
     onSettings={settings => setDocument(current => withHandAssistSettings(current, settings))} onEndField={() => {}}
     onFitCuff={() => setDocument(fitCuff)} onMake={step => setDocument(current => makeStep(current, step))}
     onUpdate={() => setDocument(current => updateToStandard(current, []))} onPlay={() => {}} onExport={() => {}} onClose={() => {}} />;
@@ -133,6 +133,24 @@ describe('the hand assist standard panel', () => {
     expect(ticked.onPlay).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Export the parts' }));
     expect(ticked.onExport).toHaveBeenCalledWith(expect.objectContaining({ code: expect.stringMatching(/^HS4-/) }));
+  });
+
+  // Open is not playing, as Pause, a step or the slider stops the cup grab. The figures are the cup grab as the app plays
+  // it: 25 s long, its Grip step from 7.5 s.
+  it('says in its footer that the cup grab is playing only while it moves', () => {
+    const document = built(assemblyFor(arm('arm-12')));
+    const foot = () => panel().querySelector('.standard-foot > span');
+    for (const [cupGrab, said] of [
+      [{ playing: true, seconds: 7.5, durationS: 25 }, 'The cup grab is playing'],
+      [{ playing: false, seconds: 7.5, durationS: 25 }, 'The cup grab is open, paused'],
+      [{ playing: false, seconds: 0, durationS: 25 }, 'The cup grab is open, waiting at its start'],
+      [{ playing: false, seconds: 25, durationS: 25 }, 'The cup grab is open, at its end'],
+      [null, ''],
+    ] as const) {
+      open(document, { cupGrab });
+      expect(foot()?.textContent).toBe(said);
+      cleanup();
+    }
   });
 
   it('walks a large hand from its sizes to its parts, and a fix to the wearer’s figures keeps the checks in view', () => {
