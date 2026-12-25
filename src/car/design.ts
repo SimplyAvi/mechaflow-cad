@@ -296,7 +296,7 @@ export const pieces = (parts: readonly CarPart[]): number => parts.reduce((sum, 
 export const partsOf = (design: CarDesign, system: string): CarPart[] => design.parts.filter(part => part.system === system);
 
 export interface EngineGeometry {
-  /** Swept by one piston, in cubic millimetres. */
+  /** Swept by one piston, in cubic millimeters. */
   sweptPerCylinderMm3: number;
   displacementCc: number;
   /** Left above one piston at top dead center. */
