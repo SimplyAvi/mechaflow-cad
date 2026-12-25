@@ -344,7 +344,7 @@ Each data sheet gives the machine's purpose, capacity and rate, materials of con
 
 - **Purpose:** blends the premix with water, SLES, betaine, minors and brine into finished soap.
 - **Capacity and rate:** 12 m³ (a 10 t batch at 1.035 kg/L is 9.7 m³, 80% full); about 2.5 hours a batch.
-- **Materials:** 316L stainless steel, jacketed for hot water or glycol; agitator A-321, an anchor with scrapers and a pitched-blade turbine on one shaft; high-shear rotor-stator mixer HS-321 in a recirculation loop that returns below the liquid surface ([Silverson][silverson-sles]); three load cells WT-321.
+- **Materials:** 316L stainless steel, jacketed for tempered water at most 60 °C or glycol; agitator A-321, an anchor with scrapers and a pitched-blade turbine on one shaft; high-shear rotor-stator mixer HS-321 in a recirculation loop that returns below the liquid surface ([Silverson][silverson-sles]); three load cells WT-321.
 - **Drive and power:** A-321 15 kW, HS-321 22 kW, both on variable speed drives. Silverson's batch high-shear mixers run from 1 to 200 hp ([Silverson batch mixers][silverson-batch]).
 - **Instruments and signals:** WT-321 batch weight, LT-321, TT-321, jacket temperatures, inline viscometer AT-323 and pH probe AT-324 in the HS-321 loop, motor currents and speeds of A-321 and HS-321, gearbox vibration VT-321 and oil temperature, manway switch ZS-321.
 - **Interlocks:** the agitators stop when the manway opens; HS-321 runs only with its loop valves open and the level above its minimum (no dry running); high-high level trip; the batch may leave only to a holding tank that is empty and clean.
@@ -648,14 +648,14 @@ An air-cooled chiller is chosen over a cooling tower so the plant has no open wa
 
 #### HW-721 hot water generator and E-722 heat exchanger
 
-- **Purpose:** supply 85 °C water to the CIP heat exchanger, the tank heating coils, the mixer's jacket and the purified water loop's sanitisation.
+- **Purpose:** supply 85 °C water to E-722, which heats the CIP solutions and the purified water loop's sanitisation water, and, through the tempering valve TV-723, a tempered circuit at 55 °C to the SLES and LABSA tank coils and the mixer's jacket (temperatures *estimate*). SLES paste is warmed with water at most 60 °C, never steam ([Texapon N 70 specification][texapon-spec]), so no coil or jacket sees the 85 °C water.
 - **Capacity and rate:** 300 kW; E-722 is a gasketed plate heat exchanger that separates the hot water circuit from the CIP and sanitisation circuits.
 - **Materials:** packaged hot water boiler; stainless steel plates with EPDM gaskets.
 - **Drive and power:** gas fired, or electric where the site prefers (*estimate*); circulating pumps 3 kW.
-- **Instruments and signals:** supply and return temperatures, flow, burner status, E-722 pressure drop and approach temperature.
-- **Interlocks:** the boiler's own flame and over-temperature protection; high temperature trip on each heated tank.
-- **Failure modes:** burner failure; E-722 fouling (pressure drop and approach temperature rise); gasket leaks.
-- **Maintenance:** burner service yearly; E-722 inspected at least every six months ([Paul Mueller][phe-mueller]) and cleaned on its monitored condition ([Alfa Laval][phe-alfa]).
+- **Instruments and signals:** supply and return temperatures, flow, burner status, E-722 pressure drop and approach temperature, the tempered circuit's supply temperature TT-723 and its independent high temperature switch TSH-723.
+- **Interlocks:** the boiler's own flame and over-temperature protection; TSH-723 closes the tempered circuit's supply at 60 °C, independently of TV-723's control; high temperature trip on each heated tank.
+- **Failure modes:** burner failure; E-722 fouling (pressure drop and approach temperature rise); gasket leaks; TV-723 sticking, so the tempered water runs too hot or too cold.
+- **Maintenance:** burner service yearly; E-722 inspected at least every six months ([Paul Mueller][phe-mueller]) and cleaned on its monitored condition ([Alfa Laval][phe-alfa]); TSH-723 proved yearly with the other safety functions.
 - **Hazards:** hot water burns.
 
 #### EL-731 electrical supply
@@ -779,6 +779,7 @@ Each failure mode below is named with its ISO 14224 failure mode code, so the pl
 | AD-702 | Wet air (PDE) | Pressure dew point, °C | Above +5 | Above +7 | Change to the standby dryer | ISO 8573-1 class 4 is +3 °C ([Atlas Copco][iso8573]); limits *estimate* |
 | CH-711 | Low glycol flow (LOO) | Glycol flow, % of design | Below 70% | Below 50% | Chiller inhibited (non-latching) | Loss of flow is a non-latching inhibit on the reference chiller ([Trane CVGF][trane]); limits *estimate* |
 | CH-711 | Freezing glycol (process) | Leaving glycol temperature, °C | 3 | 2 | Freeze thermostat stops the chiller, pump keeps running | [Trane CVGF][trane]; temperatures *estimate* |
+| HW-721 | Tempered water too hot (process) | TT-723 tempered circuit supply temperature, °C | Above 57 | Above 58 | 60, TSH-723 closes the tempered supply | SLES paste is warmed with water at most 60 °C ([Texapon N 70 specification][texapon-spec]); setpoint 55 °C and limits *estimate* |
 | E-722 | Fouling (IHT, degraded) | Pressure drop against clean; approach temperature against clean | 1.3 times, or 2 °C | 1.5 times, or 4 °C | Clean | Watch pressure drop, service at least every six months ([Paul Mueller][phe-mueller]); limits *estimate* |
 | CIP-501 | Weak caustic (PDE) | Supply conductivity converted to concentration | 0.1% below setpoint | 0.2% below setpoint | Step fails and repeats | About 40 mS/cm for 1% caustic at 25 °C ([ABB][abb-cip]); limits *estimate* |
 | CIP-501 | Return too cold (PDE) | Return temperature, °C | Below 70 | Below 65 | Step time restarts | *Estimate*, from the 70 to 85 °C caustic step ([Tractian CIP][tractian-cip]) |
@@ -1246,7 +1247,7 @@ Each decision below says what was chosen and why. Where a published source settl
 | 5 | LABSA is neutralised with about 1% excess caustic, then citric acid brings the pH back | A small excess makes sure no free acid is left; the citric acid turns the excess into sodium citrate and sets the pH ([Recipe](#recipe)) |
 | 6 | Tanks are measured in kilograms in the simulation, with litres shown from density | The recipe and the mass balance are by mass, so mass is conserved exactly from tanker to pallet |
 | 7 | Caustic soda is kept above 20 °C | Near 50% it starts to crystallise at about 12 °C, and at about 22 °C if slightly stronger ([Wikipedia][naoh-wiki]) |
-| 8 | Hot water at most 60 °C heats the plant, with no steam boiler | SLES paste is warmed with water at most 60 °C, never steam ([Texapon N 70 specification][texapon-spec]); no other step needs steam, and a boiler would add its own hazards and inspections |
+| 8 | Hot water at 85 °C serves cleaning and sanitisation, a tempered circuit at most 60 °C heats the tank coils and the mixer's jacket, and there is no steam boiler | SLES paste is warmed with water at most 60 °C, never steam ([Texapon N 70 specification][texapon-spec]); the caustic cleaning step wants 70 to 85 °C ([Tractian CIP][tractian-cip]); no step needs steam, and a boiler would add its own hazards and inspections |
 | 9 | An air-cooled glycol chiller rather than a cooling tower | No open warm water in which Legionella grows ([CDC][cdc-legionella]) |
 | 10 | An oil-injected screw compressor with activated carbon at the air rinser, rather than an oil-free compressor | Only the rinser's air touches the product; carbon filtration brings that air to ISO 8573-1 oil class 1 ([Atlas Copco][iso8573]) at a lower cost than making all the plant's air oil-free (*estimate*) |
 | 11 | Filler and capper as one monoblock | A stop of either stops both, so there is no buffer between them to fill; the plant is simpler to run and to show. Accumulation before the filler, the labeller and the case packer absorbs short stops |
