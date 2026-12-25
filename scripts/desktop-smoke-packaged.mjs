@@ -45,7 +45,10 @@ const result = spawnSync(path.join(bundle, 'Contents', 'MacOS', 'MechaFlow CAD')
     MECHAFLOW_SMOKE_SOLVER: 'absent',
   },
   encoding: 'utf8',
-  timeout: 90_000,
+  // macOS checks a newly built or newly mounted app before it first runs. Whole runs measured
+  // 6 to 12 s from the build folder and 47 to 95 s from a mounted .dmg; a 90 s bound once
+  // failed a first launch, so this leaves room for the slowest of them.
+  timeout: 240_000,
 });
 if (result.stdout) process.stdout.write(result.stdout);
 if (result.stderr) process.stderr.write(result.stderr);

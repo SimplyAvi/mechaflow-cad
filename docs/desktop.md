@@ -140,6 +140,8 @@ The app is not signed with an Apple Developer ID and is not notarized, because t
 2. Open System Settings, then Privacy & Security, scroll to Security and click `Open Anyway` next to `MechaFlow CAD`, then confirm with your password. This is needed once.
 3. Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/MechaFlow CAD.app"`.
 
+The very first open can take a minute or more while macOS checks the app; later opens are quick.
+
 An app built on your own Mac and opened from the build folder is not quarantined and usually opens without the warning. Later paid step: join the Apple Developer Program, sign with a Developer ID certificate and notarize (electron-builder supports both through `mac.identity` and `mac.notarize`), which removes the warning and enables auto-update.
 
 The browser page (`npm run dev` at `http://127.0.0.1:5173/`) and `npm start` are unchanged.
