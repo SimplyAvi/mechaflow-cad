@@ -70,7 +70,7 @@ The salt sits inside the published thickening range of 0.1 to 1.5% ([US11884898]
 
 The plant makes each batch in two vessels: the reactor R-311 neutralises the LABSA into a sodium LAS premix, and the main mixer M-321 blends the premix with everything else. Keeping the neutralisation apart keeps its heat and its corrosive raw materials in one small, cooled vessel, and lets the next premix be made while the mixer finishes a batch. Most liquid detergent plants run batches like this; about 70% of liquid detergent and personal care plants are batch plants ([Process Technology Online][batchshare]). Continuous lines that meter every stream exist too ([Bran+Luebbe AutoBlend][autoblend]) and are noted in [Design decisions](#design-decisions).
 
-The steps follow the ISA-88 procedural model: each batch runs a procedure of unit procedures (one per vessel), each made of operations and phases. Every phase below is a phase the simulation runs.
+The steps follow the ISA-88 procedural model ([ISA-88.00.01][isa88], [Wikipedia][isa88-wiki]): each batch runs a procedure of unit procedures (one per vessel), each made of operations and phases. Every phase below is a phase the simulation runs.
 
 ### Receiving and storage
 
@@ -325,7 +325,7 @@ Each data sheet gives the machine's purpose, capacity and rate, materials of con
 - **Instruments and signals:** each meter's mass, flow, density and drive gain; each valve's position; the dosing controllers' outputs.
 - **Interlocks:** one route per material at a time; acid and caustic never routed to the same vessel at the same moment; the acid dose is slowed and stopped by R-311's temperature.
 - **Failure modes:** meter zero drift; control valve stiction; a block valve passing.
-- **Maintenance:** meter verification monthly by the meter's own check (Micro Motion's checks tube stiffness to about 4% and proves span, not zero, *snippet only*) and against the load cells of the receiving vessel each batch; valve stroke test yearly.
+- **Maintenance:** meter verification monthly by the meter's own check, which compares the tube stiffness with the baseline set at calibration without stopping the process ([Emerson, Smart Meter Verification][micromotion-smv]), and against the load cells of the receiving vessel each batch, which also shows zero drift; valve stroke test yearly.
 - **Hazards:** corrosive lines under pressure.
 
 #### R-311 neutralisation reactor
@@ -565,7 +565,7 @@ The line fills 500 mL bottles at 120 a minute. The filler and capper are a monob
 #### PZ-413 palletiser
 
 - **Purpose:** stacks cases on a pallet, 18 cases a layer, 6 layers.
-- **Capacity and rate:** a robot with a vacuum gripper, 12 cases a minute; a pallet every 11 minutes at line rate.
+- **Capacity and rate:** a robot with a vacuum gripper, 12 cases a minute; a pallet every 11 minutes at line rate. A compressed-air gripper of this kind, OnRobot's VGP30, works from 5 to 60% vacuum, with 30% common for cardboard boxes, and lifts up to 30 kg of cardboard boxes ([OnRobot VGP30][vgp30]); a full case weighs about 7 kg (*estimate*).
 - **Materials:** a fenced cell with a light curtain at the pallet exit; pallet dispenser.
 - **Drive and power:** robot 6 kW; vacuum generators on compressed air.
 - **Instruments and signals:** gripper vacuum level, case count, pallet present, robot joint torques.
@@ -607,7 +607,7 @@ The plant's cleaning steps (from [Tractian CIP][tractian-cip]): pre-rinse with w
 #### WW-601 wastewater pretreatment
 
 - **Purpose:** collects rinse and cleaning water, evens out its flow and strength, corrects its pH and takes out solids before it goes to the sewer.
-- **Capacity and rate:** 50 m³ equalisation tank (more than a day's flow); 5 m³/h through pH correction and a dissolved air flotation unit (*estimate*; a shampoo plant pilot chose flotation then biological treatment, *snippet only*).
+- **Capacity and rate:** 50 m³ equalisation tank (more than a day's flow); 5 m³/h through pH correction and a dissolved air flotation unit (*estimate*).
 - **Materials:** coated concrete or fibreglass tank, 316L stainless steel dosing, flotation unit in steel.
 - **Drive and power:** mixers, dosing pumps and a recycle pump, about 10 kW in all.
 - **Instruments and signals:** level, pH in and out, temperature, discharge flow, composite sampler for chemical oxygen demand (COD) and surfactants.
@@ -679,7 +679,7 @@ The controls are simulated too; they are listed because they are machines the pl
 | PLC-801 | Process and line controllers | Run the equipment phases, interlocks and the line's drives |
 | SIS-802 | Safety controller | Runs the safety functions independently of PLC-801: R-311 high-high temperature, every high-high level, emergency stops, guard doors and light curtains |
 | SCADA-803 | Operator screens | The plant view: ISA-101 displays and ISA-18.2 alarms |
-| BATCH-804 | Batch manager | ISA-88 recipes, batch control and the electronic batch record |
+| BATCH-804 | Batch manager | [ISA-88][isa88] recipes, batch control and the electronic batch record |
 | HIS-805 | Historian | Every reading with its time, for trends and reports |
 | CMMS-806 | Maintenance system | Assets, work orders, counters, the maintenance plan and spare parts |
 
@@ -768,7 +768,7 @@ Each failure mode below is named with its ISO 14224 failure mode code, so the pl
 | CV-409 | Jam (SER) | Photoeye blocked | | Blocked over 3 s | Conveyor stops; minor stop | *Estimate* |
 | CV-409 | Chain wear (STD, incipient) | Chain elongation, % | 2% | 3% | Replace the chain | *Estimate* |
 | CE-410, CS-412 | Glue too cold (PDE) | Hot-melt temperature, °C | 10 °C below setpoint | 20 °C below setpoint | Stop; cases not glued go to reject | *Estimate* |
-| PZ-413 | Vacuum loss (LOO, degraded) | Gripper vacuum, bar gauge | Above -0.5 | Above -0.4 | Robot stops before lifting | The gripper is rated at -0.6 bar (*snippet only*); limits *estimate* |
+| PZ-413 | Vacuum loss (LOO, degraded) | Gripper vacuum, % of full vacuum, against a 30% target | Below 25% | Below 20% | Robot stops before lifting | 30% is common for cardboard boxes and the gripper reaches at most 60% ([OnRobot VGP30][vgp30]); limits *estimate* |
 | SW-414 | Film breaks (SER) | Breaks per roll | 3 | 7 | Clean the pre-stretch rollers, check film and settings | 3 to 7 breaks a roll is typical on high-speed wrappers ([Lantech][lantech]) |
 
 ### Utilities
@@ -1215,7 +1215,7 @@ The layer's screen already holds most of option A. Its floor map is A's Level 1 
 Each is added to `src/plant/sim/`, or for the screen to `src/plant/view/`, generically, named for what it is and never for soap, with its own tests, so the car plant can use it too.
 
 1. **A density on each material**, so a tank measured in kilograms also shows litres and how full it is by volume.
-2. **Batch phases and states in the ISA-88 sense.** A batch station's cycle split into phases (charge, agitate, dose until a reading is reached, hold, sample and wait, transfer), each with its own time or end condition, and the states held, restarting, stopping, stopped, aborting and aborted, so a batch can be held mid-phase and resumed.
+2. **Batch phases and states in the ISA-88 sense.** A batch station's cycle split into phases (charge, agitate, dose until a reading is reached, hold, sample and wait, transfer), each with its own time or end condition, and the states held, restarting, stopping, stopped, aborting and aborted, so a batch can be held mid-phase and resumed. ISA-88 defines the procedural model and the modes and states of procedures ([ISA-88.00.01][isa88]).
 3. **Process readings and trips.** Readings that come from the plant's state rather than from wear, such as a tank's level, a vessel's temperature from the heat a reaction gives off and its cooling takes away, or a discharge's pH, with low, high and high-high limits that raise alarms and trip stations independently of the station's own control.
 4. **Lots with a status and a genealogy.** Each delivery and batch gets its own lot number and a status (quarantined, released, on hold, rework, rejected) that a station checks before it takes the lot, so material can wait for release in a buffer rather than in the station that made it; every unit records all the lots it was made from, not only its first.
 5. **Cleaning and changeover.** A planned stop with a reason and steps, taking time, water, chemicals and energy, started by a changeover table that says what one product needs before the next.
@@ -1293,6 +1293,8 @@ Formulation and process:
 - [LibreTexts, enthalpy change of neutralisation][neutralisation-heat]
 - [ITT Bran+Luebbe, AutoBlend continuous production of liquid detergent][autoblend]
 - [Process Technology Online, change-over advisable][batchshare]
+- [ISA-88.00.01-2010, batch control part 1: models and terminology][isa88]
+- [Wikipedia, ISA-88][isa88-wiki]
 - [GEA, dishwashing detergent plants][gea-dish]
 - [Lab Manager, USP Purified Water][usp-water]
 - [CPTC Labs, production water for cosmetics][cptc-water]
@@ -1320,6 +1322,8 @@ Machines and their makers' data:
 - [UNITEC-D, labelling machine maintenance][unitec-label]
 - [Videojet 1000 Line continuous inkjet][videojet]
 - [Thermo Fisher, checkweigher performance][checkweigher]
+- [Emerson, Micro Motion Smart Meter Verification][micromotion-smv]
+- [OnRobot, VGP30 vacuum gripper datasheet][vgp30]
 - [eBottles, application and removal torque][ebottles]
 - [Enercon, application and removal torque][enercon]
 - [Lantech, film breaks on stretch wrappers][lantech]
@@ -1461,6 +1465,8 @@ Plant screens and maintenance tools:
 [neutralisation-heat]: https://chem.libretexts.org/Bookshelves/Physical_and_Theoretical_Chemistry_Textbook_Maps/Supplemental_Modules_(Physical_and_Theoretical_Chemistry)/Thermodynamics/Energies_and_Potentials/Enthalpy/Enthalpy_Change_of_Neutralization
 [autoblend]: https://www.ittflowtechnologies.com/assets/pdf/bran-luebbe-1622-us-continuous-production-of-liquid-detergent.pdf
 [batchshare]: https://process-technology-online.com/plant-processing/change-over-advisable/
+[isa88]: https://www.isa.org/standard/isa-88-00-01
+[isa88-wiki]: https://en.wikipedia.org/wiki/ISA-88
 [gea-dish]: https://www.gea.com/en/home-personal-care/home-care/dishwashing
 [usp-water]: https://www.labmanager.com/pharmaceutical-grade-water-meeting-usp-purified-water-and-wfi-standards-in-the-lab-35260
 [cptc-water]: https://cptclabs.com/?p=3822
@@ -1482,6 +1488,8 @@ Plant screens and maintenance tools:
 [phe-mueller]: https://www.paulmueller.com/academy/good-maintenance-habits-for-plate-heat-exchangers
 [phe-alfa]: https://www.alfalaval.com/en-us/microsites/gasketed-plate-heat-exchangers/service/cleaning/
 [hema]: https://www.bwpackaging.com/products/rigid-filling/fillers-liquid-viscous/hema-qcare
+[micromotion-smv]: https://www.emerson.com/en-us/automation/brands/micro-motion/smart-meter-verification
+[vgp30]: https://onrobot.com/storage/datasheets/vgp30/datasheet_vgp30_v1.5_en.pdf
 [unitec-label]: https://www.unitecd.com/en/precision-maintenance-guide-labeling-machine-sensor-adjustment-peeling-edge-optimization-and-adhesive-roller-cleaning/
 [videojet]: https://global.videojet.com/wp-content/uploads/dam/pdf/NA%20-%20English/Brochure/br-1000-line-us.pdf
 [checkweigher]: https://www.thermofisher.com/blog/food/10-tips-for-top-checkweigher-performance/
