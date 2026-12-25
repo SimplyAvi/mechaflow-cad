@@ -1,6 +1,6 @@
 /* The dish soap plant's recipe and its mass balance, as docs/dish-soap-plant.md sets them out: what one 10,000 kg
  * batch takes, what the reactor and the mixer each charge, where every kilogram of the batch goes, and the rates the
- * plant runs at. The stations are built from these figures, and the plant's tests read their expected values here. */
+ * plant runs at. The stations are built from these figures. */
 import type { Basis } from '../../sim';
 import { cite, citeEstimate, estimate } from './sources';
 
