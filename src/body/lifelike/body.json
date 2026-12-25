@@ -10,6 +10,7 @@
  "volumeL": 54.9,
  "densityKgM3": 1050,
  "massKg": 57.6,
+ "volumeCubicMm3": [5476168.487, 7608153.451, 43355115.67, -1544310.355],
  "groups": [
   {
    "name": "pelvis",

@@ -21,6 +21,8 @@ export interface SkinSection { atMm: Vec3; girthMm: number; depthMm: number; wid
 export interface BodyManifest {
   source: { project: string; url: string; commit: string; license: string; files: string };
   heightMm: number; volumeL: number; densityKgM3: number; massKg: number;
+  /** The volume the skin holds at the mesh's own height, as a cubic in the girth (fitBody), from the constant term up. */
+  volumeCubicMm3: [number, number, number, number];
   /** Each group's joint, the far end of its middle line, its share of the whole mass and its centre of mass, standing. */
   groups: { name: GroupName; parent: GroupName | null; pivot: Vec3; tip: Vec3; massShare: number; centre: Vec3 }[];
   sections: Record<'chest' | 'belt' | 'thigh' | 'shank', SkinSection>;
@@ -64,16 +66,19 @@ export const BMI_RANGE = [16, 40] as const;
 const GIRTH_GROUPS = new Set<GroupName>(GROUP_NAMES.filter(name => !/^(head|hand|foot)/.test(name)));
 
 export interface BodySize { heightMm: number; massKg: number }
-export interface FittedBody extends BodySize {
+/** A body at a size without its skin: enough to place its joints, weigh its parts and size what goes round it. */
+export interface BodySkeleton extends BodySize {
   /** Height over the mesh's own, applied about the floor point between the ankles. */
   scale: number;
   /** How much wider than the scaled mesh the trunk and limbs are, for the weight. */
   girth: number;
+  pivots: Record<GroupName, Vec3>; tips: Record<GroupName, Vec3>;
+}
+export interface FittedBody extends BodySkeleton {
   vertexCount: number;
   /** The skin standing in the mesh's own pose at this size, three numbers a vertex. */
   rest: Float32Array;
   group: Uint8Array; weight: Float32Array; indices: Uint16Array;
-  pivots: Record<GroupName, Vec3>; tips: Record<GroupName, Vec3>;
 }
 
 const index = new Map(GROUP_NAMES.map((name, i) => [name, i]));
@@ -105,17 +110,33 @@ export function fits(size: BodySize): boolean {
   return size.heightMm >= 1300 && size.heightMm <= 2100 && bmi >= BMI_RANGE[0] && bmi <= BMI_RANGE[1];
 }
 
-/** The body at a person's height and weight: scaled to the height, then the trunk and limbs widened or narrowed round
- * their middle lines until the skin holds the weight at the body's density. Joints move with the height only. */
-export function fitBody(skin: BodySkin, size: BodySize): FittedBody {
+/** How much wider than the mesh scaled to a height its trunk and limbs are made, for a weight: the girth at which the
+ * skin's volume, a cubic in the girth, holds the weight at the body's density. */
+export function girthFor(size: BodySize): number {
+  const [c0, c1, c2, c3] = BODY.volumeCubicMm3, scale = size.heightMm / BODY.heightMm;
+  const target = size.massKg / (BODY.densityKgM3 * 1e-9 * scale ** 3);
+  let g = Math.sqrt(size.massKg / (BODY.massKg * scale ** 3));
+  for (let step = 0; step < 8; step++) g -= (c0 + g * (c1 + g * (c2 + g * c3)) - target) / (c1 + g * (2 * c2 + 3 * g * c3));
+  return g;
+}
+
+/** The body's joints at a person's size: they move with the height only. */
+export function skeletonOf(size: BodySize): BodySkeleton {
   if (!fits(size)) throw new Error(`no lifelike body fits ${size.heightMm} mm and ${size.massKg} kg`);
-  const count = BODY.skin.vertexCount, scale = size.heightMm / BODY.heightMm;
+  const scale = size.heightMm / BODY.heightMm;
   const pivots = {} as Record<GroupName, Vec3>, tips = {} as Record<GroupName, Vec3>;
   for (const name of GROUP_NAMES) {
     const g = groupAt(name);
     pivots[name] = g.pivot.map(v => v * scale) as Vec3;
     tips[name] = g.tip.map(v => v * scale) as Vec3;
   }
+  return { heightMm: size.heightMm, massKg: size.massKg, scale, girth: girthFor(size), pivots, tips };
+}
+
+/** The body at a person's height and weight: scaled to the height, then the trunk and limbs widened or narrowed round
+ * their middle lines until the skin holds the weight at the body's density. */
+export function fitBody(skin: BodySkin, size: BodySize): FittedBody {
+  const skeleton = skeletonOf(size), { scale, pivots, tips } = skeleton, count = BODY.skin.vertexCount;
   const weight = new Float32Array(count * 4);
   for (let i = 0; i < count * 4; i++) weight[i] = skin.weights[i]! / 255;
   // How far each vertex moves per unit of girth: its weighted pull away from the middle lines of the groups that widen.
@@ -132,22 +153,9 @@ export function fitBody(skin: BodySkin, size: BodySize): FittedBody {
     }
     out.set([ox, oy, oz], i * 3);
   }
-  const at = (girth: number) => {
-    const rest = new Float32Array(count * 3);
-    for (let i = 0; i < count * 3; i++) rest[i] = base[i]! + (girth - 1) * out[i]!;
-    return rest;
-  };
-  const massAt = (girth: number) => volumeOf(at(girth), skin.indices) * 1e-9 * BODY.densityKgM3;
-  // The mass grows close to the girth's square; three secant steps take it well inside a tenth of a percent.
-  let g0 = 1, m0 = massAt(1), g1 = Math.sqrt(size.massKg / m0), m1 = massAt(g1);
-  for (let step = 0; step < 3 && Math.abs(m1 - size.massKg) > 1e-4 * size.massKg; step++) {
-    const g2 = g1 + (size.massKg - m1) * (g1 - g0) / (m1 - m0);
-    g0 = g1; m0 = m1; g1 = g2; m1 = massAt(g1);
-  }
-  return {
-    heightMm: size.heightMm, massKg: size.massKg, scale, girth: g1, vertexCount: count, rest: at(g1),
-    group: skin.groups, weight, indices: skin.indices, pivots, tips,
-  };
+  const rest = new Float32Array(count * 3);
+  for (let i = 0; i < count * 3; i++) rest[i] = base[i]! + (skeleton.girth - 1) * out[i]!;
+  return { ...skeleton, vertexCount: count, rest, group: skin.groups, weight, indices: skin.indices };
 }
 
 /** A cut across the fitted skin from the mesh's own measurements: the girth a strap there goes round. */

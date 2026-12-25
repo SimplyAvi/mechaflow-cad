@@ -37,7 +37,7 @@ describe('a body fitted to a person', () => {
       for (let i = 0; i < body.vertexCount; i++) { top = Math.max(top, body.rest[i * 3 + 2]!); bottom = Math.min(bottom, body.rest[i * 3 + 2]!); }
       expect(top).toBeCloseTo(person.heightMm, -0.5);
       expect(bottom).toBeCloseTo(0, -0.5);
-      expect(volumeOf(body.rest, body.indices) * 1e-9 * BODY.densityKgM3).toBeCloseTo(person.massKg, 1);
+      expect(volumeOf(body.rest, body.indices) * 1e-9 * BODY.densityKgM3 / person.massKg).toBeCloseTo(1, 3);
       // Drillis and Contini's shares of standing height, within 3% of the height: hip, knee, shoulder.
       for (const [joint, share] of [['thigh.L', HEIGHT_OF.hip], ['shank.L', HEIGHT_OF.knee], ['upperarm.L', HEIGHT_OF.shoulder]] as const) {
         expect(Math.abs(body.pivots[joint][2] / person.heightMm - share)).toBeLessThan(0.03);

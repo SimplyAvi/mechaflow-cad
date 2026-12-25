@@ -289,18 +289,48 @@ const skinPack = pack([
   ['groups', groupIds], ['weights', weights],
   ['indices', new Uint16Array(triangles.flat())],
 ]);
+/* ---- the volume at any girth ----
+ * The app widens the trunk and limbs by moving each point away from the middle lines of its groups (src/body/lifelike/
+ * body.ts, fitBody), the head, hands and feet excepted. The points move in proportion to the girth, so the volume the skin
+ * holds is a cubic in it; its four coefficients, worked out here from the stored points and weights, let the app find the
+ * girth for a weight without the skin. */
+const volumeCubic = (() => {
+  const stored = skin.map(p => p.map(r1)), axes = Object.fromEntries(GROUPS.map(g => [g, [pivots[g].map(r1), tips[g].map(r1)]]));
+  const widens = g => !/^(head|hand|foot)/.test(g);
+  const offsets = stored.map((p, k) => {
+    let o = [0, 0, 0];
+    for (let j = 0; j < 4; j++) {
+      const g = GROUPS[groupIds[k * 4 + j]], w = weights[k * 4 + j] / 255;
+      if (!w || !widens(g)) continue;
+      const [a, b] = axes[g], d = sub(b, a), t = Math.min(1, Math.max(0, dot(sub(p, a), d) / dot(d, d)));
+      o = add(o, mul(sub(p, add(a, mul(d, t))), w));
+    }
+    return o;
+  });
+  const at = girth => triangles.reduce((v, [a, b, c]) => {
+    const [pa, pb, pc] = [a, b, c].map(i => add(stored[i], mul(offsets[i], girth - 1)));
+    return v + dot(pa, cross(pb, pc)) / 6;
+  }, 0);
+  // Through four girths: solve the cubic's coefficients from its values there.
+  const gs = [0.7, 1, 1.3, 1.6], vs = gs.map(at);
+  const m = gs.map((g, i) => [1, g, g * g, g * g * g, vs[i]]);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) if (r !== c) { const f = m[r][c] / m[c][c]; for (let k = c; k < 5; k++) m[r][k] -= f * m[c][k]; }
+  return m.map((row, i) => row[4] / row[i]);
+})();
+
 const out = { skin: join(root, 'public/body/skin.bin'), manifest: join(root, 'src/body/lifelike/body.json') };
 for (const file of Object.values(out)) mkdirSync(dirname(file), { recursive: true });
 writeFileSync(out.skin, skinPack.buffer);
 const manifest = {
   source: { project: 'makehumancommunity/makehuman', url: 'https://github.com/makehumancommunity/makehuman', commit, license: 'CC0-1.0', files: 'makehuman/data/3dobjs/base.obj (body group), makehuman/data/rigs/default.mhskel, makehuman/data/rigs/default_weights.mhw' },
   heightMm: r1(heightMm), volumeL: r1(volume * 1e-6), densityKgM3: DENSITY, massKg: r1(massKg),
+  volumeCubicMm3: volumeCubic.map(c => Number(c.toPrecision(10))),
   groups: GROUPS.map(name => ({ name, parent: PARENT[name], pivot: pivots[name].map(r1), tip: tips[name].map(r1), massShare: segments[name].share, centre: segments[name].centre })),
   sections, behindHipMm: r1(behindHip), besideHipMm: r1(besideHip), frontOfKneeMm: r1(frontOfKnee), besideKneeMm: r1(besideKnee), belowHipMm: r1(belowHip),
   skin: { vertexCount: skin.length, indexCount: triangles.length * 3, layout: skinPack.layout },
 };
 // Number lists stay on one line, so the file reads as a table.
-writeFileSync(out.manifest, JSON.stringify(manifest, null, 1).replace(/\[\s+(-?[\d.]+),\s+(-?[\d.]+),\s+(-?[\d.]+)\s+\]/g, '[$1, $2, $3]') + '\n');
+writeFileSync(out.manifest, JSON.stringify(manifest, null, 1).replace(/\[\s+(-?[\d.e+]+(?:,\s+-?[\d.e+]+)*)\s+\]/g, (_, list) => `[${list.split(/,\s+/).join(', ')}]`) + '\n');
 console.log(`skin ${skin.length} vertices ${triangles.length} triangles (${skinPack.buffer.length} bytes)`);
 console.log(`height ${heightMm.toFixed(0)} mm, volume ${(volume * 1e-6).toFixed(1)} L, mass ${massKg.toFixed(1)} kg`);
 console.log('sections', JSON.stringify(sections));
