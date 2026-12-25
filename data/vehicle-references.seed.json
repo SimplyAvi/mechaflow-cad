@@ -143,5 +143,21 @@
       "european union"
     ],
     "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "European Union",
+    "identifier": "Regulation (EU) 2020/740",
+    "title": "Labelling of tyres for fuel efficiency and other parameters",
+    "summary": "The EU tyre label. It sorts tires into fuel efficiency classes A to E by a rolling resistance coefficient measured in a laboratory under UN Regulation No. 117, and also labels wet grip and external rolling noise.",
+    "url": "https://eur-lex.europa.eu/eli/reg/2020/740/oj",
+    "tags": [
+      "vehicle",
+      "tire",
+      "rolling resistance",
+      "fuel economy",
+      "european union"
+    ],
+    "retrievedOn": "2026-12-25"
   }
 ]
