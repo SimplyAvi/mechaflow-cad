@@ -72,12 +72,14 @@ const drawArm = async ({ page, expect }: StepContext): Promise<void> => {
 export const armStandard: Actions = {
   'arm-worn': {
     actions: async (context) => {
-      const { page } = context;
+      const { page, expect } = context;
       // The note is over the ribbon, clear of the hand, which the later notes and the view keep in sight.
       await cut(async () => {
         await openWorkspace(context);
         await startDesign(context, false);
         await panel(page).getByRole('button', { name: 'Close' }).click();
+        // The reload in the next step offers to restore a design only once it has been autosaved.
+        await expect(page.getByText(/^Autosaved \d/)).toBeVisible();
       });
       await showNote(page, NOTE);
       await sentence(page, 4);
