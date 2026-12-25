@@ -1,6 +1,6 @@
 /* The data sheets of receiving and storage and of purified water, as docs/dish-soap-plant.md words them, each with
  * the rows of the document's failure mode and planned maintenance tables that apply to it. */
-import type { SheetFailureMode, SheetTask } from '../../../sim/model';
+import type { SheetFailureMode, SheetTask } from '../../../sim';
 import { cite, citeEstimate, estimate } from '../sources';
 import type { SheetText } from './types';
 

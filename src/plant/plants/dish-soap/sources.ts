@@ -1,6 +1,6 @@
 /* The published sources the plant's figures rest on, under the keys docs/dish-soap-plant.md cites them by. A figure
  * in the plant's data names one of these or says it is an estimate. */
-import type { Basis } from '../../sim/model';
+import type { Basis } from '../../sim';
 
 export const sources = {
   us6897187: { title: 'Clariant, US6897187B2, light duty liquid cleaners, example I', url: 'https://patents.google.com/patent/US6897187B2/en' },
