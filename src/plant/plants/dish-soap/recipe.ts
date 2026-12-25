@@ -76,10 +76,9 @@ export const palletBasis: Basis = estimate('Estimate: 18 cases a layer and 6 lay
 /** Bottles the plan asks of one batch (docs/dish-soap-plant.md#out-of-the-batch): 9,945 kg at 520.0 g. */
 export const BOTTLES_PER_BATCH = 19125;
 
-/** Shares of bottles each machine makes bad, set so that about ten bottles a batch are rejected and their 5 kg, with
- * the 10 kg of purge, make the 15 kg of rework the mass balance plans. */
+/** Shares of bottles each machine makes bad: an estimate, set so that about ten bottles a batch are rejected and
+ * their 5 kg, with the 10 kg of purge, make the 15 kg of rework the mass balance plans. */
 export const DEFECTS = { underfilled: 0.0002, label: 0.0002, code: 0.0001 } as const;
-export const defectBasis: Basis = estimate('Estimate: about ten rejected bottles in a batch of 19,135 filled, well under the readings at which each machine warns.');
 
 /** Kilograms per litre. */
 export const DENSITY = {
@@ -97,6 +96,3 @@ export const DENSITY = {
 
 /** The line's pace, bottles a minute, and what the other machines are rated at. */
 export const RATE = { filler: 120, upstream: 180, downstream: 150, cases: 12 } as const;
-
-/** Six batches a day, 30 a week (docs/dish-soap-plant.md#timing-and-capacity). */
-export const BATCHES_PER_DAY = 6;

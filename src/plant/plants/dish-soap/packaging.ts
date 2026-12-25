@@ -220,7 +220,10 @@ export const stations: StationDef[] = [
     ],
     output: { buffer: 'pallets-to-wrap', make: 1, unitName: 'Pallet' },
     phases: [
-      { id: 'place-pallet', name: 'Place a pallet', kind: 'charge', seconds: 30, takes: [{ buffer: 'empty-pallets', take: 1 }], does: 'The dispenser sets an empty pallet in the cell.' },
+      {
+        id: 'place-pallet', name: 'Place a pallet', kind: 'charge', seconds: 30, takes: [{ buffer: 'empty-pallets', take: 1 }],
+        does: 'The dispenser sets an empty pallet in the cell.', basis: estimate('Estimate: half a minute to set a pallet down and square it.'),
+      },
       {
         id: 'stack', name: 'Stack six layers', kind: 'charge', seconds: 540, steps: LAYERS,
         takes: [{ buffer: 'case-conveyor', take: CASES_PER_PALLET }, { buffer: 'air', take: CASES_PER_PALLET * GRIP_AIR_L }],

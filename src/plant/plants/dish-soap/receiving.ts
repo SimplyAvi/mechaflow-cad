@@ -4,6 +4,7 @@
 import type { BufferDef, SourceDef, StationDef } from '../../sim';
 import { drives, m3, part } from './parts';
 import { DENSITY } from './recipe';
+import { estimate } from './sources';
 
 /** One road tanker's load, in kilograms. */
 export const TANKER_KG = 24000;
@@ -14,6 +15,7 @@ export const LOOP_KG_PER_MINUTE = 200;
 export const MAINS_KG_PER_MINUTE = 100;
 export const PERMEATE_KG_PER_MINUTE = 75;
 export const BRINE_BATCH_KG = 4000;
+const brineBasis = estimate('Estimate: 1,000 kg of salt in 3,000 kg of water, a 25% brine in a batch the 5 m³ tank has room for.');
 
 interface Bulk {
   id: string;
@@ -123,10 +125,16 @@ export const stations: StationDef[] = [
     output: { buffer: 'tk-131', make: BRINE_BATCH_KG, unitName: 'Brine 25%' },
     roomFirst: true,
     phases: [
-      { id: 'charge-water', name: 'Charge water', kind: 'charge', does: 'Meters 3,000 kg of purified water in from the loop.', seconds: 900, steps: 15, takes: [{ buffer: 'pw-loop', take: 3000 }] },
-      { id: 'tip-salt', name: 'Tip salt', kind: 'charge', does: 'An operator tips forty 25 kg bags through the hopper under the dust hood.', seconds: 600, steps: 10, takes: [{ buffer: 'salt', take: 1000 }] },
-      { id: 'dissolve', name: 'Dissolve', kind: 'mix', does: 'Agitates until the density meter AT-131 reads a steady 25%.', seconds: 900 },
-      { id: 'filter', name: 'Filter and check', kind: 'transfer', does: 'P-131 circulates the brine through the 25 µm cartridge filter, and AT-131 confirms 24.5 to 25.5%.', seconds: 300 },
+      {
+        id: 'charge-water', name: 'Charge water', kind: 'charge', does: 'Meters 3,000 kg of purified water in from the loop.', seconds: 900, steps: 15,
+        takes: [{ buffer: 'pw-loop', take: 3000 }], basis: brineBasis,
+      },
+      {
+        id: 'tip-salt', name: 'Tip salt', kind: 'charge', does: 'An operator tips forty 25 kg bags through the hopper under the dust hood.', seconds: 600, steps: 10,
+        takes: [{ buffer: 'salt', take: 1000 }], basis: brineBasis,
+      },
+      { id: 'dissolve', name: 'Dissolve', kind: 'mix', does: 'Agitates until the density meter AT-131 reads a steady 25%.', seconds: 900, basis: brineBasis },
+      { id: 'filter', name: 'Filter and check', kind: 'transfer', does: 'P-131 circulates the brine through the 25 µm cartridge filter, and AT-131 confirms 24.5 to 25.5%.', seconds: 300, basis: brineBasis },
     ],
     power: drives(5.2, 'the 2.2 kW agitator and the 3 kW pump P-131'),
     equipment: [
