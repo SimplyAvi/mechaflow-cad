@@ -330,3 +330,47 @@ export function engineGeometry(engine: EngineSpec): EngineGeometry {
     overlapDeg: timing.intakeOpensBeforeTdcDeg + timing.exhaustClosesAfterTdcDeg,
   };
 }
+
+export interface Group<T> { group: T; parts: CarPart[]; lines: number; pieces: number; massKg: number }
+
+const grouped = <T extends { id: string }>(groups: readonly T[], parts: readonly CarPart[], key: (part: CarPart) => string): Group<T>[] =>
+  groups.map(group => {
+    const members = parts.filter(part => key(part) === group.id);
+    return { group, parts: members, lines: members.length, pieces: pieces(members), massKg: massKg(members) };
+  });
+
+/** Each system with its parts, in the order the design lists its systems. */
+export const bySystem = (design: CarDesign): Group<CarSystem>[] => grouped(design.systems, design.parts, part => part.system);
+
+/** Each assembly of one system with its parts. */
+export const byAssembly = (design: CarDesign, system: string): Group<CarAssembly>[] =>
+  grouped(design.assemblies.filter(assembly => assembly.system === system), partsOf(design, system), part => part.assembly);
+
+/** The parts whose signal can turn this warning light on. */
+export const raisedBy = (design: CarDesign, warning: string): CarPart[] => design.parts.filter(part => part.feeds?.includes(warning));
+
+export interface ValveEvents {
+  intakeOpensBeforeTdcDeg: number;
+  intakeClosesAfterBdcDeg: number;
+  exhaustOpensBeforeBdcDeg: number;
+  exhaustClosesAfterTdcDeg: number;
+  overlapDeg: number;
+}
+
+/** Valve timing with the intake cam advanced and the exhaust cam retarded by these crank angles.
+ * A phaser turns its whole cam, so each valve opens and closes earlier or later by the same angle and its duration stays. */
+export function valveEvents(engine: EngineSpec, intakeAdvanceDeg: number, exhaustRetardDeg: number): ValveEvents {
+  const range = engine.camPhasingDeg;
+  if (!(intakeAdvanceDeg >= 0 && intakeAdvanceDeg <= range.intakeAdvance)) throw Error(`The intake cam advances 0 to ${range.intakeAdvance} degrees.`);
+  if (!(exhaustRetardDeg >= 0 && exhaustRetardDeg <= range.exhaustRetard)) throw Error(`The exhaust cam retards 0 to ${range.exhaustRetard} degrees.`);
+  const timing = engine.valveTiming;
+  const intakeOpens = timing.intakeOpensBeforeTdcDeg + intakeAdvanceDeg;
+  const exhaustCloses = timing.exhaustClosesAfterTdcDeg + exhaustRetardDeg;
+  return {
+    intakeOpensBeforeTdcDeg: intakeOpens,
+    intakeClosesAfterBdcDeg: timing.intakeClosesAfterBdcDeg - intakeAdvanceDeg,
+    exhaustOpensBeforeBdcDeg: timing.exhaustOpensBeforeBdcDeg - exhaustRetardDeg,
+    exhaustClosesAfterTdcDeg: exhaustCloses,
+    overlapDeg: intakeOpens + exhaustCloses,
+  };
+}
