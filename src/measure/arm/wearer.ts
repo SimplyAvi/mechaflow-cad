@@ -46,12 +46,22 @@ export function wearerSize(reference: MeasuredReference | null, person: Pick<Per
   };
 }
 
+/** The arm as the standard draws it before the layout is: level forward from the shoulder, palm down. */
+const LEVEL: ArmPose = { ...ZERO_ARM, flexionDeg: 90, forearmDeg: 90 };
+/** The layout keeps whole millimetres, so a segment shorter than one, an elbow put on the shoulder or a palm hook on the
+ * elbow, has no direction to aim along; dividing by its length would make the pose, the body and the view's bounds not
+ * numbers, and the view blank. */
+const SHORTEST_SEGMENT_MM = 1;
+
 /**
  * The arm's pose that lays the upper arm from the shoulder toward the elbow and the forearm toward the palm hook, the palm
  * turned as near down as the forearm's direction lets it (the standard's arm is drawn level, palm down), the wrist straight.
+ * With either segment of no length it stays level.
  */
 export function aimArm(side: Side, shoulder: Vec, elbow: Vec, hook: Vec): ArmPose {
-  const out = outwardOf(side), u = unit(sub(elbow, shoulder)), f = unit(sub(hook, elbow));
+  const upper = sub(elbow, shoulder), fore = sub(hook, elbow);
+  if (Math.hypot(...upper) < SHORTEST_SEGMENT_MM || Math.hypot(...fore) < SHORTEST_SEGMENT_MM) return LEVEL;
+  const out = outwardOf(side), u = unit(upper), f = unit(fore);
   const abductionDeg = Math.asin(clamp(out * u[1])) * DEG, flexionDeg = Math.atan2(u[0], -u[2]) * DEG;
   const elbowDeg = Math.acos(clamp(dot(u, f))) * DEG;
   // The forearm's direction with the shoulder's flexion and abduction undone: hanging, the elbow bent forward, then turned
@@ -64,9 +74,6 @@ export function aimArm(side: Side, shoulder: Vec, elbow: Vec, hook: Vec): ArmPos
   const bent = forearmTurn(arm, side, 0), xUp = bent[0][2], yUp = bent[1][2];
   return { ...arm, forearmDeg: Math.abs(xUp) + Math.abs(yUp) < 1e-9 ? 0 : Math.atan2(xUp, out * yUp) * DEG };
 }
-
-/** The arm as the standard draws it before the layout is: level forward from the shoulder, palm down. */
-const LEVEL: ArmPose = { ...ZERO_ARM, flexionDeg: 90, forearmDeg: 90 };
 
 export interface Wearer {
   posed: PosedBody;

@@ -108,6 +108,19 @@ describe('the person an arm assist design is for', () => {
     expectNear(joints.wrist, new Vector3(...elbow).addScaledVector(toward, 267).toArray());
   });
 
+  it('keeps the arm level when the layout\'s elbow is put on its shoulder, or its palm hook on its elbow', () => {
+    // A segment with no length has no direction: aimed along it, the pose, the body and the view's bounds were not numbers.
+    const design = drawnFor('arm-12', 'left'), ids = savedOf(design).made!.ids;
+    const at = (pointId: string) => design.layout!.points.find(point => point.id === pointId)!.atMm;
+    for (const [moving, onto] of [[ids.elbow, ids.shoulder], [ids.hook, ids.elbow]]) {
+      const moved = movePoint(design, moving, [...at(onto)]), wearer = wearerOf(moved, moved.measuredReference!)!;
+      const joints = armJoints(wearer.posed, 'left');
+      expectNear(joints.elbow, [UPPER_ARM_MM, 0, 1432]);
+      expectNear(joints.wrist, [UPPER_ARM_MM + 267, 0, 1432]);
+      expect(wearer.armFrame!.elements.every(Number.isFinite)).toBe(true);
+    }
+  });
+
   it('stands a body sized from the standard proportions before an arm is measured, the arm level forward', () => {
     const blank = withPerson(newAssembly('Arm'), personBrief(WHOLE_ARM, 'right'));
     const wearer = wearerOf(blank, null)!, joints = armJoints(wearer.posed, 'right');
