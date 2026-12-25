@@ -79,6 +79,8 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
   8. Approve the restart.
 
   A lock belongs to the person who put it on, and only they may take it off (OSHA 29 CFR 1910.147).
+
+  Two technicians may each have a repair open at one station, but only one repairs at a time. The restart waits until every repair there is tested, and one approval closes them all. A technician who has arrived for a planned repair keeps the station stopped through another repair's restart.
 - **Safety cells.** Opening an interlocked guard stops the cell, at the stop category its definition gives.
   - The cell does not run again when the guard closes. It needs a reset at the cell, then a restart.
   - A reset never restarts.

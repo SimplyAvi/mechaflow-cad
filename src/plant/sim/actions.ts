@@ -186,12 +186,20 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (order.state === 'repaired') return refuse(sim, person, target, 'the repair has not been tested yet.');
     if (order.state !== 'verified') return refuse(sim, person, target, `${order.id} is not finished.`);
     if (run.guardOpen) return refuse(sim, person, target, 'the guard is open.');
+    const repairs = sim.workOrders.filter(candidate => candidate.station === target.station && candidate.kind !== 'jam');
+    const untested = repairs.find(candidate => candidate.state === 'repaired');
+    if (untested) return refuse(sim, person, target, `${untested.id} is repaired here but not tested yet.`);
+    // The approval restarts the station, so it closes every tested repair there at once: one left open would keep
+    // its alarms and its technician with nothing left to approve. A technician who has arrived for a planned repair
+    // there still holds the station stopped.
     run.awaitingApproval = false;
-    run.planned = false;
-    order.state = 'closed';
-    order.closedAt = sim.now;
-    order.history.push({ at: sim.now, text: 'Restart approved.', person: person.id });
-    for (const alarm of sim.alarms.filter(candidate => candidate.workOrder === order.id)) clearAlarm(sim, alarm);
+    for (const approved of repairs.filter(candidate => candidate.state === 'verified')) {
+      approved.state = 'closed';
+      approved.closedAt = sim.now;
+      approved.history.push({ at: sim.now, text: 'Restart approved.', person: person.id });
+      for (const alarm of sim.alarms.filter(candidate => candidate.workOrder === approved.id)) clearAlarm(sim, alarm);
+    }
+    run.planned = repairs.some(candidate => candidate.kind === 'predictive' && candidate.state === 'on-site');
     const outcome = done(sim, person, target, `approved the restart of ${name(sim, target.station)}.`);
     resume(sim, target.station);
     refreshAll(sim);
