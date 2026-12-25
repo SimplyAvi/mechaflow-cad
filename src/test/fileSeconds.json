@@ -1,6 +1,7 @@
 {
   "e2e/video/episodes.test.ts": 0,
   "e2e/video/shorts.test.ts": 0,
+  "scripts/test-times.test.mjs": 0,
   "scripts/video/captions.test.mjs": 0,
   "scripts/video/covers.test.mjs": 0,
   "scripts/video/order.test.mjs": 0,

@@ -22,6 +22,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:times": "node scripts/test-times.mjs",
     "gate": "playwright test",
     "gate:promote": "GATE_PROMOTE=1 playwright test e2e/ratchet.gate.ts",
     "video:check": "VIDEO_RECORD=0 playwright test -c playwright.video.config.ts && node scripts/video/covers.mjs && node scripts/video/order.mjs --check",
