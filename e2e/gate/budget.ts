@@ -42,8 +42,8 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // the slowest of the three took 62.3 s on a laptop. Times 1.8, that is 112 s.
   'arm-standard': 112,
   'arm-standard-large': 112,
-  // Seven steps of a seeded shift in the browser: 2.7 s in all on a laptop, the first, with the page load, 1.6 s.
-  // Times 1.8 and rounded up, that is 3 s a step.
+  // Nine steps of a seeded shift in the browser: 3.5 s in all on a laptop. The slowest, the first with the page load,
+  // took 1.7 s in the slowest of several runs; times 1.8 and rounded up, that is 3 s a step.
   plant: 3,
 };
 

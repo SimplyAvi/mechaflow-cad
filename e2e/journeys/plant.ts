@@ -4,8 +4,9 @@ import type { Journey, StepContext } from '../gate/types';
 
 /*
  * A shift in the car plant, as a person runs it: open the plant from the workspace, run until something needs them,
- * answer the framing station's alarm while the simulated crew repairs it, then play every role in a repair of their
- * own, open a robot cell's guard, read the quality checks and figures, and see what an administrator may not do.
+ * answer the framing station's alarm and watch the line block and starve while the simulated crew repairs it, read a
+ * welding robot's wear warning, then play every role in a repair of their own, open a robot cell's guard, read the
+ * quality checks and figures, and see what an administrator may not do.
  * The simulation is seeded, so every run of the shift is the same shift.
  */
 
@@ -40,7 +41,7 @@ async function takeAs({ page, expect }: StepContext, waiting: RegExp, person: st
 
 export const plant: Journey = {
   id: 'plant',
-  title: 'A shift in the car plant: a fault answered with the crew, a repair played in every role, a safety cell, quality and roles',
+  title: 'A shift in the car plant: a fault answered with the crew, a wear warning, a repair played in every role, a safety cell, quality and roles',
   steps: [
     {
       id: 'plant.open',
@@ -71,16 +72,45 @@ export const plant: Journey = {
       },
     },
     {
-      id: 'plant.crew-repairs',
-      title: 'The operator acknowledges the alarm and the simulated crew sends a technician, locks out, repairs and approves the restart',
+      id: 'plant.line-stops',
+      title: 'Once the operator acknowledges the alarm, playing the shift shows the cells before the stopped station blocked and the line after it starved',
       run: async ({ page, expect }) => {
         await nextStep(page).getByRole('button', { name: 'Acknowledge A-0001 at Framing station' }).click();
         await expect(page.getByRole('status').filter({ hasText: 'Luis Romero acknowledged A-0001' })).toBeVisible();
+        await page.getByRole('radiogroup', { name: 'Speed' }).getByRole('radio', { name: '5 min a second' }).click();
+        await page.getByRole('toolbar', { name: 'Shift' }).getByRole('button', { name: 'Play' }).click();
+        await expect(station(page, 'Underbody cell')).toHaveAccessibleName('Underbody cell: blocked');
+        await expect(station(page, 'Body side cell')).toHaveAccessibleName('Body side cell: blocked');
+        await expect(station(page, 'Respot line')).toHaveAccessibleName('Respot line: starved');
+        await page.getByRole('toolbar', { name: 'Shift' }).getByRole('button', { name: 'Pause' }).click();
+        await expect(station(page, 'Framing station')).toHaveAccessibleName(/^Framing station: (stopped by a fault|locked out|in repair)$/);
+      },
+    },
+    {
+      id: 'plant.crew-repairs',
+      title: 'The simulated crew sends a technician, locks out, repairs and approves the restart, and the figures count the time lost',
+      run: async ({ page, expect }) => {
         await runUntilNeeded(page);
         await expect(station(page, 'Framing station')).not.toHaveAccessibleName(/stopped|repair|locked|approval/);
         const lost = page.getByRole('region', { name: 'Shift figures' }).getByRole('listitem').filter({ hasText: 'Framing station, in repair' });
         await expect(lost).toContainText('25 min');
         await expect(page.getByRole('region', { name: 'Shift figures' })).toContainText('1 repair, stop to restart');
+      },
+    },
+    {
+      id: 'plant.wear-warning',
+      title: 'A welding robot\'s worn caps pass their warning level: a low alarm, a planned work order and the signal past its warning on the faceplate',
+      run: async ({ page, expect }) => {
+        await expect(nextStep(page).getByRole('button', { name: 'Acknowledge A-0002 at Respot line' })).toBeVisible();
+        const alarm = panel(page).getByRole('listitem').filter({ hasText: 'A-0002' });
+        await expect(alarm).toContainText('Low');
+        await expect(alarm).toContainText('needs maintenance soon: electrode cap face diameter');
+        await nextStep(page).getByRole('button', { name: 'Acknowledge A-0002 at Respot line' }).click();
+        await actAs(page, 'Dana Brooks, shift supervisor');
+        await station(page, 'Respot line').click();
+        await expect(panel(page).getByRole('img', { name: /^Electrode cap face diameter [\d.]+ mm: past its warning level; warning at 7\.4, limit 8$/ })).toBeVisible();
+        await page.getByRole('tab', { name: 'Work orders' }).click();
+        await expect(panel(page).getByRole('listitem', { name: /, Respot line$/ }).first()).toContainText('Planned from a warning');
       },
     },
     {
