@@ -1,0 +1,97 @@
+/* The person an arm assist design is for, standing in its 3D view: the lifelike whole body (src/body/) fitted to their
+ * standing height and to the arm measured or simulated for the design, the designed arm posed along the arm's layout from
+ * the shoulder through the elbow to the palm hook, and the lifelike forearm and hand that the hand assist is fitted to
+ * joined on at its wrist. docs/lifelike-body.md says why the hand is joined rather than the body's own used. */
+import { Matrix4, Vector3 } from 'three';
+import { leadsToArmStandard } from '../../body/regions';
+import {
+  fitBody, forearmFrame, forearmTurn, outwardOf, poseBody, proportionalArm, shoulderTurn, STANDING, turnVec, ZERO_ARM,
+  type ArmPose, type BodySize, type PosedBody, type Side, type Turn, type Vec,
+} from '../../body/lifelikeBody';
+import { HEIGHT_OF, LENGTH_OF } from '../../body/proportions';
+import type { AssemblyDocument, MeasuredReference, PersonBrief } from '../../precision/documents';
+import { AXIS_HEIGHT_MM, drawableReadings } from '../armShape';
+import { UPPER_ARM_RATIO } from './cuffs';
+import { sizesOf } from './machine';
+import { savedOf } from './progress';
+
+/** How far past the elbow the body's own forearm is kept, and how far short of the elbow the lifelike forearm ends, so the
+ * two overlap by 15 mm and no gap shows where they meet. */
+export const BODY_FOREARM_KEPT_MM = 65;
+export const HAND_FOREARM_SHORT_MM = 50;
+
+const DEG = 180 / Math.PI;
+const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = (a: Vec): Vec => { const n = Math.hypot(...a); return [a[0] / n, a[1] / n, a[2] / n]; };
+const clamp = (x: number) => Math.max(-1, Math.min(1, x));
+const transposed = (t: Turn): Turn => [[t[0][0], t[1][0], t[2][0]], [t[0][1], t[1][1], t[2][1]], [t[0][2], t[1][2], t[2][2]]];
+
+/** The body's size: the person's standing height, and the arm the layout is drawn to, as big round as the forearm's
+ * biggest reading and the upper arm the upper-arm cuff's ratio bigger; with no arm measured, the standard proportions'. */
+export function wearerSize(reference: MeasuredReference | null, person: Pick<PersonBrief, 'heightMm'>): BodySize {
+  const H = person.heightMm;
+  if (!reference) return { heightMm: H, arm: proportionalArm(H) };
+  const sizes = sizesOf(reference, person), readings = drawableReadings(reference.readings);
+  const widest = readings.length ? Math.max(...readings.map(item => item.circumferenceMm)) : undefined;
+  return {
+    heightMm: H,
+    arm: {
+      upperArmMm: sizes.upperMm, forearmMm: sizes.foreMm, handMm: reference.hand?.lengthMm ?? LENGTH_OF.hand * H,
+      forearmGirthMm: widest, upperArmGirthMm: widest === undefined ? undefined : widest * UPPER_ARM_RATIO, handBreadthMm: reference.hand?.breadthMm ?? undefined,
+    },
+  };
+}
+
+/**
+ * The arm's pose that lays the upper arm from the shoulder toward the elbow and the forearm toward the palm hook, the palm
+ * turned as near down as the forearm's direction lets it (the standard's arm is drawn level, palm down), the wrist straight.
+ */
+export function aimArm(side: Side, shoulder: Vec, elbow: Vec, hook: Vec): ArmPose {
+  const out = outwardOf(side), u = unit(sub(elbow, shoulder)), f = unit(sub(hook, elbow));
+  const abductionDeg = Math.asin(clamp(out * u[1])) * DEG, flexionDeg = Math.atan2(u[0], -u[2]) * DEG;
+  const elbowDeg = Math.acos(clamp(dot(u, f))) * DEG;
+  // The forearm's direction with the shoulder's flexion and abduction undone: hanging, the elbow bent forward, then turned
+  // about the upper arm by the rotation.
+  const g = turnVec(transposed(shoulderTurn({ ...ZERO_ARM, flexionDeg, abductionDeg }, side)), f);
+  const rotationDeg = elbowDeg > 0.01 ? Math.atan2(-out * g[1], g[0]) * DEG : 0;
+  const arm: ArmPose = { ...ZERO_ARM, flexionDeg, abductionDeg, rotationDeg, elbowDeg };
+  // Turned by t about its length, the back of the hand faces sin t·x + out·cos t·y of the bent arm's frame, so its upward
+  // part, sin t·xUp + out·cos t·yUp, is greatest at t = atan2(xUp, out·yUp).
+  const bent = forearmTurn(arm, side, 0), xUp = bent[0][2], yUp = bent[1][2];
+  return { ...arm, forearmDeg: Math.abs(xUp) + Math.abs(yUp) < 1e-9 ? 0 : Math.atan2(xUp, out * yUp) * DEG };
+}
+
+/** The arm as the standard draws it before the layout is: level forward from the shoulder, palm down. */
+const LEVEL: ArmPose = { ...ZERO_ARM, flexionDeg: 90, forearmDeg: 90 };
+
+export interface Wearer {
+  posed: PosedBody;
+  side: Side;
+  /** From the arm coordinates the lifelike hand and the measured forearm are drawn in to the world, or null with no arm
+   * measured, when the body's own forearm and hand are drawn. */
+  armFrame: Matrix4 | null;
+  /** How far from the wrist crease the lifelike forearm is drawn, to meet the body's. */
+  forearmToMm: number | null;
+}
+
+/** The person a design is for, standing, when the design is for a whole arm (the arm assist standard's); otherwise null. */
+export function wearerOf(assembly: AssemblyDocument, reference: MeasuredReference | null): Wearer | null {
+  const person = assembly.person;
+  if (!person || !leadsToArmStandard(person.regions)) return null;
+  const side: Side = person.side ?? 'right', size = wearerSize(reference, person);
+  const shoulderAt: Vec = [0, 0, HEIGHT_OF.shoulder * person.heightMm];
+  let arm = LEVEL, shoulder = shoulderAt;
+  const ids = savedOf(assembly).made?.ids, points = assembly.layout?.points ?? [];
+  const find = (id: string | undefined) => points.find(point => point.id === id)?.atMm;
+  const [s, e, h] = [find(ids?.shoulder), find(ids?.elbow), find(ids?.hook)];
+  if (s && e && h) { arm = aimArm(side, s, e, h); shoulder = s; }
+  const posed = poseBody(fitBody(size), { ...STANDING, arms: { ...STANDING.arms, [side]: arm } }, { shoulder: { side, at: shoulder } });
+  if (!reference) return { posed, side, armFrame: null, forearmToMm: null };
+  const frame = forearmFrame(posed, side), toThumb = reference.arm === 'left' ? 1 : -1;
+  const x = new Vector3(...frame.towardElbow), y = new Vector3(...frame.towardThumb).multiplyScalar(toThumb), z = new Vector3(...frame.backOfHand);
+  // The arm's middle line is AXIS_HEIGHT_MM above the arm coordinates' floor; it runs through the body's wrist joint.
+  const origin = new Vector3(...frame.origin).addScaledVector(z, -AXIS_HEIGHT_MM);
+  const armFrame = new Matrix4().makeBasis(x, y, z).setPosition(origin);
+  return { posed, side, armFrame, forearmToMm: size.arm.forearmMm - HAND_FOREARM_SHORT_MM };
+}

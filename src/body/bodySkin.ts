@@ -56,7 +56,7 @@ function groupMoves(posed: PosedBody): Float64Array {
 }
 
 /** The skin's points in the pose, three numbers a vertex, written into `out`. */
-export function poseSkin(skin: BodySkin, posed: PosedBody, out = new Float32Array(skin.positions.length)): Float32Array {
+export function poseSkin(skin: BodySkin, posed: PosedBody, out: Float32Array<ArrayBuffer> = new Float32Array(skin.positions.length)): Float32Array<ArrayBuffer> {
   const moves = groupMoves(posed), { positions, groups, weights } = skin, count = positions.length / 3;
   for (let i = 0; i < count; i++) {
     const x = positions[i * 3]!, y = positions[i * 3 + 1]!, z = positions[i * 3 + 2]!;

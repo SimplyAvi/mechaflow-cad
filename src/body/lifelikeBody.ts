@@ -103,7 +103,7 @@ const scaled = (g: number, local: Vec, along: readonly number[], across: readonl
 /** Where each group's joint is at rest, at the given scales: the root at its own rest place and nothing turned. */
 function restJoints(along: readonly number[], across: readonly number[]): Vec[] {
   const at: Vec[] = [];
-  GROUPS.forEach((group, i) => {
+  GROUPS.forEach(group => {
     const p = group.parent;
     at.push(p < 0 ? group.origin : add(at[p]!, turnVec(GROUPS[p]!.rest, scaled(p, localOf(p, sub(group.origin, GROUPS[p]!.origin)), along, across))));
   });
@@ -198,7 +198,7 @@ export function shoulderTurn(pose: ArmPose, side: Side): Turn {
   return compose(about(scale(Y, -1), pose.flexionDeg), compose(about(scale(X, out), pose.abductionDeg), about(scale(Z, -out), pose.rotationDeg)));
 }
 /** The forearm's turn in the world, with `share` of its turn about its length. */
-function forearmTurn(pose: ArmPose, side: Side, share: number): Turn {
+export function forearmTurn(pose: ArmPose, side: Side, share: number): Turn {
   return compose(shoulderTurn(pose, side), compose(about(scale(Y, -1), pose.elbowDeg), about(scale(Z, -outwardOf(side)), pose.forearmDeg * share)));
 }
 function handTurn(pose: ArmPose, side: Side): Turn {
@@ -242,7 +242,7 @@ export interface BodyPlace { shoulder?: { side: Side; at: Vec } }
 export function poseBody(fitted: FittedBody, pose: BodyPose = STANDING, place: BodyPlace = {}): PosedBody {
   const turns = poseTurns(pose), frames = GROUPS.map((group, i) => compose(turns[i]!, group.zero));
   const origins: Vec[] = [];
-  GROUPS.forEach((group, i) => {
+  GROUPS.forEach(group => {
     const p = group.parent;
     origins.push(p < 0 ? [0, 0, 0] : add(origins[p]!, turnVec(frames[p]!, scaled(p, localOf(p, sub(group.origin, GROUPS[p]!.origin)), fitted.along, fitted.across))));
   });

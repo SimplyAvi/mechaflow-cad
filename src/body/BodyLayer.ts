@@ -1,0 +1,92 @@
+/* The lifelike whole body as the 3D view draws it: the posed skin, solid, standing on the floor. Like the measured arm and
+ * the lifelike hand it is the person a design is for, not geometry: it casts no shadow, cannot be picked and has no
+ * weight. The canvas says what is drawn, for the tests: whether the body stands there, how tall it is, its side's
+ * shoulder joint, and the side whose forearm and hand another layer draws in its place. */
+import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
+import { loadBodySkin, poseSkin, trimmedIndices, type BodySkin } from './bodySkin';
+import { armJoints, crownOf, type PosedBody, type Side } from './lifelikeBody';
+
+export interface BodyView {
+  posed: PosedBody;
+  /** The side whose shoulder joint the canvas reports: the side a design is for. */
+  side: Side;
+  /** The forearm and hand left out, from `keepMm` past the elbow, where another forearm and hand are drawn instead. */
+  trim: { side: Side; keepMm: number } | null;
+}
+
+/** The skin's colour, the lifelike hand's and the measured arm's. */
+export const BODY_SKIN = '#c9916e';
+
+const at = (point: readonly number[]) => point.map(value => Math.round(value * 10) / 10).join(',');
+
+export class BodyLayer {
+  readonly group = new Group();
+  /** The space the body takes up, for fitting the view. */
+  readonly bounds = new Box3();
+  private view: BodyView | null = null;
+  private skin: BodySkin | null = null;
+  private mesh: Mesh | null = null;
+  /** What the triangles were cut for, so they are cut again only when that changes. */
+  private trimKey: string | null = null;
+  private material = new MeshStandardMaterial({ color: BODY_SKIN, roughness: 0.78 });
+  private disposed = false;
+
+  constructor(private canvas: HTMLCanvasElement, onReady: () => void) {
+    loadBodySkin().then(skin => {
+      if (this.disposed) return;
+      this.skin = skin;
+      this.set(this.view);
+      onReady();
+    }, error => {
+      console.error('The body did not load', error);
+      this.canvas.dataset.bodyShown = 'failed';
+    });
+  }
+
+  set(view: BodyView | null): void {
+    this.view = view;
+    this.bounds.makeEmpty();
+    for (const name of ['bodyShown', 'bodyHeight', 'bodyShoulder', 'bodySide', 'bodyTrimmed'] as const) delete this.canvas.dataset[name];
+    if (!view || !this.skin) {
+      if (this.mesh) this.mesh.visible = false;
+      return;
+    }
+    const skin = this.skin;
+    if (!this.mesh) {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute('position', new BufferAttribute(new Float32Array(skin.positions.length), 3));
+      this.mesh = new Mesh(geometry, this.material);
+      // The skin is posed in the world, so its matrix stays the identity.
+      this.mesh.matrixAutoUpdate = false;
+      this.mesh.frustumCulled = false;
+      this.mesh.renderOrder = 1;
+      this.group.add(this.mesh);
+    }
+    const geometry = this.mesh.geometry, position = geometry.getAttribute('position') as BufferAttribute;
+    poseSkin(skin, view.posed, position.array as Float32Array<ArrayBuffer>);
+    position.needsUpdate = true;
+    const trimKey = view.trim ? JSON.stringify([view.trim, view.posed.fitted.along]) : 'whole';
+    if (trimKey !== this.trimKey) {
+      geometry.setIndex(new BufferAttribute(view.trim ? trimmedIndices(skin, view.posed.fitted, view.trim.side, view.trim.keepMm) : skin.indices, 1));
+      this.trimKey = trimKey;
+    }
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    this.mesh.visible = true;
+    this.bounds.copy(geometry.boundingBox!);
+
+    this.canvas.dataset.bodyShown = 'standing';
+    this.canvas.dataset.bodyHeight = String(Math.round(crownOf(view.posed)[2]));
+    this.canvas.dataset.bodyShoulder = at(armJoints(view.posed, view.side).shoulder);
+    this.canvas.dataset.bodySide = view.side;
+    if (view.trim) this.canvas.dataset.bodyTrimmed = view.trim.side;
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.mesh?.geometry.dispose();
+    this.material.dispose();
+    this.group.clear();
+  }
+}

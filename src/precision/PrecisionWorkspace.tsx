@@ -157,11 +157,12 @@ import { drawArm, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } f
 import type { HipsBody } from '../measure/hips/HipsLayer';
 import { HipsSimBar } from '../measure/hips/HipsSimBar';
 import { HipsStandardPanel } from '../measure/hips/HipsStandardPanel';
-import { nearestWearer, savedOf as hipsSavedOf, wearerOf, withCleared, withWearer } from '../measure/hips/progress';
+import { nearestWearer, savedOf as hipsSavedOf, wearerOf as hipsWearerOf, withCleared, withWearer } from '../measure/hips/progress';
 import { scenariosOf } from '../measure/hips/scenarios';
 import { useHipsRun, useHipsStandard } from '../measure/hips/useHipsRun';
 import { wornAt } from '../measure/hips/worn';
 import type { ArmDesign } from '../measure/arm/standard';
+import { BODY_FOREARM_KEPT_MM, wearerOf } from '../measure/arm/wearer';
 import { standardFiles as armFiles } from '../measure/arm/standardExport';
 import { sampleOf } from '../measure/sample/reference';
 import { saveFile } from '../print/saveFile';
@@ -538,7 +539,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const measuredView = useMemo(() => measure.reference && !measure.hidden && !sketching && !hipsOpen ? measureView(measure.reference, measuredFocus, unitsFor(system)) : null,
     [measure.reference, measure.hidden, sketching, hipsOpen, measuredFocus, system]);
   const measuredArm = Boolean(measuredView?.bounds);
-  const hasContent = extruding || settled.length > 0 || drawnLayout || measuredArm || presentation.sketches.length > 0 || presentation.planes.length > 0;
+  // The person a whole-arm design is for, standing in the view: with the hand drawn, it is joined at the designed arm's wrist.
+  const wearer = useMemo(() => {
+    if (activeDocument?.kind !== 'assembly' || measure.hidden || sketching || hipsOpen) return null;
+    const reference = measure.reference && handSizesOf(measure.reference) ? measure.reference : null;
+    return wearerOf(activeDocument, reference);
+  }, [activeDocument, measure.reference, measure.hidden, sketching, hipsOpen]);
+  const hasContent = extruding || settled.length > 0 || drawnLayout || measuredArm || Boolean(wearer) || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
   // A selected system tree node, kept until something else is selected.
   const [nodeId, setNodeId] = useState<string | null>(null);
@@ -829,16 +836,22 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     } catch {
       // The assist cannot be worked out as it is: its panel says why, and the hand is drawn without it.
     }
-    return restView(layout?.model ?? handModel(sizes, reference), layout, measure.showBones);
+    const model = layout?.model ?? handModel(sizes, reference), toMm = wearer?.forearmToMm;
+    return restView(model, layout, measure.showBones, toMm ? forearmSections(model, reference, toMm) : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the design; the project's other files do not move the hand.
-  }, [measure.reference, measure.hidden, measure.showBones, sketching, hipsOpen, activeDocument]);
+  }, [measure.reference, measure.hidden, measure.showBones, sketching, hipsOpen, activeDocument, wearer?.forearmToMm]);
   const handSceneNow = handRun?.scene;
   const forearm = useMemo(() => handSceneNow && measure.reference ? forearmSections(handSceneNow.model, measure.reference) : null, [handSceneNow, measure.reference]);
   const handView = handRun && forearm ? simView(handRun.scene, handRun.state, forearm, measure.showBones) : restHand;
-  const showHand = useEffectEvent(() => scene.current?.setHand(handView));
+  // In the cup grab the person sits at the table the simulation draws, so the standing body gives way.
+  const standing = useMemo(() => wearer && !simulating ? {
+    body: { posed: wearer.posed, side: wearer.side, trim: wearer.armFrame ? { side: wearer.side, keepMm: BODY_FOREARM_KEPT_MM } : null },
+    armFrame: wearer.armFrame,
+  } : null, [wearer, simulating]);
+  const showHand = useEffectEvent(() => scene.current?.setHand(handView, standing));
   useEffect(() => {
     showHand();
-  }, [handView]);
+  }, [handView, standing]);
   // Each step looks from where what it shows is in sight, framing it from start to end.
   const handStep = handRun?.state.step.id;
   const lookAtStep = useEffectEvent(() => {
@@ -1251,7 +1264,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     if (!roomForTree()) setTreeOpen(false);
   };
   const closeHipsStandard = () => { setSide(null); focusViewport(); };
-  const hipsWearer = hipsOpen ? wearerOf(activeDocument as AssemblyDocument) : null;
+  const hipsWearer = hipsOpen ? hipsWearerOf(activeDocument as AssemblyDocument) : null;
   const hips = useHipsStandard(hipsWearer);
   const hipsDesign = hips.standard?.design ?? null;
   const hipsRun = useHipsRun(hipsDesign);

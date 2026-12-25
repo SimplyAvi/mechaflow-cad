@@ -23,6 +23,7 @@ import { LayoutLayer, type LayoutView, type LayoutViewPoint } from '../layout/La
 import { MeasureLayer } from '../measure/MeasureLayer';
 import { HandLayer, type HandView } from '../measure/hand/HandLayer';
 import { HipsLayer, type HipsBody, type HipsView } from '../measure/hips/HipsLayer';
+import { BodyLayer, type BodyView } from '../body/BodyLayer';
 import type { MeasureView } from '../measure/view';
 import { motorPose } from '../layout/mounts';
 import { animationProgress, createGeometry, displayPosition, type SolidPart, type Vec3 } from './model';
@@ -263,6 +264,7 @@ export class SceneController {
   private measure: MeasureLayer;
   private hand: HandLayer;
   private hips: HipsLayer;
+  private body: BodyLayer;
   private layoutMode: LayoutMode = { editable: false, drawing: false, through: null };
   private drag: ({ pointerId: number; id: string; start: Point; active: boolean; mounts?: string[] } & (
     { kind: 'joint'; move: (to: Point) => JointValues } | { kind: 'free'; move: (to: Point, snap: boolean) => FreeMove }
@@ -387,6 +389,9 @@ export class SceneController {
     this.scene.add(this.hand.group);
     this.hips = new HipsLayer(canvas, this.invalidate, state => this.events.onHipsBody?.(state));
     this.scene.add(this.hips.group);
+    // The body comes in after the view may have been framed without it, so it is brought into view then.
+    this.body = new BodyLayer(canvas, () => { this.reveal(); this.invalidate(); });
+    this.scene.add(this.body.group);
     this.resizeObserver = new ResizeObserver(this.resize);
     this.resizeObserver.observe(canvas);
     this.resize();
@@ -1111,8 +1116,13 @@ export class SceneController {
     this.invalidate();
   }
 
-  /** The hand a hand assist is worn on, or the person in its simulation, or none. */
-  setHand(view: HandView | null): void {
+  /** The hand a hand assist is worn on, or the person in its simulation, or none. For a whole-arm design, `wearer` is the
+   * person standing in the view, the hand and the measured forearm drawn at their wrist (`armFrame`, from arm coordinates
+   * to the world); without it the hand and forearm are where their arm coordinates are. */
+  setHand(view: HandView | null, wearer: { body: BodyView; armFrame: Matrix4 | null } | null = null): void {
+    this.body.set(wearer?.body ?? null);
+    this.measure.setFrame(wearer?.armFrame ?? null);
+    this.hand.setFrame(wearer?.armFrame ?? null);
     this.hand.set(view);
     this.invalidate();
   }
@@ -1126,15 +1136,16 @@ export class SceneController {
   /** Frame everything currently displayed, keeping the viewing direction. */
   fit(): void {
     this.solids.updateMatrixWorld(true);
-    const bounds = new Box3().setFromObject(this.solids).union(this.sketch.bounds).union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds).union(this.hand.bounds).union(this.hips.bounds);
+    const bounds = new Box3().setFromObject(this.solids).union(this.sketch.bounds).union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds).union(this.hand.bounds).union(this.hips.bounds).union(this.body.bounds);
     // An empty document keeps the current navigation.
     if (!bounds.isEmpty()) {
-      const covered = this.covered();
-      this.controls.target.copy(fitCamera(this.camera, bounds, (this.width - covered.right) / (this.height - covered.bottom)));
-      // Widen to the right or downward, so what was framed stays clear of the inspector there.
-      const perPixel = (this.camera.top - this.camera.bottom) / (this.height - covered.bottom);
+      const covered = this.covered(), height = this.height - covered.bottom - covered.top;
+      this.controls.target.copy(fitCamera(this.camera, bounds, (this.width - covered.right) / height));
+      // Widen to the right, downward or upward, so what was framed stays clear of the inspector and the notes there.
+      const perPixel = (this.camera.top - this.camera.bottom) / height;
       this.camera.right += covered.right * perPixel;
       this.camera.bottom -= covered.bottom * perPixel;
+      this.camera.top += covered.top * perPixel;
       this.camera.updateProjectionMatrix();
       this.controls.update();
       this.fitted = true;
@@ -1156,14 +1167,14 @@ export class SceneController {
     this.solids.updateMatrixWorld(true);
     const bounds = new Box3();
     this.meshes.forEach((mesh, i) => { if (!this.parts[i].carried) bounds.expandByObject(mesh); });
-    bounds.union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds).union(this.hand.bounds).union(this.hips.bounds);
+    bounds.union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds).union(this.hand.bounds).union(this.hips.bounds).union(this.body.bounds);
     if (bounds.isEmpty()) return;
     this.camera.updateMatrixWorld(true);
     const covered = this.covered();
     const right = this.width - covered.right, bottom = this.height - covered.bottom;
     const outside = [bounds.min.x, bounds.max.x].some(x => [bounds.min.y, bounds.max.y].some(y => [bounds.min.z, bounds.max.z].some(z => {
       const at = new Vector3(x, y, z).project(this.camera);
-      return at.x < -1 || at.y > 1 || (at.x + 1) * this.width / 2 > right || (1 - at.y) * this.height / 2 > bottom;
+      return at.x < -1 || (1 - at.y) * this.height / 2 < covered.top || (at.x + 1) * this.width / 2 > right || (1 - at.y) * this.height / 2 > bottom;
     })));
     if (outside) this.fit();
   }
@@ -1187,13 +1198,22 @@ export class SceneController {
 
   /** Canvas pixels behind the inspector: a panel beside the model, or a sheet across the bottom.
    * A panel that leaves almost nothing showing is not worked around. */
-  private covered(): { right: number; bottom: number } {
+  private covered(): { right: number; bottom: number; top: number } {
+    const view = this.canvas.getBoundingClientRect(), top = this.notesOver(view);
     const panel = this.canvas.parentElement?.querySelector('.task-panel')?.getBoundingClientRect();
-    if (!panel?.width) return { right: 0, bottom: 0 };
-    const view = this.canvas.getBoundingClientRect();
+    if (!panel?.width) return { right: 0, bottom: 0, top };
     const beside = view.right - panel.left, below = view.bottom - panel.top;
-    if (panel.width < this.width / 2) return { right: beside > 0 && beside < this.width / 2 ? beside : 0, bottom: 0 };
-    return { right: 0, bottom: below > 0 && below < this.height * 0.75 ? below : 0 };
+    if (panel.width < this.width / 2) return { right: beside > 0 && beside < this.width / 2 ? beside : 0, bottom: 0, top };
+    return { right: 0, bottom: below > 0 && below < this.height * 0.75 ? below : 0, top };
+  }
+
+  /** How far down the view the notes over its top left reach, while a person stands in it: they fill the view from head to
+   * foot, so their head would be framed under the notes. Other views keep the notes over what they frame, as before. */
+  private notesOver(view: DOMRect): number {
+    if (this.body.bounds.isEmpty()) return 0;
+    const notes = [...(this.canvas.parentElement?.querySelectorAll('.person-chip, .measure-chip, .selection-filter') ?? [])];
+    const reach = Math.max(0, ...notes.map(note => note.getBoundingClientRect()).filter(box => box.height > 0).map(box => box.bottom - view.top));
+    return reach < this.height * 0.4 ? reach : 0;
   }
 
   /** Look from `direction` at a box, framed as `fit` frames everything, below a bar over the top of the view that
@@ -1904,6 +1924,7 @@ export class SceneController {
     this.measure.dispose();
     this.hand.dispose();
     this.hips.dispose();
+    this.body.dispose();
     this.controls.dispose();
     this.endDrag(false);
     this.endStroke(false);
