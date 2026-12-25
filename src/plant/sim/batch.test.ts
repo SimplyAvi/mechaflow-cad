@@ -84,7 +84,7 @@ const drinksPlant: PlantDefinition = {
       inputs: [{ buffer: 'filled', take: 1 }],
       output: { buffer: 'checked', make: 1, unitName: 'Bottle' },
       reject: 'rejects',
-      quality: { inspects: { detection: 1 } },
+      quality: { inspects: { detection: 1, checks: 'The weight of every bottle', method: 'Weighing in motion' } },
       equipment: [{ id: 'scale', name: 'Weigh cell', kind: 'machine', does: 'Weighs in motion.', failureModes: [] }],
     },
     {
