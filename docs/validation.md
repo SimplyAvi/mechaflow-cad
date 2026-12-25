@@ -33,7 +33,7 @@ xvfb-run -a npm run desktop:smoke
 xvfb-run -a npm run desktop:reliability
 ```
 
-`npm test` is split over parallel jobs ([how many, and when to add one](ci.md#what-keeps-a-failure-explainable)) and the rest run in a job of their own; the required check `Frontend, smoke, and captain desktop smoke` passes only when all of them did.
+`npm test` is split over parallel jobs by each test file's recorded time ([how, and what to do when one nears its limit](ci.md#what-keeps-a-failure-explainable)) and the rest run in a job of their own; the required check `Frontend, smoke, and captain desktop smoke` passes only when all of them did.
 
 These commands cover TypeScript compilation, Vite production build, React unit and component tests, frontend lint, the mock API plus built frontend smoke, and the captain demo smoke. React tests include visual authoring coverage for unit selection, primitive creation, dimension editing, parent and joint metadata, and visible wire routing. `captain:smoke` includes the Electron desktop launcher smoke, fixture import, material substitution preview, local-safe analysis endpoints, solver-unavailable boundary, and project-file export round trip.
 
