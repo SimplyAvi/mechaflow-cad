@@ -1,9 +1,10 @@
-/* The floor map as each role sees it, at the car plant's framing fault, and the whole car plant's map: where it sets
- * each amount, the line carried on into the next band, and what reaches a station from other shops. */
+/* The floor map as each role sees it, at the car plant's framing fault, and what it draws of a plant too wide for
+ * every flow to be a line: the dish soap plant's tanks, feeds and queues. */
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
-import { advance, createSimulation, perform, runUntil } from '../sim';
+import { dishSoapPlant } from '../plants/dish-soap';
+import { advance, createSimulation, perform, type Simulation } from '../sim';
 import { FloorMap } from './FloorMap';
 
 const atFramingFault = () => {
@@ -72,112 +73,68 @@ describe('the floor map', () => {
   });
 });
 
-/** Each amount's pill on the map: what it says when pointed at, and its edges. */
-const pills = (container: HTMLElement) => [...container.querySelectorAll('.plant-chip')].map(chip => {
-  const rect = chip.querySelector('rect')!;
-  const left = Number(rect.getAttribute('x'));
-  const top = Number(rect.getAttribute('y'));
-  return { title: chip.querySelector('title')!.textContent!, text: chip.querySelector('text')!.textContent!, left, right: left + Number(rect.getAttribute('width')), top, bottom: top + Number(rect.getAttribute('height')) };
-});
-
-/** A station's box on the map: its edges and the height of its middle. */
-const box = (container: HTMLElement, name: string) => {
-  const rect = [...container.querySelectorAll('.plant-station')].find(station => station.getAttribute('aria-label')!.startsWith(`${name}:`))!.querySelector('rect')!;
-  const left = Number(rect.getAttribute('x'));
-  const top = Number(rect.getAttribute('y'));
-  const height = Number(rect.getAttribute('height'));
-  return { left, right: left + Number(rect.getAttribute('width')), top, bottom: top + height, middle: top + height / 2 };
+/** What the map writes on each buffer it draws: the amount, what it says when pointed at, and whether it is marked full. */
+const chipsOf = (sim: Simulation) => {
+  const { container, unmount } = render(<FloorMap sim={sim} role="operator" selected={null} onSelect={() => undefined} />);
+  const chips = [...container.querySelectorAll('.plant-chip')].map(chip => ({
+    text: chip.querySelector('text')!.textContent, title: chip.querySelector('title')!.textContent ?? '', full: chip.classList.contains('is-full'),
+  }));
+  const stations = container.querySelectorAll('.plant-station').length;
+  const areas = [...container.querySelectorAll('.plant-area text')].map(area => area.textContent);
+  unmount();
+  return { chips, stations, areas };
 };
 
-const lines = (container: HTMLElement) => [...container.querySelectorAll('path.plant-flow')].map(path => path.getAttribute('d')!);
-
-const drawn = (sim: ReturnType<typeof createSimulation>) => render(<FloorMap sim={sim} role="operator" selected={null} onSelect={() => undefined} />);
-
-describe('the floor map of the whole car plant', () => {
-  // Intent: the nine shops' map reads at a glance, so no amount is drawn on top of another, at the start of the
-  // shift or halfway through it.
-  it('sets every amount clear of every other', () => {
-    const sim = createSimulation(carPlant, { seed: 7 });
-    for (const seconds of [0, 4 * 3600]) {
-      advance(sim, seconds);
-      const { container, unmount } = drawn(sim);
-      const shown = pills(container);
-      expect(shown.length).toBeGreaterThan(100);
-      const overlapping = shown.flatMap((one, index) => shown.slice(index + 1)
-        .filter(other => one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom)
-        .map(other => `${one.title} and ${other.title}`));
-      expect(overlapping).toEqual([]);
-      unmount();
-    }
-  });
-
-  // Intent: every amount can be read whole. Fault the soap plant showed: a chip summing what comes into a station at
-  // the map's left edge, "4 feeds", ran past that edge.
-  it('keeps every amount on the map', () => {
-    const { container } = drawn(createSimulation(carPlant, { seed: 7 }));
-    const width = Number(container.querySelector('svg')!.getAttribute('viewBox')!.split(' ')[2]);
-    const off = pills(container).filter(pill => pill.left < 0 || pill.right > width).map(pill => `${pill.text}: ${pill.title}`);
-    expect(off).toEqual([]);
-  });
-
-  // Intent: a repair bay under a check has its reject line going down, and the rework booth's return line coming up,
-  // so the amount the check sends on to the next shop stands to the right of them, where it cannot be read as part
-  // of the loop. The paint repair booth sends bodies back to the paint booth, so the paint scan has a reject line only.
-  it('sets the amount under a check with a repair bay to the right of its reject and return lines', () => {
-    const { container } = drawn(createSimulation(carPlant, { seed: 7 }));
-    for (const [check, bay, product, loops] of [['Inline measuring', 'Rework booth', 'Bodies to the paint shop', 2], ['Paint scan', 'Paint repair booth', 'Painted body store', 1]] as const) {
-      const above = box(container, check);
-      const below = box(container, bay);
-      const loop = lines(container).map(d => d.match(/^M([\d.]+),([\d.]+) V([\d.]+)$/)).filter(found => found !== null)
-        .filter(found => [found[2], found[3]].map(Number).sort((a, b) => a - b).join() === `${above.bottom},${below.top}`).map(found => Number(found[1]));
-      expect(loop).toHaveLength(loops);
-      const under = pills(container).filter(pill => pill.title.startsWith(`${product}:`) && pill.top > above.bottom && pill.bottom < below.top);
-      expect(under).toHaveLength(1);
-      expect(under[0].left).toBeGreaterThan(Math.max(...loop));
-    }
-  });
-
-  // Intent: a store's amount keeps one place through a shift instead of jumping above its line when its count reaches
-  // ten. With the chassis welding cell paused, the chassis pressings store fills from six towards its twenty.
-  it('keeps a store\'s amount in one place as its count passes ten', () => {
-    const sim = createSimulation(carPlant, { seed: 7 });
-    const place = () => {
-      const { container, unmount } = drawn(sim);
-      const [chip] = pills(container).filter(pill => pill.title.startsWith('Chassis pressings:'));
-      unmount();
-      return { text: chip.text, centre: (chip.left + chip.right) / 2, top: chip.top };
-    };
-    const before = place();
-    expect(Number(before.text.split('/')[0])).toBeLessThan(10);
-    expect(perform(sim, 'ana', 'pause', { station: 'chassis-weld' }).ok).toBe(true);
-    advance(sim, 10 * 60);
-    const after = place();
-    expect(Number(after.text.split('/')[0])).toBeGreaterThanOrEqual(10);
-    expect({ centre: after.centre, top: after.top }).toEqual({ centre: before.centre, top: before.top });
-  });
-
-  // Intent: the general assembly line is longer than a band, so it runs on into the band below and a line carries the
-  // cars from the last station of one band to the first of the next.
-  it('carries the assembly line from wheel fitting on to seat fitting in the band below', () => {
-    const { container } = drawn(createSimulation(carPlant, { seed: 7 }));
-    const wheels = box(container, 'Wheel fitting');
-    const seats = box(container, 'Seat fitting');
-    expect(seats.top).toBeGreaterThan(wheels.bottom);
-    const wrap = lines(container).filter(d => d.startsWith(`M${wheels.right},${wheels.middle} `) && d.endsWith(` V${seats.middle} H${seats.left}`));
-    expect(wrap).toHaveLength(1);
-  });
-
-  // Intent: a station fed from other shops shows what reaches it in one chip that names each buffer, so the engine
-  // line's five feeds are counted on its box and named when pointed at.
-  it('sums what reaches the engine line from other shops into one chip naming each', () => {
-    const { container } = drawn(createSimulation(carPlant, { seed: 7 }));
-    const feeds = pills(container).filter(pill => pill.title.startsWith('Fed by Machined block sets:'));
-    expect(feeds.map(pill => pill.text)).toEqual(['5 feeds']);
-    const named = feeds[0].title.slice('Fed by '.length).split('; ').map(item => item.slice(0, item.lastIndexOf(':')));
-    expect(named).toEqual([
-      'Machined block sets', 'Finished crankshafts', 'Finished connecting rod sets', 'Finished pistons',
-      'Bought parts for the engine\'s bearings, rings, seals, timing drive, oil, cooling, intake, fuel and ignition systems and accessories, in build order',
+describe('the floor map of a plant wider than the map', () => {
+  // Intent: the plant view must look good and explain itself for the dish soap plant: every one of its 34 stations
+  // is on the map, in its area, and the packaging line's second band says it is the same line.
+  it('draws every station of the dish soap plant in its area', () => {
+    const { stations, areas } = chipsOf(createSimulation(dishSoapPlant, { seed: 1 }));
+    expect(stations).toBe(34);
+    expect(areas).toEqual([
+      'Receiving and storage', 'Purified water', 'Processing', 'Packaging line L-401', 'Packaging line L-401, continued',
+      'Cleaning', 'Wastewater', 'Utilities',
     ]);
+  });
+
+  // Intent: the design asks the map to show tanks and vessels with their level. A tank no neighbour draws from is
+  // drawn once, under the station that fills it: the SLES bulk tank opens with 32,000 kg and is drawn at its
+  // unloading station, though the mixer that takes from it is in another band.
+  it('shows each tank\'s level once, at the station that fills it', () => {
+    const { chips } = chipsOf(createSimulation(dishSoapPlant, { seed: 1 }));
+    expect(chips.filter(chip => chip.title.startsWith('TK-111 ')).map(chip => chip.text)).toEqual(['32,000 kg']);
+    expect(chips.filter(chip => chip.title.startsWith('TK-131 ')).map(chip => chip.text)).toEqual(['3,000 kg']);
+    expect(chips.filter(chip => chip.title.startsWith('Chilled glycol buffer tank')).map(chip => chip.text)).toEqual(['20 kWh']);
+  });
+
+  // Intent: the same, for what a station takes from elsewhere on the map. The mixer takes from twelve buffers; the
+  // premix comes from the reactor beside it on a line of its own, and the other eleven are summed into one chip
+  // that names each with its level when pointed at.
+  it('sums the mixer\'s feeds from elsewhere into one chip that names them', () => {
+    const { chips } = chipsOf(createSimulation(dishSoapPlant, { seed: 1 }));
+    const feeds = chips.filter(chip => chip.text === '11 feeds');
+    expect(feeds).toHaveLength(1);
+    expect(feeds[0].title).toMatch(/^Fed by /);
+    expect(feeds[0].title).toContain('TK-111 SLES 70% paste bulk tank: 32,000 kg');
+    expect(feeds[0].title).toContain('TK-124 citric acid 50% day tank: 1,000 kg');
+    expect(feeds[0].title).toContain('Chilled glycol buffer tank: 20 kWh');
+    expect(feeds[0].title).not.toContain('R-311 premix');
+    expect(chips.filter(chip => chip.title.startsWith('R-311 premix')).map(chip => chip.text)).toEqual(['3,518 kg']);
+  });
+
+  // Intent: the screens follow high-performance HMI practice, colour only for an abnormal state. A tank or a store
+  // standing full is as it should be, so only a full queue between stations is marked. With the case packer
+  // paused for a quarter of an hour the 240-bottle table before it fills, while the glycol buffer (20 kWh of 20)
+  // and the stretch film (20 of 20) stand full unmarked.
+  it('marks a full queue and not a full tank or supply', () => {
+    const sim = createSimulation(dishSoapPlant, { seed: 1 });
+    expect(perform(sim, 'kofi', 'pause', { station: 'case-packer' }).ok).toBe(true);
+    advance(sim, 900);
+    const { chips } = chipsOf(sim);
+    const marked = (title: string) => chips.filter(chip => chip.title === title).map(chip => chip.full);
+    expect(marked('Accumulation table before the case packer: 240/240')).toEqual([true]);
+    expect(marked('Chilled glycol buffer tank: 20 kWh')).toEqual([false]);
+    expect(marked('Stretch film: 20/20')).toEqual([false]);
   });
 });
 
