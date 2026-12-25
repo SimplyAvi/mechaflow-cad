@@ -399,6 +399,8 @@ const partsDownload: Step = {
       expect(row[column('System')]).toBe(line.system);
       expect(Number(row[column('Quantity')]), line.number).toBe(line.quantity);
       expect(row[column('Material')], line.number).toBe(line.material);
+      // The screen reads the steps as a sentence, "Sand casting, then machining"; the file keeps each name, "Sand casting then Machining".
+      expect(row[column('Process')].toLowerCase(), line.number).toBe(line.process.replace(/, then /g, ' then ').toLowerCase());
       expect(row[column('Make or buy')], line.number).toBe(line.source.toLowerCase());
       // The file keeps grams; the screen shows three figures.
       expect(Math.abs(Number(row[column('Line mass (kg)')]) - line.lineKg), line.number).toBeLessThanOrEqual(line.lineKg * 0.005);
