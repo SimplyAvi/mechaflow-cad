@@ -314,7 +314,7 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
   const times = sim.crewTimes;
   for (const alarm of sim.alarms) {
     if (alarm.acknowledged) continue;
-    steps.push({ action: 'acknowledge', target: { station: alarm.station, alarm: alarm.id }, roles: rolesFor('acknowledge'), text: `Acknowledge ${alarm.id}`, after: times.acknowledge });
+    steps.push({ action: 'acknowledge', target: { station: alarm.station, alarm: alarm.id }, roles: rolesFor('acknowledge'), text: `Acknowledge ${alarm.id} at ${name(sim, alarm.station)}`, after: times.acknowledge });
   }
   for (const order of sim.workOrders) {
     if (order.state === 'closed') continue;
