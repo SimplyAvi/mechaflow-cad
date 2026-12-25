@@ -95,7 +95,8 @@ describe('people repairing a stopped station', () => {
   });
 
   // Intent: two technicians at one station each finish their own repair, one after the other, and the station restarts
-  // only once both repairs are tested, with one approval closing both work orders and their alarms.
+  // only once both repairs are tested, with one approval closing both work orders and their alarms. A test or an
+  // approval is offered only once it can be taken.
   it('lets a second technician repair a station once the first repair is done, and restarts it once both are tested', () => {
     const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
     expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
@@ -115,13 +116,18 @@ describe('people repairing a stopped station', () => {
     expect(pendingSteps(sim).filter(step => step.action === 'repair')).toEqual([]);
     advance(sim, sim.now + 10 * 60);
     expect(caps.state).toBe('repaired');
+    expect(perform(sim, 'sam', 'unlock', { station: 'respot', workOrder: caps.id }).ok).toBe(true);
     expect(perform(sim, 'grace', 'repair', { station: 'respot', workOrder: servo.id }).ok).toBe(true);
+    const offered = () => pendingSteps(sim)
+      .filter(step => step.action === 'verify' || step.action === 'approve-restart')
+      .map(step => [step.action, step.target.workOrder]);
+    expect(offered()).toEqual([]);
     advance(sim, sim.now + 35 * 60);
     expect(servo.state).toBe('repaired');
 
-    expect(perform(sim, 'sam', 'unlock', { station: 'respot', workOrder: caps.id }).ok).toBe(true);
     expect(perform(sim, 'grace', 'unlock', { station: 'respot', workOrder: servo.id }).ok).toBe(true);
     expect(perform(sim, 'sam', 'verify', { station: 'respot', workOrder: caps.id }).ok).toBe(true);
+    expect(offered()).toEqual([['verify', servo.id]]);
     expect(perform(sim, 'priya', 'approve-restart', { station: 'respot', workOrder: caps.id })).toEqual({
       ok: false, reason: `${servo.id} is repaired here but not tested yet.`,
     });
@@ -159,6 +165,31 @@ describe('people repairing a stopped station', () => {
     advance(sim, sim.now + 10 * 60);
     expect(sim.stations.respot).toMatchObject({ status: 'planned-stop', cycles });
     expect(perform(sim, 'sam', 'lock', { station: 'respot', workOrder: caps.id }).ok).toBe(true);
+  });
+
+  // Intent: the simulated crew is offered only the steps it can take: a guard opened while a station waits for its
+  // restart approval is closed and reset, and the restart follows the approval.
+  it('closes, resets and restarts a station whose guard was opened while it waited for its restart approval', () => {
+    const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+    expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
+    const caps = sim.workOrders.find(order => order.mode === 'cap-wear')!;
+    const target = { station: 'respot', workOrder: caps.id };
+    expect(perform(sim, 'priya', 'dispatch', { ...target, technician: 'sam' }).ok).toBe(true);
+    expect(runUntil(sim, () => caps.state === 'on-site' && sim.stations.respot.cycleEndsAt === null, sim.now + 600)).toBe(true);
+    expect(perform(sim, 'sam', 'lock', target).ok).toBe(true);
+    expect(perform(sim, 'sam', 'repair', target).ok).toBe(true);
+    advance(sim, sim.now + 10 * 60);
+    expect(perform(sim, 'sam', 'unlock', target).ok).toBe(true);
+    expect(perform(sim, 'sam', 'verify', target).ok).toBe(true);
+    expect(perform(sim, 'maya', 'open-guard', { station: 'respot' }).ok).toBe(true);
+    expect(pendingSteps(sim).filter(step => step.target.station === 'respot' && step.action !== 'acknowledge').map(step => step.action))
+      .toEqual(['close-guard']);
+
+    const from = sim.log.length;
+    const cycles = sim.stations.respot.cycles;
+    setSimulated(sim, ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer', 'admin']);
+    expect(runUntil(sim, () => caps.state === 'closed' && sim.stations.respot.cycles > cycles, sim.now + 3600)).toBe(true);
+    expect(sim.log.slice(from).filter(entry => entry.kind === 'refused').map(entry => entry.text)).toEqual([]);
   });
 
   // Intent: a drill is practice on a running station, never a second failure laid over a repair under way.

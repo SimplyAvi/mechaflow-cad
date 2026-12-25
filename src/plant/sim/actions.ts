@@ -27,6 +27,10 @@ export const personOf = (sim: Simulation, id: string): PersonDef => {
 };
 
 /** The work order a person has been sent to and not yet seen closed: a technician has one job at a time. */
+/** A repair done at the station but not yet tested, which holds back the approval of the station's restart. */
+const untestedRepair = (sim: Simulation, station: string): WorkOrder | undefined =>
+  sim.workOrders.find(order => order.station === station && order.kind !== 'jam' && order.state === 'repaired');
+
 export const jobOf = (sim: Simulation, person: string): WorkOrder | undefined =>
   sim.workOrders.find(order => order.assignee === person && order.state !== 'closed');
 
@@ -186,9 +190,9 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (order.state === 'repaired') return refuse(sim, person, target, 'the repair has not been tested yet.');
     if (order.state !== 'verified') return refuse(sim, person, target, `${order.id} is not finished.`);
     if (run.guardOpen) return refuse(sim, person, target, 'the guard is open.');
-    const repairs = sim.workOrders.filter(candidate => candidate.station === target.station && candidate.kind !== 'jam');
-    const untested = repairs.find(candidate => candidate.state === 'repaired');
+    const untested = untestedRepair(sim, target.station);
     if (untested) return refuse(sim, person, target, `${untested.id} is repaired here but not tested yet.`);
+    const repairs = sim.workOrders.filter(candidate => candidate.station === target.station && candidate.kind !== 'jam');
     // The approval restarts the station, so it closes every tested repair there at once: one left open would keep
     // its alarms and its technician with nothing left to approve. A technician who has arrived for a planned repair
     // there still holds the station stopped.
@@ -347,10 +351,10 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
         break;
       case 'repaired':
         if (run.locks.some(lock => lock.person === technician)) steps.push({ action: 'unlock', target, roles: ['maintenance'], person: technician, text: `Take the lock off ${station}`, after: 30 });
-        else steps.push({ action: 'verify', target, roles: ['maintenance'], person: technician, text: `Test ${station} after the repair`, after: times.verify });
+        else if (!run.locks.length) steps.push({ action: 'verify', target, roles: ['maintenance'], person: technician, text: `Test ${station} after the repair`, after: times.verify });
         break;
       case 'verified':
-        steps.push({ action: 'approve-restart', target, roles: rolesFor('approve-restart'), text: `Approve the restart of ${station}`, after: times.approve });
+        if (!run.locks.length && !run.guardOpen && !untestedRepair(sim, order.station)) steps.push({ action: 'approve-restart', target, roles: rolesFor('approve-restart'), text: `Approve the restart of ${station}`, after: times.approve });
         break;
       default:
         break;
@@ -361,10 +365,10 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
     const target = { station: def.id };
     if (sim.workOrders.some(order => order.station === def.id && order.kind === 'jam' && order.state !== 'closed')) continue;
     if (run.held) steps.push({ action: 'release-hold', target, roles: rolesFor('release-hold'), text: `Test and release the held work at ${def.name}`, after: times.release });
-    if (run.fault || run.locks.length || run.repair || run.awaitingApproval) continue;
+    if (run.fault || run.locks.length || run.repair) continue;
     if (run.guardOpen) steps.push({ action: 'close-guard', target, roles: rolesFor('reset'), text: `Close the guard at ${def.name}`, after: times.reset });
     else if (run.safetyLatched) steps.push({ action: 'reset', target, roles: rolesFor('reset'), text: `Reset the safety stop at ${def.name}`, after: times.reset });
-    else if (run.needsRestart) steps.push({ action: 'restart', target, roles: rolesFor('restart'), text: `Restart ${def.name}`, after: times.reset });
+    else if (run.needsRestart && !run.awaitingApproval) steps.push({ action: 'restart', target, roles: rolesFor('restart'), text: `Restart ${def.name}`, after: times.reset });
   }
   return steps;
 }
