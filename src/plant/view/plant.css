@@ -120,6 +120,8 @@
 .plant-app .plant-step-button { background: var(--plant-blue); color: white; border-color: var(--plant-blue); font-weight: 600; text-align: left; }
 .plant-app .plant-step-button:hover:not(:disabled) { background: #1b4f86; }
 .plant-step-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.plant-step-choice { display: flex; flex-direction: column; gap: 4px; }
+.plant-step-caption { margin: 0; font-size: 12px; color: var(--plant-muted); }
 .plant-run-until { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
 .plant-others li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .plant-others li > span { flex: 1 1 100%; }
