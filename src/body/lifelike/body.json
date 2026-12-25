@@ -1,0 +1,198 @@
+{
+ "source": {
+  "project": "makehumancommunity/makehuman",
+  "url": "https://github.com/makehumancommunity/makehuman",
+  "commit": "a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
+  "license": "CC0-1.0",
+  "files": "makehuman/data/3dobjs/base.obj (body group), makehuman/data/rigs/default.mhskel, makehuman/data/rigs/default_weights.mhw"
+ },
+ "heightMm": 1665.9,
+ "volumeL": 54.9,
+ "densityKgM3": 1050,
+ "massKg": 57.6,
+ "groups": [
+  {
+   "name": "pelvis",
+   "parent": null,
+   "pivot": [13.2, 0, 865.4],
+   "tip": [-8.7, 0, 935.4]
+  },
+  {
+   "name": "spine04",
+   "parent": "pelvis",
+   "pivot": [-8.7, 0, 935.4],
+   "tip": [15.8, 0, 1003.4]
+  },
+  {
+   "name": "spine03",
+   "parent": "spine04",
+   "pivot": [15.8, 0, 1003.4],
+   "tip": [26.9, 0, 1096.4]
+  },
+  {
+   "name": "spine02",
+   "parent": "spine03",
+   "pivot": [26.9, 0, 1096.4],
+   "tip": [-6.2, 0, 1249.6]
+  },
+  {
+   "name": "chest",
+   "parent": "spine02",
+   "pivot": [-6.2, 0, 1249.6],
+   "tip": [7.7, 0, 1405.8]
+  },
+  {
+   "name": "neck",
+   "parent": "chest",
+   "pivot": [7.7, 0, 1405.8],
+   "tip": [17, 0, 1514.3]
+  },
+  {
+   "name": "head",
+   "parent": "neck",
+   "pivot": [17, 0, 1514.3],
+   "tip": [9.2, 0, 1657.2]
+  },
+  {
+   "name": "shoulder.L",
+   "parent": "chest",
+   "pivot": [51.7, 118.3, 1369],
+   "tip": [15.5, 167.7, 1341.3]
+  },
+  {
+   "name": "upperarm.L",
+   "parent": "shoulder.L",
+   "pivot": [15.5, 167.7, 1341.3],
+   "tip": [14.1, 312.9, 1166.1]
+  },
+  {
+   "name": "forearm.L",
+   "parent": "upperarm.L",
+   "pivot": [14.1, 312.9, 1166.1],
+   "tip": [176.6, 431.2, 1061.9]
+  },
+  {
+   "name": "hand.L",
+   "parent": "forearm.L",
+   "pivot": [176.6, 431.2, 1061.9],
+   "tip": [197.8, 429.1, 1039.4]
+  },
+  {
+   "name": "thigh.L",
+   "parent": "pelvis",
+   "pivot": [13.2, 110.4, 865.4],
+   "tip": [32.9, 158.1, 447.3]
+  },
+  {
+   "name": "shank.L",
+   "parent": "thigh.L",
+   "pivot": [32.9, 158.1, 447.3],
+   "tip": [0, 219.6, 72]
+  },
+  {
+   "name": "foot.L",
+   "parent": "shank.L",
+   "pivot": [0, 219.6, 72],
+   "tip": [60.9, 219.7, 39.3]
+  },
+  {
+   "name": "shoulder.R",
+   "parent": "chest",
+   "pivot": [51.7, -118.3, 1369],
+   "tip": [15.5, -167.7, 1341.3]
+  },
+  {
+   "name": "upperarm.R",
+   "parent": "shoulder.R",
+   "pivot": [15.5, -167.7, 1341.3],
+   "tip": [14.1, -312.9, 1166.1]
+  },
+  {
+   "name": "forearm.R",
+   "parent": "upperarm.R",
+   "pivot": [14.1, -312.9, 1166.1],
+   "tip": [176.6, -431.2, 1061.9]
+  },
+  {
+   "name": "hand.R",
+   "parent": "forearm.R",
+   "pivot": [176.6, -431.2, 1061.9],
+   "tip": [197.8, -429.1, 1039.4]
+  },
+  {
+   "name": "thigh.R",
+   "parent": "pelvis",
+   "pivot": [13.2, -110.4, 865.4],
+   "tip": [32.9, -158.1, 447.3]
+  },
+  {
+   "name": "shank.R",
+   "parent": "thigh.R",
+   "pivot": [32.9, -158.1, 447.3],
+   "tip": [0, -219.6, 72]
+  },
+  {
+   "name": "foot.R",
+   "parent": "shank.R",
+   "pivot": [0, -219.6, 72],
+   "tip": [60.9, -219.7, 39.3]
+  }
+ ],
+ "sections": {
+  "chest": {
+   "atMm": [0, 0, 1174.8],
+   "girthMm": 741.8,
+   "depthMm": 188.2,
+   "widthMm": 258.1
+  },
+  "belt": {
+   "atMm": [0, 0, 999.5],
+   "girthMm": 787.1,
+   "depthMm": 183.1,
+   "widthMm": 295.8
+  },
+  "thigh": {
+   "atMm": [28, 146.2, 551.8],
+   "girthMm": 400.3,
+   "depthMm": 133.1,
+   "widthMm": 112.5
+  },
+  "shank": {
+   "atMm": [26.3, 170.4, 372.2],
+   "girthMm": 338.7,
+   "depthMm": 112,
+   "widthMm": 102.8
+  }
+ },
+ "behindHipMm": 113.8,
+ "besideHipMm": 66.6,
+ "frontOfKneeMm": 56.6,
+ "besideKneeMm": 53.2,
+ "belowHipMm": 105.9,
+ "skin": {
+  "vertexCount": 13380,
+  "indexCount": 80268,
+  "layout": {
+   "positions": {
+    "offset": 0,
+    "length": 40140,
+    "type": "Float32Array"
+   },
+   "groups": {
+    "offset": 160560,
+    "length": 53520,
+    "type": "Uint8Array"
+   },
+   "weights": {
+    "offset": 214080,
+    "length": 53520,
+    "type": "Uint8Array"
+   },
+   "indices": {
+    "offset": 267600,
+    "length": 80268,
+    "type": "Uint16Array"
+   }
+  }
+ }
+}

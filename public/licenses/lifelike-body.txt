@@ -1,0 +1,10 @@
+Third-party notice: the lifelike whole body
+
+The simulated person's skin, skeleton joints and bone weights are the MakeHuman base mesh and its default skeleton
+(https://github.com/makehumancommunity/makehuman, commit a8bc2d54ff0ac92e78ff71431b1023eda42bf482), whose assets are
+released under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/): no rights reserved.
+
+scripts/body-assets/build.mjs read makehuman/data/3dobjs/base.obj (its body group only), makehuman/data/rigs/default.mhskel
+and makehuman/data/rigs/default_weights.mhw, turned them into millimetres in the app's frame, folded the skeleton's 163
+bones into 21 groups and repacked the result into public/body/skin.bin and src/body/lifelike/body.json. None of
+MakeHuman's code is used.

@@ -66,6 +66,14 @@ If any answer is unclear, keep the candidate optional or mark it `uncertain` in 
 - Runs locally, needs no account, key or paid service.
 - Reviewed 2026-12-19 by a MechaFlow CAD coding agent.
 
+### MakeHuman base mesh (lifelike simulated whole body)
+
+- MakeHuman: <https://github.com/makehumancommunity/makehuman>, commit `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`, assets under CC0 1.0 (`LICENSE.ASSETS.md`; its code is AGPL-3.0 and none of it is used). Read: `makehuman/data/3dobjs/base.obj` (body group), `makehuman/data/rigs/default.mhskel`, `default_weights.mhw`.
+- Imported: only derived data, built by `scripts/body-assets/build.mjs` into `public/body/skin.bin` and `src/body/lifelike/body.json`. The notice ships in `public/licenses/lifelike-body.txt` and is linked from Help.
+- Commercial use, redistribution and modification: allowed, with no conditions.
+- Runs locally, needs no account, key or paid service.
+- Reviewed 2026-12-25 by a MechaFlow CAD coding agent.
+
 ### MyoHand bones and MakeHuman skin (lifelike simulated hand)
 
 - MyoHand: <https://github.com/MyoHub/myo_sim>, commit `5cd36ee4d823bced6cbd7c02424458ed0fefb2b2`, Apache-2.0 (repository `LICENSE`, covering its meshes). Read: `myo_sim/models/arm/assets/myoarm_r_chain.xml` and the STL meshes it names (29 bones, 23 joints, 39 muscle-tendon units not used).
