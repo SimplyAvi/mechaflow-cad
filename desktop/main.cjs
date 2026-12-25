@@ -4,7 +4,12 @@ const { app, BrowserWindow, nativeImage, ipcMain, dialog, shell } = require('ele
 const { identifyStoreSearches } = require('./request-identity.cjs');
 
 const appName = process.env.MECHAFLOW_DESKTOP_APP_NAME || 'MechaFlow CAD';
-const desktopUrl = process.env.MECHAFLOW_DESKTOP_URL;
+// `npm start` hands the shell the address of its dev server. An installed app has none and
+// serves its own built page, so the address is settled once the app is ready.
+let desktopUrl = process.env.MECHAFLOW_DESKTOP_URL;
+const packaged = !desktopUrl && (app.isPackaged || process.env.MECHAFLOW_PACKAGED_ROOT !== undefined);
+let desktopOrigin = desktopUrl ? new URL(desktopUrl).origin : undefined;
+let runtime;
 const smokeMode = process.env.MECHAFLOW_DESKTOP_SMOKE === '1';
 const iconPath = path.resolve(__dirname, '..', 'resources', 'mechaflow-icon.svg');
 const appIcon = fs.existsSync(iconPath)
@@ -13,11 +18,9 @@ const appIcon = fs.existsSync(iconPath)
     )
   : nativeImage.createEmpty();
 
-if (!desktopUrl) {
+if (!desktopUrl && !packaged) {
   throw new Error('MECHAFLOW_DESKTOP_URL must point to the local Vite demo URL. Use npm start or npm run desktop:dev.');
 }
-
-const desktopOrigin = new URL(desktopUrl).origin;
 
 app.setName(appName);
 app.setAppUserModelId('com.mechaflow.cad.local-demo');
@@ -68,6 +71,19 @@ const dedicatedFolder = () => process.env.MECHAFLOW_DEFAULT_WORKSPACE_ROOT
   || path.join(app.getPath('documents'), 'MechaFlow');
 
 const createWindow = async () => {
+  if (packaged && !runtime) {
+    try {
+      const { startPackagedRuntime } = await import('./packaged-runtime.mjs');
+      // The app's own files: the folder holding desktop/, scripts/ and dist-app/.
+      runtime = await startPackagedRuntime({ appRoot: process.env.MECHAFLOW_PACKAGED_ROOT || path.resolve(__dirname, '..') });
+    } catch (error) {
+      console.error(error.message);
+      if (!smokeMode) dialog.showErrorBox(`${appName} cannot start`, error.message);
+      return app.exit(1);
+    }
+    desktopUrl = runtime.url;
+    desktopOrigin = new URL(desktopUrl).origin;
+  }
   const { prepareDedicatedFolder, startingFolder } = await import('./workspace-folder.mjs');
   let dedicatedRoot;
   try {
@@ -120,11 +136,13 @@ const createWindow = async () => {
       await require('./smoke.cjs')(window, appName);
       projectIPC.dispose();
       window.destroy();
+      await runtime?.stop();
       // The launcher owns the child process in smoke mode. Electron's normal
       // quit path can remain alive while the preload/IPC bridge is registered.
       app.exit(0);
     } catch (error) {
       console.error(error.message);
+      await runtime?.stop();
       app.exit(1);
     }
   }
@@ -134,6 +152,8 @@ app.whenReady().then(createWindow).catch(error => {
   console.error('Desktop startup failed:', error.message);
   app.exit(1);
 });
+
+app.on('will-quit', () => { runtime?.stop(); });
 
 app.on('window-all-closed', () => {
   app.quit();
