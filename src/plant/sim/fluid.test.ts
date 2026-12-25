@@ -45,7 +45,7 @@ const drinksPlant: PlantDefinition = {
         id: 'valves', name: '24 filling valves', kind: 'machine', does: 'Fill by flow meter.',
         signals: [{
           id: 'seal-wear', name: 'Valve seal wear', unit: '%', start: 0, warn: 60, limit: 100, risePerCycle: 0.5,
-          basis: { text: 'This sample plant\'s own figure, sized so a seal wears out in two batches.', estimate: true },
+          basis: { text: 'This sample plant\'s own figure, sized so a seal wears out after 200 cases, a little over one batch.', estimate: true },
         }],
         failureModes: [{
           id: 'seal-leak', name: 'Valve seal leak', cause: 'wear', signal: 'seal-wear', effect: 'stop', priority: 'high',
@@ -95,7 +95,7 @@ describe('a plant measured in litres', () => {
   });
 
   // Intent: wear, its warning and the stop it leads to work the same in a plant measured in litres, and every litre
-  // stays accounted for while the filler stands. Review finding: the litres plant had no signal or failure to show it.
+  // stays accounted for while the filler stands.
   it('warns of valve seal wear, stops the filler at the limit, and keeps the litres balanced while it stands', () => {
     const sim = createSimulation(drinksPlant, { seed: 3, simulated: ['operator', 'quality'] });
     expect(runUntil(sim, current => current.workOrders.length > 0, 4 * 3600)).toBe(true);
