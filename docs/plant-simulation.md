@@ -180,6 +180,7 @@ When the simulated crew is on, it plays every role except the one you act as. Wh
 - The `plant` journey of the [design acceptance gate](design-acceptance-gate.md) (`e2e/journeys/plant.ts`) runs a shift in the browser. It covers:
   - the framing fault answered with the crew, while the cells before it block and the line after it starves;
   - a welding robot's wear warning, with its alarm, planned work order and signal;
+  - a station's faceplate naming the part it makes, its process and its robots;
   - a drilled repair played in every role;
   - a robot cell's guard;
   - the quality inspector's rejects and the shift figures;
