@@ -114,6 +114,20 @@ export const plant: Journey = {
       },
     },
     {
+      id: 'plant.faceplate',
+      title: 'A station\'s faceplate names the part it makes, how it is made and the robots that make it',
+      run: async ({ page, expect }) => {
+        await station(page, 'Closures cell').click();
+        const facts = (name: string) => panel(page).getByRole('term').filter({ hasText: new RegExp(`^${name}$`) }).locator('xpath=following-sibling::dd[1]');
+        await expect(facts('Makes')).toHaveText('Body');
+        await expect(facts('Process')).toHaveText('Hemming cell');
+        await expect(facts('Robots')).toHaveText('8');
+        await expect(panel(page)).toContainText('Roller-hems the door, hood and tailgate skins over their inner panels');
+        const machines = panel(page).getByRole('region', { name: 'Machines' });
+        await expect(machines.getByRole('heading', { level: 4 })).toHaveText(['4 roller hemming robots', '4 handling robots']);
+      },
+    },
+    {
       id: 'plant.every-role',
       title: 'With the crew off, a drilled failure is repaired by acting as each person in turn, from alarm to approved restart',
       run: async (context) => {
