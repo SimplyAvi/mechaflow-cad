@@ -54,6 +54,7 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
   const usable = controls.filter(control => control.show && can(me.role, control.action) && !mine.some(step => step.action === control.action));
   const inputs = def.inputs.map(input => sim.def.buffers.find(buffer => buffer.id === input.buffer)!);
   const showSignals = sees(me.role, 'signals');
+  const robots = def.equipment.filter(equipment => equipment.kind === 'robot').reduce((sum, equipment) => sum + (equipment.count ?? 1), 0);
 
   return <section className="plant-panel plant-station-panel" aria-labelledby={`station-${station}-title`}>
     <header className="plant-panel-head">
@@ -65,6 +66,9 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
       <Icon size={16} aria-hidden="true" /> <strong>{statusNames[run.status][0].toUpperCase() + statusNames[run.status].slice(1)}</strong> for {span(sim.now - run.since)}
     </p>
     <dl className="plant-facts">
+      <div><dt>Makes</dt><dd>{def.output.unitName}</dd></div>
+      <div><dt>Process</dt><dd>{def.kind[0].toUpperCase()}{def.kind.slice(1).replace(/-/g, ' ')}</dd></div>
+      <div><dt>Robots</dt><dd>{robots || 'None'}</dd></div>
       <div><dt>Cycle</dt><dd>{def.cycleSeconds} s</dd></div>
       <div><dt>Made</dt><dd>{run.made}</dd></div>
       <div><dt>Made bad</dt><dd>{run.madeBad}</dd></div>
