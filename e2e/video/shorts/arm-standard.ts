@@ -14,7 +14,7 @@ const step = (page: Page, number: number) => rail(page).getByRole('button', { na
 const checks = (page: Page, name: string) => panel(page).getByRole('list', { name: `Checks of ${name}` });
 const check = (page: Page, list: string, label: string) => checks(page, list).getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) });
 
-const NOTE = 'MechaFlow can’t yet draw a person wearing the finished arm, its harness, the cables along the body or a battery. This is only the simulated forearm and hand.';
+const NOTE = 'MechaFlow can’t yet draw a person wearing the finished arm, its harness, the cables along the body or a battery. This is only the simulated person.';
 const OUTRO_NOTE = 'Not shown, because MechaFlow can’t draw it yet: a body wearing the arm, a battery, and the whole arm lifting a load with the wrist working the hand.';
 
 const showNote = (page: Page, text: string) => page.evaluate((note) => {
@@ -35,18 +35,46 @@ const pointAt = async (page: Page, label: string): Promise<void> => {
   if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
 };
 
-/** The arm seen from the front, near enough to read its labels. */
-const frameArm = async (page: Page): Promise<void> => {
-  await page.getByRole('button', { name: 'Front', exact: true }).click();
-  await page.mouse.move(640, 480);
-  for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(150); }
-  // The zoom is about the middle of the view, which leaves the arm in its top left corner; a shift-drag pans it into the middle.
+const viewport = (page: Page) => page.locator('canvas[aria-label="3D viewport"]');
+
+/** Pans what is at `spot` on the page to the view's middle. The drag starts in an empty corner of the view, clear of the
+ * layout's points, which a press there would move. The view zooms about its middle, so what it is to zoom on is panned
+ * there first. */
+const panTo = async (page: Page, spot: { x: number; y: number }): Promise<void> => {
+  const view = (await viewport(page).boundingBox())!;
+  const start = { x: view.x + view.width - 40, y: view.y + view.height - 40 };
   await page.keyboard.down('Shift');
-  await page.mouse.move(700, 400);
+  await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  await page.mouse.move(790, 480, { steps: 10 });
+  await page.mouse.move(start.x + view.x + view.width / 2 - spot.x, start.y + view.y + view.height / 2 - spot.y, { steps: 10 });
   await page.mouse.up();
   await page.keyboard.up('Shift');
+};
+
+/** Zooms in by wheel notches with the pointer over the view's middle: a notch elsewhere on the page scrolls nothing. */
+const zoomIn = async (page: Page, notches: number): Promise<void> => {
+  const view = (await viewport(page).boundingBox())!;
+  await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2, { steps: 8 });
+  for (let i = 0; i < notches; i++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(100); }
+};
+
+/** The measured forearm and hand near enough to read every section's label, from the whole person standing in the view. */
+const frameForearm = async (page: Page): Promise<void> => {
+  const wrist = (await page.getByText('15 mm', { exact: true }).first().boundingBox())!;
+  await panTo(page, { x: wrist.x + wrist.width / 2, y: wrist.y + wrist.height / 2 });
+  await zoomIn(page, 13);
+};
+
+/** The drawn left arm seen from its own side, the person's body behind it, near enough to read its labels. */
+const frameArm = async (page: Page): Promise<void> => {
+  const before = await viewport(page).getAttribute('data-layout-points');
+  await page.getByRole('toolbar', { name: 'View' }).getByRole('button', { name: 'Back', exact: true }).click();
+  await page.waitForFunction((old) => document.querySelector('canvas[aria-label="3D viewport"]')?.getAttribute('data-layout-points') !== old, before);
+  const view = (await viewport(page).boundingBox())!;
+  const points = Object.values(JSON.parse((await viewport(page).getAttribute('data-layout-points'))!) as Record<string, [number, number]>);
+  const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
+  await panTo(page, { x: view.x + (Math.min(...xs) + Math.max(...xs)) / 2, y: view.y + (Math.min(...ys) + Math.max(...ys)) / 2 });
+  await zoomIn(page, 6);
 };
 
 /** Starts a design for a person's left shoulder, upper arm, elbow, forearm and hand and picks sample arm 12. */
@@ -73,7 +101,7 @@ export const armStandard: Actions = {
   'arm-worn': {
     actions: async (context) => {
       const { page, expect } = context;
-      // The note is over the ribbon, clear of the hand, which the later notes and the view keep in sight.
+      // The note is over the ribbon, clear of the person, whom the later notes and the view keep in sight.
       await cut(async () => {
         await openWorkspace(context);
         await startDesign(context, false);
@@ -83,11 +111,15 @@ export const armStandard: Actions = {
       });
       await showNote(page, NOTE);
       await sentence(page, 4);
+      await frameForearm(page);
       await pointAt(page, '60 mm');
     },
     check: async ({ page, expect }) => {
-      // What the app draws before the arm is: the measured forearm and hand, with no machine on them.
-      await expect(page.locator('canvas[aria-label="3D viewport"]')).toHaveAttribute('data-hand-shown', 'hand');
+      // What the app draws before the arm is: the person standing, the measured forearm and hand at their wrist, with no
+      // machine on them.
+      const viewport = page.locator('canvas[aria-label="3D viewport"]');
+      await expect(viewport).toHaveAttribute('data-body-shown', 'standing');
+      await expect(viewport).toHaveAttribute('data-hand-worn', 'wrist');
       await expect(page.getByText('150 mm', { exact: true })).toBeVisible();
       await expect(page.getByText('Anchored', { exact: true })).toHaveCount(0);
       await expect(page.getByRole('note', { name: 'About this video' })).toHaveText(NOTE);
