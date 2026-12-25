@@ -332,6 +332,7 @@ export function resume(sim: Simulation, id: string): void {
 export function unload(sim: Simulation, id: string): void {
   const run = sim.stations[id];
   if (halted(run) || run.held) return;
+  const returns = stationDef(sim, id).quality?.rework === true;
   while (run.out.length) {
     const { unit, to } = run.out[0];
     if (isSink(sim, to)) {
@@ -339,7 +340,9 @@ export function unload(sim: Simulation, id: string): void {
       finish(sim, unit);
       continue;
     }
-    if (level(sim, to) + unit.quantity > capacity(sim, to) + 1e-9) break;
+    // A reworked unit goes back to the check that sent it away, where it held a place before. Holding it back while
+    // that queue is full would leave the check waiting on rework and rework on the check, and the line stopped for good.
+    if (!returns && level(sim, to) + unit.quantity > capacity(sim, to) + 1e-9) break;
     run.out.shift();
     sim.buffers[to].units.push(unit);
     for (const taker of takers(sim, to)) tryStart(sim, taker.id);

@@ -31,4 +31,18 @@ describe('quality checks', () => {
     const weak = sim.log.filter(entry => entry.kind === 'reject' && entry.text.includes('Weak spot weld'));
     expect(weak.length).toBeGreaterThan(0);
   });
+
+  // Intent: a quality check and its rework loop never stop the line for good. Review finding: with caps near their
+  // limit, rejects filled the rework queue and the measuring queue until each waited on the other all shift.
+  it('keeps measuring and reworking when bad bodies come faster than the rework booth puts them right', () => {
+    const plant = structuredClone({ ...carPlant, scenario: [] });
+    plant.stations.find(station => station.id === 'respot')!.equipment[0].signals![0].initial = 7.9;
+    const sim = createSimulation(plant, { seed: 7, simulated: ['operator', 'team-leader', 'quality', 'supervisor', 'engineer', 'admin'] });
+    advance(sim, 3600);
+    const madeInFirstHour = sim.finished.length;
+    const reworkedInFirstHour = sim.stations.rework.reworked;
+    advance(sim, 2 * 3600);
+    expect(sim.finished.length).toBeGreaterThan(madeInFirstHour + 40);
+    expect(sim.stations.rework.reworked).toBeGreaterThan(reworkedInFirstHour);
+  });
 });
