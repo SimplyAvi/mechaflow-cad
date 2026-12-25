@@ -10,6 +10,8 @@ The regulations and standards cited here are also read-only entries of the [refe
 
 None of these is MF16. They bracket what a production 1.6 litre port-injected engine gives.
 
+The engine simulation aims MF16 at 88 kW near 6000 rpm and 155 N·m near 4000 rpm, with a peak brake thermal efficiency near 36 %. These are targets for the simulation, not results: they were set so that MF16's mean effective pressure, 11.0 bar at peak power and 12.2 bar at peak torque, sits inside the comparables' range below. The figures on this page derived from 88 kW, 155 N·m or 36 % derive from these targets.
+
 | Figure | Value | Unit | Source | Note |
 | --- | --- | --- | --- | --- |
 | Toyota 3ZZ-FE bore × stroke | 79.0 × 81.5 | mm | [Toyota ZZ engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZZ_engine) | 1598 cc, the same bore and stroke as MF16. Read again. |
@@ -26,8 +28,8 @@ None of these is MF16. They bracket what a production 1.6 litre port-injected en
 | Honda L15 bore × stroke, compression | 73.0 × 89.4; 10.4 to 10.8 | mm; :1 | [Honda L engine (Wikipedia)](https://en.wikipedia.org/wiki/Honda_L_engine) | 1497 cc; 10.4 for L15A, 10.8 for i-DSI. |
 | Toyota 2NR-FKE bore × stroke, compression | 72.5 × 90.6; 13.5 | mm; :1 | [toyota-club.net, NR engines](https://toyota-club.net/files/faq/13-01-01_faq_nr-engine_eng.htm) | 1496 cc, run on a late-closing intake cycle. |
 | Toyota 2NR-FKE power, torque | 80 (109 PS) at 6000 rpm; 136 at 4400 rpm | kW; N·m | [toyota-club.net, NR engines](https://toyota-club.net/files/faq/13-01-01_faq_nr-engine_eng.htm) | Japanese rating on RON 91 fuel. |
-| Mean effective pressure at peak torque | MF16 12.2; comparables 11.4 to 12.4 | bar | [ZZ](https://en.wikipedia.org/wiki/Toyota_ZZ_engine), [ZR](https://en.wikipedia.org/wiki/Toyota_ZR_engine), [Gamma](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine), [EA211](https://en.wikipedia.org/wiki/Volkswagen_EA211_engine), [NR](https://toyota-club.net/files/faq/13-01-01_faq_nr-engine_eng.htm) | Derived: 4π·T / displacement. 2NR-FKE 11.4, 3ZZ-FE 11.8, 1ZR-FE 12.0, EA211 12.2, Gamma 12.4. |
-| Mean effective pressure at peak power | MF16 11.0; comparables 10.1 to 11.6 | bar | [ZZ](https://en.wikipedia.org/wiki/Toyota_ZZ_engine), [ZR](https://en.wikipedia.org/wiki/Toyota_ZR_engine), [Gamma](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine), [EA211](https://en.wikipedia.org/wiki/Volkswagen_EA211_engine) | Derived: 120·P / (displacement · rpm). 3ZZ-FE 10.1, EA211 10.5, 1ZR-FE 10.7, Gamma 11.6. |
+| Mean effective pressure at peak torque | MF16 target 12.2; comparables 11.4 to 12.4 | bar | [ZZ](https://en.wikipedia.org/wiki/Toyota_ZZ_engine), [ZR](https://en.wikipedia.org/wiki/Toyota_ZR_engine), [Gamma](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine), [EA211](https://en.wikipedia.org/wiki/Volkswagen_EA211_engine), [NR](https://toyota-club.net/files/faq/13-01-01_faq_nr-engine_eng.htm) | Derived: 4π·T / displacement. 2NR-FKE 11.4, 3ZZ-FE 11.8, 1ZR-FE 12.0, EA211 12.2, Gamma 12.4. |
+| Mean effective pressure at peak power | MF16 target 11.0; comparables 10.1 to 11.6 | bar | [ZZ](https://en.wikipedia.org/wiki/Toyota_ZZ_engine), [ZR](https://en.wikipedia.org/wiki/Toyota_ZR_engine), [Gamma](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine), [EA211](https://en.wikipedia.org/wiki/Volkswagen_EA211_engine) | Derived: 120·P / (displacement · rpm). 3ZZ-FE 10.1, EA211 10.5, 1ZR-FE 10.7, Gamma 11.6. |
 
 ## Engine efficiency
 
@@ -59,7 +61,7 @@ The VW Golf VIII is the closest published match: 4284 × 1789 × 1456 mm on a 26
 | Figure | Value | Unit | Source | Note |
 | --- | --- | --- | --- | --- |
 | Golf VIII drag coefficient | 0.275 | Cd | [Volkswagen Golf Mk8 (Wikipedia)](https://en.wikipedia.org/wiki/Volkswagen_Golf_Mk8) | Golf VII 0.29 on the same page. |
-| Golf VIII drag area | 0.61 | m² | [Volkswagen Golf Mk8 (Wikipedia)](https://en.wikipedia.org/wiki/Volkswagen_Golf_Mk8) | MF-1's 0.29 × 2.15 is 0.62 (derived). |
+| Golf VIII drag area | 0.61 | m² | [Volkswagen Golf Mk8 (Wikipedia)](https://en.wikipedia.org/wiki/Volkswagen_Golf_Mk8) | MF-1's 0.29 × 2.21 is 0.64 (derived). |
 | Golf VIII frontal area | 2.21 | m² | [Volkswagen newsroom, Golf technical data (web archive copy of 6 February 2026)](https://web.archive.org/web/20260206201946/https://www.volkswagen-newsroom.com/en/the-new-golf-international-vehicle-presentation-5609/the-technical-data-of-the-new-golf-5626) | Read again on the archived copy; the live page now answers 404. The same table gives Cd 0.275 and 4284 × 1789 × 1456 mm. 0.275 × 2.21 = 0.61 matches the drag area. |
 | Golf VIII kerb mass | 1255 to 1465 | kg | [Volkswagen Golf Mk8 (Wikipedia)](https://en.wikipedia.org/wiki/Volkswagen_Golf_Mk8) | By engine. MF-1's 1250 is at the light end. |
 | Drag rating method | Cd = 0.16 + 0.0095 × (sum of nine zone ratings) | Cd | [hpwizard, vehicle aerodynamics](https://hpwizard.com/aerodynamics.html) | After Fenton, 1996, and the MIRA method ([SAE 690189](https://saemobilus.sae.org/content/690189), about ±7 %). The zone ratings are drawings, not text. |
@@ -80,7 +82,7 @@ The VW Golf VIII is the closest published match: 4284 × 1789 × 1456 mm on a 26
 | Simulator rolling resistance | 0.007 | Crr | [Regulation (EU) 2020/740, Annex I](https://eur-lex.europa.eu/eli/reg/2020/740/oj) | A low rolling resistance tire is class A or B; 0.007 sits on that boundary. |
 | 205/55 R16 nominal diameter, circumference | about 632; about 1985 | mm | [MVW wheel circumference calculator](https://www.mvwautotechniek.nl/en/wheel-circumference-calculator) | From nominal sizes; sidewall 112.75 mm. |
 | 205/55 R16 dynamic rolling radius | 305 to 310; the simulator uses 310 | mm | [MVW loaded circumference calculator](https://www.mvwautotechniek.nl/en/afrolomtrek-calculator/) | From a calculator's loaded diameter, 616.9 mm. No tire maker data book found. |
-| 205/55 R16 tire mass | 8.4 to 9.6 | kg | [tiresize.com, Pirelli Cinturato P7 205/55R16](https://tiresize.com/tires/Pirelli/Cinturato-P7-205-55R16.htm) | Read again: 19 lb (8.6 kg). The rest of the range is retail listings of 18.5 to 21.2 lb on Kal Tire pages that now answer 410. The simulator uses 9. |
+| 205/55 R16 tire mass | 8.4 to 9.6 | kg | [tiresize.com, Pirelli Cinturato P7 205/55R16](https://tiresize.com/tires/Pirelli/Cinturato-P7-205-55R16.htm) | Read again: 19 lb (8.6 kg). The rest of the range is retail listings of 18.5 to 21.2 lb on Kal Tire pages that now answer 410. The design uses 8.4. |
 
 ## Gearing
 
@@ -98,7 +100,7 @@ The VW Golf VIII is the closest published match: 4284 × 1789 × 1456 mm on a 26
 | Figure | Value | Unit | Source | Note |
 | --- | --- | --- | --- | --- |
 | Golf VII discs | front 288 ventilated, 22 thick; rear 272 solid, 10 thick | mm | [Volkswagen Golf 2013–2019 brake specifications](https://volkswagen-specs.pages.dev/golf/2013-2019/brakes/specs) | Unofficial. [Brembo's catalogue for the 1.4 TSI 103 kW](https://www.bremboparts.com/europe/en/catalogue/vw-golf-vii-5g1-bq1-be1-be2-1-4-tsi/000056144-1) lists ventilated fronts of 276 (24 thick) or 288 (25 thick) by brake option code, read again. |
-| Mazda3, first generation, discs | front 300; rear 279 | mm | [Mazda3 (Wikipedia)](https://en.wikipedia.org/wiki/Mazda3) | 2003 to 2008. MF-1's 280 front is in range; its 262 rear is below both. |
+| Mazda3, first generation, discs | front 300; rear 279 | mm | [Mazda3 (Wikipedia)](https://en.wikipedia.org/wiki/Mazda3) | 2003 to 2008. MF-1's 280 front is in range; its rear, raised from 262 to 272, matches the Golf VII's. |
 | Golf VII stop from 100 km/h, cold | 37.3 | m | [Auto Zeitung compact class test](https://www.autozeitung.de/audi-a3-bmw-1er-ford-focus-hyundai-i30-mercedes-a-klasse-opel-astra-peugeot-308-renault-megane-vw-golf-test-185565.html) | Search summary; the article calls it long for the class. |
 | Golf VII stop from 60 mph (96.6 km/h) | 36.6 | m | [Volkswagen Golf 2013–2019 brake specifications](https://volkswagen-specs.pages.dev/golf/2013-2019/brakes/specs) | Unofficial. 120 ft. |
 | Stop from 70 mph (112.7 km/h) | Golf 58.9; Focus 56.6; Astra 58.7 | m | [Auto Express, Astra against rivals](https://www.autoexpress.co.uk/car-reviews/14232/vauxhall-astra-vs-rivals) | Search summary; different model years. |
@@ -108,7 +110,7 @@ The VW Golf VIII is the closest published match: 4284 × 1789 × 1456 mm on a 26
 | Figure | Value | Unit | Source | Note |
 | --- | --- | --- | --- | --- |
 | Ford Fusion 2013 mass by system (kerb 1560 kg) | body in white 326; closures 98; glazing 37; seats 70; dressed engine 101; transmission and driveline 106; wheels and tires 103; brakes 61; battery 14; wiring 28; fuel, cooling and mounts 133; bumpers 37 | kg | [Advanced Materials & Processes, March 2015, p. 19](https://static.asminternational.org/amp/201503/files/assets/basic-html/page-19.html) | A mid-size sedan. × 0.80 for MF-1 (derived, ±10 % or more): body in white about 260, dressed engine 81, wheels and tires 82. |
-| Coolant heat at full load, petrol | 25 to 30 % of fuel energy; brake power 28 to 35 % | % | [Heat balance slide deck](https://www.slideshare.net/slideshow/comprehensive-heat-balance-analysis-in-internal-combustion-engines/289273193) | Search summary. For MF16 at 88 kW: about 63 to 94 kW (derived: 88 kW ÷ 0.35 to 0.28 brake efficiency × 0.25 to 0.30). |
+| Coolant heat at full load, petrol | 25 to 30 % of fuel energy; brake power 28 to 35 % | % | [Heat balance slide deck](https://www.slideshare.net/slideshow/comprehensive-heat-balance-analysis-in-internal-combustion-engines/289273193) | Search summary. For MF16 at its 88 kW target: about 63 to 94 kW (derived: 88 kW ÷ 0.35 to 0.28 brake efficiency × 0.25 to 0.30). |
 | Coolant and oil heat, textbook problem | 60 of 190 | kW | [Rose-Hulman ME410, Heywood problem 3.6](https://rose-hulman.edu/ME410/PDFs/HW3-6.pdf) | About 32 % at 30 % brake efficiency. Exercise inputs, not a measurement. |
 
 ## Drive cycles and fuel economy rules
@@ -119,7 +121,7 @@ The VW Golf VIII is the closest published match: 4284 × 1789 × 1456 mm on a 26
 | WLTC class 3b top speed, average | 131.3; 46.5 | km/h | [UN GTR No. 15, Annex 1](https://www.transportpolicy.net/wp-content/uploads/2021/08/GTR-No-15.pdf) | Average derived. Phase tops: Low 56.5, Medium 76.6, High 97.4. |
 | WLTC class 3b phases | Low 589, Medium 433, High 455, Extra High 323 | s | [DieselNet, WLTC](https://dieselnet.com/standards/cycles/wltp.php) | Distances 3095, 4756, 7162 and 8254 m. |
 | WLTC class 3b time stopped | 242, or 234 below 0.1 km/h | s | [DieselNet, WLTC](https://dieselnet.com/standards/cycles/wltp.php) | Two definitions of a stop; see below. |
-| WLTC class 3 bounds | above 34 W/kg; class 3b if top speed ≥ 120 km/h | W/kg | [UN GTR No. 15](https://www.transportpolicy.net/wp-content/uploads/2021/08/GTR-No-15.pdf) | MF-1 at 88 kW and 1250 kg is about 70 W/kg, so class 3b. |
+| WLTC class 3 bounds | above 34 W/kg; class 3b if top speed ≥ 120 km/h | W/kg | [UN GTR No. 15](https://www.transportpolicy.net/wp-content/uploads/2021/08/GTR-No-15.pdf) | MF-1 at its 88 kW target and 1250 kg budget is about 70 W/kg, so class 3b. |
 | Lowest engine speed for gear choice | 1st idle; 2nd 0.9 × idle; higher idle + 0.125 × (rated − idle) | rpm | [wltp documentation](https://wltp.readthedocs.io/) | An outdated transcription of the 2014 text. For MF16, 1406 rpm in 3rd and up (derived). |
 | EPA UDDS (city) | 1369 s; 11.99 km; average 31.5, top 91.2 km/h | s; km; km/h | [EPA uddscol.txt](https://www.epa.gov/sites/default/files/2015-10/uddscol.txt) | Distance and speeds derived from the 1 Hz file. |
 | EPA FTP-75 | 1874 s driven; 17.77 km; average 34.1 km/h | s; km; km/h | [EPA dynamometer drive schedules](https://www.epa.gov/vehicle-and-fuel-emissions-testing/dynamometer-drive-schedules) | UDDS, a 10 minute soak, then its first 505 s again. Derived. |
@@ -229,11 +231,16 @@ From the European schedule of the Kia Gamma 1.6 MPI, a chain-driven 1.6 L port-i
 | P2135 title | Throttle Position Sensor 1-2 Correlation; Throttle/Pedal Position Sensor/Switch A/B Voltage Correlation | The second | It follows the J2012 family's wording; neither was checked against J2012. |
 | Share of drivers ignoring warnings | 25 % (2021), 20 % (2024), 43 % (UK 2025) | 20 to 43 % | Different questions and countries. |
 
-## What changes in the design
+## What changed in the design
 
-- **Frontal area: 2.15 → 2.21 m².** The Golf VIII, 1 mm narrower and 6 mm taller, has 2.21 m². MF-1's 2.15 m² fills 83 % of width × height against the Golf's 85 %. Keeping Cd 0.29 makes the drag area 0.64 m², so top speed and fuel use come out more cautious. The 2.21 m² is one source, Volkswagen's own data table, read on the web archive's copy.
+These figures of the design were changed to follow the sources above.
 
-Every other figure of the design sits inside what the sources show, except two left open under [What no source settled](#what-no-source-settled): the 262 mm rear disc is below both comparables read, and compression 11.5 is above the comparables that run a normal intake cycle. Inside the sources: power, torque and their speeds, bore and stroke (a Toyota 3ZZ-FE twin), valves, mass, drag coefficient, front disc, tires.
+- **Frontal area: 2.15 → 2.21 m².** The Golf VIII, 1 mm narrower and 6 mm taller, has 2.21 m². MF-1's 2.15 m² filled 83 % of width × height against the Golf's 85 %. With Cd 0.29 kept, the drag area became 0.64 m², so top speed and fuel use come out more cautious. The 2.21 m² is one source, Volkswagen's own data table, read on the web archive's copy.
+- **Rear discs: 262 → 272 mm.** Both comparables read use 272 to 279 mm; the design takes the Golf VII's solid 272 by 10 mm.
+- **Gear ratios: the Kia Ceed 1.6 set.** 3.77, 2.05, 1.37, 1.04, 0.84, 0.69, reverse 3.70, final drive 4.06, the closest naturally aspirated 1.6 set found. Sixth is an overdrive, so drag and power set the top speed, not the redline.
+- **Tires: 306 → 310 mm rolling radius, rolling resistance 0.0085 → 0.007.** The dynamic radius of a 205/55 R16 is 305 to 310 mm, and 0.007 is a low rolling resistance tire, class B on the EU label.
+
+Every other figure of the design sits inside what the sources show, except one left open under [What no source settled](#what-no-source-settled): compression 11.5 is above the comparables that run a normal intake cycle. Inside the sources: the power and torque targets and their speeds, bore and stroke (a Toyota 3ZZ-FE twin), valves, mass, drag coefficient, front disc, tires.
 
 ## What no source settled
 
@@ -248,7 +255,7 @@ Every other figure of the design sits inside what the sources show, except two l
 - The MIRA zone rating table, drag per millimetre of ride height, the effect of a hatchback roof spoiler, and frontal areas of other compact hatchbacks.
 - Gear ratios of a naturally aspirated 1.6 L six-speed from a maker's own document.
 - A tire maker's loaded radius and road Crr for 205/55 R16.
-- A multi-car 100–0 km/h braking table, and whether a 262 mm solid rear disc is enough: both comparables read use 272 to 279 mm.
+- A multi-car 100–0 km/h braking table.
 - Measured coolant heat at full load for a 1.6 L engine.
 - Compact-car part masses (body, closures, glazing, seats, engine, wheel, battery, harness), and fuel tank and exhaust masses at all.
 - Whether MF-1's 1250 kg counts the same things as the Golf's 1255 kg kerb mass.

@@ -46,7 +46,7 @@ The MF16 is a four-stroke, naturally aspirated, port-injected inline four. What 
 
 The exhaust manifold is cast into the head, the throttle is electronic with a 52 mm bore, and a close-coupled three-way catalyst has an oxygen sensor before and after it.
 
-No figure here says what the engine delivers. Power, torque and efficiency come from simulating it, which is not done yet.
+No figure here says what the engine delivers. Power, torque and efficiency come from simulating it, which is not done yet; the targets the simulation aims at, and how they were set, are under [comparable engines](car-figures.md#comparable-engines) in MF-1 car figures.
 
 ## Why it is this way
 
