@@ -16,7 +16,7 @@ export const STATUS_LOOK: Readonly<Record<StationStatus, { icon: LucideIcon; ton
   'safety-stop': { icon: OctagonX, tone: 'safety', label: 'Safety stop' },
   'locked-out': { icon: Lock, tone: 'maintenance', label: 'Locked out' },
   'in-repair': { icon: Wrench, tone: 'maintenance', label: 'In repair' },
-  'awaiting-restart': { icon: BadgeCheck, tone: 'approval', label: 'Restart approval' },
+  'awaiting-restart': { icon: BadgeCheck, tone: 'approval', label: 'Needs approval' },
   held: { icon: CirclePause, tone: 'quality', label: 'Quality hold' },
   paused: { icon: CirclePause, tone: 'planned', label: 'Paused' },
   routine: { icon: Clock, tone: 'planned', label: 'Routine' },
