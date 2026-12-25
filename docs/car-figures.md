@@ -15,9 +15,9 @@ None of these is MF16. They bracket what a production 1.6 litre port-injected en
 | Toyota 3ZZ-FE bore × stroke | 79.0 × 81.5 | mm | [Toyota ZZ engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZZ_engine) | 1598 cc, the same bore and stroke as MF16. Read again. |
 | Toyota 3ZZ-FE power, torque | 81 at 6000 rpm; 150 at 4400 rpm | kW; N·m | [Toyota ZZ engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZZ_engine) | Read again. Built 2000 to 2012. |
 | Toyota 1ZZ-FE valves (1.8 L sibling, same 79.0 mm bore) | intake 32.0, exhaust 27.5; lift 9.3 and 8.4 | mm | [motorreviewer, Toyota 1ZZ-FE](https://www.motorreviewer.com/engine.php?engine_id=160) | Read again. 0.41 and 0.35 of bore (derived). |
-| Toyota 1ZR-FE bore × stroke | 80.5 × 78.5 | mm | [Toyota ZR engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZR_engine) | 1598 cc. One other source gives a 75.5 mm stroke; see below. |
+| Toyota 1ZR-FE bore × stroke | 80.5 × 78.5 | mm | [Toyota ZR engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZR_engine) | 1598 cc. Read again. |
 | Toyota 1ZR-FE compression ratio | 10.2 | :1 | [Toyota ZR engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZR_engine) | Read again. |
-| Toyota 1ZR-FE power, torque | 91 at 6400 rpm; 153 at 5200 rpm | kW; N·m | [Toyota ZR engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZR_engine) | Read again; net rating. A research summary gave 92 kW at 6000 rpm and 157 N·m; see below. |
+| Toyota 1ZR-FE power, torque | 91 at 6400 rpm; 153 at 5200 rpm | kW; N·m | [Toyota ZR engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZR_engine) | Read again; net rating. |
 | Toyota ZR cam phaser range | 55 intake, 40 exhaust | ° crank | [toyota-club.net, ZR engines](https://toyota-club.net/files/faq/12-11-01_faq_zr-engine_eng.htm) | Search summary; the page now answers 404 and the web archive holds no copy. Not used by the design. |
 | Hyundai Gamma 1.6 MPi bore × stroke | 77.0 × 85.4 | mm | [Hyundai Gamma engine (Wikipedia)](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine) | 1591 cc. |
 | Hyundai Gamma 1.6 MPi compression ratio | 10.5; 11.0 for a later version | :1 | [Hyundai Gamma engine (Wikipedia)](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine) | The page's table and text disagree. |
@@ -44,7 +44,7 @@ None of these is MF16. They bracket what a production 1.6 litre port-injected en
 | Chen-Flynn friction, Reitz set | FMEP = C + PF·Pmax + MPSF·Sp + MPSSF·Sp²; C 0.25, PF 0.005, MPSF 0.1, MPSSF 0 | bar; Pmax in bar, Sp in m/s | [Reitz, Princeton CEFRC 2018, hour 3](https://cefrc.princeton.edu/sites/g/files/toruqf1071/files/reitz_princeton-day1-hour3-2018.pdf) | Cites SAE 650733. Tuning constants per engine. MF16's Sp is 16.3 m/s at 6000 rpm and 17.7 at 6500 (derived: 2 · stroke · rpm / 60). |
 | Chen-Flynn friction, x-engineer set | FMEP = A + B·Pmax + C·Sf + D·Sf²; A 0.3, B 0.006, C 0.05, D 0.00085; Sf = ω·S/2 | bar; Pmax in bar, Sf in m/s (ω in rad/s, S the stroke in m) | [x-engineer, FMEP](https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/) | The same form on a speed factor instead of mean piston speed: Sf is π/2, about 1.57, times Sp. MF16's Sf is 17.1 m/s at 4000 rpm (derived). See below. |
 | Pumping mean effective pressure | 0.4 | bar | [Reitz, Princeton CEFRC 2018, hour 3](https://cefrc.princeton.edu/sites/g/files/toruqf1071/files/reitz_princeton-day1-hour3-2018.pdf) | A model input at one point, not a speed correlation. |
-| Full-load total friction, spark ignition | 0.97 + 0.15·(N/1000) + 0.05·(N/1000)² | bar; N in rpm | [Engine-Simulation issue 36](https://github.com/thegoodcorg/Engine-Simulation/issues/36) | Second-hand from one place, attributed to Heywood eq. 13.15 and elsewhere to Barnes-Moss. 1.87 bar at 3000 rpm, 3.67 at 6000 (derived). |
+| Full-load total friction, spark ignition | 0.97 + 0.15·(N/1000) + 0.05·(N/1000)² | bar; N in rpm | [Engine-Simulation issue 36](https://github.com/thegoodcorg/Engine-Simulation/issues/36) | Second-hand from one place, which attributes it to Heywood eq. 13.15; the textbook was not read. 1.87 bar at 3000 rpm, 3.67 at 6000 (derived). |
 | Sandoval-Heywood friction | component model: rings, crank, valve train, pumping, accessories | — | [SAE 2003-01-0725](https://saemobilus.sae.org/papers/improved-friction-model-spark-ignition-engines-2003-01-0725) | Abstract only; coefficients not read. |
 | Wiebe burn shape | a 5, m 2; duration 40 to 80 | 1; ° crank | [Shivapuji and Dasappa 2013](https://cgpl.iisc.ac.in/dasappa/img/pdf/journals/Experiments%20and%20zero%20D%20modeling%20studies%20using%20specific%20Wiebe%20coefficients%20for%20producer%20gas%20as%20fuel.pdf) | Called typical for hydrocarbon fuels. |
 | Wiebe a for a chosen end of burn | 2.3026 for 90 %; 6.9078 for 99.9 % | 1 | [Alam 2021](https://depcik.ku.edu/sites/depcik/files/images/Alam2021.pdf) | Search summary. a = −ln(1 − burned fraction), so a 5 is 99.3 % burned. |
@@ -80,7 +80,7 @@ The VW Golf VIII is the closest published match: 4284 × 1789 × 1456 mm on a 26
 | Simulator rolling resistance | 0.007 | Crr | [Regulation (EU) 2020/740, Annex I](https://eur-lex.europa.eu/eli/reg/2020/740/oj) | A low rolling resistance tire is class A or B; 0.007 sits on that boundary. |
 | 205/55 R16 nominal diameter, circumference | about 632; about 1985 | mm | [MVW wheel circumference calculator](https://www.mvwautotechniek.nl/en/wheel-circumference-calculator) | From nominal sizes; sidewall 112.75 mm. |
 | 205/55 R16 dynamic rolling radius | 305 to 310; the simulator uses 310 | mm | [MVW loaded circumference calculator](https://www.mvwautotechniek.nl/en/afrolomtrek-calculator/) | From a calculator's loaded diameter, 616.9 mm. No tire maker data book found. |
-| 205/55 R16 tire mass | 8.4 to 9.6 | kg | [tiresize.com, Pirelli Cinturato P7 205/55R16](https://tiresize.com/tires/Pirelli/Cinturato-P7-205-55R16.htm) | Read again: 19 lb (8.6 kg). The rest of the range is retail listings of 18.5 to 21.2 lb on Kal Tire pages that now answer 410. One blog's 2.8 to 3.2 kg is not used. |
+| 205/55 R16 tire mass | 8.4 to 9.6 | kg | [tiresize.com, Pirelli Cinturato P7 205/55R16](https://tiresize.com/tires/Pirelli/Cinturato-P7-205-55R16.htm) | Read again: 19 lb (8.6 kg). The rest of the range is retail listings of 18.5 to 21.2 lb on Kal Tire pages that now answer 410. The simulator uses 9. |
 
 ## Gearing
 
@@ -97,7 +97,7 @@ The VW Golf VIII is the closest published match: 4284 × 1789 × 1456 mm on a 26
 
 | Figure | Value | Unit | Source | Note |
 | --- | --- | --- | --- | --- |
-| Golf VII discs | front 288 ventilated, 22 thick; rear 272 solid, 10 thick | mm | [Volkswagen Golf 2013–2019 brake specifications](https://volkswagen-specs.pages.dev/golf/2013-2019/brakes/specs) | Unofficial; parts catalogues agree. A Brembo catalogue lists 276 front for the 1.4 TSI 103 kW. |
+| Golf VII discs | front 288 ventilated, 22 thick; rear 272 solid, 10 thick | mm | [Volkswagen Golf 2013–2019 brake specifications](https://volkswagen-specs.pages.dev/golf/2013-2019/brakes/specs) | Unofficial. [Brembo's catalogue for the 1.4 TSI 103 kW](https://www.bremboparts.com/europe/en/catalogue/vw-golf-vii-5g1-bq1-be1-be2-1-4-tsi/000056144-1) lists ventilated fronts of 276 (24 thick) or 288 (25 thick) by brake option code, read again. |
 | Mazda3, first generation, discs | front 300; rear 279 | mm | [Mazda3 (Wikipedia)](https://en.wikipedia.org/wiki/Mazda3) | 2003 to 2008. MF-1's 280 front is in range; its 262 rear is below both. |
 | Golf VII stop from 100 km/h, cold | 37.3 | m | [Auto Zeitung compact class test](https://www.autozeitung.de/audi-a3-bmw-1er-ford-focus-hyundai-i30-mercedes-a-klasse-opel-astra-peugeot-308-renault-megane-vw-golf-test-185565.html) | Search summary; the article calls it long for the class. |
 | Golf VII stop from 60 mph (96.6 km/h) | 36.6 | m | [Volkswagen Golf 2013–2019 brake specifications](https://volkswagen-specs.pages.dev/golf/2013-2019/brakes/specs) | Unofficial. 120 ft. |
@@ -145,7 +145,7 @@ The VW Golf VIII is the closest published match: 4284 × 1789 × 1456 mm on a 26
 | Figure | Value | Unit | Source | Note |
 | --- | --- | --- | --- | --- |
 | FASTSim licence | Apache-2.0 | — | [FASTSim on GitHub](https://github.com/NatLabRockies/fastsim) | Free; Python and Rust, with EPA cycles bundled. Version 3.1.0. |
-| FASTSim against measured fuel use | within 5.2 % on 16 dynamometer tests, 2.4 % RMS; 5.6 % RMS on road | % | [NREL/TP-5400-81097](https://docs.nlr.gov/docs/fy22osti/81097.pdf) | Read again. A model calibrated to one 2011 Ford Fusion, tested from −17 to +35 °C. The research summary's 6.4 % on road is 5.6 % in the report. |
+| FASTSim against measured fuel use | within 5.2 % on 16 dynamometer tests, 2.4 % RMS; 5.6 % RMS on road | % | [NREL/TP-5400-81097](https://docs.nlr.gov/docs/fy22osti/81097.pdf) | Read again. A model calibrated to one 2011 Ford Fusion, tested from −17 to +35 °C. |
 | wltp gear-choice tool licence | EUPL 1.1 or later; archived 2021 | — | [JRCSTU/wltp on GitHub](https://github.com/JRCSTU/wltp) | Free; can cross-check gear choice. |
 | EPA drive schedule files | US government work, no licence line on the page | — | [EPA dynamometer drive schedules](https://www.epa.gov/vehicle-and-fuel-emissions-testing/dynamometer-drive-schedules) | Public domain is an inference from [17 U.S.C. 105](https://www.copyright.gov/title17/92chap1.html#105). Cite the EPA address beside any copy. |
 | UN GTR No. 15 trace | no reuse licence found | — | [UNECE GTRs](https://unece.org/transport/standards/transport/vehicle-regulations-wp29/global-technical-regulations-gtrs) | Do not commit a copy of the trace; read it from the downloaded PDF at run time. DieselNet's copy is copyrighted. |
@@ -199,7 +199,7 @@ From the European schedule of the Kia Gamma 1.6 MPI, a chain-driven 1.6 L port-i
 | Figure | Value | Unit | Source | Note |
 | --- | --- | --- | --- | --- |
 | Engine oil and filter | 15 000 or 12 | km or months | [Kia owner's manual, Gamma 1.6 MPI](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_1.html) | 10 000 km in some markets ([outside Europe](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_4.html)). |
-| Spark plugs | 60 000 | km | [Kia owner's manual, Gamma 1.6 MPI](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_1.html) | Hyundai says 75 000; see below. |
+| Spark plugs | 60 000 | km | [Kia owner's manual, Gamma 1.6 MPI](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_1.html) | [Hyundai's 2026 SX2 manual](https://ownersmanual.hyundai.com/full_webhelp/SX2/2026/en_GN/id6dbc7a219ea.html) says 75 000; see below. |
 | Air filter | replace at 45 000 and 90 000 | km | [Kia owner's manual, Gamma 1.6 MPI](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_1.html) | Inspect every 15 000 between. |
 | Coolant | first 210 000 or 120; then 30 000 or 24 | km or months | [Kia owner's manual, Gamma 1.6 MPI](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_1.html) | Cooling system inspected from 60 000 km or 48 months. |
 | Brake and clutch fluid; cabin filter | every 30 000 or 24 | km or months | [Kia owner's manual, Gamma 1.6 MPI](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_1.html) | Cabin filter by distance only. |
@@ -210,28 +210,21 @@ From the European schedule of the Kia Gamma 1.6 MPI, a chain-driven 1.6 L port-i
 
 | Figure | Sources say | The design uses | Why |
 | --- | --- | --- | --- |
-| 1ZR-FE stroke | 78.5 mm (Wikipedia); 75.5 mm (one other) | 78.5 mm | 80.5 × 78.5 gives the 1598 cc both quote; 75.5 gives 1537 cc. |
-| 1ZR-FE power, torque | 92 kW at 6000 rpm, 157 N·m (research summary); 91 kW at 6400 rpm, 153 N·m net (Wikipedia, read again) | 91 kW, 153 N·m | It is the page as read. Either rating sits inside the comparables' range. |
 | Gamma 1.6 MPi compression, power | 10.5 in the table, 11.0 in the text; 132 PS in the table, 123 to 134 PS in the text | 10.5 and 97 kW | The table gives one row per engine code, while the text mixes versions; the page is marked as needing an update. |
 | Honda L15 compression | 10.4 (L15A); 10.8 (i-DSI) | Neither | Two versions of the engine, both below MF16's 11.5. |
-| Intake and exhaust valve size | 0.35 to 0.37 × bore by a rule of thumb (27.7 to 29.2 mm at 79 mm, no source); 32.0 and 27.5 mm on the 1ZZ-FE with the same bore | MF16's 30.0 and 25.0 mm | Between the two. The 1ZZ-FE feeds 449 cc cylinders, MF16 400 cc. |
 | Chen-Flynn friction constants | Reitz: C 0.25, PF 0.005, MPSF 0.1, MPSSF 0; x-engineer: 0.3, 0.006, 0.05, 0.00085 | The Reitz set, as a starting point | It comes from a lecture citing the original paper. Both are per-engine constants, so C is tuned until MF16 meets its power and torque targets. |
 | Full-load friction correlation | Chen-Flynn sets give about 1.6 to 1.8 bar at 4000 rpm (derived at 60 bar peak pressure: Reitz 1.64 on Sp, x-engineer 1.76 on Sf); the Heywood correlation gives 2.37 bar | Chen-Flynn | The Heywood line is second-hand and fitted to older engines; it stays an upper bound. |
-| Heywood friction correlation's origin | Heywood eq. 13.15 in one place; Barnes-Moss in another | Neither as checked | Same numbers; the textbook was not read. |
 | Wiebe a and m | a 5, m 2 (hydrocarbon default); a 10.2 to 18.8, m 1.87 to 2.53 (fitted to a supercharged gas engine); a 6.9078 for 99.9 % burned | a 5, m 2 | MF16 burns petrol, unboosted. a only sets where the burn is called complete; burn duration, 40 to 80°, is what is tuned. |
-| Douaud-Eyzat constant | 17.68; 17.69 and 18.69 also seen | 17.68 | The value most summaries quote; the paper is sold and was not read. |
 | Coolant heat at full load | 25 to 30 % of fuel energy to coolant (slide deck); 32 % to coolant and oil (textbook problem) | 25 to 30 % | The textbook figure adds the oil cooler. |
-| Cold throttle return | 3 s at −18 °C or lower (research summary); 3 s from −18 to −40 °C (eCFR text) | The eCFR text | It is the rule as written, read again. |
-| Golf VII front disc | 288 mm (specification site, parts catalogues); 276 mm (Brembo, 1.4 TSI 103 kW) | MF-1 keeps 280 mm | Different trims; 280 sits inside the class range of 276 to 300. |
+| Cold throttle return | 3 s after exposure to −18 °C or lower (77 FR 22638 preamble, 2012); 3 s from −18 to −40 °C (FMVSS 124 S5.3 on eCFR) | The eCFR text | It is the rule in force, read again; the 2012 proposal was withdrawn in 2019, and its own proposed text also reads −18 to −40 °C. |
+| Golf VII front disc | 288 mm (specification site); 276 or 288 mm by brake option code (Brembo catalogue, 1.4 TSI 103 kW) | MF-1 keeps 280 mm | The same car takes either size by option; 280 sits inside the class range of 276 to 300. |
 | Golf VII stopping distance | 37.3 m from 100 km/h; 36.6 m from 96.6 km/h, which scales to 39.2 m from 100 | 36 to 39 m as the class range | Different tests and surfaces; neither is a multi-car table. |
-| 205/55 R16 tire mass | 8.4 to 9.6 kg (retail listings); 2.8 to 3.2 kg (one blog) | 9 kg | Four listings agree; 3 kg is below any car tire of that size. |
 | Rolling radius | static 316 mm; dynamic 305 to 310 mm | 310 mm | A rolling wheel turns on its dynamic radius. |
 | WLTC class 3b time stopped | 242 s (DieselNet); 234 samples below 0.1 km/h | The trace itself | The simulator reads the speed trace, so the count follows from it. |
 | E10 lower heating value | 41.3 to 42.1 MJ/kg measured; 41.3 from EU defaults | 41.3 MJ/kg, 30.9 MJ/L | Reproducible from a legal table and inside the measured range; the lower value is cautious for fuel use. |
 | E10 air-fuel ratio | 14.1, 14.02, 13.82 | 14.1 | Mixing 14.7 petrol with 9.0 ethanol at 10.4 % by mass gives 14.1. |
-| FASTSim error on the road | 6.4 % RMS (research summary); 5.6 % RMS (NREL report, read again) | 5.6 % | It is the report as read; the figure only says how far a calibrated model can be trusted. |
 | EPA label adjustment | city 0.004091 and 1.1601 now; 0.003259 and 1.1805 in 2012 | The current values | The regulation in force. |
-| Spark plugs, first coolant change | Kia: 60 000 km; 210 000 km or 120 months. Hyundai: 75 000 km; 180 000 km or 10 years | Kia | The Kia page names the engine; the Hyundai page does not. |
+| Spark plugs, first coolant change | Kia: 60 000 km; 210 000 km or 120 months. Hyundai: 75 000 km; 180 000 km or 10 years | Kia | The Kia page names the engine. The Hyundai page names none and lists intercooler hoses, so it covers turbocharged engines too. |
 | Mean takeover time | 2.72 s and 2.65 s in the same review | 2.7 s | MF-1 has no automated driving; this only bounds a driver's reaction to a warning. |
 | P2135 title | Throttle Position Sensor 1-2 Correlation; Throttle/Pedal Position Sensor/Switch A/B Voltage Correlation | The second | It follows the J2012 family's wording; neither was checked against J2012. |
 | Share of drivers ignoring warnings | 25 % (2021), 20 % (2024), 43 % (UK 2025) | 20 to 43 % | Different questions and countries. |
