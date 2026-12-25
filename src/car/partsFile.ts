@@ -2,16 +2,16 @@
  * builds from it. Both hold the same lines in the same order as the list on screen. */
 
 import { csvCell } from '../library/bom';
-import { lineMassKg, massKg, pieces, type CarDesign, type CarPart } from './design';
+import { byAssembly, lineMassKg, massKg, pieces, type CarDesign, type CarPart } from './design';
 
 /** Masses keep three decimals, which is a gram: the lightest parts weigh a few grams. */
 const kg = (value: number): string => value.toFixed(3);
 
 const nameOf = (items: { id: string; name: string }[], id: string): string => items.find(item => item.id === id)?.name ?? id;
 
-/** The lines grouped by system in the design's own order of systems, so the file reads like the list. */
+/** The lines by system and then by assembly, in the design's own order of each, which is how the list on screen groups them. */
 export const orderedParts = (design: CarDesign): CarPart[] =>
-  design.systems.flatMap(system => design.parts.filter(part => part.system === system.id));
+  design.systems.flatMap(system => byAssembly(design, system.id).flatMap(group => group.parts));
 
 export function partsCsv(design: CarDesign): string {
   const header = ['Number', 'Name', 'System', 'Assembly', 'Quantity', 'Unit mass (kg)', 'Line mass (kg)', 'Material', 'Process',
