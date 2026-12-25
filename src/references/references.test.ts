@@ -105,8 +105,14 @@ describe('search', () => {
   it('matches every word across summaries and tags, by prefix', () => {
     // "engine" is also a prefix of Engineering ToolBox, whose table speaks of property class.
     expect(found('engine class')).toEqual(['EX-100', 'Metric nut proof loads']);
-    // The shipped vehicle regulations speak of emissions too.
-    expect(found('emiss').sort()).toEqual(['40 CFR Part 600', '40 CFR Part 86', 'EX-100', 'Regulation (EU) 2024/1257']);
+    // The shipped vehicle rules on exhaust pollutants are found too, the WLTP and OBD ones by their emissions tag.
+    expect(found('emiss').sort()).toEqual([
+      '13 CCR 1968.2', '40 CFR Part 600', '40 CFR Part 86', 'EX-100', 'Regulation (EU) 2017/1151', 'Regulation (EU) 2024/1257', 'UN GTR No. 15',
+    ]);
+    // US rules write telltale and UN and ISO ones tell-tale; either spelling finds all four.
+    for (const spelling of ['telltale', 'tell-tale']) {
+      expect(found(spelling).sort()).toEqual(['49 CFR 571.101', 'ISO 2575', 'UN Regulation No. 121', 'UN Regulation No. 13-H']);
+    }
     expect(found('bend radius')).toEqual(['manufacturer-bend-radius-required']);
     expect(found('wire-harness')).toEqual(['manufacturer-bend-radius-required']);
     expect(found('engine helicopter')).toEqual([]);

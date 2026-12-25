@@ -104,6 +104,7 @@
     "url": "https://unece.org/transport/standards/transport/vehicle-regulations-wp29/global-technical-regulations-gtrs",
     "tags": [
       "vehicle",
+      "emissions",
       "fuel economy",
       "drive cycle",
       "wltp",
@@ -121,6 +122,7 @@
     "url": "https://eur-lex.europa.eu/eli/reg/2017/1151/oj",
     "tags": [
       "vehicle",
+      "emissions",
       "fuel economy",
       "wltp",
       "reference fuel",
@@ -171,6 +173,7 @@
       "vehicle",
       "controls",
       "tell-tales",
+      "telltales",
       "warnings",
       "united nations"
     ],
@@ -187,6 +190,7 @@
       "vehicle",
       "braking",
       "warnings",
+      "telltales",
       "united nations"
     ],
     "retrievedOn": "2026-12-25"
@@ -203,6 +207,7 @@
       "vehicle",
       "controls",
       "tell-tales",
+      "telltales",
       "symbols",
       "warnings"
     ],
@@ -219,6 +224,7 @@
       "vehicle",
       "controls",
       "telltales",
+      "tell-tales",
       "warnings",
       "united states"
     ],
@@ -264,6 +270,7 @@
     "url": "https://ww2.arb.ca.gov/resources/documents/obd-ii-regulations-and-rulemaking",
     "tags": [
       "vehicle",
+      "emissions",
       "on-board diagnostics",
       "fault warnings",
       "malfunction indicator",
