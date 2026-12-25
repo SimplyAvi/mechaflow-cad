@@ -135,8 +135,8 @@ The car plant's own definitions:
 - **Welding robots.**
   - The caps of every spot welding robot wear by the weld.
   - Tip dressing lowers the wear every ten bodies.
-  - Past the warning level, the plant asks for a cap change.
-  - At the limit, the robots make weak welds that inline measuring rejects.
+  - Past the warning level, the plant asks for a cap change, and some welds come out weak, more as the caps near their limit.
+  - Inline measuring rejects most bodies with a weak weld.
 - **Presses.**
   - The main drive bearing's vibration rises toward the ISO 20816-3 zone limits.
   - The draw die galls over time, and a quick die change lowers the galling.

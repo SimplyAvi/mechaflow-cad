@@ -27,6 +27,8 @@ describe('the plant simulation', () => {
     expect(order).toMatchObject({ station: 'respot', equipment: 'welders', mode: 'cap-wear', state: 'requested' });
     const alarm = sim.alarms.find(candidate => candidate.workOrder === order.id)!;
     expect(alarm).toMatchObject({ priority: 'low', kind: 'warning', active: true });
+    // Review finding: the next step read "past its limit it makes bad bodys", though defects start at the warning level.
+    expect(alarm.next).toBe('Plan "Change the electrode caps on every gun" soon: weak spot weld defects start past its warning level and grow as it nears its limit of 8 mm.');
     const signal = capFace('respot');
     const value = sim.stations.respot.signals['welders/cap-face'];
     expect(value).toBeGreaterThanOrEqual(signal.warn);

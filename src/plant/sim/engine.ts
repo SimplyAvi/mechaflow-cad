@@ -522,7 +522,7 @@ function warn(sim: Simulation, def: StationDef, equipment: EquipmentDef, signal:
       station: def.id, equipment: equipment.id, priority: 'low', kind: 'warning', workOrder: order.id,
       text: `${equipment.name} needs maintenance soon: ${signal.name.toLowerCase()} ${round(value)} ${signal.unit} (warning at ${signal.warn}, limit ${signal.limit}).`,
       next: mode.effect === 'defects'
-        ? `Plan "${mode.repair.steps[0] ?? mode.name}" soon: past its limit it makes bad ${def.output.unitName.toLowerCase()}s.`
+        ? `Plan "${mode.repair.steps[0] ?? mode.name}" soon: ${(mode.defect ?? mode.name).toLowerCase()} defects start past its warning level and grow as it nears its limit of ${signal.limit} ${signal.unit}.`
         : `Send a technician while it still runs: it stops at ${signal.limit} ${signal.unit}.`,
     });
   }
