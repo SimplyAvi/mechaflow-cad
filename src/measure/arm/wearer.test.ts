@@ -1,11 +1,14 @@
 // @vitest-environment node
+/// <reference types="node" />
 /* The person standing in an arm assist design's 3D view. Intent: a design for a person's shoulder, upper arm, elbow,
  * forearm and hand shows a lifelike body standing at their height with the designed arm where the arm's layout puts it,
  * and the lifelike hand the hand assist is fitted to drawn on at that arm's wrist. Each design is the standard's, drawn for
  * the simulated sample arms 01, 12 and 24 (left) and 06 (right) at the default standing height of 1750 mm; its shoulder is
  * at 81.8% of that, 1432 mm, its upper arm 18.6%, 326 mm, its forearm the sample arm's own, to the millimetre. */
+import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { parseBodySkin, poseSkin, trimmedIndices } from '../../body/bodySkin';
 import { armJoints, crownOf, type Vec } from '../../body/lifelikeBody';
 import { personBrief, withPerson } from '../../body/person';
 import { movePoint } from '../../layout/edit';
@@ -13,7 +16,7 @@ import { newAssembly } from '../../precision/documents';
 import { AXIS_HEIGHT_MM } from '../armShape';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { drawArm, savedOf, withSimulatedArm } from './progress';
-import { wearerOf } from './wearer';
+import { BODY_FOREARM_KEPT_MM, wearerOf } from './wearer';
 
 const WHOLE_ARM = ['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'] as const;
 const DESIGNS = [
@@ -25,6 +28,11 @@ const DESIGNS = [
 const SHOULDER: Vec = [0, 0, 1432], UPPER_ARM_MM = 326;
 /** How close the body's joints must be to the layout's points: a millimetre, the layout's own rounding. */
 const TOLERANCE_MM = 1;
+/** How far the lifelike forearm must run over the body's own at the nearest point of the body's cut, so no gap shows. */
+const OVERLAP_MM = 10;
+
+const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
+const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 
 const drawn = new Map<string, ReturnType<typeof drawArm>>();
 const drawnFor = (id: string, side: 'left' | 'right') => {
@@ -66,8 +74,24 @@ describe('the person an arm assist design is for', () => {
       expectNear(new Vector3(100, 0, AXIS_HEIGHT_MM).applyMatrix4(frame).toArray(), [wrist.x - 100, 0, 1432]);
       expectNear(new Vector3(0, 0, AXIS_HEIGHT_MM + 10).applyMatrix4(frame).toArray(), [wrist.x, 0, 1442]);
       expectNear(new Vector3(0, toThumb * 10, AXIS_HEIGHT_MM).applyMatrix4(frame).toArray(), [wrist.x, inward * 10, 1432]);
-      // The lifelike forearm ends 50 mm short of the elbow, where the body's own takes over.
-      expect(wearer.forearmToMm).toBeCloseTo(forearmMm - 50, 6);
+    });
+
+    it(`joins ${id}'s lifelike forearm over the body's own forearm, overlapping it all round`, () => {
+      const design = drawnFor(id, side), wearer = wearerOf(design, design.measuredReference!)!;
+      const positions = poseSkin(skin, wearer.posed), kept = trimmedIndices(skin, wearer.posed.fitted, side, BODY_FOREARM_KEPT_MM);
+      const joints = armJoints(wearer.posed, side), elbow = new Vector3(...joints.elbow);
+      const toward = new Vector3(...joints.wrist).sub(elbow).normalize();
+      // The body's cut: the points it keeps of the triangles it leaves out.
+      const keeps = new Set(kept), cut = new Set<number>();
+      for (let t = 0; t < skin.indices.length; t += 3) {
+        const triangle = [skin.indices[t]!, skin.indices[t + 1]!, skin.indices[t + 2]!];
+        if (triangle.some(i => !keeps.has(i))) for (const i of triangle) if (keeps.has(i)) cut.add(i);
+      }
+      const pastElbow = [...cut].map(i => new Vector3(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]).sub(elbow).dot(toward));
+      expect(pastElbow.length).toBeGreaterThan(10);
+      // The lifelike forearm runs from the wrist, the forearm's length past the elbow, toward the elbow.
+      const lifelikeEnd = forearmMm - wearer.forearmToMm!;
+      expect(Math.min(...pastElbow) - lifelikeEnd).toBeGreaterThanOrEqual(OVERLAP_MM);
     });
   }
 

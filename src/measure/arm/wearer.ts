@@ -15,10 +15,11 @@ import { UPPER_ARM_RATIO } from './cuffs';
 import { sizesOf } from './machine';
 import { savedOf } from './progress';
 
-/** How far past the elbow the body's own forearm is kept, and how far short of the elbow the lifelike forearm ends, so the
- * two overlap by 15 mm and no gap shows where they meet. */
+/** How far past the elbow the body's own forearm is kept, and how far short of the elbow the lifelike forearm ends. The
+ * body's forearm is cut where its triangles end, between about 30 and 65 mm past the elbow, so the lifelike forearm runs
+ * on to 20 mm from the elbow to overlap the cut all round, and no gap shows where they meet. */
 export const BODY_FOREARM_KEPT_MM = 65;
-export const HAND_FOREARM_SHORT_MM = 50;
+export const HAND_FOREARM_SHORT_MM = 20;
 
 const DEG = 180 / Math.PI;
 const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
