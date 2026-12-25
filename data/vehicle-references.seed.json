@@ -159,5 +159,100 @@
       "european union"
     ],
     "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "UNECE WP.29",
+    "identifier": "UN Regulation No. 121",
+    "title": "Identification of controls, tell-tales and indicators",
+    "summary": "Where a car's hand controls, tell-tales and indicators go and how each is identified: its symbol and, for a tell-tale, its colour, such as red for low oil pressure and yellow for an on-board diagnostics malfunction. The braking regulations set the brake tell-tale colours. The current text is revision 2, the 01 series, with amendments.",
+    "url": "https://unece.org/transport/vehicle-regulations-wp29/standards/addenda-1958-agreement-regulations-121-140",
+    "tags": [
+      "vehicle",
+      "controls",
+      "tell-tales",
+      "warnings",
+      "united nations"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "UNECE WP.29",
+    "identifier": "UN Regulation No. 13-H",
+    "title": "Braking of passenger cars",
+    "summary": "Braking requirements for passenger cars approved under the UN 1958 Agreement. UN Regulation No. 121 leaves the colours of the brake failure, parking brake and stability control tell-tales to it. The current text is revision 4, the 01 series, with amendments.",
+    "url": "https://unece.org/transport/vehicle-regulations-wp29/standards/addenda-1958-agreement-regulations-0-20",
+    "tags": [
+      "vehicle",
+      "braking",
+      "warnings",
+      "united nations"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "standard",
+    "issuingBody": "ISO",
+    "identifier": "ISO 2575",
+    "edition": "2021",
+    "title": "Road vehicles — Symbols for controls, indicators and tell-tales",
+    "summary": "The symbols for a vehicle's controls, indicators and tell-tales, and the colours an optical tell-tale may take to say a device works or has failed. Sold by ISO; Amendment 1 followed in 2024.",
+    "url": "https://www.iso.org/standard/68409.html",
+    "tags": [
+      "vehicle",
+      "controls",
+      "tell-tales",
+      "symbols",
+      "warnings"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "US NHTSA",
+    "identifier": "49 CFR 571.101",
+    "title": "FMVSS No. 101, Controls and displays",
+    "summary": "Where a light vehicle's controls, telltales and indicators go, how they are identified and lit, and their colours. A red telltale may not be cancelled while its condition lasts, and some telltales, such as brake, airbag and seat belt, may not share one display space.",
+    "url": "https://www.ecfr.gov/current/title-49/subtitle-B/chapter-V/part-571/subpart-B/section-571.101",
+    "tags": [
+      "vehicle",
+      "controls",
+      "telltales",
+      "warnings",
+      "united states"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "US NHTSA",
+    "identifier": "49 CFR 571.124",
+    "title": "FMVSS No. 124, Accelerator control systems",
+    "summary": "The throttle must return to idle within a set time when the driver lets go of the accelerator, and also after one part of the control is severed or disconnected: one second for vehicles of 4536 kg gross vehicle weight rating or less, three seconds in cold from −18 °C to −40 °C.",
+    "url": "https://www.ecfr.gov/current/title-49/subtitle-B/chapter-V/part-571/subpart-B/section-571.124",
+    "tags": [
+      "vehicle",
+      "throttle",
+      "accelerator",
+      "controls",
+      "united states"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "US NHTSA",
+    "identifier": "49 CFR 571.135",
+    "title": "FMVSS No. 135, Light vehicle brake systems",
+    "summary": "Braking performance tests for light vehicles, and when the brake warning indicator must light: low brake fluid, a pressure difference between the two brake circuits, an antilock or brake control failure, or the parking brake applied.",
+    "url": "https://www.ecfr.gov/current/title-49/subtitle-B/chapter-V/part-571/subpart-B/section-571.135",
+    "tags": [
+      "vehicle",
+      "braking",
+      "warnings",
+      "united states"
+    ],
+    "retrievedOn": "2026-12-25"
   }
 ]
