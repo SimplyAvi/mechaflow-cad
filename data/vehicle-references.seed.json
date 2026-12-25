@@ -94,5 +94,54 @@
       "road load"
     ],
     "retrievedOn": "2026-12-16"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "UNECE WP.29",
+    "identifier": "UN GTR No. 15",
+    "title": "Worldwide harmonized Light vehicles Test Procedure (WLTP)",
+    "summary": "The worldwide test procedure for light vehicles: the WLTC speed traces a car is driven over on a chassis dynamometer, how its class is chosen from power-to-mass ratio and top speed, how a manual gearbox's gears are chosen each second, and how exhaust pollutants, CO2 and fuel consumption are measured. Amended several times; check which amendment applies.",
+    "url": "https://unece.org/transport/standards/transport/vehicle-regulations-wp29/global-technical-regulations-gtrs",
+    "tags": [
+      "vehicle",
+      "fuel economy",
+      "drive cycle",
+      "wltp",
+      "gear choice",
+      "united nations"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "European Union",
+    "identifier": "Regulation (EU) 2017/1151",
+    "title": "Light vehicle type-approval tests under the WLTP (Euro 5 and Euro 6)",
+    "summary": "The EU act that brings the worldwide light vehicle test procedure into type-approval: the test cycles, the reference fuels, among them an E10 petrol, and how CO2 and fuel consumption are measured and declared. Consolidated many times; read the current consolidated text.",
+    "url": "https://eur-lex.europa.eu/eli/reg/2017/1151/oj",
+    "tags": [
+      "vehicle",
+      "fuel economy",
+      "wltp",
+      "reference fuel",
+      "type approval",
+      "european union"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "European Union",
+    "identifier": "Directive (EU) 2018/2001",
+    "title": "Promotion of the use of energy from renewable sources (RED II)",
+    "summary": "Sets the EU's renewable energy targets. Its Annex III lists default lower heating values of transport fuels by mass and by volume, among them petrol and ethanol, which can stand in for a measured fuel property in a fuel use estimate. Amended since; check the consolidated text.",
+    "url": "https://eur-lex.europa.eu/eli/dir/2018/2001/oj",
+    "tags": [
+      "fuel",
+      "heating value",
+      "ethanol",
+      "european union"
+    ],
+    "retrievedOn": "2026-12-25"
   }
 ]
