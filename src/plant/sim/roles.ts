@@ -1,5 +1,5 @@
 /* Who in a plant may do what, and see what. The split follows how plants divide the work: operators run and stop
- * their stations and clear jams, technicians lock out and repair, quality releases held work, a team leader or
+ * the stations and clear jams, technicians lock out and repair, quality releases held work, a team leader or
  * supervisor decides when a repaired machine runs again, engineers set up drills, and an administrator manages
  * people and settings but runs no machine. A lock is a person's own: only the person who put it on may take it off
  * (OSHA 29 CFR 1910.147). See docs/plant-simulation.md#roles. */
@@ -39,7 +39,7 @@ export const roleNames: Readonly<Record<RoleId, string>> = {
 };
 
 export const roleDuties: Readonly<Record<RoleId, string>> = {
-  operator: 'Runs the stations in their area: answers alarms, clears jams at the cell, resets and restarts after a guard opens.',
+  operator: 'Runs the stations: answers alarms, clears jams at the cell, resets and restarts after a guard opens.',
   'team-leader': 'Leads a team on the line: answers alarms, sends a technician, and approves a restart after a repair.',
   maintenance: 'Keeps machines running: takes work orders, locks a machine out, repairs it, tests it and takes their lock off.',
   quality: 'Owns the checks: reads what inspections find and releases work held for a test.',

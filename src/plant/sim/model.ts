@@ -190,7 +190,8 @@ export interface PersonDef {
   id: string;
   name: string;
   role: RoleId;
-  /** The areas they look after, for an operator; empty means the whole plant. */
+  /** The areas an operator looks after, which only decide whom the simulated crew sends first: any operator may act
+   * at any station. Empty means the whole plant. */
   areas?: string[];
 }
 

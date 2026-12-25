@@ -149,7 +149,7 @@ Nine people are on the car plant's shift. `src/plant/sim/roles.ts` holds what ea
 
 | Role | Does | Sees |
 | --- | --- | --- |
-| Operator | Answers alarms, clears jams, pauses, resets and restarts their stations | Floor, alarms, quality, figures |
+| Operator | Answers alarms, clears jams, pauses, resets and restarts stations | Floor, alarms, quality, figures |
 | Team leader | Answers alarms, clears jams, sends a technician, approves a restart after a repair | Floor, alarms, work orders, quality, figures |
 | Maintenance technician | Takes work orders, locks out, repairs, tests, takes their own lock off and resets | Floor, alarms, signals, work orders |
 | Quality inspector | Releases work held for a test | Floor, alarms, quality, figures |
@@ -158,6 +158,8 @@ Nine people are on the car plant's shift. `src/plant/sim/roles.ts` holds what ea
 | Administrator | Manages people and settings, and runs no machine | Floor and people |
 
 Anyone on the floor may open or close a guard, since anyone can open a door. The guard stops the cell.
+
+An operator may act at any station. The areas a plant gives its operators only decide which simulated operator the crew sends to a step first.
 
 A refusal names who to ask, such as "an operator may not approve a restart; ask a team leader or shift supervisor."
 
