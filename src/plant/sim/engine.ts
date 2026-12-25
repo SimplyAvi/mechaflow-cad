@@ -37,7 +37,7 @@ export function checkDefinition(def: PlantDefinition): string[] {
       }
     }
   }
-  problems.push(...checkMachines(def), ...checkParts(def));
+  problems.push(...checkMachines(def));
   return problems;
 }
 

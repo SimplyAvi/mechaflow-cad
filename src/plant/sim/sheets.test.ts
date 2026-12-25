@@ -65,13 +65,12 @@ function plantWith(machines: DataSheet[]): PlantDefinition {
 }
 
 describe('data sheets in a plant definition', () => {
-  // Intent: every machine's data sheet is typed data; a sheet is only useful if it can be
+  // Intent: the plant brief asks for every machine's data sheet as typed data; a sheet is only useful if it can be
   // found from the station, tank or source it describes.
   it('accepts a sheet whose machine is a piece of equipment the plant has', () => {
     expect(checkDefinition(plantWith([agitatorSheet]))).toEqual([]);
   });
 
-  // Intent: the same; a sheet that points at nothing in the plant is a mistake the definition's check names.
   it('says which place a sheet names that the plant does not have', () => {
     const problems = checkDefinition(plantWith([
       { ...agitatorSheet, at: [{ station: 'mixer', equipment: 'stirrer' }] },
@@ -85,8 +84,6 @@ describe('data sheets in a plant definition', () => {
     ]);
   });
 
-  // Intent: the same. A machine the simulation does not run, such as the electrical supply, says why it has no
-  // place, and a tag finds one sheet.
   it('asks a machine the simulation does not run to say why, and two sheets not to share a tag', () => {
     const supply: DataSheet = { ...agitatorSheet, tag: 'EL-001', name: 'Electrical supply', at: [] };
     expect(checkDefinition(plantWith([supply]))).toEqual(['Data sheet EL-001 has no place in the plant and does not say why.']);
@@ -94,7 +91,7 @@ describe('data sheets in a plant definition', () => {
     expect(checkDefinition(plantWith([agitatorSheet, agitatorSheet]))).toEqual(['Two data sheets carry the tag A-101.']);
   });
 
-  // Intent: figures are sourced or labelled estimates; a limit with nothing behind it is refused.
+  // Intent: the brief asks for figures that are sourced or labelled estimates; a limit with nothing behind it is refused.
   it('refuses a failure reading whose limits do not say what they rest on', () => {
     const [mode] = agitatorSheet.failureModes;
     const bare: DataSheet = { ...agitatorSheet, failureModes: [{ ...mode, basis: undefined }] };
