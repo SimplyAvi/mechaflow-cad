@@ -208,6 +208,26 @@ describe('a plant that balances its material', () => {
     expect(filler.made).toBe(level(sim, 'filled') + level(sim, 'checked') + level(sim, 'rejects') + emptied + inMachines + cased);
   });
 
+  // Intent: the brief asks that each loss follows a named route, with mass conserved: what a station sends aside
+  // comes off what its counted units carry. A filler that drips 5 g a bottle takes 505 g and puts 500 g in the bottle.
+  it('takes what a filler drips off what each bottle carries', () => {
+    const dripping: PlantDefinition = {
+      ...drinksPlant,
+      buffers: [...drinksPlant.buffers, { id: 'drips', name: 'Drip tray', capacity: 100, measure: 'kilogram', kind: 'storage', area: 'process' }],
+      stations: drinksPlant.stations.map(station => (station.id === 'filler'
+        ? { ...station, inputs: [{ buffer: 'blend', take: 0.505 }, { buffer: 'empties', take: 1 }], also: [{ name: 'Drips', buffer: 'drips', quantity: 0.005, unitName: 'Drips' }] }
+        : station)),
+    };
+    expect(checkDefinition(dripping)).toEqual([]);
+    const sim = createSimulation(dripping, { seed: 3 });
+    advance(sim, 2400);
+    const filled = sim.stations.filler.made;
+    expect(filled).toBeGreaterThan(1000);
+    expect(level(sim, 'drips')).toBeCloseTo(0.005 * filled, 9);
+    expect(sim.finished[0].unit.content).toBeCloseTo(BOTTLES_PER_CASE * FILL_KG, 9);
+    expect(materialBalance(sim)!.unaccounted).toBeCloseTo(0, 6);
+  });
+
   // Intent: a definition that would make or lose material is refused before it runs (mass conserved). Forgetting the
   // 1 kg lab sample makes the vessel send out a kilogram more than it takes.
   it('refuses a station whose takes and makes do not add up', () => {
