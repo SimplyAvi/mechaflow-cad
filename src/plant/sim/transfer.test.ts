@@ -42,11 +42,12 @@ const syrupRoom: PlantDefinition = {
 describe('unloading into a tank', () => {
   // Intent: the plant brief asks for continuous liquid transfer between tanks, and the plant's unloading interlock
   // lets a transfer start only when the tank's free volume exceeds the delivery. The 30,000 kg tank opens with
-  // 10,000 kg; it has room for 24,000 kg once ten 400 kg doses have left it, the tenth at 5,400 s.
+  // 10,000 kg; it has room for 24,000 kg once ten 400 kg doses have left it, the tenth at 5,400 s. Until then the
+  // tanker stands at the bay with its load, so the station is blocked by the tank, not starved of a delivery.
   it('starts only once the tank has room for the whole load', () => {
     const sim = createSimulation(syrupRoom, { seed: 1 });
     advance(sim, 5399);
-    expect(sim.stations.unload.status).toBe('starved');
+    expect(sim.stations.unload.status).toBe('blocked');
     expect(level(sim, 'bay')).toBe(24000);
     advance(sim, 5401);
     expect(sim.stations.unload.status).toBe('working');

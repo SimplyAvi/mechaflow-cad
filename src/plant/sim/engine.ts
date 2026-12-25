@@ -418,7 +418,9 @@ function tally(down: boolean, time: { seconds: Seconds; since: Seconds | null },
 export function refreshAll(sim: Simulation): void {
   let anyDown = false;
   for (const run of Object.values(sim.stations)) {
-    const status = statusOf(run);
+    // A station whose material is there, held back only by a full output, is blocked though nothing waits to leave it.
+    const waiting = statusOf(run);
+    const status = waiting === 'starved' && run.step === null && awaitsRoom(sim, run.id) ? 'blocked' : waiting;
     anyDown ||= DOWN.has(status);
     if (status === run.status) continue;
     run.time[run.status] += sim.now - run.since;
@@ -531,6 +533,16 @@ function afterTakes(sim: Simulation, takes: readonly StationInput[]): void {
   }
 }
 
+/** Whether a station that starts only into an empty output, or one with room for all it makes, has to wait for that. */
+const noRoom = (sim: Simulation, def: StationDef): boolean =>
+  (def.emptyFirst === true && level(sim, def.output.buffer) > 1e-9)
+  || (def.roomFirst === true && level(sim, def.output.buffer) + def.output.make > capacity(sim, def.output.buffer) + 1e-9);
+
+function awaitsRoom(sim: Simulation, id: string): boolean {
+  const def = stationDef(sim, id);
+  return noRoom(sim, def) && !lacks(sim, planOf(def)?.[0].takes ?? def.inputs);
+}
+
 export function tryStart(sim: Simulation, id: string): void {
   const run = sim.stations[id];
   const def = stationDef(sim, id);
@@ -540,8 +552,7 @@ export function tryStart(sim: Simulation, id: string): void {
     return;
   }
   if (!canStart(run)) return;
-  if (def.emptyFirst && level(sim, def.output.buffer) > 1e-9) return;
-  if (def.roomFirst && level(sim, def.output.buffer) + def.output.make > capacity(sim, def.output.buffer) + 1e-9) return;
+  if (noRoom(sim, def)) return;
   if (plan) {
     // A batch starts once its first charge is there; later phases wait with the batch in the vessel.
     if (lacks(sim, plan[0].takes)) return;
