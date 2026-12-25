@@ -1,7 +1,8 @@
 // @vitest-environment node
 // Intent: the installed Mac app carries every file its own code loads (task "Package the
 // Electron shell into a Mac app"). The `build.files` list in package.json is written by hand,
-// and a file left out breaks only the installed app, so this follows the real imports.
+// and a file left out breaks only the installed app, so this follows the real imports. A
+// reference to a file that is not there throws inside the walk.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +17,7 @@ const isShipped = file => included.some(pattern => path.matchesGlob(file, patter
 const ENTRIES = [main, 'scripts/mock-backend.mjs'];
 const REFERENCES = [
   /\bfrom\s+'(\.[^']+)'/g,
+  /^\s*import\s+'(\.[^']+)'/gm,
   /\bimport\(\s*'(\.[^']+)'\s*\)/g,
   /\brequire\(\s*'(\.[^']+)'\s*\)/g,
   /new URL\(\s*'(\.[^']+)'\s*,\s*import\.meta\.url\s*\)/g,
@@ -49,9 +51,5 @@ describe('the files the installed app loads', () => {
       'src/data/backendPanelData.json',
     ]));
     expect(loaded.filter(file => !isShipped(file))).toEqual([]);
-  });
-
-  it('exist in the repository', () => {
-    expect(loadedFiles().filter(file => !fs.existsSync(path.join(repoRoot, file)))).toEqual([]);
   });
 });
