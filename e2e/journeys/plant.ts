@@ -1,0 +1,175 @@
+import type { Locator, Page } from '@playwright/test';
+import { workspacePath } from '../gate/environment';
+import type { Journey, StepContext } from '../gate/types';
+
+/*
+ * A shift in the car plant, as a person runs it: open the plant from the workspace, run until something needs them,
+ * answer the framing station's alarm while the simulated crew repairs it, then play every role in a repair of their
+ * own, open a robot cell's guard, read the quality checks and figures, and see what an administrator may not do.
+ * The simulation is seeded, so every run of the shift is the same shift.
+ */
+
+const guidance = (page: Page): Locator => page.getByRole('region', { name: 'What is going on' });
+const nextStep = (page: Page): Locator => page.getByRole('region', { name: 'Your next step' });
+const others = (page: Page): Locator => page.getByRole('region', { name: 'Waiting for someone else' });
+const floor = (page: Page): Locator => page.getByRole('group', { name: 'Car plant floor map' });
+const station = (page: Page, name: string): Locator => floor(page).getByRole('button', { name: new RegExp(`^${name}:`) });
+const panel = (page: Page): Locator => page.getByRole('tabpanel');
+
+async function actAs(page: Page, person: string): Promise<void> {
+  await page.getByRole('combobox', { name: 'Acting as' }).selectOption({ label: person });
+}
+
+async function runUntilNeeded(page: Page): Promise<void> {
+  await nextStep(page).getByRole('button', { name: /^Run until something needs/ }).click();
+}
+
+/** Runs on until this shows: other steps may come up first, and the person leaves those for this one. */
+async function runUntilShown(page: Page, target: Locator): Promise<void> {
+  for (let tries = 0; tries < 8 && !(await target.isVisible()); tries += 1) await runUntilNeeded(page);
+}
+
+/** Takes the step that waits for someone else by acting as the person named on it, then takes it as them. */
+async function takeAs({ page, expect }: StepContext, waiting: RegExp, person: string, button: string | RegExp): Promise<void> {
+  const row = others(page).getByRole('listitem').filter({ hasText: waiting });
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: new RegExp(`^Act as ${person}`) }).click();
+  await nextStep(page).getByRole('button', { name: button }).click();
+  await expect(page.getByRole('status').filter({ hasText: person })).toBeVisible();
+}
+
+export const plant: Journey = {
+  id: 'plant',
+  title: 'A shift in the car plant: a fault answered with the crew, a repair played in every role, a safety cell, quality and roles',
+  steps: [
+    {
+      id: 'plant.open',
+      title: 'The plant simulation opens from the workspace header, says how it works and shows every station on the floor',
+      run: async ({ page, expect }) => {
+        await page.goto(workspacePath);
+        await page.getByRole('link', { name: 'Plant simulation' }).click();
+        await expect(page.getByRole('heading', { name: 'MechaFlow Plant simulation' })).toBeVisible();
+        const howItWorks = page.getByRole('complementary', { name: 'How this works' });
+        await expect(howItWorks.getByRole('listitem')).toHaveText([/^Run the shift\./, /^Take your step\./, /^Look closer\./]);
+        for (const name of ['Press line A', 'Press line B', 'Underbody cell', 'Body side cell', 'Framing station', 'Respot line', 'Closures cell', 'Inline measuring', 'Rework booth']) {
+          await expect(station(page, name)).toBeVisible();
+        }
+        await expect(page.getByRole('combobox', { name: 'Acting as' })).toHaveValue('luis');
+        await expect(guidance(page).getByRole('heading', { level: 2 })).toHaveText(/^The plant is running/);
+      },
+    },
+    {
+      id: 'plant.fault',
+      title: 'Running until something needs the operator stops at the framing clamp failure, with its alarm and next step',
+      run: async ({ page, expect }) => {
+        await runUntilNeeded(page);
+        await expect(guidance(page).getByRole('heading', { level: 2 })).toHaveText('Framing station is stopped by a fault: clamp cylinder failure.');
+        await expect(station(page, 'Framing station')).toHaveAccessibleName('Framing station: stopped by a fault');
+        await expect(nextStep(page).getByRole('button', { name: 'Acknowledge A-0001 at Framing station' })).toBeVisible();
+        await expect(panel(page).getByRole('listitem').filter({ hasText: 'A-0001' })).toContainText('High');
+        await expect(page.getByRole('toolbar', { name: 'Shift' })).toContainText('06:12');
+      },
+    },
+    {
+      id: 'plant.crew-repairs',
+      title: 'The operator acknowledges the alarm and the simulated crew sends a technician, locks out, repairs and approves the restart',
+      run: async ({ page, expect }) => {
+        await nextStep(page).getByRole('button', { name: 'Acknowledge A-0001 at Framing station' }).click();
+        await expect(page.getByRole('status').filter({ hasText: 'Luis Romero acknowledged A-0001' })).toBeVisible();
+        await runUntilNeeded(page);
+        await expect(station(page, 'Framing station')).not.toHaveAccessibleName(/stopped|repair|locked|approval/);
+        const lost = page.getByRole('region', { name: 'Shift figures' }).getByRole('listitem').filter({ hasText: 'Framing station, in repair' });
+        await expect(lost).toContainText('25 min');
+        await expect(page.getByRole('region', { name: 'Shift figures' })).toContainText('1 repair, stop to restart');
+      },
+    },
+    {
+      id: 'plant.every-role',
+      title: 'With the crew off, a drilled failure is repaired by acting as each person in turn, from alarm to approved restart',
+      run: async (context) => {
+        const { page, expect } = context;
+        await page.getByRole('button', { name: 'Simulated crew on' }).click();
+        await expect(page.getByRole('button', { name: 'Simulated crew off' })).toHaveAttribute('aria-pressed', 'false');
+        await actAs(page, 'Ken Ito, plant engineer');
+        await page.getByRole('tab', { name: 'Drills' }).click();
+        await panel(page).getByRole('combobox', { name: 'Failure to drill' }).selectOption({ label: 'Underbody cell: Underbody fixture, clamp cylinder failure' });
+        await panel(page).getByRole('button', { name: 'Start the drill' }).click();
+        await expect(station(page, 'Underbody cell')).toHaveAccessibleName('Underbody cell: stopped by a fault');
+
+        await takeAs(context, /^Acknowledge A-\d+ at Underbody cell: a job for an operator, team leader or shift supervisor/, 'Luis Romero', /^Acknowledge A-\d+ at Underbody cell$/);
+        const send = others(page).getByRole('listitem').filter({ hasText: /^Send a technician to Underbody cell/ });
+        await send.getByRole('button', { name: /^Act as Priya Nair/ }).click();
+        await nextStep(page).getByRole('group', { name: /^Send a technician to Underbody cell/ }).getByRole('button', { name: 'Send Sam Ortiz' }).click();
+        await expect(page.getByRole('status').filter({ hasText: 'Priya Nair sent Sam Ortiz' })).toBeVisible();
+
+        await runUntilShown(page, others(page).getByRole('listitem').filter({ hasText: /^Lock out Underbody cell/ }));
+        await takeAs(context, /^Lock out Underbody cell: a job for Sam Ortiz/, 'Sam Ortiz', 'Lock out Underbody cell');
+        await expect(station(page, 'Underbody cell')).toHaveAccessibleName('Underbody cell: locked out');
+        await nextStep(page).getByRole('button', { name: /^Repair Underbody fixture/ }).click();
+        await expect(station(page, 'Underbody cell')).toHaveAccessibleName('Underbody cell: in repair');
+        const unlock = nextStep(page).getByRole('button', { name: 'Take the lock off Underbody cell' });
+        await runUntilShown(page, unlock);
+        await unlock.click();
+        await nextStep(page).getByRole('button', { name: 'Test Underbody cell after the repair' }).click();
+        await expect(station(page, 'Underbody cell')).toHaveAccessibleName('Underbody cell: waiting for restart approval');
+
+        await takeAs(context, /^Approve the restart of Underbody cell: a job for a team leader or shift supervisor/, 'Priya Nair', 'Approve the restart of Underbody cell');
+        await expect(station(page, 'Underbody cell')).not.toHaveAccessibleName(/stopped|repair|locked|approval/);
+        await page.getByRole('tab', { name: 'Work orders' }).click();
+        const order = panel(page).getByRole('listitem').filter({ hasText: 'Underbody cell' }).filter({ hasText: 'clamp cylinder failure' }).first();
+        await expect(order.getByRole('list', { name: /steps$/ }).getByRole('listitem')).toHaveText([
+          /Reported/, /Technician sent/, /On site/, /Locked out/, /Repaired/, /Lock off/, /Tested/, /Restart approved/,
+        ]);
+        await expect(order).toContainText('Closed at');
+        await page.getByRole('button', { name: 'Simulated crew off' }).click();
+      },
+    },
+    {
+      id: 'plant.safety-cell',
+      title: 'Opening a robot cell guard stops it, and it runs again only after close, reset and restart, in that order',
+      run: async ({ page, expect }) => {
+        await actAs(page, 'Maya Chen, operator');
+        await station(page, 'Body side cell').click();
+        const controls = panel(page).getByRole('group', { name: 'What you can do at Body side cell' });
+        await controls.getByRole('button', { name: 'Open the guard' }).click();
+        await expect(station(page, 'Body side cell')).toHaveAccessibleName('Body side cell: safety stop');
+        await controls.getByRole('button', { name: 'Restart' }).click();
+        await expect(page.getByRole('alert').filter({ hasText: 'Not done: The guard is open: close it, reset at the cell, then restart.' })).toBeVisible();
+        await controls.getByRole('button', { name: 'Close the guard' }).click();
+        await controls.getByRole('button', { name: 'Reset the safety stop' }).click();
+        await expect(page.getByRole('status').filter({ hasText: 'it waits for a restart and does not start by itself' })).toBeVisible();
+        await expect(station(page, 'Body side cell')).toHaveAccessibleName('Body side cell: safety stop');
+        await controls.getByRole('button', { name: 'Restart' }).click();
+        await expect(station(page, 'Body side cell')).not.toHaveAccessibleName('Body side cell: safety stop');
+      },
+    },
+    {
+      id: 'plant.quality',
+      title: 'The quality inspector reads what the measuring cell rejected, and the shift figures show OEE and output against plan',
+      run: async ({ page, expect }) => {
+        await actAs(page, 'Tomás Silva, quality inspector');
+        await page.getByRole('tab', { name: 'Quality' }).click();
+        await expect(panel(page).getByRole('listitem').filter({ hasText: /Inline measuring rejected Body \d{4}/ }).first()).toBeVisible();
+        const figures = page.getByRole('region', { name: 'Shift figures' });
+        await expect(figures).toContainText('OEE');
+        await expect(figures).toContainText(/Bodies made\s*\d+/);
+        await expect(figures).toContainText(/planned by now/);
+      },
+    },
+    {
+      id: 'plant.admin',
+      title: 'The administrator sees the floor and who may do what, and has no alarms, figures or machine controls',
+      run: async ({ page, expect }) => {
+        await actAs(page, 'Alex Morgan, administrator');
+        await expect(page.getByRole('tab')).toHaveText(['Station', 'People']);
+        await expect(page.getByRole('region', { name: 'Shift figures' })).toHaveCount(0);
+        await page.getByRole('tab', { name: 'Station' }).click();
+        await expect(panel(page).getByRole('group', { name: /^What you can do at/ })).toHaveCount(0);
+        await page.getByRole('tab', { name: 'People' }).click();
+        const table = panel(page).getByRole('table', { name: 'Who may do what' });
+        await expect(table.getByRole('row', { name: /^Approve a restart after a repair/ })).toContainText('No');
+        await expect(panel(page)).toContainText('Alex Morgan (you)');
+      },
+    },
+  ],
+};

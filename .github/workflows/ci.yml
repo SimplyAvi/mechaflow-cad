@@ -311,6 +311,10 @@ jobs:
             name: arm assist standard on a large simulated arm
             limit_minutes: 4
             step_minutes: 10
+          - journey: plant
+            name: car plant shift, repair, safety cell and roles
+            limit_minutes: 3
+            step_minutes: 5
           - journey: ratchet
             name: ratchet, workspace scroll and reference features
             limit_minutes: 3
