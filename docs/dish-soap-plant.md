@@ -474,8 +474,8 @@ The line fills 500 mL bottles at 120 a minute. The filler and capper are a monob
 - **Drive and power:** 5.5 kW main drive shared with CP-404; a load cell per head.
 - **Instruments and signals:** weight per head per bottle, fill time per head, bowl level and pressure, nozzle drip detection, guard door switches.
 - **Interlocks:** no bottle, no fill; guard doors stop it (stop category 1) and need a person to reset; it stops with the capper.
-- **Failure modes:** nozzle valve seal wear (drips and a wide spread of weights); weigh cell drift; foam overfill.
-- **Maintenance:** nozzle seals every 2,000 hours; weigh cells checked with test weights weekly; cleaned in place at each changeover.
+- **Failure modes:** nozzle valve seal wear (drips and a wide spread of weights); nozzle clogging by dried soap or a gel lump (one head fills slower than the others); weigh cell drift; foam overfill.
+- **Maintenance:** nozzle seals every 2,000 hours; weigh cells checked with test weights weekly; cleaned in place at each changeover, which also flushes the nozzles.
 - **Hazards:** pinch points at the starwheels; slippery floors.
 
 #### CP-404 capper
@@ -755,6 +755,8 @@ Each failure mode below is named with its ISO 14224 failure mode code, so the pl
 | Machine | Failure mode | Reading | Warning | Alarm | Trip or action | Source |
 | --- | --- | --- | --- | --- | --- | --- |
 | FL-403 | Nozzle valve seal wear (ERO, degraded) | Standard deviation of fill weight over the last 60 bottles, g | 2.0 | 3.0 | Change the nozzle seals | Normal 1.0 g (*estimate*); limits *estimate* |
+| FL-403 | Nozzle drips (ELP, degraded) | Nozzle drip detection, drips per 1,000 fills on one head | 2 | 5 | Change that head's nozzle seals | *Estimate* |
+| FL-403 | Nozzle clogging (PLU, degraded) | Fill time of each head against the median of the 24 heads | 10% longer | 20% longer | Clean the nozzle at the next stop | *Estimate* |
 | FL-403 | Weigh cell drift (AIR) | Head weight against the checkweigher, per head | 1.0 g apart | 2.0 g apart | Calibrate the head | *Estimate* |
 | CP-404 | Chuck insert wear (PDE, degraded) | Application torque, in·lb, mean of the last 60 caps | Below 12.5 or above 17.5 | Below 12 or above 18 | The capper stops after five low-torque bottles in a row from one head | Application torque 13 to 17 in·lb for a 28 mm cap on a plastic bottle ([eBottles][ebottles]); limits *estimate* |
 | CP-404 | Removal torque out of range (PDE) | Quality's removal torque test, in·lb | | Below 6 after 24 h | Hold the line's output since the last good test | Removal torque is about half the application torque ([Enercon][enercon]); 6 to 8 in·lb after 24 h ([eBottles][ebottles]) |
