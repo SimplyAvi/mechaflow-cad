@@ -158,7 +158,7 @@ The rework tank's content goes back into a later batch of the same product, at m
 | Quality release | 30 to 60 min | Lab checks while the batch waits in a holding tank; the microbe result follows within 48 h, so the batch's pallets stay on hold until it is in |
 | Filling 19,125 bottles | 2.66 h at 120 bottles a minute | 3.7 t an hour at full rate |
 
-One mixer making a batch every 3 to 3.5 hours keeps one line at 120 bottles a minute busy at an OEE near 80%, so the plant is balanced: two shifts make about 6 batches, 60 t, or 115,000 bottles a day. The 12 m³ mixer and two 15 m³ holding tanks give one and a half batches of buffer between making and filling.
+One mixer making a batch every 3 to 3.5 hours keeps one line at 120 bottles a minute busy at an OEE near 80%, so the plant is balanced. The plant works two 12-hour shifts, 06:00 to 18:00 and 18:00 to 06:00, five days a week (*estimate*). Six batches a day, 60 t or about 115,000 bottles, take the line about 20 of the 24 hours (6 × 2.66 h at full rate ÷ 0.80), which leaves about 4 hours a day of margin; that is 30 batches a week. The 12 m³ mixer and two 15 m³ holding tanks give one and a half batches of buffer between making and filling.
 
 ## Machines
 
@@ -1155,6 +1155,7 @@ The dish soap plant is built on the shared plant simulation layer in `src/plant/
 | `SafetyCellDef` | PZ-413's fence, gate switch and light curtain; the guard doors of the filler, capper, labeller, case packer and wrapper, each with its stop category |
 | `QualityDef.hold` | M-321's batch waits for the lab's release, as in the layer's litres test; release is the quality role's alone |
 | `RepairDef` | Each failure's repair: minutes, who, steps, the spare it uses, the signals it resets, and whether lockout comes first. Every repair inside a guard or on a pump is locked out |
+| `shiftSeconds` and `shiftStart` | A 12-hour shift (43,200 seconds) starting at 06:00 for the day shift and at 18:00 for the night shift |
 | `PersonDef` and `RoleId` | Operators for processing and packaging, two maintenance technicians, a quality inspector, a shift supervisor, an administrator, and the plant engineer who sets up drills for training runs |
 | `ScenarioFault` | The faults each training run and each video shows, set at a time so the run replays |
 | Station status and `DOWN` | Faulted, locked out, in repair, awaiting restart, held and planned stop are downtime; starved and blocked are not, which is PackML's suspended state; a routine is a speed loss |
