@@ -135,8 +135,8 @@ describe('the hand assist standard panel', () => {
     expect(ticked.onExport).toHaveBeenCalledWith(expect.objectContaining({ code: expect.stringMatching(/^HS4-/) }));
   });
 
-  // A bug fixed: open is not playing, as Pause, a step or the slider stops the cup grab. The figures are the median
-  // hand's cup grab as the app plays it: 25 s long, its Grip step from 7.5 s.
+  // Open is not playing, as Pause, a step or the slider stops the cup grab. The figures are the cup grab as the app plays
+  // it: 25 s long, its Grip step from 7.5 s.
   it('says in its footer that the cup grab is playing only while it moves', () => {
     const document = built(assemblyFor(arm('arm-12')));
     const foot = () => panel().querySelector('.standard-foot > span');
