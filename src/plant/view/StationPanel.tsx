@@ -2,7 +2,8 @@
  * use, each machine with its wear signals and the ways it fails, its safety cell and its quality checks. */
 import { DoorClosed, DoorOpen, Pause, Play, Power, RotateCcw } from 'lucide-react';
 import {
-  can, level, personOf, sees, statusNames, type ActionId, type EquipmentDef, type FailureModeDef, type Simulation, type Target,
+  can, level, measureUnits, personOf, sees, statusNames, type ActionId, type BufferDef, type EquipmentDef, type FailureModeDef, type Simulation,
+  type Target,
 } from '../sim';
 import { STATUS_LOOK } from './look';
 import { SignalMeter } from './SignalMeter';
@@ -32,6 +33,10 @@ function causeWords(equipment: EquipmentDef, mode: FailureModeDef): string {
   const every = hours >= 100 ? `${Math.round(hours).toLocaleString('en')} h` : `${Math.round(hours * 10) / 10} h`;
   return `${mode.cause === 'jam' ? 'Jams' : 'Fails without warning'} about once every ${every} of running${equipment.count && equipment.count > 1 ? ` across all ${equipment.count}` : ''}`;
 }
+
+/** What a buffer holds of what it can: 3 of 6 for a queue, 9,960 of 20,700 kg for a tank. */
+const held = (buffer: BufferDef, value: number): string =>
+  `${Math.round(value).toLocaleString('en')} of ${buffer.capacity.toLocaleString('en')}${buffer.measure === 'count' ? '' : ` ${measureUnits[buffer.measure]}`}`;
 
 export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
   const def = sim.def.stations.find(candidate => candidate.id === station)!;
@@ -74,7 +79,7 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
       <div><dt>Made bad</dt><dd>{run.madeBad}</dd></div>
       {def.reject && <div><dt>Rejected</dt><dd>{run.rejected}</dd></div>}
       {def.quality?.rework && <div><dt>Reworked</dt><dd>{run.reworked}</dd></div>}
-      {inputs.map(buffer => <div key={buffer.id}><dt>{buffer.name}</dt><dd>{Math.round(level(sim, buffer.id))} of {buffer.capacity}</dd></div>)}
+      {inputs.map(buffer => <div key={buffer.id}><dt>{buffer.name}</dt><dd>{held(buffer, level(sim, buffer.id))}</dd></div>)}
     </dl>
 
     {(mine.length > 0 || usable.length > 0) && <div className="plant-controls" role="group" aria-label={`What you can do at ${def.name}`}>
