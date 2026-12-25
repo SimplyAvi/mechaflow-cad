@@ -41,7 +41,17 @@ const drinksPlant: PlantDefinition = {
       does: 'Fills, caps and packs 24 half-litre bottles at a time.',
       inputs: [{ buffer: 'blend', take: CASE_LITRES }],
       output: { buffer: 'cases', make: 1, unitName: 'Case' },
-      equipment: [{ id: 'valves', name: '24 filling valves', kind: 'machine', does: 'Fill by flow meter.', failureModes: [] }],
+      equipment: [{
+        id: 'valves', name: '24 filling valves', kind: 'machine', does: 'Fill by flow meter.',
+        signals: [{
+          id: 'seal-wear', name: 'Valve seal wear', unit: '%', start: 0, warn: 60, limit: 100, risePerCycle: 0.5,
+          basis: { text: 'This sample plant\'s own figure, sized so a seal wears out in two batches.', estimate: true },
+        }],
+        failureModes: [{
+          id: 'seal-leak', name: 'Valve seal leak', cause: 'wear', signal: 'seal-wear', effect: 'stop', priority: 'high',
+          repair: { minutes: 20, by: 'maintenance', steps: ['Change the valve seals'], resets: ['seal-wear'], lockout: true },
+        }],
+      }],
     },
   ],
   sinks: ['cases'],
@@ -82,5 +92,29 @@ describe('a plant measured in litres', () => {
     expect(runUntil(sim, current => current.finished.length > 0, 2 * 3600)).toBe(true);
     const released = sim.log.find(entry => entry.kind === 'action' && entry.text.includes('released'))!;
     expect(released).toMatchObject({ person: 'ben', at: 20 * 60 + 600 });
+  });
+
+  // Intent: wear, its warning and the stop it leads to work the same in a plant measured in litres, and every litre
+  // stays accounted for while the filler stands. Review finding: the litres plant had no signal or failure to show it.
+  it('warns of valve seal wear, stops the filler at the limit, and keeps the litres balanced while it stands', () => {
+    const sim = createSimulation(drinksPlant, { seed: 3, simulated: ['operator', 'quality'] });
+    expect(runUntil(sim, current => current.workOrders.length > 0, 4 * 3600)).toBe(true);
+    const order = sim.workOrders[0];
+    expect(order).toMatchObject({ station: 'filler', mode: 'seal-leak', kind: 'predictive' });
+    expect(sim.stations.filler.status).toBe('working');
+
+    expect(runUntil(sim, current => current.stations.filler.fault !== null, 4 * 3600)).toBe(true);
+    expect(order.kind).toBe('corrective');
+    expect(sim.alarms.filter(alarm => alarm.workOrder === order.id).map(alarm => [alarm.kind, alarm.priority])).toEqual([['warning', 'low'], ['fault', 'high']]);
+    advance(sim, sim.now + 3600);
+    expect(sim.stations.filler.status).toBe('faulted');
+    expect(sim.stations.mixer.out.length).toBeGreaterThan(0);
+
+    const mixer = sim.stations.mixer;
+    const filler = sim.stations.filler;
+    const released = (mixer.made - mixer.out.length) * BATCH_LITRES;
+    const filling = (filler.current ?? []).reduce((sum, unit) => sum + unit.quantity, 0);
+    const packed = (sim.finished.length + filler.out.length) * CASE_LITRES;
+    expect(level(sim, 'blend') + filling + packed).toBeCloseTo(released, 6);
   });
 });
