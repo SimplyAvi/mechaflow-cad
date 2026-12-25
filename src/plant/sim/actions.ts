@@ -305,6 +305,9 @@ export interface PendingStep {
   after: Seconds;
 }
 
+/** One name per step for as long as it is open: what it does to which alarm, work order or station. */
+export const stepKey = (step: PendingStep): string => `${step.action}:${step.target.workOrder ?? step.target.alarm ?? step.target.station}`;
+
 /** Everything open in the plant and the step each needs next, oldest first. */
 export function pendingSteps(sim: Simulation): PendingStep[] {
   const steps: PendingStep[] = [];

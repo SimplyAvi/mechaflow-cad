@@ -2,7 +2,7 @@
  * step taken by the person whose role it is, and the steps refused to anyone else or out of order. */
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
-import { advance, createSimulation, pendingSteps, perform, plantFigures, runUntil, sees, type Simulation } from './index';
+import { advance, createSimulation, pendingSteps, perform, plantFigures, runUntil, sees, setSimulated, type Simulation } from './index';
 
 const DRILL_AT = 12 * 60;
 const framingOrder = (sim: Simulation) => sim.workOrders.find(order => order.station === 'framing')!;
@@ -71,6 +71,27 @@ describe('people repairing a stopped station', () => {
     expect(runUntil(sim, current => framingOrder(current).state === 'closed', 2 * 3600)).toBe(true);
     const done = sim.log.filter(entry => entry.kind === 'action' && entry.station === 'framing').map(entry => entry.person);
     expect(done).toEqual(['maya', 'priya', 'sam', 'sam', 'sam', 'sam', 'priya']);
+  });
+
+  // Intent: a person can take over from the simulated crew at any moment and hand back to it: turned off, the crew
+  // drops the steps it had planned and the repair waits for a person; turned on again, it takes the repair up.
+  it('leaves the repair to people when the crew is turned off, and takes it up when turned on', () => {
+    const crew = ['team-leader', 'maintenance', 'quality', 'supervisor', 'engineer', 'admin'] as const;
+    const sim = createSimulation(carPlant, { seed: 7, simulated: crew });
+    advance(sim, DRILL_AT + 1);
+    const alarm = sim.alarms.find(candidate => candidate.station === 'framing')!;
+    expect(perform(sim, 'maya', 'acknowledge', { station: 'framing', alarm: alarm.id }).ok).toBe(true);
+
+    const actedAtFraming = () => sim.log.filter(entry => entry.kind === 'action' && entry.station === 'framing');
+    setSimulated(sim, []);
+    advance(sim, sim.now + 3600);
+    expect(framingOrder(sim).state).toBe('requested');
+    expect(sim.stations.framing.status).toBe('faulted');
+    expect(actedAtFraming().map(entry => entry.person)).toEqual(['maya']);
+
+    setSimulated(sim, crew);
+    expect(runUntil(sim, current => framingOrder(current).state === 'closed', sim.now + 2 * 3600)).toBe(true);
+    expect(actedAtFraming().map(entry => entry.person)).toEqual(['maya', 'priya', 'sam', 'sam', 'sam', 'sam', 'priya']);
   });
 
   // Intent: administrators and users have separate roles; the administrator manages people and sees the floor, and

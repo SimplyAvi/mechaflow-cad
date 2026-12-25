@@ -2,7 +2,7 @@
  * screen may take, after the time a person would need for it, through the same checked actions a person uses, so
  * the crew can be refused too. Who goes: the person a step names, else the first allowed role's people, those who
  * look after the station's area first. */
-import { act, pendingSteps, personOf, waitsForPerson, type PendingStep } from './actions';
+import { act, pendingSteps, personOf, stepKey, waitsForPerson, type PendingStep } from './actions';
 import { schedule, stationDef } from './engine';
 import type { PersonDef } from './model';
 import type { SimEvent, Simulation } from './state';
@@ -26,8 +26,8 @@ const freeTechnician = (sim: Simulation): PersonDef | undefined =>
 export function planCrew(sim: Simulation): void {
   for (const step of pendingSteps(sim)) {
     if (waitsForPerson(sim, step)) continue;
-    const stepKey = `${step.action}:${step.target.workOrder ?? step.target.alarm ?? step.target.station}`;
-    if (sim.planned.has(stepKey)) continue;
+    const key = stepKey(step);
+    if (sim.planned.has(key)) continue;
     const person = chooseCrew(sim, step);
     if (!person) continue;
     let technician: string | undefined;
@@ -35,10 +35,10 @@ export function planCrew(sim: Simulation): void {
       technician = person.role === 'maintenance' ? person.id : freeTechnician(sim)?.id;
       if (!technician) continue;
     }
-    sim.planned.add(stepKey);
+    sim.planned.add(key);
     schedule(sim, {
       at: sim.now + step.after, kind: 'crew', station: step.target.station,
-      crew: { key: stepKey, person: person.id, action: step.action, station: step.target.station, alarm: step.target.alarm, workOrder: step.target.workOrder, technician },
+      crew: { key, person: person.id, action: step.action, station: step.target.station, alarm: step.target.alarm, workOrder: step.target.workOrder, technician },
     });
   }
 }

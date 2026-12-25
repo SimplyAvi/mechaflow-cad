@@ -3,7 +3,7 @@
 import { act, type Outcome, type Target } from './actions';
 import { planCrew, performCrew } from './crew';
 import { processEvent, refreshAll } from './engine';
-import type { Seconds } from './model';
+import type { RoleId, Seconds } from './model';
 import type { ActionId } from './roles';
 import type { Simulation } from './state';
 
@@ -41,4 +41,14 @@ export function perform(sim: Simulation, person: string, action: ActionId, targe
   const outcome = act(sim, person, action, target);
   planCrew(sim);
   return outcome;
+}
+
+/** Changes which roles the simulation plays: crew steps planned for a role a person now plays are dropped, and the
+ * crew plans the steps of the roles it took on. */
+export function setSimulated(sim: Simulation, roles: Iterable<RoleId>): void {
+  sim.simulated = new Set(roles);
+  const roleOf = (person: string) => sim.def.people.find(candidate => candidate.id === person)?.role;
+  sim.queue = sim.queue.filter(event => event.kind !== 'crew' || sim.simulated.has(roleOf(event.crew!.person)!));
+  sim.planned = new Set(sim.queue.flatMap(event => (event.kind === 'crew' ? [event.crew!.key] : [])));
+  planCrew(sim);
 }

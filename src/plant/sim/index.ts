@@ -3,9 +3,9 @@
 export * from './model';
 export type { Alarm, BufferRun, Defect, LogEntry, Simulation, StationRun, StationStatus, Unit, WorkOrder, WorkOrderState } from './state';
 export { DOWN, STOPPED } from './state';
-export { checkDefinition, createSimulation, level, statusNames, statusOf, type SimulationOptions } from './engine';
-export { act, pendingSteps, personOf, waitsForPerson, type Outcome, type PendingStep, type Target } from './actions';
-export { advance, perform, runUntil } from './run';
+export { checkDefinition, createSimulation, equipmentDef, level, modeDef, stationDef, statusNames, statusOf, type SimulationOptions } from './engine';
+export { act, pendingSteps, personOf, stepKey, waitsForPerson, type Outcome, type PendingStep, type Target } from './actions';
+export { advance, perform, runUntil, setSimulated } from './run';
 export { plantFigures, stationFigures, timeIn, type Downtime, type PlantFigures, type StationFigures } from './figures';
 export { can, roleDuties, roleNames, rolesFor, sees, type ActionId, type PanelId } from './roles';
 export { seeded, type Random } from './random';
