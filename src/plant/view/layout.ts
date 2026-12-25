@@ -20,6 +20,7 @@ export interface Block {
   area: AreaDef;
   band: number;
   column: number;
+  columns: number;
   /** A later part of a line that began in the band above. */
   continued: boolean;
   /** Its stations do not feed one another, so no flow runs through it from left to right. */
@@ -40,6 +41,7 @@ export function layoutFloor(def: PlantDefinition): FloorLayout {
   const rejectorOf = (station: StationDef): StationDef | undefined => def.stations.find(candidate =>
     candidate.area === station.area && candidate.reject !== undefined && station.inputs.every(input => input.buffer === candidate.reject));
 
+  // Columns within each area, from its own flow.
   const local = new Map<string, number>();
   const visiting = new Set<string>();
   const columnOf = (station: StationDef): number => {
@@ -64,6 +66,7 @@ export function layoutFloor(def: PlantDefinition): FloorLayout {
     if (rejector) local.set(station.id, local.get(rejector.id)!);
   }
 
+  // Blocks into bands.
   const cell = new Map<string, { band: number; column: number; row?: number }>();
   const blocks: Block[] = [];
   let band = 0;
@@ -78,7 +81,7 @@ export function layoutFloor(def: PlantDefinition): FloorLayout {
       if (used > 0) band += 1;
       const lines = Math.ceil(width / BAND_COLUMNS);
       for (let line = 0; line < lines; line += 1) {
-        blocks.push({ area, band: band + line, column: 0, continued: line > 0, apart });
+        blocks.push({ area, band: band + line, column: 0, columns: Math.min(BAND_COLUMNS, width - line * BAND_COLUMNS), continued: line > 0, apart });
       }
       for (const station of mine) {
         const column = local.get(station.id)!;
@@ -92,7 +95,7 @@ export function layoutFloor(def: PlantDefinition): FloorLayout {
       band += 1;
       used = 0;
     }
-    blocks.push({ area, band, column: used, continued: false, apart });
+    blocks.push({ area, band, column: used, columns: width, continued: false, apart });
     mine.forEach((station, index) => cell.set(station.id, apart
       ? { band, column: used + index % APART_COLUMNS, row: Math.floor(index / APART_COLUMNS) }
       : { band, column: used + local.get(station.id)! }));
