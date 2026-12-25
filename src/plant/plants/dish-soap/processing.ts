@@ -104,7 +104,7 @@ const seconds = (phases: PhaseDef[]): number => phases.reduce((sum, phase) => su
 
 export const stations: StationDef[] = [
   {
-    id: 'reactor', name: 'R-311 neutralisation reactor', area: 'processing', kind: 'batch-reactor', cycleSeconds: seconds(reactorPhases),
+    id: 'reactor', name: 'R-311 premix reactor', area: 'processing', kind: 'batch-reactor', cycleSeconds: seconds(reactorPhases),
     does: 'Neutralises LABSA with caustic soda into a 3,518 kg sodium LAS premix under cooling, and keeps it until the mixer calls for it.',
     inputs: [
       { buffer: 'pw-loop', take: PREMIX.water }, { buffer: 'tk-113', take: PREMIX.caustic }, { buffer: 'tk-112', take: PREMIX.labsa },
@@ -155,7 +155,7 @@ export const stations: StationDef[] = [
     ],
   },
   {
-    id: 'transfer', name: 'Transfer through F-331 and DA-341', area: 'processing', kind: 'filter-transfer', cycleSeconds: 1800,
+    id: 'transfer', name: 'P-322 transfer to holding', area: 'processing', kind: 'filter-transfer', cycleSeconds: 1800,
     does: 'P-322 pumps the batch through the bag filter and the vacuum deaerator into a holding tank, where it waits for quality\'s release.',
     inputs: [{ buffer: 'm-321', take: MIXED_KG }],
     output: { buffer: 'holding', make: HELD_KG, unitName: 'Soap in holding', moves: true },

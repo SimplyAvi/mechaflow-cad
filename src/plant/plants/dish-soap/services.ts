@@ -79,7 +79,7 @@ const cipPhases: PhaseDef[] = [
 
 export const stations: StationDef[] = [
   {
-    id: 'cip', name: 'CIP-501 clean-in-place skid', area: 'cleaning', kind: 'clean-in-place', cycleSeconds: cipPhases.reduce((sum, phase) => sum + phase.seconds, 0),
+    id: 'cip', name: 'CIP-501 cleaning skid', area: 'cleaning', kind: 'clean-in-place', cycleSeconds: cipPhases.reduce((sum, phase) => sum + phase.seconds, 0),
     does: 'Cleans the mixer and its transfer line after each batch has left, step by step, and hands the mixer back cleaned.',
     inputs: [
       { buffer: 'residue', take: OUT.cleaningLoss }, { buffer: 'cip-recovered', take: CIP.preRinse },
@@ -102,7 +102,7 @@ export const stations: StationDef[] = [
     ],
   },
   {
-    id: 'wastewater', name: 'WW-601 wastewater pretreatment', area: 'wastewater', kind: 'wastewater', cycleSeconds: 72,
+    id: 'wastewater', name: 'WW-601 wastewater plant', area: 'wastewater', kind: 'wastewater', cycleSeconds: 72,
     does: 'Evens out the rinse water\'s flow and strength, corrects its pH, floats out the solids and sends it to the sewer at 5 m³/h.',
     inputs: [{ buffer: 'ww-eq', take: WASTEWATER_KG_PER_CYCLE }],
     output: { buffer: 'sewer', make: WASTEWATER_KG_PER_CYCLE, unitName: 'Treated water', moves: true },
@@ -113,7 +113,7 @@ export const stations: StationDef[] = [
     ],
   },
   {
-    id: 'compressor', name: 'AC-701 air compressor and AD-702 dryer', area: 'utilities', kind: 'compressor', cycleSeconds: 6,
+    id: 'compressor', name: 'AC-701 air compressor', area: 'utilities', kind: 'compressor', cycleSeconds: 6,
     does: 'Makes dry, clean compressed air at 7.5 bar into the receiver for valves, cylinders, the air rinser and the palletiser\'s gripper.',
     inputs: [],
     output: { buffer: 'air', make: COMPRESSOR_L_PER_CYCLE, unitName: 'Compressed air' },
@@ -135,7 +135,7 @@ export const stations: StationDef[] = [
     ],
   },
   {
-    id: 'hot-water-generator', name: 'HW-721 hot water generator and E-722', area: 'utilities', kind: 'hot-water', cycleSeconds: 60,
+    id: 'hot-water-generator', name: 'HW-721 hot water generator', area: 'utilities', kind: 'hot-water', cycleSeconds: 60,
     does: 'Heats water to 85 °C for the CIP solutions through the plate heat exchanger E-722, and a tempered 55 °C circuit for the mixer\'s jacket.',
     inputs: [{ buffer: 'gas', take: HEATER_KWH_PER_MINUTE / HEATER_EFFICIENCY }],
     output: { buffer: 'hot-water', make: HEATER_KWH_PER_MINUTE, unitName: 'Heat' },

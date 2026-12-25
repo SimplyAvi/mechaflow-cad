@@ -21,6 +21,8 @@ interface Bulk {
   id: string;
   tag: string;
   material: string;
+  /** The material without its strength, for a station's name on the floor map. */
+  short: string;
   /** The tank's size in cubic metres and what it holds when the shift starts, in kilograms. */
   cubicMetres: number;
   density: number;
@@ -28,10 +30,10 @@ interface Bulk {
 }
 
 const bulk: Bulk[] = [
-  { id: 'sles', tag: 'TK-111', material: 'SLES 70% paste', cubicMetres: 50, density: DENSITY.sles, initial: 32000 },
-  { id: 'labsa', tag: 'TK-112', material: 'LABSA 96%', cubicMetres: 50, density: DENSITY.labsa, initial: 40000 },
-  { id: 'caustic', tag: 'TK-113', material: 'Caustic soda 50%', cubicMetres: 30, density: DENSITY.caustic, initial: 30000 },
-  { id: 'capb', tag: 'TK-114', material: 'CAPB 30%', cubicMetres: 30, density: DENSITY.capb, initial: 20000 },
+  { id: 'sles', tag: 'TK-111', material: 'SLES 70% paste', short: 'SLES', cubicMetres: 50, density: DENSITY.sles, initial: 32000 },
+  { id: 'labsa', tag: 'TK-112', material: 'LABSA 96%', short: 'LABSA', cubicMetres: 50, density: DENSITY.labsa, initial: 40000 },
+  { id: 'caustic', tag: 'TK-113', material: 'Caustic soda 50%', short: 'caustic soda', cubicMetres: 30, density: DENSITY.caustic, initial: 30000 },
+  { id: 'capb', tag: 'TK-114', material: 'CAPB 30%', short: 'CAPB', cubicMetres: 30, density: DENSITY.capb, initial: 20000 },
 ];
 
 interface Minor {
@@ -91,7 +93,7 @@ export const sources: SourceDef[] = [
 ];
 
 const unloading = (item: Bulk): StationDef => ({
-  id: `unload-${item.id}`, name: `U-101 unloading ${item.material}`, area: 'receiving', kind: 'tanker-unloading', cycleSeconds: 3600,
+  id: `unload-${item.id}`, name: `U-101 unloading ${item.short}`, area: 'receiving', kind: 'tanker-unloading', cycleSeconds: 3600,
   does: `Couples a ${item.material} tanker to ${item.tag} and pumps its ${TANKER_KG.toLocaleString('en-US')} kg in, once the tank has room for the whole load.`,
   inputs: [{ buffer: `tanker-${item.id}`, take: TANKER_KG }],
   output: { buffer: tankOf[item.id], make: TANKER_KG, unitName: item.material, moves: true },
