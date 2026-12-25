@@ -1404,6 +1404,7 @@ Each decision below says what was chosen and why. Where a published source settl
 | 55 | The shift figures still read the line in pallets at PL-415, and each quality hold counts as time the line was down while PL-415 waits for a pallet | The layer's rule: the line is down while some station is stopped and none at the end of the line is working, and it does not trace which stop holds the end up. An overview in bottles with downtime by cause is a later step (additions 14 and 15) |
 | 56 | On the floor map only flows between neighbours are lines; what a station takes from elsewhere is a chip, several of them one chip that counts them | The mixer takes from twelve buffers across three areas; twelve lines across the map would hide the flow they are meant to show. The faceplate lists every input with its level |
 | 57 | Station names on the map are short, such as "U-101 unloading SLES" and "P-322 transfer to holding" | A name has two lines of a map box; the faceplate and the data sheet say the rest |
+| 58 | The line under the plant's name in the header is one short sentence: "Makes dish soap in 10,000 kg batches and fills 500 mL bottles, 12 to a case, 108 cases to a pallet." | The header gives it one line, and a longer sentence was cut off in a window 1,280 px wide |
 
 ## Sources
 
