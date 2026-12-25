@@ -1,6 +1,6 @@
 # Desktop demo
 
-MechaFlow CAD has a local desktop-openable path for the MVP cockpit. The current shell uses Electron because it opens from the existing Vite and React stack without requiring a Rust toolchain, code signing, or platform SDK setup. Tauri or a signed native installer remains a focused follow-up when the team is ready for release packaging.
+MechaFlow CAD has a local desktop-openable path for the MVP cockpit. The current shell uses Electron because it opens from the existing Vite and React stack without requiring a Rust toolchain, code signing, or platform SDK setup. The same shell is also packaged as a double-clickable Mac app, described in [Install as a Mac app](#install-as-a-mac-app). Tauri or a signed, notarized installer remains a follow-up for release packaging.
 
 ## Install
 
@@ -115,7 +115,34 @@ Then double-click `MechaFlow CAD.command` in Finder. The launcher changes into t
 MECHAFLOW_DESKTOP_LAUNCHER="/path/to/MechaFlow CAD.command" npm run desktop:macos:shortcut
 ```
 
-This is intentionally the smallest reliable desktop-openable path for the MVP. It is not a signed `.app` bundle yet, so Gatekeeper, signing, auto-update, and native installer polish should be handled in a later packaging slice.
+This launcher runs from a checkout. To get a standalone app that needs no checkout, Node or terminal, see [Install as a Mac app](#install-as-a-mac-app).
+
+## Install as a Mac app
+
+`MechaFlow CAD.app` is the same Electron window, packaged with electron-builder (free, MIT). It carries the built page (`dist-app/`) and the mock API inside the bundle. Opening it starts the API, serves the page to its own window on port 47321 (another free port when that one is busy, in which case browser-held drafts from earlier launches are not listed; projects are files in the workspace folder and are unaffected), and stops both when the window closes. It needs no Vite, Node, terminal or network. The Python solver service is not bundled, so the solve section reports the solver as unavailable, as `npm start` does without the backend.
+
+Build it on a Mac, after `npm ci`:
+
+```sh
+npm run package:mac            # release/mac-arm64/MechaFlow CAD.app (or release/mac/ on Intel)
+npm run package:mac:installer  # also a .dmg and a .zip in release/
+```
+
+Build on the kind of Mac you will run it on: the app is for that processor.
+
+`npm run desktop:smoke:packaged` launches the built app headlessly through the same smoke walk as `npm run desktop:smoke` (workspace, projects, rename, reopen, classic cockpit) and confirms its own API started.
+
+### The macOS warning
+
+The app is not signed with an Apple Developer ID and is not notarized, because that needs a paid Apple Developer Program membership (about 99 US dollars a year, from general knowledge, not checked here). It is ad-hoc signed only, which is free and uses no keychain or certificate. macOS Gatekeeper therefore warns about it when it came from a download or a `.dmg`. To open it anyway:
+
+1. Drag `MechaFlow CAD` into Applications and double-click it once. macOS says it cannot verify the app; choose `Done`.
+2. Open System Settings, then Privacy & Security, scroll to Security and click `Open Anyway` next to `MechaFlow CAD`, then confirm with your password. This is needed once.
+3. Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/MechaFlow CAD.app"`.
+
+An app built on your own Mac and opened from the build folder is not quarantined and usually opens without the warning. Later paid step: join the Apple Developer Program, sign with a Developer ID certificate and notarize (electron-builder supports both through `mac.identity` and `mac.notarize`), which removes the warning and enables auto-update.
+
+The browser page (`npm run dev` at `http://127.0.0.1:5173/`) and `npm start` are unchanged.
 
 ## Save, share, and reopen a demo project
 

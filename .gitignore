@@ -39,3 +39,5 @@ frontend/runtime-config.js
 # The narrated walkthrough video (docs/walkthrough-video.md)
 video-out/
 dist-video/
+release/
+dist-app/
