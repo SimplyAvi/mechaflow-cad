@@ -524,7 +524,8 @@ const engineSimulation: Step = {
     }));
     // Every 250 rpm from idle at 750 rpm to the redline at 6,500 rpm, and nothing past it.
     expect(table.map(row => row.rpm)).toEqual(Array.from({ length: 24 }, (_, index) => 750 + 250 * index));
-    // Power is torque times speed: N·m × rpm × 2π / 60,000 is kW. Both columns are rounded to a tenth.
+    // Power is torque times speed: N·m × rpm × 2π / 60,000 is kW. The table shows torque to four figures and power to
+    // three, so each is rounded by 0.05 at most.
     for (const row of table) expect(Math.abs(row.powerKw - row.torqueNm * row.rpm * 2 * Math.PI / 60_000), `${row.rpm} rpm`).toBeLessThanOrEqual(0.1);
 
     // Each peak is the highest row of its column, named with its speed beside the target the engine was laid out to.
@@ -548,7 +549,8 @@ const engineSimulation: Step = {
     const speedToRead = curves.getByRole('slider', { name: /^Engine speed to read/ });
     const rowOf = (shown: Record<string, string>): CurveRow => {
       const row = table.find(item => item.rpm === numberIn(shown['Engine speed']))!;
-      // The reading has three figures and the table a tenth.
+      // The reading shows three figures, so its torque is rounded by up to 0.5 N·m, and the table shows four. Power has
+      // three figures in both.
       expect(Math.abs(numberIn(shown.Torque) - row.torqueNm), shown['Engine speed']).toBeLessThanOrEqual(0.55);
       expect(Math.abs(numberIn(shown.Power) - row.powerKw), shown['Engine speed']).toBeLessThanOrEqual(0.06);
       // Held back by the knock limit, the spark can come after top dead center: it is named so, never as a negative angle before it.
