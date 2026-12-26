@@ -61,7 +61,6 @@ export const mergeMeshes = (meshes: readonly WornMesh[]): WornMesh => {
 /** The corners of a mesh, for asking the skin about each. */
 export const cornersOf = (mesh: WornMesh): Vec[] => Array.from({ length: mesh.positions.length / 3 }, (_, i) => [mesh.positions[i * 3]!, mesh.positions[i * 3 + 1]!, mesh.positions[i * 3 + 2]!] as const);
 
-/** Every corner of a part's shapes. */
 export const partCorners = (part: WornPart): Vec[] => part.shapes.flatMap(shape => cornersOf(shape.mesh));
 
 export const pathLengthMm = (path: readonly Vec[]): number => path.slice(1).reduce((sum, point, i) => sum + lengthOf(minus(point, path[i]!)), 0);

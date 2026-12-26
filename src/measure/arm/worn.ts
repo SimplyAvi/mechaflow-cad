@@ -77,7 +77,8 @@ export function besideMm(design: Pick<ArmDesign, 'upperCuff'>): number {
 
 const X: Vec = [1, 0, 0], Z: Vec = [0, 0, 1];
 const vec = (v: Vector3): Vec => [v.x, v.y, v.z];
-/** The place on a line from `a` to `b` nearest to a point. */
+/** The place between `a` and `b` nearest to a point, never past either end. Where the two are one place it is that
+ * place, so what is fixed on a bar dragged to no length still has somewhere to be. */
 const nearestOn = (a: Vec, b: Vec, point: Vec): Vec => {
   const along = minus(b, a), length = dotOf(along, along);
   return length < 1e-9 ? a : between(a, b, Math.max(0, Math.min(1, dotOf(minus(point, a), along) / length)));
