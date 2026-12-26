@@ -3,6 +3,7 @@
  * raises signals every cycle, a signal past its warning level asks for maintenance, and a failure stops the station
  * until people put it right (actions.ts). Events at one time run in the order they were scheduled, and every draw
  * comes from the seeded source, so a run replays exactly. */
+import { checkFlowsheet } from './flowsheet';
 import { measureUnits, type BufferDef, type EquipmentDef, type FailureModeDef, type Measure, type PhaseDef, type PlantDefinition, type RoleId, type Seconds, type SignalDef, type SourceDef, type StationDef, type StationInput } from './model';
 import { seeded } from './random';
 import { ROLES } from './roles';
@@ -41,7 +42,7 @@ export function checkDefinition(def: PlantDefinition): string[] {
       }
     }
   }
-  problems.push(...checkBalance(def), ...checkMachines(def));
+  problems.push(...checkBalance(def), ...checkMachines(def), ...checkFlowsheet(def));
   return problems;
 }
 

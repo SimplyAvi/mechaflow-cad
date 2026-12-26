@@ -335,6 +335,81 @@ export interface DataSheet {
   hazards: Fact[];
 }
 
+/** How a machine is drawn on a process flow drawing. The layer names shapes, never machines: a plant picks the shape
+ * each of its machines takes. */
+export type FlowShape =
+  | 'tank' | 'vessel' | 'column' | 'pump' | 'filter' | 'skid' | 'bay' | 'machine' | 'rotary' | 'conveyor' | 'robot' | 'bench' | 'cabinet' | 'utility';
+
+/** One machine on a process flow drawing. It opens its data sheet, shows the state of the stations that run it as a
+ * stack light, and shows the level of the buffer it is when it is a tank. */
+export interface FlowSymbol {
+  id: string;
+  /** The tag of the data sheet it opens. */
+  sheet: string;
+  /** The tag written under it, where one data sheet covers several machines; the sheet's tag when not given. */
+  tag?: string;
+  /** A word or two under the tag while nothing is abnormal: what a tank holds, what a machine does. */
+  note?: string;
+  shape: FlowShape;
+  /** Its top left corner and its size, in the drawing's units. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** The stations that run it. Each must be a place its data sheet names. */
+  stations?: string[];
+  /** The buffer whose level it shows. It must be a place its data sheet names. */
+  buffer?: string;
+  /** Where its tag is written: below it when not given, and `none` for one of several symbols that share a tag. */
+  label?: 'below' | 'above' | 'left' | 'right' | 'none';
+}
+
+/** One movement of material a pipe carries: a station taking from a buffer or sending into one. */
+export interface FlowLink {
+  station: string;
+  buffer: string;
+}
+
+/** A line between two symbols. It is drawn moving while a station is at work on one of the movements it carries. */
+export interface FlowPipe {
+  id: string;
+  from: string;
+  to: string;
+  carries: FlowLink[];
+  /** The line from the edge of one symbol to the edge of the other, corner by corner, as x and y. */
+  points: Array<[number, number]>;
+}
+
+/** Where finished units leave the drawing: the count of what a sink has taken is written there. */
+export interface FlowOutlet {
+  sink: string;
+  x: number;
+  y: number;
+}
+
+/** An area's frame on the drawing, with the area's name at its top left. */
+export interface FlowSection {
+  area: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** A plant as a process flow drawing: every machine with a data sheet as a symbol, set out the way the material moves.
+ * The plant says where each symbol stands; what a symbol shows and when a pipe moves is read from the simulation, and
+ * the definition check refuses a drawing that names anything the plant does not have. */
+export interface FlowsheetDef {
+  width: number;
+  height: number;
+  sections: FlowSection[];
+  symbols: FlowSymbol[];
+  pipes: FlowPipe[];
+  outlets?: FlowOutlet[];
+  /** The stations whose batch and phase are written above the drawing, in the order the material passes them. */
+  batches?: string[];
+}
+
 /** The people a plant has on a shift; each acts in one role. Names are made up: everyone here is simulated. */
 export interface PersonDef {
   id: string;
@@ -397,4 +472,6 @@ export interface PlantDefinition {
   scenario?: ScenarioFault[];
   /** Every machine's data sheet. */
   machines?: DataSheet[];
+  /** The plant as a process flow drawing, for a plant that is read by its tanks and pipes. */
+  flowsheet?: FlowsheetDef;
 }
