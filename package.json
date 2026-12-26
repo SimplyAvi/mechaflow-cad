@@ -36,8 +36,8 @@
     "ports:find": "node scripts/find-ports.mjs",
     "mock:api": "node scripts/mock-backend.mjs",
     "build:app": "tsc -b && VITE_API_BASE_URL=http://mechaflow-api.invalid vite build --outDir dist-app",
-    "package:mac": "npm run build:app && electron-builder --mac --dir",
-    "package:mac:installer": "npm run build:app && electron-builder --mac dmg zip",
+    "package:mac": "npm run build:app && electron-builder --mac --dir --publish never",
+    "package:mac:installer": "npm run build:app && electron-builder --mac dmg zip --publish never",
     "desktop:smoke:packaged": "node scripts/desktop-smoke-packaged.mjs",
     "desktop:smoke:installer": "node scripts/desktop-smoke-packaged.mjs --dmg"
   },

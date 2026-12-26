@@ -144,7 +144,7 @@ const createWindow = async () => {
   if (smokeMode) {
     console.log(`${appName} Electron shell loaded ${desktopUrl}`);
     try {
-      await require('./smoke.cjs')(window, appName);
+      await require('./smoke.cjs')(window, appName, { packaged });
       if (runtime && !apiAnswers.includes(200)) {
         throw new Error(`Desktop smoke did not find the page reaching the built-in API (answers: ${JSON.stringify(apiAnswers)}).`);
       }

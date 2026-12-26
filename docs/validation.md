@@ -45,6 +45,21 @@ CI drives each design journey in a real browser as a job of its own (locally, `n
 
 A job named `Video steps` installs the solvers, PrusaSlicer and a headless display, then runs `xvfb-run -a npm run video:check`: every walkthrough and short-video step as a test, without recording or narration, then the file-name, `ORDER.md` and cover-art checks, which pass with nothing to check in CI because no video is assembled there. A change that breaks a video step fails this job. See `docs/walkthrough-video.md` for what the steps show.
 
+### Packaged Mac app
+
+A job named `Mac app, packaged and installer smokes` runs on a GitHub-hosted Apple Silicon Mac (`macos-latest`):
+
+```sh
+npm run package:mac:installer
+codesign --verify --deep --strict "release/mac-arm64/MechaFlow CAD.app"
+npm run desktop:smoke:packaged
+npm run desktop:smoke:installer
+```
+
+It builds the app with its `.dmg` and `.zip`, checks that the app is ad-hoc signed and that nothing in the bundle changed after signing, then opens the built app and the app inside the mounted `.dmg` through the desktop smoke walk. The Mac runner needs no virtual display. A break in the electron-builder settings or in the list of shipped files fails here instead of in an installed app; `npm test` also covers the app's page server, built-in API start and shipped-file list (`tests/desktop-packaged.test.mjs`, `tests/desktop-shipped-files.test.mjs`).
+
+The job uses no certificate, keychain or secret. A hosted Mac runner is free for a public repository; in a private one GitHub charges for its minutes, at a higher rate than for Linux. It does not check an Intel build or how macOS treats a downloaded copy; see [Install as a Mac app](desktop.md#install-as-a-mac-app).
+
 ## Local validation before handoff
 
 Use the same project-owned commands locally before opening a PR:
@@ -68,15 +83,13 @@ npx playwright install chromium
 npm run gate
 ```
 
+On a Mac, a change to the desktop shell, the packaging settings or the files the app ships can be checked before the push with the commands of the [packaged Mac app](#packaged-mac-app) job, after `npm ci`.
+
 For future Precision CAD Canvas reboot-section publication branches, also run the branch-ancestry check documented in `docs/reboot-section-publication.md`:
 
 ```sh
 npm run publication:path -- --candidate <publication-branch> --target origin/main --supported-base <accepted-reboot-base>
 ```
-
-## Packaged Mac app
-
-CI does not build the Mac app (a macOS runner job is a follow-up). `npm test` covers its page server, built-in API start and shipped-file list (`tests/desktop-packaged.test.mjs`, `tests/desktop-shipped-files.test.mjs`). Before a release, on a Mac, run `npm run package:mac:installer`, then `npm run desktop:smoke:packaged` and `npm run desktop:smoke:installer`; see [Install as a Mac app](desktop.md#install-as-a-mac-app).
 
 ## Manual desktop demo coverage
 

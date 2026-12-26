@@ -130,7 +130,11 @@ npm run package:mac:installer  # also a .dmg and a .zip in release/
 
 Build on the kind of Mac you will run it on: the app is for that processor.
 
-`npm run desktop:smoke:packaged` launches the built app headlessly through the same smoke walk as `npm run desktop:smoke` (workspace, projects, rename, reopen, classic cockpit) and confirms the page received answers from the app's own API. `npm run desktop:smoke:installer` does the same from inside the `.dmg`, mounted read-only at a scratch folder. A bundle whose built page is missing shows the "cannot start" dialog instead of an empty window.
+Both commands only build: they pass `--publish never`. Without it electron-builder 26 tries to publish a release whenever it detects a CI server outside a pull request, and the build fails for lack of a GitHub token.
+
+`npm run desktop:smoke:packaged` launches the built app headlessly through the same smoke walk as `npm run desktop:smoke` (workspace, projects, rename, reopen, classic cockpit) and confirms the page received answers from the app's own API. `npm run desktop:smoke:installer` does the same from inside the `.dmg`, mounted read-only at a scratch folder. A bundle whose built page is missing shows the "cannot start" dialog instead of an empty window. Neither smoke asks for the solver, in CI either, because the app carries none; `npm run desktop:smoke` in CI does.
+
+CI builds the installer on a GitHub-hosted Apple Silicon Mac for every pull request and every push to `main`, checks the ad-hoc signature and runs both smokes; see [Packaged Mac app](validation.md#packaged-mac-app).
 
 ### The macOS warning
 
