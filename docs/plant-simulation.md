@@ -23,6 +23,7 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
 - **How this works.** Three numbered steps on what to do next. Its close button hides them.
 - **Floor map.**
   - Each shop is a labelled area, and material flows left to right.
+  - A plant too wide for the screen runs on in bands. Each shop is a block, and a line longer than a band continues in the band below.
   - Each station is a box. It names its state in words with an icon, as well as by colour, and shows its count of good and bad units.
   - A station with an active alarm carries a red diamond.
   - The chip on each flow shows how full the buffer between two stations is.
@@ -39,7 +40,12 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
   - Steps that wait for another role or person, with who may take each.
   - An **Act as** button switches to that person. With the simulated crew on, the crew takes these steps after a realistic delay.
 - **Panels.** Tabs your role may see:
-  - **Station**: the faceplate. It shows what the station does, the part it makes, its process and how many robots it has, its counts and the controls at its cell, its safety cell and quality check, and each machine's signals and failure modes.
+  - **Station**: the faceplate. It shows:
+    - what the station does, the part it makes, its process and how many robots it has;
+    - the parts of the product it makes and fits, with how each is made or joined;
+    - its counts and the controls at its cell;
+    - its safety cell and quality check;
+    - each machine's make and model, linked to its data sheet, with its signals and failure modes.
   - **Alarms**: priority by shape and word, acknowledgement and the response each alarm asks for.
   - **Work orders**: each repair's stages, from reported to restart approved, with its history.
   - **Quality**: held stations, with test and release, and the latest rejects.
@@ -59,7 +65,9 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 - **Plant layout.** A plant is areas, buffers, sources, stations and sinks.
   - A station takes units from its input buffers, works for its cycle time and puts the unit in its output buffer.
   - It is starved when an input is empty and blocked when its output is full.
-- **Units.** A unit is counted, such as a car body, or measured in litres or kilograms. A piece cut from a measured unit keeps its name, so what is made from it names that batch as its lot.
+- **Units.** A unit is counted, such as a car body, or measured in litres or kilograms.
+  - A piece cut from a measured unit keeps its name, so what is made from it names that batch as its lot.
+  - A counted unit a station makes one for one from another, such as a car from its painted body, keeps that unit's number unless a unit of its kind already has it. No two units share a name.
 - **Wear signals.**
   - Each machine has signals that rise every cycle with noise, such as a bearing's vibration or a weld cap's face diameter.
   - Crossing the warning level raises a low-priority alarm and a predictive work order.
@@ -86,8 +94,8 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
   - A reset never restarts.
 - **Quality.**
   - A station makes a share of bad units even when healthy, and more once a wear failure sets in.
-  - An inspection finds a bad unit with the probability its definition gives, and sends it to a reject buffer.
-  - A rework station takes the defects off. In the car plant, the reworked body is measured again.
+  - An inspection finds a bad unit with the probability its definition gives, and sends it to a reject buffer. An inspection that names the defects it finds sees only those.
+  - A rework station takes the defects off, and the unit goes back to be checked again.
   - A station can hold every unit until a quality inspector tests and releases it, such as a batch waiting on a lab test.
 - **Alarms.** Alarms follow ISA-18.2: priority, acknowledgement, and clearing when the cause is gone.
 
@@ -102,52 +110,66 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 
 A plant is a module in `src/plant/plants/` that exports a `PlantDefinition` and adds itself to `plants` in `src/plant/plants/index.ts`. `checkDefinition` names anything that cannot run, such as a flow into a buffer that does not exist.
 
+A plant may give `parts`, a route for each line of its product's parts list: where a made part's processes run, or which source delivers a bought part to the station that fits it. The engine moves units, not parts, so the routes only say which units carry each part, and `checkDefinition` refuses one the plant's flow cannot follow.
+
 The layer names no product. A tank is a buffer measured in litres, so a plant that mixes and fills liquids uses the same engine as one that welds bodies.
 
 Each figure in a definition carries its basis: a standard, a source, or a note that it is the model's own estimate.
 
 ## Car plant
 
-The first plant builds the steel body of MechaFlow's car (`src/plant/plants/car/`). It has two shops so far.
+The car plant builds MechaFlow's MF-1 car (`src/plant/plants/car/`, one file a shop), from steel blanks, aluminium and iron melt and bought parts to a car driven to the yard. It has nine shops, 61 stations and 184 robots, and runs to a 60-second takt: 480 cars planned in an 8-hour shift.
 
-**Press shop**
+| Shop | Makes | Stations | Robots |
+| --- | --- | --- | --- |
+| Press shop | Body panels on three servo tandem press lines, and hardened side inners on a hot stamping line | 4 | 18 |
+| Body shop | The welded body: underbody, sides, framing, respot, hemmed and hung closures, inline measuring and rework | 7 | 58 |
+| Paint shop | Pretreatment and electrocoat, sealing, the paint booth, the oven, a paint scan and a repair loop back to the booth | 6 | 28 |
+| Foundry and forge | Die cast block, bedplate, covers and gearbox cases, cast heads and pistons, iron differential cases and knuckles, and forged crankshafts, rods and gear blanks | 9 | 18 |
+| Machining shop | Lines of CNC machines that finish the castings and forgings; the crankshaft hardened, ground and balanced; the gears cut, case-hardened and ground | 8 | 5 |
+| Engine and gearbox assembly | The head, the engine, a cold test for every engine with a repair bay, and the gearbox | 5 | 24 |
+| Module shop | The welded subframe, arms and twist beam, the cockpit, the moulded and painted bumpers, and the powertrain module on a driverless carrier | 7 | 21 |
+| General assembly | Trim, cockpit, glass, the marriage of body and powertrain, chassis, wheels, seats, the final line and the fluid fill | 9 | 11 |
+| End of line | Software flash and key pairing, alignment and headlamp aim, a roller test, a water test, the final inspection and a repair bay | 6 | 1 |
 
-| Station | Work | Cycle |
-| --- | --- | --- |
-| Press line A | Five presses in a row, with six crossbar transfer robots between them, press the body sides, roof and door skins | 50 s |
-| Press line B | Four presses form the floor pans, rails and wheel arches | 45 s |
+**Parts.** Each of the 251 lines on the MF-1 parts list (`data/cars/mf1.json`) has a route in `routes.ts`, and the station faceplate lists the parts made and fitted there.
 
-**Body shop**
+- The 38 parts the plant makes run through the processes the list names, in order, at the stations that do them. The crankshaft, for example, is forged, then machined, hardened, ground and balanced on the crankshaft line before the engine line fits it.
+- The 213 bought parts arrive from their suppliers at the station that fits them, in rack sets in build order, and each fluid is pumped to the fill station's tank.
+- `checkDefinition` refuses a route whose steps do not lead from one to the next and on to the yard.
+- The masses the paint shop and foundry take, and the fluids the fill station puts in, are the list's own.
 
-| Station | Work | Cycle |
-| --- | --- | --- |
-| Underbody cell | Spot welding robots in a guarded cell weld the front floor, rear floor and engine bay into one underbody | 54 s |
-| Body side cell | Spot welding robots in a guarded cell weld the left and right body sides | 54 s |
-| Framing station | Clamps the underbody, both sides and the roof in one gate and welds them to the body's final shape | 56 s |
-| Respot line | Robots in three stations add the rest of the welds | 55 s |
-| Closures cell | Four roller hemming robots hem the door, hood and tailgate skins, and four handling robots hang them | 57 s |
-| Inline measuring | Four robots with laser sensors measure 120 points on every body, and a camera checks every weld | 50 s |
-| Rework booth | A welder repairs what the measuring found, and the body is measured again | 300 s |
+**Robots and machines.** Each is named by its make and model, with the ratings its maker publishes, and the faceplate links the page they come from. Examples are the FANUC R-2000iC/210F spot welding robots, the ABB IRB 6700 handling and hemming robots, the ABB IRB 5500 and Dürr EcoRP painting robots, the AIDA tandem press lines and the AVL cold test beds.
 
-The line runs to a 60-second takt. Bodies leave for the paint shop.
+**Quality.**
 
-The car plant's own definitions:
+- Each check finds only the defects its method can see. The paint scan finds dirt and runs but passes a weak weld, and the water test finds leaks and unsealed seams.
+- A defect no check finds leaves with the car, and the shift's quality figure counts that car as not right first time.
+- About seven bodies in a hundred go back to the booth to be painted again over a seeded shift, within the 5 to 10 percent NIST reports for good paint shops.
 
-- **Training failure.** A framing clamp gives out twelve minutes into each shift, so the first thing a new person sees is a repair.
-- **Welding robots.**
-  - The caps of every spot welding robot wear by the weld.
-  - Tip dressing lowers the wear every ten bodies.
-  - Past the warning level, the plant asks for a cap change, and some welds come out weak, more as the caps near their limit.
-  - Inline measuring rejects most bodies with a weak weld.
-- **Presses.**
-  - The main drive bearing's vibration rises toward the ISO 20816-3 zone limits.
-  - The draw die galls over time, and a quick die change lowers the galling.
+**Line rates.** The figures below are each published plant's own; where none was found, the definition marks its figure as an estimate.
 
-The paint shop, the engine and drivetrain line and final assembly join as the car's parts list lands.
+| Figure | Source |
+| --- | --- |
+| A 60-second framing station, about 60 jobs an hour | [Comau Open RoboGate](https://www.comau.com/en/our-offer/systems/body-in-white-manufacturing/open-robogate/) |
+| 60 to 80 jobs an hour for a roller hemming station | [ABB roller hemming](https://library.e.abb.com/public/a0f56f49c2ad5cd848257c760060048c/AMS_News_201210-1.pdf) |
+| 5 to 10 percent of bodies repainted, 90 to 95 percent right first time | [NIST, paint processes from an automotive OEM perspective](https://www.nist.gov/document/nichols-paintmaterialsandprocessesfromanautomotiveoempersppdf) |
+| 48-second engine assembly and machining cycles | [Toyota Deeside](https://www.themanufacturer.com/articles/sector-focus-automotive-toyota-deeside/), [Opel Kaiserslautern](https://library.e.abb.com/public/111a4a94a8cf0433c1256ef4004d6b80/24-31%20ENG%209903.pdf) |
+| Robots for the cockpit, glass, adhesive, seats and front end in final assembly | [Hyundai Alabama](https://wardsauto.com/hyundai/hyundai-boosts-fortunes-of-alabama-capital) |
+
+**Training failure.** A framing clamp gives out twelve minutes into each shift, so the first thing a new person sees is a repair.
+
+**Wear.**
+
+- The caps of every spot welding robot wear by the weld. Tip dressing every ten bodies lowers the wear, and past the warning level some welds come out weak.
+- Cutting tools wear part by part, and past most of their life the bores they cut drift.
+- Dies heat and gall, contact tips wear, paint bells foul, electrocoat baths drift and nutrunners drift out of calibration.
+- Each raises its warning while the machine still runs.
+- The press line's main drive bearing vibration rises toward the ISO 20816-3 zone limits.
 
 ## Roles
 
-Nine people are on the car plant's shift. `src/plant/sim/roles.ts` holds what each role may do and see. The People panel shows the same table.
+Seventeen people are on the car plant's shift: an operator for each shop or pair of shops, a team leader, four maintenance technicians, two quality inspectors, a shift supervisor, a plant engineer and an administrator. `src/plant/sim/roles.ts` holds what each role may do and see. The People panel shows the same table.
 
 | Role | Does | Sees |
 | --- | --- | --- |
@@ -173,14 +195,17 @@ When the simulated crew is on, it plays every role except the one you act as. Wh
   - the engine;
   - the repair loop and role limits;
   - safety cells;
-  - quality;
+  - quality, and what each inspection can see;
   - a plant measured in litres.
+
+  `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan. `src/plant/view/*.test.ts*` cover the floor map's layout, the overview's words and the station panel.
 
   Run them with `npx vitest run src/plant`.
 - The `plant` journey of the [design acceptance gate](design-acceptance-gate.md) (`e2e/journeys/plant.ts`) runs a shift in the browser. It covers:
   - the framing fault answered with the crew, while the cells before it block and the line after it starves;
   - a welding robot's wear warning, with its alarm, planned work order and signal;
-  - a station's faceplate naming the part it makes, its process and its robots;
+  - a station from every shop on the floor map;
+  - a station's faceplate naming the parts it makes and fits, its process, and its robots with their makes and models;
   - a drilled repair played in every role;
   - a robot cell's guard;
   - the quality inspector's rejects and the shift figures;
