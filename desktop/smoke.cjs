@@ -93,7 +93,7 @@ async function openBundle(window, appName, bundle) {
   console.log(`${appName} opened an exported bundle in a new workspace`);
 }
 
-module.exports = async function runSmoke(window, appName) {
+module.exports = async function runSmoke(window, appName, { packaged = false } = {}) {
   await waitForSelector(window, '.precision-app [role="toolbar"]');
   if (process.env.MECHAFLOW_SMOKE_IMPORT) return openBundle(window, appName, process.env.MECHAFLOW_SMOKE_IMPORT);
   const viewport = await window.webContents.executeJavaScript(
@@ -119,7 +119,9 @@ module.exports = async function runSmoke(window, appName) {
       if (refused.status !== 401) throw new Error('the solver answered ' + refused.status + ' without the token');
     `);
     console.log(`${appName} reached the solver with the launch token and was refused without it`);
-  } else if (process.env.CI) {
+  } else if (process.env.CI && !packaged) {
+    // CI installs the backend, so a launcher that started no solver there is a fault. The installed
+    // app has no launcher and carries no solver, so there is nothing for it to have started.
     throw new Error('The launcher did not start the solver, so the launch token was not exercised. Install the backend with: pip install -e .');
   }
 
