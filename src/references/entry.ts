@@ -103,7 +103,7 @@ export function readAttachedFile(value: unknown): AttachedFile | null {
 
 /** Shipped with the app and read-only: the project's own advisory rules, the sources
  * the standard-parts library takes its figures from, and the vehicle regulations and
- * standards the analysis registry points at. */
+ * standards that the analysis registry and docs/car-figures.md cite. */
 export const seedEntries: ReferenceEntry[] = [
   ...advisoryRules.map(rule => ({
     kind: 'advisory-rule',

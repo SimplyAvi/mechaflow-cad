@@ -59,6 +59,8 @@ const catalog: Readonly<Record<Quantity, Readonly<Record<string, Unit>>>> = {
     'L': unit('L', 1e6, ['l', 'liter', 'liters', 'litre', 'litres']),
     'in³': unit('in³', INCH ** 3, ['in3', 'cuin']),
     'ft³': unit('ft³', FOOT ** 3, ['ft3', 'cuft']),
+    // The US liquid gallon, 231 cubic inches.
+    gal: unit('gal', 231 * INCH ** 3, ['gallon', 'gallons', 'usgal']),
   },
   mass: {
     g: unit('g', 0.001, ['gram', 'grams']),

@@ -120,7 +120,7 @@ function shaftParts(assembly: AssemblyDocument, rebuilt: Rebuilt | undefined) {
 const designationFor = (diameterMm: number | undefined, standard: string, sizedBy = 'shaft') => diameterMm === undefined ? `${standard}, sized by its ${sizedBy}` : standard;
 
 /** A spreadsheet must not run a part's name as a formula. */
-const cell = (value: string | number): string => {
+export const csvCell = (value: string | number): string => {
   const text = String(value), safe = typeof value === 'string' && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
@@ -141,5 +141,5 @@ export function bomCsv(bom: Bom, harness: readonly HarnessLine[] = [], worn = fa
     line.made ? 'make' : 'buy', line.made?.process ?? '', line.made?.material ?? '',
   ]);
   const note = worn ? [header.map(title => title === 'Name' ? WORN_NOTE : '')] : [];
-  return [header, ...rows, ...harnessRows(harness), ...note].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
+  return [header, ...rows, ...harnessRows(harness), ...note].map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

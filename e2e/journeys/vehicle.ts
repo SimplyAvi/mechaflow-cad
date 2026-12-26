@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import type { Journey, Step, StepContext } from '../gate/types';
+import { parseCsv } from '../../src/csv';
 import * as shared from './shared';
 
 /* The second domain (decision D8): the same front door, part tree, proposal queue and report,
@@ -279,6 +280,195 @@ const sourcing: Step = {
   },
 };
 
+/* The MF-1 car in the car lab: its whole parts list, which a plant builds from, its engine and its controls. */
+
+const carSystems = ['Body and closures', 'Suspension and steering', 'Brakes', 'Wheels and tires', 'Engine', 'Clutch, gearbox and drive shafts',
+  'Fuel system', 'Exhaust and emissions', 'Cooling and climate', 'Electrical system', 'Driver and service controls', 'Interior and safety', 'Fluids'];
+
+type CarLabStep = 'The car and its parts' | 'Engine' | 'Drive it' | 'Service';
+const carLabStep = (lab: Locator, step: CarLabStep): Locator => lab.getByRole('navigation', { name: 'Car lab steps' }).getByRole('button', { name: step });
+const goToStep = async ({ expect }: StepContext, lab: Locator, step: CarLabStep): Promise<void> => {
+  await carLabStep(lab, step).click();
+  await expect(carLabStep(lab, step)).toHaveAttribute('aria-current', 'step');
+};
+
+/** The car lab opens at its first step. */
+const openCarLab = async ({ page, expect }: StepContext): Promise<Locator> => {
+  await shared.ribbonTab(page, 'Analyze');
+  await shared.documentCommand(page, 'Car lab').click();
+  const lab = page.getByRole('region', { name: 'Car lab' });
+  await expect(carLabStep(lab, 'The car and its parts')).toHaveAttribute('aria-current', 'step');
+  return lab;
+};
+
+/** The figures of a list of them, by label: the figure alone, without the note under it. */
+const figuresIn = (scope: Locator): Promise<Record<string, string>> => scope.locator('dt').evaluateAll(terms => Object.fromEntries(terms.map(term =>
+  [term.textContent!.trim(), term.nextElementSibling!.firstChild!.textContent!.trim()])));
+
+interface ScreenLine { system: string; number: string; name: string; quantity: number; lineKg: number; material: string; process: string; source: string }
+
+/** Every line of the parts list as it reads on screen, system by system. */
+const screenLines = async (lab: Locator): Promise<ScreenLine[]> => {
+  const lines: ScreenLine[] = [];
+  for (const system of carSystems) {
+    const rows = await lab.getByRole('table', { name: `Parts of ${system}`, exact: true }).locator('tbody tr').evaluateAll(found =>
+      found.map(row => [...row.children].map(cell => (cell as HTMLElement).innerText.trim())));
+    // A row of one cell names the assembly the rows under it belong to.
+    for (const cells of rows.filter(row => row.length > 1)) {
+      lines.push({ system, number: cells[0], name: cells[1].split('\n')[0], quantity: Number(cells[2]), lineKg: Number(cells[4].replace(/,/g, '')),
+        material: cells[5], process: cells[6], source: cells[7] });
+    }
+  }
+  return lines;
+};
+// A list of terms has no role of its own to find it by.
+const partTotals = (lab: Locator): Locator => lab.locator('dl[aria-label="Parts list totals"]');
+const kilograms = (shown: string): number => Number(shown.replace(/,/g, '').replace(/ kg$/, ''));
+
+const partsList: Step = {
+  id: 'car.parts-list',
+  title: 'The car lab’s first step lists every part of the MF-1 car by system, with totals that add up and its design decisions; later steps list its controls, warning lights and service points',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    const lines = await screenLines(lab);
+    for (const line of lines) {
+      expect(line.quantity, line.number).toBeGreaterThan(0);
+      expect(line.lineKg, line.number).toBeGreaterThan(0);
+      for (const word of [line.name, line.material, line.process]) expect(word, line.number).not.toBe('');
+      expect(['Make', 'Buy'], line.number).toContain(line.source);
+    }
+    expect(new Set(lines.map(line => line.number)).size).toBe(lines.length);
+    const totals = await figuresIn(partTotals(lab));
+    expect(Number(totals.Lines)).toBe(lines.length);
+    expect(Number(totals.Pieces)).toBe(lines.reduce((sum, line) => sum + line.quantity, 0));
+    // Each line is shown to three figures and the total to four, so they agree to within a kilogram.
+    expect(Math.abs(kilograms(totals['Curb mass']) - lines.reduce((sum, line) => sum + line.lineKg, 0))).toBeLessThan(1);
+
+    const decisions = lab.getByRole('list', { name: 'Design decisions' }).getByRole('listitem');
+    await expect(decisions.first()).toBeVisible();
+    for (const decision of await decisions.all()) await expect(decision).toContainText('Also weighed: ');
+    await expect(decisions.filter({ hasText: 'Drive-by-wire' })).toContainText('brake');
+
+    await goToStep(context, lab, 'Drive it');
+    const driver = lab.getByRole('list', { name: 'Driver controls' });
+    for (const control of ['Accelerator pedal with two position sensors', 'Brake pedal and pedal box with brake light switch', 'Clutch pedal with position sensor',
+      'Gear lever and shifter with cables', 'Steering wheel with cruise control and audio switches', 'Start button with immobilizer reader',
+      'Electric parking brake switch', 'Hazard warning switch and center switches', 'Instrument cluster with warning lights and service reminder']) {
+      await expect(driver.getByRole('heading', { name: control, exact: true })).toBeVisible();
+    }
+    const lights = lab.getByRole('table', { name: 'Warning lights' }).getByRole('row');
+    await expect(lights.filter({ hasText: 'Oil pressure' }).first()).toContainText('Oil pressure switch');
+    await expect(lights.filter({ hasText: 'Reduced engine power' })).toContainText('Accelerator pedal with two position sensors');
+    // Every light names at least one part that turns it on.
+    for (const row of (await lights.all()).slice(1)) expect((await row.getByRole('cell').last().innerText()).trim()).not.toBe('');
+    await goToStep(context, lab, 'Service');
+    await expect(lab.getByRole('list', { name: 'Service points' }).getByRole('heading', { name: 'On-board diagnostics connector, SAE J1962' })).toBeVisible();
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await expect(lab).toBeHidden();
+    await expect(page.getByRole('main', { name: '3D workspace' })).toBeVisible();
+  },
+};
+
+const partsDownload: Step = {
+  id: 'car.parts-download',
+  title: 'The parts list downloads as CSV and JSON holding the same lines as the screen, with the design name and version, which finishes the first step',
+  run: async (context) => {
+    const { page, expect, outputPath } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    const shown = await screenLines(lab);
+    const save = async (button: string, file: string): Promise<string> => {
+      const download = page.waitForEvent('download');
+      await lab.getByRole('button', { name: button }).click();
+      const saved = await download;
+      expect(saved.suggestedFilename()).toBe(file);
+      await saved.saveAs(outputPath(file));
+      return readFileSync(outputPath(file), 'utf8');
+    };
+
+    const [header, ...rows] = parseCsv(await save('Download CSV', 'mf-1-v1-parts.csv'));
+    await expect(lab.getByRole('status')).toHaveText('Downloaded mf-1-v1-parts.csv');
+    const column = (name: string) => header.indexOf(name);
+    expect(rows).toHaveLength(shown.length);
+    rows.forEach((row, index) => {
+      const line = shown[index];
+      expect(row[column('Number')]).toBe(line.number);
+      expect(row[column('Name')]).toBe(line.name);
+      expect(row[column('System')]).toBe(line.system);
+      expect(Number(row[column('Quantity')]), line.number).toBe(line.quantity);
+      expect(row[column('Material')], line.number).toBe(line.material);
+      // The screen reads the steps as a sentence, "Sand casting, then machining"; the file keeps each name, "Sand casting then Machining".
+      expect(row[column('Process')].toLowerCase(), line.number).toBe(line.process.replace(/, then /g, ' then ').toLowerCase());
+      expect(row[column('Make or buy')], line.number).toBe(line.source.toLowerCase());
+      // The file keeps grams; the screen shows three figures.
+      expect(Math.abs(Number(row[column('Line mass (kg)')]) - line.lineKg), line.number).toBeLessThanOrEqual(line.lineKg * 0.005);
+      for (const cell of row) expect(cell, line.number).not.toMatch(/^[=+\-@]/);
+    });
+
+    const json = JSON.parse(await save('Download JSON', 'mf-1-v1-parts.json')) as {
+      design: string; name: string; version: number; totals: { lines: number; pieces: number; massKg: number };
+      parts: { number: string; quantity: number; lineMassKg: number }[];
+    };
+    expect([json.design, json.name, json.version]).toEqual(['mf1', 'MF-1', 1]);
+    expect(json.parts.map(part => part.number)).toEqual(shown.map(line => line.number));
+    expect(json.parts.map(part => part.quantity)).toEqual(shown.map(line => line.quantity));
+    expect(json.totals.lines).toBe(shown.length);
+    expect(json.totals.pieces).toBe(shown.reduce((sum, line) => sum + line.quantity, 0));
+    const totals = await figuresIn(partTotals(lab));
+    expect(Math.round(json.totals.massKg)).toBe(kilograms(totals['Curb mass']));
+    // Downloading the list is what finishes the first step.
+    await expect(carLabStep(lab, 'The car and its parts')).toHaveAccessibleName(/, done/);
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
+const engineSheet: Step = {
+  id: 'car.engine-sheet',
+  title: 'Next leads to the engine step, which shows the MF16 design, what follows from its geometry, its valve timing as the cams turn, and its parts in assemblies',
+  run: async (context) => {
+    const { expect } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    await lab.getByRole('button', { name: 'Next: Engine' }).click();
+    await expect(carLabStep(lab, 'Engine')).toHaveAttribute('aria-current', 'step');
+    await expect(lab.getByRole('heading', { name: 'Engine', exact: true, level: 3 })).toBeFocused();
+    await expect(carLabStep(lab, 'Engine')).not.toHaveAccessibleName(/, done/);
+    const figures = await figuresIn(lab);
+    // Bore 79 mm and stroke 81.5 mm: four cylinders of π/4 × 79² × 81.5 mm³ make 1,598 cm³.
+    expect(figures).toMatchObject({
+      Cylinders: '4', Bore: '79 mm', Stroke: '81.5 mm', Displacement: '1,598 cm³', 'Connecting rod': '131 mm', 'Compression ratio': '11.5 to 1',
+      'Firing order': '1-3-4-2', Valves: '4 a cylinder', 'Intake valves': '30 mm', 'Exhaust valves': '25 mm', Redline: '6,500 rpm',
+      // 2 × 81.5 mm × 6,500 / 60 s.
+      'Mean piston speed at the redline': '17.7 m/s',
+    });
+    expect(figures.Fuel).toContain('E10 gasoline');
+
+    const timing = lab.getByRole('figure', { name: /Intake open/ });
+    await expect(timing.getByRole('img')).toHaveAccessibleName(/intake opens 5° before top dead center and closes 55° after bottom dead center/);
+    await expect(timing.locator('strong')).toHaveText('10°');
+    await timing.getByRole('slider', { name: /Intake cam advance/ }).fill('50');
+    await timing.getByRole('slider', { name: /Exhaust cam retard/ }).fill('40');
+    // Intake opens 5 + 50° before top center, exhaust closes 5 + 40° after it.
+    await expect(timing.locator('strong')).toHaveText('100°');
+    await expect(timing.getByRole('img')).toHaveAccessibleName(/intake opens 55° before top dead center and closes 5° after bottom dead center/);
+    await expect(carLabStep(lab, 'Engine')).toHaveAccessibleName(/, done/);
+
+    const assemblies = lab.getByRole('table', { name: 'Engine assemblies' });
+    const named = await assemblies.locator('tbody th').allTextContents();
+    expect(named).toEqual(['Block and crankshaft', 'Pistons and connecting rods', 'Cylinder head and valves', 'Timing drive', 'Lubrication', 'Engine cooling',
+      'Air intake', 'Fuel injection, ignition and engine control', 'Alternator, starter and belt', 'Mounts and covers']);
+    const inAssemblies = Number(await assemblies.locator('tfoot td').first().textContent());
+
+    await lab.getByRole('button', { name: 'Back' }).click();
+    await expect(carLabStep(lab, 'The car and its parts')).toHaveAttribute('aria-current', 'step');
+    const engineLines = (await screenLines(lab)).filter(line => line.system === 'Engine');
+    expect(inAssemblies).toBe(engineLines.length);
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
 export const vehicle: Journey = {
   id: 'car',
   title: 'Car that has to reach a top speed',
@@ -308,4 +498,14 @@ export const vehicle: Journey = {
     shared.optionalPurpose('car'),
     shared.loft('car', 'Body shell'),
   ],
+};
+
+/**
+ * The MF-1 car in the car lab, which CI runs as a job of its own so the car journey keeps its room. Every step here
+ * starts its own car, so none needs what another journey left behind.
+ */
+export const carLab: Journey = {
+  id: 'car-lab',
+  title: 'MF-1 car in the car lab: parts list, download and engine',
+  steps: [partsList, partsDownload, engineSheet],
 };

@@ -451,7 +451,7 @@ describe('cut, hole, fillet and chamfer in the workspace', () => {
     expect(tabs()).toEqual(['Features', 'Sketch*', 'Analyze']);
     expect(groups()).toEqual({ Sketch: ['New sketch', 'Edit sketch'], Draw: ['Line', 'Rectangle', 'Circle', 'Arc', 'Polygon'], Body: ['Measure arm'] });
     fireEvent.click(commands().getByRole('tab', { name: 'Analyze' }));
-    expect(groups()).toEqual({ Studies: ['Study', 'Analyses'], Check: ['Checks'], Rationale: ['Decisions', 'Report'] });
+    expect(groups()).toEqual({ Studies: ['Study', 'Analyses', 'Car lab'], Check: ['Checks'], Rationale: ['Decisions', 'Report'] });
 
     command('New assembly');
     expect(tabs()).toEqual(['Assembly*', 'Analyze']);

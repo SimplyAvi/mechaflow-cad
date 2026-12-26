@@ -1,0 +1,268 @@
+# MF-1 car figures
+
+MF-1 is the sample car this project designs and simulates: a five-door compact hatchback with MF16, a 1.6 litre naturally aspirated port-injected inline-4, a six-speed manual transaxle and front-wheel drive. This page collects the published figures its design and simulation start from, each with its source.
+
+Nothing here was measured on a car. A *derived* figure is arithmetic on the cited ones, shown in its note. A note that says *search summary* means the page itself was not read, only a search result quoting it; treat those as unconfirmed. *Read again* marks a figure checked on its source while this page was written. Where two sources disagree, the row says so and [Where sources disagree](#where-sources-disagree) says which value the design uses and why.
+
+The regulations and standards cited here are also read-only entries of the [reference index](reference-index.md), in `data/vehicle-references.seed.json`. They are pointers, not findings that one applies or is met. Units follow [units](units.md): N·m, kW, mm, kg, °C.
+
+## Comparable engines
+
+None of these is MF16. They bracket what a production 1.6 litre port-injected engine gives.
+
+The engine simulation aims MF16 at 88 kW near 6000 rpm and 155 N·m near 4000 rpm, with a peak brake thermal efficiency near 36 %. These are targets for the simulation, not results: they were set so that MF16's mean effective pressure, 11.0 bar at peak power and 12.2 bar at peak torque, sits inside the comparables' range below. The figures on this page derived from 88 kW, 155 N·m or 36 % derive from these targets.
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| Toyota 3ZZ-FE bore × stroke | 79.0 × 81.5 | mm | [Toyota ZZ engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZZ_engine) | 1598 cc, the same bore and stroke as MF16. Read again. |
+| Toyota 3ZZ-FE power, torque | 81 at 6000 rpm; 150 at 4400 rpm | kW; N·m | [Toyota ZZ engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZZ_engine) | Read again. Built 2000 to 2012. |
+| Toyota 1ZZ-FE valves (1.8 L sibling, same 79.0 mm bore) | intake 32.0, exhaust 27.5; lift 9.3 and 8.4 | mm | [motorreviewer, Toyota 1ZZ-FE](https://www.motorreviewer.com/engine.php?engine_id=160) | Read again. 0.41 and 0.35 of bore (derived). |
+| Toyota 1ZR-FE bore × stroke | 80.5 × 78.5 | mm | [Toyota ZR engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZR_engine) | 1598 cc. Read again. |
+| Toyota 1ZR-FE compression ratio | 10.2 | :1 | [Toyota ZR engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZR_engine) | Read again. |
+| Toyota 1ZR-FE power, torque | 91 at 6400 rpm; 153 at 5200 rpm | kW; N·m | [Toyota ZR engine (Wikipedia)](https://en.wikipedia.org/wiki/Toyota_ZR_engine) | Read again; net rating. |
+| Toyota ZR cam phaser range | 55 intake, 40 exhaust | ° crank | [toyota-club.net, ZR engines](https://toyota-club.net/files/faq/12-11-01_faq_zr-engine_eng.htm) | Search summary; the page now answers 404 and the web archive holds no copy. Not used by the design. |
+| Hyundai Gamma 1.6 MPi bore × stroke | 77.0 × 85.4 | mm | [Hyundai Gamma engine (Wikipedia)](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine) | 1591 cc. |
+| Hyundai Gamma 1.6 MPi compression ratio | 10.5; 11.0 for a later version | :1 | [Hyundai Gamma engine (Wikipedia)](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine) | The page's table and text disagree. |
+| Hyundai Gamma 1.6 MPi power, torque | 97 to 99 at 6300 rpm; 157 at 4850 rpm | kW; N·m | [Hyundai Gamma engine (Wikipedia)](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine) | Text gives 123 to 134 PS at 6000 to 6300 rpm and 151 to 157 N·m. Dual cam phasers. |
+| VW EA211 1.6 MPI power, torque | 81 at 5800 rpm; 155 at 3800 to 4000 rpm | kW; N·m | [Volkswagen EA211 engine (Wikipedia)](https://en.wikipedia.org/wiki/Volkswagen_EA211_engine) | 76.5 × 86.9 mm seen only in a list row; it gives 1598 cc (derived), so it fits the 1.6. Compression 10.5 from one page. |
+| Honda L15 bore × stroke, compression | 73.0 × 89.4; 10.4 to 10.8 | mm; :1 | [Honda L engine (Wikipedia)](https://en.wikipedia.org/wiki/Honda_L_engine) | 1497 cc; 10.4 for L15A, 10.8 for i-DSI. |
+| Toyota 2NR-FKE bore × stroke, compression | 72.5 × 90.6; 13.5 | mm; :1 | [toyota-club.net, NR engines](https://toyota-club.net/files/faq/13-01-01_faq_nr-engine_eng.htm) | 1496 cc, run on a late-closing intake cycle. |
+| Toyota 2NR-FKE power, torque | 80 (109 PS) at 6000 rpm; 136 at 4400 rpm | kW; N·m | [toyota-club.net, NR engines](https://toyota-club.net/files/faq/13-01-01_faq_nr-engine_eng.htm) | Japanese rating on RON 91 fuel. |
+| Mean effective pressure at peak torque | MF16 target 12.2; comparables 11.4 to 12.4 | bar | [ZZ](https://en.wikipedia.org/wiki/Toyota_ZZ_engine), [ZR](https://en.wikipedia.org/wiki/Toyota_ZR_engine), [Gamma](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine), [EA211](https://en.wikipedia.org/wiki/Volkswagen_EA211_engine), [NR](https://toyota-club.net/files/faq/13-01-01_faq_nr-engine_eng.htm) | Derived: 4π·T / displacement. 2NR-FKE 11.4, 3ZZ-FE 11.8, 1ZR-FE 12.0, EA211 12.2, Gamma 12.4. |
+| Mean effective pressure at peak power | MF16 target 11.0; comparables 10.1 to 11.6 | bar | [ZZ](https://en.wikipedia.org/wiki/Toyota_ZZ_engine), [ZR](https://en.wikipedia.org/wiki/Toyota_ZR_engine), [Gamma](https://en.wikipedia.org/wiki/Hyundai_Gamma_engine), [EA211](https://en.wikipedia.org/wiki/Volkswagen_EA211_engine) | Derived: 120·P / (displacement · rpm). 3ZZ-FE 10.1, EA211 10.5, 1ZR-FE 10.7, Gamma 11.6. |
+
+## Engine efficiency
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| Toyota 2NR-FKE peak brake thermal efficiency | 38 | % | [MONOist, Corolla engine article](https://monoist.itmedia.co.jp/mn/spv/1503/31/news034_2.html) | Search summary only; compression 13.5. |
+| Toyota Dynamic Force 2.0 L peak brake thermal efficiency | 40 | % | [Toyota TNGA powertrain](https://global.toyota/en/mobility/tnga/powertrain2018/engine/) | Direct and port injection, compression 13.0. An upper bound for MF16, not a match. |
+| Brake specific fuel consumption at 36 % on E10 | about 242 | g/kWh | [Directive (EU) 2018/2001, Annex III](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32018L2001) | Derived: 3600 / (0.36 × 41.3 MJ/kg). On 43 MJ/kg petrol it is 233. No maker publishes one for a 1.6 L port-injected engine. |
+
+## Engine model coefficients
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| Chen-Flynn friction, Reitz set | FMEP = C + PF·Pmax + MPSF·Sp + MPSSF·Sp²; C 0.25, PF 0.005, MPSF 0.1, MPSSF 0 | bar; Pmax in bar, Sp in m/s | [Reitz, Princeton CEFRC 2018, hour 3](https://cefrc.princeton.edu/sites/g/files/toruqf1071/files/reitz_princeton-day1-hour3-2018.pdf) | Cites SAE 650733. Tuning constants per engine. MF16's Sp is 16.3 m/s at 6000 rpm and 17.7 at 6500 (derived: 2 · stroke · rpm / 60). |
+| Chen-Flynn friction, x-engineer set | FMEP = A + B·Pmax + C·Sf + D·Sf²; A 0.3, B 0.006, C 0.05, D 0.00085; Sf = ω·S/2 | bar; Pmax in bar, Sf in m/s (ω in rad/s, S the stroke in m) | [x-engineer, FMEP](https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/) | The same form on a speed factor instead of mean piston speed: Sf is π/2, about 1.57, times Sp. MF16's Sf is 17.1 m/s at 4000 rpm (derived). See below. |
+| Pumping mean effective pressure | 0.4 | bar | [Reitz, Princeton CEFRC 2018, hour 3](https://cefrc.princeton.edu/sites/g/files/toruqf1071/files/reitz_princeton-day1-hour3-2018.pdf) | A model input at one point, not a speed correlation. |
+| Full-load total friction, spark ignition | 0.97 + 0.15·(N/1000) + 0.05·(N/1000)² | bar; N in rpm | [Engine-Simulation issue 36](https://github.com/thegoodcorg/Engine-Simulation/issues/36) | Second-hand from one place, which attributes it to Heywood eq. 13.15; the textbook was not read. 1.87 bar at 3000 rpm, 3.67 at 6000 (derived). |
+| Sandoval-Heywood friction | component model: rings, crank, valve train, pumping, accessories | — | [SAE 2003-01-0725](https://saemobilus.sae.org/papers/improved-friction-model-spark-ignition-engines-2003-01-0725) | Abstract only; coefficients not read. |
+| Wiebe burn shape | a 5, m 2; duration 40 to 80 | 1; ° crank | [Shivapuji and Dasappa 2013](https://cgpl.iisc.ac.in/dasappa/img/pdf/journals/Experiments%20and%20zero%20D%20modeling%20studies%20using%20specific%20Wiebe%20coefficients%20for%20producer%20gas%20as%20fuel.pdf) | Called typical for hydrocarbon fuels. |
+| Wiebe a for a chosen end of burn | 2.3026 for 90 %; 6.9078 for 99.9 % | 1 | [Alam 2021](https://depcik.ku.edu/sites/depcik/files/images/Alam2021.pdf) | Search summary. a = −ln(1 − burned fraction), so a 5 is 99.3 % burned. |
+| Wiebe fitted to a supercharged gas engine | a 10.2 to 18.8, m 1.87 to 2.53; about 80 | 1; ° crank | [Palermo, combustion modelling](https://iris.unipa.it/bitstream/10447/562835/4/innovative_MFB_function-revised.pdf) | Other fuel and boost; shows the spread of fitted values. |
+| Woschni heat transfer | h = 3.26·D^−0.2·p^0.8·T^−0.53·w^0.8; w = C1·Sp + C2·(Vd·T1/(p1·V1))·(p − pmot); C1 6.18 gas exchange, 2.28 otherwise; C2 0 compression, 0.00324 combustion and expansion | W/(m²·K); D in m, p in kPa, T in K; C2 in m/(s·K) | [libICEpost Woschni model](https://libice-post.readthedocs.io/en/latest/autoapi/libICEpost/src/engineModel/HeatTransferModel/Woschni/index.html) | C1 confirmed in [Colorado State engine heat transfer notes](https://www.engr.colostate.edu/~allan/heat_trans/page7a/page7a.html). Swirl adds 0.417 or 0.308 × swirl ratio to C1. |
+| Douaud-Eyzat ignition delay | τ = 17.68·(ON/100)^3.402·p^−1.7·exp(3800/T) | ms; p in atm, T in K | [SAE 780080](https://saemobilus.sae.org/papers/four-octane-number-method-predicting-anti-knock-behavior-fuels-engines-780080) | Search summaries only; the paper is sold. Used with the Livengood-Wu integral; fitted on octane 80 to 100. |
+
+## Body and aerodynamics
+
+The VW Golf VIII is the closest published match: 4284 × 1789 × 1456 mm on a 2636 mm wheelbase, against MF-1's 4300 × 1790 × 1450 on 2640.
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| Golf VIII drag coefficient | 0.275 | Cd | [Volkswagen Golf Mk8 (Wikipedia)](https://en.wikipedia.org/wiki/Volkswagen_Golf_Mk8) | Golf VII 0.29 on the same page. |
+| Golf VIII drag area | 0.61 | m² | [Volkswagen Golf Mk8 (Wikipedia)](https://en.wikipedia.org/wiki/Volkswagen_Golf_Mk8) | MF-1's 0.29 × 2.21 is 0.64 (derived). |
+| Golf VIII frontal area | 2.21 | m² | [Volkswagen newsroom, Golf technical data (web archive copy of 6 February 2026)](https://web.archive.org/web/20260206201946/https://www.volkswagen-newsroom.com/en/the-new-golf-international-vehicle-presentation-5609/the-technical-data-of-the-new-golf-5626) | Read again on the archived copy; the live page now answers 404. The same table gives Cd 0.275 and 4284 × 1789 × 1456 mm. 0.275 × 2.21 = 0.61 matches the drag area. |
+| Golf VIII kerb mass | 1255 to 1465 | kg | [Volkswagen Golf Mk8 (Wikipedia)](https://en.wikipedia.org/wiki/Volkswagen_Golf_Mk8) | By engine. MF-1's 1250 is at the light end. |
+| Drag rating method | Cd = 0.16 + 0.0095 × (sum of nine zone ratings) | Cd | [hpwizard, vehicle aerodynamics](https://hpwizard.com/aerodynamics.html) | After Fenton, 1996, and the MIRA method ([SAE 690189](https://saemobilus.sae.org/content/690189), about ±7 %). The zone ratings are drawings, not text. |
+| Drag rating wheel term | C·(W/D)² / ((W/D)² + 0.02) per wheel; C 0.0134 full fender to 0.1100 open wheel | Cd per wheel | [hpwizard, vehicle aerodynamics](https://hpwizard.com/aerodynamics.html) | W/D is about 0.324 for 205/55 R16 (derived). |
+| Drag budget of an older car | forebody 0.055, afterbody 0.14, underbody 0.06, skin 0.025, wheels 0.09, cooling 0.035, trim 0.03; total 0.435; floor 0.195 | Cd | [hpwizard](https://hpwizard.com/aerodynamics.html), after Wong, *Theory of Ground Vehicles*, 1993 | Cars of the 1970s and 1980s; a budget to start from. |
+| Wheels and wheelhouses | about 25 | % of drag | [Chalmers publication 185950](https://research.chalmers.se/publication/185950/file/185950_Fulltext.pdf) | Search summary. |
+| Sealing the grille | up to −4.6 | % of drag area | [SAE 2019-01-0644 (PMC7153308)](https://pmc.ncbi.nlm.nih.gov/articles/PMC7153308/) | Full-scale rolling-road tunnel, sedans and crossovers. Closing grille shutters gives less. |
+| Underbody panels | removing them +2.1 to +4.9; smooth panels −3.2 | % of drag area | [SAE 2019-01-0644 (PMC7153308)](https://pmc.ncbi.nlm.nih.gov/articles/PMC7153308/) | Same tests. |
+| Best combined add-ons | 6 to 8 | % of drag area | [SAE 2021-01-0943](https://saemobilus.sae.org/content/2021-01-0943) | Search summary: ride height control, underbody panels and grille shutters. Air curtains about 1 %. |
+| Rear wheel skirts, Audi A3 | −0.006 from 0.316 | Cd | [EcoModder forum](https://ecomodder.com/forum/showthread.php/more-data-smooth-wheel-covers-effectiveness-38315-print.html) | Forum, one source. |
+| Flat covers on spoked wheels | −3.3 | % of Cd | [EcoModder forum](https://ecomodder.com/forum/689871-post22.html) | Forum, one source, a 1985 car. |
+
+## Tires and rolling resistance
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| EU label rolling resistance classes, passenger car tires | A ≤ 6.5; B 6.6 to 7.7; C 7.8 to 9.0; D 9.1 to 10.5; E ≥ 10.6 | N/kN | [Regulation (EU) 2020/740, Annex I](https://eur-lex.europa.eu/eli/reg/2020/740/oj) | Read again. N/kN is Crr × 1000. A laboratory figure; road Crr is higher. |
+| Simulator rolling resistance | 0.007 | Crr | [Regulation (EU) 2020/740, Annex I](https://eur-lex.europa.eu/eli/reg/2020/740/oj) | A low rolling resistance tire is class A or B; 0.007 sits on that boundary. |
+| 205/55 R16 nominal diameter, circumference | about 632; about 1985 | mm | [MVW wheel circumference calculator](https://www.mvwautotechniek.nl/en/wheel-circumference-calculator) | From nominal sizes; sidewall 112.75 mm. |
+| 205/55 R16 dynamic rolling radius | 305 to 310; the simulator uses 310 | mm | [MVW loaded circumference calculator](https://www.mvwautotechniek.nl/en/afrolomtrek-calculator/) | From a calculator's loaded diameter, 616.9 mm. No tire maker data book found. |
+| 205/55 R16 tire mass | 8.4 to 9.6 | kg | [tiresize.com, Pirelli Cinturato P7 205/55R16](https://tiresize.com/tires/Pirelli/Cinturato-P7-205-55R16.htm) | Read again: 19 lb (8.6 kg). The rest of the range is retail listings of 18.5 to 21.2 lb on Kal Tire pages that now answer 410. The design uses 8.4. |
+
+## Gearing
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| Kia Ceed 1.6 GDI six-speed | 3.77, 2.05, 1.37, 1.04, 0.84, 0.69; reverse 3.70; final 4.06 | ratio | [cars-data.com, Kia Ceed 1.6 GDI](https://www.cars-data.com/en/kia-ceed-1-6-gdi-specs/18952/tech) | Search summary; the page now redirects to one that lists no ratios. The closest naturally aspirated 1.6 set; the design uses it. |
+| Opel Astra J M32-6, 1.6 turbo | 3.82, 2.16, 1.48, 1.07, 0.88, 0.74; reverse 3.55; final 3.94 | ratio | [Vauxhall Astra J workshop manual, M32-6](https://workshop-manuals.com/vauxhall/astra-j/transmission/transaxle/manual_transmission_m32-6/specifications/manual_gearbox_specifications/) | A turbo engine. 1.4 turbo column: 3.82 to 0.61, final 4.18. |
+| Opel M32-6 dry mass | 53.5 to 55.5 | kg | [Vauxhall Astra J workshop manual, M32-6](https://workshop-manuals.com/vauxhall/astra-j/transmission/transaxle/manual_transmission_m32-6/specifications/manual_gearbox_specifications/) | The only gearbox mass found. |
+| Toyota Corolla hatchback SE manual | 3.54, 2.05, 1.37, 1.02, 0.84, 0.69; reverse 3.23 | ratio | [TrueCar, 2022 Corolla Hatchback SE](https://www.truecar.com/toyota/corolla-hatchback/2022/se-manual/specs/) | Search summary; a 2.0 L engine; final drive not listed. |
+| Ford MMT6, 2.0 diesel | final 4.071 for 1st to 4th, 2.850 for 5th, 6th and reverse | ratio | [Ford Focus workshop manual, MMT6](https://workshop-manuals.com/ford/focus_2004.75_07.2004/mechanical_repairs/3_powertrain/308_manual_transmission-transaxle_clutch_and_transfer_case/308-03d_manual_transmission-transaxle_vehicles_with_6-speed_manual_transmission_(mmt6)/specifications/) | Shows a two-stage final drive. Its 4th (0.842) and 5th (0.886) look misprinted. |
+| Road speed at 6500 rpm in 6th, Ceed set | about 270 | km/h | [cars-data.com, Kia Ceed 1.6 GDI](https://www.cars-data.com/en/kia-ceed-1-6-gdi-specs/18952/tech) | Derived with a 0.31 m radius: 6th is an overdrive, so drag and power set top speed, not the redline. 41.7 km/h per 1000 rpm. |
+
+## Brakes
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| Golf VII discs | front 288 ventilated, 22 thick; rear 272 solid, 10 thick | mm | [Volkswagen Golf 2013–2019 brake specifications](https://volkswagen-specs.pages.dev/golf/2013-2019/brakes/specs) | Unofficial. [Brembo's catalogue for the 1.4 TSI 103 kW](https://www.bremboparts.com/europe/en/catalogue/vw-golf-vii-5g1-bq1-be1-be2-1-4-tsi/000056144-1) lists ventilated fronts of 276 (24 thick) or 288 (25 thick) by brake option code, read again. |
+| Mazda3, first generation, discs | front 300; rear 279 | mm | [Mazda3 (Wikipedia)](https://en.wikipedia.org/wiki/Mazda3) | 2003 to 2008. MF-1's 280 front is in range; its rear, raised from 262 to 272, matches the Golf VII's. |
+| Golf VII stop from 100 km/h, cold | 37.3 | m | [Auto Zeitung compact class test](https://www.autozeitung.de/audi-a3-bmw-1er-ford-focus-hyundai-i30-mercedes-a-klasse-opel-astra-peugeot-308-renault-megane-vw-golf-test-185565.html) | Search summary; the article calls it long for the class. |
+| Golf VII stop from 60 mph (96.6 km/h) | 36.6 | m | [Volkswagen Golf 2013–2019 brake specifications](https://volkswagen-specs.pages.dev/golf/2013-2019/brakes/specs) | Unofficial. 120 ft. |
+| Stop from 70 mph (112.7 km/h) | Golf 58.9; Focus 56.6; Astra 58.7 | m | [Auto Express, Astra against rivals](https://www.autoexpress.co.uk/car-reviews/14232/vauxhall-astra-vs-rivals) | Search summary; different model years. |
+
+## Masses and heat
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| Ford Fusion 2013 mass by system (kerb 1560 kg) | body in white 326; closures 98; glazing 37; seats 70; dressed engine 101; transmission and driveline 106; wheels and tires 103; brakes 61; battery 14; wiring 28; fuel, cooling and mounts 133; bumpers 37 | kg | [Advanced Materials & Processes, March 2015, p. 19](https://static.asminternational.org/amp/201503/files/assets/basic-html/page-19.html) | A mid-size sedan. × 0.80 for MF-1 (derived, ±10 % or more): body in white about 260, dressed engine 81, wheels and tires 82. |
+| Coolant heat at full load, petrol | 25 to 30 % of fuel energy; brake power 28 to 35 % | % | [Heat balance slide deck](https://www.slideshare.net/slideshow/comprehensive-heat-balance-analysis-in-internal-combustion-engines/289273193) | Search summary. For MF16 at its 88 kW target: about 63 to 94 kW (derived: 88 kW ÷ 0.35 to 0.28 brake efficiency × 0.25 to 0.30). |
+| Coolant and oil heat, textbook problem | 60 of 190 | kW | [Rose-Hulman ME410, Heywood problem 3.6](https://rose-hulman.edu/ME410/PDFs/HW3-6.pdf) | About 32 % at 30 % brake efficiency. Exercise inputs, not a measurement. |
+
+## Drive cycles and fuel economy rules
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| WLTC class 3b duration, distance | 1800; 23 266 | s; m | [UN GTR No. 15, Annex 1](https://www.transportpolicy.net/wp-content/uploads/2021/08/GTR-No-15.pdf) | Parsed from the tables at 1 Hz; [DieselNet](https://dieselnet.com/standards/cycles/wltp.php) agrees. Official text: [UNECE GTRs](https://unece.org/transport/standards/transport/vehicle-regulations-wp29/global-technical-regulations-gtrs). |
+| WLTC class 3b top speed, average | 131.3; 46.5 | km/h | [UN GTR No. 15, Annex 1](https://www.transportpolicy.net/wp-content/uploads/2021/08/GTR-No-15.pdf) | Average derived. Phase tops: Low 56.5, Medium 76.6, High 97.4. |
+| WLTC class 3b phases | Low 589, Medium 433, High 455, Extra High 323 | s | [DieselNet, WLTC](https://dieselnet.com/standards/cycles/wltp.php) | Distances 3095, 4756, 7162 and 8254 m. |
+| WLTC class 3b time stopped | 242, or 234 below 0.1 km/h | s | [DieselNet, WLTC](https://dieselnet.com/standards/cycles/wltp.php) | Two definitions of a stop; see below. |
+| WLTC class 3 bounds | above 34 W/kg; class 3b if top speed ≥ 120 km/h | W/kg | [UN GTR No. 15](https://www.transportpolicy.net/wp-content/uploads/2021/08/GTR-No-15.pdf) | MF-1 at its 88 kW target and 1250 kg budget is about 70 W/kg, so class 3b. |
+| Lowest engine speed for gear choice | 1st idle; 2nd 0.9 × idle; higher idle + 0.125 × (rated − idle) | rpm | [wltp documentation](https://wltp.readthedocs.io/) | An outdated transcription of the 2014 text. For MF16, 1406 rpm in 3rd and up (derived). |
+| EPA UDDS (city) | 1369 s; 11.99 km; average 31.5, top 91.2 km/h | s; km; km/h | [EPA uddscol.txt](https://www.epa.gov/sites/default/files/2015-10/uddscol.txt) | Distance and speeds derived from the 1 Hz file. |
+| EPA FTP-75 | 1874 s driven; 17.77 km; average 34.1 km/h | s; km; km/h | [EPA dynamometer drive schedules](https://www.epa.gov/vehicle-and-fuel-emissions-testing/dynamometer-drive-schedules) | UDDS, a 10 minute soak, then its first 505 s again. Derived. |
+| EPA HWFET (highway) | 765 s; 16.51 km; average 77.6, top 96.4 km/h | s; km; km/h | [EPA hwycol.txt](https://www.epa.gov/sites/default/files/2015-10/hwycol.txt) | Derived from the file. |
+| EPA combined fuel economy | 1 / (0.55 / city + 0.45 / highway) | mpg | [40 CFR 600.002](https://www.ecfr.gov/current/title-40/part-600/section-600.002) | The formula is a reading of the definition's words. |
+| EPA label adjustment, city; highway | intercept 0.004091, slope 1.1601; intercept 0.003191, slope 1.2945 | 1 | [40 CFR 600.210-12](https://www.ecfr.gov/current/title-40/part-600/subpart-C/section-600.210-12) | Form taken as label = 1 / (intercept + slope / test value), unconfirmed. Earlier values 0.003259 and 1.1805; 0.001376 and 1.3466. |
+| EPA carbon balance | mpg = 5174×10⁴·CWF·SG / [(CWF·HC + 0.429·CO + 0.273·CO2)·(0.6·SG·NHV + 5471)] | mpg; g/mile | [40 CFR 600.113-12](https://www.ecfr.gov/current/title-40/part-600/subpart-B/section-600.113-12) | CWF carbon weight fraction, SG specific gravity, NHV net heating value of the test fuel. |
+
+## Fuel: E10, RON 95
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| Petrol, ethanol lower heating value (EU defaults) | petrol 43 and 32; ethanol 27 and 21 | MJ/kg and MJ/L | [Directive (EU) 2018/2001, Annex III](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32018L2001) | Read again. Legal defaults, not a measured E10. |
+| E10 lower heating value | 41.3 by mass; 30.9 by volume | MJ/kg; MJ/L | [Directive (EU) 2018/2001, Annex III](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32018L2001) | Derived: 90 % petrol and 10 % ethanol by volume. 3.4 % below petrol per litre. The design uses these. |
+| E10 lower heating value, measured | 41.3 to 42.1 | MJ/kg | [Energies 19(5):1118](https://doi.org/10.3390/en19051118) | Search summaries of three lab fuels; E0 43.3 there. |
+| E10 density at 15 °C | about 750 (749.6 and 753.6 measured) | kg/m³ | [Energies 19(5):1118](https://doi.org/10.3390/en19051118) | The EU E10 reference fuel for the cold test is 743 to 756 ([Regulation (EU) 2017/1151, Annex IX](https://eur-lex.europa.eu/eli/reg/2017/1151/oj), read again). |
+| E10 stoichiometric air-fuel ratio | 14.1 (14.0 to 14.1; 13.82 in one study) | kg air/kg fuel | [ACS Omega 10.1021/acsomega.9b03303](https://doi.org/10.1021/acsomega.9b03303) | Search summaries. Petrol about 14.7. |
+| CO2 per US gallon of petrol | 8887 (2.35 per litre) | g/gal | [EPA greenhouse gas rating](https://epa.gov/greenvehicles/greenhouse-gas-rating) | Not adjusted for E10. |
+| E10 CO2 per litre | about 2.26 | kg/L | [EPA greenhouse gas rating](https://epa.gov/greenvehicles/greenhouse-gas-rating) | Derived: 0.9 × 2.35 plus 0.1 × ethanol's 1.91 kg CO2/kg × 0.78 kg/L. No published E10 figure found. |
+
+## Simulation tools and licences
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| FASTSim licence | Apache-2.0 | — | [FASTSim on GitHub](https://github.com/NatLabRockies/fastsim) | Free; Python and Rust, with EPA cycles bundled. Version 3.1.0. |
+| FASTSim against measured fuel use | within 5.2 % on 16 dynamometer tests, 2.4 % RMS; 5.6 % RMS on road | % | [NREL/TP-5400-81097](https://docs.nlr.gov/docs/fy22osti/81097.pdf) | Read again. A model calibrated to one 2011 Ford Fusion, tested from −17 to +35 °C. |
+| wltp gear-choice tool licence | EUPL 1.1 or later; archived 2021 | — | [JRCSTU/wltp on GitHub](https://github.com/JRCSTU/wltp) | Free; can cross-check gear choice. |
+| EPA drive schedule files | US government work, no licence line on the page | — | [EPA dynamometer drive schedules](https://www.epa.gov/vehicle-and-fuel-emissions-testing/dynamometer-drive-schedules) | Public domain is an inference from [17 U.S.C. 105](https://www.copyright.gov/title17/92chap1.html#105). Cite the EPA address beside any copy. |
+| UN GTR No. 15 trace | no reuse licence found | — | [UNECE GTRs](https://unece.org/transport/standards/transport/vehicle-regulations-wp29/global-technical-regulations-gtrs) | Do not commit a copy of the trace; read it from the downloaded PDF at run time. DieselNet's copy is copyrighted. |
+| ISO 2575:2021 price | 204 (Amendment 1:2024, 18) | CHF | [ISO 2575:2021](https://www.iso.org/standard/68409.html) | Read again. Not needed for the simulation. |
+| SAE J1979 and J2012 price | not shown without an account | — | [SAE J2012](https://saemobilus.sae.org/standards/j2012_202509-diagnostic-trouble-code-definitions) | Free code and parameter lists are used instead. |
+
+No paid tool is needed. The licences and prices of Autonomie, ADVISOR, GT-SUITE and AVL Cruise were not looked up.
+
+## Tell-tales and driver controls
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| Red tell-tales | oil pressure, coolant temperature, charging, seat belt, hazard warning | colour | [UN Regulation No. 121, Table 1](https://www.mlit.go.jp/jidosha/un/UN_R121.pdf) | One copy, read from extracted text. Hot limits red, cold blue (§ 5.2.9). |
+| Yellow tell-tales | engine malfunction (MIL), antilock brakes, low tire pressure, low fuel, brake lining wear | colour | [UN Regulation No. 121, Table 1](https://www.mlit.go.jp/jidosha/un/UN_R121.pdf) | Airbag malfunction yellow or red. |
+| Blue and green tell-tales | high beam blue; direction indicators and front fog lamps green | colour | [UN Regulation No. 121, Table 1](https://www.mlit.go.jp/jidosha/un/UN_R121.pdf) | Brake failure, parking brake and stability control colours are left to UN Regulation No. 13-H. |
+| Colour meanings | red danger or imminent serious damage; yellow caution or malfunction; green normal; blue high beam only | — | [ISO 2575:2021 catalogue summary](https://standards.iteh.ai/catalog/standards/iso/9703c4a8-79ba-4606-8bbc-f94f76b4994a/iso-2575-2021) | Search summary; Regulation No. 121 cites the 2004 edition. |
+| Red telltales in a shared display | not cancelable while the condition lasts | — | [FMVSS 101, 49 CFR 571.101 S5.5.6](https://www.ecfr.gov/current/title-49/section-571.101) | Read again. Brake, airbag, tire pressure, stability control, high beam, turn and seat belt telltales may not share one space (S5.5.2). |
+| Throttle return to idle | 1 at 4536 kg GVWR or less; 3 in −18 to −40 °C | s | [FMVSS 124, 49 CFR 571.124 S5.3](https://www.ecfr.gov/current/title-49/subtitle-B/chapter-V/part-571/subpart-B/section-571.124) | Read again. Also after one severance or disconnection. |
+| Brake override of the throttle | brake wins when both pedals are held; a delay of about 1 | s | [77 FR 22638, 2012 proposal](https://www.govinfo.gov/content/pkg/FR-2012-04-16/html/2012-9065.htm) | [Withdrawn in 2019](https://www.govinfo.gov/content/pkg/FR-2019-05-14/html/2019-09820.htm) because every US light vehicle had it from model year 2018. Industry practice, not a rule. |
+| Pedal sensor plausibility | volts of sensor 1 − 2 × volts of sensor 2 below 0.5 | V | [Bosch Motorsport MS 6 manual](https://www.manualslib.com/manual/1174634/Bosch-Ms-6.html?page=40) | Read again; or below the limit set as UAPSCM_MAX. Sensor 2 runs at half the slope. Monitoring follows the three-level [E-Gas concept](https://nvdungx.github.io/posts/EGAS-concept/). |
+
+## Fault warnings and diagnostics
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| Brake warning: low fluid | below the maker's safe level or 1/4 of the reservoir, whichever is greater | fraction | [FMVSS 135, 49 CFR 571.135 S5.5.1](https://www.ecfr.gov/current/title-49/section-571.135) | Read again. Also on for antilock or brake control failure and parking brake applied; checked at ignition on. |
+| Brake warning: circuit pressure difference | 1.5 (218 psi) | MPa | [FMVSS 135, 49 CFR 571.135 S5.5.1](https://www.ecfr.gov/current/title-49/section-571.135) | Read again. Split service brake systems. |
+| Misfire, catalyst-damage window | 200 revolutions; limit may be set at 5 % | revolutions; % | [13 CCR 1968.2(e)(3.2.1)](https://www.law.cornell.edu/regulations/california/13-CCR-1968.2) | The MIL blinks once a second while it lasts, then stays on (e)(3.4.1). |
+| Misfire, pollutant-threshold window | 1000 revolutions; 1.5 × the FTP standards; at least 1 % | revolutions; % | [13 CCR 1968.2(e)(3.2.2)](https://www.law.cornell.edu/regulations/california/13-CCR-1968.2) | Copy of the California text. |
+| MIL colour and bulb check | amber; at least 15 with key on, engine off | s | [13 CCR 1968.2(d)(2.1)](https://www.law.cornell.edu/regulations/california/13-CCR-1968.2) | Says Check Engine or Service Engine Soon, or shows the ISO engine symbol. |
+| MIL on and off | pending code in 10 s; on if seen again next drive; off after 3 clean drives; code erased after 40 warm-ups | s; drives | [13 CCR 1968.2(d)(2.2) to (2.4)](https://www.law.cornell.edu/regulations/california/13-CCR-1968.2) | A warm-up is a coolant rise of 22.2 °C to at least 71.1 °C. |
+| Catalyst monitor threshold | 1.75 × the FTP full useful life standard | ratio | [13 CCR 1968.2(e)(1.2)](https://www.law.cornell.edu/regulations/california/13-CCR-1968.2) | Varies by category. |
+| Trouble codes | P0300 misfire; P0116, P0118, P0128 coolant; P0120 to P0123 throttle sensor A; P0171, P0172 lean and rich; P0520 to P0524 oil pressure; P0562, P0563 voltage | code | [obd-codes.com, P01](https://www.obd-codes.com/p01-codes), [P05](https://www.obd-codes.com/p05-codes), [P0300](https://www.obd-codes.com/p0300) | Free index of SAE J2012 titles; may shorten them. |
+| Overheat and correlation codes | P0217 engine overtemperature; P2135 throttle/pedal sensor A/B voltage correlation | code | [Delaware DMV code list](https://www.dmv.de.gov/vehicleservices/inspections/pdfs/dtc_list.pdf), [iATN code index](https://www.iatn.net/techmail/summaries/2012/04/index-dtc.html) | Each from one place; see below for P2135. |
+| Scan tool parameters | 0x0C rpm (256A + B)/4; 0x05 coolant A − 40 °C; 0x06 short trim (100/128)A − 100 %; 0x0B manifold A kPa; 0x0D speed A km/h; 0x11 throttle and 0x04 load 100A/255 %; 0x0E advance A/2 − 64° | per PID | [OBD-II PIDs (Wikipedia)](https://en.wikipedia.org/wiki/OBD-II_PIDs) | Reproduces SAE J1979; one source. |
+| Scan tool services | $01 live data; $02 freeze frame; $03 stored, $07 pending, $0A permanent codes; $04 clear; $06 monitor results; $08 component control; $09 vehicle data | — | [OBD-II PIDs (Wikipedia)](https://en.wikipedia.org/wiki/OBD-II_PIDs) | Readiness monitors from PID 0x01: misfire, fuel and components run all the time; catalyst, evaporative, oxygen sensor and others run when their conditions are met. |
+
+## Drivers and warnings
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| Mean takeover time from automation | 2.72 (study means 0.69 to 19.79) | s | [Liang, Calvert and van Lint 2025](https://arxiv.org/html/2507.22262v1) | Second-hand from [Zhang et al. 2019](https://repository.tudelft.nl/record/uuid:e46b9167-bb39-4ddd-b237-ed76c13d5e4c), 129 studies. Shorter with urgent, heard or felt alerts. |
+| Takeover with a combined alert | 1.95 (sight, touch and sound) against 2.42 (sight) | s | [Liang, Calvert and van Lint 2025](https://arxiv.org/html/2507.22262v1) | Yoon et al. 2019, watching video. High urgency, no task: 3.52. |
+| Adaptive cruise reaction | about 300 | ms | [NHTSA report 810981](https://www.nhtsa.gov/sites/nhtsa.dot.gov/files/810981.pdf) | Search excerpt. |
+| Drivers who ignore warnings | 20 to 25 % leave the MIL on (US); 43 % ignore critical warnings (UK) | % | [Kelley Blue Book 2024](https://www.kbb.com/car-news/study-nearly-half-of-us-drive-with-warning-light-on), [2021](https://www.kbb.com/car-news/survey-25-percent-of-you-ignore-your-check-engine-light), [Green Flag 2025](https://blog.greenflag.com/?p=13382) | Self-reported surveys. 61 % in the UK did not think it urgent; 39 % recognised the MIL. |
+
+## Service schedule
+
+From the European schedule of the Kia Gamma 1.6 MPI, a chain-driven 1.6 L port-injected engine like MF16.
+
+| Figure | Value | Unit | Source | Note |
+| --- | --- | --- | --- | --- |
+| Engine oil and filter | 15 000 or 12 | km or months | [Kia owner's manual, Gamma 1.6 MPI](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_1.html) | 10 000 km in some markets ([outside Europe](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_4.html)). |
+| Spark plugs | 60 000 | km | [Kia owner's manual, Gamma 1.6 MPI](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_1.html) | [Hyundai's 2026 SX2 manual](https://ownersmanual.hyundai.com/full_webhelp/SX2/2026/en_GN/id6dbc7a219ea.html) says 75 000; see below. |
+| Air filter | replace at 45 000 and 90 000 | km | [Kia owner's manual, Gamma 1.6 MPI](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_1.html) | Inspect every 15 000 between. |
+| Coolant | first 210 000 or 120; then 30 000 or 24 | km or months | [Kia owner's manual, Gamma 1.6 MPI](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_1.html) | Cooling system inspected from 60 000 km or 48 months. |
+| Brake and clutch fluid; cabin filter | every 30 000 or 24 | km or months | [Kia owner's manual, Gamma 1.6 MPI](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_1.html) | Cabin filter by distance only. |
+| Valve clearance | inspect at 90 000 | km | [Kia owner's manual, Gamma 1.6 MPI](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_1.html) | |
+| Manual gearbox oil; timing chain | no service; no row | — | [Kia owner's manual, Gamma 1.6 MPI](https://ownersmanual.kia.com/full_webhelp/SK3/2022/en_GB/topics/chapter8_4_1.html) | No row is not a stated lifetime. Change gearbox oil after the car stood in water. |
+
+## Where sources disagree
+
+| Figure | Sources say | The design uses | Why |
+| --- | --- | --- | --- |
+| Gamma 1.6 MPi compression, power | 10.5 in the table, 11.0 in the text; 132 PS in the table, 123 to 134 PS in the text | 10.5 and 97 kW | The table gives one row per engine code, while the text mixes versions; the page is marked as needing an update. |
+| Honda L15 compression | 10.4 (L15A); 10.8 (i-DSI) | Neither | Two versions of the engine, both below MF16's 11.5. |
+| Chen-Flynn friction constants | Reitz: C 0.25, PF 0.005, MPSF 0.1, MPSSF 0; x-engineer: 0.3, 0.006, 0.05, 0.00085 | The Reitz set, as a starting point | It comes from a lecture citing the original paper. Both are per-engine constants, so C is tuned until MF16 meets its power and torque targets. |
+| Full-load friction correlation | Chen-Flynn sets give about 1.6 to 1.8 bar at 4000 rpm (derived at 60 bar peak pressure: Reitz 1.64 on Sp, x-engineer 1.76 on Sf); the Heywood correlation gives 2.37 bar | Chen-Flynn | The Heywood line is second-hand and fitted to older engines; it stays an upper bound. |
+| Wiebe a and m | a 5, m 2 (hydrocarbon default); a 10.2 to 18.8, m 1.87 to 2.53 (fitted to a supercharged gas engine); a 6.9078 for 99.9 % burned | a 5, m 2 | MF16 burns petrol, unboosted. a only sets where the burn is called complete; burn duration, 40 to 80°, is what is tuned. |
+| Coolant heat at full load | 25 to 30 % of fuel energy to coolant (slide deck); 32 % to coolant and oil (textbook problem) | 25 to 30 % | The textbook figure adds the oil cooler. |
+| Cold throttle return | 3 s after exposure to −18 °C or lower (77 FR 22638 preamble, 2012); 3 s from −18 to −40 °C (FMVSS 124 S5.3 on eCFR) | The eCFR text | It is the rule in force, read again; the 2012 proposal was withdrawn in 2019, and its own proposed text also reads −18 to −40 °C. |
+| Golf VII front disc | 288 mm (specification site); 276 or 288 mm by brake option code (Brembo catalogue, 1.4 TSI 103 kW) | MF-1 keeps 280 mm | The same car takes either size by option; 280 sits inside the class range of 276 to 300. |
+| Golf VII stopping distance | 37.3 m from 100 km/h; 36.6 m from 96.6 km/h, which scales to 39.2 m from 100 | 36 to 39 m as the class range | Different tests and surfaces; neither is a multi-car table. |
+| Rolling radius | static 316 mm; dynamic 305 to 310 mm | 310 mm | A rolling wheel turns on its dynamic radius. |
+| WLTC class 3b time stopped | 242 s (DieselNet); 234 samples below 0.1 km/h | The trace itself | The simulator reads the speed trace, so the count follows from it. |
+| E10 lower heating value | 41.3 to 42.1 MJ/kg measured; 41.3 from EU defaults | 41.3 MJ/kg, 30.9 MJ/L | Reproducible from a legal table and inside the measured range; the lower value is cautious for fuel use. |
+| E10 air-fuel ratio | 14.1, 14.02, 13.82 | 14.1 | Mixing 14.7 petrol with 9.0 ethanol at 10.4 % by mass gives 14.1. |
+| EPA label adjustment | city 0.004091 and 1.1601 now; 0.003259 and 1.1805 in 2012 | The current values | The regulation in force. |
+| Spark plugs, first coolant change | Kia: 60 000 km; 210 000 km or 120 months. Hyundai: 75 000 km; 180 000 km or 10 years | Kia | The Kia page names the engine. The Hyundai page names none and lists intercooler hoses, so it covers turbocharged engines too. |
+| Mean takeover time | 2.72 s and 2.65 s in the same review | 2.7 s | MF-1 has no automated driving; this only bounds a driver's reaction to a warning. |
+| P2135 title | Throttle Position Sensor 1-2 Correlation; Throttle/Pedal Position Sensor/Switch A/B Voltage Correlation | The second | It follows the J2012 family's wording; neither was checked against J2012. |
+| Share of drivers ignoring warnings | 25 % (2021), 20 % (2024), 43 % (UK 2025) | 20 to 43 % | Different questions and countries. |
+
+## What changed in the design
+
+These figures of the design were changed to follow the sources above.
+
+- **Frontal area: 2.15 → 2.21 m².** The Golf VIII, 1 mm narrower and 6 mm taller, has 2.21 m². MF-1's 2.15 m² filled 83 % of width × height against the Golf's 85 %. With Cd 0.29 kept, the drag area became 0.64 m², so top speed and fuel use come out more cautious. The 2.21 m² is one source, Volkswagen's own data table, read on the web archive's copy.
+- **Rear discs: 262 → 272 mm.** Both comparables read use 272 to 279 mm; the design takes the Golf VII's solid 272 by 10 mm.
+- **Gear ratios: the Kia Ceed 1.6 set.** 3.77, 2.05, 1.37, 1.04, 0.84, 0.69, reverse 3.70, final drive 4.06, the closest naturally aspirated 1.6 set found. Sixth is an overdrive, so drag and power set the top speed, not the redline.
+- **Tires: 306 → 310 mm rolling radius, rolling resistance 0.0085 → 0.007.** The dynamic radius of a 205/55 R16 is 305 to 310 mm, and 0.007 is a low rolling resistance tire, class B on the EU label.
+
+Every other figure of the design sits inside what the sources show, except one left open under [What no source settled](#what-no-source-settled): compression 11.5 is above the comparables that run a normal intake cycle. Inside the sources: the power and torque targets and their speeds, bore and stroke (a Toyota 3ZZ-FE twin), valves, mass, drag coefficient, front disc, tires.
+
+## What no source settled
+
+- Valve sizes, lifts and timing (IVO, IVC, EVO, EVC) of the 1ZR-FE, 2NR-FKE, L15, Gamma and EA211.
+- Connecting rod lengths (only an unconfirmed 149 mm for the L15) and redline speeds of the comparable engines.
+- A published minimum BSFC or peak brake thermal efficiency for any naturally aspirated port-injected 1.5 to 1.6 L engine.
+- Full-load torque curve shapes, volumetric efficiency against speed, and part-throttle pumping losses.
+- Heywood's and Sandoval-Heywood's friction coefficients from the books and papers themselves.
+- Douaud-Eyzat constants from the paper.
+- How Wiebe burn duration changes with speed (Giglio and di Gaeta, 2020, full text restricted).
+- Whether compression 11.5 runs free of knock on RON 95 with port injection: the comparables on a normal intake cycle run 10.2 to 11.0, and the 2NR-FKE reaches 13.5 only with a late-closing intake. The knock model will tell.
+- The MIRA zone rating table, drag per millimetre of ride height, the effect of a hatchback roof spoiler, and frontal areas of other compact hatchbacks.
+- Gear ratios of a naturally aspirated 1.6 L six-speed from a maker's own document.
+- A tire maker's loaded radius and road Crr for 205/55 R16.
+- A multi-car 100–0 km/h braking table.
+- Measured coolant heat at full load for a 1.6 L engine.
+- Compact-car part masses (body, closures, glazing, seats, engine, wheel, battery, harness), and fuel tank and exhaust masses at all.
+- Whether MF-1's 1250 kg counts the same things as the Golf's 1255 kg kerb mass.
+- A reuse licence for the GTR No. 15 trace, and a public-domain statement on the EPA schedules page.
+- The current GTR No. 15 gear-choice equations, the EPA label equation form and its rounding.
+- A US E10 (87 AKI) heating value, density, air-fuel ratio and CO2 per litre, and the EU Type 1 test fuel's values.
+- FMVSS 101 Table 1 colours (an image in every copy read), and the text of ISO 2575 and SAE J2012, which are sold.
+- Toyota or Honda service schedules and any timing chain interval.
+- Brake override test numbers, and technical sources for limp mode, fuel cut on overheating and crankshaft misfire detection.
+- Typical warm idle readings for a scan tool, such as coolant near 90 °C.

@@ -94,5 +94,221 @@
       "road load"
     ],
     "retrievedOn": "2026-12-16"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "UNECE WP.29",
+    "identifier": "UN GTR No. 15",
+    "title": "Worldwide harmonized Light vehicles Test Procedure (WLTP)",
+    "summary": "The worldwide test procedure for light vehicles: the WLTC speed traces a car is driven over on a chassis dynamometer, how its class is chosen from power-to-mass ratio and top speed, how a manual gearbox's gears are chosen each second, and how exhaust pollutants, CO2 and fuel consumption are measured. Amended several times; check which amendment applies.",
+    "url": "https://unece.org/transport/standards/transport/vehicle-regulations-wp29/global-technical-regulations-gtrs",
+    "tags": [
+      "vehicle",
+      "emissions",
+      "fuel economy",
+      "drive cycle",
+      "wltp",
+      "gear choice",
+      "united nations"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "European Union",
+    "identifier": "Regulation (EU) 2017/1151",
+    "title": "Light vehicle type-approval tests under the WLTP (Euro 5 and Euro 6)",
+    "summary": "The EU act that brings the worldwide light vehicle test procedure into type-approval: the test cycles, the reference fuels, among them an E10 petrol, and how CO2 and fuel consumption are measured and declared. Consolidated many times; read the current consolidated text.",
+    "url": "https://eur-lex.europa.eu/eli/reg/2017/1151/oj",
+    "tags": [
+      "vehicle",
+      "emissions",
+      "fuel economy",
+      "wltp",
+      "reference fuel",
+      "type approval",
+      "european union"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "European Union",
+    "identifier": "Directive (EU) 2018/2001",
+    "title": "Promotion of the use of energy from renewable sources (RED II)",
+    "summary": "Sets the EU's renewable energy targets. Its Annex III lists default lower heating values of transport fuels by mass and by volume, among them petrol and ethanol, which can stand in for a measured fuel property in a fuel use estimate. Amended since; check the consolidated text.",
+    "url": "https://eur-lex.europa.eu/eli/dir/2018/2001/oj",
+    "tags": [
+      "fuel",
+      "heating value",
+      "ethanol",
+      "european union"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "European Union",
+    "identifier": "Regulation (EU) 2020/740",
+    "title": "Labelling of tyres for fuel efficiency and other parameters",
+    "summary": "The EU tyre label. It sorts tires into fuel efficiency classes A to E by a rolling resistance coefficient measured in a laboratory under UN Regulation No. 117, and also labels wet grip and external rolling noise.",
+    "url": "https://eur-lex.europa.eu/eli/reg/2020/740/oj",
+    "tags": [
+      "vehicle",
+      "tire",
+      "rolling resistance",
+      "fuel economy",
+      "european union"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "UNECE WP.29",
+    "identifier": "UN Regulation No. 121",
+    "title": "Identification of controls, tell-tales and indicators",
+    "summary": "Where a car's hand controls, tell-tales and indicators go and how each is identified: its symbol and, for a tell-tale, its colour, such as red for low oil pressure and yellow for an on-board diagnostics malfunction. The braking regulations set the brake tell-tale colours. The current text is revision 2, the 01 series, with amendments.",
+    "url": "https://unece.org/transport/vehicle-regulations-wp29/standards/addenda-1958-agreement-regulations-121-140",
+    "tags": [
+      "vehicle",
+      "controls",
+      "tell-tales",
+      "telltales",
+      "warnings",
+      "united nations"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "UNECE WP.29",
+    "identifier": "UN Regulation No. 13-H",
+    "title": "Braking of passenger cars",
+    "summary": "Braking requirements for passenger cars approved under the UN 1958 Agreement. UN Regulation No. 121 leaves the colours of the brake failure, parking brake and stability control tell-tales to it. The current text is revision 4, the 01 series, with amendments.",
+    "url": "https://unece.org/transport/vehicle-regulations-wp29/standards/addenda-1958-agreement-regulations-0-20",
+    "tags": [
+      "vehicle",
+      "braking",
+      "warnings",
+      "telltales",
+      "united nations"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "standard",
+    "issuingBody": "ISO",
+    "identifier": "ISO 2575",
+    "edition": "2021",
+    "title": "Road vehicles — Symbols for controls, indicators and tell-tales",
+    "summary": "The symbols for a vehicle's controls, indicators and tell-tales, and the colours an optical tell-tale may take to say a device works or has failed. Sold by ISO; Amendment 1 followed in 2024.",
+    "url": "https://www.iso.org/standard/68409.html",
+    "tags": [
+      "vehicle",
+      "controls",
+      "tell-tales",
+      "telltales",
+      "symbols",
+      "warnings"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "US NHTSA",
+    "identifier": "49 CFR 571.101",
+    "title": "FMVSS No. 101, Controls and displays",
+    "summary": "Where a light vehicle's controls, telltales and indicators go, how they are identified and lit, and their colours. A red telltale may not be cancelled while its condition lasts, and some telltales, such as brake, airbag and seat belt, may not share one display space.",
+    "url": "https://www.ecfr.gov/current/title-49/subtitle-B/chapter-V/part-571/subpart-B/section-571.101",
+    "tags": [
+      "vehicle",
+      "controls",
+      "telltales",
+      "tell-tales",
+      "warnings",
+      "united states"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "US NHTSA",
+    "identifier": "49 CFR 571.124",
+    "title": "FMVSS No. 124, Accelerator control systems",
+    "summary": "The throttle must return to idle within a set time when the driver lets go of the accelerator, and also after one part of the control is severed or disconnected: one second for vehicles of 4536 kg gross vehicle weight rating or less, three seconds in cold from −18 °C to −40 °C.",
+    "url": "https://www.ecfr.gov/current/title-49/subtitle-B/chapter-V/part-571/subpart-B/section-571.124",
+    "tags": [
+      "vehicle",
+      "throttle",
+      "accelerator",
+      "controls",
+      "united states"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "US NHTSA",
+    "identifier": "49 CFR 571.135",
+    "title": "FMVSS No. 135, Light vehicle brake systems",
+    "summary": "Braking performance tests for light vehicles, and when the brake warning indicator must light: low brake fluid, a pressure difference between the two brake circuits, an antilock or brake control failure, or the parking brake applied.",
+    "url": "https://www.ecfr.gov/current/title-49/subtitle-B/chapter-V/part-571/subpart-B/section-571.135",
+    "tags": [
+      "vehicle",
+      "braking",
+      "warnings",
+      "united states"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "regulation",
+    "issuingBody": "California Air Resources Board",
+    "identifier": "13 CCR 1968.2",
+    "title": "OBD II malfunction and diagnostic system requirements",
+    "summary": "California's on-board diagnostics rules for 2004 and later passenger cars, light-duty trucks and medium-duty vehicles: which faults the controller must detect, such as misfire and catalyst decline, how the malfunction indicator lamp lights, blinks and goes out, and how trouble codes are stored and cleared. The official current text is in the California Code of Regulations; this CARB page points to it and to the amendment orders.",
+    "url": "https://ww2.arb.ca.gov/resources/documents/obd-ii-regulations-and-rulemaking",
+    "tags": [
+      "vehicle",
+      "emissions",
+      "on-board diagnostics",
+      "fault warnings",
+      "malfunction indicator",
+      "california",
+      "united states"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "standard",
+    "issuingBody": "SAE International",
+    "identifier": "SAE J1979",
+    "edition": "2025",
+    "title": "E/E diagnostic test modes",
+    "summary": "The messages a scan tool and a vehicle's OBD system exchange: services such as current data, freeze frame, stored and pending trouble codes, clearing codes and test results, and parameter IDs, such as engine speed and coolant temperature, with their scaling. Equivalent to ISO 15031-5. Sold by SAE; the parameter definitions are in its digital annex, J1979-DA.",
+    "url": "https://saemobilus.sae.org/standards/j1979_202505-e-e-diagnostic-test-modes",
+    "tags": [
+      "vehicle",
+      "on-board diagnostics",
+      "scan tool",
+      "diagnostic services"
+    ],
+    "retrievedOn": "2026-12-25"
+  },
+  {
+    "kind": "standard",
+    "issuingBody": "SAE International",
+    "identifier": "SAE J2012",
+    "edition": "2025",
+    "title": "Diagnostic trouble code definitions",
+    "summary": "The standard format and titles of the trouble codes an OBD system reports, such as P0300 for a random misfire, and the ranges left to each manufacturer. Sold by SAE; the full code list is in its digital annex, J2012-DA.",
+    "url": "https://saemobilus.sae.org/standards/j2012_202509-diagnostic-trouble-code-definitions",
+    "tags": [
+      "vehicle",
+      "on-board diagnostics",
+      "trouble codes",
+      "fault warnings"
+    ],
+    "retrievedOn": "2026-12-25"
   }
 ]

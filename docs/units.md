@@ -40,6 +40,7 @@ units.read('force', input, original);          // what was typed, as newtons
 - Typed values accept a unit of either system: `5 lbf`, `2 in`, `3/4 in`, `5 ft 6 in`, `1 lb 8 oz`, `44 lbf in`, `1800 psi`, `70 °F`. A bare number is read in the unit on the field's label.
 - A field prefilled with a stored value reads back as that stored value when it is left as it was (`readField`), so opening a field and pressing Apply does not move the number by rounding.
 - Standard parts stay metric (ISO); a US size is shown beside the nearest one. An inch-series library is not part of this.
+- Liquids, such as a car's fuel tank and engine oil, show in L, or in US gallons (gal) in US customary.
 
 ## Where it is chosen
 

@@ -275,6 +275,10 @@ jobs:
             name: car
             limit_minutes: 3
             step_minutes: 5
+          - journey: car-lab
+            name: car lab, parts list and engine
+            limit_minutes: 3
+            step_minutes: 5
           - journey: forearm
             name: measured forearm, test rings and photos
             limit_minutes: 3
