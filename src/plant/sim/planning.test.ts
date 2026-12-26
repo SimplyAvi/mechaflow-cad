@@ -11,6 +11,8 @@ const SHIFT = 8 * 3600;
 const DISPATCH = 60;
 const PLANNED = 3600;
 
+const TWO_MORE = [{ id: 'fay', name: 'Fay Lund', role: 'maintenance' as const }, { id: 'gus', name: 'Gus Marsh', role: 'maintenance' as const }];
+
 const withStation = (plant: PlantDefinition, id: string, change: (station: StationDef) => StationDef): PlantDefinition => ({
   ...plant, stations: plant.stations.map(station => (station.id === id ? change(station) : station)),
 });
@@ -24,8 +26,7 @@ describe('work that can wait', () => {
   it('is left for the crew\'s planned time after a warning, and sent for at once when the reading passes its alarm level', () => {
     // Three technicians, so that none of the three jobs this hour brings waits for a free pair of hands.
     const base = lemonadeUpkeep();
-    const technicians = [{ id: 'fay', name: 'Fay Lund', role: 'maintenance' as const }, { id: 'gus', name: 'Gus Marsh', role: 'maintenance' as const }];
-    const plant = { ...base, people: [...base.people, ...technicians], crew: { planned: PLANNED } };
+    const plant = { ...base, people: [...base.people, ...TWO_MORE], crew: { planned: PLANNED } };
     const sim = createSimulation(plant, { seed: 3, simulated: [...ROLES] });
 
     // The label gap passes its warning and has no alarm level to make it urgent: a technician is sent an hour later.
@@ -109,7 +110,9 @@ describe('the simulated crew', () => {
   // that order. Here the seals fall due at fifteen drums, five after the fill rate's warning, the supervisor sends
   // Cal to the seals at once, and the hour the warning's work was left for runs out after the seals are in.
   it('does not send a technician to a work order that another job closed while it waited for its planned time', () => {
-    const plant = withStation({ ...lemonadeUpkeep(), crew: { planned: PLANNED } }, 'filler', station => ({
+    const base = lemonadeUpkeep();
+    // Three technicians, so that one is free when the hour runs out; with none free the crew sends nobody anyway.
+    const plant = withStation({ ...base, people: [...base.people, ...TWO_MORE], crew: { planned: PLANNED } }, 'filler', station => ({
       ...station, equipment: [{
         ...station.equipment[0],
         signals: station.equipment[0].signals!.map(({ alarm: _alarm, ...signal }) => signal),
