@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Pause, Play, RotateCcw, Users, X } from 'lucide-react';
 import { workspaceHref, plantIdOf } from '../../precision/route';
 import { plantById, plants } from '../plants';
-import { personOf, roleNames, sees, type PanelId } from '../sim';
+import { alarmFigures, personOf, roleNames, sees, type PanelId } from '../sim';
 import { Figures } from './Figures';
 import { Guidance } from './Guidance';
 import { MachineSheet } from './MachineSheet';
@@ -53,6 +53,7 @@ export default function PlantView({ search = window.location.search }: { search?
     setTab('machine');
   };
   const actAs = (person: string) => plant.setPerson(person);
+  const active = alarmFigures(sim).unacknowledged;
 
   return <div className="plant-app">
     <header className="plant-header">

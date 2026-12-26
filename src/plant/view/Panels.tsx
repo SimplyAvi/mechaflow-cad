@@ -99,7 +99,7 @@ export function WorkOrderList({ sim }: { sim: Simulation }) {
         const caller = order.kind === 'predictive' ? order.history[0]?.person : undefined;
         return <li key={order.id} className={order.state === 'closed' ? 'is-closed' : undefined} aria-label={`${order.id}, ${station.name}`}>
           <p><strong>{order.id}</strong> · {caller ? `Called by ${personOf(sim, caller).name}` : KIND_WORDS[order.kind]} · {station.name}</p>
-          <p>{equipment.name}: {inSentence(mode.name)}{order.urgent ? ' · due now: the reading passed its alarm level' : ''}</p>
+          <p>{equipment.name}: {inSentence(mode.name)}{order.urgent && order.state !== 'closed' ? ' · due now: the reading passed its alarm level' : ''}</p>
           {mode.part && <p className="plant-muted">Spare part: {inSentence(spareDef(sim, mode.part).name)}, {order.partUsed ? 'taken from the store' : `${sim.stock[mode.part] ?? 0} in the store`}.</p>}
           <ol className="plant-stages" aria-label={`${order.id} steps`}>{stagesOf(sim, order).map(stage => <li key={stage.label} className={`is-${stage.state}`}
             aria-current={stage.state === 'current' ? 'step' : undefined}>{stage.label}</li>)}</ol>

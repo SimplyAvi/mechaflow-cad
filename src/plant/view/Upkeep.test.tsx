@@ -6,7 +6,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { upkeepShift } from '../../test/lemonadeUpkeep';
-import { advance, pendingSteps, perform, runUntil, type ActionId, type Simulation, type Target } from '../sim';
+import { advance, pendingSteps, perform, ROLES, runUntil, setSimulated, type ActionId, type Simulation, type Target } from '../sim';
 import { Figures } from './Figures';
 import { AlarmList, WorkOrderList } from './Panels';
 import { StationPanel } from './StationPanel';
@@ -136,9 +136,17 @@ describe('the work orders on screen', () => {
     expect(perform(sim, 'cal', 'dispatch', target).ok).toBe(true);
     expect(runUntil(sim, current => current.stations.transfer.status === 'planned-stop', SHIFT)).toBe(true);
     for (const step of ['lock', 'try-start', 'find-cause', 'repair'] as const) expect(perform(sim, 'cal', step, target).ok).toBe(true);
-    render(<WorkOrderList sim={sim} />);
+    const repairing = render(<WorkOrderList sim={sim} />);
     expect(row()).toHaveTextContent('Spare part: pump bearing kit, taken from the store.');
     expect(within(row()).getByRole('list', { name: `${order.id} steps` }).querySelector('[aria-current="step"]')).toHaveTextContent('Repaired');
+    repairing.unmount();
+
+    // Fault seen on the soap plant: an order closed hours before still read "due now".
+    setSimulated(sim, ROLES);
+    expect(runUntil(sim, current => current.workOrders.find(candidate => candidate.id === order.id)!.state === 'closed', SHIFT)).toBe(true);
+    render(<WorkOrderList sim={sim} />);
+    expect(row()).toHaveTextContent('Lobe pump: bearing worn out');
+    expect(row()).not.toHaveTextContent('due now');
   });
 
   // Intent: requirement 5, the operator calls maintenance, recorded with who. Fault seen on screen: an order an
