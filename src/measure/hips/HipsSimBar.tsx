@@ -8,6 +8,7 @@ import '../measure.css';
 import './hips.css';
 import { REPAIRS, ROLES } from './standard';
 import { refusedHook, type Played, type Press, type Scenario, type ScenarioId, type Shown } from './scenarios';
+import type { HipsBody } from './HipsLayer';
 import { CORD_WORDS, HOOKED_ON_CLOSES, type Alert } from './suit';
 
 const GROUPS: readonly [Scenario['group'], string][] = [['moves', 'Moves'], ['safety', 'Safety'], ['drills', 'Fault drills']];
@@ -19,8 +20,10 @@ const strengthWords = ({ effort, sample }: Shown) => !effort ? 'not worked in th
   : sample.seated && effort.knee <= 0 && effort.hip <= 0 ? 'none: the seat and floor carry the cords’ pull'
     : `${joint('knee', effort.knee)}, ${joint('hip', effort.hip)}`;
 
-export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, reducedMotion, seeThrough, onSeeThrough, onChoose, onPlay, onSeek, onPress, onClose }: {
-  scenarios: readonly Scenario[]; played: Played; shown: Shown; seconds: number; playing: boolean; open: readonly Alert[]; reducedMotion: boolean; seeThrough: boolean; onSeeThrough: (on: boolean) => void;
+export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, body, reducedMotion, seeThrough, onSeeThrough, onChoose, onPlay, onSeek, onPress, onClose }: {
+  scenarios: readonly Scenario[]; played: Played; shown: Shown; seconds: number; playing: boolean; open: readonly Alert[];
+  /** Whether the wearer's lifelike body is drawn in the view. */
+  body: HipsBody; reducedMotion: boolean; seeThrough: boolean; onSeeThrough: (on: boolean) => void;
   onChoose: (id: ScenarioId) => void; onPlay: (on: boolean) => void; onSeek: (seconds: number) => void; onPress: (kind: Press['kind']) => void; onClose: () => void;
 }) {
   const id = useId();
@@ -46,6 +49,7 @@ export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, r
       </optgroup>)}
     </select>
     <p className="hand-bar-caption hips-bar-caption">{scenario.caption}</p>
+    {body === 'failed' && <p className="hips-bar-note" role="alert">The lifelike body could not be loaded, so the wearer and the suit are not drawn. The tablet’s readings still hold. Close the standard and open it again to try again.</p>}
     <div className="motion-bar-controls">
       {!reducedMotion && <button type="button" onClick={() => onPlay(!playing)}>{playing ? 'Pause' : seconds >= duration ? 'Play again' : 'Play'}</button>}
       <input type="range" aria-label="Scenario time" aria-valuetext={`${seconds.toFixed(1)} of ${duration.toFixed(1)} seconds`}

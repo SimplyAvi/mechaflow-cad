@@ -2,7 +2,8 @@
  * scenario playing, with the suit on it (worn.ts) and the chair. Each cord is coloured by what it is doing: grey loose,
  * amber pulling and brighter the harder, blue in Steady, dashed where it is let go and red where a link opened. Like the
  * hand assist's person it is a reference, not geometry: it casts no shadow and cannot be picked. The labels repeat what the
- * tablet says, so they are hidden from assistive technology. */
+ * tablet says, so they are hidden from assistive technology. Until the body has loaded nothing is drawn, as the suit alone
+ * would hang in the air. */
 import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Vector3, type Camera } from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
@@ -24,6 +25,10 @@ const WIDTH: Readonly<Record<WornKind, number>> = { strap: 6, panel: 11, frame: 
 /** A cord pulling this hard, N, is drawn at its widest. */
 const FULL_PULL_N = 160;
 
+/** Whether the wearer's lifelike body is drawn: its skin loading, drawn, or not loaded. */
+export type HipsBody = 'loading' | 'shown' | 'failed';
+const sizeKey = (size: BodySize) => `${size.heightMm} ${size.massKg}`;
+
 export class HipsLayer {
   readonly group = new Group();
   /** The space the wearer and the chair take up, for fitting the view. */
@@ -31,6 +36,9 @@ export class HipsLayer {
   private view: HipsView | null = null;
   private skin: BodySkin | null = null;
   private loading = false;
+  /** The wearer whose body last failed to load: it is tried again when a wearer is next shown, not at each frame. */
+  private failedFor: string | null = null;
+  private reported: HipsBody | null = null;
   private body: { key: string; fitted: FittedBody; positions: Float32Array; mesh: Mesh } | null = null;
   private skinMaterial = new MeshStandardMaterial({ color: SKIN, roughness: 0.75 });
   private boxMaterials = { part: new MeshStandardMaterial({ color: PART, roughness: 0.5 }), chair: new MeshStandardMaterial({ color: CHAIR, roughness: 0.8 }) };
@@ -41,25 +49,38 @@ export class HipsLayer {
   private width = 1;
   private height = 1;
 
-  /** `redraw` asks the view to draw again: the skin arrives after the view that asked for it was drawn. */
-  constructor(private canvas: HTMLCanvasElement, private redraw: () => void) {
+  /** `redraw` asks the view to draw again: the skin arrives after the view that asked for it was drawn. `onBody` hears
+   * whether the body is drawn, each time that changes. */
+  constructor(private canvas: HTMLCanvasElement, private redraw: () => void, private onBody: (state: HipsBody) => void = () => {}) {
     this.root.className = 'measure-labels hips-labels';
     this.root.setAttribute('aria-hidden', 'true');
     canvas.after(this.root);
   }
 
+  private report(state: HipsBody): void {
+    if (state === this.reported) return;
+    this.reported = state;
+    this.onBody(state);
+  }
+
   /** The body's skin is fetched the first time a wearer is shown, not with every view. */
-  private load(): void {
-    if (this.loading) return;
+  private load(key: string): void {
+    if (this.loading || this.failedFor === key) return;
     this.loading = true;
+    this.report('loading');
     loadBodySkin().then(skin => {
+      this.loading = false;
       if (this.disposed) return;
       this.skin = skin;
       this.set(this.view);
       this.redraw();
     }, error => {
+      this.loading = false;
+      if (this.disposed) return;
       console.error('The lifelike body did not load', error);
-      this.canvas.dataset.hipsShown = 'failed';
+      this.failedFor = key;
+      this.set(this.view);
+      this.redraw();
     });
   }
 
@@ -95,7 +116,7 @@ export class HipsLayer {
   }
 
   private fit(size: BodySize, skin: BodySkin): void {
-    const key = `${size.heightMm} ${size.massKg}`;
+    const key = sizeKey(size);
     if (this.body?.key === key) return;
     this.body?.mesh.geometry.dispose();
     if (this.body) this.group.remove(this.body.mesh);
@@ -119,24 +140,33 @@ export class HipsLayer {
       this.clear();
       this.root.replaceChildren();
       delete this.canvas.dataset.hipsShown;
+      this.failedFor = null;
       return;
     }
     if (this.skin) this.fit(view.size, this.skin);
-    else this.load();
+    else this.load(sizeKey(view.size));
     const body = this.body;
-    if (body) {
-      this.skinMaterial.transparent = view.opacity < 1;
-      this.skinMaterial.opacity = view.opacity;
-      this.skinMaterial.depthWrite = view.opacity >= 1;
-      this.skinMaterial.needsUpdate = true;
-      poseBody(body.fitted, bodyFrames(body.fitted, view.suit.pose), body.positions);
-      const geometry = body.mesh.geometry;
-      geometry.getAttribute('position').needsUpdate = true;
-      geometry.computeVertexNormals();
-      geometry.computeBoundingBox();
-      geometry.boundingSphere = null;
-      this.bounds.union(geometry.boundingBox!);
+    if (!body) {
+      for (const line of this.lines) line.visible = false;
+      for (const mesh of this.boxes.values()) mesh.visible = false;
+      this.root.replaceChildren();
+      const failed = this.failedFor === sizeKey(view.size);
+      this.canvas.dataset.hipsShown = failed ? 'failed' : 'loading';
+      this.report(failed ? 'failed' : 'loading');
+      return;
     }
+    this.report('shown');
+    this.skinMaterial.transparent = view.opacity < 1;
+    this.skinMaterial.opacity = view.opacity;
+    this.skinMaterial.depthWrite = view.opacity >= 1;
+    this.skinMaterial.needsUpdate = true;
+    poseBody(body.fitted, bodyFrames(body.fitted, view.suit.pose), body.positions);
+    const geometry = body.mesh.geometry;
+    geometry.getAttribute('position').needsUpdate = true;
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.boundingSphere = null;
+    this.bounds.union(geometry.boundingBox!);
 
     view.suit.lines.forEach((item, i) => {
       const color = item.kind === 'cord' ? CORD[item.state ?? 'loose'] : item.kind === 'strap' ? STRAP : item.kind === 'panel' ? PANEL : FRAME;
@@ -164,8 +194,7 @@ export class HipsLayer {
     this.group.updateMatrixWorld(true);
     for (const mesh of this.boxes.values()) if (mesh.visible) this.bounds.expandByObject(mesh);
     for (const item of view.suit.lines) for (const point of item.points) this.bounds.expandByPoint(new Vector3(...point));
-    if (body) this.canvas.dataset.hipsShown = 'wearer';
-    else delete this.canvas.dataset.hipsShown;
+    this.canvas.dataset.hipsShown = 'wearer';
 
     // The same elements are kept from view to view, so a label stays where it was placed until the next draw moves it.
     const labels = view.suit.labels;
@@ -189,7 +218,7 @@ export class HipsLayer {
 
   /** Puts each label beside what it names, leaving out one that would cover another. After the view is drawn. */
   place(camera: Camera): void {
-    if (!this.view) return;
+    if (!this.view || !this.body) return;
     const placed: { x: number; y: number; width: number; height: number }[] = [];
     this.view.suit.labels.forEach((label, i) => {
       const element = this.root.children[i] as HTMLElement;

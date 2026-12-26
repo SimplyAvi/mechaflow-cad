@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WEARERS, hipsDesign } from './design';
+import type { HipsBody } from './HipsLayer';
 import { HipsSimBar } from './HipsSimBar';
 import { play, scenariosOf } from './scenarios';
 import { openAlerts } from './useHipsRun';
@@ -12,10 +13,10 @@ afterEach(cleanup);
 const design = hipsDesign(WEARERS[1]);
 
 /** The tablet at the end of the drill where the left cord breaks, its alert open. */
-function tablet() {
+function tablet(body: HipsBody = 'shown') {
   const played = play(design, 'drill-cord-off'), shown = played.frames.at(-1)!;
   const onPress = vi.fn();
-  render(<HipsSimBar scenarios={scenariosOf(design)} played={played} shown={shown} seconds={shown.t} playing={false} open={openAlerts(shown)}
+  render(<HipsSimBar scenarios={scenariosOf(design)} played={played} shown={shown} seconds={shown.t} playing={false} open={openAlerts(shown)} body={body}
     reducedMotion={false} seeThrough={false} onSeeThrough={() => {}} onChoose={() => {}} onPlay={() => {}} onSeek={() => {}} onPress={onPress} onClose={() => {}} />);
   return onPress;
 }
@@ -44,5 +45,11 @@ describe('the overseer’s tablet', () => {
     pressedBy('Technician');
     fireEvent.click(screen.getByRole('button', { name: 'Sign off the repair' }));
     expect(onPress).toHaveBeenCalledWith('repaired');
+  });
+
+  // A fixed bug: when the lifelike body did not load, the suit hung in the air and nothing said why.
+  it('says when the wearer’s body could not be loaded', () => {
+    tablet('failed');
+    expect(screen.getByRole('alert').textContent).toContain('The lifelike body could not be loaded, so the wearer and the suit are not drawn.');
   });
 });

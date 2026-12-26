@@ -22,7 +22,7 @@ import { MotionGlyphLayer, type MotionGlyph } from './MotionGlyphLayer';
 import { LayoutLayer, type LayoutView, type LayoutViewPoint } from '../layout/LayoutScene';
 import { MeasureLayer } from '../measure/MeasureLayer';
 import { HandLayer, type HandView } from '../measure/hand/HandLayer';
-import { HipsLayer, type HipsView } from '../measure/hips/HipsLayer';
+import { HipsLayer, type HipsBody, type HipsView } from '../measure/hips/HipsLayer';
 import type { MeasureView } from '../measure/view';
 import { motorPose } from '../layout/mounts';
 import { animationProgress, createGeometry, displayPosition, type SolidPart, type Vec3 } from './model';
@@ -206,6 +206,8 @@ export interface SceneEvents {
   /** A layout point being dragged, and then let go; `commit` is false when the drag was abandoned. */
   onLayoutDrag?: (pointId: string, atMm: Vec3) => void;
   onLayoutDragEnd?: (commit: boolean) => void;
+  /** Whether the hip assist's wearer is drawn, each time that changes. */
+  onHipsBody?: (state: HipsBody) => void;
 }
 
 /** A solid that is in the model as it is now: not proposed, not in hand, not an earlier solid standing in. */
@@ -383,7 +385,7 @@ export class SceneController {
     this.scene.add(this.measure.group);
     this.hand = new HandLayer(canvas);
     this.scene.add(this.hand.group);
-    this.hips = new HipsLayer(canvas, this.invalidate);
+    this.hips = new HipsLayer(canvas, this.invalidate, state => this.events.onHipsBody?.(state));
     this.scene.add(this.hips.group);
     this.resizeObserver = new ResizeObserver(this.resize);
     this.resizeObserver.observe(canvas);

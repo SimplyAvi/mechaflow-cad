@@ -154,6 +154,7 @@ import { madeParts, standardFiles } from '../measure/hand/standardExport';
 import { fitCuff, makeStep, stepInfo, updateToStandard, type StandardDesign } from '../measure/hand/standard';
 import { ArmStandardPanel, type ArmExport } from '../measure/arm/ArmStandardPanel';
 import { drawArm, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from '../measure/arm/progress';
+import type { HipsBody } from '../measure/hips/HipsLayer';
 import { HipsSimBar } from '../measure/hips/HipsSimBar';
 import { HipsStandardPanel } from '../measure/hips/HipsStandardPanel';
 import { nearestWearer, savedOf as hipsSavedOf, wearerOf, withCleared, withWearer } from '../measure/hips/progress';
@@ -675,6 +676,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onPlaceAim: aim => onPlaceAim(aim), onPlaceDrop: aim => onPlaceDrop(aim),
         onFloorAim: at => onFloorAim(at), onFloorPick: at => onFloorPick(at),
         onLayoutClick: hit => onLayoutClick(hit), onLayoutHover: hit => onLayoutHover(hit), onLayoutDrag: (id, at) => onLayoutDrag(id, at), onLayoutDragEnd: commit => onLayoutDragEnd(commit),
+        onHipsBody: setHipsBody,
       });
     } catch {
       setError('This browser could not start WebGL. Turn on hardware acceleration or use another browser, then reload.');
@@ -1223,6 +1225,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const hipsOpen = side === 'hips-standard' && forHips && activeDocument?.kind === 'assembly' && !sketching;
   const [hipsTablet, setHipsTablet] = useState(true);
   const [hipsSeeThrough, setHipsSeeThrough] = useState(false);
+  const [hipsBody, setHipsBody] = useState<HipsBody>('loading');
   const openHipsStandard = () => {
     setSide('hips-standard');
     setHipsTablet(true);
@@ -2293,7 +2296,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
           reducedMotion={prefersReducedMotion()} onPlay={assembling.playHand} onSeek={assembling.seekHand}
           onClose={() => { assembling.stopHand(); scene.current?.setView('isometric'); focusViewport(); }} />}
         {!error && hipsOpen && hipsTablet && hipsDesign && hipsRun.played && hipsShown && hipsRun.run && <HipsSimBar scenarios={scenariosOf(hipsDesign)} played={hipsRun.played} shown={hipsShown}
-          seconds={hipsRun.run.seconds} playing={hipsRun.run.playing} open={hipsRun.open} reducedMotion={prefersReducedMotion()} seeThrough={hipsSeeThrough} onSeeThrough={setHipsSeeThrough}
+          seconds={hipsRun.run.seconds} playing={hipsRun.run.playing} open={hipsRun.open} body={hipsBody} reducedMotion={prefersReducedMotion()} seeThrough={hipsSeeThrough} onSeeThrough={setHipsSeeThrough}
           onChoose={id => hipsRun.choose(id)} onPlay={hipsRun.setPlaying} onSeek={hipsRun.seek} onPress={hipsRun.press} onClose={() => { setHipsTablet(false); focusViewport(); }} />}
         {!error && <CanvasEditors modeling={modeling} scene={scene} onDone={focusViewport} />}
         {!error && <SafetyFactorContext.Provider value={safetyFactor.value}><TaskPanel modeling={modeling} documents={documents} onDone={focusViewport} onResize={changeHole} onUsedBy={instanceId => { setUsedBy(instanceId); setSide('use'); }} /></SafetyFactorContext.Provider>}
