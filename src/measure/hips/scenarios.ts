@@ -4,7 +4,7 @@
  * the same cords, monitor and body model as the standard's checks (design.ts), so what is shown is what was checked.
  * Everything here is simulated. */
 import { LOUNGE, type HipsDesign } from './design';
-import { fallPath, loungePath, riseTilts, risePath, sitPath, stretchPath, work, type MoveSample, type Path, type Tilts } from './rise';
+import { loungePath, riseTilts, risePath, sitPath, work, type MoveSample, type Path, type Tilts } from './rise';
 import { simulate } from './sim';
 import { cordsAtStart, type Alert, type CordState, type CordsNow, type Event, type Pair } from './suit';
 
@@ -109,17 +109,15 @@ export function play(design: HipsDesign, id: ScenarioId, presses: readonly Press
     from = { ...cordsAtStart(), state: ['released', 'released'] };
   } else {
     const drill = design.drills.find(item => `drill-${item.id}` === id)!;
-    if (drill.move.kind === 'try+try') {
+    if (!drill.path) {
       // Two tries are played as they were worked, after the lead.
       const lead = drill.move.samples[0]!, count = Math.round(LEAD_S * 100);
       const move = { ...drill.move, duration: drill.move.duration + LEAD_S, samples: [...Array.from({ length: count }, (_, i) => ({ ...lead, t: i / 100 })), ...drill.move.samples.map(s => ({ ...s, t: s.t + LEAD_S }))] };
       const frames = simulate(move, cords, strength).frames.map(shownOf);
       return { scenario, frames, duration: frames.at(-1)!.t, presses: [] };
     }
-    path = drill.move.kind === 'reach' ? stretchPath(worn, plan, 70 * Math.PI / 180)
-      : drill.move.kind === 'fall' ? tipped(fallPath(1, drill.id === 'fall-back' ? -1 : 1)) : risePath(worn, plan);
+    path = drill.move.kind === 'fall' ? tipped(drill.path) : drill.path;
     events = drill.events.map(e => ({ ...e, at: e.at + LEAD_S }));
-    from = drill.from;
   }
   // A press near the end carries the scenario on, still, to show what follows.
   const last = sorted.at(-1);

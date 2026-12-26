@@ -13,9 +13,9 @@
 import { fits, reachOf, sectionOf, skeletonOf, type BodySize, type BodySkeleton } from '../../body/lifelike/body';
 import { items, type LibraryItem } from '../../library/catalog';
 import { ropeKgPerMetre } from '../arm/machine';
-import { blendPath, fallPath, rise, riseTilts, sideBody, sit, standardPlan, stopPath, stretchPath, work, type Move, type MoveSample, type RisePlan, type SideBody } from './rise';
+import { blendPath, fallPath, rise, risePath, riseTilts, sideBody, sit, standardPlan, stopPath, stretchPath, work, type Move, type MoveSample, type Path, type RisePlan, type SideBody } from './rise';
 import { bendsOf, fittedPull, giveWay, peakEffort, peakPull, simulate, type Buckle, type Run, type Strength } from './sim';
-import { lengthening, watchAtStart, watchStep, type Alert, type AlertId, type Cords, type CordsNow, type Event, type Levers } from './suit';
+import { lengthening, watchAtStart, watchStep, type Alert, type AlertId, type Cords, type Event, type Levers } from './suit';
 
 const DEG = Math.PI / 180;
 
@@ -76,6 +76,8 @@ export const WALK_MARGIN_M = 0.01;
 export const LOUNGE = { lumbar: 0, hip: 70 * DEG, knee: 45 * DEG } as const;
 /** Leaning forward at a table, seated: the trunk this much further forward, the pelvis two thirds as much. */
 export const TABLE_LEAN = 20 * DEG;
+/** Reaching to the floor seated: the trunk this far forward. */
+export const REACH_LEAN = 70 * DEG;
 /** In Steady the cord is loose for the knee's first bend, so standing sway does not pull. */
 export const STEADY_FREE = 5 * DEG;
 /** Steady catches a knee that gives way if it dips no further than this: about what older adults' knees bend taking their
@@ -197,8 +199,9 @@ export interface Drill {
   alert: AlertId | null;
   raisedS: number | null;
   pass: boolean;
-  /** The movement it was drilled on, what was done in it and the cords' state at its start. */
-  move: Move; events: Event[]; from: CordsNow | undefined;
+  /** The movement it was drilled on and what was done in it. The tablet plays the path again with the presses made on it;
+   * two tries have none, and are played as they were drilled. */
+  move: Move; path: Path | null; events: Event[];
   run: Run;
 }
 
@@ -409,8 +412,9 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   const after = (run: Run) => ({ knee: Math.max(...run.frames.filter(f => f.t > stopAt).map(f => f.effort.knee)), hip: Math.max(...run.frames.filter(f => f.t > stopAt).map(f => f.effort.hip)) });
 
   // Reaching to the floor seated pulls past the link, which opens; a fall tips the whole body at the ankles, bending no joint.
-  const reach = simulate(work(worn, stretchPath(worn, plan, 70 * DEG), plan.seat, 'reach'), cords, strength);
-  const fall = (direction: 1 | -1) => simulate(work(worn, fallPath(1, direction), plan.seat, 'fall'), cords, strength);
+  const moving = (path: Path, kind: string) => ({ path, move: work(worn, path, plan.seat, kind) });
+  const drilled: DrilledMoves = { rise: { path: risePath(worn, plan), move: moves.rise }, reach: moving(stretchPath(worn, plan, REACH_LEAN), 'reach'), fallBack: moving(fallPath(1, -1), 'fall'), fallForward: moving(fallPath(1, 1), 'fall') };
+  const reach = simulate(drilled.reach.move, cords, strength);
 
   // The postures each cord's path is measured in.
   const seatedSample = moves.rise.samples[0]!;
@@ -464,7 +468,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
     piece({ id: 'shank-cuff', name: 'Shank cuffs', role: 'Hold the cord’s end below the knee on a breakaway link.', where: 'High on the shank, above the shoe.', girthMm: shank.girthMm, forceN: cords.steadyBreakN, comfortN: COMFORT_N.shank, roomMm: CUFF_ROOM * s.shank.length * 1000 }),
   ];
 
-  const drills = drillsFor(worn, plan, moves.rise, cords, strength, runs.rise);
+  const drills = drillsFor(worn, plan, drilled, cords, strength, runs.rise);
   const ropeGrams = 2 * ropeMm / 1000 * gramsPerMetre(rope);
   const bandGrams = partOf(parts, 'bands').grams;
   return {
@@ -472,7 +476,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
     band: { tubes, steadyTubes: tubesFor(cords.steadyBreakN), restMm: restOf(cords.stiffness, cords.breakN), steadyRestMm: restOf(cords.steadyStiffness, cords.steadyBreakN), grams: bandGrams },
     rope: { item: rope, factor: rope.ratings[0]!.limit / BREAK_N, lengthMm: ropeMm, grams: ropeGrams },
     strength, trained, bare, moves,
-    runs: { ...runs, letGo, keptOn, reach, fallBack: fall(-1), fallForward: fall(1) },
+    runs: { ...runs, letGo, keptOn, reach, fallBack: simulate(drilled.fallBack.move, cords, strength), fallForward: simulate(drilled.fallForward.move, cords, strength) },
     efforts: {
       usual: bareEffort(bareUsual), technique: bareEffort(bare.rise),
       today: { ...effortOf(runs.rise), back: peakEffort(runs.rise, 'back') }, sit: effortOf(runs.sit),
@@ -494,37 +498,39 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   };
 }
 
+/** The wearer's own movements the drills are made on, each with the path it was worked from. */
+interface DrilledMoves { rise: { path: Path; move: Move }; reach: { path: Path; move: Move }; fallBack: { path: Path; move: Move }; fallForward: { path: Path; move: Move } }
+
 /** What the monitor and the suit do when each thing goes wrong or is done, drilled on the wearer's own movements. */
-function drillsFor(worn: SideBody, plan: RisePlan, riseMove: Move, cords: Cords, strength: Strength, normal: Run): Drill[] {
+function drillsFor(worn: SideBody, plan: RisePlan, drilled: DrilledMoves, cords: Cords, strength: Strength, normal: Run): Drill[] {
   const off = plan.seatOff * plan.duration;
-  const lean = work(worn, stretchPath(worn, plan, 70 * DEG), plan.seat, 'reach');
   const tryOnce = work(worn, stopPath(worn, plan, off + 0.15), plan.seat, 'try');
-  const tries = joined(tryOnce, tryOnce);
-  const fall = (direction: 1 | -1) => work(worn, fallPath(1, direction), plan.seat, 'fall');
-  interface Plan { id: string; label: string; injected: string; expected: string; alert: AlertId | null; move: Move; events: Event[]; within: number; also?: (run: Run) => boolean }
+  const tries = { path: null, move: joined(tryOnce, tryOnce) };
+  const { rise, reach, fallBack, fallForward } = drilled;
+  interface Plan { id: string; label: string; injected: string; expected: string; alert: AlertId | null; on: { path: Path | null; move: Move }; events: Event[]; within: number; also?: (run: Run) => boolean }
   const plans: Plan[] = [
-    { id: 'cord-off', label: 'A cord breaks', injected: 'The left cord breaks before the wearer stands up.', expected: 'The monitor names the cord while the wearer is still seated.', alert: 'cord-off', move: riseMove, events: [{ at: 0, kind: 'cord-snaps', side: 0 }], within: off,
+    { id: 'cord-off', label: 'A cord breaks', injected: 'The left cord breaks before the wearer stands up.', expected: 'The monitor names the cord while the wearer is still seated.', alert: 'cord-off', on: rise, events: [{ at: 0, kind: 'cord-snaps', side: 0 }], within: off,
       also: run => run.frames.find(f => f.alerts.some(a => a.id === 'cord-off'))!.sample.seated },
-    { id: 'cord-worn', label: 'The bands wear', injected: 'Both bands have lost three tenths of their stiffness.', expected: 'The monitor asks for new bands.', alert: 'cord-worn', move: riseMove, events: [{ at: 0, kind: 'cord-worn', share: 0.3 }], within: plan.duration },
-    { id: 'strap-slip', label: 'A strap slips', injected: 'The left shank cuff has slipped 30 mm down the shank.', expected: 'The monitor asks for the strap to be refitted.', alert: 'strap-slip', move: riseMove, events: [{ at: 0, kind: 'strap-slip', side: 0, by: 0.03 }], within: 0.05 },
-    { id: 'breakaway', label: 'Reaching to the floor', injected: 'Seated, the wearer leans 70° forward to reach the floor.', expected: 'The links open before either cord pulls past their limit; the monitor says so.', alert: 'breakaway', move: lean, events: [], within: lean.duration,
+    { id: 'cord-worn', label: 'The bands wear', injected: 'Both bands have lost three tenths of their stiffness.', expected: 'The monitor asks for new bands.', alert: 'cord-worn', on: rise, events: [{ at: 0, kind: 'cord-worn', share: 0.3 }], within: plan.duration },
+    { id: 'strap-slip', label: 'A strap slips', injected: 'The left shank cuff has slipped 30 mm down the shank.', expected: 'The monitor asks for the strap to be refitted.', alert: 'strap-slip', on: rise, events: [{ at: 0, kind: 'strap-slip', side: 0, by: 0.03 }], within: 0.05 },
+    { id: 'breakaway', label: 'Reaching to the floor', injected: 'Seated, the wearer leans 70° forward to reach the floor.', expected: 'The links open before either cord pulls past their limit; the monitor says so.', alert: 'breakaway', on: reach, events: [], within: reach.move.duration,
       also: run => Math.max(...run.frames.map(f => Math.max(...f.tension))) <= cords.breakN },
-    { id: 'tries', label: 'Two tries that do not make it', injected: 'The wearer’s hips leave the seat and come back down, twice.', expected: 'The monitor calls the overseer.', alert: 'tries', move: tries, events: [], within: tries.duration },
-    { id: 'fall-back', label: 'A fall backward', injected: 'Standing, the wearer tips backward.', expected: 'The monitor calls the overseer within half a second; the cords neither hold nor push.', alert: 'fall', move: fall(-1), events: [], within: 1.5,
+    { id: 'tries', label: 'Two tries that do not make it', injected: 'The wearer’s hips leave the seat and come back down, twice.', expected: 'The monitor calls the overseer.', alert: 'tries', on: tries, events: [], within: tries.move.duration },
+    { id: 'fall-back', label: 'A fall backward', injected: 'Standing, the wearer tips backward.', expected: 'The monitor calls the overseer within half a second; the cords neither hold nor push.', alert: 'fall', on: fallBack, events: [], within: 1.5,
       also: run => Math.max(...run.frames.map(f => Math.max(...f.tension))) <= cords.tidyN },
-    { id: 'fall-forward', label: 'A fall forward', injected: 'Standing, the wearer tips forward.', expected: 'The monitor calls the overseer within half a second; the cords neither hold nor push.', alert: 'fall', move: fall(1), events: [], within: 1.5,
+    { id: 'fall-forward', label: 'A fall forward', injected: 'Standing, the wearer tips forward.', expected: 'The monitor calls the overseer within half a second; the cords neither hold nor push.', alert: 'fall', on: fallForward, events: [], within: 1.5,
       also: run => Math.max(...run.frames.map(f => Math.max(...f.tension))) <= cords.tidyN },
-    { id: 'let-go', label: 'Letting go part way up', injected: 'Part way up, the wearer pulls both tabs.', expected: 'The cords go loose at once and the monitor says so.', alert: 'let-go', move: riseMove, events: [{ at: off + 0.3, kind: 'release', side: null }], within: off + 0.32,
+    { id: 'let-go', label: 'Letting go part way up', injected: 'Part way up, the wearer pulls both tabs.', expected: 'The cords go loose at once and the monitor says so.', alert: 'let-go', on: rise, events: [{ at: off + 0.3, kind: 'release', side: null }], within: off + 0.32,
       also: run => run.frames.filter(f => f.t > off + 0.31).every(f => f.tension[0] === 0 && f.tension[1] === 0) },
-    { id: 'monitor-battery', label: 'The monitor’s coin cell runs low', injected: 'The coin cell reads 5%.', expected: 'The monitor asks for a new cell; the cords pull as before.', alert: 'monitor-battery', move: riseMove, events: [{ at: 0, kind: 'monitor-battery-low' }], within: 0.05,
+    { id: 'monitor-battery', label: 'The monitor’s coin cell runs low', injected: 'The coin cell reads 5%.', expected: 'The monitor asks for a new cell; the cords pull as before.', alert: 'monitor-battery', on: rise, events: [{ at: 0, kind: 'monitor-battery-low' }], within: 0.05,
       also: run => Math.abs(peakPull(run) - peakPull(normal)) < 1e-9 },
-    { id: 'link-lost', label: 'The tablet loses touch', injected: 'The link to the tablet drops part way up.', expected: 'The tablet says so; the cords pull as before.', alert: 'link-lost', move: riseMove, events: [{ at: off, kind: 'link-lost' }], within: off + 0.05,
+    { id: 'link-lost', label: 'The tablet loses touch', injected: 'The link to the tablet drops part way up.', expected: 'The tablet says so; the cords pull as before.', alert: 'link-lost', on: rise, events: [{ at: off, kind: 'link-lost' }], within: off + 0.05,
       also: run => Math.abs(peakPull(run) - peakPull(normal)) < 1e-9 },
   ];
   return plans.map(p => {
-    const run = simulate(p.move, cords, strength, p.events);
+    const run = simulate(p.on.move, cords, strength, p.events);
     const raised = p.alert ? run.alerts.find(a => a.id === p.alert) ?? null : null;
     const pass = (!p.alert || (raised !== null && raised.t <= p.within)) && (p.also?.(run) ?? true);
-    return { id: p.id, label: p.label, injected: p.injected, expected: p.expected, alert: p.alert, raisedS: raised?.t ?? null, pass, move: p.move, events: p.events, from: undefined, run };
+    return { id: p.id, label: p.label, injected: p.injected, expected: p.expected, alert: p.alert, raisedS: raised?.t ?? null, pass, move: p.on.move, path: p.on.path, events: p.events, run };
   });
 }
