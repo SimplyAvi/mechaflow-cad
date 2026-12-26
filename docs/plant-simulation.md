@@ -18,11 +18,11 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
   - Play or pause the clock.
   - Choose a speed: real time, 10 times, 1 minute a second or 5 minutes a second.
   - Turn the simulated crew on or off.
-  - Restart the shift, from the same seed or from another one: a whole number from 1 to 999,999. Anything else is refused in words, and the shift keeps its seed.
+  - Restart the shift, from the same seed or from another one: a whole number from 1 to 999,999. Anything else is refused in words, and the shift keeps its seed. The button that restarts from a typed seed, and the refusal, hang under the seed field, so the toolbar keeps its row while a person types.
   - The clock shows the time of day and how far into the shift it is.
 - **How this works.** One sentence on what the screen is for, then three numbered steps on what to do next. Its close button hides them.
 - **Process flow.** A plant that gives a process flow drawing opens on it. **Station map** beside it shows the floor map instead.
-  - Every machine with a data sheet is a symbol where the plant put it: a tank, a vessel, a pump, a filter, a conveyor, a robot and so on.
+  - Every machine with a data sheet is a symbol where the plant put it, drawn as the machine it is: a tank, a vessel, a pump, a filter, a conveyor, a robot, a label roll, a scale, a camera, a case and so on.
   - Each symbol carries a stack light with one lamp lit: red for stopped or faulted, blue for needs a person, amber for needs attention, green for running. A machine the simulation does not run has none lit. The symbol's name says the state in words, to a screen reader and on hover.
   - A machine keeps its green lamp in the gap between two units: three of its cycles, and a minute at most, counted from the end of a cycle.
   - A symbol is grey. Its outline takes colour only for red and blue, each with a badge, and for a maintenance warning, and is dashed while the machine waits for material or room.
@@ -31,6 +31,7 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
   - A vessel making a batch names the batch and its phase by its tag.
   - The count where the line ends is the units that have left the plant.
   - Click or press Enter on a machine to open its data sheet.
+  - The legend under the drawing says what the four lamps, a dashed outline, the two fills and a dashed line mean.
 - **Batches.** Under the drawing, one card for each vessel the plant follows: the phase it has reached of how many, how far the batch is, and what it waits for. Between batches the card says why the vessel stands and which batch it made last.
 - **Floor map.**
   - Each shop is a labelled area, and material flows left to right.
@@ -136,7 +137,7 @@ A plant may carry a data sheet for each of its machines (`machines`): its purpos
 
 A plant may place its machines on a process flow drawing (`flowsheet`, typed in `src/plant/sim/flowsheet.ts`):
 
-- **Symbols.** Each has a shape, a place and a size, the data sheet it opens, the stations that run it and the buffer whose level it shows.
+- **Symbols.** Each has a shape, a place and a size, the data sheet it opens, the stations that run it and the buffer whose level it shows. The 24 shapes (`FlowShape`) are named for what is drawn, such as `reel`, `scale` or `case-packed`, and not for one plant's machine; `machine` is a plain box for a machine none of them fits.
 - **Pipes.** Each runs between two symbols through its points and names the movements it carries: a station taking from a buffer or sending into one.
 - **Sections** frame the areas, **outlets** count what leaves the plant, and **batches** names the stations whose batch the screen follows.
 - **The check.** `checkDefinition` refuses a drawing with any of these:
@@ -149,7 +150,7 @@ The plant says only where things stand. What the drawing shows is read from the 
 
 | Reading | Gives |
 | --- | --- |
-| `stackLight(sim, symbol)` | The one lamp a machine lights and its state in words. Where several stations run one machine it is the worst of theirs: red, blue, a maintenance warning, running, then waiting. A tank is amber when a station waits for more than it holds; a conveyor is green while it carries, amber when full and dark standing still |
+| `stackLight(sim, symbol)` | The one lamp a machine lights and its state in words. Where several stations run one machine it is the worst of theirs: red, blue, a maintenance warning, running, then waiting. A tank is amber when a station waits for more than it holds; a conveyor is green while it carries, amber when full and dark standing still. `warning` says whether an amber lamp is lit by a maintenance warning and not by a wait alone, which the screen outlines in amber where a wait is dashed. `LAMPS` is the stack's order, top to bottom |
 | `contents(sim, symbol)` | What a tank holds, with what its own stations have in a cycle under way, and what other stations have on its way in, less their side routes |
 | `flowing(sim, link)` and `carrying(sim, buffer)` | Whether a station moves material out of a buffer or into it now, and whether anything moves onto a buffer or off it |
 | `waitsFor(sim, station)` | The buffers a starved station's next take is short of |
@@ -291,7 +292,7 @@ The crew takes a step only while it is still open and still the crew's. If you s
   - the release, and the batch in the holding tanks;
   - the bottles, cases and pallets counted at the next batch's hold;
   - a machine's data sheet with its drawing and its nine parts, and the control system's, which says why it has no state;
-  - a seed that is no whole number refused, another seed running differently, and the first seed running as before;
+  - a seed that is no whole number refused with the toolbar keeping its one row, another seed running differently, and the first seed running as before;
   - the way in from the app's start screen through the list of plants, and back;
   - an address that names no plant opening the first plant, with no error reported.
 - The car-plant video series (`e2e/video/shorts/car-plant-*.ts`, see [the walkthrough video](walkthrough-video.md#order-numbers-and-names)) runs as a test in `npm run video:check`: the shops walked on the floor map, one shop's line, the shift played, and seven stations' cells with their parts, machines, failures, guards and quality, each check asserting the figures its words say.
