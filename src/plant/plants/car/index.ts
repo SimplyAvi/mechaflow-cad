@@ -11,6 +11,7 @@ import * as machining from './machining';
 import * as paint from './paint';
 import * as powertrain from './powertrain';
 import * as press from './press';
+import { parts } from './routes';
 
 interface Shop { areas: AreaDef[]; buffers: BufferDef[]; sources: SourceDef[]; stations: StationDef[] }
 
@@ -44,7 +45,7 @@ export const carPlant: PlantDefinition = {
   summary: 'Builds the MF-1 car: presses and welds its body, paints it, casts, machines and assembles its engine and gearbox, and builds it into a car that is tested and driven to the yard.',
   product: { name: 'Car', unit: 'car', units: 'cars', measure: 'count' },
   taktSeconds: 60,
-  // The closures cell's 57 s is the slowest cycle on the line.
+  // The closures cell and the final inspection, at 57 s, have the slowest cycles on the line.
   idealCycleSeconds: 57,
   shiftSeconds: 8 * 3600,
   shiftStart: { hour: 6, minute: 0 },
@@ -54,6 +55,7 @@ export const carPlant: PlantDefinition = {
   stations: shops.flatMap(shop => shop.stations),
   sinks: ['yard'],
   people,
+  parts,
   // The training run: a framing clamp gives out twelve minutes in, so the first thing a new person sees is a repair.
   scenario: [{ at: 12 * 60, station: 'framing', equipment: 'gate', mode: 'clamp-cylinder' }],
 };
