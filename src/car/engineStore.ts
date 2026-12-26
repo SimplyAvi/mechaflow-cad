@@ -18,7 +18,7 @@ function start(engine: EngineSpec): Run {
   const plan = mapSpeeds(engine);
   const columns: MapColumn[] = [];
   const run: Run = { progress: { done: 0, of: plan.length, map: null }, listeners: new Set() };
-  let steps = columnSteps(engine, plan[0]!, true);
+  let steps = columnSteps(engine, plan[0]!);
   const turn = (): void => {
     const until = performance.now() + SLICE_MS;
     const before = run.progress;
@@ -29,7 +29,7 @@ function start(engine: EngineSpec): Run {
       const next = plan[columns.length];
       run.progress = { done: columns.length, of: plan.length, map: next === undefined ? { columns } : null };
       if (next === undefined) break;
-      steps = columnSteps(engine, next, true);
+      steps = columnSteps(engine, next);
     } while (performance.now() < until);
     if (run.progress !== before) run.listeners.forEach(listener => listener());
     if (!run.progress.map) setTimeout(turn, 0);

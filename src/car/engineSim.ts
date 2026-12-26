@@ -506,27 +506,20 @@ export const cycleModel: CycleModel = {
 
 /** One operating point of a map: the throttle held so the manifold is at this pressure. */
 export interface MapPoint { manifoldPa: number; torqueNm: number; fuelKgS: number }
-/** The engine at one speed from a nearly closed throttle to a wide-open one: torque rises along `points`, and the last is full load. */
+/** The engine at one speed from a nearly closed throttle to a wide-open one: torque rises along `points`, and the last is
+ * full load. The lightest part throttle gives less torque than a wide-open one at any speed, so there are at least two. */
 export interface MapColumn { rpm: number; points: MapPoint[]; fullLoad: CycleResult }
 export interface EngineMap { columns: MapColumn[] }
 
 /** Manifold pressures the map is simulated at below a wide-open throttle, as shares of the test atmosphere. */
 const PART_LOADS = [0.25, 0.4, 0.55, 0.7, 0.85];
 
-/** Speeds from idle to the redline: idle, then every `stepRpm` from the first multiple of it above idle. */
-export function speeds(engine: EngineSpec, stepRpm: number): number[] {
-  const list = [engine.idleRpm];
-  for (let rpm = (Math.floor(engine.idleRpm / stepRpm) + 1) * stepRpm; rpm < engine.redlineRpm; rpm += stepRpm) list.push(rpm);
-  list.push(engine.redlineRpm);
-  return list;
-}
-
-/** The engine at one speed, a simulated cycle at a time: wide open first, then with `partLoad` at each part throttle
- * below it. It hands back between cycles so that a screen can stay live while a whole map is worked out. */
-export function* columnSteps(engine: EngineSpec, rpm: number, partLoad: boolean, model: CycleModel = cycleModel): Generator<void, MapColumn> {
+/** The engine at one speed, a simulated cycle at a time: wide open first, then at each part throttle below it. It
+ * hands back between cycles so that a screen can stay live while a whole map is worked out. */
+export function* columnSteps(engine: EngineSpec, rpm: number, model: CycleModel = cycleModel): Generator<void, MapColumn> {
   const fullLoad = simulateCycle(engine, { rpm }, model);
   const points: MapPoint[] = [];
-  for (const share of partLoad ? PART_LOADS : []) {
+  for (const share of PART_LOADS) {
     const manifoldPa = model.ambientPa * share;
     if (manifoldPa >= fullLoad.manifoldPa) continue;
     yield;
@@ -539,22 +532,27 @@ export function* columnSteps(engine: EngineSpec, rpm: number, partLoad: boolean,
   return { rpm, points, fullLoad };
 }
 
-/** The engine at one speed: wide open, and with `partLoad` at each part throttle below it too. */
-export function simulateColumn(engine: EngineSpec, rpm: number, partLoad: boolean, model: CycleModel = cycleModel): MapColumn {
-  const steps = columnSteps(engine, rpm, partLoad, model);
+/** The engine at one speed: wide open, and at each part throttle below it. */
+export function simulateColumn(engine: EngineSpec, rpm: number, model: CycleModel = cycleModel): MapColumn {
+  const steps = columnSteps(engine, rpm, model);
   for (;;) {
     const step = steps.next();
     if (step.done) return step.value;
   }
 }
 
-/** The speeds a whole map is simulated at, lowest first: every 250 rpm, each at full load and at the part throttles
- * under it, so the full-load line of the map is the torque curve itself. Fuel flow rises close to a straight line with
- * torque at one speed, which is why five part throttles are enough to read between. */
-export const mapSpeeds = (engine: EngineSpec): number[] => speeds(engine, 250);
+/** The speeds a whole map is simulated at, lowest first: idle, every 250 rpm above it, and the redline, each at full
+ * load and at the part throttles under it, so the full-load line of the map is the torque curve itself. Fuel flow rises
+ * close to a straight line with torque at one speed, which is why five part throttles are enough to read between. */
+export function mapSpeeds(engine: EngineSpec): number[] {
+  const list = [engine.idleRpm];
+  for (let rpm = (Math.floor(engine.idleRpm / 250) + 1) * 250; rpm < engine.redlineRpm; rpm += 250) list.push(rpm);
+  list.push(engine.redlineRpm);
+  return list;
+}
 
 export const simulateMap = (engine: EngineSpec, model: CycleModel = cycleModel): EngineMap =>
-  ({ columns: mapSpeeds(engine).map(rpm => simulateColumn(engine, rpm, true, model)) });
+  ({ columns: mapSpeeds(engine).map(rpm => simulateColumn(engine, rpm, model)) });
 
 export interface CurvePoint { rpm: number; torqueNm: number; powerKw: number }
 export const fullLoadCurve = (map: EngineMap): CurvePoint[] => map.columns.map(({ rpm, fullLoad }) => ({ rpm, torqueNm: fullLoad.torqueNm, powerKw: fullLoad.powerKw }));
@@ -567,7 +565,6 @@ export function peak<T extends { rpm: number }>(points: readonly T[], figure: (p
 /** Fuel flow against torque along a column, in straight lines between its points and on past its lightest one. */
 function fuelAlong(column: MapColumn, torqueNm: number): number {
   const points = column.points;
-  if (points.length === 1) return points[0]!.fuelKgS * torqueNm / points[0]!.torqueNm;
   let i = points.findIndex(point => point.torqueNm >= torqueNm);
   i = i < 0 ? points.length - 1 : Math.max(i, 1);
   const from = points[i - 1]!, to = points[i]!;
@@ -575,7 +572,7 @@ function fuelAlong(column: MapColumn, torqueNm: number): number {
 }
 
 const columnsRound = (map: EngineMap, rpm: number): [MapColumn, MapColumn, number] | null => {
-  const columns = map.columns.filter(column => column.points.length > 1);
+  const columns = map.columns;
   const first = columns[0], last = columns[columns.length - 1];
   if (!first || !last || rpm < first.rpm || rpm > last.rpm) return null;
   const after = Math.max(1, columns.findIndex(column => column.rpm >= rpm));
