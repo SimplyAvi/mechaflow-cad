@@ -273,6 +273,36 @@ export interface DataSheet {
   hazards: Fact[];
 }
 
+/** One step in making a part: the station that does it and the process it does there, by its id on the product's
+ * list of processes. */
+export interface PartStep {
+  station: string;
+  process: string;
+}
+
+/**
+ * How one line of the product's parts list reaches the product. A made part goes through its steps in the plant, in
+ * order; a bought part arrives from a source straight at the station that fits it, in the order the product is built.
+ * Either way it joins the product at one station. The engine does not move parts by these routes: its units are what
+ * stations take and make, and a route says which of them carry this part.
+ */
+export interface PartRoute {
+  /** The part's id on the product's parts list. */
+  part: string;
+  name: string;
+  /** How many one unit of the product takes. */
+  quantity: number;
+  source: 'make' | 'buy';
+  /** For a made part, its steps in order; empty for a bought part, whose processes are its supplier's. */
+  steps: PartStep[];
+  /** For a bought part, the source that delivers it to the station that fits it. */
+  delivery?: string;
+  /** The station where it joins the product. */
+  fittedAt: string;
+  /** How it is joined there, such as bolted, spot-welded or filled. */
+  join: string;
+}
+
 /** The people a plant has on a shift; each acts in one role. Names are made up: everyone here is simulated. */
 export interface PersonDef {
   id: string;
@@ -330,4 +360,6 @@ export interface PlantDefinition {
   scenario?: ScenarioFault[];
   /** Every machine's data sheet. */
   machines?: DataSheet[];
+  /** How each part of the product is made or delivered, and where it is fitted. */
+  parts?: PartRoute[];
 }
