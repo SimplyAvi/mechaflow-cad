@@ -142,6 +142,8 @@ export interface EquipmentDef {
   does: string;
   /** Ratings such as payload and reach, as label and value. */
   spec?: Array<[string, string]>;
+  /** The make and model the ratings are for, and the data sheet or page they come from. */
+  model?: { name: string; basis: Basis };
   signals?: SignalDef[];
   failureModes: FailureModeDef[];
   routines?: RoutineDef[];
