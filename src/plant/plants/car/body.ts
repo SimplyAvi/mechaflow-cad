@@ -93,6 +93,8 @@ export const stations: StationDef[] = [
     quality: {
       inspects: {
         detection: 0.9, checks: 'Body shape at 120 points, gaps and flush, and that each weld is there', method: 'Laser line sensors on four robots and a weld camera',
+        // Light sees shape, gaps, welds and the surface, but not how hard the steel under it is.
+        finds: ['Body out of shape at a framing point', 'Door or hood gap out of tolerance', 'Weak spot weld', 'Split or scored panel'],
         basis: estimate('A share of weak welds look sound to a camera; an offline teardown audit finds the rest.'),
       },
     },

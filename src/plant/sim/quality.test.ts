@@ -97,6 +97,21 @@ describe('what an inspection can see', () => {
     expect(sim.finished.filter(item => !item.good).length).toBeGreaterThan(0);
   });
 
+  // Intent: the body shop's inline measuring sees with light, so it cannot reject a pillar the hot stamping line left
+  // soft, which goes on to paint inside the body.
+  it('passes a soft pillar through the body measuring, which cannot see how hard the steel is', () => {
+    const plant = structuredClone({ ...carPlant, scenario: [] });
+    const dies = plant.stations.find(station => station.id === 'press-hot')!.equipment.find(item => item.id === 'press')!;
+    dies.signals![0].initial = 250;
+    // Maintenance is at the screen and leaves the die change it was asked for.
+    const sim = createSimulation(plant, { seed: 7, simulated: ['operator', 'team-leader', 'quality', 'supervisor', 'engineer', 'admin'] });
+    advance(sim, 4 * 3600);
+    expect(sim.stations['press-hot'].madeBad).toBeGreaterThan(0);
+    expect(sim.log.filter(entry => entry.kind === 'reject' && entry.text.includes('Pillar not fully hardened'))).toEqual([]);
+    const soft = (units: Array<{ defects: Array<{ name: string }> }>) => units.filter(unit => unit.defects.some(defect => defect.name === 'Pillar not fully hardened'));
+    expect(soft(sim.buffers['to-paint'].units).length + soft(sim.finished.map(item => item.unit)).length).toBeGreaterThan(0);
+  });
+
   it('rejects every weak weld when the inspection looks for it', () => {
     const sim = createSimulation(weldThenScan(['Weak spot weld']), { seed: 7 });
     advance(sim, 8 * 3600);
