@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { starterBrief, withRequirement } from '../intent/brief';
 import { IntentFrontDoor } from '../intent/IntentFrontDoor';
@@ -42,6 +42,11 @@ import type { MotionGlyph } from './MotionGlyphLayer';
 import { MotionPreviewBar } from './MotionPreviewBar';
 import { WristPanel } from './WristPanel';
 import { PersonPanel } from '../body/PersonPanel';
+import type { BodySkin } from '../body/bodySkin';
+import { bodySurface } from '../body/bodySurface';
+import { personFrom, type PersonSide } from '../body/lifelikeBody';
+import { WornBar } from '../body/WornBar';
+import type { WornView } from '../body/WornLayer';
 import type { SizeHow } from '../body/PersonStart';
 import { hasNoMotors, hidesArmLayout, personOf, personTitle, withPerson } from '../body/person';
 import { leadsToArmStandard, leadsToHandStandard, leadsToHipsStandard, regionsNoun } from '../body/regions';
@@ -153,7 +158,7 @@ import { StandardPanel, type StandardExport } from '../measure/hand/StandardPane
 import { madeParts, standardFiles } from '../measure/hand/standardExport';
 import { fitCuff, makeStep, stepInfo, updateToStandard, type StandardDesign } from '../measure/hand/standard';
 import { ArmStandardPanel, type ArmExport } from '../measure/arm/ArmStandardPanel';
-import { drawArm, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from '../measure/arm/progress';
+import { armDesignOf, drawArm, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from '../measure/arm/progress';
 import type { HipsBody } from '../measure/hips/HipsLayer';
 import { HipsSimBar } from '../measure/hips/HipsSimBar';
 import { HipsStandardPanel } from '../measure/hips/HipsStandardPanel';
@@ -163,6 +168,7 @@ import { useHipsRun, useHipsStandard } from '../measure/hips/useHipsRun';
 import { wornAt } from '../measure/hips/worn';
 import type { ArmDesign } from '../measure/arm/standard';
 import { BODY_FOREARM_KEPT_MM, wearerOf } from '../measure/arm/wearer';
+import { wornArm } from '../measure/arm/worn';
 import { standardFiles as armFiles } from '../measure/arm/standardExport';
 import { sampleOf } from '../measure/sample/reference';
 import { saveFile } from '../print/saveFile';
@@ -1722,15 +1728,63 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     onSelect: () => modeling.select(null),
     onTool: () => { if (exploded) toggleExploded(); placement.cancel(); assembling.stopMotion(); assembling.cancelMate(); assembling.cancelRange(); },
   });
+  /* The arm assist as the person wears it: every part of the standard's design on the standing body, from the first
+   * sizes on. The standard's design is worked out for the document as it settles, as its panel does; the parts follow
+   * the layout's points as they are now, the ones the body's arm is posed along. See docs/arm-assist-standard.md,
+   * "Worn on the body". */
+  const armDocument = useDeferredValue(forArm && wearer?.armFrame && activeDocument?.kind === 'assembly' ? activeDocument : null);
+  const wornDesign = useMemo(() => {
+    if (!armDocument) return null;
+    try {
+      return armDesignOf(armDocument, safetyFactor.value);
+    } catch {
+      // The standard's panel says why the design cannot be worked out; the person stands without it.
+      return null;
+    }
+  }, [armDocument, safetyFactor.value]);
+  const wornParts = useMemo(() => {
+    if (!wornDesign || !wearer?.armFrame || activeDocument?.kind !== 'assembly' || simulating) return null;
+    const ids = savedOf(activeDocument).made?.ids;
+    const drawn = ids && [ids.shoulder, ids.elbow, ids.hook].every(id => activeDocument.layout?.points.some(point => point.id === id));
+    // Before the arm is drawn in the design, the machine the standard would draw.
+    const from = drawn ? { machine: activeDocument, ids } : { machine: wornDesign.machine, ids: wornDesign.ids };
+    return {
+      parts: (skin: BodySkin) => wornArm({ ...from, design: wornDesign, wearer, surface: bodySurface(skin, wearer.posed) }).parts,
+      // The layout mounts each motor on the joint it turns; worn, each is drawn at the back, at the drum it winds.
+      standsFor: drawn ? [ids.elbowMotor, ids.shoulderMotor] : [],
+    };
+  }, [wornDesign, wearer, activeDocument, simulating]);
+  const wornSide = wearer?.side;
+  // With the layout open its own names are over the person, so what is worn goes unnamed until it closes.
+  const wornView = useMemo(() => wornParts && wornSide && { ...wornParts, named: !layoutOpen, from: personFrom(wornSide, 'front') }, [wornParts, wornSide, layoutOpen]);
+  // The view is told when what is worn changes, so a design nobody wears anything in never reaches for it.
+  const wornShown = useRef<WornView | null>(null);
+  const showWorn = useEffectEvent(() => {
+    const next = wornView || null;
+    if (next === wornShown.current) return;
+    wornShown.current = next;
+    scene.current?.setWorn(next);
+  });
+  useEffect(() => {
+    showWorn();
+  }, [wornView]);
+  const worn = Boolean(wornParts);
+  const turnPerson = (to: PersonSide) => {
+    if (!wearer) return;
+    scene.current?.lookAtWorn(personFrom(wearer.side, to));
+    canvas.current?.focus({ preventScroll: true });
+  };
+
   const layoutKey = JSON.stringify([drawing.view, layoutOpen, drawing.drawing, drawing.through, drawing.carried?.via ?? null]);
   const showLayout = useEffectEvent(() => {
-    const view = sketching || exploded || layoutHidden || hipsOpen ? null : drawing.view, worked = layoutOpen && view !== null && !yielding && !drawing.carried;
+    // Where the arm assist is drawn worn, the layout's lines and names are over it only while the layout is open.
+    const view = sketching || exploded || layoutHidden || hipsOpen || (worn && !layoutOpen) ? null : drawing.view, worked = layoutOpen && view !== null && !yielding && !drawing.carried;
     scene.current?.setLayout(view && yielding ? { ...view, preview: null } : view, { editable: worked, drawing: worked && drawing.drawing, through: drawing.through });
     scene.current?.setFloorPlacing(drawing.carried?.via === 'add' && !sketching && !yielding && !exploded);
   });
   useEffect(() => {
     showLayout();
-  }, [layoutKey, sketching, exploded, yielding, layoutHidden, hipsOpen]);
+  }, [layoutKey, sketching, exploded, yielding, layoutHidden, hipsOpen, worn]);
   // Picking a part or a mate lets go of what was selected in the layout, so Delete takes the newer pick.
   const releaseLayout = useEffectEvent(() => drawing.select(null));
   useEffect(() => {
@@ -2156,6 +2210,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             : assembling.matePick !== undefined
               ? `${assembling.matePick ? 'Now click a face, hole or edge on the part it joins to' : 'Click a face, hole or edge on the part that moves'} · Escape cancels · Drag to orbit`
               : assembling.ranging && assembling.ranging.stops.length < 2 ? `Drag ${assembling.ranging.partName} to an end stop · Escape cancels · Drag the background to orbit`
+              : worn && layoutOpen ? 'Drag a point of the layout to move it: what the person wears follows when you let go · Drag the background to orbit'
+              : worn ? 'The arm assist as the person wears it: names mark the parts facing you · Turn the person to see their back · Drag to orbit · Scroll to zoom'
               : assembling.shown?.instances.length && !hipsOpen ? 'Drag a part to move it, or drop it onto another to join them · Alt-drag moves without joining · Right-click a part to anchor it · Drag the background to orbit'
                 : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
@@ -2243,6 +2299,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         />
         <span id="viewport-keys" className="sr-only">Arrows pan, Shift and arrows orbit, plus and minus zoom, left and right bracket step through what can be selected, Escape clears.</span>
         {orientation && !error && <ViewCube orientation={orientation} onView={showView} />}
+        {worn && !error && <WornBar onTurn={turnPerson} />}
         {(carried?.snapping ?? assembling.snapping) && <p className="snap-chip" role="status" aria-label="Mate preview">{carried?.snapping ?? assembling.snapping}</p>}
         {relation && !assembling.snapping && !assembling.ranging && !error && <p className="relation-chip" role="status" aria-label="Relationship">
           <strong>{relation.text}</strong>{relation.hint && <span>{relation.hint}</span>}
