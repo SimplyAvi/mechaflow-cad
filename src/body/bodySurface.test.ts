@@ -1,0 +1,108 @@
+// @vitest-environment node
+/// <reference types="node" />
+/* The questions asked of the body's skin. Intent: what a person wears is drawn on the lifelike body and checked against
+ * it (a cuff's inner face on the skin, a strap over the shoulder, no hard part inside the skin), so the distance to the
+ * skin, which side of it a point is on and the snug line round a cut must each be true. The bodies are the simulated
+ * person at 1750 mm fitted to sample arms 01, 12 and 24 (left) and 06 (right), the designed arm level forward as the arm
+ * assist standard draws it. */
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { SAMPLE_ARMS } from '../measure/sample/arms';
+import { parseBodySkin } from './bodySkin';
+import { bodySurface, cutPoints, hullAround, insideBody, skinDistance } from './bodySurface';
+import { armJoints, crownOf, fitBody, legJoints, poseBody, STANDING, ZERO_ARM, type Side, type Vec } from './lifelikeBody';
+
+const bytes = readFileSync(new URL('../../public/body/skin.bin', import.meta.url));
+const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+
+/** Each arm's forearm at its biggest round, as data/sample-arms.json holds it, typed; the body's upper arm is fitted 1.1
+ * times as big round, the ratio the arm assist's upper-arm cuff is sized by. */
+const ARMS = [
+  { id: 'arm-01', side: 'left', forearmGirthMm: 225 },
+  { id: 'arm-12', side: 'left', forearmGirthMm: 310 },
+  { id: 'arm-24', side: 'left', forearmGirthMm: 365 },
+  { id: 'arm-06', side: 'right', forearmGirthMm: 275 },
+] as const;
+const HEIGHT_MM = 1750, UPPER_ARM_MM = 325.5;
+const SUFFIX = { left: 'L', right: 'R' } as const;
+
+function surfaceFor(id: string, side: Side) {
+  const arm = SAMPLE_ARMS.find(item => item.id === id)!;
+  const fitted = fitBody({ heightMm: HEIGHT_MM, arm: {
+    upperArmMm: UPPER_ARM_MM, forearmMm: arm.forearmLengthMm, handMm: arm.handLengthMm,
+    forearmGirthMm: arm.forearmCircumferenceMm, upperArmGirthMm: 1.1 * arm.forearmCircumferenceMm, handBreadthMm: arm.handBreadthMm,
+  } });
+  const posed = poseBody(fitted, { ...STANDING, arms: { ...STANDING.arms, [side]: { ...ZERO_ARM, flexionDeg: 90, forearmDeg: 90 } } });
+  return { posed, surface: bodySurface(skin, posed) };
+}
+
+const lengthAround = (line: readonly Vec[]) => line.reduce((sum, p, i) => { const q = line[(i + 1) % line.length]!; return sum + Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); }, 0);
+
+describe('how far a point is from the skin', () => {
+  for (const { id, side } of ARMS) {
+    const { posed, surface } = surfaceFor(id, side);
+
+    it(`reads a point over the head and one under a sole as that far outside the body fitted to ${id}`, () => {
+      // Nothing of the skin is higher than the top of the head or lower than the soles, so the nearest skin is straight
+      // below, or above, at exactly the distance the point was put.
+      const crown = crownOf(posed), sole = legJoints(posed, side).sole;
+      expect(skinDistance(surface, [crown[0], crown[1], crown[2] + 40])).toBeCloseTo(40, 1);
+      expect(skinDistance(surface, [sole[0], sole[1], sole[2] - 25])).toBeCloseTo(25, 1);
+    });
+
+    it(`reads the joints of ${id}'s body as inside it, and the air round it as outside`, () => {
+      const arm = armJoints(posed, side), leg = legJoints(posed, side), other = legJoints(posed, side === 'left' ? 'right' : 'left');
+      for (const joint of [arm.shoulder, arm.elbow, arm.wrist, leg.hip, leg.knee]) {
+        expect(insideBody(surface, joint)).toBe(true);
+        expect(skinDistance(surface, joint)).toBeLessThan(0);
+      }
+      // Between the knees, with a leg on each side and the trunk above: outside, though the body is all round it.
+      const betweenKnees: Vec = [(leg.knee[0] + other.knee[0]) / 2, (leg.knee[1] + other.knee[1]) / 2, leg.knee[2]];
+      const ahead: Vec = [arm.shoulder[0] + 400, (leg.hip[1] + other.hip[1]) / 2, arm.shoulder[2] - 150], behind: Vec = [ahead[0] - 800, ahead[1], ahead[2]];
+      for (const point of [betweenKnees, ahead, behind]) {
+        expect(insideBody(surface, point)).toBe(false);
+        expect(skinDistance(surface, point)).toBeGreaterThan(0);
+      }
+    });
+
+    it(`reads a point further off than it looks for as that limit, on its side of ${id}'s skin`, () => {
+      const crown = crownOf(posed), leg = legJoints(posed, side), other = legJoints(posed, side === 'left' ? 'right' : 'left');
+      expect(skinDistance(surface, [crown[0], crown[1], crown[2] + 500], 60)).toBe(60);
+      // The middle of the hips is deeper under the skin than 20 mm.
+      expect(skinDistance(surface, [(leg.hip[0] + other.hip[0]) / 2, (leg.hip[1] + other.hip[1]) / 2, leg.hip[2]], 20)).toBe(-20);
+    });
+  }
+});
+
+describe('the snug line round a cut through the body', () => {
+  for (const { id, side, forearmGirthMm } of ARMS) {
+    const { posed, surface } = surfaceFor(id, side);
+    const upperArm = [`upperarm01.${SUFFIX[side]}`, `upperarm02.${SUFFIX[side]}`];
+
+    it(`goes round ${id}'s raised upper arm in as much as the arm is big round`, () => {
+      // The arm is level forward, so a cut square to it halfway along is an upright plane across the body.
+      const { shoulder, elbow } = armJoints(posed, side);
+      const middle: Vec = [(shoulder[0] + elbow[0]) / 2, (shoulder[1] + elbow[1]) / 2, (shoulder[2] + elbow[2]) / 2];
+      const cut = cutPoints(surface, middle, [1, 0, 0], upperArm);
+      for (const point of cut) expect(point[0]).toBeCloseTo(middle[0], 3);
+      const girth = lengthAround(hullAround(cut, [0, 1, 0], [0, 0, 1]));
+      // 3%: what a tape reads differently pulled snug or loose, the tolerance the body's fit is held to.
+      expect(Math.abs(girth / (1.1 * forearmGirthMm) - 1)).toBeLessThan(0.03);
+    });
+
+    it(`bridges the hollows of ${id}'s trunk at the waist and leaves no skin outside it`, () => {
+      const waistZ = armJoints(posed, side).shoulder[2] - 280;
+      const cut = cutPoints(surface, [0, 0, waistZ], [0, 0, 1], ['root', 'spine']);
+      const line = hullAround(cut, [1, 0, 0], [0, 1, 0]);
+      expect(line.length).toBeGreaterThan(8);
+      const turn = (o: Vec, a: Vec, b: Vec) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+      // Every corner turns the same way, so the line has no hollow, and every point of the cut is on it or inside it.
+      line.forEach((point, i) => expect(turn(point, line[(i + 1) % line.length]!, line[(i + 2) % line.length]!)).toBeGreaterThan(0));
+      for (const point of cut) line.forEach((from, i) => expect(turn(from, line[(i + 1) % line.length]!, point)).toBeGreaterThan(-1e-6));
+      // The snug line is shorter than the skin's own outline, which dips into the hollow of the back, and longer than
+      // twice the trunk's breadth, the least a line round it could be.
+      const breadth = Math.max(...cut.map(point => point[1])) - Math.min(...cut.map(point => point[1]));
+      expect(lengthAround(line)).toBeGreaterThan(2 * breadth);
+    });
+  }
+});
