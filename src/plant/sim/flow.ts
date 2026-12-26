@@ -1,7 +1,7 @@
 /* What a process flow drawing shows of a running plant, read from the simulation and never kept beside it: which lamp
  * of its stack light each machine lights, how much a tank holds and what is on its way into it, which pipes are
  * moving, and the batch a vessel is making with the phase it has reached. */
-import { level, statusNames } from './engine';
+import { level, planOf, short, stationDef, statusNames, type Step } from './engine';
 import { moves, type FlowLink, type FlowSymbol } from './flowsheet';
 import type { BufferDef, PhaseDef, Seconds, StationDef, StationInput } from './model';
 import type { BatchRecord, Simulation, StationStatus } from './state';
@@ -32,17 +32,30 @@ const LAMP_OF: Readonly<Record<StationStatus, Lamp>> = {
  * runs, then running, and only when none of them runs the amber of waiting. */
 const rank = (lamp: Lamp, warned: boolean): number => (lamp === 'red' ? 5 : lamp === 'blue' ? 4 : warned ? 3 : lamp === 'green' ? 2 : 1);
 
-/** How long a machine may wait before its light and its pipes say so, in seconds: three of its own cycles, and a
- * minute at most. A real machine's light has such a delay, so it does not blink in the gap between two units. */
-const gapSeconds = (station: StationDef): Seconds => Math.min(3 * station.cycleSeconds, 60);
+const bufferDef = (sim: Simulation, id: string): BufferDef => sim.def.buffers.find(buffer => buffer.id === id)!;
 
-/** A station's status as its light reads it: still working in the gap between two units. Only a station that has
- * finished a cycle has a gap, so one that never ran reads as waiting at once, and a batch that waits for a phase's
- * material is never in a gap. */
+/** The step a station's phases have reached, or the first of a cycle not yet started; null for a station without phases. */
+const stepNow = (sim: Simulation, station: StationDef): Step | null => planOf(station)?.[sim.stations[station.id].step ?? 0] ?? null;
+
+/** What a station's next take is: its step's share of a phase, or a whole cycle's inputs. */
+const nextTakes = (sim: Simulation, station: StationDef): StationInput[] => stepNow(sim, station)?.takes ?? station.inputs;
+
+/** How long a machine may wait before its light and its pipes say so, in seconds: three of its own cycles, or of the
+ * steps of its phases, and a minute at most. A real machine's light has such a delay, so it does not blink in the
+ * gap between two units. A step has a gap only when it takes counted units, which arrive one by one as a palletiser's
+ * cases do; a vessel that waits for a charge of material is waiting, and says so at once. */
+function gapSeconds(sim: Simulation, station: StationDef): Seconds {
+  const step = stepNow(sim, station);
+  if (!step) return Math.min(3 * station.cycleSeconds, 60);
+  return step.takes.some(take => bufferDef(sim, take.buffer).measure === 'count') ? Math.min(3 * step.seconds, 60) : 0;
+}
+
+/** A station's status as its light reads it: still working in the gap between two units. The gap runs from the end
+ * of a cycle or a step, so a station that never ran, or one that was stopped and comes back with nothing to work on,
+ * reads as waiting at once. */
 function reads(sim: Simulation, station: StationDef): StationStatus {
   const run = sim.stations[station.id];
-  const waiting = run.status === 'starved' || run.status === 'blocked';
-  return waiting && !station.phases && run.cycles > 0 && sim.now - run.since < gapSeconds(station) ? 'working' : run.status;
+  return run.gapSince !== null && sim.now - run.gapSince < gapSeconds(sim, station) ? 'working' : run.status;
 }
 
 /** One station's light. A maintenance warning turns a running station's light amber: it runs, and asks for attention. */
@@ -55,22 +68,13 @@ function stationLight(sim: Simulation, station: StationDef): StackLight & { rank
   return { lamp, state, says: state, rank: rank(lamp, false) };
 }
 
-/** What a station's next take is: the step its phases have reached, or the first of a cycle not yet started. */
-function nextTakes(sim: Simulation, station: StationDef): StationInput[] {
-  if (!station.phases) return station.inputs;
-  const phase = phaseAt(station, sim.stations[station.id].step ?? 0).phase;
-  const steps = phase.steps ?? 1;
-  return (phase.takes ?? []).map(take => ({ buffer: take.buffer, take: take.take / steps }));
-}
+/** The buffers a station's next take is short of. */
+const lacked = (sim: Simulation, station: StationDef): BufferDef[] =>
+  nextTakes(sim, station).filter(take => short(sim, take)).map(take => bufferDef(sim, take.buffer));
 
 /** The buffers a starved station is waiting for: those that hold less than its next take. */
-export function waitsFor(sim: Simulation, station: string): BufferDef[] {
-  const def = sim.def.stations.find(candidate => candidate.id === station)!;
-  if (sim.stations[station].status !== 'starved') return [];
-  return nextTakes(sim, def)
-    .filter(take => level(sim, take.buffer) + 1e-9 < take.take)
-    .map(take => sim.def.buffers.find(buffer => buffer.id === take.buffer)!);
-}
+export const waitsFor = (sim: Simulation, station: string): BufferDef[] =>
+  (sim.stations[station].status === 'starved' ? lacked(sim, stationDef(sim, station)) : []);
 
 /** The light of a tank or a conveyor no station runs. A queue between stations asks for attention when it is full,
  * since whatever fills it then waits, runs while something is put onto it or taken off it, and is dark while it
@@ -81,19 +85,19 @@ function bufferLight(sim: Simulation, buffer: BufferDef): StackLight {
     if (level(sim, buffer.id) >= buffer.capacity) return { lamp: 'amber', state: 'full', says: 'full' };
     return carrying(sim, buffer.id) ? { lamp: 'green', state: 'running', says: 'running' } : { lamp: null, state: 'idle', says: 'idle' };
   }
-  const waiting = sim.def.stations.find(station => waitsFor(sim, station.id).some(lacked => lacked.id === buffer.id));
+  const waiting = sim.def.stations.find(station => waitsFor(sim, station.id).some(item => item.id === buffer.id));
   return waiting ? { lamp: 'amber', state: 'low', says: `low: ${waiting.name} waits for it` } : { lamp: 'green', state: 'in service', says: 'in service' };
 }
 
 /** The stack light of a machine on the drawing. */
 export function stackLight(sim: Simulation, symbol: FlowSymbol): StackLight {
-  const stations = (symbol.stations ?? []).map(id => sim.def.stations.find(station => station.id === id)!);
+  const stations = (symbol.stations ?? []).map(id => stationDef(sim, id));
   if (stations.length) {
     const lights = stations.map(station => ({ station, light: stationLight(sim, station) }));
     const worst = lights.reduce((found, item) => (item.light.rank > found.light.rank ? item : found));
     return { lamp: worst.light.lamp, state: worst.light.state, says: stations.length > 1 ? `${worst.station.name} is ${worst.light.says}` : worst.light.says };
   }
-  if (symbol.buffer !== undefined) return bufferLight(sim, sim.def.buffers.find(buffer => buffer.id === symbol.buffer)!);
+  if (symbol.buffer !== undefined) return bufferLight(sim, bufferDef(sim, symbol.buffer));
   return { lamp: null, state: 'not simulated', says: 'not simulated' };
 }
 
@@ -102,27 +106,34 @@ export interface Contents {
   /** What the machine holds: what is in its buffer, with what its own stations have in a cycle under way or ready
    * to put into it, as a vessel holds the batch it is making. */
   amount: number;
-  /** What other stations have on its way in: pumped over and not yet released, or waiting for room. */
+  /** What other stations have on its way in: pumped over and not yet released, or waiting for room. What a cycle
+   * sends down a side route is counted where it goes once the cycle has ended. */
   arriving: number;
   /** Both as shares of its capacity, from 0 to 1 together. */
   fill: number;
   arrivingFill: number;
 }
 
+/** How much of a cycle's material its side routes take, in the plant's balance measure. */
+const aside = (sim: Simulation, station: StationDef): number =>
+  (station.also ?? []).reduce((sum, side) => sum + (bufferDef(sim, side.buffer).measure === sim.def.balance ? side.quantity : 0), 0);
+
 /** How much the tank a symbol stands for holds, or null for a symbol that is no tank. */
 export function contents(sim: Simulation, symbol: FlowSymbol): Contents | null {
   if (symbol.buffer === undefined) return null;
-  const buffer = sim.def.buffers.find(candidate => candidate.id === symbol.buffer)!;
+  const buffer = bufferDef(sim, symbol.buffer);
   const own = new Set(symbol.stations ?? []);
   let amount = level(sim, buffer.id);
   let arriving = 0;
   for (const station of sim.def.stations) {
     const run = sim.stations[station.id];
-    let coming = run.out.filter(item => item.to === buffer.id).reduce((sum, item) => sum + item.unit.quantity, 0);
-    // The material of a cycle under way is counted in the plant's balance measure, so only a tank in that measure reads it.
-    if (station.output.buffer === buffer.id && buffer.measure === sim.def.balance) coming += run.material;
-    if (own.has(station.id)) amount += coming;
-    else arriving += coming;
+    const coming = run.out.filter(item => item.to === buffer.id).reduce((sum, item) => sum + item.unit.quantity, 0);
+    // The material of a cycle under way is counted in the plant's balance measure, so only a tank in that measure reads
+    // it. A vessel holds all its cycle has taken until the cycle ends; what goes on to another tank is that less the
+    // side routes, as the engine makes it.
+    const under = station.output.buffer === buffer.id && buffer.measure === sim.def.balance ? run.material : 0;
+    if (own.has(station.id)) amount += coming + under;
+    else arriving += coming + Math.max(0, under - aside(sim, station));
   }
   const fill = Math.min(1, amount / buffer.capacity);
   return { buffer, amount, arriving, fill, arrivingFill: Math.min(1 - fill, arriving / buffer.capacity) };
@@ -132,30 +143,17 @@ export function contents(sim: Simulation, symbol: FlowSymbol): Contents | null {
  * only in the phase that names it, and what it makes leaves it in its last phase; a station without phases moves
  * both for as long as it works, the gap between two units included. */
 export function flowing(sim: Simulation, link: FlowLink): boolean {
-  const run = sim.stations[link.station];
-  const station = sim.def.stations.find(candidate => candidate.id === link.station)!;
+  const station = stationDef(sim, link.station);
   if (reads(sim, station) !== 'working') return false;
-  if (!station.phases) return true;
-  const { phase, index } = phaseAt(station, run.step ?? 0);
-  if (station.inputs.some(input => input.buffer === link.buffer)) return (phase.takes ?? []).some(take => take.buffer === link.buffer);
-  return index === station.phases.length;
+  const step = stepNow(sim, station);
+  if (!step) return true;
+  if (station.inputs.some(input => input.buffer === link.buffer)) return step.takes.some(take => take.buffer === link.buffer);
+  return step.phase === station.phases!.at(-1);
 }
 
 /** Whether anything is moving onto a buffer or off it now: what makes a conveyor run. */
 export const carrying = (sim: Simulation, buffer: string): boolean =>
   sim.def.stations.some(station => moves(station, buffer) && flowing(sim, { station: station.id, buffer }));
-
-/** The phase a step of a station's phases belongs to, with its place among them from one. */
-function phaseAt(station: StationDef, step: number): { phase: PhaseDef; index: number; before: number } {
-  const phases = station.phases!;
-  let before = 0;
-  for (let index = 0; index < phases.length; index += 1) {
-    const steps = phases[index].steps ?? 1;
-    if (step < before + steps) return { phase: phases[index], index: index + 1, before };
-    before += steps;
-  }
-  throw new Error(`Station ${station.id} has no step ${step}`);
-}
 
 export interface BatchNow {
   station: StationDef;
@@ -175,8 +173,8 @@ export interface BatchNow {
 
 /** The batch a station with phases is making and the phase it has reached; null for a station without phases. */
 export function batchNow(sim: Simulation, id: string): BatchNow | null {
-  const station = sim.def.stations.find(candidate => candidate.id === id);
-  if (!station?.phases) return null;
+  const station = stationDef(sim, id);
+  if (!station.phases) return null;
   const run = sim.stations[id];
   const mine = sim.batches.filter(record => record.station === id);
   const batch = mine.find(record => record.id === run.batch) ?? null;
@@ -184,13 +182,11 @@ export function batchNow(sim: Simulation, id: string): BatchNow | null {
   const of = station.phases.length;
   if (!batch || run.step === null) return { station, batch: null, phase: null, index: 0, of, lacks: [], done: 0, last };
 
-  const { phase, index, before } = phaseAt(station, run.step);
-  const stepSeconds = phase.seconds / (phase.steps ?? 1);
-  const left = run.cycleEndsAt !== null ? run.cycleEndsAt - sim.now : run.frozenLeft ?? stepSeconds;
+  const step = stepNow(sim, station)!;
+  const index = station.phases.indexOf(step.phase) + 1;
+  const left = run.cycleEndsAt !== null ? run.cycleEndsAt - sim.now : run.frozenLeft ?? step.seconds;
   const earlier = station.phases.slice(0, index - 1).reduce((sum, item) => sum + item.seconds, 0);
-  const done = (earlier + (run.step - before) * stepSeconds + Math.max(0, stepSeconds - left)) / station.cycleSeconds;
-  const lacks = run.waitingSince === null ? [] : nextTakes(sim, station)
-    .filter(take => level(sim, take.buffer) + 1e-9 < take.take)
-    .map(take => sim.def.buffers.find(buffer => buffer.id === take.buffer)!);
-  return { station, batch, phase, index, of, lacks, done: Math.min(1, done), last };
+  const done = (earlier + (step.part - 1) * step.seconds + Math.max(0, step.seconds - left)) / station.cycleSeconds;
+  const lacks = run.waitingSince === null ? [] : lacked(sim, station);
+  return { station, batch, phase: step.phase, index, of, lacks, done: Math.min(1, done), last };
 }

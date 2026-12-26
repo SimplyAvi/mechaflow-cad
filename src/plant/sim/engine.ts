@@ -316,7 +316,7 @@ function newStationRun(sim: Simulation, station: StationDef): StationRun {
     batch: null, material: 0, taken: {}, out: [], held: false, fault: null,
     guardOpen: false, safetyLatched: false, needsRestart: false, locks: [], repair: null, awaitingApproval: false,
     paused: false, planned: false, routine: null, cycles: 0, runningSeconds: 0, workingSince: null, nextFailure: {},
-    signals: {}, warned: [], sinceRoutine: {}, status: 'starved', since: 0, statuses: [{ status: 'starved', at: 0 }], time: emptyTime(), made: 0, madeBad: 0,
+    signals: {}, warned: [], sinceRoutine: {}, status: 'starved', since: 0, statuses: [{ status: 'starved', at: 0 }], gapSince: null, time: emptyTime(), made: 0, madeBad: 0,
     rejected: 0, reworked: 0,
   };
   for (const equipment of station.equipment) {
@@ -428,6 +428,8 @@ export function refreshAll(sim: Simulation): void {
     if (DOWN.has(status) !== DOWN.has(run.status)) {
       log(sim, { kind: 'status', station: run.id, text: `${stationDef(sim, run.id).name}: ${statusNames[status]}.` });
     }
+    const waits = status === 'starved' || status === 'blocked';
+    run.gapSince = !waits ? null : run.status === 'working' ? sim.now : run.gapSince;
     run.status = status;
     run.since = sim.now;
     run.statuses.push({ status, at: sim.now });
@@ -485,7 +487,7 @@ const feeders = (sim: Simulation, buffer: string): readonly StationDef[] => inde
 const takers = (sim: Simulation, buffer: string): readonly StationDef[] => indexOf(sim.def).takers.get(buffer) ?? NONE;
 
 /** One step of a station's phases: a phase is one step, or as many equal ones as it says. */
-interface Step {
+export interface Step {
   phase: PhaseDef;
   /** Which of the phase's steps this is, from one. */
   part: number;
@@ -496,7 +498,7 @@ interface Step {
 
 const plans = new WeakMap<StationDef, Step[]>();
 
-function planOf(def: StationDef): Step[] | null {
+export function planOf(def: StationDef): Step[] | null {
   if (!def.phases) return null;
   let plan = plans.get(def);
   if (!plan) {
@@ -510,7 +512,10 @@ function planOf(def: StationDef): Step[] | null {
   return plan;
 }
 
-const lacks = (sim: Simulation, takes: readonly StationInput[]): boolean => takes.some(input => level(sim, input.buffer) + 1e-9 < input.take);
+/** Whether a buffer holds less than a take of it. */
+export const short = (sim: Simulation, input: StationInput): boolean => level(sim, input.buffer) + 1e-9 < input.take;
+
+const lacks = (sim: Simulation, takes: readonly StationInput[]): boolean => takes.some(input => short(sim, input));
 
 /** Takes what a cycle or a step needs into the station, and keeps the station's ledgers of it. */
 function takeInputs(sim: Simulation, run: StationRun, takes: readonly StationInput[]): void {

@@ -3,9 +3,18 @@
  * its phase) is read from the simulation. */
 import { describe, expect, it } from 'vitest';
 import { lemonade, lemonadeFlowsheet as flowsheet, lemonadeShift as shift, lemonadeSymbol as symbol } from '../../test/lemonadePlant';
-import { advance, batchNow, carrying, checkDefinition, contents, flowing, perform, stackLight, type FlowSymbol, type FlowsheetDef } from './index';
+import { advance, batchNow, carrying, checkDefinition, contents, createSimulation, flowing, perform, stackLight, type FlowSymbol, type FlowsheetDef, type Simulation, type StationDef } from './index';
 
 const drawn = (id: string): FlowSymbol => flowsheet.symbols.find(candidate => candidate.id === id)!;
+
+/** The lemonade plant's shift with one of its stations changed, and any buffer the change needs. */
+function shiftWith(id: string, change: Partial<StationDef>, drain = false): Simulation {
+  const def = lemonade();
+  const buffers = drain ? [...def.buffers, { id: 'drain', name: 'Drain', capacity: 100000, measure: 'kilogram' as const, kind: 'storage' as const, area: 'process' }] : def.buffers;
+  const changed = { ...def, buffers, sinks: drain ? [...def.sinks, 'drain'] : def.sinks, stations: def.stations.map(station => (station.id === id ? { ...station, ...change } : station)) };
+  expect(checkDefinition(changed)).toEqual([]);
+  return createSimulation(changed, { seed: 3, simulated: ['operator', 'maintenance', 'supervisor'] });
+}
 
 describe('a process flow drawing in a plant definition', () => {
   // Intent (the chosen layout, docs/dish-soap-plant.md): the drawing is checked against the plant's own stations,
@@ -107,6 +116,26 @@ describe('a machine\'s stack light', () => {
     expect(stackLight(sim, drawn('line'))).toEqual({ lamp: 'amber', state: 'working', says: 'Drum labeller is working, with a maintenance warning' });
   });
 
+  // Intent: the same. A machine that comes back from a stop with nothing to work on is waiting, and its light says
+  // so at once: the gap between two units starts where a unit is finished, never where a stop ends.
+  it('is amber at once on a machine that is released or resumed with nothing to work on', () => {
+    const sim = shift();
+    advance(sim, 1801);
+    perform(sim, 'ben', 'release-hold', { station: 'transfer' });
+    // The pump's batch is released one second after it was pumped over, and the next is not made before 2,400 s.
+    expect(stackLight(sim, drawn('pump'))).toEqual({ lamp: 'amber', state: 'starved', says: 'starved' });
+    expect(flowing(sim, { station: 'transfer', buffer: 'blend' })).toBe(false);
+
+    // The labeller finishes the second drum at 1,951 s and waits for the third, due at 1,981 s: a gap, until a
+    // person stops it.
+    advance(sim, 1960);
+    expect(flowing(sim, { station: 'labeller', buffer: 'filled' })).toBe(true);
+    perform(sim, 'ana', 'pause', { station: 'labeller' });
+    perform(sim, 'ana', 'resume', { station: 'labeller' });
+    expect(sim.stations.labeller.status).toBe('starved');
+    expect(flowing(sim, { station: 'labeller', buffer: 'filled' })).toBe(false);
+  });
+
   // Intent: the same, for machines no station runs. A tank asks for attention when a station waits for more than it
   // holds, a conveyor when it is full; a conveyor standing still and a machine the simulation does not run are dark.
   it('reads a tank as low when a station waits for it, a conveyor as running, full or idle, and a machine outside the simulation as dark', () => {
@@ -158,6 +187,19 @@ describe('what a tank holds on the drawing', () => {
     // The filler takes its first 200 kg as soon as the batch is released.
     expect(contents(sim, drawn('holding'))).toMatchObject({ amount: 1800, arriving: 0, fill: 0.36, arrivingFill: 0 });
   });
+
+  // Intent: the same. What is on its way into a tank is what will reach it: a pump whose filter keeps 50 kg of a
+  // 2,000 kg batch back sends 1,950 kg on, 39% of the 5,000 kg tank, while it pumps and once it has pumped.
+  it('leaves what a cycle sends down a side route out of what is on its way into the tank', () => {
+    const sim = shiftWith('transfer', {
+      output: { buffer: 'holding', make: 2000, unitName: 'Lemonade in holding', moves: true, contents: true },
+      also: [{ name: 'Filter hold-up', buffer: 'drain', quantity: 50, unitName: 'Hold-up' }],
+    }, true);
+    advance(sim, 1300);
+    expect(contents(sim, drawn('holding'))).toMatchObject({ amount: 0, arriving: 1950, arrivingFill: 0.39 });
+    advance(sim, 1801);
+    expect(contents(sim, drawn('holding'))).toMatchObject({ amount: 0, arriving: 1950, arrivingFill: 0.39 });
+  });
 });
 
 describe('what moves on the drawing', () => {
@@ -195,6 +237,32 @@ describe('what moves on the drawing', () => {
     advance(sim, 2500);
     expect(flowing(sim, { station: 'labeller', buffer: 'filled' })).toBe(false);
     expect(stackLight(sim, drawn('belt'))).toEqual({ lamp: null, state: 'idle', says: 'idle' });
+  });
+
+  // Intent: the same, for a machine that builds its unit from counted pieces: a stacker that sets four drums on a
+  // pallet, 30 s a drum, gets a drum a minute, so each drum after the first waits 30 s for its drum. That wait is a
+  // gap too. The batch's tenth drum is stacked by 2,431 s and no eleventh comes, so a minute later it is a stop.
+  it('keeps a machine that stacks counted units moving while each waits its turn, and stops it once none comes', () => {
+    const sim = shiftWith('labeller', {
+      name: 'Drum stacker', does: 'Sets four drums on a pallet.', cycleSeconds: 120,
+      inputs: [{ buffer: 'filled', take: 4 }], output: { buffer: 'drums', make: 1, unitName: 'Pallet of drums' },
+      phases: [{ id: 'stack', name: 'Stack four drums', kind: 'charge', does: 'Sets the drums down one by one.', seconds: 120, steps: 4, takes: [{ buffer: 'filled', take: 4 }] }],
+      equipment: [{ id: 'gripper', name: 'Drum gripper', kind: 'machine', does: 'Lifts a drum.', failureModes: [] }],
+    });
+    const stacker: FlowSymbol = { ...drawn('line'), stations: ['labeller'] };
+    advance(sim, 1801);
+    perform(sim, 'ben', 'release-hold', { station: 'transfer' });
+    // The first drum is stacked from 1,861 s to 1,891 s and the second arrives at 1,921 s.
+    advance(sim, 1900);
+    expect(sim.stations.labeller.status).toBe('starved');
+    expect(stackLight(sim, stacker)).toEqual({ lamp: 'green', state: 'working', says: 'working' });
+    expect(flowing(sim, { station: 'labeller', buffer: 'filled' })).toBe(true);
+    advance(sim, 2440);
+    expect(stackLight(sim, stacker)).toEqual({ lamp: 'green', state: 'working', says: 'working' });
+    advance(sim, 2500);
+    expect(stackLight(sim, stacker)).toEqual({ lamp: 'amber', state: 'starved', says: 'starved' });
+    expect(flowing(sim, { station: 'labeller', buffer: 'filled' })).toBe(false);
+    expect(batchNow(sim, 'labeller')!.lacks.map(buffer => buffer.name)).toEqual(['Drum conveyor']);
   });
 
   // Intent: the same, for a conveyor: it runs while something is put onto it or taken off it.
