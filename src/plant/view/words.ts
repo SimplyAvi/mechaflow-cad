@@ -2,8 +2,8 @@
  * which waiting steps are the person's own. Plain functions of the simulation, so anything that describes the plant can
  * use them, not only the screen. */
 import {
-  DOWN, equipmentDef, jobOf, measureUnits, modeDef, pendingSteps, personOf, sees, statusNames, waitsForPerson,
-  type BufferDef, type PendingStep, type PersonDef, type Simulation, type StationStatus, type WorkOrder, type WorkOrderState,
+  arrivalOf, DOWN, equipmentDef, measureUnits, modeDef, partMissing, pendingSteps, personOf, sees, spareDef, statusNames, waitsForPerson, workOf,
+  type BufferDef, type PendingStep, type PersonDef, type Simulation, type SpareDef, type StationStatus, type WorkOrder, type WorkOrderState,
 } from '../sim';
 
 const pad = (value: number): string => String(value).padStart(2, '0');
@@ -39,7 +39,7 @@ export const heldOf = (buffer: BufferDef, value: number): string =>
   `${Math.round(value).toLocaleString('en')} of ${buffer.capacity.toLocaleString('en')}${buffer.measure === 'count' ? '' : ` ${measureUnits[buffer.measure]}`}`;
 
 /** Which stops matter most to a person reading the floor: a fault before a repair under way before a wait. */
-const SEVERITY: readonly StationStatus[] = ['faulted', 'safety-stop', 'locked-out', 'in-repair', 'awaiting-restart', 'held', 'planned-stop', 'paused'];
+const SEVERITY: readonly StationStatus[] = ['faulted', 'tripped', 'safety-stop', 'locked-out', 'in-repair', 'awaiting-restart', 'held', 'planned-stop', 'paused'];
 
 export interface Situation {
   tone: 'running' | 'stopped' | 'over';
@@ -47,30 +47,8 @@ export interface Situation {
   lines: string[];
 }
 
-const ownLockOn = (sim: Simulation, order: WorkOrder): boolean =>
-  sim.stations[order.station].locks.some(lock => lock.person === order.assignee);
-
-/** The locks other technicians have on a work order's station, each named with the repair its owner is on. A station
- * may hold two repairs, and the test cycle of one runs under power, so it waits for the other's lock too. */
-const otherLocks = (sim: Simulation, order: WorkOrder): string[] =>
-  sim.stations[order.station].locks.filter(lock => lock.person !== order.assignee).map((lock) => {
-    const job = jobOf(sim, lock.person);
-    return `${personOf(sim, lock.person).name}'s lock${job ? ` (${job.id})` : ''}`;
-  });
-
-/** What the restart approval of a tested work order still waits for, as pendingSteps offers it: every other repair at
- * the station tested, and the guard shut. A lock still on the station is always the lock of another repair there that
- * is not tested yet, since a technician locks out only for their own work order and the approval needs every lock off.
- * A closed work order keeps its technician, who may have locked out here again since, so it is left out. */
-const approvalWaits = (sim: Simulation, order: WorkOrder): string[] => {
-  const run = sim.stations[order.station];
-  const untested = sim.workOrders.filter(other => other !== order && other.station === order.station && other.kind !== 'jam'
-    && other.state !== 'closed' && (other.state === 'repaired' || run.locks.some(lock => lock.person === other.assignee)));
-  return [
-    ...untested.map(other => `${other.assignee ? personOf(sim, other.assignee).name : 'a technician'} to test ${other.id}`),
-    ...(run.guardOpen ? ['the guard to be shut'] : []),
-  ];
-};
+/** The spare part a work order waits for, when the store has none. */
+const missingPart = (sim: Simulation, order: WorkOrder): SpareDef | null => (partMissing(sim, order) ? spareDef(sim, workOf(sim, order).part!) : null);
 
 /** Where a work order has got to and who has it, in one sentence. */
 export function orderProgress(sim: Simulation, order: WorkOrder): string {
@@ -86,28 +64,24 @@ export function orderProgress(sim: Simulation, order: WorkOrder): string {
     return 'Reset; it waits for a restart.';
   }
   switch (order.state) {
-    case 'requested': return order.kind === 'predictive' ? 'Asked for by a wear signal; waiting for a technician to be sent.' : 'Waiting for a technician to be sent.';
+    case 'requested': return order.kind === 'planned' ? 'Due by its counter; waiting for a technician to be sent.'
+      : order.kind === 'predictive' ? 'Asked for before a failure; waiting for a technician to be sent.' : 'Waiting for a technician to be sent.';
     case 'assigned': return `${who} is on the way, there at ${clockAt(sim, order.arrivesAt ?? sim.now)}.`;
     case 'on-site': return `${who} is at the station and locks it out next.`;
     case 'locked-out': {
-      // Only one technician repairs a station at a time, so another's repair under way holds this one back.
-      const other = run.repair;
-      return other
-        ? `Locked out; waiting for ${personOf(sim, other.person).name}'s repair (${other.workOrder}), done at ${clockAt(sim, other.endsAt)}, before ${who} starts the repair.`
-        : `${who} has locked it out and starts the repair.`;
+      if (sim.def.repairChecks?.zeroEnergy) return `${who} has locked it out and tries the start button next, to prove nothing moves.`;
+      const missing = missingPart(sim, order);
+      return missing ? `Locked out; waiting for ${missing.name.toLowerCase()}, due at ${clockAt(sim, arrivalOf(sim, missing.id) ?? sim.now)}.` : `${who} has locked it out and starts the repair.`;
+    }
+    case 'zero-energy': return `Zero energy proved; ${who} finds the cause next.`;
+    case 'diagnosed': {
+      const missing = missingPart(sim, order);
+      return missing ? `Cause found; waiting for ${missing.name.toLowerCase()}, due at ${clockAt(sim, arrivalOf(sim, missing.id) ?? sim.now)}.` : `Cause found; ${who} starts the repair.`;
     }
     case 'in-repair': return `${who} is repairing the ${equipment.toLowerCase()}, done at ${clockAt(sim, run.repair?.endsAt ?? sim.now)}.`;
-    case 'repaired': {
-      if (ownLockOn(sim, order)) return `Repaired; ${who} takes their lock off next.`;
-      const held = otherLocks(sim, order);
-      return held.length ? `Repaired; waiting for ${listWords(held)} to come off before ${who} tests it.` : `Repaired and unlocked; ${who} tests it next.`;
-    }
-    case 'verified': {
-      const waits = approvalWaits(sim, order);
-      return waits.length
-        ? `Tested; waiting for ${listWords(waits)} before the restart is approved.`
-        : 'Tested; waiting for a team leader or supervisor to approve the restart.';
-    }
+    case 'repaired': return run.locks.length ? `Repaired; ${who} takes their lock off next.` : `Repaired and unlocked; ${who} tests it next.`;
+    case 'verified': return sim.def.repairChecks?.signOff ? 'Tested; waiting for the operator to sign it back into their care.' : 'Tested; waiting for a team leader or supervisor to approve the restart.';
+    case 'signed-off': return 'Signed off by the operator; waiting for a team leader or supervisor to approve the restart.';
     case 'closed': return `Closed at ${clockAt(sim, order.closedAt ?? sim.now)}.`;
   }
 }
@@ -193,11 +167,13 @@ export function stepsFor(sim: Simulation, personId: string): StepsForPerson {
 
 export interface Stage { label: string; state: 'done' | 'current' | 'next' }
 
-const REPAIR_STAGES = ['Reported', 'Technician sent', 'On site', 'Locked out', 'Repaired', 'Lock off', 'Tested', 'Restart approved'] as const;
+/** The same loop for a plant that asks for the lockout to be proved, the cause found and the operator's sign-off. */
+const CHECKED_STAGES = ['Reported', 'Technician sent', 'On site', 'Locked out', 'Zero energy proved', 'Cause found', 'Repaired', 'Lock off', 'Tested', 'Operator signed off', 'Restart approved'] as const;
 const JAM_STAGES = ['Stopped', 'Guard open', 'Cleared', 'Guard shut', 'Reset', 'Restarted'] as const;
-/** How many repair stages each state has done; the stage after them is the one under way. */
-const REPAIR_REACHED: Readonly<Record<WorkOrderState, number>> = {
-  requested: 1, assigned: 2, 'on-site': 3, 'locked-out': 4, 'in-repair': 4, repaired: 6, verified: 7, closed: 8,
+/** The stage each state has finished, by its label; the stage after it is the one under way. */
+const REPAIR_DONE: Readonly<Record<WorkOrderState, string>> = {
+  requested: 'Reported', assigned: 'Technician sent', 'on-site': 'On site', 'locked-out': 'Locked out', 'zero-energy': 'Zero energy proved',
+  diagnosed: 'Cause found', 'in-repair': 'Cause found', repaired: 'Lock off', verified: 'Tested', 'signed-off': 'Operator signed off', closed: 'Restart approved',
 };
 
 const staged = (labels: readonly string[], reached: number): Stage[] =>
@@ -206,9 +182,15 @@ const staged = (labels: readonly string[], reached: number): Stage[] =>
 /** A work order's steps from report to restart, each done, under way or still to come. */
 export function stagesOf(sim: Simulation, order: WorkOrder): Stage[] {
   const run = sim.stations[order.station];
-  // A repaired order stays at Lock off only while its own technician's lock is on: another repair's lock there holds
-  // back its test, which is then the step it waits at.
-  if (order.kind !== 'jam') return staged(REPAIR_STAGES, order.state === 'repaired' && ownLockOn(sim, order) ? 5 : REPAIR_REACHED[order.state]);
+  if (order.kind !== 'jam') {
+    const checks = sim.def.repairChecks;
+    const labels = CHECKED_STAGES.filter(label => (label !== 'Zero energy proved' || checks?.zeroEnergy) && (label !== 'Cause found' || checks?.findCause)
+      && (label !== 'Operator signed off' || checks?.signOff));
+    const done = order.state === 'repaired' && run.locks.length ? 'Repaired' : REPAIR_DONE[order.state];
+    // A state whose own stage this plant leaves out has done every stage before it.
+    const at = CHECKED_STAGES.indexOf(done as typeof CHECKED_STAGES[number]);
+    return staged(labels, labels.filter(label => CHECKED_STAGES.indexOf(label) <= at).length);
+  }
   if (order.state === 'closed') return staged(JAM_STAGES, JAM_STAGES.length);
   if (order.state === 'requested') return staged(JAM_STAGES, run.guardOpen ? 2 : 1);
   if (order.state === 'in-repair') return staged(JAM_STAGES, 2);

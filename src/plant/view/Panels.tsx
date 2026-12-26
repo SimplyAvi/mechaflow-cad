@@ -3,7 +3,7 @@
  * that see it (roles.ts). */
 import { useState } from 'react';
 import {
-  can, jobOf, personOf, ROLES, roleDuties, roleNames, rolesFor, stationDef, type ActionId, type Alarm, type Simulation, type Target,
+  can, jobOf, personOf, ROLES, roleDuties, roleNames, rolesFor, stationDef, workOf, type ActionId, type Alarm, type Simulation, type Target,
 } from '../sim';
 import { PRIORITIES, PRIORITY_LOOK } from './look';
 import { PriorityMark } from './PriorityMark';
@@ -50,7 +50,7 @@ export function AlarmList({ sim, person, onAct }: ActProps) {
   </section>;
 }
 
-const KIND_WORDS = { corrective: 'Repair', predictive: 'Planned from a warning', jam: 'Jam' } as const;
+const KIND_WORDS = { corrective: 'Repair', predictive: 'Planned from a warning', planned: 'Planned maintenance', jam: 'Jam' } as const;
 
 export function WorkOrderList({ sim }: { sim: Simulation }) {
   const orders = [...sim.workOrders].sort((a, b) => Number(a.state === 'closed') - Number(b.state === 'closed') || b.createdAt - a.createdAt);
@@ -60,7 +60,7 @@ export function WorkOrderList({ sim }: { sim: Simulation }) {
       : <ul className="plant-orders">{orders.map(order => {
         const station = stationDef(sim, order.station);
         const equipment = station.equipment.find(item => item.id === order.equipment)!;
-        const mode = equipment.failureModes.find(item => item.id === order.mode)!;
+        const mode = workOf(sim, order);
         return <li key={order.id} className={order.state === 'closed' ? 'is-closed' : undefined} aria-label={`${order.id}, ${station.name}`}>
           <p><strong>{order.id}</strong> · {KIND_WORDS[order.kind]} · {station.name}</p>
           <p>{equipment.name}: {mode.name.toLowerCase()}</p>
