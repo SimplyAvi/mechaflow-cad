@@ -30,7 +30,10 @@ export interface PlantControls {
   act: (action: ActionId, target: Target) => Outcome;
   /** The last thing the person at the screen did or was refused, in words. */
   last: Outcome | null;
-  restart: () => void;
+  /** The seed the shift's chance runs from. */
+  seed: number;
+  /** Starts the shift again, from the same seed or from another one. */
+  restart: (seed?: number) => void;
   shiftOver: boolean;
 }
 
@@ -45,7 +48,8 @@ const simulatedFor = (def: PlantDefinition, person: string, crew: boolean): Role
 export const firstPerson = (def: PlantDefinition): string =>
   (def.people.find(person => person.role === 'operator') ?? def.people[0]).id;
 
-export function usePlant(def: PlantDefinition, seed = 7): PlantControls {
+export function usePlant(def: PlantDefinition, firstSeed = 7): PlantControls {
+  const [seed, setSeed] = useState(firstSeed);
   const [person, setPersonState] = useState(() => firstPerson(def));
   const [crew, setCrewState] = useState(true);
   const [playing, setPlaying] = useState(false);
@@ -101,14 +105,15 @@ export function usePlant(def: PlantDefinition, seed = 7): PlantControls {
     return outcome;
   }, [bump, person, sim]);
 
-  const restart = useCallback(() => {
+  const restart = useCallback((next: number = seed) => {
     setPlaying(false);
-    setSim(createSimulation(def, { seed, simulated: simulatedFor(def, person, crew) }));
+    setSeed(next);
+    setSim(createSimulation(def, { seed: next, simulated: simulatedFor(def, person, crew) }));
     setLast(null);
     bump();
   }, [bump, crew, def, person, seed]);
 
   return useMemo(() => ({
-    sim, version, person, setPerson, crew, setCrew, playing, setPlaying, speed, setSpeed, runUntilNeeded, act, last, restart, shiftOver,
-  }), [act, crew, last, person, playing, restart, runUntilNeeded, setCrew, setPerson, shiftOver, sim, speed, version]);
+    sim, version, person, setPerson, crew, setCrew, playing, setPlaying, speed, setSpeed, runUntilNeeded, act, last, seed, restart, shiftOver,
+  }), [act, crew, last, person, playing, restart, runUntilNeeded, seed, setCrew, setPerson, shiftOver, sim, speed, version]);
 }
