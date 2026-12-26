@@ -156,6 +156,23 @@ function massFlux(upPa: number, upK: number, gasConstant: number, gamma: number,
   return scale * upPa / Math.sqrt(gasConstant * upK) * Math.sqrt(2 * gamma / (gamma - 1) * (ratio ** (2 / gamma) - ratio ** ((gamma + 1) / gamma)));
 }
 
+/** Where a gap that rises from below zero at `low` to above it at `high` crosses zero, by false position. It stops once
+ * the two ends are `within` apart or the gap is `small`. */
+function crossing(gap: (at: number) => number, low: number, high: number, within: number, small: number): number {
+  let gapLow = gap(low), gapHigh = gap(high);
+  // Both ends at one place leave no line to follow between them.
+  if (gapHigh === gapLow) return low;
+  for (let k = 0, side = 0; k < 60 && high - low > within; k++) {
+    const next = (low * gapHigh - high * gapLow) / (gapHigh - gapLow);
+    const gapNext = gap(next);
+    // Illinois: halve the stuck end's weight, so neither end stays put.
+    if (gapNext > 0) { high = next; gapHigh = gapNext; if (side === 1) gapLow /= 2; side = 1; }
+    else { low = next; gapLow = gapNext; if (side === -1) gapHigh /= 2; side = -1; }
+    if (Math.abs(gapNext) < small) break;
+  }
+  return (low * gapHigh - high * gapLow) / (gapHigh - gapLow);
+}
+
 const wrap = (deg: number): number => ((deg % 720) + 720) % 720;
 
 /** Valve lift over its opening as a share of full lift: it rises and falls as sin², so the valve starts and lands at rest. */
@@ -279,17 +296,7 @@ export function simulateCycle(engine: EngineSpec, point: OperatingPoint, model: 
         // after the piston stops asking. Stepped implicitly: the flow at the end of the step is the old flow plus the
         // push, and also what the valve passes at the port pressure that makes the two agree.
         const gap = (portPa: number): number => flowAt(portPa) - runnerFlow - runner * (manifoldPa - portPa);
-        let low = 0.2 * Math.min(p, manifoldPa), high = 3 * Math.max(p, manifoldPa);
-        let gapLow = gap(low), gapHigh = gap(high);
-        for (let k = 0, side = 0; k < 60 && high - low > 1; k++) {
-          const next = (low * gapHigh - high * gapLow) / (gapHigh - gapLow);
-          const gapNext = gap(next);
-          // Illinois: halve the stuck end's weight, so neither end stays put.
-          if (gapNext > 0) { high = next; gapHigh = gapNext; if (side === 1) gapLow /= 2; side = 1; }
-          else { low = next; gapLow = gapNext; if (side === -1) gapHigh /= 2; side = -1; }
-          if (Math.abs(gapNext) < 1e-9) break;
-        }
-        rate = flowAt((low * gapHigh - high * gapLow) / (gapHigh - gapLow));
+        rate = flowAt(crossing(gap, 0.2 * Math.min(p, manifoldPa), 3 * Math.max(p, manifoldPa), 1, 1e-9));
         runnerFlow = rate;
       } else rate = flowAt(manifoldPa);
       if (rate >= 0) {
@@ -311,16 +318,29 @@ export function simulateCycle(engine: EngineSpec, point: OperatingPoint, model: 
       }
     } else runnerFlow = 0;
     if (exhaust > 0) {
-      if (p >= exhaustPa) {
-        const flow = Math.min(massFlux(p, T, R, gamma(T), exhaustPa) * exhaust * seconds, mass * 0.2);
-        const carried = R * enthalpy(T) * flow;
-        massIn -= flow; enthalpyIn -= carried; freshIn -= fresh / mass * flow;
-        tally.exhaustEnthalpy += carried; tally.exhaustMass += flow;
+      // Stepped implicitly, as the intake is: the gas that crosses the valve in a step is what the valve passes at the
+      // pressure the cylinder ends that step at, once the gas has crossed and the piston has moved. Stepped from the
+      // pressure before the step instead, a degree at idle speed carries the cylinder past the exhaust pressure and the
+      // next brings it back: a sawtooth of up to 27 kPa below 2,000 rpm.
+      const cylinderGamma = gamma(T), exhaustGamma = gamma(exhaustK);
+      const untouched = p * (V / V2) ** cylinderGamma;
+      const perOut = (cylinderGamma - 1) * R * enthalpy(T) / V2, perIn = (cylinderGamma - 1) * burnedR * enthalpy(exhaustK) / V2;
+      const gap = (out: number): number => {
+        const after = untouched - out * (out >= 0 ? perOut : perIn);
+        const rate = after >= exhaustPa ? massFlux(after, T, R, cylinderGamma, exhaustPa) : -massFlux(exhaustPa, exhaustK, burnedR, exhaustGamma, after);
+        return out - rate * exhaust * seconds;
+      };
+      // No gas crosses once the two pressures are level, so what crosses lies between nothing and what levels them.
+      const level = (untouched - exhaustPa) / (untouched >= exhaustPa ? perOut : perIn);
+      const out = crossing(gap, Math.min(0, level), Math.max(0, level), mass * 1e-9, mass * 1e-9);
+      if (out >= 0) {
+        const carried = R * enthalpy(T) * out;
+        massIn -= out; enthalpyIn -= carried; freshIn -= fresh / mass * out;
+        tally.exhaustEnthalpy += carried; tally.exhaustMass += out;
       } else {
-        const flow = massFlux(exhaustPa, exhaustK, burnedR, gamma(exhaustK), p) * exhaust * seconds;
-        const carried = flow * burnedR * enthalpy(exhaustK);
-        massIn += flow; enthalpyIn += carried;
-        tally.exhaustEnthalpy -= carried; tally.exhaustMass -= flow;
+        const carried = -out * burnedR * enthalpy(exhaustK);
+        massIn -= out; enthalpyIn += carried;
+        tally.exhaustEnthalpy -= carried; tally.exhaustMass += out;
       }
     }
     let released = 0, burned = 0;

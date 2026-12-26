@@ -203,6 +203,19 @@ describe('a cycle at a chosen load', () => {
     for (const [name, share] of Object.entries(shares)) expect(share / fuelJ, name).toBeGreaterThan(0);
   });
 
+  it('pushes the burned gas out at idle speed with the cylinder at the exhaust’s pressure', () => {
+    // A fault this model had: the flow through the exhaust valves was stepped from the pressure before each degree. At
+    // idle speed a degree lasts 0.22 ms and the valves pass far more than the piston displaces, so each degree carried
+    // the cylinder past the exhaust pressure and the next brought it back, a sawtooth of up to 21 kPa at this point.
+    const pressure = cycleAtLoad(engine, 750, 0.1).trace!.pressurePa;
+    // From 200° to 340° after firing top center the blowdown is over and the exhaust valves are open. The piston moves
+    // at 3.3 m/s at most, which sends the gas through the open valves at some 20 m/s: at 0.33 kg/m³ that takes under
+    // 0.1 kPa, and more as the valves close. The exhaust is at the test atmosphere's 99 kPa, the flow at idle adding nothing.
+    const stroke = pressure.slice(560, 701);
+    for (const [i, pa] of stroke.entries()) expect(Math.abs(pa - 99_000), `${200 + i}°`).toBeLessThan(1500);
+    for (let i = 1; i < stroke.length; i++) expect(Math.abs(stroke[i]! - stroke[i - 1]!), `${200 + i}°`).toBeLessThan(200);
+  });
+
   it('peaks its pressure on the power stroke, shortly after top center', () => {
     const cycle = cycleAtLoad(engine, 4000, 1);
     expect(cycle.peakPressureDeg).toBeGreaterThan(5);
