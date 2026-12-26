@@ -330,9 +330,10 @@ function trunkParts(surface: BodySurface, side: Side): { carried: WornPart[]; ha
     plate = { edge: share => behind(face + WORN.frameTubeMm / 2, rest.heightMm * (share - 0.5), rest.halfWidthMm), controllerAt, batteryAt };
   }
   const straps = (['left', 'right'] as const).map(which => ({ which, strap: shoulderStrap(surface, trunk, which, plateTopZ, strapEndZ) }));
-  // The designed side's strap first: its label is the one kept when the two would overlap.
+  // The designed side's strap first: its label is the one kept when the two would overlap. Each is named on the
+  // chest between the chest strap and the belt, clear of both their names.
   for (const { which, strap } of [...straps].sort((a, b) => Number(b.which === side) - Number(a.which === side))) {
-    if (strap) harness.push(strapPart(`shoulder-strap-${which}`, 'Shoulder strap', strap, HARNESS.strapThickMm, 0.62));
+    if (strap) harness.push(strapPart(`shoulder-strap-${which}`, 'Shoulder strap', strap, HARNESS.strapThickMm, 0.8));
   }
   const worn = straps.find(item => item.which === side)?.strap;
   if (worn) {
@@ -472,11 +473,12 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const bracket = (from: Vec, a: Vec, b: Vec): WornMesh => tube([from, nearestOn(a, b, from)], 5, 8);
   const upper = upperCuffMesh(surface, wearer, design.upperCuff.layout, design.upperCuff.settings);
   if (upper) {
-    const { fromMm, toMm } = design.upperCuff.layout, holds = [0.25, 0.75].map(share => upper.side(fromMm + (toMm - fromMm) * share));
+    const { fromMm, toMm, stations } = design.upperCuff.layout, holds = [0.25, 0.75].map(share => upper.side(fromMm + (toMm - fromMm) * share));
+    const middle = plus(armJoints(wearer.posed, side).elbow, times(upper.axis, (fromMm + toMm) / 2));
     cuffs.push({
-      id: 'upper-cuff', name: 'Upper arm cuff', on: 'body', paddingMm: 0, at: plus(armJoints(wearer.posed, side).elbow, times(upper.axis, (fromMm + toMm) / 2)),
+      id: 'upper-cuff', name: 'Upper arm cuff', on: 'body', paddingMm: 0, at: middle,
       shapes: [{ color: COLORS.printed, mesh: upper.mesh }, ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, shoulder, elbow) }))],
-      label: { at: holds[1]!, facing: Y },
+      label: { at: plus(middle, times(upper.up, stations[Math.floor(stations.length / 2)]!.oval.halfDepth)) },
     });
   }
   const armFrame = wearer.armFrame;
@@ -486,10 +488,11 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
       const atMm = cuffLayout.fromMm + (cuffLayout.toMm - cuffLayout.fromMm) * share, sides = [fore.side(atMm, 1), fore.side(atMm, -1)];
       return dotOf(minus(sides[0]!, sides[1]!), Y) >= 0 ? sides[0]! : sides[1]!;
     });
+    const middleMm = (cuffLayout.fromMm + cuffLayout.toMm) / 2, over = cuffLayout.stations[Math.floor(cuffLayout.stations.length / 2)]!.oval.halfDepth;
     cuffs.push({
-      id: 'forearm-cuff', name: 'Forearm cuff', on: 'arm', paddingMm: 0, at: vec(new Vector3((cuffLayout.fromMm + cuffLayout.toMm) / 2, 0, AXIS_HEIGHT_MM).applyMatrix4(armFrame)),
+      id: 'forearm-cuff', name: 'Forearm cuff', on: 'arm', paddingMm: 0, at: vec(new Vector3(middleMm, 0, AXIS_HEIGHT_MM).applyMatrix4(armFrame)),
       shapes: [{ color: COLORS.printed, mesh: fore.mesh }, ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, elbow, hook) }))],
-      label: { at: holds[0]!, facing: Y },
+      label: { at: vec(new Vector3(middleMm, 0, AXIS_HEIGHT_MM + over).applyMatrix4(armFrame)) },
     });
   }
 
@@ -497,7 +500,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const palmDown = times(forearmFrame(wearer.posed, side).backOfHand, -1);
   if (design.hand && armFrame) {
     const { shapes, top } = handAssistShapes(design.hand, armFrame);
-    handParts.push({ id: 'hand-assist', name: 'Hand assist', on: 'arm', paddingMm: 0, shapes, label: { at: top, facing: times(palmDown, -1) } });
+    handParts.push({ id: 'hand-assist', name: 'Hand assist', on: 'arm', paddingMm: 0, shapes, label: { at: top } });
   } else {
     handParts.push({
       id: 'powered-grip', name: 'Powered grip (allowance)', on: 'body', paddingMm: 0, at: hook,
@@ -511,7 +514,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   handParts.push({
     id: 'palm-hook', name: 'Palm hook', on: 'arm', paddingMm: 0, at: own, path: hookLine,
     shapes: [{ color: COLORS.hook, mesh: tube(filled(hookLine, 10), 4, 8) }],
-    label: { at: under, facing: Y },
+    label: { at: under },
     leftAsIs: 'The palm hook is left where the layout has it: its place is being decided separately, so no check here judges it.',
   });
 
@@ -536,7 +539,7 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const [shoulderMotor, elbowMotor] = [motorParts.find(part => part.id === 'shoulder-motor'), motorParts.find(part => part.id === 'elbow-motor')];
   const ordered = [
     ...onPlate, ...[shoulderMotor, elbowMotor].flatMap(part => part ? [part] : []), ...drumParts, ...cuffs, hingePart, ...handParts,
-    ...harness, ...pulleys, ...cableParts, ...power, anchorPart, framePart, ...bars,
+    ...harness.filter(part => !part.path), ...pulleys, ...cableParts, ...harness.filter(part => part.path), ...power, anchorPart, framePart, ...bars,
   ];
   return { parts: ordered, besideMm: beside };
 }

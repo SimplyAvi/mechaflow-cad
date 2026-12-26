@@ -48,6 +48,17 @@ const sideGroup = (part: string, side: Side) => groupIndex(`${part}.${SUFFIX[sid
 /** +1 for the left side of the body, which is toward +y, and -1 for the right. */
 export const outwardOf = (side: Side): 1 | -1 => (side === 'left' ? 1 : -1);
 
+/** The side of the standing person to look at. */
+export type PersonSide = 'front' | 'side' | 'back';
+/** Where to look at the person from to see a side of them, as a direction from them to the eye, for a person who
+ * wears something on `wornOn`'s arm. Their side is seen square on from that arm's side. Their front is seen from the
+ * other arm's side of straight ahead and a little above: from the worn arm's side that arm, held out ahead, would
+ * cross the chest. Their back is seen from the worn arm's side of straight behind, where nothing crosses it. */
+export function personFrom(wornOn: Side, to: PersonSide): Vec {
+  const out = outwardOf(wornOn);
+  return to === 'side' ? [0, out, 0] : to === 'front' ? [0.75, -0.6 * out, 0.3] : [-0.75, 0.6 * out, 0.3];
+}
+
 /* ---- vectors and turns ---- */
 const add = (a: Vec, b: Vec): Vec => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

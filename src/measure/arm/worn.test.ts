@@ -7,16 +7,17 @@
  * cable from the battery to the motors); each attachment holds (a cuff's inner face on the skin within its liner, the
  * back plate on the back, the straps over the shoulders, nothing inside the skin past its padding); the cables reach
  * from drum to anchor at more than one pose; and the picture agrees with the layout the lift, motor and mass figures
- * are worked from. The designs are the standard's for the simulated sample arms 01, 12 and 24 (left) and 06 (right) at
- * the default standing height of 1750 mm. */
+ * are worked from; and, from the same ask, the names are for the parts that face whoever looks, with a way to turn the
+ * person to see their back. The designs are the standard's for the simulated sample arms 01, 12 and 24 (left) and 06
+ * (right) at the default standing height of 1750 mm. */
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { parseBodySkin } from '../../body/bodySkin';
 import { bodySurface, skinDistance } from '../../body/bodySurface';
-import { armJoints, type Side, type Vec } from '../../body/lifelikeBody';
+import { armJoints, personFrom, type Side, type Vec } from '../../body/lifelikeBody';
 import { personBrief, withPerson } from '../../body/person';
-import { cornersOf, partCorners, type WornPart } from '../../body/wornShapes';
+import { cornersOf, facesEye, partCorners, type WornPart } from '../../body/wornShapes';
 import { cablePath, routeCable } from '../../layout/cables';
 import { movePoint } from '../../layout/edit';
 import { layoutOf, pointOf } from '../../layout/geometry';
@@ -221,7 +222,7 @@ describe('where the arm assist takes hold of the body', () => {
       // Its block is 47 mm deep behind the panel face the head is on, and stands on the strap.
       expect(nearest).toBeLessThan(47 + 8);
       expect(stop.at![0]).toBeGreaterThan(100);
-      expect(stop.label.facing[0]).toBeGreaterThan(0.5);
+      expect(stop.label.facing![0]).toBeGreaterThan(0.5);
       expect(stop.at![2]).toBeLessThan(SHOULDER_Z);
       expect(stop.at![2]).toBeGreaterThan(SHOULDER_Z - 130);
     });
@@ -380,4 +381,52 @@ describe('the worn picture against the layout the figures are worked from', () =
     wornArm({ machine: level.machine, ids: level.ids, design: level.design, wearer: level.wearer, surface: level.surface });
     expect(JSON.stringify(level.machine)).toBe(before);
   });
+});
+
+describe('names for the parts that face whoever looks, as the person is turned', () => {
+  /** What is on the person's chest, what is on their back, and what goes round the arm and hand. */
+  const ON_THE_CHEST = ['stop-button', 'chest-strap', 'shoulder-strap-left', 'shoulder-strap-right', 'waist-belt'];
+  const ON_THE_BACK = ['back-plate', 'battery', 'controller', 'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'back-frame', 'power-cable'];
+  const ROUND_THE_ARM = ['upper-cuff', 'forearm-cuff', 'hand-assist', 'palm-hook'];
+  const BESIDE_THE_ARM = ['shoulder-pulley', 'elbow-pulley', 'elbow-hinge', 'cable-anchor', 'upper-bar', 'forearm-bar', 'elbow-cable', 'shoulder-cable'];
+
+  for (const { id, side } of ARMS) {
+    const named = (to: 'front' | 'side' | 'back') => { const eye = personFrom(side, to); return wornFor(id, side).parts.filter(part => facesEye(part.label, eye)).map(part => part.id); };
+
+    it(`names what is on the chest and round the arm from the person's front, and nothing on their back, for ${id}`, () => {
+      const front = named('front');
+      expect(front).toEqual(expect.arrayContaining([...ON_THE_CHEST, ...ROUND_THE_ARM]));
+      for (const part of ON_THE_BACK) expect(front, part).not.toContain(part);
+    });
+
+    it(`names what is on the back and round the arm from the person's back, and nothing on their chest, for ${id}`, () => {
+      const back = named('back');
+      expect(back).toEqual(expect.arrayContaining([...ON_THE_BACK, ...ROUND_THE_ARM]));
+      for (const part of ON_THE_CHEST) expect(back, part).not.toContain(part);
+    });
+
+    it(`names what is beside and round the arm from the worn arm's side, and nothing on the chest or flat on the back, for ${id}`, () => {
+      const beside = named('side');
+      expect(beside).toEqual(expect.arrayContaining([...BESIDE_THE_ARM, ...ROUND_THE_ARM]));
+      for (const part of [...ON_THE_CHEST, 'back-plate', 'battery', 'controller']) expect(beside, part).not.toContain(part);
+    });
+
+    it(`looks at the front from where the arm held out ahead does not cross the chest strap or the stop button, for ${id}`, () => {
+      const made = wornFor(id, side), eye = personFrom(side, 'front'), reach = Math.hypot(...eye);
+      const at = (pointId: string) => pointOf(made.layout, pointId)!.atMm, shoulder = at(made.ids.shoulder), hook = at(made.ids.hook);
+      // The arm, a hand's breadth thick at most: 60 mm either side of the line from the shoulder to the palm hook.
+      const ARM_HALF_MM = 60;
+      for (const part of ['chest-strap', 'stop-button']) {
+        const from = made.part(part).label.at;
+        let nearest = Infinity;
+        for (let mm = 0; mm <= 1500; mm += 10) {
+          const seen: Vec = [from[0] + eye[0] / reach * mm, from[1] + eye[1] / reach * mm, from[2] + eye[2] / reach * mm];
+          for (let share = 0; share <= 1; share += 0.02) {
+            nearest = Math.min(nearest, Math.hypot(seen[0] - (shoulder[0] + (hook[0] - shoulder[0]) * share), seen[1] - (shoulder[1] + (hook[1] - shoulder[1]) * share), seen[2] - (shoulder[2] + (hook[2] - shoulder[2]) * share)));
+          }
+        }
+        expect(nearest, part).toBeGreaterThan(ARM_HALF_MM);
+      }
+    });
+  }
 });

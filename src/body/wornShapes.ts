@@ -14,8 +14,9 @@ export interface WornPart {
   shapes: { color: string; mesh: WornMesh }[];
   /** How far, mm, the part may press into the skin: the give of a strap or of the padding under a hard part. */
   paddingMm: number;
-  /** Where its label points, and the way that place faces: seen from behind that, the label is left out. */
-  label: { at: Vec; facing: Vec };
+  /** Where its label points, and the way that place faces: seen from behind that, the label is left out. A part that
+   * goes all round a limb is seen from every side and has no facing. */
+  label: { at: Vec; facing?: Vec };
   /** The skin it is worn against: the whole body's, or the measured forearm and hand drawn in place of the body's own. */
   on: 'body' | 'arm';
   /** The place it is worked out at, where another drawing of the device has the same thing. */
@@ -35,6 +36,13 @@ export const crossOf = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2]
 export const lengthOf = (a: Vec): number => Math.hypot(a[0], a[1], a[2]);
 /** A direction's unit vector; one of no length stays as it is, so nothing drawn from it is not a number. */
 export const unitOf = (a: Vec): Vec => { const n = lengthOf(a); return n > 1e-9 ? times(a, 1 / n) : a; };
+
+/** A name is shown only where its part faces the eye by more than this, as a cosine: edge on, a part's name would sit
+ * on the outline of whatever is in front of it. */
+const FACING = 0.2;
+/** Whether a part's label faces an eye that looks at it from `toEye`, a direction from the part: a label with no
+ * facing is seen from every side. */
+export const facesEye = (label: WornPart['label'], toEye: Vec): boolean => !label.facing || dotOf(label.facing, unitOf(toEye)) > FACING;
 export const between = (a: Vec, b: Vec, share: number): Vec => plus(a, times(minus(b, a), share));
 
 /** Any direction square to this one. */
