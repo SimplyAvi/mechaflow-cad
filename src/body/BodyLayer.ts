@@ -37,6 +37,9 @@ export class BodyLayer {
   /** `onReady` is called when the skin arrives with a person waiting to be drawn, who is drawn then. */
   constructor(private canvas: HTMLCanvasElement, private onReady: () => void) {}
 
+  /** The skin once it has arrived, for what is drawn on it. */
+  get loadedSkin(): BodySkin | null { return this.skin; }
+
   /** The skin is fetched the first time a person is to be drawn, so a design without one neither fetches it nor has its
    * view refitted when it arrives. A fetch that fails is tried again the next time a person is to be drawn, so one
    * dropped request does not leave the design without its person until the page is reloaded. */
