@@ -15,14 +15,17 @@ const field = () => {
 
 describe('the seed field', () => {
   // Intent (requirement 2 and this step): the shift is deterministic from a seed, and the seed is a control. A seed
-  // is a whole number; anything else is refused in words and the shift keeps the seed it has.
+  // is a whole number; anything else is refused in words and the shift keeps the seed it has. The field is described
+  // by its hint, and by the refusal while one stands.
   it('refuses a seed that is not a whole number from 1 to 999,999, in words', () => {
     const { onRestart, type } = field();
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Seed' })).toHaveAccessibleDescription('Same seed, same shift');
     for (const typed of ['7.5', 'twelve', '0', '-3', '1000000', '']) {
       type(typed);
       expect(screen.getByRole('alert')).toHaveTextContent('A seed is a whole number from 1 to 999,999. The shift keeps seed 7.');
       expect(screen.getByRole('textbox', { name: 'Seed' })).toBeInvalid();
+      expect(screen.getByRole('textbox', { name: 'Seed' })).toHaveAccessibleDescription('A seed is a whole number from 1 to 999,999. The shift keeps seed 7.');
     }
     expect(onRestart).not.toHaveBeenCalled();
   });

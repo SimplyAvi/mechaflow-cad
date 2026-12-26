@@ -67,6 +67,10 @@
 .plant-speed button:first-child { border-radius: 5px 0 0 5px; }
 .plant-speed button:last-child { border-radius: 0 5px 5px 0; }
 .plant-seed, .plant-seed label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.plant-seed { position: relative; }
+/* Out of the toolbar's flow, so the toolbar keeps its rows while a person types. Narrow enough to stay on the screen
+ * wherever the field stands on the first row. */
+.plant-seed-below { position: absolute; top: 100%; left: 0; z-index: 3; width: max-content; max-width: 280px; margin-top: 5px; padding: 6px 8px; background: white; border: 1px solid var(--plant-line); border-radius: 6px; box-shadow: 0 6px 16px rgba(23, 37, 52, 0.16); }
 .plant-seed input { width: 8ch; min-height: 32px; padding: 4px 8px; border: 1px solid var(--plant-line); border-radius: 5px; background: white; color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
 .plant-seed-refused { color: var(--plant-red); }
 /* Between these widths the hint alone would push the clock onto a row of its own (measured with the longest clock,
