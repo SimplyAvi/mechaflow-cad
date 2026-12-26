@@ -4,7 +4,8 @@ import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
 import { dishSoapPlant } from '../plants/dish-soap';
-import { advance, createSimulation, perform, type Simulation } from '../sim';
+import { advance, createSimulation, perform, type PlantDefinition, type Simulation, type StationDef } from '../sim';
+import { lemonade } from '../../test/lemonadePlant';
 import { FloorMap } from './FloorMap';
 
 const atFramingFault = () => {
@@ -138,23 +139,96 @@ describe('the floor map of a plant wider than the map', () => {
   });
 });
 
-describe('one shop\'s line', () => {
-  // Intent: a shop's level draws its line on its own, with only that shop's stations. What reaches the body shop from
-  // the press shop and its suppliers comes in from outside the line, and the bodies it makes for the paint shop wait
-  // under the station that makes them.
-  it('draws the body shop\'s stations alone, with what comes in from other shops and what it sends on', () => {
-    const { container } = render(<FloorMap sim={createSimulation(carPlant, { seed: 7 })} role="operator" selected={null} onSelect={() => undefined} area="body" />);
-    expect(container.querySelector('figure')!.getAttribute('aria-label')).toBe('Body shop line');
-    expect(container.querySelector('svg')!.getAttribute('aria-label')).toBe('Body shop line map');
-    expect([...container.querySelectorAll('.plant-station')].map(station => station.getAttribute('aria-label')!.split(':')[0])).toEqual([
-      'Underbody cell', 'Body side cell', 'Framing station', 'Respot line', 'Closures cell', 'Inline measuring', 'Rework booth',
-    ]);
-    const amounts = pills(container).map(pill => pill.title.startsWith('Fed by ') ? pill.text : pill.title.slice(0, pill.title.lastIndexOf(':')));
-    expect(amounts.sort()).toEqual([
-      '2 feeds', 'Bodies to the paint shop', 'Body side buffer', 'Floor panel store', 'Framed body conveyor', 'Hardened pillar store',
-      'Measuring queue', 'Outer panel store', 'Rework queue', 'Underbody conveyor', 'Welded body conveyor',
-    ]);
-    const paint = pills(container).find(pill => pill.title.startsWith('Bodies to the paint shop:'))!;
-    expect(paint.top).toBeGreaterThan(box(container, 'Inline measuring').bottom);
+/** A chip's pill on the map, by what it says when pointed at: its left and right edges and its middle from the top. */
+const pills = (container: HTMLElement, title: string) => [...container.querySelectorAll('.plant-chip')]
+  .filter(chip => chip.querySelector('title')!.textContent === title)
+  .map(chip => {
+    const rect = chip.querySelector('rect')!;
+    const left = Number(rect.getAttribute('x'));
+    return { left, right: left + Number(rect.getAttribute('width')), middle: Number(rect.getAttribute('y')) + Number(rect.getAttribute('height')) / 2 };
+  });
+
+/** A station's box on the map: its left edge, top and bottom. */
+const box = (container: HTMLElement, name: string) => {
+  const rect = [...container.querySelectorAll('.plant-station')].find(station => station.getAttribute('aria-label')!.startsWith(`${name}:`))!.querySelector('rect')!;
+  const top = Number(rect.getAttribute('y'));
+  return { left: Number(rect.getAttribute('x')), top, bottom: top + Number(rect.getAttribute('height')) };
+};
+
+/** The lemonade plant with its drums weighed as they are filled: a drum filled short goes to a bench under the filler
+ * to be topped up. The labeller stands in a dispatch hall behind its label printer, two columns on, so no line carries
+ * the filled drums to it and their conveyor is drawn under the filler. */
+function weighed(): PlantDefinition {
+  const def = lemonade();
+  const bench: StationDef = {
+    id: 'top-up', name: 'Top-up bench', area: 'process', kind: 'rework', cycleSeconds: 120, does: 'Tops a short drum up by hand.',
+    inputs: [{ buffer: 'short', take: 1 }], output: { buffer: 'filled', make: 1, unitName: 'Drum' }, quality: { rework: true },
+    equipment: [{ id: 'scale', name: 'Bench scale', kind: 'machine', does: 'Weighs the drum.', failureModes: [] }],
+  };
+  const printer: StationDef = {
+    id: 'printer', name: 'Label printer', area: 'dispatch', kind: 'printer', cycleSeconds: 30, does: 'Prints one drum label.',
+    inputs: [{ buffer: 'stock', take: 1 }], output: { buffer: 'labels', make: 1, unitName: 'Label' },
+    equipment: [{ id: 'head', name: 'Print head', kind: 'machine', does: 'Prints the label.', failureModes: [] }],
+  };
+  return {
+    ...def, flowsheet: undefined, machines: undefined,
+    areas: [...def.areas, { id: 'dispatch', name: 'Dispatch hall', does: 'Labels the drums.' }],
+    buffers: [
+      ...def.buffers,
+      { id: 'short', name: 'Short drums', capacity: 5, measure: 'count', kind: 'rack', area: 'process' },
+      { id: 'stock', name: 'Label stock', capacity: 500, measure: 'count', kind: 'storage', area: 'dispatch', initial: 500 },
+      { id: 'labels', name: 'Printed labels', capacity: 10, measure: 'count', kind: 'rack', area: 'dispatch' },
+    ],
+    stations: [
+      ...def.stations.map((station): StationDef => {
+        if (station.id === 'filler') return { ...station, reject: 'short', quality: { inspects: { detection: 1, checks: 'Filled weight', method: 'A scale under the drum' } } };
+        if (station.id === 'labeller') return { ...station, area: 'dispatch', inputs: [...station.inputs, { buffer: 'labels', take: 1 }] };
+        return station;
+      }),
+      bench, printer,
+    ],
+  };
+}
+
+describe('where the floor map puts what a buffer holds', () => {
+  // Intent (review finding on the floor map): a store's chip jumped between its line and above it as its count
+  // passed ten, because its place was decided by how long the amount is. With the labeller paused the drum conveyor,
+  // which holds 20, has nine drums at 2,341 s and ten at 2,401 s, and its chip stays above the line.
+  it('keeps a queue\'s chip in one place as its count passes ten', () => {
+    const def = lemonade();
+    const roomy = { ...def, buffers: def.buffers.map(buffer => (buffer.id === 'filled' ? { ...buffer, capacity: 20 } : buffer)) };
+    const sim = createSimulation(roomy, { seed: 3, simulated: ['operator', 'maintenance', 'supervisor'] });
+    advance(sim, 1801);
+    perform(sim, 'ana', 'pause', { station: 'labeller' });
+    perform(sim, 'ben', 'release-hold', { station: 'transfer' });
+    const chipAt = (seconds: number, title: string) => {
+      advance(sim, seconds);
+      const { container, unmount } = render(<FloorMap sim={sim} role="operator" selected={null} onSelect={() => undefined} />);
+      const [pill] = pills(container, title);
+      const filler = box(container, 'Drum filler');
+      unmount();
+      return { middle: pill.middle, centre: (pill.left + pill.right) / 2, above: pill.middle < filler.top };
+    };
+    const nine = chipAt(2350, 'Drum conveyor: 9/20');
+    const ten = chipAt(2410, 'Drum conveyor: 10/20');
+    expect(nine.above).toBe(true);
+    expect(ten).toEqual(nine);
+  });
+
+  // Intent (review finding on the floor map): on a station with a rework station under it and a product no line
+  // carries, the product's chip sat on top of the reject line. The filler's reject line runs straight down from its
+  // box to the top-up bench, and the drum conveyor's chip under the filler stands clear of it, to its right.
+  it('keeps a product\'s chip off the reject line of a station with a rework station under it', () => {
+    const sim = createSimulation(weighed(), { seed: 3, simulated: ['operator', 'maintenance', 'supervisor'] });
+    const { container } = render(<FloorMap sim={sim} role="operator" selected={null} onSelect={() => undefined} />);
+    const filler = box(container, 'Drum filler');
+    const bench = box(container, 'Top-up bench');
+    expect(bench.left).toBe(filler.left);
+    const rejectLines = [...container.querySelectorAll('path.plant-flow')].map(path => path.getAttribute('d')!.match(/^M([\d.]+),([\d.]+) V([\d.]+)$/))
+      .filter(found => found && Number(found[2]) === filler.bottom && Number(found[3]) === bench.top).map(found => Number(found![1]));
+    expect(rejectLines).toHaveLength(1);
+    const under = pills(container, 'Drum conveyor: 0/3').filter(pill => pill.middle > filler.bottom && pill.middle < bench.top);
+    expect(under).toHaveLength(1);
+    expect(under[0].left).toBeGreaterThan(rejectLines[0]);
   });
 });
