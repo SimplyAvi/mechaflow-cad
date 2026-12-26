@@ -41,7 +41,8 @@ export class HipsLayer {
   private width = 1;
   private height = 1;
 
-  constructor(private canvas: HTMLCanvasElement) {
+  /** `redraw` asks the view to draw again: the skin arrives after the view that asked for it was drawn. */
+  constructor(private canvas: HTMLCanvasElement, private redraw: () => void) {
     this.root.className = 'measure-labels hips-labels';
     this.root.setAttribute('aria-hidden', 'true');
     canvas.after(this.root);
@@ -55,6 +56,7 @@ export class HipsLayer {
       if (this.disposed) return;
       this.skin = skin;
       this.set(this.view);
+      this.redraw();
     }, error => {
       console.error('The lifelike body did not load', error);
       this.canvas.dataset.hipsShown = 'failed';
@@ -165,12 +167,18 @@ export class HipsLayer {
     if (body) this.canvas.dataset.hipsShown = 'wearer';
     else delete this.canvas.dataset.hipsShown;
 
-    this.root.replaceChildren(...view.suit.labels.map(label => {
+    // The same elements are kept from view to view, so a label stays where it was placed until the next draw moves it.
+    const labels = view.suit.labels;
+    while (this.root.children.length > labels.length) this.root.lastElementChild!.remove();
+    while (this.root.children.length < labels.length) {
       const element = document.createElement('div');
       element.className = 'measure-label is-hand';
-      element.textContent = label.text;
-      return element;
-    }));
+      this.root.append(element);
+    }
+    labels.forEach((label, i) => {
+      const element = this.root.children[i]!;
+      if (element.textContent !== label.text) element.textContent = label.text;
+    });
   }
 
   resize(width: number, height: number): void {

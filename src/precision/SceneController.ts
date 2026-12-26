@@ -383,7 +383,7 @@ export class SceneController {
     this.scene.add(this.measure.group);
     this.hand = new HandLayer(canvas);
     this.scene.add(this.hand.group);
-    this.hips = new HipsLayer(canvas);
+    this.hips = new HipsLayer(canvas, this.invalidate);
     this.scene.add(this.hips.group);
     this.resizeObserver = new ResizeObserver(this.resize);
     this.resizeObserver.observe(canvas);
