@@ -5,7 +5,7 @@ import type { AreaDef, BufferDef, SourceDef, StationDef } from '../../sim';
 import { crew, estimate, gripJam, kit, MODELS, nutrunners, robotCell, robots, servoFault, sharedSpace, source, testCell } from './kit';
 
 const valvetrainKit = kit('head-assembly', 'the camshafts, valves, springs and tappets');
-const engineKit = kit('engine-assembly', 'the engine\'s bearings, seals, timing drive, oil and fuel systems and accessories');
+const engineKit = kit('engine-assembly', 'the engine\'s bearings, rings, seals, timing drive, oil, cooling, intake, fuel and ignition systems and accessories');
 const gearboxKit = kit('gearbox-assembly', 'the synchronizers, shift mechanism and bearings');
 
 export const areas: AreaDef[] = [

@@ -6,13 +6,13 @@ import { mf1 } from '../../../car/design';
 import type { AreaDef, BufferDef, SourceDef, StationDef } from '../../sim';
 import { carPart, conveyor, crew, estimate, gripJam, kit, MODELS, nutrunners, robotCell, robots, servoFault, sharedSpace, source } from './kit';
 
-const trimKit = kit('ga-trim', 'the harness, seals, door hardware, carpet, headliner and trim');
+const trimKit = kit('ga-trim', 'the harness, door hardware and windows, mirrors, seals, pedals, brake master cylinder, belts, curtain airbags, carpet, headliner and trim');
 const glassKit = kit('ga-glazing', 'the windscreen, rear and quarter glass');
 const marriageKit = kit('ga-marriage', 'the exhaust, fuel tank and chassis fasteners');
-const chassisKit = kit('ga-chassis', 'the brake lines, ABS unit, underbody panels and wheel arch liners');
+const chassisKit = kit('ga-chassis', 'the brake lines, ABS unit, underbody panels, wheel arch liners and fuel vapour canister');
 const wheelKit = kit('ga-wheels', 'the wheels and tyres, mounted and balanced, and their bolts');
 const seatKit = kit('ga-seats', 'the seats and side airbags');
-const finalKit = kit('ga-final', 'the lamps, radiator pack, battery, steering wheel and the front and rear ends');
+const finalKit = kit('ga-final', 'the front and rear ends, lamps, radiator and condenser, air intake, battery, engine control unit, steering wheel, wipers, console and boot trim');
 
 /** A fluid the fill station puts in each car, from its tank, by the part it is on the MF-1 parts list. The amounts
  * are the list's, except fuel: a plant puts in only enough to drive the car off the line and onto the trucks. */
@@ -62,7 +62,7 @@ const durrFill = source('Dürr compact filling stations', 'https://durr.com/en/p
 export const stations: StationDef[] = [
   {
     id: 'ga-trim', name: 'Trim line', area: 'assembly', kind: 'trim-line', cycleSeconds: 56,
-    does: 'People fit the wiring harness, door hardware, seals, pedals, brake master cylinder, carpet, headliner, belts, curtain airbags and trim as the body moves on the line.',
+    does: 'People fit the wiring harness, door hardware and windows, mirrors, seals, pedals, brake master cylinder, carpet, headliner, belts, curtain airbags and trim as the body moves on the line.',
     inputs: [{ buffer: 'painted-store', take: 1 }, trimKit.input], output: { buffer: 'trim-line', make: 1, unitName: 'Car' },
     cell: sharedSpace,
     quality: { defectRate: 0.004, defect: 'Water leak at a door seal' },
@@ -110,7 +110,7 @@ export const stations: StationDef[] = [
   },
   {
     id: 'ga-chassis', name: 'Chassis line', area: 'assembly', kind: 'chassis-line', cycleSeconds: 56,
-    does: 'People fit the brake lines, ABS unit, wheel speed sensors, underbody panels and wheel arch liners from under the raised car.',
+    does: 'People fit the brake lines, ABS unit, wheel speed sensors, underbody panels, wheel arch liners and fuel vapour canister from under the raised car.',
     inputs: [{ buffer: 'married', take: 1 }, chassisKit.input], output: { buffer: 'chassis-done', make: 1, unitName: 'Car' },
     cell: sharedSpace,
     equipment: [
