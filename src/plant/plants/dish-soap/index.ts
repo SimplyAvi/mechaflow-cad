@@ -1,7 +1,9 @@
 /* The dish soap plant: a 10,000 kg batch of hand dishwashing liquid from raw materials to wrapped pallets of 500 mL
  * bottles, with the utilities, the cleaning and the wastewater plant it needs (docs/dish-soap-plant.md). Every machine
- * runs as designed: the definition gives the engine no failure modes, so a run has no breakdowns and no work orders. */
+ * can fail the ways its data sheet lists (failures.ts): readings trend toward their warning and alarm levels, jams and
+ * breakdowns stop stations, planned maintenance falls due, and people answer, repair and return each to service. */
 import type { AreaDef, PersonDef, PlantDefinition } from '../../sim';
+import { alarmRules, disturbances, repairChecks, spares, withFailures } from './failures';
 import { flowsheet } from './flowsheet';
 import * as packaging from './packaging';
 import * as processing from './processing';
@@ -52,11 +54,17 @@ export const dishSoapPlant: PlantDefinition = {
   areas,
   buffers: [...receiving.buffers, ...processing.buffers, ...packaging.buffers, ...services.buffers],
   sources: [...receiving.sources, ...processing.sources, ...packaging.sources, ...services.sources],
-  stations: [...receiving.stations, ...processing.stations, ...packaging.stations, ...services.stations],
+  stations: withFailures([...receiving.stations, ...processing.stations, ...packaging.stations, ...services.stations], machines),
   sinks: ['warehouse'],
   people,
   // The laboratory's full check of a batch takes 30 to 60 minutes; the batch waits in its holding tank meanwhile.
-  crew: { release: 30 * 60 },
+  // Work a warning asks for is planned for a gap: a technician is sent after an hour and a half, or at once when the
+  // reading passes its alarm level.
+  crew: { release: 30 * 60, planned: 90 * 60 },
+  spares,
+  disturbances,
+  alarmRules,
+  repairChecks,
   machines,
   flowsheet,
 };

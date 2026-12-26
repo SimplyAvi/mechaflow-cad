@@ -40,9 +40,10 @@ describe('the dish soap plant drawn as a process flow', () => {
 
   // Intent (this step): every machine and its stack light, and tank levels as the simulation runs. With quality
   // played by a person, seed 7 holds the first batch at 09:05, three hours and five minutes into the shift: the
-  // 9,960 kg the transfer made waits on the holding tanks, which have run low, and the transfer's machines ask for
-  // a person.
-  it('shows the first held batch waiting on the holding tanks, blue at the transfer and amber at the filler', () => {
+  // 9,960 kg the transfer made waits on the holding tanks, and the transfer's machines ask for a person. The filler
+  // feed pump is locked out by then for the bearings its vibration warned of (docs/dish-soap-plant.md, "The shift's
+  // wear"), so its lamp is red, the tanks it draws from are not run low, and the filler behind it is starved.
+  it('shows the first held batch waiting on the holding tanks, blue at the transfer, red at the feed pump in repair and amber at the filler', () => {
     const sim = createSimulation(dishSoapPlant, { seed: 7, simulated: ROLES.filter(role => role !== 'quality') });
     runUntil(sim, current => current.stations.transfer.status === 'held', dishSoapPlant.shiftSeconds);
     expect(sim.now).toBe(3 * 3600 + 5 * 60);
@@ -51,7 +52,8 @@ describe('the dish soap plant drawn as a process flow', () => {
       expect(stackLight(sim, drawn(id))).toEqual({ lamp: 'blue', state: 'held for quality', says: 'held for quality', warning: false });
     }
     expect(contents(sim, drawn('tk-361'))).toMatchObject({ arriving: 9960 });
-    expect(stackLight(sim, drawn('tk-361'))).toEqual({ lamp: 'amber', state: 'low', says: 'low: P-361 feed to the filler waits for it', warning: false });
+    expect(stackLight(sim, drawn('tk-361'))).toEqual({ lamp: 'green', state: 'in service', says: 'in service', warning: false });
+    expect(stackLight(sim, drawn('p-361'))).toEqual({ lamp: 'red', state: 'in repair', says: 'in repair', warning: false });
     expect(stackLight(sim, drawn('fl-403'))).toEqual({ lamp: 'amber', state: 'starved', says: 'starved', warning: false });
     expect(stackLight(sim, drawn('plc-801'))).toEqual({ lamp: null, state: 'not simulated', says: 'not simulated', warning: false });
   }, 30_000);

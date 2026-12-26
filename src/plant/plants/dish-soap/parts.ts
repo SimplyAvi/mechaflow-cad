@@ -2,8 +2,8 @@
 import type { EquipmentDef, EquipmentKind, StationDef } from '../../sim';
 import { estimate } from './sources';
 
-/** A machine inside a station. Its failure modes are listed on its data sheet (sheets/); none is given to the
- * engine, so no machine of this plant fails in a run. */
+/** A machine inside a station. Its failure modes are listed on its data sheet (sheets/) and given to the engine from
+ * there (failures.ts), so the list here starts empty. */
 export const part = (id: string, name: string, kind: EquipmentKind, does: string, spec?: Array<[string, string]>): EquipmentDef =>
   ({ id, name, kind, does, ...(spec ? { spec } : {}), failureModes: [] });
 

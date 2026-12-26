@@ -11,7 +11,7 @@ import { cite, estimate } from './sources';
 
 export const buffers: BufferDef[] = [
   { id: 'r-311', name: 'R-311 premix', capacity: m3(4.5, DENSITY.premix), measure: 'kilogram', kind: 'tank', area: 'processing', initial: PREMIX_KG, density: DENSITY.premix },
-  { id: 'mixer-clean', name: 'M-321 cleaned and ready', capacity: 1, measure: 'count', kind: 'storage', area: 'processing', initial: 1 },
+  { id: 'mixer-clean', name: 'M-321 cleaned and ready', capacity: 1, measure: 'count', kind: 'storage', area: 'processing', initial: 1, waitIs: 'cleaning' },
   { id: 'm-321', name: 'M-321 finished batch', capacity: m3(12, DENSITY.product), measure: 'kilogram', kind: 'tank', area: 'processing', density: DENSITY.product },
   { id: 'qc-lab', name: 'QC-371 batch samples', capacity: LEDGER, measure: 'kilogram', kind: 'storage', area: 'processing', density: DENSITY.product },
   { id: 'retained', name: 'QC-371 retained samples', capacity: LEDGER, measure: 'kilogram', kind: 'storage', area: 'processing', density: DENSITY.product },

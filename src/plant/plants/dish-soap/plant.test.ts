@@ -26,6 +26,16 @@ const faultless = (plant: PlantDefinition): PlantDefinition => ({
   stations: plant.stations.map(station => (station.quality?.defectRate ? { ...station, quality: { ...station.quality, defectRate: 0 } } : station)),
 });
 
+/** The plant with machines that neither wear nor break, which is the plant the recipe's plan is written for. */
+const sound = (plant: PlantDefinition): PlantDefinition => ({
+  ...plant,
+  disturbances: [],
+  stations: plant.stations.map(station => ({
+    ...station,
+    equipment: station.equipment.map(equipment => ({ ...equipment, signals: [], failureModes: [], tasks: [] })),
+  })),
+});
+
 const everyoneBut = (role: RoleId): RoleId[] => ROLES.filter(other => other !== role);
 
 const batchesOf = (sim: Simulation, station: string): BatchRecord[] => sim.batches.filter(batch => batch.station === station);
@@ -41,6 +51,30 @@ const leaving = (sim: Simulation, station: string, to?: string): Unit[] =>
 /** Sold pieces a station holds, at work and waiting to leave. */
 const piecesAt = (sim: Simulation, station: string): number => pieces(working(sim, station)) + pieces(leaving(sim, station));
 
+/** Checks that every bottle the filler made is rejected, on the line or in a case of twelve, every case on the line
+ * or on a pallet of 108, and every pallet on the line or finished. */
+function expectEveryBottleCounted(day: Simulation): void {
+  const made = (id: string): number => day.stations[id].made;
+  const rejected = day.stations.checkweigher.rejected + day.stations.vision.rejected;
+  const bottlesOnTheLine = pieces(leaving(day, 'filler'))
+    + ['acc-labeller', 'labelled', 'coded', 'weighed', 'acc-packer'].reduce((sum, id) => sum + level(day, id), 0)
+    + piecesAt(day, 'labeller') + piecesAt(day, 'coder')
+    + pieces(working(day, 'checkweigher')) + pieces(leaving(day, 'checkweigher', 'weighed'))
+    + pieces(working(day, 'vision')) + pieces(leaving(day, 'vision', 'acc-packer'))
+    + pieces(working(day, 'case-packer'));
+  expect(made('filler')).toBe(bottlesOnTheLine + rejected + 12 * made('case-packer'));
+  const rejectsWaiting = leaving(day, 'checkweigher', 'rejects').length + leaving(day, 'vision', 'rejects').length + level(day, 'rejects') + working(day, 'rework').length;
+  expect(rejected).toBe(rejectsWaiting + made('rework'));
+
+  const casesOnTheLine = pieces(leaving(day, 'case-packer')) / 12 + level(day, 'packed-cases') + piecesAt(day, 'case-sealer') / 12 + level(day, 'case-conveyor')
+    + pieces(working(day, 'palletiser')) / 12;
+  expect(made('case-packer')).toBe(casesOnTheLine + 108 * made('palletiser'));
+  const palletsOnTheLine = pieces(leaving(day, 'palletiser')) / 1296 + level(day, 'pallets-to-wrap') + piecesAt(day, 'wrapper') / 1296 + level(day, 'wrapped')
+    + piecesAt(day, 'pallet-labeller') / 1296;
+  expect(made('palletiser')).toBe(palletsOnTheLine + day.finished.length);
+  expect(day.finished.every(item => item.unit.pieces === 1296)).toBe(true);
+}
+
 describe('the dish soap plant', () => {
   // Intent: the plant is registered like the layer's other plants, under the id dish-soap.
   it('is one of the plants the plant view lists, and a definition the layer accepts', () => {
@@ -55,7 +89,7 @@ describe('a twelve-hour shift', () => {
   // A shift takes a few seconds to simulate and more on a busy machine, so the hook gets a test's time limit in
   // place of a hook's ten seconds.
   beforeAll(() => {
-    day = createSimulation(dishSoapPlant, { seed: 1 });
+    day = createSimulation(sound(dishSoapPlant), { seed: 1 });
     advance(day, SHIFT);
   }, 30_000);
 
@@ -90,7 +124,7 @@ describe('a twelve-hour shift', () => {
 
   // Intent: the simulation is deterministic from a seed: the same seed gives the same run.
   it('replays exactly from the same seed', () => {
-    const again = createSimulation(dishSoapPlant, { seed: 1 });
+    const again = createSimulation(sound(dishSoapPlant), { seed: 1 });
     advance(again, SHIFT);
     expect(again.log).toEqual(day.log);
     expect(again.batches).toEqual(day.batches);
@@ -102,7 +136,7 @@ describe('a twelve-hour shift', () => {
   // Intent: a run's chance comes from its seed alone: another seed rejects other bottles, while the recipe makes the
   // same batches.
   it('rejects other bottles from another seed, and makes the same batches', () => {
-    const other = createSimulation(dishSoapPlant, { seed: 2 });
+    const other = createSimulation(sound(dishSoapPlant), { seed: 2 });
     advance(other, SHIFT);
     const rejects = (sim: Simulation): string[] => sim.log.filter(entry => entry.kind === 'reject').map(entry => entry.text);
     expect(rejects(day).length).toBeGreaterThan(0);
@@ -113,27 +147,37 @@ describe('a twelve-hour shift', () => {
   // Intent: bottles and cases are counted. Every bottle the filler made is rejected, on the line, or in a case of
   // twelve; every case is on the line or on a pallet of 108.
   it('counts every filled bottle into a case, a pallet or the reject bin', () => {
-    const made = (id: string): number => day.stations[id].made;
-    const rejected = day.stations.checkweigher.rejected + day.stations.vision.rejected;
-    const bottlesOnTheLine = pieces(leaving(day, 'filler'))
-      + ['acc-labeller', 'labelled', 'coded', 'weighed', 'acc-packer'].reduce((sum, id) => sum + level(day, id), 0)
-      + piecesAt(day, 'labeller') + piecesAt(day, 'coder')
-      + pieces(working(day, 'checkweigher')) + pieces(leaving(day, 'checkweigher', 'weighed'))
-      + pieces(working(day, 'vision')) + pieces(leaving(day, 'vision', 'acc-packer'))
-      + pieces(working(day, 'case-packer'));
     // Three batches of 19,125 bottles are planned for the shift.
-    expect(made('filler')).toBeGreaterThan(57375);
-    expect(made('filler')).toBe(bottlesOnTheLine + rejected + 12 * made('case-packer'));
-    const rejectsWaiting = leaving(day, 'checkweigher', 'rejects').length + leaving(day, 'vision', 'rejects').length + level(day, 'rejects') + working(day, 'rework').length;
-    expect(rejected).toBe(rejectsWaiting + made('rework'));
+    expect(day.stations.filler.made).toBeGreaterThan(57375);
+    expectEveryBottleCounted(day);
+  });
+});
 
-    const casesOnTheLine = pieces(leaving(day, 'case-packer')) / 12 + level(day, 'packed-cases') + piecesAt(day, 'case-sealer') / 12 + level(day, 'case-conveyor')
-      + pieces(working(day, 'palletiser')) / 12;
-    expect(made('case-packer')).toBe(casesOnTheLine + 108 * made('palletiser'));
-    const palletsOnTheLine = pieces(leaving(day, 'palletiser')) / 1296 + level(day, 'pallets-to-wrap') + piecesAt(day, 'wrapper') / 1296 + level(day, 'wrapped')
-      + piecesAt(day, 'pallet-labeller') / 1296;
-    expect(made('palletiser')).toBe(palletsOnTheLine + day.finished.length);
-    expect(day.finished.every(item => item.unit.pieces === 1296)).toBe(true);
+// Intent (this step, requirement 3): machines wear and break down on the shared layer. A stop must not make or lose
+// material: a machine frozen mid-cycle keeps what it holds, so the same balances close on the shift with its
+// failures, which makes fewer pallets than the 44 planned.
+describe('a twelve-hour shift with its failures', () => {
+  let day: Simulation;
+  beforeAll(() => {
+    day = createSimulation(dishSoapPlant, { seed: 1 });
+    advance(day, SHIFT);
+  }, 30_000);
+
+  it('still accounts for every kilogram and every bottle, and stops machines for repair', () => {
+    const balance = materialBalance(day)!;
+    expect(Math.abs(balance.unaccounted)).toBeLessThan(0.001);
+    expect(balance.shipped).toBeCloseTo(day.finished.length * PALLET_KG, 6);
+    expectEveryBottleCounted(day);
+    expect(day.workOrders.filter(order => order.closedAt !== null).length).toBeGreaterThan(0);
+    expect(day.finished.length).toBeLessThan(44);
+  });
+
+  it('replays exactly from the same seed', () => {
+    const again = createSimulation(dishSoapPlant, { seed: 1 });
+    advance(again, SHIFT);
+    expect(again.log).toEqual(day.log);
+    expect(again.alarms).toEqual(day.alarms);
+    expect(again.workOrders).toEqual(day.workOrders);
   });
 });
 

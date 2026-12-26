@@ -58,6 +58,8 @@ export const sources = {
   'eec76-211': { title: 'Directive 76/211/EEC annexes, UK legislation copy', url: 'https://legislation.gov.uk/eudr/1976/211/annexes/data.htm?view=plain' },
   'mach-directive': { title: 'Directive 2006/42/EC on machinery', url: 'https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32006L0042' },
   'stop-cats': { title: 'Lenze, stop categories', url: 'https://www.lenze.com/en-de/go/akb/200502242/1' },
+  isa182: { title: 'ISA-18.2, management of alarm systems for the process industries', url: 'https://www.isa.org/standards-and-publications/isa-standards/isa-18-series-of-standards' },
+  osha147: { title: 'OSHA 29 CFR 1910.147, the control of hazardous energy (lockout/tagout)', url: 'https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.147' },
   iso14119: { title: 'Machinebuilding.net, EN ISO 14119', url: 'https://machinebuilding.net/en-iso-141192013-the-standard-for-guard-interlocking-devices' },
 } as const satisfies Record<string, { title: string; url: string }>;
 
