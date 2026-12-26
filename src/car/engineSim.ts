@@ -658,12 +658,14 @@ export function cycleAtLoad(engine: EngineSpec, rpm: number, loadShare: number, 
 }
 
 /** Shares of a whole as percentages to one decimal that add up to exactly 100: each is rounded down and the tenths
- * left over go to the shares that lost the most by it, so a list of them never reads 99.9 or 100.1 in total. */
-export function percentShares(parts: readonly number[]): number[] {
-  const total = parts.reduce((sum, part) => sum + part, 0);
-  const tenths = parts.map(part => part / total * 1000);
-  const shown = tenths.map(Math.floor);
-  const order = tenths.map((value, i) => [value - shown[i]!, i] as const).sort((a, b) => b[0] - a[0]);
+ * left over go to the shares that lost the most by it, so a list of them never reads 99.9 or 100.1 in total.
+ * `nearest` names one share that is rounded on its own, because the same figure is shown elsewhere and the two must
+ * read alike; the others then make up the total. `whole` is what the shares are shares of, where that is known apart
+ * from their sum. */
+export function percentShares(parts: readonly number[], nearest = -1, whole = parts.reduce((sum, part) => sum + part, 0)): number[] {
+  const tenths = parts.map(part => part / whole * 1000);
+  const shown = tenths.map((value, i) => (i === nearest ? Math.round(value) : Math.floor(value)));
+  const order = tenths.map((value, i) => [value - shown[i]!, i] as const).filter(([, i]) => i !== nearest).sort((a, b) => b[0] - a[0]);
   for (let left = 1000 - shown.reduce((sum, value) => sum + value, 0), k = 0; left > 0; left--, k++) shown[order[k % order.length]![1]]!++;
   return shown.map(value => value / 10);
 }

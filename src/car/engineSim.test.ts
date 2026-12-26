@@ -219,4 +219,13 @@ describe('shares shown as percentages', () => {
     // 239.4, 85.2, 58.3, 284.6, 307.5 and 25.0 tenths round down to 998; the two left go to 284.6 and 307.5.
     expect(percentShares([23.94, 8.52, 5.83, 28.46, 30.75, 2.5])).toEqual([23.9, 8.5, 5.8, 28.5, 30.8, 2.5]);
   });
+
+  // The Cycle view shows the brake efficiency and, under it, the crankshaft's share of the fuel's energy: one figure, shown twice.
+  it('keep the crankshaft’s share at the brake efficiency shown beside it and still add up to 100', () => {
+    // The simulated cycle at 2,000 rpm and 30 % load, in joules a cycle: 1,893.2 J of fuel, of which 491.1 J, 25.94 %,
+    // reaches the crankshaft. Sharing out the lost tenths alone gives the crankshaft one of them and shows 26.0 beside 25.9 %.
+    const parts = [491.1, 145.8, 89.6, 522.7, 596.8, 47.3];
+    expect(percentShares(parts)).toEqual([26, 7.7, 4.7, 27.6, 31.5, 2.5]);
+    expect(percentShares(parts, 0, 1893.2)).toEqual([25.9, 7.7, 4.8, 27.6, 31.5, 2.5]);
+  });
 });

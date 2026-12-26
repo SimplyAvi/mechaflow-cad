@@ -467,9 +467,10 @@ const energyParts = [
   { key: 'unburnedJ', name: 'Unburned fuel', what: 'fuel that leaves the cylinder without burning', fill: '#7a8a9b', ink: 'white' },
 ] as const;
 
-/** The cycle's fuel energy by where it goes, as percentages to one decimal that add up to exactly 100. */
+/** The cycle's fuel energy by where it goes, as percentages to one decimal that add up to exactly 100. The crankshaft's
+ * share is the brake efficiency shown beside it, so it is rounded as that is and the rest make up the hundred. */
 export function energyShares(cycle: CycleResult): { name: string; share: number }[] {
-  const shares = percentShares(energyParts.map(part => cycle.energy[part.key]));
+  const shares = percentShares(energyParts.map(part => cycle.energy[part.key]), 0, cycle.energy.fuelJ);
   return energyParts.map((part, index) => ({ name: part.name, share: shares[index]! }));
 }
 
@@ -555,7 +556,7 @@ export function CycleView({ engine }: { engine: EngineSpec }) {
       <Figure label="Peak pressure" value={pressure(cycle.peakPressureBar)} note={angleText(Math.round(cycle.peakPressureDeg))} />
       <Figure label="Spark" value={`${fixed(-cycle.sparkDeg, 0)}° before top dead center`}
         note={heldBack > 0.5 ? `held back ${fixed(heldBack, 0)}° from its best timing by the knock limit` : 'at its best timing'} />
-      <Figure label="Manifold pressure" value={pressure(cycle.manifoldPa / 1e5)} note={load === 100 ? 'throttle wide open' : 'held down by the throttle'} />
+      <Figure label="Manifold pressure" value={pressure(cycle.manifoldPa / 1e5)} note={shownLoad === 100 ? 'throttle wide open' : 'held down by the throttle'} />
       <Figure label="Air filling" value={percent(cycle.volumetricEfficiency, 0)} note="of the cylinders’ volume, at the test air density" />
       <Figure label="Burned gas kept" value={percent(cycle.residualShare, 0)} note="of the charge, left from the cycle before" />
       <Figure label="Exhaust gas" value={shown.temperature(cycle.exhaustTemperatureK)} note={`the gas peaks at ${shown.temperature(cycle.peakTemperatureK)} in the cylinder`} />
