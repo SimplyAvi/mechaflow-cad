@@ -2,6 +2,7 @@
  * bottles, with the utilities, the cleaning and the wastewater plant it needs (docs/dish-soap-plant.md). Every machine
  * runs as designed: the definition gives the engine no failure modes, so a run has no breakdowns and no work orders. */
 import type { AreaDef, PersonDef, PlantDefinition } from '../../sim';
+import { flowsheet } from './flowsheet';
 import * as packaging from './packaging';
 import * as processing from './processing';
 import * as receiving from './receiving';
@@ -57,4 +58,5 @@ export const dishSoapPlant: PlantDefinition = {
   // The laboratory's full check of a batch takes 30 to 60 minutes; the batch waits in its holding tank meanwhile.
   crew: { release: 30 * 60 },
   machines,
+  flowsheet,
 };
