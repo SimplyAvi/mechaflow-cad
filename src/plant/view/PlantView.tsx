@@ -19,14 +19,16 @@ import { StationPanel } from './StationPanel';
 import { Strip, Waiting } from './Strip';
 import { ShiftTimeline } from './ShiftTimeline';
 import { SPEEDS, usePlant, type Speed } from './usePlant';
+import { MaintenancePanel, ShiftLog } from './Upkeep';
 import { clockAt, span } from './words';
 import './plant.css';
 
 const SPEED_WORDS: Readonly<Record<Speed, string>> = { 1: 'Real time', 10: '10 times', 60: '1 min a second', 300: '5 min a second' };
 
-type Tab = 'station' | 'machine' | 'alarms' | 'work-orders' | 'quality' | 'people' | 'drills';
+type Tab = 'station' | 'machine' | 'alarms' | 'work-orders' | 'maintenance' | 'quality' | 'people' | 'drills' | 'log';
 const TAB_WORDS: Readonly<Record<Tab, string>> = {
-  station: 'Station', machine: 'Machine', alarms: 'Alarms', 'work-orders': 'Work orders', quality: 'Quality', people: 'People', drills: 'Drills',
+  station: 'Station', machine: 'Machine', alarms: 'Alarms', 'work-orders': 'Work orders', maintenance: 'Maintenance', quality: 'Quality', people: 'People',
+  drills: 'Drills', log: 'Shift log',
 };
 
 export default function PlantView({ search = window.location.search }: { search?: string }) {
@@ -39,7 +41,7 @@ export default function PlantView({ search = window.location.search }: { search?
   const [tab, setTab] = useState<Tab>('alarms');
   const [intro, setIntro] = useState(true);
 
-  const tabs = (['alarms', 'work-orders', 'quality', 'people', 'drills'] as const).filter(item => sees(me.role, item as PanelId));
+  const tabs = (['alarms', 'work-orders', 'maintenance', 'quality', 'people', 'drills', 'log'] as const).filter(item => sees(me.role, item as PanelId));
   const shown: Tab = tab === 'station' && selected ? 'station' : tab === 'machine' && machine ? 'machine'
     : tabs.includes(tab as typeof tabs[number]) ? tab : tabs[0] ?? 'people';
   const select = (station: string) => {
@@ -128,6 +130,8 @@ export default function PlantView({ search = window.location.search }: { search?
             onClose={() => { setMachine(null); setTab('alarms'); }} />}
           {shown === 'alarms' && <AlarmList sim={sim} person={plant.person} onAct={plant.act} />}
           {shown === 'work-orders' && <WorkOrderList sim={sim} />}
+          {shown === 'maintenance' && <MaintenancePanel sim={sim} onStation={select} />}
+          {shown === 'log' && <ShiftLog sim={sim} />}
           {shown === 'quality' && <HeldWork sim={sim} person={plant.person} onAct={plant.act} />}
           {shown === 'people' && <PeopleList sim={sim} person={plant.person} />}
           {shown === 'drills' && <Drills sim={sim} onAct={plant.act} />}
