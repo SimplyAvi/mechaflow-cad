@@ -137,7 +137,7 @@ The car plant builds MechaFlow's MF-1 car (`src/plant/plants/car/`, one file a s
 - The 38 parts the plant makes run through the processes the list names, in order, at the stations that do them. The crankshaft, for example, is forged, then machined, hardened, ground and balanced on the crankshaft line before the engine line fits it.
 - The 213 bought parts arrive from their suppliers at the station that fits them, in rack sets in build order, and each fluid is pumped to the fill station's tank.
 - `checkDefinition` refuses a route whose steps do not lead from one to the next and on to the yard.
-- The masses the paint shop and foundry take, and the fluids the fill station puts in, are the list's own.
+- The masses the paint shop and foundry take, and the fluids the fill station puts in, are the list's own, except fuel: the fill station puts in 6 L, enough to drive the car off the line and onto the trucks, not the list's full 50 L tank.
 
 **Robots and machines.** Each is named by its make and model, with the ratings its maker publishes, and the faceplate links the page they come from. Examples are the FANUC R-2000iC/210F spot welding robots, the ABB IRB 6700 handling and hemming robots, the ABB IRB 5500 and Dürr EcoRP painting robots, the AIDA tandem press lines and the AVL cold test beds.
 
