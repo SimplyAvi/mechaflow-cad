@@ -65,6 +65,7 @@ export const stations: StationDef[] = [
   {
     id: 'sealing', name: 'Sealing line', area: 'paint', kind: 'sealing-line', cycleSeconds: 55,
     does: `Robots run PVC sealer along every welded seam and spray sound deadening and stone-chip coating under the floor: about ${sealerPerBody} kg a body.`,
+    processes: ['coating'],
     inputs: [{ buffer: 'sealing-queue', take: 1 }, { buffer: 'sealer-supply', take: sealerPerBody }],
     output: { buffer: 'booth-queue', make: 1, unitName: 'Body' },
     cell: robotCell,
@@ -74,6 +75,7 @@ export const stations: StationDef[] = [
   {
     id: 'topcoat', name: 'Paint booth', area: 'paint', kind: 'paint-booth', cycleSeconds: 55,
     does: `Robots with rotary bells spray primer, a water-borne base coat and a clear coat outside and inside the body, with flash-off between coats: about ${paintPerBody} kg a body.`,
+    processes: ['painting'],
     inputs: [{ buffer: 'booth-queue', take: 1 }, { buffer: 'paint-supply', take: paintPerBody }],
     output: { buffer: 'oven-queue', make: 1, unitName: 'Body' },
     cell: robotCell,

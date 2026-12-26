@@ -27,8 +27,8 @@ describe('a plant\'s part routes', () => {
   // Intent: the same; a route that runs against the plant's flow, names a station it lacks or brings a bought part
   // to a station its delivery does not feed would show a way of building the car the plant cannot follow.
   it('refuses a route the plant\'s flow cannot follow', () => {
-    expect(checkDefinition(plantWith([{ ...roofPanel, steps: [{ station: 'inspection', process: 'stamping' }] }]))).toEqual([
-      'Part body.roof-panel goes from inspection to framing, which the first does not lead to.',
+    expect(checkDefinition(plantWith([{ ...roofPanel, steps: [{ station: 'press-closures', process: 'stamping' }] }]))).toEqual([
+      'Part body.roof-panel goes from press-closures to framing, which the first does not lead to.',
     ]);
     expect(checkDefinition(plantWith([{ ...sideOuter, steps: [{ station: 'press-side', process: 'stamping' }] }]))).toEqual([
       'Part body.side-outer has a step at station "press-side", which the plant does not have.',
@@ -38,6 +38,14 @@ describe('a plant\'s part routes', () => {
     };
     expect(checkDefinition(plantWith([hinges]))).toEqual(['Part body.hood-hinges-latch is delivered by coil-floor, which does not feed closures, the station that fits it.']);
     expect(checkDefinition(plantWith([sideOuter, sideOuter]))).toEqual(['Part body.side-outer has two routes.']);
+  });
+
+  // Intent: the same "how those parts would be manufactured": a step names its process, and a station that does not
+  // do it, such as the hot stamping line for a panel pressed cold, would show the part made a way the plant cannot.
+  it('refuses a step at a station that does not do its process', () => {
+    expect(checkDefinition(plantWith([{ ...roofPanel, steps: [{ station: 'press-hot', process: 'stamping' }] }]))).toEqual([
+      'Part body.roof-panel has its stamping step at press-hot, which does hot-stamping.',
+    ]);
   });
 
   // Intent: the station faceplate names the car parts a station makes and fits; the press line makes both panels and

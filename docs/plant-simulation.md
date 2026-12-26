@@ -114,7 +114,7 @@ A plant is a module in `src/plant/plants/` that exports a `PlantDefinition` and 
 
 A plant may give `machines`, a data sheet for each machine: its tag, its place in the plant, its purpose, capacity, materials, drive, instruments, interlocks, failure modes, maintenance tasks and hazards. `checkDefinition` refuses two sheets with one tag, a sheet in an area the plant does not have, a sheet with no place that does not say why, a place naming a station, equipment, buffer or source the plant does not have, and a failure mode with limits that do not say what they rest on. The screen does not show data sheets yet.
 
-A plant may give `parts`, a route for each line of its product's parts list: where a made part's processes run, or which source delivers a bought part to the station that fits it. The engine moves units, not parts, so the routes only say which units carry each part, and `checkDefinition` refuses one the plant's flow cannot follow.
+A plant may give `parts`, a route for each line of its product's parts list: where a made part's processes run, or which source delivers a bought part to the station that fits it. The engine moves units, not parts, so the routes only say which units carry each part. Each station a made part's route steps through names the `processes` it does, and `checkDefinition` refuses a step at a station that does not do its process, and a route the plant's flow cannot follow.
 
 The layer names no product. A tank is a buffer measured in litres, so a plant that mixes and fills liquids uses the same engine as one that welds bodies.
 
@@ -140,7 +140,7 @@ The car plant builds MechaFlow's MF-1 car (`src/plant/plants/car/`, one file a s
 
 - The 38 parts the plant makes run through the processes the list names, in order, at the stations that do them. The crankshaft, for example, is forged, then machined, hardened, ground and balanced on the crankshaft line before the engine line fits it.
 - The 213 bought parts arrive from their suppliers at the station that fits them, in rack sets in build order, and each fluid is pumped to the fill station's tank.
-- `checkDefinition` refuses a route whose steps do not lead from one to the next and on to the yard.
+- `checkDefinition` refuses a route whose steps do not lead from one to the next and on to the yard, and a step at a station that does not do its process.
 - The masses the paint shop and foundry take, and the fluids the fill station puts in, are the list's own, except fuel: the fill station puts in 6 L, enough to drive the car off the line and onto the trucks, not the list's full 50 L tank.
 
 **Robots and machines.** Each is named by its make and model, with the ratings its maker publishes, and the faceplate links the page they come from. Examples are the FANUC R-2000iC/210F spot welding robots, the ABB IRB 6700 handling and hemming robots, the ABB IRB 5500 and Dürr EcoRP painting robots, the AIDA tandem press lines and the AVL cold test beds.

@@ -1,6 +1,6 @@
 /* Where each part of a plant's product is made and fitted, read from its part routes (model.ts), and the checks that
- * keep a route on the plant's own flow: every step at a station the one before it feeds, and every part reaching the
- * station that fits it, and from there the plant's output. */
+ * keep a route on the plant's own flow: every step at a station that does its process and that the one before it
+ * feeds, and every part reaching the station that fits it, and from there the plant's output. */
 import type { PartRoute, PlantDefinition } from './model';
 
 /** The stations each station sends its units to, through its output or reject buffer. */
@@ -59,7 +59,13 @@ export function checkParts(def: PlantDefinition): string[] {
       if (!route.steps.length) problems.push(`${named} is made in the plant but has no steps.`);
       if (route.delivery) problems.push(`${named} is made in the plant but names a delivery.`);
       const path = [...route.steps.map(step => step.station), route.fittedAt];
-      for (const step of route.steps) if (!stations.has(step.station)) problems.push(`${named} has a step at station "${step.station}", which the plant does not have.`);
+      for (const step of route.steps) {
+        const station = def.stations.find(candidate => candidate.id === step.station);
+        if (!station) problems.push(`${named} has a step at station "${step.station}", which the plant does not have.`);
+        else if (!station.processes?.includes(step.process)) {
+          problems.push(`${named} has its ${step.process} step at ${step.station}, which does ${station.processes?.length ? station.processes.join(', ') : 'no process it names'}.`);
+        }
+      }
       for (let i = 1; i < path.length; i += 1) {
         if (stations.has(path[i - 1]) && stations.has(path[i]) && !reaches(def, path[i - 1], path[i], next)) {
           problems.push(`${named} goes from ${path[i - 1]} to ${path[i]}, which the first does not lead to.`);

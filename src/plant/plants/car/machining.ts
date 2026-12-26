@@ -30,6 +30,7 @@ export const stations: StationDef[] = [
   {
     id: 'block-machining', name: 'Block machining line', area: 'machining', kind: 'machining-line', cycleSeconds: 48,
     does: 'Six horizontal machining centres mill the faces, bore and hone the cylinders, line-bore the crank bearings with the bedplate fitted, and drill the oil and water ways; the cam carrier and timing cover are machined beside them.',
+    processes: ['machining'],
     inputs: [{ buffer: 'engine-castings-store', take: 1 }], output: { buffer: 'block-store', make: 1, unitName: 'Machined block set' },
     cell: machineCell,
     equipment: [
@@ -43,6 +44,7 @@ export const stations: StationDef[] = [
   {
     id: 'head-machining', name: 'Head machining line', area: 'machining', kind: 'machining-line', cycleSeconds: 52,
     does: 'Machines the head\'s deck, ports and cam journals, presses in the valve seats and guides, and finish-cuts them in one pass so each valve seals.',
+    processes: ['machining', 'assembly'],
     inputs: [{ buffer: 'head-castings-store', take: 1 }, seatsKit.input], output: { buffer: 'head-store', make: 1, unitName: 'Machined cylinder head' },
     cell: machineCell,
     equipment: [
@@ -54,6 +56,7 @@ export const stations: StationDef[] = [
   {
     id: 'crank-line', name: 'Crankshaft line', area: 'machining', kind: 'machining-line', cycleSeconds: 54,
     does: 'Turns and drills the crankshaft, hardens its journals and pins by induction, grinds them, rolls the fillets and balances the shaft by drilling its counterweights.',
+    processes: ['machining', 'induction-hardening', 'grinding', 'balancing'],
     inputs: [{ buffer: 'crank-forgings', take: 1 }], output: { buffer: 'crank-store', make: 1, unitName: 'Crankshaft' },
     cell: machineCell,
     equipment: [
@@ -75,6 +78,7 @@ export const stations: StationDef[] = [
   {
     id: 'rod-line', name: 'Connecting rod line', area: 'machining', kind: 'machining-line', cycleSeconds: 50,
     does: 'Grinds the rods\' faces, notches the big end with a laser and cracks the cap off at 1,600 kN, then bolts it back, bores and hones it.',
+    processes: ['grinding', 'fracture-splitting', 'machining', 'assembly'],
     inputs: [{ buffer: 'rod-forgings', take: 1 }], output: { buffer: 'rod-store', make: 1, unitName: 'Connecting rod set' },
     cell: machineCell,
     equipment: [
@@ -91,6 +95,7 @@ export const stations: StationDef[] = [
   {
     id: 'case-machining', name: 'Gearbox case line', area: 'machining', kind: 'machining-line', cycleSeconds: 50,
     does: 'Mills the joint faces of both case halves, bores the bearing seats in line, and leak-tests each half.',
+    processes: ['machining'],
     inputs: [{ buffer: 'gearbox-castings-store', take: 1 }], output: { buffer: 'case-store', make: 1, unitName: 'Machined gearbox case pair' },
     cell: machineCell,
     equipment: [
@@ -101,6 +106,7 @@ export const stations: StationDef[] = [
   {
     id: 'gear-line', name: 'Gear line', area: 'machining', kind: 'gear-line', cycleSeconds: 54,
     does: 'Hobs the teeth of the shafts and gears, case-hardens them in a low-pressure carburizing furnace in the line, and grinds the tooth flanks of all but the reverse idler.',
+    processes: ['gear-cutting', 'carburizing', 'grinding'],
     inputs: [{ buffer: 'gear-forgings', take: 1 }], output: { buffer: 'gear-store', make: 1, unitName: 'Gear set' },
     cell: machineCell,
     equipment: [
@@ -119,6 +125,7 @@ export const stations: StationDef[] = [
   {
     id: 'diff-line', name: 'Differential line', area: 'machining', kind: 'assembly-line', cycleSeconds: 50,
     does: 'Machines the differential case, cuts the final drive and side gears, builds the differential and sets its backlash.',
+    processes: ['machining', 'gear-cutting', 'assembly'],
     inputs: [{ buffer: 'diff-castings-store', take: 1 }], output: { buffer: 'diff-store', make: 1, unitName: 'Differential' },
     cell: machineCell,
     equipment: [
@@ -140,6 +147,7 @@ export const stations: StationDef[] = [
   {
     id: 'knuckle-machining', name: 'Knuckle machining cell', area: 'machining', kind: 'machining-cell', cycleSeconds: 50,
     does: 'Machines the bearing bore, strut clamp and ball joint taper of each pair of steering knuckles.',
+    processes: ['machining'],
     inputs: [{ buffer: 'knuckle-castings-store', take: 1 }], output: { buffer: 'knuckle-store', make: 1, unitName: 'Knuckle pair' },
     cell: machineCell,
     equipment: [

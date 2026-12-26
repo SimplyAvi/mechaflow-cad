@@ -47,6 +47,7 @@ export const stations: StationDef[] = [
   {
     id: 'press-outer', name: 'Press line A', area: 'press', kind: 'tandem-press-line', cycleSeconds: 50,
     does: 'Five servo presses in a row draw, trim and flange the body side outers and the roof, one press stroke after another.',
+    processes: ['stamping'],
     inputs: [{ buffer: 'blanks-outer', take: 1 }], output: { buffer: 'outer-store', make: 1, unitName: 'Outer panel set' },
     cell: pressCell,
     equipment: [
@@ -85,6 +86,7 @@ export const stations: StationDef[] = [
   {
     id: 'press-floor', name: 'Press line B', area: 'press', kind: 'tandem-press-line', cycleSeconds: 45,
     does: 'Four servo presses form the floor pans, rails, dash, cross members, roof bows and the small brackets.',
+    processes: ['stamping'],
     inputs: [{ buffer: 'blanks-floor', take: 1 }], output: { buffer: 'floor-store', make: 1, unitName: 'Floor panel set' },
     cell: pressCell,
     equipment: [
@@ -101,6 +103,7 @@ export const stations: StationDef[] = [
   {
     id: 'press-hot', name: 'Hot stamping line', area: 'press', kind: 'hot-stamping-line', cycleSeconds: 96,
     does: 'Heats boron steel blanks to about 930 °C in a roller hearth furnace, then forms and quenches them in a cooled die, two pairs of pillars and sills to a stroke.',
+    processes: ['hot-stamping'],
     inputs: [{ buffer: 'blanks-boron', take: 2 }], output: { buffer: 'hot-store', make: 2, unitName: 'Side inner pair' },
     cell: pressCell,
     quality: { defectRate: 0.002, defect: 'Pillar not fully hardened' },
@@ -137,6 +140,7 @@ export const stations: StationDef[] = [
   {
     id: 'press-closures', name: 'Press line C', area: 'press', kind: 'tandem-press-line', cycleSeconds: 48,
     does: 'Four servo presses form the outer and inner panels of the doors, hood and tailgate, and the front fenders.',
+    processes: ['stamping'],
     inputs: [{ buffer: 'blanks-closures', take: 1 }], output: { buffer: 'closure-parts', make: 1, unitName: 'Closure panel set' },
     cell: pressCell,
     equipment: [

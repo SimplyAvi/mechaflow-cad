@@ -64,6 +64,7 @@ export const stations: StationDef[] = [
   {
     id: 'closures', name: 'Closures cell', area: 'body', kind: 'hemming-cell', cycleSeconds: 57,
     does: 'Roller-hems the door, hood and tailgate skins over their inner panels and hangs them and the fenders on the body.',
+    processes: ['hemming', 'assembly'],
     inputs: [{ buffer: 'respot-conveyor', take: 1 }, { buffer: 'closure-parts', take: 1 }, closuresKit.input],
     output: { buffer: 'inspection-queue', make: 1, unitName: 'Body' },
     cell: robotCell,
