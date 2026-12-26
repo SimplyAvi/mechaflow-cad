@@ -98,7 +98,9 @@ The captain asked for this work to go on without waiting for approval, so these 
 
 - `src/measure/hips/rise.test.ts`: standing up keeps the weight over the feet and asks about what people need; sitting down leans before the knees bend; a stop part way up goes back smoothly.
 - `src/measure/hips/standard.test.ts`: every simulated wearer passes every check; the checks the captain's words ask for are there; each strap is checked sitting hooked on; the design code follows the wearer.
-- `src/measure/hips/scenarios.test.ts`: the cords hook on sitting back with the legs out and not sitting upright.
+- `src/measure/hips/scenarios.test.ts`: the cords hook on sitting back with the legs out and not sitting upright; a fall reports no share of the wearer's strength and is played away from the chair; the tablet's alerts close when the fault is put right and a let-go raises a new alert each time; a knee giving way calls the overseer in Steady and in Rise, and is shown without the suit only in the scenario without it.
+- `src/measure/hips/HipsSimBar.test.tsx`: the overseer's tablet lets each role make only its own presses, signs off a repair when a technician presses it, and says when the wearer's body could not be loaded.
+- `src/measure/hips/HipsLayer.test.ts`: the view draws the body, the suit and its labels once the body has loaded, draws nothing and says so when it cannot be loaded, and tries the body again when a wearer is next shown.
 - `src/measure/hips/worn.test.ts`: for each simulated wearer, the drawn suit leaves the seat and the front and top of the thighs free, and each drawn cord lengthens seated by what the standard works out.
 - `e2e/journeys/hips-standard.ts` (the `hips-standard` journey of the [design acceptance gate](design-acceptance-gate.md)): the middling wearer from the body outline through every step, read off the tablet as each scenario plays on the worn body; and the small and large wearers' designs, each passing, with their own design codes.
 
