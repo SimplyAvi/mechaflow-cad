@@ -82,7 +82,7 @@ const packaging: FlowSymbol[] = [
   machine('un-401', 'UN-401', 20, 'unscrambler', 'unscrambler'),
   belt('unscrambled', 60, 26),
   machine('ar-402', 'AR-402', 86, 'rinser', 'air rinser'),
-  table('acc-filler', 126, { label: 'below' }),
+  table('acc-filler', 126),
   machine('fl-403', 'FL-403', 166, 'filler', 'filler', { shape: 'rotary', w: 46, buffer: 'filler-bowl' }),
   machine('cp-404', 'CP-404', 212, 'filler', 'capper', { shape: 'rotary', w: 46 }),
   table('acc-labeller', 258),
@@ -103,19 +103,19 @@ const packaging: FlowSymbol[] = [
   machine('sw-414', PALLETS, 794, 'wrapper', 'wrapper', { tag: 'SW-414', w: 44 }),
   belt('wrapped', 838, 26),
   machine('pl-415', PALLETS, 864, 'pallet-labeller', 'pallet labels', { tag: 'PL-415' }),
-  symbol('ce-410', CASES, 'machine', [580, 342, 32, 24], { stations: ['case-erector'], tag: 'CE-410', note: 'case erector', label: 'left' }),
-  symbol('cv-erected-cases', 'CV-409', 'conveyor', [592, 366, 8, 14], { buffer: 'erected-cases', label: 'none' }),
+  symbol('ce-410', CASES, 'machine', [580, 342, 32, 24], { stations: ['case-erector'], tag: 'CE-410', note: 'case erector', label: 'right' }),
+  symbol('cv-erected-cases', 'CV-409', 'conveyor', [592, 366, 8, 14], { buffer: 'erected-cases', label: 'left' }),
   symbol('rework', 'TK-363', 'bench', [396, 344, 36, 20], { stations: ['rework'], tag: 'Rework', note: 'bench', label: 'left' }),
 ];
 
 const services: FlowSymbol[] = [
-  symbol('cip-501', 'CIP-501', 'skid', [40, 538, 64, 46], { stations: ['cip'], buffer: 'cip-recovered', note: 'cleaning in place' }),
-  symbol('ww-601', 'WW-601', 'tank', [196, 538, 64, 46], { stations: ['wastewater'], buffer: 'ww-eq', note: 'wastewater' }),
-  symbol('ac-701', 'AC-701 and AD-702', 'utility', [325, 540, 60, 44], { stations: ['compressor'], buffer: 'air', tag: 'AC-701/AD-702', note: 'compressed air' }),
-  symbol('ch-711', 'CH-711', 'utility', [423, 540, 60, 44], { stations: ['chiller'], buffer: 'glycol', note: 'chilled glycol' }),
-  symbol('hw-721', 'HW-721 and E-722', 'utility', [522, 540, 60, 44], { stations: ['hot-water-generator'], buffer: 'hot-water', tag: 'HW-721/E-722', note: 'hot water' }),
-  symbol('el-731', 'EL-731', 'cabinet', [628, 540, 44, 44], { note: 'power supply' }),
-  symbol('plc-801', 'PLC-801 to CMMS-806', 'cabinet', [790, 540, 80, 44], { note: 'control system' }),
+  symbol('cip-501', 'CIP-501', 'skid', [40, 490, 64, 46], { stations: ['cip'], buffer: 'cip-recovered', note: 'cleaning in place' }),
+  symbol('ww-601', 'WW-601', 'tank', [196, 490, 64, 46], { stations: ['wastewater'], buffer: 'ww-eq', note: 'wastewater' }),
+  symbol('ac-701', 'AC-701 and AD-702', 'utility', [325, 492, 60, 44], { stations: ['compressor'], buffer: 'air', tag: 'AC-701/AD-702', note: 'compressed air' }),
+  symbol('ch-711', 'CH-711', 'utility', [423, 492, 60, 44], { stations: ['chiller'], buffer: 'glycol', note: 'chilled glycol' }),
+  symbol('hw-721', 'HW-721 and E-722', 'utility', [522, 492, 60, 44], { stations: ['hot-water-generator'], buffer: 'hot-water', tag: 'HW-721/E-722', note: 'hot water' }),
+  symbol('el-731', 'EL-731', 'cabinet', [628, 492, 44, 44], { note: 'power supply' }),
+  symbol('plc-801', 'PLC-801 to CMMS-806', 'cabinet', [790, 492, 80, 44], { note: 'control system' }),
 ];
 
 const MIXER_FEEDS = ['pw-loop', 'tk-111', 'tk-114', 'tk-121', 'tk-122', 'tk-123', 'tk-124', 'tk-131'];
@@ -181,25 +181,25 @@ const pipes: FlowPipe[] = [
   pipe('rework-tk-363', 'rework', 'tk-363', [link('rework', 'tk-363')], [[414, 344], [414, 324], [950, 324], [950, 228], [942, 228]]),
 
   // Rinse water from cleaning to the wastewater plant.
-  pipe('rinse-ww-601', 'cip-501', 'ww-601', [link('cip', 'ww-eq')], [[104, 561], [196, 561]]),
+  pipe('rinse-ww-601', 'cip-501', 'ww-601', [link('cip', 'ww-eq')], [[104, 513], [196, 513]]),
 ];
 
 export const flowsheet: FlowsheetDef = {
   width: 960,
-  height: 640,
+  height: 580,
   sections: [
     { area: 'receiving', x: 6, y: 6, w: 494, h: 196 },
     { area: 'water', x: 6, y: 208, w: 494, h: 104 },
     { area: 'processing', x: 506, y: 6, w: 448, h: 306 },
-    { area: 'packaging', x: 6, y: 318, w: 948, h: 180 },
-    { area: 'cleaning', x: 6, y: 504, w: 144, h: 130 },
-    { area: 'wastewater', x: 156, y: 504, w: 144, h: 130 },
-    { area: 'utilities', x: 306, y: 504, w: 394, h: 130 },
-    { area: 'control', x: 706, y: 504, w: 248, h: 130 },
+    { area: 'packaging', x: 6, y: 318, w: 948, h: 138 },
+    { area: 'cleaning', x: 6, y: 462, w: 144, h: 112 },
+    { area: 'wastewater', x: 156, y: 462, w: 144, h: 112 },
+    { area: 'utilities', x: 306, y: 462, w: 394, h: 112 },
+    { area: 'control', x: 706, y: 462, w: 248, h: 112 },
   ],
   symbols: [...receiving, ...water, ...processing, ...packaging, ...services],
   pipes,
-  outlets: [{ sink: 'warehouse', x: 910, y: 402 }],
+  outlets: [{ sink: 'warehouse', x: 930, y: 402 }],
   // The product's own way: premix, batch, filter and holding, then the vessel's cleaning.
   batches: ['reactor', 'mixer', 'transfer', 'cip'],
 };
