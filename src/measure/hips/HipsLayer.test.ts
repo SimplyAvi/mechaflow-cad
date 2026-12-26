@@ -49,7 +49,7 @@ describe('the hip assist’s wearer in the view', () => {
     expect(canvas.dataset.hipsShown).toBe('wearer');
   });
 
-  // A fixed bug: when the body did not load, the suit and its labels were drawn hanging in the air.
+  // With no body to wear it, a drawn suit and its labels would hang in the air.
   it('draws nothing and says so when the body cannot be loaded', async () => {
     load.mockRejectedValue(new Error('/body/skin.bin: 404'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -60,7 +60,6 @@ describe('the hip assist’s wearer in the view', () => {
     expect(canvas.dataset.hipsShown).toBe('failed');
   });
 
-  // A fixed bug: a body that failed to load was never tried again.
   it('tries the body again when a wearer is next shown, not at each frame', async () => {
     load.mockRejectedValueOnce(new Error('/body/skin.bin: 404')).mockResolvedValue(skin);
     vi.spyOn(console, 'error').mockImplementation(() => {});

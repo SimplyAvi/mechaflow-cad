@@ -25,7 +25,7 @@ const enabled = () => ['Slide to Steady', 'Pull the tabs', 'Hook the cords on', 
   .filter(name => !(screen.getByRole('button', { name }) as HTMLButtonElement).disabled);
 
 describe('the overseer’s tablet', () => {
-  // A fixed bug: anyone at the tablet could sign off a repair, though the standard's roles leave that to a technician.
+  // The standard's roles leave a repair's sign-off to a technician, so the tablet gives each role only its own presses.
   it('lets each role make only its own presses', () => {
     tablet();
     expect(enabled()).toEqual(['Slide to Steady', 'Pull the tabs']);
@@ -47,7 +47,7 @@ describe('the overseer’s tablet', () => {
     expect(onPress).toHaveBeenCalledWith('repaired');
   });
 
-  // A fixed bug: when the lifelike body did not load, the suit hung in the air and nothing said why.
+  // When the lifelike body does not load, the overseer must be told why the view shows no wearer.
   it('says when the wearer’s body could not be loaded', () => {
     tablet('failed');
     expect(screen.getByRole('alert').textContent).toContain('The lifelike body could not be loaded, so the wearer and the suit are not drawn.');

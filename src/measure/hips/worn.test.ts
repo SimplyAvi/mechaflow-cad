@@ -39,7 +39,7 @@ describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))
     for (const y of crossing) expect(Math.abs(y)).toBeGreaterThan(outside);
   });
 
-  // A fixed bug: the scenario of a knee giving way without the suit drew the suit on the body.
+  // The scenario without the suit shows what happens with none worn; drawing the suit there would show the opposite.
   it('draws only the body and the chair where no suit is worn', () => {
     const bare = wornAt(design, standing, [0, 0], ['loose', 'loose'], { chair: true, suit: false });
     expect([bare.lines.length, bare.labels.length]).toEqual([0, 0]);

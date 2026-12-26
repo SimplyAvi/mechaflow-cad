@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 describe('a step’s decisions', () => {
   it('shows no Decided or Why heading for a step that decided nothing', () => {
-    // A fixed bug: the hip assist's result step showed both headings with nothing under them.
+    // The hip assist's result step decides nothing and gives no reasons; a heading with nothing under it reads as missing content.
     render(<StepDecisions step={{ decided: [], tables: [], why: [] }} units={METRIC} />);
     expect(screen.queryByRole('heading', { name: 'Decided' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Why' })).toBeNull();

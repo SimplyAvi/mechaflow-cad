@@ -27,7 +27,7 @@ describe('hooking the cords on', () => {
     expect([refusedHook(tried, LEAD_S / 2 - 0.1), refusedHook(tried, LEAD_S / 2), refusedHook(tried, LEAD_S / 2 + 0.5)]).toEqual([false, true, true]);
   });
 
-  // A fixed bug: once hooked on, pulling the tabs again had the tablet say the cords were not hooked on.
+  // Letting go after hooking on is not a refused hook; reading it as one would tell the overseer the cords never hooked on.
   it('says nothing of a refused hook when the cords hooked on and were let go after', () => {
     const hooked = play(design, 'hook-on').frames.find(f => f.state[0] !== 'released')!.t;
     const at = (t: number) => Math.round(t * 100) / 100;
@@ -39,7 +39,7 @@ describe('hooking the cords on', () => {
 });
 
 describe('a fall', () => {
-  // A bug seen on the tablet: during a fall it gave the wearer's knee as using 264% of their strength.
+  // A fall's movement is scripted, not worked from the forces, so a share of strength read from it would be meaningless.
   it('reports no share of the wearer’s strength while they fall', () => {
     for (const id of ['drill-fall-back', 'drill-fall-forward'] as const) {
       const fall = play(design, id);
@@ -49,7 +49,7 @@ describe('a fall', () => {
     expect(play(design, 'stand-up').frames.every(f => f.effort !== null)).toBe(true);
   });
 
-  // A bug seen in the video: tipping backward in front of the chair, the wearer passed through it.
+  // A fall is scripted with no contact, so a chair behind the wearer would be passed through.
   it('is played away from the chair', () => {
     const shown = (id: ScenarioId) => play(design, id).scenario.chair;
     expect([shown('drill-fall-back'), shown('drill-fall-forward')]).toEqual([false, false]);
@@ -60,7 +60,7 @@ describe('a fall', () => {
 describe('the tablet’s alerts', () => {
   const ofId = (frame: { alerts: { id: string; t: number; closed: number | null }[] }, id: string) => frame.alerts.filter(a => a.id === id).map(a => ({ t: a.t, closed: a.closed }));
 
-  // A fixed bug: a cord hooked back on left its let-go alert open, and pulling the tabs again raised nothing new.
+  // Each let-go is its own event for the overseer, so a later one must not hide under an alert left open from the last.
   it('closes the let-go alert when the cords are hooked back on, and raises a new one when the tabs are pulled again', () => {
     const hooked = play(design, 'hook-on').frames.find(f => f.state[0] !== 'released')!.t;
     const at = (t: number) => Math.round(t * 100) / 100;
@@ -69,7 +69,7 @@ describe('the tablet’s alerts', () => {
     expect(again.frames.at(-1)!.state).toEqual(['pulling', 'pulling']);
   });
 
-  // A fixed bug: signing off a repair hooked on a cord the wearer had let go, and closed its alert.
+  // A technician's sign-off repairs the fault only; whether a cord is let go stays the wearer's choice.
   it('closes a repaired fault on the sign-off and leaves a cord let go as it was', () => {
     const signed = play(design, 'drill-strap-slip', [{ at: 1, kind: 'release' }, { at: 1.5, kind: 'repaired' }]);
     const end = signed.frames.at(-1)!;
@@ -87,7 +87,7 @@ describe('the tablet’s alerts', () => {
 });
 
 describe('a knee giving way', () => {
-  // A fixed bug: in Rise the tablet showed no alert as the wearer's knee gave way, though the monitor is the same.
+  // Steady and Rise share one knee monitor, so a give-way calls the overseer in both.
   it('calls the overseer in Steady and in Rise, and raises nothing without the suit', () => {
     const raised = (id: ScenarioId) => play(design, id).frames.at(-1)!.alerts.map(a => a.id);
     expect([raised('knee-gives'), raised('knee-gives-rise'), raised('knee-gives-bare')]).toEqual([['gave-way'], ['gave-way'], []]);

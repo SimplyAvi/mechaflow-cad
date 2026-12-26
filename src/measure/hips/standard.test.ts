@@ -28,7 +28,7 @@ describe('the hip assist standard', () => {
   });
 
   it('names each band grade of the training table in words', () => {
-    // A fixed bug: each grade is named as people say it, never as a count of thirds.
+    // The clinician and the wearer read these grades, so each is named as people say it, never as a count of thirds.
     const training = standards[1]!.steps.find(step => step.id === 'training')!;
     expect(training.tables[0]!.rows.map(row => row.label)).toEqual(['The band as fitted', 'Two thirds of its stiffness', 'One third of its stiffness', 'No suit']);
   });
@@ -40,7 +40,7 @@ describe('the hip assist standard', () => {
 });
 
 describe('the suit’s rope', () => {
-  // A fixed bug: a rope whose library entry gave no weight put no mass on the worn body, and the suit passed its mass check.
+  // A rope with no weight in the library would add no mass to the worn body and let the suit pass its mass check unweighed.
   const rope = itemById('cable-amsteel-blue-7-64')!;
 
   it('weighs its rope by the weight a metre its library entry gives', () => {
@@ -53,8 +53,8 @@ describe('the suit’s rope', () => {
 });
 
 describe('sitting hooked on', () => {
-  // A fixed bug: nothing checked what the straps press while the wearer sits upright with the cords hooked on, which lasts
-  // as long as they sit, though a band round the waist is tolerated all day at only 4.2 kPa (Lee et al. 2020).
+  // Sitting upright with the cords hooked on lasts as long as the wearer sits, and a band round the waist is tolerated all
+  // day at only 4.2 kPa (Lee et al. 2020), so the straps' seated pressure is checked.
   const standard = standards[1]!;
   const shank = standard.design.fitting.find(piece => piece.id === 'shank-cuff')!;
 
