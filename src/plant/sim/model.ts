@@ -76,6 +76,9 @@ export interface SignalDef {
   alarm?: number;
   /** At this the failure mode that reads it happens. */
   limit: number;
+  /** A reading that falls toward trouble, such as a flow or a vacuum: its warning lies below its healthy value, its
+   * alarm below that and its limit lowest, and what it "rises" by each cycle or hour is how much it falls. */
+  falls?: boolean;
   /** How much it rises each cycle. */
   risePerCycle: number;
   /** How much it rises each running hour, for wear that follows time under load and not the count of units. */
@@ -101,6 +104,8 @@ export interface RepairDef {
   part?: string;
   /** Signals the repair returns to their start value. */
   resets?: string[];
+  /** What the work is when it is not a repair: a calibration or a cleaning, whose stopped time is counted as that. */
+  kind?: TaskKind;
   /** Whether the machine must be locked out first. A jam cleared through an interlocked guard is not. */
   lockout: boolean;
 }

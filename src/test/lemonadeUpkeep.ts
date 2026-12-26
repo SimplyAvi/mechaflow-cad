@@ -1,5 +1,6 @@
 /* The lemonade plant with what keeps it running: a transfer pump whose bearing wears fast enough to pass its warning,
- * its alarm and its limit inside one shift, a filling valve whose repair takes a seal from a store that holds one,
+ * its alarm and its limit inside one shift, a filling valve whose repair takes a seal from a store that holds one and
+ * whose nozzle clogs so its fill rate falls,
  * a label that jams, planned work that falls due by cycles and by running hours, alarm rules, the three repair
  * checks, and a voltage dip that trips the filling line. For tests of the plant layer's upkeep. */
 import { createSimulation, type PlantDefinition, type RoleId, type Simulation, type Basis } from '../plant/sim';
@@ -10,6 +11,9 @@ const estimate = (text: string): Basis => ({ text, estimate: true });
 /** Vibration severity zones for a pump of this size on a rigid base, after ISO 10816-3: satisfactory up to 4.5 mm/s,
  * unsatisfactory from 7.1; the trip is the pump maker's. The rise is set so the bearing fails inside a shift. */
 export const PUMP_VIBRATION = { start: 2.8, warn: 4.5, alarm: 5.6, limit: 8.9, risePerHour: 6 } as const;
+
+/** A reading that falls toward trouble: the filling valve's rate against a new one. */
+export const FILL_RATE = { start: 100, warn: 90, alarm: 80, limit: 70, falls: true } as const;
 
 export function lemonadeUpkeep(): PlantDefinition {
   const plant = lemonade();
@@ -40,10 +44,17 @@ export function lemonadeUpkeep(): PlantDefinition {
           ...station,
           equipment: [{
             ...valve,
-            failureModes: valve.failureModes.map(mode => ({
+            signals: [{
+              id: 'flow', name: 'Fill rate', unit: '% of new', ...FILL_RATE, risePerCycle: 1,
+              basis: estimate('A nozzle that clogs fills slower; the fall of a point a drum is set so it shows inside a shift.'),
+            }],
+            failureModes: [...valve.failureModes.map(mode => ({
               ...mode, code: 'STU', finding: 'The valve seal has swollen and holds the stem.',
               repair: { ...mode.repair, part: 'valve-seal' },
-            })),
+            })), {
+              id: 'clogged', name: 'Nozzle clogged', cause: 'wear' as const, signal: 'flow', effect: 'defects' as const, defectRate: 0.2, defect: 'Underfilled drum', priority: 'medium' as const,
+              repair: { minutes: 15, by: 'maintenance' as const, steps: ['Strip and clean the nozzle'], lockout: true, resets: ['flow'], kind: 'cleaning' as const },
+            }],
             tasks: [{
               id: 'seals', name: 'Change the valve seals', every: { cycles: 20 }, minutes: 10, steps: ['Change the stem seal and the seat seal'], lockout: true, part: 'valve-seal',
               basis: estimate('A short interval for the test; a filling valve seal lasts about 2,000 running hours.'),

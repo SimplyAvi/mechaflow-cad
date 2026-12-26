@@ -2,7 +2,7 @@
  * its alarm level, the list an operator reads, shelving, the return to normal and a flood. */
 import { describe, expect, it } from 'vitest';
 import { lemonadeFlowsheet } from '../../test/lemonadePlant';
-import { PUMP_VIBRATION, upkeepShift } from '../../test/lemonadeUpkeep';
+import { FILL_RATE, PUMP_VIBRATION, upkeepShift } from '../../test/lemonadeUpkeep';
 import {
   advance, alarmFigures, alarmList, alarmState, flooding, pendingSteps, perform, runUntil, stackLight, type Simulation,
 } from './index';
@@ -51,6 +51,29 @@ describe('condition readings and their alarms', () => {
     expect(pumpLight(sim).lamp).toBe('red');
     // The trend the screen draws: one point a transfer, the last held at the limit.
     expect(sim.trends['transfer/pump/vibration'].map(([, value]) => Math.round(value * 10) / 10)).toEqual([3.8, 4.8, 5.8, 6.8, 7.8, 8.8, 8.9]);
+  });
+});
+
+describe('a reading that falls toward trouble', () => {
+  // Intent: requirement 3 names readings that fall as a machine wears (a fouled membrane's flow, a gripper's vacuum);
+  // they warn, alarm and stop at levels below their healthy value.
+  it('warns and alarms as it falls past each level, and never reads past its limit', () => {
+    const sim = upkeepShift();
+    const fillerAlarms = (current: Simulation) => current.alarms.filter(alarm => alarm.station === 'filler' && alarm.equipment === 'valve');
+    expect(runUntil(sim, current => fillerAlarms(current).length === 1, SHIFT)).toBe(true);
+    // A point a drum from 100: the tenth drum brings it to its warning level of 90.
+    expect(sim.stations.filler.cycles).toBe(10);
+    expect(sim.stations.filler.signals['valve/flow']).toBe(FILL_RATE.warn);
+    expect(fillerAlarms(sim)[0].priority).toBe('low');
+    expect(runUntil(sim, current => fillerAlarms(current).length === 2, SHIFT)).toBe(true);
+    expect(sim.stations.filler.cycles).toBe(20);
+    expect(fillerAlarms(sim)[1]).toMatchObject({ priority: 'medium', text: 'Filling valve: fill rate 80 % of new, past its alarm level of 80 (limit 70).' });
+    advance(sim, SHIFT);
+    expect(sim.stations.filler.cycles).toBeGreaterThan(30);
+    expect(sim.stations.filler.signals['valve/flow']).toBe(FILL_RATE.limit);
+    // A clogged nozzle makes bad drums and does not stop the filler.
+    expect(sim.stations.filler.fault).toBeNull();
+    expect(sim.stations.filler.madeBad).toBeGreaterThan(0);
   });
 });
 

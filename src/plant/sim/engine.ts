@@ -61,7 +61,7 @@ function checkUpkeep(def: PlantDefinition, station: StationDef, equipment: Equip
   const spares = new Set((def.spares ?? []).map(spare => spare.id));
   const signals = new Set((equipment.signals ?? []).map(signal => signal.id));
   for (const signal of equipment.signals ?? []) {
-    if (signal.alarm !== undefined && !(signal.alarm > signal.warn && signal.alarm < signal.limit)) problems.push(`${at}: the alarm level of ${signal.id} must lie between its warning and its limit.`);
+    if (signal.alarm !== undefined && !(past(signal, signal.alarm, signal.warn) && past(signal, signal.limit, signal.alarm) && signal.alarm !== signal.warn && signal.alarm !== signal.limit)) problems.push(`${at}: the alarm level of ${signal.id} must lie between its warning and its limit.`);
   }
   for (const mode of equipment.failureModes) {
     if (mode.repair.part && !spares.has(mode.repair.part)) problems.push(`${at}: mode ${mode.id} uses spare part "${mode.repair.part}", which the plant's store does not list.`);
@@ -764,6 +764,9 @@ function finish(sim: Simulation, unit: Unit, sink: string): void {
   log(sim, { kind: good ? 'finished' : 'escaped', text: good ? `${unit.name} finished.` : `${unit.name} left the plant with ${unit.defects.map(defect => defect.name).join(', ')}.` });
 }
 
+/** Whether a reading has reached a level, in the direction its signal moves toward trouble. */
+export const past = (signal: SignalDef, value: number, level: number): boolean => (signal.falls ? value <= level : value >= level);
+
 /** The least simulated time between two points of a trend, so a machine that makes two units a second keeps a
  * trend a person can read and not one point a unit. */
 const TREND_SECONDS = 30;
@@ -784,12 +787,13 @@ function readSignals(sim: Simulation, def: StationDef, run: StationRun, cycle: b
       if (rise === 0 && (!cycle || signal.risePerHour !== undefined)) continue;
       const signalKey = key(equipment.id, signal.id);
       const spread = signal.noise ? signal.noise * (2 * sim.random.next() - 1) : 0;
-      const value = Math.min(signal.limit, run.signals[signalKey] + rise * (1 + spread));
+      const moved = rise * (1 + spread);
+      const value = signal.falls ? Math.max(signal.limit, run.signals[signalKey] - moved) : Math.min(signal.limit, run.signals[signalKey] + moved);
       run.signals[signalKey] = value;
       const trend = (sim.trends[key(def.id, signalKey)] ??= []);
       if (!trend.length || sim.now - trend[trend.length - 1][0] >= TREND_SECONDS) trend.push([sim.now, value]);
-      if (value >= signal.warn && !run.warned.includes(signalKey)) warn(sim, def, equipment, signal);
-      if (signal.alarm !== undefined && value >= signal.alarm && !run.alarmed.includes(signalKey)) alarmLevel(sim, def, equipment, signal);
+      if (past(signal, value, signal.warn) && !run.warned.includes(signalKey)) warn(sim, def, equipment, signal);
+      if (signal.alarm !== undefined && past(signal, value, signal.alarm) && !run.alarmed.includes(signalKey)) alarmLevel(sim, def, equipment, signal);
     }
   }
 }
@@ -803,7 +807,7 @@ function defectsNow(def: StationDef, run: StationRun): Array<{ rate: number; nam
       if (mode.effect !== 'defects' || !mode.signal || !mode.defectRate) continue;
       const signal = equipment.signals!.find(candidate => candidate.id === mode.signal)!;
       const value = run.signals[key(equipment.id, signal.id)];
-      if (value <= signal.warn) continue;
+      if (value === signal.warn || !past(signal, value, signal.warn)) continue;
       rates.push({ rate: mode.defectRate * Math.min(1, (value - signal.warn) / (signal.limit - signal.warn)), name: mode.defect ?? mode.name });
     }
   }
@@ -879,7 +883,7 @@ function cycleEnd(sim: Simulation, id: string): void {
     for (const mode of equipment.failureModes) {
       if (mode.cause !== 'wear' || mode.effect !== 'stop') continue;
       const signal = equipment.signals!.find(candidate => candidate.id === mode.signal)!;
-      if (run.signals[key(equipment.id, signal.id)] >= signal.limit && !run.fault) fail(sim, id, equipment.id, mode.id);
+      if (past(signal, run.signals[key(equipment.id, signal.id)], signal.limit) && !run.fault) fail(sim, id, equipment.id, mode.id);
     }
   }
   unload(sim, id);
@@ -944,7 +948,7 @@ function routineEnd(sim: Simulation, event: SimEvent): void {
   const routine = equipmentDef(sim, event.station!, event.equipment!).routines!.find(candidate => candidate.id === event.mode)!;
   const signalKey = key(event.equipment!, routine.lowers.signal);
   const signal = equipmentDef(sim, event.station!, event.equipment!).signals!.find(candidate => candidate.id === routine.lowers.signal)!;
-  run.signals[signalKey] = Math.max(signal.start, run.signals[signalKey] - routine.lowers.by);
+  run.signals[signalKey] = signal.falls ? Math.min(signal.start, run.signals[signalKey] + routine.lowers.by) : Math.max(signal.start, run.signals[signalKey] - routine.lowers.by);
   run.routine = null;
   resume(sim, event.station!);
 }

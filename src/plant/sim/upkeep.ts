@@ -89,11 +89,11 @@ export function causeOf(sim: Simulation, run: StationRun, status: StationStatus)
   const order = stoppingOrder(sim, run);
   if (!order) return status === 'safety-stop' ? 'safety-stop' : 'breakdown';
   if (order.kind === 'jam') return 'minor-stop';
-  if (order.kind === 'planned') return TASK_CAUSE[taskDef(equipmentDef(sim, order.station, order.equipment), order.mode)?.kind ?? 'maintenance'];
-  if (order.kind === 'predictive') return 'planned-maintenance';
+  const kind = workOf(sim, order).kind ?? 'maintenance';
+  if (order.kind === 'planned' || order.kind === 'predictive') return TASK_CAUSE[kind];
   if (order.state === 'requested' || order.state === 'assigned') return 'waiting-technician';
   if (BEFORE_REPAIR.has(order.state) && partMissing(sim, order)) return 'waiting-part';
-  return 'breakdown';
+  return kind === 'maintenance' ? 'breakdown' : TASK_CAUSE[kind];
 }
 
 /** Keeps the ledger of why a station is not working, as its status and its work order move on. */
@@ -106,7 +106,7 @@ export function noteCause(sim: Simulation, run: StationRun, status: StationStatu
 }
 
 /** What a work order does and takes: its failure mode's repair, or its planned task. */
-export function workOf(sim: Simulation, order: Pick<WorkOrder, 'station' | 'equipment' | 'mode'>): { name: string; minutes: number; steps: string[]; lockout: boolean; part?: string; resets?: string[]; finding?: string } {
+export function workOf(sim: Simulation, order: Pick<WorkOrder, 'station' | 'equipment' | 'mode'>): { name: string; minutes: number; steps: string[]; lockout: boolean; part?: string; resets?: string[]; finding?: string; kind?: TaskKind } {
   const equipment = equipmentDef(sim, order.station, order.equipment);
   const task = taskDef(equipment, order.mode);
   if (task) return task;
