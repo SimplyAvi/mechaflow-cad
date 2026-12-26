@@ -303,7 +303,11 @@ function CurvesAndMap({ engine, map, onFound }: { engine: EngineSpec; map: Engin
 
   const move = (rpm: number, torqueNm: number): void => {
     const speed = clamp(rpm, first, last);
-    const torque = clamp(torqueNm, LIGHTEST_NM, fullLoadTorque(map, speed));
+    const full = fullLoadTorque(map, speed);
+    // The torque slider moves in whole newton meters and full-load torque is not one. The browser rounds the slider to
+    // its nearest notch and reports that back, so within half a notch of the line the point is on it; otherwise a
+    // full-load torque with a fraction under one half could never be held.
+    const torque = torqueNm > full - 0.5 ? full : Math.max(torqueNm, LIGHTEST_NM);
     setPoint({ rpm: speed, torqueNm: torque });
     if (readMap(engine, map, speed, torque)!.bsfcGKwh <= classes[0]!) onFound();
   };

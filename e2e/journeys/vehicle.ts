@@ -646,6 +646,15 @@ const engineSimulation: Step = {
     const found = await onTheLine(`${bestRpm.toLocaleString('en-US')} rpm`, table.find(row => row.rpm === bestRpm)!);
     expect(numberIn(found['Brake efficiency'])).toBe(bestEfficiency);
     await expect(carLabStep(lab, 'Engine')).toHaveAccessibleName(/, done/);
+
+    // A fault this view had: the torque slider moves in whole newton meters, the browser rounds it to its nearest notch
+    // and reports that back, and where full-load torque rounds down that pulled the point off the line. So End has to
+    // hold the line at every simulated speed, whichever way its torque rounds.
+    for (const row of table) {
+      await mapSpeed.fill(String(row.rpm));
+      await mapTorque.press('End');
+      await onTheLine(`${row.rpm.toLocaleString('en-US')} rpm`, row);
+    }
     await lab.getByRole('button', { name: 'Close car lab' }).click();
   },
 };
