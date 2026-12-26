@@ -26,6 +26,12 @@ describe('the hip assist standard', () => {
     ]));
   });
 
+  it('names each band grade of the training table in words', () => {
+    // A fixed bug: each grade is named as people say it, never as a count of thirds.
+    const training = standards[1]!.steps.find(step => step.id === 'training')!;
+    expect(training.tables[0]!.rows.map(row => row.label)).toEqual(['The band as fitted', 'Two thirds of its stiffness', 'One third of its stiffness', 'No suit']);
+  });
+
   it('gives one design code to one wearer, and another to another', () => {
     expect(hipsStandard(WEARERS[1]).code).toBe(standards[1]!.code);
     expect(standards[0]!.code).not.toBe(standards[1]!.code);

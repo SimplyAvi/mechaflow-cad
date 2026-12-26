@@ -52,6 +52,10 @@ const deg = (value: number) => `${Math.round(value * DEG)}°`;
 const kg = (value: number) => `${value.toFixed(2)} kg`;
 const cm = (metres: number) => `${(metres * 100).toFixed(1)} cm`;
 
+const THIRDS = ['', 'One third', 'Two thirds'];
+/** A band grade by its share of the fitted band's stiffness, which GRADES holds in thirds. */
+export const gradeLabel = (share: number) => share === 1 ? 'The band as fitted' : `${THIRDS[Math.round(share * 3)]} of its stiffness`;
+
 /** The roles that use the suit, and what each may see and do. */
 export const ROLES = [
   { role: 'Wearer', sees: 'The slides and tabs by touch; the monitor’s buzz when it raises an alert.', may: 'Stand up and sit down; slide each cord to Steady and back; pull a tab to let a cord go; hook it back on.', not: 'Change a band or the fit.' },
@@ -284,7 +288,7 @@ function madeFor(id: StepId, d: HipsDesign): Made {
         caption: 'After training: the most of their strength the wearer uses standing up, with each band grade',
         columns: ['Knee', 'Hip', 'Within a healthy older adult’s'],
         rows: [
-          ...d.grades.map(g => ({ label: g.share === 1 ? 'The band as fitted' : `${Math.round(g.share * 3)} thirds of its stiffness`, cells: [text(pct(g.knee)), text(pct(g.hip)), text(g.within ? 'Yes' : 'No')] })),
+          ...d.grades.map(g => ({ label: gradeLabel(g.share), cells: [text(pct(g.knee)), text(pct(g.hip)), text(g.within ? 'Yes' : 'No')] })),
           { label: 'No suit', cells: [text(pct(efforts.weaned.knee)), text(pct(efforts.weaned.hip)), text(efforts.weaned.knee <= RISE_TARGET.knee && efforts.weaned.hip <= RISE_TARGET.hip ? 'Yes' : 'No')] },
         ],
       }],
