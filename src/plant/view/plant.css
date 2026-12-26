@@ -57,6 +57,8 @@
 .plant-title { display: flex; flex-direction: column; min-width: 0; flex: 1 1 260px; }
 .plant-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plant-acting { display: flex; align-items: center; gap: 6px; }
+.plant-picker { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.plant-picker a[aria-current="page"] { color: var(--plant-ink); font-weight: 700; text-decoration: none; }
 
 .plant-ribbon { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; padding: 6px 16px; background: var(--plant-surface); border-bottom: 1px solid var(--plant-line); }
 .plant-tool { display: inline-flex; align-items: center; gap: 6px; }
@@ -64,32 +66,18 @@
 .plant-speed button { border-radius: 0; margin-left: -1px; }
 .plant-speed button:first-child { border-radius: 5px 0 0 5px; }
 .plant-speed button:last-child { border-radius: 0 5px 5px 0; }
+.plant-seed, .plant-seed label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.plant-seed input { width: 8ch; min-height: 32px; padding: 4px 8px; border: 1px solid var(--plant-line); border-radius: 5px; background: white; color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
+.plant-seed-refused { color: var(--plant-red); }
 .plant-clock { margin-left: auto; display: flex; align-items: baseline; gap: 8px; }
 .plant-clock strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 
-/* The strip: what the view is for, what is going on and the next step, side by side; each part scrolls on its own past
- * its cap so the strip never pushes the map off the screen while the screen fits the window. What is going on has a
- * line for each stopped station, which a person reads to know what to do, so it grows to show them whole, up to half
- * the window, and the map is shorter meanwhile. What the view is for is one sentence, fixed for each level and role,
- * which a narrower window wraps onto more rows: it takes no cap, so no row is hidden however it wraps. A capped part
- * still fills the strip's height, so the lines between the parts and the next step's colour run all the way down: a
- * percentage min-height counts only once the row is sized, and wins over the cap. */
-.plant-strip { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 1fr); background: var(--plant-surface); border-bottom: 1px solid var(--plant-line); }
-.plant-strip-part { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; min-height: 100%; max-height: 148px; overflow: auto; border-right: 1px solid var(--plant-line); }
-.plant-for { max-height: none; }
-/* Before the narrow layout's rule, which lifts every cap. */
-.plant-going { max-height: 50vh; }
-.plant-strip-part:last-child { border-right: 0; }
-.plant-strip-part h2 { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--plant-muted); }
-.plant-going.tone-stopped { box-shadow: inset 4px 0 0 var(--plant-red); }
-.plant-app .plant-headline { font-size: 14px; line-height: 1.35; text-transform: none; letter-spacing: 0; color: var(--plant-ink); }
-.plant-strip .plant-next { background: var(--plant-blue-dim); }
-.plant-badge { margin-left: 8px; padding: 1px 8px; border: 1px solid var(--plant-line); border-radius: 999px; font-size: 11.5px; font-weight: 400; color: var(--plant-muted); }
-/* Below 900 px the page scrolls as one column, so the parts stack with no cap. */
-@media (max-width: 900px) {
-  .plant-strip { grid-template-columns: minmax(0, 1fr); }
-  .plant-strip-part { border-right: 0; border-bottom: 1px solid var(--plant-line); max-height: none; }
-}
+.plant-intro { display: flex; align-items: flex-start; gap: 12px; padding: 8px 16px; background: var(--plant-blue-dim); border-bottom: 1px solid #c7d9ee; }
+.plant-intro-words { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.plant-intro ol { display: flex; flex-wrap: wrap; gap: 4px 24px; counter-reset: intro; }
+.plant-intro li { counter-increment: intro; }
+.plant-intro li::before { content: counter(intro) ". "; font-weight: 700; }
+.plant-intro button { min-height: 28px; padding: 2px 6px; }
 
 .plant-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 12px; padding: 12px; min-height: 0; }
 /* Positioned, so an absolutely placed child such as a visually hidden heading scrolls and clips with its column

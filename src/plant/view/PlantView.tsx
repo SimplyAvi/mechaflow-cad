@@ -7,16 +7,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, Users } from 'lucide-react';
 import { workspaceHref, plantIdOf } from '../../precision/route';
 import { plantById, plants } from '../plants';
-import { personOf, roleNames, sees, type PanelId, type WorkOrder } from '../sim';
-import { FloorMap } from './FloorMap';
+import { personOf, roleNames, sees, type PanelId } from '../sim';
 import { Figures } from './Figures';
-import { Legend } from './Legend';
-import { CellLevel } from './CellLevel';
-import { LevelBar, type Level } from './LevelBar';
+import { Guidance } from './Guidance';
+import { MachineSheet } from './MachineSheet';
 import { AlarmList, Drills, HeldWork, PeopleList, WorkOrderList } from './Panels';
-import { repairOrderAt } from './relay';
-import { RepairLevel, repairLevelName } from './RepairLevel';
-import { ShopLevel } from './ShopLevel';
+import { PlantDrawing } from './PlantDrawing';
+import { PlantPicker } from './PlantPicker';
+import { SeedField } from './SeedField';
 import { StationPanel } from './StationPanel';
 import { Strip, Waiting } from './Strip';
 import { ShiftTimeline } from './ShiftTimeline';
@@ -26,9 +24,9 @@ import './plant.css';
 
 const SPEED_WORDS: Readonly<Record<Speed, string>> = { 1: 'Real time', 10: '10 times', 60: '1 min a second', 300: '5 min a second' };
 
-type Tab = 'station' | 'work-orders' | 'quality' | 'people' | 'drills';
+type Tab = 'station' | 'machine' | 'alarms' | 'work-orders' | 'quality' | 'people' | 'drills';
 const TAB_WORDS: Readonly<Record<Tab, string>> = {
-  station: 'Station', 'work-orders': 'Work orders', quality: 'Quality', people: 'People', drills: 'Drills',
+  station: 'Station', machine: 'Machine', alarms: 'Alarms', 'work-orders': 'Work orders', quality: 'Quality', people: 'People', drills: 'Drills',
 };
 
 export default function PlantView({ search = window.location.search }: { search?: string }) {
@@ -37,59 +35,21 @@ export default function PlantView({ search = window.location.search }: { search?
   const { sim } = plant;
   const me = personOf(sim, plant.person);
   const [selected, setSelected] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('quality');
-  const [level, setLevel] = useState<Level>('plant');
-  const [orderPick, setOrderPick] = useState<string | null>(null);
-  const panels = useRef<HTMLDivElement>(null);
-  const floorArea = useRef<HTMLDivElement>(null);
-  const [reveals, setReveals] = useState(0);
+  const [machine, setMachine] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('alarms');
+  const [intro, setIntro] = useState(true);
 
-  const tabs = (['work-orders', 'quality', 'people', 'drills'] as const).filter(item => sees(me.role, item as PanelId));
-  const shown: Tab | null = tab === 'station' && selected ? 'station' : tabs.includes(tab as typeof tabs[number]) ? tab : tabs[0] ?? null;
+  const tabs = (['alarms', 'work-orders', 'quality', 'people', 'drills'] as const).filter(item => sees(me.role, item as PanelId));
+  const shown: Tab = tab === 'station' && selected ? 'station' : tab === 'machine' && machine ? 'machine'
+    : tabs.includes(tab as typeof tabs[number]) ? tab : tabs[0] ?? 'people';
   const select = (station: string) => {
     setSelected(station);
     setTab('station');
   };
-  const pickOnMap = (station: string) => {
-    select(station);
-    setOrderPick(null);
-    setReveals(count => count + 1);
+  const open = (symbol: string) => {
+    setMachine(symbol);
+    setTab('machine');
   };
-  // The shop, the cell and the work order are those of the picked station, so with none picked only the plant is open;
-  // the work order's level shows only to a role that sees work orders, at a station that has had one this shift. It is
-  // the order picked on the timeline, else the one repairOrderAt chooses for the station.
-  const picked = selected ? def.stations.find(station => station.id === selected) : undefined;
-  const pickedOrder = sim.workOrders.find(order => order.id === orderPick && order.station === picked?.id);
-  const repairOrder = picked && sees(me.role, 'work-orders') ? pickedOrder ?? repairOrderAt(sim, picked.id) : undefined;
-  const open: Level = !picked ? 'plant' : level === 'repair' && !repairOrder ? 'cell' : level;
-  const openCell = (station: string) => {
-    select(station);
-    setOrderPick(null);
-    setLevel('cell');
-  };
-  const openOrder = (order: WorkOrder) => {
-    select(order.station);
-    setOrderPick(order.id);
-    setLevel('repair');
-  };
-  const unpick = () => {
-    setSelected(null);
-    setOrderPick(null);
-    setLevel('plant');
-  };
-  // A level opens at its top, wherever the one before it was scrolled to, and so does a level that comes to show
-  // another shop, cell or work order, as a pick on the timeline under it can make it. The plant level shows the whole
-  // floor whatever is picked, so a pick there leaves it where it is.
-  const shows = open === 'plant' ? open : open === 'shop' ? `shop ${picked?.area}` : open === 'cell' ? `cell ${selected}` : `repair ${repairOrder?.id}`;
-  useEffect(() => {
-    floorArea.current?.scrollTo?.(0, 0);
-  }, [shows]);
-  // The panels sit under the alarms and figures, so a station picked on the plant map brings its panel into view. A
-  // station picked on a shop's line opens its cell instead, and where the page scrolls as one column the faceplate
-  // sits below it, so that pick leaves the page where it is.
-  useEffect(() => {
-    if (reveals) panels.current?.scrollIntoView?.({ block: 'start' });
-  }, [reveals]);
   const actAs = (person: string) => plant.setPerson(person);
 
   return <div className="plant-app">
@@ -99,7 +59,7 @@ export default function PlantView({ search = window.location.search }: { search?
         <h1>MechaFlow <span>Plant simulation</span></h1>
       </div>
       <div className="plant-title">
-        <strong>{def.name}<span className="plant-badge">Simulation only</span></strong>
+        <PlantPicker plants={plants} open={def.id} />
         <span className="plant-muted">{def.summary}</span>
       </div>
       <label className="plant-acting">
@@ -125,50 +85,53 @@ export default function PlantView({ search = window.location.search }: { search?
       <button type="button" className="plant-tool" onClick={() => { plant.restart(); unpick(); }}>
         <RotateCcw size={18} aria-hidden="true" /><span>Restart the shift</span>
       </button>
+      <SeedField seed={plant.seed} onRestart={seed => { plant.restart(seed); setSelected(null); }} />
       <p className="plant-clock" aria-live="off">
         <strong>{clockAt(sim)}</strong>
         <span className="plant-muted">{span(sim.now)} into the {span(def.shiftSeconds)} shift</span>
       </p>
     </div>
 
-    <LevelBar sim={sim} level={open} station={selected} repair={repairOrder && repairLevelName(repairOrder)} onLevel={setLevel} />
-
-    <Strip sim={sim} person={plant.person} crew={plant.crew} last={plant.last} onAct={plant.act} onRunUntilNeeded={plant.runUntilNeeded} level={open} />
+    {intro && <aside className="plant-intro" aria-label="How this works">
+      <div className="plant-intro-words">
+        <p>This screen runs one simulated shift in the plant, so you can watch it work, fail and be put right. Nothing here moves a real machine.</p>
+        <ol>
+          <li><strong>Run the shift.</strong> Press Play, or Run until something needs you.</li>
+          <li><strong>Take your step.</strong> When something stops, your next step appears on the right; the crew does the rest.</li>
+          <li><strong>Look closer.</strong> {def.flowsheet
+            ? 'Click a machine on the drawing for its data sheet and its station.'
+            : 'Click a station to see its robots, wear signals, safety cell and checks.'}</li>
+        </ol>
+      </div>
+      <button type="button" onClick={() => setIntro(false)} aria-label="Hide how this works"><X size={16} aria-hidden="true" /></button>
+    </aside>}
 
     <main className="plant-main">
-      <div className="plant-floor-area" ref={floorArea}>
-        {open === 'plant' && <section className="plant-floor-card" aria-label="Plant floor">
-          <div className="plant-floor-head">
-            <h2>Plant floor <span className="plant-muted">{def.areas.length} shops, material flowing left to right and on into the band below</span></h2>
-            <Legend role={me.role} />
-          </div>
-          <FloorMap sim={sim} role={me.role} selected={selected} onSelect={pickOnMap} />
-        </section>}
-        {/* Under a work order its cell follows it, for the machine and guards being worked on; under a cell its shop's
-            line follows, for where the stop sits and how it spreads. */}
-        {open === 'repair' && repairOrder && <RepairLevel sim={sim} order={repairOrder} person={plant.person} onAct={plant.act} />}
-        {(open === 'cell' || open === 'repair') && picked && <CellLevel sim={sim} station={picked.id} person={plant.person} onAct={plant.act} />}
-        {(open === 'shop' || open === 'cell') && picked && <ShopLevel sim={sim} role={me.role} area={picked.area} selected={selected} onSelect={openCell} compact={open === 'cell'} />}
-        <ShiftTimeline sim={sim} role={me.role} selected={selected} onStation={pickOnMap} onOrder={openOrder} />
+      <div className="plant-floor-area">
+        <PlantDrawing sim={sim} role={me.role} playing={plant.playing} station={selected} machine={machine} onStation={select} onMachine={open} />
+        {sees(me.role, 'figures') && <Figures sim={sim} />}
       </div>
       <div className="plant-side">
-        <Waiting sim={sim} person={plant.person} onActAs={actAs} />
-        {sees(me.role, 'alarms') && <AlarmList sim={sim} person={plant.person} onAct={plant.act} />}
-        {sees(me.role, 'figures') && <Figures sim={sim} />}
-        {shown && <div className="plant-panels" ref={panels}>
-          <div className="plant-tabs" role="tablist" aria-label="Panels">
-            {selected && <button type="button" role="tab" aria-selected={shown === 'station'} onClick={() => setTab('station')}>{TAB_WORDS.station}</button>}
-            {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={shown === item} onClick={() => setTab(item)}>{TAB_WORDS[item]}</button>)}
-          </div>
-          <div role="tabpanel" aria-label={TAB_WORDS[shown]} className="plant-tabpanel">
-            {shown === 'station' && selected && <StationPanel sim={sim} station={selected} person={plant.person} onAct={plant.act}
-              onClose={() => { unpick(); setTab('quality'); }} />}
-            {shown === 'work-orders' && <WorkOrderList sim={sim} />}
-            {shown === 'quality' && <HeldWork sim={sim} person={plant.person} onAct={plant.act} />}
-            {shown === 'people' && <PeopleList sim={sim} person={plant.person} />}
-            {shown === 'drills' && <Drills sim={sim} onAct={plant.act} />}
-          </div>
-        </div>}
+        <Guidance sim={sim} person={plant.person} crew={plant.crew} last={plant.last} onAct={plant.act} onActAs={actAs}
+          onRunUntilNeeded={plant.runUntilNeeded} />
+        <div className="plant-tabs" role="tablist" aria-label="Panels">
+          {machine && <button type="button" role="tab" aria-selected={shown === 'machine'} onClick={() => setTab('machine')}>{TAB_WORDS.machine}</button>}
+          {selected && <button type="button" role="tab" aria-selected={shown === 'station'} onClick={() => setTab('station')}>{TAB_WORDS.station}</button>}
+          {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={shown === item} onClick={() => setTab(item)}>
+            {TAB_WORDS[item]}{item === 'alarms' && active ? ` (${active})` : ''}
+          </button>)}
+        </div>
+        <div role="tabpanel" aria-label={TAB_WORDS[shown]} className="plant-tabpanel">
+          {shown === 'station' && selected && <StationPanel sim={sim} station={selected} person={plant.person} onAct={plant.act}
+            onClose={() => { setSelected(null); setTab('alarms'); }} />}
+          {shown === 'machine' && machine && <MachineSheet sim={sim} symbol={machine} onStation={select}
+            onClose={() => { setMachine(null); setTab('alarms'); }} />}
+          {shown === 'alarms' && <AlarmList sim={sim} person={plant.person} onAct={plant.act} />}
+          {shown === 'work-orders' && <WorkOrderList sim={sim} />}
+          {shown === 'quality' && <HeldWork sim={sim} person={plant.person} onAct={plant.act} />}
+          {shown === 'people' && <PeopleList sim={sim} person={plant.person} />}
+          {shown === 'drills' && <Drills sim={sim} onAct={plant.act} />}
+        </div>
       </div>
     </main>
   </div>;
