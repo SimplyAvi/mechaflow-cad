@@ -107,6 +107,21 @@ describe('the dish soap plant in the plant screen', () => {
     expect(within(screen.getByRole('tabpanel', { name: 'Station' })).getByRole('heading', { level: 2, name: 'M-321 main mixer' })).toBeInTheDocument();
   });
 
+  // Intent (this step): each machine opens its data sheet. One sheet covers the plant's eleven transfer pumps, so
+  // the sheet opened from P-322 leads with P-322's own station and shows P-322's state alone: at 06:00 the mixer is
+  // making batch 1, and that batch is the mixer's, not this pump's.
+  it('opens a pump\'s sheet on that pump: its own station first and no other machine\'s batch', () => {
+    const { machine } = open();
+    fireEvent.click(machine('P-322 (Transfer pumps): starved'));
+    const sheet = screen.getByRole('tabpanel', { name: 'Machine' });
+    expect(within(sheet).getByRole('heading', { level: 2, name: 'P-101 to P-502 Transfer pumps' })).toBeInTheDocument();
+    expect(sheet).toHaveTextContent('Opened from P-322 (Transfer pumps).');
+    expect([...sheet.querySelectorAll('dl[aria-label="Now"] dt')].map(term => term.textContent)).toEqual(['Stack light', 'State']);
+    const stations = within(within(sheet).getByRole('region', { name: 'In the simulation' })).getAllByRole('button').map(button => button.textContent);
+    expect(stations).toHaveLength(11);
+    expect(stations[0]).toBe('Open P-322 transfer to holding');
+  });
+
   // Intent (this step): a seed control; requirement 2: the shift is deterministic from its seed. The first batch is
   // held for quality at 09:05 whatever the seed (docs/dish-soap-plant.md); what chance decides by then is how many
   // bottles the vision inspection rejects, so that count tells two seeds apart and the same seed from itself.

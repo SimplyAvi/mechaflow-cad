@@ -60,20 +60,24 @@ export function MachineSheet({ sim, symbol: id, onStation, onClose }: Props) {
   const light = stackLight(sim, symbol);
   const held = contents(sim, symbol);
   const full = shows(symbol, held);
-  const stations = [...new Set(sheet.at.flatMap(place => ('station' in place ? [place.station] : [])))].map(station => def.stations.find(candidate => candidate.id === station)!);
+  // A sheet can cover a family of machines, each at a station of its own: the stations of the machine it was opened
+  // from come first, and only their batches are this machine's.
+  const own = new Set(symbol.stations ?? []);
+  const stations = [...new Set(sheet.at.flatMap(place => ('station' in place ? [place.station] : [])))].map(station => def.stations.find(candidate => candidate.id === station)!)
+    .sort((a, b) => Number(own.has(b.id)) - Number(own.has(a.id)));
   const buffers = sheet.at.flatMap(place => ('buffer' in place ? [def.buffers.find(candidate => candidate.id === place.buffer)!] : []));
-  const batches = stations.flatMap(station => { const now = batchNow(sim, station.id); return now?.batch && now.phase ? [now] : []; });
+  const batches = stations.filter(station => own.has(station.id)).flatMap(station => { const now = batchNow(sim, station.id); return now?.batch && now.phase ? [now] : []; });
   // The machine drawn as large as its box allows, keeping its proportions; the vessel's drive stands above its box.
   const scale = Math.min(DRAWING.box.w / symbol.w, DRAWING.box.h / symbol.h);
   const name = symbolName(def, symbol);
-  const own = symbol.tag !== undefined || symbol.shape === 'conveyor';
+  const part = symbol.tag !== undefined || symbol.shape === 'conveyor';
 
   return <section className="plant-panel plant-sheet" aria-labelledby={`sheet-${id}-title`}>
     <header className="plant-panel-head">
       <h2 id={`sheet-${id}-title`}>{sheet.tag} {sheet.name}</h2>
       <button type="button" onClick={onClose} aria-label={`Close the data sheet of ${sheet.tag}`}>Close</button>
     </header>
-    {own && <p className="plant-muted">Opened from {name}.</p>}
+    {part && <p className="plant-muted">Opened from {name}.</p>}
     <p>{sheet.purpose}</p>
 
     <svg className="plant-sheet-drawing" viewBox={`0 0 ${DRAWING.w} ${DRAWING.h}`} role="img" aria-label={`Drawing of ${name}`}>
