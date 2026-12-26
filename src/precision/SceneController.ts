@@ -473,9 +473,7 @@ export class SceneController {
     this.revolve.update(this.camera, this.width, this.height);
     for (const [element, pin] of this.pins) this.placePin(element, pin);
     // The motion chips go down first, off the layout's points, and the layout's names keep out from under them.
-    // A component the worn picture draws somewhere else has no chip where the document keeps it.
-    const moved = this.worn.standsFor;
-    const chips = this.glyphs.update(moved.size ? id => moved.has(id) ? null : this.centerOnScreen(id) : this.centerOnScreen, this.layout.markerBoxes(this.camera));
+    const chips = this.glyphs.update(this.centerOnScreen, this.layout.markerBoxes(this.camera));
     this.layout.place(this.camera, chips);
     // What a person wears is named last, around the chips and the names of the arm and hand it is worn on.
     this.worn.place(this.camera, [...chips, ...this.measure.place(this.camera), ...this.hand.place(this.camera)]);
@@ -793,7 +791,8 @@ export class SceneController {
   setParts(parts: SolidPart[]): void {
     cancelAnimationFrame(this.explosionFrame);
     this.explosion = 0;
-    this.fitted = false;
+    // A fit of what the person wears frames the worn parts whatever the solids are, so it still holds.
+    if (this.framing !== 'worn' || this.worn.bounds.isEmpty()) this.fitted = false;
     this.clearSolids();
     this.parts = parts;
     for (const part of parts) {

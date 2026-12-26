@@ -87,6 +87,8 @@ export interface CommandContext {
   partsOpen: boolean;
   onSourcing: () => void;
   exploded: boolean;
+  /** Whether the motors' solids are left out of the view, the person being shown wearing the motors instead. */
+  motorsWorn: boolean;
   /** Whether any joint of the assembly can move. */
   canMove: boolean;
   onToggleMotion: () => void;
@@ -171,7 +173,7 @@ export interface CommandContext {
   waiting: number;
 }
 
-export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, onCarLab, carLab, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, layoutHidden, noMotors, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, standardOpen, onToggleStandard, armStandardOpen, onToggleArmStandard, hipsStandardOpen, onToggleHipsStandard, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
+export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, projects, sceneError, treeOpen, referencesOpen, partsOpen, onSourcing, exploded, motorsWorn, studyOpen, decisionsOpen, onToggleDecisions, onFabrication, analysesOpen, onToggleAnalyses, onCarLab, carLab, checksOpen, toFix, onToggleChecks, onReport, onDrawing, canMove, onToggleMotion, wristOpen, onToggleWrist, onToggleReferences, onToggleWiring, wiringOpen, layoutOpen, layoutHidden, noMotors, onToggleLayout, layoutTool, onDrawLayout, layoutSelection, onDeleteLayout, onToggleParts, onInsert, onProposeFasteners, onSizeFasteners, onOpen, onDownload, measureOpen, onToggleMeasure, standardOpen, onToggleStandard, armStandardOpen, onToggleArmStandard, hipsStandardOpen, onToggleHipsStandard, onNewDesign, onOpenPart, openPartReason, onHelp, onToggleTree, onToggleExploded, onFit, onView, hasContent, onPropose, onProposeTree, onToggleProposals, proposalsOpen, waiting }: CommandContext) {
   const { active, storage, busy } = documents;
   const { part, sketch, openSketch, extrusion, base, feature, session, sketching, draft, tool, panel, filter, selection, visibility, assembling, selected, selectedMate } = modeling;
 
@@ -544,7 +546,8 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
     },
     explode: {
       icon: Expand, label: 'Explode', shortcuts: [{ key: 'x' }], pressed: exploded,
-      reason: noScene || (modeling.solids.length < 2 && 'Exploding needs at least two components.'),
+      reason: noScene || (motorsWorn && 'The motors are drawn where the person wears them. Open the layout to explode their solids.')
+        || (modeling.solids.length < 2 && 'Exploding needs at least two components.'),
       run: onToggleExploded,
     },
     previewMotion: {

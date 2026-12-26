@@ -14,9 +14,6 @@ export interface WornView {
   named: boolean;
   /** Where to look from when the parts first appear, as a direction from the person to the eye. */
   from?: readonly [number, number, number];
-  /** The document's components this picture draws at another place than the document keeps them, by id. While the
-   * parts are named, nothing else is to mark them where the document has them. */
-  standsFor?: readonly string[];
 }
 
 /** How long a new pose is waited on before the parts are worked out for it, ms: longer than the gap between two moves
@@ -50,12 +47,6 @@ export class WornLayer {
   private width = 1;
   private height = 1;
   private disposed = false;
-  private moved: ReadonlySet<string> = new Set();
-
-  /** The document's components drawn here at another place, while these parts are named. */
-  get standsFor(): ReadonlySet<string> {
-    return this.moved;
-  }
 
   /** `onDrawn` is called when parts are drawn some time after they were asked for. */
   constructor(private canvas: HTMLCanvasElement, private onDrawn: () => void) {
@@ -73,7 +64,6 @@ export class WornLayer {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     if (!view || !skin) { this.draw([]); this.builtFrom = null; return; }
-    this.moved = new Set(view.named && this.parts.length ? view.standsFor : []);
     if (view.parts === this.builtFrom && skin === this.builtOn) return;
     if (!this.builtFrom) { this.build(); return; }
     this.timer = setTimeout(() => {
@@ -116,7 +106,6 @@ export class WornLayer {
 
   private draw(parts: readonly WornPart[]): void {
     this.parts = parts;
-    this.moved = new Set(this.view?.named && parts.length ? this.view.standsFor : []);
     this.clear();
     this.bounds.makeEmpty();
     for (const name of DATA) delete this.canvas.dataset[name];

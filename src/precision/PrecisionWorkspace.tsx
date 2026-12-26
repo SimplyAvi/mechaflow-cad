@@ -715,7 +715,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     };
   }, []);
 
-  const showSolids = useEffectEvent(() => scene.current?.setParts(staged));
+  // The document's solids that the worn picture draws in another place, by id: the scene is not handed them.
+  const leftOut = useRef<readonly string[]>([]);
+  const showSolids = useEffectEvent(() => scene.current?.setParts(leftOut.current.length ? staged.filter(part => !leftOut.current.includes(part.id)) : staged));
   const poseSolids = useEffectEvent(() => scene.current?.setPoses(staged));
 
   useEffect(() => {
@@ -1751,12 +1753,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     return {
       parts: (skin: BodySkin) => wornArm({ ...from, design: wornDesign, wearer, surface: bodySurface(skin, wearer.posed) }).parts,
       // The layout mounts each motor on the joint it turns; worn, each is drawn at the back, at the drum it winds.
-      standsFor: drawn ? [ids.elbowMotor, ids.shoulderMotor] : [],
+      motors: drawn ? [ids.elbowMotor, ids.shoulderMotor] : [],
     };
   }, [wornDesign, wearer, activeDocument, simulating]);
   const wornSide = wearer?.side;
   // With the layout open its own names are over the person, so what is worn goes unnamed until it closes.
-  const wornView = useMemo(() => wornParts && wornSide && { ...wornParts, named: !layoutOpen, from: personFrom(wornSide, 'front') }, [wornParts, wornSide, layoutOpen]);
+  const wornView = useMemo(() => wornParts && wornSide && { parts: wornParts.parts, named: !layoutOpen, from: personFrom(wornSide, 'front') }, [wornParts, wornSide, layoutOpen]);
   // The view is told when what is worn changes, so a design nobody wears anything in never reaches for it.
   const wornShown = useRef<WornView | null>(null);
   const showWorn = useEffectEvent(() => {
@@ -1769,6 +1771,20 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     showWorn();
   }, [wornView]);
   const worn = Boolean(wornParts);
+  // While the worn picture is the one on show, the motors' own solids, which the document keeps at the joints inside
+  // the person's arm, are left out of the view: each motor would otherwise be seen twice. They are back with the
+  // layout open, where they are the ones moved.
+  const stoodFor = wornParts && !layoutOpen ? wornParts.motors : [];
+  const stoodKey = stoodFor.join();
+  const leaveOut = useEffectEvent(() => {
+    if (leftOut.current.join() === stoodKey) return;
+    leftOut.current = stoodFor;
+    showSolids();
+    setExploded(false);
+  });
+  useEffect(() => {
+    leaveOut();
+  }, [stoodKey]);
   const turnPerson = (to: PersonSide) => {
     if (!wearer) return;
     scene.current?.lookAtWorn(personFrom(wearer.side, to));
@@ -2041,7 +2057,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     overlayOpener.current = null;
   }, [covered]);
   const commands = workspaceCommands({
-    documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, studyOpen, wiringOpen,
+    documents, modeling, projects, sceneError: error !== '', treeOpen, referencesOpen, partsOpen, exploded, motorsWorn: stoodFor.length > 0, studyOpen, wiringOpen,
     layoutOpen, layoutHidden, noMotors: hasNoMotors(person), onToggleLayout: () => layoutOpen ? closeLayout() : openLayout(), layoutTool: layoutOpen ? drawing.tool : null,
     onDrawLayout: tool => openLayout(tool), layoutSelection: layoutOpen && Boolean(drawing.selected), onDeleteLayout: drawing.remove,
     decisionsOpen, onToggleDecisions: toggleDecisions, onReport: () => openOverlay('report'), onFabrication: () => openOverlay('fabrication'), onDrawing: () => {

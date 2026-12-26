@@ -301,6 +301,12 @@ export const armStandardRightJourney: Journey = {
       await panel.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
       await expect(panel.getByRole('heading', { level: 3 })).toHaveText('What the arm can lift');
       await expectWorn(context, 'right');
+      // Each motor is in the view once, at its drum on the back: the two motor solids the document keeps at the joints,
+      // inside the person's arm, are left out while the worn picture stands for them.
+      const viewport = page.getByRole('application', { name: '3D viewport' });
+      await expect(viewport, 'no motor solid at a joint while the arm assist is shown worn').not.toHaveAttribute('data-solids');
+      const explode = page.getByRole('button', { name: 'Explode', exact: true });
+      await expect(explode, 'Explode is off with a reason while there is no solid in the view to move').toHaveAttribute('aria-disabled', 'true');
 
       const turn = page.getByRole('group', { name: 'Turn the person' });
       const onTheChest = ['stop-button', 'chest-strap'], onTheBack = ['back-plate', 'battery', 'controller'];
@@ -314,18 +320,21 @@ export const armStandardRightJourney: Journey = {
       await expectNamed(context, 'front', onTheChest, onTheBack);
       await page.screenshot({ path: context.outputPath('arm-standard-right-worn-front.png') });
 
-      // The layout opened from the standard: its points are over the worn person, and the worn names give way to its own.
-      const viewport = page.getByRole('application', { name: '3D viewport' });
+      // The layout opened from the standard: its points are over the worn person, the worn names give way to its own,
+      // and both motors' solids are back at their joints, where the layout moves them.
       await expect(viewport).not.toHaveAttribute('data-layout-points');
       await panel.getByRole('navigation', { name: 'Steps of the standard' }).getByRole('button', { name: /^Step 4:/ }).click();
       await panel.getByRole('button', { name: 'Open the layout to move the motors' }).click();
       await expect(page.getByRole('complementary', { name: /^Layout/ })).toBeVisible();
       await expect(viewport).toHaveAttribute('data-layout-points', /^\{"/);
       await expect(viewport).toHaveAttribute('data-worn-named', '');
+      await expect(viewport, 'both motors\' solids with the layout open').toHaveAttribute('data-solids', '2');
+      await expect(explode, 'Explode is offered again with the solids in the view').not.toHaveAttribute('aria-disabled', 'true');
       await expectWorn(context, 'right');
       await page.getByRole('button', { name: 'Arm standard', exact: true }).click();
       await expect(panel).toBeVisible();
       await expect(viewport).not.toHaveAttribute('data-layout-points');
+      await expect(viewport, 'no motor solid at a joint once the layout is closed').not.toHaveAttribute('data-solids');
       await expectNamed(context, 'front', onTheChest, onTheBack);
     },
   }],
