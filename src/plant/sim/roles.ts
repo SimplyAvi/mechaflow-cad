@@ -7,12 +7,19 @@ import type { RoleId } from './model';
 
 export type ActionId =
   | 'acknowledge'
+  | 'shelve'
+  | 'unshelve'
+  | 'call-maintenance'
+  | 'hold-work'
   | 'dispatch'
   | 'lock'
+  | 'try-start'
+  | 'find-cause'
   | 'unlock'
   | 'repair'
   | 'clear-jam'
   | 'verify'
+  | 'sign-off'
   | 'approve-restart'
   | 'open-guard'
   | 'close-guard'
@@ -23,7 +30,7 @@ export type ActionId =
   | 'release-hold'
   | 'inject-fault';
 
-export type PanelId = 'floor' | 'alarms' | 'signals' | 'work-orders' | 'quality' | 'figures' | 'people' | 'drills';
+export type PanelId = 'floor' | 'alarms' | 'signals' | 'work-orders' | 'maintenance' | 'quality' | 'figures' | 'people' | 'drills' | 'log';
 
 /** Every role, in the order a plant's people are listed: from the floor up, the administrator last. */
 export const ROLES: readonly RoleId[] = ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer', 'admin'];
@@ -50,12 +57,21 @@ export const roleDuties: Readonly<Record<RoleId, string>> = {
 
 const allowed: Readonly<Record<ActionId, readonly RoleId[]>> = {
   acknowledge: ['operator', 'team-leader', 'supervisor'],
+  // Shelving hides an alarm from the people who answer it, so only they may do it, and a supervisor may undo it.
+  shelve: ['operator', 'team-leader', 'supervisor'],
+  unshelve: ['operator', 'team-leader', 'supervisor'],
+  'call-maintenance': ['operator', 'team-leader'],
+  'hold-work': ['operator', 'team-leader', 'quality'],
   dispatch: ['team-leader', 'supervisor', 'maintenance'],
   lock: ['maintenance'],
+  'try-start': ['maintenance'],
+  'find-cause': ['maintenance'],
   unlock: ['maintenance'],
   repair: ['maintenance'],
   'clear-jam': ['operator', 'team-leader'],
   verify: ['maintenance'],
+  // The person who runs the machine takes it back; the technician who repaired it does not sign for their own work.
+  'sign-off': ['operator', 'team-leader'],
   'approve-restart': ['team-leader', 'supervisor'],
   // Opening a door is something anyone on the floor can do, so the simulation lets them, and the guard stops the cell.
   'open-guard': ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer'],
@@ -71,10 +87,10 @@ const allowed: Readonly<Record<ActionId, readonly RoleId[]>> = {
 const visible: Readonly<Record<RoleId, readonly PanelId[]>> = {
   operator: ['floor', 'alarms', 'quality', 'figures'],
   'team-leader': ['floor', 'alarms', 'work-orders', 'quality', 'figures'],
-  maintenance: ['floor', 'alarms', 'signals', 'work-orders'],
+  maintenance: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance'],
   quality: ['floor', 'alarms', 'quality', 'figures'],
-  supervisor: ['floor', 'alarms', 'signals', 'work-orders', 'quality', 'figures', 'people'],
-  engineer: ['floor', 'alarms', 'signals', 'work-orders', 'quality', 'figures', 'drills'],
+  supervisor: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance', 'quality', 'figures', 'people', 'log'],
+  engineer: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance', 'quality', 'figures', 'drills', 'log'],
   admin: ['floor', 'people'],
 };
 
