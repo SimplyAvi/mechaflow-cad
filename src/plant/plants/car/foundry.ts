@@ -166,7 +166,7 @@ export const stations: StationDef[] = [
     ],
   },
   {
-    id: 'diff-castings', name: 'Iron moulding line: differential cases', area: 'foundry', kind: 'sand-moulding-line', cycleSeconds: 50,
+    id: 'diff-castings', name: 'Iron moulding: differential cases', area: 'foundry', kind: 'sand-moulding-line', cycleSeconds: 50,
     does: 'A vertical green-sand moulding line makes a mould a pitch and pours ductile iron into the differential case pattern.',
     processes: ['sand-casting'],
     inputs: [{ buffer: 'iron-melt', take: melt(mass('drivetrain.differential'), 0.6) }],
@@ -189,7 +189,7 @@ export const stations: StationDef[] = [
     ],
   },
   {
-    id: 'knuckle-castings', name: 'Iron moulding line: knuckles', area: 'foundry', kind: 'sand-moulding-line', cycleSeconds: 50,
+    id: 'knuckle-castings', name: 'Iron moulding: knuckles', area: 'foundry', kind: 'sand-moulding-line', cycleSeconds: 50,
     does: 'A second moulding line pours ductile iron into moulds of the left and right steering knuckles.',
     processes: ['sand-casting'],
     inputs: [{ buffer: 'iron-melt', take: melt(mass('chassis.knuckle'), 0.6) }],

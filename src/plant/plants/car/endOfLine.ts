@@ -50,7 +50,7 @@ export const stations: StationDef[] = [
     ],
   },
   {
-    id: 'eol-align', name: 'Wheel alignment and headlamp aim', area: 'eol', kind: 'alignment-stand', cycleSeconds: 56,
+    id: 'eol-align', name: 'Wheel alignment and headlamps', area: 'eol', kind: 'alignment-stand', cycleSeconds: 56,
     does: 'Measures each wheel\'s toe and camber without touching it, sets the toe and the steering wheel straight, and aims the headlamps.',
     inputs: [{ buffer: 'to-align', take: 1 }], output: { buffer: 'to-rollers', make: 1, unitName: 'Car' },
     cell: sharedSpace,

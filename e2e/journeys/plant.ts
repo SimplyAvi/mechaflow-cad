@@ -63,6 +63,10 @@ export const plant: Journey = {
         // The long floor map scrolls inside its own column. The page never scrolls, which would push the header and
         // controls off the top over an empty band (seen on the nine-shop map).
         expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), 'page height past the window').toBe(0);
+        // A station's name is read on the map; one cut short there could only be read by opening the station.
+        const cutShort = await floor(page).locator('.plant-station-name')
+          .evaluateAll(names => names.filter(name => name.scrollHeight > name.clientHeight + 1 || name.scrollWidth > name.clientWidth + 1).map(name => name.textContent));
+        expect(cutShort, 'station names cut short on the map').toEqual([]);
         await expect(page.getByRole('combobox', { name: 'Acting as' })).toHaveValue('luis');
         await expect(guidance(page).getByRole('heading', { level: 2 })).toHaveText(/^The plant is running/);
       },
