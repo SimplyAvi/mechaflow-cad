@@ -6,14 +6,15 @@ import { situation, stepsFor } from './words';
 
 describe('what is going on', () => {
   // Intent: the overview never calls a plant running when nothing in it works, as when every station waits on another.
-  it('says no station is working when the closure panels stop coming and every station waits', () => {
-    const plant = { ...carPlant, scenario: [], sources: carPlant.sources.filter(source => source.id !== 'closure-skins') };
+  it('says no station is working when no deliveries come and every station waits', () => {
+    // Without deliveries, only the 4 cars already past the key-fob station at the start of the shift can finish.
+    const plant = { ...carPlant, scenario: [], sources: [] };
     const sim = createSimulation(plant, { seed: 7 });
     advance(sim, 3600);
     expect(situation(sim)).toEqual({
       tone: 'stopped',
       headline: 'No station is working: each one is blocked or waiting for parts.',
-      lines: ['1 body made, 60 planned by now.'],
+      lines: ['4 cars made, 60 planned by now.'],
     });
   });
 
