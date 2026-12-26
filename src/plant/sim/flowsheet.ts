@@ -1,7 +1,7 @@
 /* A plant as a process flow drawing: where the plant puts each machine and the lines between them, and what is wrong
  * with such a drawing. The drawing is the plant's own data, so it can name a station, a tank or a data sheet the plant
- * does not have, or leave a machine out; the definition check refuses it then, and a drawing that passes cannot
- * disagree with the simulation it is drawn over. */
+ * does not have, leave a machine out, or run a line between two machines for a movement neither of them makes; the
+ * definition check refuses it then. Where the plant sets a symbol and how it bends a line is not checked. */
 import type { DataSheet, PlantDefinition, StationDef } from './model';
 
 /** How a machine is drawn on a process flow drawing. The layer names shapes, never machines: a plant picks the shape
@@ -118,10 +118,10 @@ export function checkFlowsheet(def: PlantDefinition): string[] {
     if (!areas.has(section.area)) problems.push(`The drawing frames area "${section.area}", which the plant does not have.`);
   }
 
-  const symbols = new Set<string>();
+  const symbols = new Map<string, FlowSymbol>();
   for (const symbol of sheet.symbols) {
     if (symbols.has(symbol.id)) problems.push(`Two symbols on the drawing carry the id ${symbol.id}.`);
-    symbols.add(symbol.id);
+    symbols.set(symbol.id, symbol);
     problems.push(...checkSymbol(def, symbol, sheets.get(symbol.sheet)));
   }
   // Every machine is on the drawing: each data sheet has a symbol, and so has each station that runs.
@@ -143,10 +143,15 @@ export function checkFlowsheet(def: PlantDefinition): string[] {
     }
     if (pipe.points.length < 2) problems.push(`Pipe ${pipe.id} needs a point at each end.`);
     if (!pipe.carries.length) problems.push(`Pipe ${pipe.id} carries nothing.`);
+    const ends = [pipe.from, pipe.to].flatMap(end => symbols.get(end) ?? []);
     for (const link of pipe.carries) {
       const station = stations.get(link.station);
       if (!station) problems.push(`Pipe ${pipe.id} names station "${link.station}", which the plant does not have.`);
       else if (!moves(station, link.buffer)) problems.push(`Pipe ${pipe.id}: station ${link.station} neither takes from buffer "${link.buffer}" nor sends into it.`);
+      // A line moves for the machines it joins: the station at work is one of them, or the tank it draws on or fills is.
+      else if (ends.length === 2 && !ends.some(end => end.stations?.includes(link.station) || end.buffer === link.buffer)) {
+        problems.push(`Pipe ${pipe.id} carries station ${link.station} moving buffer "${link.buffer}", and neither of its ends is that station or that buffer.`);
+      }
     }
   }
 

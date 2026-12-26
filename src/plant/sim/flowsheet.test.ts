@@ -74,6 +74,18 @@ describe('a process flow drawing in a plant definition', () => {
       'The drawing follows the batches of station filler, which has no phases.',
     ]);
   });
+
+  // Intent: the same. A pipe moves for the machines it joins: a movement both its ends have no part in would light
+  // a line between two machines that are standing still.
+  it('names a pipe that runs between two machines for a movement neither of them makes', () => {
+    const wrong: FlowsheetDef = {
+      ...flowsheet,
+      pipes: [{ id: 'far', from: 'water', to: 'syrup', carries: [{ station: 'transfer', buffer: 'blend' }], points: [[50, 50], [60, 50]] }],
+    };
+    expect(checkDefinition(lemonade(3000, wrong))).toEqual([
+      'Pipe far carries station transfer moving buffer "blend", and neither of its ends is that station or that buffer.',
+    ]);
+  });
 });
 
 describe('a machine\'s stack light', () => {
