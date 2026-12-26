@@ -253,14 +253,29 @@ function hostsOf(sheet: DataSheet, stations: StationDef[]): { hosts: Host[]; add
 }
 
 /** The hosts a line of a sheet shared by several stations is about: "Film breaks" on the sheet of the wrapper and the
- * pallet labeller is the wrapper's, whose film carriage it names. A line that names none of them is every host's. */
+ * pallet labeller is the wrapper's, whose film carriage it names. A line that names none of them is every host's.
+ * Hosts that are single pieces of equipment each keep every line, but for two instruments on one sheet. */
 function namedHosts(hosts: Host[], text: string): Host[] {
-  if (hosts.length < 2 || hosts.some(host => host.equipment)) return hosts;
+  if (hosts.length < 2) return hosts;
+  if (hosts.some(host => host.equipment)) return instrumentHosts(hosts, text);
   const words = wordsOf(text);
   const score = (host: Host): number => {
     const names = wordsOf([host.station.name, ...host.station.equipment.map(item => item.name)].join(' '));
     return words.filter(word => names.some(other => word.startsWith(other) || other.startsWith(word))).length;
   };
+  const most = Math.max(...hosts.map(score));
+  return most === 0 ? hosts : hosts.filter(host => score(host) === most);
+}
+
+/** One sheet for two instruments of one station, the viscometer and the pH probe: a line is the instrument's whose
+ * name it shares a word with, short words too ("pH"), and both instruments' when it names neither. */
+function instrumentHosts(hosts: Host[], text: string): Host[] {
+  const together = hosts.every(host => host.equipment && host.station === hosts[0].station
+    && host.station.equipment.find(item => item.id === host.equipment)?.kind === 'sensor');
+  if (!together) return hosts;
+  const tokens = (words: string): string[] => words.toLowerCase().split(/[^a-zà-ü]+/).filter(word => word.length >= 2);
+  const line = tokens(text);
+  const score = (host: Host): number => tokens(host.station.equipment.find(item => item.id === host.equipment)!.name).filter(word => line.includes(word)).length;
   const most = Math.max(...hosts.map(score));
   return most === 0 ? hosts : hosts.filter(host => score(host) === most);
 }

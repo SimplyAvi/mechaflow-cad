@@ -49,6 +49,15 @@ describe('the data sheets\' failure modes', () => {
     expect(checkDefinition(dishSoapPlant)).toEqual([]);
   });
 
+  // Intent (this step): each machine's failure modes run on that machine. Fault seen on screen: the mixer's pH probe
+  // offered "viscometer drift" to call maintenance for. Sheet AT-323/4 is one sheet for the viscometer and the pH
+  // probe; each of its three lines names its instrument.
+  it('gives each of two instruments on one sheet the lines that name it', () => {
+    const lines = (equipment: string): string[] => equipmentOf('mixer', equipment).failureModes.map(mode => mode.name);
+    expect(lines('at-323')).toEqual(['Viscometer drift against the lab']);
+    expect(lines('at-324')).toEqual(['pH electrode ageing (slope and offset)', 'pH reference junction fouling']);
+  });
+
   // Intent (this step): condition readings with their warning and alarm limits. The feed pump's sheet gives ISO
   // 10816 zones for its bearing housing: warning at 4.5 mm/s, alarm at 5.6, trip at 8.9.
   it('carry the sheet\'s warning, alarm and trip levels into the reading the engine trends', () => {
