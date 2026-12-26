@@ -184,6 +184,9 @@ export interface StationDef {
   /** A short kind, such as `spot-weld-cell`, that a plant's own drawings and words can key on. */
   kind: string;
   does: string;
+  /** The processes it does, by their ids on the product's list of processes: a made part's step at this station must
+   * name one of them. */
+  processes?: string[];
   /** One cycle takes `take` from every input: two inputs make an assembly. */
   inputs: StationInput[];
   output: { buffer: string; make: number; unitName: string };

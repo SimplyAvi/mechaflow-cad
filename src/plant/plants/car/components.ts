@@ -41,6 +41,7 @@ export const stations: StationDef[] = [
   {
     id: 'chassis-press', name: 'Chassis transfer press', area: 'modules', kind: 'transfer-press', cycleSeconds: 45,
     does: 'A transfer press stamps the subframe halves, lower arm halves and the twist beam\'s pressings in one die set after another.',
+    processes: ['stamping'],
     inputs: [{ buffer: 'chassis-blanks', take: 1 }], output: { buffer: 'chassis-pressings', make: 1, unitName: 'Chassis pressing set' },
     cell: pressCell,
     equipment: [
@@ -60,6 +61,7 @@ export const stations: StationDef[] = [
   {
     id: 'chassis-weld', name: 'Chassis welding cell', area: 'modules', kind: 'arc-weld-cell', cycleSeconds: 54,
     does: 'Robots arc weld the subframe, the lower arms and the twist beam, and press the bushings and ball joints into the arms.',
+    processes: ['welding', 'assembly'],
     inputs: [{ buffer: 'chassis-pressings', take: 1 }], output: { buffer: 'chassis-store', make: 1, unitName: 'Chassis set' },
     cell: robotCell,
     equipment: [
@@ -70,6 +72,7 @@ export const stations: StationDef[] = [
   {
     id: 'beam-cell', name: 'Cross-car beam cell', area: 'modules', kind: 'arc-weld-cell', cycleSeconds: 50,
     does: 'Bends the steel tube of the beam that carries the dashboard and steering column, and arc welds its brackets on.',
+    processes: ['tube-forming', 'welding'],
     inputs: [{ buffer: 'beam-tubes', take: 1 }], output: { buffer: 'beam-store', make: 1, unitName: 'Cross-car beam' },
     cell: robotCell,
     equipment: [
@@ -92,6 +95,7 @@ export const stations: StationDef[] = [
   {
     id: 'fascia-molding', name: 'Bumper moulding cell', area: 'modules', kind: 'injection-molding', cycleSeconds: 55,
     does: `Two large injection moulding machines mould the front and rear bumper fascias from talc-filled polypropylene: about ${fasciaMelt} kg a car.`,
+    processes: ['injection-molding'],
     inputs: [{ buffer: 'pellets', take: fasciaMelt }], output: { buffer: 'fascia-raw', make: 1, unitName: 'Fascia pair' },
     cell: robotCell,
     quality: { defectRate: 0.006, defect: 'Sink mark or short shot in a fascia' },
@@ -116,6 +120,7 @@ export const stations: StationDef[] = [
   {
     id: 'fascia-paint', name: 'Bumper paint line', area: 'modules', kind: 'paint-booth', cycleSeconds: 50,
     does: 'Flame-treats each fascia so paint sticks to it, then sprays primer, base and clear coat to the body\'s colour and bakes it.',
+    processes: ['painting'],
     inputs: [{ buffer: 'fascia-raw', take: 1 }], output: { buffer: 'fascia-store', make: 1, unitName: 'Fascia pair' },
     cell: robotCell,
     quality: { defectRate: 0.02, defect: 'Dirt in a fascia\'s paint' },

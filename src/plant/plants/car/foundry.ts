@@ -103,6 +103,7 @@ export const stations: StationDef[] = [
   {
     id: 'engine-castings', name: 'Engine die casting cell', area: 'foundry', kind: 'die-casting-cell', cycleSeconds: 110,
     does: `Two die casting machines shoot aluminium around iron liners into the block, and cast the bedplate, cam carrier and timing cover: ${Math.round(engineSet * 10) / 10} kg of castings an engine.`,
+    processes: ['high-pressure-die-casting'],
     inputs: [{ buffer: 'hpdc-melt', take: 2 * melt(engineSet, 0.55) }, { ...linersKit.input, take: 2 }],
     output: { buffer: 'engine-castings-store', make: 2, unitName: 'Engine casting set' },
     cell: machineCell,
@@ -114,6 +115,7 @@ export const stations: StationDef[] = [
   {
     id: 'gearbox-castings', name: 'Gearbox die casting cell', area: 'foundry', kind: 'die-casting-cell', cycleSeconds: 100,
     does: 'Die casting machines cast the clutch housing and gearbox case halves of the transaxle.',
+    processes: ['high-pressure-die-casting'],
     inputs: [{ buffer: 'hpdc-melt', take: 2 * melt(mass('drivetrain.gearbox-case'), 0.55) }],
     output: { buffer: 'gearbox-castings-store', make: 2, unitName: 'Gearbox case casting pair' },
     cell: machineCell,
@@ -125,6 +127,7 @@ export const stations: StationDef[] = [
   {
     id: 'head-castings', name: 'Cylinder head foundry', area: 'foundry', kind: 'low-pressure-casting-cell', cycleSeconds: 300,
     does: 'Four low-pressure machines fill sand-cored dies from below, two heads a die, and a furnace solution-treats and ages the heads.',
+    processes: ['low-pressure-casting', 'heat-treatment'],
     inputs: [{ buffer: 'head-melt', take: 8 * melt(mass('engine.cylinder-head'), 0.7) }],
     output: { buffer: 'head-castings-store', make: 8, unitName: 'Cylinder head casting' },
     cell: machineCell,
@@ -141,6 +144,7 @@ export const stations: StationDef[] = [
   {
     id: 'piston-castings', name: 'Piston cell', area: 'foundry', kind: 'piston-cell', cycleSeconds: 50,
     does: 'Casts four pistons in water-cooled permanent moulds around their ring carriers, machines them and anodises the top ring groove.',
+    processes: ['gravity-die-casting', 'machining', 'coating'],
     inputs: [{ buffer: 'piston-melt', take: melt(mass('engine.piston'), 0.5) }],
     output: { buffer: 'piston-store', make: 1, unitName: 'Piston set' },
     cell: machineCell,
@@ -164,6 +168,7 @@ export const stations: StationDef[] = [
   {
     id: 'diff-castings', name: 'Iron moulding line: differential cases', area: 'foundry', kind: 'sand-moulding-line', cycleSeconds: 50,
     does: 'A vertical green-sand moulding line makes a mould a pitch and pours ductile iron into the differential case pattern.',
+    processes: ['sand-casting'],
     inputs: [{ buffer: 'iron-melt', take: melt(mass('drivetrain.differential'), 0.6) }],
     output: { buffer: 'diff-castings-store', make: 1, unitName: 'Differential case casting' },
     cell: machineCell,
@@ -186,6 +191,7 @@ export const stations: StationDef[] = [
   {
     id: 'knuckle-castings', name: 'Iron moulding line: knuckles', area: 'foundry', kind: 'sand-moulding-line', cycleSeconds: 50,
     does: 'A second moulding line pours ductile iron into moulds of the left and right steering knuckles.',
+    processes: ['sand-casting'],
     inputs: [{ buffer: 'iron-melt', take: melt(mass('chassis.knuckle'), 0.6) }],
     output: { buffer: 'knuckle-castings-store', make: 1, unitName: 'Knuckle casting pair' },
     cell: machineCell,
@@ -201,6 +207,7 @@ export const stations: StationDef[] = [
   {
     id: 'crank-forge', name: 'Crankshaft forge', area: 'foundry', kind: 'forging-line', cycleSeconds: 50,
     does: 'Heats a steel billet to about 1,100 °C, forges it into a crankshaft in three dies, trims and twists it.',
+    processes: ['hot-forging'],
     inputs: [{ buffer: 'crank-billets', take: 1 }], output: { buffer: 'crank-forgings', make: 1, unitName: 'Crankshaft forging' },
     cell: machineCell,
     equipment: forgingLine('A screw press and trim press forge the crankshaft from a heated billet.', 'Lap or underfill in a crank forging'),
@@ -208,6 +215,7 @@ export const stations: StationDef[] = [
   {
     id: 'rod-forge', name: 'Connecting rod forge', area: 'foundry', kind: 'forging-line', cycleSeconds: 50,
     does: 'Forges four connecting rods from crackable C70S6 steel and cools them in air so they can be split later.',
+    processes: ['hot-forging'],
     inputs: [{ buffer: 'rod-billets', take: 1 }], output: { buffer: 'rod-forgings', make: 1, unitName: 'Connecting rod forging set' },
     cell: machineCell,
     equipment: forgingLine('A forging press makes four rods a cycle.', 'Lap in a rod forging'),
@@ -215,6 +223,7 @@ export const stations: StationDef[] = [
   {
     id: 'gear-forge', name: 'Gear blank forge', area: 'foundry', kind: 'forging-line', cycleSeconds: 50,
     does: 'Upsets and forges the blanks of the input shaft, both output shafts and the reverse idler, and anneals them for cutting.',
+    processes: ['upset-forging', 'hot-forging', 'heat-treatment'],
     inputs: [{ buffer: 'gear-billets', take: 1 }], output: { buffer: 'gear-forgings', make: 1, unitName: 'Gear blank set' },
     cell: machineCell,
     equipment: forgingLine('A horizontal upsetter and a forging press make the shaft blanks.', 'Lap in a gear blank'),
