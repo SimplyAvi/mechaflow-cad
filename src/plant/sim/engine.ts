@@ -447,7 +447,8 @@ function cycleEnd(sim: Simulation, id: string): void {
       if (sim.random.chance(rate)) unit.defects.push({ name, station: id, at: sim.now });
     }
     let to = def.output.buffer;
-    if (def.quality?.inspects && unit.defects.some(() => sim.random.chance(def.quality!.inspects!.detection))) {
+    const inspects = def.quality?.inspects;
+    if (inspects && unit.defects.some(defect => (!inspects.finds || inspects.finds.includes(defect.name)) && sim.random.chance(inspects.detection))) {
       to = def.reject!;
       run.rejected += 1;
       log(sim, { kind: 'reject', station: id, text: `${def.name} rejected ${unit.name}: ${unit.defects.map(defect => defect.name).join(', ')}.` });
