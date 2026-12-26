@@ -133,7 +133,12 @@ describe('every part of the arm assist on the body', () => {
     const level = wornFor('arm-12', 'left'), shoulder = pointOf(level.layout, level.ids.shoulder)!.atMm;
     const { parts } = worn(movePoint(level.machine, level.ids.elbow, [...shoulder]), level.design);
     expect(parts.length).toBe(EVERY_PART.length);
-    for (const part of parts) expect(partCorners(part).every(corner => corner.every(Number.isFinite)), part.id).toBe(true);
+    for (const part of parts) {
+      expect(partCorners(part).every(corner => corner.every(Number.isFinite)), part.id).toBe(true);
+      // The upper arm's bar then has no length to draw. Every other shape is still there, the holds of the upper arm's
+      // cuff on that bar among them.
+      for (const shape of part.shapes) expect(cornersOf(shape.mesh).length > 0, part.id).toBe(part.id !== 'upper-bar');
+    }
   });
 });
 
