@@ -10,6 +10,7 @@
 import { stationDef } from './engine';
 import type { Seconds } from './model';
 import { DOWN, STOPPED, type Simulation, type StationStatus } from './state';
+import type { DowntimeCause } from './upkeep';
 
 export interface ShopFigures {
   area: string;
@@ -149,4 +150,36 @@ export function stationFigures(sim: Simulation, station: string): StationFigures
     blocked: time.blocked / elapsed,
     cycleSeconds: stationDef(sim, station).cycleSeconds,
   };
+}
+
+export interface CauseTime {
+  cause: DowntimeCause;
+  seconds: Seconds;
+  /** The stations it cost time at, the longest first. */
+  stations: Array<{ station: string; name: string; seconds: Seconds }>;
+}
+
+/** Seconds each station has not worked, by the reason, counting the reason it has now. */
+export function causeTime(sim: Simulation, station: string): Partial<Record<DowntimeCause, Seconds>> {
+  const run = sim.stations[station];
+  const time = { ...run.causeTime };
+  if (run.cause) time[run.cause] = (time[run.cause] ?? 0) + (sim.now - run.causeSince);
+  return time;
+}
+
+/** Where the plant's time went, by cause, the largest first: every station's seconds of not working added up under
+ * the reason it had. Stations stop at the same time, so the causes add up to station-time, not to the shift. */
+export function downtimeByCause(sim: Simulation): CauseTime[] {
+  const causes = new Map<DowntimeCause, CauseTime>();
+  for (const def of sim.def.stations) {
+    for (const [cause, seconds] of Object.entries(causeTime(sim, def.id)) as Array<[DowntimeCause, Seconds]>) {
+      if (!(seconds > 0)) continue;
+      const entry = causes.get(cause) ?? { cause, seconds: 0, stations: [] };
+      entry.seconds += seconds;
+      entry.stations.push({ station: def.id, name: def.name, seconds });
+      causes.set(cause, entry);
+    }
+  }
+  for (const entry of causes.values()) entry.stations.sort((a, b) => b.seconds - a.seconds);
+  return [...causes.values()].sort((a, b) => b.seconds - a.seconds);
 }

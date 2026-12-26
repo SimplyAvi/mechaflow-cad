@@ -25,7 +25,7 @@ export interface StackLight {
 /** The lamp each station status lights, after IEC 60073's meanings: red for stopped by a fault or for safety, blue
  * for waiting on a person's decision, amber for attention, green for running. */
 const LAMP_OF: Readonly<Record<StationStatus, Lamp>> = {
-  faulted: 'red', 'safety-stop': 'red', 'locked-out': 'red', 'in-repair': 'red',
+  faulted: 'red', tripped: 'red', 'safety-stop': 'red', 'locked-out': 'red', 'in-repair': 'red',
   'awaiting-restart': 'blue', held: 'blue', paused: 'blue',
   'planned-stop': 'amber', starved: 'amber', blocked: 'amber',
   working: 'green', routine: 'green',
@@ -67,7 +67,9 @@ function reads(sim: Simulation, station: StationDef): StationStatus {
 function stationLight(sim: Simulation, station: StationDef): StackLight & { rank: number } {
   const status = reads(sim, station);
   const lamp = LAMP_OF[status];
-  const warned = sim.alarms.some(alarm => alarm.active && alarm.kind === 'warning' && alarm.station === station.id);
+  // A reading past its warning level, or planned work that has fallen due: either asks for maintenance.
+  const warned = sim.alarms.some(alarm => alarm.active && alarm.kind === 'warning' && alarm.station === station.id)
+    || sim.workOrders.some(order => order.station === station.id && order.state !== 'closed' && (order.kind === 'planned' || order.kind === 'predictive'));
   const state = statusNames[status];
   if (warned && (lamp === 'green' || lamp === 'amber')) {
     return { lamp: 'amber', state, says: `${state}, with a maintenance warning`, warning: true, rank: rank('amber', true) };

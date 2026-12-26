@@ -2,6 +2,7 @@
  * work orders people act on, and the log of everything that happened. The engine (engine.ts) changes it; actions
  * (actions.ts) change it on a person's behalf; nothing else writes to it. */
 import type { AlarmPriority, CrewTimes, PlantDefinition, RoleId, Seconds } from './model';
+import type { DowntimeCause } from './upkeep';
 import type { Random } from './random';
 import type { ActionId } from './roles';
 
@@ -40,6 +41,7 @@ export type StationStatus =
   | 'locked-out'
   | 'safety-stop'
   | 'faulted'
+  | 'tripped'
   | 'awaiting-restart'
   | 'held'
   | 'routine'
@@ -51,13 +53,13 @@ export type StationStatus =
 
 /** The statuses in which a station is stopped for a reason of its own, as against waiting on its neighbours. */
 export const STOPPED: ReadonlySet<StationStatus> = new Set([
-  'in-repair', 'locked-out', 'safety-stop', 'faulted', 'awaiting-restart', 'held', 'routine', 'planned-stop', 'paused',
+  'in-repair', 'locked-out', 'safety-stop', 'faulted', 'tripped', 'awaiting-restart', 'held', 'routine', 'planned-stop', 'paused',
 ]);
 
 /** The stops that count against the line's availability. A routine such as tip dressing is part of running, so it
  * counts as lost speed instead. */
 export const DOWN: ReadonlySet<StationStatus> = new Set([
-  'in-repair', 'locked-out', 'safety-stop', 'faulted', 'awaiting-restart', 'held', 'planned-stop', 'paused',
+  'in-repair', 'locked-out', 'safety-stop', 'faulted', 'tripped', 'awaiting-restart', 'held', 'planned-stop', 'paused',
 ]);
 
 export interface Lock {
@@ -103,6 +105,8 @@ export interface StationRun {
   safetyLatched: boolean;
   /** Set by a reset or a cleared jam: the station waits for a person to press restart. */
   needsRestart: boolean;
+  /** The disturbance that stopped it, by id, until a person restarts it. */
+  tripped: string | null;
   locks: Lock[];
   repair: { endsAt: Seconds; person: string; workOrder: string } | null;
   awaitingApproval: boolean;
@@ -121,6 +125,16 @@ export interface StationRun {
   signals: Record<string, number>;
   /** Signals past warn that have already raised their maintenance warning. */
   warned: string[];
+  /** Signals past their alarm level that have already raised their alarm. */
+  alarmed: string[];
+  /** Running seconds at which the signals that rise by the hour were last read. */
+  readAt: Seconds;
+  /** Running seconds and cycles at which each planned task was last done, by `equipment/task`. */
+  tasksDone: Record<string, { seconds: Seconds; cycles: number }>;
+  /** Why it is not working now, since when, and the seconds each reason has cost so far. */
+  cause: DowntimeCause | null;
+  causeSince: Seconds;
+  causeTime: Partial<Record<DowntimeCause, Seconds>>;
   /** Cycles since each routine last ran, by `equipment/routine`. */
   sinceRoutine: Record<string, number>;
   status: StationStatus;
@@ -144,7 +158,7 @@ export interface Alarm {
   station: string;
   equipment?: string;
   priority: AlarmPriority;
-  kind: 'fault' | 'warning' | 'safety' | 'hold';
+  kind: 'fault' | 'warning' | 'safety' | 'hold' | 'trip';
   text: string;
   /** What to do about it, in plain words, for whoever reads it first. */
   next: string;
@@ -152,6 +166,10 @@ export interface Alarm {
   acknowledged: { person: string; at: Seconds } | null;
   clearedAt: Seconds | null;
   workOrder?: string;
+  /** Set aside by a person for a while, with their reason; it comes back when the time is up. */
+  shelved: { person: string; at: Seconds; until: Seconds; reason: string } | null;
+  /** Held back because it was raised during an alarm flood. */
+  heldBack: boolean;
 }
 
 export type WorkOrderState =
@@ -159,9 +177,12 @@ export type WorkOrderState =
   | 'assigned'
   | 'on-site'
   | 'locked-out'
+  | 'zero-energy'
+  | 'diagnosed'
   | 'in-repair'
   | 'repaired'
   | 'verified'
+  | 'signed-off'
   | 'closed';
 
 /** The step of a repair a history entry finishes, in the order a repair takes them. */
@@ -179,10 +200,13 @@ export interface WorkOrderEntry {
 
 export interface WorkOrder {
   id: string;
-  kind: 'corrective' | 'predictive' | 'jam';
+  /** `planned` is a task due by its counter; its `mode` is the task's id. */
+  kind: 'corrective' | 'predictive' | 'jam' | 'planned';
   station: string;
   equipment: string;
   mode: string;
+  /** The spare part taken from stock for it, by id. */
+  partUsed?: string;
   createdAt: Seconds;
   state: WorkOrderState;
   assignee: string | null;
@@ -206,7 +230,9 @@ export type LogKind =
   | 'rework'
   | 'finished'
   | 'escaped'
-  | 'drill';
+  | 'drill'
+  | 'stock'
+  | 'flood';
 
 export interface LogEntry {
   at: Seconds;
@@ -216,7 +242,7 @@ export interface LogEntry {
   text: string;
 }
 
-export type EventKind = 'cycle-end' | 'failure' | 'routine-end' | 'repair-end' | 'arrive' | 'crew' | 'scenario';
+export type EventKind = 'cycle-end' | 'failure' | 'routine-end' | 'repair-end' | 'arrive' | 'crew' | 'scenario' | 'unshelve' | 'restock' | 'disturbance' | 'flood-check';
 
 export interface SimEvent {
   at: Seconds;
@@ -228,6 +254,11 @@ export interface SimEvent {
   equipment?: string;
   mode?: string;
   workOrder?: string;
+  alarm?: string;
+  /** For a restock: the spare part and how many arrive. For a disturbance: its id. */
+  part?: string;
+  quantity?: number;
+  disturbance?: string;
   /** For a crew step: what the simulated person does. */
   crew?: CrewStep;
 }
@@ -298,6 +329,9 @@ export interface Simulation {
   planned: Set<string>;
   /** Time during which at least one station was down, and since when it has been, for the line's availability. */
   lineDown: { seconds: Seconds; since: Seconds | null };
-  /** The same for each shop or area, by its id, for each shop's availability. */
-  areaDown: Record<string, { seconds: Seconds; since: Seconds | null }>;
+  /** Spare parts on the shelf, by id, and the orders on their way. */
+  stock: Record<string, number>;
+  onOrder: Array<{ part: string; quantity: number; arrivesAt: Seconds }>;
+  /** Alarm flood: when the one under way began, when each recent alarm was raised, and the shift's totals. */
+  flood: { since: Seconds | null; recent: Seconds[]; floods: number; heldBack: number };
 }

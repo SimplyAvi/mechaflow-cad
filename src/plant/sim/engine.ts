@@ -3,10 +3,12 @@
  * raises signals every cycle, a signal past its warning level asks for maintenance, and a failure stops the station
  * until people put it right (actions.ts). Events at one time run in the order they were scheduled, and every draw
  * comes from the seeded source, so a run replays exactly. */
+import { annunciate, floodCheck, unshelve } from './alarms';
 import { checkFlowsheet } from './flowsheet';
 import { measureUnits, type BufferDef, type EquipmentDef, type FailureModeDef, type Measure, type PhaseDef, type PlantDefinition, type RoleId, type Seconds, type SignalDef, type SourceDef, type StationDef, type StationInput } from './model';
 import { seeded } from './random';
 import { ROLES } from './roles';
+import { checkTasks, disturbance, noteCause, restock, scheduleDisturbances, startTasks, taskDef, taskDone, workOf } from './upkeep';
 import { DOWN, type ActiveFault, type Alarm, type BatchPhase, type LogEntry, type SimEvent, type Simulation, type StationRun, type StationStatus, type Unit, type WorkOrder } from './state';
 
 const DEFAULT_CREW = { acknowledge: 30, dispatch: 60, travel: 240, lockout: 120, verify: 180, approve: 60, reset: 20, release: 600 };
@@ -40,9 +42,37 @@ export function checkDefinition(def: PlantDefinition): string[] {
       for (const routine of equipment.routines ?? []) {
         if (!signals.has(routine.lowers.signal)) problems.push(`${station.id}/${equipment.id}: routine ${routine.id} lowers a signal its equipment does not have.`);
       }
+      problems.push(...checkUpkeep(def, station, equipment));
     }
   }
+  const stations = new Set(def.stations.map(station => station.id));
+  for (const disturbance of def.disturbances ?? []) {
+    for (const station of disturbance.stations) if (!stations.has(station)) problems.push(`Disturbance ${disturbance.id} names station "${station}", which the plant does not have.`);
+    if (!(disturbance.everyHours > 0)) problems.push(`Disturbance ${disturbance.id} needs a mean time between two of them.`);
+  }
   problems.push(...checkBalance(def), ...checkMachines(def), ...checkFlowsheet(def));
+  return problems;
+}
+
+/** What is wrong with a piece of equipment's alarm levels, planned tasks and the spare parts its work names. */
+function checkUpkeep(def: PlantDefinition, station: StationDef, equipment: EquipmentDef): string[] {
+  const problems: string[] = [];
+  const at = `${station.id}/${equipment.id}`;
+  const spares = new Set((def.spares ?? []).map(spare => spare.id));
+  const signals = new Set((equipment.signals ?? []).map(signal => signal.id));
+  for (const signal of equipment.signals ?? []) {
+    if (signal.alarm !== undefined && !(signal.alarm > signal.warn && signal.alarm < signal.limit)) problems.push(`${at}: the alarm level of ${signal.id} must lie between its warning and its limit.`);
+  }
+  for (const mode of equipment.failureModes) {
+    if (mode.repair.part && !spares.has(mode.repair.part)) problems.push(`${at}: mode ${mode.id} uses spare part "${mode.repair.part}", which the plant's store does not list.`);
+    if (mode.cause === 'jam' && mode.repair.by !== 'operator') problems.push(`${at}: jam ${mode.id} is cleared at the cell, so its repair is an operator's.`);
+  }
+  for (const task of equipment.tasks ?? []) {
+    if (equipment.failureModes.some(mode => mode.id === task.id)) problems.push(`${at}: task ${task.id} has the id of one of its failure modes.`);
+    if (!(task.every.hours! > 0) && !(task.every.cycles! > 0)) problems.push(`${at}: task ${task.id} needs an interval in running hours or cycles.`);
+    if (task.part && !spares.has(task.part)) problems.push(`${at}: task ${task.id} uses spare part "${task.part}", which the plant's store does not list.`);
+    for (const signal of task.resets ?? []) if (!signals.has(signal)) problems.push(`${at}: task ${task.id} resets a signal its equipment does not have.`);
+  }
   return problems;
 }
 
@@ -198,10 +228,19 @@ export const equipmentDef = (sim: Simulation, station: string, id: string): Equi
   return found;
 };
 
+/** A failure mode by its id. A planned task is read the same way, as work with a name and a repair, so a work order
+ * for either is handled by one loop. */
 export const modeDef = (sim: Simulation, station: string, equipment: string, id: string): FailureModeDef => {
-  const found = equipmentDef(sim, station, equipment).failureModes.find(mode => mode.id === id);
-  if (!found) throw new Error(`No failure mode ${id} on ${station}/${equipment}`);
-  return found;
+  const item = equipmentDef(sim, station, equipment);
+  const found = item.failureModes.find(mode => mode.id === id);
+  if (found) return found;
+  const task = taskDef(item, id);
+  if (!task) throw new Error(`No failure mode ${id} on ${station}/${equipment}`);
+  return {
+    id: task.id, name: task.name, cause: 'wear', effect: 'stop', priority: 'low',
+    repair: { minutes: task.minutes, by: 'maintenance', steps: task.steps, lockout: task.lockout, part: task.part, resets: task.resets },
+    basis: task.basis,
+  };
 };
 
 const capacity = (sim: Simulation, buffer: string): number => indexOf(sim.def).buffers.get(buffer)!.capacity;
@@ -305,7 +344,7 @@ function topUpSources(sim: Simulation, buffer: string): void {
 
 function emptyTime(): Record<StationStatus, Seconds> {
   return {
-    'in-repair': 0, 'locked-out': 0, 'safety-stop': 0, faulted: 0, 'awaiting-restart': 0, held: 0, routine: 0,
+    'in-repair': 0, 'locked-out': 0, 'safety-stop': 0, faulted: 0, tripped: 0, 'awaiting-restart': 0, held: 0, routine: 0,
     'planned-stop': 0, paused: 0, working: 0, blocked: 0, starved: 0,
   };
 }
@@ -314,11 +353,13 @@ function newStationRun(sim: Simulation, station: StationDef): StationRun {
   const run: StationRun = {
     id: station.id, current: null, cycleEndsAt: null, frozenLeft: null, cycleToken: 0, step: null, waitingSince: null,
     batch: null, material: 0, taken: {}, out: [], held: false, fault: null,
-    guardOpen: false, safetyLatched: false, needsRestart: false, locks: [], repair: null, awaitingApproval: false,
+    guardOpen: false, safetyLatched: false, needsRestart: false, tripped: null, locks: [], repair: null, awaitingApproval: false,
     paused: false, planned: false, routine: null, cycles: 0, runningSeconds: 0, workingSince: null, nextFailure: {},
-    signals: {}, warned: [], sinceRoutine: {}, status: 'starved', since: 0, statuses: [{ status: 'starved', at: 0 }], gapSince: null, time: emptyTime(), made: 0, madeBad: 0,
+    signals: {}, warned: [], alarmed: [], readAt: 0, tasksDone: {}, cause: null, causeSince: 0, causeTime: {},
+    sinceRoutine: {}, status: 'starved', since: 0, gapSince: null, time: emptyTime(), made: 0, madeBad: 0,
     rejected: 0, reworked: 0,
   };
+  startTasks(run, station);
   for (const equipment of station.equipment) {
     for (const signal of equipment.signals ?? []) run.signals[key(equipment.id, signal.id)] = signal.initial ?? signal.start;
     for (const routine of equipment.routines ?? []) run.sinceRoutine[key(equipment.id, routine.id)] = 0;
@@ -349,7 +390,8 @@ export function createSimulation(def: PlantDefinition, options: SimulationOption
     log: [], trends: {}, finished: [], batches: [], supplied: {}, shipped: 0, counters: {},
     simulated: new Set(options.simulated ?? ROLES),
     crewTimes: { ...DEFAULT_CREW, ...def.crew }, planned: new Set(), lineDown: { seconds: 0, since: null },
-    areaDown: Object.fromEntries(def.areas.map(area => [area.id, { seconds: 0, since: null }])),
+    stock: Object.fromEntries((def.spares ?? []).map(spare => [spare.id, spare.stock])), onOrder: [],
+    flood: { since: null, recent: [], floods: 0, heldBack: 0 },
   };
   for (const buffer of def.buffers) sim.buffers[buffer.id] = { id: buffer.id, units: [] };
   for (const buffer of def.buffers) if (buffer.initial) fill(sim, buffer.id, buffer.initial, unitNameFor(def, buffer.id));
@@ -358,6 +400,7 @@ export function createSimulation(def: PlantDefinition, options: SimulationOption
   for (const fault of def.scenario ?? []) {
     schedule(sim, { at: fault.at, kind: 'scenario', station: fault.station, equipment: fault.equipment, mode: fault.mode });
   }
+  scheduleDisturbances(sim);
   for (const station of def.stations) tryStart(sim, station.id);
   refreshAll(sim);
   return sim;
@@ -374,7 +417,9 @@ const canStart = (run: StationRun): boolean =>
 export function statusOf(run: StationRun): StationStatus {
   if (run.repair) return 'in-repair';
   if (run.locks.length) return 'locked-out';
-  if (run.guardOpen || run.safetyLatched || run.needsRestart) return 'safety-stop';
+  if (run.guardOpen || run.safetyLatched) return 'safety-stop';
+  if (run.tripped) return 'tripped';
+  if (run.needsRestart) return 'safety-stop';
   if (run.fault) return 'faulted';
   if (run.awaitingApproval) return 'awaiting-restart';
   if (run.held) return 'held';
@@ -423,6 +468,7 @@ export function refreshAll(sim: Simulation): void {
     const waiting = statusOf(run);
     const status = waiting === 'starved' && run.step === null && awaitsRoom(sim, run.id) ? 'blocked' : waiting;
     anyDown ||= DOWN.has(status);
+    noteCause(sim, run, status);
     if (status === run.status) continue;
     run.time[run.status] += sim.now - run.since;
     if (DOWN.has(status) !== DOWN.has(run.status)) {
@@ -452,6 +498,7 @@ export const statusNames: Readonly<Record<StationStatus, string>> = {
   'locked-out': 'locked out',
   'safety-stop': 'in a safety stop',
   faulted: 'stopped by a fault',
+  tripped: 'tripped, waiting for a restart',
   'awaiting-restart': 'waiting for restart approval',
   held: 'held for quality',
   routine: 'running a routine',
@@ -615,6 +662,9 @@ function stepEnd(sim: Simulation, id: string): boolean {
   }
   stopClock(sim, run);
   run.cycleEndsAt = null;
+  // A long batch is read at each step, so its readings trend and warn inside the batch; it fails only at a cycle's end.
+  readSignals(sim, def, run, false);
+  checkTasks(sim, def);
   run.step += 1;
   startStep(sim, def, run, plan);
   return true;
@@ -714,20 +764,34 @@ function finish(sim: Simulation, unit: Unit, sink: string): void {
   log(sim, { kind: good ? 'finished' : 'escaped', text: good ? `${unit.name} finished.` : `${unit.name} left the plant with ${unit.defects.map(defect => defect.name).join(', ')}.` });
 }
 
-function riseSignals(sim: Simulation, def: StationDef, run: StationRun): Array<{ equipment: EquipmentDef; signal: SignalDef }> {
-  const crossed: Array<{ equipment: EquipmentDef; signal: SignalDef }> = [];
+/** The least simulated time between two points of a trend, so a machine that makes two units a second keeps a
+ * trend a person can read and not one point a unit. */
+const TREND_SECONDS = 30;
+/** The least running time between two readings of the signals that rise by the hour. */
+const READ_SECONDS = 60;
+
+/** Reads every signal of a station: each rises by its share for the cycle that ended and for the hours run since the
+ * last reading. Raises the warning and the alarm of each signal that crossed its level. */
+function readSignals(sim: Simulation, def: StationDef, run: StationRun, cycle: boolean): void {
+  const ran = run.runningSeconds - run.readAt;
+  const hourly = ran >= READ_SECONDS;
+  if (hourly) run.readAt = run.runningSeconds;
   for (const equipment of def.equipment) {
     for (const signal of equipment.signals ?? []) {
+      const rise = (cycle ? signal.risePerCycle : 0) + (hourly && signal.risePerHour ? signal.risePerHour * ran / 3600 : 0);
+      // A signal that rises by the cycle alone is read at every cycle's end, as its trend expects; one that rises by
+      // the hour only when there is an hour's share to add.
+      if (rise === 0 && (!cycle || signal.risePerHour !== undefined)) continue;
       const signalKey = key(equipment.id, signal.id);
       const spread = signal.noise ? signal.noise * (2 * sim.random.next() - 1) : 0;
-      const value = Math.min(signal.limit, run.signals[signalKey] + signal.risePerCycle * (1 + spread));
+      const value = Math.min(signal.limit, run.signals[signalKey] + rise * (1 + spread));
       run.signals[signalKey] = value;
-      const trendKey = key(def.id, signalKey);
-      (sim.trends[trendKey] ??= []).push([sim.now, value]);
-      if (value >= signal.warn && !run.warned.includes(signalKey)) crossed.push({ equipment, signal });
+      const trend = (sim.trends[key(def.id, signalKey)] ??= []);
+      if (!trend.length || sim.now - trend[trend.length - 1][0] >= TREND_SECONDS) trend.push([sim.now, value]);
+      if (value >= signal.warn && !run.warned.includes(signalKey)) warn(sim, def, equipment, signal);
+      if (signal.alarm !== undefined && value >= signal.alarm && !run.alarmed.includes(signalKey)) alarmLevel(sim, def, equipment, signal);
     }
   }
-  return crossed;
 }
 
 /** The share of units a station makes bad now: its own rate, and more from each wear mode of effect `defects` past warn. */
@@ -755,8 +819,8 @@ function cycleEnd(sim: Simulation, id: string): void {
   run.current = null;
   run.cycles += 1;
 
-  const crossed = riseSignals(sim, def, run);
-  for (const { equipment, signal } of crossed) warn(sim, def, equipment, signal);
+  readSignals(sim, def, run, true);
+  checkTasks(sim, def);
 
   const material = run.material;
   run.material = 0;
@@ -885,10 +949,11 @@ function routineEnd(sim: Simulation, event: SimEvent): void {
   resume(sim, event.station!);
 }
 
-export function raiseAlarm(sim: Simulation, alarm: Omit<Alarm, 'id' | 'at' | 'active' | 'acknowledged' | 'clearedAt'>): Alarm {
-  const raised: Alarm = { ...alarm, id: `A-${serial(nextId(sim, 'alarm'))}`, at: sim.now, active: true, acknowledged: null, clearedAt: null };
+export function raiseAlarm(sim: Simulation, alarm: Omit<Alarm, 'id' | 'at' | 'active' | 'acknowledged' | 'clearedAt' | 'shelved' | 'heldBack'>): Alarm {
+  const raised: Alarm = { ...alarm, id: `A-${serial(nextId(sim, 'alarm'))}`, at: sim.now, active: true, acknowledged: null, clearedAt: null, shelved: null, heldBack: false };
   sim.alarms.push(raised);
   log(sim, { kind: 'alarm', station: alarm.station, text: `${alarm.priority} alarm: ${alarm.text}` });
+  annunciate(sim, raised);
   return raised;
 }
 
@@ -928,6 +993,25 @@ function warn(sim: Simulation, def: StationDef, equipment: EquipmentDef, signal:
       next: mode.effect === 'defects'
         ? `Plan "${mode.repair.steps[0] ?? mode.name}" soon: ${(mode.defect ?? mode.name).toLowerCase()} defects start past its warning level and grow as it nears its limit of ${signal.limit} ${signal.unit}.`
         : `Send a technician while it still runs: it stops at ${signal.limit} ${signal.unit}.`,
+    });
+  }
+}
+
+/** A signal has passed its alarm level: the work its warning asked for is due now, and says so at a higher priority. */
+function alarmLevel(sim: Simulation, def: StationDef, equipment: EquipmentDef, signal: SignalDef): void {
+  const run = sim.stations[def.id];
+  run.alarmed.push(key(equipment.id, signal.id));
+  const value = run.signals[key(equipment.id, signal.id)];
+  log(sim, { kind: 'warning', station: def.id, text: `${def.name}, ${equipment.name}: ${signal.name} reached ${round(value)} ${signal.unit}, past its alarm level of ${signal.alarm}.` });
+  for (const mode of equipment.failureModes.filter(candidate => candidate.signal === signal.id)) {
+    const order = openOrderFor(sim, def.id, equipment.id, mode.id);
+    order?.history.push({ at: sim.now, text: `${signal.name} passed its alarm level of ${signal.alarm} ${signal.unit}: do it now.` });
+    raiseAlarm(sim, {
+      station: def.id, equipment: equipment.id, priority: 'medium', kind: 'warning', workOrder: order?.id,
+      text: `${equipment.name}: ${signal.name.toLowerCase()} ${round(value)} ${signal.unit}, past its alarm level of ${signal.alarm} (limit ${signal.limit}).`,
+      next: mode.effect === 'defects'
+        ? `Stop for "${mode.repair.steps[0] ?? mode.name}" at the next gap: ${(mode.defect ?? mode.name).toLowerCase()} defects are growing.`
+        : `Send a technician now: it stops at ${signal.limit} ${signal.unit}.`,
     });
   }
 }
@@ -975,12 +1059,13 @@ function repairEnd(sim: Simulation, event: SimEvent): void {
   const run = sim.stations[event.station!];
   if (!run.repair || run.repair.workOrder !== event.workOrder) return;
   const order = sim.workOrders.find(candidate => candidate.id === event.workOrder)!;
-  const mode = modeDef(sim, order.station, order.equipment, order.mode);
-  for (const signalId of mode.repair.resets ?? []) {
+  for (const signalId of workOf(sim, order).resets ?? []) {
     const signal = equipmentDef(sim, order.station, order.equipment).signals!.find(candidate => candidate.id === signalId)!;
     run.signals[key(order.equipment, signalId)] = signal.start;
     run.warned = run.warned.filter(warned => warned !== key(order.equipment, signalId));
+    run.alarmed = run.alarmed.filter(alarmed => alarmed !== key(order.equipment, signalId));
   }
+  if (order.kind === 'planned') taskDone(sim, order);
   const person = run.repair.person;
   run.repair = null;
   if (run.fault?.workOrder === order.id) run.fault = null;
@@ -998,7 +1083,7 @@ function arrive(sim: Simulation, event: SimEvent): void {
   order.state = 'on-site';
   order.history.push({ at: sim.now, text: 'Technician arrived.', person: order.assignee ?? undefined, stage: 'on-site' });
   // A repair asked for by a warning waits for the cycle under way, then the station stops for it.
-  if (order.kind === 'predictive') {
+  if (order.kind === 'predictive' || order.kind === 'planned') {
     const run = sim.stations[order.station];
     run.planned = true;
     order.stoppedAt ??= run.cycleEndsAt ?? sim.now;
@@ -1018,6 +1103,10 @@ export function processEvent(sim: Simulation, event: SimEvent): void {
     case 'repair-end': repairEnd(sim, event); break;
     case 'arrive': arrive(sim, event); break;
     case 'scenario': fail(sim, event.station!, event.equipment!, event.mode!, true); break;
+    case 'unshelve': unshelve(sim, event); break;
+    case 'restock': restock(sim, event); break;
+    case 'disturbance': disturbance(sim, event); break;
+    case 'flood-check': floodCheck(sim); break;
     case 'crew': break;
   }
 }

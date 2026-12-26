@@ -44,6 +44,9 @@ export interface BufferDef {
   area?: string;
   /** What it holds when the shift starts. */
   initial?: number;
+  /** A station that waits only for this buffer is down for this reason and not starved: the token a cleaning hands
+   * back, which the vessel waits for while it is cleaned. */
+  waitIs?: 'cleaning';
   /** Kilograms per litre of what it holds, for a tank measured in kilograms, so its volume can be shown too. */
   density?: number;
 }
@@ -69,10 +72,14 @@ export interface SignalDef {
   initial?: number;
   /** Past this the machine asks for maintenance. */
   warn: number;
+  /** Between the warning and the limit: past this the reading is in alarm, and the work it asked for is due now. */
+  alarm?: number;
   /** At this the failure mode that reads it happens. */
   limit: number;
   /** How much it rises each cycle. */
   risePerCycle: number;
+  /** How much it rises each running hour, for wear that follows time under load and not the count of units. */
+  risePerHour?: number;
   /** Spread of each rise, as a fraction of it, so two machines of one kind do not wear in step. */
   noise?: number;
   basis: Basis;
@@ -89,6 +96,9 @@ export interface RepairDef {
   steps: string[];
   /** A spare the repair uses, if any. */
   spare?: string;
+  /** The stocked spare part it uses, by its id in the plant's `spares`: one is taken from stock when the repair
+   * starts, and the repair waits while there is none. */
+  part?: string;
   /** Signals the repair returns to their start value. */
   resets?: string[];
   /** Whether the machine must be locked out first. A jam cleared through an interlocked guard is not. */
@@ -119,7 +129,89 @@ export interface FailureModeDef {
   defect?: string;
   priority: AlarmPriority;
   repair: RepairDef;
+  /** Its ISO 14224 failure mode code, such as VIB or ELP, where one fits. */
+  code?: string;
+  /** What the technician finds when looking for the cause, in a sentence. */
+  finding?: string;
   basis?: Basis;
+}
+
+/** Why a planned task stops the station, for the downtime figures. */
+export type TaskKind = 'maintenance' | 'calibration' | 'cleaning';
+
+/**
+ * Planned maintenance on a piece of equipment, due by a counter and not by a reading: every so many running hours
+ * or cycles, whichever comes first. When it falls due the plant raises a planned work order, and the station stops
+ * for it once a technician is there.
+ */
+export interface PlannedTaskDef {
+  id: string;
+  name: string;
+  kind?: TaskKind;
+  every: { hours?: number; cycles?: number };
+  /** What its counters read when the shift starts, on a machine that has run since the task was last done. */
+  done?: { hours?: number; cycles?: number };
+  minutes: number;
+  steps: string[];
+  lockout: boolean;
+  part?: string;
+  /** Signals the task returns to their start value. */
+  resets?: string[];
+  basis: Basis;
+}
+
+/** A spare part kept in the plant's store. */
+export interface SpareDef {
+  id: string;
+  name: string;
+  /** How many are on the shelf when the shift starts. */
+  stock: number;
+  /** At or under this many, more are ordered. */
+  reorderAt: number;
+  /** How many one order brings. */
+  orderQuantity: number;
+  /** Minutes from the order to the part on the shelf. */
+  leadMinutes: number;
+  basis?: Basis;
+}
+
+/** Something from outside that stops several stations at once, such as a dip in the supply voltage that trips their
+ * drives. Each stopped station needs a person to restart it; nothing is broken. */
+export interface DisturbanceDef {
+  id: string;
+  name: string;
+  /** Mean hours of the shift's clock between two of them. */
+  everyHours: number;
+  /** The stations it stops. */
+  stations: string[];
+  priority: AlarmPriority;
+  /** What each stopped station's alarm says happened, such as "its drive tripped on a voltage dip". */
+  says: string;
+  basis: Basis;
+}
+
+/** How a plant handles its alarms, after ISA-18.2. */
+export interface AlarmRules {
+  /** More than this many new alarms inside the window is a flood; ISA-18.2 gives ten in ten minutes for one operator. */
+  floodCount: number;
+  floodSeconds: Seconds;
+  /** The flood is over once the window holds fewer than this many. */
+  floodEndCount: number;
+  /** The longest an alarm may be shelved, in minutes. */
+  shelveMaxMinutes: number;
+  /** Priorities that may not be shelved. */
+  neverShelve: AlarmPriority[];
+  basis: Basis;
+}
+
+/** The extra steps a plant asks of a repair before the machine runs again. Each is a step someone takes and signs. */
+export interface RepairChecks {
+  /** After the lock goes on, the technician tries to start the machine and releases stored energy before touching it. */
+  zeroEnergy?: boolean;
+  /** The technician finds and records the cause before repairing. */
+  findCause?: boolean;
+  /** An operator signs the tested machine off before its restart can be approved. */
+  signOff?: boolean;
 }
 
 /** Something the machine does on its own every so many cycles that keeps wear down: tip dressing, a nozzle wipe, a rinse. */
@@ -149,6 +241,7 @@ export interface EquipmentDef {
   signals?: SignalDef[];
   failureModes: FailureModeDef[];
   routines?: RoutineDef[];
+  tasks?: PlannedTaskDef[];
 }
 
 /** How a station's working space keeps people safe while its machines move. */
@@ -397,6 +490,12 @@ export interface PlantDefinition {
   crew?: Partial<CrewTimes>;
   /** Failures set for this plant's training run. */
   scenario?: ScenarioFault[];
+  /** The spare parts in the store. */
+  spares?: SpareDef[];
+  disturbances?: DisturbanceDef[];
+  /** Alarm shelving and flood handling; without it alarms are neither shelved nor held back. */
+  alarmRules?: AlarmRules;
+  repairChecks?: RepairChecks;
   /** Every machine's data sheet. */
   machines?: DataSheet[];
   /** The plant as a process flow drawing, for a plant that is read by its tanks and pipes. */
