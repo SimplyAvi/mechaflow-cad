@@ -499,7 +499,11 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
     const technician = order.assignee ?? undefined;
     switch (order.state) {
       case 'requested':
-        steps.push({ action: 'dispatch', target, roles: rolesFor('dispatch'), text: `Send a technician to ${station} (${order.id})`, after: times.dispatch });
+        steps.push({
+          action: 'dispatch', target, roles: rolesFor('dispatch'), text: `Send a technician to ${station} (${order.id})`,
+          // Work that can wait is left for its planned time, counted from when it was asked for.
+          after: order.kind !== 'corrective' && !order.urgent ? Math.max(times.dispatch, order.createdAt + (times.planned ?? 0) - sim.now) : times.dispatch,
+        });
         break;
       case 'on-site':
         if (run.cycleEndsAt === null) steps.push({ action: 'lock', target, roles: ['maintenance'], person: technician, text: `Lock out ${station}`, after: times.lockout });

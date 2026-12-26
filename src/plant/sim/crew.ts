@@ -21,7 +21,13 @@ const freeTechnician = (sim: Simulation): PersonDef | undefined =>
 
 /** Schedules each step the crew should take and has not planned yet. */
 export function planCrew(sim: Simulation): void {
-  for (const step of pendingSteps(sim)) {
+  // Steps planned for the same moment are taken in this order, so a breakdown and work a reading's alarm level calls
+  // for get the free technician before work that can wait.
+  const canWait = (step: PendingStep): number => {
+    const order = step.action === 'dispatch' ? sim.workOrders.find(candidate => candidate.id === step.target.workOrder) : undefined;
+    return order && order.kind !== 'corrective' && order.kind !== 'jam' && !order.urgent ? 1 : 0;
+  };
+  for (const step of [...pendingSteps(sim)].sort((a, b) => canWait(a) - canWait(b))) {
     if (waitsForPerson(sim, step)) continue;
     const key = stepKey(step);
     if (sim.planned.has(key)) continue;
@@ -43,11 +49,12 @@ export function planCrew(sim: Simulation): void {
 export function performCrew(sim: Simulation, event: SimEvent): void {
   const step = event.crew!;
   sim.planned.delete(step.key);
-  // The crew takes a step only while planCrew would still offer it. Since it was planned, someone may have taken it
-  // (trying it again would only log a refusal for work that is done), or the person at the screen may have switched to
-  // a role that may take it, which leaves it to them. This is checked when the step comes due rather than at the
-  // switch, because a step blocked at the switch may be offered again before it comes due, and is then the person's.
-  const offered = pendingSteps(sim).find(pending => stepKey(pending) === step.key);
-  if (!offered || waitsForPerson(sim, offered)) return;
-  act(sim, step.person, step.action, { station: step.station, alarm: step.alarm, workOrder: step.workOrder, technician: step.technician });
+  let technician = step.technician;
+  // The technician chosen when the step was planned may have taken another job since: send whoever is free now, and
+  // when nobody is, leave the step to be planned again.
+  if (step.action === 'dispatch' && technician && jobOf(sim, technician)) {
+    technician = freeTechnician(sim)?.id;
+    if (!technician) return;
+  }
+  act(sim, step.person, step.action, { station: step.station, alarm: step.alarm, workOrder: step.workOrder, technician });
 }

@@ -127,6 +127,8 @@ export interface StationRun {
   warned: string[];
   /** Signals past their alarm level that have already raised their alarm. */
   alarmed: string[];
+  /** Signals a repair has returned to their start value since the shift began. */
+  renewed: string[];
   /** Running seconds at which the signals that rise by the hour were last read. */
   readAt: Seconds;
   /** Running seconds and cycles at which each planned task was last done, by `equipment/task`. */
@@ -200,6 +202,8 @@ export interface WorkOrderEntry {
 
 export interface WorkOrder {
   id: string;
+  /** Set when a reading passes its alarm level: work that could wait for a gap is now due at once. */
+  urgent?: boolean;
   /** `planned` is a task due by its counter; its `mode` is the task's id. */
   kind: 'corrective' | 'predictive' | 'jam' | 'planned';
   station: string;

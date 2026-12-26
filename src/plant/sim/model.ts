@@ -76,6 +76,9 @@ export interface SignalDef {
   alarm?: number;
   /** At this the failure mode that reads it happens. */
   limit: number;
+  /** The rates once a repair has returned the reading to its start value, where they differ: a new part wears at its
+   * life's pace, while the one the shift began with may be at its end. */
+  renewed?: { risePerCycle?: number; risePerHour?: number };
   /** A reading that falls toward trouble, such as a flow or a vacuum: its warning lies below its healthy value, its
    * alarm below that and its limit lowest, and what it "rises" by each cycle or hour is how much it falls. */
   falls?: boolean;
@@ -457,6 +460,9 @@ export interface CrewTimes {
   approve: Seconds;
   reset: Seconds;
   release: Seconds;
+  /** How long work that can wait (asked for by a warning, or due by a counter) is left before a technician is sent,
+   * so it can be done in a gap; `dispatch` when not given. Work a reading's alarm level calls for is sent at once. */
+  planned?: Seconds;
 }
 
 /** A failure the plant is told to have at a set time, for a drill, a test or a film, instead of waiting for chance. */

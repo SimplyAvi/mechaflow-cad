@@ -355,7 +355,7 @@ function newStationRun(sim: Simulation, station: StationDef): StationRun {
     batch: null, material: 0, taken: {}, out: [], held: false, fault: null,
     guardOpen: false, safetyLatched: false, needsRestart: false, tripped: null, locks: [], repair: null, awaitingApproval: false,
     paused: false, planned: false, routine: null, cycles: 0, runningSeconds: 0, workingSince: null, nextFailure: {},
-    signals: {}, warned: [], alarmed: [], readAt: 0, tasksDone: {}, cause: null, causeSince: 0, causeTime: {},
+    signals: {}, warned: [], alarmed: [], renewed: [], readAt: 0, tasksDone: {}, cause: null, causeSince: 0, causeTime: {},
     sinceRoutine: {}, status: 'starved', since: 0, gapSince: null, time: emptyTime(), made: 0, madeBad: 0,
     rejected: 0, reworked: 0,
   };
@@ -480,16 +480,16 @@ export function refreshAll(sim: Simulation): void {
     run.since = sim.now;
     run.statuses.push({ status, at: sim.now });
   }
-  // The line is down while some station is stopped and no station at the end of the line is working. Which stop holds
+  // The line is down while some station is stopped and no station at the end of the line is working; a plant that
+  // counts pieces is read at the station that makes them, since its last station only works once a pallet. Which stop holds
   // the end up is not traced, so a stop the buffers ride through still counts whenever the end of the line waits, even
   // for its usual gap between units. The end of the line waiting with nothing stopped is lost speed instead.
-  const notWorking = (stations: StationDef[]): boolean => stations.every(station => sim.stations[station.id].status !== 'working');
-  tally(anyDown && notWorking(endStations(sim)), sim.lineDown, sim.now);
-  // A shop is down by the same rule, on its own stations and the ones its work leaves it from. A shop that waits on
-  // another shop's stop is starved or blocked, not down, so the stop counts against the shop it is in.
-  for (const area of sim.def.areas) {
-    const stopped = sim.def.stations.some(station => station.area === area.id && DOWN.has(sim.stations[station.id].status));
-    tally(stopped && notWorking(exitsOf(sim, area.id)), sim.areaDown[area.id], sim.now);
+  const pace = sim.def.product.piece ? [sim.stations[sim.def.product.piece.station]] : endStations(sim).map(station => sim.stations[station.id]);
+  const down = anyDown && pace.every(run => run.status !== 'working');
+  if (down && sim.lineDown.since === null) sim.lineDown.since = sim.now;
+  if (!down && sim.lineDown.since !== null) {
+    sim.lineDown.seconds += sim.now - sim.lineDown.since;
+    sim.lineDown.since = null;
   }
 }
 
@@ -781,11 +781,12 @@ function readSignals(sim: Simulation, def: StationDef, run: StationRun, cycle: b
   if (hourly) run.readAt = run.runningSeconds;
   for (const equipment of def.equipment) {
     for (const signal of equipment.signals ?? []) {
-      const rise = (cycle ? signal.risePerCycle : 0) + (hourly && signal.risePerHour ? signal.risePerHour * ran / 3600 : 0);
+      const signalKey = key(equipment.id, signal.id);
+      const rates = signal.renewed && run.renewed.includes(signalKey) ? { ...signal, ...signal.renewed } : signal;
+      const rise = (cycle ? rates.risePerCycle : 0) + (hourly && rates.risePerHour ? rates.risePerHour * ran / 3600 : 0);
       // A signal that rises by the cycle alone is read at every cycle's end, as its trend expects; one that rises by
       // the hour only when there is an hour's share to add.
       if (rise === 0 && (!cycle || signal.risePerHour !== undefined)) continue;
-      const signalKey = key(equipment.id, signal.id);
       const spread = signal.noise ? signal.noise * (2 * sim.random.next() - 1) : 0;
       const moved = rise * (1 + spread);
       const value = signal.falls ? Math.max(signal.limit, run.signals[signalKey] - moved) : Math.min(signal.limit, run.signals[signalKey] + moved);
@@ -1009,7 +1010,13 @@ function alarmLevel(sim: Simulation, def: StationDef, equipment: EquipmentDef, s
   log(sim, { kind: 'warning', station: def.id, text: `${def.name}, ${equipment.name}: ${signal.name} reached ${round(value)} ${signal.unit}, past its alarm level of ${signal.alarm}.` });
   for (const mode of equipment.failureModes.filter(candidate => candidate.signal === signal.id)) {
     const order = openOrderFor(sim, def.id, equipment.id, mode.id);
-    order?.history.push({ at: sim.now, text: `${signal.name} passed its alarm level of ${signal.alarm} ${signal.unit}: do it now.` });
+    if (order && !order.urgent) {
+      order.urgent = true;
+      order.history.push({ at: sim.now, text: `${signal.name} passed its alarm level of ${signal.alarm} ${signal.unit}: do it now.` });
+      // The crew had planned to send someone later; that plan is dropped so the next one sends them now.
+      const planned = `dispatch:${order.id}`;
+      if (sim.planned.delete(planned)) sim.queue = sim.queue.filter(event => event.crew?.key !== planned);
+    }
     raiseAlarm(sim, {
       station: def.id, equipment: equipment.id, priority: 'medium', kind: 'warning', workOrder: order?.id,
       text: `${equipment.name}: ${signal.name.toLowerCase()} ${round(value)} ${signal.unit}, past its alarm level of ${signal.alarm} (limit ${signal.limit}).`,
@@ -1068,6 +1075,18 @@ function repairEnd(sim: Simulation, event: SimEvent): void {
     run.signals[key(order.equipment, signalId)] = signal.start;
     run.warned = run.warned.filter(warned => warned !== key(order.equipment, signalId));
     run.alarmed = run.alarmed.filter(alarmed => alarmed !== key(order.equipment, signalId));
+    if (!run.renewed.includes(key(order.equipment, signalId))) run.renewed.push(key(order.equipment, signalId));
+  }
+  // Work a reading had asked for and nobody has started is done by this repair when it renewed that reading's part.
+  const resets = workOf(sim, order).resets ?? [];
+  for (const other of sim.workOrders) {
+    if (other === order || other.state !== 'requested' || other.station !== order.station || other.equipment !== order.equipment) continue;
+    const signal = equipmentDef(sim, other.station, other.equipment).failureModes.find(mode => mode.id === other.mode)?.signal;
+    if (!signal || !resets.includes(signal)) continue;
+    other.state = 'closed';
+    other.closedAt = sim.now;
+    other.history.push({ at: sim.now, text: `Done with ${order.id}, which renewed the part.` });
+    for (const alarm of sim.alarms.filter(candidate => candidate.workOrder === other.id)) clearAlarm(sim, alarm);
   }
   if (order.kind === 'planned') taskDone(sim, order);
   const person = run.repair.person;
