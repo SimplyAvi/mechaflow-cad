@@ -1,12 +1,12 @@
 /* The overseer's tablet for the hip assist, beside the simulated wearer: which scenario plays, play and the time, each
- * cord's pull and state, how much of their own strength the wearer is using, the presses the wearer or the overseer can
- * make, and every alert the monitor has raised with who puts it right and how. An alert stays open until it is put right:
+ * cord's pull and state, how much of their own strength the wearer is using, who is pressing and the presses that role may
+ * make (standard.ts ROLES), and every alert the monitor has raised with who puts it right and how. An alert stays open until it is put right:
  * a cord let go or with its link open by hooking it back on, anything else by a technician's sign-off. Under reduced
  * motion only the slider moves it. */
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import '../measure.css';
 import './hips.css';
-import { REPAIRS } from './standard';
+import { REPAIRS, ROLES } from './standard';
 import { refusedHook, type Played, type Press, type Scenario, type ScenarioId, type Shown } from './scenarios';
 import { CORD_WORDS, HOOKED_ON_CLOSES, type Alert } from './suit';
 
@@ -24,6 +24,8 @@ export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, r
   onChoose: (id: ScenarioId) => void; onPlay: (on: boolean) => void; onSeek: (seconds: number) => void; onPress: (kind: Press['kind']) => void; onClose: () => void;
 }) {
   const id = useId();
+  const [role, setRole] = useState(ROLES[0]!.role);
+  const may = (kind: Press['kind']) => ROLES.find(item => item.role === role)!.presses.includes(kind);
   const { scenario, duration } = played;
   const live = scenario.live;
   const steady = shown.state.includes('steady');
@@ -66,13 +68,19 @@ export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, r
       </div>
     </dl>
 
-    <div className="hips-bar-presses" role="group" aria-label="Wearer’s and overseer’s controls">
-      <button type="button" disabled={!live} onClick={() => onPress(steady ? 'steady-off' : 'steady-on')}>{steady ? 'Slide back to Rise' : 'Slide to Steady'}</button>
-      <button type="button" disabled={!live || off.length === 2} onClick={() => onPress('release')}>Pull the tabs</button>
-      <button type="button" disabled={!live || off.length === 0} onClick={() => onPress('rehook')}>Hook the cords on</button>
-      <button type="button" disabled={!live || !signable} onClick={() => onPress('repaired')}>Sign off the repair</button>
+    <label className="hips-bar-choose" htmlFor={`${id}-role`}>Pressed by</label>
+    <select id={`${id}-role`} value={role} onChange={event => setRole(event.target.value)}>
+      {ROLES.map(item => <option key={item.role} value={item.role}>{item.role}</option>)}
+    </select>
+    <div className="hips-bar-presses" role="group" aria-label="Controls">
+      <button type="button" disabled={!live || !may(steady ? 'steady-off' : 'steady-on')} onClick={() => onPress(steady ? 'steady-off' : 'steady-on')}>{steady ? 'Slide back to Rise' : 'Slide to Steady'}</button>
+      <button type="button" disabled={!live || !may('release') || off.length === 2} onClick={() => onPress('release')}>Pull the tabs</button>
+      <button type="button" disabled={!live || !may('rehook') || off.length === 0} onClick={() => onPress('rehook')}>Hook the cords on</button>
+      <button type="button" disabled={!live || !may('repaired') || !signable} onClick={() => onPress('repaired')}>Sign off the repair</button>
     </div>
     {!live && <p className="hips-bar-note">Played as the standard worked it: nothing can be pressed in it.</p>}
+    {live && ROLES.find(item => item.role === role)!.presses.length === 0 && <p className="hips-bar-note">The {role.toLowerCase()} presses nothing on the tablet.</p>}
+    {live && signable && !may('repaired') && <p className="hips-bar-note">Only a technician signs off a repair.</p>}
     {refused && <p className="hips-bar-note" role="status">Not hooked on: a cord hooks on only with its path short, sitting back with the legs stretched out.</p>}
 
     <section aria-label="Alerts" className="hips-bar-alerts">

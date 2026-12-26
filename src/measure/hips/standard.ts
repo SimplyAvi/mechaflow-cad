@@ -10,6 +10,7 @@ import {
 } from './design';
 import { SIT_LEAN } from './rise';
 import { GIVE_WAY_S } from './sim';
+import type { Press } from './scenarios';
 import { HOOK_ROOM_M, type Alert, type AlertId } from './suit';
 
 export type { Value, Decided, Table };
@@ -56,13 +57,13 @@ const THIRDS = ['', 'One third', 'Two thirds'];
 /** A band grade by its share of the fitted band's stiffness, which GRADES holds in thirds. */
 export const gradeLabel = (share: number) => share === 1 ? 'The band as fitted' : `${THIRDS[Math.round(share * 3)]} of its stiffness`;
 
-/** The roles that use the suit, and what each may see and do. */
-export const ROLES = [
-  { role: 'Wearer', sees: 'The slides and tabs by touch; the monitor’s buzz when it raises an alert.', may: 'Stand up and sit down; slide each cord to Steady and back; pull a tab to let a cord go; hook it back on.', not: 'Change a band or the fit.' },
-  { role: 'Overseer', sees: 'The tablet: each cord’s pull and slide, the alerts and the log, live.', may: 'Pull a tab when beside the wearer; hook a cord back on; refit a slipped strap to its marks; call for help.', not: 'Change a band grade or the fit; sign off a repair.' },
-  { role: 'Clinician', sees: 'All the overseer sees, the wearer’s strength tests and each day’s stand-ups, tries and alerts.', may: 'Teach the technique; fit the suit and mark the straps; set the band grade and the training plan.', not: 'Sign off a repair to a cord, band or link.' },
-  { role: 'Technician', sees: 'The log, the self-check, each band’s and link’s history.', may: 'Replace bands, ropes, links, straps and the coin cell; sign off a repair once the self-check passes.', not: 'Change the band grade or the training plan.' },
-] as const;
+/** The roles that use the suit, what each may see and do, and the presses on the tablet each may make. */
+export const ROLES: readonly { role: string; sees: string; may: string; not: string; presses: readonly Press['kind'][] }[] = [
+  { role: 'Wearer', sees: 'The slides and tabs by touch; the monitor’s buzz when it raises an alert.', may: 'Stand up and sit down; slide each cord to Steady and back; pull a tab to let a cord go; hook it back on.', not: 'Change a band or the fit.', presses: ['steady-on', 'steady-off', 'release', 'rehook'] },
+  { role: 'Overseer', sees: 'The tablet: each cord’s pull and slide, the alerts and the log, live.', may: 'Pull a tab when beside the wearer; hook a cord back on; refit a slipped strap to its marks; call for help.', not: 'Change a band grade or the fit; sign off a repair.', presses: ['release', 'rehook'] },
+  { role: 'Clinician', sees: 'All the overseer sees, the wearer’s strength tests and each day’s stand-ups, tries and alerts.', may: 'Teach the technique; fit the suit and mark the straps; set the band grade and the training plan.', not: 'Sign off a repair to a cord, band or link.', presses: [] },
+  { role: 'Technician', sees: 'The log, the self-check, each band’s and link’s history.', may: 'Replace bands, ropes, links, straps and the coin cell; sign off a repair once the self-check passes.', not: 'Change the band grade or the training plan.', presses: ['repaired'] },
+];
 
 /** What each alert looks like to the overseer, who puts it right, and how. */
 export const REPAIRS: Readonly<Record<AlertId, { shows: string; who: string; repair: string }>> = {

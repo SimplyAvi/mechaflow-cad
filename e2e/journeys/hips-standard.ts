@@ -163,6 +163,14 @@ const middling: Step = {
     await expect(alerts).toContainText('The left cord is carrying nothing');
     await expect(alerts).toContainText('Technician: Seat the rope back on its arcs');
     await page.screenshot({ path: context.outputPath('hips-cord-breaks.png') });
+    // Each role makes only its own presses: the overseer cannot sign off a repair, a technician can.
+    const pressedBy = tablet.getByRole('combobox', { name: 'Pressed by' });
+    await expect(pressedBy).toHaveValue('Wearer');
+    await pressedBy.selectOption('Overseer');
+    await expect(tablet.getByRole('button', { name: 'Sign off the repair' })).toBeDisabled();
+    await expect(tablet).toContainText('Only a technician signs off a repair.');
+    await pressedBy.selectOption('Technician');
+    await expect(tablet.getByRole('button', { name: 'Pull the tabs' })).toBeDisabled();
     await tablet.getByRole('button', { name: 'Sign off the repair' }).click();
     await expect(alerts).toContainText('signed off');
     await expect(alerts).not.toContainText('Technician: Seat the rope back on its arcs');

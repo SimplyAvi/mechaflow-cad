@@ -216,7 +216,7 @@ export const hipsAssist: Actions = {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
       await choose(page, 'stand-up');
-      await tablet(page).getByRole('group', { name: 'Wearer’s and overseer’s controls' }).hover();
+      await tablet(page).getByRole('group', { name: 'Controls' }).hover();
       await sentence(page, 1);
       await tablet(page).getByRole('button', { name: 'Pull the tabs' }).click();
       await cut(() => time(page).fill('0.3'));
@@ -239,6 +239,7 @@ export const hipsAssist: Actions = {
       await sentence(page, 2);
       await alerts(page).getByText('Technician: Seat the rope back on its arcs', { exact: false }).hover();
       await sentence(page, 3);
+      await tablet(page).getByRole('combobox', { name: 'Pressed by' }).selectOption('Technician');
       await said(page, 0.85);
       await tablet(page).getByRole('button', { name: 'Sign off the repair' }).click();
     },

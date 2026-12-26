@@ -11,7 +11,7 @@ Everything in it is simulated, on the [lifelike simulated body](lifelike-body.md
 
 **Hip standard** in the Body group of the Assembly tab, and **Open the hip assist standard** in the person panel, open it again.
 
-Each step has a **Show** button that plays its scenario on the wearer, and the **overseer's tablet** at the top left of the view plays every scenario. It has the scenario and its time, each cord's pull and state (loose grey, pulling amber, Steady blue, let go dashed, open or snapped red), how much of their own strength the wearer is using (not worked in a fall, when the body is not holding itself up), the wearer's and overseer's presses (**Slide to Steady**, **Pull the tabs**, **Hook the cords on**, **Sign off the repair**) and every alert with who puts it right. **See through** fades the skin to show the cords' routes. A fall is played away from the chair, and a knee giving way without the suit is drawn without it. Under reduced motion only the time slider moves a scenario. `src/measure/hips/worn.ts` draws the suit on the posed body: every strap, panel, frame, cuff and cord follows its own bone, and each cord's drawn path is the length the standard works out.
+Each step has a **Show** button that plays its scenario on the wearer, and the **overseer's tablet** at the top left of the view plays every scenario. It has the scenario and its time, each cord's pull and state (loose grey, pulling amber, Steady blue, let go dashed, open or snapped red), how much of their own strength the wearer is using (not worked in a fall, when the body is not holding itself up), who is pressing and the presses that role may make (**Slide to Steady**, **Pull the tabs**, **Hook the cords on**, **Sign off the repair**) and every alert with who puts it right. **See through** fades the skin to show the cords' routes. A fall is played away from the chair, and a knee giving way without the suit is drawn without it. Under reduced motion only the time slider moves a scenario. `src/measure/hips/worn.ts` draws the suit on the posed body: every strap, panel, frame, cuff and cord follows its own bone, and each cord's drawn path is the length the standard works out.
 
 ## The suit
 
@@ -46,6 +46,8 @@ The wearer controls the suit with their own hands and body. The slides and tabs 
 | Overseer | The tablet: each cord's pull and slide, the alerts, the log | Pull a tab when beside the wearer; hook a cord on; refit a slipped strap to its marks; call for help | Change a band grade or the fit; sign off a repair |
 | Clinician | All that, the strength tests and each day's stand-ups, tries and alerts | Teach the technique; fit the suit and mark the straps; set the band grade and training plan | Sign off a repair to a cord, band or link |
 | Technician | The log, the self-check, each band's and link's history | Replace bands, ropes, links, straps and the coin cell; sign off a repair once the self-check passes | Change the band grade or training plan |
+
+On the tablet, **Pressed by** says who is pressing, and each role makes only its own presses: the wearer slides, pulls the tabs and hooks the cords on; the overseer pulls the tabs and hooks the cords on; the clinician presses nothing; the technician signs off a repair.
 
 | Alert | When | Who puts it right | Repair |
 |---|---|---|---|
