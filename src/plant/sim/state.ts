@@ -222,6 +222,8 @@ export interface Simulation {
   trends: Record<string, Array<[Seconds, number]>>;
   finished: Array<{ at: Seconds; unit: Unit; good: boolean }>;
   counters: Record<string, number>;
+  /** Every unit name given out so far, so no two units share one. */
+  names: Set<string>;
   /** The roles the simulation plays for itself; a person at the screen plays the rest. */
   simulated: ReadonlySet<RoleId>;
   crewTimes: CrewTimes;
