@@ -69,6 +69,9 @@
 .plant-seed, .plant-seed label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .plant-seed input { width: 8ch; min-height: 32px; padding: 4px 8px; border: 1px solid var(--plant-line); border-radius: 5px; background: white; color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
 .plant-seed-refused { color: var(--plant-red); }
+/* Between these widths the hint alone would push the clock onto a row of its own (measured with the longest clock,
+ * 17:59); it still describes the field to a screen reader. Narrower, the clock has wrapped and the hint has room. */
+@media (min-width: 1160px) and (max-width: 1319px) { .plant-seed-hint { display: none; } }
 .plant-clock { margin-left: auto; display: flex; align-items: baseline; gap: 8px; }
 .plant-clock strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 

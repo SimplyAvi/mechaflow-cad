@@ -35,6 +35,6 @@ export function SeedField({ seed, onRestart }: { seed: number; onRestart: (seed:
     </button>}
     {refused
       ? <span id="plant-seed-says" role="alert" className="plant-seed-refused">A seed is a whole number from 1 to {HIGHEST.toLocaleString('en')}. The shift keeps seed {seed}.</span>
-      : <span id="plant-seed-says" className="plant-muted">Same seed, same shift</span>}
+      : <span id="plant-seed-says" className="plant-muted plant-seed-hint">Same seed, same shift</span>}
   </form>;
 }
