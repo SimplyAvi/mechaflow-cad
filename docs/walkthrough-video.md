@@ -94,7 +94,7 @@ A standing rule from the captain, for every video. A video of anything meant for
 - where the cables run along the body;
 - how it is powered: the battery and its wiring, or that it is passive.
 
-Never show motors, links or other parts floating alone as if they were the device. If the app cannot yet draw a body with the device on it, the video says so on screen and in the words, and the person who made it says so in their report; it is not faked with a stand-in picture. A video that only explains a tool (a check, a library, a file format) may start on the tool, and then names the device it is for. The hollow-links short is filmed in the layout and measure views, which have no body, so its first step says aloud and shows in a note over the picture that the app can't draw a body wearing the device yet, and that the view shows only the links and the cuff shell.
+Never show motors, links or other parts floating alone as if they were the device. If the app cannot yet draw a body with the device on it, the video says so on screen and in the words, and the person who made it says so in their report; it is not faked with a stand-in picture. A video that only explains a tool (a check, a library, a file format) may start on the tool, and then names the device it is for. The hollow-links short is filmed in a bare layout and the measure view, with no person in either, so its first step says aloud and shows in a note over the picture that the design has no person in it and shows only the links and the cuff shell, and that the arm assist standard's video shows the arm as a person wears it.
 
 ## How it sounds
 

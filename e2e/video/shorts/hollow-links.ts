@@ -1,5 +1,6 @@
 /* Video 04, Hollow links and the lightest wall: a link made a carbon tube and its thinnest wall found, then the same for a cuff shell.
- * It opens by saying, on screen and aloud, that the app can't yet draw a body wearing the device.
+ * It opens by saying, on screen and aloud, that its design is a bare layout with no person in it, and that the arm
+ * assist standard's video shows the arm as a person wears it.
  * Each step waits for the sentence that says what it does (sentence), and the long waits are left out (cut). */
 import type { Locator, Page } from '@playwright/test';
 import { viewCommand } from '../../journeys/shared';
@@ -16,7 +17,7 @@ const field = async (panel: Locator, name: string, value: string): Promise<void>
   await box.press('Enter');
 };
 
-const noBodyNote = 'MechaFlow can’t draw a body wearing the device yet. This view shows only the links and the cuff shell, not how the device attaches to a person.';
+const noPersonNote = 'This design is a bare layout with no person in it: you see only the links and the cuff shell. The arm assist standard’s video shows the arm as a person wears it.';
 
 const showNote = (page: Page, text: string) => page.evaluate((note) => {
   const banner = document.createElement('div');
@@ -29,10 +30,10 @@ const showNote = (page: Page, text: string) => page.evaluate((note) => {
 
 export const hollowLinks: Actions = {
   'hollow-arm': {
-    // Says on screen and aloud that there is no body view yet, then two links with the study arm's lengths; the build is not filmed.
+    // Says on screen and aloud that this layout has no person in it, then two links with the study arm's lengths; the build is not filmed.
     actions: async ({ page, expect }) => {
-      await showNote(page, noBodyNote);
-      await expect(page.getByRole('note', { name: 'About this video' })).toHaveText(noBodyNote);
+      await showNote(page, noPersonNote);
+      await expect(page.getByRole('note', { name: 'About this video' })).toHaveText(noPersonNote);
       await cut(async () => {
         await page.getByRole('button', { name: 'New design…' }).click();
         const start = page.getByRole('dialog', { name: 'New design' });
