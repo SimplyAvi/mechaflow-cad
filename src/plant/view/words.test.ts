@@ -7,8 +7,9 @@ import { situation, stepsFor } from './words';
 describe('what is going on', () => {
   // Intent: the overview never calls a plant running when nothing in it works, as when every station waits on another.
   it('says no station is working when no deliveries come and every station waits', () => {
-    // Without deliveries, only the 4 cars already past the key-fob station at the start of the shift can finish.
-    const plant = { ...carPlant, scenario: [], sources: [] };
+    // Without deliveries, only the 4 cars already past the key-fob station at the start of the shift can finish. The
+    // bought parts' routes go with the deliveries that brought them.
+    const plant = { ...carPlant, scenario: [], sources: [], parts: [] };
     const sim = createSimulation(plant, { seed: 7 });
     advance(sim, 3600);
     expect(situation(sim)).toEqual({
