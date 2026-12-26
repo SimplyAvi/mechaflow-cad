@@ -178,9 +178,9 @@
     "steps": [
       {
         "id": "arm-worn",
-        "title": "What MechaFlow can draw of the wearer",
-        "narration": "This is a simulated person, the wearer of the arm assist, standing at their height, with the measured forearm and hand at the wrist. First, a plain fact. MechaFlow can't yet draw them wearing the finished arm. So there's no harness on the body here, no cables along the back, and no battery. The rings and numbers are the measured sections of the forearm. The arm itself comes later, drawn as a machine of links, motors and cables along the person's arm.",
-        "expected": "The simulated person stands on screen, the measured forearm and hand at their wrist, with a note over them saying MechaFlow can't yet draw a person wearing the arm, its harness, cables along the body or a battery."
+        "title": "The arm assist as the person wears it",
+        "narration": "This is a simulated person wearing the arm assist, standing at their height. Two straps over the shoulders, a chest strap and a waist belt hold it on their body. The stop button's on the worn arm's shoulder strap, where the free hand reaches it. Now we turn them around. A plate on their back carries the two motors, and each winds a cable onto its drum. The battery sits there too with the controller, and a power cable runs from it to the motors. From the side, each cable runs from its drum over pulleys to the arm. There's a cuff on the upper arm and one on the forearm, joined by a hinge at the elbow. The hand assist sits on the back of the hand, with no motor of its own. Every part's placed from this person's sizes and the standard's design.",
+        "expected": "The simulated person stands on screen wearing the arm assist and is turned to their back, their side and their front again, the parts that face the camera named each time."
       },
       {
         "id": "arm-start",
@@ -197,8 +197,8 @@
       {
         "id": "arm-motors",
         "title": "Motors and cables",
-        "narration": "Step four is the machine. Two motors at the back, from the parts library, wind the cables for the shoulder and the elbow. The cable is a braided cord, and each drum and pulley has its size and its place. We draw the arm. Now every point of it can be dragged, and the checks that follow are worked again from where it stands.",
-        "expected": "The motors and cables step is read, and Draw the arm puts the arm in the view."
+        "narration": "Step four is the machine. Two motors at the back, from the parts library, wind the cables for the shoulder and the elbow. The cable is a braided cord, and each drum and pulley has its size and its place. We draw the arm. Open the layout and every point of it can be dragged, and the checks that follow are worked again from where it stands.",
+        "expected": "The motors and cables step is read, Draw the arm puts the drawn arm on the person, and the view turns to their side."
       },
       {
         "id": "arm-lift",
@@ -239,8 +239,8 @@
       {
         "id": "arm-outro",
         "title": "What was not shown",
-        "narration": "That's the whole standard, in simulation. This hand is the hand alone, not the whole arm lifting a load. And MechaFlow can't yet show a person wearing the arm, or its battery. Everything you've seen is simulated, and a clinician must check any design before anyone wears it.",
-        "expected": "A note over the hand says the video did not show a body wearing the arm, a battery or the whole arm lifting a load, and that everything is simulated."
+        "narration": "That's the whole standard, in simulation. This hand is the hand alone, not the whole arm lifting a load. MechaFlow draws the arm as it's worn, but can't yet show it lifting one. Everything you've seen is simulated, and a clinician must check any design before anyone wears it.",
+        "expected": "A note over the hand says the video did not show the whole arm lifting a load, and that everything is simulated."
       }
     ]
   },
