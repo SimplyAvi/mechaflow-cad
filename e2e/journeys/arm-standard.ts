@@ -37,7 +37,11 @@ async function startDesign(context: StepContext, side: 'Left' | 'Right', sampleA
   await dialog.getByRole('radio', { name: side }).check();
   await expect(dialog).toContainText('Then the arm assist standard takes it, in eight steps');
   await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
-  await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: new RegExp(`^Sample arm ${sampleArm}:`) }).click();
+  const samples = page.getByRole('dialog', { name: 'Try with a sample arm' });
+  await expect(samples).toBeVisible();
+  // Nobody stands in the view before there is an arm to design for, so nothing is worn there either.
+  await expect(page.getByRole('application', { name: '3D viewport' })).not.toHaveAttribute('data-worn-shown');
+  await samples.getByRole('button', { name: new RegExp(`^Sample arm ${sampleArm}:`) }).click();
 }
 
 /**
@@ -54,6 +58,50 @@ async function expectStanding({ page, expect }: StepContext, side: 'left' | 'rig
   await expect(viewport).toHaveAttribute('data-body-shoulder', '0,0,1431.5');
   await expect(viewport).toHaveAttribute('data-body-elbow', '326,0,1431.5');
   await expect(viewport).toHaveAttribute('data-hand-worn', 'wrist');
+}
+
+/** Every part of the arm assist the person wears whatever the hand end is: the harness, the back plate with what rides
+ * on it, the stop button and its cable, both motors at their drums, the four pulleys, the two cuffs with the bars and the
+ * hinge between them, the palm hook, the two cables with their anchor, the power cable and the frame at the back. */
+const WORN_PARTS = [
+  'shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'waist-belt', 'back-plate', 'battery', 'controller', 'stop-button', 'stop-cable',
+  'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'shoulder-pulley', 'elbow-pulley', 'hinge-pulley', 'guide-pulley',
+  'upper-cuff', 'upper-bar', 'elbow-hinge', 'forearm-bar', 'forearm-cuff', 'palm-hook', 'elbow-cable', 'shoulder-cable', 'cable-anchor',
+  'power-cable', 'back-frame',
+];
+/** What the hand end adds to them: the hand assist on the back of the hand, or the space the powered grip is given. */
+const WORN_HAND = { 'hand-standard': 'hand-assist', 'powered-grip': 'powered-grip' } as const;
+
+const names = (attribute: string | null) => (attribute ?? '').split(' ').filter(Boolean);
+
+/**
+ * The arm assist as the person wears it, from the first sizes on (the ask this view is built for: every part of the arm
+ * assist on the lifelike body, named where it faces the camera, with a way to turn the person to see their back). The
+ * view says what it draws: every part of the list above with the hand end's; the palm hook listed as left where it is,
+ * at the layout's own point in the arm's plane; the rest of the mechanism carried out beside the arm on its outer side;
+ * and the back plate behind the person, at their middle, 176 mm in from the designed shoulder for a body 1750 mm tall.
+ * Answers where the view says each part stands, in mm.
+ */
+async function expectWorn({ page, expect }: StepContext, side: 'left' | 'right', handEnd: Arm['end'] = 'hand-standard'): Promise<Record<string, [number, number, number]>> {
+  const viewport = page.getByRole('application', { name: '3D viewport' }), out = side === 'left' ? 1 : -1;
+  await expect(viewport).toHaveAttribute('data-worn-shown', 'worn');
+  await expect.poll(async () => names(await viewport.getAttribute('data-worn-parts')).sort(), 'every part of the arm assist is drawn on the person').toEqual([...WORN_PARTS, WORN_HAND[handEnd]].sort());
+  await expect(viewport).toHaveAttribute('data-worn-left', 'palm-hook');
+  const places = JSON.parse((await viewport.getAttribute('data-worn-places'))!) as Record<string, [number, number, number]>;
+  expect(places['palm-hook']![1], 'the palm hook stays in the arm\'s plane, where the layout has it').toBe(0);
+  expect(Math.sign(places['shoulder-pulley']![1]), 'the mechanism is beside the arm, on its outer side').toBe(out);
+  expect(places['back-plate']![0], 'the back plate is behind the person').toBeLessThan(0);
+  expect(Math.abs(places['back-plate']![1] + out * 176), 'the back plate is at the person\'s middle').toBeLessThan(1);
+  return places;
+}
+
+/** Which side of the person the view looks at, and the worn parts it names there: only ones that face the camera. */
+async function expectNamed({ page, expect }: StepContext, seen: 'front' | 'side' | 'back', named: string[], unnamed: string[]): Promise<void> {
+  const viewport = page.getByRole('application', { name: '3D viewport' });
+  await expect(viewport).toHaveAttribute('data-worn-seen', seen);
+  await expect.poll(async () => names(await viewport.getAttribute('data-worn-named')), `the names shown from the person's ${seen}`).toEqual(expect.arrayContaining(named));
+  const shown = names(await viewport.getAttribute('data-worn-named'));
+  for (const part of unnamed) expect(shown, `${part} faces away from the person's ${seen} and is not named through them`).not.toContain(part);
 }
 
 /**
@@ -73,11 +121,21 @@ async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean
   const checks = (name: string) => panel.getByRole('list', { name });
   await expect(title).toHaveText('Motors and cables');
   await expect(step(1)).toHaveAccessibleName(/done$/);
-  if (!rerun) await expectStanding(context, 'left');
+  if (!rerun) {
+    await expectStanding(context, 'left');
+    // The person wears the arm assist the standard works out from their sizes before it is drawn in the design, seen
+    // from their front with the stop button and the chest strap named and nothing on their back named through them.
+    await expectWorn(context, 'left');
+    await expectNamed(context, 'front', ['stop-button', 'chest-strap'], ['back-plate', 'battery', 'controller']);
+    await page.screenshot({ path: context.outputPath(`arm-standard-${arm.name}-worn.png`) });
+  }
   const drawn = panel.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ });
   await drawn.click();
   await expect(title).toHaveText('What the arm can lift');
-  if (!rerun) await expectStanding(context, 'left');
+  if (!rerun) {
+    await expectStanding(context, 'left');
+    await expectWorn(context, 'left');
+  }
   await expect(checks('Checks of what the arm can lift')).toContainText('25 lb rating');
   await expect(panel).toContainText('All 2 checks of this step pass.');
   await step(6).click();
@@ -107,6 +165,8 @@ async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean
     await panel.getByRole('radio', { name: /^The powered grip/ }).check();
     // The hand end is nothing the drawing reads: the arm stays drawn and no step asks for it again.
     await expect(step(4)).toHaveAccessibleName(/done$/);
+    // The person no longer wears the hand assist: the view draws the space the powered grip is given in its place.
+    if (!rerun) await expectWorn(context, 'left', 'powered-grip');
     await step(8).click();
   }
   await expect(panel).toContainText(`All ${CHECKS[arm.end]} checks pass. This design is to the standard.`);
@@ -118,8 +178,16 @@ async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean
     await step(4).click();
     await panel.getByRole('button', { name: 'Open the layout to move the motors' }).click();
     await expect(page.getByRole('complementary', { name: /^Layout/ })).toBeVisible();
+    // With the layout open its points are over the person for dragging, and what is worn goes unnamed under them.
+    const viewport = page.getByRole('application', { name: '3D viewport' });
+    await expect(viewport).toHaveAttribute('data-layout-points', /^\{"/);
+    await expect(viewport).toHaveAttribute('data-worn-named', '');
+    await expectWorn(context, 'left');
     await page.getByRole('button', { name: 'Arm standard', exact: true }).click();
     await expect(panel).toBeVisible();
+    // Closed, the layout's lines leave the view and the worn parts' names return.
+    await expect(viewport).not.toHaveAttribute('data-layout-points');
+    await expect.poll(async () => names(await viewport.getAttribute('data-worn-named')).length, 'the worn parts are named again').toBeGreaterThan(0);
     await step(8).click();
   }
 
@@ -178,13 +246,14 @@ export const armStandardLargeJourney: Journey = {
 };
 
 /** A right arm, mirrored from the left arms above: the person stands with their right arm level forward, then along the
- * drawn arm. The standard's own figures are the same for either side, so it is not taken on to its parts. */
+ * drawn arm, wearing the arm assist, and is turned to their back, side and front. The standard's own figures are the same
+ * for either side, so it is not taken on to its parts. */
 export const armStandardRightJourney: Journey = {
   id: 'arm-standard-right',
-  title: 'The arm assist standard on a right simulated arm: the person it is for standing in the view, before and after the arm is drawn',
+  title: 'The arm assist standard on a right simulated arm: the person it is for standing in the view wearing the arm assist, before and after the arm is drawn, and turned to see their back',
   steps: [{
     id: 'arm-standard-right.arm-06',
-    title: 'A right arm (sample arm 06) in a new arm assist design: the simulated person stands in the view at their height with the simulated hand at the right wrist, and the drawn arm lies along their right arm',
+    title: 'A right arm (sample arm 06) in a new arm assist design: the simulated person stands in the view at their height with the simulated hand at the right wrist, wearing the arm assist; the drawn arm lies along their right arm, and what they wear goes with the elbow when it is dragged',
     run: async (context) => {
       const { page, expect } = context;
       await startDesign(context, 'Right', '06');
@@ -192,10 +261,12 @@ export const armStandardRightJourney: Journey = {
       const title = panel.getByRole('heading', { level: 3 });
       await expect(title).toHaveText('Motors and cables');
       await expectStanding(context, 'right');
+      await expectWorn(context, 'right');
       await page.screenshot({ path: context.outputPath('arm-standard-right-standing.png') });
       await panel.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
       await expect(title).toHaveText('What the arm can lift');
       await expectStanding(context, 'right');
+      const level = await expectWorn(context, 'right');
       await page.screenshot({ path: context.outputPath('arm-standard-right-drawn.png') });
 
       // The elbow dragged down in the layout: the person's elbow goes with it.
@@ -210,7 +281,52 @@ export const armStandardRightJourney: Journey = {
       await page.mouse.move(box.x + elbow![0], box.y + elbow![1] + 60, { steps: 8 });
       await page.mouse.up();
       await expect.poll(async () => Number((await viewport.getAttribute('data-body-elbow'))?.split(',')[2]), 'the body\'s elbow, lowered with the layout\'s').toBeLessThan(1431.5 - 20);
+      // What the person wears goes with the arm: the worn hinge is lowered with the elbow, and the forearm cuff with the
+      // forearm it is on, while the palm hook stays where the layout has it, which the drag did not move.
+      await expect.poll(async () => (await expectWorn(context, 'right'))['elbow-hinge']![2], 'the worn elbow hinge, lowered with the elbow').toBeLessThan(level['elbow-hinge']![2] - 20);
+      const lowered = await expectWorn(context, 'right');
+      expect(lowered['forearm-cuff']![2], 'the forearm cuff, lowered with the forearm').toBeLessThan(level['forearm-cuff']![2] - 5);
+      expect(lowered['palm-hook']).toEqual(level['palm-hook']);
       await page.screenshot({ path: context.outputPath('arm-standard-right-elbow-moved.png') });
+    },
+  }, {
+    id: 'arm-standard-right.worn',
+    title: 'The arm assist worn by the person in a right arm design: the person is turned to their back, their side and their front, each naming only the worn parts that face the camera, and the layout\'s points are over them only while the layout is open',
+    run: async (context) => {
+      const { page, expect } = context;
+      await startDesign(context, 'Right', '06');
+      const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
+      await expect(panel.getByRole('heading', { level: 3 })).toHaveText('Motors and cables');
+      await expectWorn(context, 'right');
+      await panel.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
+      await expect(panel.getByRole('heading', { level: 3 })).toHaveText('What the arm can lift');
+      await expectWorn(context, 'right');
+
+      const turn = page.getByRole('group', { name: 'Turn the person' });
+      const onTheChest = ['stop-button', 'chest-strap'], onTheBack = ['back-plate', 'battery', 'controller'];
+      await turn.getByRole('button', { name: 'Back of the person' }).click();
+      await expectNamed(context, 'back', onTheBack, [...onTheChest, 'waist-belt']);
+      await page.screenshot({ path: context.outputPath('arm-standard-right-worn-back.png') });
+      await turn.getByRole('button', { name: 'Side of the person' }).click();
+      await expectNamed(context, 'side', ['shoulder-motor', 'elbow-motor', 'upper-cuff'], [...onTheChest, ...onTheBack]);
+      await page.screenshot({ path: context.outputPath('arm-standard-right-worn-side.png') });
+      await turn.getByRole('button', { name: 'Front of the person' }).click();
+      await expectNamed(context, 'front', onTheChest, onTheBack);
+      await page.screenshot({ path: context.outputPath('arm-standard-right-worn-front.png') });
+
+      // The layout opened from the standard: its points are over the worn person, and the worn names give way to its own.
+      const viewport = page.getByRole('application', { name: '3D viewport' });
+      await expect(viewport).not.toHaveAttribute('data-layout-points');
+      await panel.getByRole('navigation', { name: 'Steps of the standard' }).getByRole('button', { name: /^Step 4:/ }).click();
+      await panel.getByRole('button', { name: 'Open the layout to move the motors' }).click();
+      await expect(page.getByRole('complementary', { name: /^Layout/ })).toBeVisible();
+      await expect(viewport).toHaveAttribute('data-layout-points', /^\{"/);
+      await expect(viewport).toHaveAttribute('data-worn-named', '');
+      await expectWorn(context, 'right');
+      await page.getByRole('button', { name: 'Arm standard', exact: true }).click();
+      await expect(panel).toBeVisible();
+      await expect(viewport).not.toHaveAttribute('data-layout-points');
+      await expectNamed(context, 'front', onTheChest, onTheBack);
     },
   }],
 };

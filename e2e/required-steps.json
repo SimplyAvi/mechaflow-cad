@@ -1,6 +1,7 @@
 {
   "required": [
     "arm-standard-right.arm-06",
+    "arm-standard-right.worn",
     "arm-standard.large",
     "arm-standard.median",
     "arm-standard.small",
