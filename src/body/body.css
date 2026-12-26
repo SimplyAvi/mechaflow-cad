@@ -131,6 +131,12 @@
 .worn-turn > span { padding: 2px 4px 3px; color: var(--pw-muted); font-size: 11px; font-weight: 600; }
 .precision-app .worn-turn button { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 6px; font-size: 12px; text-align: left; }
 .worn-turn svg { flex: none; width: 15px; height: 15px; }
+@media (min-width: 761px) {
+  /* The card of what is selected stops under the turn bar, as it stops under the view cube, and scrolls inside. A tall
+   * panel, which covers the view cube while its form is filled in, covers the turn bar the same way. */
+  .precision-viewport:has(.worn-turn) .task-panel:not(.is-tall) { max-height: calc(100% - 272px); }
+  .precision-viewport:has(.worn-turn) .task-panel.is-tall { z-index: 2; }
+}
 @media (max-width: 760px) {
   .worn-turn { top: 100px; right: 8px; }
 }

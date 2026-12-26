@@ -320,6 +320,14 @@ export const armStandardRightJourney: Journey = {
       await expectNamed(context, 'front', onTheChest, onTheBack);
       await page.screenshot({ path: context.outputPath('arm-standard-right-worn-front.png') });
 
+      // A motor picked in the design tree: its card stops under the bar that turns the person, so neither covers the other.
+      await page.getByRole('navigation', { name: 'Feature tree' }).getByRole('button', { name: /^NEMA 17/ }).first().click();
+      const card = await page.getByRole('region', { name: 'Selected solid' }).boundingBox();
+      const bar = await turn.boundingBox();
+      expect(card!.y, 'the selected motor\'s card starts below the bar that turns the person').toBeGreaterThanOrEqual(bar!.y + bar!.height);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('region', { name: 'Selected solid' })).toHaveCount(0);
+
       // The layout opened from the standard: its points are over the worn person, the worn names give way to its own,
       // and both motors' solids are back at their joints, where the layout moves them.
       await expect(viewport).not.toHaveAttribute('data-layout-points');
