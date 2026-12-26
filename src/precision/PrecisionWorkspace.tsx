@@ -2496,7 +2496,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onSimulated={armId => { const arm = sampleArmById(armId); if (arm) armStep('Take the simulated arm', `Measured from simulated arm ${armId.slice(4)}. Every check is worked again.`, assembly => withSimulatedArm(assembly, arm)); }}
         onMeasure={measureForStandard} onSettings={setStandardFigures} onEndField={() => { typingFigure.current = null; }}
         onHandEnd={handEnd => armStep('Choose the hand end', 'The hand end is chosen. Every check is worked again.', assembly => withHandEnd(assembly, handEnd))}
-        onDraw={() => armStep('Draw the arm', 'The arm is drawn in the layout: drag any point to move it.', assembly => drawArm(assembly, safetyFactor.value))}
+        onDraw={() => armStep('Draw the arm', 'The arm is drawn: open the layout to drag any point of it.', assembly => drawArm(assembly, safetyFactor.value))}
         onOpenLayout={() => openLayout()}
         onExport={design => void exportArm(design)} onClose={closeArmStandard} />}
       {hipsOpen && <HipsStandardPanel key={activeDocument!.id} units={quantities} locked={sketching} title={person ? personTitle(person) : activeDocument!.name}
