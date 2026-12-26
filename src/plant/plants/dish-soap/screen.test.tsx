@@ -1,0 +1,150 @@
+/* The dish soap plant in the plant screen, as a person sees and uses it: the process flow from tanker bay to pallet,
+ * the shift's clock, a machine's data sheet and the seed. The screen is opened at the plant's own address. */
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import PlantView from '../../view/PlantView';
+
+const open = () => {
+  render(<PlantView search="?workspace=plant&plant=dish-soap" />);
+  const drawing = screen.getByRole('group', { name: 'Dish soap plant process flow drawing' });
+  const machine = (name: string | RegExp) => within(drawing).getByRole('button', { name });
+  return { drawing, machine };
+};
+
+const clock = (): string => screen.getByRole('toolbar', { name: 'Shift' }).querySelector('.plant-clock strong')!.textContent ?? '';
+const runUntilNeeded = () => fireEvent.click(within(screen.getByRole('region', { name: 'Your next step' })).getByRole('button', { name: 'Run until something needs you' }));
+const actAs = (person: string) => fireEvent.change(screen.getByRole('combobox', { name: 'Acting as' }), { target: { value: person } });
+
+/** How many bottles the vision inspection has rejected, read from its station panel by way of its data sheet. */
+const visionRejects = (machine: (name: RegExp) => HTMLElement): string => {
+  fireEvent.click(machine(/^VI-408 Vision inspection:/));
+  fireEvent.click(within(screen.getByRole('tabpanel', { name: 'Machine' })).getByRole('button', { name: 'Open VI-408 vision inspection' }));
+  const facts = [...screen.getByRole('tabpanel', { name: 'Station' }).querySelectorAll('.plant-facts > div')];
+  return facts.find(fact => fact.querySelector('dt')!.textContent === 'Rejected')!.querySelector('dd')!.textContent ?? '';
+};
+
+afterEach(() => vi.useRealTimers());
+
+describe('the dish soap plant in the plant screen', () => {
+  // Intent (this step): the process flow from tank farm to pallet with every machine and its stack light, and words
+  // that say what the view is for and what to do next. The drawing has 63 symbols: 11 in receiving, 6 in purified
+  // water, 12 in processing, 27 on the packaging line (13 machines, 12 stretches of conveyor, the case erector and
+  // the rework bench) and 7 for cleaning, wastewater, utilities and control. The SLES tank opens with 32,000 kg of
+  // its 55,000 kg, 58%, which leaves no room for a whole 24,000 kg tanker: the bay waits, blocked.
+  it('opens on the process flow from the tanker bay to the pallet labeller, every machine with its stack light', () => {
+    const { drawing, machine } = open();
+    expect(within(drawing).getAllByRole('button')).toHaveLength(63);
+    expect(drawing.querySelectorAll('.plant-flowsymbol > .plant-lamp')).toHaveLength(63);
+    expect(machine('U-101 Tanker unloading station: U-101 unloading SLES is blocked')).toBeInTheDocument();
+    expect(machine('TK-111 SLES bulk tank: in service, 58% full')).toBeInTheDocument();
+    expect(machine('PL-415 pallet labels (Stretch wrapper and pallet labeller): starved')).toBeInTheDocument();
+
+    const how = screen.getByRole('complementary', { name: 'How this works' });
+    expect(how).toHaveTextContent('This screen runs one simulated shift in the plant, so you can watch it work, fail and be put right. Nothing here moves a real machine.');
+    expect(how).toHaveTextContent('Click a machine on the drawing for its data sheet and its station.');
+    expect(within(screen.getByRole('region', { name: 'Your next step' })).getByRole('button', { name: 'Run until something needs you' })).toBeEnabled();
+    expect(within(screen.getByRole('list', { name: 'Batches' })).getAllByRole('listitem').map(card => card.firstChild!.textContent)).toEqual([
+      'R-311 premix reactor', 'M-321 main mixer', 'P-322 transfer to holding', 'CIP-501 cleaning skid',
+    ]);
+  });
+
+  // Intent (this step): tank levels and flows move as the simulation runs, with run, pause and speed controls. The
+  // clock steps five times a second: 12 s of the plant at 1 min a second, 60 s at 5 min a second. The mixer checks its
+  // vessel for 60 s, then charges 4,322 kg of water in 25 steps of 60 s, each step's 172.88 kg drawn as it starts:
+  // at 324 s five steps have started (864 kg of 12,420 kg, 7%), at 444 s seven (1,210 kg, 10%).
+  it('moves the clock, the mixer\'s level, its batch and the lines that feed it while it plays, at the chosen speed, and stops when paused', () => {
+    vi.useFakeTimers();
+    const { drawing, machine } = open();
+    const line = (id: string) => drawing.querySelector(`[data-pipe="${id}"]`)!;
+    expect(clock()).toBe('06:00');
+    expect(machine('M-321 Main mixer: working, 0% full')).toBeInTheDocument();
+    expect(line('dose-m-321')).not.toHaveClass('is-moving');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    act(() => { vi.advanceTimersByTime(5400); });
+    expect(clock()).toBe('06:05');
+    const mixer = machine('M-321 Main mixer: working, 7% full');
+    expect([...mixer.querySelectorAll('.plant-flowsymbol-note')].map(note => note.textContent)).toEqual(['Batch 1, phase 2 of 10', 'Charge water']);
+    expect(line('dose-m-321')).toHaveClass('is-moving');
+    expect(line('batch-p-322')).not.toHaveClass('is-moving');
+    expect(drawing).toHaveClass('is-playing');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(clock()).toBe('06:05');
+    expect(drawing).not.toHaveClass('is-playing');
+
+    fireEvent.click(screen.getByRole('radio', { name: '5 min a second' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(clock()).toBe('06:07');
+    expect(machine('M-321 Main mixer: working, 10% full')).toBeInTheDocument();
+  });
+
+  // Intent (this step): each machine opens its data sheet with a drawing of it. The sheet has the nine parts the
+  // plant's design lists, each figure with what it rests on, and leads on to the machine's station.
+  it('opens the mixer\'s data sheet with a drawing of it and its nine parts, and its station from there', () => {
+    const { machine } = open();
+    fireEvent.click(machine('M-321 Main mixer: working, 0% full'));
+    expect(screen.getByRole('tab', { name: 'Machine' })).toHaveAttribute('aria-selected', 'true');
+    const sheet = screen.getByRole('tabpanel', { name: 'Machine' });
+    expect(within(sheet).getByRole('heading', { level: 2, name: 'M-321 Main mixer' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('img', { name: 'Drawing of M-321 Main mixer' })).toBeInTheDocument();
+    expect(sheet).toHaveTextContent('Blends the premix with water, SLES, betaine, minors and brine into finished soap.');
+    expect(within(sheet).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual([
+      'In the simulation', 'Capacity and rate', 'Materials of construction', 'Drive and power', 'Instruments and signals', 'Interlocks', 'Failure modes',
+      'Maintenance plan', 'Hazards',
+    ]);
+    const capacity = within(sheet).getByRole('region', { name: 'Capacity and rate' });
+    expect(within(capacity).getAllByRole('listitem')[0]).toHaveTextContent('12 m³; a 10 t batch at 1.035 kg/L is 9.7 m³, 80% full. Estimate, fitted to the batch and the line.');
+    const failures = within(sheet).getByRole('region', { name: 'Failure modes' });
+    const wear = within(failures).getAllByRole('listitem')[0];
+    expect(wear).toHaveTextContent('Agitator gearbox bearing and gear wear (VIB, degraded)');
+    expect(wear).toHaveTextContent('Gearbox vibration (mm/s RMS). Warning: 2.8, the boundary of zones B and C. Alarm: 3.5. Trip: 5.6.');
+    expect(within(wear).getByRole('link', { name: 'ISO 20816-3 group 2 on a rigid mounting.' })).toHaveAttribute('href', 'https://vibromera.eu/glossary/iso-20816-3');
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Open M-321 main mixer' }));
+    expect(within(screen.getByRole('tabpanel', { name: 'Station' })).getByRole('heading', { level: 2, name: 'M-321 main mixer' })).toBeInTheDocument();
+  });
+
+  // Intent (this step): a seed control; requirement 2: the shift is deterministic from its seed. The first batch is
+  // held for quality at 09:05 whatever the seed (docs/dish-soap-plant.md); what chance decides by then is how many
+  // bottles the vision inspection rejects, so that count tells two seeds apart and the same seed from itself.
+  it('starts the shift again from another seed, replays a seed it has run, and keeps its seed when one is refused', () => {
+    const { machine } = open();
+    actAs('hana');
+    runUntilNeeded();
+    expect(clock()).toBe('09:05');
+    const first = visionRejects(machine);
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Seed' }), { target: { value: '7.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Restart from this seed' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('A seed is a whole number from 1 to 999,999. The shift keeps seed 7.');
+    expect(clock()).toBe('09:05');
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Seed' }), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Restart from this seed' }));
+    expect(clock()).toBe('06:00');
+    expect(screen.getByRole('textbox', { name: 'Seed' })).toHaveValue('12');
+    runUntilNeeded();
+    expect(clock()).toBe('09:05');
+    expect(visionRejects(machine)).not.toBe(first);
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Seed' }), { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Restart from this seed' }));
+    runUntilNeeded();
+    expect(visionRejects(machine)).toBe(first);
+  });
+
+  // Intent (this step): the station map the earlier steps built stays one click away, with the batches under both.
+  it('switches to the station map and back', () => {
+    open();
+    fireEvent.click(screen.getByRole('radio', { name: 'Station map' }));
+    expect(screen.getByRole('group', { name: 'Dish soap plant floor map' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Dish soap plant process flow drawing' })).toBeNull();
+    expect(screen.getByRole('list', { name: 'Batches' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Process flow' }));
+    expect(screen.getByRole('group', { name: 'Dish soap plant process flow drawing' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Dish soap plant floor map' })).toBeNull();
+  });
+});
