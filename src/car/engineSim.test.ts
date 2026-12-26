@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { engineGeometry, mf1 } from './design';
 import {
-  bestPoint, cycleAtLoad, cycleModel, fullLoadCurve, fullLoadTorque, peak, percentShares, phasing, readMap, simulateCycle, simulateMap, speeds,
+  bestPoint, cycleAtLoad, cycleModel, fullLoadCurve, fullLoadTorque, peak, percentShares, phasing, readMap, simulateCycle, simulateMap,
 } from './engineSim';
 
 /* The captain asked for "an engine fully designed and simulated for what speeds it can get up to, as well as the gas fuel
