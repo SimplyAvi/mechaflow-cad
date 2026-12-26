@@ -1,9 +1,10 @@
-/* One station up close: what it does, its state and counts, the controls at its cell that the person's role may
- * use, each machine with its wear signals and the ways it fails, its safety cell and its quality checks. */
+/* One station up close: what it does, its state and counts, the parts of the product it makes and fits, the controls
+ * at its cell that the person's role may use, each machine with its make and model, its wear signals and the ways it
+ * fails, its safety cell and its quality checks. */
 import { DoorClosed, DoorOpen, Pause, Play, Power, RotateCcw } from 'lucide-react';
 import {
-  can, level, measureUnits, personOf, sees, statusNames, type ActionId, type BufferDef, type EquipmentDef, type FailureModeDef, type Simulation,
-  type Target,
+  can, level, measureUnits, partsAt, personOf, sees, statusNames, type ActionId, type Basis, type BufferDef, type EquipmentDef, type FailureModeDef,
+  type PartRoute, type Simulation, type Target,
 } from '../sim';
 import { STATUS_LOOK } from './look';
 import { SignalMeter } from './SignalMeter';
@@ -38,6 +39,24 @@ function causeWords(equipment: EquipmentDef, mode: FailureModeDef): string {
 const held = (buffer: BufferDef, value: number): string =>
   `${Math.round(value).toLocaleString('en')} of ${buffer.capacity.toLocaleString('en')}${buffer.measure === 'count' ? '' : ` ${measureUnits[buffer.measure]}`}`;
 
+const words = (id: string): string => id.replace(/-/g, ' ');
+
+/** Where a figure comes from, linked when it has a page. */
+function Source({ basis }: { basis: Basis }) {
+  return basis.url ? <a href={basis.url} target="_blank" rel="noreferrer">{basis.text}</a> : <>{basis.text}</>;
+}
+
+/** Parts of the product with what happens to each here; a long list starts folded so the panel stays short. */
+function PartList({ title, routes, says }: { title: string; routes: PartRoute[]; says: (route: PartRoute) => string }) {
+  if (!routes.length) return null;
+  return <details className="plant-parts" open={routes.length <= 6}>
+    <summary>{title} ({routes.length})</summary>
+    <ul>{routes.map(route => <li key={route.part}>
+      <strong>{route.name}{route.quantity > 1 ? ` × ${route.quantity}` : ''}</strong>: {says(route)}
+    </li>)}</ul>
+  </details>;
+}
+
 export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
   const def = sim.def.stations.find(candidate => candidate.id === station)!;
   const run = sim.stations[station];
@@ -60,6 +79,12 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
   const inputs = def.inputs.map(input => sim.def.buffers.find(buffer => buffer.id === input.buffer)!);
   const showSignals = sees(me.role, 'signals');
   const robots = def.equipment.filter(equipment => equipment.kind === 'robot').reduce((sum, equipment) => sum + (equipment.count ?? 1), 0);
+  const parts = partsAt(sim.def, station);
+  const stationName = (id: string): string => sim.def.stations.find(candidate => candidate.id === id)?.name ?? id;
+  const madeHere = (route: PartRoute): string => {
+    const here = route.steps.filter(step => step.station === station).map(step => words(step.process)).join(', ');
+    return route.fittedAt === station ? here : `${here}; fitted at ${stationName(route.fittedAt)}`;
+  };
 
   return <section className="plant-panel plant-station-panel" aria-labelledby={`station-${station}-title`}>
     <header className="plant-panel-head">
@@ -91,6 +116,12 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
       </button>)}
     </div>}
 
+    {(parts.made.length > 0 || parts.fitted.length > 0) && <section className="plant-subsection" aria-label="Parts">
+      <h3>Parts</h3>
+      <PartList title="Made here" routes={parts.made} says={madeHere} />
+      <PartList title="Fitted here" routes={parts.fitted} says={route => `${words(route.join)}${route.source === 'buy' ? ', bought in' : ''}`} />
+    </section>}
+
     {def.cell && <section className="plant-subsection" aria-label="Safety cell">
       <h3>Safety cell</h3>
       <p>{def.cell.describe} Opening a guard is {STOP_CATEGORY[def.cell.stopCategory]}.</p>
@@ -110,6 +141,7 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
       {def.equipment.map(equipment => <article key={equipment.id} className="plant-machine">
         <h4>{equipment.name}</h4>
         <p>{equipment.does}</p>
+        {equipment.model && <p className="plant-basis">Model: {equipment.model.name}, from <Source basis={equipment.model.basis} /></p>}
         {equipment.spec && <dl className="plant-spec">{equipment.spec.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>}
         {showSignals && equipment.signals?.map(signal => <SignalMeter key={signal.id} signal={signal}
           value={run.signals[`${equipment.id}/${signal.id}`]} trend={sim.trends[`${station}/${equipment.id}/${signal.id}`] ?? []} />)}

@@ -148,8 +148,8 @@
 .plant-subsection { display: flex; flex-direction: column; gap: 6px; }
 .plant-machine { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--plant-line); }
 .plant-machine h4 { font-size: 13px; }
-.plant-modes summary { cursor: pointer; color: var(--plant-blue); }
-.plant-modes li { padding: 3px 0; }
+.plant-modes summary, .plant-parts summary { cursor: pointer; color: var(--plant-blue); }
+.plant-modes li, .plant-parts li { padding: 3px 0; }
 .plant-basis { font-size: 11.5px; color: var(--plant-muted); }
 
 .plant-signal { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; background: #f6f8fa; border-radius: 6px; }
