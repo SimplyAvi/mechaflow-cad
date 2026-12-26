@@ -24,6 +24,7 @@ import { MeasureLayer } from '../measure/MeasureLayer';
 import { HandLayer, type HandView } from '../measure/hand/HandLayer';
 import { HipsLayer, type HipsBody, type HipsView } from '../measure/hips/HipsLayer';
 import { BodyLayer, type BodyView } from '../body/BodyLayer';
+import { WornLayer, type WornView } from '../body/WornLayer';
 import type { MeasureView } from '../measure/view';
 import { motorPose } from '../layout/mounts';
 import { animationProgress, createGeometry, displayPosition, type SolidPart, type Vec3 } from './model';
@@ -265,6 +266,8 @@ export class SceneController {
   private hand: HandLayer;
   private hips: HipsLayer;
   private body: BodyLayer;
+  private worn: WornLayer;
+  private wornView: WornView | null = null;
   private layoutMode: LayoutMode = { editable: false, drawing: false, through: null };
   private drag: ({ pointerId: number; id: string; start: Point; active: boolean; mounts?: string[] } & (
     { kind: 'joint'; move: (to: Point) => JointValues } | { kind: 'free'; move: (to: Point, snap: boolean) => FreeMove }
@@ -312,6 +315,8 @@ export class SceneController {
   private height = 1;
   /** True after Fit until the user navigates; a resize then refits. */
   private fitted = false;
+  /** What a fit frames: everything displayed, or what the person wears once the view was turned to it. */
+  private framing: 'all' | 'worn' = 'all';
   private orientationKey = '';
   private disposed = false;
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -390,8 +395,11 @@ export class SceneController {
     this.hips = new HipsLayer(canvas, this.invalidate, state => this.events.onHipsBody?.(state));
     this.scene.add(this.hips.group);
     // The body comes in after the view may have been framed without it, so it is brought into view then.
-    this.body = new BodyLayer(canvas, () => { this.reveal(); this.invalidate(); });
+    this.body = new BodyLayer(canvas, () => { this.drawWorn(); this.reveal(); this.invalidate(); });
     this.scene.add(this.body.group);
+    // Parts drawn after a pose settles only take the old ones' place, so the view stays where the person put it.
+    this.worn = new WornLayer(canvas, () => this.invalidate());
+    this.scene.add(this.worn.group);
     this.resizeObserver = new ResizeObserver(this.resize);
     this.resizeObserver.observe(canvas);
     this.resize();
@@ -419,10 +427,11 @@ export class SceneController {
     this.measure.resize(width, height);
     this.hand.resize(width, height);
     this.hips.resize(width, height);
+    this.worn.resize(width, height);
     for (const mark of this.mateMarks) if (mark instanceof Line2) mark.material.resolution.set(width, height);
     if (this.highlight instanceof Line2) this.highlight.material.resolution.set(width, height);
     this.wiring?.traverse(object => { if (object instanceof Line2) object.material.resolution.set(width, height); });
-    if (aspectChanged && this.fitted) this.fit();
+    if (aspectChanged && this.fitted) this.refit();
     else resizeCamera(this.camera, width / height);
     this.invalidate();
   };
@@ -464,9 +473,12 @@ export class SceneController {
     this.revolve.update(this.camera, this.width, this.height);
     for (const [element, pin] of this.pins) this.placePin(element, pin);
     // The motion chips go down first, off the layout's points, and the layout's names keep out from under them.
-    this.layout.place(this.camera, this.glyphs.update(this.centerOnScreen, this.layout.markerBoxes(this.camera)));
-    this.measure.place(this.camera);
-    this.hand.place(this.camera);
+    // A component the worn picture draws somewhere else has no chip where the document keeps it.
+    const moved = this.worn.standsFor;
+    const chips = this.glyphs.update(moved.size ? id => moved.has(id) ? null : this.centerOnScreen(id) : this.centerOnScreen, this.layout.markerBoxes(this.camera));
+    this.layout.place(this.camera, chips);
+    // What a person wears is named last, around the chips and the names of the arm and hand it is worn on.
+    this.worn.place(this.camera, [...chips, ...this.measure.place(this.camera), ...this.hand.place(this.camera)]);
     this.hips.place(this.camera);
     this.reportGrabPoint();
     this.reportOrientation(forward);
@@ -1103,7 +1115,7 @@ export class SceneController {
       if (this.fitView) this.fitView.visible = this.explosion === 0;
       if (this.pinView) this.pinView.visible = this.explosion === 0;
       // Keep separating parts in frame, unless the user has taken over the camera.
-      if (this.fitted) this.fit();
+      if (this.fitted) this.refit();
       else this.invalidate();
       if (this.explosion !== target) this.explosionFrame = requestAnimationFrame(tick);
     };
@@ -1133,13 +1145,53 @@ export class SceneController {
     this.invalidate();
   }
 
+  /** What the standing person wears, or nothing. It is drawn on the body's skin, so it waits for the skin to arrive,
+   * and is brought into view when it first appears. */
+  setWorn(view: WornView | null): void {
+    this.wornView = view;
+    this.drawWorn();
+    this.invalidate();
+  }
+
+  /** Hand the worn view to its layer. Where its parts first appear the view turns to them, from the side the worn
+   * view names, and from then on a fit frames them: the person is seen wearing them large enough to read, and a
+   * change to the design does not send the view back out to the person's feet. */
+  private drawWorn(): void {
+    const had = !this.worn.bounds.isEmpty();
+    this.worn.set(this.wornView, this.body.loadedSkin);
+    if (had || this.worn.bounds.isEmpty()) return;
+    if (this.wornView?.from) this.lookAtWorn(this.wornView.from);
+    else this.reveal();
+  }
+
   /** Frame everything currently displayed, keeping the viewing direction. */
   fit(): void {
+    this.framing = 'all';
+    this.refit();
+  }
+
+  /** What a fit frames now: what the person wears once the view was turned to it, otherwise everything displayed. */
+  private framed(): Box3 {
+    if (this.framing === 'worn' && !this.worn.bounds.isEmpty()) return this.worn.bounds.clone();
     this.solids.updateMatrixWorld(true);
-    const bounds = new Box3().setFromObject(this.solids).union(this.sketch.bounds).union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds).union(this.hand.bounds).union(this.hips.bounds).union(this.body.bounds);
+    return new Box3().setFromObject(this.solids).union(this.sketch.bounds).union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds).union(this.hand.bounds).union(this.hips.bounds).union(this.body.bounds).union(this.worn.bounds);
+  }
+
+  /** What lies over the view's edges, in pixels. The card that turns the person counts while what they wear is framed. */
+  private margins(): { right: number; bottom: number; top: number } {
+    const covered = this.covered();
+    if (this.framing !== 'worn') return covered;
+    const turn = this.canvas.parentElement?.querySelector('.worn-turn')?.getBoundingClientRect();
+    const beside = turn?.width ? this.canvas.getBoundingClientRect().right - turn.left : 0;
+    return { ...covered, right: Math.max(covered.right, beside > 0 && beside < this.width / 2 ? beside : 0) };
+  }
+
+  /** Frame again what the last fit framed. */
+  private refit(): void {
+    const bounds = this.framed();
     // An empty document keeps the current navigation.
     if (!bounds.isEmpty()) {
-      const covered = this.covered(), height = this.height - covered.bottom - covered.top;
+      const covered = this.margins(), height = this.height - covered.bottom - covered.top;
       this.controls.target.copy(fitCamera(this.camera, bounds, (this.width - covered.right) / height));
       // Widen to the right, downward or upward, so what was framed stays clear of the inspector and the notes there.
       const perPixel = (this.camera.top - this.camera.bottom) / height;
@@ -1162,21 +1214,24 @@ export class SceneController {
     this.invalidate();
   }
 
-  /** Fit only if part of the model is off screen or behind the inspector. */
+  /** Fit only if part of what is framed is off screen or behind the inspector. */
   reveal(): void {
     this.solids.updateMatrixWorld(true);
     const bounds = new Box3();
-    this.meshes.forEach((mesh, i) => { if (!this.parts[i].carried) bounds.expandByObject(mesh); });
-    bounds.union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds).union(this.hand.bounds).union(this.hips.bounds).union(this.body.bounds);
+    if (this.framing === 'worn' && !this.worn.bounds.isEmpty()) bounds.copy(this.worn.bounds);
+    else {
+      this.meshes.forEach((mesh, i) => { if (!this.parts[i].carried) bounds.expandByObject(mesh); });
+      bounds.union(this.revolve.bounds).union(this.layout.bounds).union(this.measure.bounds).union(this.hand.bounds).union(this.hips.bounds).union(this.body.bounds).union(this.worn.bounds);
+    }
     if (bounds.isEmpty()) return;
     this.camera.updateMatrixWorld(true);
-    const covered = this.covered();
+    const covered = this.margins();
     const right = this.width - covered.right, bottom = this.height - covered.bottom;
     const outside = [bounds.min.x, bounds.max.x].some(x => [bounds.min.y, bounds.max.y].some(y => [bounds.min.z, bounds.max.z].some(z => {
       const at = new Vector3(x, y, z).project(this.camera);
       return at.x < -1 || (1 - at.y) * this.height / 2 < covered.top || (at.x + 1) * this.width / 2 > right || (1 - at.y) * this.height / 2 > bottom;
     })));
-    if (outside) this.fit();
+    if (outside) this.refit();
   }
 
   /** A narrow view has its inspector as a sheet over the bottom. Pan, keeping the zoom, so a point stays above it. */
@@ -1243,6 +1298,16 @@ export class SceneController {
     this.controls.update();
     this.fitted = true;
     this.invalidate();
+  }
+
+  /** Look at what the person wears from a direction, near enough to tell its parts apart: the worn parts fill the
+   * view, clear of the notes over its top, the inspector and the buttons under the view cube. The view's own buttons
+   * bring the whole person back. */
+  lookAtWorn(direction: Vec3): void {
+    if (this.worn.bounds.isEmpty()) { this.setView(direction); return; }
+    orientCamera(this.camera, this.controls.target, direction);
+    this.framing = 'worn';
+    this.refit();
   }
 
   /** A named view, or the direction to look from. */
@@ -1930,6 +1995,7 @@ export class SceneController {
     this.hand.dispose();
     this.hips.dispose();
     this.body.dispose();
+    this.worn.dispose();
     this.controls.dispose();
     this.endDrag(false);
     this.endStroke(false);

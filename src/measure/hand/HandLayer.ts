@@ -257,9 +257,10 @@ export class HandLayer {
     for (const line of this.lines) line.material.resolution.set(width, height);
   }
 
-  /** Puts each label beside what it names, leaving out one that would cover another. After the view is drawn. */
-  place(camera: Camera): void {
-    if (!this.view) return;
+  /** Puts each label beside what it names, leaving out one that would cover another. After the view is drawn.
+   * Answers the boxes they took, for names drawn after them. */
+  place(camera: Camera): { x: number; y: number; width: number; height: number }[] {
+    if (!this.view) return [];
     const placed: { x: number; y: number; width: number; height: number }[] = [];
     const looking = camera.getWorldDirection(new Vector3());
     this.view.labels.forEach((label, i) => {
@@ -277,6 +278,7 @@ export class HandLayer {
       element.style.left = `${x}px`;
       element.style.top = `${y - 6}px`;
     });
+    return placed;
   }
 
   dispose(): void {
