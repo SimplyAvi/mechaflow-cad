@@ -55,16 +55,20 @@ export function StepRail<Id extends string>({ steps, short, states, viewing, onV
 /** What a step decided, in tables, and why. */
 export function StepDecisions({ step, units }: { step: { decided: readonly Decided[]; tables: readonly Table[]; why: readonly string[] }; units: Units }) {
   return <>
-    <h4>Decided</h4>
-    <dl className="standard-decided">
-      {step.decided.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{shown(item.value, units)}</dd></div>)}
-    </dl>
+    {step.decided.length > 0 && <>
+      <h4>Decided</h4>
+      <dl className="standard-decided">
+        {step.decided.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{shown(item.value, units)}</dd></div>)}
+      </dl>
+    </>}
     {step.tables.map(table => <table key={table.caption} className="standard-table">
       <caption>{table.caption}</caption>
       <thead><tr><th scope="col"><span className="sr-only">Which</span></th>{table.columns.map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
       <tbody>{table.rows.map(row => <tr key={row.label}><th scope="row">{row.label}</th>{row.cells.map((cell, i) => <td key={i}>{shown(cell, units)}</td>)}</tr>)}</tbody>
     </table>)}
-    <h4>Why</h4>
-    <ul className="standard-why">{step.why.map(line => <li key={line}>{line}</li>)}</ul>
+    {step.why.length > 0 && <>
+      <h4>Why</h4>
+      <ul className="standard-why">{step.why.map(line => <li key={line}>{line}</li>)}</ul>
+    </>}
   </>;
 }
