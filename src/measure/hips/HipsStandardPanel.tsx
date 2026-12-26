@@ -100,7 +100,7 @@ function Status({ state, step, standard }: { state: StepState; step: StepId; sta
   const ofStep = standard?.checks.filter(check => check.step === step) ?? [];
   if (step === 'summary' && standard) text = standard.passes ? `All ${standard.checks.length} checks pass. This design is to the standard.` : `${standard.failures.length} of ${standard.checks.length} checks fail. The design is not to the standard until they pass.`;
   else if (state === 'fail') text = `${ofStep.filter(check => !check.pass).length} of ${ofStep.length} checks of this step fail.`;
-  else if (state === 'pass') text = `All ${ofStep.length} checks of this step pass.`;
+  else if (state === 'pass') text = ofStep.length === 1 ? 'The one check of this step passes.' : `All ${ofStep.length} checks of this step pass.`;
   else if (state === 'later') text = 'Choose a simulated wearer first.';
   if (!text) return null;
   return <p className="standard-status" data-state={state} role="status">{text}</p>;
