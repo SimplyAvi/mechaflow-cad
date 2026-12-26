@@ -14,6 +14,7 @@ import { AXIS_HEIGHT_MM, drawableReadings } from '../armShape';
 import { CUFF_RECIPE, placedCuff } from '../cuff';
 import { handSizesOf } from '../hand/handShape';
 import { HAND_RECIPE, placedHandAssist } from '../hand/parts';
+import { placedRings } from '../testRings';
 import { UPPER_ARM_RATIO } from './cuffs';
 import { sizesOf } from './machine';
 import { savedOf } from './progress';
@@ -87,15 +88,17 @@ export interface Wearer {
   forearmToMm: number | null;
 }
 
-/** Whether the hand assist standard's forearm cuff or pieces are in the design, placed or waiting. They are solids where
- * the arm coordinates are, with the lifelike hand they are made to; worn on the body, that hand would leave them behind. */
+/** Whether test rings, or the hand assist standard's forearm cuff or pieces, are in the design, placed or waiting. They are
+ * solids where the arm coordinates are, round the measured arm and the lifelike hand they are made to; worn on the body,
+ * that arm and hand would leave them behind. */
 function madeOnTheArm(assembly: AssemblyDocument, reference: MeasuredReference): boolean {
-  return placedCuff(assembly, reference.id, []).length > 0 || placedHandAssist(assembly, reference.id).length > 0
+  return placedRings(assembly, reference.id, []).length > 0
+    || placedCuff(assembly, reference.id, []).length > 0 || placedHandAssist(assembly, reference.id).length > 0
     || (assembly.proposals as Proposal[]).some(item => item.status === 'pending' && [CUFF_RECIPE, HAND_RECIPE].includes(item.source.recipeId));
 }
 
-/** The person a design is for, standing, when the design is for a whole arm (the arm assist standard's) and no hand assist
- * part is made on its measured arm; otherwise null. */
+/** The person a design is for, standing, when the design is for a whole arm (the arm assist standard's) and no test ring
+ * or hand assist part is made on its measured arm; otherwise null. */
 export function wearerOf(assembly: AssemblyDocument, reference: MeasuredReference | null): Wearer | null {
   const person = assembly.person;
   if (!person || !leadsToArmStandard(person.regions) || (reference && madeOnTheArm(assembly, reference))) return null;

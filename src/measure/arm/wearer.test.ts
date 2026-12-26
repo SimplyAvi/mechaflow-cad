@@ -16,6 +16,7 @@ import { newAssembly } from '../../precision/documents';
 import { AXIS_HEIGHT_MM } from '../armShape';
 import { fitCuff } from '../hand/standard';
 import { SAMPLE_ARMS } from '../sample/arms';
+import { makeRings } from '../testRings';
 import { drawArm, savedOf, withSimulatedArm } from './progress';
 import { BODY_FOREARM_KEPT_MM, wearerOf } from './wearer';
 
@@ -145,6 +146,15 @@ describe('the person an arm assist design is for', () => {
     expect(wearerOf(design, design.measuredReference!)).not.toBeNull();
     const cuffed = fitCuff(design);
     expect(wearerOf(cuffed, cuffed.measuredReference!)).toBeNull();
+  });
+
+  it('stands no body once test rings are made round the measured arm, which would stay on the floor with no arm in them', () => {
+    // Intent: every part made in the measured arm's coordinates is shown with that arm in it, never left behind at the
+    // person's feet. Arm 12 has five complete readings, so five rings.
+    const design = drawnFor('arm-12', 'left');
+    const ringed = makeRings(design, design.measuredReference!, [], mm => `${mm} mm`);
+    expect(ringed.instances.length - design.instances.length).toBe(5);
+    expect(wearerOf(ringed, ringed.measuredReference!)).toBeNull();
   });
 
   it('stands no body in a design for the forearm and hand alone, which the hand assist standard draws', () => {
