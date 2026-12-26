@@ -1003,6 +1003,12 @@ function warn(sim: Simulation, def: StationDef, equipment: EquipmentDef, signal:
 }
 
 /** A signal has passed its alarm level: the work its warning asked for is due now, and says so at a higher priority. */
+/** Takes back the crew's plan to send a technician to a work order, when the order no longer waits as it did. */
+function dropDispatch(sim: Simulation, order: WorkOrder): void {
+  const planned = `dispatch:${order.id}`;
+  if (sim.planned.delete(planned)) sim.queue = sim.queue.filter(event => event.crew?.key !== planned);
+}
+
 function alarmLevel(sim: Simulation, def: StationDef, equipment: EquipmentDef, signal: SignalDef): void {
   const run = sim.stations[def.id];
   run.alarmed.push(key(equipment.id, signal.id));
@@ -1014,8 +1020,7 @@ function alarmLevel(sim: Simulation, def: StationDef, equipment: EquipmentDef, s
       order.urgent = true;
       order.history.push({ at: sim.now, text: `${signal.name} passed its alarm level of ${signal.alarm} ${signal.unit}: do it now.` });
       // The crew had planned to send someone later; that plan is dropped so the next one sends them now.
-      const planned = `dispatch:${order.id}`;
-      if (sim.planned.delete(planned)) sim.queue = sim.queue.filter(event => event.crew?.key !== planned);
+      dropDispatch(sim, order);
     }
     raiseAlarm(sim, {
       station: def.id, equipment: equipment.id, priority: 'medium', kind: 'warning', workOrder: order?.id,
@@ -1086,6 +1091,7 @@ function repairEnd(sim: Simulation, event: SimEvent): void {
     other.state = 'closed';
     other.closedAt = sim.now;
     other.history.push({ at: sim.now, text: `Done with ${order.id}, which renewed the part.` });
+    dropDispatch(sim, other);
     for (const alarm of sim.alarms.filter(candidate => candidate.workOrder === other.id)) clearAlarm(sim, alarm);
   }
   if (order.kind === 'planned') taskDone(sim, order);

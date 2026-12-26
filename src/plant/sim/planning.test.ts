@@ -104,6 +104,32 @@ describe('a renewed part', () => {
 });
 
 describe('the simulated crew', () => {
+  // Intent: requirement 5, everything recorded with who and when: the crew is refused nothing it should not have
+  // tried. A technician it had planned to send to a reading's work order is not sent once another job has closed
+  // that order. Here the seals fall due at fifteen drums, five after the fill rate's warning, the supervisor sends
+  // Cal to the seals at once, and the hour the warning's work was left for runs out after the seals are in.
+  it('does not send a technician to a work order that another job closed while it waited for its planned time', () => {
+    const plant = withStation({ ...lemonadeUpkeep(), crew: { planned: PLANNED } }, 'filler', station => ({
+      ...station, equipment: [{
+        ...station.equipment[0],
+        signals: station.equipment[0].signals!.map(({ alarm: _alarm, ...signal }) => signal),
+        tasks: station.equipment[0].tasks!.map(task => ({ ...task, every: { cycles: 15 }, resets: ['flow'] })),
+      }],
+    }));
+    const sim = createSimulation(plant, { seed: 3, simulated: [...ROLES] });
+    expect(runUntil(sim, current => orderFor(current, 'seals') !== undefined, SHIFT)).toBe(true);
+    const clogged = orderFor(sim, 'clogged')!;
+    const seals = orderFor(sim, 'seals')!;
+    expect(clogged.state).toBe('requested');
+    expect(perform(sim, 'dee', 'dispatch', { station: 'filler', workOrder: seals.id, technician: 'cal' }).ok).toBe(true);
+    expect(runUntil(sim, () => seals.state === 'closed', SHIFT)).toBe(true);
+    expect(clogged.state).toBe('closed');
+    expect(sim.now).toBeLessThan(clogged.createdAt + PLANNED);
+    advance(sim, clogged.createdAt + PLANNED + DISPATCH);
+    expect(sentAt(clogged)).toBeUndefined();
+    expect(refusals(sim)).toEqual([]);
+  });
+
   // Intent: requirement 5, the technician takes the work order: with two breakdowns at once, the crew sends the
   // technician who is free to the second, and with one technician the second waits for them, neither by being refused.
   it('sends a free technician to a second breakdown, and with one technician waits for them without a refusal', () => {
