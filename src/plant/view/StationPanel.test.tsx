@@ -1,4 +1,4 @@
-/* What a station's panel says its inputs hold, at the start of the dish soap plant's shift. */
+/* What a station's panel says about its work and its inputs, at the start of the dish soap plant's shift. */
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { dishSoapPlant } from '../plants/dish-soap';
@@ -22,5 +22,14 @@ describe('a station panel', () => {
     const wrapper = factsAt('wrapper');
     expect(wrapper['Pallet conveyor to the wrapper']).toBe('0 of 2');
     expect(wrapper['Stretch film']).toBe('20 of 20');
+  });
+
+  // Intent: the panel says who does a station's work. Fault the soap plant showed: a station run by machines read
+  // "Robots: None". The palletiser is one robot; the mixer has none and no person's place, so machines run it.
+  it('says how many robots a cell has, and who runs a station that has none', () => {
+    expect(factsAt('palletiser')).toMatchObject({ Robots: '1' });
+    expect(factsAt('palletiser')).not.toHaveProperty('Run by');
+    expect(factsAt('mixer')).toMatchObject({ 'Run by': 'Machines' });
+    expect(factsAt('mixer')).not.toHaveProperty('Robots');
   });
 });

@@ -57,12 +57,6 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
   const robots = counted('robot');
   const people = counted('person');
   const runBy = robots ? null : people ? `${people} ${people === 1 ? 'person' : 'people'}` : def.equipment.length ? 'Machines' : null;
-  const parts = partsAt(sim.def, station);
-  const stationName = (id: string): string => sim.def.stations.find(candidate => candidate.id === id)?.name ?? id;
-  const madeHere = (route: PartRoute): string => {
-    const here = route.steps.filter(step => step.station === station).map(step => words(step.process)).join(', ');
-    return route.fittedAt === station ? here : `${here}; fitted at ${stationName(route.fittedAt)}`;
-  };
 
   return <section className="plant-panel plant-station-panel" aria-labelledby={`station-${station}-title`}>
     <header className="plant-panel-head">
