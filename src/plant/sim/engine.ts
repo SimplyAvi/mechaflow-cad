@@ -4,6 +4,7 @@
  * until people put it right (actions.ts). Events at one time run in the order they were scheduled, and every draw
  * comes from the seeded source, so a run replays exactly. */
 import type { EquipmentDef, FailureModeDef, PlantDefinition, RoleId, Seconds, SignalDef, StationDef } from './model';
+import { checkParts } from './parts';
 import { seeded } from './random';
 import { ROLES } from './roles';
 import { DOWN, type ActiveFault, type Alarm, type LogEntry, type SimEvent, type Simulation, type StationRun, type StationStatus, type Unit, type WorkOrder } from './state';
@@ -36,7 +37,7 @@ export function checkDefinition(def: PlantDefinition): string[] {
       }
     }
   }
-  problems.push(...checkMachines(def));
+  problems.push(...checkMachines(def), ...checkParts(def));
   return problems;
 }
 
