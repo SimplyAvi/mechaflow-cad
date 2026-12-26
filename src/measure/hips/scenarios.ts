@@ -70,7 +70,7 @@ export function scenariosOf(design: HipsDesign): Scenario[] {
     { id: 'sit-down', label: 'Sit down', group: 'moves', live: true, chair: true, caption: 'Lean forward and bend: the cords stretch and take some of the weight on the way down.' },
     { id: 'hook-on', label: 'Hook the cords on', group: 'moves', live: true, chair: true, caption: 'Sitting back with the legs stretched out, the cords are loose to hook on; drawing the feet back stretches them ready to stand.' },
     { id: 'knee-gives', label: 'Knee gives way, Steady', group: 'safety', live: false, chair: true, caption: 'Standing in Steady, the knees give way for 0.3 s: the short bands catch them.' },
-    { id: 'knee-gives-rise', label: 'Knee gives way, Rise', group: 'safety', live: false, chair: true, caption: 'The same give-way in Rise: the cords are loose standing and do not catch it.' },
+    { id: 'knee-gives-rise', label: 'Knee gives way, Rise', group: 'safety', live: false, chair: true, caption: 'The same give-way in Rise: the cords are loose standing and do not catch it, and the tablet calls the overseer.' },
     { id: 'knee-gives-bare', label: 'Knee gives way, no suit', group: 'safety', live: false, chair: true, caption: 'The same give-way without the suit: the knees fold.' },
     ...design.drills.map(drill => ({ id: `drill-${drill.id}` as ScenarioId, label: drill.label, group: DRILL_GROUP[drill.id] ?? 'drills', live: true, chair: drill.move.kind !== 'fall', caption: `${drill.injected} ${drill.expected}` })),
   ];
@@ -91,9 +91,11 @@ export function play(design: HipsDesign, id: ScenarioId, presses: readonly Press
     const move = work(worn, held(buckled(riseTilts(worn, plan, plan.duration), buckle.frames), LEAD_S, TAIL_S), plan.seat, 'buckle');
     const at = (t: number) => [...buckle.frames].reverse().find(f => f.t <= t - LEAD_S) ?? buckle.frames[0]!;
     const state: CordState = id === 'knee-gives' ? 'steady' : 'loose';
+    // Without the suit there is no monitor to raise anything.
+    const watched = id === 'knee-gives' ? design.buckle.alerts.steady : id === 'knee-gives-rise' ? design.buckle.alerts.rise : [];
     const frames = move.samples.map(sample => {
       const f = at(sample.t), tension: Pair = id === 'knee-gives-bare' ? [0, 0] : [f.tension, f.tension];
-      const alerts = id === 'knee-gives' ? design.buckle.alerts.filter(a => a.t <= sample.t - LEAD_S).map(a => ({ ...a, t: a.t + LEAD_S, closed: a.closed === null ? null : a.closed + LEAD_S })) : [];
+      const alerts = watched.filter(a => a.t <= sample.t - LEAD_S).map(a => ({ ...a, t: a.t + LEAD_S, closed: a.closed === null ? null : a.closed + LEAD_S }));
       return { t: sample.t, sample, tension, state: [state, state] as Shown['state'], effort: null, alerts };
     });
     return { scenario, frames, duration: move.duration, presses: [] };

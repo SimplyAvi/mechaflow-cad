@@ -250,7 +250,8 @@ export interface HipsDesign {
   pulls: { walking: number; lounge: number; seated: number; table: number; peak: number; reach: number };
   /** The low back's moment at its peak, and the cords' share of it then. */
   back: { peakNm: number; share: number };
-  buckle: { steady: Buckle; rise: Buckle; none: Buckle; alerts: Alert[] };
+  /** A knee giving way standing, in Steady, in Rise and without the suit, and what the monitor raised in Steady and in Rise. */
+  buckle: { steady: Buckle; rise: Buckle; none: Buckle; alerts: { steady: Alert[]; rise: Alert[] } };
   /** Where the suit sits against the chair and the table: the hip arc's clearance over the seat, the knee arc's top seated,
    * and the width across the hip frames, mm. */
   room: { seatMm: number; tableMm: number; widthMm: number; panelMm: number };
@@ -436,14 +437,9 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
     return { share, ...e, within: e.knee <= RISE_TARGET.knee && e.hip <= RISE_TARGET.hip };
   });
 
-  // A knee giving way standing: in Steady, in Rise, and without the suit. The monitor reads the Steady catch.
+  // A knee giving way standing: in Steady, in Rise, and without the suit. The monitor watches it with the suit on.
   const buckleOf = (c: Cords | null, steady: boolean) => giveWay(worn, plan, c, steady, strength);
   const buckle = { steady: buckleOf(cords, true), rise: buckleOf(cords, false), none: buckleOf(null, false) };
-  let watch = watchAtStart();
-  buckle.steady.frames.forEach((f, i, all) => {
-    const rate = i ? (f.knee - all[i - 1]!.knee) / (f.t - all[i - 1]!.t) : 0;
-    watch = watchStep(watch, { t: f.t, trunk: 0, trunkRate: 0, knee: f.knee, kneeRate: rate, hipsOnSeat: false, tension: [f.tension, f.tension], expected: [f.tension, f.tension], late: [0, 0], released: [false, false], open: [false, false], battery: 0.8, link: true, repaired: false });
-  });
 
   // The low back's moment at its peak and the share the cords carry then.
   const backPeak = runs.rise.frames.reduce((a, f) => f.sample.lumbarMoment > a.sample.lumbarMoment ? f : a);
@@ -485,7 +481,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
     },
     grades, lengths, pulls,
     back: { peakNm: backPeak.sample.lumbarMoment, share: backPeak.assist.back / backPeak.sample.lumbarMoment },
-    buckle: { ...buckle, alerts: watch.alerts },
+    buckle: { ...buckle, alerts: { steady: watchBuckle(buckle.steady), rise: watchBuckle(buckle.rise) } },
     room: {
       seatMm: (body.seatedHipAbove - levers.hip) * 1000,
       tableMm: (seatedSample.points.knee[1] + levers.knee) * 1000,
@@ -496,6 +492,16 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
     standing: { com: moves.rise.samples.at(-1)!.com[0], heel: body.foot.heel, toe: body.foot.toe },
     drills,
   };
+}
+
+/** What the monitor raises as a knee gives way: the knee's bend and rate from the thigh and shank units, the trunk upright. */
+function watchBuckle(buckle: Buckle): Alert[] {
+  let watch = watchAtStart();
+  buckle.frames.forEach((f, i, all) => {
+    const rate = i ? (f.knee - all[i - 1]!.knee) / (f.t - all[i - 1]!.t) : 0;
+    watch = watchStep(watch, { t: f.t, trunk: 0, trunkRate: 0, knee: f.knee, kneeRate: rate, hipsOnSeat: false, tension: [f.tension, f.tension], expected: [f.tension, f.tension], late: [0, 0], released: [false, false], open: [false, false], battery: 0.8, link: true, repaired: false });
+  });
+  return watch.alerts;
 }
 
 /** The wearer's own movements the drills are made on, each with the path it was worked from. */

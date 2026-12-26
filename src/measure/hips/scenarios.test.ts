@@ -85,3 +85,11 @@ describe('the tablet’s alerts', () => {
     expect(shownAt(pulled, 1.6).state).toEqual(['pulling', 'released']);
   });
 });
+
+describe('a knee giving way', () => {
+  // A fixed bug: in Rise the tablet showed no alert as the wearer's knee gave way, though the monitor is the same.
+  it('calls the overseer in Steady and in Rise, and raises nothing without the suit', () => {
+    const raised = (id: ScenarioId) => play(design, id).frames.at(-1)!.alerts.map(a => a.id);
+    expect([raised('knee-gives'), raised('knee-gives-rise'), raised('knee-gives-bare')]).toEqual([['gave-way'], ['gave-way'], []]);
+  });
+});

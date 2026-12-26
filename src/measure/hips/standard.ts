@@ -10,7 +10,7 @@ import {
 } from './design';
 import { SIT_LEAN } from './rise';
 import { GIVE_WAY_S } from './sim';
-import { HOOK_ROOM_M, type AlertId } from './suit';
+import { HOOK_ROOM_M, type Alert, type AlertId } from './suit';
 
 export type { Value, Decided, Table };
 export const HIPS_STANDARD = { id: 'HU-2', name: 'Hip assist standard', prefix: 'HU2' } as const;
@@ -372,8 +372,10 @@ function checksOf(d: HipsDesign): HipsCheck[] {
   add('stability', 'catch', 'Steady catches a knee giving way', !d.buckle.steady.dropped && !d.buckle.steady.opened && d.buckle.steady.recovered && d.buckle.steady.deepest <= CATCH_BEND + 1e-9,
     `It bends to ${deg(d.buckle.steady.deepest)} and straightens, the link closed; without the suit ${d.buckle.none.dropped ? 'the wearer drops' : `it bends to ${deg(d.buckle.none.deepest)}`}.`,
     `A give-way of ${GIVE_WAY_S} s with no knee muscle at all, worked forward from the forces. Caught means held within ${deg(CATCH_BEND)}, about what a knee bends taking the weight at each step (Fukuchi et al. 2018).`, 'A stiffer Steady band.');
-  add('stability', 'gave-way-alert', 'The monitor sees a knee give way', d.buckle.alerts.some(a => a.id === 'gave-way'),
-    d.buckle.alerts.some(a => a.id === 'gave-way') ? 'It calls the overseer.' : 'It saw nothing.', 'The overseer should know, even when Steady caught it.', 'A lower bend or rate for the monitor’s give-way alert.');
+  const sawGiveWay = (alerts: readonly Alert[]) => alerts.some(a => a.id === 'gave-way');
+  const saw = { steady: sawGiveWay(d.buckle.alerts.steady), rise: sawGiveWay(d.buckle.alerts.rise) };
+  add('stability', 'gave-way-alert', 'The monitor sees a knee give way, in Steady and in Rise', saw.steady && saw.rise,
+    saw.steady && saw.rise ? 'It calls the overseer either way.' : `It saw nothing in ${saw.steady ? 'Rise' : saw.rise ? 'Steady' : 'Steady or Rise'}.`, 'The overseer should know, whether or not Steady caught it.', 'A lower bend or rate for the monitor’s give-way alert.');
   const footLength = d.standing.toe - d.standing.heel, margin = 0.2 * footLength;
   add('stability', 'stand-balance', 'Standing balance with the suit on', d.standing.com >= d.standing.heel + margin && d.standing.com <= d.standing.toe - margin,
     `The centre of mass stands ${Math.round((d.standing.com - d.standing.heel) * 1000)} mm in front of the heel, of a ${Math.round(footLength * 1000)} mm foot.`,
