@@ -15,6 +15,9 @@ export interface Scenario {
   caption: string;
   /** Whether presses are taken: a knee giving way is played as it was worked. */
   live: boolean;
+  /** Whether the chair is drawn. A fall is played away from it: the body tips whole, and a backward fall in front of the chair
+   * would pass through it. */
+  chair: boolean;
 }
 
 /** What the wearer or the overseer does, from the tablet: both slides, both tabs, hooking both cords on, a technician's
@@ -63,13 +66,13 @@ const DRILL_GROUP: Readonly<Record<string, Scenario['group']>> = { 'fall-back': 
 
 export function scenariosOf(design: HipsDesign): Scenario[] {
   return [
-    { id: 'stand-up', label: 'Stand up', group: 'moves', live: true, caption: `Feet back, lean forward, lift the chest: the cords give back the lean’s stretch, up to ${Math.round(design.pulls.peak)} N, and the wearer stands.` },
-    { id: 'sit-down', label: 'Sit down', group: 'moves', live: true, caption: 'Lean forward and bend: the cords stretch and take some of the weight on the way down.' },
-    { id: 'hook-on', label: 'Hook the cords on', group: 'moves', live: true, caption: 'Sitting back with the legs stretched out, the cords are loose to hook on; drawing the feet back stretches them ready to stand.' },
-    { id: 'knee-gives', label: 'Knee gives way, Steady', group: 'safety', live: false, caption: 'Standing in Steady, the knees give way for 0.3 s: the short bands catch them.' },
-    { id: 'knee-gives-rise', label: 'Knee gives way, Rise', group: 'safety', live: false, caption: 'The same give-way in Rise: the cords are loose standing and do not catch it.' },
-    { id: 'knee-gives-bare', label: 'Knee gives way, no suit', group: 'safety', live: false, caption: 'The same give-way without the suit: the knees fold.' },
-    ...design.drills.map(drill => ({ id: `drill-${drill.id}` as ScenarioId, label: drill.label, group: DRILL_GROUP[drill.id] ?? 'drills', live: true, caption: `${drill.injected} ${drill.expected}` })),
+    { id: 'stand-up', label: 'Stand up', group: 'moves', live: true, chair: true, caption: `Feet back, lean forward, lift the chest: the cords give back the lean’s stretch, up to ${Math.round(design.pulls.peak)} N, and the wearer stands.` },
+    { id: 'sit-down', label: 'Sit down', group: 'moves', live: true, chair: true, caption: 'Lean forward and bend: the cords stretch and take some of the weight on the way down.' },
+    { id: 'hook-on', label: 'Hook the cords on', group: 'moves', live: true, chair: true, caption: 'Sitting back with the legs stretched out, the cords are loose to hook on; drawing the feet back stretches them ready to stand.' },
+    { id: 'knee-gives', label: 'Knee gives way, Steady', group: 'safety', live: false, chair: true, caption: 'Standing in Steady, the knees give way for 0.3 s: the short bands catch them.' },
+    { id: 'knee-gives-rise', label: 'Knee gives way, Rise', group: 'safety', live: false, chair: true, caption: 'The same give-way in Rise: the cords are loose standing and do not catch it.' },
+    { id: 'knee-gives-bare', label: 'Knee gives way, no suit', group: 'safety', live: false, chair: true, caption: 'The same give-way without the suit: the knees fold.' },
+    ...design.drills.map(drill => ({ id: `drill-${drill.id}` as ScenarioId, label: drill.label, group: DRILL_GROUP[drill.id] ?? 'drills', live: true, chair: drill.move.kind !== 'fall', caption: `${drill.injected} ${drill.expected}` })),
   ];
 }
 

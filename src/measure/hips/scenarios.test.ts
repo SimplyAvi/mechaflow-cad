@@ -2,7 +2,7 @@
  * gets up by themselves with no motor: the cords are hooked on by hand, which only works while they are loose. */
 import { describe, expect, it } from 'vitest';
 import { WEARERS, hipsDesign } from './design';
-import { LEAD_S, play, shownAt } from './scenarios';
+import { LEAD_S, play, shownAt, type ScenarioId } from './scenarios';
 
 const design = hipsDesign(WEARERS[1]);
 
@@ -35,5 +35,12 @@ describe('a fall', () => {
       expect(fall.frames.every(f => f.effort === null)).toBe(true);
     }
     expect(play(design, 'stand-up').frames.every(f => f.effort !== null)).toBe(true);
+  });
+
+  // A bug seen in the video: tipping backward in front of the chair, the wearer passed through it.
+  it('is played away from the chair', () => {
+    const shown = (id: ScenarioId) => play(design, id).scenario.chair;
+    expect([shown('drill-fall-back'), shown('drill-fall-forward')]).toEqual([false, false]);
+    expect([shown('stand-up'), shown('knee-gives')]).toEqual([true, true]);
   });
 });
