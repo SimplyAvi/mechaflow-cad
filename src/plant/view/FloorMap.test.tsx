@@ -1,5 +1,5 @@
-/* The floor map as each role sees it, at the car plant's framing fault, and where the whole car plant's map sets each
- * amount. */
+/* The floor map as each role sees it, at the car plant's framing fault, and the whole car plant's map: where it sets
+ * each amount, the line carried on into the next band, and what reaches a station from other shops. */
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
@@ -101,5 +101,29 @@ describe('the floor map of the whole car plant', () => {
     const after = place();
     expect(Number(after.text.split('/')[0])).toBeGreaterThanOrEqual(10);
     expect({ centre: after.centre, top: after.top }).toEqual({ centre: before.centre, top: before.top });
+  });
+
+  // Intent: the general assembly line is longer than a band, so it runs on into the band below and a line carries the
+  // cars from the last station of one band to the first of the next.
+  it('carries the assembly line from wheel fitting on to seat fitting in the band below', () => {
+    const { container } = drawn(createSimulation(carPlant, { seed: 7 }));
+    const wheels = box(container, 'Wheel fitting');
+    const seats = box(container, 'Seat fitting');
+    expect(seats.top).toBeGreaterThan(wheels.bottom);
+    const wrap = lines(container).filter(d => d.startsWith(`M${wheels.right},${wheels.middle} `) && d.endsWith(` V${seats.middle} H${seats.left}`));
+    expect(wrap).toHaveLength(1);
+  });
+
+  // Intent: a station fed from other shops shows what reaches it in one chip that names each buffer, so the engine
+  // line's five feeds are counted on its box and named when pointed at.
+  it('sums what reaches the engine line from other shops into one chip naming each', () => {
+    const { container } = drawn(createSimulation(carPlant, { seed: 7 }));
+    const feeds = pills(container).filter(pill => pill.title.startsWith('Fed by Machined block sets:'));
+    expect(feeds.map(pill => pill.text)).toEqual(['5 feeds']);
+    const named = feeds[0].title.slice('Fed by '.length).split('; ').map(item => item.slice(0, item.lastIndexOf(':')));
+    expect(named).toEqual([
+      'Machined block sets', 'Finished crankshafts', 'Finished connecting rod sets', 'Finished pistons',
+      'Bought parts for the engine\'s bearings, rings, seals, timing drive, oil, cooling, intake, fuel and ignition systems and accessories, in build order',
+    ]);
   });
 });
