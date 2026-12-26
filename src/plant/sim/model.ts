@@ -1,14 +1,19 @@
 /* What a plant is made of, as data: the shops, the stations in them, the machines and robots in each station, how each
  * of those fails and what it shows before it does, and where material waits between stations. The layer is shared by
  * every plant MechaFlow simulates (a car plant and a dish soap plant so far), so nothing here names a product: a unit
- * is anything a station takes in and gives out, counted or measured, and a tank is a buffer whose capacity is litres.
+ * is anything a station takes in and gives out, counted or measured, and a tank is a buffer whose capacity is litres,
+ * kilograms or kilowatt-hours.
  * See docs/plant-simulation.md. */
 
 /** Every time in the simulation is in seconds from the start of the shift. */
 export type Seconds = number;
 
-/** How a quantity of material is counted: whole units, or measured in litres or kilograms. */
-export type Measure = 'count' | 'litre' | 'kilogram';
+/** How a quantity is counted: whole units, material measured in litres or kilograms, or energy in kilowatt-hours
+ * (the cooling a chiller has in hand, the heat in a hot water circuit). */
+export type Measure = 'count' | 'litre' | 'kilogram' | 'kilowatt-hour';
+
+/** The unit a measured quantity is written with; a count has none. */
+export const measureUnits: Readonly<Record<Measure, string>> = { count: '', litre: 'L', kilogram: 'kg', 'kilowatt-hour': 'kWh' };
 
 /** A published or estimated figure's origin, so a reader can tell a sourced number from an assumption. */
 export interface Basis {
@@ -37,6 +42,8 @@ export interface BufferDef {
   area?: string;
   /** What it holds when the shift starts. */
   initial?: number;
+  /** Kilograms per litre of what it holds, for a tank measured in kilograms, so its volume can be shown too. */
+  density?: number;
 }
 
 /** Material that comes from outside the plant: coil steel, bought parts, raw chemicals. It keeps its buffer full. */
@@ -185,6 +192,87 @@ export interface StationDef {
   quality?: QualityDef;
 }
 
+/** One statement on a data sheet. A statement that holds a figure says what the figure rests on. */
+export interface Fact {
+  text: string;
+  basis?: Basis;
+}
+
+/** A limit on a reading: one number for a reading that rises or falls toward trouble, a low and a high for a band. */
+export type Limit = number | { low: number; high: number };
+
+/** One level of a reading. `says` gives it in words as the data sheet does, with its qualifier ("5.1, the top of zone
+ * B", "pot level up 10% of span in 24 h"); `at` is the level itself in the reading's unit when it is one number or a band. */
+export interface SheetLimit {
+  at?: Limit;
+  says: string;
+}
+
+/** The reading that shows a failure coming, with the levels at which it warns, alarms and trips. */
+export interface SheetReading {
+  /** What is read, such as "Bearing housing vibration". */
+  name: string;
+  unit: string;
+  /** Which way trouble shows: the reading rises, falls, or leaves a band on either side. */
+  trouble: 'rises' | 'falls' | 'band';
+  warning?: SheetLimit;
+  alarm?: SheetLimit;
+  /** The level at which the machine stops by itself, where it has one. */
+  trip?: SheetLimit;
+  /** What happens at the alarm or trip, or what to do about it. */
+  action: string;
+}
+
+/** A way a machine fails, as its data sheet lists it. The engine does not act on it: a failure it runs is a
+ * `FailureModeDef` on the station's equipment. */
+export interface SheetFailureMode {
+  name: string;
+  /** Its ISO 14224 failure mode code, such as VIB or ELP, where one fits. */
+  code?: string;
+  /** How bad it is, in ISO 14224's words. */
+  severity?: 'critical' | 'degraded' | 'incipient';
+  reading?: SheetReading;
+  /** What its limits rest on; given whenever it has a reading. */
+  basis?: Basis;
+}
+
+/** A planned maintenance task and when it comes due, whichever of its intervals is reached first. */
+export interface SheetTask {
+  task: string;
+  /** Running hours, cycles and calendar days; `when` holds an interval that is an event instead, such as "each batch". */
+  every: { hours?: number; cycles?: number; days?: number; when?: string };
+  /** Who does it; `automatic` for a task the machine does by itself. */
+  by: Array<RoleId | 'automatic'>;
+  basis: Basis;
+}
+
+/** Where a machine is in the simulation: a station or one piece of its equipment, a buffer, or a source. */
+export type SheetPlace = { station: string; equipment?: string } | { buffer: string } | { source: string };
+
+/** A machine's data sheet: what an engineer reads before buying, running or repairing it. */
+export interface DataSheet {
+  /** The machine's tag on the plant's drawings, such as "P-101". */
+  tag: string;
+  name: string;
+  area: string;
+  /** Every place it has in the simulation; empty for a machine the simulation does not run, which says why in `outside`. */
+  at: SheetPlace[];
+  outside?: string;
+  purpose: string;
+  /** Capacity and rate. */
+  capacity: Fact[];
+  /** Materials of construction. */
+  materials: Fact[];
+  /** Drive and power. */
+  drive: Fact[];
+  /** Instruments and signals. */
+  instruments: Fact[];
+  interlocks: Fact[];
+  failureModes: SheetFailureMode[];
+  maintenance: SheetTask[];
+  hazards: Fact[];
+}
+
 /** The people a plant has on a shift; each acts in one role. Names are made up: everyone here is simulated. */
 export interface PersonDef {
   id: string;
@@ -240,4 +328,6 @@ export interface PlantDefinition {
   crew?: Partial<CrewTimes>;
   /** Failures set for this plant's training run. */
   scenario?: ScenarioFault[];
+  /** Every machine's data sheet. */
+  machines?: DataSheet[];
 }
