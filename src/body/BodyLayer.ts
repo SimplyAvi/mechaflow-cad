@@ -30,25 +30,31 @@ export class BodyLayer {
   private trimKey: string | null = null;
   private material = new MeshStandardMaterial({ color: BODY_SKIN, roughness: 0.78 });
   private loading = false;
+  /** The last fetch failed and none has succeeded since: the canvas keeps saying so while a person waits to be drawn. */
+  private failed = false;
   private disposed = false;
 
   /** `onReady` is called when the skin arrives with a person waiting to be drawn, who is drawn then. */
   constructor(private canvas: HTMLCanvasElement, private onReady: () => void) {}
 
   /** The skin is fetched the first time a person is to be drawn, so a design without one neither fetches it nor has its
-   * view refitted when it arrives. */
+   * view refitted when it arrives. A fetch that fails is tried again the next time a person is to be drawn, so one
+   * dropped request does not leave the design without its person until the page is reloaded. */
   private load(): void {
     if (this.loading) return;
     this.loading = true;
     loadBodySkin().then(skin => {
       if (this.disposed) return;
       this.skin = skin;
+      this.failed = false;
       if (!this.view) return;
       this.set(this.view);
       this.onReady();
     }, error => {
       console.error('The body did not load', error);
-      this.canvas.dataset.bodyShown = 'failed';
+      this.loading = false;
+      this.failed = true;
+      if (!this.disposed && this.view) this.canvas.dataset.bodyShown = 'failed';
     });
   }
 
@@ -58,7 +64,10 @@ export class BodyLayer {
     for (const name of ['bodyShown', 'bodyHeight', 'bodyShoulder', 'bodyElbow', 'bodySide', 'bodyTrimmed'] as const) delete this.canvas.dataset[name];
     if (!view || !this.skin) {
       if (this.mesh) this.mesh.visible = false;
-      if (view) this.load();
+      if (view) {
+        if (this.failed) this.canvas.dataset.bodyShown = 'failed';
+        this.load();
+      }
       return;
     }
     const skin = this.skin;
