@@ -7,7 +7,7 @@ import type { EquipmentDef, FailureModeDef, PlantDefinition, RoleId, Seconds, Si
 import { checkParts } from './parts';
 import { seeded } from './random';
 import { ROLES } from './roles';
-import { DOWN, type ActiveFault, type Alarm, type Defect, type LogEntry, type SimEvent, type Simulation, type StationRun, type StationStatus, type Unit, type WorkOrder } from './state';
+import { DOWN, type ActiveFault, type Alarm, type LogEntry, type SimEvent, type Simulation, type StationRun, type StationStatus, type Unit, type WorkOrder } from './state';
 
 const DEFAULT_CREW = { acknowledge: 30, dispatch: 60, travel: 240, lockout: 120, verify: 180, approve: 60, reset: 20, release: 600 };
 
@@ -455,8 +455,10 @@ function cycleEnd(sim: Simulation, id: string): void {
       to = def.reject!;
       run.rejected += 1;
       log(sim, { kind: 'reject', station: id, text: `${def.name} rejected ${unit.name}: ${visible.map(defect => defect.name).join(', ')}.` });
+      // New defect objects, since the units cut from one batch share theirs.
+      unit.defects = unit.defects.map(defect => visible.includes(defect) ? { ...defect, markedBy: id } : defect);
     }
-    const fixed = def.quality?.rework ? unit.defects.filter(reworks(sim.def, def)) : [];
+    const fixed = def.quality?.rework ? unit.defects.filter(defect => defect.markedBy) : [];
     if (fixed.length) {
       log(sim, { kind: 'rework', station: id, text: `${def.name} reworked ${unit.name}: ${fixed.map(defect => defect.name).join(', ')} put right.` });
       unit.defects = unit.defects.filter(defect => !fixed.includes(defect));
@@ -484,15 +486,6 @@ function cycleEnd(sim: Simulation, id: string): void {
     }
   }
   unload(sim, id);
-}
-
-/** Whether a rework station puts a defect right: one the checks that send it work can find, since that is what they
- * marked on the unit, and any defect when one of them looks for every kind. */
-function reworks(def: PlantDefinition, station: StationDef): (defect: Defect) => boolean {
-  const senders = def.stations.filter(candidate => candidate.reject && station.inputs.some(input => input.buffer === candidate.reject));
-  if (!senders.length || senders.some(sender => !sender.quality?.inspects?.finds)) return () => true;
-  const found = new Set(senders.flatMap(sender => sender.quality!.inspects!.finds!));
-  return defect => found.has(defect.name);
 }
 
 function makeUnits(sim: Simulation, def: StationDef, inputs: Unit[]): Unit[] {

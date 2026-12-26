@@ -95,7 +95,7 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 - **Quality.**
   - A station makes a share of bad units even when healthy, and more once a wear failure sets in.
   - An inspection finds a bad unit with the probability its definition gives, and sends it to a reject buffer. An inspection that names the defects it finds sees only those.
-  - A rework station takes off the defects the checks that send it work can find, and the unit goes back to be checked again. A paint repair sands out dirt but leaves a weak weld in the body.
+  - A rework station takes off the defects the check that rejected the unit found, and the unit goes back to be checked again. A paint repair sands out dirt but leaves a weak weld in the body.
   - A station can hold every unit until a quality inspector tests and releases it, such as a batch waiting on a lab test.
 - **Alarms.** Alarms follow ISA-18.2: priority, acknowledgement, and clearing when the cause is gone.
 
