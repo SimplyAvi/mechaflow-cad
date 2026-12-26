@@ -36,6 +36,37 @@ export function checkDefinition(def: PlantDefinition): string[] {
       }
     }
   }
+  problems.push(...checkMachines(def));
+  return problems;
+}
+
+/** What is wrong with the machines' data sheets: a sheet must be findable by its tag and say where its machine is. */
+function checkMachines(def: PlantDefinition): string[] {
+  const problems: string[] = [];
+  const areas = new Set(def.areas.map(area => area.id));
+  const tags = new Set<string>();
+  for (const sheet of def.machines ?? []) {
+    if (tags.has(sheet.tag)) problems.push(`Two data sheets carry the tag ${sheet.tag}.`);
+    tags.add(sheet.tag);
+    if (!areas.has(sheet.area)) problems.push(`Data sheet ${sheet.tag} is in area "${sheet.area}", which the plant does not have.`);
+    if (!sheet.at.length && !sheet.outside) problems.push(`Data sheet ${sheet.tag} has no place in the plant and does not say why.`);
+    for (const place of sheet.at) {
+      if ('buffer' in place) {
+        if (!def.buffers.some(buffer => buffer.id === place.buffer)) problems.push(`Data sheet ${sheet.tag} names buffer "${place.buffer}", which the plant does not have.`);
+      } else if ('source' in place) {
+        if (!def.sources.some(source => source.id === place.source)) problems.push(`Data sheet ${sheet.tag} names source "${place.source}", which the plant does not have.`);
+      } else {
+        const station = def.stations.find(candidate => candidate.id === place.station);
+        if (!station) problems.push(`Data sheet ${sheet.tag} names station "${place.station}", which the plant does not have.`);
+        else if (place.equipment && !station.equipment.some(equipment => equipment.id === place.equipment)) {
+          problems.push(`Data sheet ${sheet.tag} names equipment "${place.equipment}", which station ${place.station} does not have.`);
+        }
+      }
+    }
+    for (const mode of sheet.failureModes) {
+      if (mode.reading && !mode.basis) problems.push(`Data sheet ${sheet.tag}: the limits of "${mode.name}" do not say what they rest on.`);
+    }
+  }
   return problems;
 }
 
