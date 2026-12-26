@@ -25,3 +25,39 @@ describe('a station panel', () => {
     expect(fill['Cars to the fluid fill']).toBe('0 of 3');
   });
 });
+
+/** The panel's part lists by their summary, each line as the panel writes it. */
+const partsAt = (station: string): Record<string, string[]> => {
+  const sim = createSimulation(carPlant, { seed: 1, simulated: [] });
+  const { container, unmount } = render(<StationPanel sim={sim} station={station} person="jamal" onAct={() => undefined} onClose={() => undefined} />);
+  const lists = Object.fromEntries([...container.querySelectorAll('.plant-parts')].map(list => [
+    list.querySelector('summary')!.textContent, [...list.querySelectorAll('li')].map(item => item.textContent),
+  ]));
+  unmount();
+  return lists;
+};
+
+describe('a station panel\'s parts and machines', () => {
+  // Intent: the captain asked how each car part is made and assembled; a station says which parts it works on, what
+  // it does to them and where they go next.
+  it('names the parts a station makes, what it does to them and where they are fitted', () => {
+    expect(partsAt('crank-line')).toEqual({
+      'Made here (1)': ['Crankshaft, five main bearings, eight counterweights: machining, induction hardening, grinding, balancing; fitted at Engine assembly line'],
+    });
+  });
+
+  it('names the parts a station fits and how they are joined', () => {
+    expect(partsAt('ga-glazing')).toEqual({
+      'Fitted here (3)': ['Windshield: bonded, bought in', 'Tailgate window: bonded, bought in', 'Rear quarter window × 2: bonded, bought in'],
+    });
+  });
+
+  // Intent: the robots a cell needs are named by make and model, with the data sheet their ratings come from.
+  it('names each robot\'s make and model and links the page its ratings come from', () => {
+    const sim = createSimulation(carPlant, { seed: 1, simulated: [] });
+    const { getAllByText } = render(<StationPanel sim={sim} station="ga-glazing" person="jamal" onAct={() => undefined} onClose={() => undefined} />);
+    const link = getAllByText('ABB IRB 6700 data sheet')[0];
+    expect(link.closest('p')!.textContent).toBe('Model: ABB IRB 6700-235/2.65, from ABB IRB 6700 data sheet');
+    expect(link.getAttribute('href')).toBe('https://library.e.abb.com/public/a2698bc8d34a36a048257d4000330712/IRB_6700_EN.pdf');
+  });
+});
