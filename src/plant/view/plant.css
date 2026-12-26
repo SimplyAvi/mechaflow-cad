@@ -91,7 +91,8 @@
 .plant-station rect { fill: #f6f8fa; stroke: #9aa8b6; stroke-width: 1.2; }
 .plant-station:hover rect { fill: #eef2f6; }
 .plant-station:focus-visible rect, .plant-station.is-selected rect { stroke: var(--plant-blue); stroke-width: 3; }
-.plant-station-name { fill: var(--plant-ink); font-size: 14px; font-weight: 600; }
+.plant-station-name { color: var(--plant-ink); font-size: 14px; font-weight: 600; line-height: 17px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.plant-station-name.is-two-lines { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .plant-station-status { fill: var(--plant-ink); font-size: 13.5px; }
 .plant-station-count { fill: var(--plant-muted); font-size: 12.5px; }
 .plant-station-icon { color: #607080; }
