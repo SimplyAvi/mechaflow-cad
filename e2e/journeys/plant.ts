@@ -5,8 +5,9 @@ import type { Journey, StepContext } from '../gate/types';
 /*
  * A shift in the car plant, as a person runs it: open the plant from the workspace, run until something needs them,
  * answer the framing station's alarm and watch the line block and starve while the simulated crew repairs it, read a
- * welding robot's wear warning, then play every role in a repair of their own, open a robot cell's guard, read the
- * quality checks and figures, and see what an administrator may not do.
+ * welding robot's wear warning, read which parts a station makes and fits and which robots it has, then play every
+ * role in a repair of their own, open a robot cell's guard, read the quality checks and figures, and see what an
+ * administrator may not do.
  * The simulation is seeded, so every run of the shift is the same shift.
  */
 
@@ -45,14 +46,18 @@ export const plant: Journey = {
   steps: [
     {
       id: 'plant.open',
-      title: 'The plant simulation opens from the workspace header, says how it works and shows every station on the floor',
+      title: 'The plant simulation opens from the workspace header, says how it works and shows the stations of every shop on the floor',
       run: async ({ page, expect }) => {
         await page.goto(workspacePath);
         await page.getByRole('link', { name: 'Plant simulation' }).click();
         await expect(page.getByRole('heading', { name: 'MechaFlow Plant simulation' })).toBeVisible();
         const howItWorks = page.getByRole('complementary', { name: 'How this works' });
         await expect(howItWorks.getByRole('listitem')).toHaveText([/^Run the shift\./, /^Take your step\./, /^Look closer\./]);
-        for (const name of ['Press line A', 'Press line B', 'Underbody cell', 'Body side cell', 'Framing station', 'Respot line', 'Closures cell', 'Inline measuring', 'Rework booth']) {
+        for (const name of [
+          'Press line A', 'Hot stamping line', 'Underbody cell', 'Body side cell', 'Framing station', 'Respot line', 'Closures cell', 'Inline measuring',
+          'Rework booth', 'Paint booth', 'Engine die casting cell', 'Crankshaft line', 'Engine assembly line', 'Powertrain module line', 'Glazing cell',
+          'Marriage', 'Final inspection',
+        ]) {
           await expect(station(page, name)).toBeVisible();
         }
         await expect(page.getByRole('combobox', { name: 'Acting as' })).toHaveValue('luis');
@@ -115,9 +120,19 @@ export const plant: Journey = {
     },
     {
       id: 'plant.faceplate',
-      title: 'A station\'s faceplate names the part it makes, how it is made and the robots that make it',
+      title: 'A station\'s faceplate names the parts it makes and fits, how each is made and joined, and the robots that make them with their models',
       run: async ({ page, expect }) => {
+        const parts = (summary: RegExp): Locator => panel(page).getByRole('region', { name: 'Parts' }).locator('details').filter({ has: page.locator('summary', { hasText: summary }) });
+        await station(page, 'Press line A').click();
+        await expect(parts(/^Made here \(2\)$/).getByRole('listitem')).toHaveText([
+          'Body side outer panel × 2: stamping; fitted at Body side cell', 'Roof panel: stamping; fitted at Framing station',
+        ]);
+
         await station(page, 'Closures cell').click();
+        await expect(parts(/^Made here \(4\)$/).getByRole('listitem').filter({ hasText: /^Front door shell/ })).toHaveText('Front door shell × 2: hemming');
+        const fitted = parts(/^Fitted here \(7\)$/);
+        await fitted.locator('summary').click();
+        await expect(fitted.getByRole('listitem').filter({ hasText: /^Hood hinges/ })).toHaveText('Hood hinges, latch and stay: bolted, bought in');
         const facts = (name: string) => panel(page).getByRole('term').filter({ hasText: new RegExp(`^${name}$`) }).locator('xpath=following-sibling::dd[1]');
         await expect(facts('Makes')).toHaveText('Body');
         await expect(facts('Process')).toHaveText('Hemming cell');
@@ -125,6 +140,9 @@ export const plant: Journey = {
         await expect(panel(page)).toContainText('Roller-hems the door, hood and tailgate skins over their inner panels');
         const machines = panel(page).getByRole('region', { name: 'Machines' });
         await expect(machines.getByRole('heading', { level: 4 })).toHaveText(['4 roller hemming robots', '4 handling robots']);
+        const model = machines.getByRole('article').first().getByText(/^Model: /);
+        await expect(model).toHaveText('Model: ABB IRB 6700-235/2.65, from ABB IRB 6700 data sheet');
+        await expect(model.getByRole('link', { name: 'ABB IRB 6700 data sheet' })).toHaveAttribute('href', /^https:\/\/library\.e\.abb\.com\//);
 
         await station(page, 'Inline measuring').click();
         await expect(facts('Process')).toHaveText('Inspection cell');
@@ -194,14 +212,14 @@ export const plant: Journey = {
     },
     {
       id: 'plant.quality',
-      title: 'The quality inspector reads what the measuring cell rejected, and the shift figures show OEE and output against plan',
+      title: 'The quality inspector reads what the paint scan rejected, and the shift figures show OEE and output against plan',
       run: async ({ page, expect }) => {
         await actAs(page, 'Tomás Silva, quality inspector');
         await page.getByRole('tab', { name: 'Quality' }).click();
-        await expect(panel(page).getByRole('listitem').filter({ hasText: /Inline measuring rejected Body \d{4}/ }).first()).toBeVisible();
+        await expect(panel(page).getByRole('listitem').filter({ hasText: /Paint scan rejected Body \d{4}: Dirt or crater in the paint/ }).first()).toBeVisible();
         const figures = page.getByRole('region', { name: 'Shift figures' });
         await expect(figures).toContainText('OEE');
-        await expect(figures).toContainText(/Bodies made\s*\d+/);
+        await expect(figures).toContainText(/Cars made\s*\d+/);
         await expect(figures).toContainText(/planned by now/);
       },
     },
