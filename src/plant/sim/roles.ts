@@ -1,0 +1,91 @@
+/* Who in a plant may do what, and see what. The split follows how plants divide the work: operators run and stop
+ * the stations and clear jams, technicians lock out and repair, quality releases held work, a team leader or
+ * supervisor decides when a repaired machine runs again, engineers set up drills, and an administrator manages
+ * people and settings but runs no machine. A lock is a person's own: only the person who put it on may take it off
+ * (OSHA 29 CFR 1910.147). See docs/plant-simulation.md#roles. */
+import type { RoleId } from './model';
+
+export type ActionId =
+  | 'acknowledge'
+  | 'dispatch'
+  | 'lock'
+  | 'unlock'
+  | 'repair'
+  | 'clear-jam'
+  | 'verify'
+  | 'approve-restart'
+  | 'open-guard'
+  | 'close-guard'
+  | 'reset'
+  | 'restart'
+  | 'pause'
+  | 'resume'
+  | 'release-hold'
+  | 'inject-fault';
+
+export type PanelId = 'floor' | 'alarms' | 'signals' | 'work-orders' | 'quality' | 'figures' | 'people' | 'drills';
+
+/** Every role, in the order a plant's people are listed: from the floor up, the administrator last. */
+export const ROLES: readonly RoleId[] = ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer', 'admin'];
+
+export const roleNames: Readonly<Record<RoleId, string>> = {
+  operator: 'Operator',
+  'team-leader': 'Team leader',
+  maintenance: 'Maintenance technician',
+  quality: 'Quality inspector',
+  supervisor: 'Shift supervisor',
+  engineer: 'Plant engineer',
+  admin: 'Administrator',
+};
+
+export const roleDuties: Readonly<Record<RoleId, string>> = {
+  operator: 'Runs the stations: answers alarms, clears jams at the cell, resets and restarts after a guard opens.',
+  'team-leader': 'Leads a team on the line: answers alarms, sends a technician, and approves a restart after a repair.',
+  maintenance: 'Keeps machines running: takes work orders, locks a machine out, repairs it, tests it and takes their lock off.',
+  quality: 'Owns the checks: reads what inspections find and releases work held for a test.',
+  supervisor: 'Runs the shift: sees every figure, sends technicians and approves restarts.',
+  engineer: 'Improves the plant: reads every signal and failure, and sets up drills that make a machine fail on purpose.',
+  admin: 'Manages people and settings. Runs no machine, so a mistake in an account cannot start one.',
+};
+
+const allowed: Readonly<Record<ActionId, readonly RoleId[]>> = {
+  acknowledge: ['operator', 'team-leader', 'supervisor'],
+  dispatch: ['team-leader', 'supervisor', 'maintenance'],
+  lock: ['maintenance'],
+  unlock: ['maintenance'],
+  repair: ['maintenance'],
+  'clear-jam': ['operator', 'team-leader'],
+  verify: ['maintenance'],
+  'approve-restart': ['team-leader', 'supervisor'],
+  // Opening a door is something anyone on the floor can do, so the simulation lets them, and the guard stops the cell.
+  'open-guard': ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer'],
+  'close-guard': ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer'],
+  reset: ['operator', 'team-leader', 'maintenance'],
+  restart: ['operator', 'team-leader', 'supervisor'],
+  pause: ['operator', 'team-leader', 'supervisor'],
+  resume: ['operator', 'team-leader', 'supervisor'],
+  'release-hold': ['quality'],
+  'inject-fault': ['engineer'],
+};
+
+const visible: Readonly<Record<RoleId, readonly PanelId[]>> = {
+  operator: ['floor', 'alarms', 'quality', 'figures'],
+  'team-leader': ['floor', 'alarms', 'work-orders', 'quality', 'figures'],
+  maintenance: ['floor', 'alarms', 'signals', 'work-orders'],
+  quality: ['floor', 'alarms', 'quality', 'figures'],
+  supervisor: ['floor', 'alarms', 'signals', 'work-orders', 'quality', 'figures', 'people'],
+  engineer: ['floor', 'alarms', 'signals', 'work-orders', 'quality', 'figures', 'drills'],
+  admin: ['floor', 'people'],
+};
+
+export const can = (role: RoleId, action: ActionId): boolean => allowed[action].includes(role);
+export const sees = (role: RoleId, panel: PanelId): boolean => visible[role].includes(panel);
+/** The roles that may take an action, for a refusal that says who to ask. */
+export const rolesFor = (action: ActionId): readonly RoleId[] => allowed[action];
+
+/** Any one of these roles, as a sentence names them: an operator; a team leader, shift supervisor or maintenance technician. */
+export function anyOf(roles: readonly RoleId[]): string {
+  const names = roles.map(role => roleNames[role].toLowerCase());
+  const words = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0];
+  return `${/^[aeiou]/.test(words) ? 'an' : 'a'} ${words}`;
+}

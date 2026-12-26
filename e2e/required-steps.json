@@ -162,7 +162,17 @@
     "hand.solve-study",
     "hand.wiring",
     "hand.workspace-document",
-    "hand.workspace-intent"
+    "hand.workspace-intent",
+    "plant.admin",
+    "plant.crew-repairs",
+    "plant.every-role",
+    "plant.faceplate",
+    "plant.fault",
+    "plant.line-stops",
+    "plant.open",
+    "plant.quality",
+    "plant.safety-cell",
+    "plant.wear-warning"
   ],
   "retired": {}
 }

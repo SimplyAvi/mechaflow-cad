@@ -1,0 +1,232 @@
+/* What a running plant holds at one moment: the units in buffers and stations, each station's flags, the alarms and
+ * work orders people act on, and the log of everything that happened. The engine (engine.ts) changes it; actions
+ * (actions.ts) change it on a person's behalf; nothing else writes to it. */
+import type { AlarmPriority, CrewTimes, PlantDefinition, RoleId, Seconds } from './model';
+import type { Random } from './random';
+import type { ActionId } from './roles';
+
+export interface Defect {
+  name: string;
+  station: string;
+  at: Seconds;
+}
+
+export interface Unit {
+  id: string;
+  /** What a person reads: "Body 0042", "Batch 0003". */
+  name: string;
+  quantity: number;
+  /** The unit it was made from, when it was cut from a bigger one, such as a bottle from a batch. */
+  lot?: string;
+  defects: Defect[];
+  reworked: number;
+  startedAt: Seconds;
+}
+
+export interface BufferRun {
+  id: string;
+  units: Unit[];
+}
+
+/** What a station is doing, in the order a person needs to know it: a repair before a lockout before a safety stop. */
+export type StationStatus =
+  | 'in-repair'
+  | 'locked-out'
+  | 'safety-stop'
+  | 'faulted'
+  | 'awaiting-restart'
+  | 'held'
+  | 'routine'
+  | 'planned-stop'
+  | 'paused'
+  | 'working'
+  | 'blocked'
+  | 'starved';
+
+/** The statuses in which a station is stopped for a reason of its own, as against waiting on its neighbours. */
+export const STOPPED: ReadonlySet<StationStatus> = new Set([
+  'in-repair', 'locked-out', 'safety-stop', 'faulted', 'awaiting-restart', 'held', 'routine', 'planned-stop', 'paused',
+]);
+
+/** The stops that count against the line's availability. A routine such as tip dressing is part of running, so it
+ * counts as lost speed instead. */
+export const DOWN: ReadonlySet<StationStatus> = new Set([
+  'in-repair', 'locked-out', 'safety-stop', 'faulted', 'awaiting-restart', 'held', 'planned-stop', 'paused',
+]);
+
+export interface Lock {
+  person: string;
+  at: Seconds;
+}
+
+export interface ActiveFault {
+  equipment: string;
+  mode: string;
+  at: Seconds;
+  alarm: string;
+  workOrder: string;
+}
+
+export interface StationRun {
+  id: string;
+  /** Units taken in for the cycle under way, or null between cycles. */
+  current: Unit[] | null;
+  cycleEndsAt: Seconds | null;
+  /** The time left of a cycle a stop froze, which it finishes when it runs again. */
+  frozenLeft: Seconds | null;
+  /** Bumped whenever a scheduled cycle end no longer stands, so a stale one is ignored. */
+  cycleToken: number;
+  /** Finished units waiting for room in a buffer, or for a quality release. */
+  out: Array<{ unit: Unit; to: string }>;
+  held: boolean;
+  fault: ActiveFault | null;
+  guardOpen: boolean;
+  /** Set when a guard opens; only a reset at the cell, with the guard shut, clears it. */
+  safetyLatched: boolean;
+  /** Set by a reset or a cleared jam: the station waits for a person to press restart. */
+  needsRestart: boolean;
+  locks: Lock[];
+  repair: { endsAt: Seconds; person: string; workOrder: string } | null;
+  awaitingApproval: boolean;
+  paused: boolean;
+  planned: boolean;
+  /** The routine under way, by `equipment/routine`. While the station is halted it holds the seconds it has left
+   * instead of an end, and finishes them once the station runs again. */
+  routine: { id: string; endsAt: Seconds | null; left: Seconds } | null;
+  cycles: number;
+  /** Running seconds, the clock random failures are drawn against. */
+  runningSeconds: Seconds;
+  workingSince: Seconds | null;
+  /** Running seconds at which each random or jam mode next happens, by `equipment/mode`. */
+  nextFailure: Record<string, Seconds>;
+  /** Current value of each signal, by `equipment/signal`. */
+  signals: Record<string, number>;
+  /** Signals past warn that have already raised their maintenance warning. */
+  warned: string[];
+  /** Cycles since each routine last ran, by `equipment/routine`. */
+  sinceRoutine: Record<string, number>;
+  status: StationStatus;
+  since: Seconds;
+  /** Seconds spent in each status. */
+  time: Record<StationStatus, Seconds>;
+  made: number;
+  madeBad: number;
+  rejected: number;
+  reworked: number;
+}
+
+export interface Alarm {
+  id: string;
+  at: Seconds;
+  station: string;
+  equipment?: string;
+  priority: AlarmPriority;
+  kind: 'fault' | 'warning' | 'safety' | 'hold';
+  text: string;
+  /** What to do about it, in plain words, for whoever reads it first. */
+  next: string;
+  active: boolean;
+  acknowledged: { person: string; at: Seconds } | null;
+  clearedAt: Seconds | null;
+  workOrder?: string;
+}
+
+export type WorkOrderState =
+  | 'requested'
+  | 'assigned'
+  | 'on-site'
+  | 'locked-out'
+  | 'in-repair'
+  | 'repaired'
+  | 'verified'
+  | 'closed';
+
+export interface WorkOrder {
+  id: string;
+  kind: 'corrective' | 'predictive' | 'jam';
+  station: string;
+  equipment: string;
+  mode: string;
+  createdAt: Seconds;
+  state: WorkOrderState;
+  assignee: string | null;
+  arrivesAt: Seconds | null;
+  closedAt: Seconds | null;
+  /** When the station stopped for this work, to count its downtime. */
+  stoppedAt: Seconds | null;
+  history: Array<{ at: Seconds; text: string; person?: string }>;
+}
+
+export type LogKind =
+  | 'status'
+  | 'fault'
+  | 'warning'
+  | 'alarm'
+  | 'action'
+  | 'refused'
+  | 'repair'
+  | 'routine'
+  | 'reject'
+  | 'rework'
+  | 'finished'
+  | 'escaped'
+  | 'drill';
+
+export interface LogEntry {
+  at: Seconds;
+  kind: LogKind;
+  station?: string;
+  person?: string;
+  text: string;
+}
+
+export type EventKind = 'cycle-end' | 'failure' | 'routine-end' | 'repair-end' | 'arrive' | 'crew' | 'scenario';
+
+export interface SimEvent {
+  at: Seconds;
+  /** Ties at one time are taken in the order they were scheduled, so a run replays exactly. */
+  seq: number;
+  kind: EventKind;
+  station?: string;
+  token?: number;
+  equipment?: string;
+  mode?: string;
+  workOrder?: string;
+  /** For a crew step: what the simulated person does. */
+  crew?: CrewStep;
+}
+
+export interface CrewStep {
+  key: string;
+  person: string;
+  action: ActionId;
+  station: string;
+  alarm?: string;
+  workOrder?: string;
+  technician?: string;
+}
+
+export interface Simulation {
+  def: PlantDefinition;
+  seed: number;
+  random: Random;
+  now: Seconds;
+  seq: number;
+  queue: SimEvent[];
+  buffers: Record<string, BufferRun>;
+  stations: Record<string, StationRun>;
+  alarms: Alarm[];
+  workOrders: WorkOrder[];
+  log: LogEntry[];
+  /** Each signal's readings, by `station/equipment/signal`, one per cycle. */
+  trends: Record<string, Array<[Seconds, number]>>;
+  finished: Array<{ at: Seconds; unit: Unit; good: boolean }>;
+  counters: Record<string, number>;
+  /** The roles the simulation plays for itself; a person at the screen plays the rest. */
+  simulated: ReadonlySet<RoleId>;
+  crewTimes: CrewTimes;
+  /** Crew steps already scheduled, so a step is planned once. */
+  planned: Set<string>;
+  /** Time during which at least one station was down, and since when it has been, for the line's availability. */
+  lineDown: { seconds: Seconds; since: Seconds | null };
+}
