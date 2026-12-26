@@ -7,7 +7,8 @@ import type { DataSheet, PlantDefinition, StationDef } from './model';
 /** How a machine is drawn on a process flow drawing. The layer names shapes, never machines: a plant picks the shape
  * each of its machines takes. */
 export type FlowShape =
-  | 'tank' | 'vessel' | 'column' | 'pump' | 'filter' | 'skid' | 'bay' | 'machine' | 'rotary' | 'conveyor' | 'robot' | 'bench' | 'cabinet' | 'utility';
+  | 'tank' | 'vessel' | 'column' | 'pump' | 'filter' | 'skid' | 'bay' | 'machine' | 'rotary' | 'conveyor' | 'robot' | 'bench' | 'cabinet' | 'utility'
+  | 'hopper' | 'jets' | 'reel' | 'printer' | 'scale' | 'camera' | 'case-open' | 'case-packed' | 'case-sealed' | 'turntable';
 
 /** One machine on a process flow drawing. It opens its data sheet, shows the state of the stations that run it as a
  * stack light, and shows the level of the buffer it is when it is a tank. */

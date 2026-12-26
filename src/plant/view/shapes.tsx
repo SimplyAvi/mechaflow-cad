@@ -1,6 +1,7 @@
 /* How each kind of machine is drawn on a process flow drawing and on its data sheet: plain outlines in the drawing's
  * own units, from the top left corner of the machine's box. A tank or a vessel shows what it holds as a grey fill, and
- * what is on its way into it as a lighter fill with a dashed edge above that. The stack light is drawn here too. */
+ * what is on its way into it as a lighter fill with a dashed edge above that. A boxed machine's marks keep clear of the
+ * box's top right corner, where its stack light stands on the drawing. The stack light is drawn here too. */
 import { LAMPS, type FlowShape, type Lamp } from '../sim';
 
 interface ShapeProps {
@@ -54,6 +55,8 @@ function Vessel({ w, h, fill, arriving }: { w: number; h: number; fill: number; 
 
 /** A machine's outline in its box. */
 export function MachineShape({ shape, w, h, fill = 0, arriving = 0 }: ShapeProps) {
+  const box = <rect className="plant-shape-body" width={w} height={h} rx={3} />;
+  const line = <path className="plant-shape-detail" d={`M${w * 0.12},${h * 0.82} H${w * 0.88}`} />;
   switch (shape) {
     case 'tank':
       return <>
@@ -131,8 +134,88 @@ export function MachineShape({ shape, w, h, fill = 0, arriving = 0 }: ShapeProps
         <rect className="plant-shape-gauge" x={5} y={h - 10} width={w - 10} height={5} rx={2.5} />
         {fill > 0 && <rect className="plant-shape-level" x={5} y={h - 10} width={(w - 10) * fill} height={5} rx={2.5} />}
       </>;
+    case 'hopper':
+      // A bin of loose units over the disc that sorts them onto the line.
+      return <>
+        {box}
+        <path className="plant-shape-detail" d={`M${w * 0.14},${h * 0.2} H${w * 0.6} L${w * 0.46},${h * 0.5} H${w * 0.28} Z`} />
+        <ellipse className="plant-shape-detail" cx={w / 2} cy={h * 0.74} rx={w * 0.3} ry={h * 0.1} />
+      </>;
+    case 'jets':
+      return <>
+        {box}
+        <path className="plant-shape-detail" d={`M${w * 0.14},${h * 0.3} H${w * 0.62} M${w * 0.22},${h * 0.3} V${h * 0.42} M${w * 0.38},${h * 0.3} V${h * 0.42} M${w * 0.54},${h * 0.3} V${h * 0.42}`} />
+        <path className="plant-shape-detail is-dashed" d={`M${w * 0.22},${h * 0.46} V${h * 0.74} M${w * 0.38},${h * 0.46} V${h * 0.74} M${w * 0.54},${h * 0.46} V${h * 0.74}`} />
+        {line}
+      </>;
+    case 'reel': {
+      // A roll, the web that leaves it, and a label coming off the web.
+      const r = Math.min(w, h) * 0.19;
+      const web = h * 0.48 + r;
+      return <>
+        {box}
+        <circle className="plant-shape-detail" cx={w * 0.34} cy={h * 0.48} r={r} />
+        <circle className="plant-shape-detail" cx={w * 0.34} cy={h * 0.48} r={1.2} />
+        <path className="plant-shape-detail" d={`M${w * 0.34},${web} H${w * 0.8}`} />
+        <rect className="plant-shape-detail" x={w * 0.62} y={web + 2} width={w * 0.18} height={h * 0.14} />
+      </>;
+    }
+    case 'printer':
+      // A print head over the unit it marks.
+      return <>
+        {box}
+        <rect className="plant-shape-detail" x={w * 0.2} y={h * 0.2} width={w * 0.34} height={h * 0.2} rx={1} />
+        <path className="plant-shape-detail is-dashed" d={`M${w * 0.37},${h * 0.4} V${h * 0.58}`} />
+        <rect className="plant-shape-detail" x={w * 0.24} y={h * 0.58} width={w * 0.26} height={h * 0.24} />
+        {line}
+      </>;
+    case 'scale': {
+      const r = Math.min(w, h) * 0.13;
+      return <>
+        {box}
+        <circle className="plant-shape-detail" cx={w * 0.36} cy={h * 0.36} r={r} />
+        <path className="plant-shape-detail" d={`M${w * 0.36},${h * 0.36} l${r * 0.6},${-r * 0.6} M${w * 0.16},${h * 0.6} H${w * 0.84} M${w * 0.28},${h * 0.6} L${w * 0.36},${h * 0.8} H${w * 0.64} L${w * 0.72},${h * 0.6}`} />
+      </>;
+    }
+    case 'camera':
+      return <>
+        {box}
+        <rect className="plant-shape-detail" x={w * 0.2} y={h * 0.2} width={w * 0.32} height={h * 0.18} rx={1} />
+        <path className="plant-shape-detail" d={`M${w * 0.3},${h * 0.38} V${h * 0.44} H${w * 0.42} V${h * 0.38}`} />
+        <path className="plant-shape-detail is-dashed" d={`M${w * 0.3},${h * 0.44} L${w * 0.14},${h * 0.8} M${w * 0.42},${h * 0.44} L${w * 0.58},${h * 0.8}`} />
+        {line}
+      </>;
+    case 'case-open':
+      return <>
+        {box}
+        <path className="plant-shape-detail" d={`M${w * 0.1},${h * 0.24} L${w * 0.2},${h * 0.46} V${h * 0.82} H${w * 0.56} V${h * 0.46} L${w * 0.66},${h * 0.24} M${w * 0.2},${h * 0.46} H${w * 0.56}`} />
+      </>;
+    case 'case-packed':
+      // An open case with the units standing in it, and one on its way down.
+      return <>
+        {box}
+        <path className="plant-shape-detail" d={`M${w * 0.12},${h * 0.36} L${w * 0.2},${h * 0.5} V${h * 0.84} H${w * 0.6} V${h * 0.5} L${w * 0.68},${h * 0.36}`} />
+        <path className="plant-shape-detail" d={`M${w * 0.3},${h * 0.58} V${h * 0.84} M${w * 0.4},${h * 0.58} V${h * 0.84} M${w * 0.5},${h * 0.58} V${h * 0.84}`} />
+        <path className="plant-shape-detail" d={`M${w * 0.4},${h * 0.18} V${h * 0.44} m${-w * 0.06},${-h * 0.08} l${w * 0.06},${h * 0.08} l${w * 0.06},${-h * 0.08}`} />
+      </>;
+    case 'case-sealed':
+      // A closed case with the tape over its top seam.
+      return <>
+        {box}
+        <rect className="plant-shape-detail" x={w * 0.18} y={h * 0.44} width={w * 0.46} height={h * 0.4} />
+        <path className="plant-shape-detail" d={`M${w * 0.18},${h * 0.54} H${w * 0.64} M${w * 0.41},${h * 0.44} V${h * 0.64}`} />
+      </>;
+    case 'turntable':
+      // A load on a turntable, wrapped from a mast beside it.
+      return <>
+        {box}
+        <path className="plant-shape-detail" d={`M${w * 0.16},${h * 0.2} V${h * 0.84}`} />
+        <rect className="plant-shape-detail" x={w * 0.36} y={h * 0.36} width={w * 0.3} height={h * 0.38} />
+        <ellipse className="plant-shape-detail" cx={w * 0.51} cy={h * 0.8} rx={w * 0.25} ry={h * 0.06} />
+        <path className="plant-shape-detail is-dashed" d={`M${w * 0.16},${h * 0.44} L${w * 0.36},${h * 0.48} M${w * 0.16},${h * 0.58} L${w * 0.36},${h * 0.62}`} />
+      </>;
     case 'machine':
-      return <rect className="plant-shape-body" width={w} height={h} rx={3} />;
+      return box;
   }
 }
 
