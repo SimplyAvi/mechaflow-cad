@@ -48,11 +48,11 @@ describe('the dish soap plant drawn as a process flow', () => {
     expect(sim.now).toBe(3 * 3600 + 5 * 60);
 
     for (const id of ['p-322', 'f-331', 'da-341']) {
-      expect(stackLight(sim, drawn(id))).toEqual({ lamp: 'blue', state: 'held for quality', says: 'held for quality' });
+      expect(stackLight(sim, drawn(id))).toEqual({ lamp: 'blue', state: 'held for quality', says: 'held for quality', warning: false });
     }
     expect(contents(sim, drawn('tk-361'))).toMatchObject({ arriving: 9960 });
-    expect(stackLight(sim, drawn('tk-361'))).toEqual({ lamp: 'amber', state: 'low', says: 'low: P-361 feed to the filler waits for it' });
-    expect(stackLight(sim, drawn('fl-403'))).toEqual({ lamp: 'amber', state: 'starved', says: 'starved' });
-    expect(stackLight(sim, drawn('plc-801'))).toEqual({ lamp: null, state: 'not simulated', says: 'not simulated' });
+    expect(stackLight(sim, drawn('tk-361'))).toEqual({ lamp: 'amber', state: 'low', says: 'low: P-361 feed to the filler waits for it', warning: false });
+    expect(stackLight(sim, drawn('fl-403'))).toEqual({ lamp: 'amber', state: 'starved', says: 'starved', warning: false });
+    expect(stackLight(sim, drawn('plc-801'))).toEqual({ lamp: null, state: 'not simulated', says: 'not simulated', warning: false });
   }, 30_000);
 });

@@ -17,6 +17,9 @@ export interface StackLight {
   state: string;
   /** The same as a reader needs it: which of several machines it is, or who waits for a low tank. */
   says: string;
+  /** Whether the amber lamp is lit by a maintenance warning, on a machine that otherwise runs or waits, and not by the
+   * wait alone. A drawing marks the two apart. */
+  warning: boolean;
 }
 
 /** The lamp each station status lights, after IEC 60073's meanings: red for stopped by a fault or for safety, blue
@@ -33,6 +36,8 @@ const LAMP_OF: Readonly<Record<StationStatus, Lamp>> = {
 const rank = (lamp: Lamp, warned: boolean): number => (lamp === 'red' ? 5 : lamp === 'blue' ? 4 : warned ? 3 : lamp === 'green' ? 2 : 1);
 
 const bufferDef = (sim: Simulation, id: string): BufferDef => sim.def.buffers.find(buffer => buffer.id === id)!;
+
+const plain = (lamp: Lamp | null, state: string, says = state): StackLight => ({ lamp, state, says, warning: false });
 
 /** The step a station's phases have reached, or the first of a cycle not yet started; null for a station without phases. */
 const stepNow = (sim: Simulation, station: StationDef): Step | null => planOf(station)?.[sim.stations[station.id].step ?? 0] ?? null;
@@ -64,8 +69,10 @@ function stationLight(sim: Simulation, station: StationDef): StackLight & { rank
   const lamp = LAMP_OF[status];
   const warned = sim.alarms.some(alarm => alarm.active && alarm.kind === 'warning' && alarm.station === station.id);
   const state = statusNames[status];
-  if (warned && (lamp === 'green' || lamp === 'amber')) return { lamp: 'amber', state, says: `${state}, with a maintenance warning`, rank: rank('amber', true) };
-  return { lamp, state, says: state, rank: rank(lamp, false) };
+  if (warned && (lamp === 'green' || lamp === 'amber')) {
+    return { lamp: 'amber', state, says: `${state}, with a maintenance warning`, warning: true, rank: rank('amber', true) };
+  }
+  return { ...plain(lamp, state), rank: rank(lamp, false) };
 }
 
 /** The buffers a station's next take is short of. */
@@ -82,11 +89,11 @@ export const waitsFor = (sim: Simulation, station: string): BufferDef[] =>
 function bufferLight(sim: Simulation, buffer: BufferDef): StackLight {
   const queue = buffer.kind === 'conveyor' || buffer.kind === 'rack' || buffer.kind === 'vehicle-loop';
   if (queue) {
-    if (level(sim, buffer.id) >= buffer.capacity) return { lamp: 'amber', state: 'full', says: 'full' };
-    return carrying(sim, buffer.id) ? { lamp: 'green', state: 'running', says: 'running' } : { lamp: null, state: 'idle', says: 'idle' };
+    if (level(sim, buffer.id) >= buffer.capacity) return plain('amber', 'full');
+    return carrying(sim, buffer.id) ? plain('green', 'running') : plain(null, 'idle');
   }
   const waiting = sim.def.stations.find(station => waitsFor(sim, station.id).some(item => item.id === buffer.id));
-  return waiting ? { lamp: 'amber', state: 'low', says: `low: ${waiting.name} waits for it` } : { lamp: 'green', state: 'in service', says: 'in service' };
+  return waiting ? plain('amber', 'low', `low: ${waiting.name} waits for it`) : plain('green', 'in service');
 }
 
 /** The stack light of a machine on the drawing. */
@@ -95,10 +102,11 @@ export function stackLight(sim: Simulation, symbol: FlowSymbol): StackLight {
   if (stations.length) {
     const lights = stations.map(station => ({ station, light: stationLight(sim, station) }));
     const worst = lights.reduce((found, item) => (item.light.rank > found.light.rank ? item : found));
-    return { lamp: worst.light.lamp, state: worst.light.state, says: stations.length > 1 ? `${worst.station.name} is ${worst.light.says}` : worst.light.says };
+    const { lamp, state, says, warning } = worst.light;
+    return { lamp, state, says: stations.length > 1 ? `${worst.station.name} is ${says}` : says, warning };
   }
   if (symbol.buffer !== undefined) return bufferLight(sim, bufferDef(sim, symbol.buffer));
-  return { lamp: null, state: 'not simulated', says: 'not simulated' };
+  return plain(null, 'not simulated');
 }
 
 export interface Contents {

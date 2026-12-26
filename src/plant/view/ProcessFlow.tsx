@@ -6,7 +6,7 @@
 import type { KeyboardEvent } from 'react';
 import { TriangleAlert, UserRound } from 'lucide-react';
 import {
-  batchNow, carrying, contents, flowing, stackLight, type Contents, type DataSheet, type FlowSymbol, type PlantDefinition, type Simulation,
+  LAMPS, batchNow, carrying, contents, flowing, stackLight, type Contents, type DataSheet, type FlowSymbol, type PlantDefinition, type Simulation,
   type StackLight,
 } from '../sim';
 import { LAMP_MEANS, LAMP_WORDS, MachineShape, StackLamp } from './shapes';
@@ -43,11 +43,10 @@ export const symbolSays = (def: PlantDefinition, symbol: FlowSymbol, light: Stac
 /** A machine's outline: in colour for stopped and for waiting on a person, amber for a maintenance warning, dashed
  * for one that waits for material or room, and plain grey otherwise. */
 type Tone = 'red' | 'blue' | 'warned' | 'waiting' | 'normal';
-const toneOf = (sim: Simulation, symbol: FlowSymbol, light: StackLight): Tone => {
+const toneOf = (light: StackLight): Tone => {
   if (light.lamp === 'red' || light.lamp === 'blue') return light.lamp;
   if (light.lamp !== 'amber') return 'normal';
-  const warned = sim.alarms.some(alarm => alarm.active && alarm.kind === 'warning' && (symbol.stations ?? []).includes(alarm.station));
-  return warned ? 'warned' : 'waiting';
+  return light.warning ? 'warned' : 'waiting';
 };
 
 const LAMP_UNIT = 4;
@@ -114,7 +113,7 @@ export function ProcessFlow({ sim, playing, selected, onOpen }: Props) {
         {drawing.symbols.map(symbol => {
           const light = stackLight(sim, symbol);
           const held = contents(sim, symbol);
-          const tone = toneOf(sim, symbol, light);
+          const tone = toneOf(light);
           const full = shows(symbol, held);
           const label = labelAt(symbol);
           const lamp = lampAt(symbol);
@@ -158,7 +157,7 @@ export function ProcessFlow({ sim, playing, selected, onOpen }: Props) {
     <ul className="plant-legend" aria-label="How to read the drawing">
       <li className="plant-legend-lamps">
         <svg viewBox="0 0 7 16" width="9" height="20" aria-hidden="true"><StackLamp x={0.5} y={1} lamp={null} unit={LAMP_UNIT} /></svg>
-        <span>Stack light, top to bottom: {(['red', 'blue', 'amber', 'green'] as const).map((lamp, index) => <span key={lamp}>
+        <span>Stack light, top to bottom: {LAMPS.map((lamp, index) => <span key={lamp}>
           {index > 0 && ', '}<i className={`plant-legend-dot lamp-${lamp}`} aria-hidden="true" /><strong>{LAMP_WORDS[lamp].toLowerCase()}</strong> {LAMP_MEANS[lamp]}
         </span>)}.</span>
       </li>

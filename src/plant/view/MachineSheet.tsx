@@ -2,7 +2,7 @@
  * what it holds now, where it is in the simulation, and the nine parts an engineer reads before buying, running or
  * repairing it. Every figure says what it rests on: a linked source, or the word estimate. */
 import {
-  batchNow, contents, level, measureUnits, roleNames, stackLight, type Basis, type Fact, type SheetFailureMode, type SheetTask, type Simulation,
+  LAMPS, batchNow, contents, level, measureUnits, roleNames, stackLight, type Basis, type Fact, type SheetFailureMode, type SheetTask, type Simulation,
 } from '../sim';
 import { sheetOf, shows, symbolName } from './ProcessFlow';
 import { LAMP_MEANS, LAMP_WORDS, MachineShape, StackLamp } from './shapes';
@@ -85,7 +85,7 @@ export function MachineSheet({ sim, symbol: id, onStation, onClose }: Props) {
         <MachineShape shape={symbol.shape} w={symbol.w} h={symbol.h} fill={full ? held.fill : 0} arriving={full ? held.arrivingFill : 0} />
       </g>
       <StackLamp x={158} y={22} lamp={light.lamp} unit={22} />
-      {(['red', 'blue', 'amber', 'green'] as const).map((lamp, index) => <text key={lamp} x={198} y={37 + index * 22}
+      {LAMPS.map((lamp, index) => <text key={lamp} x={198} y={37 + index * 22}
         className={lamp === light.lamp ? 'plant-sheet-lamp is-lit' : 'plant-sheet-lamp'}>{LAMP_WORDS[lamp]}</text>)}
     </svg>
 

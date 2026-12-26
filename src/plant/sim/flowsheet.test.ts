@@ -94,13 +94,13 @@ describe('a machine\'s stack light', () => {
   it('is green while its station works and blue while its work waits for a person', () => {
     const sim = shift();
     advance(sim, 10);
-    expect(stackLight(sim, drawn('vessel'))).toEqual({ lamp: 'green', state: 'working', says: 'working' });
+    expect(stackLight(sim, drawn('vessel'))).toEqual({ lamp: 'green', state: 'working', says: 'working', warning: false });
     expect(perform(sim, 'ana', 'pause', { station: 'mixer' }).ok).toBe(true);
-    expect(stackLight(sim, drawn('vessel'))).toEqual({ lamp: 'blue', state: 'paused', says: 'paused' });
+    expect(stackLight(sim, drawn('vessel'))).toEqual({ lamp: 'blue', state: 'paused', says: 'paused', warning: false });
     perform(sim, 'ana', 'resume', { station: 'mixer' });
     // The batch is made at 1,200 s and pumped over by 1,800 s; from then it waits for quality's release.
     advance(sim, 1801);
-    expect(stackLight(sim, drawn('pump'))).toEqual({ lamp: 'blue', state: 'held for quality', says: 'held for quality' });
+    expect(stackLight(sim, drawn('pump'))).toEqual({ lamp: 'blue', state: 'held for quality', says: 'held for quality', warning: false });
   });
 
   // Intent: the same. Amber for a machine with nothing to work on, red for one a fault has stopped, and where one
@@ -108,13 +108,13 @@ describe('a machine\'s stack light', () => {
   it('is amber while its station waits and red once a fault stops it, the worst of a line\'s machines winning', () => {
     const sim = shift();
     advance(sim, 10);
-    expect(stackLight(sim, drawn('line'))).toEqual({ lamp: 'amber', state: 'starved', says: 'Drum filler is starved' });
+    expect(stackLight(sim, drawn('line'))).toEqual({ lamp: 'amber', state: 'starved', says: 'Drum filler is starved', warning: false });
     advance(sim, 1801);
     perform(sim, 'ben', 'release-hold', { station: 'transfer' });
     advance(sim, 1810);
-    expect(stackLight(sim, drawn('line'))).toEqual({ lamp: 'green', state: 'working', says: 'Drum filler is working' });
+    expect(stackLight(sim, drawn('line'))).toEqual({ lamp: 'green', state: 'working', says: 'Drum filler is working', warning: false });
     expect(perform(sim, 'eli', 'inject-fault', { station: 'filler', equipment: 'valve', mode: 'stuck' }).ok).toBe(true);
-    expect(stackLight(sim, drawn('line'))).toEqual({ lamp: 'red', state: 'stopped by a fault', says: 'Drum filler is stopped by a fault' });
+    expect(stackLight(sim, drawn('line'))).toEqual({ lamp: 'red', state: 'stopped by a fault', says: 'Drum filler is stopped by a fault', warning: false });
   });
 
   // Intent: the same. A warning is "needs attention": the machine still runs, and its light is amber.
@@ -125,7 +125,7 @@ describe('a machine\'s stack light', () => {
     // The first drum is filled at 1,861 s and labelled by 1,891 s, which takes the label gap from 0.95 past 1 mm.
     advance(sim, 1900);
     expect(sim.alarms.filter(alarm => alarm.kind === 'warning').map(alarm => alarm.station)).toEqual(['labeller']);
-    expect(stackLight(sim, drawn('line'))).toEqual({ lamp: 'amber', state: 'working', says: 'Drum labeller is working, with a maintenance warning' });
+    expect(stackLight(sim, drawn('line'))).toEqual({ lamp: 'amber', state: 'working', says: 'Drum labeller is working, with a maintenance warning', warning: true });
   });
 
   // Intent: the same. A machine that comes back from a stop with nothing to work on is waiting, and its light says
@@ -135,7 +135,7 @@ describe('a machine\'s stack light', () => {
     advance(sim, 1801);
     perform(sim, 'ben', 'release-hold', { station: 'transfer' });
     // The pump's batch is released one second after it was pumped over, and the next is not made before 2,400 s.
-    expect(stackLight(sim, drawn('pump'))).toEqual({ lamp: 'amber', state: 'starved', says: 'starved' });
+    expect(stackLight(sim, drawn('pump'))).toEqual({ lamp: 'amber', state: 'starved', says: 'starved', warning: false });
     expect(flowing(sim, { station: 'transfer', buffer: 'blend' })).toBe(false);
 
     // The labeller finishes the second drum at 1,951 s and waits for the third, due at 1,981 s: a gap, until a
@@ -153,13 +153,13 @@ describe('a machine\'s stack light', () => {
   it('reads a tank as low when a station waits for it, a conveyor as running, full or idle, and a machine outside the simulation as dark', () => {
     const sim = shift(300);
     advance(sim, 10);
-    expect(stackLight(sim, drawn('syrup'))).toEqual({ lamp: 'green', state: 'in service', says: 'in service' });
-    expect(stackLight(sim, drawn('belt'))).toEqual({ lamp: null, state: 'idle', says: 'idle' });
-    expect(stackLight(sim, drawn('supply'))).toEqual({ lamp: null, state: 'not simulated', says: 'not simulated' });
+    expect(stackLight(sim, drawn('syrup'))).toEqual({ lamp: 'green', state: 'in service', says: 'in service', warning: false });
+    expect(stackLight(sim, drawn('belt'))).toEqual({ lamp: null, state: 'idle', says: 'idle', warning: false });
+    expect(stackLight(sim, drawn('supply'))).toEqual({ lamp: null, state: 'not simulated', says: 'not simulated', warning: false });
     // 300 kg is three of the four 100 kg doses: the fourth, at 750 s, finds the tank empty.
     advance(sim, 760);
-    expect(stackLight(sim, drawn('syrup'))).toEqual({ lamp: 'amber', state: 'low', says: 'low: Mixing vessel waits for it' });
-    expect(stackLight(sim, drawn('vessel'))).toEqual({ lamp: 'amber', state: 'starved', says: 'starved' });
+    expect(stackLight(sim, drawn('syrup'))).toEqual({ lamp: 'amber', state: 'low', says: 'low: Mixing vessel waits for it', warning: false });
+    expect(stackLight(sim, drawn('vessel'))).toEqual({ lamp: 'amber', state: 'starved', says: 'starved', warning: false });
 
     const line = shift();
     advance(line, 1801);
@@ -167,10 +167,10 @@ describe('a machine\'s stack light', () => {
     perform(line, 'ben', 'release-hold', { station: 'transfer' });
     // The filler is at work on the first drum, which it puts on the conveyor at 1,861 s.
     advance(line, 1810);
-    expect(stackLight(line, drawn('belt'))).toEqual({ lamp: 'green', state: 'running', says: 'running' });
+    expect(stackLight(line, drawn('belt'))).toEqual({ lamp: 'green', state: 'running', says: 'running', warning: false });
     // Three drums fill the conveyor at 1,981 s; the fourth has nowhere to go.
     advance(line, 2100);
-    expect(stackLight(line, drawn('belt'))).toEqual({ lamp: 'amber', state: 'full', says: 'full' });
+    expect(stackLight(line, drawn('belt'))).toEqual({ lamp: 'amber', state: 'full', says: 'full', warning: false });
   });
 });
 
@@ -248,7 +248,7 @@ describe('what moves on the drawing', () => {
     expect(flowing(sim, { station: 'labeller', buffer: 'filled' })).toBe(true);
     advance(sim, 2500);
     expect(flowing(sim, { station: 'labeller', buffer: 'filled' })).toBe(false);
-    expect(stackLight(sim, drawn('belt'))).toEqual({ lamp: null, state: 'idle', says: 'idle' });
+    expect(stackLight(sim, drawn('belt'))).toEqual({ lamp: null, state: 'idle', says: 'idle', warning: false });
   });
 
   // Intent: the same, for a machine that builds its unit from counted pieces: a stacker that sets four drums on a
@@ -267,12 +267,12 @@ describe('what moves on the drawing', () => {
     // The first drum is stacked from 1,861 s to 1,891 s and the second arrives at 1,921 s.
     advance(sim, 1900);
     expect(sim.stations.labeller.status).toBe('starved');
-    expect(stackLight(sim, stacker)).toEqual({ lamp: 'green', state: 'working', says: 'working' });
+    expect(stackLight(sim, stacker)).toEqual({ lamp: 'green', state: 'working', says: 'working', warning: false });
     expect(flowing(sim, { station: 'labeller', buffer: 'filled' })).toBe(true);
     advance(sim, 2440);
-    expect(stackLight(sim, stacker)).toEqual({ lamp: 'green', state: 'working', says: 'working' });
+    expect(stackLight(sim, stacker)).toEqual({ lamp: 'green', state: 'working', says: 'working', warning: false });
     advance(sim, 2500);
-    expect(stackLight(sim, stacker)).toEqual({ lamp: 'amber', state: 'starved', says: 'starved' });
+    expect(stackLight(sim, stacker)).toEqual({ lamp: 'amber', state: 'starved', says: 'starved', warning: false });
     expect(flowing(sim, { station: 'labeller', buffer: 'filled' })).toBe(false);
     expect(batchNow(sim, 'labeller')!.lacks.map(buffer => buffer.name)).toEqual(['Drum conveyor']);
   });
