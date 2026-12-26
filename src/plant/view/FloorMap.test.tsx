@@ -67,6 +67,15 @@ describe('the floor map of the whole car plant', () => {
     }
   });
 
+  // Intent: every amount can be read whole. Fault the soap plant showed: a chip summing what comes into a station at
+  // the map's left edge, "4 feeds", ran past that edge.
+  it('keeps every amount on the map', () => {
+    const { container } = drawn(createSimulation(carPlant, { seed: 7 }));
+    const width = Number(container.querySelector('svg')!.getAttribute('viewBox')!.split(' ')[2]);
+    const off = pills(container).filter(pill => pill.left < 0 || pill.right > width).map(pill => `${pill.text}: ${pill.title}`);
+    expect(off).toEqual([]);
+  });
+
   // Intent: a repair bay under a check has its reject line going down, and the rework booth's return line coming up,
   // so the amount the check sends on to the next shop stands to the right of them, where it cannot be read as part
   // of the loop. The paint repair booth sends bodies back to the paint booth, so the paint scan has a reject line only.
