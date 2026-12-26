@@ -324,7 +324,7 @@ jobs:
             limit_minutes: 3
             step_minutes: 5
           - journey: soap-plant
-            name: dish soap plant shift, batch release and counts
+            name: dish soap plant process flow, shift, batch release, counts, data sheet and seed
             limit_minutes: 3
             step_minutes: 5
           - journey: ratchet
