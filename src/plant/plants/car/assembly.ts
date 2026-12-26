@@ -19,7 +19,7 @@ const finalKit = kit('ga-final', 'the lamps, radiator pack, battery, steering wh
 export const fluids: Array<{ id: string; part: string; name: string; take: number; measure: 'litre' | 'kilogram'; density?: number }> = [
   { id: 'engine-oil', part: 'fluids.engine-oil', name: 'Engine oil', take: mf1.engine.oilL, measure: 'litre' },
   { id: 'coolant', part: 'fluids.coolant', name: 'Coolant', take: mf1.engine.coolantL, measure: 'litre' },
-  { id: 'fuel', part: 'fluids.fuel', name: 'Fuel, a first fill', take: 6, measure: 'litre' },
+  { id: 'fuel', part: 'fluids.fuel', name: 'Fuel', take: 6, measure: 'litre' },
   { id: 'gear-oil', part: 'fluids.gear-oil', name: 'Gearbox oil', take: 1.9, measure: 'litre' },
   { id: 'brake-fluid', part: 'fluids.brake-fluid', name: 'Brake fluid', take: 0.8, measure: 'litre' },
   // Liquid R-1234yf weighs about 1.1 kg a litre.
