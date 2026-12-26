@@ -827,4 +827,13 @@ describe('the person standing in the view', () => {
     expect(soles - crown).toBeGreaterThan(50);
     w.scene.dispose();
   });
+
+  it('does not say a hand is worn at the wrist when the person has a worn arm frame but no hand is drawn', () => {
+    // Intent: an arm measured without hand sizes is worn on the person, who keeps the body's own hand; the view must
+    // not report a lifelike hand at the wrist that it does not draw.
+    const w = workspace();
+    w.scene.setHand(null, { ...standing(), armFrame: new Matrix4().makeTranslation(593, 0, 1432) });
+    expect(w.canvas.dataset.handWorn).toBeUndefined();
+    w.scene.dispose();
+  });
 });
