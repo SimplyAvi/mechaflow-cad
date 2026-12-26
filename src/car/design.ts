@@ -64,6 +64,9 @@ export interface EngineSpec {
   /** At the camshaft phasers' rest position. */
   valveTiming: ValveTiming;
   camPhasingDeg: { intakeAdvance: number; exhaustRetard: number };
+  /** One intake runner, from the manifold's plenum to the valves: its length and inner diameter set where the torque peaks. */
+  intakeRunnerLengthMm: number;
+  intakeRunnerDiameterMm: number;
   throttleBoreMm: number;
   idleRpm: number;
   redlineRpm: number;
@@ -160,7 +163,7 @@ function figures<T>(value: unknown, where: string, numbers: string[], words: str
 
 function parseEngine(value: unknown): EngineSpec {
   const numbers = ['cylinders', 'boreMm', 'strokeMm', 'connectingRodMm', 'compressionRatio', 'valvesPerCylinder', 'intakeValveMm', 'exhaustValveMm',
-    'intakeLiftMm', 'exhaustLiftMm', 'throttleBoreMm', 'idleRpm', 'redlineRpm', 'fuelCutRpm', 'oilL', 'coolantL'];
+    'intakeLiftMm', 'exhaustLiftMm', 'intakeRunnerLengthMm', 'intakeRunnerDiameterMm', 'throttleBoreMm', 'idleRpm', 'redlineRpm', 'fuelCutRpm', 'oilL', 'coolantL'];
   const words = ['code', 'name', 'type', 'arrangement', 'camshafts', 'injection', 'ignition', 'emissionsControl'];
   const spec = record(value, 'engine', [...numbers, ...words, 'firingOrder', 'valveTiming', 'camPhasingDeg', 'fuel']);
   numbers.forEach(key => positive(spec[key], `engine ${key}`));

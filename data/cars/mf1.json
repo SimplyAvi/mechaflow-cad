@@ -42,6 +42,8 @@
     "exhaustLiftMm": 8.5,
     "valveTiming": {"intakeOpensBeforeTdcDeg": 5, "intakeClosesAfterBdcDeg": 55, "exhaustOpensBeforeBdcDeg": 45, "exhaustClosesAfterTdcDeg": 5},
     "camPhasingDeg": {"intakeAdvance": 50, "exhaustRetard": 40},
+    "intakeRunnerLengthMm": 600,
+    "intakeRunnerDiameterMm": 35,
     "throttleBoreMm": 52,
     "idleRpm": 750,
     "redlineRpm": 6500,
