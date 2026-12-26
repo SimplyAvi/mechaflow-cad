@@ -130,11 +130,14 @@ describe('MF16 comes out near the figures docs/car-figures.md aims it at', () =>
 });
 
 describe('the map reads between its simulated points', () => {
-  it('is simulated from idle to the redline, with part throttles every 500 rpm', () => {
-    expect(speeds(engine, 500)).toEqual([750, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500]);
-    expect(map.columns.filter(column => column.points.length > 1).map(column => column.rpm)).toEqual(speeds(engine, 500));
-    // Every 250 rpm from 1,000 to 6,500 is 23 speeds, and idle.
-    expect(fullLoadCurve(map)).toHaveLength(24);
+  it('is simulated every 250 rpm from idle to the redline, with part throttles under full load at each', () => {
+    expect(map.columns.map(column => column.rpm)).toEqual([750, 1000, 1250, 1500, 1750, 2000, 2250, 2500, 2750, 3000, 3250, 3500, 3750, 4000,
+      4250, 4500, 4750, 5000, 5250, 5500, 5750, 6000, 6250, 6500]);
+    for (const column of map.columns) {
+      expect(column.points.length, `${column.rpm} rpm`).toBeGreaterThan(1);
+      expect(column.points[column.points.length - 1]!.torqueNm, `${column.rpm} rpm`).toBe(column.fullLoad.torqueNm);
+    }
+    expect(fullLoadCurve(map).map(point => point.torqueNm)).toEqual(map.columns.map(column => fullLoadTorque(map, column.rpm)));
   });
 
   it('reads a simulated point as it was simulated', () => {
@@ -147,12 +150,12 @@ describe('the map reads between its simulated points', () => {
   });
 
   it('reads full load halfway between two speeds as the mean of their torque and of their fuel for each turn', () => {
-    const low = columnAt(2000).fullLoad, high = columnAt(2500).fullLoad;
+    const low = columnAt(2000).fullLoad, high = columnAt(2250).fullLoad;
     const torque = (low.torqueNm + high.torqueNm) / 2;
-    expect(fullLoadTorque(map, 2250)).toBeCloseTo(torque, 9);
-    const reading = readMap(engine, map, 2250, torque)!;
+    expect(fullLoadTorque(map, 2125)).toBeCloseTo(torque, 9);
+    const reading = readMap(engine, map, 2125, torque)!;
     expect(reading.loadShare).toBeCloseTo(1, 9);
-    expect(reading.fuelKgS).toBeCloseTo((low.fuelKgS / 2000 + high.fuelKgS / 2500) / 2 * 2250, 12);
+    expect(reading.fuelKgS).toBeCloseTo((low.fuelKgS / 2000 + high.fuelKgS / 2250) / 2 * 2125, 12);
   });
 
   it('reads nothing above the full-load line or outside the simulated speeds', () => {
@@ -179,6 +182,16 @@ describe('a cycle at a chosen load', () => {
     expect(cycle.manifoldPa).toBeLessThan(fullLoad.manifoldPa);
     expect(cycle.trace!.crankDeg).toHaveLength(720);
     expect([cycle.trace!.crankDeg[0], cycle.trace!.crankDeg[719]]).toEqual([-360, 359]);
+  });
+
+  it('finds the throttle at idle speed near full load, where torque no longer rises all the way to a wide-open throttle', () => {
+    const fullLoad = columnAt(750).fullLoad;
+    for (const share of [0.85, 0.93, 0.97]) {
+      const cycle = cycleAtLoad(engine, 750, share);
+      // The search stops within 0.2 % of full-load torque of what was asked for.
+      expect(Math.abs(cycle.torqueNm - share * fullLoad.torqueNm), `${share}`).toBeLessThan(0.0021 * fullLoad.torqueNm);
+      expect(cycle.manifoldPa, `${share}`).toBeLessThan(fullLoad.manifoldPa);
+    }
   });
 
   it('still balances its energy at idle speed and a tenth of full load, where pumping takes a share', () => {

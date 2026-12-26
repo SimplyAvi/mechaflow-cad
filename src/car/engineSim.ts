@@ -511,7 +511,7 @@ export interface MapColumn { rpm: number; points: MapPoint[]; fullLoad: CycleRes
 export interface EngineMap { columns: MapColumn[] }
 
 /** Manifold pressures the map is simulated at below a wide-open throttle, as shares of the test atmosphere. */
-const PART_LOADS = [0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85];
+const PART_LOADS = [0.25, 0.4, 0.55, 0.7, 0.85];
 
 /** Speeds from idle to the redline: idle, then every `stepRpm` from the first multiple of it above idle. */
 export function speeds(engine: EngineSpec, stepRpm: number): number[] {
@@ -521,30 +521,40 @@ export function speeds(engine: EngineSpec, stepRpm: number): number[] {
   return list;
 }
 
-/** The engine at one speed: wide open, and with `partLoad` at each part throttle below it too. */
-export function simulateColumn(engine: EngineSpec, rpm: number, partLoad: boolean, model: CycleModel = cycleModel): MapColumn {
+/** The engine at one speed, a simulated cycle at a time: wide open first, then with `partLoad` at each part throttle
+ * below it. It hands back between cycles so that a screen can stay live while a whole map is worked out. */
+export function* columnSteps(engine: EngineSpec, rpm: number, partLoad: boolean, model: CycleModel = cycleModel): Generator<void, MapColumn> {
   const fullLoad = simulateCycle(engine, { rpm }, model);
-  const points = (partLoad ? PART_LOADS : []).map(share => model.ambientPa * share).filter(manifoldPa => manifoldPa < fullLoad.manifoldPa)
-    .map((manifoldPa): MapPoint => {
-      const result = simulateCycle(engine, { rpm, manifoldPa }, model);
-      return { manifoldPa, torqueNm: result.torqueNm, fuelKgS: result.fuelKgS };
-    })
+  const points: MapPoint[] = [];
+  for (const share of partLoad ? PART_LOADS : []) {
+    const manifoldPa = model.ambientPa * share;
+    if (manifoldPa >= fullLoad.manifoldPa) continue;
+    yield;
+    const result = simulateCycle(engine, { rpm, manifoldPa }, model);
     // Near idle speed the knock limit holds the spark back so far at a wide-open throttle that a part throttle gives more
     // torque. Full load stays the wide-open point, so those part throttles are left out and torque rises along the column.
-    .filter(point => point.torqueNm < fullLoad.torqueNm);
+    if (result.torqueNm < fullLoad.torqueNm) points.push({ manifoldPa, torqueNm: result.torqueNm, fuelKgS: result.fuelKgS });
+  }
   points.push({ manifoldPa: fullLoad.manifoldPa, torqueNm: fullLoad.torqueNm, fuelKgS: fullLoad.fuelKgS });
   return { rpm, points, fullLoad };
 }
 
-/** The speeds a whole map is simulated at, lowest first: full load every 250 rpm for the torque and power curves, and
- * the part throttles under it every 500 rpm, where fuel flow changes slowly enough to read between. */
-export const mapPlan = (engine: EngineSpec): { rpm: number; partLoad: boolean }[] => {
-  const withPartLoad = speeds(engine, 500);
-  return speeds(engine, 250).map(rpm => ({ rpm, partLoad: withPartLoad.includes(rpm) }));
-};
+/** The engine at one speed: wide open, and with `partLoad` at each part throttle below it too. */
+export function simulateColumn(engine: EngineSpec, rpm: number, partLoad: boolean, model: CycleModel = cycleModel): MapColumn {
+  const steps = columnSteps(engine, rpm, partLoad, model);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** The speeds a whole map is simulated at, lowest first: every 250 rpm, each at full load and at the part throttles
+ * under it, so the full-load line of the map is the torque curve itself. Fuel flow rises close to a straight line with
+ * torque at one speed, which is why five part throttles are enough to read between. */
+export const mapSpeeds = (engine: EngineSpec): number[] => speeds(engine, 250);
 
 export const simulateMap = (engine: EngineSpec, model: CycleModel = cycleModel): EngineMap =>
-  ({ columns: mapPlan(engine).map(({ rpm, partLoad }) => simulateColumn(engine, rpm, partLoad, model)) });
+  ({ columns: mapSpeeds(engine).map(rpm => simulateColumn(engine, rpm, true, model)) });
 
 export interface CurvePoint { rpm: number; torqueNm: number; powerKw: number }
 export const fullLoadCurve = (map: EngineMap): CurvePoint[] => map.columns.map(({ rpm, fullLoad }) => ({ rpm, torqueNm: fullLoad.torqueNm, powerKw: fullLoad.powerKw }));
@@ -620,20 +630,29 @@ export function bestPoint(engine: EngineSpec, map: EngineMap): MapReading {
 }
 
 /** The engine at a speed and a share of its full-load torque there, with its cycle traced. The throttle that gives
- * that torque is found by stepping the manifold pressure along the line through the last two tries. */
+ * that torque is searched between a pressure that gives too little and one that gives enough: each try steps along the
+ * line through those two, or to their middle when the line has stopped closing in. Near idle speed torque does not rise
+ * all the way to a wide-open throttle, so a search that only followed the slope could leave the range. A share so
+ * small that the engine makes more with its manifold at a fifth of an atmosphere gives that lightest cycle. */
 export function cycleAtLoad(engine: EngineSpec, rpm: number, loadShare: number, model: CycleModel = cycleModel): CycleResult {
   const fullLoad = simulateCycle(engine, { rpm }, model, { trace: true });
   if (loadShare >= 1) return fullLoad;
   const target = loadShare * fullLoad.torqueNm;
-  // Torque falls close to a straight line with manifold pressure and reaches zero near a quarter of an atmosphere.
-  let pa = fullLoad.manifoldPa * (0.25 + 0.75 * loadShare);
-  let result = simulateCycle(engine, { rpm, manifoldPa: pa }, model, { trace: true });
-  let before = { pa: fullLoad.manifoldPa, torqueNm: fullLoad.torqueNm };
-  for (let tries = 0; tries < 6 && Math.abs(result.torqueNm - target) > 0.002 * fullLoad.torqueNm; tries++) {
-    const next = pa + (target - result.torqueNm) * (pa - before.pa) / (result.torqueNm - before.torqueNm);
-    before = { pa, torqueNm: result.torqueNm };
-    pa = Math.min(fullLoad.manifoldPa, Math.max(0.1 * model.ambientPa, next));
-    result = simulateCycle(engine, { rpm, manifoldPa: pa }, model, { trace: true });
+  const close = 0.002 * fullLoad.torqueNm;
+  const at = (manifoldPa: number): CycleResult => simulateCycle(engine, { rpm, manifoldPa }, model, { trace: true });
+  // An engine makes no torque with its manifold near a fifth of an atmosphere, at any speed.
+  let low = { pa: 0.2 * model.ambientPa, torqueNm: 0 };
+  let high = { pa: fullLoad.manifoldPa, torqueNm: fullLoad.torqueNm };
+  let result = at(low.pa);
+  low.torqueNm = result.torqueNm;
+  for (let tries = 0; tries < 12 && Math.abs(result.torqueNm - target) > close && low.torqueNm < target; tries++) {
+    const along = low.pa + (target - low.torqueNm) * (high.pa - low.pa) / (high.torqueNm - low.torqueNm);
+    // The line's guess is kept off the ends, where it would repeat a try, by a tenth of the range.
+    const edge = 0.1 * (high.pa - low.pa);
+    const pa = tries % 3 === 2 ? (low.pa + high.pa) / 2 : Math.min(high.pa - edge, Math.max(low.pa + edge, along));
+    result = at(pa);
+    if (result.torqueNm < target) low = { pa, torqueNm: result.torqueNm };
+    else high = { pa, torqueNm: result.torqueNm };
   }
   return result;
 }
