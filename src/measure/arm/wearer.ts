@@ -5,7 +5,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { leadsToArmStandard } from '../../body/regions';
 import {
-  fitBody, forearmFrame, forearmTurn, outwardOf, poseBody, proportionalArm, shoulderTurn, STANDING, turnVec, ZERO_ARM,
+  fitBody, forearmFrame, forearmTurn, outwardOf, poseBody, proportionalArm, RELAXED_ARM, shoulderTurn, STANDING, turnVec, ZERO_ARM,
   type ArmPose, type BodySize, type PosedBody, type Side, type Turn, type Vec,
 } from '../../body/lifelikeBody';
 import { HEIGHT_OF, LENGTH_OF } from '../../body/proportions';
@@ -48,6 +48,9 @@ export function wearerSize(reference: MeasuredReference | null, person: Pick<Per
   };
 }
 
+/** The arm the design is not for hangs a little out from the body, clear of the belt the arm assist is worn with: hung
+ * as close as a bare arm rests, a big forearm lies in the place the belt takes at the waist. */
+const FREE_ARM: ArmPose = { ...RELAXED_ARM, abductionDeg: 12 };
 /** The arm as the standard draws it before the layout is: level forward from the shoulder, palm down. */
 const LEVEL: ArmPose = { ...ZERO_ARM, flexionDeg: 90, forearmDeg: 90 };
 /** A segment of no length, an elbow put on the shoulder or a palm hook on the elbow, has no direction to aim along:
@@ -109,7 +112,7 @@ export function wearerOf(assembly: AssemblyDocument, reference: MeasuredReferenc
   const find = (id: string | undefined) => points.find(point => point.id === id)?.atMm;
   const [s, e, h] = [find(ids?.shoulder), find(ids?.elbow), find(ids?.hook)];
   if (s && e && h) { arm = aimArm(side, s, e, h); shoulder = s; }
-  const posed = poseBody(fitBody(size), { ...STANDING, arms: { ...STANDING.arms, [side]: arm } }, { shoulder: { side, at: shoulder } });
+  const posed = poseBody(fitBody(size), { ...STANDING, arms: { left: FREE_ARM, right: FREE_ARM, [side]: arm } }, { shoulder: { side, at: shoulder } });
   if (!reference) return { posed, side, armFrame: null, forearmToMm: null };
   const frame = forearmFrame(posed, side), toThumb = reference.arm === 'left' ? 1 : -1;
   const x = new Vector3(...frame.towardElbow), y = new Vector3(...frame.towardThumb).multiplyScalar(toThumb), z = new Vector3(...frame.backOfHand);
