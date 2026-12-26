@@ -4,7 +4,17 @@ const { app, BrowserWindow, nativeImage, ipcMain, dialog, shell } = require('ele
 const { identifyStoreSearches } = require('./request-identity.cjs');
 
 const appName = process.env.MECHAFLOW_DESKTOP_APP_NAME || 'MechaFlow CAD';
-const desktopUrl = process.env.MECHAFLOW_DESKTOP_URL;
+// `npm start` hands the shell the address of its dev server. An installed app has none and
+// serves its own built page, so the address is settled once the app is ready.
+let desktopUrl = process.env.MECHAFLOW_DESKTOP_URL;
+const packaged = !desktopUrl && app.isPackaged;
+let desktopOrigin = desktopUrl ? new URL(desktopUrl).origin : undefined;
+let runtime;
+// app.exit skips will-quit, so every exit that can follow the runtime's start goes through here.
+const exitApp = async code => {
+  await runtime?.stop();
+  app.exit(code);
+};
 const smokeMode = process.env.MECHAFLOW_DESKTOP_SMOKE === '1';
 const iconPath = path.resolve(__dirname, '..', 'resources', 'mechaflow-icon.svg');
 const appIcon = fs.existsSync(iconPath)
@@ -13,11 +23,9 @@ const appIcon = fs.existsSync(iconPath)
     )
   : nativeImage.createEmpty();
 
-if (!desktopUrl) {
+if (!desktopUrl && !packaged) {
   throw new Error('MECHAFLOW_DESKTOP_URL must point to the local Vite demo URL. Use npm start or npm run desktop:dev.');
 }
-
-const desktopOrigin = new URL(desktopUrl).origin;
 
 app.setName(appName);
 app.setAppUserModelId('com.mechaflow.cad.local-demo');
@@ -68,6 +76,19 @@ const dedicatedFolder = () => process.env.MECHAFLOW_DEFAULT_WORKSPACE_ROOT
   || path.join(app.getPath('documents'), 'MechaFlow');
 
 const createWindow = async () => {
+  if (packaged && !runtime) {
+    try {
+      const { startPackagedRuntime } = await import('./packaged-runtime.mjs');
+      // The app's own files: the folder holding desktop/, scripts/ and dist-app/.
+      runtime = await startPackagedRuntime({ appRoot: path.resolve(__dirname, '..') });
+    } catch (error) {
+      console.error(error.message);
+      if (!smokeMode) dialog.showErrorBox(`${appName} cannot start`, error.message);
+      return exitApp(1);
+    }
+    desktopUrl = runtime.url;
+    desktopOrigin = new URL(desktopUrl).origin;
+  }
   const { prepareDedicatedFolder, startingFolder } = await import('./workspace-folder.mjs');
   let dedicatedRoot;
   try {
@@ -75,7 +96,7 @@ const createWindow = async () => {
   } catch (error) {
     console.error(error.message, error.cause?.code ?? '');
     if (!smokeMode) dialog.showErrorBox(`${appName} cannot start`, error.message);
-    return app.exit(1);
+    return exitApp(1);
   }
   const window = new BrowserWindow({
     width: 1440,
@@ -113,27 +134,39 @@ const createWindow = async () => {
     }
   });
 
+  // In the installed app the page must reach the API built into it; otherwise the cockpit
+  // quietly shows its bundled data instead, so smoke counts the API's answers.
+  const apiAnswers = [];
+  if (runtime && smokeMode) {
+    window.webContents.session.webRequest.onCompleted({ urls: [`${runtime.apiUrl}/api/*`] }, details => apiAnswers.push(details.statusCode));
+  }
   await window.loadURL(desktopUrl);
   if (smokeMode) {
     console.log(`${appName} Electron shell loaded ${desktopUrl}`);
     try {
       await require('./smoke.cjs')(window, appName);
+      if (runtime && !apiAnswers.includes(200)) {
+        throw new Error(`Desktop smoke did not find the page reaching the built-in API (answers: ${JSON.stringify(apiAnswers)}).`);
+      }
+      if (runtime) console.log(`${appName} reached its built-in API`);
       projectIPC.dispose();
       window.destroy();
       // The launcher owns the child process in smoke mode. Electron's normal
       // quit path can remain alive while the preload/IPC bridge is registered.
-      app.exit(0);
+      await exitApp(0);
     } catch (error) {
       console.error(error.message);
-      app.exit(1);
+      await exitApp(1);
     }
   }
 };
 
 app.whenReady().then(createWindow).catch(error => {
   console.error('Desktop startup failed:', error.message);
-  app.exit(1);
+  exitApp(1);
 });
+
+app.on('will-quit', () => { runtime?.stop(); });
 
 app.on('window-all-closed', () => {
   app.quit();

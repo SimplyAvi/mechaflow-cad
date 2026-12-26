@@ -24,6 +24,7 @@ The repository now contains a working local MVP foundation plus planning docs:
 - A Vite, React, and TypeScript cockpit in `src/`, at `?workspace=cockpit`, with a visual-authoring-first opening, SVG XYZ grid, orbit/pan/zoom/explode controls, selectable and editable primitives, unit selection, motor and connector placement, visible wire routing, compact CAD-style sidebars, "What are you building?" intent entry, reference-image intake, project/example paths, and mode buttons for Design, Analysis, Manufacturing, Reports, and Backend surfaces.
 - A Node mock backend in `scripts/mock-backend.mjs` for one-command desktop and frontend work.
 - An Electron desktop-openable path in `desktop/` and `scripts/desktop-dev.mjs`, launched with `npm start`.
+- A packaged, unsigned Mac app (`npm run package:mac`) that carries the built page and the mock API, see `docs/desktop.md`.
 - A FastAPI backend in `backend/mechaflow_api/` with project, catalog, panel-data, material substitution, wiring/electronics, report, analysis-readiness, analysis job queue, project-file import/export, local pre-solver, and CalculiX solver-readiness fixture contracts.
 - Portable `.mfcad.json` project files that round-trip units, authored visual geometry metadata, assemblies, wiring, MVP project state, and cached evidence metadata.
 - Seed catalog, material, manufacturing, integration, ready-example, task, and handoff data in `catalog/` and `data/`.
