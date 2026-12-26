@@ -77,6 +77,8 @@ export interface EngineSpec {
   oilL: number;
   coolantL: number;
   fuel: { name: string; lowerHeatingValueMjKg: number; densityKgL: number; stoichiometricAirFuel: number };
+  /** What the engine was laid out to reach, set before it was simulated: the simulated figures are shown beside these. */
+  targets: { torqueNm: number; torqueRpm: number; powerKw: number; powerRpm: number; brakeEfficiency: number };
 }
 
 export interface CarSpec {
@@ -165,7 +167,7 @@ function parseEngine(value: unknown): EngineSpec {
   const numbers = ['cylinders', 'boreMm', 'strokeMm', 'connectingRodMm', 'compressionRatio', 'valvesPerCylinder', 'intakeValveMm', 'exhaustValveMm',
     'intakeLiftMm', 'exhaustLiftMm', 'intakeRunnerLengthMm', 'intakeRunnerDiameterMm', 'throttleBoreMm', 'idleRpm', 'redlineRpm', 'fuelCutRpm', 'oilL', 'coolantL'];
   const words = ['code', 'name', 'type', 'arrangement', 'camshafts', 'injection', 'ignition', 'emissionsControl'];
-  const spec = record(value, 'engine', [...numbers, ...words, 'firingOrder', 'valveTiming', 'camPhasingDeg', 'fuel']);
+  const spec = record(value, 'engine', [...numbers, ...words, 'firingOrder', 'valveTiming', 'camPhasingDeg', 'fuel', 'targets']);
   numbers.forEach(key => positive(spec[key], `engine ${key}`));
   words.forEach(key => text(spec[key], `engine ${key}`));
   const cylinders = whole(spec.cylinders, 'engine cylinders');
@@ -190,6 +192,7 @@ function parseEngine(value: unknown): EngineSpec {
     firingOrder: order,
     camPhasingDeg: figures(spec.camPhasingDeg, 'engine camPhasingDeg', ['intakeAdvance', 'exhaustRetard']),
     fuel: figures(spec.fuel, 'engine fuel', ['lowerHeatingValueMjKg', 'densityKgL', 'stoichiometricAirFuel'], ['name']),
+    targets: figures(spec.targets, 'engine targets', ['torqueNm', 'torqueRpm', 'powerKw', 'powerRpm', 'brakeEfficiency']),
   };
 }
 
