@@ -50,6 +50,7 @@
 .plant-legend strong { color: var(--plant-ink); }
 .plant-legend-dot { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border: 1px solid var(--plant-ink); }
 .plant-legend-swatch { display: inline-block; width: 16px; height: 10px; border: 1px solid #9aa8b6; }
+.plant-legend-swatch.is-waiting { background: #f6f8fa; border: 1px dashed #7d8c9b; border-radius: 3px; }
 .plant-legend-swatch.is-level { background: #c0cad4; }
 .plant-legend-swatch.is-arriving { background: #e1e6ec; border-style: dashed; }
 .plant-legend-line { display: inline-block; width: 22px; border-top: 2px dashed #45566a; }

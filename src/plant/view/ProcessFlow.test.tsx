@@ -91,6 +91,23 @@ describe('the process flow drawing', () => {
     expect(onOpen.mock.calls).toEqual([['syrup'], ['pump'], ['belt']]);
   });
 
+  // Intent (this step: words on screen that say what the view is for; the design's rule that the drawing writes no
+  // state words): a machine that waits for material or room is outlined dashed, one that runs with a maintenance
+  // warning in amber, and the legend says what the dashes mean. The line is starved until the first batch is released
+  // at 1,801 s; by 1,900 s its labeller has worn past its warning limit (../sim/flowsheet.test.ts).
+  it('outlines a waiting machine dashed and a warned one in amber, and says in the legend what the dashes mean', () => {
+    const sim = lemonadeShift();
+    advance(sim, 1801);
+    const { symbol, redraw } = draw(sim);
+    expect(symbol('L-30 Drum filling line: Drum filler is starved')).toHaveClass('is-waiting');
+    const legend = within(screen.getByRole('list', { name: 'How to read the drawing' })).getAllByRole('listitem').map(item => item.textContent);
+    expect(legend).toContain('Dashed outline: waiting for material or room.');
+    perform(sim, 'ben', 'release-hold', { station: 'transfer' });
+    advance(sim, 1900);
+    redraw(false);
+    expect(symbol('L-30 Drum filling line: Drum labeller is working, with a maintenance warning')).toHaveClass('is-warned');
+  });
+
   // Intent (this step): the flow ends at the plant's output. A drum that has left is in no buffer any more, so the
   // drawing counts what the simulation finished: the first drum is labelled by 1,891 s and the second by 1,951 s.
   it('counts the units that have left the plant where the flow ends', () => {

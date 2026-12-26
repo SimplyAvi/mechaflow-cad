@@ -163,6 +163,7 @@ export function ProcessFlow({ sim, playing, selected, onOpen }: Props) {
       </li>
       <li><i className="plant-legend-swatch is-level" aria-hidden="true" />Grey fill: what a tank holds.</li>
       <li><i className="plant-legend-swatch is-arriving" aria-hidden="true" />Lighter, dashed: pumped in and not yet released.</li>
+      <li><i className="plant-legend-swatch is-waiting" aria-hidden="true" />Dashed outline: waiting for material or room.</li>
       <li><i className="plant-legend-line" aria-hidden="true" />Dashed line: material moving.</li>
     </ul>
   </figure>;
