@@ -1308,6 +1308,8 @@ The layer already covers what the soap plant needs beyond these: tanks in litres
 
 The plant definition is in `src/plant/plants/dish-soap/`: `recipe.ts` holds the recipe, the batch's routes and the line's rates; `receiving.ts`, `processing.ts`, `packaging.ts` and `services.ts` hold each area's tanks and stations; `sheets/` holds the 42 data sheets; `sources.ts` holds the published sources the sheets and the stations' figures cite, each added when a figure first cites it; and `index.ts` puts the plant together. It has 34 stations and runs a 12-hour shift from a seed. Its machines do not fail yet: the failure modes, readings and limits are in the data sheets, and wearing, failing and repairing them is a later step.
 
+Its tests are beside it (`plant.test.ts` runs the shift, `machines.test.ts` reads the data sheets), and the `soap-plant` journey of the [design acceptance gate](design-acceptance-gate.md) walks a shift in the browser: a batch held for quality, its release, and the bottles, cases and pallets counted.
+
 What the build added to the layer, generically and with tests of its own:
 
 | Addition | State | What stands in the layer |

@@ -288,4 +288,9 @@ The crew takes a step only while it is still open and still the crew's. If you s
   - one station repaired by two technicians in turn, in the list of work orders and on its repair level: the second repair's work order waiting for the first repair under way, then the first waiting for the other technician's lock once its own is off, and for the other repair's test once its own is tested, with the overview giving the progress of the work order for the fault it names, with every line whole beside another station's stop in a 1,440 px and a 1,000 px window and a state under a minute old said as just now there and in the station's panel, then naming its work order once that fault is repaired;
   - what an administrator may not do;
   - a technician who comes to the screen just before the crew sends one, and keeps the job until they hand back.
-- The car-plant video series (`e2e/video/shorts/car-plant-*.ts`, see [the walkthrough video](walkthrough-video.md#order-numbers-and-names)) runs as a test in `npm run video:check`: the shops walked on the floor map, one shop's line, the shift played, seven stations' cells with their parts, machines, failures, guards and quality, and one fault taken from its alarm to an approved restart by the people whose roles allow each step, each check asserting the figures and states its words say.
+- The `soap-plant` journey (`e2e/journeys/soap-plant.ts`) runs a dish soap shift in the browser as the quality inspector. It covers:
+  - the plant opening at `?workspace=plant&plant=dish-soap` with its stations;
+  - the first batch held for quality, with the holding tanks' level and the filler out of soap;
+  - the release, and the batch in the holding tanks;
+  - the bottles, cases and pallets counted at the next batch's hold;
+  - an address that names no plant opening the first plant, with no error reported.
