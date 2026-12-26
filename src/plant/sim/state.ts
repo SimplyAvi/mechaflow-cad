@@ -224,8 +224,9 @@ export interface Simulation {
   trends: Record<string, Array<[Seconds, number]>>;
   finished: Array<{ at: Seconds; unit: Unit; good: boolean }>;
   counters: Record<string, number>;
-  /** Every unit name given out so far, so no two units share one. */
-  names: Set<string>;
+  /** The number sequence each unit name draws from, by the name that leads it. Names a station turns into one another
+   * one for one share a sequence, so a unit keeps its number through every rename and no two units share a name. */
+  numbering: Map<string, string>;
   /** The roles the simulation plays for itself; a person at the screen plays the rest. */
   simulated: ReadonlySet<RoleId>;
   crewTimes: CrewTimes;
