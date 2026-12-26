@@ -13,6 +13,11 @@ const fixed = (value: number, digits: number): string => value.toLocaleString('e
 const figures = (value: number, digits = 3): string => value.toLocaleString('en-US', { maximumSignificantDigits: digits });
 const rpmText = (rpm: number): string => `${whole(rpm)} rpm`;
 const percent = (share: number, digits = 1): string => `${fixed(share * 100, digits)} %`;
+/** Spark timing in words. The model counts degrees after top dead center, so a spark before it is negative there. */
+const sparkText = (deg: number): string => {
+  const whole = Math.round(deg);
+  return whole === 0 ? 'at top dead center' : `${Math.abs(whole)}° ${whole > 0 ? 'after' : 'before'} top dead center`;
+};
 
 /** A quantity the model keeps in one unit and the screen shows in the project's: how many shown units one of the model's is. */
 interface Shown { factor: number; unit: string }
@@ -304,7 +309,7 @@ function CurvesAndMap({ engine, map, onFound }: { engine: EngineSpec; map: Engin
         ['Engine speed', rpmText(at.rpm)],
         ['Torque', torqueText(at.torqueNm)],
         ['Power', powerText(at.powerKw)],
-        ['Spark', `${fixed(-cycle.sparkDeg, 0)}° before top dead center`, heldBack > 0.5 ? `held back ${fixed(heldBack, 0)}° by the knock limit` : 'at its best timing'],
+        ['Spark', sparkText(cycle.sparkDeg), heldBack > 0.5 ? `held back ${fixed(heldBack, 0)}° by the knock limit` : 'at its best timing'],
         ['Air filling', percent(cycle.volumetricEfficiency, 0), 'of the cylinders’ volume, at the test air density'],
       ]} />
       <dl className="car-lab-figures is-totals" aria-label="Peaks beside their targets">
@@ -554,7 +559,7 @@ export function CycleView({ engine }: { engine: EngineSpec }) {
       <Figure label="Torque" value={amount(shown.torque, cycle.torqueNm)} note={`${figures(cycle.powerKw)} kW at ${rpmText(cycle.rpm)}`} />
       <Figure label="Brake efficiency" value={percent(cycle.brakeEfficiency)} note={`${whole(cycle.bsfcGKwh)} g of fuel for each kWh`} />
       <Figure label="Peak pressure" value={pressure(cycle.peakPressureBar)} note={angleText(Math.round(cycle.peakPressureDeg))} />
-      <Figure label="Spark" value={`${fixed(-cycle.sparkDeg, 0)}° before top dead center`}
+      <Figure label="Spark" value={sparkText(cycle.sparkDeg)}
         note={heldBack > 0.5 ? `held back ${fixed(heldBack, 0)}° from its best timing by the knock limit` : 'at its best timing'} />
       <Figure label="Manifold pressure" value={pressure(cycle.manifoldPa / 1e5)} note={shownLoad === 100 ? 'throttle wide open' : 'held down by the throttle'} />
       <Figure label="Air filling" value={percent(cycle.volumetricEfficiency, 0)} note="of the cylinders’ volume, at the test air density" />
