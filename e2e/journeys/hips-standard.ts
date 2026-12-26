@@ -198,7 +198,7 @@ const middling: Step = {
 
 const sizes: Step = {
   id: 'hips-standard.sizes',
-  title: 'The small and the large simulated wearer each get a design of their own that passes every check, and the same wearer gives the same design code again',
+  title: 'The small and the large simulated wearer each get a design of their own that passes every check, and choosing the small wearer again shows its design',
   run: async (context) => {
     const { page, expect, memory } = context;
     const { panel } = await startWearer(context, 155);
@@ -229,6 +229,6 @@ const sizes: Step = {
 /** The hip assist standard on the simulated wearers. Each step starts a design of its own. */
 export const hipsStandardJourney: Journey = {
   id: 'hips-standard',
-  title: 'The hip assist standard on three lifelike simulated wearers: the elastic suit worn, out of the way, standing up by the natural technique, steadied, overseen from the tablet through faults and falls, and the same every time',
+  title: 'The hip assist standard on three lifelike simulated wearers: the elastic suit worn, out of the way, standing up by the natural technique, steadied, overseen from the tablet through faults and falls',
   steps: [middling, sizes],
 };
