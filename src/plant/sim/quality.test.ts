@@ -146,7 +146,38 @@ describe('what a rework puts right', () => {
     const rework = sim.log.filter(entry => entry.kind === 'rework');
     expect(rework.every(entry => entry.text.endsWith(': Dirt or crater in the paint put right.'))).toBe(true);
   });
+
+  // Intent: a repair bay that two checks send work to, like the end of line's, puts right what the check that
+  // rejected this car found, and leaves a defect only the other check looks for to that check.
+  it('puts right only what the rejecting check found when two checks send work to one repair booth', () => {
+    const sim = createSimulation(paintScanThenWeldAudit(), { seed: 7 });
+    advance(sim, 5 * 24 * 3600);
+    const rework = sim.log.filter(entry => entry.kind === 'rework');
+    expect(rework.some(entry => entry.text.endsWith(': Weak spot weld put right.'))).toBe(true);
+    expect(rework.some(entry => entry.text.endsWith(': Dirt or crater in the paint put right.'))).toBe(true);
+    for (const entry of rework) {
+      const body = entry.text.match(/reworked (Body \d+):/)![1];
+      const reject = sim.log.filter(other => other.kind === 'reject' && other.at <= entry.at && other.text.includes(`${body}:`)).at(-1)!;
+      expect(entry.text.slice(entry.text.indexOf(': ') + 2, -' put right.'.length)).toBe(reject.text.slice(reject.text.indexOf(': ') + 2, -1));
+    }
+  });
 });
+
+// The paint scan and repair line with a weld audit after the scan that finds half the weak welds, rejecting to the
+// same repair booth, so some bodies the scan rejects for dirt carry a weak weld no check has marked yet.
+function paintScanThenWeldAudit(): PlantDefinition {
+  const plant = weldPaintScanRepair();
+  plant.buffers.push({ id: 'audited', name: 'Audited bodies', capacity: 100000, measure: 'count', kind: 'conveyor', area: 'line' });
+  plant.stations.push({
+    id: 'audit', name: 'Weld audit', area: 'line', kind: 'inspection-cell', cycleSeconds: 50, does: 'Tests the welds by ultrasound.',
+    inputs: [{ buffer: 'scanned', take: 1 }], output: { buffer: 'audited', make: 1, unitName: 'Body' }, reject: 'repair',
+    quality: { inspects: { detection: 0.5, checks: 'the spot welds', method: 'Ultrasound', finds: ['Weak spot weld'] } },
+    equipment: [{ id: 'probe', name: 'Ultrasound robot', kind: 'robot', does: 'Probe the welds.', failureModes: [] }],
+  });
+  plant.buffers.find(buffer => buffer.id === 'scanned')!.capacity = 6;
+  plant.sinks = ['audited'];
+  return plant;
+}
 
 describe('a unit\'s name', () => {
   // Intent: a reject, its repair and the car it becomes are traced by name, so no two units in the plant share one,

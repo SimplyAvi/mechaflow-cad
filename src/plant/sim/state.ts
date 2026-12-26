@@ -9,6 +9,8 @@ export interface Defect {
   name: string;
   station: string;
   at: Seconds;
+  /** The inspection that rejected the unit for this defect: the repair it goes to puts right what is marked. */
+  markedBy?: string;
 }
 
 export interface Unit {
