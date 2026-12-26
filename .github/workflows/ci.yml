@@ -497,9 +497,75 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The Mac app (docs/desktop.md#install-as-a-mac-app) is built and opened on a Mac, because a Linux runner can neither
+  # build its .dmg nor run it. A break in the electron-builder settings or in the list of shipped files shows only in
+  # the built app, so this is where it fails. Nothing here uses a certificate, a keychain or a secret: the app is
+  # ad-hoc signed (scripts/ad-hoc-sign.cjs).
+  mac-app:
+    name: Mac app, packaged and installer smokes
+    # Apple Silicon. An Intel build is not checked.
+    runs-on: macos-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out repository
+        timeout-minutes: 3
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        timeout-minutes: 3
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install Node.js dependencies
+        timeout-minutes: 6
+        run: npm ci
+
+      - name: Build the Mac app, its .dmg and its .zip
+        timeout-minutes: 10
+        run: |
+          mkdir -p ci-logs
+          npm run package:mac:installer 2>&1 | tee ci-logs/mac-package.log
+
+      - name: Check the built app is ad-hoc signed and its seal is whole
+        timeout-minutes: 2
+        run: |
+          app=$(ls -d release/mac*/"MechaFlow CAD.app")
+          codesign --verify --deep --strict "$app"
+          # Not piped into grep: codesign would be cut off mid-write and fail the step under pipefail.
+          signature=$(codesign --display --verbose=2 "$app" 2>&1)
+          echo "$signature"
+          [[ "$signature" == *"Signature=adhoc"* ]]
+
+      # The smoke script gives the app 240 s itself (macOS checks a newly built or newly mounted app before its first
+      # run), so each limit below sits above that and a slow first launch fails with the script's own message.
+      - name: Run the smoke on the built app
+        timeout-minutes: 6
+        run: |
+          mkdir -p ci-logs
+          npm run desktop:smoke:packaged 2>&1 | tee ci-logs/mac-packaged-smoke.log
+
+      - name: Run the smoke on the app inside the installer
+        timeout-minutes: 6
+        run: |
+          mkdir -p ci-logs
+          npm run desktop:smoke:installer 2>&1 | tee ci-logs/mac-installer-smoke.log
+
+      - name: Upload logs
+        if: ${{ !success() }}
+        timeout-minutes: 3
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-app-logs
+          path: ci-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
   explain:
     name: Why the run passed or failed
-    needs: [python-validation, frontend-tests, frontend-smoke, frontend-validation, design-gate-journey, design-acceptance, video-check]
+    needs: [python-validation, frontend-tests, frontend-smoke, frontend-validation, design-gate-journey, design-acceptance, video-check, mac-app]
     # Also after a failure, a time limit or a newer push.
     if: always()
     runs-on: ubuntu-latest
