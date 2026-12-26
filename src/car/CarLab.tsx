@@ -7,7 +7,7 @@ import {
   byAssembly, bySystem, engineGeometry, lineMassKg, massKg, pieces, raisedBy, valveEvents,
   type CarDesign, type CarPart, type EngineSpec,
 } from './design';
-import { amount, CurvesView, CycleView, display, energyShares } from './EngineViews';
+import { CurvesView, CycleView, display, energyShares, percent, rpmText } from './EngineViews';
 import { bestPoint, fullLoadCurve, peak, phasing, readMap, type EngineMap } from './engineSim';
 import { cycleFor, useEngineMap, type MapProgress } from './engineStore';
 import { Figure } from './Figure';
@@ -54,9 +54,6 @@ const midSentence = (name: string): string => /^[A-Z][a-z]/.test(name) ? name[0]
 
 interface Guide { hint: string; going?: string; tryThis: string[]; doneWhen?: string }
 
-const rpm = (value: number): string => `${value.toLocaleString('en-US')} rpm`;
-const share = (value: number): string => `${(value * 100).toFixed(1)} %`;
-
 /** What the Engine step says for the view that is open, with the figures its simulation gives. The cycles and the map it
  * names are simulated only for the view that shows them. */
 function engineGuide(design: CarDesign, units: Units, view: EngineView, map: EngineMap | null): Pick<Guide, 'going' | 'tryThis'> {
@@ -68,22 +65,22 @@ function engineGuide(design: CarDesign, units: Units, view: EngineView, map: Eng
     return {
       going: 'one cylinder is followed through its four strokes at the speed and load you set. Every figure here comes from the simulation.',
       tryThis: [
-        `Read the peak pressure at ${rpm(2000)} and 30 % load: ${amount(shown.pressure, light.peakPressureBar)}, ${Math.round(light.peakPressureDeg)}° after top dead center.`,
-        `Slide to ${rpm(engine.idleRpm)} and 10 % load: pumping takes ${of(idle, 'Pumping')} of the fuel’s energy and the crankshaft gets ${of(idle, 'Crankshaft')}.`,
-        `Slide to ${rpm(2500)} and 100 % load: the crankshaft’s share rises to ${of(full, 'Crankshaft')}.`,
+        `Read the peak pressure at ${rpmText(2000)} and 30 % load: ${shown.pressure.text(light.peakPressureBar)}, ${Math.round(light.peakPressureDeg)}° after top dead center.`,
+        `Slide to ${rpmText(engine.idleRpm)} and 10 % load: pumping takes ${of(idle, 'Pumping')} of the fuel’s energy and the crankshaft gets ${of(idle, 'Crankshaft')}.`,
+        `Slide to ${rpmText(2500)} and 100 % load: the crankshaft’s share rises to ${of(full, 'Crankshaft')}.`,
       ],
     };
   }
   if (view === 'curves') {
-    const going = `the curves are the simulated engine with its throttle wide open, from ${rpm(engine.idleRpm)} to ${rpm(engine.redlineRpm)}. The map is the same engine at every throttle opening; darker means less fuel for each kWh of work.`;
+    const going = `the curves are the simulated engine with its throttle wide open, from ${rpmText(engine.idleRpm)} to ${rpmText(engine.redlineRpm)}. The map is the same engine at every throttle opening; darker means less fuel for each kWh of work.`;
     if (!map) return { going, tryThis: [] };
     const most = peak(fullLoadCurve(map), point => point.torqueNm), best = bestPoint(engine, map);
     return {
       going,
       tryThis: [
-        `Read the torque curve at ${rpm(most.rpm)}: its peak, ${amount(shown.torque, most.torqueNm)}.`,
-        `Move the point up to the full-load line at ${rpm(best.rpm)}: ${share(best.brakeEfficiency)} efficiency, in the darkest band.`,
-        `Move it to ${rpm(2000)} and ${amount(shown.torque, 50)}, like steady cruising: efficiency falls to ${share(readMap(engine, map, 2000, 50)!.brakeEfficiency)}.`,
+        `Read the torque curve at ${rpmText(most.rpm)}: its peak, ${shown.torque.text(most.torqueNm)}.`,
+        `Move the point up to the full-load line at ${rpmText(best.rpm)}: ${percent(best.brakeEfficiency)} efficiency, in the darkest band.`,
+        `Move it to ${rpmText(2000)} and ${shown.torque.text(50)}, like steady cruising: efficiency falls to ${percent(readMap(engine, map, 2000, 50)!.brakeEfficiency)}.`,
       ],
     };
   }
@@ -279,7 +276,7 @@ function ValveTimingFigure({ engine }: { engine: EngineSpec }) {
         <input type="range" min={0} max={engine.camPhasingDeg.exhaustRetard} step={1} value={retard}
           onChange={event => setRetard(Number(event.target.value))} />
       </label>
-      <p className="car-lab-quiet">The phasers turn each camshaft against its sprocket with oil pressure. The engine controller sets them by engine speed, and the simulation follows it: at {rpm(midSpeed)} the intake camshaft is advanced {scheduled.intakeAdvanceDeg}° and the exhaust camshaft retarded {scheduled.exhaustRetardDeg}°, {valveEvents(engine, scheduled.intakeAdvanceDeg, scheduled.exhaustRetardDeg).overlapDeg}° of overlap, which keeps some burned gas in the cylinder; at idle they rest at {geometry.overlapDeg}°.</p>
+      <p className="car-lab-quiet">The phasers turn each camshaft against its sprocket with oil pressure. The engine controller sets them by engine speed, and the simulation follows it: at {rpmText(midSpeed)} the intake camshaft is advanced {scheduled.intakeAdvanceDeg}° and the exhaust camshaft retarded {scheduled.exhaustRetardDeg}°, {valveEvents(engine, scheduled.intakeAdvanceDeg, scheduled.exhaustRetardDeg).overlapDeg}° of overlap, which keeps some burned gas in the cylinder; at idle they rest at {geometry.overlapDeg}°.</p>
     </figcaption>
   </figure>;
 }

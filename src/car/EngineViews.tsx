@@ -1,6 +1,6 @@
 import { memo, useDeferredValue, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { useUnits } from '../units/UnitsContext';
-import type { Quantity, Units } from '../units/units';
+import { fromStored, toStored, type Quantity, type Units } from '../units/units';
 import { valveEvents, type EngineSpec } from './design';
 import { bestPoint, fullLoadCurve, fullLoadTorque, peak, percentShares, readMap, type CycleResult, type EngineMap, type MapReading } from './engineSim';
 import { cycleFor, type MapProgress } from './engineStore';
@@ -11,31 +11,51 @@ import { Figure } from './Figure';
 const whole = (value: number): string => Math.round(value).toLocaleString('en-US');
 const fixed = (value: number, digits: number): string => value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const figures = (value: number, digits = 3): string => value.toLocaleString('en-US', { maximumSignificantDigits: digits });
-const rpmText = (rpm: number): string => `${whole(rpm)} rpm`;
-const percent = (share: number, digits = 1): string => `${fixed(share * 100, digits)} %`;
+export const rpmText = (rpm: number): string => `${whole(rpm)} rpm`;
+export const percent = (share: number, digits = 1): string => `${fixed(share * 100, digits)} %`;
 /** Spark timing in words. The model counts degrees after top dead center, so a spark before it is negative there. */
 const sparkText = (deg: number): string => {
   const whole = Math.round(deg);
   return whole === 0 ? 'at top dead center' : `${Math.abs(whole)}° ${whole > 0 ? 'after' : 'before'} top dead center`;
 };
 
-/** A quantity the model keeps in one unit and the screen shows in the project's: how many shown units one of the model's is. */
-interface Shown { factor: number; unit: string }
-export const amount = (shown: Shown, value: number, digits = 3): string => `${figures(value * shown.factor, digits)} ${shown.unit}`;
+/** One of the model's quantities as these views show it: in one unit whatever its size, so a chart's scale and the
+ * figures beside it agree. Each takes the figure in the model's own unit. */
+interface Shown {
+  unit: string;
+  /** "151 N·m". */
+  text: (value: number, digits?: number) => string;
+  /** "151.5", for a table column headed with the unit. */
+  figure: (value: number, digits?: number) => string;
+  /** The number a chart plots. */
+  number: (value: number) => number;
+  /** A number on a chart's scale, back in the model's unit. */
+  model: (shown: number) => number;
+}
 
-interface Display { torque: Shown; pressure: Shown; volume: Shown; fuel: Shown; temperature: (kelvin: number) => string }
+interface Display { torque: Shown; pressure: Shown; volume: Shown; fuel: Shown; power: Shown; temperature: (kelvin: number) => string }
 
 /** How this unit system shows what the engine model works out. */
 export function display(units: Units): Display {
   const us = units.system === 'us';
-  const of = (quantity: Quantity, stored: number, unit: string): Shown => ({ factor: units.format(quantity, stored, { unit, digits: 9 }).value, unit });
+  // `perModel` is how many of the unit the project stores the quantity in make one of the model's.
+  const of = (quantity: Quantity, unit: string, perModel: number, each = ''): Shown => ({
+    unit: `${unit}${each}`,
+    text: (value, digits) => `${units.text(quantity, value * perModel, { unit, digits })}${each}`,
+    figure: (value, digits) => units.figure(quantity, value * perModel, { unit, digits }),
+    number: value => fromStored(quantity, value * perModel, unit),
+    model: shown => toStored(quantity, shown, unit) / perModel,
+  });
   return {
-    torque: of('torque', 1, us ? 'lbf·ft' : 'N·m'),
+    torque: of('torque', us ? 'lbf·ft' : 'N·m', 1),
     // The model works in bar, a tenth of the megapascal stress is stored in.
-    pressure: us ? of('stress', 0.1, 'psi') : { factor: 1, unit: 'bar' },
-    // A cubic centimeter is 1,000 of the cubic millimeters volume is stored in, and a liter a million.
-    volume: of('volume', 1000, us ? 'in³' : 'cm³'),
-    fuel: { ...of('volume', 1e6, us ? 'gal' : 'L'), unit: us ? 'gal/h' : 'L/h' },
+    pressure: of('stress', us ? 'psi' : 'bar', 0.1),
+    // The model's cubic centimeter is 1,000 of the cubic millimeters volume is stored in.
+    volume: of('volume', us ? 'in³' : 'cm³', 1000),
+    // Fuel flow is a volume each hour, and a liter is a million cubic millimeters.
+    fuel: of('volume', us ? 'gal' : 'L', 1e6, '/h'),
+    // The model works in kilowatts and power is stored in watts.
+    power: of('power', 'kW', 1000),
     temperature: kelvin => units.text('temperature', kelvin - 273.15),
   };
 }
@@ -218,10 +238,10 @@ function MapChart({ engine, map, width, classes, best, point, onPoint, shown }: 
   const clip = useId().replace(/:/g, '');
   const dragging = useRef(false);
   const curve = useMemo(() => fullLoadCurve(map), [map]);
-  const highest = Math.max(...curve.map(item => item.torqueNm)) * shown.torque.factor;
+  const highest = shown.torque.number(Math.max(...curve.map(item => item.torqueNm)));
   const step = roundStep(highest, 8);
   // The axis is laid out in the unit on screen and the field under it in the model's.
-  const topNm = Math.ceil(highest / step) * step / shown.torque.factor;
+  const topNm = shown.torque.model(Math.ceil(highest / step) * step);
   const geometry: MapGeometry = useMemo(() => ({
     width, height: width < 420 ? 280 : 340, left: 40, right: 14, upper: 14, lower: (width < 420 ? 280 : 340) - 26,
     firstRpm: curve[0]!.rpm, lastRpm: curve[curve.length - 1]!.rpm, topNm,
@@ -238,11 +258,11 @@ function MapChart({ engine, map, width, classes, best, point, onPoint, shown }: 
   const pointX = x(point.rpm), pointY = y(point.torqueNm);
   const speedTicks = ticks(geometry.firstRpm, geometry.lastRpm, width < 420 ? 2000 : 1000);
   return <svg className="car-lab-map" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img"
-    aria-label={`Efficiency map: fuel for each kWh at every engine speed and torque under the full-load line. The operating point is at ${rpmText(point.rpm)} and ${amount(shown.torque, point.torqueNm)}.`}>
+    aria-label={`Efficiency map: fuel for each kWh at every engine speed and torque under the full-load line. The operating point is at ${rpmText(point.rpm)} and ${shown.torque.text(point.torqueNm)}.`}>
     <defs><clipPath id={clip}><path d={`M ${x(geometry.firstRpm)} ${lower} L ${line.join(' L ')} L ${x(geometry.lastRpm)} ${lower} Z`} /></clipPath></defs>
-    {ticks(0, topNm * shown.torque.factor, step).map(value => <g key={value}>
-      <line className="car-lab-grid" x1={left} x2={width - right} y1={y(value / shown.torque.factor)} y2={y(value / shown.torque.factor)} />
-      <text x={left - 6} y={y(value / shown.torque.factor) + 4} textAnchor="end">{figures(value)}</text>
+    {ticks(0, shown.torque.number(topNm), step).map(value => <g key={value}>
+      <line className="car-lab-grid" x1={left} x2={width - right} y1={y(shown.torque.model(value))} y2={y(shown.torque.model(value))} />
+      <text x={left - 6} y={y(shown.torque.model(value)) + 4} textAnchor="end">{figures(value)}</text>
     </g>)}
     {speedTicks.map(value => <text key={value} x={x(value)} y={lower + 16} textAnchor="middle">{whole(value)}</text>)}
     <HeatField bands={bands} geometry={geometry} clip={clip} />
@@ -252,7 +272,7 @@ function MapChart({ engine, map, width, classes, best, point, onPoint, shown }: 
     <text className="car-lab-direct" x={x(best.rpm) + 6} y={y(best.torqueNm) - 10} textAnchor="end">best {percent(best.brakeEfficiency)}</text>
     <circle className="car-lab-point" cx={pointX} cy={pointY} r={7} />
     <text className="car-lab-direct is-haloed" x={pointX + (pointX > 0.6 * width ? -12 : 12)} y={pointY + 4} textAnchor={pointX > 0.6 * width ? 'end' : 'start'}>
-      {rpmText(point.rpm)}, {amount(shown.torque, point.torqueNm)}
+      {rpmText(point.rpm)}, {shown.torque.text(point.torqueNm)}
     </text>
     <rect className="car-lab-hit is-drag" x={left - 8} y={0} width={width - left - right + 16} height={lower + 4}
       onPointerDown={event => { dragging.current = true; event.currentTarget.setPointerCapture(event.pointerId); pick(event); }}
@@ -274,8 +294,7 @@ function CurvesAndMap({ engine, map, onFound }: { engine: EngineSpec; map: Engin
 
   const speeds = curve.map(item => item.rpm);
   const most = { torque: peak(curve, item => item.torqueNm), power: peak(curve, item => item.powerKw) };
-  const torqueText = (nm: number): string => amount(shown.torque, nm);
-  const powerText = (kw: number): string => `${figures(kw)} kW`;
+  const torqueText = shown.torque.text, powerText = shown.power.text;
   const at = curve[read]!, cycle = map.columns[read]!.fullLoad;
   const heldBack = cycle.sparkDeg - cycle.bestSparkDeg;
   const first = speeds[0]!, last = speeds[speeds.length - 1]!;
@@ -296,10 +315,10 @@ function CurvesAndMap({ engine, map, onFound }: { engine: EngineSpec; map: Engin
     <Card name="Full-load torque and power" hint="The engine with its throttle wide open. Point at a curve, or move the slider, to read both at one speed.">
       <div ref={curvesBox}>
         <LineChart name={`Torque at full load from ${rpmText(first)} to ${rpmText(last)}: it peaks at ${torqueText(most.torque.torqueNm)} at ${rpmText(most.torque.rpm)}.`}
-          title={`Torque at full load, ${shown.torque.unit}`} width={curvesWidth} xs={speeds} ys={curve.map(item => item.torqueNm * shown.torque.factor)} xTicks={null}
+          title={`Torque at full load, ${shown.torque.unit}`} width={curvesWidth} xs={speeds} ys={curve.map(item => shown.torque.number(item.torqueNm))} xTicks={null}
           peak={{ index: curve.indexOf(most.torque), label: `${torqueText(most.torque.torqueNm)} at ${rpmText(most.torque.rpm)}` }} cursor={read} onCursor={setRead} />
         <LineChart name={`Power at full load from ${rpmText(first)} to ${rpmText(last)}: it peaks at ${powerText(most.power.powerKw)} at ${rpmText(most.power.rpm)}.`}
-          title="Power at full load, kW, against engine speed, rpm" width={curvesWidth} xs={speeds} ys={curve.map(item => item.powerKw)} xTicks={speedTicks}
+          title={`Power at full load, ${shown.power.unit}, against engine speed, rpm`} width={curvesWidth} xs={speeds} ys={curve.map(item => shown.power.number(item.powerKw))} xTicks={speedTicks}
           peak={{ index: curve.indexOf(most.power), label: `${powerText(most.power.powerKw)} at ${rpmText(most.power.rpm)}` }} cursor={read} onCursor={setRead} />
       </div>
       <label className="car-lab-slider">Engine speed to read, {rpmText(at.rpm)}
@@ -322,9 +341,9 @@ function CurvesAndMap({ engine, map, onFound }: { engine: EngineSpec; map: Engin
         <summary>The curves as a table</summary>
         <div className="car-lab-table is-short">
           <table aria-label="Full-load torque and power">
-            <thead><tr><th scope="col">Engine speed (rpm)</th><th scope="col">Torque ({shown.torque.unit})</th><th scope="col">Power (kW)</th></tr></thead>
+            <thead><tr><th scope="col">Engine speed (rpm)</th><th scope="col">Torque ({shown.torque.unit})</th><th scope="col">Power ({shown.power.unit})</th></tr></thead>
             <tbody>{curve.map(item => <tr key={item.rpm}>
-              <th scope="row">{whole(item.rpm)}</th><td>{fixed(item.torqueNm * shown.torque.factor, 1)}</td><td>{fixed(item.powerKw, 1)}</td>
+              <th scope="row">{whole(item.rpm)}</th><td>{shown.torque.figure(item.torqueNm, 4)}</td><td>{shown.power.figure(item.powerKw)}</td>
             </tr>)}</tbody>
           </table>
         </div>
@@ -359,7 +378,7 @@ function CurvesAndMap({ engine, map, onFound }: { engine: EngineSpec; map: Engin
         ['Fuel for each kWh', `${whole(reading.bsfcGKwh)} g/kWh`],
         ['Brake efficiency', percent(reading.brakeEfficiency)],
         ['Power', powerText(reading.powerKw)],
-        ['Fuel flow', amount(shown.fuel, reading.fuelKgS * 3600 / engine.fuel.densityKgL)],
+        ['Fuel flow', shown.fuel.text(reading.fuelKgS * 3600 / engine.fuel.densityKgL)],
         ['Load', percent(reading.loadShare, 0), 'of full-load torque at this speed'],
       ]} />
       <dl className="car-lab-figures is-totals" aria-label="Best point beside its target">
@@ -394,7 +413,7 @@ interface CycleChartProps { cycle: CycleResult; engine: EngineSpec; width: numbe
 function PressureChart({ cycle, engine, width, angle, onAngle, shown }: CycleChartProps) {
   const trace = cycle.trace!;
   const height = 300, left = 40, right = 12, upper = 24, lower = height - 54;
-  const bars = trace.pressurePa.map(pa => pa / 1e5 * shown.pressure.factor);
+  const bars = trace.pressurePa.map(pa => shown.pressure.number(pa / 1e5));
   const highest = Math.max(...bars);
   const step = roundStep(highest * 1.1, 4);
   const ceiling = Math.ceil(highest * 1.1 / step) * step;
@@ -416,7 +435,7 @@ function PressureChart({ cycle, engine, width, angle, onAngle, shown }: CycleCha
     onAngle(clamp(Math.round(-360 + (at - left) / (width - right - left) * 720), -360, 359));
   };
   return <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img"
-    aria-label={`Cylinder pressure over the four strokes at ${rpmText(cycle.rpm)}: it peaks at ${amount(shown.pressure, cycle.peakPressureBar)}, ${angleText(Math.round(cycle.peakPressureDeg))}.`}>
+    aria-label={`Cylinder pressure over the four strokes at ${rpmText(cycle.rpm)}: it peaks at ${shown.pressure.text(cycle.peakPressureBar)}, ${angleText(Math.round(cycle.peakPressureDeg))}.`}>
     {strokes.map((stroke, order) => <g key={stroke.name}>
       {order % 2 === 1 && <rect className="car-lab-stroke" x={x(stroke.from)} y={upper} width={x(stroke.from + 180) - x(stroke.from)} height={lower - upper} />}
       <text x={x(stroke.from + 90)} y={upper - 8} textAnchor="middle">{stroke.name}</text>
@@ -432,7 +451,7 @@ function PressureChart({ cycle, engine, width, angle, onAngle, shown }: CycleCha
     <line className="car-lab-cursor" x1={x(angle)} x2={x(angle)} y1={upper} y2={lower} />
     <path className="car-lab-line" d={path} />
     <circle className="car-lab-dot" cx={peakX} cy={peakY} r={4} />
-    <text className="car-lab-direct" x={peakX + 9} y={peakY + 4}>peak {amount(shown.pressure, cycle.peakPressureBar)}</text>
+    <text className="car-lab-direct" x={peakX + 9} y={peakY + 4}>peak {shown.pressure.text(cycle.peakPressureBar)}</text>
     <circle className="car-lab-dot is-read" cx={x(angle)} cy={y(bars[index]!)} r={5} />
     {spans.flatMap(span => span.parts.map(([from, to]) => <line key={`${span.kind}${from}`} className={`car-lab-valve is-${span.kind}`}
       x1={x(from!) + 3} x2={x(to!) - 3} y1={span.row} y2={span.row} />))}
@@ -444,7 +463,7 @@ function PressureChart({ cycle, engine, width, angle, onAngle, shown }: CycleCha
 function LoopChart({ cycle, width, angle, shown }: Omit<CycleChartProps, 'engine' | 'onAngle'>) {
   const trace = cycle.trace!;
   const height = 300, left = 40, right = 12, upper = 24, lower = height - 54;
-  const volumes = trace.volumeM3.map(m3 => m3 * 1e6 * shown.volume.factor), bars = trace.pressurePa.map(pa => pa / 1e5 * shown.pressure.factor);
+  const volumes = trace.volumeM3.map(m3 => shown.volume.number(m3 * 1e6)), bars = trace.pressurePa.map(pa => shown.pressure.number(pa / 1e5));
   const span = (values: number[], room: number): [number, number] => [Math.min(...values) / room, Math.max(...values) * room];
   const [small, large] = span(volumes, 1.12), [low, high] = span(bars, 1.35);
   const x = (value: number): number => linear(Math.log(small), Math.log(large), left, width - right)(Math.log(value));
@@ -520,7 +539,7 @@ export function CycleView({ engine }: { engine: EngineSpec }) {
   const read = angle ?? Math.round(cycle.peakPressureDeg);
   const row = read + 360;
   const heldBack = cycle.sparkDeg - cycle.bestSparkDeg;
-  const pressure = (bar: number): string => amount(shown.pressure, bar);
+  const pressure = shown.pressure.text;
   return <div className="car-lab-cycle" aria-busy={shownRpm !== rpm || shownLoad !== load}>
     <div className="car-lab-sliders">
       <label className="car-lab-slider">Engine speed, {rpmText(rpm)}
@@ -546,7 +565,7 @@ export function CycleView({ engine }: { engine: EngineSpec }) {
           ['Crank angle', angleText(read), `${strokeAt(read)} stroke`],
           ['Pressure', pressure(trace.pressurePa[row]! / 1e5)],
           ['Gas temperature', shown.temperature(trace.temperatureK[row]!)],
-          ['Volume above the piston', amount(shown.volume, trace.volumeM3[row]! * 1e6)],
+          ['Volume above the piston', shown.volume.text(trace.volumeM3[row]! * 1e6)],
         ]} />
       </Card>
       <Card name="Pressure against volume" hint="The same cycle as a loop. The area inside the upper loop is the work the gas does on the piston; the thin lower loop is the work the piston spends moving gas in and out.">
@@ -556,7 +575,7 @@ export function CycleView({ engine }: { engine: EngineSpec }) {
     </div>
     <h3>What this cycle gives</h3>
     <dl className="car-lab-figures" aria-label="What this cycle gives">
-      <Figure label="Torque" value={amount(shown.torque, cycle.torqueNm)} note={`${figures(cycle.powerKw)} kW at ${rpmText(cycle.rpm)}`} />
+      <Figure label="Torque" value={shown.torque.text(cycle.torqueNm)} note={`${shown.power.text(cycle.powerKw)} at ${rpmText(cycle.rpm)}`} />
       <Figure label="Brake efficiency" value={percent(cycle.brakeEfficiency)} note={`${whole(cycle.bsfcGKwh)} g of fuel for each kWh`} />
       <Figure label="Peak pressure" value={pressure(cycle.peakPressureBar)} note={angleText(Math.round(cycle.peakPressureDeg))} />
       <Figure label="Spark" value={sparkText(cycle.sparkDeg)}
