@@ -67,16 +67,16 @@ No figure in the file says what the engine delivers. Power, torque and efficienc
 | Best brake efficiency | 35.1 % at 2500 rpm with the throttle wide open, 135 N·m, 248 g/kWh | 36 % |
 | Steady cruising, 2000 rpm and 50 N·m | 28.2 %, 309 g/kWh, 4.3 L/h | |
 | Torque from 2000 to 6500 rpm | 130 N·m or more, 84 % of the peak | |
-| Idle speed, throttle wide open | 85 N·m at 750 rpm | |
+| Idle speed, throttle wide open | 84 N·m at 750 rpm | |
 
-The map (`simulateMap`) is the engine at every 250 rpm from idle to the redline, with the throttle wide open and at five part throttles: 144 operating points, each simulated until its cycle repeats. Between them `readMap` reads in straight lines, which is within 1 % of a cycle simulated at that point above idle speed, and within 2.4 % at idle speed near full load.
+The map (`simulateMap`) is the engine at every 250 rpm from idle to the redline, with the throttle wide open and at five part throttles: 144 operating points, each simulated until its cycle repeats. At idle speed a slightly closed throttle makes more torque than a wide-open one, because the knock limit holds the spark back furthest with the throttle wide open; there the last part throttle is the one where torque reaches full load. Between the points `readMap` reads in straight lines. Held against a cycle simulated at the same speed and torque, that is within 1 % from 1250 rpm up and within 2 % at 750 and 1000 rpm; between those two speeds at full load, where the knock limit moves the spark most, it is within 4 %.
 
 Where the first figures and the preview of this step turned out wrong:
 
 - **The torque peak is 750 rpm higher than its target and the power peak 250 rpm higher.** The 600 mm intake runners fill the cylinders best near 4750 rpm, where the air filling reaches 109 %.
 - **The best efficiency is on the full-load line, at 2000 to 3500 rpm, not at mid load near 3000 rpm.** The mixture is never enriched, so nothing costs fuel at full throttle, and friction and pumping are the smallest share of the work there. It is 35.1 %, not the 36 % aimed at.
 - **The knock limit holds the spark back at full throttle at every speed**, not only at low speed: by 4° to 10° from 2000 rpm up, and by more below, so far that under 1250 rpm the spark comes after top dead center. At part load the spark is at its best timing.
-- **The phasers follow engine speed alone.** The intake camshaft is advanced 20° from 1500 to 3500 rpm and the exhaust camshaft retarded 5° to 10°. Simulated, turning either phaser 10° further either way adds less than half a percent of torque.
+- **The phasers follow engine speed alone.** The intake camshaft is advanced 20° from 1500 to 3500 rpm and the exhaust camshaft retarded 5° to 10°. Simulated, from 1000 rpm up, turning either phaser 10° further either way adds less than half a percent of torque.
 
 ### What the simulation leaves out
 
@@ -85,7 +85,7 @@ Where the first figures and the preview of this step turned out wrong:
 - **One burn duration, 60° of crank, at every speed and load.** A real burn is slower at light load and with more burned gas kept in the cylinder.
 - **One phaser schedule at every load**, the one that gives the most full-load torque. A real controller opens more overlap at part load to cut pumping.
 - **Always just enough air to burn the fuel.** No enrichment at full throttle, no fuel cut on the overrun, no cold start.
-- **A knock model fitted on one other engine.** The ignition delay is a published correlation, lengthened 7 % as one thesis found on a 2.0 liter engine. The spark figures at full throttle, and with them the last percent or two of torque, rest on that.
+- **A knock model fitted on one other engine.** The ignition delay is a published correlation, lengthened 7 % as one thesis found on a 2.0 liter engine. The spark figures at full throttle, and with them the last percent or two of torque, rest on that. Idle speed with the throttle wide open is the least certain point of the curve: the spark there comes 18° after top dead center, and a slightly closed throttle or 10° of exhaust retard lets it come 9° earlier, for 7 to 15 % more torque.
 - **A warm engine at a steady speed.** Wall temperature, friction and the catalyst do not change with load or time, and nothing here is a transient.
 - **A test-bench atmosphere**: 99 kPa of dry air at 25 °C, the standard for a net power figure.
 
