@@ -244,16 +244,16 @@ describe('a machine\'s stack light', () => {
     // The first drum is filled at 1,861 s and labelled by 1,891 s, which takes the label gap from 0.95 past 1 mm.
     advance(sim, 1900);
     expect(sim.alarms.filter(alarm => alarm.kind === 'warning').map(alarm => alarm.station)).toEqual(['labeller']);
-    expect(stackLight(sim, drawn('line'))).toEqual({ lamp: 'amber', state: 'starved', says: 'Drum labeller is starved, with a maintenance warning' });
+    expect(stackLight(sim, drawn('line'))).toEqual({ lamp: 'amber', state: 'working', says: 'Drum labeller is working, with a maintenance warning' });
   });
 
   // Intent: the same, for machines no station runs. A tank asks for attention when a station waits for more than it
-  // holds, a conveyor when it is full, and a machine the simulation does not run shows no light.
-  it('reads a tank as low when a station waits for it, a conveyor as full, and a machine outside the simulation as dark', () => {
+  // holds, a conveyor when it is full; a conveyor standing still and a machine the simulation does not run are dark.
+  it('reads a tank as low when a station waits for it, a conveyor as running, full or idle, and a machine outside the simulation as dark', () => {
     const sim = shift(300);
     advance(sim, 10);
     expect(stackLight(sim, drawn('syrup'))).toEqual({ lamp: 'green', state: 'in service', says: 'in service' });
-    expect(stackLight(sim, drawn('belt'))).toEqual({ lamp: 'green', state: 'running', says: 'running' });
+    expect(stackLight(sim, drawn('belt'))).toEqual({ lamp: null, state: 'idle', says: 'idle' });
     expect(stackLight(sim, drawn('supply'))).toEqual({ lamp: null, state: 'not simulated', says: 'not simulated' });
     // 300 kg is three of the four 100 kg doses: the fourth, at 750 s, finds the tank empty.
     advance(sim, 760);
@@ -264,6 +264,9 @@ describe('a machine\'s stack light', () => {
     advance(line, 1801);
     perform(line, 'ana', 'pause', { station: 'labeller' });
     perform(line, 'ben', 'release-hold', { station: 'transfer' });
+    // The filler is at work on the first drum, which it puts on the conveyor at 1,861 s.
+    advance(line, 1810);
+    expect(stackLight(line, drawn('belt'))).toEqual({ lamp: 'green', state: 'running', says: 'running' });
     // Three drums fill the conveyor at 1,981 s; the fourth has nowhere to go.
     advance(line, 2100);
     expect(stackLight(line, drawn('belt'))).toEqual({ lamp: 'amber', state: 'full', says: 'full' });
@@ -314,6 +317,24 @@ describe('what moves on the drawing', () => {
     expect(flowing(sim, { station: 'transfer', buffer: 'holding' })).toBe(true);
     advance(sim, 1801);
     expect(flowing(sim, { station: 'transfer', buffer: 'holding' })).toBe(false);
+  });
+
+  // Intent: the same, without blinking. The labeller needs 30 s for a drum and gets one a minute, so it waits half
+  // of the time; that gap between two drums is not a stop, and a wait that outlasts a minute is.
+  it('keeps a machine moving through the gap between two units, and stops it once the wait is longer', () => {
+    const sim = shift();
+    advance(sim, 1801);
+    perform(sim, 'ben', 'release-hold', { station: 'transfer' });
+    // The second drum is labelled by 1,951 s and the third arrives at 1,981 s.
+    advance(sim, 1960);
+    expect(sim.stations.labeller.status).toBe('starved');
+    expect(flowing(sim, { station: 'labeller', buffer: 'filled' })).toBe(true);
+    // The batch's tenth and last drum is filled at 2,401 s and labelled by 2,431 s; the next batch is not released.
+    advance(sim, 2440);
+    expect(flowing(sim, { station: 'labeller', buffer: 'filled' })).toBe(true);
+    advance(sim, 2500);
+    expect(flowing(sim, { station: 'labeller', buffer: 'filled' })).toBe(false);
+    expect(stackLight(sim, drawn('belt'))).toEqual({ lamp: null, state: 'idle', says: 'idle' });
   });
 
   // Intent: the same, for a conveyor: it runs while something is put onto it or taken off it.

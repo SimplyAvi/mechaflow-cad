@@ -3,7 +3,7 @@
  * moving, and the batch a vessel is making with the phase it has reached. */
 import { level, statusNames } from './engine';
 import { moves } from './flowsheet';
-import type { BufferDef, FlowLink, FlowSymbol, PhaseDef, StationDef, StationInput } from './model';
+import type { BufferDef, FlowLink, FlowSymbol, PhaseDef, Seconds, StationDef, StationInput } from './model';
 import type { BatchRecord, Simulation, StationStatus } from './state';
 
 /** The lamps of a stack light, top to bottom. */
@@ -11,7 +11,7 @@ export const LAMPS = ['red', 'blue', 'amber', 'green'] as const;
 export type Lamp = typeof LAMPS[number];
 
 export interface StackLight {
-  /** The one lamp that is lit; null for a machine the simulation does not run, whose light stays dark. */
+  /** The one lamp that is lit; null while none is: a machine the simulation does not run, or a conveyor standing still. */
   lamp: Lamp | null;
   /** The state behind the lamp in a word or two, such as "starved" or "low". */
   state: string;
@@ -32,9 +32,22 @@ const LAMP_OF: Readonly<Record<StationStatus, Lamp>> = {
  * runs, then running, and only when none of them runs the amber of waiting. */
 const rank = (lamp: Lamp, warned: boolean): number => (lamp === 'red' ? 5 : lamp === 'blue' ? 4 : warned ? 3 : lamp === 'green' ? 2 : 1);
 
+/** How long a machine may wait before its light and its pipes say so, in seconds: three of its own cycles, and a
+ * minute at most. A real machine's light has such a delay, so it does not blink in the gap between two units. */
+const gapSeconds = (station: StationDef): Seconds => Math.min(3 * station.cycleSeconds, 60);
+
+/** A station's status as its light reads it: still working in the gap between two units. Only a station that has
+ * finished a cycle has a gap, so one that never ran reads as waiting at once, and a batch that waits for a phase's
+ * material is never in a gap. */
+function reads(sim: Simulation, station: StationDef): StationStatus {
+  const run = sim.stations[station.id];
+  const waiting = run.status === 'starved' || run.status === 'blocked';
+  return waiting && !station.phases && run.cycles > 0 && sim.now - run.since < gapSeconds(station) ? 'working' : run.status;
+}
+
 /** One station's light. A maintenance warning turns a running station's light amber: it runs, and asks for attention. */
 function stationLight(sim: Simulation, station: StationDef): StackLight & { rank: number } {
-  const status = sim.stations[station.id].status;
+  const status = reads(sim, station);
   const lamp = LAMP_OF[status];
   const warned = sim.alarms.some(alarm => alarm.active && alarm.kind === 'warning' && alarm.station === station.id);
   const state = statusNames[status];
@@ -60,11 +73,13 @@ export function waitsFor(sim: Simulation, station: string): BufferDef[] {
 }
 
 /** The light of a tank or a conveyor no station runs. A queue between stations asks for attention when it is full,
- * since whatever fills it then waits; a tank or a store when a station waits for more than it holds. */
+ * since whatever fills it then waits, runs while something is put onto it or taken off it, and is dark while it
+ * stands still; a tank or a store asks for attention when a station waits for more than it holds. */
 function bufferLight(sim: Simulation, buffer: BufferDef): StackLight {
   const queue = buffer.kind === 'conveyor' || buffer.kind === 'rack' || buffer.kind === 'vehicle-loop';
   if (queue) {
-    return level(sim, buffer.id) >= buffer.capacity ? { lamp: 'amber', state: 'full', says: 'full' } : { lamp: 'green', state: 'running', says: 'running' };
+    if (level(sim, buffer.id) >= buffer.capacity) return { lamp: 'amber', state: 'full', says: 'full' };
+    return carrying(sim, buffer.id) ? { lamp: 'green', state: 'running', says: 'running' } : { lamp: null, state: 'idle', says: 'idle' };
   }
   const waiting = sim.def.stations.find(station => waitsFor(sim, station.id).some(lacked => lacked.id === buffer.id));
   return waiting ? { lamp: 'amber', state: 'low', says: `low: ${waiting.name} waits for it` } : { lamp: 'green', state: 'in service', says: 'in service' };
@@ -115,11 +130,11 @@ export function contents(sim: Simulation, symbol: FlowSymbol): Contents | null {
 
 /** Whether a station is moving material out of a buffer or into it now. A station with phases takes from a buffer
  * only in the phase that names it, and what it makes leaves it in its last phase; a station without phases moves
- * both for as long as it works. */
+ * both for as long as it works, the gap between two units included. */
 export function flowing(sim: Simulation, link: FlowLink): boolean {
   const run = sim.stations[link.station];
-  if (run.status !== 'working') return false;
   const station = sim.def.stations.find(candidate => candidate.id === link.station)!;
+  if (reads(sim, station) !== 'working') return false;
   if (!station.phases) return true;
   const { phase, index } = phaseAt(station, run.step ?? 0);
   if (station.inputs.some(input => input.buffer === link.buffer)) return (phase.takes ?? []).some(take => take.buffer === link.buffer);
