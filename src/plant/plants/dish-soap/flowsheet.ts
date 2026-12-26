@@ -69,8 +69,8 @@ const processing: FlowSymbol[] = [
 // The packaging line: machines 44 high on one centre line, joined by the conveyor's sections.
 const LINE_Y = 380;
 const BELT_Y = 398;
-const machine = (id: string, sheet: string, x: number, station: string, note: string, rest: Partial<FlowSymbol> = {}): FlowSymbol =>
-  symbol(id, sheet, 'machine', [x, LINE_Y, 40, 44], { stations: [station], note, ...rest });
+const machine = (id: string, sheet: string, shape: FlowShape, x: number, station: string, note: string, rest: Partial<FlowSymbol> = {}): FlowSymbol =>
+  symbol(id, sheet, shape, [x, LINE_Y, 40, 44], { stations: [station], note, ...rest });
 const belt = (buffer: string, x: number, w: number): FlowSymbol => symbol(`cv-${buffer}`, 'CV-409', 'conveyor', [x, BELT_Y, w, 8], { buffer, label: 'none' });
 // An accumulation table: a wider stretch of the conveyor, drawn deeper than a belt.
 const table = (buffer: string, x: number, rest: Partial<FlowSymbol> = {}): FlowSymbol =>
@@ -79,31 +79,31 @@ const CASES = 'CE-410, PK-411 and CS-412';
 const PALLETS = 'SW-414 and PL-415';
 
 const packaging: FlowSymbol[] = [
-  machine('un-401', 'UN-401', 23, 'unscrambler', 'unscrambler'),
+  machine('un-401', 'UN-401', 'hopper', 23, 'unscrambler', 'unscrambler'),
   belt('unscrambled', 63, 23),
-  machine('ar-402', 'AR-402', 86, 'rinser', 'air rinser'),
+  machine('ar-402', 'AR-402', 'jets', 86, 'rinser', 'air rinser'),
   table('acc-filler', 126),
-  machine('fl-403', 'FL-403', 166, 'filler', 'filler', { shape: 'rotary', w: 46, buffer: 'filler-bowl' }),
-  machine('cp-404', 'CP-404', 212, 'filler', 'capper', { shape: 'rotary', w: 46 }),
+  machine('fl-403', 'FL-403', 'rotary', 166, 'filler', 'filler', { w: 46, buffer: 'filler-bowl' }),
+  machine('cp-404', 'CP-404', 'rotary', 212, 'filler', 'capper', { w: 46 }),
   table('acc-labeller', 258),
-  machine('lb-405', 'LB-405', 298, 'labeller', 'labeller'),
+  machine('lb-405', 'LB-405', 'reel', 298, 'labeller', 'labeller'),
   belt('labelled', 338, 26),
-  machine('cd-406', 'CD-406', 364, 'coder', 'coder'),
+  machine('cd-406', 'CD-406', 'printer', 364, 'coder', 'coder'),
   belt('coded', 404, 26),
-  machine('cw-407', 'CW-407', 430, 'checkweigher', 'checkweigher'),
+  machine('cw-407', 'CW-407', 'scale', 430, 'checkweigher', 'checkweigher'),
   belt('weighed', 470, 26),
-  machine('vi-408', 'VI-408', 496, 'vision', 'vision'),
+  machine('vi-408', 'VI-408', 'camera', 496, 'vision', 'vision'),
   table('acc-packer', 536),
-  machine('pk-411', CASES, 576, 'case-packer', 'case packer', { tag: 'PK-411' }),
+  machine('pk-411', CASES, 'case-packed', 576, 'case-packer', 'case packer', { tag: 'PK-411' }),
   belt('packed-cases', 616, 26),
-  machine('cs-412', CASES, 642, 'case-sealer', 'case sealer', { tag: 'CS-412' }),
+  machine('cs-412', CASES, 'case-sealed', 642, 'case-sealer', 'case sealer', { tag: 'CS-412' }),
   belt('case-conveyor', 682, 36),
-  machine('pz-413', 'PZ-413', 718, 'palletiser', 'palletiser', { shape: 'robot', w: 50 }),
+  machine('pz-413', 'PZ-413', 'robot', 718, 'palletiser', 'palletiser', { w: 50 }),
   belt('pallets-to-wrap', 768, 26),
-  machine('sw-414', PALLETS, 794, 'wrapper', 'wrapper', { tag: 'SW-414', w: 44 }),
+  machine('sw-414', PALLETS, 'turntable', 794, 'wrapper', 'wrapper', { tag: 'SW-414', w: 44 }),
   belt('wrapped', 838, 26),
-  machine('pl-415', PALLETS, 864, 'pallet-labeller', 'pallet labels', { tag: 'PL-415' }),
-  symbol('ce-410', CASES, 'machine', [574, 338, 36, 24], { stations: ['case-erector'], tag: 'CE-410', note: 'case erector', label: 'right' }),
+  machine('pl-415', PALLETS, 'reel', 864, 'pallet-labeller', 'pallet labels', { tag: 'PL-415' }),
+  symbol('ce-410', CASES, 'case-open', [574, 338, 36, 24], { stations: ['case-erector'], tag: 'CE-410', note: 'case erector', label: 'right' }),
   symbol('cv-erected-cases', 'CV-409', 'conveyor', [578, 362, 8, 18], { buffer: 'erected-cases', label: 'left' }),
   symbol('rework', 'TK-363', 'bench', [396, 344, 36, 20], { stations: ['rework'], tag: 'Rework', note: 'bench', label: 'left' }),
 ];

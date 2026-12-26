@@ -107,6 +107,24 @@ describe('the dish soap plant in the plant screen', () => {
     expect(within(screen.getByRole('tabpanel', { name: 'Station' })).getByRole('heading', { level: 2, name: 'M-321 main mixer' })).toBeInTheDocument();
   });
 
+  // Intent (this step): each machine opens its data sheet with a drawing of it. The eleven packaging machines that are
+  // neither the rotary filler and capper nor the palletising robot each show what they are inside their box: a bin
+  // over a sorting disc, air jets, a label roll, a print head, a scale, a camera, a case open, packed and sealed, and
+  // a load on a turntable. The labeller and the pallet labeller are both a label roll, so the eleven make ten drawings.
+  it('draws each packaging machine as the machine it is, on the drawing and on its data sheet, never as an empty box', () => {
+    const { drawing, machine } = open();
+    const marks = (inside: Element): string => [...inside.querySelectorAll('.plant-shape-detail')].map(mark => mark.outerHTML).join('');
+    const drawn = (id: string): string => marks(drawing.querySelector(`[data-symbol="${id}"]`)!);
+    const packaging = ['un-401', 'ar-402', 'lb-405', 'cd-406', 'cw-407', 'vi-408', 'ce-410', 'pk-411', 'cs-412', 'sw-414', 'pl-415'];
+    expect(packaging.filter(id => drawn(id) === '')).toEqual([]);
+    expect(new Set(packaging.map(drawn)).size).toBe(10);
+    expect(drawn('pl-415')).toBe(drawn('lb-405'));
+
+    fireEvent.click(machine(/^CD-406 /));
+    const sheet = within(screen.getByRole('tabpanel', { name: 'Machine' })).getByRole('img', { name: /^Drawing of CD-406 / });
+    expect(marks(sheet)).toBe(drawn('cd-406'));
+  });
+
   // Intent (this step): each machine opens its data sheet. One sheet covers the plant's eleven transfer pumps, so
   // the sheet opened from P-322 leads with P-322's own station and shows P-322's state alone: at 06:00 the mixer is
   // making batch 1, and that batch is the mixer's, not this pump's.
