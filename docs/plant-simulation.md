@@ -145,6 +145,7 @@ The car plant builds MechaFlow's MF-1 car (`src/plant/plants/car/`, one file a s
 
 - Each check finds only the defects its method can see. The paint scan finds dirt and runs but passes a weak weld, and the water test finds leaks and unsealed seams.
 - A defect no check finds leaves with the car, and the shift's quality figure counts that car as not right first time.
+- Fourteen kinds of defect have no check that finds them yet. They are laps in forgings, porosity, shrinkage and sand in the gearbox, head and iron castings, gearbox, differential and knuckle machining out of tolerance, thin electrocoat and porous arc welds. Each comes only from wear past its warning level, so none came out in the seeded shifts.
 - About seven bodies in a hundred go back to the booth to be painted again over a seeded shift, within the 5 to 10 percent NIST reports for good paint shops.
 
 **Line rates.** The figures below are each published plant's own; where none was found, the definition marks its figure as an estimate.
