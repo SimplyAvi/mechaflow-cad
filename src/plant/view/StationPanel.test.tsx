@@ -1,4 +1,4 @@
-/* What a station's panel says its inputs hold, at the start of the car plant's shift. */
+/* What a station's panel says about its work and its inputs, at the start of the car plant's shift. */
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
@@ -23,6 +23,17 @@ describe('a station panel', () => {
     expect(fill['Engine oil tank']).toBe('1,996 of 2,000 L');
     expect(fill['Refrigerant R-1234yf tank']).toBe('200 of 200 kg');
     expect(fill['Cars to the fluid fill']).toBe('0 of 3');
+  });
+
+  // Intent: the panel says who does a station's work. Fault the soap plant showed: a station run by people or by
+  // machines read "Robots: None".
+  it('says how many robots a cell has, and who runs a station that has none', () => {
+    expect(factsAt('closures')).toMatchObject({ Robots: '8' });
+    expect(factsAt('closures')).not.toHaveProperty('Run by');
+    expect(factsAt('eol-repair')).toMatchObject({ 'Run by': '3 people' });
+    expect(factsAt('rework')).toMatchObject({ 'Run by': '1 person' });
+    expect(factsAt('engine-test')).toMatchObject({ 'Run by': 'Machines' });
+    expect(factsAt('engine-test')).not.toHaveProperty('Robots');
   });
 });
 

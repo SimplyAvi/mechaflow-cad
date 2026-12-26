@@ -43,7 +43,7 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
   - An **Act as** button switches to that person. With the simulated crew on, the crew takes these steps after a realistic delay.
 - **Panels.** Tabs your role may see:
   - **Station**: the faceplate. It shows:
-    - what the station does, the part it makes, its process and how many robots it has;
+    - what the station does, the part it makes, its process, and how many robots it has or, with none, the people or machines that run it;
     - the parts of the product it makes and fits, with how each is made or joined;
     - its counts and the controls at its cell;
     - its safety cell and quality check;
