@@ -28,8 +28,9 @@ import { DRUM_MM, TUBES, type MachineIds } from './machine';
 import type { ArmDesign } from './standard';
 import type { Wearer } from './wearer';
 
-/** What is carried on the back besides the standard's own parts, from the parts library: the pack the standard's
- * motors are fed from, a controller board and an emergency stop the wearer can press. */
+/** What is carried on the back besides the standard's own parts: a battery pack, a controller board and an emergency
+ * stop the wearer can press. The standard names none of them, so they are this drawing's picks, each the parts
+ * library's only part of its kind that can be worn. docs/arm-assist-standard.md, "Worn on the body", gives the reasons. */
 export const BATTERY_ITEM = 'pack~cell-molicel-inr21700-p45b~8s1p';
 export const CONTROLLER_ITEM = 'controller-arduino-uno-r3';
 export const STOP_ITEM = 'estop-maple-pbs113';

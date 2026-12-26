@@ -29,8 +29,9 @@ With the **Layout** panel open the layout's lines, points and names are drawn ov
 | --- | --- | --- |
 | Two shoulder straps, chest strap, waist belt | This drawing | On the trunk's skin: each strap 90 mm from the body's middle, over the shoulder from the back plate to the belt; the chest strap 130 mm below the shoulder joints; the belt 390 mm below them, on the top of the hip bones where a pack's hip belt sits |
 | Back plate, 190 mm wide, with a 10 mm pad | This drawing | Flat on the back's skin, from 30 to 350 mm below the shoulder joints |
-| Battery, controller | The parts library | On the back plate: the battery low, nearest the belt that carries its weight, the controller above it |
-| Stop button and its cable | The parts library | On the worn arm's shoulder strap, 80 mm below the shoulder joints, where the other hand reaches it; its cable runs over the shoulder to the controller |
+| Battery: an 8S1P pack of Molicel INR-21700-P45B cells (28.8 V, 130 Wh) | This drawing, from the parts library | On the back plate, low, nearest the belt that carries its weight |
+| Controller: an Arduino Uno Rev3 board | This drawing, from the parts library | On the back plate, above the battery |
+| Stop button: a 22 mm latching emergency stop (Maple Systems PBS113), and its cable | This drawing, from the parts library | On the worn arm's shoulder strap, 80 mm below the shoulder joints, where the other hand reaches it; its cable runs over the shoulder to the controller |
 | Shoulder drum, elbow drum, hinge pulley, guide pulley | The standard's layout | At the layout's own forward and upward places behind the shoulder, each as wide as the layout has it |
 | Shoulder motor, elbow motor | The standard's layout | One for each motor the layout mounts, at the drum of the cable it winds |
 | Back frame | This drawing | A mast between the two drums, an arm to each pulley and to the shoulder's pivot, and two struts to the back plate that carries it |
@@ -43,6 +44,14 @@ With the **Layout** panel open the layout's lines, points and names are drawn ov
 | Power cable | This drawing | From the battery to the controller, along the upper strut and the mast to each motor |
 
 The rows marked "this drawing" are this drawing's choices, not the standard's: the standard sizes the arm, and says nothing yet about how the back unit is carried. The harness's and the back plate's sizes are for a person 1750 mm tall and scale with standing height.
+
+The battery, the controller and the stop button are picked from the parts library so that the back unit is drawn at the size of real parts. The standard names no pack, supply, controller or stop, and checks none of them. Each pick is the library's only part of its kind that can be worn:
+
+- **The battery** is the one battery pack the library lists. Its other power source is a mains supply, which is not carried on a back.
+- **The controller** is the library's one controller board.
+- **The stop button** is the library's one emergency stop. It latches, so a press stays pressed until it is released by hand.
+
+Nothing here checks the pack's voltage, current or run time against the standard's motors, or says what the controller and the stop are wired to.
 
 ### The picture agrees with the figures
 
