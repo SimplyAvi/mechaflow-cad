@@ -685,6 +685,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   });
   const onProbe = useEffectEvent(probes.publish);
 
+  // What the scene was last told is worn. A scene starts with nothing worn, so one made again is told again.
+  const wornShown = useRef<WornView | null>(null);
   // The first effect, so the scene exists for the ones below. A hot update runs them all
   // again in order, which refills the scene it recreates.
   useEffect(() => {
@@ -712,6 +714,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     return () => {
       scene.current?.dispose();
       scene.current = null;
+      wornShown.current = null;
     };
   }, []);
 
@@ -1759,8 +1762,6 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const wornSide = wearer?.side;
   // With the layout open its own names are over the person, so what is worn goes unnamed until it closes.
   const wornView = useMemo(() => wornParts && wornSide && { parts: wornParts.parts, named: !layoutOpen, from: personFrom(wornSide, 'front') }, [wornParts, wornSide, layoutOpen]);
-  // The view is told when what is worn changes, so a design nobody wears anything in never reaches for it.
-  const wornShown = useRef<WornView | null>(null);
   const showWorn = useEffectEvent(() => {
     const next = wornView || null;
     if (next === wornShown.current) return;
