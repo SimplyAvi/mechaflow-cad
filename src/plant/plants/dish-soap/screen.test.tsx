@@ -124,13 +124,13 @@ describe('the dish soap plant in the plant screen', () => {
 
   // Intent (this step): a seed control; requirement 2: the shift is deterministic from its seed. The first batch is
   // held for quality at 09:05 whatever the seed (docs/dish-soap-plant.md); what chance decides by then is how many
-  // bottles the vision inspection rejects, so that count tells two seeds apart and the same seed from itself.
+  // bottles the vision inspection rejects: four in seed 7's shift and three in seed 12's.
   it('starts the shift again from another seed, replays a seed it has run, and keeps its seed when one is refused', () => {
     const { machine } = open();
     actAs('hana');
     runUntilNeeded();
     expect(clock()).toBe('09:05');
-    const first = visionRejects(machine);
+    expect(visionRejects(machine)).toBe('4');
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Seed' }), { target: { value: '7.5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Restart from this seed' }));
@@ -143,12 +143,12 @@ describe('the dish soap plant in the plant screen', () => {
     expect(screen.getByRole('textbox', { name: 'Seed' })).toHaveValue('12');
     runUntilNeeded();
     expect(clock()).toBe('09:05');
-    expect(visionRejects(machine)).not.toBe(first);
+    expect(visionRejects(machine)).toBe('3');
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Seed' }), { target: { value: '7' } });
     fireEvent.click(screen.getByRole('button', { name: 'Restart from this seed' }));
     runUntilNeeded();
-    expect(visionRejects(machine)).toBe(first);
+    expect(visionRejects(machine)).toBe('4');
   });
 
   // Intent (this step): the station map the earlier steps built stays one click away, with the batches under both.
