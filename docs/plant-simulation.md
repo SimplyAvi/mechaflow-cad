@@ -27,6 +27,8 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
   - Each station is a box. It names its state in words with an icon, as well as by colour, and shows its count of good and bad units.
   - A station with an active alarm carries a red diamond.
   - The chip on each flow shows how full the buffer between two stations is.
+  - A buffer no line carries on, because the station taking from it is in another shop or band, shows its level once, in a chip under the station that fills it.
+  - What reaches a station from elsewhere, a supplier's delivery or a buffer filled far away, comes in as a chip beside or above it. Several share one chip, such as **5 feeds**, that names each when pointed at.
   - Click or press Enter on a station to open its faceplate.
 - **Shift figures.**
   - OEE in large type.
@@ -65,7 +67,7 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 - **Plant layout.** A plant is areas, buffers, sources, stations and sinks.
   - A station takes units from its input buffers, works for its cycle time and puts the unit in its output buffer.
   - It is starved when an input is empty and blocked when its output is full.
-- **Units.** A unit is counted, such as a car body, or measured in litres or kilograms.
+- **Units.** A unit is counted, such as a car body, or measured in litres, kilograms or kilowatt-hours.
   - A piece cut from a measured unit keeps its name, so what is made from it names that batch as its lot.
   - A counted unit a station makes one for one from another, such as a car from its painted body, keeps that unit's number. Units that become one another this way, from a floor panel to a finished car, are numbered in one sequence, together with those standing on the line when the shift begins, so no two units share a name.
 - **Wear signals.**
@@ -109,6 +111,8 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 ### Adding a plant
 
 A plant is a module in `src/plant/plants/` that exports a `PlantDefinition` and adds itself to `plants` in `src/plant/plants/index.ts`. `checkDefinition` names anything that cannot run, such as a flow into a buffer that does not exist.
+
+A plant may give `machines`, a data sheet for each machine: its tag, its place in the plant, its purpose, capacity, materials, drive, instruments, interlocks, failure modes, maintenance tasks and hazards. `checkDefinition` refuses two sheets with one tag, a sheet in an area the plant does not have, a sheet with no place that does not say why, a place naming a station, equipment, buffer or source the plant does not have, and a failure mode with limits that do not say what they rest on. The screen does not show data sheets yet.
 
 A plant may give `parts`, a route for each line of its product's parts list: where a made part's processes run, or which source delivers a bought part to the station that fits it. The engine moves units, not parts, so the routes only say which units carry each part, and `checkDefinition` refuses one the plant's flow cannot follow.
 
