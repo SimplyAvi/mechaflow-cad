@@ -535,11 +535,13 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
     shapes: frame.map(mesh => ({ color: COLORS.frame, mesh })),
     label: { at: between(mast[0], mast[1], 0.5), facing: backward },
   };
-  // In the order their labels are kept where two would overlap: what the wearer and a helper look for first.
+  // In the order their labels are kept where two would overlap: what holds the machine on the person and what stops
+  // it first, then what drives it, what is on the arm, and last the cables and the frame between them.
   const [shoulderMotor, elbowMotor] = [motorParts.find(part => part.id === 'shoulder-motor'), motorParts.find(part => part.id === 'elbow-motor')];
+  const webbing = ['chest-strap', 'waist-belt', `shoulder-strap-${side}`, `shoulder-strap-${side === 'left' ? 'right' : 'left'}`].flatMap(id => harness.filter(part => part.id === id));
   const ordered = [
-    ...onPlate, ...[shoulderMotor, elbowMotor].flatMap(part => part ? [part] : []), ...drumParts, ...cuffs, hingePart, ...handParts,
-    ...harness.filter(part => !part.path), ...pulleys, ...cableParts, ...harness.filter(part => part.path), ...power, anchorPart, framePart, ...bars,
+    ...onPlate, ...webbing, ...[shoulderMotor, elbowMotor].flatMap(part => part ? [part] : []), ...drumParts, ...cuffs, hingePart, ...handParts,
+    ...pulleys, ...cableParts, ...harness.filter(part => !webbing.includes(part)), ...power, anchorPart, framePart, ...bars,
   ];
   return { parts: ordered, besideMm: beside };
 }
