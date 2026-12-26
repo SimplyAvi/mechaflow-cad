@@ -105,3 +105,17 @@ describe('what an inspection can see', () => {
     expect(sim.buffers.repair.units.every(unit => unit.defects.map(defect => defect.name).join() === 'Weak spot weld')).toBe(true);
   });
 });
+
+describe('a unit\'s name', () => {
+  // Intent: a reject, its repair and the car it becomes are traced by name, so no two units in the plant share one,
+  // even when bodies are already on the line at the start of the shift.
+  it('gives each body its own name when bodies made before the shift are still on the line', () => {
+    const plant = weldThenScan(['Weak spot weld']);
+    plant.buffers.find(buffer => buffer.id === 'welded')!.initial = 3;
+    const sim = createSimulation(plant, { seed: 7 });
+    advance(sim, 8 * 3600);
+    const names = sim.finished.map(item => item.unit.name);
+    expect(names.length).toBeGreaterThan(400);
+    expect(new Set(names).size).toBe(names.length);
+  });
+});
