@@ -146,10 +146,11 @@ export function FloorMap({ sim, role, selected, onSelect }: Props) {
         }
         edges.push({ key, path });
         if (!chipped.has(input.buffer)) {
-          const shown = reading(bufferDef(input.buffer), false);
-          // An amount too long for the gap between two boxes sits above its line instead of under the boxes.
-          const lifted = crosses && chipWidth(shown.text) > COLUMN - BOX_W - 4;
-          chips.push({ key, ...(lifted ? { x: mid.x, y: from.y - 11 } : mid), ...shown });
+          const buffer = bufferDef(input.buffer);
+          // An amount too long for the gap between two boxes sits above its line instead of under the boxes. The most
+          // the buffer can hold decides which, so the chip keeps its place while the amount changes.
+          const lifted = crosses && chipWidth(amount(buffer, buffer.capacity)) > COLUMN - BOX_W - 4;
+          chips.push({ key, ...(lifted ? { x: mid.x, y: from.y - 11 } : mid), ...reading(buffer, false) });
         }
         chipped.add(input.buffer);
       }
@@ -191,10 +192,14 @@ export function FloorMap({ sim, role, selected, onSelect }: Props) {
   }
   for (const station of outputs) {
     const from = at.get(station.id)!;
+    const buffer = bufferDef(station.output.buffer);
     const key = `${station.id}>${station.output.buffer}`;
-    const x = from.x + 36;
-    edges.push({ key, path: `M${x},${from.y + boxH} V${from.y + boxH + 9}` });
-    chips.push({ key, x, y: from.y + boxH + 18, ...reading(bufferDef(station.output.buffer), false) });
+    // A station with a rework station under it has its reject line down its left side and the reworked unit coming
+    // back up its right, so its chip starts to the right of both, as wide as the most the buffer can hold.
+    const below = links.some(link => link.drawn.includes(station) && at.get(link.taker.id)!.x === from.x && at.get(link.taker.id)!.y > from.y);
+    const x = below ? from.x + BOX_W / 2 + 30 + chipWidth(amount(buffer, buffer.capacity)) / 2 : from.x + 36;
+    edges.push({ key, path: `M${Math.min(x, from.x + BOX_W - 8)},${from.y + boxH} V${from.y + boxH + 9}` });
+    chips.push({ key, x, y: from.y + boxH + 18, ...reading(buffer, false) });
   }
   for (const station of def.stations.filter(candidate => def.sinks.includes(candidate.output.buffer))) {
     const from = at.get(station.id)!;
