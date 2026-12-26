@@ -234,12 +234,21 @@ export const soapPlant: Journey = {
     },
     {
       id: 'soap-plant.seed',
-      title: 'A seed that is no whole number is refused in words; another seed starts the shift again and runs differently; the first seed runs as it did before',
+      title: 'A seed that is no whole number is refused in words, and the toolbar keeps its one row; another seed starts the shift again and runs differently; the first seed runs as it did before',
       run: async ({ page, expect }) => {
-        await expect(page.getByRole('textbox', { name: 'Seed' })).toHaveValue('7');
+        const seed = page.getByRole('textbox', { name: 'Seed' });
+        await expect(seed).toHaveValue('7');
+        const rested = { seed: await seed.boundingBox(), clock: await clock(page).boundingBox(), play: await shift(page).getByRole('button', { name: /^(Play|Pause)$/ }).boundingBox() };
+        // One row: the clock, last on the toolbar, stands level with Play, first on it.
+        expect(Math.abs(rested.clock!.y + rested.clock!.height / 2 - rested.play!.y - rested.play!.height / 2)).toBeLessThan(rested.play!.height / 2);
         await restartFrom(page, '7.5');
         await expect(page.getByRole('alert').filter({ hasText: 'A seed' })).toHaveText('A seed is a whole number from 1 to 999,999. The shift keeps seed 7.');
         await expect(clock(page)).toHaveText('12:46');
+        // The refusal hangs under the field, so neither the field under the person's hands nor the clock has moved.
+        expect({ seed: await seed.boundingBox(), clock: await clock(page).boundingBox() }).toEqual({ seed: rested.seed, clock: rested.clock });
+        await seed.fill('12');
+        await expect(page.getByRole('button', { name: 'Restart from this seed' })).toBeVisible();
+        expect({ seed: await seed.boundingBox(), clock: await clock(page).boundingBox() }).toEqual({ seed: rested.seed, clock: rested.clock });
 
         await restartFrom(page, '12');
         await expect(clock(page)).toHaveText('06:00');
