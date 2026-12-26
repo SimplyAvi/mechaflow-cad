@@ -167,9 +167,9 @@ export const hipsAssist: Actions = {
     check: async ({ page, expect }) => {
       const fitting = 'Checks of the fitting, out of the way';
       for (const label of ['Nothing under the seat', 'Fits under a table', 'Fits between a chair’s arms', 'Light']) await expect(check(page, fitting, label)).toContainText('Pass');
-      // About fifteen millimetres over the seat, and about one and a half kilograms.
+      // The narration says about fifteen millimetres over the seat and one point six kilograms.
       await expect(check(page, fitting, 'Nothing under the seat')).toContainText(/passes 1[5-6] mm over the seat/);
-      await expect(check(page, fitting, 'Light')).toContainText(/^.*1\.[4-6]\d kg/);
+      await expect(check(page, fitting, 'Light')).toContainText(/\b1\.6\d kg/);
     },
   },
 
