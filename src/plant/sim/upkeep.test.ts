@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { lemonadeFlowsheet } from '../../test/lemonadePlant';
 import { lemonadeUpkeep, upkeepShift } from '../../test/lemonadeUpkeep';
 import {
-  advance, arrivalOf, causeTime, checkDefinition, downtimeByCause, pendingSteps, perform, ROLES, runUntil, stackLight, taskCounters, type Simulation, type Target,
+  advance, arrivalOf, causeTime, checkDefinition, createSimulation, downtimeByCause, pendingSteps, perform, ROLES, runUntil, stackLight, taskCounters, type PlantDefinition, type Simulation, type Target,
 } from './index';
 
 const SHIFT = 8 * 3600;
@@ -265,6 +265,47 @@ describe('stops nobody repairs', () => {
     expect(perform(sim, 'ana', 'restart', target).ok).toBe(true);
     expect(sim.workOrders[0].state).toBe('closed');
     expect(causeTime(sim, 'labeller')['minor-stop']).toBe(120);
+  });
+});
+
+describe('cleaning', () => {
+  // Intent: requirement 3, downtime by cause: CIP and changeover. A repair that is a cleaning is counted as cleaning,
+  // not as a breakdown or planned maintenance.
+  it('counts a repair that is a cleaning under cleaning', () => {
+    const sim = upkeepShift();
+    expect(runUntil(sim, current => current.stations.filler.made > 0, SHIFT)).toBe(true);
+    expect(perform(sim, 'ana', 'call-maintenance', { station: 'filler', equipment: 'valve', mode: 'clogged', reason: 'Drums fill slowly' }).ok).toBe(true);
+    const target = { station: 'filler', workOrder: orderFor(sim, 'clogged').id };
+    expect(perform(sim, 'cal', 'dispatch', target).ok).toBe(true);
+    expect(runUntil(sim, current => current.stations.filler.status === 'planned-stop', SHIFT)).toBe(true);
+    const stoppedAt = sim.now;
+    expect(perform(sim, 'cal', 'lock', target).ok).toBe(true);
+    expect(perform(sim, 'cal', 'try-start', target).ok).toBe(true);
+    expect(perform(sim, 'cal', 'find-cause', target).ok).toBe(true);
+    expect(perform(sim, 'cal', 'repair', target).ok).toBe(true);
+    advance(sim, sim.now + 15 * 60);
+    toService(sim, target);
+    expect(sim.now - stoppedAt).toBe(900);
+    expect(causeTime(sim, 'filler').cleaning).toBe(900);
+    expect(causeTime(sim, 'filler').breakdown).toBeUndefined();
+    expect(causeTime(sim, 'filler')['planned-maintenance']).toBeUndefined();
+  });
+
+  // Intent: the same cause, for a station that waits for a vessel to be handed back clean: a buffer marked as a
+  // cleaning wait makes the time its taker lacks it cleaning, not starved. The pump waits 1,200 s, one batch's
+  // making, for the first batch.
+  it('counts the wait for a buffer marked as a cleaning wait under cleaning, and under starved without the mark', () => {
+    const base = lemonadeUpkeep();
+    const marked = { ...base, buffers: base.buffers.map(buffer => (buffer.id === 'blend' ? { ...buffer, waitIs: 'cleaning' as const } : buffer)) };
+    const waits = (plant: PlantDefinition) => {
+      const sim = createSimulation(plant, { seed: 3, simulated: ['quality'] });
+      advance(sim, 1200);
+      return causeTime(sim, 'transfer');
+    };
+    expect(waits(marked)).toMatchObject({ cleaning: 1200 });
+    expect(waits(marked).starved).toBeUndefined();
+    expect(waits(base)).toMatchObject({ starved: 1200 });
+    expect(waits(base).cleaning).toBeUndefined();
   });
 });
 
