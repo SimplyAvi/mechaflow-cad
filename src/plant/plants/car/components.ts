@@ -4,8 +4,8 @@
 import type { AreaDef, BufferDef, SourceDef, StationDef } from '../../sim';
 import { arcWelders, carPart, conveyor, crew, estimate, gripJam, kit, MODELS, nutrunners, pressCell, robotCell, robots, servoFault, sharedSpace, source } from './kit';
 
-const cockpitKit = kit('cockpit-line', 'the instrument panel, heater and its controls, steering column and electronics');
-const moduleKit = kit('module-line', 'the struts, springs, brakes, steering rack, clutch, drive shafts and mounts');
+const cockpitKit = kit('cockpit-line', 'the instrument panel, heater and its controls, steering column, passenger airbag and electronics');
+const moduleKit = kit('module-line', 'the struts, springs, hubs, brakes, steering rack, clutch, drive shafts, mounts, catalyst and air conditioning compressor');
 const fasciaMelt = Math.round((carPart('body.front-fascia').unitMassKg + carPart('body.rear-fascia').unitMassKg) / 0.95 * 10) / 10;
 
 export const areas: AreaDef[] = [
@@ -126,7 +126,7 @@ export const stations: StationDef[] = [
   },
   {
     id: 'module-line', name: 'Powertrain module line', area: 'modules', kind: 'assembly-line', cycleSeconds: 55,
-    does: 'Joins the engine and gearbox with the clutch, and builds them, the subframe, struts, knuckles, brakes, rack, drive shafts and twist beam onto a pallet as the car\'s whole running gear.',
+    does: 'Joins the engine and gearbox with the clutch, and builds them, the subframe, struts, knuckles, hubs, brakes, rack, drive shafts, catalyst and twist beam onto a pallet as the car\'s whole running gear.',
     inputs: [
       { buffer: 'engine-store', take: 1 }, { buffer: 'gearbox-store', take: 1 }, { buffer: 'chassis-store', take: 1 }, { buffer: 'knuckle-store', take: 1 }, moduleKit.input,
     ],
