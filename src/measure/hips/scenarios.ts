@@ -135,3 +135,13 @@ export function play(design: HipsDesign, id: ScenarioId, presses: readonly Press
 
 /** The moment shown at a time of a played scenario. */
 export const shownAt = (played: Played, t: number): Shown => played.frames[Math.min(played.frames.length - 1, Math.max(0, Math.round(t * 100)))]!;
+
+const isOff = (state: CordState) => state === 'released' || state === 'open';
+/** Whether the last press to hook the cords on, by this time, found a cord off and left it off, and it is off still: its
+ * path was too long to hook on by hand. */
+export function refusedHook(played: Played, t: number): boolean {
+  const press = [...played.presses].reverse().find(p => p.kind === 'rehook' && p.at <= t);
+  if (!press) return false;
+  const before = shownAt(played, press.at - 0.01), after = shownAt(played, press.at), now = shownAt(played, t);
+  return ([0, 1] as const).some(i => isOff(before.state[i]) && isOff(after.state[i]) && isOff(now.state[i]));
+}

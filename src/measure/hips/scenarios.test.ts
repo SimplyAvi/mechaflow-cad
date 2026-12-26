@@ -2,7 +2,7 @@
  * gets up by themselves with no motor: the cords are hooked on by hand, which only works while they are loose. */
 import { describe, expect, it } from 'vitest';
 import { WEARERS, hipsDesign } from './design';
-import { LEAD_S, play, shownAt, type ScenarioId } from './scenarios';
+import { LEAD_S, play, refusedHook, shownAt, type ScenarioId } from './scenarios';
 
 const design = hipsDesign(WEARERS[1]);
 
@@ -23,6 +23,18 @@ describe('hooking the cords on', () => {
     const tried = play(design, 'stand-up', [{ at: LEAD_S / 4, kind: 'release' }, { at: LEAD_S / 2, kind: 'rehook' }]);
     expect(shownAt(tried, LEAD_S / 2 + 0.05).state).toEqual(['released', 'released']);
     expect(tried.frames.at(-1)!.tension).toEqual([0, 0]);
+    // The tablet says it was not hooked on from the press on, and not before.
+    expect([refusedHook(tried, LEAD_S / 2 - 0.1), refusedHook(tried, LEAD_S / 2), refusedHook(tried, LEAD_S / 2 + 0.5)]).toEqual([false, true, true]);
+  });
+
+  // A fixed bug: once hooked on, pulling the tabs again had the tablet say the cords were not hooked on.
+  it('says nothing of a refused hook when the cords hooked on and were let go after', () => {
+    const hooked = play(design, 'hook-on').frames.find(f => f.state[0] !== 'released')!.t;
+    const at = (t: number) => Math.round(t * 100) / 100;
+    const again = play(design, 'hook-on', [{ at: at(hooked + 0.1), kind: 'release' }, { at: at(hooked + 0.3), kind: 'rehook' }, { at: at(hooked + 0.5), kind: 'release' }]);
+    const end = again.frames.at(-1)!;
+    expect(end.state).toEqual(['released', 'released']);
+    expect(refusedHook(again, end.t)).toBe(false);
   });
 });
 

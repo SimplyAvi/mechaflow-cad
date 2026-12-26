@@ -7,7 +7,7 @@ import { useId } from 'react';
 import '../measure.css';
 import './hips.css';
 import { REPAIRS } from './standard';
-import type { Played, Press, Scenario, ScenarioId, Shown } from './scenarios';
+import { refusedHook, type Played, type Press, type Scenario, type ScenarioId, type Shown } from './scenarios';
 import { CORD_WORDS, HOOKED_ON_CLOSES, type Alert } from './suit';
 
 const GROUPS: readonly [Scenario['group'], string][] = [['moves', 'Moves'], ['safety', 'Safety'], ['drills', 'Fault drills']];
@@ -28,8 +28,7 @@ export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, r
   const live = scenario.live;
   const steady = shown.state.includes('steady');
   const off = shown.state.filter(state => state === 'released' || state === 'open');
-  const lastRehook = [...played.presses].reverse().find(press => press.kind === 'rehook');
-  const refused = lastRehook && shown.t > lastRehook.at + 0.05 && off.length > 0;
+  const refused = refusedHook(played, shown.t);
   const raised = shown.alerts.length;
   const signable = open.some(alert => !HOOKED_ON_CLOSES.includes(alert.id));
   return <section className="hand-bar hips-bar" aria-label="Overseer’s tablet" data-workspace-overlay="true" data-covers-left="true" data-scenario={scenario.id}>
