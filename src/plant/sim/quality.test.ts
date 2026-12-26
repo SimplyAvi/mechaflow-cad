@@ -106,6 +106,48 @@ describe('what an inspection can see', () => {
   });
 });
 
+// The weld cell and paint scan with a paint booth between them and a repair booth that sands out what the scan marks
+// and sends the body back to it, run for a working week so some bodies carry both a weak weld and dirt in the paint.
+function weldPaintScanRepair(): PlantDefinition {
+  const plant = weldThenScan(['Dirt or crater in the paint']);
+  plant.shiftSeconds = 5 * 24 * 3600;
+  plant.buffers.push(
+    { id: 'painted', name: 'Painted bodies', capacity: 6, measure: 'count', kind: 'conveyor', area: 'line' },
+  );
+  plant.stations.splice(1, 0, {
+    id: 'paint', name: 'Paint booth', area: 'line', kind: 'paint-booth', cycleSeconds: 55, does: 'Paints the body.',
+    inputs: [{ buffer: 'welded', take: 1 }], output: { buffer: 'painted', make: 1, unitName: 'Body' },
+    quality: { defectRate: 0.06, defect: 'Dirt or crater in the paint' },
+    equipment: [{ id: 'bells', name: '8 painting robots', kind: 'robot', does: 'Paint.', failureModes: [] }],
+  });
+  plant.stations.find(station => station.id === 'scan')!.inputs = [{ buffer: 'painted', take: 1 }];
+  plant.stations.push({
+    id: 'repair', name: 'Paint repair booth', area: 'line', kind: 'paint-repair', cycleSeconds: 240, does: 'Sands out what the scan marked.',
+    inputs: [{ buffer: 'repair', take: 1 }], output: { buffer: 'painted', make: 1, unitName: 'Body' }, quality: { rework: true },
+    equipment: [{ id: 'polishers', name: '4 polishing robots', kind: 'robot', does: 'Sand and polish.', failureModes: [] }],
+  });
+  plant.buffers.find(buffer => buffer.id === 'repair')!.capacity = 4;
+  return plant;
+}
+
+describe('what a rework puts right', () => {
+  // Intent: a repair booth puts right what the check that sent the body marked, so a paint repair sands out dirt
+  // but leaves a weak weld no paint scan can see, for a later check to find or for the figures to count as escaped;
+  // and the scan's reject names only what it found.
+  it('sands out the dirt a paint scan found and leaves a weak weld in the body', () => {
+    const sim = createSimulation(weldPaintScanRepair(), { seed: 7 });
+    advance(sim, 5 * 24 * 3600);
+    const repaired = sim.finished.filter(item => item.unit.reworked > 0);
+    expect(repaired.length).toBeGreaterThan(0);
+    expect(repaired.some(item => item.unit.defects.some(defect => defect.name === 'Weak spot weld'))).toBe(true);
+    expect(sim.finished.every(item => item.unit.defects.every(defect => defect.name !== 'Dirt or crater in the paint'))).toBe(true);
+    const rejects = sim.log.filter(entry => entry.kind === 'reject');
+    expect(rejects.every(entry => entry.text.endsWith(': Dirt or crater in the paint.'))).toBe(true);
+    const rework = sim.log.filter(entry => entry.kind === 'rework');
+    expect(rework.every(entry => entry.text.endsWith(': Dirt or crater in the paint put right.'))).toBe(true);
+  });
+});
+
 describe('a unit\'s name', () => {
   // Intent: a reject, its repair and the car it becomes are traced by name, so no two units in the plant share one,
   // even when bodies are already on the line at the start of the shift.

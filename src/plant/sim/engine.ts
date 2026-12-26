@@ -7,7 +7,7 @@ import type { EquipmentDef, FailureModeDef, PlantDefinition, RoleId, Seconds, Si
 import { checkParts } from './parts';
 import { seeded } from './random';
 import { ROLES } from './roles';
-import { DOWN, type ActiveFault, type Alarm, type LogEntry, type SimEvent, type Simulation, type StationRun, type StationStatus, type Unit, type WorkOrder } from './state';
+import { DOWN, type ActiveFault, type Alarm, type Defect, type LogEntry, type SimEvent, type Simulation, type StationRun, type StationStatus, type Unit, type WorkOrder } from './state';
 
 const DEFAULT_CREW = { acknowledge: 30, dispatch: 60, travel: 240, lockout: 120, verify: 180, approve: 60, reset: 20, release: 600 };
 
@@ -450,14 +450,16 @@ function cycleEnd(sim: Simulation, id: string): void {
     }
     let to = def.output.buffer;
     const inspects = def.quality?.inspects;
-    if (inspects && unit.defects.some(defect => (!inspects.finds || inspects.finds.includes(defect.name)) && sim.random.chance(inspects.detection))) {
+    const visible = inspects ? unit.defects.filter(defect => !inspects.finds || inspects.finds.includes(defect.name)) : [];
+    if (inspects && visible.some(() => sim.random.chance(inspects.detection))) {
       to = def.reject!;
       run.rejected += 1;
-      log(sim, { kind: 'reject', station: id, text: `${def.name} rejected ${unit.name}: ${unit.defects.map(defect => defect.name).join(', ')}.` });
+      log(sim, { kind: 'reject', station: id, text: `${def.name} rejected ${unit.name}: ${visible.map(defect => defect.name).join(', ')}.` });
     }
-    if (def.quality?.rework && unit.defects.length) {
-      log(sim, { kind: 'rework', station: id, text: `${def.name} reworked ${unit.name}: ${unit.defects.map(defect => defect.name).join(', ')} put right.` });
-      unit.defects = [];
+    const fixed = def.quality?.rework ? unit.defects.filter(reworks(sim.def, def)) : [];
+    if (fixed.length) {
+      log(sim, { kind: 'rework', station: id, text: `${def.name} reworked ${unit.name}: ${fixed.map(defect => defect.name).join(', ')} put right.` });
+      unit.defects = unit.defects.filter(defect => !fixed.includes(defect));
       unit.reworked += 1;
       run.reworked += 1;
     }
@@ -482,6 +484,15 @@ function cycleEnd(sim: Simulation, id: string): void {
     }
   }
   unload(sim, id);
+}
+
+/** Whether a rework station puts a defect right: one the checks that send it work can find, since that is what they
+ * marked on the unit, and any defect when one of them looks for every kind. */
+function reworks(def: PlantDefinition, station: StationDef): (defect: Defect) => boolean {
+  const senders = def.stations.filter(candidate => candidate.reject && station.inputs.some(input => input.buffer === candidate.reject));
+  if (!senders.length || senders.some(sender => !sender.quality?.inspects?.finds)) return () => true;
+  const found = new Set(senders.flatMap(sender => sender.quality!.inspects!.finds!));
+  return defect => found.has(defect.name);
 }
 
 function makeUnits(sim: Simulation, def: StationDef, inputs: Unit[]): Unit[] {
