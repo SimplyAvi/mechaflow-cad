@@ -23,6 +23,13 @@ describe('showing a stored value', () => {
     expect(text('acceleration', 9.80665, 'metric')).toBe('9.81 m/s²');
   });
 
+  // The car lab's engine views show cylinder pressure in bar (docs/units.md); 2.38 MPa is the simulated MF16's peak at
+  // 2,000 rpm and 30 % load.
+  it('shows a gas pressure in bar where a screen asks for it, and in psi in US customary', () => {
+    expect(text('stress', 2.38, 'metric', { unit: 'bar' })).toBe('23.8 bar');
+    expect(text('stress', 2.38, 'us')).toBe('345 psi');
+  });
+
   it('shows US customary in inches, ounces and pounds, pounds-force, lbf in, psi and Fahrenheit', () => {
     expect(text('length', 25.4, 'us')).toBe('1 in');
     expect(text('length', 5.5, 'us')).toBe('0.217 in');

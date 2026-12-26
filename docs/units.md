@@ -41,6 +41,7 @@ units.read('force', input, original);          // what was typed, as newtons
 - A field prefilled with a stored value reads back as that stored value when it is left as it was (`readField`), so opening a field and pressing Apply does not move the number by rounding.
 - Standard parts stay metric (ISO); a US size is shown beside the nearest one. An inch-series library is not part of this.
 - Liquids, such as a car's fuel tank and engine oil, show in L, or in US gallons (gal) in US customary.
+- A gas pressure, such as the pressure in an engine's cylinder, shows in bar where a screen asks for it (`{ unit: 'bar' }`), or in psi in US customary. Stress stays in MPa.
 
 ## Where it is chosen
 
