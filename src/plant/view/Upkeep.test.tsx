@@ -6,10 +6,11 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { upkeepShift } from '../../test/lemonadeUpkeep';
-import { advance, perform, runUntil, type ActionId, type Simulation, type Target } from '../sim';
+import { advance, pendingSteps, perform, runUntil, type ActionId, type Simulation, type Target } from '../sim';
 import { Figures } from './Figures';
 import { AlarmList, WorkOrderList } from './Panels';
 import { StationPanel } from './StationPanel';
+import { StepButtons } from './StepButton';
 import { MaintenancePanel, ShiftLog } from './Upkeep';
 
 const SHIFT = 8 * 3600;
@@ -290,5 +291,28 @@ describe('asking for help at a station', () => {
     panel(sim, 'transfer', 'ben', () => undefined);
     expect(screen.getByRole('form', { name: 'Hold work' })).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Call maintenance' })).toBeNull();
+  });
+});
+
+describe('a work order offered to a technician', () => {
+  // Intent: requirement 5, the technician takes the work order. Fault the soap plant showed: with two orders open, a
+  // technician on the first was offered the second, and pressing it did nothing. The valve sticks, then the bearing
+  // fails; Cal takes the valve's order.
+  it('is theirs to take while they are free, and says which job holds them once they are on one', () => {
+    const sim = upkeepShift([]);
+    advance(sim, 100);
+    expect(perform(sim, 'eli', 'inject-fault', { station: 'filler', equipment: 'valve', mode: 'stuck' }).ok).toBe(true);
+    expect(perform(sim, 'eli', 'inject-fault', { station: 'transfer', equipment: 'pump', mode: 'bearing' }).ok).toBe(true);
+    const offer = () => {
+      const step = pendingSteps(sim).find(candidate => candidate.action === 'dispatch' && candidate.target.workOrder === 'WO-0002')!;
+      return render(<StepButtons sim={sim} person="cal" step={step} onAct={() => undefined} />);
+    };
+    const { unmount } = offer();
+    expect(screen.getByRole('button', { name: 'Take WO-0002 at Transfer pump yourself' })).toBeEnabled();
+    unmount();
+
+    expect(perform(sim, 'cal', 'dispatch', { station: 'filler', workOrder: 'WO-0001' }).ok).toBe(true);
+    offer();
+    expect(screen.getByRole('button', { name: 'Take WO-0002 at Transfer pump yourself (you are on WO-0001)' })).toBeDisabled();
   });
 });
