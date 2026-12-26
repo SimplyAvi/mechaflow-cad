@@ -9,6 +9,9 @@
 .hips-bar select { width: 100%; min-height: 28px; margin: 2px 0 4px; }
 .precision-app .hips-bar-choose { color: var(--pw-muted); font-size: 11px; }
 .precision-app .hand-bar-caption.hips-bar-caption { min-height: 0; font-size: 12.5px; }
+/* Narrower than the motion bar, so with Play again the slider gives way before See through is pushed to the edge. */
+.hips-bar .motion-bar-controls { gap: 6px; }
+.hips-bar .motion-bar-controls input { min-width: 40px; }
 .hips-bar-time { color: var(--pw-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hips-bar-cords { display: grid; gap: 2px; margin: 6px 0; font-size: 12px; }
 .hips-bar-cords > div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 6px; border-left: 3px solid #9aa7b4; border-radius: 0 4px 4px 0; background: var(--pw-canvas, #f6f7f9); }
