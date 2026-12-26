@@ -34,11 +34,11 @@ const receiving: FlowSymbol[] = [
   symbol('tk-112', 'TK-112', 'tank', [128, 48, 38, 100], { buffer: 'tk-112', note: 'LABSA' }),
   symbol('tk-113', 'TK-113', 'tank', [176, 48, 38, 100], { buffer: 'tk-113', note: 'caustic' }),
   symbol('tk-114', 'TK-114', 'tank', [224, 48, 38, 100], { buffer: 'tk-114', note: 'CAPB' }),
-  symbol('u-115', 'U-115', 'bay', [278, 58, 40, 46], { stations: DECANTING, note: 'drums' }),
-  symbol('tk-121', DAY_TANKS, 'tank', [334, 48, 28, 40], { buffer: 'tk-121', tag: 'TK-121', note: 'fragrance' }),
-  symbol('tk-122', DAY_TANKS, 'tank', [378, 48, 28, 40], { buffer: 'tk-122', tag: 'TK-122', note: 'dye' }),
-  symbol('tk-123', DAY_TANKS, 'tank', [422, 48, 28, 40], { buffer: 'tk-123', tag: 'TK-123', note: 'preserv.' }),
-  symbol('tk-124', DAY_TANKS, 'tank', [466, 48, 28, 40], { buffer: 'tk-124', tag: 'TK-124', note: 'citric' }),
+  symbol('u-115', 'U-115', 'bay', [273, 58, 40, 46], { stations: DECANTING, note: 'drums' }),
+  symbol('tk-121', DAY_TANKS, 'tank', [329, 48, 28, 40], { buffer: 'tk-121', tag: 'TK-121', note: 'fragrance' }),
+  symbol('tk-122', DAY_TANKS, 'tank', [373, 48, 28, 40], { buffer: 'tk-122', tag: 'TK-122', note: 'dye' }),
+  symbol('tk-123', DAY_TANKS, 'tank', [417, 48, 28, 40], { buffer: 'tk-123', tag: 'TK-123', note: 'preserv.' }),
+  symbol('tk-124', DAY_TANKS, 'tank', [461, 48, 28, 40], { buffer: 'tk-124', tag: 'TK-124', note: 'citric' }),
   symbol('tk-131', 'TK-131', 'tank', [396, 134, 44, 40], { stations: ['brine'], buffer: 'tk-131', note: 'brine', label: 'left' }),
 ];
 
@@ -79,8 +79,8 @@ const CASES = 'CE-410, PK-411 and CS-412';
 const PALLETS = 'SW-414 and PL-415';
 
 const packaging: FlowSymbol[] = [
-  machine('un-401', 'UN-401', 20, 'unscrambler', 'unscrambler'),
-  belt('unscrambled', 60, 26),
+  machine('un-401', 'UN-401', 23, 'unscrambler', 'unscrambler'),
+  belt('unscrambled', 63, 23),
   machine('ar-402', 'AR-402', 86, 'rinser', 'air rinser'),
   table('acc-filler', 126),
   machine('fl-403', 'FL-403', 166, 'filler', 'filler', { shape: 'rotary', w: 46, buffer: 'filler-bowl' }),
@@ -103,8 +103,8 @@ const packaging: FlowSymbol[] = [
   machine('sw-414', PALLETS, 794, 'wrapper', 'wrapper', { tag: 'SW-414', w: 44 }),
   belt('wrapped', 838, 26),
   machine('pl-415', PALLETS, 864, 'pallet-labeller', 'pallet labels', { tag: 'PL-415' }),
-  symbol('ce-410', CASES, 'machine', [580, 342, 32, 24], { stations: ['case-erector'], tag: 'CE-410', note: 'case erector', label: 'right' }),
-  symbol('cv-erected-cases', 'CV-409', 'conveyor', [592, 366, 8, 14], { buffer: 'erected-cases', label: 'left' }),
+  symbol('ce-410', CASES, 'machine', [574, 338, 36, 24], { stations: ['case-erector'], tag: 'CE-410', note: 'case erector', label: 'right' }),
+  symbol('cv-erected-cases', 'CV-409', 'conveyor', [578, 362, 8, 18], { buffer: 'erected-cases', label: 'left' }),
   symbol('rework', 'TK-363', 'bench', [396, 344, 36, 20], { stations: ['rework'], tag: 'Rework', note: 'bench', label: 'left' }),
 ];
 
@@ -128,28 +128,28 @@ const TANK_TOP = 48;
 const filled = (id: string, from: string, start: Point[], to: string, x: number, station: string): FlowPipe =>
   pipe(id, from, to, [link(station, to)], [...start, [x, FILL_Y], [x, TANK_TOP]]);
 const TANKERS: Point[] = [[41, 92], [41, FILL_Y]];
-const DRUMS: Point[] = [[318, 68], [326, 68], [326, FILL_Y]];
+const DRUMS: Point[] = [[313, 68], [321, 68], [321, FILL_Y]];
 
 const pipes: FlowPipe[] = [
   filled('unload-tk-111', 'u-101', TANKERS, 'tk-111', 88, 'unload-sles'),
   filled('unload-tk-112', 'u-101', TANKERS, 'tk-112', 136, 'unload-labsa'),
   filled('unload-tk-113', 'u-101', TANKERS, 'tk-113', 184, 'unload-caustic'),
   filled('unload-tk-114', 'u-101', TANKERS, 'tk-114', 232, 'unload-capb'),
-  filled('decant-tk-121', 'u-115', DRUMS, 'tk-121', 341, 'decant-fragrance'),
-  filled('decant-tk-122', 'u-115', DRUMS, 'tk-122', 385, 'decant-dye'),
-  filled('decant-tk-123', 'u-115', DRUMS, 'tk-123', 429, 'decant-preservative'),
-  filled('decant-tk-124', 'u-115', DRUMS, 'tk-124', 473, 'decant-citric'),
+  filled('decant-tk-121', 'u-115', DRUMS, 'tk-121', 336, 'decant-fragrance'),
+  filled('decant-tk-122', 'u-115', DRUMS, 'tk-122', 380, 'decant-dye'),
+  filled('decant-tk-123', 'u-115', DRUMS, 'tk-123', 424, 'decant-preservative'),
+  filled('decant-tk-124', 'u-115', DRUMS, 'tk-124', 468, 'decant-citric'),
 
   // Storage into the dosing skid, by one header.
   header('dose-tk-111', 'tk-111', link('mixer', 'tk-111'), [[102, TANK_TOP]]),
   header('dose-tk-112', 'tk-112', link('reactor', 'tk-112'), [[150, TANK_TOP]]),
   header('dose-tk-113', 'tk-113', link('reactor', 'tk-113'), [[198, TANK_TOP]]),
   header('dose-tk-114', 'tk-114', link('mixer', 'tk-114'), [[246, TANK_TOP]]),
-  header('dose-tk-121', 'tk-121', link('mixer', 'tk-121'), [[353, TANK_TOP]]),
-  header('dose-tk-122', 'tk-122', link('mixer', 'tk-122'), [[397, TANK_TOP]]),
-  header('dose-tk-123', 'tk-123', link('mixer', 'tk-123'), [[441, TANK_TOP]]),
-  header('dose-tk-124', 'tk-124', link('mixer', 'tk-124'), [[485, TANK_TOP]]),
-  header('dose-tk-131', 'tk-131', link('mixer', 'tk-131'), [[418, 174], [418, 186], [270, 186]]),
+  header('dose-tk-121', 'tk-121', link('mixer', 'tk-121'), [[348, TANK_TOP]]),
+  header('dose-tk-122', 'tk-122', link('mixer', 'tk-122'), [[392, TANK_TOP]]),
+  header('dose-tk-123', 'tk-123', link('mixer', 'tk-123'), [[436, TANK_TOP]]),
+  header('dose-tk-124', 'tk-124', link('mixer', 'tk-124'), [[480, TANK_TOP]]),
+  header('dose-tk-131', 'tk-131', link('mixer', 'tk-131'), [[418, 174], [418, 186], [267, 186]]),
 
   // Mains water through the treatment train into the loop.
   pipe('water-f-201', 'f-201', 'sf-202', [link('water-treatment', 'mains')], [[56, WATER_Y], [96, WATER_Y]]),
