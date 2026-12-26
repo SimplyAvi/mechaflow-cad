@@ -1,10 +1,10 @@
-/* The plant simulation screen: a shift in one plant, run by the person at the screen in one role while the simulated crew plays the rest. A strip across the top says what the view is for,
- * what is going on and the next step; the floor map with its key fills the left; beside it, the steps waiting for
- * someone else, the alarms, the shift so far and the panels the role may see. A picked station opens levels under the
- * plant: its shop's line, its cell and, for a role that sees work orders, the work order at it. Under every level the
- * shift timeline lays the shift so far out against its hours. */
-import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, Users } from 'lucide-react';
+/* The plant simulation screen: a shift in one plant, run by the person at the screen in one role while the simulated
+ * crew plays the rest. A plant that gives a process flow drawing opens on it, every machine with its stack light, and
+ * has the station map of every station and buffer behind a switch; a plant without one shows the station map. Beside
+ * the drawing: what is going on and the next step, then the panels for a machine's data sheet, a station and what the
+ * role may see. The figures run along the bottom. */
+import { useState } from 'react';
+import { Pause, Play, RotateCcw, Users, X } from 'lucide-react';
 import { workspaceHref, plantIdOf } from '../../precision/route';
 import { plantById, plants } from '../plants';
 import { personOf, roleNames, sees, type PanelId } from '../sim';
