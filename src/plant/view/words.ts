@@ -2,8 +2,8 @@
  * which waiting steps are the person's own. Plain functions of the simulation, so anything that describes the plant can
  * use them, not only the screen. */
 import {
-  DOWN, equipmentDef, jobOf, modeDef, pendingSteps, personOf, sees, statusNames, waitsForPerson,
-  type PendingStep, type PersonDef, type Simulation, type StationStatus, type WorkOrder, type WorkOrderState,
+  DOWN, equipmentDef, jobOf, measureUnits, modeDef, pendingSteps, personOf, sees, statusNames, waitsForPerson,
+  type BufferDef, type PendingStep, type PersonDef, type Simulation, type StationStatus, type WorkOrder, type WorkOrderState,
 } from '../sim';
 
 const pad = (value: number): string => String(value).padStart(2, '0');
@@ -34,6 +34,9 @@ const capital = (words: string): string => `${words[0].toUpperCase()}${words.sli
 export function listWords(names: readonly string[]): string {
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
+/** What a buffer holds of what it can: 3 of 6 for a queue, 9,960 of 20,700 kg for a tank. */
+export const heldOf = (buffer: BufferDef, value: number): string =>
+  `${Math.round(value).toLocaleString('en')} of ${buffer.capacity.toLocaleString('en')}${buffer.measure === 'count' ? '' : ` ${measureUnits[buffer.measure]}`}`;
 
 /** Which stops matter most to a person reading the floor: a fault before a repair under way before a wait. */
 const SEVERITY: readonly StationStatus[] = ['faulted', 'safety-stop', 'locked-out', 'in-repair', 'awaiting-restart', 'held', 'planned-stop', 'paused'];
