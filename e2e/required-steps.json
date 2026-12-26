@@ -202,7 +202,12 @@
     "plant.switch-in",
     "plant.timeline",
     "plant.two-repairs",
-    "plant.wear-warning"
+    "plant.wear-warning",
+    "soap-plant.counts",
+    "soap-plant.held-batch",
+    "soap-plant.open",
+    "soap-plant.release",
+    "soap-plant.unknown-plant"
   ],
   "retired": {}
 }

@@ -16,24 +16,18 @@ import type { Journey, StepContext } from '../gate/types';
  * The simulation is seeded, so every run of the shift is the same shift.
  */
 
-const overview = (page: Page): Locator => page.getByRole('region', { name: 'Overview' });
-const guidance = (page: Page): Locator => page.getByRole('region', { name: 'What is going on' });
-const nextStep = (page: Page): Locator => page.getByRole('region', { name: 'Your next step' });
+export const guidance = (page: Page): Locator => page.getByRole('region', { name: 'What is going on' });
+export const nextStep = (page: Page): Locator => page.getByRole('region', { name: 'Your next step' });
 const others = (page: Page): Locator => page.getByRole('region', { name: 'Waiting for someone else' });
 const floor = (page: Page): Locator => page.getByRole('group', { name: 'Car plant floor map' });
 const station = (page: Page, name: string): Locator => floor(page).getByRole('button', { name: new RegExp(`^${name}:`) });
-const panel = (page: Page): Locator => page.getByRole('tabpanel');
-const alarms = (page: Page): Locator => page.getByRole('region', { name: 'Alarms' });
-const figures = (page: Page): Locator => page.getByRole('region', { name: 'Shift so far' });
-const headline = (page: Page): Locator => guidance(page).getByRole('heading', { level: 3 });
-const levels = (page: Page): Locator => page.getByRole('navigation', { name: 'Plant levels' });
-const purpose = (page: Page): Locator => overview(page).getByRole('region', { name: 'What this view is for' });
+export const panel = (page: Page): Locator => page.getByRole('tabpanel');
 
-async function actAs(page: Page, person: string): Promise<void> {
+export async function actAs(page: Page, person: string): Promise<void> {
   await page.getByRole('combobox', { name: 'Acting as' }).selectOption({ label: person });
 }
 
-async function runUntilNeeded(page: Page): Promise<void> {
+export async function runUntilNeeded(page: Page): Promise<void> {
   await nextStep(page).getByRole('button', { name: /^Run until something needs/ }).click();
 }
 

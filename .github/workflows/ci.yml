@@ -323,8 +323,8 @@ jobs:
             name: car plant shift, repair, safety cell and roles
             limit_minutes: 3
             step_minutes: 5
-          - journey: hips-standard
-            name: hip assist standard on simulated wearers
+          - journey: soap-plant
+            name: dish soap plant shift, batch release and counts
             limit_minutes: 3
             step_minutes: 5
           - journey: ratchet
