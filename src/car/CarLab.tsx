@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { saveFile } from '../print/saveFile';
 import { useUnits } from '../units/UnitsContext';
@@ -7,6 +7,10 @@ import {
   byAssembly, bySystem, engineGeometry, lineMassKg, massKg, pieces, raisedBy, valveEvents,
   type CarDesign, type CarPart, type EngineSpec,
 } from './design';
+import { amount, CurvesView, CycleView, display, energyShares } from './EngineViews';
+import { bestPoint, fullLoadCurve, peak, phasing, readMap, type EngineMap } from './engineSim';
+import { cycleFor, useEngineMap, type MapProgress } from './engineStore';
+import { Figure } from './Figure';
 import { partsCsv, partsFileName, partsJson } from './partsFile';
 import './carLab.css';
 
@@ -20,8 +24,7 @@ const steps: readonly { id: StepId; name: string; purpose: string; later?: strin
   { id: 'car', name: 'The car and its parts',
     purpose: 'Start here. See what the MF-1 is, why it is built the way it is, and what it is made of, system by system, before looking at how it performs.' },
   { id: 'engine', name: 'Engine',
-    purpose: 'See how the MF16 engine is laid out and what follows from its design: its displacement, its compression and its valve timing.',
-    later: 'Torque and power at each engine speed, and how much of the fuel’s energy reaches the crankshaft, come from simulating this engine in a later version.' },
+    purpose: 'See how the MF16 engine is laid out, how one cylinder makes its work, and how much torque, power and fuel use follow at every speed and load.' },
   { id: 'drag', name: 'Drag and top speed',
     purpose: 'See what holds the car back at speed, and how fast it can go in each gear.',
     later: 'Not built yet. A later version builds up the drag from the body’s shape and works out the top speed in each gear, starting from the figures below.' },
@@ -36,6 +39,12 @@ const steps: readonly { id: StepId; name: string; purpose: string; later?: strin
     later: 'Trouble codes, live data and maintenance intervals come in a later version. For now this step lists the service points.' },
 ];
 
+/** The Engine step's views, in the order Next takes them. */
+type EngineView = 'sheet' | 'cycle' | 'curves';
+const engineViews: readonly { id: EngineView; name: string }[] = [
+  { id: 'sheet', name: 'Design sheet' }, { id: 'cycle', name: 'Cycle' }, { id: 'curves', name: 'Curves and efficiency map' },
+];
+
 const liters = (units: Units, value: number): string => units.text('volume', value * 1e6, { unit: units.system === 'us' ? 'gal' : 'L' });
 // A drag area under a square meter would otherwise drop to mm², a unit no one reads a car's frontal area in.
 const squareMeters = (units: Units, value: number): string => units.text('area', value * 1e6, { unit: units.system === 'us' ? 'ft²' : 'm²' });
@@ -45,15 +54,59 @@ const midSentence = (name: string): string => /^[A-Z][a-z]/.test(name) ? name[0]
 
 interface Guide { hint: string; going?: string; tryThis: string[]; doneWhen?: string }
 
+const rpm = (value: number): string => `${value.toLocaleString('en-US')} rpm`;
+const share = (value: number): string => `${(value * 100).toFixed(1)} %`;
+
+/** What the Engine step says for the view that is open, with the figures its simulation gives. The cycles and the map it
+ * names are simulated only for the view that shows them. */
+function engineGuide(design: CarDesign, units: Units, view: EngineView, map: EngineMap | null): Pick<Guide, 'going' | 'tryThis'> {
+  const { engine } = design;
+  const shown = display(units);
+  if (view === 'cycle') {
+    const light = cycleFor(engine, 2000, 30), idle = cycleFor(engine, engine.idleRpm, 10), full = cycleFor(engine, 2500, 100);
+    const of = (cycle: typeof light, name: string): string => `${energyShares(cycle).find(part => part.name === name)!.share.toFixed(1)} %`;
+    return {
+      going: 'one cylinder is followed through its four strokes at the speed and load you set. Every figure here comes from the simulation.',
+      tryThis: [
+        `Read the peak pressure at ${rpm(2000)} and 30 % load: ${amount(shown.pressure, light.peakPressureBar)}, ${Math.round(light.peakPressureDeg)}° after top dead center.`,
+        `Slide to ${rpm(engine.idleRpm)} and 10 % load: pumping takes ${of(idle, 'Pumping')} of the fuel’s energy and the crankshaft gets ${of(idle, 'Crankshaft')}.`,
+        `Slide to ${rpm(2500)} and 100 % load: the crankshaft’s share rises to ${of(full, 'Crankshaft')}.`,
+      ],
+    };
+  }
+  if (view === 'curves') {
+    const going = `the curves are the simulated engine with its throttle wide open, from ${rpm(engine.idleRpm)} to ${rpm(engine.redlineRpm)}. The map is the same engine at every throttle opening; darker means less fuel for each kWh of work.`;
+    if (!map) return { going, tryThis: [] };
+    const most = peak(fullLoadCurve(map), point => point.torqueNm), best = bestPoint(engine, map);
+    return {
+      going,
+      tryThis: [
+        `Read the torque curve at ${rpm(most.rpm)}: its peak, ${amount(shown.torque, most.torqueNm)}.`,
+        `Move the point up to the full-load line at ${rpm(best.rpm)}: ${share(best.brakeEfficiency)} efficiency, in the darkest band.`,
+        `Move it to ${rpm(2000)} and ${amount(shown.torque, 50)}, like steady cruising: efficiency falls to ${share(readMap(engine, map, 2000, 50)!.brakeEfficiency)}.`,
+      ],
+    };
+  }
+  const geometry = engineGeometry(engine);
+  const widest = valveEvents(engine, engine.camPhasingDeg.intakeAdvance, engine.camPhasingDeg.exhaustRetard);
+  return {
+    going: 'the figures marked worked out follow from the design figures, so they cannot disagree with them.',
+    tryThis: [
+      `Check the displacement: ${engine.cylinders} cylinders of ${units.text('length', engine.boreMm)} bore and ${units.text('length', engine.strokeMm)} stroke make ${units.text('volume', geometry.displacementCc * 1000, { digits: 4 })}.`,
+      `Slide the intake cam advance to ${engine.camPhasingDeg.intakeAdvance}° and the exhaust cam retard to ${engine.camPhasingDeg.exhaustRetard}°: the overlap grows from ${geometry.overlapDeg}° to ${widest.overlapDeg}°.`,
+      `Compare the Engine assemblies total, ${design.parts.filter(part => part.system === 'engine').length} lines, with the Engine system in step 1.`,
+    ],
+  };
+}
+
 /** What the rail, the "What is going on" line and the "Try this" list say for each step, with the figures the design gives. */
-function guides(design: CarDesign, units: Units): Record<StepId, Guide> {
+function guides(design: CarDesign, units: Units, engineView: EngineView, map: EngineMap | null): Record<StepId, Guide> {
   const { car, engine } = design;
   const mass = units.text('mass', massKg(design.parts), { digits: 4 });
   const spare = car.massBudgetKg - massKg(design.parts);
   const geometry = engineGeometry(engine);
   const displacement = units.text('volume', geometry.displacementCc * 1000, { digits: 4 });
   const engineLines = design.parts.filter(part => part.system === 'engine').length;
-  const widest = valveEvents(engine, engine.camPhasingDeg.intakeAdvance, engine.camPhasingDeg.exhaustRetard);
   const red = design.warnings.find(warning => warning.color === 'red')!;
   return {
     car: {
@@ -69,13 +122,8 @@ function guides(design: CarDesign, units: Units): Record<StepId, Guide> {
     },
     engine: {
       hint: `${engine.code}, ${displacement}`,
-      going: 'the figures marked worked out follow from the design figures, so they cannot disagree with them.',
-      tryThis: [
-        `Check the displacement: ${engine.cylinders} cylinders of ${units.text('length', engine.boreMm)} bore and ${units.text('length', engine.strokeMm)} stroke make ${displacement}.`,
-        `Slide the intake cam advance to ${engine.camPhasingDeg.intakeAdvance}° and the exhaust cam retard to ${engine.camPhasingDeg.exhaustRetard}°: the overlap grows from ${geometry.overlapDeg}° to ${widest.overlapDeg}°.`,
-        `Compare the Engine assemblies total, ${engineLines} lines, with the Engine system in step 1.`,
-      ],
-      doneWhen: 'you have turned a cam phaser and watched the overlap change.',
+      ...engineGuide(design, units, engineView, map),
+      doneWhen: 'you have found the best-efficiency island on the efficiency map.',
     },
     drag: { hint: 'Not built yet', tryThis: [] },
     cycles: { hint: 'Not built yet', tryThis: [] },
@@ -90,13 +138,6 @@ function guides(design: CarDesign, units: Units): Record<StepId, Guide> {
       tryThis: [],
     },
   };
-}
-
-function Figure({ label, value, note }: { label: string; value: string; note?: string }) {
-  return <div className="car-lab-figure">
-    <dt>{label}</dt>
-    <dd>{value}{note && <span>{note}</span>}</dd>
-  </div>;
 }
 
 const tags = (part: CarPart, design: CarDesign): string[] => [
@@ -206,12 +247,14 @@ const arc = (radius: number, from: number, to: number): string => {
   return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${radius} ${radius} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
 };
 
-function ValveTimingFigure({ engine, onTurn }: { engine: EngineSpec; onTurn: () => void }) {
+function ValveTimingFigure({ engine }: { engine: EngineSpec }) {
   const ids = useId();
   const [advance, setAdvance] = useState(0);
   const [retard, setRetard] = useState(0);
   const events = valveEvents(engine, advance, retard);
   const geometry = engineGeometry(engine);
+  const midSpeed = 2500;
+  const scheduled = phasing(engine, midSpeed);
   return <figure className="car-lab-timing" aria-labelledby={`${ids}-caption`}>
     <svg viewBox="0 0 240 240" role="img" aria-label={`Valve timing: intake opens ${events.intakeOpensBeforeTdcDeg}° before top dead center and closes ${events.intakeClosesAfterBdcDeg}° after bottom dead center; exhaust opens ${events.exhaustOpensBeforeBdcDeg}° before bottom dead center and closes ${events.exhaustClosesAfterTdcDeg}° after top dead center`}>
       <circle cx="120" cy="120" r="100" className="car-lab-dial" />
@@ -230,18 +273,24 @@ function ValveTimingFigure({ engine, onTurn }: { engine: EngineSpec; onTurn: () 
       <p><span className="car-lab-key is-overlap" />Both open round top dead center: <strong aria-live="polite">{events.overlapDeg}°</strong></p>
       <label>Intake cam advance, {advance}°
         <input type="range" min={0} max={engine.camPhasingDeg.intakeAdvance} step={1} value={advance}
-          onChange={event => { setAdvance(Number(event.target.value)); onTurn(); }} />
+          onChange={event => setAdvance(Number(event.target.value))} />
       </label>
       <label>Exhaust cam retard, {retard}°
         <input type="range" min={0} max={engine.camPhasingDeg.exhaustRetard} step={1} value={retard}
-          onChange={event => { setRetard(Number(event.target.value)); onTurn(); }} />
+          onChange={event => setRetard(Number(event.target.value))} />
       </label>
-      <p className="car-lab-quiet">The phasers turn each camshaft against its sprocket with oil pressure. More overlap at part load keeps some exhaust in the cylinder, which lowers pumping losses and combustion temperature; at idle they rest at {geometry.overlapDeg}°.</p>
+      <p className="car-lab-quiet">The phasers turn each camshaft against its sprocket with oil pressure. The engine controller sets them by engine speed, and the simulation follows it: at {rpm(midSpeed)} the intake camshaft is advanced {scheduled.intakeAdvanceDeg}° and the exhaust camshaft retarded {scheduled.exhaustRetardDeg}°, {valveEvents(engine, scheduled.intakeAdvanceDeg, scheduled.exhaustRetardDeg).overlapDeg}° of overlap, which keeps some burned gas in the cylinder; at idle they rest at {geometry.overlapDeg}°.</p>
     </figcaption>
   </figure>;
 }
 
-function EngineStep({ design, onTurn }: { design: CarDesign; onTurn: () => void }) {
+function EngineStep({ design, view, progress, onFound }: { design: CarDesign; view: EngineView; progress: MapProgress; onFound: () => void }) {
+  if (view === 'cycle') return <CycleView engine={design.engine} />;
+  if (view === 'curves') return <CurvesView engine={design.engine} progress={progress} onFound={onFound} />;
+  return <EngineSheet design={design} />;
+}
+
+function EngineSheet({ design }: { design: CarDesign }) {
   const units = useUnits();
   const { engine } = design;
   const geometry = engineGeometry(engine);
@@ -271,7 +320,7 @@ function EngineStep({ design, onTurn }: { design: CarDesign; onTurn: () => void 
           <Figure label="Intake valves" value={length(engine.intakeValveMm)} note={`${length(engine.intakeLiftMm)} lift`} />
           <Figure label="Exhaust valves" value={length(engine.exhaustValveMm)} note={`${length(engine.exhaustLiftMm)} lift`} />
         </dl>
-        <ValveTimingFigure engine={engine} onTurn={onTurn} />
+        <ValveTimingFigure engine={engine} />
       </section>
       <section aria-label="Speeds">
         <h3>Speeds</h3>
@@ -287,6 +336,7 @@ function EngineStep({ design, onTurn }: { design: CarDesign; onTurn: () => void 
         <dl>
           <Figure label="Fuel" value={engine.fuel.name} note={`${engine.fuel.lowerHeatingValueMjKg} MJ/kg, ${units.text('density', engine.fuel.densityKgL * 1000)}, ${engine.fuel.stoichiometricAirFuel} parts of air to one of fuel`} />
           <Figure label="Throttle" value={length(engine.throttleBoreMm)} note="bore, electronic" />
+          <Figure label="Intake runners" value={`${length(engine.intakeRunnerLengthMm)} long`} note={`${length(engine.intakeRunnerDiameterMm)} across, one a cylinder`} />
           <Figure label="Injection" value={engine.injection} />
           <Figure label="Ignition" value={engine.ignition} />
           <Figure label="Exhaust cleaning" value={engine.emissionsControl} />
@@ -384,20 +434,34 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   const page = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState<StepId>('car');
+  const [engineView, setEngineView] = useState<EngineView>('sheet');
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  // The engine is simulated from the moment its step is first opened, so its curves are usually there when they are asked for.
+  const progress = useEngineMap(design.engine, step === 'engine');
   const [done, setDone] = useState<ReadonlySet<StepId>>(new Set());
   const [status, setStatus] = useState('');
   const [problem, setProblem] = useState('');
   useEffect(() => { view.current?.focus({ preventScroll: true }); }, []);
 
-  const guide = guides(design, units);
+  const guide = guides(design, units, step === 'engine' ? engineView : 'sheet', progress.map);
   const index = steps.findIndex(item => item.id === step);
   const current = steps[index];
   const finish = (id: StepId) => setDone(finished => finished.has(id) ? finished : new Set(finished).add(id));
   // Back and Next move the focus to the new step's heading so a screen reader starts there; a press in the rail leaves it in the rail.
-  const go = (next: StepId, focusHeading = false) => {
+  const go = (next: StepId, focusHeading = false, view?: EngineView) => {
     setStep(next);
+    if (view) setEngineView(view);
     page.current?.scrollTo({ top: 0 });
     if (focusHeading) heading.current?.focus({ preventScroll: true });
+  };
+  // The arrow keys move along the views as they do along any row of tabs, and the view follows the focus.
+  const viewKey = (event: KeyboardEvent, position: number) => {
+    const to = event.key === 'ArrowRight' ? position + 1 : event.key === 'ArrowLeft' ? position - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? engineViews.length - 1 : -1;
+    const target = engineViews[to];
+    if (!target) return;
+    event.preventDefault();
+    setEngineView(target.id);
+    tabs.current[to]?.focus();
   };
   const download = async (extension: 'csv' | 'json') => {
     setProblem('');
@@ -413,7 +477,9 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
 
   const bodies: Record<StepId, ReactNode> = {
     car: <CarStep design={design} onDownload={extension => void download(extension)} />,
-    engine: <EngineStep design={design} onTurn={() => finish('engine')} />,
+    engine: <div role="tabpanel" id={`${ids}-view`} aria-labelledby={`${ids}-view-${engineView}`}>
+      <EngineStep design={design} view={engineView} progress={progress} onFound={() => finish('engine')} />
+    </div>,
     drag: <DragStep design={design} />,
     cycles: <CyclesStep design={design} />,
     drive: <DriveStep design={design} />,
@@ -422,6 +488,10 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   const { going, tryThis, doneWhen } = guide[step];
   const previous = steps[index - 1];
   const next = steps[index + 1];
+  // Inside the Engine step, Back and Next walk its views before they leave it.
+  const viewAt = step === 'engine' ? engineViews.findIndex(item => item.id === engineView) : -1;
+  const viewBefore = engineViews[viewAt - 1], viewAfter = viewAt < 0 ? undefined : engineViews[viewAt + 1];
+  const enter = (to: StepId): EngineView | undefined => to !== 'engine' ? undefined : to === previous?.id ? 'curves' : 'sheet';
 
   return <div ref={view} className="car-lab" role="region" aria-labelledby={`${ids}-title`} tabIndex={-1}>
     <header className="car-lab-bar">
@@ -453,6 +523,13 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
               <p className="car-lab-kicker">Step {index + 1} of {steps.length}</p>
               <h3 id={`${ids}-step`} ref={heading} tabIndex={-1}>{current.name}</h3>
               <p className="car-lab-purpose">{current.purpose}</p>
+              {step === 'engine' && <div className="car-lab-views" role="tablist" aria-label="Engine views">
+                {engineViews.map((item, position) => <button key={item.id} type="button" role="tab" id={`${ids}-view-${item.id}`} ref={element => { tabs.current[position] = element; }}
+                  aria-selected={item.id === engineView} aria-controls={`${ids}-view`} tabIndex={item.id === engineView ? 0 : -1}
+                  onClick={() => setEngineView(item.id)} onKeyDown={event => viewKey(event, position)}>
+                  <span aria-hidden="true">{'abc'[position]}</span>{item.name}
+                </button>)}
+              </div>}
               {going && <p className="car-lab-going"><strong>What is going on:</strong> {going}</p>}
               {current.later && <p className="car-lab-later-note">{current.later}</p>}
             </div>
@@ -463,9 +540,11 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
           </div>
           {bodies[step]}
           <footer className="car-lab-step-foot">
-            {previous && <button type="button" onClick={() => go(previous.id, true)}>Back</button>}
+            {viewBefore ? <button type="button" onClick={() => go(step, true, viewBefore.id)}>Back</button>
+              : previous && <button type="button" onClick={() => go(previous.id, true, enter(previous.id))}>Back</button>}
             <p>{doneWhen && <><strong>Done when:</strong> {doneWhen}</>}</p>
-            {next && <button type="button" className="primary" onClick={() => go(next.id, true)}>Next: {next.name}</button>}
+            {viewAfter ? <button type="button" className="primary" onClick={() => go(step, true, viewAfter.id)}>Next: {viewAfter.name}</button>
+              : next && <button type="button" className="primary" onClick={() => go(next.id, true, enter(next.id))}>Next: {next.name}</button>}
           </footer>
         </section>
       </div>
