@@ -164,6 +164,16 @@ describe('the map reads between its simulated points', () => {
     expect(readMap(engine, map, 6600, 20)).toBeNull();
   });
 
+  it('reads idle speed near full load as a cycle simulated there, where a part throttle makes more torque than a wide-open one', () => {
+    // A fault this map had: at 750 rpm the throttle that leaves the manifold at 85 % of an atmosphere makes more torque
+    // than a wide-open one, so it was left out, and every reading above 69 N·m ran in a straight line to the wide-open
+    // point: 15 % too much fuel at 93 % of full load.
+    const cycle = cycleAtLoad(engine, 750, 0.93);
+    const reading = readMap(engine, map, 750, cycle.torqueNm)!;
+    expect(reading.bsfcGKwh / cycle.bsfcGKwh).toBeGreaterThan(0.97);
+    expect(reading.bsfcGKwh / cycle.bsfcGKwh).toBeLessThan(1.03);
+  });
+
   it('reads less fuel at less torque, down to what the engine burns to turn itself', () => {
     const fuel = (torqueNm: number) => readMap(engine, map, 2000, torqueNm)!.fuelKgS;
     expect(fuel(10)).toBeLessThan(fuel(50));

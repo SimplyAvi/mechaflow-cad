@@ -544,9 +544,23 @@ export function* columnSteps(engine: EngineSpec, rpm: number, model: CycleModel 
     if (manifoldPa >= fullLoad.manifoldPa) continue;
     yield;
     const result = simulateCycle(engine, { rpm, manifoldPa }, model);
+    if (result.torqueNm < fullLoad.torqueNm) { points.push({ manifoldPa, torqueNm: result.torqueNm, fuelKgS: result.fuelKgS }); continue; }
     // Near idle speed the knock limit holds the spark back so far at a wide-open throttle that a part throttle gives more
-    // torque. Full load stays the wide-open point, so those part throttles are left out and torque rises along the column.
-    if (result.torqueNm < fullLoad.torqueNm) points.push({ manifoldPa, torqueNm: result.torqueNm, fuelKgS: result.fuelKgS });
+    // torque on less fuel. Full load stays the wide-open point and torque rises along the column, so the column ends its
+    // part throttles where torque reaches full load: halving the gap six times finds that throttle within a quarter of
+    // a kilopascal. Without that point, readings near full load would run in a straight line from a throttle well below
+    // to the wide-open one.
+    let below = points[points.length - 1]!.manifoldPa, above = manifoldPa;
+    let reached: MapPoint | null = null;
+    for (let k = 0; k < 6; k++) {
+      yield;
+      const middle = (below + above) / 2;
+      const tried = simulateCycle(engine, { rpm, manifoldPa: middle }, model);
+      if (tried.torqueNm < fullLoad.torqueNm) { below = middle; reached = { manifoldPa: middle, torqueNm: tried.torqueNm, fuelKgS: tried.fuelKgS }; }
+      else above = middle;
+    }
+    if (reached) points.push(reached);
+    break;
   }
   points.push({ manifoldPa: fullLoad.manifoldPa, torqueNm: fullLoad.torqueNm, fuelKgS: fullLoad.fuelKgS });
   return { rpm, points, fullLoad };
