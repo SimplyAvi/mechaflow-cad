@@ -2,7 +2,7 @@
  * it right and the body is measured again; and worn electrode caps left alone turn into weak welds. */
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
-import { advance, createSimulation, plantFigures } from './index';
+import { advance, createSimulation, plantFigures, type PlantDefinition } from './index';
 
 describe('quality checks', () => {
   // Intent: a quality check takes a bad body off the line to be put right, so it leaves the plant good, reworked.
@@ -44,5 +44,64 @@ describe('quality checks', () => {
     advance(sim, 2 * 3600);
     expect(sim.finished.length).toBeGreaterThan(madeInFirstHour + 40);
     expect(sim.stations.rework.reworked).toBeGreaterThan(reworkedInFirstHour);
+  });
+});
+
+// A weld cell that sometimes makes a weak weld, then a paint scan that looks only at the paint: a weak weld is inside
+// the joint, so the scan cannot see it and passes the body on.
+function weldThenScan(finds: string[]): PlantDefinition {
+  return {
+    id: 'weld-scan-sample',
+    name: 'Weld and paint scan',
+    summary: 'Welds a body, then scans its paint.',
+    product: { name: 'Body', unit: 'body', units: 'bodies', measure: 'count' },
+    taktSeconds: 60,
+    idealCycleSeconds: 55,
+    shiftSeconds: 8 * 3600,
+    shiftStart: { hour: 6, minute: 0 },
+    areas: [{ id: 'line', name: 'Line', does: 'Welds and scans bodies.' }],
+    buffers: [
+      { id: 'floors', name: 'Floor pressings', capacity: 40, measure: 'count', kind: 'rack', area: 'line' },
+      { id: 'welded', name: 'Welded bodies', capacity: 6, measure: 'count', kind: 'conveyor', area: 'line' },
+      { id: 'scanned', name: 'Scanned bodies', capacity: 100000, measure: 'count', kind: 'conveyor', area: 'line' },
+      { id: 'repair', name: 'Paint repair', capacity: 100000, measure: 'count', kind: 'conveyor', area: 'line' },
+    ],
+    sources: [{ id: 'press', name: 'Press shop', into: 'floors', quantity: 1, unitName: 'Floor' }],
+    stations: [
+      {
+        id: 'weld', name: 'Weld cell', area: 'line', kind: 'welding-cell', cycleSeconds: 55, does: 'Spot welds the body.',
+        inputs: [{ buffer: 'floors', take: 1 }], output: { buffer: 'welded', make: 1, unitName: 'Body' },
+        quality: { defectRate: 0.05, defect: 'Weak spot weld' },
+        equipment: [{ id: 'robots', name: '4 spot welding robots', kind: 'robot', does: 'Weld.', failureModes: [] }],
+      },
+      {
+        id: 'scan', name: 'Paint scan', area: 'line', kind: 'inspection-cell', cycleSeconds: 50, does: 'Scans the paint.',
+        inputs: [{ buffer: 'welded', take: 1 }], output: { buffer: 'scanned', make: 1, unitName: 'Body' }, reject: 'repair',
+        quality: { inspects: { detection: 1, checks: 'the paint finish', method: 'Deflectometry', finds } },
+        equipment: [{ id: 'cameras', name: 'Camera tunnel', kind: 'machine', does: 'Scan.', failureModes: [] }],
+      },
+    ],
+    sinks: ['scanned'],
+    people: [{ id: 'ana', name: 'Ana Ruiz', role: 'operator' }],
+  };
+}
+
+describe('what an inspection can see', () => {
+  // Intent: each quality gate in the car plant finds the defects its method can see, so a weak weld gets past a paint
+  // scan and is left for the checks after it.
+  it('passes a weak weld through a paint scan that looks for paint defects', () => {
+    const sim = createSimulation(weldThenScan(['Dirt or crater in the paint', 'Paint run or sag']), { seed: 7 });
+    advance(sim, 8 * 3600);
+    expect(sim.stations.weld.madeBad).toBeGreaterThan(0);
+    expect(sim.stations.scan.rejected).toBe(0);
+    expect(sim.finished.filter(item => !item.good).length).toBeGreaterThan(0);
+  });
+
+  it('rejects every weak weld when the inspection looks for it', () => {
+    const sim = createSimulation(weldThenScan(['Weak spot weld']), { seed: 7 });
+    advance(sim, 8 * 3600);
+    expect(sim.stations.scan.rejected).toBeGreaterThan(0);
+    expect(sim.finished.every(item => item.good)).toBe(true);
+    expect(sim.buffers.repair.units.every(unit => unit.defects.map(defect => defect.name).join() === 'Weak spot weld')).toBe(true);
   });
 });
