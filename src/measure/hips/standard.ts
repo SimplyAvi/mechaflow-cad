@@ -71,7 +71,7 @@ export const REPAIRS: Readonly<Record<AlertId, { shows: string; who: string; rep
   'tries': { shows: 'The tablet calls the overseer: the hips left the seat and came back, twice.', who: 'Overseer, then clinician', repair: 'Help the wearer rest. The clinician goes over the technique, or a stiffer band grade.' },
   'gave-way': { shows: 'The tablet calls the overseer: a knee bent fast while standing.', who: 'Overseer, then clinician', repair: 'Check on the wearer. The clinician decides whether to stand still in Steady.' },
   'cord-off': { shows: 'The tablet names the cord that carries nothing.', who: 'Technician', repair: 'Seat the rope back on its arcs, or replace the cord; then the self-check.' },
-  'cord-worn': { shows: 'The tablet asks for new bands.', who: 'Technician', repair: 'Replace both bands with the clinician’s grade; then the self-check.' },
+  'cord-worn': { shows: 'The tablet names the cord whose band is wearing, or both.', who: 'Technician', repair: 'Replace the band, or both, with the clinician’s grade; then the self-check.' },
   'strap-slip': { shows: 'The tablet names the cord that starts pulling late.', who: 'Overseer', repair: 'Refit the strap to its marks, seated.' },
   'breakaway': { shows: 'The tablet says which link opened.', who: 'Wearer or overseer', repair: 'Sit back with the legs stretched out and press the link closed. Twice in a day, the clinician looks at why.' },
   'let-go': { shows: 'The tablet says which cord was let go.', who: 'Wearer', repair: 'Sit back with the legs stretched out and hook the cord back on at the hip.' },

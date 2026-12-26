@@ -55,7 +55,7 @@ On the tablet, **Pressed by** says who is pressing, and each role makes only its
 | Two tries | The hips leave the seat and are back within 1.5 s, twice; the overseer is called | Overseer, then clinician | Help the wearer rest; the clinician goes over the technique or a stiffer grade |
 | Knee gave way | Standing, the trunk within 10° of upright, a knee bending past 10° at 35° a second; the overseer is called | Overseer, then clinician | Check on the wearer; the clinician decides on Steady standing still |
 | Cord carries nothing | A cord that should pull 40 N or more carries under 30% of it for 0.2 s | Technician | Seat the rope on its arcs or replace the cord; self-check |
-| Bands wearing | Both cords carry 30 to 80% of what they should for 0.2 s | Technician | Replace both bands with the grade's; self-check |
+| Band wearing, or a tube torn | A cord carries 30 to 80% of what it should for 0.2 s; each cord is judged on its own | Technician | Replace the band, or both, with the grade's; self-check |
 | Strap slipped | A cord starts pulling 2 cm or more later than fitted | Overseer | Refit the strap to its marks, seated |
 | Link opened | A breakaway link's switch | Wearer or overseer | Sit back, legs out, press the link closed |
 | Cord let go | A pull-tab's switch | Wearer | Sit back, legs out, hook the cord on |

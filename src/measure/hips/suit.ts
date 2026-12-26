@@ -46,8 +46,9 @@ export interface Cords {
 export type Event =
   | { at: number; kind: 'steady-on' | 'steady-off' | 'release' | 'rehook'; side: Side | null }
   | { at: number; kind: 'cord-snaps'; side: Side }
-  /** The band has lost this share of its stiffness, as rubber does with use and age. */
-  | { at: number; kind: 'cord-worn'; share: number }
+  /** A cord's band, or both, has lost this share of its stiffness, as rubber does with use and age, or as a torn tube
+   * takes away its share. */
+  | { at: number; kind: 'cord-worn'; side: Side | null; share: number }
   /** A strap has slipped this far down the limb, so the cord is this much longer before it pulls, m. */
   | { at: number; kind: 'strap-slip'; side: Side; by: number }
   | { at: number; kind: 'monitor-battery-low' | 'link-lost' }
@@ -68,11 +69,12 @@ export interface CordsNow {
   /** The band's stretch, m. */
   stretch: Pair;
   steady: [boolean, boolean];
-  /** What a technician must put right before the cords are as fitted again. */
-  worn: number; slip: Pair;
+  /** What a technician must put right before the cords are as fitted again: the share of each band's stiffness lost, and
+   * how far each strap has slipped, m. */
+  worn: Pair; slip: Pair;
 }
 
-export const cordsAtStart = (): CordsNow => ({ state: ['loose', 'loose'], tension: [0, 0], stretch: [0, 0], steady: [false, false], worn: 0, slip: [0, 0] });
+export const cordsAtStart = (): CordsNow => ({ state: ['loose', 'loose'], tension: [0, 0], stretch: [0, 0], steady: [false, false], worn: [0, 0], slip: [0, 0] });
 
 /** How far past its slack a cord's path may be and still be hooked back on by hand, m. */
 export const HOOK_ROOM_M = 0.005;
@@ -80,7 +82,7 @@ const slackOf = (cords: Cords, s: Pick<CordsNow, 'steady' | 'slip'>, i: Side) =>
 
 /** The cords at a moment: what the body's bends and what has been done to them make of each. Pure: each step from the last. */
 export function cordsStep(before: CordsNow, cords: Cords, length: Pair, t: number, events: readonly Event[]): CordsNow {
-  const s: CordsNow = { state: [...before.state], tension: [0, 0], stretch: [0, 0], steady: [...before.steady], worn: before.worn, slip: [...before.slip] };
+  const s: CordsNow = { state: [...before.state], tension: [0, 0], stretch: [0, 0], steady: [...before.steady], worn: [...before.worn], slip: [...before.slip] };
   for (const e of events) {
     if (Math.abs(e.at - t) > 0.005) continue;
     const sides = 'side' in e && e.side !== null ? [e.side] : SIDES;
@@ -91,13 +93,13 @@ export function cordsStep(before: CordsNow, cords: Cords, length: Pair, t: numbe
     // can give, which is why it is done with the legs stretched out.
     if (e.kind === 'rehook') for (const i of sides) if ((s.state[i] === 'released' || s.state[i] === 'open') && length[i] <= slackOf(cords, s, i) + HOOK_ROOM_M) s.state[i] = 'loose';
     if (e.kind === 'cord-snaps') s.state[e.side] = 'snapped';
-    if (e.kind === 'cord-worn') s.worn = e.share;
+    if (e.kind === 'cord-worn') for (const i of sides) s.worn[i] = e.share;
     if (e.kind === 'strap-slip') s.slip[e.side] = e.by;
-    if (e.kind === 'repaired') { s.worn = 0; s.slip = [0, 0]; s.state = s.state.map(x => x === 'snapped' ? 'loose' : x) as CordsNow['state']; }
+    if (e.kind === 'repaired') { s.worn = [0, 0]; s.slip = [0, 0]; s.state = s.state.map(x => x === 'snapped' ? 'loose' : x) as CordsNow['state']; }
   }
   for (const i of SIDES) {
     if (s.state[i] === 'released' || s.state[i] === 'open' || s.state[i] === 'snapped') continue;
-    const stiffness = (s.steady[i] ? cords.steadyStiffness : cords.stiffness) * (1 - s.worn);
+    const stiffness = (s.steady[i] ? cords.steadyStiffness : cords.stiffness) * (1 - s.worn[i]);
     const slack = slackOf(cords, s, i);
     const stretch = Math.max(0, length[i] - slack);
     // Shortening, the band pulls by its return share of what it pulled stretching at the same stretch: the two branches
@@ -154,7 +156,7 @@ export const TRY_S = 1.5, TRIES = 2;
 /** A cord is judged only while it should pull at least this much, N, and over at least this long, s: a moment's
  * disagreement as the band settles is not a fault. */
 export const JUDGE_N = 40, JUDGE_S = 0.2;
-/** A cord carrying under this share of what it should is off its arc or broken; both carrying under this share are wearing. */
+/** A cord carrying under this share of what it should is off its arc or broken; one carrying under this share is wearing. */
 export const OFF_SHARE = 0.3, WORN_SHARE = 0.8;
 /** A cord that starts pulling this much later than fitted has had its strap slip, m. */
 export const SLIP_M = 0.02;
@@ -165,13 +167,13 @@ export interface Watch {
   alerts: Alert[];
   /** When the hips last left the seat, and the tries in a row. */
   offAt: number | null; tries: number; standing: boolean;
-  /** Since when each cord has carried under its share, and both under the wearing share. */
-  offSince: [number | null, number | null]; wornSince: number | null;
+  /** Since when each cord has carried under its share, and under the wearing share. */
+  offSince: [number | null, number | null]; wornSince: [number | null, number | null];
 }
-export const watchAtStart = (): Watch => ({ alerts: [], offAt: null, tries: 0, standing: false, offSince: [null, null], wornSince: null });
+export const watchAtStart = (): Watch => ({ alerts: [], offAt: null, tries: 0, standing: false, offSince: [null, null], wornSince: [null, null] });
 
 export function watchStep(before: Watch, r: Reading): Watch {
-  const w: Watch = { ...before, alerts: [...before.alerts], offSince: [...before.offSince] };
+  const w: Watch = { ...before, alerts: [...before.alerts], offSince: [...before.offSince], wornSince: [...before.wornSince] };
   // What has been put right closes its alert before anything is raised, so a fault that comes back raises a new one. A closed
   // alert is replaced, not changed: each earlier moment keeps the alerts as they were then.
   const close = (shut: (alert: Alert) => boolean) => { w.alerts = w.alerts.map(a => a.closed === null && shut(a) ? { ...a, closed: r.t } : a); };
@@ -195,9 +197,11 @@ export function watchStep(before: Watch, r: Reading): Watch {
     w.offSince[i] = judged[i] && share[i]! < OFF_SHARE ? before.offSince[i] ?? r.t : null;
     if (w.offSince[i] !== null && r.t - w.offSince[i]! >= JUDGE_S) raise('cord-off', `The ${i === 0 ? 'left' : 'right'} cord is carrying nothing: it is off its arc or broken.`, false);
   }
-  const wearing = judged.every(Boolean) && share.every(x => x >= OFF_SHARE && x < WORN_SHARE);
-  w.wornSince = wearing ? before.wornSince ?? r.t : null;
-  if (w.wornSince !== null && r.t - w.wornSince >= JUDGE_S) raise('cord-worn', 'Both cords pull under four fifths of their fitting: the bands are wearing. Change them.', false);
+  // Each cord is judged on its own: one band torn or worn leaves that leg with less help than the other.
+  for (const i of SIDES) w.wornSince[i] = judged[i] && share[i]! >= OFF_SHARE && share[i]! < WORN_SHARE ? before.wornSince[i] ?? r.t : null;
+  const worn = SIDES.filter(i => w.wornSince[i] !== null && r.t - w.wornSince[i]! >= JUDGE_S);
+  if (worn.length === 2) raise('cord-worn', 'Both cords pull under four fifths of their fitting: the bands are wearing. Change them.', false);
+  else if (worn.length === 1) raise('cord-worn', `The ${worn[0] === 0 ? 'left' : 'right'} cord pulls under four fifths of its fitting: its band is wearing or a tube has torn. Change it.`, false);
   if (r.released.some(Boolean)) raise('let-go', `The ${r.released[0] && r.released[1] ? 'cords have' : r.released[0] ? 'left cord has' : 'right cord has'} been let go with the pull-tab. Hook back on with the legs stretched out.`, false);
   if (r.open.some(Boolean)) raise('breakaway', 'A breakaway link has opened: the cord was pulled past its limit. Hook it back with the legs stretched out.', false);
   if (r.late.some(x => x >= SLIP_M)) raise('strap-slip', 'A strap has slipped: the cord no longer starts pulling where it was fitted. Refit it.', false);

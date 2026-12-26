@@ -464,7 +464,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
     piece({ id: 'shank-cuff', name: 'Shank cuffs', role: 'Hold the cord’s end below the knee on a breakaway link.', where: 'High on the shank, above the shoe.', girthMm: shank.girthMm, forceN: cords.steadyBreakN, comfortN: COMFORT_N.shank, roomMm: CUFF_ROOM * s.shank.length * 1000 }),
   ];
 
-  const drills = drillsFor(worn, plan, drilled, cords, strength, runs.rise);
+  const drills = drillsFor(worn, plan, drilled, cords, tubes, strength, runs.rise);
   const ropeGrams = 2 * ropeMm / 1000 * gramsPerMetre(rope);
   const bandGrams = partOf(parts, 'bands').grams;
   return {
@@ -508,7 +508,7 @@ function watchBuckle(buckle: Buckle): Alert[] {
 interface DrilledMoves { rise: { path: Path; move: Move }; reach: { path: Path; move: Move }; fallBack: { path: Path; move: Move }; fallForward: { path: Path; move: Move } }
 
 /** What the monitor and the suit do when each thing goes wrong or is done, drilled on the wearer's own movements. */
-function drillsFor(worn: SideBody, plan: RisePlan, drilled: DrilledMoves, cords: Cords, strength: Strength, normal: Run): Drill[] {
+function drillsFor(worn: SideBody, plan: RisePlan, drilled: DrilledMoves, cords: Cords, tubes: number, strength: Strength, normal: Run): Drill[] {
   const off = plan.seatOff * plan.duration;
   const tryOnce = work(worn, stopPath(worn, plan, off + 0.15), plan.seat, 'try');
   const tries = { path: null, move: joined(tryOnce, tryOnce) };
@@ -517,7 +517,9 @@ function drillsFor(worn: SideBody, plan: RisePlan, drilled: DrilledMoves, cords:
   const plans: Plan[] = [
     { id: 'cord-off', label: 'A cord breaks', injected: 'The left cord breaks before the wearer stands up.', expected: 'The monitor names the cord while the wearer is still seated.', alert: 'cord-off', on: rise, events: [{ at: 0, kind: 'cord-snaps', side: 0 }], within: off,
       also: run => run.frames.find(f => f.alerts.some(a => a.id === 'cord-off'))!.sample.seated },
-    { id: 'cord-worn', label: 'The bands wear', injected: 'Both bands have lost three tenths of their stiffness.', expected: 'The monitor asks for new bands.', alert: 'cord-worn', on: rise, events: [{ at: 0, kind: 'cord-worn', share: 0.3 }], within: plan.duration },
+    { id: 'cord-worn', label: 'The bands wear', injected: 'Both bands have lost three tenths of their stiffness.', expected: 'The monitor asks for new bands.', alert: 'cord-worn', on: rise, events: [{ at: 0, kind: 'cord-worn', side: null, share: 0.3 }], within: plan.duration },
+    { id: 'tube-tears', label: 'A band’s tube tears', injected: `One of the left band’s ${tubes} tubes tears before the wearer stands up.`, expected: 'The monitor names the left cord and asks for a new band.', alert: 'cord-worn', on: rise, events: [{ at: 0, kind: 'cord-worn', side: 0, share: 1 / tubes }], within: plan.duration,
+      also: run => run.alerts.some(a => a.id === 'cord-worn' && a.text.startsWith('The left cord')) },
     { id: 'strap-slip', label: 'A strap slips', injected: 'The left shank cuff has slipped 30 mm down the shank.', expected: 'The monitor asks for the strap to be refitted.', alert: 'strap-slip', on: rise, events: [{ at: 0, kind: 'strap-slip', side: 0, by: 0.03 }], within: 0.05 },
     { id: 'breakaway', label: 'Reaching to the floor', injected: 'Seated, the wearer leans 70° forward to reach the floor.', expected: 'The links open before either cord pulls past their limit; the monitor says so.', alert: 'breakaway', on: reach, events: [], within: reach.move.duration,
       also: run => Math.max(...run.frames.map(f => Math.max(...f.tension))) <= cords.breakN },
