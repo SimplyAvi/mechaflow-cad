@@ -3,7 +3,8 @@
  * asked that it use no motors, low cable tension and light parts, stay out of the way, and follow how people stand up, so
  * that with some training the wearer gets up by themselves. */
 import { describe, expect, it } from 'vitest';
-import { WEARERS } from './design';
+import { itemById } from '../../library/catalog';
+import { gramsPerMetre, WEARERS } from './design';
 import { hipsStandard } from './standard';
 
 const standards = WEARERS.map(wearer => hipsStandard(wearer));
@@ -35,5 +36,18 @@ describe('the hip assist standard', () => {
   it('gives one design code to one wearer, and another to another', () => {
     expect(hipsStandard(WEARERS[1]).code).toBe(standards[1]!.code);
     expect(standards[0]!.code).not.toBe(standards[1]!.code);
+  });
+});
+
+describe('the suit’s rope', () => {
+  // A fixed bug: a rope whose library entry gave no weight put no mass on the worn body, and the suit passed its mass check.
+  const rope = itemById('cable-amsteel-blue-7-64')!;
+
+  it('weighs its rope by the weight a metre its library entry gives', () => {
+    expect(gramsPerMetre(rope)).toBeCloseTo(4.5, 9);
+  });
+
+  it('will not weigh a rope whose library entry gives no weight', () => {
+    expect(() => gramsPerMetre({ ...rope, facts: rope.facts!.filter(([name]) => name !== 'Weight') })).toThrow('AmSteel-Blue, 7/64 in gives no weight a metre');
   });
 });

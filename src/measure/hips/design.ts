@@ -12,6 +12,7 @@
  * Everything here is simulated. See docs/hips-assist-standard.md. */
 import { fits, reachOf, sectionOf, skeletonOf, type BodySize, type BodySkeleton } from '../../body/lifelike/body';
 import { items, type LibraryItem } from '../../library/catalog';
+import { ropeKgPerMetre } from '../arm/machine';
 import { blendPath, fallPath, rise, riseTilts, sideBody, sit, standardPlan, stopPath, stretchPath, work, type Move, type MoveSample, type RisePlan, type SideBody } from './rise';
 import { bendsOf, fittedPull, giveWay, peakEffort, peakPull, simulate, type Buckle, type Run, type Strength } from './sim';
 import { lengthening, watchAtStart, watchStep, type Alert, type AlertId, type Cords, type CordsNow, type Event, type Levers } from './suit';
@@ -163,18 +164,25 @@ const CUFF_ROOM = 0.45;
 const widthFor = (forceN: number, girthMm: number) => Math.ceil(forceN / (PRESSURE_KPA * 1e3 * girthMm / 2e3) * 1e3 / 10 - 1e-9) * 10;
 const pressureOf = (forceN: number, girthMm: number, widthMm: number) => forceN / ((girthMm / 2e3) * (widthMm / 1e3)) / 1e3;
 
-export interface Part { name: string; grams: number; basis: string; on: 'pelvis' | 'trunk' | 'thigh' | 'shank' }
+export type PartId = 'harness' | 'panel' | 'belt' | 'hip-frames' | 'knee-frames' | 'thigh-cuffs' | 'shank-cuffs' | 'ropes' | 'bands';
+export interface Part { id: PartId; name: string; grams: number; basis: string; on: 'pelvis' | 'trunk' | 'thigh' | 'shank' }
+
+function partOf(parts: readonly Part[], id: PartId): Part {
+  const part = parts.find(p => p.id === id);
+  if (!part) throw new Error(`The suit's parts hold no ${id}.`);
+  return part;
+}
 
 /** The suit's parts other than its cords, g: estimates for passive-suit parts of their kind, to be replaced by the weighed
  * parts. Kong et al.'s (2026) passive suit of bands and plastic struts weighed 970 g. */
 const FRAME_PARTS: readonly Part[] = [
-  { name: 'Chest harness with the monitor', grams: 200, on: 'trunk', basis: 'Estimate: a 50 mm chest band, two padded shoulder straps, and a 40 g monitor on a coin cell.' },
-  { name: 'Back panel with the cords’ channels', grams: 150, on: 'trunk', basis: 'Estimate: a flexible polymer strip with two low channels, clipped to the harness and the belt.' },
-  { name: 'Hip belt with the slides and pull-tabs', grams: 300, on: 'pelvis', basis: 'Estimate: a padded belt, a Rise–Steady slide and a pull-tab beside each hip.' },
-  { name: 'Two hip frames', grams: 240, on: 'thigh', basis: 'Estimate: 120 g each, a hinged glass-filled nylon frame with its arc.' },
-  { name: 'Two knee frames', grams: 300, on: 'thigh', basis: 'Estimate: 150 g each, a hinged frame with its arc and a telescoping bar to the hip frame. Half rides on the thigh, half on the shank.' },
-  { name: 'Two thigh cuffs', grams: 160, on: 'thigh', basis: 'Estimate: 80 g each.' },
-  { name: 'Two shank cuffs with breakaway links', grams: 160, on: 'shank', basis: 'Estimate: 80 g each, with a magnetic breakaway link.' },
+  { id: 'harness', name: 'Chest harness with the monitor', grams: 200, on: 'trunk', basis: 'Estimate: a 50 mm chest band, two padded shoulder straps, and a 40 g monitor on a coin cell.' },
+  { id: 'panel', name: 'Back panel with the cords’ channels', grams: 150, on: 'trunk', basis: 'Estimate: a flexible polymer strip with two low channels, clipped to the harness and the belt.' },
+  { id: 'belt', name: 'Hip belt with the slides and pull-tabs', grams: 300, on: 'pelvis', basis: 'Estimate: a padded belt, a Rise–Steady slide and a pull-tab beside each hip.' },
+  { id: 'hip-frames', name: 'Two hip frames', grams: 240, on: 'thigh', basis: 'Estimate: 120 g each, a hinged glass-filled nylon frame with its arc.' },
+  { id: 'knee-frames', name: 'Two knee frames', grams: 300, on: 'thigh', basis: 'Estimate: 150 g each, a hinged frame with its arc and a telescoping bar to the hip frame. Half rides on the thigh, half on the shank.' },
+  { id: 'thigh-cuffs', name: 'Two thigh cuffs', grams: 160, on: 'thigh', basis: 'Estimate: 80 g each.' },
+  { id: 'shank-cuffs', name: 'Two shank cuffs with breakaway links', grams: 160, on: 'shank', basis: 'Estimate: 80 g each, with a magnetic breakaway link.' },
 ];
 
 /* ---- The design ---- */
@@ -260,7 +268,7 @@ function wearing(body: SideBody, parts: readonly Part[], behindHip: number): Sid
   for (const name of ['pelvis', 'trunk', 'thigh', 'shank'] as const) {
     let grams = parts.filter(p => p.on === name).reduce((sum, p) => sum + p.grams, 0);
     // Half the knee frames ride on the shank.
-    const knee = parts.find(p => p.name.startsWith('Two knee frames'))?.grams ?? 0;
+    const knee = partOf(parts, 'knee-frames').grams;
     if (name === 'thigh') grams -= knee / 2;
     if (name === 'shank') grams += knee / 2;
     if (grams <= 0) continue;
@@ -275,7 +283,12 @@ function wearing(body: SideBody, parts: readonly Part[], behindHip: number): Sid
 const peak = (move: Move, key: 'kneeMoment' | 'hipMoment' | 'lumbarMoment') => Math.max(...move.samples.map(s => s[key]));
 const balancedOf = (body: SideBody, move: Move) => move.samples.filter(s => !s.seated).every(s => s.pressure > body.foot.heel && s.pressure < body.foot.toe);
 const lengthOf = (levers: Levers, s: Pick<MoveSample, 'lumbar' | 'hip' | 'knee'>) => lengthening(levers, bendsOf(s));
-const gramsPerMetre = (item: LibraryItem) => Number(/([\d.]+) g per metre/.exec(item.facts?.find(([k]) => k === 'Weight')?.[1] ?? '')?.[1] ?? 0);
+/** A rope's mass a metre, g, from its library entry. One without a weight would put no mass on the worn body. */
+export function gramsPerMetre(item: LibraryItem): number {
+  const kg = ropeKgPerMetre(item);
+  if (kg === null) throw new Error(`${item.designation} gives no weight a metre, so the suit's mass cannot be worked out.`);
+  return kg * 1000;
+}
 
 /** The cords for a technique: loose through walking, pulling at most the cap at the deepest bend of standing up or sitting
  * down, and the Steady band as given. */
@@ -328,8 +341,8 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   const tubesFor = (limitN: number) => Math.ceil(limitN / TUBE.maxStrain / (TUBE.modulusMPa * Math.PI * (TUBE.outerMm ** 2 - TUBE.boreMm ** 2) / 4) - 1e-9);
   const tubes = tubesFor(BREAK_N);
   const cordParts = (restMm: number, steadyRestMm: number, steadyTubes = tubes): Part[] => [
-    { name: `Two ropes, ${rope.designation}`, grams: Math.round(2 * ropeMm / 1000 * gramsPerMetre(rope)), on: 'trunk', basis: 'The maker’s mass a metre, over each rope’s run from the harness to the shank cuff.' },
-    { name: 'Four latex bands', grams: Math.round(2 * (tubes * restMm + steadyTubes * steadyRestMm) / 1000 * TUBE.gPerM), on: 'trunk', basis: 'The tubing’s mass a metre (Perry and Rathod 2019) over each band’s tubes and length.' },
+    { id: 'ropes', name: `Two ropes, ${rope.designation}`, grams: Math.round(2 * ropeMm / 1000 * gramsPerMetre(rope)), on: 'trunk', basis: 'The maker’s mass a metre, over each rope’s run from the harness to the shank cuff.' },
+    { id: 'bands', name: 'Four latex bands', grams: Math.round(2 * (tubes * restMm + steadyTubes * steadyRestMm) / 1000 * TUBE.gPerM), on: 'trunk', basis: 'The tubing’s mass a metre (Perry and Rathod 2019) over each band’s tubes and length.' },
   ];
   // A first guess of the bands' lengths for the worn body's mass; they are worked out below and the body worn again.
   let parts = [...FRAME_PARTS, ...cordParts(200, 40)];
@@ -453,7 +466,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
 
   const drills = drillsFor(worn, plan, moves.rise, cords, strength, runs.rise);
   const ropeGrams = 2 * ropeMm / 1000 * gramsPerMetre(rope);
-  const bandGrams = parts.find(p => p.name === 'Four latex bands')!.grams;
+  const bandGrams = partOf(parts, 'bands').grams;
   return {
     wearer, skeleton, body, worn, size, usual, study: tried.map(x => x.tried), technique, plan, levers, hipLeverLimit, cords,
     band: { tubes, steadyTubes: tubesFor(cords.steadyBreakN), restMm: restOf(cords.stiffness, cords.breakN), steadyRestMm: restOf(cords.steadyStiffness, cords.steadyBreakN), grams: bandGrams },
