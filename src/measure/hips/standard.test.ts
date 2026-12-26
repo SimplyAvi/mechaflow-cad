@@ -51,3 +51,26 @@ describe('the suit’s rope', () => {
     expect(() => gramsPerMetre({ ...rope, facts: rope.facts!.filter(([name]) => name !== 'Weight') })).toThrow('AmSteel-Blue, 7/64 in gives no weight a metre');
   });
 });
+
+describe('sitting hooked on', () => {
+  // A fixed bug: nothing checked what the straps press while the wearer sits upright with the cords hooked on, which lasts
+  // as long as they sit, though a band round the waist is tolerated all day at only 4.2 kPa (Lee et al. 2020).
+  const standard = standards[1]!;
+  const shank = standard.design.fitting.find(piece => piece.id === 'shank-cuff')!;
+
+  it('checks each strap’s pressure seated', () => {
+    expect(standard.checks.filter(check => check.id.startsWith('seated-')).map(check => check.id)).toEqual(['seated-hip-belt', 'seated-thigh-cuff', 'seated-shank-cuff']);
+  });
+
+  it('loads the shank cuff with one cord’s seated pull, over its half girth', () => {
+    // One cord ends at each shank cuff, and a strap's force is taken over half its girth.
+    expect(shank.seatedN).toBeCloseTo(standard.design.pulls.seated, 9);
+    expect(shank.seatedKPa).toBeCloseTo(standard.design.pulls.seated / ((shank.girthMm! / 2) * shank.widthMm!) * 1000, 9);
+  });
+
+  it('has the wearer pull the tabs to sit a while, as the straps press over the all-day figure', () => {
+    expect(shank.seatedKPa).toBeGreaterThan(4.2);
+    const fitting = standard.steps.find(step => step.id === 'fitting')!;
+    expect(fitting.decided).toContainEqual({ label: 'Sitting hooked on', value: { text: 'Only to stand up, or just after sitting down; to sit a while, the wearer pulls the tabs' } });
+  });
+});
