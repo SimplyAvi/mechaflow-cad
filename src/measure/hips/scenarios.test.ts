@@ -2,7 +2,7 @@
  * gets up by themselves with no motor: the cords are hooked on by hand, which only works while they are loose. */
 import { describe, expect, it } from 'vitest';
 import { WEARERS, hipsDesign } from './design';
-import { LEAD_S, play, refusedHook, shownAt, type ScenarioId } from './scenarios';
+import { LEAD_S, play, refusedHook, scenariosOf, shownAt, type ScenarioId } from './scenarios';
 
 const design = hipsDesign(WEARERS[1]);
 
@@ -91,5 +91,9 @@ describe('a knee giving way', () => {
   it('calls the overseer in Steady and in Rise, and raises nothing without the suit', () => {
     const raised = (id: ScenarioId) => play(design, id).frames.at(-1)!.alerts.map(a => a.id);
     expect([raised('knee-gives'), raised('knee-gives-rise'), raised('knee-gives-bare')]).toEqual([['gave-way'], ['gave-way'], []]);
+  });
+
+  it('is shown without the suit only in the scenario without it', () => {
+    expect(scenariosOf(design).filter(item => !item.suit).map(item => item.id)).toEqual(['knee-gives-bare']);
   });
 });

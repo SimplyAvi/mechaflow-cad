@@ -13,7 +13,7 @@ describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))
 
   // The captain: "make sure the stuff isn't in the way".
   it('leaves the seat free: seated on the front of the chair, nothing of the suit is between the wearer and the seat', () => {
-    const suit = wornAt(design, seated, [0, 0], ['loose', 'loose'], true);
+    const suit = wornAt(design, seated, [0, 0], ['loose', 'loose'], { chair: true, suit: true });
     const seat = suit.boxes.find(box => box.id === 'chair-seat')!;
     const top = seat.at[2] + seat.sizeMm[2] / 2, front = seat.at[0] + seat.sizeMm[0] / 2, back = seat.at[0] - seat.sizeMm[0] / 2;
     const over = [...suit.lines.flatMap(item => item.points), ...suit.boxes.filter(box => box.kind === 'part').map(box => box.at)]
@@ -24,7 +24,7 @@ describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))
   });
 
   it('leaves the front and top of the thighs to the hands: every cord and frame runs outside the thigh', () => {
-    const suit = wornAt(design, standing, [0, 0], ['loose', 'loose'], false);
+    const suit = wornAt(design, standing, [0, 0], ['loose', 'loose'], { chair: false, suit: true });
     const thigh = sectionOf(design.skeleton, 'thigh');
     const outside = Math.abs(thigh.atMm[1]) + thigh.widthMm / 2;
     // Where each cord and frame crosses the height of the thigh's widest cut.
@@ -39,8 +39,17 @@ describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))
     for (const y of crossing) expect(Math.abs(y)).toBeGreaterThan(outside);
   });
 
+  // A fixed bug: the scenario of a knee giving way without the suit drew the suit on the body.
+  it('draws only the body and the chair where no suit is worn', () => {
+    const bare = wornAt(design, standing, [0, 0], ['loose', 'loose'], { chair: true, suit: false });
+    expect([bare.lines.length, bare.labels.length]).toEqual([0, 0]);
+    const ids = bare.boxes.map(box => box.id);
+    expect(ids).toContain('chair-seat');
+    expect(ids.filter(id => !id.startsWith('chair-'))).toEqual([]);
+  });
+
   it('draws each cord lengthening seated by what the standard reckons: its levers times the joints’ bends', () => {
-    const drawn = (sample: typeof seated) => length(line(wornAt(design, sample, [0, 0], ['loose', 'loose'], false), 'cord-L').points);
+    const drawn = (sample: typeof seated) => length(line(wornAt(design, sample, [0, 0], ['loose', 'loose'], { chair: false, suit: true }), 'cord-L').points);
     const { lumbar, hip, knee } = design.levers;
     const expected = (lumbar * seated.lumbar + hip * seated.hip + knee * seated.knee) * 1000;
     expect(Math.abs(drawn(seated) - drawn(standing) - expected)).toBeLessThan(0.01 * expected);

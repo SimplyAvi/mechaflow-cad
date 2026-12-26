@@ -116,6 +116,7 @@ const middling: Step = {
     await scenario(tablet).selectOption('knee-gives-bare');
     await toEnd(tablet);
     await expect(tablet).toContainText('No alerts.');
+    await expect(tablet.getByRole('definition').first()).toHaveText('Not worn in this scenario');
     await page.screenshot({ path: context.outputPath('hips-knee-no-suit.png') });
 
     // Training, then standing up without the suit.

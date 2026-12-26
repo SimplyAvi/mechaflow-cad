@@ -58,8 +58,9 @@ function arc(hinge: Vec3, from: Vec3, to: Vec3, count = 10): Vec3[] {
   });
 }
 
-/** The suit and the chair on the wearer at a moment of a movement, with each cord's pull and state. */
-export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, state: readonly [CordState, CordState], chair: boolean): WornSuit {
+/** The suit and the chair on the wearer at a moment of a movement, with each cord's pull and state. A scenario may leave
+ * out the chair, or the suit, which leaves the body as it is. */
+export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, state: readonly [CordState, CordState], scene: { chair: boolean; suit: boolean }): WornSuit {
   const { skeleton, worn, levers, plan } = design;
   const pose = poseAt(worn, sample);
   const frames: Matrix4[] = bodyFrames(skeleton, pose);
@@ -139,19 +140,20 @@ export function wornAt(design: HipsDesign, sample: MoveSample, tension: Pair, st
   labels.push({ text: 'Chest harness and monitor', at: onTrunk([chestFront, 0, chest.atMm[2] + 40]) });
   labels.push({ text: 'Hip belt, slides and tabs', at: onTrunk([belt.atMm[0] + belt.depthMm / 2, belt.widthMm / 2, belt.atMm[2] + 30]) });
 
-  if (chair) {
+  const chair: WornBox[] = [];
+  if (scene.chair) {
     // The chair the wearer stands up from, at the plan's height: they sit on its front, as they are taught to, so the thighs
     // leave the seat short of the knees. Its arms are the standard's gap apart.
     const seatZ = plan.seat * 1000, seatedHip = design.moves.rise.samples[0]!.points.hip;
     const front = seatedHip[0] * 1000 + SEAT_AHEAD_MM, back = front - SEAT_DEPTH_MM;
     const depth = front - back, mid = (front + back) / 2, gap = ARMREST_GAP_MM / 2;
-    boxes.push({ id: 'chair-seat', kind: 'chair', at: [mid, 0, seatZ - 20], sizeMm: [depth, 2 * gap, 40] });
-    boxes.push({ id: 'chair-back', kind: 'chair', at: [back - 15, 0, seatZ + 260], sizeMm: [30, 2 * gap, 520] });
+    chair.push({ id: 'chair-seat', kind: 'chair', at: [mid, 0, seatZ - 20], sizeMm: [depth, 2 * gap, 40] });
+    chair.push({ id: 'chair-back', kind: 'chair', at: [back - 15, 0, seatZ + 260], sizeMm: [30, 2 * gap, 520] });
     for (const y of [-1, 1]) {
-      boxes.push({ id: `chair-arm-${y}`, kind: 'chair', at: [mid - 0.1 * depth, y * (gap + 25), seatZ + 220], sizeMm: [0.8 * depth, 50, 30] });
-      boxes.push({ id: `chair-arm-post-${y}`, kind: 'chair', at: [mid + 0.25 * depth, y * (gap + 25), seatZ + 110], sizeMm: [30, 30, 220] });
-      for (const x of [back + 20, front - 20]) boxes.push({ id: `chair-leg-${y}-${Math.round(x)}`, kind: 'chair', at: [x, y * (gap - 20), (seatZ - 40) / 2], sizeMm: [30, 30, seatZ - 40] });
+      chair.push({ id: `chair-arm-${y}`, kind: 'chair', at: [mid - 0.1 * depth, y * (gap + 25), seatZ + 220], sizeMm: [0.8 * depth, 50, 30] });
+      chair.push({ id: `chair-arm-post-${y}`, kind: 'chair', at: [mid + 0.25 * depth, y * (gap + 25), seatZ + 110], sizeMm: [30, 30, 220] });
+      for (const x of [back + 20, front - 20]) chair.push({ id: `chair-leg-${y}-${Math.round(x)}`, kind: 'chair', at: [x, y * (gap - 20), (seatZ - 40) / 2], sizeMm: [30, 30, seatZ - 40] });
     }
   }
-  return { pose, lines, boxes, labels };
+  return scene.suit ? { pose, lines, boxes: [...boxes, ...chair], labels } : { pose, lines: [], boxes: chair, labels: [] };
 }

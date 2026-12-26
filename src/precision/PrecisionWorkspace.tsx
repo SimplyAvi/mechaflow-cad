@@ -1236,7 +1236,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const hipsShown = hipsRun.shown;
   const hipsView = useMemo(() => hipsDesign && hipsShown ? {
     size: { heightMm: hipsDesign.wearer.heightMm, massKg: hipsDesign.wearer.massKg },
-    suit: wornAt(hipsDesign, hipsShown.sample, hipsShown.tension, hipsShown.state, hipsRun.played?.scenario.chair ?? true),
+    suit: wornAt(hipsDesign, hipsShown.sample, hipsShown.tension, hipsShown.state, hipsRun.played?.scenario ?? { chair: true, suit: true }),
     opacity: hipsSeeThrough ? 0.35 : 1,
   } : null, [hipsDesign, hipsShown, hipsRun.played, hipsSeeThrough]);
   const showHips = useEffectEvent(() => scene.current?.setHips(hipsView));

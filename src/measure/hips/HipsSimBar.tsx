@@ -53,10 +53,13 @@ export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, r
     </div>
 
     <dl className="hips-bar-cords" aria-label="The cords now">
-      {(['Left', 'Right'] as const).map((side, i) => <div key={side} data-state={shown.state[i]}>
+      {scenario.suit ? (['Left', 'Right'] as const).map((side, i) => <div key={side} data-state={shown.state[i]}>
         <dt>{side} cord</dt>
         <dd>{CORD_WORDS[shown.state[i]!]}, {Math.round(shown.tension[i]!)} N</dd>
-      </div>)}
+      </div>) : <div>
+        <dt>The suit</dt>
+        <dd>Not worn in this scenario</dd>
+      </div>}
       <div>
         <dt>Their own strength</dt>
         <dd>{strengthWords(shown)}</dd>
