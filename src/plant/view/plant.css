@@ -71,7 +71,9 @@
 .plant-intro button { min-height: 28px; padding: 2px 6px; }
 
 .plant-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 12px; padding: 12px; min-height: 0; }
-.plant-floor-area, .plant-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
+/* Positioned, so an absolutely placed child such as a visually hidden heading scrolls and clips with its column
+   instead of stretching the page past the window. */
+.plant-floor-area, .plant-side { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
 @media (max-width: 900px) {
   .plant-app { height: auto; }
   .plant-main { grid-template-columns: minmax(0, 1fr); }

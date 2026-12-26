@@ -60,6 +60,9 @@ export const plant: Journey = {
         ]) {
           await expect(station(page, name)).toBeVisible();
         }
+        // The long floor map scrolls inside its own column. The page never scrolls, which would push the header and
+        // controls off the top over an empty band (seen on the nine-shop map).
+        expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), 'page height past the window').toBe(0);
         await expect(page.getByRole('combobox', { name: 'Acting as' })).toHaveValue('luis');
         await expect(guidance(page).getByRole('heading', { level: 2 })).toHaveText(/^The plant is running/);
       },
