@@ -12,11 +12,7 @@ export interface HipsRun { scenario: ScenarioId; presses: readonly Press[]; seco
 const NOTHING_PRESSED: readonly Press[] = [];
 const atStart = (scenario: ScenarioId): HipsRun => ({ scenario, presses: NOTHING_PRESSED, seconds: 0, playing: false });
 
-/** An alert stays open on the tablet until a technician signs off a repair after it. */
-export function openAlerts(shown: Shown, presses: readonly Press[]): Alert[] {
-  const signed = presses.filter(p => p.kind === 'repaired' && p.at <= shown.t).map(p => p.at);
-  return shown.alerts.filter(alert => !signed.some(at => at >= alert.t));
-}
+export const openAlerts = (shown: Shown): Alert[] => shown.alerts.filter(alert => alert.closed === null);
 
 /** The standard's design for a wearer, worked out after the view has drawn, so that choosing a wearer says it is working
  * first: it takes about a second. */
@@ -63,7 +59,7 @@ export function useHipsRun(design: HipsDesign | null) {
 
   return {
     run, played, shown,
-    open: shown && run ? openAlerts(shown, run.presses) : [],
+    open: shown ? openAlerts(shown) : [],
     choose: (id: ScenarioId, playing = false) => update(() => ({ ...atStart(id), playing })),
     seek: (seconds: number) => update(current => ({ ...current, seconds: Math.max(0, Math.min(duration, seconds)), playing: false })),
     setPlaying: (on: boolean) => update(current => ({ ...current, playing: on, seconds: on && current.seconds >= duration ? 0 : current.seconds })),

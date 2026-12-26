@@ -244,7 +244,7 @@ export const hipsAssist: Actions = {
     },
     check: async ({ page, expect }) => {
       await expect(alerts(page)).toContainText('The left cord is carrying nothing');
-      await expect(alerts(page)).toContainText('repaired');
+      await expect(alerts(page)).toContainText('signed off');
       await expect(tablet(page).getByRole('button', { name: 'Sign off the repair' })).toBeDisabled();
     },
   },

@@ -55,7 +55,7 @@ export function simulate(move: Move, cords: Cords, strength: Strength, events: r
     const open: [boolean, boolean] = [now.state[0] === 'open', now.state[1] === 'open'];
     const expected = SIDES.map(i => released[i] || open[i] ? 0 : fittedPull(cords, length, now.steady[i])) as Pair;
     watch = watchStep(watch, { t, trunk: sample.trunk, trunkRate: sample.trunkRate, knee: sample.knee, kneeRate: sample.kneeRate, hipsOnSeat: sample.seated,
-      tension: now.tension, expected, late: now.slip, released, open, battery, link });
+      tension: now.tension, expected, late: now.slip, released, open, battery, link, repaired: events.some(e => e.kind === 'repaired' && Math.abs(e.at - t) <= 0.005) });
     frames.push({
       t, sample, tension: now.tension, state: now.state, assist,
       effort: { knee: (sample.kneeMoment - assist.knee) / strength.knee, hip: (sample.hipMoment - assist.hip) / strength.hip, back: (sample.lumbarMoment - assist.back) / strength.back },

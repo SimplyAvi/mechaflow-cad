@@ -60,7 +60,7 @@ The wearer controls the suit with their own hands and body. The slides and tabs 
 | Coin cell low | 10% left | Wearer or overseer | Change the cell; the cords work without it |
 | Tablet out of touch | The link drops | Overseer | Bring the tablet in range; the cords work without it |
 
-A cord hooks back on only while its path is within 5 mm of its slack: hooking it on under pull takes more than hands can give. After a fault, only a technician's sign-off clears it, once the self-check passes. Standing up and sitting down the taught way raise no alert, so an overseer is never called for nothing.
+A cord hooks back on only while its path is within 5 mm of its slack: hooking it on under pull takes more than hands can give. A cord let go, or whose link opened, closes its alert once it is hooked back on. Any other alert stays open until a technician signs off the repair, once the self-check passes; the sign-off hooks no cord on. A fault that comes back raises its alert again. Standing up and sitting down the taught way raise no alert, so an overseer is never called for nothing.
 
 ## The simulated wearers
 

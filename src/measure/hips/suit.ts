@@ -51,7 +51,9 @@ export type Event =
   /** A strap has slipped this far down the limb, so the cord is this much longer before it pulls, m. */
   | { at: number; kind: 'strap-slip'; side: Side; by: number }
   | { at: number; kind: 'monitor-battery-low' | 'link-lost' }
-  /** A technician has put it right and checked it: the cords as fitted, the monitor's battery and link back. */
+  /** A technician signs off a repair once the self-check passes: worn bands and a broken cord replaced, a slipped strap
+   * refitted, the monitor's coin cell and link back. A cord let go, or whose link opened, is hooked back on by hand: the
+   * sign-off leaves it as it is. */
   | { at: number; kind: 'repaired' };
 
 /** Each cord's state at a moment. */
@@ -83,14 +85,15 @@ export function cordsStep(before: CordsNow, cords: Cords, length: Pair, t: numbe
     if (Math.abs(e.at - t) > 0.005) continue;
     const sides = 'side' in e && e.side !== null ? [e.side] : SIDES;
     if (e.kind === 'steady-on' || e.kind === 'steady-off') for (const i of sides) s.steady[i] = e.kind === 'steady-on';
-    if (e.kind === 'release') for (const i of sides) s.state[i] = 'released';
+    // A broken cord has nothing left to let go.
+    if (e.kind === 'release') for (const i of sides) if (s.state[i] !== 'snapped') s.state[i] = 'released';
     // A cord hooks back on only while its path is no longer than its slack: hooking it under pull takes more than hands
     // can give, which is why it is done with the legs stretched out.
     if (e.kind === 'rehook') for (const i of sides) if ((s.state[i] === 'released' || s.state[i] === 'open') && length[i] <= slackOf(cords, s, i) + HOOK_ROOM_M) s.state[i] = 'loose';
     if (e.kind === 'cord-snaps') s.state[e.side] = 'snapped';
     if (e.kind === 'cord-worn') s.worn = e.share;
     if (e.kind === 'strap-slip') s.slip[e.side] = e.by;
-    if (e.kind === 'repaired') { s.worn = 0; s.slip = [0, 0]; s.state = s.state.map(x => x === 'snapped' || x === 'open' || x === 'released' ? 'loose' : x) as CordsNow['state']; }
+    if (e.kind === 'repaired') { s.worn = 0; s.slip = [0, 0]; s.state = s.state.map(x => x === 'snapped' ? 'loose' : x) as CordsNow['state']; }
   }
   for (const i of SIDES) {
     if (s.state[i] === 'released' || s.state[i] === 'open' || s.state[i] === 'snapped') continue;
@@ -112,7 +115,16 @@ export function cordsStep(before: CordsNow, cords: Cords, length: Pair, t: numbe
 /* ---- The monitor: what it watches and tells the tablet ---- */
 
 export type AlertId = 'fall' | 'tries' | 'gave-way' | 'cord-off' | 'cord-worn' | 'strap-slip' | 'breakaway' | 'let-go' | 'monitor-battery' | 'link-lost';
-export interface Alert { t: number; id: AlertId; text: string; /** Whether the overseer is called to the wearer, not only told. */ call: boolean }
+export interface Alert {
+  t: number; id: AlertId; text: string;
+  /** Whether the overseer is called to the wearer, not only told. */
+  call: boolean;
+  /** When it closed, s, or null while it is open. */
+  closed: number | null;
+}
+/** These close once no cord is let go, or no link open: the cords hooked back on by hand. Every other alert closes when a
+ * technician signs off a repair. */
+export const HOOKED_ON_CLOSES: readonly AlertId[] = ['let-go', 'breakaway'];
 
 /** What the monitor reads at a moment: its chest unit's tilt and turn rate, each knee's bend and rate from the thigh and
  * shank units, whether the hips are on the seat (the thigh units' angle and the jolt of sitting), each cord's strain gauge,
@@ -127,6 +139,8 @@ export interface Reading {
   /** Each pull-tab's and breakaway link's switch: let go, or open. */
   released: [boolean, boolean]; open: [boolean, boolean];
   battery: number; link: boolean;
+  /** Whether a technician signs off a repair at this moment, from the tablet. */
+  repaired: boolean;
 }
 
 /** A fall: the trunk turning this fast, or tipped this far back or forward, with the hips off the seat. */
@@ -158,7 +172,13 @@ export const watchAtStart = (): Watch => ({ alerts: [], offAt: null, tries: 0, s
 
 export function watchStep(before: Watch, r: Reading): Watch {
   const w: Watch = { ...before, alerts: [...before.alerts], offSince: [...before.offSince] };
-  const raise = (id: AlertId, text: string, call: boolean) => { if (!w.alerts.some(a => a.id === id)) w.alerts.push({ t: r.t, id, text, call }); };
+  // What has been put right closes its alert before anything is raised, so a fault that comes back raises a new one. A closed
+  // alert is replaced, not changed: each earlier moment keeps the alerts as they were then.
+  const close = (shut: (alert: Alert) => boolean) => { w.alerts = w.alerts.map(a => a.closed === null && shut(a) ? { ...a, closed: r.t } : a); };
+  if (!r.released.some(Boolean)) close(a => a.id === 'let-go');
+  if (!r.open.some(Boolean)) close(a => a.id === 'breakaway');
+  if (r.repaired) close(a => !HOOKED_ON_CLOSES.includes(a.id));
+  const raise = (id: AlertId, text: string, call: boolean) => { if (!w.alerts.some(a => a.id === id && a.closed === null)) w.alerts.push({ t: r.t, id, text, call, closed: null }); };
   if (!r.hipsOnSeat && (Math.abs(r.trunkRate) > FALL_RATE || r.trunk < FALL_BACK || r.trunk > FALL_FORWARD)) raise('fall', 'A fall: go to the wearer.', true);
   const standingNow = !r.hipsOnSeat && r.knee < 8 * DEG;
   if (standingNow) { w.standing = true; w.tries = 0; w.offAt = null; }

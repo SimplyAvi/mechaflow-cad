@@ -442,7 +442,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   let watch = watchAtStart();
   buckle.steady.frames.forEach((f, i, all) => {
     const rate = i ? (f.knee - all[i - 1]!.knee) / (f.t - all[i - 1]!.t) : 0;
-    watch = watchStep(watch, { t: f.t, trunk: 0, trunkRate: 0, knee: f.knee, kneeRate: rate, hipsOnSeat: false, tension: [f.tension, f.tension], expected: [f.tension, f.tension], late: [0, 0], released: [false, false], open: [false, false], battery: 0.8, link: true });
+    watch = watchStep(watch, { t: f.t, trunk: 0, trunkRate: 0, knee: f.knee, kneeRate: rate, hipsOnSeat: false, tension: [f.tension, f.tension], expected: [f.tension, f.tension], late: [0, 0], released: [false, false], open: [false, false], battery: 0.8, link: true, repaired: false });
   });
 
   // The low back's moment at its peak and the share the cords carry then.

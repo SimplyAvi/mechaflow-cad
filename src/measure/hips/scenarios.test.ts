@@ -44,3 +44,32 @@ describe('a fall', () => {
     expect([shown('stand-up'), shown('knee-gives')]).toEqual([true, true]);
   });
 });
+
+describe('the tablet’s alerts', () => {
+  const ofId = (frame: { alerts: { id: string; t: number; closed: number | null }[] }, id: string) => frame.alerts.filter(a => a.id === id).map(a => ({ t: a.t, closed: a.closed }));
+
+  // A fixed bug: a cord hooked back on left its let-go alert open, and pulling the tabs again raised nothing new.
+  it('closes the let-go alert when the cords are hooked back on, and raises a new one when the tabs are pulled again', () => {
+    const hooked = play(design, 'hook-on').frames.find(f => f.state[0] !== 'released')!.t;
+    const at = (t: number) => Math.round(t * 100) / 100;
+    const again = play(design, 'hook-on', [{ at: at(hooked + 0.1), kind: 'release' }, { at: at(hooked + 0.3), kind: 'rehook' }]);
+    expect(ofId(again.frames.at(-1)!, 'let-go')).toEqual([{ t: 0, closed: hooked }, { t: at(hooked + 0.1), closed: at(hooked + 0.3) }]);
+    expect(again.frames.at(-1)!.state).toEqual(['pulling', 'pulling']);
+  });
+
+  // A fixed bug: signing off a repair hooked on a cord the wearer had let go, and closed its alert.
+  it('closes a repaired fault on the sign-off and leaves a cord let go as it was', () => {
+    const signed = play(design, 'drill-strap-slip', [{ at: 1, kind: 'release' }, { at: 1.5, kind: 'repaired' }]);
+    const end = signed.frames.at(-1)!;
+    expect(ofId(end, 'strap-slip')).toEqual([{ t: LEAD_S, closed: 1.5 }]);
+    expect(ofId(end, 'let-go')).toEqual([{ t: 1, closed: null }]);
+    expect(end.state).toEqual(['released', 'released']);
+  });
+
+  it('leaves a broken cord broken when the tabs are pulled, until its repair is signed off', () => {
+    const pulled = play(design, 'drill-cord-off', [{ at: 1, kind: 'release' }, { at: 1.5, kind: 'repaired' }]);
+    expect(shownAt(pulled, 1.2).state).toEqual(['snapped', 'released']);
+    // Seated upright, the new cord pulls; the one let go stays let go.
+    expect(shownAt(pulled, 1.6).state).toEqual(['pulling', 'released']);
+  });
+});

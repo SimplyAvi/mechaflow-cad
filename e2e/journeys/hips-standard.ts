@@ -163,7 +163,7 @@ const middling: Step = {
     await expect(alerts).toContainText('Technician: Seat the rope back on its arcs');
     await page.screenshot({ path: context.outputPath('hips-cord-breaks.png') });
     await tablet.getByRole('button', { name: 'Sign off the repair' }).click();
-    await expect(alerts).toContainText('repaired');
+    await expect(alerts).toContainText('signed off');
     await expect(alerts).not.toContainText('Technician: Seat the rope back on its arcs');
     await expect(tablet.getByRole('button', { name: 'Sign off the repair' })).toBeDisabled();
 

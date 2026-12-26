@@ -299,7 +299,7 @@
         "id": "hips-faults",
         "title": "A fault and its repair",
         "narration": "The monitor on the harness watches each cord, and tells the overseer's tablet. In this drill, the left cord comes off its arcs and carries nothing. The alert says who puts it right, and how. It stays open until a technician seats the rope back and signs off the repair.",
-        "expected": "The cord-off drill: the alert The left cord is carrying nothing, with Technician: Seat the rope back on its arcs, open until Sign off the repair marks it repaired."
+        "expected": "The cord-off drill: the alert The left cord is carrying nothing, with Technician: Seat the rope back on its arcs, open until Sign off the repair marks it signed off."
       },
       {
         "id": "hips-falls",

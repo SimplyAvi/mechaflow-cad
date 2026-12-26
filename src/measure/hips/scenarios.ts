@@ -93,7 +93,7 @@ export function play(design: HipsDesign, id: ScenarioId, presses: readonly Press
     const state: CordState = id === 'knee-gives' ? 'steady' : 'loose';
     const frames = move.samples.map(sample => {
       const f = at(sample.t), tension: Pair = id === 'knee-gives-bare' ? [0, 0] : [f.tension, f.tension];
-      const alerts = id === 'knee-gives' ? design.buckle.alerts.filter(a => a.t <= sample.t - LEAD_S).map(a => ({ ...a, t: a.t + LEAD_S })) : [];
+      const alerts = id === 'knee-gives' ? design.buckle.alerts.filter(a => a.t <= sample.t - LEAD_S).map(a => ({ ...a, t: a.t + LEAD_S, closed: a.closed === null ? null : a.closed + LEAD_S })) : [];
       return { t: sample.t, sample, tension, state: [state, state] as Shown['state'], effort: null, alerts };
     });
     return { scenario, frames, duration: move.duration, presses: [] };
