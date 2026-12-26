@@ -22,9 +22,10 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   hand: 6.2,
   // Its 23 steps took 113.6 s on CI (run 51748495673), and 114.3 s in run 51853999128 without the car lab's steps.
   car: 5,
-  // The car lab's three steps took 16.6 s on CI (run 51853999128) when they were part of the car journey; with the
+  // The car lab's first three steps took 16.6 s on CI (run 51853999128) when they were part of the car journey; with the
   // backend's start, about 2 s, which three steps share instead of 26, that is 6.2 s a step. Rounded up until a slow
-  // run of the journey alone measures it.
+  // run of the journey alone measures it. With the two engine simulation steps its five took 15.3 s on a laptop, 3.1 s
+  // a step and 5.5 s at the 1.8 ratio, so the figure still has room.
   'car-lab': 7,
   forearm: 19,
   'forearm-sample': 47,

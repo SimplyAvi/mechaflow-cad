@@ -90,6 +90,8 @@ const catalog: Readonly<Record<Quantity, Readonly<Record<string, Unit>>>> = {
     Pa: unit('Pa', 1e-6, ['pascal', 'pascals', 'n/m2']),
     kPa: unit('kPa', 1e-3, ['kilopascal']),
     MPa: unit('MPa', 1, ['megapascal', 'n/mm2', 'nmm2']),
+    // Gas pressure, as in an engine's cylinder, is read in bar; it is shown only where a screen asks for it by name.
+    bar: unit('bar', 0.1, ['bars']),
     GPa: unit('GPa', 1000, ['gigapascal']),
     psi: unit('psi', PSI, ['lbf/in2', 'lb/in2', 'poundspersquareinch']),
     ksi: unit('ksi', PSI * 1000, ['kpsi']),
