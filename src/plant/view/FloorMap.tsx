@@ -182,7 +182,7 @@ export function FloorMap({ sim, role, selected, onSelect }: Props) {
       const chip = { key, text: `${outside.length} feeds`, title: `Fed by ${readings.map(item => item.title).join('; ')}`, state: readings.some(item => item.state === 'is-empty') ? 'is-empty' as const : '' as const };
       if (beside) {
         edges.push({ key, path: `M${to.x - 58},${middle} H${to.x}` });
-        chips.push({ ...chip, x: to.x - 58, y: middle });
+        chips.push({ ...chip, x: Math.max(to.x - 58, chipWidth(chip.text) / 2 + 2), y: middle });
       } else {
         const x = to.x + BOX_W - 34;
         edges.push({ key, path: `M${x},${to.y - 30} V${to.y}` });
