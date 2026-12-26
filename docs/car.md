@@ -83,7 +83,7 @@ Where the first figures and the preview of this step turned out wrong:
 - **One zone.** Burned and unburned gas share one temperature, except in the knock check, which follows the end gas apart. Nothing is known of where in the chamber the flame is.
 - **No pressure waves.** The runner's air has inertia, which gives the ram effect, but waves do not travel along it, and the exhaust has no tuning at all: only a back pressure that grows with the square of the flow.
 - **One burn duration, 60° of crank, at every speed and load.** A real burn is slower at light load and with more burned gas kept in the cylinder.
-- **One phaser schedule at every load**, the one that gives the most full-load torque. A real controller opens more overlap at part load to cut pumping.
+- **One phaser schedule at every load**: from 1000 rpm up the one that gives the most full-load torque, and at idle speed both camshafts at rest. A real controller opens more overlap at part load to cut pumping.
 - **Always just enough air to burn the fuel.** No enrichment at full throttle, no fuel cut on the overrun, no cold start.
 - **A knock model fitted on one other engine.** The ignition delay is a published correlation, lengthened 7 % as one thesis found on a 2.0 liter engine. The spark figures at full throttle, and with them the last percent or two of torque, rest on that. Idle speed with the throttle wide open is the least certain point of the curve: the spark there comes 18° after top dead center, and a slightly closed throttle or 10° of exhaust retard lets it come 9° earlier, for 7 to 15 % more torque.
 - **A warm engine at a steady speed.** Wall temperature, friction and the catalyst do not change with load or time, and nothing here is a transient.

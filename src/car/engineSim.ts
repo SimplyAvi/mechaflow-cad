@@ -488,10 +488,11 @@ function between(points: ReadonlyArray<readonly [rpm: number, value: number]>, r
   return from + (to - from) * (rpm - fromRpm) / (toRpm - fromRpm);
 }
 
-/** Where the engine controller holds the cam phasers at this speed, at every load: the positions that give the most
- * full-load torque, found by simulating the engine over both phasers' travel. At rest at idle; the intake cam is
- * advanced through the middle speeds, where closing the intake valves early traps the most air, and returns as
- * the air's momentum keeps filling the cylinder after bottom center. */
+/** Where the engine controller holds the cam phasers at this speed, at every load: from 1,000 rpm up, the positions
+ * that give the most full-load torque, found by simulating the engine over both phasers' travel, and at idle speed
+ * both cams at rest, which is not the most torque there. The intake cam is advanced through the middle speeds, where
+ * closing the intake valves early traps the most air, and returns as the air's momentum keeps filling the cylinder
+ * after bottom center. */
 export function phasing(engine: EngineSpec, rpm: number): { intakeAdvanceDeg: number; exhaustRetardDeg: number } {
   const idle = engine.idleRpm;
   return {
