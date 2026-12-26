@@ -34,12 +34,12 @@ const receiving: FlowSymbol[] = [
   symbol('tk-112', 'TK-112', 'tank', [128, 48, 38, 100], { buffer: 'tk-112', note: 'LABSA' }),
   symbol('tk-113', 'TK-113', 'tank', [176, 48, 38, 100], { buffer: 'tk-113', note: 'caustic' }),
   symbol('tk-114', 'TK-114', 'tank', [224, 48, 38, 100], { buffer: 'tk-114', note: 'CAPB' }),
-  symbol('u-115', 'U-115', 'bay', [278, 58, 44, 46], { stations: DECANTING, note: 'drums' }),
-  symbol('tk-121', DAY_TANKS, 'tank', [336, 48, 30, 40], { buffer: 'tk-121', tag: 'TK-121', note: 'fragrance' }),
-  symbol('tk-122', DAY_TANKS, 'tank', [392, 48, 30, 40], { buffer: 'tk-122', tag: 'TK-122', note: 'dye' }),
-  symbol('tk-123', DAY_TANKS, 'tank', [336, 126, 30, 40], { buffer: 'tk-123', tag: 'TK-123', note: 'preservative' }),
-  symbol('tk-124', DAY_TANKS, 'tank', [392, 126, 30, 40], { buffer: 'tk-124', tag: 'TK-124', note: 'citric acid' }),
-  symbol('tk-131', 'TK-131', 'tank', [446, 48, 40, 80], { stations: ['brine'], buffer: 'tk-131', note: 'brine' }),
+  symbol('u-115', 'U-115', 'bay', [278, 58, 40, 46], { stations: DECANTING, note: 'drums' }),
+  symbol('tk-121', DAY_TANKS, 'tank', [334, 48, 28, 40], { buffer: 'tk-121', tag: 'TK-121', note: 'fragrance' }),
+  symbol('tk-122', DAY_TANKS, 'tank', [378, 48, 28, 40], { buffer: 'tk-122', tag: 'TK-122', note: 'dye' }),
+  symbol('tk-123', DAY_TANKS, 'tank', [422, 48, 28, 40], { buffer: 'tk-123', tag: 'TK-123', note: 'preserv.' }),
+  symbol('tk-124', DAY_TANKS, 'tank', [466, 48, 28, 40], { buffer: 'tk-124', tag: 'TK-124', note: 'citric' }),
+  symbol('tk-131', 'TK-131', 'tank', [396, 134, 44, 40], { stations: ['brine'], buffer: 'tk-131', note: 'brine', label: 'left' }),
 ];
 
 const water: FlowSymbol[] = [
@@ -72,8 +72,9 @@ const BELT_Y = 398;
 const machine = (id: string, sheet: string, x: number, station: string, note: string, rest: Partial<FlowSymbol> = {}): FlowSymbol =>
   symbol(id, sheet, 'machine', [x, LINE_Y, 40, 44], { stations: [station], note, ...rest });
 const belt = (buffer: string, x: number, w: number): FlowSymbol => symbol(`cv-${buffer}`, 'CV-409', 'conveyor', [x, BELT_Y, w, 8], { buffer, label: 'none' });
+// An accumulation table: a wider stretch of the conveyor, drawn deeper than a belt.
 const table = (buffer: string, x: number, rest: Partial<FlowSymbol> = {}): FlowSymbol =>
-  symbol(`cv-${buffer}`, 'CV-409', 'conveyor', [x, BELT_Y - 4, 40, 16], { buffer, label: 'none', ...rest });
+  symbol(`cv-${buffer}`, 'CV-409', 'conveyor', [x, BELT_Y - 2, 40, 12], { buffer, label: 'none', ...rest });
 const CASES = 'CE-410, PK-411 and CS-412';
 const PALLETS = 'SW-414 and PL-415';
 
@@ -81,29 +82,29 @@ const packaging: FlowSymbol[] = [
   machine('un-401', 'UN-401', 20, 'unscrambler', 'unscrambler'),
   belt('unscrambled', 60, 26),
   machine('ar-402', 'AR-402', 86, 'rinser', 'air rinser'),
-  table('acc-filler', 126, { label: 'above' }),
-  machine('fl-403', 'FL-403', 166, 'filler', 'filler', { shape: 'rotary', buffer: 'filler-bowl' }),
-  machine('cp-404', 'CP-404', 206, 'filler', 'capper', { shape: 'rotary' }),
-  table('acc-labeller', 246),
-  machine('lb-405', 'LB-405', 286, 'labeller', 'labeller'),
-  belt('labelled', 326, 28),
-  machine('cd-406', 'CD-406', 354, 'coder', 'coder'),
-  belt('coded', 394, 26),
-  machine('cw-407', 'CW-407', 420, 'checkweigher', 'checkweigher'),
-  belt('weighed', 460, 26),
-  machine('vi-408', 'VI-408', 486, 'vision', 'vision'),
-  table('acc-packer', 526),
-  machine('pk-411', CASES, 566, 'case-packer', 'case packer', { tag: 'PK-411' }),
-  belt('packed-cases', 606, 26),
-  machine('cs-412', CASES, 632, 'case-sealer', 'case sealer', { tag: 'CS-412' }),
-  belt('case-conveyor', 672, 40),
-  symbol('pz-413', 'PZ-413', 'robot', [712, LINE_Y, 50, 44], { stations: ['palletiser'], note: 'palletiser' }),
-  belt('pallets-to-wrap', 762, 26),
-  symbol('sw-414', PALLETS, 'machine', [788, LINE_Y, 44, 44], { stations: ['wrapper'], tag: 'SW-414', note: 'wrapper' }),
-  belt('wrapped', 832, 26),
-  machine('pl-415', PALLETS, 858, 'pallet-labeller', 'pallet labels', { tag: 'PL-415' }),
-  symbol('ce-410', CASES, 'machine', [570, 342, 32, 24], { stations: ['case-erector'], tag: 'CE-410', note: 'case erector', label: 'left' }),
-  symbol('cv-erected-cases', 'CV-409', 'conveyor', [582, 366, 8, 14], { buffer: 'erected-cases', label: 'none' }),
+  table('acc-filler', 126, { label: 'below' }),
+  machine('fl-403', 'FL-403', 166, 'filler', 'filler', { shape: 'rotary', w: 46, buffer: 'filler-bowl' }),
+  machine('cp-404', 'CP-404', 212, 'filler', 'capper', { shape: 'rotary', w: 46 }),
+  table('acc-labeller', 258),
+  machine('lb-405', 'LB-405', 298, 'labeller', 'labeller'),
+  belt('labelled', 338, 26),
+  machine('cd-406', 'CD-406', 364, 'coder', 'coder'),
+  belt('coded', 404, 26),
+  machine('cw-407', 'CW-407', 430, 'checkweigher', 'checkweigher'),
+  belt('weighed', 470, 26),
+  machine('vi-408', 'VI-408', 496, 'vision', 'vision'),
+  table('acc-packer', 536),
+  machine('pk-411', CASES, 576, 'case-packer', 'case packer', { tag: 'PK-411' }),
+  belt('packed-cases', 616, 26),
+  machine('cs-412', CASES, 642, 'case-sealer', 'case sealer', { tag: 'CS-412' }),
+  belt('case-conveyor', 682, 36),
+  machine('pz-413', 'PZ-413', 718, 'palletiser', 'palletiser', { shape: 'robot', w: 50 }),
+  belt('pallets-to-wrap', 768, 26),
+  machine('sw-414', PALLETS, 794, 'wrapper', 'wrapper', { tag: 'SW-414', w: 44 }),
+  belt('wrapped', 838, 26),
+  machine('pl-415', PALLETS, 864, 'pallet-labeller', 'pallet labels', { tag: 'PL-415' }),
+  symbol('ce-410', CASES, 'machine', [580, 342, 32, 24], { stations: ['case-erector'], tag: 'CE-410', note: 'case erector', label: 'left' }),
+  symbol('cv-erected-cases', 'CV-409', 'conveyor', [592, 366, 8, 14], { buffer: 'erected-cases', label: 'none' }),
   symbol('rework', 'TK-363', 'bench', [396, 344, 36, 20], { stations: ['rework'], tag: 'Rework', note: 'bench', label: 'left' }),
 ];
 
@@ -121,27 +122,34 @@ const MIXER_FEEDS = ['pw-loop', 'tk-111', 'tk-114', 'tk-121', 'tk-122', 'tk-123'
 const WATER_Y = 265;
 const FILTER_Y = 245;
 
+// Tankers and drums are emptied into storage by a line over the tanks, which drops into each one.
+const FILL_Y = 40;
+const TANK_TOP = 48;
+const filled = (id: string, from: string, start: Point[], to: string, x: number, station: string): FlowPipe =>
+  pipe(id, from, to, [link(station, to)], [...start, [x, FILL_Y], [x, TANK_TOP]]);
+const TANKERS: Point[] = [[41, 92], [41, FILL_Y]];
+const DRUMS: Point[] = [[318, 68], [326, 68], [326, FILL_Y]];
+
 const pipes: FlowPipe[] = [
-  // Tankers and drums into storage.
-  pipe('unload-tk-111', 'u-101', 'tk-111', [link('unload-sles', 'tk-111')], [[66, 134], [80, 134]]),
-  pipe('unload-tk-112', 'u-101', 'tk-112', [link('unload-labsa', 'tk-112')], [[66, 134], [128, 134]]),
-  pipe('unload-tk-113', 'u-101', 'tk-113', [link('unload-caustic', 'tk-113')], [[66, 134], [176, 134]]),
-  pipe('unload-tk-114', 'u-101', 'tk-114', [link('unload-capb', 'tk-114')], [[66, 134], [224, 134]]),
-  pipe('decant-tk-121', 'u-115', 'tk-121', [link('decant-fragrance', 'tk-121')], [[322, 68], [336, 68]]),
-  pipe('decant-tk-122', 'u-115', 'tk-122', [link('decant-dye', 'tk-122')], [[322, 68], [329, 68], [329, 40], [379, 40], [379, 68], [392, 68]]),
-  pipe('decant-tk-123', 'u-115', 'tk-123', [link('decant-preservative', 'tk-123')], [[322, 94], [329, 94], [329, 146], [336, 146]]),
-  pipe('decant-tk-124', 'u-115', 'tk-124', [link('decant-citric', 'tk-124')], [[322, 94], [329, 94], [329, 120], [385, 120], [385, 146], [392, 146]]),
+  filled('unload-tk-111', 'u-101', TANKERS, 'tk-111', 88, 'unload-sles'),
+  filled('unload-tk-112', 'u-101', TANKERS, 'tk-112', 136, 'unload-labsa'),
+  filled('unload-tk-113', 'u-101', TANKERS, 'tk-113', 184, 'unload-caustic'),
+  filled('unload-tk-114', 'u-101', TANKERS, 'tk-114', 232, 'unload-capb'),
+  filled('decant-tk-121', 'u-115', DRUMS, 'tk-121', 341, 'decant-fragrance'),
+  filled('decant-tk-122', 'u-115', DRUMS, 'tk-122', 385, 'decant-dye'),
+  filled('decant-tk-123', 'u-115', DRUMS, 'tk-123', 429, 'decant-preservative'),
+  filled('decant-tk-124', 'u-115', DRUMS, 'tk-124', 473, 'decant-citric'),
 
   // Storage into the dosing skid, by one header.
-  header('dose-tk-111', 'tk-111', link('mixer', 'tk-111'), [[99, 48]]),
-  header('dose-tk-112', 'tk-112', link('reactor', 'tk-112'), [[147, 48]]),
-  header('dose-tk-113', 'tk-113', link('reactor', 'tk-113'), [[195, 48]]),
-  header('dose-tk-114', 'tk-114', link('mixer', 'tk-114'), [[243, 48]]),
-  header('dose-tk-121', 'tk-121', link('mixer', 'tk-121'), [[351, 48]]),
-  header('dose-tk-122', 'tk-122', link('mixer', 'tk-122'), [[407, 48]]),
-  header('dose-tk-123', 'tk-123', link('mixer', 'tk-123'), [[366, 156], [373, 156]]),
-  header('dose-tk-124', 'tk-124', link('mixer', 'tk-124'), [[422, 146], [434, 146]]),
-  header('dose-tk-131', 'tk-131', link('mixer', 'tk-131'), [[466, 48]]),
+  header('dose-tk-111', 'tk-111', link('mixer', 'tk-111'), [[102, TANK_TOP]]),
+  header('dose-tk-112', 'tk-112', link('reactor', 'tk-112'), [[150, TANK_TOP]]),
+  header('dose-tk-113', 'tk-113', link('reactor', 'tk-113'), [[198, TANK_TOP]]),
+  header('dose-tk-114', 'tk-114', link('mixer', 'tk-114'), [[246, TANK_TOP]]),
+  header('dose-tk-121', 'tk-121', link('mixer', 'tk-121'), [[353, TANK_TOP]]),
+  header('dose-tk-122', 'tk-122', link('mixer', 'tk-122'), [[397, TANK_TOP]]),
+  header('dose-tk-123', 'tk-123', link('mixer', 'tk-123'), [[441, TANK_TOP]]),
+  header('dose-tk-124', 'tk-124', link('mixer', 'tk-124'), [[485, TANK_TOP]]),
+  header('dose-tk-131', 'tk-131', link('mixer', 'tk-131'), [[418, 174], [418, 186], [270, 186]]),
 
   // Mains water through the treatment train into the loop.
   pipe('water-f-201', 'f-201', 'sf-202', [link('water-treatment', 'mains')], [[56, WATER_Y], [96, WATER_Y]]),
@@ -149,7 +157,7 @@ const pipes: FlowPipe[] = [
   pipe('water-ro-203', 'ro-203', 'uv-204', [link('water-treatment', 'tk-205')], [[232, WATER_Y], [272, WATER_Y]]),
   pipe('water-uv-204', 'uv-204', 'tk-205', [link('water-treatment', 'tk-205')], [[316, WATER_Y], [350, WATER_Y]]),
   pipe('water-tk-205', 'tk-205', 'p-206', [link('water-loop', 'tk-205')], [[398, WATER_Y], [440, WATER_Y]]),
-  pipe('loop-brine', 'p-206', 'tk-131', [link('brine', 'pw-loop')], [[462, WATER_Y], [494, WATER_Y], [494, 100], [486, 100]]),
+  pipe('loop-brine', 'p-206', 'tk-131', [link('brine', 'pw-loop')], [[462, WATER_Y], [494, WATER_Y], [494, 154], [440, 154]]),
   pipe('loop-dosing', 'p-206', 'wd-301', [link('reactor', 'pw-loop'), link('mixer', 'pw-loop')], [[462, WATER_Y], [512, WATER_Y], [512, 104], [522, 104]]),
 
   // The dosing skid into the reactor and the mixer, and the premix across.
@@ -165,11 +173,11 @@ const pipes: FlowPipe[] = [
   pipe('batch-da-341', 'f-331', 'da-341', [link('transfer', 'm-321')], [[752, FILTER_Y], [726, FILTER_Y]]),
   pipe('batch-tk-361', 'da-341', 'tk-361', [link('transfer', 'holding')], [[690, FILTER_Y], [656, FILTER_Y]]),
   pipe('feed-p-361', 'tk-361', 'p-361', [link('filler-feed', 'holding')], [[592, FILTER_Y], [570, FILTER_Y]]),
-  pipe('feed-fl-403', 'p-361', 'fl-403', [link('filler-feed', 'filler-bowl')], [[548, FILTER_Y], [532, FILTER_Y], [532, 334], [186, 334], [186, LINE_Y]]),
+  pipe('feed-fl-403', 'p-361', 'fl-403', [link('filler-feed', 'filler-bowl')], [[548, FILTER_Y], [532, FILTER_Y], [532, 334], [189, 334], [189, LINE_Y]]),
 
   // Rejected bottles to the rework bench, and their soap back to the rework tank.
-  pipe('reject-cw-407', 'cw-407', 'rework', [link('rework', 'rejects')], [[440, LINE_Y], [440, 354], [432, 354]]),
-  pipe('reject-vi-408', 'vi-408', 'rework', [link('rework', 'rejects')], [[506, LINE_Y], [506, 354], [432, 354]]),
+  pipe('reject-cw-407', 'cw-407', 'rework', [link('rework', 'rejects')], [[450, LINE_Y], [450, 354], [432, 354]]),
+  pipe('reject-vi-408', 'vi-408', 'rework', [link('rework', 'rejects')], [[516, LINE_Y], [516, 354], [432, 354]]),
   pipe('rework-tk-363', 'rework', 'tk-363', [link('rework', 'tk-363')], [[414, 344], [414, 324], [950, 324], [950, 228], [942, 228]]),
 
   // Rinse water from cleaning to the wastewater plant.
@@ -191,7 +199,7 @@ export const flowsheet: FlowsheetDef = {
   ],
   symbols: [...receiving, ...water, ...processing, ...packaging, ...services],
   pipes,
-  outlets: [{ sink: 'warehouse', x: 904, y: 402 }],
+  outlets: [{ sink: 'warehouse', x: 910, y: 402 }],
   // The product's own way: premix, batch, filter and holding, then the vessel's cleaning.
   batches: ['reactor', 'mixer', 'transfer', 'cip'],
 };
