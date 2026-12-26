@@ -8,6 +8,7 @@ export { act, inOneSentence, jobOf, pendingSteps, personOf, stepKey, waitsForPer
 export { advance, perform, runUntil, setSimulated } from './run';
 export { plantFigures, stationFigures, timeIn, type Downtime, type PlantFigures, type StationFigures } from './figures';
 export { consumption, litresIn, materialBalance, type Consumption, type Holding, type MaterialBalance } from './balance';
+export type { FlowLink, FlowOutlet, FlowPipe, FlowSection, FlowShape, FlowSymbol, FlowsheetDef } from './flowsheet';
 export { batchNow, carrying, contents, flowing, LAMPS, stackLight, waitsFor, type BatchNow, type Contents, type Lamp, type StackLight } from './flow';
 export { anyOf, can, ROLES, roleDuties, roleNames, rolesFor, sees, type ActionId, type PanelId } from './roles';
 export { seeded, type Random } from './random';

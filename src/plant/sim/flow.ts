@@ -2,8 +2,8 @@
  * of its stack light each machine lights, how much a tank holds and what is on its way into it, which pipes are
  * moving, and the batch a vessel is making with the phase it has reached. */
 import { level, statusNames } from './engine';
-import { moves } from './flowsheet';
-import type { BufferDef, FlowLink, FlowSymbol, PhaseDef, Seconds, StationDef, StationInput } from './model';
+import { moves, type FlowLink, type FlowSymbol } from './flowsheet';
+import type { BufferDef, PhaseDef, Seconds, StationDef, StationInput } from './model';
 import type { BatchRecord, Simulation, StationStatus } from './state';
 
 /** The lamps of a stack light, top to bottom. */
