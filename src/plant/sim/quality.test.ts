@@ -191,4 +191,29 @@ describe('a unit\'s name', () => {
     expect(names.length).toBeGreaterThan(400);
     expect(new Set(names).size).toBe(names.length);
   });
+
+  // Intent: a unit keeps its number through a rename (docs/plant-simulation.md, Units), also after the bodies standing
+  // on the line at the start, so each floor is welded into the body of its own number.
+  it('welds each floor into the body of its number after the bodies already on the line', () => {
+    const plant = weldThenScan(['Dirt or crater in the paint']);
+    plant.buffers.find(buffer => buffer.id === 'welded')!.initial = 3;
+    const sim = createSimulation(plant, { seed: 7 });
+    const first = Number(sim.stations.weld.current![0].name.slice('Floor '.length));
+    advance(sim, 8 * 3600);
+    const made = sim.finished.slice(3).map(item => Number(item.unit.name.slice('Body '.length)));
+    expect(made.length).toBeGreaterThan(400);
+    expect(made).toEqual(made.map((_, index) => first + index));
+  });
+
+  // Intent: a person follows a paint scan reject by its number to the car it becomes, so the car of that number is
+  // the one whose body was repaired.
+  it('follows a body the paint scan rejected to the car of its number', () => {
+    const sim = createSimulation(carPlant, { seed: 7 });
+    advance(sim, 8 * 3600);
+    const rejected = sim.log.filter(entry => entry.kind === 'reject' && entry.station === 'paint-inspection' && entry.at < 5 * 3600)
+      .map(entry => entry.text.match(/rejected Body (\d{4}):/)![1]);
+    expect(rejected.length).toBeGreaterThan(10);
+    const cars = new Map(sim.finished.map(item => [item.unit.name, item.unit]));
+    expect(rejected.filter(number => !((cars.get(`Car ${number}`)?.reworked ?? 0) > 0))).toEqual([]);
+  });
 });

@@ -67,7 +67,7 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
   - It is starved when an input is empty and blocked when its output is full.
 - **Units.** A unit is counted, such as a car body, or measured in litres or kilograms.
   - A piece cut from a measured unit keeps its name, so what is made from it names that batch as its lot.
-  - A counted unit a station makes one for one from another, such as a car from its painted body, keeps that unit's number unless a unit of its kind already has it. No two units share a name.
+  - A counted unit a station makes one for one from another, such as a car from its painted body, keeps that unit's number. Units that become one another this way, from a floor panel to a finished car, are numbered in one sequence, together with those standing on the line when the shift begins, so no two units share a name.
 - **Wear signals.**
   - Each machine has signals that rise every cycle with noise, such as a bearing's vibration or a weld cap's face diameter.
   - Crossing the warning level raises a low-priority alarm and a predictive work order.

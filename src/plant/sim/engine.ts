@@ -126,10 +126,37 @@ function unitNameFor(def: PlantDefinition, buffer: string): string {
   return def.buffers.find(candidate => candidate.id === buffer)?.name ?? buffer;
 }
 
+/** The names the units in a buffer can carry: what the stations filling it make, or what its sources deliver. */
+const namesIn = (def: PlantDefinition, buffer: string): string[] => [
+  ...def.stations.filter(station => station.output.buffer === buffer || station.reject === buffer).map(station => station.output.unitName),
+  ...def.sources.filter(source => source.into === buffer).map(source => source.unitName),
+  unitNameFor(def, buffer),
+];
+
+/** Whether a station makes one unit from one, so the unit keeps its number: Body 0042 is the same body in every shop. */
+function keepsNumber(def: PlantDefinition, station: StationDef): boolean {
+  const first = station.inputs[0];
+  const counted = (buffer: string) => def.buffers.find(candidate => candidate.id === buffer)?.measure === 'count';
+  return first !== undefined && first.take === 1 && station.output.make === 1 && counted(first.buffer) && counted(station.output.buffer);
+}
+
+function numberingOf(def: PlantDefinition): Map<string, string> {
+  const joined = new Map<string, string>();
+  const lead = (name: string): string => {
+    while (joined.has(name)) name = joined.get(name)!;
+    return name;
+  };
+  for (const station of def.stations.filter(candidate => keepsNumber(def, candidate))) {
+    for (const name of namesIn(def, station.inputs[0].buffer)) {
+      const [from, to] = [lead(name), lead(station.output.unitName)];
+      if (from !== to) joined.set(to, from);
+    }
+  }
+  return new Map([...joined.keys()].map(name => [name, lead(name)]));
+}
+
 function newUnit(sim: Simulation, name: string, quantity: number, from?: Unit[]): Unit {
-  let n = nextId(sim, `unit:${name}`);
-  while (sim.names.has(`${name} ${serial(n)}`)) n = nextId(sim, `unit:${name}`);
-  sim.names.add(`${name} ${serial(n)}`);
+  const n = nextId(sim, `unit:${sim.numbering.get(name) ?? name}`);
   return {
     id: `${name}-${serial(n)}`,
     name: `${name} ${serial(n)}`,
@@ -198,7 +225,7 @@ export function createSimulation(def: PlantDefinition, options: SimulationOption
   const seed = options.seed ?? 1;
   const sim: Simulation = {
     def, seed, random: seeded(seed), now: 0, seq: 0, queue: [], buffers: {}, stations: {}, alarms: [], workOrders: [],
-    log: [], trends: {}, finished: [], counters: {}, names: new Set(), simulated: new Set(options.simulated ?? ROLES),
+    log: [], trends: {}, finished: [], counters: {}, numbering: numberingOf(def), simulated: new Set(options.simulated ?? ROLES),
     crewTimes: { ...DEFAULT_CREW, ...def.crew }, planned: new Set(), lineDown: { seconds: 0, since: null },
   };
   for (const buffer of def.buffers) sim.buffers[buffer.id] = { id: buffer.id, units: [] };
@@ -491,16 +518,10 @@ function cycleEnd(sim: Simulation, id: string): void {
 function makeUnits(sim: Simulation, def: StationDef, inputs: Unit[]): Unit[] {
   const { buffer, make, unitName } = def.output;
   const first = inputs[0];
-  // One thing in, one thing out keeps its number through the line, so Body 0042 is the same body in every shop.
-  if (measureOf(sim, buffer) === 'count' && make === 1 && def.inputs[0]?.take === 1 && first && first.quantity === 1) {
-    const number = first.name.match(/(\d+)$/)?.[1];
-    const name = `${unitName} ${number}`;
-    // A unit already called this, such as a body on the line when the shift began, keeps the name, so this one takes
-    // the next free number instead.
-    if (!number || (name !== first.name && sim.names.has(name))) return [newUnit(sim, unitName, 1, inputs)];
-    sim.names.add(name);
+  const number = first?.name.match(/(\d+)$/)?.[1];
+  if (keepsNumber(sim.def, def) && number) {
     return [{
-      ...first, id: `${unitName}-${number}`, name,
+      ...first, id: `${unitName}-${number}`, name: `${unitName} ${number}`,
       defects: inputs.flatMap(unit => unit.defects), reworked: inputs.reduce((sum, unit) => sum + unit.reworked, 0),
       startedAt: Math.min(...inputs.map(unit => unit.startedAt)),
     }];
