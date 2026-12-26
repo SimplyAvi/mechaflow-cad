@@ -49,9 +49,9 @@ export function wearerSize(reference: MeasuredReference | null, person: Pick<Per
 
 /** The arm as the standard draws it before the layout is: level forward from the shoulder, palm down. */
 const LEVEL: ArmPose = { ...ZERO_ARM, flexionDeg: 90, forearmDeg: 90 };
-/** The layout keeps whole millimetres, so a segment shorter than one, an elbow put on the shoulder or a palm hook on the
- * elbow, has no direction to aim along; dividing by its length would make the pose, the body and the view's bounds not
- * numbers, and the view blank. */
+/** A segment of no length, an elbow put on the shoulder or a palm hook on the elbow, has no direction to aim along:
+ * dividing by its length would make the pose, the body and the view's bounds not numbers, and the view blank. One
+ * shorter than a millimetre is treated the same, since no arm is that short and its direction is only rounding. */
 const SHORTEST_SEGMENT_MM = 1;
 
 /**

@@ -109,7 +109,7 @@ describe('the person an arm assist design is for', () => {
   });
 
   it('keeps the arm level when the layout\'s elbow is put on its shoulder, or its palm hook on its elbow', () => {
-    // A segment with no length has no direction: aimed along it, the pose, the body and the view's bounds were not numbers.
+    // Intent: a layout point dragged onto its neighbour must not blank the view. A segment with no length has no direction, so the arm stays as the standard first draws it.
     const design = drawnFor('arm-12', 'left'), ids = savedOf(design).made!.ids;
     const at = (pointId: string) => design.layout!.points.find(point => point.id === pointId)!.atMm;
     for (const [moving, onto] of [[ids.elbow, ids.shoulder], [ids.hook, ids.elbow]]) {

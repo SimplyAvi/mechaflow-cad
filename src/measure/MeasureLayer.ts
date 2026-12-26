@@ -46,8 +46,9 @@ export class MeasureLayer {
     this.bounds.makeEmpty();
   }
 
-  /** Draws the measured arm on the lifelike body's forearm, or where its arm coordinates are. On the body the lifelike
-   * forearm, fitted to the same readings, is the skin, so only the outlines, marks and names are drawn, over it. */
+  /** Draws the measured arm on the lifelike body's forearm, or where its arm coordinates are. On the body a skin is
+   * already there (the lifelike forearm fitted to the same readings, or the body's own forearm where no hand is drawn),
+   * so only the outlines, marks and names are drawn, over it. */
   setFrame(frame: Matrix4 | null): void {
     this.worn = frame;
     this.group.matrix.copy(frame ?? new Matrix4());
