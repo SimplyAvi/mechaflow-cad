@@ -10,8 +10,8 @@ import { FiguresFields } from '../hand/StandardPanel';
 import { attempt, StepDecisions, StepRail, useStepFocus } from '../StandardShell';
 import '../hand/standard.css';
 import './arm.css';
-import { armProgress, handEndOf, inputsOf, type ArmProgress, type StepState } from './progress';
-import { armDesign, ARM_STANDARD, handEndNames, STEPS, type ArmCheck, type ArmDesign, type HandEnd, type StepId } from './standard';
+import { armDesignOf, armProgress, handEndOf, inputsOf, type ArmProgress, type StepState } from './progress';
+import { ARM_STANDARD, handEndNames, STEPS, type ArmCheck, type ArmDesign, type HandEnd, type StepId } from './standard';
 
 /** How far an export of the parts has got. */
 export interface ArmExport { done: number; of: number; problem?: string; file?: string }
@@ -48,7 +48,7 @@ export function ArmStandardPanel(props: Props) {
   // Dragging a point of the layout changes the document many times a second; the checks follow it when it settles.
   const document = useDeferredValue(props.document);
   const inputs = useMemo(() => inputsOf(document, props.safetyFactor), [document, props.safetyFactor]);
-  const worked = useMemo(() => inputs ? attempt(() => armDesign(inputs)) : { value: null, problem: 'Pick a simulated arm or measure the forearm first.' }, [inputs]);
+  const worked = useMemo(() => inputs ? attempt(() => armDesignOf(document, props.safetyFactor)) : { value: null, problem: 'Pick a simulated arm or measure the forearm first.' }, [inputs, document, props.safetyFactor]);
   const design = worked.value;
   const progress = useMemo(() => armProgress(document, design), [document, design]);
 

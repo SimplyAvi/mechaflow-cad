@@ -90,6 +90,27 @@ export function inputsOf(assembly: AssemblyDocument, safetyFactor: number): ArmI
   return { ...base, machine: kept ? assembly : null, ids: kept ? made.ids : null };
 }
 
+const workedOut = new WeakMap<AssemblyDocument, Map<number, { design: ArmDesign | null } | { failure: unknown }>>();
+/** The standard's design for a document, or null where the standard has nothing to start from. It takes about half a
+ * second, and both the panel that walks the steps and the 3D view that draws the arm assist worn ask for it, so it is
+ * worked out once for a document and a safety factor. A design that cannot be worked out throws the same error each time. */
+export function armDesignOf(assembly: AssemblyDocument, safetyFactor: number): ArmDesign | null {
+  const held = workedOut.get(assembly) ?? new Map<number, { design: ArmDesign | null } | { failure: unknown }>();
+  workedOut.set(assembly, held);
+  let found = held.get(safetyFactor);
+  if (!found) {
+    try {
+      const inputs = inputsOf(assembly, safetyFactor);
+      found = { design: inputs ? armDesign(inputs) : null };
+    } catch (failure) {
+      found = { failure };
+    }
+    held.set(safetyFactor, found);
+  }
+  if ('failure' in found) throw found.failure;
+  return found.design;
+}
+
 export type StepState = 'done' | 'next' | 'later' | 'update' | 'pass' | 'fail';
 
 export interface ArmProgress {
