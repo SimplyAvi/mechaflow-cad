@@ -24,16 +24,13 @@ export function span(seconds: number): string {
 
 export const percent = (value: number): string => `${Math.round(value * 100)}%`;
 
-/** How long a station has been in its state, as every sentence of the overview and the station's own panel say it,
- * so one age never reads two ways on the screen: just now under a minute, then for 25 min. */
-export const lasting = (seconds: number): string => (seconds < 60 ? 'just now' : `for ${span(seconds)}`);
+/** A name as it reads inside a sentence: its first letter lowered and the rest left as written, so a tag or an
+ * abbreviation keeps its capitals ("the P-361 filler feed pump", "UV lamp", "pH electrode ageing"). */
+export const inSentence = (name: string): string => {
+  const first = name.split(/\s/, 1)[0];
+  return /\d/.test(first) || /[A-Z].*[A-Z]/.test(first) || /^[a-z]/.test(first) ? name : name[0].toLowerCase() + name.slice(1);
+};
 
-const capital = (words: string): string => `${words[0].toUpperCase()}${words.slice(1)}`;
-
-/** Names in a sentence: Underbody cell, Body side cell and Respot line. */
-export function listWords(names: readonly string[]): string {
-  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
 /** What a buffer holds of what it can: 3 of 6 for a queue, 9,960 of 20,700 kg for a tank. */
 export const heldOf = (buffer: BufferDef, value: number): string =>
   `${Math.round(value).toLocaleString('en')} of ${buffer.capacity.toLocaleString('en')}${buffer.measure === 'count' ? '' : ` ${measureUnits[buffer.measure]}`}`;
@@ -71,14 +68,14 @@ export function orderProgress(sim: Simulation, order: WorkOrder): string {
     case 'locked-out': {
       if (sim.def.repairChecks?.zeroEnergy) return `${who} has locked it out and tries the start button next, to prove nothing moves.`;
       const missing = missingPart(sim, order);
-      return missing ? `Locked out; waiting for ${missing.name.toLowerCase()}, due at ${clockAt(sim, arrivalOf(sim, missing.id) ?? sim.now)}.` : `${who} has locked it out and starts the repair.`;
+      return missing ? `Locked out; waiting for ${inSentence(missing.name)}, due at ${clockAt(sim, arrivalOf(sim, missing.id) ?? sim.now)}.` : `${who} has locked it out and starts the repair.`;
     }
     case 'zero-energy': return `Zero energy proved; ${who} finds the cause next.`;
     case 'diagnosed': {
       const missing = missingPart(sim, order);
-      return missing ? `Cause found; waiting for ${missing.name.toLowerCase()}, due at ${clockAt(sim, arrivalOf(sim, missing.id) ?? sim.now)}.` : `Cause found; ${who} starts the repair.`;
+      return missing ? `Cause found; waiting for ${inSentence(missing.name)}, due at ${clockAt(sim, arrivalOf(sim, missing.id) ?? sim.now)}.` : `Cause found; ${who} starts the repair.`;
     }
-    case 'in-repair': return `${who} is repairing the ${equipment.toLowerCase()}, done at ${clockAt(sim, run.repair?.endsAt ?? sim.now)}.`;
+    case 'in-repair': return `${who} is repairing the ${inSentence(equipment)}, done at ${clockAt(sim, run.repair?.endsAt ?? sim.now)}.`;
     case 'repaired': return run.locks.length ? `Repaired; ${who} takes their lock off next.` : `Repaired and unlocked; ${who} tests it next.`;
     case 'verified': return sim.def.repairChecks?.signOff ? 'Tested; waiting for the operator to sign it back into their care.' : 'Tested; waiting for a team leader or supervisor to approve the restart.';
     case 'signed-off': return 'Signed off by the operator; waiting for a team leader or supervisor to approve the restart.';
@@ -122,7 +119,7 @@ export function situation(sim: Simulation): Situation {
     };
   }
   const cause = (station: string, run: typeof stopped[number]['run']): string =>
-    run.fault ? `: ${modeDef(sim, station, run.fault.equipment, run.fault.mode).name.toLowerCase()}` : '';
+    run.fault ? `: ${inSentence(modeDef(sim, station, run.fault.equipment, run.fault.mode).name)}` : '';
   // A stopped station's sentence is its fault's work order's, so it goes with the fault named before it. Once no fault
   // is named and more than one work order is open there, the sentence says which one it is about.
   const progress = (station: string): string => {

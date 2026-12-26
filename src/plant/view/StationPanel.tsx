@@ -6,7 +6,7 @@ import { can, level, personOf, sees, spareDef, statusNames, type ActionId, type 
 import { STATUS_LOOK } from './look';
 import { SignalMeter } from './SignalMeter';
 import { StepButtons } from './StepButton';
-import { heldOf, span, stepsFor } from './words';
+import { heldOf, inSentence, span, stepsFor } from './words';
 
 interface Props {
   sim: Simulation;
@@ -25,7 +25,7 @@ const STOP_CATEGORY = {
 function causeWords(equipment: EquipmentDef, mode: FailureModeDef): string {
   if (mode.cause === 'wear') {
     const signal = equipment.signals?.find(candidate => candidate.id === mode.signal);
-    return `Wears out: follows its ${signal?.name.toLowerCase() ?? 'signal'}, which warns at ${signal?.warn}${signal?.alarm === undefined ? '' : `, alarms at ${signal.alarm}`} ${signal?.unit}`;
+    return `Wears out: follows its ${signal ? inSentence(signal.name) : 'signal'}, which warns at ${signal?.warn}${signal?.alarm === undefined ? '' : `, alarms at ${signal.alarm}`} ${signal?.unit}`;
   }
   const hours = (mode.mtbfHours ?? 0) / (equipment.count ?? 1);
   const every = hours >= 100 ? `${Math.round(hours).toLocaleString('en')} h` : `${Math.round(hours * 10) / 10} h`;
@@ -42,7 +42,7 @@ function AskFor({ sim, station, person, onAct }: Omit<Props, 'onClose'>) {
   const [saw, setSaw] = useState('');
   const [why, setWhy] = useState('');
   const modes = def.equipment.flatMap(equipment => equipment.failureModes.filter(mode => mode.cause !== 'jam').map(mode => ({
-    value: `${equipment.id}|${mode.id}`, label: `${equipment.name}: ${mode.name.toLowerCase()}`,
+    value: `${equipment.id}|${mode.id}`, label: `${equipment.name}: ${inSentence(mode.name)}`,
   })));
   const mayCall = can(me.role, 'call-maintenance') && modes.length > 0;
   const mayHold = can(me.role, 'hold-work') && !run.held;
@@ -165,7 +165,7 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
             {mode.effect === 'defects' ? 'Past its warning level it makes bad parts. ' : 'It stops the station. '}
             Put right by {mode.repair.by === 'operator' ? 'an operator' : 'a maintenance technician'} in {mode.repair.minutes} min{mode.repair.lockout ? ', locked out' : ''}: {mode.repair.steps.join('; ').toLowerCase()}.
             {mode.repair.spare ? ` Spare: ${mode.repair.spare.toLowerCase()}.` : ''}
-            {mode.repair.part ? ` Spare part: ${spareDef(sim, mode.repair.part).name.toLowerCase()}.` : ''}
+            {mode.repair.part ? ` Spare part: ${inSentence(spareDef(sim, mode.repair.part).name)}.` : ''}
             {mode.basis ? ` ${mode.basis.text}` : ''}
           </li>)}</ul>
         </details>}

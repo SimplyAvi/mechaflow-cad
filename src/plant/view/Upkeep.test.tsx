@@ -12,6 +12,7 @@ import { AlarmList, WorkOrderList } from './Panels';
 import { StationPanel } from './StationPanel';
 import { StepButtons } from './StepButton';
 import { MaintenancePanel, ShiftLog } from './Upkeep';
+import { inSentence } from './words';
 
 const SHIFT = 8 * 3600;
 type Act = (action: ActionId, target: Target) => void;
@@ -125,6 +126,7 @@ describe('the work orders on screen', () => {
     const order = sim.workOrders.find(candidate => candidate.station === 'transfer')!;
     const { unmount } = render(<WorkOrderList sim={sim} />);
     const row = () => screen.getByRole('listitem', { name: `${order.id}, Transfer pump` });
+    expect(row()).toHaveTextContent(`${order.id} · Planned from a warning · Transfer pump`);
     expect(row()).toHaveTextContent('Lobe pump: bearing worn out · due now: the reading passed its alarm level');
     expect(row()).toHaveTextContent('Spare part: pump bearing kit, 1 in the store.');
     expect(within(row()).getByRole('list', { name: `${order.id} steps` }).querySelector('[aria-current="step"]')).toHaveTextContent('Technician sent');
@@ -137,6 +139,27 @@ describe('the work orders on screen', () => {
     render(<WorkOrderList sim={sim} />);
     expect(row()).toHaveTextContent('Spare part: pump bearing kit, taken from the store.');
     expect(within(row()).getByRole('list', { name: `${order.id} steps` }).querySelector('[aria-current="step"]')).toHaveTextContent('Repaired');
+  });
+
+  // Intent: requirement 5, the operator calls maintenance, recorded with who. Fault seen on screen: an order an
+  // operator called for read "Planned from a warning".
+  it('says who called for an order that a person asked for', () => {
+    const sim = upkeepShift([]);
+    expect(perform(sim, 'ana', 'call-maintenance', { station: 'transfer', equipment: 'pump', mode: 'bearing', reason: 'It rattles on start' }).ok).toBe(true);
+    render(<WorkOrderList sim={sim} />);
+    const row = screen.getByRole('listitem', { name: 'WO-0001, Transfer pump' });
+    expect(row).toHaveTextContent('WO-0001 · Called by Ana Ruiz · Transfer pump');
+    expect(within(row).getByText('History').parentElement).toHaveTextContent('06:00 Called by Ana Ruiz: It rattles on start (Ana Ruiz)');
+  });
+});
+
+describe('names inside a sentence', () => {
+  // Intent: the app explains itself. Fault seen on the soap plant: "repairing the p-361 filler feed pump" and "uv
+  // lamp". A plain name takes a small first letter; a tag or an abbreviation is left as written.
+  it('lower a plain first letter and leave a tag or an abbreviation as written', () => {
+    expect(['Bearing worn out', 'P-361 filler feed pump', 'UV lamp', 'pH electrode ageing (slope and offset)', 'Motor overload in the SLES gel range'].map(inSentence)).toEqual([
+      'bearing worn out', 'P-361 filler feed pump', 'UV lamp', 'pH electrode ageing (slope and offset)', 'motor overload in the SLES gel range',
+    ]);
   });
 });
 

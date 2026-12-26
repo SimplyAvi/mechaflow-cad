@@ -6,7 +6,7 @@ import {
   alarmFigures, alarmList, alarmState, alarmStateNames, can, jobOf, personOf, PRIORITIES, ROLES, roleDuties, roleNames, rolesFor, spareDef, stationDef, workOf,
   type ActionId, type Alarm, type Simulation, type Target,
 } from '../sim';
-import { clockAt, orderProgress, span, stagesOf } from './words';
+import { clockAt, inSentence, orderProgress, span, stagesOf } from './words';
 
 interface ActProps {
   sim: Simulation;
@@ -95,10 +95,12 @@ export function WorkOrderList({ sim }: { sim: Simulation }) {
         const station = stationDef(sim, order.station);
         const equipment = station.equipment.find(item => item.id === order.equipment)!;
         const mode = workOf(sim, order);
+        // An order a person called for says who, where one a reading asked for says so.
+        const caller = order.kind === 'predictive' ? order.history[0]?.person : undefined;
         return <li key={order.id} className={order.state === 'closed' ? 'is-closed' : undefined} aria-label={`${order.id}, ${station.name}`}>
-          <p><strong>{order.id}</strong> · {KIND_WORDS[order.kind]} · {station.name}</p>
-          <p>{equipment.name}: {mode.name.toLowerCase()}{order.urgent ? ' · due now: the reading passed its alarm level' : ''}</p>
-          {mode.part && <p className="plant-muted">Spare part: {spareDef(sim, mode.part).name.toLowerCase()}, {order.partUsed ? 'taken from the store' : `${sim.stock[mode.part] ?? 0} in the store`}.</p>}
+          <p><strong>{order.id}</strong> · {caller ? `Called by ${personOf(sim, caller).name}` : KIND_WORDS[order.kind]} · {station.name}</p>
+          <p>{equipment.name}: {inSentence(mode.name)}{order.urgent ? ' · due now: the reading passed its alarm level' : ''}</p>
+          {mode.part && <p className="plant-muted">Spare part: {inSentence(spareDef(sim, mode.part).name)}, {order.partUsed ? 'taken from the store' : `${sim.stock[mode.part] ?? 0} in the store`}.</p>}
           <ol className="plant-stages" aria-label={`${order.id} steps`}>{stagesOf(sim, order).map(stage => <li key={stage.label} className={`is-${stage.state}`}
             aria-current={stage.state === 'current' ? 'step' : undefined}>{stage.label}</li>)}</ol>
           <p className="plant-muted">{orderProgress(sim, order)}</p>
@@ -158,7 +160,7 @@ export function HeldWork({ sim, person, onAct }: ActProps) {
 
 export function Drills({ sim, onAct }: Omit<ActProps, 'person'>) {
   const choices = sim.def.stations.flatMap(station => station.equipment.flatMap(equipment => equipment.failureModes.map(mode => ({
-    value: `${station.id}|${equipment.id}|${mode.id}`, label: `${station.name}: ${equipment.name}, ${mode.name.toLowerCase()}`,
+    value: `${station.id}|${equipment.id}|${mode.id}`, label: `${station.name}: ${equipment.name}, ${inSentence(mode.name)}`,
   }))));
   const [choice, setChoice] = useState('');
   const [outside, setOutside] = useState('');
