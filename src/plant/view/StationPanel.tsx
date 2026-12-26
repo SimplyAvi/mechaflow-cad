@@ -78,7 +78,10 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
   const usable = controls.filter(control => control.show && can(me.role, control.action) && !mine.some(step => step.action === control.action));
   const inputs = def.inputs.map(input => sim.def.buffers.find(buffer => buffer.id === input.buffer)!);
   const showSignals = sees(me.role, 'signals');
-  const robots = def.equipment.filter(equipment => equipment.kind === 'robot').reduce((sum, equipment) => sum + (equipment.count ?? 1), 0);
+  const counted = (kind: EquipmentDef['kind']): number => def.equipment.filter(equipment => equipment.kind === kind).reduce((sum, equipment) => sum + (equipment.count ?? 1), 0);
+  const robots = counted('robot');
+  const people = counted('person');
+  const runBy = robots ? null : people ? `${people} ${people === 1 ? 'person' : 'people'}` : def.equipment.length ? 'Machines' : null;
   const parts = partsAt(sim.def, station);
   const stationName = (id: string): string => sim.def.stations.find(candidate => candidate.id === id)?.name ?? id;
   const madeHere = (route: PartRoute): string => {
@@ -98,7 +101,8 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
     <dl className="plant-facts">
       <div><dt>Makes</dt><dd>{def.output.unitName}</dd></div>
       <div><dt>Process</dt><dd>{def.kind[0].toUpperCase()}{def.kind.slice(1).replace(/-/g, ' ')}</dd></div>
-      <div><dt>Robots</dt><dd>{robots || 'None'}</dd></div>
+      {robots > 0 && <div><dt>Robots</dt><dd>{robots}</dd></div>}
+      {runBy && <div><dt>Run by</dt><dd>{runBy}</dd></div>}
       <div><dt>Cycle</dt><dd>{def.cycleSeconds} s</dd></div>
       <div><dt>Made</dt><dd>{run.made}</dd></div>
       <div><dt>Made bad</dt><dd>{run.madeBad}</dd></div>
