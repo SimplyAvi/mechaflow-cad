@@ -125,7 +125,10 @@ export function play(design: HipsDesign, id: ScenarioId, presses: readonly Press
   const whole = held(path, LEAD_S, TAIL_S + extra);
   // Presses land on the simulation's 10 ms steps.
   const pressed = sorted.map(p => ({ at: Math.round(p.at * 100) / 100, kind: p.kind, side: null }) as Event);
-  const frames = simulate(work(worn, whole, plan.seat, id), cords, strength, [...events, ...pressed], from).frames.map(shownOf);
+  const worked = simulate(work(worn, whole, plan.seat, id), cords, strength, [...events, ...pressed], from).frames.map(shownOf);
+  // A falling body is not holding itself up, so the moments that would hold each tipped pose are no share of its strength.
+  const falling = id === 'drill-fall-back' || id === 'drill-fall-forward';
+  const frames = falling ? worked.map(f => ({ ...f, effort: null })) : worked;
   return { scenario, frames, duration: frames.at(-1)!.t, presses: sorted };
 }
 

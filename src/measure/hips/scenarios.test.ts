@@ -25,3 +25,15 @@ describe('hooking the cords on', () => {
     expect(tried.frames.at(-1)!.tension).toEqual([0, 0]);
   });
 });
+
+describe('a fall', () => {
+  // A bug seen on the tablet: during a fall it gave the wearer's knee as using 264% of their strength.
+  it('reports no share of the wearer’s strength while they fall', () => {
+    for (const id of ['drill-fall-back', 'drill-fall-forward'] as const) {
+      const fall = play(design, id);
+      expect(fall.frames.length).toBeGreaterThan(1);
+      expect(fall.frames.every(f => f.effort === null)).toBe(true);
+    }
+    expect(play(design, 'stand-up').frames.every(f => f.effort !== null)).toBe(true);
+  });
+});
