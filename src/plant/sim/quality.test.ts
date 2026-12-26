@@ -1,5 +1,6 @@
-/* Quality checks in the car plant's body shop: the inline measuring cell rejects what it finds, the rework booth puts
- * it right and the body is measured again; and worn electrode caps left alone turn into weak welds. */
+/* Quality checks in the car plant: the inline measuring cell rejects what it finds, the rework booth puts it right and
+ * the body is measured again; worn electrode caps left alone turn into weak welds; each check sees only what its method
+ * can; a repair puts right what the rejecting check found; and a car repaired at the end of line is tested again. */
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
 import { advance, createSimulation, plantFigures, type PlantDefinition } from './index';
@@ -175,6 +176,22 @@ describe('what a rework puts right', () => {
       const reject = sim.log.filter(other => other.kind === 'reject' && other.at <= entry.at && other.text.includes(`${body}:`)).at(-1)!;
       expect(entry.text.slice(entry.text.indexOf(': ') + 2, -' put right.'.length)).toBe(reject.text.slice(reject.text.indexOf(': ') + 2, -1));
     }
+  });
+
+  // Intent: a car the end of line repairs goes through every test after the one that failed it, so a car repaired for
+  // its brakes is still showered for leaks.
+  it('showers a car for leaks after the repair bay has put right what the roller test found', () => {
+    const plant = structuredClone({ ...carPlant, scenario: [] });
+    // Most cars leave the fluid fill with a brake circuit not full, and half leave the trim line with a leaking seal.
+    plant.stations.find(station => station.id === 'ga-fill')!.quality!.defectRate = 0.8;
+    plant.stations.find(station => station.id === 'ga-trim')!.quality!.defectRate = 0.5;
+    const sim = createSimulation(plant, { seed: 7 });
+    advance(sim, 8 * 3600);
+    const rejects = (station: string) => sim.log.filter(entry => entry.kind === 'reject' && entry.text.startsWith(`${station} rejected`));
+    const rolled = rejects('Roller test').map(entry => ({ car: entry.text.match(/rejected (Car \d+):/)![1], at: entry.at }));
+    expect(rolled.length).toBeGreaterThan(0);
+    const showered = rolled.filter(({ car, at }) => rejects('Water test').some(entry => entry.at > at && entry.text.includes(`${car}:`)));
+    expect(showered.length).toBeGreaterThan(0);
   });
 });
 

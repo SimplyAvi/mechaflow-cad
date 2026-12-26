@@ -1,6 +1,7 @@
 /* The car plant's end of line: every car's software flashed and its keys paired, its wheels aligned and headlamps
  * aimed, its brakes and ABS run on rollers, a shower for leaks, and a final inspection before it drives to the yard.
- * A car a test or the inspection fails goes to the repair bay and back to the inspection. */
+ * A car a test or the inspection fails goes to the repair bay, then through the roller test, the water test and the
+ * inspection again, so a repair is checked by every test after the one that found the fault. */
 import type { AreaDef, BufferDef, SourceDef, StationDef } from '../../sim';
 import { crew, estimate, gripJam, kit, MODELS, robots, sharedSpace, signal, source, testCell } from './kit';
 
@@ -137,8 +138,8 @@ export const stations: StationDef[] = [
   },
   {
     id: 'eol-repair', name: 'Repair bay', area: 'eol', kind: 'manual-rework', cycleSeconds: 600,
-    does: 'Technicians put right what a test or the inspection found, then the car goes back to the final inspection.',
-    inputs: [{ buffer: 'eol-repair-queue', take: 1 }], output: { buffer: 'to-audit', make: 1, unitName: 'Car' },
+    does: 'Technicians put right what a test or the inspection found, then the car goes back through the roller test, the water test and the final inspection.',
+    inputs: [{ buffer: 'eol-repair-queue', take: 1 }], output: { buffer: 'to-rollers', make: 1, unitName: 'Car' },
     quality: { rework: true },
     equipment: [crew('technicians', 3, 'Repair with the fault the test or inspection recorded.')],
   },
