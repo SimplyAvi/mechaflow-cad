@@ -520,7 +520,7 @@ function everydayStep(side: BodySide): Made {
   return {
     decided: [
       { label: 'Activities', value: words(`${activities.length}, from the arm at rest to the assisted lift`) },
-      { label: 'Pressing into the skin', value: words('none, past webbing’s 3 mm give, but where a part is worn') },
+      { label: 'Pressing into the skin', value: words('none by a hard part, but where it is worn') },
       { label: 'Cables kept off', value: words('the inside of the elbow, the armpit, the neck and the face') },
       { label: 'Full elbow bend', value: words(`${FULL_BEND_DEG}°`) },
       { label: 'Doorway clear width', value: mm(DOOR_CLEAR_MM) },

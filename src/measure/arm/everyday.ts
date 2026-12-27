@@ -254,7 +254,7 @@ function pressesIn(prep: Prepared, pose: EverydayPose, surface: BodySurface): Fi
       // so its depth is read whole rather than as the search's own reach.
       const close = skinNearest(surface, point, 40), near = close.group >= 0 ? close : skinNearest(surface, point, DEEP_MM);
       if (near.group >= 0 && rests.has(near.group)) continue;
-      const depth = -near.distanceMm - part.paddingMm;
+      const depth = -near.distanceMm;
       if (depth > worst) { worst = depth; against = groupWords(near.group, prep.side); }
     }
     if (against) out.push({ check: 'presses', activity: pose.activity.id, share: pose.share, arm: pose.arm, partId: part.id, partName: part.name, against, mm: worst, fails: true });
@@ -447,7 +447,7 @@ function nearestPart(prep: Prepared, pose: EverydayPose, surface: BodySurface): 
     const m = pose.carry[carrierOf(part.id)];
     const points = CABLES.includes(part.id as typeof CABLES[number]) ? spread(filled(part.path ?? [], 8), NEAR_PROBES) : spread(prep.probes.get(part.id)!, NEAR_PROBES).map(point => moved(m, point));
     for (const point of points) {
-      const gap = skinNearest(surface, point, 80).distanceMm - part.paddingMm;
+      const gap = skinNearest(surface, point, 80).distanceMm;
       if (!best || gap < best.gapMm) best = { share: pose.share, partId: part.id, partName: part.name, gapMm: gap };
     }
   }
@@ -529,7 +529,7 @@ interface CheckSpec { label: string; basis: string; limit: string; fix: (worst: 
 const SPECS: Record<EverydayCheckId, CheckSpec> = {
   presses: {
     label: 'Presses only where it is worn',
-    basis: 'No hard part may press into the skin, and webbing by no more than its 3 mm give (the worn drawing’s own limits); each part may rest only where it is worn: the harness and the back plate on the trunk, each cuff on its own part of the arm, the hand assist on the forearm and hand.',
+    basis: 'No hard part may press into the skin (the worn drawing’s own limit), and each part may rest only where it is worn: the harness and the back plate on the trunk, each cuff on its own part of the arm, the hand assist on the forearm and hand. Every part judged is hard, with no padding; the webbing and the stop button’s cable lie on the skin and go with it, so they are not judged.',
     limit: 'its padding',
     fix: (worst) => `Move the ${worst.partName.toLowerCase()} ${round(worst.mm)} mm clear of ${worst.against}, or shape it round ${worst.against} with padding there.`,
   },
