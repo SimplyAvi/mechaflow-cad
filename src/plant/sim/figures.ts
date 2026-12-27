@@ -67,7 +67,7 @@ export function plantFigures(sim: Simulation): PlantFigures {
   const good = sim.finished.filter(item => item.good).length;
   const downSeconds = sim.lineDown.seconds + (sim.lineDown.since === null ? 0 : elapsed - sim.lineDown.since);
   const running = elapsed - downSeconds;
-  const availability = elapsed > 0 ? running / elapsed : 0;
+  const availability = elapsed > 0 ? running / elapsed : 1;
   const performance = running > 0 ? (finished * sim.def.idealCycleSeconds) / running : 0;
   const firstPass = sim.finished.filter(item => item.good && item.unit.reworked === 0).length;
   const quality = finished > 0 ? firstPass / finished : 0;

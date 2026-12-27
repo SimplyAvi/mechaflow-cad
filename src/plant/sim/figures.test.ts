@@ -1,7 +1,7 @@
-/* Each shop's availability, as the column beside the floor map shows it (option A of the plant screen preview). */
+/* Each shop's availability, as the column beside the floor map shows it. */
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
-import { advance, createSimulation, shopFigures, type PlantDefinition } from './index';
+import { advance, createSimulation, plantFigures, shopFigures, type PlantDefinition } from './index';
 
 const shops = (sim: ReturnType<typeof createSimulation>) => Object.fromEntries(shopFigures(sim).map(shop => [shop.area, shop]));
 
@@ -29,5 +29,13 @@ describe('shop figures', () => {
     expect(sim.stations.framing.status).toBe('faulted');
     expect(sim.stations.inspection.status).toBe('working');
     expect(shops(sim).body).toMatchObject({ downSeconds: 0, availability: 1, stopped: 1 });
+  });
+
+  // Intent: the figures beside the map agree on the opening screen; the plant read 0% available while every shop read
+  // 100% before any time had passed.
+  it('reads the plant and every shop fully available before any time has passed', () => {
+    const sim = createSimulation(carPlant, { seed: 7, simulated: [] });
+    expect(plantFigures(sim).availability).toBe(1);
+    expect(shopFigures(sim).map(shop => shop.availability)).toEqual(carPlant.areas.map(() => 1));
   });
 });
