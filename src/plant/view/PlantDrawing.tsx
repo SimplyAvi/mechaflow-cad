@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import type { RoleId, Simulation } from '../sim';
 import { BatchStrip } from './BatchStrip';
 import { FloorMap } from './FloorMap';
+import { Legend } from './Legend';
 import { ProcessFlow } from './ProcessFlow';
 
 export type Drawing = 'flow' | 'map' | 'overview';
@@ -35,7 +36,14 @@ interface Props {
 }
 
 export function PlantDrawing({ sim, role, playing, station, machine, drawing, drawings, onDrawing, overview, onStation, onMachine }: Props) {
-  const map = <FloorMap sim={sim} role={role} selected={station} onSelect={onStation} />;
+  const areas = sim.def.areas.length;
+  const map = <section className="plant-floor-card" aria-label="Plant floor">
+    <div className="plant-floor-head">
+      <h2>Plant floor <span className="plant-muted">{areas} {sim.def.flowsheet ? 'areas' : 'shops'}, material flowing left to right and on into the band below</span></h2>
+      <Legend role={role} />
+    </div>
+    <FloorMap sim={sim} role={role} selected={station} onSelect={onStation} />
+  </section>;
   if (drawings.length === 1) return map;
   return <>
     <div className="plant-drawing-head">

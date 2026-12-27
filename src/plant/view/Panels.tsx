@@ -2,10 +2,13 @@
  * to restart, the people on shift and what each role may do, held work, and drills. Each shows only to the roles
  * that see it (roles.ts). */
 import { useState } from 'react';
+import { Siren } from 'lucide-react';
 import {
   alarmFigures, alarmList, alarmState, alarmStateNames, can, heldBatch, jobOf, personOf, PRIORITIES, ROLES, roleDuties, roleNames, rolesFor, spareDef, stationDef, workOf,
   type ActionId, type Alarm, type Simulation, type Target,
 } from '../sim';
+import { PRIORITY_LOOK } from './look';
+import { PriorityMark } from './PriorityMark';
 import { clockAt, inSentence, orderProgress, span, stagesOf } from './words';
 
 interface ActProps {
@@ -14,7 +17,8 @@ interface ActProps {
   onAct: (action: ActionId, target: Target) => void;
 }
 
-const PRIORITY_WORDS: Readonly<Record<Alarm['priority'], string>> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
+/** The span the alarm rate is read over: EEMUA 191 and ISA-18.2 set their targets per operator per 10 minutes. */
+const RATE_SECONDS = 10 * 60;
 
 /** The form that sets an alarm aside: a reason and a time limit, both asked for, since a shelved alarm comes back. */
 function ShelveForm({ alarm, max, onShelve }: { alarm: Alarm; max: number; onShelve: (reason: string, minutes: number) => void }) {
@@ -48,7 +52,7 @@ export function AlarmList({ sim, person, onAct }: ActProps) {
     return `${alarmStateNames[state]}${state === 'acknowledged' || state === 'normal' ? by : ''}.`;
   };
   const row = (alarm: Alarm, extra?: React.ReactNode) => <li key={alarm.id} className={`priority-${alarm.priority}${alarm.acknowledged ? ' is-acknowledged' : ''}`}>
-    <span className="plant-priority">{alarm.priority === 'low' ? <BellRing size={14} aria-hidden="true" /> : <Siren size={14} aria-hidden="true" />} {PRIORITY_WORDS[alarm.priority]}</span>
+    <span className="plant-priority"><PriorityMark priority={alarm.priority} /> {PRIORITY_LOOK[alarm.priority].label}</span>
     <div>
       <p><strong>{alarm.id}</strong> · {clockAt(sim, alarm.at)} · {stationDef(sim, alarm.station).name}</p>
       <p>{alarm.text}</p>
@@ -56,9 +60,18 @@ export function AlarmList({ sim, person, onAct }: ActProps) {
       {extra}
     </div>
   </li>;
-  return <section className="plant-panel" aria-labelledby="plant-alarms-title">
-    <h2 id="plant-alarms-title">Alarms</h2>
-    <p className="plant-muted">Highest priority first. On the list: {PRIORITIES.map(priority => `${figures.open[priority]} ${priority}`).join(', ')}; {figures.unacknowledged} unacknowledged.</p>
+  const recent = sim.alarms.filter(alarm => alarm.at > sim.now - RATE_SECONDS).length;
+  return <section className="plant-panel" aria-label="Alarms">
+    <div className="plant-panel-head">
+      <h2>Alarms <span className="plant-muted">by priority</span></h2>
+      <div className="plant-alarm-counts">
+        <span>{recent} in the last 10 min</span>
+        <ul aria-label="Open by priority">{PRIORITIES.map(priority => <li key={priority} className="plant-alarm-count" aria-label={`${PRIORITY_LOOK[priority].label}: ${figures.open[priority]} open`}>
+          <PriorityMark priority={priority} /><span aria-hidden="true">{figures.open[priority]}</span>
+        </li>)}</ul>
+      </div>
+    </div>
+    {figures.unacknowledged > 0 && <p className="plant-muted">{figures.unacknowledged} not acknowledged.</p>}
     {figures.flooding && <p className="plant-flood" role="status">
       <Siren size={14} aria-hidden="true" /> Alarm flood: more than {rules?.floodCount} alarms in {span(rules?.floodSeconds ?? 0)}. Low and medium alarms that are not about safety are held back until the rate falls.
     </p>}

@@ -3,7 +3,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
-import { advance, createSimulation, perform } from '../sim';
+import { advance, createSimulation, perform, runUntil } from '../sim';
 import { FloorMap } from './FloorMap';
 
 const atFramingFault = () => {

@@ -1,8 +1,8 @@
-/* The shift's figures as a plant reads them: OEE and its three factors, output against plan, where the lost time
- * went, ranked, each bar with its station, reason and minutes written beside it, and the plant's downtime added up
- * by cause. */
-import { causeNames, downtimeByCause, plantFigures, statusNames, type Simulation } from '../sim';
-import { percent, span } from './words';
+/* The shift so far, beside the plant's drawing so it stays in view: OEE and its three factors, output against plan,
+ * each shop's availability, where the lost time went, each bar with its name and minutes written beside it, and the
+ * plant's downtime added up by cause. */
+import { causeNames, downtimeByCause, plantFigures, shopFigures, statusNames, type Simulation } from '../sim';
+import { clockAt, percent, span } from './words';
 
 export function Figures({ sim }: { sim: Simulation }) {
   const figures = plantFigures(sim);

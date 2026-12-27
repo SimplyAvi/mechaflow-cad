@@ -39,9 +39,9 @@ describe('the dish soap plant in the plant screen', () => {
     expect(machine('TK-111 SLES bulk tank: in service, 58% full')).toBeInTheDocument();
     expect(machine('PL-415 pallet labels (Stretch wrapper and pallet labeller): starved')).toBeInTheDocument();
 
-    const how = screen.getByRole('complementary', { name: 'How this works' });
-    expect(how).toHaveTextContent('This screen runs one simulated shift in the plant, so you can watch it work, fail and be put right. Nothing here moves a real machine.');
-    expect(how).toHaveTextContent('Click a machine on the drawing for its data sheet and its station.');
+    const purpose = screen.getByRole('region', { name: 'What this view is for' });
+    expect(purpose).toHaveTextContent('Run one simulated shift and watch the plant work, fail and be put right; nothing here moves a real machine.');
+    expect(purpose).toHaveTextContent('click a machine for its data sheet and its station.');
     expect(within(screen.getByRole('region', { name: 'Your next step' })).getByRole('button', { name: 'Run until something needs you' })).toBeEnabled();
     expect(within(screen.getByRole('list', { name: 'Batches' })).getAllByRole('listitem').map(card => card.firstChild!.textContent)).toEqual([
       'R-311 premix reactor', 'M-321 main mixer', 'P-322 transfer to holding', 'CIP-501 cleaning skid',

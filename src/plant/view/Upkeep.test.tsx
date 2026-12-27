@@ -42,7 +42,9 @@ describe('the alarm list on screen', () => {
     expect(dip(sim).ok).toBe(true);
     alarmsFor(sim, 'ana');
 
-    expect(screen.getByText('Highest priority first. On the list: 0 critical, 0 high, 0 medium, 2 low; 2 unacknowledged.')).toBeInTheDocument();
+    const open = () => within(screen.getByRole('list', { name: 'Open by priority' })).getAllByRole('listitem').map(item => item.getAttribute('aria-label'));
+    expect(open()).toEqual(['Critical: 0 open', 'High: 0 open', 'Medium: 0 open', 'Low: 2 open']);
+    expect(screen.getByText('2 not acknowledged.')).toBeInTheDocument();
     expect(rowOf('Alarm list', 'A-0001')).toHaveTextContent('Unacknowledged.');
     await user.click(within(rowOf('Alarm list', 'A-0001')).getByRole('button', { name: 'Acknowledge' }));
     expect(rowOf('Alarm list', 'A-0001')).toHaveTextContent('Acknowledged by Ana Ruiz at 06:01.');
@@ -55,7 +57,8 @@ describe('the alarm list on screen', () => {
     await user.click(within(form).getByRole('button', { name: 'Shelve A-0002' }));
     expect(within(screen.getByRole('list', { name: 'Alarm list' })).getAllByRole('listitem')).toHaveLength(1);
     expect(rowOf('Shelved alarms', 'A-0002')).toHaveTextContent('Shelved by Ana Ruiz until 06:31: The electrician is checking the supply');
-    expect(screen.getByText('Highest priority first. On the list: 0 critical, 0 high, 0 medium, 1 low; 0 unacknowledged.')).toBeInTheDocument();
+    expect(open()).toEqual(['Critical: 0 open', 'High: 0 open', 'Medium: 0 open', 'Low: 1 open']);
+    expect(screen.queryByText(/not acknowledged\.$/)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Put back on the list' }));
     expect(screen.queryByRole('list', { name: 'Shelved alarms' })).toBeNull();

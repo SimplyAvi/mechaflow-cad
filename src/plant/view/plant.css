@@ -57,6 +57,7 @@
 .plant-title { display: flex; flex-direction: column; min-width: 0; flex: 1 1 260px; }
 .plant-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plant-acting { display: flex; align-items: center; gap: 6px; }
+.plant-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
 .plant-picker { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .plant-picker a[aria-current="page"] { color: var(--plant-ink); font-weight: 700; text-decoration: none; }
 
@@ -79,12 +80,21 @@
 .plant-clock { margin-left: auto; display: flex; align-items: baseline; gap: 8px; }
 .plant-clock strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 
-.plant-intro { display: flex; align-items: flex-start; gap: 12px; padding: 8px 16px; background: var(--plant-blue-dim); border-bottom: 1px solid #c7d9ee; }
-.plant-intro-words { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-.plant-intro ol { display: flex; flex-wrap: wrap; gap: 4px 24px; counter-reset: intro; }
-.plant-intro li { counter-increment: intro; }
-.plant-intro li::before { content: counter(intro) ". "; font-weight: 700; }
-.plant-intro button { min-height: 28px; padding: 2px 6px; }
+/* The strip: what the view is for, what is going on and the next step, side by side; each part scrolls on its own so
+ * the strip never pushes the map off the screen while the screen fits the window. */
+.plant-strip { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 1fr); background: var(--plant-surface); border-bottom: 1px solid var(--plant-line); }
+.plant-strip-part { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; max-height: 148px; overflow: auto; border-right: 1px solid var(--plant-line); }
+.plant-strip-part:last-child { border-right: 0; }
+.plant-strip-part h2 { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--plant-muted); }
+.plant-going.tone-stopped { box-shadow: inset 4px 0 0 var(--plant-red); }
+.plant-app .plant-headline { font-size: 14px; line-height: 1.35; text-transform: none; letter-spacing: 0; color: var(--plant-ink); }
+.plant-strip .plant-next { background: var(--plant-blue-dim); }
+.plant-badge { margin-left: 8px; padding: 1px 8px; border: 1px solid var(--plant-line); border-radius: 999px; font-size: 11.5px; font-weight: 400; color: var(--plant-muted); }
+/* Below 900 px the page scrolls as one column, so the parts stack with no cap. */
+@media (max-width: 900px) {
+  .plant-strip { grid-template-columns: minmax(0, 1fr); }
+  .plant-strip-part { border-right: 0; border-bottom: 1px solid var(--plant-line); max-height: none; }
+}
 
 .plant-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 12px; padding: 12px; min-height: 0; }
 /* Positioned, so an absolutely placed child such as a visually hidden heading scrolls and clips with its column
