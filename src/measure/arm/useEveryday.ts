@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { bodySurface } from '../../body/bodySurface';
 import { loadBodySkin } from '../../body/lifelike/body';
 import type { AssemblyDocument } from '../../precision/documents';
-import { finish, prepareEveryday, readActivity, type ActivityReading, type Everyday } from './everyday';
+import { finish, prepareEveryday, readActivity, type ActivityReading, type Everyday, type EverydayPrepared } from './everyday';
 import type { MachineIds } from './machine';
 import type { ArmDesign } from './standard';
 import type { Wearer } from './wearer';
@@ -33,30 +33,31 @@ export function useEveryday(input: EverydayInput | null): EverydayState | null {
     };
     loadBodySkin().then(skin => {
       if (stopped) return;
-      try {
-        const parts = wornArm({ machine: input.machine, ids: input.ids, design: input.design, wearer: input.wearer, surface: bodySurface(skin, input.wearer.posed) }).parts;
-        const prep = prepareEveryday({ skin, wearer: input.wearer, parts, linerMm: input.design.forearmCuff.settings.gapMm });
-        const readings: ActivityReading[] = [], of = prep.activities.length;
-        const next = () => {
-          timer = null;
-          if (stopped) return;
-          try {
-            readings.push(readActivity(prep, prep.activities[readings.length]!));
-            if (readings.length < of) {
-              set({ status: 'working', done: readings.length, of });
-              timer = setTimeout(next, 0);
-              return;
-            }
-            set({ status: 'ready', everyday: finish(prep, readings), leftAsIs: parts.filter(part => part.leftAsIs).map(part => part.name) });
-          } catch (error) {
-            failed(error);
+      // Each piece of work waits for the page to draw first, the device put on the person too, so a design changed again
+      // meanwhile, as a point dragged, stops it before it starts.
+      let prep: EverydayPrepared | null = null, leftAsIs: string[] = [];
+      const readings: ActivityReading[] = [];
+      const next = () => {
+        timer = null;
+        if (stopped) return;
+        try {
+          if (!prep) {
+            const parts = wornArm({ machine: input.machine, ids: input.ids, design: input.design, wearer: input.wearer, surface: bodySurface(skin, input.wearer.posed) }).parts;
+            prep = prepareEveryday({ skin, wearer: input.wearer, parts, linerMm: input.design.forearmCuff.settings.gapMm });
+            leftAsIs = parts.filter(part => part.leftAsIs).map(part => part.name);
+          } else readings.push(readActivity(prep, prep.activities[readings.length]!));
+          const of = prep.activities.length;
+          if (readings.length < of) {
+            set({ status: 'working', done: readings.length, of });
+            timer = setTimeout(next, 0);
+            return;
           }
-        };
-        set({ status: 'working', done: 0, of });
-        timer = setTimeout(next, 0);
-      } catch (error) {
-        failed(error);
-      }
+          set({ status: 'ready', everyday: finish(prep, readings), leftAsIs });
+        } catch (error) {
+          failed(error);
+        }
+      };
+      timer = setTimeout(next, 0);
     }, error => {
       console.error('The body did not load', error);
       set({ status: 'problem', problem: 'The lifelike body could not be loaded, so the everyday activities are not worked out. Reload the page to try again.' });

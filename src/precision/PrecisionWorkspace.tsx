@@ -1773,8 +1773,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     };
   }, [wornInput]);
   /* The everyday step's checks, worked out on the person wearing the design once the body is loaded, and the activities
-   * played on them in the view from that step. See docs/arm-assist-standard.md, "Out of the wearer's way". */
-  const everyday = useEveryday(wornInput);
+   * played on them in the view from that step. Only the arm assist standard's panel and the activity bar it opens read
+   * them, so they are worked out only while it is open. See docs/arm-assist-standard.md, "Out of the wearer's way". */
+  const everyday = useEveryday(armOpen ? wornInput : null);
   const everydayReady = everyday?.status === 'ready' ? everyday.everyday : null;
   const [activitiesOpen, setActivitiesOpen] = useState(false);
   const activities = useActivityPlay(everydayReady);
