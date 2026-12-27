@@ -8,7 +8,7 @@ import type { Journey, StepContext } from '../gate/types';
  * beside it, look down from the plant to the body shop's line and the framing cell with its readings and alarm response, in
  * the operator's, the engineer's and the administrator's roles, answer the framing station's alarm and watch the line block and starve while the simulated crew repairs it, read a
  * welding robot's wear warning, read which parts a station makes and fits and which robots it has, then play every
- * role in a repair of their own, take another from its repair level step by step, open a robot cell's guard, read the quality checks and figures, and see what an
+ * role in a repair of their own, take another from its repair level step by step, look back over the shift on its timeline, open a robot cell's guard, read the quality checks and figures, and see what an
  * administrator may not do.
  * The simulation is seeded, so every run of the shift is the same shift.
  */
@@ -423,6 +423,50 @@ export const plant: Journey = {
         await levels(page).getByRole('button', { name: 'Plant' }).click();
         await expect(station(page, 'Closures cell')).not.toHaveAccessibleName(/stopped|repair|locked|approval|alarm/);
         await page.getByRole('button', { name: 'Simulated crew off' }).click();
+      },
+    },
+    {
+      id: 'plant.timeline',
+      title: 'Under every level the shift timeline lays out each shop\'s stops, the repairs and the alarms against the shift\'s hours; picking a stop or an alarm picks its station, picking a repair opens it, an earlier one at the same station too; the operator gets no repairs lane and the administrator neither repairs nor alarms',
+      run: async ({ page, expect }) => {
+        const timeline = page.getByRole('region', { name: 'Shift timeline' });
+        const lane = (name: string): Locator => timeline.getByRole('group', { name });
+        const lanes = async (names: string[]): Promise<void> => {
+          await expect(timeline.getByRole('group')).toHaveCount(names.length);
+          for (const [index, name] of names.entries()) await expect(timeline.getByRole('group').nth(index)).toHaveAccessibleName(name);
+        };
+        const shops = ['Press shop', 'Body shop', 'Paint shop', 'Foundry and forge', 'Machining shop', 'Engine and gearbox assembly', 'Module shop', 'General assembly', 'End of line'];
+        await lanes([...shops, 'Repairs', 'Alarms']);
+
+        await lane('Body shop').getByRole('button', { name: /^Framing station stopped by a fault, then .*, 06:12 to \d\d:\d\d, \d+ min$/ }).click();
+        await expect(station(page, 'Framing station')).toHaveAttribute('aria-pressed', 'true');
+        await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText('Framing station');
+        await lane('Alarms').getByRole('button', { name: /^A-0002 at \d\d:\d\d, priority 4, low: Maintenance due soon: 16 spot welding robots/ }).click();
+        await expect(station(page, 'Respot line')).toHaveAttribute('aria-pressed', 'true');
+        await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText('Respot line');
+
+        // The closures cell drilled again: its earlier, closed repair opens from the timeline, though the station's
+        // repair level would otherwise show the new one that stopped it.
+        await actAs(page, 'Ken Ito, plant engineer');
+        await page.getByRole('tab', { name: 'Drills' }).click();
+        await panel(page).getByRole('combobox', { name: 'Failure to drill' }).selectOption({ label: 'Closures cell: 4 roller hemming robots, hemming roller bearing seized' });
+        await panel(page).getByRole('button', { name: 'Start the drill' }).click();
+        await actAs(page, 'Dana Brooks, shift supervisor');
+        const closures = lane('Repairs').getByRole('button', { name: /^WO-\d+ at Closures cell, / });
+        await expect(closures).toHaveCount(2);
+        await expect(closures.first()).toHaveAccessibleName(/: Closed at \d\d:\d\d\.$/);
+        for (const index of [0, 1]) {
+          const order = (await closures.nth(index).getAttribute('aria-label'))!.split(' ')[0];
+          await closures.nth(index).click();
+          await expect(levels(page).getByRole('button', { name: `Repair ${order}` })).toHaveAttribute('aria-current', 'page');
+          await expect(page.getByRole('region', { name: `Repair ${order} at Closures cell` })).toBeVisible();
+        }
+
+        await actAs(page, 'Maya Chen, operator');
+        await lanes([...shops, 'Alarms']);
+        await actAs(page, 'Alex Morgan, administrator');
+        await lanes(shops);
+        await levels(page).getByRole('button', { name: 'Plant' }).click();
       },
     },
     {
