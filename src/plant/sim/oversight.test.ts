@@ -2,7 +2,7 @@
  * step taken by the person whose role it is, and the steps refused to anyone else or out of order. */
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
-import { advance, createSimulation, jobOf, pendingSteps, perform, plantFigures, runUntil, sees, setSimulated, type Simulation } from './index';
+import { advance, createSimulation, jobOf, pendingSteps, perform, plantFigures, ROLES, runUntil, sees, setSimulated, stepKey, type RoleId, type Simulation } from './index';
 
 const DRILL_AT = 12 * 60;
 const framingOrder = (sim: Simulation) => sim.workOrders.find(order => order.station === 'framing')!;
@@ -92,6 +92,25 @@ describe('people repairing a stopped station', () => {
     setSimulated(sim, crew);
     expect(runUntil(sim, current => framingOrder(current).state === 'closed', sim.now + 2 * 3600)).toBe(true);
     expect(actedAtFraming().map(entry => entry.person)).toEqual(['maya', 'priya', 'sam', 'sam', 'sam', 'sam', 'priya']);
+  });
+
+  // Intent (the bug this fixes): a technician at the screen took a work order the crew had planned to send someone
+  // to, and a minute later the shift's log read "Refused. Priya Nair: WO-0001 already has a technician." A step a
+  // person has already taken is dropped when the crew comes to it, with nothing written to the log.
+  it('drops a step the crew planned once a person has taken it, with no entry in the log', () => {
+    const crewBeside = (role: RoleId) => ROLES.filter(candidate => candidate !== role);
+    const sim = createSimulation(carPlant, { seed: 7, simulated: crewBeside('operator') });
+    advance(sim, DRILL_AT + 1);
+    const dispatch = pendingSteps(sim).find(step => step.action === 'dispatch')!;
+    expect(sim.planned.has(stepKey(dispatch))).toBe(true);
+
+    setSimulated(sim, crewBeside('maintenance'));
+    expect(perform(sim, 'sam', 'dispatch', dispatch.target)).toEqual({ ok: true, text: 'Sam Ortiz took WO-0001 at Framing station.' });
+    advance(sim, DRILL_AT + 2 * 60);
+
+    const atFraming = sim.log.filter(entry => entry.station === 'framing' && (entry.kind === 'action' || entry.kind === 'refused'));
+    expect(atFraming.map(entry => [entry.kind, entry.person])).toEqual([['action', 'sam'], ['action', 'maya']]);
+    expect(framingOrder(sim)).toMatchObject({ state: 'assigned', assignee: 'sam' });
   });
 
   // Intent: two technicians at one station each finish their own repair, one after the other, and the station restarts

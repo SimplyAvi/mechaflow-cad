@@ -43,5 +43,8 @@ export function planCrew(sim: Simulation): void {
 export function performCrew(sim: Simulation, event: SimEvent): void {
   const step = event.crew!;
   sim.planned.delete(step.key);
+  // Someone may have taken the step since it was planned: a person at the screen, once they act as a role that may
+  // take it. Trying it again would only log a refusal for work that is done, so a step no longer pending is dropped.
+  if (!pendingSteps(sim).some(pending => stepKey(pending) === step.key)) return;
   act(sim, step.person, step.action, { station: step.station, alarm: step.alarm, workOrder: step.workOrder, technician: step.technician });
 }
