@@ -276,7 +276,7 @@
 .plant-cell-drawing { display: flex; flex-direction: column; gap: 6px; }
 .plant-cell-drawing svg, .plant-trend svg { display: block; }
 .plant-cell-label { fill: var(--plant-muted); font-size: 11.5px; }
-.plant-cell-conveyor { fill: #eef1f4; stroke: #b5c1cd; }
+.plant-cell-conveyor rect { fill: #eef1f4; stroke: #b5c1cd; }
 .plant-cell-slat { stroke: #dde3e9; }
 .plant-cell-fence path { fill: none; stroke: var(--plant-ink); stroke-width: 1.6; }
 .plant-cell-fence path.is-fence { stroke-dasharray: 7 4; }
@@ -293,9 +293,9 @@
 .plant-cell-arm { stroke: #4b5d70; stroke-width: 5; stroke-linecap: round; }
 .plant-cell-tool { fill: white; stroke: #4b5d70; stroke-width: 2; }
 .plant-cell-base { fill: #e3e8ee; stroke: #4b5d70; stroke-width: 1.5; }
-:is(.plant-cell-robot, .plant-cell-machine).is-failed :is(rect, .plant-cell-base) { fill: var(--plant-red-dim); stroke: var(--plant-red); stroke-width: 2.5; }
+:is(.plant-cell-robot, .plant-cell-machine, .plant-cell-conveyor).is-failed :is(rect, .plant-cell-base) { fill: var(--plant-red-dim); stroke: var(--plant-red); stroke-width: 2.5; }
 .plant-cell-robot.is-failed .plant-cell-arm { stroke: var(--plant-red); }
-:is(.plant-cell-robot, .plant-cell-machine).is-failed text { fill: var(--plant-red); font-weight: 700; }
+:is(.plant-cell-robot, .plant-cell-machine, .plant-cell-conveyor).is-failed text { fill: var(--plant-red); font-weight: 700; }
 :is(.plant-cell-robot, .plant-cell-machine).is-worn :is(rect, .plant-cell-base) { fill: var(--plant-amber-dim); stroke: var(--plant-amber); stroke-width: 2; }
 :is(.plant-cell-robot, .plant-cell-machine).is-worn text { fill: var(--plant-amber); font-weight: 600; }
 .plant-cell-callout { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 11.5px; line-height: 1.3; color: var(--plant-muted); }

@@ -6,7 +6,7 @@ import { useState, type PointerEvent } from 'react';
 import {
   anyOf, modeDef, personOf, ROLES, sees, statusNames, type ActionId, type SafetyCellDef, type Simulation, type StationDef, type Target,
 } from '../sim';
-import { alarmMeaning, cellGroups, listWords, readingsAt, ZONE_WORDS, type CellGroup, type Reading } from './levels';
+import { alarmMeaning, cellGroups, listWords, PLACE_WORDS, readingsAt, ZONE_WORDS, type CellGroup, type Reading } from './levels';
 import { PRIORITY_LOOK } from './look';
 import { PriorityMark } from './PriorityMark';
 import { StepButtons } from './StepButton';
@@ -111,6 +111,7 @@ function CellDrawing({ sim, station, groups, wear, alarms }: { sim: Simulation; 
   const walled = guards.includes('fence') || guards.includes('interlocked-door');
   const shown = (group: CellGroup): CellGroup['state'] => (group.state === 'worn' && !wear ? 'ok' : group.state);
   const onLine = groups.filter(group => group.place === 'on-line');
+  const carrier = groups.find(group => group.place === 'conveyor');
   const symbols = drawnOf(groups);
   const top = symbols.slice(0, Math.ceil(symbols.length / 2));
   const bottom = symbols.slice(top.length);
@@ -122,7 +123,7 @@ function CellDrawing({ sim, station, groups, wear, alarms }: { sim: Simulation; 
   const doorOpen = run.guardOpen;
   const summary = [
     `${station.name} from above.`,
-    ...groups.map(group => `${group.letter}: ${group.equipment.name}, ${group.place === 'around' ? 'around the line' : 'on the line'}, ${stateWords(sim, station, { ...group, state: shown(group) }).toLowerCase()}.`),
+    ...groups.map(group => `${group.letter}: ${group.equipment.name}, ${PLACE_WORDS[group.place]}, ${stateWords(sim, station, { ...group, state: shown(group) }).toLowerCase()}.`),
     guards.length ? `Guarded by ${listWords(guards.map(guard => GUARD_WORDS[guard]))}${guards.includes('interlocked-door') ? `; the door is ${doorOpen ? 'open' : 'closed'}` : ''}.` : 'No guards: people work at the line.',
   ].join(' ');
 
@@ -149,8 +150,11 @@ function CellDrawing({ sim, station, groups, wear, alarms }: { sim: Simulation; 
           <path d="M0,0 L8,4 L0,8 z" className="plant-arrowhead" />
         </marker>
       </defs>
-      <rect x={16} y={CY - 22} width={W - 32} height={44} rx={4} className="plant-cell-conveyor" />
-      {Array.from({ length: Math.floor((W - 48) / 18) }, (_, index) => <line key={index} x1={28 + index * 18} x2={28 + index * 18} y1={CY - 22} y2={CY + 22} className="plant-cell-slat" />)}
+      <g className={carrier ? `plant-cell-conveyor is-${shown(carrier)}` : 'plant-cell-conveyor'}>
+        <rect x={16} y={CY - 22} width={W - 32} height={44} rx={4} />
+        {Array.from({ length: Math.floor((W - 48) / 18) }, (_, index) => <line key={index} x1={28 + index * 18} x2={28 + index * 18} y1={CY - 22} y2={CY + 22} className="plant-cell-slat" />)}
+        {carrier && <text x={24} y={CY + 36} className="plant-cell-label">{carrier.letter} · {carrier.equipment.name}</text>}
+      </g>
       <path d={`M26,${CY} H80`} className="plant-flow" markerEnd="url(#plant-cell-arrow)" />
       <path d={`M${W - 84},${CY} H${W - 30}`} className="plant-flow" markerEnd="url(#plant-cell-arrow)" />
 
@@ -205,7 +209,7 @@ function CellDrawing({ sim, station, groups, wear, alarms }: { sim: Simulation; 
     <figcaption>
       <ul className="plant-cell-key">{groups.map(group => <li key={group.letter} className={`is-${shown(group)}`}>
         <span className="plant-cell-letter" aria-hidden="true">{group.letter}</span>
-        <span><strong>{group.equipment.name}</strong> {group.place === 'around' ? 'around the line' : 'on the line'} · {stateWords(sim, station, { ...group, state: shown(group) })}</span>
+        <span><strong>{group.equipment.name}</strong> {PLACE_WORDS[group.place]} · {stateWords(sim, station, { ...group, state: shown(group) })}</span>
       </li>)}</ul>
       <p className="plant-muted">{guards.length ? `Guarded by ${listWords(guards.map(guard => GUARD_WORDS[guard]))}.` : 'No guards: people work at the line.'}</p>
     </figcaption>

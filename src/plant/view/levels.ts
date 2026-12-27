@@ -67,8 +67,8 @@ export interface CellGroup {
   letter: string;
   equipment: EquipmentDef;
   count: number;
-  /** Robots and people stand around the line; machines, tools and the like stand on it. */
-  place: 'around' | 'on-line';
+  /** Robots and people stand around the line; machines, tools and the like stand on it; a conveyor is the line. */
+  place: 'around' | 'on-line' | 'conveyor';
   /** Failed: its fault stops the station. Worn: one of its readings has passed its warning level since it was last
    * put right, even if a routine such as tip dressing has brought it back under it for now. */
   state: 'failed' | 'worn' | 'ok';
@@ -76,14 +76,16 @@ export interface CellGroup {
 
 const AROUND: ReadonlySet<EquipmentDef['kind']> = new Set(['robot', 'person']);
 
+export const PLACE_WORDS: Record<CellGroup['place'], string> = { around: 'around the line', 'on-line': 'on the line', conveyor: 'carrying the work' };
+
 export function cellGroups(sim: Simulation, station: string): CellGroup[] {
   const def = sim.def.stations.find(candidate => candidate.id === station)!;
   const run = sim.stations[station];
-  return def.equipment.filter(equipment => equipment.kind !== 'conveyor').map((equipment, index) => ({
+  return def.equipment.map((equipment, index) => ({
     letter: String.fromCharCode(65 + index),
     equipment,
     count: equipment.count ?? 1,
-    place: AROUND.has(equipment.kind) ? 'around' : 'on-line',
+    place: AROUND.has(equipment.kind) ? 'around' : equipment.kind === 'conveyor' ? 'conveyor' : 'on-line',
     state: run.fault?.equipment === equipment.id ? 'failed'
       : (equipment.signals ?? []).some(signal => warnedOf(run, equipment.id, signal)) ? 'worn' : 'ok',
   }));

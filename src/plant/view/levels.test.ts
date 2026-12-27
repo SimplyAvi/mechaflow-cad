@@ -64,6 +64,17 @@ describe('a cell level', () => {
       ]);
   });
 
+  // Intent: the failed group is marked whatever it is. The trim line's skillet conveyor is the moving floor its team
+  // works on, and its drive fault stops the line.
+  it('marks a failed conveyor as the group that carries the work', () => {
+    const sim = drilled('ga-trim', 'skillet', 'drive');
+    expect(cellGroups(sim, 'ga-trim').map(group => [group.letter, group.equipment.name, group.place, group.state])).toEqual([
+      ['A', '14 assemblers', 'around', 'ok'],
+      ['B', '2 cobots', 'around', 'ok'],
+      ['C', 'Skillet conveyor', 'conveyor', 'failed'],
+    ]);
+  });
+
   /** The car plant run by its simulated crew until a wear warning at a station. */
   const atWarning = (station: string) => {
     const sim = createSimulation(carPlant, { seed: 7 });
