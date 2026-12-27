@@ -42,17 +42,28 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
   - Only flows between neighbours are lines. What a station takes from elsewhere on the map is a chip of its own, above or beside the station. Several are one chip that counts them, such as "11 feeds", and names each with its level when pointed at; the faceplate lists them too.
   - A tank that no neighbour draws from shows its level under the station that fills it.
   - Click or press Enter on a station to open its faceplate.
-- **Waiting for someone else**, beside the map.
+- **Shift figures.**
+  - OEE in large type.
+  - Availability, performance, quality, units made against plan, units per hour and the mean repair time.
+  - Where the time went, as ranked bars.
+  - Downtime by cause, each cause with the station that lost most to it. Time spent starved or blocked is said in a sentence apart, since nothing is wrong at a station that waits.
+- **What is going on.** One headline sentence on the state of the plant, then the details as sentences.
+- **Your next step.**
+  - The steps your role may take now. A dispatch step offers one button per technician. A technician who is on a job sees the offer to take another greyed out, with the job that holds them.
+  - **Run until something needs you** plays the shift until a new step appears.
+- **Waiting for someone else.**
   - Steps that wait for another role or person, with who may take each.
   - An **Act as** button switches to that person. With the simulated crew on, the crew takes these steps after a realistic delay.
 - **Panels.** Tabs your role may see:
   - **Machine**: the data sheet of the machine picked on the process flow. It has a drawing of the machine, its light, state and level now, the stations that run it, each with a button that opens it, and the sheet's nine parts, each fact with its source or the word estimate. A sheet that covers several machines opens as the one it was picked from.
-  - **Station**: the faceplate. It shows what the station does, the part it makes, its process, and how many robots it has or, with none, the people or machines that run it, its counts and the controls at its cell, its safety cell and quality check, and each machine's signals and failure modes.
-  - **Alarms**: priority by shape and word, acknowledgement and the response each alarm asks for.
-  - **Work orders**: each repair's stages, from reported to restart approved, with its history.
+  - **Station**: the faceplate. It shows what the station does, the part it makes, its process, and how many robots it has or, with none, the people or machines that run it, its counts and the controls at its cell, its safety cell and quality check, and each machine's signals and failure modes. A signal's meter marks its warning, alarm and limit levels, names them in words, says when the reading falls toward trouble, and draws its last readings as a trend. **Ask for help** lets a role that may do so call maintenance to a machine with what they saw, or hold the station's work for quality with a reason.
+  - **Alarms**: highest priority first, each with its state in words (unacknowledged, acknowledged, returned to normal and not acknowledged, shelved) and the response it asks for. An alarm is acknowledged here, or shelved with a reason and a number of minutes; shelved alarms are listed apart with who shelved them and until when. In a flood the panel says so and folds away the alarms it holds back. The tab counts the unacknowledged alarms on the list.
+  - **Work orders**: each order's kind, or who called for it, its spare part and whether it is in the store, its stages from reported to restart approved, and its history with who and when.
+  - **Maintenance**: the condition readings past a level, with their trend; the planned tasks with what each has run since it was last done, against its interval; and the spare parts store with stock, reorder level and what is on order.
   - **Quality**: held stations, with test and release, and the latest rejects.
   - **People**: who is on the shift, and who may do what.
-  - **Drills**: make a machine fail on purpose.
+  - **Drills**: make a machine fail on purpose, or start a disturbance from outside the machines.
+  - **Shift log**: everything done and refused, newest first, with its simulated time and who did it; it can show the alarms and stops alone.
 
 The layout follows ISA-101 high-performance HMI practice:
 
@@ -84,8 +95,11 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 - **Utilities.** Compressed air, cooling and heat are buffers like any other, in litres or kilowatt-hours: a compressor, chiller or heater fills one and the stations that need it take from it, so a stopped utility starves them once its store is used up.
 - **Wear signals.**
   - Each machine has signals that rise every cycle with noise, such as a bearing's vibration or a weld cap's face diameter.
-  - Crossing the warning level raises a low-priority alarm and a predictive work order.
+  - A signal may rise by the running hour instead (`risePerHour`), and may fall toward trouble (`falls`), as a torque or a vacuum that is lost.
+  - Crossing the warning level raises a low-priority alarm and a predictive work order, which waits its turn.
+  - A signal may have an alarm level between its warning and its limit (`alarm`). Crossing it raises a second alarm and makes the work order urgent.
   - Reaching the limit sets off that signal's failure: a stop, or defects.
+  - A repair that renews the part sets the signal back to its healthy value, and may give the new part its own pace of wear (`renewed`).
   - Routines lower a signal, such as tip dressing every ten cycles. A routine stops with its station and finishes once the station runs again.
 - **Random failures and jams.** These come at random with an exponential spread around each failure mode's mean time between failures.
   - A jam is cleared at the cell: open the guard, clear it, close the guard, reset, restart.
@@ -102,7 +116,14 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 
   A lock belongs to the person who put it on, and only they may take it off (OSHA 29 CFR 1910.147).
 
-  Two technicians may each have a repair open at one station, but only one repairs at a time: a locked-out work order whose technician waits for the other repair says whose repair that is and when it is done. A repair's test runs under power, so it waits until every lock is off the station: a repaired work order whose own technician's lock is off says whose lock it waits for, and for which work order that lock is on. The restart waits until every repair there is tested and the guard is shut, and one approval closes them all: a tested work order says which other repair's test, or the guard, it still waits for. A technician who has arrived for a planned repair keeps the station stopped through another repair's restart.
+  A plant may ask for more checks (`repairChecks`): after the lock, the technician tries to start the machine to prove zero energy, and names the cause before repairing; after the test, an operator signs the machine back into their care before the restart is approved. Each step is refused before the one it rests on.
+
+  A work order is urgent when its machine has stopped or its reading has passed its alarm level; the crew sends a technician to urgent work at once and to work that can wait after the plant's planning time (`crew.planned`). A failure mode may carry an ISO 14224 code and what the technician finds (`code`, `finding`).
+- **Planned maintenance.** A machine may carry planned tasks with an interval in running hours or cycles (`tasks`). A task that reaches its interval raises a planned work order and no alarm; the machine stops as a planned stop while the task is done, and the count starts again. A task may be a calibration or a cleaning, which the downtime figures count apart.
+- **Spare parts.** A plant may keep a store (`spares`): stock, a reorder level, an order quantity and a lead time. A repair or task that names a part takes one from the store when it starts, the store orders more at the reorder level, and a repair whose part is out waits until the order arrives.
+- **Disturbances.** A plant may name what reaches it from outside its machines (`disturbances`), such as a voltage dip: each trips the running stations it reaches with an alarm apiece, nothing is broken, and an operator restarts each station. They come at random, and an engineer can drill one.
+
+  Two technicians may each have a repair open at one station, but only one repairs at a time. The restart waits until every repair there is tested, and one approval closes them all. A technician who has arrived for a planned repair keeps the station stopped through another repair's restart.
 - **Safety cells.** Opening an interlocked guard stops the cell, at the stop category its definition gives.
   - The cell does not run again when the guard closes. It needs a reset at the cell, then a restart.
   - A reset never restarts.
@@ -112,14 +133,18 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
   - A rework station takes the defects off. In the car plant, the reworked body is measured again.
   - A station can hold every unit until a quality inspector tests and releases it, such as a batch waiting on a lab test.
 - **Alarms.** Alarms follow ISA-18.2: priority, acknowledgement, and clearing when the cause is gone.
+  - An alarm is unacknowledged, acknowledged, returned to normal and not yet acknowledged, or shelved (`alarmState`). One that is acknowledged and has returned to normal leaves the list.
+  - A role that answers alarms may shelve one with a reason and a time, after which it returns by itself. A plant's rules (`alarmRules`) give the longest time and the priorities that are never shelved.
+  - More alarms than the rules allow in their window are a flood: while it lasts, low and medium alarms that are not about safety are held back, and they return when the rate has fallen.
+- **Calling maintenance and holding work.** An operator or team leader may call maintenance to a machine with no alarm, which raises a work order that names them; an operator, team leader or quality inspector may hold a station's work with a reason until quality releases it.
 
 **Figures** (`src/plant/sim/figures.ts`):
 
-- **Availability.** The share of the shift in which the line was not down. The line is down while some station is stopped, by a fault, repair, lockout, safety stop, hold, pause or planned stop, and no station at the end of the line is working. The simulation does not trace which stop holds the end up. Before any time has passed it reads 100%.
+- **Availability.** The share of the shift in which the line was not down. The line is down while some station is stopped, by a fault, repair, lockout, safety stop, hold, pause or planned stop, and no station at the end of the line is working. A plant that counts pieces is read at the station that makes them, since its last station works only once a pallet. The simulation does not trace which stop holds the end up.
 - **Performance.** Units made times the ideal cycle, divided by the time the line could run.
 - **Quality.** The share of finished units made right the first time, with no defect and no rework.
 - **OEE.** Availability times performance times quality.
-- **Shop availability.** The same rule for each shop on its own. A shop is down while one of its stations is stopped and none of its exits is working. An exit is a station whose output leaves the shop or the plant. A shop whose stations only wait on another shop is not down. A shop gets availability only, not performance or quality, because its exits make different parts.
+- **Downtime by cause** (`downtimeByCause` in `upkeep.ts`). Each station's stopped time by cause: breakdown, waiting for a technician, waiting for a spare part, planned maintenance, calibration, cleaning, minor stops, quality hold, starved and blocked. A repair's time is split by its work order's timeline. A wait for a buffer marked as a cleaning wait (`waitIs`) counts as cleaning.
 
 ### Adding a plant
 
@@ -133,7 +158,7 @@ The layer names no product. A tank is a buffer measured in litres, so a plant th
 
 Each figure in a definition carries its basis: a standard, a source, or a note that it is the model's own estimate.
 
-A plant may carry a data sheet for each of its machines (`machines`): its purpose, capacity, materials of construction, drive, instruments, interlocks, failure modes, maintenance plan and hazards, each fact with its basis, and where the machine sits in the plant. `checkDefinition` refuses a sheet with a part left empty, a sourced fact without a link, or a place the plant does not have.
+A plant may carry a data sheet for each of its machines (`machines`): its purpose, capacity, materials of construction, drive, instruments, interlocks, failure modes, maintenance plan and hazards, each fact with its basis, and where the machine sits in the plant. `checkDefinition` refuses two sheets with one tag, a sheet in an area or at a place the plant does not have, a sheet with no place that does not say why, and a failure reading whose limits do not say what they rest on. That every part of a sheet is filled and every sourced fact has its link is checked by the plant's own tests, as the dish soap plant's `machines.test.ts` does.
 
 A plant may place its machines on a process flow drawing (`flowsheet`, typed in `src/plant/sim/flowsheet.ts`):
 
@@ -227,7 +252,7 @@ The second plant makes hand dishwashing liquid (`src/plant/plants/dish-soap/`). 
 
 Its material is balanced in kilograms from tankers to pallets: every kilogram that came in is in a tank, a bottle, a named loss route or on a pallet. Its 42 machine data sheets are typed data in `sheets/`, each placed on the station, tank or equipment it describes. Its process flow drawing (`flowsheet.ts`) places them as 63 symbols joined by 39 lines, from the tank farm to the pallets.
 
-The plant runs a 12-hour shift from 06:00 with eight people. Its machines do not fail yet: failure modes, wear signals, safety cells and the plant's own figures come with its next steps.
+The plant runs a 12-hour shift from 06:00 with eight people. Its machines fail as their data sheets say (`failures.ts`): each sheet's failure modes run on the machine in the simulation, a mode whose sheet gives levels trends as a reading toward its warning, alarm and trip, jams are cleared by an operator, and the rest happen at random. The sheets' technician tasks by running hours or cycles fall due as planned work, repairs take parts from a store of nine spares, the electrical supply and the control system reach the plant as four disturbances, and a repair is proved, explained and signed back by the operator. [Failures, signals and repairs](dish-soap-plant.md#failures-signals-and-repairs) says how each is derived and which few readings are set to move within one shift. Safety cells, quality decisions on lots and the plant's own figures come with its next steps.
 
 ## Roles
 
@@ -235,11 +260,11 @@ Seventeen people are on the car plant's shift: an operator for each shop or pair
 
 | Role | Does | Sees |
 | --- | --- | --- |
-| Operator | Answers alarms, clears jams, pauses, resets and restarts stations | Floor, alarms, quality, figures |
-| Team leader | Answers alarms, clears jams, sends a technician, approves a restart after a repair | Floor, alarms, work orders, quality, figures |
-| Maintenance technician | Takes work orders, locks out, repairs, tests, takes their own lock off and resets | Floor, alarms, signals, work orders |
-| Quality inspector | Releases work held for a test | Floor, alarms, quality, figures |
-| Shift supervisor | Sends technicians, approves restarts | Every panel except drills |
+| Operator | Answers and shelves alarms, clears jams, pauses, resets and restarts stations, calls maintenance, holds work, signs a repaired machine off | Floor, alarms, quality, figures |
+| Team leader | As an operator, and sends a technician and approves a restart after a repair | Floor, alarms, work orders, quality, figures |
+| Maintenance technician | Takes work orders, locks out, proves zero energy, finds the cause, repairs, tests, takes their own lock off and resets | Floor, alarms, signals, work orders, maintenance |
+| Quality inspector | Holds work, and releases work held for a test | Floor, alarms, quality, figures |
+| Shift supervisor | Answers and shelves alarms, sends technicians, approves restarts | Every panel except drills |
 | Plant engineer | Sets up drills | Every panel except people |
 | Administrator | Manages people and settings, and runs no machine | Floor and people |
 
@@ -258,6 +283,9 @@ The crew takes a step only while it is still open and still the crew's. If you s
 - Unit tests in `src/plant/sim/*.test.ts` cover the following:
   - the engine;
   - the repair loop and role limits;
+  - alarm states, shelving and floods;
+  - readings with an alarm level, planned tasks, spare parts, the repair's checks, disturbances and downtime by cause, on a lemonade plant with upkeep (`src/test/lemonadeUpkeep.ts`);
+  - the crew's planning of urgent and waiting work;
   - safety cells;
   - quality, and what each inspection can see;
   - each shop's availability;
@@ -266,8 +294,8 @@ The crew takes a step only while it is still open and still the crew's. If you s
   - unloading into a tank and material passed on with its name;
   - machine data sheets;
   - a process flow drawing: what the check refuses, and the stack light, level, moving line and batch readings on a lemonade plant (`src/test/lemonadePlant.ts`).
-- `src/plant/plants/dish-soap/*.test.ts` run the dish soap plant: its mass balance over a shift, the same seed giving the same run, a batch through its phases, bottles, cases and pallets counted, cleaning and utilities, every machine's data sheet, its process flow drawing against the plant, and the plant screen as a person sees and uses it (`screen.test.tsx`).
-- `src/plant/view/*.test.ts(x)` place both plants on the floor map, read what the map draws and what a station's panel says its inputs hold, and read the process flow drawing, a machine's data sheet, the batches and the list of plants on the lemonade plant, the seed field, and the car plant's screen, which has no process flow.
+- `src/plant/plants/dish-soap/*.test.ts` run the dish soap plant: its mass balance over a shift, the same seed giving the same run, a batch through its phases, bottles, cases and pallets counted, cleaning and utilities, every machine's data sheet, its failures, readings, planned work, spare parts and downtime by cause (`failures.test.ts`), its process flow drawing against the plant, and the plant screen as a person sees and uses it (`screen.test.tsx`).
+- `src/plant/view/*.test.ts(x)` place both plants on the floor map, read what the map draws and what a station's panel says its inputs hold, and read the process flow drawing, a machine's data sheet, the batches and the list of plants on the lemonade plant, the seed field, the alarm list, work orders, maintenance panel, shift log, downtime by cause and ask-for-help forms on the lemonade plant with upkeep (`Upkeep.test.tsx`), and the car plant's screen, which has no process flow, with the tabs each role sees.
 
   Run them all with `npx vitest run src/plant`.
 - The `plant` journey of the [design acceptance gate](design-acceptance-gate.md) (`e2e/journeys/plant.ts`) runs a shift in the browser. It covers:
@@ -282,17 +310,21 @@ The crew takes a step only while it is still open and still the crew's. If you s
   - the shift timeline's lanes, a stop and an alarm picked from it, two repairs at one station each opened from it at the top of its level, and the lanes the operator and the administrator see;
   - a robot cell's guard;
   - the quality inspector's rejects and the shift figures, with each shop's availability;
-  - one station repaired by two technicians in turn, in the list of work orders and on its repair level: the second repair's work order waiting for the first repair under way, then the first waiting for the other technician's lock once its own is off, and for the other repair's test once its own is tested;
-  - what an administrator may not do;
-  - a technician who comes to the screen just before the crew sends one, and keeps the job until they hand back.
-- The `soap-plant` journey (`e2e/journeys/soap-plant.ts`) runs a dish soap shift in the browser as the quality inspector. It covers:
+  - what an administrator may not do.
+- The `soap-plant` journey (`e2e/journeys/soap-plant.ts`) runs a dish soap shift in the browser as the quality inspector, then as the operator, a technician, the supervisor and the engineer. It covers:
   - the plant opening at `?workspace=plant&plant=dish-soap` on its process flow, every machine with a stack light, the words that say what the screen is for, and its 34 stations one click away;
   - the shift playing: the mixer and the reactor naming their batch and phase, levels and lines moving, and everything standing still once paused;
-  - the first batch held for quality: the transfer's blue lamp, no line moving, the holding tanks' level and the filler out of soap;
-  - the release, and the batch in the holding tanks;
+  - the first batch held for quality: the transfer's blue lamp, the feed pump in its planned repair, no line moving, the holding tanks' level and the filler out of soap;
+  - the release, and the batch in the holding tanks, where it waits for the feed pump;
   - the bottles, cases and pallets counted at the next batch's hold;
   - a machine's data sheet with its drawing and its nine parts, and the control system's, which says why it has no state;
   - a seed that is no whole number refused with the toolbar keeping its one row, another seed running differently, and the first seed running as before;
+  - the feed pump's bearing warning as the operator: a low alarm with the reading and its levels, an amber lamp, and the alarm shelved with a reason for an hour;
+  - a jam at the labeller: a red lamp, the alarm acknowledged, the jam cleared at the guard, and a green lamp;
+  - the pump's repair as a technician: the reading and its levels, the work order and its spare part, lockout, zero energy, the cause, the repair, the lock off, the test, the operator's sign-off, the approval, and the part reordered;
+  - the operator calling maintenance to the mixer and holding its batch, the inspector releasing it, and the supervisor reading who called and the shift log;
+  - a voltage dip drilled by the engineer, the alarm flood it raises, and the shift's downtime by cause at its end;
+  - the tabs and forms each of those roles has and does not have;
   - the way in from the app's start screen through the list of plants, and back;
   - an address that names no plant opening the first plant, with no error reported.
 - The car-plant video series (`e2e/video/shorts/car-plant-*.ts`, see [the walkthrough video](walkthrough-video.md#order-numbers-and-names)) runs as a test in `npm run video:check`: the shops walked on the floor map, one shop's line, the shift played, and seven stations' cells with their parts, machines, failures, guards and quality, each check asserting the figures its words say.

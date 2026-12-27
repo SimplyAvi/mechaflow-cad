@@ -1264,7 +1264,7 @@ The dish soap plant is built on the shared plant simulation layer in `src/plant/
 
 ### Roles
 
-The layer's seven roles hold the five in [People in the loop](#people-in-the-loop): operator, maintenance technician, quality inspector, shift supervisor and administrator are the layer's own, and the layer's plant engineer sets up drills. The soap plant leaves out the layer's team leader, since its shift is small enough for the supervisor to approve restarts. The layer enforces most of the soap plant's return to service: a technician verifies a repair, a supervisor approves the restart, and an operator restarts; the operator's sign-off between the verification and the approval is not there yet. The layer's table of who may do and see what is one table for every plant, and it differs from the soap plant's: there a supervisor may restart, pause and resume a station, which the soap plant's supervisor never does; an operator sees no work orders; and no role may call maintenance to a machine without an open alarm, or hold a batch. What the layer does not yet have is listed below as additions 4, 7, 10, 12 and 18: quality's hold, rework and reject decisions on lots, shelving, bypass permits, the shift log, and a plant's own role table with the operator's call, hold and sign-off.
+The layer's seven roles hold the five in [People in the loop](#people-in-the-loop): operator, maintenance technician, quality inspector, shift supervisor and administrator are the layer's own, and the layer's plant engineer sets up drills. The soap plant leaves out the layer's team leader, since its shift is small enough for the supervisor to approve restarts. The layer enforces most of the soap plant's return to service: a technician verifies a repair, a supervisor approves the restart, and an operator restarts; the soap plant also asks for the layer's three further checks, so the technician proves zero energy and names the cause before repairing, and an operator signs the machine back between the test and the approval. An operator may call maintenance to a machine without an open alarm and hold a station's work, alarms are shelved with a reason and a time, and the supervisor and the engineer read the shift log. The layer's table of who may do and see what is one table for every plant, and it differs from the soap plant's: there a supervisor may restart, pause and resume a station, which the soap plant's supervisor never does, and an operator sees no work orders. What the layer does not yet have is listed below as additions 4, 7, 12 and 18: quality's hold, rework and reject decisions on lots, bypass permits, and a plant's own role table.
 
 ### The shared plant screen
 
@@ -1275,12 +1275,74 @@ The shared screen holds option A's Level 1 and the first part of its faceplate. 
 | The whole plant as one grey drawing from tanks to pallets | Built: the process flow drawing, with the tank farm and the dosing header on top, the reactor and the mixer at the right, purified water and the holding tanks under them, the packaging line across the drawing to the pallets, and cleaning, wastewater, utilities and the control system at the bottom. All 42 data sheets are on it as 63 symbols | None |
 | Tanks and vessels drawn with their level | Built: a tank, a vessel and a utility's store fill in grey with their percentage, and what is pumped in and not yet released shows lighter and dashed above it | Litres beside kilograms (addition 1) |
 | Flows that move | Built: a line is dashed and darker while a station moves material along it, and runs while the clock plays | None |
-| A stack light on each machine | Built: one lit lamp of four on every symbol, with the state in words in the symbol's name, on hover and in its data sheet (decisions 60 to 64) | Blinking for an unacknowledged alarm; a machine's own alarms beside it (addition 10) |
+| A stack light on each machine | Built: one lit lamp of four on every symbol, with the state in words in the symbol's name, on hover and in its data sheet (decisions 60 to 64) | Blinking for an unacknowledged alarm; a machine's own alarms beside it |
 | The batch and its phase | Built: a vessel that makes a batch carries its batch and phase by its tag, and a strip under the drawing follows the reactor, the mixer, the transfer and the clean-in-place programme with the phase, its progress and what it waits for | D's batch tab with lab results and genealogy (additions 4, 7 and 17) |
-| A faceplate for the selected machine | Built in part: a machine opens its data sheet, with a drawing of it, its light, state and level now, and its nine parts, each fact with its source or the word estimate; the sheet opens the station that runs the machine, whose panel has the counts, controls, signals and checks | Readings against their limits, trends and counters on the sheet itself (additions 3 and 8) |
-| Readings with low as well as high limits, such as low torque or a pH band | The signal meter runs from a fresh machine's value up to its limit | Addition 3 |
+| A faceplate for the selected machine | Built in part: a machine opens its data sheet, with a drawing of it, its light, state and level now, and its nine parts, each fact with its source or the word estimate; the sheet opens the station that runs the machine, whose panel has the counts, controls, signals and checks | Process readings against their limits on the sheet itself (addition 3). A machine's condition readings with their levels and trends are on its station's panel and in the Maintenance panel, with the planned tasks' counters |
+| Readings with low as well as high limits, such as low torque or a pH band | Built for a condition reading: the meter marks the warning, alarm and limit levels and names them, and a reading that falls toward trouble, such as the capper's torque or the gripper's vacuum, is drawn and said as falling. A band is read on the side its failure moves to (decision 78) | A band watched on both sides, with addition 3 |
 | Run, pause, speed and seed | Built: play and pause, four speeds, restart, and a seed field that starts the shift again from any whole number from 1 to 999,999 (decision 68) | None |
 | C's timeline | Not yet | Addition 17, with addition 15 |
+
+### Failures, signals and repairs
+
+The plant's machines fail as their data sheets say. `failures.ts` reads the 42 sheets and gives each station's equipment the failure modes, condition readings and planned tasks of its machine's sheet, so the sheet a person opens and the failure the engine runs are one list.
+
+**From a sheet's line to a failure in the engine.** Each failure mode of a sheet takes the first kind its name matches, from a table of 22 kinds such as bearing, seal, filter, drift, jam and overload. The kind sets what the sheet does not give: how long the part lasts or how often it fails, how long the repair takes, whether it is done under lockout, which spare part it uses, what the technician finds and whether the work is a repair, a cleaning or a calibration. These are estimates and say so where the mode is shown.
+
+- A mode whose sheet gives a reading with numbers becomes a condition reading that trends: its warning, alarm and trip levels are the sheet's. Where the sheet gives no trip, the limit is one alarm-step past the alarm, and a reading with no trip never stops the machine. A reading that is lost rather than gained, such as a torque or a vacuum, falls toward its levels.
+- A jam, a misfeed, a web or film break, a cross-threaded cap and a miscounted case are stops an operator clears at the machine in two minutes.
+- Every other mode happens at random, at the mean time between failures of its kind.
+
+**Where a sheet's machine is in the simulation.** A sheet for a piece of equipment gives its lines to that equipment. A tank's or a conveyor's sheet becomes a piece of equipment of its own on the station that draws from it. A sheet for a whole station gives each line to the piece of equipment whose name shares the most words with it. A sheet shared by several stations gives each line to the stations it names, and to all of them when it names none. A sheet for two instruments of one station, the viscometer and the pH probe, gives each line to the instrument it names. The pump sheet's lines that name a pump type apply to pumps of that type only.
+
+**What does not run.** The laboratory's three modes, the UPS battery's ageing, the controller's full historian disk and frozen screen, the clean-in-place sheet's line that points at the pump sheet, and the tank sheets' pump lines, which the pump sheet carries. The electrical supply and the control system are no station; their other modes reach the plant as four disturbances.
+
+| Disturbance | Reaches | How often | Alarm |
+| --- | --- | --- | --- |
+| Voltage dip | 17 stations: the packaging line, the feed to the filler, the water loop, the compressor and the chiller | About every 300 hours | Medium |
+| Breaker trip on the utilities board | The compressor, the chiller and the hot water generator | About every 4,000 hours | High |
+| Network loss to the packaging rack | The 13 packaging stations | About every 6,000 hours | High |
+| Controller power supply failure | The reactor, the mixer, the transfer, clean-in-place and the brine dissolver | About every 40,000 hours | High |
+
+A disturbance breaks nothing: each station it reaches trips with an alarm, and an operator restarts it. Drives trip on a sag below about 70 to 85% of nominal voltage ([PG&E][pge-vfd]); how often is an estimate.
+
+**Planned work.** A sheet's maintenance task runs as planned work when a technician does it and its interval is in running hours or cycles. Tasks by the calendar, by the operator or by the machine itself stay on the sheet.
+
+**The spare parts store** holds nine parts, with stock, reorder level and lead time estimated for a plant with one line and a supplier a day away:
+
+| Part | In the store | Reorder at | Ordered | Lead time |
+| --- | ---: | ---: | ---: | --- |
+| Bearing and seal set | 2 | 1 | 2 | 24 h |
+| Seal kit | 3 | 1 | 4 | 8 h |
+| Filter element | 6 | 2 | 12 | 4 h |
+| Suction cup set | 2 | 1 | 4 | 4 h |
+| Chuck insert set | 1 | 0 | 1 | 24 h |
+| Diaphragm kit | 2 | 1 | 2 | 8 h |
+| UV lamp | 1 | 0 | 1 | 48 h |
+| Oil and filter set | 2 | 1 | 2 | 8 h |
+| Coder ink core | 1 | 0 | 1 | 48 h |
+
+**Alarm rules and repair checks.** More than ten alarms in ten minutes is a flood, over when the ten minutes hold fewer than five; an alarm is shelved for two hours at most, and a high or critical alarm is never shelved. A repair is locked out, proved to be without energy by trying to start the machine (OSHA 29 CFR 1910.147(d)(6)), explained by its cause, tested, and signed back by the operator before the supervisor approves the restart.
+
+#### The shift's wear
+
+Where a machine is in its life when the shift starts is set by its name, so the plant is the same plant on every run and no two machines are equally worn. At a life's pace a twelve-hour shift barely moves a reading, so seven readings and two planned tasks are set close to a level, to show a shift what the plant is built to show:
+
+| Reading | Starts at | Moves by | What a shift sees |
+| --- | --- | --- | --- |
+| P-361 filler feed pump, bearing housing vibration | 4.2 mm/s | 1.5 mm/s an hour | A bearing in its last days: past its 4.5 warning in the first twenty minutes and its 5.6 alarm within the hour after |
+| F-331 bag filter, differential pressure | 0.55 bar | 0.2 bar an hour | A bag that has filtered many batches: each half-hour transfer loads it by 0.1 bar |
+| FL-403 filling heads, spread of fill weight | 1.7 g | 0.12 g an hour | Nozzle seals near their 2,000 hours |
+| CP-404 capping heads, application torque | 12.9 in·lb | 0.08 in·lb an hour, falling | Chuck inserts near their 1.5 million caps |
+| RO-203 reverse osmosis, normalised permeate flow | 90.6% | 0.1% an hour, falling | Membranes due a cleaning |
+| PZ-413 vacuum gripper, vacuum | 25.6% | 0.25% an hour, falling | Gripper cups near their 1,000 hours |
+| CD-406 printhead, core hours | 12,996 h | 1 h an hour | The core counts its own hours |
+
+| Planned task | Run since it was last done | Due at |
+| --- | --- | --- |
+| LB-405 label heads, calibrate the sensors | 498 h | 500 h |
+| CP-404 capping heads, replace the chuck inserts | 1,470,000 cycles | 1,500,000 cycles |
+
+A part that a repair renews wears from then on at its life's pace, not at the pace of the worn one.
 
 ### Generic additions the layer needs
 
@@ -1309,9 +1371,9 @@ The layer already covers what the soap plant needs beyond these: tanks in litres
 
 ### What is built
 
-The plant definition is in `src/plant/plants/dish-soap/`: `recipe.ts` holds the recipe, the batch's routes and the line's rates; `receiving.ts`, `processing.ts`, `packaging.ts` and `services.ts` hold each area's tanks and stations; `sheets/` holds the 42 data sheets; `sources.ts` holds the published sources the sheets and the stations' figures cite, each added when a figure first cites it; `flowsheet.ts` holds the process flow drawing; and `index.ts` puts the plant together. It has 34 stations and runs a 12-hour shift from a seed. Its machines do not fail yet: the failure modes, readings and limits are in the data sheets, and wearing, failing and repairing them is a later step.
+The plant definition is in `src/plant/plants/dish-soap/`: `recipe.ts` holds the recipe, the batch's routes and the line's rates; `receiving.ts`, `processing.ts`, `packaging.ts` and `services.ts` hold each area's tanks and stations; `sheets/` holds the 42 data sheets; `sources.ts` holds the published sources the sheets and the stations' figures cite, each added when a figure first cites it; `flowsheet.ts` holds the process flow drawing; and `index.ts` puts the plant together. `failures.ts` turns the sheets' failure modes, readings and maintenance tasks into what the engine runs, and holds the spare parts store, the disturbances, the alarm rules and the repair's checks ([Failures, signals and repairs](#failures-signals-and-repairs)). It has 34 stations and runs a 12-hour shift from a seed.
 
-Its tests are beside it: `plant.test.ts` runs the shift, `machines.test.ts` reads the data sheets, `flowsheet.test.ts` reads the drawing against the plant, and `screen.test.tsx` reads the plant screen as a person sees and uses it. The `soap-plant` journey of the [design acceptance gate](design-acceptance-gate.md) walks a shift in the browser on the process flow: the machines at work with their batch and phase, a batch held for quality, its release, the bottles, cases and pallets counted, a machine's data sheet, a shift started again from another seed, and the way in from the app's start screen.
+Its tests are beside it: `plant.test.ts` runs the shift, `machines.test.ts` reads the data sheets, `failures.test.ts` runs the failures, readings, planned work, spare parts, a voltage dip and the downtime by cause, `flowsheet.test.ts` reads the drawing against the plant, and `screen.test.tsx` reads the plant screen as a person sees and uses it. The `soap-plant` journey of the [design acceptance gate](design-acceptance-gate.md) walks a shift in the browser on the process flow: the machines at work with their batch and phase, a batch held for quality, its release, the bottles, cases and pallets counted, a machine's data sheet, a shift started again from another seed, a bearing warning shelved, a jam cleared, a repair taken through every step by a technician, a call to maintenance and a hold, a voltage dip with its alarm flood, the shift's downtime by cause, and the way in from the app's start screen.
 
 What the build added to the layer, generically and with tests of its own:
 
@@ -1321,20 +1383,20 @@ What the build added to the layer, generically and with tests of its own:
 | 2 Batch phases | Partly | A station's cycle may be split into phases of eleven kinds, each with its time, its own material taken when it starts or in equal steps, a wait while that material is missing, and a record per batch. Ending a phase on a reading, and the held, stopped and aborted states, are not there |
 | 3 Process readings and trips | Not yet | |
 | 4 Lots with a status | Not yet | Material that is only pumped on keeps its name and its lot; a batch is held at the station that pumped it, not as a lot |
-| 5 Cleaning and changeover | Partly | Cleaning runs as a station in phases that takes water, chemicals and heat and hands back a "cleaned" token the next batch needs. It is not yet a planned stop of the machine cleaned, and there is no changeover table |
-| 6 Measured and true values | Not yet | |
+| 5 Cleaning and changeover | Partly | Cleaning runs as a station in phases that takes water, chemicals and heat and hands back a "cleaned" token the next batch needs. A wait for a buffer marked as a cleaning wait, and a repair or task that is a cleaning, count as cleaning in the downtime by cause. It is not yet a planned stop of the machine cleaned, and there is no changeover table |
+| 6 Measured and true values | Partly | A planned task or a repair may be a calibration, which stops the machine and is counted as calibration. An instrument's drift runs as a condition reading; a measured value apart from the true one is not there |
 | 7 Measured units, samples, control charts | Partly | A counted unit carries the material it holds, so a rejected bottle gives its real contents back, and a station sends set amounts down named routes, such as samples. Measurements with a spread, lab results, numeric limits and control charts are not there |
-| 8 Wear by time or throughput, planned work orders | Not yet | |
-| 9 Spare parts | Not yet | |
-| 10 Fuller alarm handling and the shift log | Not yet | |
-| 11 Shared utilities | Partly | A utility is a store in litres or kilowatt-hours that one station fills and others take from, so a stopped chiller starves the phases that need cooling once the store is used up. Electric power as a supply is not there |
+| 8 Wear by time or throughput, planned work orders | Partly | A reading may move by the running hour, rise or fall, and carry an alarm level between its warning and its limit; a renewed part may wear at its own pace. A task with an interval in running hours or cycles raises a planned work order and no alarm, stops the machine while it is done and starts its count again. Wear by kilogram passed or by calendar day is not there |
+| 9 Spare parts | Built | A store with stock, a reorder level, an order quantity and a lead time. A repair or task takes its part when it starts, the store reorders, and a repair whose part is out waits, counted as waiting for a spare part |
+| 10 Fuller alarm handling and the shift log | Partly | The four alarm states, shelving with a reason and a time under a plant's rules, flood detection that holds back low and medium alarms, alarm figures, an ISO 14224 code on a failure mode, and a shift log on screen for the supervisor and the engineer. Suppression by plant state, out of service and a handover the incoming supervisor accepts are not there |
+| 11 Shared utilities | Partly | A utility is a store in litres or kilowatt-hours that one station fills and others take from, so a stopped chiller starves the phases that need cooling once the store is used up. Electric power is no supply, but a plant may name disturbances, such as a voltage dip, that trip the stations they reach |
 | 12 Bypasses and permits | Not yet | |
 | 13 Energy and water meters | Partly | `consumption` gives what each station took from each buffer and the electricity it used. Totals per batch and per tonne, and the screen, are not there |
 | 14 Output in sold units | Partly | A plant names the piece it sells, and a unit holds a number of pieces. The shift figures still count the end of the line's units, which are pallets |
-| 15 Downtime by cause, stack light | Partly | `stackLight` reads one lamp per machine on the drawing from the stations that run it, or from the tank or conveyor it is, with the state in words (decisions 60 to 63). Downtime split by cause is not there |
+| 15 Downtime by cause, stack light | Partly | `stackLight` reads one lamp per machine on the drawing from the stations that run it, or from the tank or conveyor it is, with the state in words (decisions 60 to 63). Downtime is counted by cause for each station: breakdown, waiting for a technician, waiting for a spare part, planned maintenance, calibration, cleaning, minor stops, quality hold, starved and blocked, shown under the shift figures. A tripped station is red and waits for an operator's restart |
 | 16 Floor map for a big plant | Built, another way | The station map: areas in bands of at most six stations, a long line running on in the next band, areas of unconnected stations in rows, flows from elsewhere as chips, tank levels at the station that fills them. No area setting was needed. Tanks and vessels are drawn with their level on the process flow drawing, which the plant places itself |
 | 17 History of states and batches | Partly | Each batch's phases with their times, waits and takes; `batchNow` gives the batch a station is making, its phase and its progress, which the screen shows under the vessel and in the strip of batches. No history of station states, and no timeline |
-| 18 A plant's own role table | Not yet | |
+| 18 A plant's own role table | Partly | An operator or team leader may call maintenance to a machine with no alarm and hold a station's work, and a plant may ask for the operator's sign-off between the test and the approval, with proof of zero energy and the cause before the repair. The role table is still one table for every plant |
 
 The build also added what the list above did not foresee:
 
@@ -1343,11 +1405,13 @@ The build also added what the list above did not foresee:
 - **Waiting for room.** A station may start only into an empty output, or only once its output has room for all it makes; while it waits with its material ready it reads as blocked.
 - **Material passed on.** A station may move material on under the name and lot it came with.
 - **What a check finds.** An inspection may name the defects it can find.
-- **Data sheets.** A plant may carry a typed data sheet per machine, checked for its nine parts, its sources and its place in the plant.
+- **Data sheets.** A plant may carry a typed data sheet per machine. The layer checks its tag, its area, its place in the plant and that a failure reading's limits say what they rest on; that all nine parts are filled and every sourced fact has its link is checked by the plant's own `machines.test.ts`.
 - **Kilowatt-hours** as a measure, and each measure's unit written out on the screen.
 - **A process flow drawing.** A plant may place its machines and the lines between them on a drawing (`flowsheet`), checked against its data sheets, stations and buffers. The readings a drawing shows are the layer's: `stackLight`, `contents`, `flowing`, `carrying`, `waitsFor` and `batchNow`. A stack light also says whether its amber is a maintenance warning or a wait alone. The screen draws it with twenty-four machine shapes, each named for what is drawn and not for a plant's machine, opens a machine's data sheet with a drawing of it, and follows the batches under way.
 - **A shift from any seed.** The screen starts the shift again from a seed a person types.
 - **A list of the plants** in the screen's header, so each plant is one click from the other.
+- **The crew's planning.** Urgent work, a stopped machine or a reading past its alarm level, gets a technician at once and before work that can wait, which is sent after the plant's planning time; a free technician is preferred; and an order whose part another order has just renewed is closed with it.
+- **Names inside sentences.** The screen lowers a plain name's first letter inside a sentence and leaves a tag or an abbreviation, such as P-361, UV or pH, as written.
 
 ## Design decisions
 
@@ -1429,6 +1493,26 @@ Each decision below says what was chosen and why. Where a published source settl
 | 72 | One data sheet may stand for several machines on the drawing, as P-101 to P-502 does for eleven pumps. Opened from one of them, the sheet says which, lists that machine's station first, and shows only that machine's light, state and batch | A reader who clicks P-322 wants P-322. The sheet's nine parts are the same for the eleven pumps, so they are written once |
 | 73 | Each packaging machine is drawn as the machine it is: a hopper over a sorting disc for the unscrambler, air jets for the rinser, a label roll for the labeller and the pallet labeller, a print head for the coder, a scale for the checkweigher, a camera for vision, an open, a packed and a sealed case for the erector, the packer and the sealer, and a turntable for the wrapper. The filler and the capper keep the rotary shape and the palletiser the robot. The layer names the ten new shapes for what is drawn (`hopper`, `jets`, `reel`, `printer`, `scale`, `camera`, `case-open`, `case-packed`, `case-sealed`, `turntable`) and keeps the plain box for a machine no shape fits | A data sheet opens with a drawing of its machine, and a box enlarged shows none. Shapes named for the picture keep soap names out of the layer, so another plant can draw its own labeller or scale with them. The two labellers share a shape because both put on a label from a roll. Each mark keeps clear of the box's top right corner, where the stack light stands |
 | 74 | What typing a seed brings up, the button that restarts from it or the words that refuse it, hangs under the seed field over the page. The hint stays in the toolbar | In the toolbar's row they pushed the field and the clock onto a second row while a person typed, and the legend off a 900 px screen (decision 70). Hung under the field, they move nothing; they cover a few words of the page only while a seed is typed or stands refused |
+| 75 | The failure the engine runs is generated from the data sheet (`failures.ts`), by the kind of failure a line's name matches; nothing about a failure is typed twice | The sheet a person opens and the failure they watch are then one list, and a sheet that changes changes the simulation. What a sheet does not give, a life, a repair time and a spare part, is set once per kind and called an estimate |
+| 76 | A sheet line with numeric levels is a reading that trends; a jam, misfeed, break or miscount is a stop an operator clears; every other line happens at random at its kind's mean time between failures | A level is what a condition reading is watched against; a line without one gives nothing to trend |
+| 77 | A reading may fall toward trouble (`falls`), and the meter draws and says it so | The capper's torque, the gripper's vacuum and the membrane's flow are lost, not gained |
+| 78 | A level a sheet gives as a band is read on the side its failure moves to | One reading has one direction in the layer; the failure a sheet's line names moves one way |
+| 79 | A reading whose sheet gives no trip never stops its machine: it warns, alarms and asks for work | The sheet is the limit's only source, and inventing a trip would stop machines the design lets run |
+| 80 | A tank's or a conveyor's sheet becomes a piece of equipment on the station that draws from it; a station's sheet gives each line to the equipment sharing most words with it; a sheet shared by several stations gives each line to the stations it names, or to all; a sheet for two instruments gives each line to the instrument it names, short words such as pH counted | Each failure then stops, and is repaired at, the station a person would walk to. Seen on screen before the last rule: the pH probe offered "viscometer drift" |
+| 81 | A machine's wear at the start of the shift is fixed by its name, and seven readings and two planned tasks are set close to a level ([The shift's wear](#the-shifts-wear)) | Every run is the same plant, and one shift shows a warning, an alarm, a repair, a calibration and a part running out. At a life's pace a shift would show nothing |
+| 82 | A part a repair renews wears at its life's pace from then on | The feed pump's new bearing must not reach its warning again twenty minutes later |
+| 83 | Planned work that falls due raises a work order and an amber lamp, and no alarm | An alarm asks an operator to act now (ISA-18.2); a task that is due asks maintenance to plan |
+| 84 | Work that can wait gets a technician 90 minutes after it is asked for; urgent work, a stopped machine or a reading past its alarm level, at once and first | A planner fits waiting work into the day; 90 minutes is an estimate that keeps both kinds visible in one shift |
+| 85 | A repair that renews a part closes the other open order for that part, and its queued dispatch with it | Seen in the shift: the capper's planned insert change and its torque warning asked for the same inserts |
+| 86 | Only a technician's tasks with an interval in running hours or cycles run as planned work | Those are the counters requirement 4 names; a task by the calendar never falls due in a shift |
+| 87 | A high or critical alarm is never shelved, and a shelf lasts two hours at most | Shelving is for nuisance alarms; the limits are the plant's own choice within ISA-18.2's rule that a shelved alarm has a reason and returns |
+| 88 | A drive tripped by a disturbance reads "tripped, waiting for a restart", red, and an operator restarts it; no work order is raised | Nothing is broken, so there is nothing to repair; the time counts as a minor stop |
+| 89 | The electrical supply and the control system run as four disturbances, not as stations | Neither makes anything; what a plant sees of them is which machines stop |
+| 90 | The laboratory's modes, the UPS battery, the historian disk, the frozen screen, and the lines that point at another sheet do not run | The laboratory and the controller are not simulated as machines; a line that points at the pump sheet would run twice |
+| 91 | Availability's line-down time is read at the station that makes the piece the plant sells, the filler, and waiting for a part is counted from the technician's arrival | The palletiser, the line's last station, works only once a pallet, so it would read as down between pallets; before the technician arrives the time is waiting for a technician |
+| 92 | The recipe's timing is tested on the plant with its failures taken out | The plan is the recipe's; what failures cost is tested apart, in `failures.test.ts` |
+| 93 | Waiting for the cleaned mixer counts as cleaning, and starved and blocked time is said in a sentence apart from the stop bars | The mixer stands for its clean-in-place, which requirement 3 counts as a cause; a station that waits has nothing wrong with it, and its hours would dwarf every real stop |
+| 94 | A technician on a job sees the offer to take another order greyed out, naming the job that holds them; an order a person called for says who called; a closed order no longer says it is due now; the Alarms tab counts what the list calls unacknowledged; a planned task's share used is rounded down | Each was seen wrong while walking the screen: an offer that was then refused, a call that read "Planned from a warning", a finished order that read "due now", a tab that counted shelved alarms, and a task at 99.98% that read 100% before it was due |
 
 ## Sources
 
