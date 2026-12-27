@@ -38,6 +38,11 @@ const orderOf = (sim: Simulation, target: Target): WorkOrder | undefined =>
   target.workOrder ? sim.workOrders.find(order => order.id === target.workOrder)
     : sim.workOrders.find(order => order.station === target.station && order.state !== 'closed');
 
+/** A repair's steps as one sentence: each after the first starts in lower case after its semicolon, unless it starts
+ * with an abbreviation such as PLC. */
+export const inOneSentence = (steps: readonly string[]): string =>
+  steps.map((step, index) => (index && /^[A-Z][a-z]/.test(step) ? step[0].toLowerCase() + step.slice(1) : step)).join('; ');
+
 /** The jam at a station that is not restarted yet: its guard, reset and restart steps go in its history. */
 const openJam = (sim: Simulation, station: string): WorkOrder | undefined =>
   sim.workOrders.find(order => order.station === station && order.kind === 'jam' && order.state !== 'closed');
@@ -145,7 +150,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     const minutes = mode.repair.minutes;
     run.repair = { endsAt: sim.now + minutes * 60, person: person.id, workOrder: order.id };
     order.state = 'in-repair';
-    order.history.push({ at: sim.now, text: `Repair started: ${mode.repair.steps.join('; ')}.`, person: person.id });
+    order.history.push({ at: sim.now, text: `Repair started: ${inOneSentence(mode.repair.steps)}.`, person: person.id });
     schedule(sim, { at: run.repair.endsAt, kind: 'repair-end', station: order.station, workOrder: order.id });
     return done(sim, person, target, `started repairing ${equipmentDef(sim, order.station, order.equipment).name} (${minutes} min).`);
   },
@@ -158,7 +163,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     const mode = modeDef(sim, order.station, order.equipment, order.mode);
     run.repair = { endsAt: sim.now + mode.repair.minutes * 60, person: person.id, workOrder: order.id };
     order.state = 'in-repair';
-    order.history.push({ at: sim.now, text: `Clearing: ${mode.repair.steps.join('; ')}.`, person: person.id });
+    order.history.push({ at: sim.now, text: `Clearing: ${inOneSentence(mode.repair.steps)}.`, person: person.id });
     schedule(sim, { at: run.repair.endsAt, kind: 'repair-end', station: order.station, workOrder: order.id });
     return done(sim, person, target, `started clearing the jam at ${name(sim, order.station)}.`);
   },
