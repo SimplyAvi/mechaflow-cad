@@ -917,6 +917,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const toggleMotion = () => {
     if (assembling.motion) { stopMotion(); return; }
     if (wristOpen) closeWrist();
+    // The preview moves the design's parts, which the hip assist standard's view leaves out.
+    if (hipsOpen) setSide(null);
     // An exploded view puts the parts off their joints.
     scene.current?.setExploded(false);
     setExploded(false);
@@ -1232,6 +1234,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const [hipsSeeThrough, setHipsSeeThrough] = useState(false);
   const [hipsBody, setHipsBody] = useState<HipsBody>('loading');
   const openHipsStandard = () => {
+    // A cup grab or motion preview would go on drawing the arm, its hand or the parts over the wearer, and turning the
+    // camera to each of its steps.
+    assembling.stopMotion();
     setSide('hips-standard');
     setHipsTablet(true);
     if (!roomForTree()) setTreeOpen(false);
