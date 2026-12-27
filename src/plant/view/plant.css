@@ -278,6 +278,8 @@
 .plant-cell-label { fill: var(--plant-muted); font-size: 11.5px; }
 .plant-cell-conveyor rect { fill: #eef1f4; stroke: #b5c1cd; }
 .plant-cell-slat { stroke: #dde3e9; }
+.plant-cell-conveyor-name { margin: 0; color: var(--plant-muted); font-size: 11.5px; line-height: 1.25; }
+.plant-cell-conveyor.is-failed .plant-cell-conveyor-name { color: var(--plant-red); font-weight: 700; }
 .plant-cell-fence path { fill: none; stroke: var(--plant-ink); stroke-width: 1.6; }
 .plant-cell-fence path.is-fence { stroke-dasharray: 7 4; }
 .plant-cell-curtain line { stroke: var(--plant-blue); stroke-width: 3; stroke-dasharray: 2 3; }

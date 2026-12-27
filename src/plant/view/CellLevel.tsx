@@ -153,7 +153,10 @@ function CellDrawing({ sim, station, groups, wear, alarms }: { sim: Simulation; 
       <g className={carrier ? `plant-cell-conveyor is-${shown(carrier)}` : 'plant-cell-conveyor'}>
         <rect x={16} y={CY - 22} width={W - 32} height={44} rx={4} />
         {Array.from({ length: Math.floor((W - 48) / 18) }, (_, index) => <line key={index} x1={28 + index * 18} x2={28 + index * 18} y1={CY - 22} y2={CY + 22} className="plant-cell-slat" />)}
-        {carrier && <text x={24} y={CY + 36} className="plant-cell-label">{carrier.letter} · {carrier.equipment.name}</text>}
+        {/* The name wraps within the space left of the guard, which runs down FENCE.x1. */}
+        {carrier && <foreignObject x={16} y={CY + 25} width={FENCE.x1 - 24} height={40}>
+          <p className="plant-cell-conveyor-name">{carrier.letter} · {carrier.equipment.name}</p>
+        </foreignObject>}
       </g>
       <path d={`M26,${CY} H80`} className="plant-flow" markerEnd="url(#plant-cell-arrow)" />
       <path d={`M${W - 84},${CY} H${W - 30}`} className="plant-flow" markerEnd="url(#plant-cell-arrow)" />
