@@ -13,14 +13,19 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
 
 ## The screen
 
-- **Header.** The plant's name and what it makes, and the list of plants, with the open one marked. Pick who you act as. Each person has one [role](#roles), and the screen shows only that role's panels and controls.
+The screen has a guide strip across the top, the plant's drawing on the left, and the alarms and figures a role watches beside it.
+
+- **Header.** It names the plant with what it makes, lists the plants with the open one marked, says it is a simulation, and picks who you act as. Each person has one [role](#roles), and the screen shows only that role's panels and controls.
 - **Shift toolbar.**
   - Play or pause the clock.
   - Choose a speed: real time, 10 times, 1 minute a second or 5 minutes a second.
   - Turn the simulated crew on or off.
   - Restart the shift, from the same seed or from another one: a whole number from 1 to 999,999. Anything else is refused in words, and the shift keeps its seed. The button that restarts from a typed seed, and the refusal, hang under the seed field, so the toolbar keeps its row while a person types.
   - The clock shows the time of day and how far into the shift it is.
-- **How this works.** One sentence on what the screen is for, then three numbered steps on what to do next. Its close button hides them.
+- **Guide strip.** Three parts across the top, in view while the drawing scrolls:
+  - **What this view is for**: what the screen shows and how to start. A plant with a process flow drawing is told how to read a machine's lamp; a plant with a station map alone, how to read a station.
+  - **What is going on**: the time, one headline sentence on the state of the plant, then the details as sentences.
+  - **Your next step**: the steps your role may take now, with **Run until something needs you**, which plays the shift until a new step appears. A dispatch step offers one button per technician. A technician who is on a job sees the offer to take another greyed out, with the job that holds them.
 - **Process flow.** A plant that gives a process flow drawing opens on it. **Station map** beside it shows the floor map instead, and **Overview**, for the roles that see it, the plant overview described below.
   - Every machine with a data sheet is a symbol where the plant put it, drawn as the machine it is: a tank, a vessel, a pump, a filter, a conveyor, a robot, a label roll, a scale, a camera, a case and so on.
   - Each symbol carries a stack light with one lamp lit: red for stopped or faulted, blue for needs a person, amber for needs attention, green for running. A machine the simulation does not run has none lit. The symbol's name says the state in words, to a screen reader and on hover.
@@ -33,40 +38,37 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
   - Click or press Enter on a machine to open its data sheet.
   - The legend under the drawing says what the four lamps, a dashed outline, the two fills and a dashed line mean.
 - **Batches.** Under the drawing, one card for each vessel the plant follows: the phase it has reached of how many, how far the batch is, and what it waits for. Between batches the card says why the vessel stands and which batch it made last.
-- **Floor map.**
+- **Floor map.** Its heading names the shops or areas, and its key shows how each station state looks and, for a role that sees alarms, each alarm priority.
   - Each shop is a labelled area, and material flows left to right.
   - The map is at most six stations wide. Each area or shop is a block, and a plant with more than fit sets them out in bands, one under another. A line longer than a band runs on in the next band, named as continued, with a line drawn from the end of one to the start of the other. An area whose stations do not feed one another, such as a tank farm, is set out in rows of four.
   - Each station is a box. It names its state in words with an icon, as well as by colour, and shows its count of good and bad units.
-  - A station with an active alarm carries a red diamond.
+  - A station with an active alarm carries its most urgent alarm's priority: 1 critical in a square, 2 high in a triangle, 3 medium in a diamond, 4 low in a circle.
   - The chip on each flow shows how full the buffer between two stations is. An amount too long for the gap sits above its line. A full queue is marked amber; a tank or a store standing full is not, since that is how it should stand.
   - Only flows between neighbours are lines. What a station takes from elsewhere on the map is a chip of its own, above or beside the station. Several are one chip that counts them, such as "11 feeds", and names each with its level when pointed at; the faceplate lists them too.
   - A tank that no neighbour draws from shows its level under the station that fills it.
   - Click or press Enter on a station to open its faceplate.
-- **Shift figures.**
-  - OEE in large type.
-  - Availability, performance, quality, units made against plan, units per hour and the mean repair time.
+- **Waiting for someone else**, beside the drawing.
+  - Steps that wait for another role or person, with who may take each.
+  - An **Act as** button switches to that person. With the simulated crew on, the crew takes these steps after a realistic delay.
+- **Alarms**, beside the drawing: the alarms raised in the last 10 minutes, the open count at each priority, then the list, highest priority first, each alarm with its priority mark and word, its state in words (unacknowledged, acknowledged, returned to normal and not acknowledged, shelved) and the response it asks for. An alarm is acknowledged here, or shelved with a reason and a number of minutes; shelved alarms are listed apart with who shelved them and until when. In a flood the list says so and folds away the alarms it holds back. EEMUA 191 and ISA-18.2 set their alarm rate targets per 10 minutes.
+- **Shift so far**, beside the drawing, and hidden while the overview is open:
+  - OEE in large type, with availability, performance and quality.
+  - Units made against plan, units per hour and the mean repair time.
+  - Each shop's availability, with how many of its stations are stopped or waiting written under it.
   - Where the time went, as ranked bars.
   - Downtime by cause, each cause with the station that lost most to it. Time spent starved or blocked is said in a sentence apart, since nothing is wrong at a station that waits.
-- **Overview.** The shift on one page, for the shift supervisor and the plant engineer, in place of the drawing and the shift figures. It opens with one sentence on what it is for and one line on what needs attention, then a card for each thing a shift is run by:
+- **Overview.** The shift on one page, for the shift supervisor and the plant engineer, in place of the drawing, with the shift figures beside it put away. It opens with one sentence on what it is for and one line on what needs attention, then a card for each thing a shift is run by:
   - **Output against plan**: the pieces the plant sells made against the plan by now, the units shipped, the product shipped by weight, and the batches held, released, reworked and rejected.
   - **OEE**: the figure with its availability, performance and quality, each with what it was counted from, and the mean repair time.
   - **Downtime by cause** and **Downtime by machine**: every station's stopped time under its reason, and the stations stopped longest for reasons of their own, each a button that opens the station. Starved and blocked time is said apart.
-  - **Open alarms**, **Open work orders** and **Spare parts**: the counts by priority and state, the orders with no technician or waiting for a part, and the parts nearest their reorder level with what is on order. Each has a button that opens its panel.
+  - **Open alarms**, **Open work orders** and **Spare parts**: the counts by priority and state, the orders with no technician or waiting for a part, and the parts nearest their reorder level with what is on order. Each has a button that brings its list or panel into view.
   - **Energy and water**: every meter the plant names, and electricity, since the shift began and for each tonne shipped.
   - **Handover**: what is left open for the next shift (locks, bypasses, holds, permits, pressed emergency stops, spills), then the latest of the shift log.
 
   A plant with no process flow drawing shows the overview beside its floor map for the same roles.
-- **What is going on.** One headline sentence on the state of the plant, then the details as sentences.
-- **Your next step.**
-  - The steps your role may take now. A dispatch step offers one button per technician. A technician who is on a job sees the offer to take another greyed out, with the job that holds them.
-  - **Run until something needs you** plays the shift until a new step appears.
-- **Waiting for someone else.**
-  - Steps that wait for another role or person, with who may take each.
-  - An **Act as** button switches to that person. With the simulated crew on, the crew takes these steps after a realistic delay.
-- **Panels.** Tabs your role may see:
+- **Panels**, under the alarms and figures. Picking a machine or a station brings them into view. Tabs your role may see:
   - **Machine**: the data sheet of the machine picked on the process flow. It has a drawing of the machine, its light, state and level now, the stations that run it, each with a button that opens it, and the sheet's nine parts, each fact with its source or the word estimate. A sheet that covers several machines opens as the one it was picked from.
   - **Station**: the faceplate. It shows what the station does, the part it makes, its process, and how many robots it has or, with none, the people or machines that run it, the parts of the product it makes and fits with how each is made or joined, its counts and the controls at its cell, its safety cell and quality check, and each machine's make and model, linked to its data sheet, with its signals and failure modes. A signal's meter marks its warning, alarm and limit levels, names them in words, says when the reading falls toward trouble, and draws its last readings as a trend. **Ask for help** lets a role that may do so call maintenance to a machine with what they saw, or hold the station's work for quality with a reason.
-  - **Alarms**: highest priority first, each with its state in words (unacknowledged, acknowledged, returned to normal and not acknowledged, shelved) and the response it asks for. An alarm is acknowledged here, or shelved with a reason and a number of minutes; shelved alarms are listed apart with who shelved them and until when. In a flood the panel says so and folds away the alarms it holds back. The tab counts the unacknowledged alarms on the list.
   - **Work orders**: each order's kind, or who called for it, its spare part and whether it is in the store, its stages from reported to restart approved, and its history with who and when.
   - **Maintenance**: the condition readings past a level, with their trend; the planned tasks with what each has run since it was last done, against its interval; and the spare parts store with stock, reorder level and what is on order.
   - **Quality**: held stations, with test and release, and the latest rejects.
@@ -151,10 +153,11 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 
 **Figures** (`src/plant/sim/figures.ts`):
 
-- **Availability.** The share of the shift in which the line was not down. The line is down while some station is stopped, by a fault, repair, lockout, safety stop, hold, pause or planned stop, and no station at the end of the line is working. A plant that counts pieces is read at the station that makes them, since its last station works only once a pallet. The simulation does not trace which stop holds the end up.
+- **Availability.** The share of the shift in which the line was not down. The line is down while some station is stopped, by a fault, repair, lockout, safety stop, hold, pause or planned stop, and no station at the end of the line is working. A plant that counts pieces is read at the station that makes them, since its last station works only once a pallet. The simulation does not trace which stop holds the end up. Before any time has passed it reads 100%.
 - **Performance.** Units made times the ideal cycle, divided by the time the line could run.
 - **Quality.** The share of finished units made right the first time, with no defect and no rework.
 - **OEE.** Availability times performance times quality.
+- **Shop availability.** The same rule for each shop on its own. A shop is down while one of its stations is stopped and none of its exits is working. An exit is a station whose output leaves the shop or the plant. A shop whose stations only wait on another shop is not down. A shop gets availability only, not performance or quality, because its exits make different parts.
 - **Downtime by cause** (`downtimeByCause` in `upkeep.ts`). Each station's stopped time by cause: breakdown, waiting for a technician, waiting for a spare part, planned maintenance, calibration, cleaning, minor stops, quality hold, starved and blocked. A repair's time is split by its work order's timeline. A wait for a buffer marked as a cleaning wait (`waitIs`) counts as cleaning.
 
 ### Adding a plant
@@ -303,6 +306,7 @@ The crew takes a step only while it is still open and still the crew's. If you s
   - batches made in phases, a quality hold, utilities and the material balance;
   - unloading into a tank and material passed on with its name;
   - machine data sheets;
+  - each shop's availability;
   - the overview: output against plan in pieces, stopped time by machine, the store, the meters and what a shift leaves open (`overview.test.ts`);
   - a process flow drawing: what the check refuses, and the stack light, level, moving line and batch readings on a lemonade plant (`src/test/lemonadePlant.ts`).
 - `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan.
