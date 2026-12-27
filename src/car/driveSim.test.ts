@@ -275,6 +275,9 @@ describe('driving by hand', () => {
     expect([state.running, last(state).kind]).toEqual([false, 'start-refused']);
     state = pressStart(press(state, 'clutch', 1), car);
     expect([state.running, state.rpm, last(state).kind]).toEqual([true, 750, 'start']);
+    // Started in 1st with the clutch held down, the engine idles on.
+    state = over(state, 2);
+    expect([state.running, Math.round(state.rpm), state.speedMs]).toEqual([true, 750, 0]);
   });
 
   it('creeps at no more than idle speed in 1st when the clutch is let up standing with no accelerator, rather than leaping', () => {

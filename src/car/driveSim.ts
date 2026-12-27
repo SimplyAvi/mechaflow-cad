@@ -754,7 +754,9 @@ function step(state: DriveState, car: DriveCar, dt: number): void {
       let k = eta, a = gain(k);
       let carried = torqueNm - je * ratio * a / r;
       if (carried * ratio * direction < 0) { k = 1 / eta; a = gain(k); carried = torqueNm - je * ratio * a / r; }
-      if (Math.abs(carried) <= carries) {
+      // A clutch pressed down carries nothing, so it parts the engine from the wheels even when nothing passes between
+      // them, as with an engine just started in gear.
+      if (carries > 0 && Math.abs(carried) <= carries) {
         speed = v + a * dt;
         if (v !== 0 && Math.sign(speed) !== Math.sign(v)) speed = 0;
         omega = speed * ratio / r;
