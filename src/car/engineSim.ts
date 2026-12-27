@@ -644,18 +644,27 @@ export interface MapReading {
   loadShare: number;
 }
 
-/** The engine at a speed and torque between the simulated points. Each neighboring speed is read at the same share of its
- * own full-load torque, and fuel for each revolution is taken in a straight line between the two, so a reading on the
- * full-load line stays on it between speeds. Nothing is read above full load or outside the map's speeds. */
-export function readMap(engine: EngineSpec, map: EngineMap, rpm: number, torqueNm: number): MapReading | null {
+/** Fuel flow at a speed and a torque from none up to full load, in kg/s. Each neighboring speed is read at the same share
+ * of its own full-load torque, and fuel for each revolution is taken in a straight line between the two, so a reading on
+ * the full-load line stays on it between speeds. With no torque it is the fuel that only keeps the engine turning, read
+ * on past each speed's lightest simulated throttle. Nothing is read above full load or outside the map's speeds. */
+export function mapFuelKgS(map: EngineMap, rpm: number, torqueNm: number): { fuelKgS: number; loadShare: number } | null {
   const round = columnsRound(map, rpm);
-  if (!round || !(torqueNm > 0)) return null;
+  if (!round || !(torqueNm >= 0)) return null;
   const [low, high, along] = round;
   const full = low.fullLoad.torqueNm + (high.fullLoad.torqueNm - low.fullLoad.torqueNm) * along;
   const loadShare = torqueNm / full;
   if (loadShare > 1 + 1e-9) return null;
   const perTurn = (column: MapColumn): number => fuelAlong(column, loadShare * column.fullLoad.torqueNm) / column.rpm;
-  const fuelKgS = (perTurn(low) + (perTurn(high) - perTurn(low)) * along) * rpm;
+  return { fuelKgS: (perTurn(low) + (perTurn(high) - perTurn(low)) * along) * rpm, loadShare };
+}
+
+/** The engine at a speed and torque between the simulated points, read as `mapFuelKgS` reads its fuel. Nothing is read
+ * with no torque, where the fuel for each kWh has no end. */
+export function readMap(engine: EngineSpec, map: EngineMap, rpm: number, torqueNm: number): MapReading | null {
+  const fuel = torqueNm > 0 ? mapFuelKgS(map, rpm, torqueNm) : null;
+  if (!fuel) return null;
+  const { fuelKgS, loadShare } = fuel;
   const powerKw = torqueNm * rpm * 2 * Math.PI / 60 / 1000;
   return {
     rpm, torqueNm, powerKw, fuelKgS, loadShare,

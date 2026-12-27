@@ -1,8 +1,9 @@
-import { memo, useDeferredValue, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useDeferredValue, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useUnits } from '../units/UnitsContext';
 import { Card, Reading, clamp, display, figures, fixed, linear, percent, roundStep, rpmText, ticks, useWidth, whole, type Display } from './charts';
 import { valveEvents, type EngineSpec } from './design';
 import { bestPoint, fullLoadCurve, fullLoadTorque, peak, percentShares, readMap, type CycleResult, type EngineMap, type MapReading } from './engineSim';
+import { MapField, MapScale, fuelClasses, useMapFrame } from './MapField';
 import { cycleFor, type MapProgress } from './engineStore';
 import { Figure } from './Figure';
 
@@ -74,51 +75,6 @@ function LineChart({ name, title, width, xs, ys, xTicks, peak: top, cursor, onCu
 
 /** The least torque the map is read at: under it the fuel for each kWh climbs without limit. */
 const LIGHTEST_NM = 5;
-/** Fuel-per-kWh classes of the map, from the least fuel: the sequential blue ramp, darkest for the best. */
-const HEAT = ['#0e3d7e', '#1757ac', '#2370cd', '#338ced', '#6aabf1', '#9dc8f7', '#cce3fd'];
-
-/** Where each class of the map ends, in g/kWh. The first holds the best point with a little room round it, on a round
- * figure, and is the island the step asks a person to find; the rest widen as fuel use climbs toward light load. */
-export function fuelClasses(best: MapReading): number[] {
-  const island = Math.ceil(best.bsfcGKwh / 5) * 5 + 5;
-  return [0, 10, 25, 45, 95, 195].map(above => island + above);
-}
-
-interface Band { from: number; to: number; runs: { from: number; to: number; level: number }[] }
-
-/** The map as columns of colour: each column is one stretch of speed, cut where the class changes on the way up. */
-function heatBands(engine: EngineSpec, map: EngineMap, classes: readonly number[], topNm: number): Band[] {
-  const first = map.columns[0]!.rpm, last = map.columns[map.columns.length - 1]!.rpm;
-  const bands: Band[] = [];
-  for (let from = first; from < last; from += 125) {
-    const to = Math.min(from + 125, last), rpm = (from + to) / 2;
-    const full = fullLoadTorque(map, rpm);
-    const runs: Band['runs'] = [];
-    for (let low = 0; low < topNm; low += 2) {
-      // What lies above the full-load line is clipped away, so it takes the colour of the line under it.
-      const fuel = readMap(engine, map, rpm, Math.min(low + 1, full))!.bsfcGKwh;
-      const found = classes.findIndex(limit => fuel <= limit);
-      const level = found < 0 ? classes.length : found;
-      const before = runs[runs.length - 1];
-      if (before?.level === level) before.to = low + 2;
-      else runs.push({ from: low, to: low + 2, level });
-    }
-    bands.push({ from, to, runs });
-  }
-  return bands;
-}
-
-interface MapGeometry { width: number; height: number; left: number; right: number; upper: number; lower: number; firstRpm: number; lastRpm: number; topNm: number }
-const mapScales = (g: MapGeometry) => ({ x: linear(g.firstRpm, g.lastRpm, g.left, g.width - g.right), y: linear(0, g.topNm, g.lower, g.upper) });
-
-/** The coloured field of the map. It is drawn once for a width: moving the operating point over it draws nothing here again. */
-const HeatField = memo(function HeatField({ bands, geometry, clip }: { bands: Band[]; geometry: MapGeometry; clip: string }) {
-  const { x, y } = mapScales(geometry);
-  return <g clipPath={`url(#${clip})`} shapeRendering="crispEdges">
-    {bands.flatMap(band => band.runs.map(run => <rect key={`${band.from}/${run.from}`} x={x(band.from)} y={y(run.to)}
-      width={x(band.to) - x(band.from) + 0.5} height={y(run.from) - y(run.to) + 0.5} fill={HEAT[run.level]} />))}
-  </g>;
-});
 
 interface MapChartProps {
   engine: EngineSpec;
@@ -132,41 +88,18 @@ interface MapChartProps {
 }
 
 function MapChart({ engine, map, width, classes, best, point, onPoint, shown }: MapChartProps) {
-  const clip = useId().replace(/:/g, '');
   const dragging = useRef(false);
-  const curve = useMemo(() => fullLoadCurve(map), [map]);
-  const highest = shown.torque.number(Math.max(...curve.map(item => item.torqueNm)));
-  const step = roundStep(highest, 8);
-  // The axis is laid out in the unit on screen and the field under it in the model's.
-  const topNm = shown.torque.model(Math.ceil(highest / step) * step);
-  const geometry: MapGeometry = useMemo(() => ({
-    width, height: width < 420 ? 280 : 340, left: 40, right: 14, upper: 14, lower: (width < 420 ? 280 : 340) - 26,
-    firstRpm: curve[0]!.rpm, lastRpm: curve[curve.length - 1]!.rpm, topNm,
-  }), [width, curve, topNm]);
-  const bands = useMemo(() => heatBands(engine, map, classes, topNm), [engine, map, classes, topNm]);
-  const { x, y } = mapScales(geometry);
-  const { left, right, upper, lower, height } = geometry;
-  const line = curve.map(item => `${x(item.rpm).toFixed(1)} ${y(item.torqueNm).toFixed(1)}`);
+  const frame = useMapFrame(engine, map, width, classes, shown);
+  const { x, y } = frame;
+  const { left, right, lower } = frame.geometry;
   const pick = (event: PointerEvent<SVGRectElement>): void => {
     const box = event.currentTarget.ownerSVGElement!.getBoundingClientRect();
-    const rpm = geometry.firstRpm + (event.clientX - box.left - left) / (width - right - left) * (geometry.lastRpm - geometry.firstRpm);
-    onPoint(Math.round(rpm / 50) * 50, Math.round((lower - (event.clientY - box.top)) / (lower - upper) * topNm));
+    const at = frame.at(event.clientX - box.left, event.clientY - box.top);
+    onPoint(Math.round(at.rpm / 50) * 50, Math.round(at.torqueNm));
   };
   const pointX = x(point.rpm), pointY = y(point.torqueNm);
-  const speedTicks = ticks(geometry.firstRpm, geometry.lastRpm, width < 420 ? 2000 : 1000);
-  return <svg className="car-lab-map" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img"
-    aria-label={`Efficiency map: fuel for each kWh at every engine speed and torque under the full-load line. The operating point is at ${rpmText(point.rpm)} and ${shown.torque.text(point.torqueNm)}.`}>
-    <defs><clipPath id={clip}><path d={`M ${x(geometry.firstRpm)} ${lower} L ${line.join(' L ')} L ${x(geometry.lastRpm)} ${lower} Z`} /></clipPath></defs>
-    {ticks(0, shown.torque.number(topNm), step).map(value => <g key={value}>
-      <line className="car-lab-grid" x1={left} x2={width - right} y1={y(shown.torque.model(value))} y2={y(shown.torque.model(value))} />
-      <text x={left - 6} y={y(shown.torque.model(value)) + 4} textAnchor="end">{figures(value)}</text>
-    </g>)}
-    {speedTicks.map(value => <text key={value} x={x(value)} y={lower + 16} textAnchor="middle">{whole(value)}</text>)}
-    <HeatField bands={bands} geometry={geometry} clip={clip} />
-    <path className="car-lab-full-load" d={`M ${line.join(' L ')}`} />
-    <circle className="car-lab-best" cx={x(best.rpm)} cy={y(best.torqueNm)} r={4} />
-    {/* The line climbs to the right of the best point, so its label sits to the left, over the clear side. */}
-    <text className="car-lab-direct" x={x(best.rpm) + 6} y={y(best.torqueNm) - 10} textAnchor="end">best {percent(best.brakeEfficiency)}</text>
+  return <MapField frame={frame} best={best} shown={shown}
+    label={`Efficiency map: fuel for each kWh at every engine speed and torque under the full-load line. The operating point is at ${rpmText(point.rpm)} and ${shown.torque.text(point.torqueNm)}.`}>
     <circle className="car-lab-point" cx={pointX} cy={pointY} r={7} />
     <text className="car-lab-direct is-haloed" x={pointX + (pointX > 0.6 * width ? -12 : 12)} y={pointY + 4} textAnchor={pointX > 0.6 * width ? 'end' : 'start'}>
       {rpmText(point.rpm)}, {shown.torque.text(point.torqueNm)}
@@ -175,7 +108,7 @@ function MapChart({ engine, map, width, classes, best, point, onPoint, shown }: 
       onPointerDown={event => { dragging.current = true; event.currentTarget.setPointerCapture(event.pointerId); pick(event); }}
       onPointerMove={event => { if (dragging.current) pick(event); }}
       onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }} />
-  </svg>;
+  </MapField>;
 }
 
 function CurvesAndMap({ engine, map, onFound }: { engine: EngineSpec; map: EngineMap; onFound: () => void }) {
@@ -210,7 +143,6 @@ function CurvesAndMap({ engine, map, onFound }: { engine: EngineSpec; map: Engin
   };
   const reading = readMap(engine, map, point.rpm, point.torqueNm)!;
   const onLine = reading.loadShare > 0.9995;
-  const classNames = [`up to ${classes[0]}`, ...classes.slice(1).map((limit, index) => `${classes[index]} to ${limit}`), `over ${classes[classes.length - 1]}`];
 
   return <div className="car-lab-sim">
     <Card name="Full-load torque and power" hint="The engine with its throttle wide open. Point at a curve, or move the slider, to read both at one speed.">
@@ -256,13 +188,7 @@ function CurvesAndMap({ engine, map, onFound }: { engine: EngineSpec; map: Engin
       <div ref={mapBox}>
         <MapChart engine={engine} map={map} width={mapWidth} classes={classes} best={best} point={point} onPoint={move} shown={shown} />
       </div>
-      <ul className="car-lab-scale" aria-label="Fuel for each kWh, by color">
-        {classNames.map((name, level) => <li key={name}><span style={{ background: HEAT[level] }} />{name}</li>)}
-        <li className="car-lab-quiet">g/kWh; darker is less fuel for the same work</li>
-        <li><span className="is-line" />full-load line</li>
-        <li><span className="is-best" />best point</li>
-        <li><span className="is-point" />operating point</li>
-      </ul>
+      <MapScale classes={classes}><li><span className="is-point" />operating point</li></MapScale>
       <div className="car-lab-sliders">
         <label className="car-lab-slider">Engine speed, {rpmText(point.rpm)}
           <input type="range" min={first} max={last} step={50} value={point.rpm} aria-valuetext={rpmText(point.rpm)}
