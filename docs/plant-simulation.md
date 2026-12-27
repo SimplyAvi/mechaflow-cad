@@ -22,7 +22,7 @@ The screen has an overview strip across the top, the floor map on the left, and 
   - Turn the simulated crew on or off.
   - Restart the shift.
   - The clock shows the time of day and how far into the 8-hour shift it is.
-- **Plant levels.** A bar under the toolbar names the level on screen. Picking a station on the map adds its shop and the station itself, which open its line and its cell when clicked, and, for a role that sees work orders, the station's work order. The open level is marked, and **Plant** goes back to the whole floor.
+- **Plant levels.** A bar under the toolbar names the level on screen. Picking a station on the map adds its shop and the station itself, which open its line and its cell when clicked, and, for a role that sees work orders, the station's work order. The open level is marked, and **Plant** goes back to the whole floor. A level opens at its top, and so does one that a pick on the shift timeline makes show another shop, cell or work order.
   - **Shop**: only that shop's stations, drawn no larger than full size, with the shop's availability for a role that sees figures. Under the line, a list says in words how a stop spreads:
     - which stations before it are blocked or still filling the buffers between;
     - which after it are starved or still working through what is already past it;
@@ -242,7 +242,7 @@ When the simulated crew is on, it plays every role except the one you act as. Wh
   - a station's faceplate naming the parts it makes and fits, its process, and its robots with their makes and models;
   - a drilled repair played in every role;
   - a drilled repair taken step by step from its repair level by each person in turn, with each step lit in its taker's lane and the step under way kept in view in a narrow window, the sign-offs and the record, and no repair level for the operator or the administrator;
-  - the shift timeline's lanes, a stop and an alarm picked from it, two repairs at one station each opened from it, and the lanes the operator and the administrator see;
+  - the shift timeline's lanes, a stop and an alarm picked from it, two repairs at one station each opened from it at the top of its level, and the lanes the operator and the administrator see;
   - a robot cell's guard;
   - the quality inspector's rejects and the shift figures, with each shop's availability;
   - what an administrator may not do.

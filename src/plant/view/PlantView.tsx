@@ -57,7 +57,7 @@ export default function PlantView({ search = window.location.search }: { search?
   };
   // The shop, the cell and the work order are those of the picked station, so with none picked only the plant is open;
   // the work order's level shows only to a role that sees work orders, at a station that has had one this shift. It is
-  // the station's latest order, or an earlier one picked on the timeline.
+  // the order picked on the timeline, else the one repairOrderAt chooses for the station.
   const picked = selected ? def.stations.find(station => station.id === selected) : undefined;
   const pickedOrder = sim.workOrders.find(order => order.id === orderPick && order.station === picked?.id);
   const repairOrder = picked && sees(me.role, 'work-orders') ? pickedOrder ?? repairOrderAt(sim, picked.id) : undefined;
@@ -77,10 +77,13 @@ export default function PlantView({ search = window.location.search }: { search?
     setOrderPick(null);
     setLevel('plant');
   };
-  // A level opens at its top, wherever the one before it was scrolled to.
+  // A level opens at its top, wherever the one before it was scrolled to, and so does a level that comes to show
+  // another shop, cell or work order, as a pick on the timeline under it can make it. The plant level shows the whole
+  // floor whatever is picked, so a pick there leaves it where it is.
+  const shows = open === 'plant' ? open : open === 'shop' ? `shop ${picked?.area}` : open === 'cell' ? `cell ${selected}` : `repair ${repairOrder?.id}`;
   useEffect(() => {
     floorArea.current?.scrollTo?.(0, 0);
-  }, [open]);
+  }, [shows]);
   // The panels sit under the alarms and figures, so a station picked on the plant map brings its panel into view. A
   // station picked on a shop's line opens its cell instead, and where the page scrolls as one column the faceplate
   // sits below it, so that pick leaves the page where it is.

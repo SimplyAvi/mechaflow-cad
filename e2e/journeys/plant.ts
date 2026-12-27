@@ -446,7 +446,8 @@ export const plant: Journey = {
         await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText('Respot line');
 
         // The closures cell drilled again: its earlier, closed repair opens from the timeline, though the station's
-        // repair level would otherwise show the new one that stopped it.
+        // repair level would otherwise show the new one that stopped it. Each opens at its top, in view, though the
+        // pick was made on the timeline under it.
         await actAs(page, 'Ken Ito, plant engineer');
         await page.getByRole('tab', { name: 'Drills' }).click();
         await panel(page).getByRole('combobox', { name: 'Failure to drill' }).selectOption({ label: 'Closures cell: 4 roller hemming robots, hemming roller bearing seized' });
@@ -459,7 +460,7 @@ export const plant: Journey = {
           const order = (await closures.nth(index).getAttribute('aria-label'))!.split(' ')[0];
           await closures.nth(index).click();
           await expect(levels(page).getByRole('button', { name: `Repair ${order}` })).toHaveAttribute('aria-current', 'page');
-          await expect(page.getByRole('region', { name: `Repair ${order} at Closures cell` })).toBeVisible();
+          await expect(page.getByRole('region', { name: `Repair ${order} at Closures cell` }).getByRole('heading', { level: 2 })).toBeInViewport();
         }
 
         await actAs(page, 'Maya Chen, operator');
