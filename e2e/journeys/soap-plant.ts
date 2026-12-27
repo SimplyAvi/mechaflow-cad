@@ -286,7 +286,7 @@ export const soapPlantShift: Journey = {
         await expect(sheet.getByRole('img', { name: `Drawing of ${CONTROL}` })).toBeVisible();
         await expect(fact(page, 'Stack light')).toHaveText('Dark');
         await expect(fact(page, 'State')).toHaveText('Not simulated');
-        await expect(sheet.getByRole('region', { name: 'In the simulation' })).toContainText('It has no failure of its own in the simulation.');
+        await expect(sheet.getByRole('region', { name: 'In the simulation' })).toContainText('its failures reach the plant as a network loss to the packaging rack');
         await sheet.getByRole('button', { name: 'Close the data sheet of PLC-801 to CMMS-806' }).click();
         await expect(page.getByRole('tab', { name: 'Machine' })).toHaveCount(0);
       },
