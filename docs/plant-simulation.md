@@ -21,7 +21,7 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
   - Restart the shift, from the same seed or from another one: a whole number from 1 to 999,999. Anything else is refused in words, and the shift keeps its seed. The button that restarts from a typed seed, and the refusal, hang under the seed field, so the toolbar keeps its row while a person types.
   - The clock shows the time of day and how far into the shift it is.
 - **How this works.** One sentence on what the screen is for, then three numbered steps on what to do next. Its close button hides them.
-- **Process flow.** A plant that gives a process flow drawing opens on it. **Station map** beside it shows the floor map instead.
+- **Process flow.** A plant that gives a process flow drawing opens on it. **Station map** beside it shows the floor map instead, and **Overview**, for the roles that see it, the plant overview described below.
   - Every machine with a data sheet is a symbol where the plant put it, drawn as the machine it is: a tank, a vessel, a pump, a filter, a conveyor, a robot, a label roll, a scale, a camera, a case and so on.
   - Each symbol carries a stack light with one lamp lit: red for stopped or faulted, blue for needs a person, amber for needs attention, green for running. A machine the simulation does not run has none lit. The symbol's name says the state in words, to a screen reader and on hover.
   - A machine keeps its green lamp in the gap between two units: three of its cycles, and a minute at most, counted from the end of a cycle.
@@ -47,6 +47,15 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
   - Availability, performance, quality, units made against plan, units per hour and the mean repair time.
   - Where the time went, as ranked bars.
   - Downtime by cause, each cause with the station that lost most to it. Time spent starved or blocked is said in a sentence apart, since nothing is wrong at a station that waits.
+- **Overview.** The shift on one page, for the shift supervisor and the plant engineer, in place of the drawing and the shift figures. It opens with one sentence on what it is for and one line on what needs attention, then a card for each thing a shift is run by:
+  - **Output against plan**: the pieces the plant sells made against the plan by now, the units shipped, the product shipped by weight, and the batches held, released, reworked and rejected.
+  - **OEE**: the figure with its availability, performance and quality, each with what it was counted from, and the mean repair time.
+  - **Downtime by cause** and **Downtime by machine**: every station's stopped time under its reason, and the stations stopped longest for reasons of their own, each a button that opens the station. Starved and blocked time is said apart.
+  - **Open alarms**, **Open work orders** and **Spare parts**: the counts by priority and state, the orders with no technician or waiting for a part, and the parts nearest their reorder level with what is on order. Each has a button that opens its panel.
+  - **Energy and water**: every meter the plant names, and electricity, since the shift began and for each tonne shipped.
+  - **Handover**: what is left open for the next shift (locks, bypasses, holds, permits, pressed emergency stops, spills), then the latest of the shift log.
+
+  A plant with no process flow drawing shows the overview beside its floor map for the same roles.
 - **What is going on.** One headline sentence on the state of the plant, then the details as sentences.
 - **Your next step.**
   - The steps your role may take now. A dispatch step offers one button per technician. A technician who is on a job sees the offer to take another greyed out, with the job that holds them.
@@ -93,6 +102,7 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
   - `checkDefinition` refuses a station whose inputs and outputs do not balance.
   - `materialBalance` (`src/plant/sim/balance.ts`) gives what came in, what is held in buffers and stations, what left, and what is unaccounted for, which is zero.
   - `consumption` gives what each station took from each buffer, and the electricity each used from its drives' rating (`power`) and its working time.
+  - `plantOverview` (`overview.ts`) gathers what the overview shows from those readings: output in the piece the plant sells (`product.piece`, with `perUnit` pieces to a unit giving the plan in pieces), the batches by status, stopped time by station, the alarm and work order counts, the store, the meters and what a shift leaves open. A plant names its meters (`meters`): each reads what was taken from a buffer, or what a buffer that only fills holds. The definition check refuses a meter on a buffer the plant does not have.
 - **Utilities.** Compressed air, cooling and heat are buffers like any other, in litres or kilowatt-hours: a compressor, chiller or heater fills one and the stations that need it take from it, so a stopped utility starves them once its store is used up.
 - **Wear signals.**
   - Each machine has signals that rise every cycle with noise, such as a bearing's vibration or a weld cap's face diameter.
@@ -265,8 +275,8 @@ Seventeen people are on the car plant's shift: an operator for each shop or pair
 | Team leader | As an operator, and sends a technician and approves a restart after a repair or a trip | Floor, alarms, work orders, quality, safety, figures |
 | Maintenance technician | Takes work orders, locks out, proves zero energy, finds the cause, repairs, tests, takes their own lock off and resets, asks for a work permit or an interlock bypass and closes the permit, presses an emergency stop, puts on protective equipment | Floor, alarms, signals, work orders, maintenance, safety |
 | Quality inspector | Holds work, draws a sample, enters the laboratory's results, and releases, reworks or rejects a held batch, presses an emergency stop, puts on protective equipment | Floor, alarms, quality, safety, figures |
-| Shift supervisor | Answers and shelves alarms, sends technicians, approves restarts, including the restart after a trip, signs work permits and interlock bypasses and closes them, presses an emergency stop, puts on protective equipment | Every panel except drills |
-| Plant engineer | Sets up drills, presses an emergency stop, puts on protective equipment | Every panel except people |
+| Shift supervisor | Answers and shelves alarms, sends technicians, approves restarts, including the restart after a trip, signs work permits and interlock bypasses and closes them, presses an emergency stop, puts on protective equipment | Every panel except drills, and the overview |
+| Plant engineer | Sets up drills, presses an emergency stop, puts on protective equipment | Every panel except people, and the overview |
 | Administrator | Manages people and settings, and runs no machine | Floor and people |
 
 Anyone on the floor may open or close a guard, since anyone can open a door. The guard stops the cell.
@@ -293,10 +303,11 @@ The crew takes a step only while it is still open and still the crew's. If you s
   - batches made in phases, a quality hold, utilities and the material balance;
   - unloading into a tank and material passed on with its name;
   - machine data sheets;
+  - the overview: output against plan in pieces, stopped time by machine, the store, the meters and what a shift leaves open (`overview.test.ts`);
   - a process flow drawing: what the check refuses, and the stack light, level, moving line and batch readings on a lemonade plant (`src/test/lemonadePlant.ts`).
 - `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan.
 - `src/plant/plants/dish-soap/*.test.ts` run the dish soap plant: its mass balance over a shift, the same seed giving the same run, a batch through its phases, bottles, cases and pallets counted, cleaning and utilities, every machine's data sheet, its failures, readings, planned work, spare parts and downtime by cause (`failures.test.ts`), its process flow drawing against the plant, and the plant screen as a person sees and uses it (`screen.test.tsx`).
-- `src/plant/view/*.test.ts(x)` place both plants on the floor map, read what the map draws and what a station's panel says its inputs hold, and read the process flow drawing, a machine's data sheet, the batches and the list of plants on the lemonade plant, the seed field, the alarm list, work orders, maintenance panel, shift log, downtime by cause and ask-for-help forms on the lemonade plant with upkeep (`Upkeep.test.tsx`), and the car plant's screen, which has no process flow, with the tabs each role sees.
+- `src/plant/view/*.test.ts(x)` place both plants on the floor map, read what the map draws and what a station's panel says its inputs hold, and read the process flow drawing, a machine's data sheet, the batches and the list of plants on the lemonade plant, the seed field, the alarm list, work orders, maintenance panel, shift log, downtime by cause and ask-for-help forms on the lemonade plant with upkeep (`Upkeep.test.tsx`), the overview's words, tables and buttons and the roles it is offered to (`Overview.test.tsx`), and the car plant's screen, which has no process flow, with the tabs each role sees.
 
   Run them all with `npx vitest run src/plant`.
 - The `plant` journey of the [design acceptance gate](design-acceptance-gate.md) (`e2e/journeys/plant.ts`) runs a shift in the browser. It covers:
@@ -312,7 +323,16 @@ The crew takes a step only while it is still open and still the crew's. If you s
   - a robot cell's guard;
   - the quality inspector's rejects and the shift figures, with each shop's availability;
   - what an administrator may not do.
-- The `soap-plant` journey (`e2e/journeys/soap-plant.ts`) runs a dish soap shift in the browser as the quality inspector, then as the operator, a technician, the supervisor and the engineer. It covers:
+- The `soap-plant` journey (`e2e/journeys/soap-plant.ts`) walks the dish soap plant's whole workflow once, from the app's start screen, in one shift that is never restarted. Its eight steps are:
+  - `plant.machines`: the way in, what the screen is for, and a machine's data sheet and station;
+  - `plant.runs`: the shift played and paused;
+  - `plant.signals`: the feed pump's bearing warning, its amber lamp and its alarm acknowledged;
+  - `plant.repair`: the work order taken, the lockout, which the operator cannot undo or start through, zero energy, the cause, the repair, the lock off, the test, the sign-off and the approved restart;
+  - `plant.soap-quality`: the first batch held, sampled, failed, reworked, sampled again and released;
+  - `plant.safety`: the filler's guard opened, closed, reset and the machine restarted, none of which happens by itself;
+  - `plant.roles`: the panels and drawings each role is offered;
+  - `plant.overview`: the supervisor's overview with its figures, and the way from a card to its station and its panel.
+- The `soap-plant-shift` journey, in the same file, runs a dish soap shift in the browser as the quality inspector, then as the operator, a technician, the supervisor and the engineer, restarting the shift between its parts. It covers:
   - the plant opening at `?workspace=plant&plant=dish-soap` on its process flow, every machine with a stack light, the words that say what the screen is for, and its 34 stations one click away;
   - the shift playing: the mixer and the reactor naming their batch and phase, levels and lines moving, and everything standing still once paused;
   - the first batch held for quality: the transfer's blue lamp, the feed pump in its planned repair, no line moving, the holding tanks' level and the filler out of soap;
