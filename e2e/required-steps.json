@@ -172,6 +172,7 @@
     "plant.every-role",
     "plant.faceplate",
     "plant.fault",
+    "plant.in-view",
     "plant.line-stops",
     "plant.open",
     "plant.quality",

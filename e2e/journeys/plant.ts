@@ -58,7 +58,9 @@ export const plant: Journey = {
         await expect(page.getByRole('heading', { name: 'MechaFlow Plant simulation' })).toBeVisible();
         await expect(page.getByRole('banner')).toContainText('Simulation only');
         await expect(overview(page).getByRole('region', { name: 'What this view is for' })).toContainText(
-          'Watch the whole plant on one screen. Grey means normal; a coloured station is stopped or waiting, and the number on it is its alarm\'s priority, 1 the most urgent.',
+          'Watch the whole plant on one screen. Grey means running or a planned stop, a dashed outline means waiting on a neighbour, '
+          + 'and colour means a stop that needs people: a fault, a safety stop, a repair, an approval or a quality hold. '
+          + 'The number on a station is its most urgent alarm\'s priority, 1 the most urgent.',
         );
         await expect(overview(page).getByRole('region', { name: 'What is going on' })).toBeVisible();
         await expect(overview(page).getByRole('region', { name: 'Your next step' })).toBeVisible();
@@ -112,7 +114,7 @@ export const plant: Journey = {
     },
     {
       id: 'plant.in-view',
-      title: 'With the map scrolled to its last station, the overview, the alarm and the shift figures stay in view beside it',
+      title: 'With the map scrolled to its last station, the overview, the alarm, OEE and output stay in view beside it, and the rest of the figures scroll in their own column',
       run: async ({ page, expect }) => {
         const last = station(page, 'Final inspection');
         await last.scrollIntoViewIfNeeded();
@@ -120,7 +122,17 @@ export const plant: Journey = {
         await expect(overview(page)).toBeInViewport();
         await expect(nextStep(page).getByRole('button', { name: 'Acknowledge A-0001 at Framing station' })).toBeInViewport();
         await expect(alarms(page).getByRole('listitem').filter({ hasText: 'A-0001' })).toBeInViewport();
-        await expect(figures(page).getByRole('heading', { name: /^Shift so far/ })).toBeInViewport();
+        await expect(figures(page).getByText('OEE', { exact: true })).toBeInViewport();
+        for (const figure of ['Availability', 'Performance', 'Quality', 'Cars made']) {
+          await expect(figures(page).getByRole('term').filter({ hasText: new RegExp(`^${figure}$`) })).toBeInViewport();
+        }
+        // The shops and lost time below the side column's fold scroll into view there, leaving the map where it is.
+        const lost = figures(page).getByRole('heading', { name: 'Where the time went' });
+        await lost.scrollIntoViewIfNeeded();
+        await expect(lost).toBeInViewport();
+        await expect(figures(page).getByRole('listitem', { name: /^End of line: / })).toBeInViewport();
+        await expect(last).toBeInViewport();
+        await expect(overview(page)).toBeInViewport();
         expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), 'page height past the window').toBe(0);
       },
     },
