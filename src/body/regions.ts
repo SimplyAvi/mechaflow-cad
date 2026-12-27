@@ -115,6 +115,11 @@ export const checksForAll = (ids: readonly BodyRegionId[]): Set<string> => new S
  * them. See docs/hand-assist-standard.md. */
 export const leadsToHandStandard = (ids: readonly BodyRegionId[]): boolean => ids.some(id => id === 'hand' || id === 'wrist');
 
+/** Whether a design for these regions leads on to the hip assist standard: the hip, with the thigh, knee or lower leg its
+ * cords reach down to. The suit is worn on both legs, whichever side is picked. See docs/hips-assist-standard.md. */
+export const leadsToHipsStandard = (ids: readonly BodyRegionId[]): boolean =>
+  ids.includes('hip') && ids.some(id => id === 'thigh' || id === 'knee' || id === 'lower-leg');
+
 /** Whether a design for these regions leads on to the arm assist standard: the shoulder and elbow are among them, with
  * the forearm, wrist or hand they carry. The upper arm lies between the two. See docs/arm-assist-standard.md. */
 export const leadsToArmStandard = (ids: readonly BodyRegionId[]): boolean =>

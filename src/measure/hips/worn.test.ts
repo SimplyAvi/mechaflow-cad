@@ -1,0 +1,57 @@
+/* The suit as the 3D view draws it on the lifelike body, against what the captain asked of it: that it is never in the way,
+ * and that what is shown is the suit the standard checked. */
+import { describe, expect, it } from 'vitest';
+import { sectionOf } from '../../body/lifelike/body';
+import { hipsDesign, WEARERS } from './design';
+import { wornAt, type WornSuit } from './worn';
+
+const length = (points: readonly number[][]) => points.slice(1).reduce((sum, q, i) => sum + Math.hypot(q[0]! - points[i]![0]!, q[1]! - points[i]![1]!, q[2]! - points[i]![2]!), 0);
+const line = (suit: WornSuit, id: string) => suit.lines.find(item => item.id === id)!;
+
+describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))('the hip assist drawn on the %s wearer', (_, design) => {
+  const seated = design.moves.rise.samples[0]!, standing = design.moves.rise.samples.at(-1)!;
+
+  // The captain: "make sure the stuff isn't in the way".
+  it('leaves the seat free: seated on the front of the chair, nothing of the suit is between the wearer and the seat', () => {
+    const suit = wornAt(design, seated, [0, 0], ['loose', 'loose'], { chair: true, suit: true });
+    const seat = suit.boxes.find(box => box.id === 'chair-seat')!;
+    const top = seat.at[2] + seat.sizeMm[2] / 2, front = seat.at[0] + seat.sizeMm[0] / 2, back = seat.at[0] - seat.sizeMm[0] / 2;
+    const over = [...suit.lines.flatMap(item => item.points), ...suit.boxes.filter(box => box.kind === 'part').map(box => box.at)]
+      .filter(point => point[0] >= back && point[0] <= front);
+    expect(over.length).toBeGreaterThan(0);
+    // The hip arc's 15 mm over the seat is the standard's own seat check (design.ts SEAT_CLEARANCE_MM).
+    expect(Math.min(...over.map(point => point[2])) - top).toBeGreaterThanOrEqual(15);
+  });
+
+  it('leaves the front and top of the thighs to the hands: every cord and frame runs outside the thigh', () => {
+    const suit = wornAt(design, standing, [0, 0], ['loose', 'loose'], { chair: false, suit: true });
+    const thigh = sectionOf(design.skeleton, 'thigh');
+    const outside = Math.abs(thigh.atMm[1]) + thigh.widthMm / 2;
+    // Where each cord and frame crosses the height of the thigh's widest cut.
+    const z = thigh.atMm[2];
+    const crossing = suit.lines.filter(item => item.kind === 'cord' || item.kind === 'frame').flatMap(item => item.points.slice(1).flatMap((b, i) => {
+      const a = item.points[i]!;
+      if ((a[2] - z) * (b[2] - z) > 0 || a[2] === b[2]) return [];
+      return [a[1] + (b[1] - a[1]) * (z - a[2]) / (b[2] - a[2])];
+    }));
+    // Both cords and both knee frames' bars.
+    expect(crossing.length).toBeGreaterThanOrEqual(4);
+    for (const y of crossing) expect(Math.abs(y)).toBeGreaterThan(outside);
+  });
+
+  // The scenario without the suit shows what happens with none worn; drawing the suit there would show the opposite.
+  it('draws only the body and the chair where no suit is worn', () => {
+    const bare = wornAt(design, standing, [0, 0], ['loose', 'loose'], { chair: true, suit: false });
+    expect([bare.lines.length, bare.labels.length]).toEqual([0, 0]);
+    const ids = bare.boxes.map(box => box.id);
+    expect(ids).toContain('chair-seat');
+    expect(ids.filter(id => !id.startsWith('chair-'))).toEqual([]);
+  });
+
+  it('draws each cord lengthening seated by what the standard reckons: its levers times the joints’ bends', () => {
+    const drawn = (sample: typeof seated) => length(line(wornAt(design, sample, [0, 0], ['loose', 'loose'], { chair: false, suit: true }), 'cord-L').points);
+    const { lumbar, hip, knee } = design.levers;
+    const expected = (lumbar * seated.lumbar + hip * seated.hip + knee * seated.knee) * 1000;
+    expect(Math.abs(drawn(seated) - drawn(standing) - expected)).toBeLessThan(0.01 * expected);
+  });
+});

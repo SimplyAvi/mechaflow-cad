@@ -1,0 +1,231 @@
+/* The lifelike whole body: MakeHuman's base mesh and the weights of its default skeleton, folded into 21 groups that the
+ * app moves (scripts/body-assets/build.mjs). It is fitted to a person's height and weight and posed by turning each
+ * group about its joint; the skin follows each group by its weights. Any device worn on the body reads its joints and
+ * skin from here, so every view of a person draws the same body. See docs/lifelike-body.md. */
+import { Euler, Matrix4, Vector3 } from 'three';
+import manifestJson from './body.json';
+
+export type Vec3 = [number, number, number];
+
+/** The groups in the order of the skin's weights. Each turns about its pivot, the joint it hangs from. */
+export const GROUP_NAMES = [
+  'pelvis', 'spine04', 'spine03', 'spine02', 'chest', 'neck', 'head',
+  'shoulder.L', 'upperarm.L', 'forearm.L', 'hand.L', 'thigh.L', 'shank.L', 'foot.L',
+  'shoulder.R', 'upperarm.R', 'forearm.R', 'hand.R', 'thigh.R', 'shank.R', 'foot.R',
+] as const;
+export type GroupName = typeof GROUP_NAMES[number];
+export type Side = 'L' | 'R';
+
+interface Layout { offset: number; length: number; type: 'Float32Array' | 'Uint16Array' | 'Uint8Array' }
+export interface SkinSection { atMm: Vec3; girthMm: number; depthMm: number; widthMm: number }
+export interface BodyManifest {
+  source: { project: string; url: string; commit: string; license: string; files: string };
+  heightMm: number; volumeL: number; densityKgM3: number; massKg: number;
+  /** The volume the skin holds at the mesh's own height, as a cubic in the girth (fitBody), from the constant term up. */
+  volumeCubicMm3: [number, number, number, number];
+  /** Each group's joint, the far end of its middle line, its share of the whole mass, its centre of mass standing, and its
+   * radius of gyration about that centre for a turn about the y axis. */
+  groups: { name: GroupName; parent: GroupName | null; pivot: Vec3; tip: Vec3; massShare: number; centre: Vec3; gyrationMm: number }[];
+  sections: Record<'chest' | 'belt' | 'thigh' | 'shank', SkinSection>;
+  behindHipMm: number; besideHipMm: number; frontOfKneeMm: number; besideKneeMm: number; belowHipMm: number;
+  skin: { vertexCount: number; indexCount: number; layout: Record<'positions' | 'groups' | 'weights' | 'indices', Layout> };
+}
+export const BODY = manifestJson as unknown as BodyManifest;
+
+export interface BodySkin { positions: Float32Array; groups: Uint8Array; weights: Uint8Array; indices: Uint16Array }
+
+const typed = (buffer: ArrayBuffer, layout: Layout) => {
+  const Kind = { Float32Array, Uint16Array, Uint8Array }[layout.type];
+  return new Kind(buffer, layout.offset, layout.length);
+};
+
+/** The skin file the build wrote, read. */
+export function parseBodySkin(buffer: ArrayBuffer): BodySkin {
+  const { layout } = BODY.skin;
+  return {
+    positions: typed(buffer, layout.positions) as Float32Array, groups: typed(buffer, layout.groups) as Uint8Array,
+    weights: typed(buffer, layout.weights) as Uint8Array, indices: typed(buffer, layout.indices) as Uint16Array,
+  };
+}
+
+let loading: Promise<BodySkin> | null = null;
+/** The skin, fetched once per page. */
+export function loadBodySkin(): Promise<BodySkin> {
+  loading ??= fetch('/body/skin.bin').then(async response => {
+    if (!response.ok) throw new Error(`/body/skin.bin: ${response.status}`);
+    return parseBodySkin(await response.arrayBuffer());
+  }).catch(error => { loading = null; throw error; });
+  return loading;
+}
+
+/* ---- Fitting ---- */
+
+/** The weights a body can be fitted to at a height, as the body mass index's range: outside it the mesh's own shape is
+ * stretched past anything it was modelled from. */
+export const BMI_RANGE = [16, 40] as const;
+/** The groups that grow round their own middle line as a body gets heavier; the head, hands and feet keep their size. */
+const GIRTH_GROUPS = new Set<GroupName>(GROUP_NAMES.filter(name => !/^(head|hand|foot)/.test(name)));
+
+export interface BodySize { heightMm: number; massKg: number }
+/** A body at a size without its skin: enough to place its joints, weigh its parts and size what goes round it. */
+export interface BodySkeleton extends BodySize {
+  /** Height over the mesh's own, applied about the floor point between the ankles. */
+  scale: number;
+  /** How much wider than the scaled mesh the trunk and limbs are, for the weight. */
+  girth: number;
+  pivots: Record<GroupName, Vec3>; tips: Record<GroupName, Vec3>;
+}
+export interface FittedBody extends BodySkeleton {
+  vertexCount: number;
+  /** The skin standing in the mesh's own pose at this size, three numbers a vertex. */
+  rest: Float32Array;
+  group: Uint8Array; weight: Float32Array; indices: Uint16Array;
+}
+
+const index = new Map(GROUP_NAMES.map((name, i) => [name, i]));
+const groupAt = (name: GroupName) => BODY.groups[index.get(name)!]!;
+
+/** The point of a group's middle line, from its pivot to its tip, nearest a point. */
+function nearestOnAxis(pivot: Vec3, tip: Vec3, p: Vec3): Vec3 {
+  const d = [tip[0] - pivot[0], tip[1] - pivot[1], tip[2] - pivot[2]];
+  const length2 = d[0]! ** 2 + d[1]! ** 2 + d[2]! ** 2;
+  const t = length2 ? Math.min(1, Math.max(0, ((p[0] - pivot[0]) * d[0]! + (p[1] - pivot[1]) * d[1]! + (p[2] - pivot[2]) * d[2]!) / length2)) : 0;
+  return [pivot[0] + d[0]! * t, pivot[1] + d[1]! * t, pivot[2] + d[2]! * t];
+}
+
+/** The volume a closed skin holds, in cubic millimetres. */
+export function volumeOf(positions: Float32Array, indices: Uint16Array): number {
+  let volume = 0;
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t]! * 3, b = indices[t + 1]! * 3, c = indices[t + 2]! * 3;
+    const ax = positions[a]!, ay = positions[a + 1]!, az = positions[a + 2]!, bx = positions[b]!, by = positions[b + 1]!, bz = positions[b + 2]!;
+    const cx = positions[c]!, cy = positions[c + 1]!, cz = positions[c + 2]!;
+    volume += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+  }
+  return volume;
+}
+
+/** Whether a body can be fitted to a height and weight: the height in the outline's range and the weight in BMI_RANGE. */
+export function fits(size: BodySize): boolean {
+  const bmi = size.massKg / (size.heightMm / 1000) ** 2;
+  return size.heightMm >= 1300 && size.heightMm <= 2100 && bmi >= BMI_RANGE[0] && bmi <= BMI_RANGE[1];
+}
+
+/** How much wider than the mesh scaled to a height its trunk and limbs are made, for a weight: the girth at which the
+ * skin's volume, a cubic in the girth, holds the weight at the body's density. */
+export function girthFor(size: BodySize): number {
+  const [c0, c1, c2, c3] = BODY.volumeCubicMm3, scale = size.heightMm / BODY.heightMm;
+  const target = size.massKg / (BODY.densityKgM3 * 1e-9 * scale ** 3);
+  let g = Math.sqrt(size.massKg / (BODY.massKg * scale ** 3));
+  for (let step = 0; step < 8; step++) g -= (c0 + g * (c1 + g * (c2 + g * c3)) - target) / (c1 + g * (2 * c2 + 3 * g * c3));
+  return g;
+}
+
+/** The body's joints at a person's size: they move with the height only. */
+export function skeletonOf(size: BodySize): BodySkeleton {
+  if (!fits(size)) throw new Error(`no lifelike body fits ${size.heightMm} mm and ${size.massKg} kg`);
+  const scale = size.heightMm / BODY.heightMm;
+  const pivots = {} as Record<GroupName, Vec3>, tips = {} as Record<GroupName, Vec3>;
+  for (const name of GROUP_NAMES) {
+    const g = groupAt(name);
+    pivots[name] = g.pivot.map(v => v * scale) as Vec3;
+    tips[name] = g.tip.map(v => v * scale) as Vec3;
+  }
+  return { heightMm: size.heightMm, massKg: size.massKg, scale, girth: girthFor(size), pivots, tips };
+}
+
+/** The body at a person's height and weight: scaled to the height, then the trunk and limbs widened or narrowed round
+ * their middle lines until the skin holds the weight at the body's density. */
+export function fitBody(skin: BodySkin, size: BodySize): FittedBody {
+  const skeleton = skeletonOf(size), { scale, pivots, tips } = skeleton, count = BODY.skin.vertexCount;
+  const weight = new Float32Array(count * 4);
+  for (let i = 0; i < count * 4; i++) weight[i] = skin.weights[i]! / 255;
+  // How far each vertex moves per unit of girth: its weighted pull away from the middle lines of the groups that widen.
+  const base = new Float32Array(count * 3), out = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const p: Vec3 = [skin.positions[i * 3]! * scale, skin.positions[i * 3 + 1]! * scale, skin.positions[i * 3 + 2]! * scale];
+    base.set(p, i * 3);
+    let ox = 0, oy = 0, oz = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = weight[i * 4 + k]!, name = GROUP_NAMES[skin.groups[i * 4 + k]!]!;
+      if (!w || !GIRTH_GROUPS.has(name)) continue;
+      const c = nearestOnAxis(pivots[name], tips[name], p);
+      ox += w * (p[0] - c[0]); oy += w * (p[1] - c[1]); oz += w * (p[2] - c[2]);
+    }
+    out.set([ox, oy, oz], i * 3);
+  }
+  const rest = new Float32Array(count * 3);
+  for (let i = 0; i < count * 3; i++) rest[i] = base[i]! + (skeleton.girth - 1) * out[i]!;
+  return { ...skeleton, vertexCount: count, rest, group: skin.groups, weight, indices: skin.indices };
+}
+
+/** A cut across the fitted skin from the mesh's own measurements: the girth a strap there goes round. */
+export function sectionOf(body: Pick<FittedBody, 'scale' | 'girth'>, name: keyof BodyManifest['sections']): SkinSection {
+  const s = BODY.sections[name], k = body.scale * body.girth;
+  return { atMm: s.atMm.map(v => v * body.scale) as Vec3, girthMm: s.girthMm * k, depthMm: s.depthMm * k, widthMm: s.widthMm * k };
+}
+
+/** How far the fitted skin reaches from a joint: behind and beside the hip, in front of and beside the knee, below the hip. */
+export function reachOf(body: Pick<FittedBody, 'scale' | 'girth'>, name: 'behindHipMm' | 'besideHipMm' | 'frontOfKneeMm' | 'besideKneeMm' | 'belowHipMm'): number {
+  return BODY[name] * body.scale * body.girth;
+}
+
+/* ---- Posing ---- */
+
+/** A pose: each group's turn about its pivot, in radians about the body's x (forward), y (left) and z (up) axes, applied
+ * in that order and on top of its parent's; and where the pelvis is moved to, from its place standing. A group a pose
+ * leaves out keeps the mesh's own pose. */
+export interface BodyPose {
+  turns: Partial<Record<GroupName, Vec3>>;
+  move?: Vec3;
+}
+
+/** Each group's frame in the pose: the matrix taking a point of the fitted skin standing to where the pose puts it. */
+export function bodyFrames(body: Pick<FittedBody, 'pivots'>, pose: BodyPose): Matrix4[] {
+  const frames: Matrix4[] = [];
+  const move = pose.move ?? [0, 0, 0];
+  for (const name of GROUP_NAMES) {
+    const { parent } = groupAt(name), p = body.pivots[name], turn = pose.turns[name] ?? [0, 0, 0];
+    const local = new Matrix4().makeTranslation(p[0], p[1], p[2])
+      .multiply(new Matrix4().makeRotationFromEuler(new Euler(turn[0], turn[1], turn[2], 'ZYX')))
+      .multiply(new Matrix4().makeTranslation(-p[0], -p[1], -p[2]));
+    frames.push(parent ? frames[index.get(parent)!]!.clone().multiply(local) : new Matrix4().makeTranslation(move[0], move[1], move[2]).multiply(local));
+  }
+  return frames;
+}
+
+/** Where a point of the standing body, carried by a group, is in the pose. */
+export function carried(frames: readonly Matrix4[], name: GroupName, point: Vec3): Vec3 {
+  const v = new Vector3(...point).applyMatrix4(frames[index.get(name)!]!);
+  return [v.x, v.y, v.z];
+}
+
+/** A group's mass at the fitted body's weight, and where its centre of mass is in the pose. Each group keeps the share of
+ * the mass the mesh gives it (filled on a 10 mm grid at one density), so a heavier body is heavier in the same shares. */
+export function massOf(body: Pick<BodySkeleton, 'massKg' | 'scale'>, frames: readonly Matrix4[], name: GroupName): { massKg: number; centre: Vec3; gyrationMm: number } {
+  const g = groupAt(name);
+  // The radius of gyration scales with the height only: for a turn about y it is mostly the segment's length, which the
+  // girth leaves alone.
+  return { massKg: g.massShare * body.massKg, centre: carried(frames, name, g.centre.map(v => v * body.scale) as Vec3), gyrationMm: g.gyrationMm * body.scale };
+}
+
+/** Where a group's joint is in the pose. */
+export const jointOf = (body: Pick<FittedBody, 'pivots'>, frames: readonly Matrix4[], name: GroupName): Vec3 => carried(frames, name, body.pivots[name]);
+
+/** The fitted skin in the pose, into `out` (three numbers a vertex): each vertex follows its groups by their weights. */
+export function poseBody(body: FittedBody, frames: readonly Matrix4[], out: Float32Array): void {
+  const e = frames.map(f => f.elements);
+  for (let i = 0; i < body.vertexCount; i++) {
+    const px = body.rest[i * 3]!, py = body.rest[i * 3 + 1]!, pz = body.rest[i * 3 + 2]!;
+    let x = 0, y = 0, z = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = body.weight[i * 4 + k]!;
+      if (!w) continue;
+      const m = e[body.group[i * 4 + k]!]!;
+      x += w * (m[0]! * px + m[4]! * py + m[8]! * pz + m[12]!);
+      y += w * (m[1]! * px + m[5]! * py + m[9]! * pz + m[13]!);
+      z += w * (m[2]! * px + m[6]! * py + m[10]! * pz + m[14]!);
+    }
+    out[i * 3] = x; out[i * 3 + 1] = y; out[i * 3 + 2] = z;
+  }
+}

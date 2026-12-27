@@ -46,6 +46,9 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // Ten steps of a seeded shift in the browser: 3.9 s to 5.0 s in all over ten runs on a busy laptop, so 0.9 s a step
   // times 1.8. The slowest single step, the first with the page load, took 1.8 s; 3 s a step leaves room for it.
   plant: 3,
+  // Each step works out one or two simulated wearers' suits in the browser and plays their scenarios on the lifelike body:
+  // the slower of the two took 8.9 s on a laptop. Times 1.8, that is 16 s.
+  'hips-standard': 16,
 };
 
 /**

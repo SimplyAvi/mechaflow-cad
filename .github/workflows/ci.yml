@@ -315,6 +315,10 @@ jobs:
             name: car plant shift, repair, safety cell and roles
             limit_minutes: 3
             step_minutes: 5
+          - journey: hips-standard
+            name: hip assist standard on simulated wearers
+            limit_minutes: 3
+            step_minutes: 5
           - journey: ratchet
             name: ratchet, workspace scroll and reference features
             limit_minutes: 3

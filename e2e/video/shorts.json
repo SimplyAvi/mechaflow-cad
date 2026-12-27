@@ -243,5 +243,82 @@
         "expected": "A note over the hand says the video did not show a body wearing the arm, a battery or the whole arm lifting a load, and that everything is simulated."
       }
     ]
+  },
+  "hips-assist": {
+    "cover": { "step": "hips-stand", "line": "A passive hip assist on a lifelike simulated body: lean forward and the elastic cords stretch, lift the chest and they give it back." },
+    "steps": [
+      {
+        "id": "hips-worn",
+        "title": "Worn on a lifelike simulated body",
+        "narration": "Here's a simulated person wearing the hip assist, sitting on a chair. It's a lifelike body at their height and weight, not a real person. A harness goes round the chest, and a flat panel runs down the back to a belt above the hips. On each leg, an elastic cord runs down the back, behind the hip and down the outside of the thigh. It wraps over a small arc in front of the knee, and ends on a cuff just below it. There's no motor, and no battery to drive it. The wearer's own movement stretches the cords.",
+        "expected": "The middling simulated wearer sits on a chair wearing the chest harness, back panel, hip belt, hip and knee frames, cuffs and both cords, with labels naming the cords, the chest harness and monitor, and the hip belt; the overseer's tablet reads No motor: elastic cords; See through turns on as the cords are named."
+      },
+      {
+        "id": "hips-start",
+        "title": "Start a design for the hips and legs",
+        "narration": "To make it, start a new design for a person, and pick the hip, the thigh and the knee. Type their standing height. Then try a simulated wearer. The standard sizes the whole suit for them, step by step.",
+        "expected": "The body outline with Hip, Thigh and Knee picked, a standing height of 170 centimetres, and the hip assist standard opened on the middling wearer with a design code, the suit worn seated."
+      },
+      {
+        "id": "hips-stand",
+        "title": "Standing up the natural way",
+        "narration": "To stand, the wearer draws the feet back and leans the chest forward. That lean stretches both cords. As the hips leave the seat, each cord pulls its hardest, up to 160 newtons. Then it gives the stretch back as the chest lifts, and goes loose once they're standing.",
+        "expected": "The stand-up scenario moves through its time on the tablet: the cords pulling, most just after the hips leave the seat, never past 160 N, and Loose at the end with the wearer standing."
+      },
+      {
+        "id": "hips-strength",
+        "title": "Within their own strength",
+        "narration": "The tablet on the left shows how much of their own strength the wearer uses. This wearer has seventy percent of a healthy older adult's leg strength. Without the suit, standing up would take more than their hips have. With it, and the way they're taught to stand, they use under nine tenths.",
+        "expected": "Step 4 of the standard: the row for standing up without the suit is over 100% at the hip, and with it under 90% at the knee and the hip; the check that the wearer stands up by themselves passes."
+      },
+      {
+        "id": "hips-out-of-way",
+        "title": "Out of the way",
+        "narration": "Every part is placed to stay out of the way. Nothing sits on the front of the thighs or the knees, where the hands push to stand. Nothing goes under the seat, and the hip arcs clear it by about fifteen millimetres. The frames fit between a chair's arms and under a table. The whole suit weighs one point six kilograms.",
+        "expected": "Step 2 of the standard: Nothing under the seat, Fits under a table, Fits between a chair's arms and Light all pass, with the hip arc clearing the seat by 15 mm and the suit 1.6 kg."
+      },
+      {
+        "id": "hips-walk",
+        "title": "Loose for walking",
+        "narration": "Walking needs the legs free. Each cord's slack is a centimetre more than the deepest step of walking lengthens it. So the cords stay loose, and only a light band keeps them on their arcs.",
+        "expected": "Step 3 of the standard: Walking leaves the cords loose passes, and the deepest step of walking pulls 5 N."
+      },
+      {
+        "id": "hips-steady",
+        "title": "Steadying the knees",
+        "narration": "Standing still, the wearer can slide each cord to Steady, beside the hip. That clamps it short, so a stiff band holds the knees. Here a knee gives way. Steady catches it within twenty degrees, and the tablet calls the overseer. Before walking, the slides go back to Rise.",
+        "expected": "Step 5 of the standard and the knee-gives scenario in Steady: the knee bends under 20 degrees and straightens, and the tablet's alerts read Call: A knee gave way while standing."
+      },
+      {
+        "id": "hips-controls",
+        "title": "Controls by hand",
+        "narration": "Every control works by hand, with nothing powered. Pulling the tabs lets both cords go, to sit for a long while. A cord hooks back on only with the wearer sitting back and the legs out, where its path is short.",
+        "expected": "Seated, Pull the tabs leaves both cords Let go at 0 N; the hook-on scenario then ends with both cords pulling, hooked on."
+      },
+      {
+        "id": "hips-faults",
+        "title": "A fault and its repair",
+        "narration": "The monitor on the harness watches each cord, and tells the overseer's tablet. In this drill, the left cord comes off its arcs and carries nothing. The alert says who puts it right, and how. It stays open until a technician seats the rope back and signs off the repair.",
+        "expected": "The cord-off drill: the alert The left cord is carrying nothing, with Technician: Seat the rope back on its arcs, open until Sign off the repair marks it signed off."
+      },
+      {
+        "id": "hips-falls",
+        "title": "A fall",
+        "narration": "In a fall, the cords neither hold the wearer up nor push them. The monitor sees the trunk tip back, and calls the overseer.",
+        "expected": "The fall-back drill: the alerts read Call: A fall."
+      },
+      {
+        "id": "hips-sizes",
+        "title": "Sizes and putting it on",
+        "narration": "The suit comes in three frame sizes by height. Choose a smaller wearer, and every step is worked again for them, with a design code of their own. It goes on seated, in about four minutes, since the wearer can't yet stand up unhelped.",
+        "expected": "The small wearer chosen in step 1 gets a new design code and the suit redrawn on the smaller body; step 8 shows putting it on seated."
+      },
+      {
+        "id": "hips-training",
+        "title": "Training, and who checks it",
+        "narration": "With training, standing up takes less of their own strength. The clinician steps the bands down until the wearer stands without the suit. Everything you've seen is simulated. A clinician must fit it and check the technique before anyone wears it.",
+        "expected": "Step 6 shows standing up after training without the suit passing; step 9 reads All 44 checks pass and the clinician tick is checked."
+      }
+    ]
   }
 }

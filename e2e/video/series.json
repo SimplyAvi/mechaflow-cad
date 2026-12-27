@@ -24,5 +24,11 @@
       { "slug": "hand-assist", "title": "A hand assist worn on a lifelike hand", "summary": "A tension-cable assist for stuck-closed fingers, designed, worn on a simulated forearm and hand, and moved: springs on the back of the forearm hold the fingers open, the wearer grips the cup, and letting go opens the hand again." },
       { "slug": "hand-readout", "title": "The hand assist's readout, with no motor", "summary": "The springs, the wearer's grip and the skin checked for one hand at a published stroke hand's stiffness, a much stiffer finger failing in plain words with nothing powered offered, and where the print files come from." }
     ]
+  },
+  "hips": {
+    "title": "The hip assist, in simulation",
+    "videos": [
+      { "slug": "hips-assist", "title": "A passive hip assist worn on a lifelike body", "summary": "An elastic suit with no motor, worn from the chest to the shanks on a simulated wearer: how it attaches and where its cords run, standing up the natural way within the wearer's own strength, out of the way of the seat, the hands and walking, steadying the knees, and how a person sees a fault, stops it, repairs it and oversees it." }
+    ]
   }
 }

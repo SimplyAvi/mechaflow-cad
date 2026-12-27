@@ -9,6 +9,7 @@ The design acceptance gate builds the app, starts the real FastAPI backend, and 
 - a new design started for a person on the [body outline](body-outline.md), and one for standard robotics (`e2e/journeys/body-start.ts`)
 - a small, a median and a large simulated hand each taken through the [hand assist standard](hand-assist-standard.md) twice, from its photos to its exported parts, the large hand in a journey of its own that also tells the three hands' designs apart, and a right hand once, in another (`e2e/journeys/hand-standard.ts`)
 - a small, a median and a large simulated arm each taken through the [arm assist standard](arm-assist-standard.md) twice, from its sizes to its exported parts, to the same design code and the same files (the small arm to a pass, then with stiffer fingers to its failing hand checks, then to a pass with the powered grip) (`e2e/journeys/arm-standard.ts`, the large arm in a journey of its own)
+- a simulated wearer taken through the [hip assist standard](hips-assist-standard.md) from the body outline, the passive suit worn on the lifelike body as each scenario plays on the overseer's tablet, and the small and large wearers' designs (`e2e/journeys/hips-standard.ts`)
 - a simulated shift in the [car plant](plant-simulation.md): a fault answered with the simulated crew while the line blocks and starves, a welding robot's wear warning, a station's faceplate, a repair played in every role, a robot cell's guard, the quality rejects and figures, and what an administrator may not do (`e2e/journeys/plant.ts`)
 
 ## What a green run proves
@@ -32,7 +33,7 @@ npx playwright install chromium
 npm run gate
 ```
 
-It uses ports 4788 and 4789 (`GATE_API_PORT`, `GATE_WEB_PORT`) and takes a few minutes. `GATE_JOURNEY=arm-make npm run gate -- e2e/design-acceptance.gate.ts` runs one journey, as CI does (ids: `arm`, `arm-wire`, `arm-make`, `hand`, `car`, `car-lab`, `forearm`, `forearm-sample`, `body-start`, `hand-standard`, `hand-standard-large`, `hand-standard-right`, `arm-standard`, `arm-standard-large`, `plant`). Each thing a required step waits for may take ten seconds. `GATE_DEBUG=1` prints why each pending step still fails. On failure, `test-results/` holds a screenshot of the failed step and a trace (`npx playwright show-trace <trace.zip>`); CI uploads both.
+It uses ports 4788 and 4789 (`GATE_API_PORT`, `GATE_WEB_PORT`) and takes a few minutes. `GATE_JOURNEY=arm-make npm run gate -- e2e/design-acceptance.gate.ts` runs one journey, as CI does (ids: `arm`, `arm-wire`, `arm-make`, `hand`, `car`, `car-lab`, `forearm`, `forearm-sample`, `body-start`, `hand-standard`, `hand-standard-large`, `hand-standard-right`, `arm-standard`, `arm-standard-large`, `plant`, `hips-standard`). Each thing a required step waits for may take ten seconds. `GATE_DEBUG=1` prints why each pending step still fails. On failure, `test-results/` holds a screenshot of the failed step and a trace (`npx playwright show-trace <trace.zip>`); CI uploads both.
 
 ## Time limits
 
