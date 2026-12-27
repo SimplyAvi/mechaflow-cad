@@ -24,7 +24,7 @@ describe('the hip assist standard', () => {
     const ids = standards[1]!.checks.map(check => check.id);
     expect(ids).toEqual(expect.arrayContaining([
       'stands', 'sits', 'weaned', 'core', 'no-false-alerts', 'low-pull', 'mass', 'seat', 'table', 'armrests', 'walking', 'hook-on', 'catch',
-      'drill-cord-off', 'drill-tube-tears', 'drill-breakaway', 'drill-let-go', 'drill-fall-back', 'drill-fall-forward', 'drill-tries',
+      'drill-cord-off', 'drill-tube-tears', 'drill-second-tube-tears', 'drill-breakaway', 'drill-let-go', 'drill-fall-back', 'drill-fall-forward', 'drill-tries',
     ]));
   });
 

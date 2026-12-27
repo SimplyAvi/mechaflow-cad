@@ -3,7 +3,7 @@ import type { Journey, Step, StepContext } from '../gate/types';
 import { newDesign, openWorkspace } from './shared';
 
 /** Every check of the hip assist standard, from the wearer's body to putting the suit on. */
-const CHECKS = 44;
+const CHECKS = 45;
 const CODE = /^HU2-[0-9A-F]{4}-[0-9A-F]{4}$/;
 /** The most a cord pulls, N, and the longest a scenario of standing up is played, s. */
 const PULL_CAP_N = 160;

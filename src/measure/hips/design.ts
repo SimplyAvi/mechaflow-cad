@@ -522,7 +522,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   ];
 
   const bands = bandsOf(cords);
-  const drills = drillsFor(worn, plan, drilled, cords, bands.tubes, strength, runs.rise);
+  const drills = drillsFor(worn, plan, drilled, cords, bands, strength, runs.rise);
   const ropeGrams = 2 * ropeMm / 1000 * gramsPerMetre(rope);
   const bandGrams = partOf(parts, 'bands').grams;
   return {
@@ -566,7 +566,7 @@ function watchBuckle(buckle: Buckle): Alert[] {
 interface DrilledMoves { rise: { path: Path; move: Move }; reach: { path: Path; move: Move }; fallBack: { path: Path; move: Move }; fallForward: { path: Path; move: Move } }
 
 /** What the monitor and the suit do when each thing goes wrong or is done, drilled on the wearer's own movements. */
-function drillsFor(worn: SideBody, plan: RisePlan, drilled: DrilledMoves, cords: Cords, firstTubes: number, strength: Strength, normal: Run): Drill[] {
+function drillsFor(worn: SideBody, plan: RisePlan, drilled: DrilledMoves, cords: Cords, bands: Pick<HipsDesign['band'], 'tubes' | 'second'>, strength: Strength, normal: Run): Drill[] {
   const off = plan.seatOff * plan.duration;
   const tryOnce = work(worn, stopPath(worn, plan, off + 0.15), plan.seat, 'try');
   const tries = { path: null, move: joined(tryOnce, tryOnce) };
@@ -577,8 +577,11 @@ function drillsFor(worn: SideBody, plan: RisePlan, drilled: DrilledMoves, cords:
       also: run => run.frames.find(f => f.alerts.some(a => a.id === 'cord-off'))!.sample.seated },
     { id: 'cord-worn', label: 'The bands wear', injected: 'Both cords’ bands have lost three tenths of their stiffness.', expected: 'The monitor asks for new bands.', alert: 'cord-worn', on: rise, events: [{ at: 0, kind: 'cord-worn', side: null, share: 0.3 }], within: plan.duration },
     // A tube of the first band, which pulls from the slack, so in every rise and seated.
-    { id: 'tube-tears', label: 'A band’s tube tears', injected: `One of the ${firstTubes} tubes of the left cord’s ${cords.second ? 'first band' : 'band'} tears before the wearer stands up.`, expected: 'The monitor names the left cord and asks for a new band.', alert: 'cord-worn', on: rise, events: [{ at: 0, kind: 'cord-worn', side: 0, share: 1 / firstTubes, band: 'first' }], within: plan.duration,
+    { id: 'tube-tears', label: 'A band’s tube tears', injected: `One of the ${bands.tubes} tubes of the left cord’s ${bands.second ? 'first band' : 'band'} tears before the wearer stands up.`, expected: 'The monitor names the left cord and asks for a new band.', alert: 'cord-worn', on: rise, events: [{ at: 0, kind: 'cord-worn', side: 0, share: 1 / bands.tubes, band: 'first' }], within: plan.duration,
       also: run => run.alerts.some(a => a.id === 'cord-worn' && a.text.startsWith('The left cord')) },
+    // A tube of the second band, which pulls only past seated upright, so only as the wearer leans to stand.
+    ...(bands.second ? [{ id: 'second-tube-tears', label: 'A second band’s tube tears', injected: `One of the ${bands.second.tubes} tubes of the left cord’s second band tears before the wearer stands up.`, expected: 'The monitor names the left cord and asks for a new band.', alert: 'cord-worn' as const, on: rise, events: [{ at: 0, kind: 'cord-worn' as const, side: 0 as const, share: 1 / bands.second.tubes, band: 'second' as const }], within: plan.duration,
+      also: (run: Run) => run.alerts.some(a => a.id === 'cord-worn' && a.text.startsWith('The left cord')) }] : []),
     { id: 'strap-slip', label: 'A strap slips', injected: 'The left shank cuff has slipped 30 mm down the shank.', expected: 'The monitor asks for the strap to be refitted.', alert: 'strap-slip', on: rise, events: [{ at: 0, kind: 'strap-slip', side: 0, by: 0.03 }], within: 0.05 },
     { id: 'breakaway', label: 'Reaching to the floor', injected: 'Seated, the wearer leans 70° forward to reach the floor.', expected: 'The links open before either cord pulls past their limit; the monitor says so.', alert: 'breakaway', on: reach, events: [], within: reach.move.duration,
       also: run => Math.max(...run.frames.map(f => Math.max(...f.tension))) <= cords.breakN },
