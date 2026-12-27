@@ -182,15 +182,16 @@ export function skinDistance(surface: BodySurface, point: Vec, withinMm = 60): n
 }
 
 /**
- * How far a point is from the skin, as skinDistance reads it, and the group that moves the nearest skin most: the body
- * group's index in BODY.groups, or -1 where no skin is within `withinMm`. Something worn rests on some of the body and
- * not the rest, so where it is inside the skin it is the group there that says whether it may be.
+ * How far a point is from the skin, as skinDistance reads it, the group that moves the nearest skin most (the body
+ * group's index in BODY.groups) and the nearest triangle (its place in the skin's triangles), each -1 where no skin is
+ * within `withinMm`. Something worn rests on some of the body and not the rest, so where it is inside the skin it is the
+ * group there that says whether it may be; the triangle says which part of the skin it is, finer than its group.
  */
-export function skinNearest(surface: BodySurface, point: Vec, withinMm = 60): { distanceMm: number; group: number } {
+export function skinNearest(surface: BodySurface, point: Vec, withinMm = 60): { distanceMm: number; group: number; triangle: number } {
   const { low, count, cellStart, cellTriangles, marks, question } = surface;
   const from = [0, 1, 2].map(axis => Math.max(0, Math.floor((point[axis]! - withinMm - low[axis]!) / CELL_MM)));
   const to = [0, 1, 2].map(axis => Math.min(count[axis]! - 1, Math.floor((point[axis]! + withinMm - low[axis]!) / CELL_MM)));
-  let nearest = withinMm * withinMm, group = -1;
+  let nearest = withinMm * withinMm, group = -1, triangle = -1;
   const mark = ++question.count;
   for (let x = from[0]!; x <= to[0]!; x++) for (let y = from[1]!; y <= to[1]!; y++) for (let z = from[2]!; z <= to[2]!; z++) {
     const cell = (x * count[1] + y) * count[2] + z;
@@ -199,10 +200,10 @@ export function skinNearest(surface: BodySurface, point: Vec, withinMm = 60): { 
       if (marks[t] === mark) continue;
       marks[t] = mark;
       const away = distanceSquared(point, corner(surface, t, 0), corner(surface, t, 1), corner(surface, t, 2));
-      if (away < nearest) { nearest = away; group = surface.skin.groups[surface.skin.indices[t * 3]! * 4]!; }
+      if (away < nearest) { nearest = away; triangle = t; group = surface.skin.groups[surface.skin.indices[t * 3]! * 4]!; }
     }
   }
-  return { distanceMm: (insideBody(surface, point) ? -1 : 1) * Math.sqrt(nearest), group };
+  return { distanceMm: (insideBody(surface, point) ? -1 : 1) * Math.sqrt(nearest), group, triangle };
 }
 
 /** The groups a cut is taken through, by name: `spine` matches every piece of the spine, `upperarm.L` one group. */

@@ -75,18 +75,23 @@ describe('how far a point is from the skin', () => {
 
     it(`names the part of ${id}'s body whose skin is nearest a point, and none past the limit`, () => {
       // Intent, from the everyday-use checks on the worn arm assist: a part may rest on some of the body and not the rest,
-      // so where it is inside the skin the check needs to know whose skin that is. Over the head the nearest skin is the
+      // so where it is inside the skin the check needs to know whose skin that is, and a cable across the inside of the
+      // elbow, the armpit, the neck or the face which part of the skin it touches. Over the head the nearest skin is the
       // head's, under a sole that foot's, and the designed arm's elbow joint is under the skin of its upper arm or forearm.
       const name = (group: number) => BODY.groups[group]?.name ?? 'none';
       const crown = crownOf(posed), sole = legJoints(posed, side).sole, s = SUFFIX[side];
       const over = skinNearest(surface, [crown[0], crown[1], crown[2] + 40]);
       expect(name(over.group)).toBe('head');
       expect(over.distanceMm).toBeCloseTo(40, 1);
+      // The nearest triangle is on the head, its corners no further from the point than 40 mm and a triangle's width.
+      const corners = [0, 1, 2].map(k => surface.skin.indices[over.triangle * 3 + k]!);
+      expect(corners.map(i => name(surface.skin.groups[i * 4]!))).toContain('head');
+      for (const i of corners) expect(Math.hypot(surface.positions[i * 3]! - crown[0], surface.positions[i * 3 + 1]! - crown[1], surface.positions[i * 3 + 2]! - crown[2] - 40)).toBeLessThan(40 + 30);
       expect(name(skinNearest(surface, [sole[0], sole[1], sole[2] - 25]).group)).toBe(`foot.${s}`);
       const elbow = skinNearest(surface, armJoints(posed, side).elbow);
       expect([`upperarm.${s}`, `forearm.${s}`]).toContain(name(elbow.group));
       expect(elbow.distanceMm).toBeLessThan(0);
-      expect(skinNearest(surface, [crown[0], crown[1], crown[2] + 500], 60)).toEqual({ distanceMm: 60, group: -1 });
+      expect(skinNearest(surface, [crown[0], crown[1], crown[2] + 500], 60)).toEqual({ distanceMm: 60, group: -1, triangle: -1 });
     });
   }
 });
