@@ -43,7 +43,7 @@ export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, level 
     </section>
 
     <section className="plant-strip-part plant-next" aria-label="Your next step">
-      <h2>Next step · {roleNames[me.role]}</h2>
+      <h2>Next step · {roleNames[me.role]}{mine.length > 1 ? ` · ${mine.length} waiting` : ''}</h2>
       {mine.length > 0
         ? <ol className="plant-steps">{mine.map(step => <li key={stepKey(step)}><StepButtons sim={sim} person={person} step={step} onAct={onAct} /></li>)}</ol>
         : <p>{now.tone === 'over'

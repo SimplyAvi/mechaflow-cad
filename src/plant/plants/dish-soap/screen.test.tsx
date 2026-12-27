@@ -170,13 +170,19 @@ describe('the dish soap plant in the plant screen', () => {
   });
 
   // Intent: THIS STEP, a run button that says what it does. The run leaves the steps already waiting and stops at the
-  // next one, so once a step waits for the operator the button says it runs until something new needs them.
-  it('says the run stops at something new once a step already waits for the person', () => {
+  // next one, so once a step waits for the operator the button says it runs until something new needs them, and the
+  // heading counts the steps, since only their list scrolls.
+  it('says the run stops at something new once a step already waits for the person, and counts the steps', () => {
     open();
     const next = () => screen.getByRole('region', { name: 'Your next step' });
     runUntilNeeded();
-    expect(within(next()).getByRole('list').children.length).toBeGreaterThan(0);
+    expect(within(next()).getByRole('list').children).toHaveLength(1);
+    expect(within(next()).getByRole('heading', { level: 2 })).toHaveTextContent(/^Next step · Operator$/);
     expect(within(next()).getByRole('button', { name: /^Run until something/ })).toHaveTextContent('Run until something new needs you');
+    runUntilNeeded();
+    const waiting = within(next()).getByRole('list').children.length;
+    expect(waiting).toBeGreaterThan(1);
+    expect(within(next()).getByRole('heading', { level: 2 })).toHaveTextContent(`Next step · Operator · ${waiting} waiting`);
   });
 
   // Intent: THIS STEP, words that fit the plant: the soap plant is divided into areas, not a car plant's shops, in the
