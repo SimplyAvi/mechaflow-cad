@@ -1057,13 +1057,13 @@ function warn(sim: Simulation, def: StationDef, equipment: EquipmentDef, signal:
   }
 }
 
-/** A signal has passed its alarm level: the work its warning asked for is due now, and says so at a higher priority. */
 /** Takes back the crew's plan to send a technician to a work order, when the order no longer waits as it did. */
 function dropDispatch(sim: Simulation, order: WorkOrder): void {
   const planned = `dispatch:${order.id}`;
   if (sim.planned.delete(planned)) sim.queue = sim.queue.filter(event => event.crew?.key !== planned);
 }
 
+/** A signal has passed its alarm level: the work its warning asked for is due now, and says so at a higher priority. */
 function alarmLevel(sim: Simulation, def: StationDef, equipment: EquipmentDef, signal: SignalDef): void {
   const run = sim.stations[def.id];
   run.alarmed.push(key(equipment.id, signal.id));

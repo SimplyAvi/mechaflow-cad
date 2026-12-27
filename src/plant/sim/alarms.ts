@@ -99,7 +99,7 @@ export interface AlarmFigures {
   heldBack: number;
   flooding: boolean;
   floods: number;
-  /** The most alarms raised in any one window of the flood rule so far, the figure ISA-18.2 judges a console by. */
+  /** Every alarm raised since the shift started. */
   raised: number;
 }
 

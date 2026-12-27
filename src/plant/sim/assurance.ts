@@ -220,9 +220,9 @@ export interface SafetyState {
   /** Values a drill pushed a reading up by, by `station/reading`, and since when. */
   upsets: Record<string, { since: Seconds; perMinute: number }>;
   readings: Record<string, number>;
-  /** Spills not yet cleaned up, by id. */
+  /** Every spill of the shift; one not yet cleaned up has no `cleanedAt`. */
   spills: Array<{ id: string; station: string; tank: string; bund: string; sendTo: string; at: Seconds; quantity: number; cleanedAt: Seconds | null }>;
-  /** Stations stopped by each emergency stop zone that is pressed. */
+  /** The emergency stop zones that are pressed, by zone: who pressed each and when. */
   pressed: Record<string, { by: string; at: Seconds }>;
   trips: number;
 }

@@ -920,7 +920,7 @@ export const soapPlant: Journey = {
           await expect(drawings(page), person).toHaveCount(views);
           await expect(page.getByRole('radio', { name: 'Overview' }), person).toHaveCount(views === 3 ? 1 : 0);
         }
-        // A step is offered to the role that may take it: the inspector may open a guard no more than the administrator may.
+        // A step is offered to the role that may take it: the administrator, who runs no machine, is offered only the run.
         await actAs(page, 'Noor Haddad, administrator');
         await expect(nextStep(page).getByRole('button')).toHaveText(['Run until something needs you']);
       },
