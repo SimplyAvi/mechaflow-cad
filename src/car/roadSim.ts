@@ -17,6 +17,8 @@ const SPOILER_STUDY_CD = 0.265;
 /** What a roof spoiler did to that body's drag, as a share of it, at the pitch angles the study gives in words: a spoiler
  * in line with the roof lowered it, one tilted up 5° left it as it was, and one tilted up 15° raised it. */
 const SPOILER_STUDY_CHANGE: readonly (readonly [number, number])[] = [[0, -0.03], [5, 0], [15, 0.11]];
+/** The pitch angles the study reports, in degrees up from the line of the roof. */
+export const spoilerStudyPitches: readonly number[] = SPOILER_STUDY_CHANGE.map(([deg]) => deg);
 
 /** What the roof spoiler adds to the drag coefficient at this pitch, on straight lines between the study's angles. The
  * MF-1 is taken to gain or lose the same drag coefficient as the study's body did, which is an assumption. */

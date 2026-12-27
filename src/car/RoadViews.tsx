@@ -7,7 +7,8 @@ import type { EngineMap } from './engineSim';
 import type { MapProgress } from './engineStore';
 import { Figure } from './Figure';
 import {
-  KMH, airDragN, dragBuildUp, engineRpmAt, fastest, gearCurve, roadCar, roadModel, roadPowerKw, roadSpeedMs, shownShares, sprint, topSpeeds,
+  KMH, airDragN, dragBuildUp, engineRpmAt, fastest, gearCurve, roadCar, roadModel, roadPowerKw, roadSpeedMs, shownShares, spoilerStudyPitches, sprint,
+  topSpeeds,
   type DragBuildUp, type DragFeatureId, type GearTop, type RoadCar,
 } from './roadSim';
 
@@ -161,6 +162,7 @@ function DragCard({ design, build, pitch, onPitch }: { design: CarDesign; build:
       <input type="range" min={spoilerPitch.leastDeg} max={spoilerPitch.mostDeg} step={1} value={pitch}
         aria-valuetext={pitch ? `tilted up ${pitchText(pitch)} from the line of the roof` : 'in line with the roof'} onChange={event => tilt(Number(event.target.value))} />
     </label>
+    <p className="car-lab-quiet">The spoiler’s effect is an estimate: what a study of a roof spoiler on a simplified hatchback body found in line with the roof, {spoilerStudyPitches.slice(1).map(deg => `at ${pitchText(deg)}`).join(' and ')} (Cheng and Mansor, 2017), with straight lines between.</p>
     <Reading label="The feature picked" items={[
       ['Feature', feature.name],
       ['Its drag coefficient', fixed(shares[build.features.indexOf(feature)]!, 4), `${percent(feature.cd / build.cd, 0)} of the car’s`],

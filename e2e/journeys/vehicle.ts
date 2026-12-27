@@ -873,6 +873,7 @@ const dragBuildUp: Step = {
     const side = drag.getByRole('img', { name: /^The MF-1 from the side/ });
     const spoiler = drag.getByRole('slider', { name: /^Roof spoiler angle/ });
     await expect(spoiler).toHaveAttribute('aria-valuetext', 'in line with the roof');
+    await expect(drag).toContainText('The spoiler’s effect is an estimate: what a study of a roof spoiler on a simplified hatchback body found in line with the roof, at 5° and at 15° (Cheng and Mansor, 2017), with straight lines between.');
     await spoiler.press('End');
     await expect(spoiler).toHaveAttribute('aria-valuetext', 'tilted up 15° from the line of the roof');
     await spoiler.press('ArrowRight');
