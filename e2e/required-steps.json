@@ -104,6 +104,7 @@
     "car.electric",
     "car.engine-cycle",
     "car.engine-sheet",
+    "car.engine-sheet-narrow",
     "car.engine-simulation",
     "car.fabrication",
     "car.fully-define",
