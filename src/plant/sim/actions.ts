@@ -38,6 +38,15 @@ const orderOf = (sim: Simulation, target: Target): WorkOrder | undefined =>
   target.workOrder ? sim.workOrders.find(order => order.id === target.workOrder)
     : sim.workOrders.find(order => order.station === target.station && order.state !== 'closed');
 
+/** A repair's steps as one sentence: each after the first starts in lower case after its semicolon, unless it starts
+ * with an abbreviation such as PLC. */
+export const inOneSentence = (steps: readonly string[]): string =>
+  steps.map((step, index) => (index && /^[A-Z][a-z]/.test(step) ? step[0].toLowerCase() + step.slice(1) : step)).join('; ');
+
+/** The jam at a station that is not restarted yet: its guard, reset and restart steps go in its history. */
+const openJam = (sim: Simulation, station: string): WorkOrder | undefined =>
+  sim.workOrders.find(order => order.station === station && order.kind === 'jam' && order.state !== 'closed');
+
 const hasGuard = (sim: Simulation, station: string): boolean =>
   (stationDef(sim, station).cell?.guards ?? []).some(guard => guard === 'interlocked-door' || guard === 'light-curtain' || guard === 'area-scanner');
 
@@ -108,7 +117,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     order.state = 'assigned';
     order.assignee = technician.id;
     order.arrivesAt = sim.now + sim.crewTimes.travel;
-    order.history.push({ at: sim.now, text: `${technician.name} sent.`, person: person.id });
+    order.history.push({ at: sim.now, text: `${technician.name} sent.`, person: person.id, stage: 'sent' });
     schedule(sim, { at: order.arrivesAt, kind: 'arrive', workOrder: order.id, station: order.station });
     return done(sim, person, target, technician.id === person.id ? `took ${order.id} at ${name(sim, order.station)}.` : `sent ${technician.name} to ${order.id} at ${name(sim, order.station)}.`);
   },
@@ -124,7 +133,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     freeze(sim, run);
     order.state = 'locked-out';
     order.stoppedAt ??= sim.now;
-    order.history.push({ at: sim.now, text: 'Locked out and tagged; no energy left in the cell, checked by trying to start it.', person: person.id });
+    order.history.push({ at: sim.now, text: 'Locked out and tagged; no energy left in the cell, checked by trying to start it.', person: person.id, stage: 'locked-out' });
     return done(sim, person, target, `locked out ${name(sim, target.station)} with their own lock and tag.`);
   },
 
@@ -141,7 +150,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     const minutes = mode.repair.minutes;
     run.repair = { endsAt: sim.now + minutes * 60, person: person.id, workOrder: order.id };
     order.state = 'in-repair';
-    order.history.push({ at: sim.now, text: `Repair started: ${mode.repair.steps.join('; ')}.`, person: person.id });
+    order.history.push({ at: sim.now, text: `Repair started: ${inOneSentence(mode.repair.steps)}.`, person: person.id });
     schedule(sim, { at: run.repair.endsAt, kind: 'repair-end', station: order.station, workOrder: order.id });
     return done(sim, person, target, `started repairing ${equipmentDef(sim, order.station, order.equipment).name} (${minutes} min).`);
   },
@@ -154,7 +163,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     const mode = modeDef(sim, order.station, order.equipment, order.mode);
     run.repair = { endsAt: sim.now + mode.repair.minutes * 60, person: person.id, workOrder: order.id };
     order.state = 'in-repair';
-    order.history.push({ at: sim.now, text: `Clearing: ${mode.repair.steps.join('; ')}.`, person: person.id });
+    order.history.push({ at: sim.now, text: `Clearing: ${inOneSentence(mode.repair.steps)}.`, person: person.id });
     schedule(sim, { at: run.repair.endsAt, kind: 'repair-end', station: order.station, workOrder: order.id });
     return done(sim, person, target, `started clearing the jam at ${name(sim, order.station)}.`);
   },
@@ -169,7 +178,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (run.repair?.person === person.id) return refuse(sim, person, target, 'finish the repair before taking your lock off.');
     run.locks = run.locks.filter(lock => lock !== own);
     const order = orderOf(sim, target);
-    order?.history.push({ at: sim.now, text: 'Lock and tag taken off; tools out and everyone clear of the cell.', person: person.id });
+    order?.history.push({ at: sim.now, text: 'Lock and tag taken off; tools out and everyone clear of the cell.', person: person.id, stage: 'lock-off' });
     return done(sim, person, target, `took their lock off ${name(sim, target.station)}.`);
   },
 
@@ -179,7 +188,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (order.state !== 'repaired') return refuse(sim, person, target, `${order.id} is not repaired yet.`);
     if (run.locks.length) return refuse(sim, person, target, 'take every lock off first: the test cycle runs under power.');
     order.state = 'verified';
-    order.history.push({ at: sim.now, text: 'Test cycle run at slow speed; it works.', person: person.id });
+    order.history.push({ at: sim.now, text: 'Test cycle run at slow speed; it works.', person: person.id, stage: 'tested' });
     return done(sim, person, target, `tested ${name(sim, target.station)} after the repair; it works.`);
   },
 
@@ -200,7 +209,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     for (const approved of repairs.filter(candidate => candidate.state === 'verified')) {
       approved.state = 'closed';
       approved.closedAt = sim.now;
-      approved.history.push({ at: sim.now, text: 'Restart approved.', person: person.id });
+      approved.history.push({ at: sim.now, text: 'Restart approved.', person: person.id, stage: 'approved' });
       for (const alarm of sim.alarms.filter(candidate => candidate.workOrder === approved.id)) clearAlarm(sim, alarm);
     }
     run.planned = repairs.some(candidate => candidate.kind === 'predictive' && candidate.state === 'on-site');
@@ -217,6 +226,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     run.guardOpen = true;
     run.safetyLatched = true;
     freeze(sim, run);
+    openJam(sim, target.station)?.history.push({ at: sim.now, text: 'Guard opened; the cell\'s machines stopped.', person: person.id, stage: 'guard-open' });
     if (wasRunning) {
       const cell = stationDef(sim, target.station).cell!;
       raiseAlarm(sim, {
@@ -232,6 +242,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (!run.guardOpen) return refuse(sim, person, target, 'the guard is already closed.');
     if (run.repair && orderOf(sim, target)?.kind === 'jam') return refuse(sim, person, target, 'someone is still clearing the jam inside.');
     run.guardOpen = false;
+    openJam(sim, target.station)?.history.push({ at: sim.now, text: 'Guard shut.', person: person.id, stage: 'guard-shut' });
     return done(sim, person, target, `closed the guard at ${name(sim, target.station)}.`);
   },
 
@@ -240,6 +251,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (!run.safetyLatched) return refuse(sim, person, target, 'there is no safety stop to reset.');
     run.safetyLatched = false;
     run.needsRestart = true;
+    openJam(sim, target.station)?.history.push({ at: sim.now, text: 'Safety stop reset at the cell.', person: person.id, stage: 'reset' });
     return done(sim, person, target, `reset the safety stop at ${name(sim, target.station)}; it waits for a restart and does not start by itself.`);
   },
 
@@ -255,7 +267,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (jam) {
       jam.state = 'closed';
       jam.closedAt = sim.now;
-      jam.history.push({ at: sim.now, text: 'Restarted.', person: person.id });
+      jam.history.push({ at: sim.now, text: 'Restarted.', person: person.id, stage: 'restarted' });
     }
     for (const alarm of sim.alarms.filter(candidate => candidate.station === target.station && candidate.active && (candidate.kind === 'safety' || candidate.workOrder === jam?.id))) clearAlarm(sim, alarm);
     const outcome = done(sim, person, target, `restarted ${name(sim, target.station)}.`);

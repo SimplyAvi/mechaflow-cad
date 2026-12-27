@@ -1,7 +1,7 @@
 /* The plant simulation screen: a shift in one plant, run by the person at the screen in one role while the simulated crew plays the rest. A strip across the top says what the view is for,
  * what is going on and the next step; the floor map with its key fills the left; beside it, the steps waiting for
- * someone else, the alarms, the shift so far and the panels the role may see. A picked station opens two levels under
- * the plant: its shop's line, and its cell. */
+ * someone else, the alarms, the shift so far and the panels the role may see. A picked station opens levels under the
+ * plant: its shop's line, its cell and, for a role that sees work orders, the work order at it. */
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, Users } from 'lucide-react';
 import { workspaceHref, plantIdOf } from '../../precision/route';
@@ -13,6 +13,8 @@ import { Legend } from './Legend';
 import { CellLevel } from './CellLevel';
 import { LevelBar, type Level } from './LevelBar';
 import { AlarmList, Drills, HeldWork, PeopleList, WorkOrderList } from './Panels';
+import { repairOrderAt } from './relay';
+import { RepairLevel, repairLevelName } from './RepairLevel';
 import { ShopLevel } from './ShopLevel';
 import { StationPanel } from './StationPanel';
 import { Strip, Waiting } from './Strip';
@@ -49,9 +51,11 @@ export default function PlantView({ search = window.location.search }: { search?
     select(station);
     setReveals(count => count + 1);
   };
-  // The shop and the cell are those of the picked station, so with none picked only the plant is open.
+  // The shop, the cell and the work order are those of the picked station, so with none picked only the plant is open;
+  // the work order's level shows only to a role that sees work orders, at a station that has had one this shift.
   const picked = selected ? def.stations.find(station => station.id === selected) : undefined;
-  const open: Level = picked ? level : 'plant';
+  const repairOrder = picked && sees(me.role, 'work-orders') ? repairOrderAt(sim, picked.id) : undefined;
+  const open: Level = !picked ? 'plant' : level === 'repair' && !repairOrder ? 'cell' : level;
   const openCell = (station: string) => {
     select(station);
     setLevel('cell');
@@ -111,7 +115,7 @@ export default function PlantView({ search = window.location.search }: { search?
       </p>
     </div>
 
-    <LevelBar sim={sim} level={open} station={selected} onLevel={setLevel} />
+    <LevelBar sim={sim} level={open} station={selected} repair={repairOrder && repairLevelName(repairOrder)} onLevel={setLevel} />
 
     <Strip sim={sim} person={plant.person} crew={plant.crew} last={plant.last} onAct={plant.act} onRunUntilNeeded={plant.runUntilNeeded} level={open} />
 
@@ -124,9 +128,11 @@ export default function PlantView({ search = window.location.search }: { search?
           </div>
           <FloorMap sim={sim} role={me.role} selected={selected} onSelect={pickOnMap} />
         </section>}
-        {/* Over a cell its shop's line follows it, for where the stop sits and how it spreads. */}
-        {open === 'cell' && picked && <CellLevel sim={sim} station={picked.id} person={plant.person} onAct={plant.act} />}
-        {open !== 'plant' && picked && <ShopLevel sim={sim} role={me.role} area={picked.area} selected={selected} onSelect={openCell} compact={open === 'cell'} />}
+        {/* Under a work order its cell follows it, for the machine and guards being worked on; under a cell its shop's
+            line follows, for where the stop sits and how it spreads. */}
+        {open === 'repair' && repairOrder && <RepairLevel sim={sim} order={repairOrder} person={plant.person} onAct={plant.act} />}
+        {(open === 'cell' || open === 'repair') && picked && <CellLevel sim={sim} station={picked.id} person={plant.person} onAct={plant.act} />}
+        {(open === 'shop' || open === 'cell') && picked && <ShopLevel sim={sim} role={me.role} area={picked.area} selected={selected} onSelect={openCell} compact={open === 'cell'} />}
       </div>
       <div className="plant-side">
         <Waiting sim={sim} person={plant.person} onActAs={actAs} />

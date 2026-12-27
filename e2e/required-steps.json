@@ -187,6 +187,7 @@
     "plant.line-stops",
     "plant.open",
     "plant.quality",
+    "plant.repair-relay",
     "plant.safety-cell",
     "plant.wear-warning"
   ],

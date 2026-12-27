@@ -610,7 +610,7 @@ export function openWorkOrder(sim: Simulation, order: Pick<WorkOrder, 'kind' | '
   const created: WorkOrder = {
     id: `WO-${serial(nextId(sim, 'work-order'))}`, kind: order.kind, station: order.station, equipment: order.equipment, mode: order.mode,
     createdAt: sim.now, state: 'requested', assignee: null, arrivesAt: null, closedAt: null, stoppedAt: null,
-    history: [{ at: sim.now, text: order.text }],
+    history: [{ at: sim.now, text: order.text, stage: order.kind === 'jam' ? 'stopped' : 'reported' }],
   };
   sim.workOrders.push(created);
   return created;
@@ -693,7 +693,7 @@ function repairEnd(sim: Simulation, event: SimEvent): void {
   run.repair = null;
   if (run.fault?.workOrder === order.id) run.fault = null;
   order.state = 'repaired';
-  order.history.push({ at: sim.now, text: order.kind === 'jam' ? 'Jam cleared.' : 'Repair done.', person });
+  order.history.push({ at: sim.now, text: order.kind === 'jam' ? 'Jam cleared.' : 'Repair done.', person, stage: order.kind === 'jam' ? 'cleared' : 'repaired' });
   log(sim, { kind: 'repair', station: order.station, person, text: `${stationDef(sim, order.station).name}: ${order.kind === 'jam' ? 'jam cleared' : 'repair done'} (${order.id}).` });
   // A cleared jam waits for the guard to shut, a reset and a restart; a repair, for its lock to come off, a test and an approval.
   if (order.kind === 'jam') run.needsRestart = true;
@@ -704,7 +704,7 @@ function arrive(sim: Simulation, event: SimEvent): void {
   const order = sim.workOrders.find(candidate => candidate.id === event.workOrder);
   if (!order || order.state !== 'assigned') return;
   order.state = 'on-site';
-  order.history.push({ at: sim.now, text: 'Technician arrived.', person: order.assignee ?? undefined });
+  order.history.push({ at: sim.now, text: 'Technician arrived.', person: order.assignee ?? undefined, stage: 'on-site' });
   // A repair asked for by a warning waits for the cycle under way, then the station stops for it.
   if (order.kind === 'predictive') {
     const run = sim.stations[order.station];

@@ -8,7 +8,7 @@ import type { Journey, StepContext } from '../gate/types';
  * beside it, look down from the plant to the body shop's line and the framing cell with its readings and alarm response, in
  * the operator's, the engineer's and the administrator's roles, answer the framing station's alarm and watch the line block and starve while the simulated crew repairs it, read a
  * welding robot's wear warning, read which parts a station makes and fits and which robots it has, then play every
- * role in a repair of their own, open a robot cell's guard, read the quality checks and figures, and see what an
+ * role in a repair of their own, take another from its repair level step by step, open a robot cell's guard, read the quality checks and figures, and see what an
  * administrator may not do.
  * The simulation is seeded, so every run of the shift is the same shift.
  */
@@ -337,6 +337,91 @@ export const plant: Journey = {
           /Reported/, /Technician sent/, /On site/, /Locked out/, /Repaired/, /Lock off/, /Tested/, /Restart approved/,
         ]);
         await expect(order).toContainText('Closed at');
+        await page.getByRole('button', { name: 'Simulated crew off' }).click();
+      },
+    },
+    {
+      id: 'plant.repair-relay',
+      title: 'With the crew off, a drilled repair is taken step by step from its repair level by each person in turn, each step lit in its taker\'s lane and kept in view in a narrow window, the sign-offs ticked and the record naming who did what; the operator and the administrator get no repair level',
+      run: async ({ page, expect }) => {
+        await page.getByRole('button', { name: 'Simulated crew on' }).click();
+        await actAs(page, 'Ken Ito, plant engineer');
+        await page.getByRole('tab', { name: 'Drills' }).click();
+        await panel(page).getByRole('combobox', { name: 'Failure to drill' }).selectOption({ label: 'Closures cell: 4 roller hemming robots, hemming roller bearing seized' });
+        await panel(page).getByRole('button', { name: 'Start the drill' }).click();
+        await expect(station(page, 'Closures cell')).toHaveAccessibleName(/^Closures cell: stopped by a fault/);
+
+        await actAs(page, 'Priya Nair, team leader');
+        await station(page, 'Closures cell').click();
+        const repairLevel = levels(page).getByRole('button', { name: /^Repair WO-\d+$/ });
+        await repairLevel.click();
+        await expect(repairLevel).toHaveAttribute('aria-current', 'page');
+        await expect(purpose(page)).toContainText('Follow one work order from its report to its restart');
+        const order = (await repairLevel.textContent())!.replace(/^\d*Repair /, '');
+        const relay = page.getByRole('list', { name: `Who takes each step of ${order}` });
+        const box = (name: string): Locator => relay.getByRole('listitem').filter({ hasText: new RegExp(`^${name}:`) });
+        const steps = page.getByRole('region', { name: 'Steps' });
+        // A step's row reads its number, or a tick once done, then its name.
+        const step = (name: string): Locator => steps.getByRole('listitem').filter({ hasText: new RegExp(`^(\\d|✓)${name} `) });
+        await expect(relay.getByRole('listitem')).toHaveText([
+          /^Reported: The plant, done by The station/, /^Technician sent: Team leader, under way/, /^On site: Maintenance technician, to come/,
+          /^Locked out: Maintenance technician, to come/, /^Repaired: Maintenance technician, to come/, /^Lock off: Maintenance technician, to come/,
+          /^Tested: Maintenance technician, to come/, /^Restart approved: Team leader, to come/,
+        ]);
+        await expect(box('Technician sent')).toHaveAttribute('aria-current', 'step');
+        await expect(step('Repaired')).toContainText('Change the hemming roller; hem a test panel and check its edge (20 min).');
+
+        // The step under way has its button on the repair level for the person whose step it is.
+        await step('Technician sent').getByRole('button', { name: 'Send Grace Kim' }).click();
+        await expect(page.getByRole('status').filter({ hasText: 'Priya Nair sent Grace Kim' })).toBeVisible();
+        await expect(box('Technician sent')).toHaveText(/^Technician sent: Team leader, done by Priya Nair/);
+        await expect(box('On site')).toHaveAttribute('aria-current', 'step');
+        await runUntilShown(page, others(page).getByRole('listitem').filter({ hasText: /^Lock out Closures cell/ }));
+        await expect(step('Locked out')).toContainText('Waiting for Grace Kim.');
+
+        // The operator and the administrator see the cell, but no work order level.
+        for (const person of ['Maya Chen, operator', 'Alex Morgan, administrator']) {
+          await actAs(page, person);
+          await expect(levels(page).getByRole('button')).toHaveText([/Plant$/, /Body shop$/, /Closures cell$/]);
+          await expect(page.getByRole('region', { name: /^Repair WO-/ })).toHaveCount(0);
+          await expect(page.getByRole('region', { name: 'Cell: Closures cell' })).toBeVisible();
+        }
+
+        await actAs(page, 'Grace Kim, maintenance technician');
+        await expect(repairLevel).toHaveAttribute('aria-current', 'page');
+        await step('Locked out').getByRole('button', { name: 'Lock out Closures cell' }).click();
+        await expect(page.getByRole('region', { name: 'Locks on the cell' })).toContainText(/Grace Kim's lock and tag, on since \d\d:\d\d/);
+        await step('Repaired').getByRole('button', { name: /^Repair 4 roller hemming robots/ }).click();
+        const unlock = step('Lock off').getByRole('button', { name: 'Take the lock off Closures cell' });
+        await runUntilShown(page, unlock);
+        const signOffs = page.getByRole('region', { name: 'Before restart' }).getByRole('listitem');
+        await expect(signOffs).toHaveText([
+          'Repair done: yes', 'Every lock off the cell: not yet', 'Test cycle run at slow speed: not yet', 'Guard closed: yes', 'No other repair here waiting for its test: yes',
+        ]);
+        await unlock.click();
+        // In a window too narrow for every step the relay scrolls sideways, and the step under way is brought into view.
+        const full = page.viewportSize()!;
+        try {
+          await page.setViewportSize({ width: 1280, height: 800 });
+          await step('Tested').getByRole('button', { name: 'Test Closures cell after the repair' }).click();
+          await expect(box('Restart approved')).toHaveAttribute('aria-current', 'step');
+          await page.getByRole('figure', { name: /^Who takes each step/ }).scrollIntoViewIfNeeded();
+          await expect(box('Restart approved')).toBeInViewport({ ratio: 1 });
+        } finally {
+          await page.setViewportSize(full);
+        }
+
+        await actAs(page, 'Dana Brooks, shift supervisor');
+        await expect(signOffs).toHaveText([/: yes$/, /: yes$/, /: yes$/, /: yes$/, /: yes$/]);
+        await step('Restart approved').getByRole('button', { name: 'Approve the restart of Closures cell' }).click();
+        await expect(box('Restart approved')).toHaveText(/^Restart approved: Shift supervisor, done by Dana Brooks/);
+        await expect(relay.getByRole('listitem').filter({ hasText: ', under way' })).toHaveCount(0);
+        await expect(page.getByRole('region', { name: 'Before restart' })).toContainText(/Restart approved by Dana Brooks at \d\d:\d\d\./);
+        const record = page.getByRole('region', { name: 'Record' }).getByRole('listitem');
+        await expect(record.filter({ hasText: 'Grace Kim sent.' })).toContainText('Priya Nair');
+        await expect(record.last()).toHaveText(/^\d\d:\d\dRestart approved\.Dana Brooks$/);
+        await levels(page).getByRole('button', { name: 'Plant' }).click();
+        await expect(station(page, 'Closures cell')).not.toHaveAccessibleName(/stopped|repair|locked|approval|alarm/);
         await page.getByRole('button', { name: 'Simulated crew off' }).click();
       },
     },
