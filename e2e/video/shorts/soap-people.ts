@@ -6,7 +6,7 @@
 import { beat, cut, scrollAlong, sentence, type, type Actions } from '../film';
 import {
   CAPPER, FEED, FILLER, HANA, INES, KOFI, MARTA, OWEN, PUMP, TRANSFER,
-  actAs, bring, clock, headline, machine, nextStep, outcome, panel, runUntilNeeded, step, tab, take, toTheWorkOrder,
+  actAs, bring, clock, headline, machine, nextStep, outcome, panel, point, runUntilNeeded, step, tab, take, toTheWorkOrder,
 } from './soap-plant';
 
 const SAMPLE = 'Draw a sample of Batch 0001 at P-322 transfer to holding';
@@ -19,14 +19,14 @@ export const soapPeople: Actions = {
       const { page, expect } = context;
       await cut(() => toTheWorkOrder(context));
       await sentence(page, 0, 0);
-      await bring(page, machine(page, FEED));
+      await bring(page, machine(page, FEED), point);
       await sentence(page, 1);
       await runUntilNeeded(page);
       await step(page, `Lock out ${PUMP}`).hover();
       await sentence(page, 2);
       await take(page, `Lock out ${PUMP}`);
       await expect(machine(page, FEED)).toHaveAttribute('data-lamp', 'red');
-      await machine(page, FEED).hover();
+      await point(machine(page, FEED));
       await sentence(page, 3);
       await headline(page).hover();
     },
@@ -95,7 +95,7 @@ export const soapPeople: Actions = {
       await take(page, `Test ${PUMP} after the repair`);
       await expect(outcome(page, `Marta Lindqvist tested ${PUMP} after the repair; it works.`)).toBeVisible();
       await sentence(page, 2);
-      await machine(page, FEED).hover();
+      await point(machine(page, FEED));
       await sentence(page, 3);
       await actAs(page, INES);
       await take(page, `Sign off ${PUMP} after WO-0001`);
@@ -103,7 +103,7 @@ export const soapPeople: Actions = {
       await actAs(page, OWEN);
       await take(page, `Approve the restart of ${PUMP}`);
       await expect(machine(page, FEED)).toHaveAttribute('data-lamp', 'green');
-      await machine(page, FEED).hover();
+      await point(machine(page, FEED));
     },
     check: async ({ page, expect }) => {
       await expect(outcome(page, `Owen Clarke approved the restart of ${PUMP}.`)).toBeVisible();
@@ -120,7 +120,7 @@ export const soapPeople: Actions = {
       await expect(clock(page)).toHaveText('09:05');
       await clock(page).hover();
       await sentence(page, 1);
-      await bring(page, machine(page, TRANSFER));
+      await bring(page, machine(page, TRANSFER), point);
       await sentence(page, 2);
       await take(page, SAMPLE);
       await sentence(page, 3);
@@ -165,13 +165,13 @@ export const soapPeople: Actions = {
     actions: async ({ page, expect }) => {
       await sentence(page, 0, 0);
       await actAs(page, KOFI);
-      await bring(page, machine(page, FILLER));
+      await bring(page, machine(page, FILLER), point);
       await machine(page, FILLER).click();
       await station(page, CAPPER).click();
       await panel(page).getByRole('button', { name: 'Open the guard' }).click();
       await expect(outcome(page, `Kofi Mensah opened the guard at ${CAPPER}; its machines stopped.`)).toBeVisible();
       await sentence(page, 1);
-      await machine(page, FILLER).hover();
+      await point(machine(page, FILLER));
       await sentence(page, 2);
       await take(page, `Acknowledge A-0006 at ${CAPPER}`);
       await take(page, `Close the guard at ${CAPPER}`);

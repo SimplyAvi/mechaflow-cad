@@ -59,10 +59,25 @@ export async function openPlant({ page, expect }: StepContext): Promise<void> {
  * Brings a part of a long panel or of the drawing into view by scrolling whatever holds it, smoothly when filmed, then
  * rests the pointer on it. Playwright's own scroll before a hover jumps, which reads as a cut on film.
  */
-export async function bring(page: Page, target: Locator): Promise<void> {
+export async function bring(page: Page, target: Locator, rest: (target: Locator) => Promise<void> = (at) => at.hover()): Promise<void> {
   await target.evaluate((element) => element.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
   await beat(page, 650);
-  await target.hover();
+  await rest(target);
+}
+
+/** Rests the pointer on a machine at the top left of the ring round its shape: at the centre it hid the tag under a
+ * small shape, the name the words say, and the stack light sits at the top right. The ring also lights up on hover.
+ * Where a conveyor is drawn over that corner, the pointer goes halfway down the ring's left side instead. */
+export async function point(machine: Locator): Promise<void> {
+  const ring = machine.locator('.plant-flowsymbol-ring');
+  await ring.scrollIntoViewIfNeeded();
+  const position = await ring.evaluate((shape) => {
+    const box = shape.getBoundingClientRect();
+    const owner = shape.closest('[role="button"]');
+    const spots = [{ x: 4, y: 4 }, { x: 4, y: box.height / 2 }];
+    return spots.find(({ x, y }) => owner?.contains(document.elementFromPoint(box.left + x, box.top + y))) ?? spots[1]!;
+  });
+  await ring.hover({ position });
 }
 
 /** The steps up to the end of video 02's work order, unfilmed: the pump's warning acknowledged and its work order taken. */

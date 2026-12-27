@@ -6,14 +6,14 @@ import type { Page } from '@playwright/test';
 import { beat, scrollAlong, sentence, type Actions } from '../film';
 import {
   FEED, FILLER, HOLDING, MIXER, PUMP, REACTOR, TRANSFER,
-  bring, clock, fact, floor, flow, going, machine, nextStep, panel, purpose, shift,
+  bring, clock, fact, floor, flow, going, machine, nextStep, panel, point, purpose, shift,
 } from './soap-plant';
 
 const legend = (page: Page) => page.getByRole('list', { name: 'How to read the drawing' }).getByRole('listitem');
 /** Points at each machine in turn, scrolling the drawing to the first. */
 const pointAlong = async (page: Page, names: string[]): Promise<void> => {
-  await bring(page, machine(page, names[0]!));
-  for (const name of names.slice(1)) await machine(page, name).hover();
+  await bring(page, machine(page, names[0]!), point);
+  for (const name of names.slice(1)) await point(machine(page, name));
 };
 const sheet = (page: Page, heading: string) => panel(page).getByRole('heading', { name: heading, exact: true });
 
@@ -50,7 +50,7 @@ export const soapMachines: Actions = {
       await beat(page, 1200);
       await nextStep(page).hover();
       await sentence(page, 1);
-      await machine(page, MIXER).hover();
+      await point(machine(page, MIXER));
       await sentence(page, 2);
       await bring(page, legend(page).first());
       await sentence(page, 3);
@@ -87,9 +87,9 @@ export const soapMachines: Actions = {
   'soap-reactor': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await bring(page, machine(page, REACTOR));
+      await bring(page, machine(page, REACTOR), point);
       await sentence(page, 1);
-      await machine(page, MIXER).hover();
+      await point(machine(page, MIXER));
       await sentence(page, 2);
       await machine(page, MIXER).click();
       await sentence(page, 3);
@@ -125,15 +125,15 @@ export const soapMachines: Actions = {
       await sentence(page, 0, 0);
       await pointAlong(page, [TRANSFER, 'F-331 Bag filter', 'DA-341 Vacuum deaerator']);
       await sentence(page, 1);
-      await machine(page, 'AT-323/4 pH, viscosity (Inline viscometer and pH probe)').hover();
+      await point(machine(page, 'AT-323/4 pH, viscosity (Inline viscometer and pH probe)'));
       await sentence(page, 2);
-      await machine(page, HOLDING).hover();
+      await point(machine(page, HOLDING));
       await beat(page, 900);
       await machine(page, 'QC-371 Quality lab').click();
       await sentence(page, 3);
       await panel(page).getByText(/^Checks raw materials, batches, packaging and water/).hover();
       await sentence(page, 4);
-      await machine(page, 'TK-363 Rework tank').hover();
+      await point(machine(page, 'TK-363 Rework tank'));
     },
     check: async ({ page, expect }) => {
       await expect(sheet(page, 'QC-371 Quality lab')).toBeVisible();
@@ -145,7 +145,7 @@ export const soapMachines: Actions = {
   'soap-line': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await bring(page, machine(page, FEED));
+      await bring(page, machine(page, FEED), point);
       await sentence(page, 1);
       await pointAlong(page, ['UN-401 Bottle unscrambler', 'AR-402 Air rinser', FILLER, 'CP-404 Capper']);
       await sentence(page, 2);
@@ -166,16 +166,16 @@ export const soapMachines: Actions = {
   'soap-services': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await bring(page, machine(page, 'CIP-501 Clean-in-place skid'));
+      await bring(page, machine(page, 'CIP-501 Clean-in-place skid'), point);
       await sentence(page, 1);
-      await machine(page, 'WW-601 Wastewater pretreatment').hover();
+      await point(machine(page, 'WW-601 Wastewater pretreatment'));
       await sentence(page, 2);
       await pointAlong(page, ['AC-701/AD-702 compressed air (Air compressor and dryer)', 'CH-711 Glycol chiller', 'HW-721/E-722 hot water (Hot water generator and heat exchanger)']);
       await sentence(page, 3);
       await machine(page, 'EL-731 Electrical supply').click();
       await fact(page, 'State').hover();
       await beat(page, 700);
-      await machine(page, 'PLC-801 to CMMS-806 Control system').hover();
+      await point(machine(page, 'PLC-801 to CMMS-806 Control system'));
     },
     check: async ({ page, expect }) => {
       await expect(sheet(page, 'EL-731 Electrical supply')).toBeVisible();
@@ -187,7 +187,7 @@ export const soapMachines: Actions = {
   'soap-station': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await bring(page, machine(page, FEED));
+      await bring(page, machine(page, FEED), point);
       await machine(page, FEED).click();
       await sentence(page, 1);
       await panel(page).getByRole('button', { name: `Open ${PUMP}`, exact: true }).click();
@@ -225,11 +225,11 @@ export const soapMachines: Actions = {
       await sentence(page, 1);
       await clock(page).hover();
       await beat(page, 1200);
-      await bring(page, machine(page, MIXER));
+      await bring(page, machine(page, MIXER), point);
       await sentence(page, 2);
       await shift(page).getByRole('button', { name: 'Pause' }).click();
       await sentence(page, 3);
-      await machine(page, FEED).hover();
+      await point(machine(page, FEED));
     },
     check: async ({ page, expect }) => {
       await expect(shift(page).getByRole('button', { name: 'Play' })).toBeVisible();

@@ -5,7 +5,7 @@
 import { beat, cut, sentence, type, type Actions } from '../film';
 import {
   FEED, INES, MARTA, MIXER, PUMP,
-  actAs, alarm, alarms, bring, clock, going, machine, nextStep, openPlant, outcome, panel, runUntilNeeded, step, tab, take,
+  actAs, alarm, alarms, bring, clock, going, machine, nextStep, openPlant, outcome, panel, point, runUntilNeeded, step, tab, take,
 } from './soap-plant';
 
 const ASK = `Acknowledge A-0001 at ${PUMP}`;
@@ -36,7 +36,7 @@ export const soapMaintenance: Actions = {
   'soap-first-sign': {
     actions: async ({ page }) => {
       await sentence(page, 0, 0);
-      await bring(page, machine(page, FEED));
+      await bring(page, machine(page, FEED), point);
       await sentence(page, 2);
       await going(page).getByText(/Asked for before a failure/).hover();
       await sentence(page, 3);
@@ -82,7 +82,7 @@ export const soapMaintenance: Actions = {
       await expect(form).toHaveCount(0);
       await alarm(page, 'A-0001').getByRole('button', { name: 'Acknowledge' }).click();
       await sentence(page, 3);
-      await machine(page, FEED).hover();
+      await point(machine(page, FEED));
     },
     check: async ({ page, expect }) => {
       await expect(alarm(page, 'A-0001')).toContainText('Acknowledged by Inés Duarte at 06:19.');
@@ -166,7 +166,7 @@ export const soapMaintenance: Actions = {
     actions: async ({ page, expect }) => {
       const ask = panel(page).getByRole('region', { name: 'Ask for help' });
       await sentence(page, 0, 0);
-      await bring(page, machine(page, MIXER));
+      await bring(page, machine(page, MIXER), point);
       await sentence(page, 1);
       await actAs(page, INES);
       await machine(page, MIXER).click();
