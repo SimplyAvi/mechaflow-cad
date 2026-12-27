@@ -141,11 +141,11 @@ export const hipsAssist: Actions = {
       await panel(page).getByRole('row', { name: /^Standing up, with it/ }).hover();
     },
     check: async ({ page, expect }) => {
-      // The words say the wearer would need more than their hips have without the suit, and under nine tenths with it.
+      // The words say the wearer would need more than their hips have without the suit, and about nine tenths with it.
       const without = (await panel(page).getByRole('row', { name: /^Standing up, without the suit/ }).textContent())!;
       expect(Math.max(...percents(without))).toBeGreaterThan(100);
       const withIt = (await panel(page).getByRole('row', { name: /^Standing up, with it/ }).textContent())!;
-      expect(percents(withIt).slice(0, 2).every(share => share < 90)).toBe(true);
+      expect(percents(withIt).slice(0, 2).every(share => share >= 85 && share <= 95)).toBe(true);
       await expect(check(page, 'Checks of standing up the natural way', 'The wearer stands up by themselves')).toContainText('Pass');
     },
   },
@@ -163,10 +163,15 @@ export const hipsAssist: Actions = {
       await check(page, 'Checks of the fitting, out of the way', 'Fits between a chair’s arms').hover();
       await sentence(page, 4);
       await check(page, 'Checks of the fitting, out of the way', 'Light').hover();
+      await sentence(page, 5);
+      await check(page, 'Checks of the fitting, out of the way', 'Thigh cuffs: sitting hooked on').hover();
     },
     check: async ({ page, expect }) => {
       const fitting = 'Checks of the fitting, out of the way';
       for (const label of ['Nothing under the seat', 'Fits under a table', 'Fits between a chair’s arms', 'Light']) await expect(check(page, fitting, label)).toContainText('Pass');
+      // The narration says no strap presses harder sitting upright than a waistband worn all day.
+      await expect(check(page, fitting, 'Thigh cuffs: sitting hooked on')).toContainText('Pass');
+      await expect(check(page, fitting, 'Thigh cuffs: sitting hooked on')).toContainText('within the 4.2 kPa worn all day');
       // The narration says about fifteen millimetres over the seat and one point six kilograms.
       await expect(check(page, fitting, 'Nothing under the seat')).toContainText(/passes 1[5-6] mm over the seat/);
       await expect(check(page, fitting, 'Light')).toContainText(/1\.6\d kg/);
