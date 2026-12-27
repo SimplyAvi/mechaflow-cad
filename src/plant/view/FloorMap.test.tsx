@@ -35,7 +35,7 @@ describe('the floor map', () => {
     expect(markers(sim, 'admin')).toEqual([]);
   });
 
-  // Intent: option A of the plant screen preview, after ISA-101: only an abnormal station takes a mark, and the mark
+  // Intent: after ISA-101, only an abnormal station takes a mark, and the mark
   // is its most urgent alarm's priority number, 1 the most urgent, in that priority's own shape. The press bearing
   // failure is critical, the framing clamp high and the measuring sensor's calibration medium; a wear warning is low.
   it('marks each station with its most urgent open alarm\'s priority number', () => {

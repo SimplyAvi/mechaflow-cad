@@ -1,5 +1,4 @@
-/* The strip across the top of the plant screen, after option A of the plant screen preview: what this view is for,
- * what is going on now, and the next step for the person at the screen, with the button that takes it. The steps that
+/* The strip across the top of the plant screen: what this view is for, what is going on now, and the next step for the person at the screen, with the button that takes it. The steps that
  * wait for someone else are listed beside the map, each with a way to act as that person. */
 import { CircleAlert, CircleCheck, FastForward, UserRound } from 'lucide-react';
 import { anyOf, personOf, roleNames, sees, stepKey, type ActionId, type Outcome, type Simulation, type Target } from '../sim';
@@ -23,9 +22,10 @@ export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded }: Prop
   return <section className="plant-strip" aria-label="Overview">
     <section className="plant-strip-part" aria-labelledby="plant-for-title">
       <h2 id="plant-for-title">What this view is for</h2>
-      <p>Watch the whole plant on one screen. Grey means normal; a coloured station is {alarms
-        ? 'stopped or waiting, and the number on it is its alarm\'s priority, 1 the most urgent'
-        : 'stopped or waiting'}. Press Play, or Run until something needs you, and click a station to look closer.</p>
+      <p>Watch the whole plant on one screen. Grey means running or a planned stop, a dashed outline means waiting on a
+        neighbour, and colour means a stop that needs people: a fault, a safety stop, a repair, an approval or a quality
+        hold.{alarms ? ' The number on a station is its most urgent alarm\'s priority, 1 the most urgent.' : ''} Press Play, or Run
+        until something needs you, and click a station to look closer.</p>
     </section>
 
     <section className={`plant-strip-part plant-going tone-${now.tone}`} aria-label="What is going on">

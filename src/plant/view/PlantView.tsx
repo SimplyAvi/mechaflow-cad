@@ -1,5 +1,4 @@
-/* The plant simulation screen, after option A of the plant screen preview: a shift in one plant, run by the person at
- * the screen in one role while the simulated crew plays the rest. A strip across the top says what the view is for,
+/* The plant simulation screen: a shift in one plant, run by the person at the screen in one role while the simulated crew plays the rest. A strip across the top says what the view is for,
  * what is going on and the next step; the floor map with its key fills the left; beside it, the steps waiting for
  * someone else, the alarms, the shift so far and the panels the role may see. */
 import { useEffect, useRef, useState } from 'react';

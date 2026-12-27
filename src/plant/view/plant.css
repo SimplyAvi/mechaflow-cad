@@ -65,7 +65,7 @@
 .plant-clock strong { font-size: 18px; font-variant-numeric: tabular-nums; }
 
 /* The strip: what the view is for, what is going on and the next step, side by side; each part scrolls on its own so
- * the strip never pushes the map off the screen. */
+ * the strip never pushes the map off the screen while the screen fits the window. */
 .plant-strip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.2fr); background: var(--plant-surface); border-bottom: 1px solid var(--plant-line); }
 .plant-strip-part { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; max-height: 148px; overflow: auto; border-right: 1px solid var(--plant-line); }
 .plant-strip-part:last-child { border-right: 0; }
@@ -74,7 +74,8 @@
 .plant-app .plant-headline { font-size: 14px; line-height: 1.35; text-transform: none; letter-spacing: 0; color: var(--plant-ink); }
 .plant-strip .plant-next { background: var(--plant-blue-dim); }
 .plant-badge { margin-left: 8px; padding: 1px 8px; border: 1px solid var(--plant-line); border-radius: 999px; font-size: 11.5px; font-weight: 400; color: var(--plant-muted); }
-@media (max-width: 1100px) {
+/* Below 900 px the page scrolls as one column, so the parts stack with no cap. */
+@media (max-width: 900px) {
   .plant-strip { grid-template-columns: minmax(0, 1fr); }
   .plant-strip-part { border-right: 0; border-bottom: 1px solid var(--plant-line); max-height: none; }
 }
