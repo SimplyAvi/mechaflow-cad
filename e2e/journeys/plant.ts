@@ -159,6 +159,8 @@ export const plant: Journey = {
         await expect(levels(page).getByRole('button', { name: 'Body shop' })).toHaveAttribute('aria-current', 'page');
         await expect(purpose(page)).toContainText('See one shop\'s line');
         await expect(page.getByRole('region', { name: 'Plant floor' })).toHaveCount(0);
+        const shopLine = page.getByRole('region', { name: 'Body shop line' });
+        await expect(shopLine.getByRole('heading', { level: 2 })).toContainText(/ · \d+% available this shift$/);
         const line = page.getByRole('group', { name: 'Body shop line map' });
         await expect(line.getByRole('button')).toHaveCount(7);
         await expect(line.getByRole('button', { name: /^Framing station:/ })).toHaveAccessibleName('Framing station: stopped by a fault, alarm priority 2, high');
@@ -195,10 +197,12 @@ export const plant: Journey = {
           .toHaveAccessibleName(/^Electrode cap face diameter from [\d.]+ mm at 06:00 to [\d.]+ mm at 06:1\d; not yet past its warning level of 7\.4; limit 8 mm\.$/);
         await expect(response.getByRole('group', { name: 'Your step here' })).toHaveCount(0);
 
-        // The administrator sees the cell and its guards, but no readings, alarm or step.
+        // The administrator sees the cell and its guards, but no readings, alarm, step or shift figure.
         await actAs(page, 'Alex Morgan, administrator');
         await expect(levels(page).getByRole('button')).toHaveCount(3);
         await expect(cell.getByRole('img', { name: /^Framing station from above\./ })).toBeVisible();
+        await expect(shopLine.getByRole('heading', { level: 2 })).toContainText('Level 2 · 7 stations');
+        await expect(shopLine.getByRole('heading', { level: 2 })).not.toContainText('available');
         await expect(cell.getByRole('region', { name: 'Readings' }).getByRole('listitem')).toHaveCount(0);
         await expect(response).toHaveCount(0);
         await expect(cell.getByRole('button')).toHaveCount(0);

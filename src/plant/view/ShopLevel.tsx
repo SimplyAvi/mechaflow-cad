@@ -1,5 +1,5 @@
 /* A shop's level: only that shop's stations, laid out as its line, and in words how a stop spreads along it. */
-import { shopFigures, type RoleId, type Simulation } from '../sim';
+import { sees, shopFigures, type RoleId, type Simulation } from '../sim';
 import { FloorMap } from './FloorMap';
 import { Legend } from './Legend';
 import { spreadWords } from './levels';
@@ -17,11 +17,12 @@ interface ShopProps {
 
 export function ShopLevel({ sim, role, area, selected, onSelect, compact = false }: ShopProps) {
   const shop = sim.def.areas.find(item => item.id === area)!;
-  const figures = shopFigures(sim).find(item => item.area === area)!;
+  // Availability is a shift figure, so only the roles that see figures read it here.
+  const figures = sees(role, 'figures') ? shopFigures(sim).find(item => item.area === area) : undefined;
   const count = sim.def.stations.filter(station => station.area === area).length;
   return <section className={compact ? 'plant-floor-card plant-shop is-compact' : 'plant-floor-card plant-shop'} aria-label={`${shop.name} line`}>
     <div className="plant-floor-head">
-      <h2>{shop.name} line <span className="plant-muted">Level 2 · {count} stations, material flowing left to right · {percent(figures.availability)} available this shift</span></h2>
+      <h2>{shop.name} line <span className="plant-muted">Level 2 · {count} stations, material flowing left to right{figures && ` · ${percent(figures.availability)} available this shift`}</span></h2>
       {!compact && <Legend role={role} />}
     </div>
     {!compact && <p className="plant-shop-does">{shop.does} Click a station to open its cell.</p>}
