@@ -11,6 +11,8 @@ Everything in it is simulated, on the [lifelike simulated body](lifelike-body.md
 
 **Hip standard** in the Body group of the Assembly tab, and **Open the hip assist standard** in the person panel, open it again.
 
+A design can be for an arm and the hips together. The standard's wearer sits at the floor's origin, where the measured arm and the arm's layout are drawn too, so while the standard is open its wearer is alone in the view: the measured arm and the hand beside it, the arm's layout, the design's parts and every name of theirs give way, and they are back when it closes. A part in hand is still drawn, so it can be put down.
+
 Each step has a **Show** button that plays its scenario on the wearer, and the **overseer's tablet** at the top left of the view plays every scenario. It has the scenario and its time, each cord's pull and state (loose grey, pulling amber, Steady blue, let go dashed, open or snapped red), how much of their own strength the wearer is using (not worked in a fall, when the body is not holding itself up), who is pressing and the presses that role may make (**Slide to Steady**, **Pull the tabs**, **Hook the cords on**, **Sign off the repair**) and every alert with who puts it right. **See through** fades the skin to show the cords' routes. A fall is played away from the chair, and a knee giving way without the suit is drawn without it. Nothing is drawn until the lifelike body has loaded; if it cannot load, the tablet says so, and closing and opening the standard again tries it again. Under reduced motion only the time slider moves a scenario. `src/measure/hips/worn.ts` draws the suit on the posed body: every strap, panel, frame, cuff and cord follows its own bone, and each cord's drawn path is the length the standard works out.
 
 ## The suit
@@ -102,7 +104,7 @@ The captain asked for this work to go on without waiting for approval, so these 
 - `src/measure/hips/HipsSimBar.test.tsx`: the overseer's tablet lets each role make only its own presses, signs off a repair when a technician presses it, and says when the wearer's body could not be loaded.
 - `src/measure/hips/HipsLayer.test.ts`: the view draws the body, the suit and its labels once the body has loaded, draws nothing and says so when it cannot be loaded, and tries the body again when a wearer is next shown.
 - `src/measure/hips/worn.test.ts`: for each simulated wearer, the drawn suit leaves the seat and the front and top of the thighs free, and each drawn cord lengthens seated by what the standard works out.
-- `e2e/journeys/hips-standard.ts` (the `hips-standard` journey of the [design acceptance gate](design-acceptance-gate.md)): the middling wearer from the body outline through every step, read off the tablet as each scenario plays on the worn body; and the small and large wearers' designs, each passing, with their own design codes.
+- `e2e/journeys/hips-standard.ts` (the `hips-standard` journey of the [design acceptance gate](design-acceptance-gate.md)): the middling wearer from the body outline through every step, read off the tablet as each scenario plays on the worn body; the small and large wearers' designs, each passing, with their own design codes; and a design for an arm and the hips, whose measured arm, hand, layout and motors leave the view with their names while the standard is open and are back when it closes.
 
 ## Sources
 
