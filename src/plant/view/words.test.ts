@@ -39,9 +39,8 @@ describe('where a repair has got to', () => {
     };
   };
 
-  // Intent (bug fix): with two repairs at one station, a repaired work order whose technician has taken their own lock
-  // off said that technician takes their lock off next, though it waits for the other technician's lock before its
-  // test. It names the lock it waits for, and its Lock off step is done.
+  // Intent: with two repairs at one station, a repaired work order whose own technician's lock is off names the other
+  // technician's lock and the work order it waits for, and its Lock off step is done.
   it('says a repaired work order waits for the other technician\'s lock once its own technician\'s lock is off', () => {
     const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
     expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
@@ -82,8 +81,9 @@ describe('where a repair has got to', () => {
     expect(steps(sim, caps).underWay).toEqual(['Tested']);
   });
 
-  // Intent (same fix): a repair by one technician reads as it did. The framing clamp fails 720 s into the shift, at
-  // 06:12; sent a second later, 240 s on the way and 25 min repairing, the restart is approved 2461 s in, at 06:41.
+  // Intent: a repair by one technician waits at Lock off until their lock is off, then at Tested. The framing clamp
+  // fails 720 s into the shift, at 06:12; sent a second later, 240 s on the way and 25 min repairing, the restart is
+  // approved 2461 s in, at 06:41.
   it('keeps one technician\'s repair at Lock off until their lock is off, then at Tested', () => {
     const sim = createSimulation(carPlant, { seed: 7, simulated: [] });
     advance(sim, 12 * 60 + 1);
