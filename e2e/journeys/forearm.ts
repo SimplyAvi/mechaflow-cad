@@ -9,10 +9,11 @@ export const forearm: Journey = {
 };
 
 /** The bug this step guards: the panel once asked for these two figures to no significant figures, which threw, and the
- * page showed The 3D workspace could not start in place of the workspace. */
+ * page showed The 3D workspace could not start in place of the workspace. In US customary the springs check's sentence
+ * once kept the lever in millimetres beside the figure in inches; it is asked to read as the figure does. */
 const handFigures: Step = {
   id: 'forearm.hand-figures',
-  title: 'A sample arm whose forearm cuff is accepted shows the hand assist’s figures in the Measure arm panel, the cable’s lever over a knuckle and the cable taken up in whole millimetres, the lever as the springs check gives it, and the workspace stays',
+  title: 'A sample arm whose forearm cuff is accepted shows the hand assist’s figures in the Measure arm panel, the cable’s lever over a knuckle and the cable taken up in whole millimetres, the lever as the springs check gives it, in inches too in US customary, and the workspace stays',
   run: async (context) => {
     const { page, expect } = context;
     await shared.openWorkspace(context);
@@ -45,8 +46,16 @@ const handFigures: Step = {
     await expect(lever).toHaveText(/^\d+ mm straight, \d+ mm or more as it closes$/);
     await expect(figure('Cable taken up opening')).toHaveText(/^\d+ mm to \d+ mm$/);
     const [, straight, closing] = /^(\d+) mm straight, (\d+) mm or more as it closes$/.exec((await lever.textContent())!)!;
-    await expect(hand.getByRole('listitem').filter({ hasText: 'Springs open the hand' }))
-      .toContainText(`with a lever of ${straight} mm or more with the finger straight, and ${closing} mm or more as it closes`);
+    const springs = hand.getByRole('listitem').filter({ hasText: 'Springs open the hand' });
+    await expect(springs).toContainText(`with a lever of ${straight} mm or more with the finger straight, and ${closing} mm or more as it closes`);
+
+    await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'US customary' });
+    const inches = /^([\d.]+) in straight, ([\d.]+) in or more as it closes$/;
+    await expect(lever).toHaveText(inches);
+    const [, straightIn, closingIn] = inches.exec((await lever.textContent())!)!;
+    await expect(springs).toContainText(`with a lever of ${straightIn} in or more with the finger straight, and ${closingIn} in or more as it closes`);
+    // 200 g on a finger, the limit its pull at rest is held to, is 0.441 lbf.
+    await expect(hand.getByRole('listitem').filter({ hasText: 'Pull on a finger at rest' })).toContainText('against 0.441 lbf (7.05 oz)');
     await expect(page.getByRole('main', { name: /3D workspace/ })).toBeVisible();
   },
 };
