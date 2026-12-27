@@ -25,6 +25,12 @@ function over(state: DriveState, seconds: number, each: (state: DriveState) => v
   for (let t = 0; t < seconds; t++) { now = advance(now, car, 1); each(now); }
   return now;
 }
+/** The drive on, in steps of `stepS`, until `reached` holds or `mostS` seconds have gone by. */
+function until(state: DriveState, reached: (state: DriveState) => boolean, mostS: number, stepS = 0.5): DriveState {
+  let now = state;
+  for (let t = 0; t < mostS && !reached(now); t += stepS) now = advance(now, car, stepS);
+  return now;
+}
 const press = (state: DriveState, pedal: 'clutch' | 'brake' | 'accelerator', value: number): DriveState => setPedal(state, pedal, value);
 /** The car standing, its engine idling in neutral with the clutch and brake let go. */
 function standing(): DriveState {
@@ -98,7 +104,8 @@ describe('cruise control', () => {
     expect(state.cruise.setMs! * 3.6).toBeCloseTo(30, 9);
     expect(last(state)).toMatchObject({ kind: 'cruise-refused', why: 'slow' });
     state = over(press(pressCruise(state, 'cancel', KMH_STEP), 'brake', 0.2), 1);
-    while (kmh(state) > 28) state = advance(state, car, 0.1);
+    state = until(state, now => kmh(now) <= 28, 60, 0.1);
+    expect(kmh(state)).toBeLessThanOrEqual(28);
     state = pressCruise(press(state, 'brake', 0), 'set', KMH_STEP);
     expect(state.cruise.mode).toBe('ready');
     expect(last(state)).toMatchObject({ kind: 'cruise-refused', why: 'slow' });
@@ -168,13 +175,13 @@ describe('the automatic run', () => {
 describe('the faults and what the engine controller does', () => {
   it('overheats with the thermostat stuck shut: fan on, torque limited to half at 112 °C, the red light at 120 °C', () => {
     let state = toggleFault(startDrive(car), 'overheating');
-    while (state.coolantC < 112) state = advance(state, car, 0.5);
+    state = until(state, now => now.coolantC >= 112, 600);
     expect(state.codes.map(item => item.code)).toEqual(['P0217']);
     expect([state.fan, lit(state)]).toEqual([true, ['check-engine']]);
     expect(messageOf(state)).toBe('hot-power');
     const flatOut = advance(press(state, 'accelerator', 1), car, STEP_S);
     expect(flatOut.torqueNm).toBeCloseTo(0.5 * fullLoadTorque(map, state.rpm), 0);
-    while (state.coolantC < 120) state = advance(state, car, 0.5);
+    state = until(state, now => now.coolantC >= 120, 600);
     expect(lit(state)).toEqual(['check-engine', 'coolant-temperature']);
     expect(lit(state).every(light => feedsOf('overheating').includes(light))).toBe(true);
     // Repaired, the thermostat opens and the coolant comes back down; the code stays stored and keeps the light on.
