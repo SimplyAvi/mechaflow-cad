@@ -51,16 +51,17 @@ export function cuffKg(reference: MeasuredReference, settings: CuffSettings): { 
 /** The forearm bar's ring bearing on the forearm cuff, so the cuff turns with the forearm as the hand turns palm up or
  * down while the bar stays beside the elbow's hinge: two printed races, at a quarter and three quarters of the cuff's length,
  * each 12 mm wide and 5 mm thick, 1 mm off the shell, running in a groove round it. Each race is an arc on the outer side,
- * from 30° toward the palm to 80° toward the back of the forearm, with the hand palm down as the design is drawn: the
- * cuff's band reaches 36° past the outer side toward the palm, and turning the palm up from there only takes its opening
- * further away, so the race stays on the band, and nothing of it is on the inner side, against the body. */
-export const FOREARM_RING = { gapMm: 1, thickMm: 5, widthMm: 12, at: [0.25, 0.75], palmwardDeg: 30, backwardDeg: 80 } as const;
+ * from 30° toward the cuff's opening to 80° toward the middle of its band, so it stays on the band, which reaches 36° past
+ * the outer side toward the opening, and nothing of it is on the inner side, against the body. With the palm-side opening
+ * the hand assist's cuff has, that is from 30° toward the palm to 80° toward the back of the forearm; with the powered
+ * grip's cuff, open along the back, from 30° toward the back to 80° toward the palm. */
+export const FOREARM_RING = { gapMm: 1, thickMm: 5, widthMm: 12, at: [0.25, 0.75], towardOpeningDeg: 30, towardBandDeg: 80 } as const;
 
 /** What the two races weigh, kg, in the cuff's shell material: a solid arc each, round the middle of the cuff. */
 export function forearmRingKg(layout: CuffLayout, settings: CuffSettings): number {
   const middle = layout.stations[Math.floor(layout.stations.length / 2)]!;
   const outMm = middle.flareMm + settings.gapMm + settings.wallMm + FOREARM_RING.gapMm + FOREARM_RING.thickMm / 2;
-  const share = (FOREARM_RING.palmwardDeg + FOREARM_RING.backwardDeg) / 360;
+  const share = (FOREARM_RING.towardOpeningDeg + FOREARM_RING.towardBandDeg) / 360;
   const density = materialById(settings.shellMaterialId)?.densityKgM3 ?? 1250;
   return FOREARM_RING.at.length * perimeterMm(middle.oval, outMm) * share * FOREARM_RING.thickMm * FOREARM_RING.widthMm * 1e-9 * density;
 }

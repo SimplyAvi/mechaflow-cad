@@ -135,11 +135,12 @@ function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: M
   const face = (outMm: number) => layout.stations.map(station => bandAngles(station.edge).map(direction => place(station.atMm, station.oval, direction, station.flareMm + outMm)));
   const middle = layout.stations[Math.floor(layout.stations.length / 2)]!;
   const onShell = middle.flareMm + settings.gapMm + settings.wallMm + FOREARM_RING.gapMm;
-  // The band is round the back of the forearm, at three quarters of a turn; the outer side is a quarter turn from there,
-  // at no turn or at half a turn, whichever the arm frame puts outward.
+  // The band's middle is at three quarters of a turn, opposite the opening: the back of the forearm for a palm-side
+  // opening, the palm for one along the back. The outer side is a quarter turn from there, at no turn or at half a turn,
+  // whichever the arm frame puts outward, and the races run from it toward the band's middle.
   const outer = dotOf(minus(place(0, middle.oval, 0, 0), place(0, middle.oval, Math.PI, 0)), [0, out, 0]) >= 0 ? 0 : Math.PI;
-  const backward = outer === 0 ? -1 : 1, rad = Math.PI / 180;
-  const raceAngles = Array.from({ length: 13 }, (_, i) => outer + backward * (-FOREARM_RING.palmwardDeg + (FOREARM_RING.palmwardDeg + FOREARM_RING.backwardDeg) * i / 12) * rad);
+  const towardBand = outer === 0 ? -1 : 1, rad = Math.PI / 180;
+  const raceAngles = Array.from({ length: 13 }, (_, i) => outer + towardBand * (-FOREARM_RING.towardOpeningDeg + (FOREARM_RING.towardOpeningDeg + FOREARM_RING.towardBandDeg) * i / 12) * rad);
   const raceFace = (atMm: number, outMm: number) => [-0.5, 0.5].map(off => raceAngles.map(direction => place(atMm + off * FOREARM_RING.widthMm, middle.oval, direction, outMm)));
   return {
     mesh: shell(face(settings.gapMm), face(settings.gapMm + settings.wallMm)),
