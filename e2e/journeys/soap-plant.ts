@@ -126,7 +126,7 @@ export const soapPlantShift: Journey = {
         await expect(page.getByRole('banner')).toContainText('Simulation only');
         await expect(purpose(page)).toContainText('Run one simulated shift and watch the plant work, fail and be put right; nothing here moves a real machine.');
         await expect(purpose(page)).toContainText('Press Play, or Run until something needs you, and click a machine for its data sheet and its station.');
-        await expect(nextStep(page).getByRole('button', { name: /^Run until something needs/ })).toBeVisible();
+        await expect(nextStep(page).getByRole('button', { name: /^Run until something (new )?needs/ })).toBeVisible();
         await expect(clock(page)).toHaveText('06:00');
         await expect(heading(page)).toHaveText(/^The plant is running/);
 

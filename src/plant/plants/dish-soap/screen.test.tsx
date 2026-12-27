@@ -12,7 +12,7 @@ const open = () => {
 };
 
 const clock = (): string => screen.getByRole('toolbar', { name: 'Shift' }).querySelector('.plant-clock strong')!.textContent ?? '';
-const runUntilNeeded = () => fireEvent.click(within(screen.getByRole('region', { name: 'Your next step' })).getByRole('button', { name: 'Run until something needs you' }));
+const runUntilNeeded = () => fireEvent.click(within(screen.getByRole('region', { name: 'Your next step' })).getByRole('button', { name: /^Run until something (new )?needs you$/ }));
 const actAs = (person: string) => fireEvent.change(screen.getByRole('combobox', { name: 'Acting as' }), { target: { value: person } });
 
 /** How many bottles the vision inspection has rejected, read from its station panel by way of its data sheet. */
@@ -167,6 +167,16 @@ describe('the dish soap plant in the plant screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restart from this seed' }));
     runUntilNeeded();
     expect(visionRejects(machine)).toBe('7');
+  });
+
+  // Intent: THIS STEP, a run button that says what it does. The run leaves the steps already waiting and stops at the
+  // next one, so once a step waits for the operator the button says it runs until something new needs them.
+  it('says the run stops at something new once a step already waits for the person', () => {
+    open();
+    const next = () => screen.getByRole('region', { name: 'Your next step' });
+    runUntilNeeded();
+    expect(within(next()).getByRole('list').children.length).toBeGreaterThan(0);
+    expect(within(next()).getByRole('button', { name: /^Run until something/ })).toHaveTextContent('Run until something new needs you');
   });
 
   // Intent: THIS STEP, words that fit the plant: the soap plant is divided into areas, not a car plant's shops, in the

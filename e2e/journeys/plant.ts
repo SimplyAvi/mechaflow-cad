@@ -32,7 +32,7 @@ export async function actAs(page: Page, person: string): Promise<void> {
 }
 
 export async function runUntilNeeded(page: Page): Promise<void> {
-  await nextStep(page).getByRole('button', { name: /^Run until something needs/ }).click();
+  await nextStep(page).getByRole('button', { name: /^Run until something (new )?needs/ }).click();
 }
 
 /** Runs on until this shows: other steps may come up first, and the person leaves those for this one. */

@@ -22,6 +22,7 @@ export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, level 
   const now = situation(sim);
   const { mine, others } = stepsFor(sim, person);
   const alarms = sees(me.role, 'alarms');
+  // The run leaves the steps already waiting and stops at the next one, so with steps waiting the button says "new".
   // Named apart from the plant overview a supervisor opens beside the drawings, so the two are told apart by name.
   return <section className="plant-strip" aria-label="Guide">
     <section className="plant-strip-part" aria-labelledby="plant-for-title">
@@ -51,7 +52,7 @@ export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, level 
             ? `Nothing waits for you. ${others.length === 1 ? 'One step waits' : `${others.length} steps wait`} for someone else, beside the map.`
             : crew ? 'Nothing needs you now. The crew takes every step that is not yours.' : 'Nothing needs anyone now.'}</p>}
       {now.tone !== 'over' && <button type="button" className="plant-run-until" onClick={onRunUntilNeeded}>
-        <FastForward size={16} aria-hidden="true" /><span>Run until something needs {crew ? 'you' : 'someone'}</span>
+        <FastForward size={16} aria-hidden="true" /><span>Run until something {mine.length || others.length ? 'new ' : ''}needs {crew ? 'you' : 'someone'}</span>
       </button>}
       {last && <p className={last.ok ? 'plant-outcome is-done' : 'plant-outcome is-refused'} role={last.ok ? 'status' : 'alert'}>
         {last.ok ? <CircleCheck size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}

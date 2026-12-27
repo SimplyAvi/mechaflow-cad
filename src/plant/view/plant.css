@@ -89,6 +89,10 @@
 .plant-going.tone-stopped { box-shadow: inset 4px 0 0 var(--plant-red); }
 .plant-app .plant-headline { font-size: 14px; line-height: 1.35; text-transform: none; letter-spacing: 0; color: var(--plant-ink); }
 .plant-strip .plant-next { background: var(--plant-blue-dim); }
+/* Only the list of steps scrolls, so the heading and the run button stay in view however many steps wait. */
+.plant-strip .plant-next { overflow: hidden; }
+.plant-next > * { flex: none; }
+.plant-next > .plant-steps { flex: 0 1 auto; min-height: 0; overflow: auto; padding: 2px; margin: -2px; }
 .plant-badge { margin-left: 8px; padding: 1px 8px; border: 1px solid var(--plant-line); border-radius: 999px; font-size: 11.5px; font-weight: 400; color: var(--plant-muted); }
 /* Below 900 px the page scrolls as one column, so the parts stack with no cap. */
 @media (max-width: 900px) {
