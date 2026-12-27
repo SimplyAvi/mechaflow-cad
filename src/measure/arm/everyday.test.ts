@@ -312,6 +312,11 @@ describe('on the simulated arms', () => {
     // comes up to the shoulder blades: the back frame takes hold of the back plate along its top edge, above it.
     const chair = all.filter(finding => finding.check === 'chair' && finding.fails);
     expect(chair.map(finding => `${finding.activity} ${finding.partId} ${finding.against} ${finding.mm}`)).toEqual([]);
+    // Lying on the back in bed, nothing the back carries reaches into the mattress: the drums, pulleys and motors stand 60
+    // to 90 mm behind the shoulder's middle, in front of the shoulder blades the person lies on.
+    const bed = all.filter(finding => finding.check === 'bed' && finding.fails);
+    expect(bed.map(finding => `${finding.partId} ${finding.mm}`)).toEqual([]);
+    expect(everyday.checks.find(check => check.id === 'everyday-bed')!.pass).toBe(true);
     // Sitting at a table, the table top is under the forearm, within the 28 to 34 in an accessible one may be (ADA 902.3).
     const table = everyday.readings.find(reading => reading.activity.id === 'mouth')!.surroundings.slabs.find(item => item.id === 'table')!;
     expect(table.high[2]).toBeGreaterThanOrEqual(28 * 25.4);

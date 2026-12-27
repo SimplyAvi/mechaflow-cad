@@ -29,14 +29,18 @@ export const DRUM_MM = 50;
 /** The study's hardware beyond the person's size, kg: the elbow joint, and the hand end the palm hook hangs from. */
 export const HARDWARE_KG = { elbow: 0.125, handEnd: 0.135 } as const;
 /** Which drawing of the standard's machine this is, kept with each drawn design: raise it whenever the same sizes would
- * draw a different machine, as moving the elbow's drum above the shoulder and giving the forearm cuff its ring bearing
- * did, so a design drawn by an earlier one reads as needing to be drawn again instead of keeping the old machine. */
-export const MACHINE_DRAWING = 2;
-/** Where the back frame stands from the shoulder, mm (x back, z up): the study's drums and pulleys, but for the elbow's
- * drum, 100 mm above the shoulder beside the shoulder's drum rather than the study's 250 mm below it, where the elbow and
- * forearm go reaching behind the back. Only the cable's run on the frame changes, not its pull on either joint. */
+ * draw a different machine, as moving the elbow's drum above the shoulder, giving the forearm cuff its ring bearing and
+ * bringing the back unit forward did, so a design drawn by an earlier one reads as needing to be drawn again instead of
+ * keeping the old machine. */
+export const MACHINE_DRAWING = 3;
+/** Where the back frame stands from the shoulder, mm (x back, z up). The elbow's drum is above the shoulder beside the
+ * shoulder's drum, not the study's 250 mm below it, where the elbow and forearm go reaching behind the back. Everything
+ * stands 60 to 90 mm behind the shoulder, not the study's 120 to 200 mm, in front of a mattress the person lies back on,
+ * which is 121 mm behind it; the shoulder's drum furthest forward, since on the small arms its motor is a joint module
+ * 106 mm across. The guide pulley keeps its height: lower, it changes the line the shoulder cable pulls along, and with it
+ * the small arms' motor and lift ratings. */
 export const BACK = {
-  elbowDrum: [-200, 0, 100], hinge: [-120, 0, 30], shoulderDrum: [-200, 0, 300], guide: [-120, 0, 250],
+  elbowDrum: [-80, 0, 130], hinge: [-90, 0, 30], shoulderDrum: [-60, 0, 300], guide: [-90, 0, 250],
 } as const;
 /** The anchor of the elbow cable stands this far along the forearm, as a share of it: the study's 120 mm of a 248 mm forearm. */
 export const ANCHOR_SHARE = 0.48;

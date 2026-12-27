@@ -251,12 +251,20 @@ describe('the arm drawn into a design', () => {
       readings: readings.map(item => [item.distanceMm, item.circumferenceMm, item.widthMm]),
       handLengthMm: reference.hand?.lengthMm ?? null, forearmLengthMm: reference.forearmLengthMm ?? null, side: drawn.person!.side, heightMm: drawn.person!.heightMm, safetyFactor: SAFETY,
     }));
-    const earlier = editDocument(drawn, draft => { const saved = draft.metadata.armStandard as { made: { key: string } }; saved.made.key = earlierKey; });
+    // And one saved by the drawing before this one, with the back unit standing further behind the shoulder.
+    const lastKey = digest(canonicalJson({
+      readings: readings.map(item => [item.distanceMm, item.circumferenceMm, item.widthMm]),
+      handLengthMm: reference.hand?.lengthMm ?? null, forearmLengthMm: reference.forearmLengthMm ?? null, side: drawn.person!.side, heightMm: drawn.person!.heightMm, safetyFactor: SAFETY,
+      drawing: 2,
+    }));
     expect(armProgress(drawn, now)).toMatchObject({ drawn: true, stale: false, states: { motors: 'done' } });
-    const design = work(earlier);
-    expect(design.source).toBe('proposed');
-    expect(design.code).toBe(now.code);
-    expect(armProgress(earlier, design)).toMatchObject({ drawn: false, stale: true, missing: false, states: { motors: 'update' } });
+    for (const key of [earlierKey, lastKey]) {
+      const earlier = editDocument(drawn, draft => { const saved = draft.metadata.armStandard as { made: { key: string } }; saved.made.key = key; });
+      const design = work(earlier);
+      expect(design.source).toBe('proposed');
+      expect(design.code).toBe(now.code);
+      expect(armProgress(earlier, design)).toMatchObject({ drawn: false, stale: true, missing: false, states: { motors: 'update' } });
+    }
   });
 
   it('falls back to the arm it would draw when a pulley or drum is deleted, instead of throwing', () => {
