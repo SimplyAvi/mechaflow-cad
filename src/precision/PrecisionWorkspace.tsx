@@ -492,21 +492,29 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // A first extrusion counts from when its panel opens, whatever its depth box holds meanwhile.
   const extruding = modeling.panel === 'extrude' && modeling.depthPreview !== null && !modeling.part?.body;
   const settled = shown.filter(part => !part.carried);
+  const person = personOf(activeDocument);
+  const forHips = !!person && leadsToHipsStandard(person.regions);
+  const hipsOpen = side === 'hips-standard' && forHips && activeDocument?.kind === 'assembly' && !sketching;
+  // The hip assist standard's wearer sits at the floor's origin, where a design for an arm and the hips also draws the
+  // measured arm and the arm's layout. While the standard is open its wearer is alone in the view: the design's parts
+  // and their labels, its layout, the measured arm and the hand beside it give way, with their names, until it closes.
+  // A part in hand is still drawn, so it can be put down.
+  const staged = hipsOpen ? shown.filter(part => part.carried) : shown;
 
   // Renaming or saving must not rebuild the meshes, so the scene follows the geometry only,
   // and moving a joint only moves them. A kernel solid is told apart by its revision, not
   // by its megabytes of mesh.
-  const solidKey = JSON.stringify({ document: activeDocument?.id, parts: shown.map(part => ({ id: part.id, feature: part.feature, color: part.color, proposed: part.proposed, ghost: part.ghost, carried: part.carried, rebuilding: part.rebuilding })) }, (key, value: unknown) => key === 'solid' ? undefined : value);
-  const poseKey = JSON.stringify(shown.map(({ id, position, rotation, separation }) => ({ id, position, rotation, separation })));
-  const jointKey = JSON.stringify(assembling.marker(modeling.selection));
+  const solidKey = JSON.stringify({ document: activeDocument?.id, parts: staged.map(part => ({ id: part.id, feature: part.feature, color: part.color, proposed: part.proposed, ghost: part.ghost, carried: part.carried, rebuilding: part.rebuilding })) }, (key, value: unknown) => key === 'solid' ? undefined : value);
+  const poseKey = JSON.stringify(staged.map(({ id, position, rotation, separation }) => ({ id, position, rotation, separation })));
+  const jointKey = JSON.stringify(hipsOpen ? null : assembling.marker(modeling.selection));
   const wiringKey = JSON.stringify(wiringOverlay);
-  const centerKey = JSON.stringify(assembling.shown && assembling.showCenterOfMass ? massRollUp(assembling.shown, assembling.rebuilt, assembling.library).centerMm : null);
-  const graspKey = JSON.stringify(assembling.shown ? graspWorld(assembling.shown) : null);
-  const glyphKey = JSON.stringify(glyphsOf(showGlyphs && !sketching ? assembling.shown : undefined));
+  const centerKey = JSON.stringify(assembling.shown && assembling.showCenterOfMass && !hipsOpen ? massRollUp(assembling.shown, assembling.rebuilt, assembling.library).centerMm : null);
+  const graspKey = JSON.stringify(assembling.shown && !hipsOpen ? graspWorld(assembling.shown) : null);
+  const glyphKey = JSON.stringify(glyphsOf(showGlyphs && !sketching && !hipsOpen ? assembling.shown : undefined));
   const sketchKey = JSON.stringify(presentation);
   // How the part or mate looked at relates to the rest. Not while the parts are off their joints, show a
   // result, or clicks are choosing something else.
-  const relation = assembling.shown && assembling.related && !sketching && !exploded && !resultView && !assembling.mating && !carried
+  const relation = assembling.shown && assembling.related && !sketching && !exploded && !resultView && !assembling.mating && !carried && !hipsOpen
     ? relationOf(assembling.shown, assembling.related, modeling.units) : null;
   const relationKey = JSON.stringify(relation && { moves: relation.moves, freedom: relation.freedom, links: relation.links } satisfies RelationView);
   // The camera moves only when the step changes: a new document, a plane, a first sketch or solid.
@@ -520,8 +528,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const drawnLayout = activeDocument?.kind === 'assembly' && Boolean(activeDocument.layout);
   const measure = useMeasure(documents);
   const measuredFocus = side === 'measure' ? measure.focused : null;
-  const measuredView = useMemo(() => measure.reference && !measure.hidden && !sketching ? measureView(measure.reference, measuredFocus, unitsFor(system)) : null,
-    [measure.reference, measure.hidden, sketching, measuredFocus, system]);
+  const measuredView = useMemo(() => measure.reference && !measure.hidden && !sketching && !hipsOpen ? measureView(measure.reference, measuredFocus, unitsFor(system)) : null,
+    [measure.reference, measure.hidden, sketching, hipsOpen, measuredFocus, system]);
   const measuredArm = Boolean(measuredView?.bounds);
   const hasContent = extruding || settled.length > 0 || drawnLayout || measuredArm || presentation.sketches.length > 0 || presentation.planes.length > 0;
 
@@ -687,8 +695,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     };
   }, []);
 
-  const showSolids = useEffectEvent(() => scene.current?.setParts(shown));
-  const poseSolids = useEffectEvent(() => scene.current?.setPoses(shown));
+  const showSolids = useEffectEvent(() => scene.current?.setParts(staged));
+  const poseSolids = useEffectEvent(() => scene.current?.setPoses(staged));
 
   useEffect(() => {
     showSolids();
@@ -806,7 +814,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   // is placed; and in the cup grab the whole person, solid.
   const restHand = useMemo(() => {
     const reference = measure.reference, sizes = handSizesOf(reference ?? undefined);
-    if (!reference || !sizes || measure.hidden || sketching) return null;
+    if (!reference || !sizes || measure.hidden || sketching || hipsOpen) return null;
     const assembly = activeDocument?.kind === 'assembly' ? activeDocument : null;
     let layout = null;
     try {
@@ -816,7 +824,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     }
     return restView(layout?.model ?? handModel(sizes, reference), layout, measure.showBones);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the design; the project's other files do not move the hand.
-  }, [measure.reference, measure.hidden, measure.showBones, sketching, activeDocument]);
+  }, [measure.reference, measure.hidden, measure.showBones, sketching, hipsOpen, activeDocument]);
   const handSceneNow = handRun?.scene;
   const forearm = useMemo(() => handSceneNow && measure.reference ? forearmSections(handSceneNow.model, measure.reference) : null, [handSceneNow, measure.reference]);
   const handView = handRun && forearm ? simView(handRun.scene, handRun.state, forearm, measure.showBones) : restHand;
@@ -909,6 +917,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const toggleMotion = () => {
     if (assembling.motion) { stopMotion(); return; }
     if (wristOpen) closeWrist();
+    // The preview moves the design's parts, which the hip assist standard's view leaves out.
+    if (hipsOpen) setSide(null);
     // An exploded view puts the parts off their joints.
     scene.current?.setExploded(false);
     setExploded(false);
@@ -996,7 +1006,6 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const [personId, setPersonId] = useState<string | null>(null);
   /** The person whose simulated arm is being chosen. */
   const [samplePerson, setSamplePerson] = useState<PersonBrief | null>(null);
-  const person = personOf(activeDocument);
   const personOpen = side === 'person' && person !== null && !sketching;
   /** Whether the Checks panel lists every check, not only the ones that matter on the person's part of the body. */
   const [allChecks, setAllChecks] = useState(false);
@@ -1221,12 +1230,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
   /* The hip assist standard: an elastic suit for a person's hips and legs, taken step by step on a lifelike simulated
    * wearer, whom the overseer's tablet shows in the view going through each scenario. See docs/hips-assist-standard.md. */
-  const forHips = !!person && leadsToHipsStandard(person.regions);
-  const hipsOpen = side === 'hips-standard' && forHips && activeDocument?.kind === 'assembly' && !sketching;
   const [hipsTablet, setHipsTablet] = useState(true);
   const [hipsSeeThrough, setHipsSeeThrough] = useState(false);
   const [hipsBody, setHipsBody] = useState<HipsBody>('loading');
   const openHipsStandard = () => {
+    // A cup grab or motion preview would go on drawing the arm, its hand or the parts over the wearer, and turning the
+    // camera to each of its steps.
+    assembling.stopMotion();
     setSide('hips-standard');
     setHipsTablet(true);
     if (!roomForTree()) setTreeOpen(false);
@@ -1692,13 +1702,13 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   });
   const layoutKey = JSON.stringify([drawing.view, layoutOpen, drawing.drawing, drawing.through, drawing.carried?.via ?? null]);
   const showLayout = useEffectEvent(() => {
-    const view = sketching || exploded || layoutHidden ? null : drawing.view, worked = layoutOpen && view !== null && !yielding && !drawing.carried;
+    const view = sketching || exploded || layoutHidden || hipsOpen ? null : drawing.view, worked = layoutOpen && view !== null && !yielding && !drawing.carried;
     scene.current?.setLayout(view && yielding ? { ...view, preview: null } : view, { editable: worked, drawing: worked && drawing.drawing, through: drawing.through });
     scene.current?.setFloorPlacing(drawing.carried?.via === 'add' && !sketching && !yielding && !exploded);
   });
   useEffect(() => {
     showLayout();
-  }, [layoutKey, sketching, exploded, yielding, layoutHidden]);
+  }, [layoutKey, sketching, exploded, yielding, layoutHidden, hipsOpen]);
   // Picking a part or a mate lets go of what was selected in the layout, so Delete takes the newer pick.
   const releaseLayout = useEffectEvent(() => drawing.select(null));
   useEffect(() => {
@@ -2112,7 +2122,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             : assembling.matePick !== undefined
               ? `${assembling.matePick ? 'Now click a face, hole or edge on the part it joins to' : 'Click a face, hole or edge on the part that moves'} · Escape cancels · Drag to orbit`
               : assembling.ranging && assembling.ranging.stops.length < 2 ? `Drag ${assembling.ranging.partName} to an end stop · Escape cancels · Drag the background to orbit`
-              : assembling.shown?.instances.length ? 'Drag a part to move it, or drop it onto another to join them · Alt-drag moves without joining · Right-click a part to anchor it · Drag the background to orbit'
+              : assembling.shown?.instances.length && !hipsOpen ? 'Drag a part to move it, or drop it onto another to join them · Alt-drag moves without joining · Right-click a part to anchor it · Drag the background to orbit'
                 : `Drag to orbit · Shift-drag to pan · Scroll to zoom · Click ${picks} to select`;
 
   return <UnitsProvider system={system}><div className={toolLabels ? 'precision-app shows-tool-labels' : 'precision-app'} data-mode={sketching ? 'sketch' : 'model'} inert={covered} onFocus={event => { focused.current = event.target; }}>

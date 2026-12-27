@@ -226,9 +226,64 @@ const sizes: Step = {
   },
 };
 
+const withArm: Step = {
+  id: 'hips-standard.with-arm',
+  title: 'In a design for an arm and the hips, the hip assist standard’s view shows its wearer alone: the measured arm, the hand beside it, the arm’s layout and its motors give way with their names until the standard closes, and are back after',
+  run: async (context) => {
+    const { page, expect } = context;
+    await openWorkspace(context);
+    const dialog = await newDesign(context);
+    await dialog.getByRole('button', { name: 'Design for a person' }).click();
+    for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers', 'Hip', 'Thigh']) await dialog.getByRole('button', { name: region, exact: true }).click();
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+    await dialog.getByRole('radio', { name: 'Left' }).check();
+    await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
+    await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: /^Sample arm 12:/ }).click();
+    const arm = page.getByRole('complementary', { name: 'Arm assist standard' });
+    await arm.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
+    await expect(arm.getByRole('heading', { level: 3 })).toHaveText('What the arm can lift');
+
+    // Everything the design draws of the arm, and a name of each kind: the measured arm's first reading and its chip,
+    // the layout's upper arm, and the two motors the arm is drawn with.
+    const canvas = page.locator('canvas[data-scene-ready]');
+    const drawn = ['data-measured-sections', 'data-hand-shown', 'data-layout-points', 'data-solids'];
+    const names = [
+      page.getByText('15 mm', { exact: true }), page.getByText(/^Measured arm, /), page.getByText(/^Upper arm · \d+ mm$/),
+      page.getByRole('img', { name: /: Anchored$/ }),
+    ];
+    const armShown = async () => {
+      for (const attribute of drawn) await expect(canvas, attribute).toHaveAttribute(attribute);
+      await expect(canvas).toHaveAttribute('data-solids', '2');
+      for (const name of names) await expect(name.first()).toBeVisible();
+      await expect(names[3]!).toHaveCount(2);
+    };
+    const armGone = async () => {
+      for (const attribute of drawn) await expect(canvas, attribute).not.toHaveAttribute(attribute);
+      for (const name of names) await expect(name).toHaveCount(0);
+    };
+    await armShown();
+
+    // Opened before a wearer is chosen, the view is empty; with the middling wearer, it is theirs alone.
+    await page.getByRole('button', { name: 'Hip standard', exact: true }).click();
+    const panel = page.getByRole('complementary', { name: 'Hip assist standard' });
+    await expect(panel.getByRole('combobox', { name: 'Simulated wearer' })).toHaveValue('');
+    await armGone();
+    await panel.getByRole('combobox', { name: 'Simulated wearer' }).selectOption('middling');
+    await expect(page.locator('canvas[data-hips-shown="wearer"]')).toHaveCount(1, { timeout: 30_000 });
+    await expect(page.getByText('Chest harness and monitor', { exact: true })).toBeVisible();
+    await armGone();
+    await page.screenshot({ path: context.outputPath('hips-with-arm.png') });
+
+    await panel.getByRole('button', { name: 'Close the hip assist standard' }).click();
+    await expect(panel).toBeHidden();
+    await expect(canvas).not.toHaveAttribute('data-hips-shown');
+    await armShown();
+  },
+};
+
 /** The hip assist standard on the simulated wearers. Each step starts a design of its own. */
 export const hipsStandardJourney: Journey = {
   id: 'hips-standard',
-  title: 'The hip assist standard on three lifelike simulated wearers: the elastic suit worn, out of the way, standing up by the natural technique, steadied, overseen from the tablet through faults and falls',
-  steps: [middling, sizes],
+  title: 'The hip assist standard on three lifelike simulated wearers: the elastic suit worn, out of the way, standing up by the natural technique, steadied, overseen from the tablet through faults and falls, and alone in the view of a design for an arm and the hips',
+  steps: [middling, sizes, withArm],
 };

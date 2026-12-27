@@ -806,6 +806,9 @@ export class SceneController {
       this.meshes.push(mesh);
       this.solids.add(mesh);
     }
+    // What is drawn, for a test to read.
+    if (this.meshes.length) this.canvas.dataset.solids = String(this.meshes.length);
+    else delete this.canvas.dataset.solids;
     this.showResult();
     this.showMarks();
     this.setSelected(this.selected);
