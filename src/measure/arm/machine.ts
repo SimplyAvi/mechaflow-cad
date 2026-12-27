@@ -28,6 +28,10 @@ export const PULLEYS = { hingeMm: 40, shoulderMm: 110, elbowMm: 100, guideMm: 40
 export const DRUM_MM = 50;
 /** The study's hardware beyond the person's size, kg: the elbow joint, and the hand end the palm hook hangs from. */
 export const HARDWARE_KG = { elbow: 0.125, handEnd: 0.135 } as const;
+/** Which drawing of the standard's machine this is, kept with each drawn design: raise it whenever the same sizes would
+ * draw a different machine, as moving the elbow's drum above the shoulder and giving the forearm cuff its ring bearing
+ * did, so a design drawn by an earlier one reads as needing to be drawn again instead of keeping the old machine. */
+export const MACHINE_DRAWING = 2;
 /** Where the back frame stands from the shoulder, mm (x back, z up): the study's drums and pulleys, but for the elbow's
  * drum, 100 mm above the shoulder beside the shoulder's drum rather than the study's 250 mm below it, where the elbow and
  * forearm go reaching behind the back. Only the cable's run on the frame changes, not its pull on either joint. */

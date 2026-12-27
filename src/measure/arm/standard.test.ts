@@ -7,8 +7,10 @@ import { describe, expect, it } from 'vitest';
 import { personBrief, withPerson } from '../../body/person';
 import { layoutOf } from '../../layout/geometry';
 import { movePoint, removePoint } from '../../layout/edit';
-import { newAssembly, type AssemblyDocument } from '../../precision/documents';
+import { canonicalJson, newAssembly, type AssemblyDocument } from '../../precision/documents';
+import { digest } from '../../precision/exports';
 import { editDocument, openDocument, saveDocument } from '../../precision/documentFile';
+import { drawableReadings } from '../armShape';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
 import { armProgress, drawArm, editedByHand, inputsOf, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
@@ -238,6 +240,23 @@ describe('the arm drawn into a design', () => {
     expect(armProgress(longer, work(longer))).toMatchObject({ stale: true, states: { motors: 'update' } });
     const handLonger = withReference(reference => { reference.hand = { ...reference.hand!, lengthMm: reference.hand!.lengthMm! + 20 }; });
     expect(armProgress(handLonger, work(handLonger))).toMatchObject({ stale: true });
+  });
+
+  it('is made out of date by an earlier drawing of the standard’s, and works the checks on the machine it draws now', () => {
+    // A design saved before the standard drew the elbow's drum above the shoulder and the forearm cuff's ring bearing: its
+    // record of the drawing is keyed by the sizes alone, as it was then.
+    const drawn = drawArm(designOf(MEDIAN), SAFETY), now = work(drawn);
+    const reference = drawn.measuredReference!, readings = drawableReadings(reference.readings);
+    const earlierKey = digest(canonicalJson({
+      readings: readings.map(item => [item.distanceMm, item.circumferenceMm, item.widthMm]),
+      handLengthMm: reference.hand?.lengthMm ?? null, forearmLengthMm: reference.forearmLengthMm ?? null, side: drawn.person!.side, heightMm: drawn.person!.heightMm, safetyFactor: SAFETY,
+    }));
+    const earlier = editDocument(drawn, draft => { const saved = draft.metadata.armStandard as { made: { key: string } }; saved.made.key = earlierKey; });
+    expect(armProgress(drawn, now)).toMatchObject({ drawn: true, stale: false, states: { motors: 'done' } });
+    const design = work(earlier);
+    expect(design.source).toBe('proposed');
+    expect(design.code).toBe(now.code);
+    expect(armProgress(earlier, design)).toMatchObject({ drawn: false, stale: true, missing: false, states: { motors: 'update' } });
   });
 
   it('falls back to the arm it would draw when a pulley or drum is deleted, instead of throwing', () => {

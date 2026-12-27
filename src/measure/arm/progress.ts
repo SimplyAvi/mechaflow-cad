@@ -13,7 +13,7 @@ import { handAssistSettingsOf } from '../hand/parts';
 import { trueSize, type SampleArm } from '../sample/arms';
 import { sampleReference } from '../sample/reference';
 import { withReference } from '../reference';
-import type { MachineIds } from './machine';
+import { MACHINE_DRAWING, type MachineIds } from './machine';
 import { hasPoint } from './machineChoice';
 import { STEPS, armDesign, type ArmDesign, type ArmInputs, type HandEnd, type StepId } from './standard';
 
@@ -58,12 +58,13 @@ export const layoutDigest = (assembly: AssemblyDocument): string => digest(canon
 /** The cuff the standard makes: the forearm's own settings, open along the palm side where the hand assist's springs ride on its back. */
 const cuffOf = (reference: MeasuredReference, handEnd: HandEnd): CuffSettings => ({ ...startingSettings(reference), ...(handEnd === 'hand-standard' ? { openOn: 'palm' as const } : {}) });
 
-/** What the machine is drawn from: the readings, the forearm's and the hand's lengths, the person's height and the safety factor.
- * The cuffs follow from the readings, and the hand end and the hand's breadth change nothing the drawing reads, so changing
- * either does not make the drawing out of date. */
+/** What the machine is drawn from: the readings, the forearm's and the hand's lengths, the person's height and the safety factor,
+ * and which of the standard's drawings drew it. The cuffs follow from the readings, and the hand end and the hand's breadth
+ * change nothing the drawing reads, so changing either does not make the drawing out of date. */
 const machineKey = (inputs: Pick<ArmInputs, 'reference' | 'person' | 'safetyFactor'>): string => digest(canonicalJson({
   readings: drawableReadings(inputs.reference.readings).map(item => [item.distanceMm, item.circumferenceMm, item.widthMm]),
   handLengthMm: inputs.reference.hand?.lengthMm ?? null, forearmLengthMm: inputs.reference.forearmLengthMm ?? null, side: inputs.person.side, heightMm: inputs.person.heightMm, safetyFactor: inputs.safetyFactor,
+  drawing: MACHINE_DRAWING,
 }));
 
 /** The points of a drawn machine that the standard reads back; a drawing missing any is no longer the machine it drew. */
