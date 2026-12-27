@@ -459,7 +459,7 @@ export const processingSheets: SheetText[] = [
     purpose: 'Move each material along its route at the rate the step asks.',
     capacity: [
       {
-        text: 'Rotary lobe pumps move the thick streams: P-101 tanker unloading, P-111 SLES, P-112 LABSA, P-312 premix to M-321, '
+        text: 'Rotary lobe pumps move the thick streams: P-101A to D tanker unloading, P-111 SLES, P-112 LABSA, P-312 premix to M-321, '
           + 'P-322 M-321 through F-331 and DA-341 to holding, and P-361 holding tanks to the filler.',
         basis: estimate(),
       },
@@ -519,7 +519,7 @@ export const processingSheets: SheetText[] = [
         basis: cite('europump', 'ISO 10816-7 category II, up to 200 kW.'),
       },
       {
-        name: 'Bearing and timing gear wear on the lobe pumps P-101, P-111, P-112, P-312, P-322 and P-361', code: 'VIB', severity: 'degraded',
+        name: 'Bearing and timing gear wear on the lobe pumps P-101A to D, P-111, P-112, P-312, P-322 and P-361', code: 'VIB', severity: 'degraded',
         reading: {
           name: 'Bearing housing vibration', unit: 'mm/s RMS', trouble: 'rises',
           warning: { at: 4.5, says: '4.5, the boundary of zones B and C' },

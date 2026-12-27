@@ -92,27 +92,31 @@ export const sources: SourceDef[] = [
   { id: 'mains-water', name: 'Mains water', into: 'mains', quantity: MAINS_KG_PER_MINUTE, unitName: 'Mains water' },
 ];
 
-const unloading = (item: Bulk): StationDef => ({
+/** Each material has a pump and line of its own, lettered as its coupling switch is, so acid never meets caustic in a
+ * pump and no ingredient carries into another's tank. */
+const LETTERS = 'ABCD';
+
+const unloading = (item: Bulk, index: number): StationDef => ({
   id: `unload-${item.id}`, name: `U-101 unloading ${item.short}`, area: 'receiving', kind: 'tanker-unloading', cycleSeconds: 3600,
   does: `Couples a ${item.material} tanker to ${item.tag} and pumps its ${TANKER_KG.toLocaleString('en-US')} kg in, once the tank has room for the whole load.`,
   inputs: [{ buffer: `tanker-${item.id}`, take: TANKER_KG }],
   output: { buffer: tankOf[item.id], make: TANKER_KG, unitName: item.material, moves: true },
   roomFirst: true,
-  power: drives(7.5, 'the unloading pump P-101'),
+  power: drives(7.5, `the unloading pump P-101${LETTERS[index]}`),
   equipment: [
-    part('p-101', 'P-101 unloading pump', 'pump', 'A rotary lobe pump that empties a tanker in about an hour.', [['Rate', '30 m³/h'], ['Motor', '7.5 kW, variable speed']]),
+    part('p-101', `P-101${LETTERS[index]} unloading pump`, 'pump', `A rotary lobe pump for ${item.short} alone, which empties a tanker in about an hour.`, [['Rate', '30 m³/h'], ['Motor', '7.5 kW, variable speed']]),
     part('coupling', `Dry-break coupling for ${item.material}`, 'tool', 'A coupling keyed to this material, with a position switch, so no other hose fits its line.'),
   ],
 });
 
-const decanting = (item: Minor): StationDef => ({
+const decanting = (item: Minor, index: number): StationDef => ({
   id: `decant-${item.id}`, name: `U-115 emptying ${item.material.toLowerCase()}`, area: 'receiving', kind: 'drum-station', cycleSeconds: 1200,
   does: `Pumps one ${item.container} kg ${item.in} of ${item.material.toLowerCase()} into ${item.tag}, once the day tank has room for it.`,
   inputs: [{ buffer: `drums-${item.id}`, take: item.container }],
   output: { buffer: tankOf[item.id], make: item.container, unitName: item.material, moves: true },
   roomFirst: true,
   equipment: [
-    part('p-115', 'P-115 drum pump', 'pump', 'An air-operated double-diaphragm pump on compressed air.', [['Diaphragms', 'PTFE']]),
+    part('p-115', `P-115${LETTERS[index]} drum pump`, 'pump', `An air-operated double-diaphragm pump on compressed air, for ${item.material.toLowerCase()} alone.`, [['Diaphragms', 'PTFE']]),
     part('wt-115', 'WT-115 platform scale', 'sensor', 'Weighs the container as it empties.', [['Capacity', '1,500 kg']]),
   ],
 });

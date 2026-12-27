@@ -90,6 +90,21 @@ describe('the dish soap plant', () => {
   });
 });
 
+describe('the receiving bay\'s pumps', () => {
+  // Intent: THIS STEP, a plant a plant engineer would build: acid and caustic never pass through one pump, and no
+  // ingredient carries into another's tank, so each material's route has its own pump, lettered as its coupling is.
+  it('gives each material its own unloading pump and drum pump', () => {
+    const pumps = (prefix: string) => dishSoapPlant.stations.filter(station => station.id.startsWith(prefix)).map(station => [station.name, station.equipment.find(item => item.kind === 'pump')!.name]);
+    expect(pumps('unload-')).toEqual([
+      ['U-101 unloading SLES', 'P-101A unloading pump'],
+      ['U-101 unloading LABSA', 'P-101B unloading pump'],
+      ['U-101 unloading caustic soda', 'P-101C unloading pump'],
+      ['U-101 unloading CAPB', 'P-101D unloading pump'],
+    ]);
+    expect(pumps('decant-').map(([, pump]) => pump)).toEqual(['P-115A drum pump', 'P-115B drum pump', 'P-115C drum pump', 'P-115D drum pump']);
+  });
+});
+
 describe('a twelve-hour shift', () => {
   let day: Simulation;
   // A shift takes a few seconds to simulate and more on a busy machine, so the hook gets a test's time limit in

@@ -95,19 +95,19 @@ export const receivingSheets: SheetText[] = [
     purpose: 'Couples a road tanker to the bulk tank of its own material and pumps the load in.',
     capacity: [
       { text: 'One 20 to 25 t tanker in about an hour.', basis: estimate() },
-      { text: 'P-101 rotary lobe pump, 30 m³/h.', basis: estimate() },
+      { text: 'P-101A to D rotary lobe pumps, one for each material, 30 m³/h each.', basis: estimate() },
     ],
     materials: [
       { text: '316L stainless steel pipework.' },
       { text: 'Reinforced PTFE-lined hoses.' },
       { text: 'A dry-break coupling per material, each a different size or key, so a caustic hose cannot meet the acid line.' },
     ],
-    drive: [{ text: 'P-101: 7.5 kW motor on a variable speed drive.', basis: estimate() }],
+    drive: [{ text: 'P-101A to D: a 7.5 kW motor each on a variable speed drive; one runs at a time.', basis: estimate() }],
     instruments: [
       { text: 'Coupling position switches ZS-101A to D, which say which material is coupled.' },
       { text: 'Tanker earth monitor.' },
-      { text: 'Flow meter and totaliser FT-101.' },
-      { text: 'Discharge pressure PT-101.' },
+      { text: 'Flow meter and totaliser FT-101A to D on each material\'s line.' },
+      { text: 'Discharge pressure PT-101A to D.' },
       { text: 'Pump motor current.' },
     ],
     interlocks: [
@@ -394,7 +394,7 @@ export const receivingSheets: SheetText[] = [
     ],
     materials: [
       { text: '316L stainless steel lines.' },
-      { text: 'An air-operated double-diaphragm pump P-115 with PTFE diaphragms.' },
+      { text: 'Air-operated double-diaphragm pumps P-115A to D with PTFE diaphragms, one for each material.' },
     ],
     drive: [{ text: 'Compressed air from AC-701.', basis: estimate() }],
     instruments: [

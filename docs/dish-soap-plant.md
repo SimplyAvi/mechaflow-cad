@@ -175,10 +175,10 @@ The same data sheets are typed data in `src/plant/plants/dish-soap/sheets/`, whe
 #### U-101 tanker unloading station
 
 - **Purpose:** couples a road tanker to the bulk tank of its own material and pumps the load in.
-- **Capacity and rate:** one 20 to 25 t tanker in about an hour; P-101 rotary lobe pump, 30 m³/h.
+- **Capacity and rate:** one 20 to 25 t tanker in about an hour; P-101A to D rotary lobe pumps, one for each material, 30 m³/h each.
 - **Materials:** 316L stainless steel pipework; reinforced PTFE-lined hoses; a dry-break coupling per material, each a different size or key so a caustic hose cannot meet the acid line.
-- **Drive and power:** P-101 7.5 kW motor on a variable speed drive.
-- **Instruments and signals:** coupling position switches ZS-101A to D (which material is coupled), tanker earth monitor, flow meter and totaliser FT-101, discharge pressure PT-101, pump motor current.
+- **Drive and power:** P-101A to D, a 7.5 kW motor each on a variable speed drive; one runs at a time.
+- **Instruments and signals:** coupling position switches ZS-101A to D (which material is coupled), tanker earth monitor, flow meter and totaliser FT-101A to D on each material's line, discharge pressure PT-101A to D, pump motor current.
 - **Interlocks:** the transfer starts only when the coupled material matches the selected tank, quality has released the delivery, the tank's free volume exceeds the delivery, and the earth monitor is healthy. It stops at the tank's high level and is tripped at its high-high level by the safety controller.
 - **Failure modes:** hose or coupling leak; pump seal leak; pump bearing wear.
 - **Maintenance:** hoses inspected before each use, pressure tested yearly and replaced every two years; coupling seals every six months; the pump by the lobe pump plan.
@@ -236,7 +236,7 @@ The same data sheets are typed data in `src/plant/plants/dish-soap/sheets/`, whe
 
 - **Purpose:** empties drums and intermediate bulk containers of the minor ingredients into their day tanks.
 - **Capacity and rate:** one IBC (1 m³) in about 20 minutes; a 1,500 kg platform scale.
-- **Materials:** 316L stainless steel lines; an air-operated double-diaphragm pump P-115 with PTFE diaphragms.
+- **Materials:** 316L stainless steel lines; air-operated double-diaphragm pumps P-115A to D with PTFE diaphragms, one for each material.
 - **Drive and power:** compressed air from AC-701.
 - **Instruments and signals:** container barcode scanner, scale weight WT-115, earth monitor for the fragrance.
 - **Interlocks:** the transfer runs only when the scanned container's material matches the day tank and its lot is released; the fragrance transfer only with the earth clamp proven.
@@ -370,7 +370,7 @@ The same data sheets are typed data in `src/plant/plants/dish-soap/sheets/`, whe
 
 #### Transfer pumps
 
-Rotary lobe pumps move the thick streams: P-101 tanker unloading, P-111 SLES, P-112 LABSA, P-312 premix to M-321, P-322 M-321 through F-331 and DA-341 to holding, and P-361 holding tanks to the filler. Centrifugal pumps move the thin ones: P-113 caustic, P-114 CAPB, P-131 brine, P-206 purified water, and the CIP pumps P-501 and P-502.
+Rotary lobe pumps move the thick streams: P-101A to D tanker unloading, P-111 SLES, P-112 LABSA, P-312 premix to M-321, P-322 M-321 through F-331 and DA-341 to holding, and P-361 holding tanks to the filler. Centrifugal pumps move the thin ones: P-113 caustic, P-114 CAPB, P-131 brine, P-206 purified water, and the CIP pumps P-501 and P-502.
 
 - **Purpose:** move each material along its route at the rate the step asks.
 - **Capacity and rate:** lobe pumps 5 to 30 m³/h; centrifugal pumps 10 to 20 m³/h.
@@ -716,7 +716,7 @@ Each failure mode below is named with its ISO 14224 failure mode code, so the pl
 | Machine | Failure mode | Reading | Warning | Alarm | Trip or action | Source |
 | --- | --- | --- | --- | --- | --- | --- |
 | Centrifugal pumps P-113, P-114, P-131, P-206, P-501, P-502 | Bearing wear (VIB, degraded) | Bearing housing vibration, mm/s RMS | 5.1 (top of zone B) | 6.4 | 10.6, held 10 s | ISO 10816-7 category II, up to 200 kW, via [Europump][europump] |
-| Lobe pumps P-101, P-111, P-112, P-312, P-322, P-361 | Bearing and timing gear wear (VIB, degraded) | Bearing housing vibration, mm/s RMS | 4.5 (zone B/C boundary) | 5.6 (1.25 × B/C) | 8.9 (1.25 × C/D) | ISO 20816-3 group 2, flexible mounting, and its alarm and trip practice, via [Vibromera][vibromera]; the pumps are below the group's 15 kW floor, so it is a yardstick (*estimate*) |
+| Lobe pumps P-101A to D, P-111, P-112, P-312, P-322, P-361 | Bearing and timing gear wear (VIB, degraded) | Bearing housing vibration, mm/s RMS | 4.5 (zone B/C boundary) | 5.6 (1.25 × B/C) | 8.9 (1.25 × C/D) | ISO 20816-3 group 2, flexible mounting, and its alarm and trip practice, via [Vibromera][vibromera]; the pumps are below the group's 15 kW floor, so it is a yardstick (*estimate*) |
 | Agitators A-311, A-321 | Gearbox bearing and gear wear (VIB, degraded) | Gearbox vibration, mm/s RMS | 2.8 (B/C) | 3.5 | 5.6 | ISO 20816-3 group 2, rigid, via [Vibromera][vibromera] |
 | Pumps and agitators above 5 kW | Bearing overheating (OHE, degraded) | Bearing temperature, °C | 90 | 100 | 110 | Inside TECO's alarm band of 90 to 110 °C and trip band of 95 to 120 °C for grease-lubricated bearings ([TECO][teco]) |
 | All pumps | Mechanical seal leak (ELP, incipient then degraded) | Seal pot level on double seals; leak detector or round on single seals | Pot level up 10% of span in 24 h (*estimate*) | Pot high level, or a leak seen | Renew the seal | Seals take part in 60.4% of pump failures ([Reliamag][pump-mtbf]); API 682 aims at three years of uninterrupted service, and the 25,000-hour figure is being dropped from it ([TAMU tutorial][api682], [Reliamag][pump-mtbf]) |
@@ -1235,7 +1235,7 @@ The dish soap plant is built on the shared plant simulation layer in `src/plant/
 
 | Machine | Layer element as built | What still waits |
 | --- | --- | --- |
-| U-101 tanker unloading | Four unloading stations, one per material, each pumping a 24,000 kg load from the tanker at the bay into its tank once the tank has room for all of it, with P-101 as equipment | Deliveries with lots and a release before unloading (addition 4) |
+| U-101 tanker unloading | Four unloading stations, one per material, each pumping a 24,000 kg load from the tanker at the bay into its tank once the tank has room for all of it, with its own pump, P-101A to D, as equipment | Deliveries with lots and a release before unloading (addition 4) |
 | TK-111, TK-112, TK-113, TK-114 | Tank buffers in kilograms with their density | Temperature and level readings and high-high trips (addition 3) |
 | U-115 drum and IBC station | Four emptying stations, one per minor ingredient, from the drum at the station into its day tank | As U-101 |
 | TK-121 to TK-124 | Tank buffers | |
@@ -1557,6 +1557,7 @@ Each decision below says what was chosen and why. Where a published source settl
 | 121 | The data sheets of the electrical supply and the control system say that their failures reach the plant as a voltage dip, a breaker trip, a network loss and a controller supply failure | They are no stations of their own, but the simulation does run those four disturbances, and a sheet that denied them contradicted the alarms a person sees |
 | 122 | A jam or trip counts as a minor stop for its first 5 minutes only; the rest of its time counts as waiting for an operator | Minor stops are a minute or two and well under five minutes, and need no technician ([OEE.com][oee-losses]). Booking a jam left for hours wholly as a minor stop made the overview call the line's biggest loss a minor stop, when the loss was that nobody was there to clear it |
 | 123 | The laboratory reports each test to a set number of decimal places, inside the ends of its scale, and the reported figure is judged | Results such as 923.155 mPa·s and a plate count of 23.731 or below none read as no laboratory writes them, and a result shown as 1,200 could fail on the digits it hid ([ASTM E29][astm-e29]) |
+| 124 | Each material has an unloading pump and a drum pump of its own, P-101A to D and P-115A to D, lettered as the coupling switches ZS-101A to D are | One P-101 for LABSA and caustic would neutralise acid against caustic inside the pump, and one P-115 would carry dye into fragrance. The simulation already gave each material's route its own pump (decision 34), so the maintenance list showed four rows for one "P-115 drum pump", each with its own running hours |
 
 ## Sources
 
