@@ -73,8 +73,6 @@ export const heightOf = (stair: Stair, way: Way, step: number) => (way === 'up' 
 /** Which step is under a point along the stair: step k runs from (k - 1) goings to k goings, the first and last on for
  * ever. Each riser is at a whole number of goings. */
 export const stepUnder = (stair: Stair, x: number) => x < 0 ? 0 : Math.min(stair.rises, Math.floor(x / stair.going) + 1);
-/** The stair's surface under a point along it, m. */
-export const surfaceAt = (stair: Stair, way: Way, x: number) => heightOf(stair, way, stepUnder(stair, x));
 
 /** Where the ankle stands on a step, its foot level. */
 export function ankleOn(body: SideBody, plan: StairPlan, step: number): P2 {
@@ -124,10 +122,19 @@ export function soleOf(body: SideBody, ankle: P2, pitch: number): P2[] {
 }
 
 /** How far a sole is above the stair at its lowest, m: over every step, or leaving out the steps a swing leaves and lands
- * on, over the steps it passes. */
+ * on, over the steps it passes. A pitched sole passes over a step's nosing between two of its points, so each nosing is
+ * measured against the sole there too. */
 export function clearanceOf(stair: Stair, way: Way, sole: readonly P2[], skip: readonly number[] = []): number {
   let least = Infinity;
-  for (const [x, z] of sole) if (!skip.includes(stepUnder(stair, x))) least = Math.min(least, z - surfaceAt(stair, way, x));
+  const over = (z: number, step: number) => { if (!skip.includes(step)) least = Math.min(least, z - heightOf(stair, way, step)); };
+  for (const [x, z] of sole) over(z, stepUnder(stair, x));
+  for (let k = 0; k < stair.rises; k++) {
+    const x = k * stair.going, higher = way === 'up' ? k + 1 : k;
+    for (let i = 1; i < sole.length; i++) {
+      const a = sole[i - 1]!, b = sole[i]!;
+      if (a[0] < x && b[0] >= x) over(a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]), higher);
+    }
+  }
   return least;
 }
 
@@ -147,20 +154,23 @@ function swingFoot(body: SideBody, plan: StairPlan, s: Swing, delay: number, u: 
 
 /** The least delay, to a hundredth of the swing, between a swinging foot's rise and its going that keeps its sole CLEAR
  * above every step it passes and off the steps it leaves and lands on (a longer delay lifts it higher before it goes,
- * going up, and takes it further before it drops, going down). */
+ * going up, and takes it further before it drops, going down). It is halved for checking the sole every hundredth of
+ * the swing, then raised a hundredth at a time until the sole clears every thousandth, under a millisecond apart: a toe
+ * passing a nosing between hundredths can dip 2 mm into the step. */
 function delayOf(body: SideBody, plan: StairPlan, s: Swing): number {
   const skip = [s.from, s.to];
-  const clears = (delay: number) => {
-    for (let k = 1; k < 100; k++) {
-      const { ankle, pitch } = swingFoot(body, plan, s, delay, k / 100), sole = soleOf(body, ankle, pitch);
+  const clears = (delay: number, checks: number) => {
+    for (let k = 1; k < checks; k++) {
+      const { ankle, pitch } = swingFoot(body, plan, s, delay, k / checks), sole = soleOf(body, ankle, pitch);
       if (clearanceOf(plan.stair, plan.way, sole) < 0 || clearanceOf(plan.stair, plan.way, sole, skip) < CLEAR) return false;
     }
     return true;
   };
   let low = 0, high = 0.8;
-  if (clears(low)) return low;
-  if (!clears(high)) throw Error('No swing clears this stair.');
-  while (high - low > 0.01) { const mid = (low + high) / 2; if (clears(mid)) high = mid; else low = mid; }
+  if (!clears(high, 1000)) throw Error('No swing clears this stair.');
+  if (clears(low, 100)) high = low;
+  else while (high - low > 0.01) { const mid = (low + high) / 2; if (clears(mid, 100)) high = mid; else low = mid; }
+  while (!clears(high, 1000)) high = Math.min(0.8, high + 0.01);
   return high;
 }
 
