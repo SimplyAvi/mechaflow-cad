@@ -612,7 +612,10 @@ function checkOf(id: EverydayCheckId, findings: readonly Finding[], prep: Prepar
   const spec = SPECS[id], failing = mine.filter(finding => finding.fails);
   const name = (finding: Finding) => prep.activities.find(activity => activity.id === finding.activity)!.label.toLowerCase();
   const pass = failing.length === 0;
-  const worst = pass ? mine.reduce((a, b) => (b.mm < a.mm ? b : a)) : failing.reduce((a, b) => (b.mm > a.mm ? b : a));
+  // A joint's reading is how far apart its halves come, so its worst is the largest even on a pass; every other check's
+  // passing reading is a clearance, whose worst is the smallest.
+  const furthest = (list: readonly Finding[]) => list.reduce((a, b) => (b.mm > a.mm ? b : a));
+  const worst = !pass ? furthest(failing) : id === 'joints' ? furthest(mine) : mine.reduce((a, b) => (b.mm < a.mm ? b : a));
   const what = worst.partName.toLowerCase();
   const where = `${name(worst)} (${poseWords(worst.arm)})`;
   let text: string;

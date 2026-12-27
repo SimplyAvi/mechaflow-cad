@@ -18,7 +18,7 @@ import type { Slab, Surroundings } from '../../body/surroundings';
 import type { WornPart } from '../../body/wornShapes';
 import { newAssembly } from '../../precision/documents';
 import { SAMPLE_ARMS } from '../sample/arms';
-import { bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, findingsAt, poseOf, prepareEveryday, sleeveAt, SLEEVE_EASE_MM, type EverydayInput, type Finding } from './everyday';
+import { bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, findingsAt, finish, poseOf, prepareEveryday, sleeveAt, SLEEVE_EASE_MM, type EverydayInput, type Finding } from './everyday';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
 import { wearerOf } from './wearer';
@@ -161,6 +161,16 @@ describe('the device’s joints following the arm’s', () => {
     expect(apart(new Matrix4().makeTranslation(0, 0, 50), new Matrix4().makeTranslation(0, 0, 50))).toMatchObject({ against: 'at the shoulder', mm: expect.closeTo(50, 6), fails: true });
     expect(apart(IDENTITY, new Matrix4().makeTranslation(30, 0, 0))).toMatchObject({ against: 'at the elbow', mm: expect.closeTo(30, 6), fails: true });
     expect(apart(new Matrix4().makeTranslation(0, 0, 2), new Matrix4().makeTranslation(0, 0, 2))).toMatchObject({ mm: expect.closeTo(2, 6), fails: false });
+  });
+  it('says on a pass how far apart the joints come at the most, not the least', () => {
+    // At rest the halves are carried 1 mm apart and walking 2.5 mm: both within the 3 mm liner, the walk the furthest.
+    const prep = prepared(bars), apartBy = (id: ActivityId, mm: number) => {
+      const lift = new Matrix4().makeTranslation(0, 0, mm), pose = poseOf(prep, activity(id), 0, posed);
+      return { activity: activity(id), findings: findingsAt(prep, { ...pose, carry: { trunk: IDENTITY, upper: lift, elbow: lift, fore: lift } }, surface, NOTHING), nearest: [], surroundings: NOTHING };
+    };
+    const joints = finish(prep, [apartBy('rest', 1), apartBy('walk', 2.5)]).checks.find(check => check.id === 'everyday-joints')!;
+    expect(joints.pass).toBe(true);
+    expect(joints.text).toMatch(/^The device’s joints stay together within the 3 mm liner in every activity: at most 2\.5 mm apart, at the shoulder, in walk /);
   });
   it('keeps the ring bearing round the forearm cuff as the cuff turns about the forearm’s line, and fails when it turns about another', () => {
     // The races' axis is the forearm's line, from 60 to 180 mm past the elbow.
