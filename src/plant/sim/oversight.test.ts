@@ -228,8 +228,8 @@ describe('people repairing a stopped station', () => {
     expect(sees('admin', 'work-orders')).toBe(false);
   });
 
-  // Intent: the plant screen's repair level shows each step of a work order with who took it and when (the step
-  // relay in the plan for the plant screen); the history marks the entry that finishes each step.
+  // Intent: the plant screen's repair level shows each step of a work order with who took it and when; the history
+  // marks the entry that finishes each step.
   it('records who finished each step of a repair and of a jam, in the order they were taken', () => {
     const sim = createSimulation(carPlant, { seed: 7, simulated: [] });
     advance(sim, DRILL_AT + 1);

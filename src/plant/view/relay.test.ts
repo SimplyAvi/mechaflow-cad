@@ -1,6 +1,6 @@
 /* The repair level's relay: the framing clamp repair and a press line jam, each step in the lane of the role that takes
- * it, who took it and when, the sign-offs before the restart and what the stop cost. The plan for the plant screen
- * asks for this: the floor map design's repair level drawn as the other design's step relay. */
+ * it, who took it and when, the sign-offs before the restart, what the stop cost, and which work order a station's
+ * repair level shows. */
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
 import { advance, createSimulation, perform, runUntil, type Simulation } from '../sim';

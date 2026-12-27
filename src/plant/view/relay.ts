@@ -80,7 +80,8 @@ export function relayOf(sim: Simulation, order: WorkOrder): Relay {
   return { order, steps, lanes: (['plant', ...ROLES] as const).filter(lane => used.has(lane)), progress: orderProgress(sim, order) };
 }
 
-/** The action that takes a step, where any of several roles may take it. */
+/** The action whose roles take a step, as pendingSteps offers it: a jam's guard and reset steps go to the roles that
+ * clear jams. */
 const STEP_ACTION: Partial<Record<StepId, ActionId>> = {
   sent: 'dispatch', approved: 'approve-restart', restarted: 'restart',
   'guard-open': 'clear-jam', cleared: 'clear-jam', 'guard-shut': 'clear-jam', reset: 'clear-jam',
