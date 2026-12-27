@@ -113,6 +113,51 @@ describe('people repairing a stopped station', () => {
     expect(framingOrder(sim)).toMatchObject({ state: 'assigned', assignee: 'sam' });
   });
 
+  // Intent: a person who switches to a role that may take a step the crew had planned is left that step, as when they
+  // act as that role from the start; without it "Priya Nair sent Sam Ortiz to WO-0001 at Framing station." a minute
+  // after Sam came to the screen. Handed back, the crew takes the step up again.
+  it('leaves a planned step to a person who switches to a role that may take it, and takes it up once handed back', () => {
+    const crewBeside = (role: RoleId) => ROLES.filter(candidate => candidate !== role);
+    const switched = createSimulation(carPlant, { seed: 7, simulated: crewBeside('operator') });
+    advance(switched, DRILL_AT + 1);
+    const dispatch = pendingSteps(switched).find(step => step.action === 'dispatch')!;
+    expect(switched.planned.has(stepKey(dispatch))).toBe(true);
+    setSimulated(switched, crewBeside('maintenance'));
+    const fromStart = createSimulation(carPlant, { seed: 7, simulated: crewBeside('maintenance') });
+
+    const actedAtFraming = (sim: Simulation) => sim.log.filter(entry => entry.station === 'framing' && (entry.kind === 'action' || entry.kind === 'refused'));
+    for (const sim of [switched, fromStart]) {
+      advance(sim, DRILL_AT + 10 * 60);
+      expect(framingOrder(sim)).toMatchObject({ state: 'requested', assignee: null });
+      expect(actedAtFraming(sim).map(entry => [entry.kind, entry.person])).toEqual([['action', 'maya']]);
+    }
+
+    setSimulated(switched, crewBeside('operator'));
+    advance(switched, switched.now + 2 * 60);
+    expect(actedAtFraming(switched).map(entry => entry.text)).toContain('Priya Nair sent Sam Ortiz to WO-0001 at Framing station.');
+    expect(framingOrder(switched)).toMatchObject({ assignee: 'sam' });
+  });
+
+  // Intent: the step is left to the person even when it is blocked at the moment they switch and offered again before
+  // the crew comes to it: here the restart approval, blocked by an open guard while the supervisor comes to the screen.
+  it('leaves a planned step to a person who switched in while it was blocked, once it is offered again', () => {
+    const crewBeside = (role: RoleId) => ROLES.filter(candidate => candidate !== role);
+    const sim = createSimulation(carPlant, { seed: 7, simulated: crewBeside('operator') });
+    expect(runUntil(sim, current => current.workOrders.some(order => order.station === 'framing' && order.state === 'verified'), 2 * 3600)).toBe(true);
+    const approval = pendingSteps(sim).find(step => step.action === 'approve-restart')!;
+    expect(sim.planned.has(stepKey(approval))).toBe(true);
+
+    expect(perform(sim, 'luis', 'open-guard', { station: 'framing' }).ok).toBe(true);
+    setSimulated(sim, crewBeside('supervisor'));
+    expect(perform(sim, 'dana', 'close-guard', { station: 'framing' }).ok).toBe(true);
+    advance(sim, sim.now + 10 * 60);
+
+    expect(framingOrder(sim).state).toBe('verified');
+    expect(pendingSteps(sim).map(step => stepKey(step))).toContain(stepKey(approval));
+    expect(sim.log.filter(entry => entry.station === 'framing' && entry.person === 'priya').map(entry => entry.text))
+      .toEqual(['Priya Nair sent Sam Ortiz to WO-0001 at Framing station.']);
+  });
+
   // Intent: two technicians at one station each finish their own repair, one after the other, and the station restarts
   // only once both repairs are tested, with one approval closing both work orders and their alarms. A test or an
   // approval is offered only once it can be taken.

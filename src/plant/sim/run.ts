@@ -44,7 +44,8 @@ export function perform(sim: Simulation, person: string, action: ActionId, targe
 }
 
 /** Changes which roles the simulation plays: crew steps planned for a role a person now plays are dropped, and the
- * crew plans the steps of the roles it took on. */
+ * crew plans the steps of the roles it took on. A planned step the person's new role may take is left to them when it
+ * comes due (performCrew), so switching back before then leaves it planned as it was. */
 export function setSimulated(sim: Simulation, roles: Iterable<RoleId>): void {
   sim.simulated = new Set(roles);
   const roleOf = (person: string) => sim.def.people.find(candidate => candidate.id === person)?.role;
