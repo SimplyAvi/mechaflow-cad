@@ -38,7 +38,8 @@ function worker(log: string[]) {
   return port as unknown as Worker;
 }
 
-describe('a print file of a part already being built', () => {
+// Each test builds a cuff in the real kernel once or twice, several seconds a build and more on a busy runner.
+describe('a print file of a part already being built', { timeout: 60_000 }, () => {
   it('of a full-length cuff saved straight after it is opened waits for that build and only meshes it', async () => {
     vi.stubGlobal('Worker', class {});
     const log: string[] = [];
