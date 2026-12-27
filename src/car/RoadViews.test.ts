@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { gearNumberX } from './RoadViews';
 
-/* A bug fixed in the drag step's gear chart: 5th's power peaks a few km/h past the car's top speed, so its number stood
- * on the dashed top speed line, and a 6th regeared nearly as short as 5th put its point and its number there as well.
- * These hold where a gear's number stands along the chart, by the sizes the chart draws:
- * - a digit at the chart's 12.5 px is about 8 px wide and its white halo adds 1.5 px a side, so a number is clear of a
- *   line when its middle is 5.5 px from it, and of another number when their middles are 11 px apart;
- * - 6th's point is 7 px in radius with a 1 px white rim, so a number is clear of it 13.5 px from its middle;
+/* The drag step's gear chart writes each gear's number over its power peak. 5th peaks a few km/h past the car's top
+ * speed, where the dashed top speed line stands, and a 6th regeared nearly as short as 5th brings its point and its
+ * number there too, so near the line the numbers step aside. These hold where a gear's number stands along the chart,
+ * by the sizes the chart draws. CLEAR's figures are those sizes rounded up, each a little stricter than the true one:
+ * - the chart's lettering is 11 px, a digit about 6.5 px wide, and its white halo adds 1.5 px a side, so a number is
+ *   clear of a line when its middle is 4.75 px from it (5.5 here), and of another number when their middles are 9.5 px
+ *   apart (11 here);
+ * - 6th's point is 7 px in radius with a 1 px white rim, so a number is clear of it 12.75 px from its middle (13.5);
  * - near 211 km/h the road takes 1.14 kW more for each km/h, which the wide chart draws at 2.8 px a kW and 1.62 px a
- *   km/h, 2 px up for each px across. The top of a number is 23.5 px above the crossing, where the road's curve has
- *   leaned 12 px to the right of the line, so to the right a number is clear only 17.5 px out. */
+ *   km/h, 2 px up for each px across. The top of 6th's number is about 22.5 px above the crossing, where the road's
+ *   curve has leaned 11.5 px to the right of the line, so to the right a number is clear 16.25 px out (17.5). */
 
 const LINE = 382;
 const CLEAR = { line: 5.5, road: 17.5, point: 13.5, number: 11 };

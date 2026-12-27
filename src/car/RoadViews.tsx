@@ -204,9 +204,10 @@ export const shortestSixth = (design: CarDesign): number => Math.round((design.d
 
 interface GearChartProps { car: RoadCar; map: EngineMap; tops: readonly (GearTop | null)[]; width: number; shown: Display; onPeak: (speedKmh: number) => void }
 
-/** The moved gear's point, and the room in px a gear's number keeps from the things it stands beside: from the top
- * speed's line, half a digit and its halo; from the middle of the moved gear's point, that and the point's radius; and
- * to the right of the line, where the road's curve leans as it climbs past the peaks, the reach of that curve as well. */
+/** The moved gear's point, and how far in px the middle of a gear's number keeps from what it stands beside. A digit of
+ * the chart's 11 px lettering reaches about 5 px from its middle with its halo. From the top speed's line it keeps 9;
+ * from the middle of the moved gear's point, the point's radius and 7; and to the right of the line 20, because the
+ * road's curve leans that way as it climbs past the peaks and is about 12 px out at the height of a number's top. */
 const POINT_RADIUS = 7, NUMBER_ROOM = 9, POINT_ROOM = POINT_RADIUS + 7, ROAD_ROOM = 20;
 
 /**
