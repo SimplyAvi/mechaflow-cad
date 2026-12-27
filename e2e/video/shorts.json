@@ -517,13 +517,13 @@
       {
         "id": "soap-finishing",
         "title": "Filtered, held and tested",
-        "narration": "A finished batch is pumped through a bag filter, and a vacuum deaerator takes the air out. Inline probes read its pH and viscosity. The batch is held until the quality lab releases it into the holding tanks. The lab checks the raw materials, the packaging and the water too. A rework tank takes back whatever has to be made again.",
+        "narration": "A finished batch is pumped through a bag filter, and the air is drawn out of it under vacuum. Inline probes read its pH and viscosity. The batch is held until the quality lab releases it into the holding tanks. The lab checks the raw materials, the packaging and the water too. A rework tank takes back whatever has to be made again.",
         "expected": "The transfer pump, bag filter, deaerator, inline probes and holding tanks are pointed at, then QC-371 quality lab's data sheet reads Checks raw materials, batches, packaging and water, and keeps retained samples, and the rework tank is pointed at last."
       },
       {
         "id": "soap-line",
         "title": "The packaging line",
-        "narration": "A feed pump sends the released soap to the packaging line. Empty bottles are stood up and blown clean with air, then filled and capped. The filler sets the line's pace, at a hundred and twenty bottles a minute. Each bottle is labelled, coded with its lot and date, weighed and checked by a camera. Good ones are packed twelve to a case, stacked on pallets, wrapped and labelled.",
+        "narration": "A feed pump sends the soap on to the packaging line. Empty bottles are stood up and blown clean with air, then filled and capped. The filler sets the line's pace, at a hundred and twenty bottles a minute. Each bottle is labelled, printed with its lot and date, weighed and checked by a camera. Good ones are packed twelve to a case, stacked on pallets, wrapped and labelled.",
         "expected": "FL-403 filler's data sheet reads Rotary net-weight filler, 24 heads, 120 bottles a minute, and the packaging line's machines from the unscrambler to the pallet labeller are pointed at in order."
       },
       {
@@ -552,7 +552,7 @@
       {
         "id": "soap-wear",
         "title": "Run until something needs you",
-        "narration": "Here's the soap plant at six in the morning, the start of a twelve hour shift. You're acting as Inés, one of the operators. Press Run until something needs you. The plant runs on by itself, and stops at nineteen minutes past six.",
+        "narration": "Here's the soap plant at six in the morning, the start of a twelve hour shift. You're acting as one of the operators, named at the top right. Press Run until something needs you. The plant runs on by itself, and stops at nineteen minutes past six.",
         "expected": "The soap plant opens at 06:00 with Inés Duarte, operator, acting; Run until something needs you stops the clock at 06:19 with Acknowledge A-0001 at P-361 feed to the filler as the next step."
       },
       {
@@ -570,7 +570,7 @@
       {
         "id": "soap-shelve",
         "title": "Shelve, or acknowledge",
-        "narration": "An operator can shelve an alarm for a while, but only with a reason, and for two hours at most. A shelved alarm comes back by itself. Inés acknowledges this one instead. Acknowledged isn't repaired, so the pump stays amber until the work's done.",
+        "narration": "An operator can shelve an alarm for a while, but only with a reason, and for two hours at most. A shelved alarm comes back by itself. The operator acknowledges this one instead. Acknowledged isn't repaired, so the pump stays amber until the work's done.",
         "expected": "The shelve form asks for a reason and minutes, 120 at most, and is cancelled; A-0001 reads Acknowledged by Inés Duarte at 06:19, and P-361's lamp is still amber."
       },
       {
@@ -582,19 +582,19 @@
       {
         "id": "soap-planned",
         "title": "Planned maintenance and the store",
-        "narration": "Below that, planned maintenance counts the hours or cycles each task has run since it was last done. The label heads' sensors are at ninety nine percent, so their calibration is nearly due. A due task raises a work order and an amber light, but no alarm. Last, the spare parts store has two bearing and seal sets.",
+        "narration": "Below that, each planned task counts the hours or cycles its machine has run since it was last done. The label heads' sensors are at ninety nine percent, so their calibration is nearly due. A due task raises a work order and an amber light, but no alarm. Last, the spare parts store has two bearing and seal sets.",
         "expected": "The planned maintenance table lists Calibrate the sensors on the front and back label heads at 99% used, and the spare parts store lists 2 bearing and seal sets."
       },
       {
         "id": "soap-work-order",
         "title": "The work order",
-        "narration": "On the Work orders tab, the pump's work order was planned from the warning. It names the likely cause, wear in the bearing and timing gear, and the part it'll take from the store. Every repair goes through the same steps, from reported to restart approved. Marta takes this one herself.",
+        "narration": "On the Work orders tab, the pump's work order was planned from the warning. It names the likely cause, a worn bearing and timing gear, and the part it'll take from the store. Every repair goes through the same steps, from reported to restart approved. Marta takes this one herself.",
         "expected": "WO-0001 reads Planned from a warning, P-361 filler feed pump: bearing and timing gear wear, and Spare part: bearing and seal set, 2 in the store, with its steps from Reported to Restart approved; Marta Lindqvist took WO-0001."
       },
       {
         "id": "soap-called",
         "title": "A sign a person notices",
-        "narration": "Not every sign comes from a sensor. As Inés again, open the mixer's station and ask for help. Pick what looks wrong, and say what you saw, here a knocking noise from the gearbox. Call maintenance, and it becomes a work order. Marta sees it on her list, called by Inés.",
+        "narration": "Not every sign comes from a sensor. Back as the operator, open the mixer's station and ask for help. Pick what looks wrong, and say what you saw, here a knocking noise from the gearbox. Call maintenance, and it becomes a work order. Marta sees it on her list, called by the operator.",
         "expected": "Inés Duarte called maintenance to A-321 agitator at M-321 main mixer with A knocking noise from the gearbox, and Marta Lindqvist's Work orders tab lists it as Called by Inés Duarte."
       }
     ]
@@ -611,7 +611,7 @@
       {
         "id": "soap-lock-holds",
         "title": "Nobody starts a locked machine",
-        "narration": "Switch to Inés, the operator, and open the pump's station. It says locked out, and there's no restart for her to press. Only the person whose lock is on can take it off.",
+        "narration": "Switch to the operator, and open the pump's station. It says locked out, and there's no restart for her to press. Only the person whose lock is on can take it off.",
         "expected": "As Inés Duarte, the P-361 station panel reads Locked out with no Restart button, and her next step offers nothing about the lock."
       },
       {
@@ -623,7 +623,7 @@
       {
         "id": "soap-handback",
         "title": "Handed back through three people",
-        "narration": "Run on, and two hours later the repair is done. Marta takes her lock off, and tests the pump, and it works. Its lamp turns blue, because it now waits for people. Inés signs it off as the operator. Then Owen, the shift supervisor, approves the restart, and the pump's green again.",
+        "narration": "Run on, and two hours later the repair is done. Marta takes her lock off, and tests the pump, and it works. Its lamp turns blue, because it now waits for people. The operator signs it off. Then Owen, the shift supervisor, approves the restart, and the pump's green again.",
         "expected": "Two hours on, Marta Lindqvist took the lock off and tested the pump, its lamp blue; Inés Duarte signed it off, Owen Clarke approved the restart, and the pump works with a green lamp."
       },
       {
