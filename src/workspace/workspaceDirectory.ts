@@ -1,4 +1,4 @@
-import { BrowserProjectDirectory } from '../precision/browserProjectDirectory';
+import { BrowserProjectDirectory, readTaken } from '../precision/browserProjectDirectory';
 import { DesktopProjectDirectory, type DesktopProjectBridge, type MovedWorkspace } from '../precision/desktopProjectDirectory';
 import { projectFolder } from '../precision/managedPaths';
 import { PROJECT_MANIFEST, type LayoutDirectory, type ProjectDirectory } from '../precision/projectDirectory';
@@ -50,7 +50,7 @@ class BrowserFolder implements ProjectDirectory {
 const isMissing = (error: unknown) => error instanceof DOMException && error.name === 'NotFoundError';
 
 async function copyFile(source: FileSystemFileHandle, to: FileSystemDirectoryHandle, name: string): Promise<void> {
-  const bytes = await (await source.getFile()).arrayBuffer();
+  const bytes = await readTaken(source, file => file.arrayBuffer());
   const writer = await (await to.getFileHandle(name, { create: true })).createWritable();
   try { await writer.write(bytes); await writer.close(); }
   catch (error) { await writer.abort().catch(() => {}); throw error; }

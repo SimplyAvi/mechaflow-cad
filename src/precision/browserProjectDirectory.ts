@@ -1,6 +1,22 @@
 import { MAX_FILE_BYTES, type LayoutDirectory, type ProjectDirectory } from './projectDirectory';
 import { layoutPath, projectPath } from './managedPaths';
 
+const READ_ATTEMPTS = 3;
+
+/** What `use` makes of the file `handle` holds now. Chromium refuses to read a file taken before the file was written
+ * again (NotReadableError), and reads take no lock, so any write of this origin can land in between; a write replaces
+ * the file whole, so taking the file again reads all of that write. Refused on every try, it is reported like any
+ * other read error. */
+export async function readTaken<T>(handle: FileSystemFileHandle, use: (file: File) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await use(await handle.getFile());
+    } catch (error) {
+      if (attempt === READ_ATTEMPTS || !(error instanceof DOMException && error.name === 'NotReadableError')) throw error;
+    }
+  }
+}
+
 /** Confined to one directory handle. No absolute path API or server endpoint. */
 export class BrowserProjectDirectory implements ProjectDirectory {
   /** `scope` tells apart directories that share a name, for the write lock. */
@@ -20,13 +36,14 @@ export class BrowserProjectDirectory implements ProjectDirectory {
       const handle = await directory.getFileHandle(name);
       const relative = await this.root.resolve(handle);
       if (!relative || relative.join('/') !== path) throw Error('File is outside the granted project capability.');
-      const file = await handle.getFile();
-      if (file.size > MAX_FILE_BYTES) throw Error('Project file exceeds 10 MB.');
-      // A browser makes the file when the writer opens and fills it when the writer closes, so a page that went away
-      // in between (a reload right after Save) leaves it empty. No project file is empty by design: this one was never
-      // written, and reading it so lets the next write take its place instead of refusing it as changed on disk.
-      if (file.size === 0) return null;
-      return new Uint8Array(await file.arrayBuffer());
+      return await readTaken(handle, async file => {
+        if (file.size > MAX_FILE_BYTES) throw Error('Project file exceeds 10 MB.');
+        // A browser makes the file when the writer opens and fills it when the writer closes, so a page that went away
+        // in between (a reload right after Save) leaves it empty. No project file is empty by design: this one was never
+        // written, and reading it so lets the next write take its place instead of refusing it as changed on disk.
+        if (file.size === 0) return null;
+        return new Uint8Array(await file.arrayBuffer());
+      });
     } catch (error) {
       if (error instanceof DOMException && error.name === 'NotFoundError') return null;
       throw error; // Permission and security errors are not missing-file successes.

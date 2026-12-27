@@ -67,7 +67,10 @@ export const STARTUP_SECONDS = 10;
  * 10.1 s and the shaft keyway and ring groove test 8.0 s, while the first three took 28.4 s; scaled by 42.6 / 28.4 to
  * the slowest runner, the two take 27 s. The seal grooves test (`e2e/seal-grooves.gate.ts`) took 17.5 s on a busy
  * laptop, the fastest of ten runs; times 1.8, that is 32 s. The two fittings tests (`e2e/fittings.gate.ts`) took 14 s
- * on a laptop; times 1.8, that is 26 s. They have a job of their own, since the first one has no room for them.
+ * on a laptop; times 1.8, that is 26 s. They have a job of their own, since the first one has no room for them. The
+ * two tests of files written while read (`e2e/written-while-read.gate.ts`) run in that job: over ten runs on a laptop
+ * the save test took 2.6 s to 2.8 s and the rename test 2.7 s to 2.9 s, and the slowest run seen of either was the save
+ * test's first run on a busier laptop, 4.6 s; times 1.8, that is 9 s for each.
  *
  * The two pin joint tests (`e2e/pin-joints.gate.ts`) have no CI run to measure yet: on a busy laptop the slowest runs
  * seen took 14.3 s and 13.8 s; times 1.8, that is 51 s. With them the first job would pass its share, so they run in
@@ -75,7 +78,7 @@ export const STARTUP_SECONDS = 10;
  */
 export const SLOW_FILES_SECONDS: Record<string, number> = {
   ratchet: 51 + 27 + 32,
-  fittings: 26,
+  fittings: 26 + 9 + 9,
   pins: 51,
 };
 
