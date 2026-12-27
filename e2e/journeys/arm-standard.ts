@@ -458,6 +458,17 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
   const slider = bar.getByRole('slider', { name: 'Moment of the activity' });
   for (const activity of activities) {
     const choice = bar.getByRole('group', { name: 'Activity' }).getByRole('button', { name: activity.label, exact: true });
+    // An activity of a second can be over before an assertion reads it, so the bar's button and moment are kept at each change.
+    if (motion) await page.evaluate(() => {
+      const bar = document.querySelector('[aria-label="Everyday activities"]')!;
+      const seen: { button: string; percent: number }[] = [];
+      const watch = new MutationObserver(() => seen.push({
+        button: bar.querySelector('.motion-bar-controls button')!.textContent!,
+        percent: Number(bar.querySelector('.activity-bar-time')!.textContent!.replace('%', '')),
+      }));
+      watch.observe(bar, { subtree: true, childList: true, characterData: true, attributes: true });
+      Object.assign(window, { activityPlayed: { seen, stop: () => watch.disconnect() } });
+    });
     await choice.click();
     await expect(choice).toHaveAttribute('aria-pressed', 'true');
     await expect(viewport).toHaveAttribute('data-activity-shown', activity.id);
@@ -465,9 +476,20 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
     else await expect(viewport).not.toHaveAttribute('data-surroundings');
     if (motion) {
       // Played from its start, it moves on through the motion and stops at its end, to be played again.
-      await expect(bar.getByRole('button', { name: 'Pause' })).toBeVisible();
       await expect(bar.getByRole('button', { name: 'Play again' })).toBeVisible({ timeout: 10_000 });
       await expect(viewport).toHaveAttribute('data-activity-share', '1.00');
+      const seen = await page.evaluate(() => {
+        const played = (window as unknown as { activityPlayed: { seen: { button: string; percent: number }[]; stop: () => void } }).activityPlayed;
+        played.stop();
+        return played.seen;
+      });
+      const played = seen.slice(seen.findIndex(moment => moment.button === 'Pause'));
+      expect(played[0], `${activity.label} starts from its start, to be paused`).toEqual({ button: 'Pause', percent: 0 });
+      expect(played.at(-1), `${activity.label} stops at its end`).toEqual({ button: 'Play again', percent: 100 });
+      const percents = played.map(moment => moment.percent);
+      expect(percents, `${activity.label} only moves on`).toEqual([...percents].sort((a, b) => a - b));
+      expect(percents.some(percent => percent > 0 && percent < 100), `${activity.label} goes through its motion`).toBe(true);
+      expect(played.every(moment => moment.button === 'Pause' || moment.percent === 100), `${activity.label} can be paused until its end`).toBe(true);
       await slider.fill(String(activity.furthest));
     } else await expect(bar.getByRole('button', { name: /^Play/ })).toHaveCount(0);
     await expect(viewport).toHaveAttribute('data-activity-share', activity.furthest.toFixed(2));
