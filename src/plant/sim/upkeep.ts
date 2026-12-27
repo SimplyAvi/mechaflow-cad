@@ -211,8 +211,8 @@ export function takePart(sim: Simulation, order: WorkOrder, person: string): boo
   }
   sim.stock[part] -= 1;
   order.partUsed = part;
-  order.history.push({ at: sim.now, text: `Took 1 ${spare.name.toLowerCase()} from the store; ${sim.stock[part]} left.`, person });
-  log(sim, { kind: 'stock', station: order.station, person, text: `1 ${spare.name.toLowerCase()} taken from the store for ${order.id}; ${sim.stock[part]} left.` });
+  order.history.push({ at: sim.now, text: `Took ${partCount(1, spare)} from the store; ${sim.stock[part]} left.`, person });
+  log(sim, { kind: 'stock', station: order.station, person, text: `${partCount(1, spare)} taken from the store for ${order.id}; ${sim.stock[part]} left.` });
   reorder(sim, spare);
   return true;
 }
@@ -226,19 +226,27 @@ export function orderPartFor(sim: Simulation, order: WorkOrder): void {
 export const arrivalOf = (sim: Simulation, part: string): Seconds | null =>
   sim.onOrder.filter(order => order.part === part).reduce<Seconds | null>((soonest, order) => (soonest === null || order.arrivesAt < soonest ? order.arrivesAt : soonest), null);
 
+/** A spare part's name inside a sentence; an initialism such as UV keeps its capitals. */
+export const partName = (spare: SpareDef): string =>
+  /^[A-Z]{2}/.test(spare.name) ? spare.name : spare.name[0].toLowerCase() + spare.name.slice(1);
+
+/** A count of a spare part: 1 seal kit, 4 suction cup sets. */
+export const partCount = (quantity: number, spare: SpareDef): string =>
+  `${quantity} ${quantity === 1 ? partName(spare) : partName(spare).replace(/(s|x|z|ch|sh)?$/, end => `${end}${end ? 'es' : 's'}`)}`;
+
 function reorder(sim: Simulation, spare: SpareDef): void {
   if ((sim.stock[spare.id] ?? 0) > spare.reorderAt || sim.onOrder.some(order => order.part === spare.id)) return;
   const arrivesAt = sim.now + spare.leadMinutes * 60;
   sim.onOrder.push({ part: spare.id, quantity: spare.orderQuantity, arrivesAt });
   schedule(sim, { at: arrivesAt, kind: 'restock', part: spare.id, quantity: spare.orderQuantity });
-  log(sim, { kind: 'stock', text: `${spare.orderQuantity} ${spare.name.toLowerCase()} ordered: ${sim.stock[spare.id] ?? 0} left, at or under the reorder level of ${spare.reorderAt}.` });
+  log(sim, { kind: 'stock', text: `${partCount(spare.orderQuantity, spare)} ordered: ${sim.stock[spare.id] ?? 0} left, at or under the reorder level of ${spare.reorderAt}.` });
 }
 
 export function restock(sim: Simulation, event: SimEvent): void {
   const spare = spareDef(sim, event.part!);
   sim.onOrder = sim.onOrder.filter(order => !(order.part === spare.id && order.arrivesAt === event.at));
   sim.stock[spare.id] = (sim.stock[spare.id] ?? 0) + event.quantity!;
-  log(sim, { kind: 'stock', text: `${event.quantity} ${spare.name.toLowerCase()} arrived; ${sim.stock[spare.id]} in the store.` });
+  log(sim, { kind: 'stock', text: `${partCount(event.quantity!, spare)} arrived; ${sim.stock[spare.id]} in the store.` });
 }
 
 /** Schedules each disturbance's next arrival, at a random time on the shift's clock. */

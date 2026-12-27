@@ -7,6 +7,8 @@ import { lemonadeUpkeep, upkeepShift } from '../../test/lemonadeUpkeep';
 import {
   advance, arrivalOf, causeTime, checkDefinition, createSimulation, downtimeByCause, pendingSteps, perform, plantFigures, ROLES, runUntil, stackLight, taskCounters, type PlantDefinition, type Simulation, type Target,
 } from './index';
+import type { SpareDef } from './model';
+import { partCount, partName } from './upkeep';
 
 const SHIFT = 8 * 3600;
 const TRAVEL = 240;
@@ -206,7 +208,7 @@ describe('a repair with people in the loop', () => {
     expect(arrivalOf(sim, 'valve-seal')).toBe(340 + 30 * 60);
     expect(sim.log.filter(entry => entry.kind === 'stock').map(entry => entry.text)).toEqual([
       `1 valve seal kit taken from the store for ${first.workOrder}; 0 left.`,
-      '2 valve seal kit ordered: 0 left, at or under the reorder level of 1.',
+      '2 valve seal kits ordered: 0 left, at or under the reorder level of 1.',
     ]);
     advance(sim, 1540);
     toService(sim, first);
@@ -222,6 +224,7 @@ describe('a repair with people in the loop', () => {
 
     advance(sim, 2140);
     expect(sim.stock['valve-seal']).toBe(2);
+    expect(sim.log.filter(entry => entry.kind === 'stock').at(-1)!.text).toBe('2 valve seal kits arrived; 2 in the store.');
     expect(perform(sim, 'cal', 'repair', second).ok).toBe(true);
     expect(sim.stock['valve-seal']).toBe(1);
     advance(sim, 3340);
@@ -233,6 +236,15 @@ describe('a repair with people in the loop', () => {
     expect(downtimeByCause(sim).find(entry => entry.cause === 'waiting-part')).toEqual({
       cause: 'waiting-part', seconds: 360, stations: [{ station: 'filler', name: 'Drum filler', seconds: 360 }],
     });
+  });
+
+  // Intent: requirement 5, the store's entries in the shift log read as English: a count above one takes the
+  // plural, and an initialism in a part's name keeps its capitals.
+  it('names a count of spare parts in the plural and keeps an initialism in a part name', () => {
+    const part = (name: string): SpareDef => ({ id: 'part', name, stock: 1, reorderAt: 0, orderQuantity: 1, leadMinutes: 60 });
+    expect([partCount(1, part('Valve seal kit')), partCount(4, part('Suction cup set')), partCount(2, part('Brush')), partCount(2, part('UV lamp'))])
+      .toEqual(['1 valve seal kit', '4 suction cup sets', '2 brushes', '2 UV lamps']);
+    expect(partName(part('UV lamp'))).toBe('UV lamp');
   });
 
   // Intent: requirement 5, the operator calls maintenance and holds a batch; each role does only its own part.

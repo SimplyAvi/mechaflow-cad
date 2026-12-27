@@ -103,7 +103,7 @@ describe('the feed pump\'s bearing through a shift', () => {
     expect(alarms.map(alarm => [alarm.priority, alarm.active])).toEqual([['low', false], ['medium', false]]);
     // Two sets were in the store and the reorder level is one: taking one orders two more.
     expect(day.stock['bearing-set']).toBe(1);
-    expect(day.log.filter(entry => entry.kind === 'stock').map(entry => entry.text)).toContain('2 bearing and seal set ordered: 1 left, at or under the reorder level of 1.');
+    expect(day.log.filter(entry => entry.kind === 'stock').map(entry => entry.text)).toContain('2 bearing and seal sets ordered: 1 left, at or under the reorder level of 1.');
     expect(order.partUsed).toBe('bearing-set');
   });
 

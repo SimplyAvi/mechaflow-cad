@@ -8,7 +8,7 @@ import { anyOf, can, rolesFor, type ActionId } from './roles';
 import type { Simulation, StationRun, WorkOrder, WorkOrderState } from './state';
 import { adjustProcess, advice, enterResults, heldBatch, rejectBatch, releaseBatch, reworkBatch, sampleBatch } from './quality';
 import { bypassInterlock, cleanSpill, closePermit, emergencyStop, issuePermit, openPermit, permitDefFor, permitFor, ppeRefusal, requestPermit, resetZone, startSpill, startUpset, tripApproval, tripRefusal, wearPpe, zoneWaiting } from './safety';
-import { arrivalOf, disturb, orderPartFor, partMissing, spareDef, takePart, workOf } from './upkeep';
+import { arrivalOf, disturb, orderPartFor, partCount, partMissing, partName, spareDef, takePart, workOf } from './upkeep';
 import { handOver } from './overview';
 
 export interface Target {
@@ -287,7 +287,7 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     const part = work.part ? spareDef(sim, work.part) : undefined;
     order.history.push({
       at: sim.now, person: person.id,
-      text: `Cause found: ${work.finding ?? work.name.toLowerCase()}${part ? ` It needs 1 ${part.name.toLowerCase()}; ${sim.stock[part.id] ?? 0} in the store.` : ''}`,
+      text: `Cause found: ${work.finding ?? work.name.toLowerCase()}${part ? ` It needs ${partCount(1, part)}; ${sim.stock[part.id] ?? 0} in the store.` : ''}`,
     });
     return done(sim, person, target, `found the cause at ${name(sim, target.station)}: ${work.finding ?? work.name.toLowerCase()}`);
   },
@@ -308,7 +308,7 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     if (!takePart(sim, order, person.id)) {
       const part = spareDef(sim, mode.repair.part!);
       const arrives = arrivalOf(sim, part.id);
-      return refuse(sim, person, target, `there is no ${part.name.toLowerCase()} in the store; ${arrives === null ? 'none is on order' : `more arrive in ${Math.ceil((arrives - sim.now) / 60)} min`}.`);
+      return refuse(sim, person, target, `there is no ${partName(part)} in the store; ${arrives === null ? 'none is on order' : `more arrive in ${Math.ceil((arrives - sim.now) / 60)} min`}.`);
     }
     const minutes = mode.repair.minutes;
     run.repair = { endsAt: sim.now + minutes * 60, person: person.id, workOrder: order.id };
