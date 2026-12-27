@@ -204,8 +204,15 @@ export const soapPlantShift: Journey = {
     },
     {
       id: 'soap-plant.release',
-      title: 'The quality inspector samples the held batch, finds its colour off at the laboratory\'s results 45 minutes later, sends it for rework, samples it again, and releases it into the holding tanks, where it waits for the feed pump\'s repair',
+      title: 'An operator sees the held batch and is told to ask quality; the quality inspector samples it, finds its colour off at the laboratory\'s results 45 minutes later, sends it for rework, samples it again, and releases it into the holding tanks, where it waits for the feed pump\'s repair',
       run: async ({ page, expect }) => {
+        // An operator sees the held batch and is told whom to ask, with no button to test or decide it.
+        await actAs(page, 'Inés Duarte, operator');
+        await tab(page, 'Quality').click();
+        const held = panel(page).getByRole('listitem', { name: 'Batch 0001' });
+        await expect(held).toContainText('Only quality tests and decides a batch. Ask a quality inspector.');
+        await expect(held.getByRole('button')).toHaveCount(0);
+        await actAs(page, 'Hana Sato, quality inspector');
         await sample(page).click();
         await expect(said(page, 'Hana Sato drew sample S-001 of Batch 0001 and sent it to the laboratory (results in 45 min).')).toBeVisible();
         // The batch stays held while the laboratory works: nothing offers a release before the results are in.
@@ -564,8 +571,9 @@ export const soapPlantShift: Journey = {
         await expect(downtime.locator('.plant-lost-value')).toHaveText(['6 h 7 min', '5 h 30 min', '3 h 49 min', '29 min', '26 min']);
         await expect(downtime).toContainText(/Waiting, with nothing wrong at the station itself: blocked \d+ h \d+ min, starved \d+ h \d+ min of station time\./);
 
-        await expect(panel(page).getByRole('status')).toHaveCount(0);
-        await expect(panel(page).locator('summary')).toHaveCount(0);
+        // The flood is over by the end of the shift: the alarm list says no flood and holds nothing back.
+        await expect(alarms(page).getByRole('status')).toHaveCount(0);
+        await expect(alarms(page).locator('summary')).toHaveCount(0);
         await tab(page, 'Work orders').click();
         // The capper's chuck inserts fell due at 1,500,000 cycles, and the task took the store's one set.
         const inserts = panel(page).getByRole('listitem', { name: 'WO-0011, FL-403 filler and CP-404 capper' });
@@ -599,9 +607,6 @@ export const soapPlantShift: Journey = {
         await panel(page).getByLabel('Code on the bottle').fill('L9999');
         await panel(page).getByRole('button', { name: 'Trace' }).click();
         await expect(panel(page).getByRole('status')).toHaveText('No bottle carries L9999.');
-        // An operator sees the batch and is told whom to ask, with no button to decide it.
-        await actAs(page, 'Inés Duarte, operator');
-        await expect(panel(page).getByRole('listitem', { name: 'Batch 0001' }).getByRole('button')).toHaveCount(0);
       },
     },
     {
