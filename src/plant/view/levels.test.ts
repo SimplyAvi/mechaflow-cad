@@ -2,7 +2,7 @@
  * the framing cell's robots and machines by group, its readings the most urgent first, and what its alarm means. */
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
-import { advance, createSimulation, runUntil } from '../sim';
+import { advance, createSimulation, perform, runUntil } from '../sim';
 import { alarmMeaning, cellGroups, readingsAt, shopOnly, spreadWords } from './levels';
 
 /** The car plant with nobody acting, at the framing station's clamp cylinder failure, 12 minutes into the shift, or a
@@ -13,8 +13,16 @@ const afterFramingFault = (seconds = 1) => {
   return sim;
 };
 
+/** The car plant with nobody acting, a minute into the shift, with a drill started at one station. */
+const drilled = (station: string, equipment: string, mode: string) => {
+  const sim = createSimulation(carPlant, { seed: 7, simulated: [] });
+  advance(sim, 60);
+  expect(perform(sim, 'ken', 'inject-fault', { station, equipment, mode }).ok).toBe(true);
+  return sim;
+};
+
 describe('a shop level', () => {
-  // Intent: the approved plant screen (option A) opens a shop's line from the plant map; it draws only that shop.
+  // Intent: a shop's level draws only that shop's line.
   it('keeps only the shop\'s own stations and area', () => {
     const shop = shopOnly(carPlant, 'body');
     expect(shop.areas.map(area => area.id)).toEqual(['body']);
@@ -123,5 +131,13 @@ describe('an alarm\'s meaning', () => {
     const meaning = alarmMeaning(sim, alarm);
     expect(meaning.cause).toBe('Wear: the electrode cap face diameter of the 16 spot welding robots is past its warning level of 7.4 mm.');
     expect(meaning.ifNobodyActs).toMatch(/^It makes some bad parts already, weak spot weld, and more the nearer it gets to its limit of 8 mm, about 4 h \d+ min of running away\.$/);
+  });
+
+  // Intent: what a stop costs counts every unit a cycle makes. The cylinder head foundry casts eight heads every
+  // 300 s, two in each of its four dies, so each hour it stands 12 cycles of 8, 96 heads, are not made.
+  it('counts every casting a cycle makes in what a stop costs each hour', () => {
+    const sim = drilled('head-castings', 'core-setters', 'grip');
+    const alarm = sim.alarms.find(candidate => candidate.station === 'head-castings')!;
+    expect(alarmMeaning(sim, alarm).ifNobodyActs).toMatch(/ Each hour it stands, about 96 cylinder head castings are not made here\.$/);
   });
 });

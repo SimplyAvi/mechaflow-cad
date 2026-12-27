@@ -141,7 +141,9 @@ export function plural(name: string): string {
 export function alarmMeaning(sim: Simulation, alarm: Alarm): { cause: string; ifNobodyActs: string } {
   const station = sim.def.stations.find(candidate => candidate.id === alarm.station)!;
   const run = sim.stations[alarm.station];
-  const perHour = Math.round(3600 / station.cycleSeconds);
+  // A counted output makes `make` units a cycle (engine.ts makeUnits); a measured one makes one batch of that amount.
+  const counted = sim.def.buffers.find(buffer => buffer.id === station.output.buffer)?.measure === 'count';
+  const perHour = Math.round((3600 / station.cycleSeconds) * (counted ? station.output.make : 1));
   const lost = `Each hour it stands, about ${perHour} ${plural(station.output.unitName)} are not made here.`;
   const order = alarm.workOrder ? sim.workOrders.find(item => item.id === alarm.workOrder) : undefined;
   if (alarm.kind === 'warning' && order) {
