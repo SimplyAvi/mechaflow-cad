@@ -4,12 +4,15 @@
  * source of their own, seeded from the run's seed and the batch's number, so they never move the failures and
  * defects the main source draws, and a batch is always the same batch for a seed. */
 import { clearAlarm, level, log, raiseAlarm, schedule, stationDef, takeFromBuffer, unload } from './engine';
-import type { BatchCheckDef, BatchQc, ChartDef, Result } from './assurance';
+import type { BatchCheckDef, BatchQc, BatchTrimDef, ChartDef, Result } from './assurance';
 import type { PersonDef } from './model';
 import { seeded, type Random } from './random';
 import type { BatchRecord, Simulation, Unit } from './state';
 
 const gauss = (random: Random): number => Math.sqrt(-2 * Math.log(1 - random.next())) * Math.cos(2 * Math.PI * random.next());
+
+/** A test's name inside a sentence: its first letter is lower case, so "pH" stays as it is. */
+const inSentence = (text: string): string => text[0].toLowerCase() + text.slice(1);
 
 const plan = (sim: Simulation) => sim.def.assurance?.batch;
 
@@ -45,14 +48,36 @@ export const within = (check: BatchCheckDef, value: number): boolean =>
 
 const failing = (sim: Simulation, qc: BatchQc): Result[] => (qc.results ?? []).filter(result => result.verdict === 'fail');
 
+/** The correction a failed result calls for, or null when that side of that test has none and the batch can only be rejected. */
+export function correctionFor(sim: Simulation, result: Result): BatchTrimDef | null {
+  const check = checkOf(sim, result.check);
+  if (check.fix === 'reject') return null;
+  const side = check.low !== undefined && result.value < check.low ? check.fix.below : check.fix.above;
+  return plan(sim)!.trims.find(trim => trim.id === side) ?? null;
+}
+
+/** The corrections a batch's failed results call for, one per correction however many tests it mends, with whether the buffers hold enough. */
+export function reworkPlan(sim: Simulation, qc: BatchQc): { trims: BatchTrimDef[]; unfixable: Result | null; short: BatchTrimDef | null } {
+  const trims: BatchTrimDef[] = [];
+  for (const result of failing(sim, qc)) {
+    const trim = correctionFor(sim, result);
+    if (!trim) return { trims, unfixable: result, short: null };
+    if (!trims.includes(trim)) trims.push(trim);
+  }
+  const need: Record<string, number> = {};
+  for (const trim of trims) need[trim.buffer] = (need[trim.buffer] ?? 0) + trim.quantity;
+  return { trims, unfixable: null, short: trims.find(trim => level(sim, trim.buffer) < need[trim.buffer]) ?? null };
+}
+
 /** What a set of results calls for: release, rework, or reject when anything failed that no correction can fix. */
 export function advice(sim: Simulation, qc: BatchQc): 'release' | 'rework' | 'reject' | null {
   if (qc.status !== 'results') return null;
   const bad = failing(sim, qc);
   if (!bad.length) return 'release';
   const quality = plan(sim)!;
-  if (bad.some(result => checkOf(sim, result.check).fix === 'reject') || qc.rounds >= quality.maxRounds) return 'reject';
-  return level(sim, quality.trim.buffer) >= quality.trim.quantity ? 'rework' : 'reject';
+  if (qc.rounds >= quality.maxRounds) return 'reject';
+  const fix = reworkPlan(sim, qc);
+  return fix.unfixable || fix.short ? 'reject' : 'rework';
 }
 
 type Outcome = { ok: true; text: string } | { ok: false; reason: string };
@@ -88,7 +113,7 @@ export function enterResults(sim: Simulation, person: PersonDef, station: string
   });
   qc.enteredBy = person.id;
   qc.status = 'results';
-  const bad = failing(sim, qc).map(result => checkOf(sim, result.check).name.toLowerCase());
+  const bad = failing(sim, qc).map(result => inSentence(checkOf(sim, result.check).name));
   return { ok: true, text: bad.length ? `entered the results for ${qc.batch}: ${bad.join(' and ')} outside the limits.` : `entered the results for ${qc.batch}: every test is inside its limits.` };
 }
 
@@ -99,13 +124,13 @@ export function releaseBatch(sim: Simulation, person: PersonDef, station: string
   if (!qc) return no('nothing is held here.');
   if (qc.status !== 'results') return no(qc.status === 'in-lab' ? `${qc.batch} waits for the laboratory's results; it cannot be released unseen.` : `${qc.batch} has not been sampled; take a sample first.`);
   const bad = failing(sim, qc);
-  if (bad.length) return no(`${qc.batch} failed ${bad.map(result => checkOf(sim, result.check).name.toLowerCase()).join(' and ')}; rework or reject it. A failed batch is never released.`);
+  if (bad.length) return no(`${qc.batch} failed ${bad.map(result => inSentence(checkOf(sim, result.check).name)).join(' and ')}; rework or reject it. A failed batch is never released.`);
   qc.status = 'released';
   qc.decided = { action: 'release', by: person.id, at: sim.now, reason };
   sim.stations[station].held = false;
   for (const alarm of heldAlarms(sim, station)) clearAlarm(sim, alarm);
   unload(sim, station);
-  return { ok: true, text: `released ${qc.batch} to the holding tanks: ${reason}` };
+  return { ok: true, text: `released ${qc.batch} to ${sim.def.assurance!.words.released}: ${reason}` };
 }
 
 export function reworkBatch(sim: Simulation, person: PersonDef, station: string, reason: string): Outcome {
@@ -115,20 +140,31 @@ export function reworkBatch(sim: Simulation, person: PersonDef, station: string,
   if (qc.status !== 'results') return no(`${qc.batch} has no results to decide on.`);
   const bad = failing(sim, qc);
   if (!bad.length) return no(`${qc.batch} passed every test; release it.`);
-  if (bad.some(result => checkOf(sim, result.check).fix === 'reject')) return no(`${checkOf(sim, bad.find(result => checkOf(sim, result.check).fix === 'reject')!.check).name} cannot be corrected: reject the batch.`);
+  const failedNames = failedChecks(sim, qc).map(check => inSentence(check.name)).join(' and ');
+  const fix = reworkPlan(sim, qc);
+  if (fix.unfixable) {
+    const check = checkOf(sim, fix.unfixable.check);
+    return no(`${check.name} read ${fix.unfixable.value}${check.unit ? ` ${check.unit}` : ''}, which no correction here mends: reject the batch.`);
+  }
   if (qc.rounds >= quality.maxRounds) return no(`${qc.batch} was reworked ${qc.rounds} times already: reject it.`);
-  const { buffer, quantity, what } = quality.trim;
-  if (level(sim, buffer) < quantity) return no(`there is not ${quantity} kg of ${what} to correct it with.`);
+  if (fix.short) return no(`there is not ${fix.short.quantity} kg of ${fix.short.what} to correct it with.`);
   const unit = sim.stations[station].out.find(item => !item.side)!.unit;
-  const taken = takeFromBuffer(sim, buffer, quantity);
-  unit.quantity += taken.reduce((sum, item) => sum + item.quantity, 0);
+  const record = sim.batches.find(candidate => candidate.made === unit.name);
+  for (const trim of fix.trims) {
+    for (const lot of takeFromBuffer(sim, trim.buffer, trim.quantity)) {
+      unit.quantity += lot.quantity;
+      // The correction's own lot goes onto the batch's record, so a trace reaches it.
+      if (record) record.lots[lot.name] = (record.lots[lot.name] ?? 0) + lot.quantity;
+    }
+  }
   for (const result of bad) qc.truth[result.check] = checkOf(sim, result.check).mean;
   qc.rounds += 1;
   qc.status = 'quarantined';
   qc.sample = null;
   qc.results = null;
   qc.decided = null;
-  return { ok: true, text: `sent ${qc.batch} for rework: ${quantity} kg of ${what} stirred in; it is sampled again. ${reason}` };
+  const added = fix.trims.map(trim => `${trim.quantity} kg of ${trim.what}`).join(' and ');
+  return { ok: true, text: `sent ${qc.batch} for rework: ${added} stirred in; it is sampled again. ${reason || `It failed ${failedNames}.`}` };
 }
 
 export function rejectBatch(sim: Simulation, person: PersonDef, station: string, reason: string): Outcome {
@@ -147,7 +183,8 @@ export function rejectBatch(sim: Simulation, person: PersonDef, station: string,
   run.held = false;
   for (const alarm of heldAlarms(sim, station)) clearAlarm(sim, alarm);
   unload(sim, station);
-  return { ok: true, text: `rejected ${qc.batch}: ${unit.quantity.toLocaleString('en-US')} kg go to ${stationName(sim, quality.reject)}. ${reason}` };
+  const why = reason || `It failed ${failedChecks(sim, qc).map(check => inSentence(check.name)).join(' and ')}.`;
+  return { ok: true, text: `rejected ${qc.batch}: ${unit.quantity.toLocaleString('en-US')} kg go to ${stationName(sim, quality.reject)}. ${why}` };
 }
 
 const stationName = (sim: Simulation, buffer: string): string => sim.def.buffers.find(item => item.id === buffer)?.name ?? buffer;
@@ -214,7 +251,7 @@ export function chartEvent(sim: Simulation): void {
     raiseAlarm(sim, {
       station: chart.station, priority: 'medium', kind: 'warning',
       text: `${chart.name}: ${rule.name.toLowerCase()} (mean ${mean.toFixed(2)} ${chart.unit}, target ${chart.target}).`,
-      next: 'An operator checks the filling heads and adjusts the fill.',
+      next: `An operator checks ${sim.def.assurance!.words.adjusts} and adjusts the process.`,
     });
     log(sim, { kind: 'warning', station: chart.station, text: `${chart.name}: rule broken: ${rule.name.toLowerCase()}.` });
   }
@@ -231,7 +268,7 @@ export function adjustProcess(sim: Simulation): Outcome {
   sim.quality.chartOffset = 0;
   for (const alarm of alarms) clearAlarm(sim, alarm);
   // A rule that breaks on a mean that is on target is a false signal, which the chart gives about once a shift.
-  if (on) return { ok: true, text: `checked the filling heads at ${stationDef(sim, chart.station).name}: the mean is on target, so the signal was a false one and nothing needed adjusting.` };
+  if (on) return { ok: true, text: `checked ${sim.def.assurance!.words.adjusts} at ${stationDef(sim, chart.station).name}: the mean is on target, so the signal was a false one and nothing needed adjusting.` };
   return { ok: true, text: `adjusted the fill at ${stationDef(sim, chart.station).name}: the mean was ${was >= 0 ? '+' : ''}${was.toFixed(2)} ${chart.unit} off and is on target again.` };
 }
 

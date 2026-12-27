@@ -7,7 +7,7 @@ import type { PersonDef, RoleId, Seconds } from './model';
 import { anyOf, can, rolesFor, type ActionId } from './roles';
 import type { Simulation, StationRun, WorkOrder, WorkOrderState } from './state';
 import { adjustProcess, advice, enterResults, heldBatch, rejectBatch, releaseBatch, reworkBatch, sampleBatch } from './quality';
-import { bypassInterlock, cleanSpill, closePermit, emergencyStop, issuePermit, openPermit, permitDefFor, permitFor, ppeRefusal, requestPermit, resetZone, startSpill, startUpset, tripRefusal, wearPpe, zoneWaiting } from './safety';
+import { bypassInterlock, cleanSpill, closePermit, emergencyStop, issuePermit, openPermit, permitDefFor, permitFor, ppeRefusal, requestPermit, resetZone, startSpill, startUpset, tripApproval, tripRefusal, wearPpe, zoneWaiting } from './safety';
 import { arrivalOf, disturb, orderPartFor, partMissing, spareDef, takePart, workOf } from './upkeep';
 
 export interface Target {
@@ -141,6 +141,23 @@ const verbs: Readonly<Record<ActionId, string>> = {
 };
 
 type Handler = (sim: Simulation, person: PersonDef, run: StationRun, target: Target) => Outcome;
+
+/** What a restart finishes at one station: the stop, the trip, a cleared jam's work order and the alarms that went with them. */
+function restartStation(sim: Simulation, person: PersonDef, id: string): void {
+  const run = sim.stations[id];
+  run.needsRestart = false;
+  run.estop = null;
+  run.tripped = null;
+  run.tripApproved = false;
+  const jam = sim.workOrders.find(order => order.station === id && order.kind === 'jam' && order.state === 'repaired');
+  if (jam) {
+    jam.state = 'closed';
+    jam.closedAt = sim.now;
+    jam.history.push({ at: sim.now, text: 'Restarted.', person: person.id });
+  }
+  for (const alarm of sim.alarms.filter(candidate => candidate.station === id && candidate.active && (candidate.kind === 'safety' || candidate.kind === 'trip' || (jam !== undefined && candidate.workOrder === jam.id)))) clearAlarm(sim, alarm);
+  resume(sim, id);
+}
 
 const handlers: Readonly<Record<ActionId, Handler>> = {
   acknowledge(sim, person, _run, target) {
@@ -348,6 +365,14 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
   },
 
   'approve-restart'(sim, person, run, target) {
+    const approver = tripApproval(sim, target.station);
+    if (approver) {
+      if (person.role !== approver) return refuse(sim, person, target, `${name(sim, target.station)} tripped: ${anyOf([approver])} approves its restart.`);
+      const hot = tripRefusal(sim, target.station);
+      if (hot) return refuse(sim, person, target, hot);
+      run.tripApproved = true;
+      return done(sim, person, target, `approved the restart of ${name(sim, target.station)} after its trip; an operator restarts it.`);
+    }
     const order = orderOf(sim, target);
     if (!order || !run.awaitingApproval) return refuse(sim, person, target, 'nothing here waits for a restart approval.');
     if (run.locks.length) return refuse(sim, person, target, `a lock is still on ${name(sim, target.station)}: nobody restarts a machine someone has locked out.`);
@@ -435,29 +460,12 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (!run.needsRestart) return refuse(sim, person, target, 'it is not waiting for a restart.');
     const hot = tripRefusal(sim, target.station);
     if (hot) return refuse(sim, person, target, hot);
-    const tripped = stationDef(sim, target.station).readings?.find(reading => reading.id === run.tripped);
-    if (tripped?.restartBy && person.role !== tripped.restartBy) {
-      return refuse(sim, person, target, `${tripped.name} tripped this station: ${anyOf([tripped.restartBy])} approves the restart.`);
-    }
-    const others = zoneWaiting(sim, run).filter(other => !other.fault && !other.locks.length && !other.awaitingApproval && !other.guardOpen);
-    run.needsRestart = false;
-    run.estop = null;
-    run.tripped = null;
-    for (const other of others) {
-      other.needsRestart = false;
-      other.estop = null;
-      resume(sim, other.id);
-      for (const alarm of sim.alarms.filter(candidate => candidate.station === other.id && candidate.active && candidate.kind === 'safety')) clearAlarm(sim, alarm);
-    }
-    const jam = sim.workOrders.find(order => order.station === target.station && order.kind === 'jam' && order.state === 'repaired');
-    if (jam) {
-      jam.state = 'closed';
-      jam.closedAt = sim.now;
-      jam.history.push({ at: sim.now, text: 'Restarted.', person: person.id, stage: 'restarted' });
-    }
-    for (const alarm of sim.alarms.filter(candidate => candidate.station === target.station && candidate.active && (candidate.kind === 'safety' || candidate.kind === 'trip' || (jam !== undefined && candidate.workOrder === jam.id)))) clearAlarm(sim, alarm);
+    const approver = tripApproval(sim, target.station);
+    if (approver) return refuse(sim, person, target, `${name(sim, target.station)} tripped: ${anyOf([approver])} approves the restart first.`);
+    // A station that tripped keeps its own trip: the restart of a stopped zone brings back only the stations that wait for nothing else.
+    const others = zoneWaiting(sim, run).filter(other => !other.fault && !other.locks.length && !other.awaitingApproval && !other.guardOpen && !other.tripped);
+    for (const id of [target.station, ...others.map(other => other.id)]) restartStation(sim, person, id);
     const outcome = done(sim, person, target, `restarted ${name(sim, target.station)}.`);
-    resume(sim, target.station);
     refreshAll(sim);
     return outcome;
   },
@@ -480,7 +488,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
 
   'release-hold'(sim, person, run, target) {
     if (!run.held) return refuse(sim, person, target, 'nothing is held here.');
-    if (sim.def.assurance?.batch?.station === target.station) {
+    if (heldBatch(sim, target.station)) {
       const released = releaseBatch(sim, person, target.station, target.reason?.trim() || 'every test is inside its limits.');
       return released.ok ? done(sim, person, target, released.text) : refuse(sim, person, target, released.reason);
     }
@@ -678,7 +686,7 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
         // Offered once the laboratory has finished, so a run that waits for a person stops when the results are in.
         if (qc.sample!.readyAt <= sim.now) steps.push({ action: 'enter-results', target, roles: rolesFor('enter-results'), text: `Enter the laboratory's results for ${qc.batch}`, after: 60 });
       }
-      else if (now === 'release') steps.push({ action: 'release-hold', target, roles: rolesFor('release-hold'), text: `Release ${qc.batch} to the holding tanks`, after: times.approve });
+      else if (now === 'release') steps.push({ action: 'release-hold', target, roles: rolesFor('release-hold'), text: `Release ${qc.batch} to ${sim.def.assurance!.words.released}`, after: times.approve });
       else if (now === 'rework') steps.push({ action: 'rework-batch', target, roles: rolesFor('rework-batch'), text: `Send ${qc.batch} for rework`, after: times.approve });
       else if (now === 'reject') steps.push({ action: 'reject-batch', target, roles: rolesFor('reject-batch'), text: `Reject ${qc.batch}`, after: times.approve });
     } else if (run.held) steps.push({ action: 'release-hold', target, roles: rolesFor('release-hold'), text: `Test and release the held work at ${def.name}`, after: times.release });
@@ -692,7 +700,14 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
     }
     if (run.guardOpen) steps.push({ action: 'close-guard', target, roles: rolesFor('reset'), text: `Close the guard at ${def.name}`, after: times.reset });
     else if (run.safetyLatched) steps.push({ action: 'reset', target, roles: rolesFor('reset'), text: `Reset the safety stop at ${def.name}`, after: times.reset });
-    else if (run.needsRestart && !run.awaitingApproval && !tripRefusal(sim, def.id)) steps.push({ action: 'restart', target, roles: restartRoles(sim, def.id), text: `Restart ${def.name}`, after: times.reset });
+    else if (run.needsRestart && !run.awaitingApproval && !tripRefusal(sim, def.id)) {
+      const approver = tripApproval(sim, def.id);
+      if (approver) steps.push({ action: 'approve-restart', target, roles: [approver], text: `Approve the restart of ${def.name} after its trip`, after: times.approve });
+      else steps.push({ action: 'restart', target, roles: rolesFor('restart'), text: `Restart ${def.name}`, after: times.reset });
+    }
+  }
+  for (const permit of sim.safety.permits.filter(item => item.def === 'interlock-bypass' && item.issuedBy === null && item.closedAt === null)) {
+    steps.push({ action: 'issue-permit', target: { station: permit.station, permit: permit.id }, roles: rolesFor('issue-permit'), text: `Sign bypass ${permit.id} at ${name(sim, permit.station)}`, after: times.approve });
   }
   for (const spill of sim.safety.spills.filter(item => item.cleanedAt === null)) {
     steps.push({ action: 'clean-spill', target: { station: spill.station }, roles: rolesFor('clean-spill'), text: `Clean up spill ${spill.id} at ${name(sim, spill.station)}`, after: 300 });
@@ -703,12 +718,6 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
   }
   return steps;
 }
-
-/** Who may restart a station that tripped on a reading, or stopped for another reason. */
-const restartRoles = (sim: Simulation, station: string): readonly RoleId[] => {
-  const tripped = stationDef(sim, station).readings?.find(reading => reading.id === sim.stations[station].tripped);
-  return tripped?.restartBy ? [tripped.restartBy] : rolesFor('restart');
-};
 
 /** Whether a step waits for the person at the screen: theirs by name, or one their role may take. */
 export function waitsForPerson(sim: Simulation, step: PendingStep): boolean {

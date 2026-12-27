@@ -107,7 +107,7 @@ const allowed: Readonly<Record<ActionId, readonly RoleId[]>> = {
   // A permit is signed by someone who is not doing the work; a bypass of an interlock only by the shift supervisor.
   'issue-permit': ['supervisor'],
   'close-permit': ['maintenance', 'supervisor'],
-  'bypass-interlock': ['supervisor'],
+  'bypass-interlock': ['operator', 'team-leader', 'maintenance'],
   'inject-fault': ['engineer'],
 };
 

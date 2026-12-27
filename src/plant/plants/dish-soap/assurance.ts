@@ -19,19 +19,25 @@ const FILL_SIGNAL = 'filling-heads/nozzle-valve-seal-wear';
 
 export const assurance: AssuranceDef = {
   startDate: '2027-01-04',
+  words: { item: 'bottle', items: 'bottles', released: 'the holding tanks', next: 'the filler', adjusts: 'the filling heads', adjusted: 'the filler' },
   bypassMinutes: 30,
   batch: {
     station: 'transfer',
     labMinutes: 45,
     reject: 'off-spec',
-    trim: { buffer: 'tk-131', quantity: 40, what: '25% brine' },
+    trims: [
+      { id: 'brine', buffer: 'tk-131', quantity: 40, what: '25% brine' },
+      { id: 'water', buffer: 'tk-205', quantity: 40, what: 'purified water' },
+      { id: 'citric', buffer: 'tk-124', quantity: 10, what: 'citric acid solution' },
+      { id: 'dye', buffer: 'tk-122', quantity: 5, what: '1% dye solution' },
+    ],
     maxRounds: 2,
     checks: [
-      { id: 'viscosity', name: 'Viscosity', unit: 'mPa·s', low: 800, high: 1200, mean: 1000, sd: 100, fix: 'rework', method: 'Brookfield RT, spindle 31, at 20 °C', basis: SPEC('800 to 1,200 mPa·s at 20 °C, the plant\'s range inside the 300 to 2,000 of US11884898; the spread between batches is an estimate.') },
-      { id: 'ph', name: 'pH, neat', unit: '', low: 6.5, high: 8, mean: 7.2, sd: 0.35, fix: 'rework', method: 'pH meter at 20 °C', basis: SPEC('6.5 to 8.0, an estimate inside the standard\'s range; the spread is an estimate.') },
-      { id: 'active', name: 'Anionic active matter', unit: '%', low: 20, high: 21.6, mean: 20.8, sd: 0.4, fix: 'rework', method: 'ISO 2271 two-phase titration', basis: SPEC('20.0 to 21.6%, target 20.8%, from the recipe; the spread is an estimate.') },
-      { id: 'salt', name: 'Sodium chloride', unit: '%', low: 1.1, high: 1.4, mean: 1.25, sd: 0.08, fix: 'rework', method: 'Chloride titration', basis: estimate('Estimate: 1.10 to 1.40%, inside the 0.05 to 2% of US11884898.') },
-      { id: 'colour', name: 'Colour and fragrance against the standard', unit: 'of 10', low: 8, mean: 9.3, sd: 0.6, fix: 'rework', method: 'Panel against the retained standard, neat and at 60 °C', basis: SPEC('Match the retained standard; the 0 to 10 score is the plant\'s own scale (estimate).') },
+      { id: 'viscosity', name: 'Viscosity', unit: 'mPa·s', low: 800, high: 1200, mean: 1000, sd: 100, fix: { below: 'brine', above: 'water' }, method: 'Brookfield RT, spindle 31, at 20 °C', basis: SPEC('800 to 1,200 mPa·s at 20 °C, the plant\'s range inside the 300 to 2,000 of US11884898; the spread between batches is an estimate.') },
+      { id: 'ph', name: 'pH, neat', unit: '', low: 6.5, high: 8, mean: 7.2, sd: 0.35, fix: { above: 'citric' }, method: 'pH meter at 20 °C', basis: SPEC('6.5 to 8.0, an estimate inside the standard\'s range; the spread is an estimate.') },
+      { id: 'active', name: 'Anionic active matter', unit: '%', low: 20, high: 21.6, mean: 20.8, sd: 0.4, fix: { above: 'water' }, method: 'ISO 2271 two-phase titration', basis: SPEC('20.0 to 21.6%, target 20.8%, from the recipe; the spread is an estimate.') },
+      { id: 'salt', name: 'Sodium chloride', unit: '%', low: 1.1, high: 1.4, mean: 1.25, sd: 0.08, fix: { below: 'brine', above: 'water' }, method: 'Chloride titration', basis: estimate('Estimate: 1.10 to 1.40%, inside the 0.05 to 2% of US11884898.') },
+      { id: 'colour', name: 'Colour and fragrance against the standard', unit: 'of 10', low: 8, mean: 9.3, sd: 0.6, fix: { below: 'dye' }, method: 'Panel against the retained standard, neat and at 60 °C', basis: SPEC('Match the retained standard; the 0 to 10 score is the plant\'s own scale (estimate).') },
       { id: 'microbes', name: 'Microbial count', unit: 'CFU/g', high: 100, mean: 12, sd: 28, fix: 'reject', method: 'Plate count', basis: citeEstimate('iso17516', 'Under 100 CFU/g: the tighter of ISO 17516\'s two limits; a contaminated batch is not reworked.') },
     ],
   },
@@ -96,7 +102,7 @@ const readings: Record<string, ReadingDef[]> = {
   reactor: [{
     id: 'tt-311b', name: 'R-311 temperature', unit: '°C',
     of: { kind: 'temperature', startC: 25, riseC: 18, phase: 'dose-acid', cooledShare: 0.45, coolWith: 'chiller' },
-    high: 35, highHigh: 40, upset: { name: 'Loss of cooling while the acid is dosed', perMinute: 2 }, restartBy: 'supervisor',
+    high: 35, highHigh: 40, upset: { name: 'Loss of cooling while the acid is dosed', perMinute: 2 }, approvedBy: 'supervisor',
     basis: cite('hse-reaction', 'The controller slows the acid above 35 °C and an independent sensor trips it at 40 °C; the premix warms about 18 K without cooling and 45% of that with it (estimate).'),
   }],
 };

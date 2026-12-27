@@ -14,11 +14,21 @@ export interface BatchCheckDef {
   /** What a batch reads on average and how far batches differ from each other (one standard deviation). */
   mean: number;
   sd: number;
-  /** What a result outside its limits calls for: a correction to the batch, or throwing it away. */
-  fix: 'rework' | 'reject';
+  /** What a result outside its limits calls for: the correction (a trim of the batch's list) for each side, or throwing it away.
+   * A side with no correction means the batch cannot be mended that way and is rejected. */
+  fix: 'reject' | { below?: string; above?: string };
   /** What the test is done with, in a few words. */
   method: string;
   basis: Basis;
+}
+
+/** One correction to a batch that failed a test: a measure of something stirred in. */
+export interface BatchTrimDef {
+  id: string;
+  buffer: string;
+  quantity: number;
+  /** What it is, for a line on a screen. */
+  what: string;
 }
 
 /** The tests a batch passes before it leaves the station that made it, and where it goes when it does not pass. */
@@ -30,8 +40,8 @@ export interface BatchQualityDef {
   labMinutes: number;
   /** The buffer a rejected batch goes to. */
   reject: string;
-  /** A reworked batch is corrected by adding this much from a buffer, which is taken from it, so the balance holds. */
-  trim: { buffer: string; quantity: number; what: string };
+  /** The corrections a reworked batch can be given: each adds this much from a buffer, which is taken from it, so the balance holds. */
+  trims: BatchTrimDef[];
   /** A batch is reworked this many times at most before it is rejected. */
   maxRounds: number;
 }
@@ -79,8 +89,8 @@ export interface ReadingDef {
   highHigh: number;
   /** A fault a drill can start that pushes the reading up: a valve that passes, a loss of cooling. */
   upset?: { name: string; perMinute: number };
-  /** The role that restarts the station after it trips on this reading, where it is not an operator's call. */
-  restartBy?: RoleId;
+  /** The role that approves the restart after a trip on this reading; the operator restarts once it has. */
+  approvedBy?: RoleId;
   basis: Basis;
 }
 
@@ -127,6 +137,19 @@ export interface PermitDef {
   basis: Basis;
 }
 
+/** What a plant calls the things the layer's lines and screens mention. */
+export interface AssuranceWords {
+  /** One finished unit that carries a code, and many of them. */
+  item: string;
+  items: string;
+  /** Where a released batch goes, and the station after the tested one, as a person says them. */
+  released: string;
+  next: string;
+  /** What an operator checks, and what they adjust, when the chart signals. */
+  adjusts: string;
+  adjusted: string;
+}
+
 export interface AssuranceDef {
   batch?: BatchQualityDef;
   chart?: ChartDef;
@@ -134,7 +157,9 @@ export interface AssuranceDef {
   spills?: SpillDef[];
   permits?: PermitDef[];
   /** The date the shift starts on, for the dates a unit is coded with. */
-  startDate?: string;
+  startDate: string;
+  /** The plant's own words for the things the quality and safety screens name. */
+  words: AssuranceWords;
   /** The longest an interlock bypass lasts, in minutes. */
   bypassMinutes?: number;
 }
@@ -183,8 +208,9 @@ export interface Permit {
   at: Seconds;
   expiresAt: Seconds | null;
   closedAt: Seconds | null;
-  /** For a bypass: the guard it covers and why. */
+  /** For a bypass: why, and for how long once signed. */
   reason?: string;
+  minutes?: number;
 }
 
 export interface SafetyState {

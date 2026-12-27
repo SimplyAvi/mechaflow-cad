@@ -4,7 +4,7 @@
  * spill that someone in protective equipment cleans from its bund. The actions (actions.ts) call these. */
 import { clearAlarm, freeze, halted, level, log, planOf, raiseAlarm, schedule, stationDef, takeFromBuffer } from './engine';
 import type { HazardDef, Permit, PermitDef, ReadingDef } from './assurance';
-import type { PersonDef } from './model';
+import type { PersonDef, RoleId } from './model';
 import type { Simulation, StationRun, WorkOrder } from './state';
 
 type Outcome = { ok: true; text: string } | { ok: false; reason: string };
@@ -95,9 +95,10 @@ const live = (sim: Simulation, permit: Permit): boolean => permit.issuedBy !== n
 export const permitFor = (sim: Simulation, order: WorkOrder): Permit | undefined =>
   sim.safety.permits.find(permit => permit.workOrder === order.id && live(sim, permit));
 
-/** A permit asked for and not yet signed, or signed and still open, for this repair. */
+/** A permit asked for and not yet signed, or signed and still in force, for this repair. One that has run out no longer
+ * counts: the work needs a new one. */
 export const openPermit = (sim: Simulation, order: WorkOrder): Permit | undefined =>
-  sim.safety.permits.find(permit => permit.workOrder === order.id && permit.closedAt === null && permit.def !== 'interlock-bypass');
+  sim.safety.permits.find(permit => permit.workOrder === order.id && permit.closedAt === null && permit.def !== 'interlock-bypass' && (permit.expiresAt ?? Infinity) > sim.now);
 
 export function requestPermit(sim: Simulation, person: PersonDef, order: WorkOrder | undefined): Outcome {
   if (!order) return no('there is no repair to ask a permit for.');
@@ -117,36 +118,58 @@ export function issuePermit(sim: Simulation, person: PersonDef, permitId: string
   if (!permit || permit.closedAt !== null) return no('that permit is not open.');
   if (permit.issuedBy) return no(`${permit.id} is signed already.`);
   if (permit.requestedBy === person.id) return no('a permit is signed by someone other than the person who asked for it.');
+  if (permit.def === 'interlock-bypass') {
+    const run = sim.stations[permit.station];
+    if (run.bypass) return no(`the interlocks of ${name(sim, permit.station)} are bypassed already.`);
+    permit.issuedBy = person.id;
+    permit.expiresAt = sim.now + permit.minutes! * 60;
+    run.bypass = { by: person.id, until: permit.expiresAt, permit: permit.id };
+    schedule(sim, { at: permit.expiresAt, kind: 'bypass-end', station: permit.station });
+    raiseAlarm(sim, {
+      station: permit.station, priority: 'medium', kind: 'safety', text: `The interlocks of ${name(sim, permit.station)} are bypassed (${permit.id}): ${permit.reason}`,
+      next: 'Close the permit as soon as the work is done; the bypass ends by itself after its time.',
+    });
+    return { ok: true, text: `approved a bypass of the interlocks at ${name(sim, permit.station)} for ${permit.minutes} minutes (${permit.id}): ${permit.reason}` };
+  }
   const def = sim.def.assurance!.permits!.find(candidate => candidate.id === permit.def)!;
   permit.issuedBy = person.id;
   permit.expiresAt = sim.now + def.minutes * 60;
   return { ok: true, text: `signed ${permit.id}, the ${def.name.toLowerCase()} permit for ${name(sim, permit.station)}, for ${def.minutes} minutes after checking: ${list(def.checks)}.` };
 }
 
+const BEFORE_REPAIR_ENDS = ['requested', 'assigned', 'on-site', 'locked-out', 'zero-energy', 'diagnosed'];
+
 export function closePermit(sim: Simulation, person: PersonDef, permitId: string | undefined): Outcome {
   const permit = sim.safety.permits.find(candidate => candidate.id === permitId);
   if (!permit || permit.closedAt !== null) return no('that permit is not open.');
+  const order = sim.workOrders.find(candidate => candidate.id === permit.workOrder);
+  if (order && permit.issuedBy && BEFORE_REPAIR_ENDS.includes(order.state)) return no(`${order.id} is not finished: close ${permit.id} once the work is done and everyone is out.`);
+  if (permit.def === 'interlock-bypass') {
+    if (permit.issuedBy) bypassEnd(sim, permit.station);
+    else permit.closedAt = sim.now;
+    return { ok: true, text: `closed ${permit.id}: the interlocks of ${name(sim, permit.station)} work again.` };
+  }
   permit.closedAt = sim.now;
   return { ok: true, text: `closed ${permit.id}: the work is done and everyone is out.` };
 }
 
 // ---- interlock bypass ----
 
+/** Asks for a bypass of a cell's interlocks; it starts when a supervisor signs the permit and ends when the permit is closed or its time is up. */
 export function bypassInterlock(sim: Simulation, person: PersonDef, station: string, reason: string | undefined, minutes: number | undefined): Outcome {
-  const run = sim.stations[station];
   const longest = sim.def.assurance?.bypassMinutes ?? 30;
-  if (run.bypass) return no(`the interlocks of ${name(sim, station)} are bypassed already.`);
+  if (sim.stations[station].bypass || sim.safety.permits.some(permit => permit.def === 'interlock-bypass' && permit.station === station && permit.closedAt === null)) {
+    return no(`a bypass of the interlocks of ${name(sim, station)} is asked for or running already.`);
+  }
   if (!reason?.trim()) return no('say why: a bypass is signed with its reason.');
   if (!minutes || minutes <= 0) return no('say for how long: a bypass ends by itself.');
   if (minutes > longest) return no(`a bypass lasts ${longest} minutes at most.`);
   const permit: Permit = {
-    id: `P-${String(sim.safety.permits.length + 1).padStart(3, '0')}`, def: 'interlock-bypass', station, requestedBy: person.id, issuedBy: person.id,
-    at: sim.now, expiresAt: sim.now + minutes * 60, closedAt: null, reason: reason.trim(),
+    id: `P-${String(sim.safety.permits.length + 1).padStart(3, '0')}`, def: 'interlock-bypass', station, requestedBy: person.id, issuedBy: null,
+    at: sim.now, expiresAt: null, closedAt: null, reason: reason.trim(), minutes,
   };
   sim.safety.permits.push(permit);
-  run.bypass = { by: person.id, until: permit.expiresAt!, permit: permit.id };
-  schedule(sim, { at: permit.expiresAt!, kind: 'bypass-end', station });
-  return { ok: true, text: `approved a bypass of the interlocks at ${name(sim, station)} for ${minutes} minutes (${permit.id}): ${reason.trim()}` };
+  return { ok: true, text: `asked a shift supervisor for a bypass of the interlocks at ${name(sim, station)} for ${minutes} minutes (${permit.id}): ${reason.trim()}` };
 }
 
 export function bypassEnd(sim: Simulation, station: string): void {
@@ -155,6 +178,7 @@ export function bypassEnd(sim: Simulation, station: string): void {
   const permit = sim.safety.permits.find(candidate => candidate.id === run.bypass!.permit);
   if (permit) permit.closedAt = sim.now;
   run.bypass = null;
+  for (const alarm of sim.alarms.filter(candidate => candidate.station === station && candidate.active && candidate.kind === 'safety' && candidate.text.startsWith(`The interlocks of ${name(sim, station)} are bypassed`))) clearAlarm(sim, alarm);
   log(sim, { kind: 'action', station, text: `The bypass at ${name(sim, station)} ended.` });
   if (run.guardOpen && !run.safetyLatched) {
     run.safetyLatched = true;
@@ -228,6 +252,7 @@ export function readingsEvent(sim: Simulation): void {
 function trip(sim: Simulation, station: string, reading: ReadingDef, value: number): void {
   const run = sim.stations[station];
   run.tripped = reading.id;
+  run.tripApproved = false;
   run.needsRestart = true;
   freeze(sim, run);
   delete sim.safety.upsets[readingKey(station, reading.id)];
@@ -236,6 +261,13 @@ function trip(sim: Simulation, station: string, reading: ReadingDef, value: numb
     station, priority: 'critical', kind: 'trip', text: `${reading.name} reached its high-high limit (${value.toFixed(1)} ${reading.unit}, trip at ${reading.highHigh}): ${name(sim, station)} tripped.`,
     next: 'Find the cause. The station restarts only when the reading is back under its high level.',
   });
+}
+
+/** The role whose approval a tripped station still waits for, or null. */
+export function tripApproval(sim: Simulation, station: string): RoleId | null {
+  const run = sim.stations[station];
+  const reading = stationDef(sim, station).readings?.find(candidate => candidate.id === run.tripped);
+  return reading?.approvedBy && !run.tripApproved ? reading.approvedBy : null;
 }
 
 /** Why a station that tripped may not restart yet, or null. */

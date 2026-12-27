@@ -116,6 +116,8 @@ export interface StationRun {
   needsRestart: boolean;
   /** The disturbance that stopped it, by id, until a person restarts it. */
   tripped: string | null;
+  /** Whether the role a tripped reading names has approved the restart. */
+  tripApproved: boolean;
   locks: Lock[];
   repair: { endsAt: Seconds; person: string; workOrder: string } | null;
   awaitingApproval: boolean;

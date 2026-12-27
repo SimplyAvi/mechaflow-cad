@@ -10,6 +10,7 @@ import { chartEvent, openBatchQc, scheduleChart } from './quality';
 import { checkFlowsheet } from './flowsheet';
 import { measureUnits, type BufferDef, type EquipmentDef, type FailureModeDef, type Measure, type PhaseDef, type PlantDefinition, type RoleId, type Seconds, type SignalDef, type SourceDef, type StationDef, type StationInput } from './model';
 import { seeded } from './random';
+import { checkAssurance } from './assurance-check';
 import { ROLES } from './roles';
 import { checkTasks, disturbance, noteCause, restock, scheduleDisturbances, startTasks, taskDef, taskDone, workOf } from './upkeep';
 import { DOWN, type ActiveFault, type Alarm, type BatchPhase, type LogEntry, type SimEvent, type Simulation, type StationRun, type StationStatus, type Unit, type WorkOrder } from './state';
@@ -53,7 +54,7 @@ export function checkDefinition(def: PlantDefinition): string[] {
     for (const station of disturbance.stations) if (!stations.has(station)) problems.push(`Disturbance ${disturbance.id} names station "${station}", which the plant does not have.`);
     if (!(disturbance.everyHours > 0)) problems.push(`Disturbance ${disturbance.id} needs a mean time between two of them.`);
   }
-  problems.push(...checkBalance(def), ...checkMachines(def), ...checkFlowsheet(def));
+  problems.push(...checkBalance(def), ...checkMachines(def), ...checkFlowsheet(def), ...checkAssurance(def));
   return problems;
 }
 
@@ -356,7 +357,7 @@ function newStationRun(sim: Simulation, station: StationDef): StationRun {
   const run: StationRun = {
     id: station.id, current: null, cycleEndsAt: null, frozenLeft: null, cycleToken: 0, step: null, waitingSince: null,
     batch: null, material: 0, taken: {}, out: [], held: false, fault: null,
-    guardOpen: false, safetyLatched: false, estop: null, bypass: null, needsRestart: false, tripped: null, locks: [], repair: null, awaitingApproval: false,
+    guardOpen: false, safetyLatched: false, estop: null, bypass: null, needsRestart: false, tripped: null, tripApproved: false, locks: [], repair: null, awaitingApproval: false,
     paused: false, planned: false, routine: null, cycles: 0, runningSeconds: 0, workingSince: null, nextFailure: {},
     signals: {}, warned: [], alarmed: [], renewed: [], readAt: 0, tasksDone: {}, cause: null, causeSince: 0, causeTime: {},
     sinceRoutine: {}, status: 'starved', since: 0, gapSince: null, time: emptyTime(), made: 0, madeBad: 0,
@@ -935,7 +936,7 @@ function makeUnits(sim: Simulation, def: StationDef, inputs: Unit[], material: n
 
 /** The text printed on a unit: its lot, the day it was made and the day it is best before. */
 function codeFor(sim: Simulation, codes: CodingDef, lot: string | undefined): string {
-  const start = new Date(`${sim.def.assurance?.startDate ?? '2027-01-04'}T00:00:00Z`);
+  const start = new Date(`${sim.def.assurance!.startDate}T00:00:00Z`);
   // What the shift started with was made before it: it takes lot 0000 and the day before, and a trace stops there.
   const madeHere = sim.batches.some(candidate => candidate.made === lot);
   const made = new Date(start.getTime() + (madeHere ? Math.floor(sim.now / 86400) : -1) * 86400_000);

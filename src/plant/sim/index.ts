@@ -15,5 +15,5 @@ export { batchNow, carrying, contents, flowing, LAMPS, stackLight, waitsFor, typ
 export { anyOf, can, ROLES, roleDuties, roleNames, rolesFor, sees, type ActionId, type PanelId } from './roles';
 export { seeded, type Random } from './random';
 export type { AssuranceDef, BatchCheckDef, BatchQc, BatchQualityDef, BatchStatus, ChartDef, ChartPoint, CodingDef, EstopZoneDef, HazardDef, Permit, PermitDef, QualityState, ReadingDef, ReadingOf, Result, SafetyState, SpillDef } from './assurance';
-export { advice, brokenRules, checkOf, deliveries, failedChecks, genealogy, heldBatch, RULES, spreadOf, standardError, traceCode, within, type Genealogy, type Trace } from './quality';
-export { hazardsOf, kitFor, permitDefFor, permitFor, openPermit, readingNow, readingKey, zoneOf } from './safety';
+export { advice, brokenRules, checkOf, deliveries, failedChecks, genealogy, heldBatch, reworkPlan, RULES, spreadOf, standardError, traceCode, within, type Genealogy, type Trace } from './quality';
+export { hazardsOf, kitFor, permitDefFor, permitFor, openPermit, readingNow, readingKey, tripApproval, zoneOf } from './safety';
