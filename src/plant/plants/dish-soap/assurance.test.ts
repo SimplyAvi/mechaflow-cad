@@ -211,6 +211,26 @@ describe('a batch that needs a correction', () => {
     expect(perform(sim, 'hana', 'release-hold', { station: 'transfer' })).toEqual({ ok: true, text: 'Hana Sato tested and released the held work at P-322 transfer to holding.' });
     expect(sim.stations.transfer.held).toBe(false);
   });
+
+  // Intent: a hold can always be lifted. A released batch that still stands at the transfer, here because holding
+  // tanks made too small have no room for it, is ordinary work again: held for another reason, it is released as held work, not refused
+  // as a batch that "has not been sampled".
+  it('releases a hold put on a batch that was already released and is still at the station', () => {
+    const full: PlantDefinition = {
+      ...sound,
+      stations: sound.stations.map(station => (station.id === 'transfer' ? { ...station, roomFirst: false } : station)),
+      buffers: sound.buffers.map(buffer => (buffer.id === 'holding' ? { ...buffer, capacity: 9000 } : buffer)),
+    };
+    const sim = createSimulation(full, { seed: IN_SPEC, simulated: everyoneBut('quality') });
+    advance(sim, HELD_AT);
+    tested(sim);
+    expect(perform(sim, 'hana', 'release-hold', { station: 'transfer' }).ok).toBe(true);
+    expect(sim.quality.batches['Batch 0001'].status).toBe('released');
+    expect(sim.stations.transfer).toMatchObject({ held: false, status: 'blocked' });
+    expect(perform(sim, 'ines', 'hold-work', { station: 'transfer', reason: 'the hose is leaking' }).ok).toBe(true);
+    expect(perform(sim, 'hana', 'release-hold', { station: 'transfer' })).toEqual({ ok: true, text: 'Hana Sato tested and released the held work at P-322 transfer to holding.' });
+    expect(sim.stations.transfer.held).toBe(false);
+  });
 });
 
 describe('a definition with a broken reference', () => {

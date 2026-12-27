@@ -33,11 +33,13 @@ export function openBatchQc(sim: Simulation, station: string, unit: Unit): void 
   };
 }
 
-/** The quality record of the batch a station holds, if it has one. */
+/** The quality record of the batch a station holds for its tests, if it holds one. A batch already released or
+ * rejected is decided: a hold put on it afterwards is ordinary held work, which a plain release lifts. */
 export const heldBatch = (sim: Simulation, station: string): BatchQc | undefined => {
   const run = sim.stations[station];
   const unit = run?.held ? run.out.find(item => !item.side)?.unit : undefined;
-  return unit ? sim.quality.batches[unit.name] : undefined;
+  const qc = unit ? sim.quality.batches[unit.name] : undefined;
+  return qc && (qc.status === 'quarantined' || qc.status === 'in-lab' || qc.status === 'results') ? qc : undefined;
 };
 
 export const checkOf = (sim: Simulation, id: string): BatchCheckDef => plan(sim)!.checks.find(check => check.id === id)!;
