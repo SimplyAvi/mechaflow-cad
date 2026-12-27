@@ -968,6 +968,8 @@ const topSpeed: Step = {
     await expect(gears).toBeVisible();
     await simulated(context, gears);
     const start = await reading(lab);
+    await expect(gears).toContainText('The gears drive the front wheels through a 4.06 final drive; reverse is 3.7.');
+    await expect(gears).toContainText('The 205/55 R16 91V tires roll on a 310 mm radius, with a rolling resistance of 0.007.');
 
     // Every gear in the table. 6,500 rpm is 680.68 rad/s, 211.01 m/s at the tread of a 0.31 m tire, over the gear's ratio
     // times the 4.06 final drive: no gear goes faster than that, and a gear the redline stops goes exactly that fast.

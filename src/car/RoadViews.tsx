@@ -302,6 +302,8 @@ function GearCard({ design, map, cd, onRegeared }: { design: CarDesign; map: Eng
     ]} />
     <p className="car-lab-quiet">On a level road in still air, with a {units.text('mass', roadModel.driverKg)} driver aboard: {units.text('mass', car.massKg, { digits: 4 })} in all.
       {' '}{percent(roadModel.drivelineEfficiency, 0)} of the engine’s power reaches the road, and the air is the engine’s test air, {units.text('density', roadModel.airDensityKgM3)}.</p>
+    <p className="car-lab-quiet">The gears drive the {design.drivetrain.drivenWheels.toLowerCase()} wheels through a {design.drivetrain.finalDrive} final drive; reverse is {design.drivetrain.reverseRatio}.
+      {' '}The {design.car.tire.size} tires roll on a {units.text('length', design.car.tire.rollingRadiusMm)} radius, with a rolling resistance of {design.car.tire.rollingResistance}.</p>
     <details className="car-lab-values">
       <summary>Each gear as a table</summary>
       <div className="car-lab-table is-short">
