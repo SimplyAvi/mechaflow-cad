@@ -144,7 +144,7 @@ const openApp = async (html, url) => {
 };
 
 const shutdown = () => {
-  for (const child of children) {
+  for (const child of children.splice(0)) {
     terminate(child);
   }
 };
