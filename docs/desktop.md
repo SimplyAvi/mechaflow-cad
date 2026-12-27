@@ -156,7 +156,7 @@ The browser page (`npm run dev` at `http://127.0.0.1:5173/`) and `npm start` are
 
 The desktop shell supports file import and export through the browser-native download and file input controls. With `npm start`, the Electron window uses the Node mock API, which supports the same MVP project file envelope for visual testing.
 
-For a repeat-run startup/close check, run `npm run desktop:reliability`. It launches ten fresh desktop smoke processes, each with a 90-second bound, reports the aggregate failure rate, and terminates a timed-out process group so a failed run cannot poison the next one. Set `MECHAFLOW_DESKTOP_RELIABILITY_RUNS` or `MECHAFLOW_DESKTOP_RELIABILITY_TIMEOUT_MS` to change the local gate size or bound.
+For a repeat-run startup/close check, run `npm run desktop:reliability`. It launches ten fresh desktop smoke processes, each with a 90-second bound, reports the aggregate failure rate, and terminates a timed-out process group so a failed run cannot poison the next one. A termination signal that ends it also reaches the smoke it is running. Set `MECHAFLOW_DESKTOP_RELIABILITY_RUNS` or `MECHAFLOW_DESKTOP_RELIABILITY_TIMEOUT_MS` to change the local gate size or bound.
 
 For the FastAPI backend path, start the backend and frontend as shown below. Then:
 

@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { stage } from './ci-stage.mjs';
+import './exit-on-term.mjs';
 
 const parsePositiveInteger = (value, name) => {
   const parsed = Number(value);
@@ -27,6 +28,10 @@ const terminateTree = (child, signal) => {
   }
 };
 
+// The smoke that is running leads a process group of its own, so a signal that ends this script does not reach it.
+let running;
+process.on('exit', () => { if (running) terminateTree(running, 'SIGTERM'); });
+
 const runSmoke = (run) => new Promise(resolve => {
   const child = spawn(process.execPath, [smokeScript], {
     cwd: repoRoot,
@@ -34,6 +39,7 @@ const runSmoke = (run) => new Promise(resolve => {
     detached: process.platform !== 'win32',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  running = child;
   let output = '';
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -45,10 +51,12 @@ const runSmoke = (run) => new Promise(resolve => {
   child.stderr.on('data', chunk => { output += chunk; process.stderr.write(`[run ${String(run).padStart(2, '0')}] ${chunk}`); });
   child.once('close', (code, signal) => {
     clearTimeout(timer);
+    running = undefined;
     resolve({ code: code ?? 1, signal, timedOut, output });
   });
   child.once('error', error => {
     clearTimeout(timer);
+    running = undefined;
     resolve({ code: 1, signal: null, timedOut, output: `${output}\n${error.stack || error.message}` });
   });
 });
