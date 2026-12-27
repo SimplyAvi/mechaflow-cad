@@ -61,20 +61,20 @@ const CLUTCH_CAPACITY_SHARE = 1.4;
 const CLUTCH_FREE_AT = 0.85;
 const CLUTCH_HOME_AT = 0.2;
 /** The clutch pedal pressed this far counts as down for the starter and for a gear change. An assumption. */
-const CLUTCH_DOWN = 0.9;
+export const CLUTCH_DOWN = 0.9;
 /** Pressed past these, the brake and the clutch cancel cruise control. Assumptions. */
 const BRAKE_ON = 0.02;
 const CLUTCH_CANCELS = 0.1;
 /** With both the brake and the accelerator held this long, the controller lets the brake win and cuts the engine's
  * torque: the delay of the 2012 US brake override proposal. */
-const BRAKE_OVERRIDE_S = 1;
+export const BRAKE_OVERRIDE_S = 1;
 /** Under idle speed the controller adds this much torque for each rpm the engine has lost, and over it takes as much
  * away, down to no fuel, so the engine idles at its idle speed whatever loads it. An assumption. */
 const IDLE_NM_PER_RPM = 0.5;
 /** Under this the engine stalls. An assumption. */
-const STALL_RPM = 400;
+export const STALL_RPM = 400;
 /** Cruise control sets no speed under this. An assumption. */
-const CRUISE_LEAST_MS = 30 / KMH;
+export const CRUISE_LEAST_MS = 30 / KMH;
 /** Cruise control closes a gap to the set speed over this time, and asks the car for no more than these gains and
  * losses of speed, in m/s², beside what the engine's braking gives. Assumptions. */
 const CRUISE_CLOSE_S = 3;
@@ -119,14 +119,14 @@ const FAN_ON_C = 100;
 const FAN_OFF_C = 95;
 /** At this coolant temperature the controller limits torque and holds the fan on, until the coolant is back under the
  * second. Assumptions. */
-const HOT_LIMIT_C = 112;
-const HOT_LIFTED_C = 105;
+export const HOT_LIMIT_C = 112;
+export const HOT_LIFTED_C = 105;
 /** What the controller limits torque to when hot, as a share of full load. An assumption. */
-const HOT_TORQUE_SHARE = 0.5;
+export const HOT_TORQUE_SHARE = 0.5;
 /** The red engine temperature light comes on here. An assumption. */
-const RED_HOT_C = 120;
+export const RED_HOT_C = 120;
 /** The simulation holds the coolant here, where it would boil under the expansion tank's cap. An assumption. */
-const COOLANT_MOST_C = 130;
+export const COOLANT_MOST_C = 130;
 /** The coolant's temperature when a drive starts warm. */
 const WARM_C = 90;
 
@@ -136,13 +136,13 @@ const OIL_IDLE_BAR = 1.4;
 const OIL_MOST_BAR = 4.5;
 const WORN_PUMP_SHARE = 0.1;
 /** The oil pressure switch lights the red light under this, in bar. An assumption. */
-const OIL_SWITCH_BAR = 0.5;
+export const OIL_SWITCH_BAR = 0.5;
 /** The controller stores the low oil pressure code once the pressure has been low this long with the engine running. An assumption. */
 const OIL_CODE_S = 2;
 
 /** The misfire monitor's window, in crankshaft revolutions: a misfire bad enough to harm the catalyst over one window
  * flashes the check engine light and stores the code. */
-const MISFIRE_WINDOW_REVS = 200;
+export const MISFIRE_WINDOW_REVS = 200;
 /** A cylinder that has not fired is a quarter of a four-cylinder engine's work. */
 const FIRING_SHARE = 0.75;
 
@@ -155,7 +155,7 @@ const PEDAL_PLAUSIBLE_V = 0.5;
 /** A failed second sensor reads this share of what it should. */
 const FAILED_SENSOR_SHARE = 0.5;
 /** What the controller limits torque to while the pedal sensors disagree, as a share of full load. An assumption. */
-const PEDAL_FAULT_TORQUE_SHARE = 0.25;
+export const PEDAL_FAULT_TORQUE_SHARE = 0.25;
 /** The low fuel light comes on under this, in liters. An assumption. */
 const LOW_FUEL_L = 6;
 /** The most log lines a drive keeps. */
@@ -347,6 +347,8 @@ export interface DriveState {
   controller: Controller;
   codes: StoredCode[];
   log: LogLine[];
+  /** How many lines the drive has logged, those dropped off the front of the log among them. */
+  logged: number;
   auto: AutoRun | null;
   /** The driver has taken over from cruise control or from the automatic run with a pedal or the lever, and has seen a
  * warning light come on: the two things the step asks of a newcomer. Kept through a reset. */
@@ -372,7 +374,7 @@ export function startDrive(car: DriveCar): DriveState {
     torqueNm: 0, fuelKgS: 0,
     cruise: { mode: 'holding', setMs: speedMs, correctionN: 0 },
     coolantC: WARM_C, fan: false, oilBar: oilFor(car, rpm, false), tankL: car.tankL,
-    faults: noFaults(), controller: freshController(), codes: [], log: [{ t: 0, kind: 'cruise-set', setMs: speedMs }],
+    faults: noFaults(), controller: freshController(), codes: [], log: [{ t: 0, kind: 'cruise-set', setMs: speedMs }], logged: 1,
     auto: null, tookOver: false, sawWarning: false,
   };
   // A step of no time works out the torque and fuel the cluster shows before the first step is taken.
@@ -386,6 +388,7 @@ const copy = (state: DriveState): DriveState => ({
 });
 const note = (state: DriveState, event: DriveEvent): void => {
   state.log.push({ ...event, t: state.t });
+  state.logged += 1;
   if (state.log.length > LOG_KEPT) state.log.splice(0, state.log.length - LOG_KEPT);
 };
 const store = (state: DriveState, code: string): void => {
@@ -553,7 +556,7 @@ export function startAutomatic(state: DriveState, car: DriveCar): DriveState {
 /** A new drive, with what the driver has done so far kept. */
 export function resetDrive(state: DriveState, car: DriveCar): DriveState {
   const fresh = startDrive(car);
-  return { ...fresh, tookOver: state.tookOver, sawWarning: state.sawWarning, log: [{ t: 0, kind: 'reset' }, ...fresh.log] };
+  return { ...fresh, tookOver: state.tookOver, sawWarning: state.sawWarning, log: [{ t: 0, kind: 'reset' }, ...fresh.log], logged: fresh.logged + 1 };
 }
 
 /* The automatic run: a driver that follows the fuel step's run of the WLTC, its gear each second included. */
