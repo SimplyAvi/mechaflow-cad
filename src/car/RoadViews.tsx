@@ -71,8 +71,9 @@ function sideView(car: CarSpec) {
   };
 }
 
-/** How far the pointer travels up the screen to tilt the spoiler one degree. */
-const PIXELS_PER_DEGREE = 3;
+/** How far the pointer travels up the screen to tilt the spoiler one degree: little enough that the whole range is
+ * reached inside the picture, since a pointer let go over a bar above it picks that bar. */
+const PIXELS_PER_DEGREE = 2;
 
 interface SideViewProps { car: CarSpec; width: number; picked: DragFeatureId; onPick: (id: DragFeatureId) => void; pitch: number; onPitch: (deg: number) => void }
 
