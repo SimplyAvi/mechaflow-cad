@@ -130,6 +130,23 @@ def test_reports_the_installed_version(client, fake):
     assert (status["available"], status["version"], status["config"]) == (True, "9.9.9", None)
 
 
+def test_a_status_after_a_slow_first_launch_names_the_version(client, fake, tmp_path, monkeypatch):
+    """A version read cut off by a slow first launch is not kept, so a later status names the version."""
+    stand_in = prusa.find_program()
+    slow = tmp_path / "slow" / "prusa-slicer"
+    slow.parent.mkdir()
+    held = slow.parent / "first-launch-held"
+    slow.write_text(f'#!/bin/sh\nmkdir {shlex.quote(str(held))} 2>/dev/null && exec sleep 600\nexec {shlex.quote(str(stand_in))} "$@"\n')
+    slow.chmod(0o755)
+    monkeypatch.setenv(prusa.PROGRAM_VARIABLE, str(slow))
+    # Long enough for the stand-in to start on a busy runner, short enough to keep the test quick.
+    monkeypatch.setattr(prusa, "VERSION_TIMEOUT_S", 5)
+
+    first = client.get("/api/slicer/status").json()
+    assert (first["available"], first["version"]) == (True, None)
+    assert client.get("/api/slicer/status").json()["version"] == "9.9.9"
+
+
 def test_slices_with_the_part_settings_and_gives_no_gcode_without_the_users_printer(client, fake):
     response = client.post("/api/slicer/slice", json=sliced(supports=True, overhang_deg=50))
     assert response.status_code == 200, response.text

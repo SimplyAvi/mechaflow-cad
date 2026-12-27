@@ -10,7 +10,6 @@ import subprocess
 import sys
 import threading
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 
 from .models import Setting, SliceSettings
@@ -60,20 +59,27 @@ def find_program() -> Path | None:
     return next((place for place in _usual_places() if _runnable(place)), None)
 
 
-@lru_cache(maxsize=4)
-def _version(command: str, modified_ns: int) -> str | None:
-    try:
-        completed = subprocess.run([command, "--help"], capture_output=True, text=True, timeout=30, check=False)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    found = re.search(r"PrusaSlicer-(\d+\.\d+(?:\.\d+)?)", f"{completed.stdout}\n{completed.stderr}")
-    return found.group(1) if found else None
+VERSION_TIMEOUT_S = 30
+# What each installed program answered, by path and modification time.
+_answers: dict[tuple[str, int], str | None] = {}
 
 
 def version_of(program: Path) -> str | None:
-    """Asked once per installed program; an upgrade changes its modification time."""
+    """Kept once the program answers; an upgrade changes its modification time."""
 
-    return _version(str(program), program.stat().st_mtime_ns)
+    command = str(program)
+    key = (command, program.stat().st_mtime_ns)
+    if key in _answers:
+        return _answers[key]
+    try:
+        completed = subprocess.run([command, "--help"], capture_output=True, text=True, timeout=VERSION_TIMEOUT_S, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        # Not kept, so the next status read or slice asks again: a first launch can outlast the timeout
+        # or fail to start, and the launches after it answer.
+        return None
+    found = re.search(r"PrusaSlicer-(\d+\.\d+(?:\.\d+)?)", f"{completed.stdout}\n{completed.stderr}")
+    _answers[key] = found.group(1) if found else None
+    return _answers[key]
 
 
 def user_config() -> tuple[Path | None, str | None]:
