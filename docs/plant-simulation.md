@@ -73,7 +73,7 @@ The screen has an overview strip across the top, the floor map on the left, and 
     - its counts and the controls at its cell;
     - its safety cell and quality check;
     - each machine's make and model, linked to its data sheet, with its signals and failure modes.
-  - **Work orders**: each repair's stages, from reported to restart approved, with its history.
+  - **Work orders**: each repair's stages, from reported to restart approved, a sentence on who or what it waits for, and its history.
   - **Quality**: held stations, with test and release, and the latest rejects.
   - **People**: who is on the shift, and who may do what.
   - **Drills**: make a machine fail on purpose.
@@ -114,7 +114,7 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 
   A lock belongs to the person who put it on, and only they may take it off (OSHA 29 CFR 1910.147).
 
-  Two technicians may each have a repair open at one station, but only one repairs at a time. The restart waits until every repair there is tested, and one approval closes them all. A technician who has arrived for a planned repair keeps the station stopped through another repair's restart.
+  Two technicians may each have a repair open at one station, but only one repairs at a time. A repair's test runs under power, so it waits until every lock is off the station: a repaired work order whose own technician's lock is off says whose lock it waits for, and for which work order that lock is on. The restart waits until every repair there is tested, and one approval closes them all. A technician who has arrived for a planned repair keeps the station stopped through another repair's restart.
 - **Safety cells.** Opening an interlocked guard stops the cell, at the stop category its definition gives.
   - The cell does not run again when the guard closes. It needs a reset at the cell, then a restart.
   - A reset never restarts.
@@ -232,7 +232,7 @@ The crew takes a step only while it is still open. If you take a step the crew h
   - each shop's availability;
   - a plant measured in litres.
 
-  `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan. `src/plant/view/*.test.ts*` cover the floor map's layout and alarm priority marks, one shop's line drawn on its own, the overview's words and the station panel. `src/plant/view/levels.test.ts` covers the shop and cell levels: how a stop spreads along a line, a cell's groups with the failed or wearing one, its readings the most urgent first, and what an alarm there means, with what a stop costs each hour. `src/plant/view/relay.test.ts` covers the repair level: each step in the lane of whoever took it and when, the sign-offs before a restart, the time a stop cost and none before the station stops, a jam given to the operator through to its restart, and which work order a station shows. `src/plant/view/RepairLevel.test.tsx` covers what the repair level says of the step under way: whose turn it is while someone works on it, and waiting while another technician's lock holds it. `src/plant/view/timeline.test.ts` covers the shift timeline: each stop from when it stopped to when it ran again with every status it went through, one that lasted no time included, a stop and its work order running to now, the waits of a whole shop and none shorter than 2 minutes, each work order in the steps it took, each alarm, and the lanes each role sees. `src/plant/view/ShiftTimeline.test.tsx` covers where each mark is drawn and for how long against the shift's hours, the line at now, marks that overlap in time taking rows of their own, and each stretch of a work order shaded by who took its step, a plant engineer or quality inspector included, with the key naming each shade.
+  `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan. `src/plant/view/*.test.ts*` cover the floor map's layout and alarm priority marks, one shop's line drawn on its own, the overview's words, a work order's sentence and stages through one repair and through two at one station, and the station panel. `src/plant/view/levels.test.ts` covers the shop and cell levels: how a stop spreads along a line, a cell's groups with the failed or wearing one, its readings the most urgent first, and what an alarm there means, with what a stop costs each hour. `src/plant/view/relay.test.ts` covers the repair level: each step in the lane of whoever took it and when, the sign-offs before a restart, the time a stop cost and none before the station stops, a jam given to the operator through to its restart, and which work order a station shows. `src/plant/view/RepairLevel.test.tsx` covers what the repair level says of the step under way: whose turn it is while someone works on it, and waiting while another technician's lock holds it. `src/plant/view/timeline.test.ts` covers the shift timeline: each stop from when it stopped to when it ran again with every status it went through, one that lasted no time included, a stop and its work order running to now, the waits of a whole shop and none shorter than 2 minutes, each work order in the steps it took, each alarm, and the lanes each role sees. `src/plant/view/ShiftTimeline.test.tsx` covers where each mark is drawn and for how long against the shift's hours, the line at now, marks that overlap in time taking rows of their own, and each stretch of a work order shaded by who took its step, a plant engineer or quality inspector included, with the key naming each shade.
 
   Run them with `npx vitest run src/plant`.
 - The `plant` journey of the [design acceptance gate](design-acceptance-gate.md) (`e2e/journeys/plant.ts`) runs a shift in the browser. It covers:
@@ -245,6 +245,7 @@ The crew takes a step only while it is still open. If you take a step the crew h
   - a drilled repair played in every role;
   - a drilled repair taken step by step from its repair level by each person in turn, with each step lit in its taker's lane and the step under way kept in view in a narrow window, the sign-offs and the record, and no repair level for the operator or the administrator;
   - the shift timeline's lanes, a stop and an alarm picked from it, two repairs at one station each opened from it at the top of its level, and the lanes the operator and the administrator see;
+  - one station repaired by two technicians in turn, with the first repair's work order waiting for the other technician's lock once its own is off;
   - a robot cell's guard;
   - the quality inspector's rejects and the shift figures, with each shop's availability;
   - what an administrator may not do.
