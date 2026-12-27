@@ -1,7 +1,7 @@
-/* What the person wears, as the 3D view draws it: each worn part's shapes, solid, on the body, and a name on each part
- * that faces the camera. Like the body it is the picture a design is for, not geometry: it casts no shadow, cannot be
- * picked and has no weight. The canvas says what is drawn, for the tests: the parts, where each stands, which are left
- * as they are, which are named now and which side of the person is seen. */
+/* What the person wears, as the 3D view draws it: each worn part's shapes, solid, on the body, and names on the parts
+ * that face the camera, each where it has room. Like the body it is the picture a design is for, not geometry: it
+ * casts no shadow, cannot be picked and has no weight. The canvas says what is drawn, for the tests: the parts, where
+ * each stands, which are left as they are, which are named now and which side of the person is seen. */
 import { Box3, BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, Vector3, type Camera } from 'three';
 import type { BodySkin } from './lifelike/body';
 import { facesEye, type WornPart } from './wornShapes';
