@@ -775,8 +775,8 @@ describe('scene controller', () => {
 describe('the person standing in the view', () => {
   /** The body's skin as the app serves it, for a fetch that would otherwise find no server under test; nothing else is served. */
   const serveSkin = () => {
-    const bytes = readFileSync(resolve(process.cwd(), 'public/body/skin.bin'));
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/body/skin.bin'
+    const bytes = readFileSync(resolve(process.cwd(), 'public/body/skin-32-groups.bin'));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/body/skin-32-groups.bin'
       ? { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }
       : { ok: false, status: 404 }));
   };

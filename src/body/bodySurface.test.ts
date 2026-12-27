@@ -12,7 +12,7 @@ import { parseBodySkin } from './bodySkin';
 import { bodySurface, cutPoints, hullAround, insideBody, skinDistance } from './bodySurface';
 import { armJoints, crownOf, fitBody, legJoints, poseBody, STANDING, ZERO_ARM, type Side, type Vec } from './lifelikeBody';
 
-const bytes = readFileSync(new URL('../../public/body/skin.bin', import.meta.url));
+const bytes = readFileSync(new URL('../../public/body/skin-32-groups.bin', import.meta.url));
 const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 
 /** Each arm's forearm at its biggest round, as data/sample-arms.json holds it, typed; the body's upper arm is fitted 1.1

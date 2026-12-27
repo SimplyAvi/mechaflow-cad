@@ -33,7 +33,7 @@ const TOLERANCE_MM = 1;
 /** How far the lifelike forearm must run over the body's own at the nearest point of the body's cut, so no gap shows. */
 const OVERLAP_MM = 10;
 
-const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
+const bytes = readFileSync(new URL('../../../public/body/skin-32-groups.bin', import.meta.url));
 const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 
 const drawn = new Map<string, ReturnType<typeof drawArm>>();

@@ -1,4 +1,4 @@
-/* The lifelike whole body's skin: read from public/body/skin.bin and moved with the posed skeleton (lifelikeBody.ts) by
+/* The lifelike whole body's skin: read from public/body/skin-32-groups.bin and moved with the posed skeleton (lifelikeBody.ts) by
  * linear-blend skinning, four groups a vertex, on the CPU each time the body is set. */
 import { bodyManifest, groupOf, type FittedBody, type PosedBody, type Side } from './lifelikeBody';
 
@@ -25,8 +25,8 @@ export function parseBodySkin(buffer: ArrayBuffer): BodySkin {
 let loading: Promise<BodySkin> | null = null;
 /** The skin, fetched once per page. */
 export function loadBodySkin(): Promise<BodySkin> {
-  loading ??= fetch('/body/skin.bin').then(async response => {
-    if (!response.ok) throw new Error(`/body/skin.bin: ${response.status}`);
+  loading ??= fetch('/body/skin-32-groups.bin').then(async response => {
+    if (!response.ok) throw new Error(`/body/skin-32-groups.bin: ${response.status}`);
     return parseBodySkin(await response.arrayBuffer());
   }).catch(error => { loading = null; throw error; });
   return loading;

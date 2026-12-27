@@ -10,7 +10,7 @@ import { SAMPLE_ARMS } from '../measure/sample/arms';
 import { parseBodySkin, poseSkin, trimmedIndices } from './bodySkin';
 import { armJoints, fitBody, groupOf, poseBody, STANDING, ZERO_ARM, type Side } from './lifelikeBody';
 
-const bytes = readFileSync(new URL('../../public/body/skin.bin', import.meta.url));
+const bytes = readFileSync(new URL('../../public/body/skin-32-groups.bin', import.meta.url));
 const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 
 /** Each arm's forearm at its biggest round, as data/sample-arms.json holds it, typed; the upper arm is taken to be 1.1 times

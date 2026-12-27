@@ -12,7 +12,7 @@ import { personBrief, withPerson } from './person';
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it('says the body failed when its skin does not arrive, and draws the person once a later request brings it', async () => {
-  const bytes = readFileSync(resolve(process.cwd(), 'public/body/skin.bin'));
+  const bytes = readFileSync(resolve(process.cwd(), 'public/body/skin-32-groups.bin'));
   let served = false;
   vi.stubGlobal('fetch', vi.fn(async () => served
     ? { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }

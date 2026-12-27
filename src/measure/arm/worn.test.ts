@@ -52,7 +52,7 @@ const EVERY_PART = [
   'cable-anchor', 'back-frame', 'upper-bar', 'forearm-bar',
 ];
 
-const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
+const bytes = readFileSync(new URL('../../../public/body/skin-32-groups.bin', import.meta.url));
 const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 
 /** The arm as the layout is posed: the upper arm `lowerDeg` below level, the forearm `bendDeg` up from the upper arm's line. */
