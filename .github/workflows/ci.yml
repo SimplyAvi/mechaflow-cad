@@ -321,10 +321,10 @@ jobs:
             step_minutes: 5
             files: e2e/ratchet.gate.ts e2e/workspace-scroll.gate.ts e2e/reference-features.gate.ts e2e/seal-grooves.gate.ts
           - journey: fittings
-            name: inserts, couplings, springs, bore rings and saving during a write
+            name: inserts, couplings, springs, bore rings and files written while read
             limit_minutes: 3
             step_minutes: 5
-            files: e2e/fittings.gate.ts e2e/save-during-write.gate.ts
+            files: e2e/fittings.gate.ts e2e/written-while-read.gate.ts
           - journey: pins
             name: pin joints
             limit_minutes: 3
