@@ -502,6 +502,43 @@ const engineSheet: Step = {
   },
 };
 
+const engineSheetNarrow: Step = {
+  id: 'car.engine-sheet-narrow',
+  title: 'In a window 390 px wide, the engine step’s assemblies table shows the lines, pieces and mass beside every assembly, with nothing to scroll sideways',
+  run: async (context) => {
+    const { page, expect } = context;
+    const full = page.viewportSize()!;
+    try {
+      // 390 by 844 is a phone's window.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await startCar(context);
+      const lab = await openCarLab(context);
+      await goToStep(context, lab, 'Engine');
+      const assemblies = lab.getByRole('table', { name: 'Engine assemblies' });
+      await expect(assemblies.getByRole('columnheader')).toHaveText(['Assembly', 'Lines', 'Pieces', /^Mass/]);
+      // Whole inside the window counts what the table's frame cuts off, so a column that runs past the frame fails here.
+      for (const row of await assemblies.getByRole('row').all()) {
+        // Centered, because a row brought only to the page's edge can lose a fraction of a pixel of its height there.
+        await row.evaluate((found) => found.scrollIntoView({ block: 'center' }));
+        const cells = await row.getByRole('columnheader').or(row.getByRole('rowheader')).or(row.getByRole('cell')).all();
+        expect(cells).toHaveLength(4);
+        for (const cell of cells) await expect(cell).toBeInViewport({ ratio: 1 });
+      }
+      // Neither the table's frame nor anything around it, up to the page, holds more than its own width.
+      expect(await assemblies.evaluate((table) => {
+        const scrolling: string[] = [];
+        for (let box = table.parentElement; box; box = box.parentElement) {
+          if (box.scrollWidth > box.clientWidth) scrolling.push(`${box.tagName.toLowerCase()} holds ${box.scrollWidth} px in ${box.clientWidth} px`);
+        }
+        return scrolling;
+      })).toEqual([]);
+      await lab.getByRole('button', { name: 'Close car lab' }).click();
+    } finally {
+      await page.setViewportSize(full);
+    }
+  },
+};
+
 interface CurveRow { rpm: number; torqueNm: number; powerKw: number }
 
 const engineSimulation: Step = {
@@ -773,5 +810,5 @@ export const vehicle: Journey = {
 export const carLab: Journey = {
   id: 'car-lab',
   title: 'MF-1 car in the car lab: parts list, download and engine',
-  steps: [partsList, partsDownload, engineSheet, engineSimulation, engineCycle],
+  steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, engineSimulation, engineCycle],
 };

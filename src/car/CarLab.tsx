@@ -342,7 +342,7 @@ function EngineSheet({ design }: { design: CarDesign }) {
       </section>
     </div>
     <h3>Engine assemblies</h3>
-    <div className="car-lab-table">
+    <div className="car-lab-table is-tally">
       <table aria-label="Engine assemblies">
         <thead><tr><th scope="col">Assembly</th><th scope="col">Lines</th><th scope="col">Pieces</th><th scope="col">{units.label('Mass', 'mass')}</th></tr></thead>
         <tbody>
