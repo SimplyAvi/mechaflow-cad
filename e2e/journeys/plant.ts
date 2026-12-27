@@ -58,9 +58,8 @@ export const plant: Journey = {
         await expect(page.getByRole('heading', { name: 'MechaFlow Plant simulation' })).toBeVisible();
         await expect(page.getByRole('banner')).toContainText('Simulation only');
         await expect(overview(page).getByRole('region', { name: 'What this view is for' })).toContainText(
-          'Watch the whole plant on one screen. Grey means running or a planned stop, a dashed outline means waiting on a neighbour, '
-          + 'and colour means a stop that needs people: a fault, a safety stop, a repair, an approval or a quality hold. '
-          + 'The number on a station is its most urgent alarm\'s priority, 1 the most urgent.',
+          'Watch the whole plant on one screen. Grey is running or a planned stop, a dashed outline is waiting on a neighbour, '
+          + 'and colour is a stop that needs people. A station\'s number is its most urgent alarm\'s priority, 1 the most urgent.',
         );
         await expect(overview(page).getByRole('region', { name: 'What is going on' })).toBeVisible();
         await expect(overview(page).getByRole('region', { name: 'Your next step' })).toBeVisible();

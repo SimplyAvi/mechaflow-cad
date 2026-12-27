@@ -22,10 +22,9 @@ export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded }: Prop
   return <section className="plant-strip" aria-label="Overview">
     <section className="plant-strip-part" aria-labelledby="plant-for-title">
       <h2 id="plant-for-title">What this view is for</h2>
-      <p>Watch the whole plant on one screen. Grey means running or a planned stop, a dashed outline means waiting on a
-        neighbour, and colour means a stop that needs people: a fault, a safety stop, a repair, an approval or a quality
-        hold.{alarms ? ' The number on a station is its most urgent alarm\'s priority, 1 the most urgent.' : ''} Press Play, or Run
-        until something needs you, and click a station to look closer.</p>
+      <p>Watch the whole plant on one screen. Grey is running or a planned stop, a dashed outline is waiting on a neighbour,
+        and colour is a stop that needs people.{alarms ? ' A station\'s number is its most urgent alarm\'s priority, 1 the most urgent.' : ''} Press
+        Play, or Run until something needs you, and click a station to look closer.</p>
     </section>
 
     <section className={`plant-strip-part plant-going tone-${now.tone}`} aria-label="What is going on">

@@ -66,7 +66,7 @@
 
 /* The strip: what the view is for, what is going on and the next step, side by side; each part scrolls on its own so
  * the strip never pushes the map off the screen while the screen fits the window. */
-.plant-strip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.2fr); background: var(--plant-surface); border-bottom: 1px solid var(--plant-line); }
+.plant-strip { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 1fr); background: var(--plant-surface); border-bottom: 1px solid var(--plant-line); }
 .plant-strip-part { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; max-height: 148px; overflow: auto; border-right: 1px solid var(--plant-line); }
 .plant-strip-part:last-child { border-right: 0; }
 .plant-strip-part h2 { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--plant-muted); }
@@ -236,7 +236,7 @@
 .plant-shop-track { fill: #dfe5eb; }
 .plant-shop-fill { fill: #7b8b9b; }
 .plant-shop-fill.is-stopped { fill: var(--plant-red); }
-.plant-shop-now { grid-column: 1 / -1; margin-top: -2px; font-size: 11.5px; color: var(--plant-muted); }
+.plant-shop-now { grid-column: 1 / -1; margin-top: -3px; font-size: 11px; line-height: 1.2; color: var(--plant-muted); }
 .plant-shop-now.is-stopped { color: var(--plant-red); }
 .plant-tile dd { margin: 0; }
 .plant-tile-label { color: var(--plant-muted); font-size: 12px; }
