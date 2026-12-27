@@ -973,6 +973,8 @@ Quality decides what ships. Every batch is held in a holding tank until quality 
 | Microbes | Total count under 100 CFU/g; *Pseudomonas aeruginosa* and *Burkholderia cepacia* complex absent in 1 g | Plate count, 48 h | No household detergent standard was found; the cosmetics standard ISO 17516 allows 1,000 CFU/g in general and 100 for products for small children ([summary][iso17516]), and the plant takes the tighter value |
 | Preservative efficacy | ISO 11930 criteria A: bacteria down 3 log by day 7, yeast 1 log by day 7, mould no increase by day 14 | Challenge test of each new formula | [ISO 11930 criteria][iso11930] |
 
+The laboratory reports each result to the places a person would write it: viscosity in whole mPa·s, pH and active matter to one decimal, salt to two, the colour panel's mean score to one decimal on its 0 to 10 scale, and the plate count in whole colonies, never below none. The reported figure is what is judged against the limit, the rounding method of ASTM E29 ([ASTM E29][astm-e29]).
+
 The microbe result comes 48 hours after sampling, so a batch may be filled once its chemical results pass, but its pallets stay on quality hold until the microbe result is in (*estimate*, a common practice that saves holding-tank space). Bacteria have caused cleaning-product recalls: Fabuloso multi-purpose cleaner for *Pseudomonas* (about 4.9 million bottles, [CPSC][recall-fabuloso]), The Laundress detergents and household cleaners including dish soap for *Burkholderia cepacia* complex and others (about 8 million, [CPSC][recall-laundress]), Dr. Brown's bottle and dish soap ([CPSC][recall-drbrowns]) and Woolite Delicates for *Pseudomonas* ([CPSC][recall-woolite]). Source water, dead legs, product left in idle equipment and cold demineralised water tanks are the usual routes in ([PCI Magazine][hygiene]), which is why the purified water loop circulates hot and is sanitised monthly.
 
 ### Fill quantity
@@ -1423,6 +1425,8 @@ The next step (quality, safety and roles) added `assurance.ts`, `quality.ts` and
 - **A quantity in its buffer's unit** (`amountIn`), so the layer's lines about a correction, a rejection and a spill name no fixed unit, and a code's trace counts items and finished units without naming a plant's.
 - **The store read once** (`spareLevels`): every part with its stock, reorder level, what is on order and whether it is low, for every screen that shows the store.
 - **Names inside sentences.** The screen lowers a plain name's first letter inside a sentence and leaves a tag or an abbreviation, such as P-361, UV or pH, as written.
+- **Waiting for an operator** (decision 122): a jam or trip counts as a minor stop for its first five minutes (`MINOR_STOP_SECONDS`, `bookCause`) and as waiting for an operator after that.
+- **A laboratory's places and scale** (decision 123): a batch test may name the decimal places its result is reported and judged to (`decimals`) and the ends of its scale (`least`, `most`).
 
 ## Design decisions
 
@@ -1525,7 +1529,7 @@ Each decision below says what was chosen and why. Where a published source settl
 | 93 | Waiting for the cleaned mixer counts as cleaning, and starved and blocked time is said in a sentence apart from the stop bars | The mixer stands for its clean-in-place, which requirement 3 counts as a cause; a station that waits has nothing wrong with it, and its hours would dwarf every real stop |
 | 94 | A technician on a job sees the offer to take another order greyed out, naming the job that holds them; an order a person called for says who called; a closed order no longer says it is due now; the alarm list counts what it calls not acknowledged; a planned task's share used is rounded down | Each was seen wrong while walking the screen: an offer that was then refused, a call that read "Planned from a warning", a finished order that read "due now", a tab that counted shelved alarms, and a task at 99.98% that read 100% before it was due |
 | 95 | A held batch is released only after quality has sampled it, the laboratory has had its 45 minutes and quality has entered the results; a release of a failing batch is refused | The design makes the test the gate to the filler; 45 minutes is an estimate for the laboratory's time |
-| 96 | A batch's true values are drawn from a stream of their own, from the seed and the batch number, and the laboratory reads them with an error of a tenth of the spread between batches | The main stream and every seed's shift stay as they were, so earlier tests and counts do not move |
+| 96 | A batch's true values are drawn from a stream of their own, from the seed and the batch number, and the laboratory reads them with an error of a tenth of the spread between batches (reported as decision 123 says) | The main stream and every seed's shift stay as they were, so earlier tests and counts do not move |
 | 97 | Six checks (viscosity, pH, active matter, salt, colour, microbes) with the limits of the specification and a mean and spread within them. Each check names its own correction for each side: viscosity and salt too low take brine and too high take water, pH too high takes citric acid solution, active matter too high takes water, colour too weak takes dye solution; any other failure, such as pH too low, active matter too low or a microbial count, is rejected | A correction can bring a measured property back only in the direction it works; a microbial failure cannot be corrected in the tank. The quantities of each correction are estimates |
 | 98 | A rework stirs the corrections its failed results call for (40 kg of brine or water, 10 kg of citric acid solution, 5 kg of dye solution) from their tanks into the held batch, puts each correction's lot on the batch's record, and samples it again; after two rounds, or when a tank lacks the correction, the batch is rejected; a rejected batch goes to an off-specification ledger buffer that holds its mass, so the balance still closes and the batch is not counted as lost | Mass is conserved; the quantities and the two rounds are estimates. A rework or reject with no reason gets the failed results as its reason |
 | 99 | The fill weight chart takes a subgroup of five bottles every five minutes, its limits rest on a fixed spread of 1.7 g, the mean drifts by 0.5 g an hour until the operator adjusts the process, and the Western Electric rules read it | Shewhart's chart with the usual rules; a rule can break on a centred mean now and then, and the operator's check then says the signal was false |
@@ -1552,6 +1556,7 @@ Each decision below says what was chosen and why. Where a published source settl
 | 120 | A hold put on a batch that quality has already released is ordinary held work, which a plain release lifts | The batch's tests are decided and cannot be asked for again, so treating the hold as a batch hold left it with no way off |
 | 121 | The data sheets of the electrical supply and the control system say that their failures reach the plant as a voltage dip, a breaker trip, a network loss and a controller supply failure | They are no stations of their own, but the simulation does run those four disturbances, and a sheet that denied them contradicted the alarms a person sees |
 | 122 | A jam or trip counts as a minor stop for its first 5 minutes only; the rest of its time counts as waiting for an operator | Minor stops are a minute or two and well under five minutes, and need no technician ([OEE.com][oee-losses]). Booking a jam left for hours wholly as a minor stop made the overview call the line's biggest loss a minor stop, when the loss was that nobody was there to clear it |
+| 123 | The laboratory reports each test to a set number of decimal places, inside the ends of its scale, and the reported figure is judged | Results such as 923.155 mPa·s and a plate count of 23.731 or below none read as no laboratory writes them, and a result shown as 1,200 could fail on the digits it hid ([ASTM E29][astm-e29]) |
 
 ## Sources
 
@@ -1663,6 +1668,7 @@ Quality, labelling and fill quantity:
 
 - [DIN, EN ISO 22716 table of contents][iso22716]
 - [Umbrex, ISO 17516 microbiological limits][iso17516]
+- [ASTM E29, significant digits in test data and conformance with specifications][astm-e29]
 - [Microchem Laboratory, ISO 11930 acceptance criteria][iso11930]
 - [CPSC, Fabuloso multi-purpose cleaner recall][recall-fabuloso]
 - [CPSC, The Laundress detergent and household cleaner recall][recall-laundress]
@@ -1823,6 +1829,7 @@ Plant screens and maintenance tools:
 [ignition-hphmi]: https://docs.inductiveautomation.com/docs/8.3/ignition-modules/vision/common-tasks-in-vision/high-performance-hmitechniques
 [iso22716]: https://www.din.de/de/mitwirken/normenausschuesse/nal/veroeffentlichungen/wdc-beuth:din21:105014072/toc-1402077/download
 [iso17516]: https://umbrex.com/resources/frameworks/cosmetics-personal-care-frameworks/iso-17516-cosmetic-microbiological-limits/
+[astm-e29]: https://store.astm.org/e0029-13r19.html
 [iso11930]: https://microchemlab.com/information/iso-11930-acceptance-criteria/
 [recall-fabuloso]: https://www.cpsc.gov/Recalls/2023/Colgate-Palmolive-Recalls-Fabuloso-Multi-Purpose-Cleaners-Due-to-Risk-of-Exposure-to-Bacteria
 [recall-laundress]: https://www.cpsc.gov/Recalls/2023/The-Laundress-Recalls-Laundry-Detergent-and-Household-Cleaning-Products-Due-to-Risk-of-Exposure-to-Bacteria

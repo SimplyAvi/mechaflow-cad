@@ -14,6 +14,11 @@ export interface BatchCheckDef {
   /** What a batch reads on average and how far batches differ from each other (one standard deviation). */
   mean: number;
   sd: number;
+  /** The decimal places the laboratory reports the result to, and judges it on; three when unset. */
+  decimals?: number;
+  /** The ends of the test's scale, which no batch or result reads past: no count below none, no score above its top. */
+  least?: number;
+  most?: number;
   /** What a result outside its limits calls for: the correction (a trim of the batch's list) for each side, or throwing it away.
    * A side with no correction means the batch cannot be mended that way and is rejected. */
   fix: 'reject' | { below?: string; above?: string };

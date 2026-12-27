@@ -33,12 +33,12 @@ export const assurance: AssuranceDef = {
     ],
     maxRounds: 2,
     checks: [
-      { id: 'viscosity', name: 'Viscosity', unit: 'mPa·s', low: 800, high: 1200, mean: 1000, sd: 100, fix: { below: 'brine', above: 'water' }, method: 'Brookfield RT, spindle 31, at 20 °C', basis: SPEC('800 to 1,200 mPa·s at 20 °C, the plant\'s range inside the 300 to 2,000 of US11884898; the spread between batches is an estimate.') },
-      { id: 'ph', name: 'pH, neat', unit: '', low: 6.5, high: 8, mean: 7.2, sd: 0.35, fix: { above: 'citric' }, method: 'pH meter at 20 °C', basis: SPEC('6.5 to 8.0, an estimate inside the standard\'s range; the spread is an estimate.') },
-      { id: 'active', name: 'Anionic active matter', unit: '%', low: 20, high: 21.6, mean: 20.8, sd: 0.4, fix: { above: 'water' }, method: 'ISO 2271 two-phase titration', basis: SPEC('20.0 to 21.6%, target 20.8%, from the recipe; the spread is an estimate.') },
-      { id: 'salt', name: 'Sodium chloride', unit: '%', low: 1.1, high: 1.4, mean: 1.25, sd: 0.08, fix: { below: 'brine', above: 'water' }, method: 'Chloride titration', basis: estimate('Estimate: 1.10 to 1.40%, inside the 0.05 to 2% of US11884898.') },
-      { id: 'colour', name: 'Colour and fragrance against the standard', unit: 'of 10', low: 8, mean: 9.3, sd: 0.6, fix: { below: 'dye' }, method: 'Panel against the retained standard, neat and at 60 °C', basis: SPEC('Match the retained standard; the 0 to 10 score is the plant\'s own scale (estimate).') },
-      { id: 'microbes', name: 'Microbial count', unit: 'CFU/g', high: 100, mean: 12, sd: 28, fix: 'reject', method: 'Plate count', basis: citeEstimate('iso17516', 'Under 100 CFU/g: the tighter of ISO 17516\'s two limits; a contaminated batch is not reworked.') },
+      { id: 'viscosity', name: 'Viscosity', unit: 'mPa·s', low: 800, high: 1200, mean: 1000, sd: 100, decimals: 0, fix: { below: 'brine', above: 'water' }, method: 'Brookfield RT, spindle 31, at 20 °C', basis: SPEC('800 to 1,200 mPa·s at 20 °C, the plant\'s range inside the 300 to 2,000 of US11884898; the spread between batches is an estimate.') },
+      { id: 'ph', name: 'pH, neat', unit: '', low: 6.5, high: 8, mean: 7.2, sd: 0.35, decimals: 1, fix: { above: 'citric' }, method: 'pH meter at 20 °C', basis: SPEC('6.5 to 8.0, an estimate inside the standard\'s range; the spread is an estimate.') },
+      { id: 'active', name: 'Anionic active matter', unit: '%', low: 20, high: 21.6, mean: 20.8, sd: 0.4, decimals: 1, fix: { above: 'water' }, method: 'ISO 2271 two-phase titration', basis: SPEC('20.0 to 21.6%, target 20.8%, from the recipe; the spread is an estimate.') },
+      { id: 'salt', name: 'Sodium chloride', unit: '%', low: 1.1, high: 1.4, mean: 1.25, sd: 0.08, decimals: 2, fix: { below: 'brine', above: 'water' }, method: 'Chloride titration', basis: estimate('Estimate: 1.10 to 1.40%, inside the 0.05 to 2% of US11884898.') },
+      { id: 'colour', name: 'Colour and fragrance against the standard', unit: 'of 10', low: 8, mean: 9.3, sd: 0.6, decimals: 1, least: 0, most: 10, fix: { below: 'dye' }, method: 'Panel against the retained standard, neat and at 60 °C', basis: SPEC('Match the retained standard; the 0 to 10 score is the plant\'s own scale (estimate).') },
+      { id: 'microbes', name: 'Microbial count', unit: 'CFU/g', high: 100, mean: 12, sd: 28, decimals: 0, least: 0, fix: 'reject', method: 'Plate count', basis: citeEstimate('iso17516', 'Under 100 CFU/g: the tighter of ISO 17516\'s two limits; a contaminated batch is not reworked.') },
     ],
   },
   chart: {

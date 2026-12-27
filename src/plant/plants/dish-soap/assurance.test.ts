@@ -113,6 +113,24 @@ describe('a batch waiting for its tests', () => {
     expect(Math.abs(materialBalance(sim)!.unaccounted)).toBeLessThan(0.001);
   });
 
+  // Intent: THIS STEP, results a laboratory could report. A count is whole and never below none, a panel score never
+  // above its top, a viscosity whole mPa·s and a pH to one place; a batch truly at 1,200.4 mPa·s reads 1,200 and
+  // passes, as ASTM E29's rounding method judges the reported figure.
+  it('reports each result to its test\'s places, inside the ends of its scale, and judges the figure it reports', () => {
+    const edge = withBatchChecks(sound, check => ({ viscosity: { mean: 1200.4, sd: 0 }, ph: { mean: 7.04, sd: 0 }, colour: { mean: 12, sd: 0 }, microbes: { mean: -30, sd: 0 } }[check.id] ?? {}));
+    const sim = heldAt(edge, IN_SPEC);
+    tested(sim);
+    const results = Object.fromEntries(sim.quality.batches['Batch 0001'].results!.map(result => [result.check, [result.value, result.verdict]]));
+    expect(results).toMatchObject({ viscosity: [1200, 'pass'], ph: [7, 'pass'], colour: [10, 'pass'], microbes: [0, 'pass'] });
+    const places = { viscosity: 0, ph: 1, active: 1, salt: 2, colour: 1, microbes: 0 } as Record<string, number>;
+    const shift = createSimulation(sound, { seed: 3 });
+    advance(shift, SHIFT);
+    const all = Object.values(shift.quality.batches).flatMap(batch => batch.results ?? []);
+    expect(all.length).toBeGreaterThan(6);
+    for (const result of all) expect([result.check, Math.round(result.value * 10 ** places[result.check]) / 10 ** places[result.check]]).toEqual([result.check, result.value]);
+    expect(all.filter(result => result.check === 'microbes').every(result => result.value >= 0)).toBe(true);
+  });
+
   // Intent: a contaminated batch cannot be corrected: rework is refused and the batch goes to disposal whole, so no
   // kilogram of it reaches the filler and the balance still closes.
   it('is rejected, not reworked, when it fails the microbial count', () => {

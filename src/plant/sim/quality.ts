@@ -16,10 +16,13 @@ const inSentence = (text: string): string => text[0].toLowerCase() + text.slice(
 
 const plan = (sim: Simulation) => sim.def.assurance?.batch;
 
+/** A value kept inside the ends of its test's scale. */
+const onScale = (check: BatchCheckDef, value: number): number => Math.min(check.most ?? Infinity, Math.max(check.least ?? -Infinity, value));
+
 /** The values a batch truly has, drawn once when it is made. */
 function drawTruth(sim: Simulation, number: number, checks: BatchCheckDef[]): Record<string, number> {
   const random = seeded(sim.seed * 7919 + number * 104729);
-  return Object.fromEntries(checks.map(check => [check.id, check.mean + check.sd * gauss(random)]));
+  return Object.fromEntries(checks.map(check => [check.id, onScale(check, check.mean + check.sd * gauss(random))]));
 }
 
 /** A batch has been made and waits in quarantine for its tests. */
@@ -107,11 +110,14 @@ export function enterResults(sim: Simulation, person: PersonDef, station: string
   if (qc.status !== 'in-lab') return no(`${qc.batch} already has its results.`);
   const left = qc.sample!.readyAt - sim.now;
   if (left > 0) return no(`the laboratory needs ${Math.ceil(left / 60)} more minutes for ${qc.sample!.id}.`);
-  // The laboratory's own error is a tenth of the spread between batches.
+  // The laboratory's own error is a tenth of the spread between batches. It reports to its test's decimal places and
+  // judges the reported figure against the limits, the rounding method of ASTM E29, so a result never reads as a pass
+  // that its own figure fails.
   const random = seeded(sim.seed * 15485863 + Number(qc.batch.match(/(\d+)$/)?.[1] ?? 0) * 7 + qc.rounds);
   qc.results = quality.checks.map((check): Result => {
-    const value = qc.truth[check.id] + 0.1 * check.sd * gauss(random);
-    return { check: check.id, value: Math.round(value * 1000) / 1000, verdict: within(check, value) ? 'pass' : 'fail' };
+    const places = 10 ** (check.decimals ?? 3);
+    const value = Math.round(onScale(check, qc.truth[check.id] + 0.1 * check.sd * gauss(random)) * places) / places;
+    return { check: check.id, value, verdict: within(check, value) ? 'pass' : 'fail' };
   });
   qc.enteredBy = person.id;
   qc.status = 'results';
