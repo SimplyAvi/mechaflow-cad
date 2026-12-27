@@ -220,7 +220,7 @@ export function chartEvent(sim: Simulation): void {
 }
 
 /** The operator brings the mean back to the target. */
-export function adjustProcess(sim: Simulation, person: PersonDef): Outcome {
+export function adjustProcess(sim: Simulation): Outcome {
   const chart = sim.def.assurance?.chart;
   if (!chart) return no('this plant keeps no chart to adjust against.');
   const alarms = sim.alarms.filter(item => item.station === chart.station && item.kind === 'warning' && item.active && item.text.startsWith(chart.name));

@@ -2,7 +2,7 @@
  * use, each machine with its wear signals and the ways it fails, its safety cell and its quality checks. */
 import { useState } from 'react';
 import { DoorClosed, DoorOpen, Pause, Play, Power, RotateCcw } from 'lucide-react';
-import { can, level, personOf, sees, spareDef, statusNames, type ActionId, type EquipmentDef, type FailureModeDef, type Simulation, type Target } from '../sim';
+import { can, hazardsOf, kitFor, level, personOf, sees, spareDef, statusNames, type ActionId, type EquipmentDef, type FailureModeDef, type Simulation, type Target } from '../sim';
 import { STATUS_LOOK } from './look';
 import { SignalMeter } from './SignalMeter';
 import { StepButtons } from './StepButton';
@@ -122,6 +122,14 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
       {def.quality?.rework && <div><dt>Reworked</dt><dd>{run.reworked}</dd></div>}
       {inputs.map(buffer => <div key={buffer.id}><dt>{buffer.name}</dt><dd>{heldOf(buffer, level(sim, buffer.id))}</dd></div>)}
     </dl>
+
+    {hazardsOf(sim, station).length > 0 && <section className="plant-subsection" aria-label="Hazards and protective equipment">
+      <h3>Hazards</h3>
+      <ul>{hazardsOf(sim, station).map(hazard => <li key={hazard.id}><strong>{hazard.name}</strong>: wear {hazard.ppe.join(', ')}. {hazard.response}</li>)}</ul>
+      {can(me.role, 'wear-ppe') && (sim.safety.ppe[person] === station
+        ? <p className="plant-muted">You are wearing {kitFor(sim, station).join(', ')}.</p>
+        : <button type="button" onClick={() => onAct('wear-ppe', { station })}>Put on protective equipment</button>)}
+    </section>}
 
     {(mine.length > 0 || usable.length > 0) && <div className="plant-controls" role="group" aria-label={`What you can do at ${def.name}`}>
       {mine.map(step => <StepButtons key={`${step.action}-${step.target.workOrder ?? step.target.alarm ?? ''}`} sim={sim} person={person} step={step} onAct={onAct} />)}

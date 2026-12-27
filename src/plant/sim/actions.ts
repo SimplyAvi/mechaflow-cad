@@ -513,7 +513,7 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
   },
 
   'adjust-process'(sim, person, _run, target) {
-    const outcome = adjustProcess(sim, person);
+    const outcome = adjustProcess(sim);
     return outcome.ok ? done(sim, person, target, outcome.text) : refuse(sim, person, target, outcome.reason);
   },
 

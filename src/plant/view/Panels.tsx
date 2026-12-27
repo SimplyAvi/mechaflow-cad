@@ -118,6 +118,9 @@ const ACTION_WORDS: Readonly<Partial<Record<ActionId, string>>> = {
   repair: 'Repair', unlock: 'Take their own lock off', verify: 'Test a repair', 'sign-off': 'Sign a repaired machine off',
   'approve-restart': 'Approve a restart after a repair', 'clear-jam': 'Clear a jam', reset: 'Reset a safety stop',
   restart: 'Restart a station', 'release-hold': 'Release held work', 'inject-fault': 'Start a drill',
+  sample: 'Draw a batch sample', 'enter-results': 'Enter laboratory results', 'rework-batch': 'Send a batch for rework', 'reject-batch': 'Reject a batch',
+  'adjust-process': 'Adjust the process', 'emergency-stop': 'Press an emergency stop', 'wear-ppe': 'Put on protective equipment', 'clean-spill': 'Clean up a spill',
+  'request-permit': 'Ask for a work permit', 'issue-permit': 'Sign a work permit', 'close-permit': 'Close a work permit', 'bypass-interlock': 'Bypass an interlock',
 };
 
 export function PeopleList({ sim, person }: { sim: Simulation; person: string }) {
