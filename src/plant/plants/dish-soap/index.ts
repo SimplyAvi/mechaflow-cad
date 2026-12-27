@@ -44,7 +44,7 @@ export const dishSoapPlant: PlantDefinition = {
   id: 'dish-soap',
   name: 'Dish soap plant',
   summary: 'Makes dish soap in 10,000 kg batches and fills 500 mL bottles, 12 to a case, 108 cases to a pallet.',
-  product: { name: 'Pallet of dish soap', unit: 'pallet', units: 'pallets', measure: 'count', piece: { station: 'filler', unit: 'bottle', units: 'bottles' } },
+  product: { name: 'Pallet of dish soap', unit: 'pallet', units: 'pallets', measure: 'count', piece: { station: 'filler', unit: 'bottle', units: 'bottles', perUnit: BOTTLES_PER_PALLET } },
   balance: 'kilogram',
   // Three batches a shift, six a day: 57,375 bottles in twelve hours.
   taktSeconds: SHIFT_SECONDS / (BATCHES_PER_SHIFT * BOTTLES_PER_BATCH / BOTTLES_PER_PALLET),
@@ -69,4 +69,9 @@ export const dishSoapPlant: PlantDefinition = {
   machines,
   flowsheet,
   assurance,
+  meters: [
+    { id: 'mains-water', name: 'Mains water', buffer: 'mains' },
+    { id: 'sewer', name: 'Water to the sewer', buffer: 'sewer', reads: 'held' },
+    { id: 'gas', name: 'Natural gas', buffer: 'gas' },
+  ],
 };
