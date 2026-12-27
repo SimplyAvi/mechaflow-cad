@@ -6,13 +6,7 @@ import { inProcessKernel } from '../test/inProcessKernel';
 import { memoryProject } from '../test/memoryDirectory';
 import { createSlicerApi, SlicerUnreachable, type SliceResult, type SlicerApi, type SlicerStatus } from './slicerApi';
 
-vi.mock('../precision/SceneController', () => ({ SceneController: class {
-  setGhosts() {}
-  setWiring() {} setParts() {} setPicking() {} setPoses() {} setJoint() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} setHips() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {}
-  reveal() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {}
-  setFilter() {} fit() {} setExploded() {} dispose() {}
-  pin() { return () => {}; }
-} }));
+vi.mock('../precision/SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({}) }));
 
 const command = (name: string) => fireEvent.click(within(screen.getByRole('toolbar', { name: 'CAD commands' })).getByRole('button', { name }));
 const region = (name: string | RegExp) => within(screen.getByRole('region', { name }));

@@ -6,11 +6,7 @@ import { memoryProject } from '../test/memoryDirectory';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import { parseDocument } from './documentFile';
 
-vi.mock('./SceneController', () => ({ SceneController: class {
-  setParts() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setFilter() {} setSketchLabels() {} setGlyphs() {}
-  setPicking() {} setPoses() {} setGhosts() {} setJoint() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} setHips() {} showArea() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
-  setResult() {} setStudyMarks() {} setWiring() {} setRelations() {} setRevolve() {} reveal() {} setExploded() {} fit() {} dispose() {}
-} }));
+vi.mock('./SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({}) }));
 
 const workspace = async () => {
   const memory = memoryProject();

@@ -15,14 +15,9 @@ import { SavedDocuments } from './savedDocuments';
 import { loadSketchSolver } from './sketchSolver';
 
 const spies = vi.hoisted(() => ({ setParts: vi.fn() }));
-vi.mock('./SceneController', () => ({ SceneController: class {
-  setParts = spies.setParts;
-  setSelected() {} setJoint() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} setHips() {} aimClient() { return null; }
-  setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setPicking() {} setView() {}
-  setDimensions() {} setSketch() {} setSketchLabels() {} setFilter() {} setRevolve() {} setGlyphs() {} setRelations() {} setGhosts() {} setWiring() {} setExploded() {}
-  fit() {} reveal() {} uncover() {} dispose() {}
-  pin() { return () => {}; }
-} }));
+vi.mock('./SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({
+  setParts: spies.setParts,
+}) }));
 
 let occt: OcctKernel;
 beforeAll(async () => { occt = await OcctKernel.init(); await loadSketchSolver(); });

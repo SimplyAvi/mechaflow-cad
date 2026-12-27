@@ -9,32 +9,12 @@ import type { SketchPresentation } from './SketchScene';
 import { loadSketchSolver } from './sketchSolver';
 
 const spies = vi.hoisted(() => ({ events: null as unknown, setSketch: vi.fn(), setSelected: vi.fn(), setFilter: vi.fn(), setView: vi.fn() }));
-vi.mock('./SceneController', () => ({ SceneController: class {
-  constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
-  setGhosts() {}
-  setWiring() {}
-  setParts() {}
-  setView = spies.setView;
-  setSelected = spies.setSelected;
-  setDimensions() {}
-  setSketch = spies.setSketch;
-  setFilter = spies.setFilter;
-  setSketchLabels() {}
-  setRevolve() {} setGlyphs() {} setRelations() {}
-  setPicking() {}
-  setPoses() {}
-  setJoint() {}
-  setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} setHips() {} aimClient() { return null; }
-  setPinning() {} setPin() {}
-  setCenterOfMass() {} setGraspPoint() {}
-  setResult() {}
-  setStudyMarks() {}
-  setExploded() {}
-  fit() {}
-  reveal() {}
-  pin() { return () => {}; }
-  dispose() {}
-} }));
+vi.mock('./SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({
+  setView: spies.setView,
+  setSelected: spies.setSelected,
+  setSketch: spies.setSketch,
+  setFilter: spies.setFilter,
+}, events => { spies.events = events; }) }));
 
 const events = () => spies.events as Required<SceneEvents>;
 const sketchShown = () => spies.setSketch.mock.lastCall![0] as SketchPresentation;

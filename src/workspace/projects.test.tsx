@@ -4,31 +4,7 @@ import PrecisionWorkspace from '../precision/PrecisionWorkspace';
 import { memoryProject } from '../test/memoryDirectory';
 import { FOLDER_ARRIVAL } from './useWorkspace';
 
-vi.mock('../precision/SceneController', () => ({ SceneController: class {
-  setParts() {}
-  setView() {}
-  setSelected() {}
-  setDimensions() {}
-  setSketch() {}
-  setFilter() {}
-  setSketchLabels() {}
-  setRevolve() {} setGlyphs() {} setRelations() {}
-  setPicking() {}
-  setPoses() {}
-  setJoint() {}
-  setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} setHips() {} aimClient() { return null; }
-  setPinning() {} setPin() {}
-  setCenterOfMass() {} setGraspPoint() {}
-  setResult() {}
-  setStudyMarks() {}
-  setGhosts() {}
-  setWiring() {}
-  reveal() {}
-  setExploded() {}
-  fit() {}
-  pin() { return () => {}; }
-  dispose() {}
-} }));
+vi.mock('../precision/SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({}) }));
 
 const trigger = () => screen.getByRole('button', { name: /^Switch project/ });
 const current = (name: string) => waitFor(() => {

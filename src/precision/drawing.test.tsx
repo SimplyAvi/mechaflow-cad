@@ -7,31 +7,7 @@ import { memoryProject } from '../test/memoryDirectory';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import { loadSketchSolver } from './sketchSolver';
 
-vi.mock('./SceneController', () => ({ SceneController: class {
-  setGhosts() {}
-  setWiring() {}
-  setParts() {}
-  setPicking() {}
-  setPoses() {}
-  setJoint() {}
-  setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} setHips() {} aimClient() { return null; }
-  setPinning() {} setPin() {}
-  setCenterOfMass() {} setGraspPoint() {}
-  setResult() {}
-  setStudyMarks() {}
-  reveal() {}
-  setView() {}
-  setSelected() {}
-  setDimensions() {}
-  setSketch() {}
-  setSketchLabels() {}
-  setRevolve() {} setGlyphs() {} setRelations() {}
-  setFilter() {}
-  fit() {}
-  setExploded() {}
-  pin() { return () => {}; }
-  dispose() {}
-} }));
+vi.mock('./SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({}) }));
 
 const toolbar = () => within(screen.getByRole('toolbar', { name: 'CAD commands' }));
 const command = (name: string) => fireEvent.click(toolbar().getByRole('button', { name }));

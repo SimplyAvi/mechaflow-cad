@@ -3,9 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryProject } from '../test/memoryDirectory';
 import PrecisionWorkspace from './PrecisionWorkspace';
 
-vi.mock('./SceneController', () => ({ SceneController: class {
-  constructor() { return new Proxy(this, { get: (target, name) => name in target ? Reflect.get(target, name) : () => undefined }); }
-} }));
+vi.mock('./SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({}) }));
 
 const open = async () => {
   const memory = memoryProject();
