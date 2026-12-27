@@ -55,9 +55,13 @@ function boxWords(sim: Simulation, step: RelayStep): string {
   return step.by ? `${step.by.name.split(' ')[0]} ${at}` : step.owner === 'Not needed' ? 'not needed' : at;
 }
 
-// Each box leaves this share of its column clear on either side; the links between boxes start and end there. A grid
-// item's percentage margin is of its column's width, so the drawing and the boxes agree at any width.
-const GAP = 0.08;
+// Each box leaves this share of its column clear on either side (plant.css, .plant-relay-step's margin); the links
+// between boxes start and end there. A grid item's percentage margin is of its column's width, so the drawing and the
+// boxes agree at any width.
+const GAP = 0.06;
+// The narrowest a step's column gets, so a two-line name and its taker's first name and time stay inside the box; a
+// narrower floor scrolls the relay sideways. The lane names' column is 8.5rem (plant.css).
+const COLUMN = 96;
 
 /** The relay drawn as lanes, one per role, the steps left to right with a link from each to the next. */
 function RelayLanes({ sim, relay }: { sim: Simulation; relay: Relay }) {
@@ -76,7 +80,7 @@ function RelayLanes({ sim, relay }: { sim: Simulation; relay: Relay }) {
   });
   return <figure className="plant-relay" aria-labelledby="plant-relay-caption">
     <figcaption id="plant-relay-caption">Who takes each step <span className="plant-muted">a lane per role; the lit step is under way</span></figcaption>
-    <div className="plant-relay-body" style={{ gridTemplateRows: `repeat(${lanes.length}, var(--plant-lane))` }}>
+    <div className="plant-relay-body" style={{ gridTemplateRows: `repeat(${lanes.length}, var(--plant-lane))`, minWidth: `calc(8.5rem + ${columns * COLUMN}px)` }}>
       <ul className="plant-relay-lanes" aria-hidden="true">
         {lanes.map(lane => <li key={lane}>{laneName(lane)}</li>)}
       </ul>
