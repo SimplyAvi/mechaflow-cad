@@ -460,7 +460,7 @@ export const plant: Journey = {
           const order = (await closures.nth(index).getAttribute('aria-label'))!.split(' ')[0];
           await closures.nth(index).click();
           await expect(levels(page).getByRole('button', { name: `Repair ${order}` })).toHaveAttribute('aria-current', 'page');
-          await expect(page.getByRole('region', { name: `Repair ${order} at Closures cell` }).getByRole('heading', { level: 2 })).toBeInViewport();
+          await expect(page.getByRole('region', { name: `Repair ${order} at Closures cell` }).getByRole('heading', { level: 2, name: new RegExp(`^Repair ${order} Level 4 · Closures cell`) })).toBeInViewport();
         }
 
         await actAs(page, 'Maya Chen, operator');
