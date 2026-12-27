@@ -240,22 +240,30 @@ const sizes: Step = {
   },
 };
 
+/** A design for an arm and the hips, as a person starts one: sample arm 12 as the left arm, drawn, with the arm assist
+ * standard open on what the arm can lift. */
+async function armAndHips(context: StepContext): Promise<Locator> {
+  const { page, expect } = context;
+  await openWorkspace(context);
+  const dialog = await newDesign(context);
+  await dialog.getByRole('button', { name: 'Design for a person' }).click();
+  for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers', 'Hip', 'Thigh']) await dialog.getByRole('button', { name: region, exact: true }).click();
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await dialog.getByRole('radio', { name: 'Left' }).check();
+  await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
+  await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: /^Sample arm 12:/ }).click();
+  const arm = page.getByRole('complementary', { name: 'Arm assist standard' });
+  await arm.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
+  await expect(arm.getByRole('heading', { level: 3 })).toHaveText('What the arm can lift');
+  return arm;
+}
+
 const withArm: Step = {
   id: 'hips-standard.with-arm',
   title: 'In a design for an arm and the hips, the hip assist standard’s view shows its wearer alone: the measured arm, the hand beside it, the arm’s layout and its motors give way with their names until the standard closes, and are back after',
   run: async (context) => {
     const { page, expect } = context;
-    await openWorkspace(context);
-    const dialog = await newDesign(context);
-    await dialog.getByRole('button', { name: 'Design for a person' }).click();
-    for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers', 'Hip', 'Thigh']) await dialog.getByRole('button', { name: region, exact: true }).click();
-    await dialog.getByRole('button', { name: 'Continue' }).click();
-    await dialog.getByRole('radio', { name: 'Left' }).check();
-    await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
-    await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: /^Sample arm 12:/ }).click();
-    const arm = page.getByRole('complementary', { name: 'Arm assist standard' });
-    await arm.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
-    await expect(arm.getByRole('heading', { level: 3 })).toHaveText('What the arm can lift');
+    await armAndHips(context);
 
     // Everything the design draws of the arm, and a name of each kind: the measured arm's first reading and its chip,
     // the layout's upper arm, and the two motors the arm is drawn with.
@@ -304,17 +312,7 @@ const usCustomary: Step = {
   title: 'In a US customary design for an arm and the hips, the arm assist standard’s and the hip assist standard’s checks give their figures in pounds, pounds-force, feet and psi',
   run: async (context) => {
     const { page, expect } = context;
-    await openWorkspace(context);
-    const dialog = await newDesign(context);
-    await dialog.getByRole('button', { name: 'Design for a person' }).click();
-    for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers', 'Hip', 'Thigh']) await dialog.getByRole('button', { name: region, exact: true }).click();
-    await dialog.getByRole('button', { name: 'Continue' }).click();
-    await dialog.getByRole('radio', { name: 'Left' }).check();
-    await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
-    await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: /^Sample arm 12:/ }).click();
-    const arm = page.getByRole('complementary', { name: 'Arm assist standard' });
-    await arm.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
-    await expect(arm.getByRole('heading', { level: 3 })).toHaveText('What the arm can lift');
+    const arm = await armAndHips(context);
     await page.getByRole('combobox', { name: 'Unit system' }).selectOption({ label: 'US customary' });
 
     await step(arm, 7).click();
