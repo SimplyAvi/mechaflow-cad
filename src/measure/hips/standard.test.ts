@@ -77,6 +77,6 @@ describe('sitting hooked on', () => {
       expect(design.pulls.peak).toBeCloseTo(PULL_CAP_N, 6);
     }
     const fitting = standard.steps.find(step => step.id === 'fitting')!;
-    expect(fitting.decided).toContainEqual({ label: 'Sitting hooked on', value: { text: 'As long as the wearer likes: every strap presses under 4.2 kPa seated upright' } });
+    expect(fitting.decided).toContainEqual({ label: 'Sitting hooked on', value: { text: 'As long as the wearer likes: no strap presses over 4.2 kPa seated upright' } });
   });
 });
