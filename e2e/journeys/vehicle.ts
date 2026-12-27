@@ -509,7 +509,7 @@ const engineSheetNarrow: Step = {
     const { page, expect } = context;
     const full = page.viewportSize()!;
     try {
-      // The ask this step holds: a phone-width window shows the table's three number columns without scrolling sideways.
+      // 390 by 844 is a phone's window.
       await page.setViewportSize({ width: 390, height: 844 });
       await startCar(context);
       const lab = await openCarLab(context);
