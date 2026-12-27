@@ -1,5 +1,5 @@
-/* The shift timeline as drawn: the rows of marks that overlap in time, and the look of each stretch of a work order
- * with the key that names it. */
+/* The shift timeline as drawn: where each mark sits and how long it runs, the rows of marks that overlap in time, and
+ * the look of each stretch of a work order with the key that names it. */
 import { render, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
@@ -14,8 +14,30 @@ const shiftAt = (seconds: number) => {
   advance(sim, seconds);
   return sim;
 };
+/** A percentage of the track, to two places. */
+const percent = (value: string) => Math.round(Number.parseFloat(value) * 100) / 100;
 
 describe('the shift timeline as drawn', () => {
+  // Intent: each mark sits at its time and runs for its length against the shift's 8 hours (28,800 s), and the line
+  // at now sits at now. At 06:30, 1,800 s in, the framing station's stop and its work order have run from 06:12 (720 s)
+  // to now, the work order in four stretches: 60 s for the team leader to send Sam Ortiz, 240 s for him to walk there,
+  // 120 s to lock out and the repair under way since. By 09:00 the stop has ended at 06:48 (2,920 s).
+  it('draws each mark at its time and for its length, and the line at now', () => {
+    const early = draw(shiftAt(1800));
+    expect(percent(early.container.querySelector<HTMLElement>('.plant-timeline-body')!.style.getPropertyValue('--plant-now'))).toBe(6.25);
+    const stop = within(early.getByRole('group', { name: 'Body shop' })).getByRole('button', { name: /^Framing station / }).parentElement!;
+    expect([percent(stop.style.left), percent(stop.style.width)]).toEqual([2.5, 3.75]);
+    const order = within(early.getByRole('group', { name: 'Repairs' })).getByRole('button', { name: /^WO-0001 / });
+    expect([percent(order.parentElement!.style.left), percent(order.parentElement!.style.width)]).toEqual([2.5, 3.75]);
+    expect([...order.querySelectorAll('span')].map(part => [percent(part.style.left), percent(part.style.width)]))
+      .toEqual([[0, 5.56], [5.56, 22.22], [27.78, 11.11], [38.89, 61.11]]);
+    early.unmount();
+
+    const later = draw(shiftAt(3 * 3600));
+    const ended = within(later.getByRole('group', { name: 'Body shop' })).getByRole('button', { name: /^Framing station / }).parentElement!;
+    expect([percent(ended.style.left), percent(ended.style.width)]).toEqual([2.5, 7.64]);
+  });
+
   // Intent: every mark on the timeline can be seen and picked, so marks that overlap in time go to rows of their own.
   // At 07:52 the bumper moulding cell and press line A jammed 32 s apart, each cleared in about 5 min: their work
   // orders overlap, and so do their alarms.
