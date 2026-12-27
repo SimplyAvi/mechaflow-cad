@@ -513,13 +513,13 @@ async function playEveryday(context: StepContext, name: string, motion: boolean,
 
 /**
  * Out of the wearer's way: the standard's step that wears the arm assist through everyday activities on the lifelike
- * body, read in the panel for the simulated arms 01, 12 and 24 and a right arm, and the activity bar that plays each
+ * body, read in the panel for the simulated arms 01, 12 and 24 on the left and 03, 06 and 22 on the right, and the activity bar that plays each
  * activity in the view (the ask: checks that sample each activity along its motion, read in the panel with their figures
  * and sources, and a bar to play each activity on the worn body with the nearest part marked).
  */
 export const armEverydayJourney: Journey = {
   id: 'arm-everyday',
-  title: 'The arm assist worn through everyday activities: the standard\'s out-of-the-way checks read on three simulated arms and a right arm, and each activity played on the person wearing it',
+  title: 'The arm assist worn through everyday activities: the standard\'s out-of-the-way checks read on three simulated left arms and three right arms, and each activity played on the person wearing it',
   steps: [{
     id: 'arm-everyday.median',
     title: 'The median simulated arm (sample arm 12): its out-of-the-way checks read Pass or Fail with their figures and sources, beside a result they leave as it was, then each of the fifteen activities played on the person wearing the arm assist, with what is round them and the part nearest the skin marked',
@@ -533,12 +533,12 @@ export const armEverydayJourney: Journey = {
     },
   }, {
     id: 'arm-everyday.small-large',
-    title: 'The small and the large simulated arms (sample arms 01 and 24): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion',
+    title: 'The small and the large simulated arms, left and right (sample arms 01 and 24 on the left, 03 and 22 on the right): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion',
     run: async (context) => {
       // Steps share one page, so the motion the step before asked for is put back.
       await context.page.emulateMedia({ reducedMotion: 'reduce' });
-      for (const [arm, name] of [['01', 'small'], ['24', 'large']] as const) {
-        await readEveryday(context, 'Left', arm, name, `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
+      for (const [side, arm, name] of [['Left', '01', 'small'], ['Left', '24', 'large'], ['Right', '03', 'small-right'], ['Right', '22', 'large-right']] as const) {
+        await readEveryday(context, side, arm, name, `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
         await playEveryday(context, name, false, ACTIVITIES.filter(activity => activity.id === 'doorway' || activity.id === 'bed'), ['doorway']);
       }
     },

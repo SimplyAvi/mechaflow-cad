@@ -275,7 +275,7 @@ describe('a coat sleeve over the arm', () => {
 
 describe('on the simulated arms', () => {
   const ORDER = ['presses', 'cable-elbow', 'cable-armpit', 'cable-neck', 'cable-face', 'cuffs', 'joints', 'chair', 'armrests', 'table', 'door-frame', 'doorway-width', 'bed', 'sleeve'];
-  it.each([['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-06', 'right']] as const)('arm %s (%s) reads every check with its figures, its source and, failing, its fix', (id, side) => {
+  it.each([['arm-01', 'left'], ['arm-12', 'left'], ['arm-24', 'left'], ['arm-03', 'right'], ['arm-06', 'right'], ['arm-22', 'right']] as const)('arm %s (%s) reads every check with its figures, its source and, failing, its fix', (id, side) => {
     const { drawn, design, wearer } = designFor(id, side);
     const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design, wearer, surface: bodySurface(skin, wearer.posed) }).parts;
     const input: EverydayInput = { skin, wearer, parts, linerMm: design.forearmCuff.settings.gapMm };
