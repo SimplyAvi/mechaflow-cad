@@ -212,8 +212,10 @@
     "soap-plant.held-batch",
     "soap-plant.jam",
     "soap-plant.open",
+    "soap-plant.quality-panel",
     "soap-plant.release",
     "soap-plant.repair",
+    "soap-plant.safety",
     "soap-plant.seed",
     "soap-plant.unknown-plant",
     "soap-plant.warning"

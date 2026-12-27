@@ -86,7 +86,7 @@ const errors = new WeakMap<Page, string[]>();
 
 export const soapPlant: Journey = {
   id: 'soap-plant',
-  title: 'A shift in the dish soap plant on its process flow: machines at work, a batch held and released, counts, a data sheet, a seed, a warning shelved, a jam cleared, a repair in every step, a call and a hold, an alarm flood, downtime by cause and the way in',
+  title: 'A shift in the dish soap plant on its process flow: machines at work, a batch held, tested, reworked and released, counts, a data sheet, a seed, a warning shelved, a jam cleared, a repair in every step, a call and a hold, an alarm flood, downtime by cause and the way in',
   steps: [
     {
       id: 'soap-plant.open',
@@ -196,7 +196,7 @@ export const soapPlant: Journey = {
     },
     {
       id: 'soap-plant.release',
-      title: 'The quality inspector samples the held batch, enters the laboratory\'s results 45 minutes later and releases it, and its soap is in the holding tanks, where it waits for the feed pump\'s repair',
+      title: 'The quality inspector samples the held batch, finds its colour off at the laboratory\'s results 45 minutes later, sends it for rework, samples it again, and releases it into the holding tanks, where it waits for the feed pump\'s repair',
       run: async ({ page, expect }) => {
         await sample(page).click();
         await expect(said(page, 'Hana Sato drew sample S-001 of Batch 0001 and sent it to the laboratory (results in 45 min).')).toBeVisible();
@@ -205,19 +205,30 @@ export const soapPlant: Journey = {
         await runUntilNeeded(page);
         await expect(clock(page)).toHaveText('09:50');
         await results(page).click();
-        await expect(said(page, 'Hana Sato entered the results for Batch 0001: every test is inside its limits.')).toBeVisible();
+        // Seed 7's first batch has a colour of 6.8 against the 8 or more the standard asks for.
+        await expect(said(page, 'Hana Sato entered the results for Batch 0001: colour and fragrance against the standard outside the limits.')).toBeVisible();
+        await expect(release(page)).toHaveCount(0);
+        await nextStep(page).getByRole('button', { name: 'Send Batch 0001 for rework', exact: true }).click();
+        await expect(said(page, 'Hana Sato sent Batch 0001 for rework: 40 kg of')).toBeVisible();
         await expect(machine(page, TRANSFER)).toHaveAccessibleName(`${TRANSFER}: held for quality`);
+        await sample(page).click();
+        await expect(said(page, 'Hana Sato drew sample S-002 of Batch 0001')).toBeVisible();
+        await runUntilNeeded(page);
+        await expect(clock(page)).toHaveText('10:35');
+        await results(page).click();
+        await expect(said(page, 'Hana Sato entered the results for Batch 0001: every test is inside its limits.')).toBeVisible();
         await release(page).click();
         await expect(said(page, 'Hana Sato released Batch 0001 to the holding tanks:')).toBeVisible();
         // The transfer has no second batch to move yet, so it waits, and says so at once.
         await expect(machine(page, TRANSFER)).toHaveAccessibleName(`${TRANSFER}: starved`);
         await expect(release(page)).toHaveCount(0);
-        // The batch's 9,960 kg join the 1,924 kg in the holding tanks. The feed takes none of it while it is in repair.
-        await expect(machine(page, HOLDING)).toHaveAccessibleName(`${HOLDING}: in service, 38% full`);
-        await expect(await sheetFact(page, HOLDING, 'Holds')).toHaveText('11,884 of 31,050 kg (38%)');
+        // The batch's 9,960 kg and the 40 kg of brine stirred in join the 1,924 kg in the holding tanks, and the feed pump, repaired
+        // by now, has drawn 1,992 kg of it for the filler since the first sample.
+        await expect(machine(page, HOLDING)).toHaveAccessibleName(`${HOLDING}: in service, 32% full`);
+        await expect(await sheetFact(page, HOLDING, 'Holds')).toHaveText('9,932 of 31,050 kg (32%)');
         await expect(fact(page, 'On its way in')).toHaveCount(0);
-        await expect(machine(page, FEED)).toHaveAccessibleName(`${FEED}: in repair`);
-        await expect(line(page, 'feed-p-361')).not.toHaveClass(/is-moving/);
+        await expect(machine(page, FEED)).toHaveAccessibleName(`${FEED}: working`);
+        await expect(line(page, 'feed-p-361')).toHaveClass(/is-moving/);
       },
     },
     {
@@ -494,9 +505,9 @@ export const soapPlant: Journey = {
         await tab(page, 'Shift log').click();
         // Newest first, each with its simulated time and who did it.
         await expect(panel(page).getByRole('list', { name: 'Log entries' }).getByRole('listitem').filter({ hasText: 'M-321 main mixer' })).toHaveText([
-          '10:30Hana Sato tested and released the held work at M-321 main mixer.',
-          '10:30Inés Duarte held the work at M-321 main mixer: The batch looks cloudy',
-          '10:30Inés Duarte called maintenance to A-321 agitator at M-321 main mixer (WO-0006): A knocking noise from the gearbox',
+          '11:06Hana Sato tested and released the held work at M-321 main mixer.',
+          '11:06Inés Duarte held the work at M-321 main mixer: The batch looks cloudy',
+          '11:06Inés Duarte called maintenance to A-321 agitator at M-321 main mixer (WO-0006): A knocking noise from the gearbox',
         ]);
       },
     },
@@ -530,7 +541,7 @@ export const soapPlant: Journey = {
         await runUntilNeeded(page);
         await expect(clock(page)).toHaveText('18:00');
         // What this seed's shift made after the dip, against the plan's 44 pallets.
-        await expect(heading(page)).toHaveText('The shift is over: 33 pallets made of 44 planned.');
+        await expect(heading(page)).toHaveText('The shift is over: 32 pallets made of 44 planned.');
         const downtime = page.getByRole('group', { name: 'Downtime by cause' });
         // Each cause with the station that lost most to it, longest first. Starved and blocked are said apart: a
         // station waiting has nothing wrong with it.
@@ -541,7 +552,7 @@ export const soapPlant: Journey = {
           'Calibration · most at LB-405 labeller',
           'Minor stops · most at FL-403 filler and CP-404 capper',
         ]);
-        await expect(downtime.locator('.plant-lost-value')).toHaveText(['6 h 23 min', '5 h 32 min', '1 h 30 min', '29 min', '26 min']);
+        await expect(downtime.locator('.plant-lost-value')).toHaveText(['6 h 7 min', '5 h 30 min', '3 h 49 min', '29 min', '26 min']);
         await expect(downtime).toContainText(/Waiting, with nothing wrong at the station itself: blocked \d+ h \d+ min, starved \d+ h \d+ min of station time\./);
 
         await expect(panel(page).getByRole('status')).toHaveCount(0);
@@ -558,6 +569,68 @@ export const soapPlant: Journey = {
         await expect(pump).not.toContainText('due now');
         await tab(page, 'Maintenance').click();
         expect(await rows(page, 'Spare parts')).toContain('Chuck insert set | 0 | 0 | 1, here after this shift');
+      },
+    },
+    {
+      id: 'soap-plant.quality-panel',
+      title: 'At the end of the shift the Quality tab says batch 1 was reworked once and released, draws the fill weight chart, and traces a bottle\'s code to its batch, its tests, its raw material deliveries and its pallets',
+      run: async ({ page, expect }) => {
+        await actAs(page, 'Hana Sato, quality inspector');
+        await tab(page, 'Quality').click();
+        const batch = panel(page).getByRole('listitem', { name: 'Batch 0001' });
+        await expect(batch).toContainText('Released · reworked 1 time');
+        await expect(batch).toContainText('Released by Hana Sato');
+        await expect(panel(page).getByRole('img', { name: /^Fill weight chart: \d+ subgroups/ })).toBeVisible();
+        await panel(page).getByLabel('Code on the bottle').fill('L0001 2027-01-04 BB 2030-01-04');
+        await panel(page).getByRole('button', { name: 'Trace' }).click();
+        const trace = panel(page).getByRole('status');
+        await expect(trace).toContainText('L0001 2027-01-04 BB 2030-01-04 comes from Batch 0001;');
+        await expect(trace).toContainText('Tested and released, sample S-002.');
+        await expect(trace).toContainText('SLES 70% paste 0001 (1200 kg)');
+        await panel(page).getByLabel('Code on the bottle').fill('L9999');
+        await panel(page).getByRole('button', { name: 'Trace' }).click();
+        await expect(panel(page).getByRole('status')).toHaveText('No bottle carries L9999.');
+        // An operator sees the batch and is told whom to ask, with no button to decide it.
+        await actAs(page, 'Inés Duarte, operator');
+        await expect(panel(page).getByRole('listitem', { name: 'Batch 0001' }).getByRole('button')).toHaveCount(0);
+      },
+    },
+    {
+      id: 'soap-plant.safety',
+      title: 'An operator presses the packaging line\'s emergency stop and the line stops; nobody starts it by itself, an administrator may not reset it, the operator resets and restarts it, and only the supervisor has the interlock bypass',
+      run: async ({ page, expect }) => {
+        await restartShift(page);
+        await actAs(page, 'Kofi Mensah, operator');
+        await page.getByRole('radio', { name: '5 min a second' }).click();
+        await shift(page).getByRole('button', { name: 'Play' }).click();
+        await expect(clock(page)).toHaveText(/^06:[1-5]\d|07:/, { timeout: 30_000 });
+        await shift(page).getByRole('button', { name: 'Pause' }).click();
+        await tab(page, 'Safety').click();
+        const zone = panel(page).getByRole('listitem', { name: 'Packaging line L-401' });
+        await expect(zone).toContainText('ready');
+        await zone.getByRole('button', { name: 'Press the emergency stop' }).click();
+        await expect(said(page, 'Kofi Mensah pressed the emergency stop at')).toBeVisible();
+        await expect(machine(page, FILLER)).toHaveAttribute('data-lamp', 'red');
+        await expect(zone).toContainText('pressed by Kofi Mensah');
+        await expect(panel(page).getByRole('button', { name: 'Approve the bypass' })).toHaveCount(0);
+
+        await actAs(page, 'Noor Haddad, administrator');
+        await expect(tab(page, 'Safety')).toHaveCount(0);
+        await actAs(page, 'Kofi Mensah, operator');
+        await tab(page, 'Safety').click();
+        await zone.getByRole('button', { name: 'Reset Packaging line L-401' }).click();
+        await expect(said(page, 'Kofi Mensah reset the emergency stop at')).toBeVisible();
+        // Reset brings nothing back: each station waits for a person to restart it.
+        await expect(machine(page, FILLER)).toHaveAttribute('data-lamp', 'red');
+        await machine(page, FILLER).click();
+        await panel(page).getByRole('button', { name: 'Open FL-403 filler and CP-404 capper', exact: true }).click();
+        await panel(page).getByRole('button', { name: 'Restart', exact: true }).click();
+        await expect(said(page, 'Kofi Mensah restarted FL-403 filler and CP-404 capper.')).toBeVisible();
+        await expect(machine(page, FILLER)).not.toHaveAttribute('data-lamp', 'red');
+
+        await actAs(page, 'Owen Clarke, shift supervisor');
+        await tab(page, 'Safety').click();
+        await expect(panel(page).getByRole('button', { name: 'Approve the bypass' })).toBeVisible();
       },
     },
     {
