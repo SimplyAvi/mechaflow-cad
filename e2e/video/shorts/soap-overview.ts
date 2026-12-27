@@ -158,9 +158,10 @@ export const soapOverview: Actions = {
       await handover.getByText(/^Nothing is left open/).hover();
       await sentence(page, 2);
       await type(handover.getByLabel('Note for the next shift'), NOTE);
+      await sentence(page, 3);
       await handover.getByRole('button', { name: 'Hand the shift over' }).click();
       await expect(handover).toContainText('Handed over at 10:35 by Owen Clarke.');
-      await sentence(page, 3);
+      await sentence(page, 4);
       await bring(page, handover.getByRole('list', { name: 'Latest log entries' }).getByRole('listitem').first());
     },
     check: async ({ page, expect }) => {

@@ -151,6 +151,7 @@ export const soapPeople: Actions = {
       await outcome(page, 'every test is inside its limits').hover();
       await sentence(page, 3);
       await take(page, 'Release Batch 0001 to the holding tanks');
+      await sentence(page, 4);
       await tab(page, 'Quality').click();
       await bring(page, panel(page).getByRole('listitem', { name: 'Batch 0001' }));
     },
@@ -175,12 +176,12 @@ export const soapPeople: Actions = {
       await take(page, `Acknowledge A-0006 at ${CAPPER}`);
       await take(page, `Close the guard at ${CAPPER}`);
       await expect(machine(page, FILLER)).toHaveAttribute('data-lamp', 'red');
-      await beat(page, 900);
+      await sentence(page, 3);
       await take(page, `Reset the safety stop at ${CAPPER}`);
       await expect(machine(page, FILLER)).toHaveAttribute('data-lamp', 'red');
-      await sentence(page, 3);
+      await sentence(page, 4);
       await take(page, `Restart ${CAPPER}`);
-      await machine(page, FILLER).hover();
+      await outcome(page, `Kofi Mensah restarted ${CAPPER}.`).hover();
     },
     check: async ({ page, expect }) => {
       await expect(outcome(page, `Kofi Mensah restarted ${CAPPER}.`)).toBeVisible();
@@ -206,11 +207,12 @@ export const soapPeople: Actions = {
       await expect(permit).toContainText('waiting for a signature');
       await sentence(page, 3);
       await actAs(page, OWEN);
+      await take(page, /^Sign bypass P-\d{3} at FL-403 filler and CP-404 capper$/);
       await tab(page, 'Safety').click();
-      await bring(page, permit.getByRole('button', { name: /^Sign P-\d{3}$/ }));
-      await permit.getByRole('button', { name: /^Sign P-\d{3}$/ }).click();
+      await bring(page, permit);
       await expect(permit).toContainText('signed by Owen Clarke');
-      await beat(page, 900);
+      await sentence(page, 4);
+      await bring(page, permit.getByRole('button', { name: /^Close P-\d{3}$/ }));
       await permit.getByRole('button', { name: /^Close P-\d{3}$/ }).click();
       await expect(permit).toHaveCount(0);
     },

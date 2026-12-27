@@ -635,20 +635,20 @@
       {
         "id": "soap-rework",
         "title": "Failed, reworked and released",
-        "narration": "At ten to ten, she enters the lab's results, and the colour and fragrance fail. So the batch is reworked, with five kilograms of dye solution stirred in. A second sample passes every test. Hana releases the batch to the holding tanks, and the Quality tab records it, reworked once.",
+        "narration": "At ten to ten, she enters the lab's results, and the colour and fragrance fail. So the batch is reworked, with five kilograms of dye solution stirred in. A second sample goes to the lab, and this time every test passes. Hana releases the batch to the holding tanks. The Quality tab records it, released and reworked once.",
         "expected": "Batch 0001's colour and fragrance were outside the limits at 09:50, it was reworked with 5 kg of 1% dye solution, passed at 10:35 and was released; the Quality tab reads Released · reworked 1 time."
       },
       {
         "id": "soap-guard",
         "title": "A guard opened on the filler",
-        "narration": "Kofi, another operator, opens the guard on the filler. The filler and capper stop at once, with a red lamp and an alarm. Closing the guard doesn't start them, and resetting the stop doesn't either. They only run again when Kofi restarts them.",
+        "narration": "Kofi, another operator, opens the guard on the filler. The filler and capper stop at once, with a red lamp and an alarm. He acknowledges the alarm and closes the guard, but that doesn't start them. Resetting the safety stop doesn't either. They only run again when Kofi restarts them, and the screen says he did.",
         "expected": "Kofi Mensah opened the guard at FL-403 filler and CP-404 capper and it went into a safety stop with a red lamp; after he closed the guard and reset it the lamp stayed red, and after his restart it is no longer red."
       },
       {
         "id": "soap-bypass",
         "title": "A bypass needs the supervisor",
-        "narration": "On the Safety tab, each zone has its emergency stop, and after a reset nothing starts by itself. Kofi can ask to bypass an interlock, for a short time and with a reason. It waits as a permit, and only the shift supervisor signs it. Owen signs it, then closes it again.",
-        "expected": "Kofi Mensah asked for an interlock bypass on the filler with a reason; the permit waited for a signature, Owen Clarke signed it, and closed it."
+        "narration": "On the Safety tab, each zone has its emergency stop, and after a reset nothing starts by itself. Kofi can ask to bypass an interlock, for a short time and with a reason. It waits as a permit, and only the shift supervisor signs it. Owen has it as his next step, and signs it. It's open for ten minutes, but he closes it again straight away.",
+        "expected": "Kofi Mensah asked for an interlock bypass on the filler with a reason; the permit waited for a signature, Owen Clarke signed it from his next step, for 10 minutes once signed, and closed it."
       },
       {
         "id": "soap-log",
@@ -700,7 +700,7 @@
       {
         "id": "soap-handover",
         "title": "Hand the shift over",
-        "narration": "Last comes the handover. It says nothing is left open, no lock, bypass, hold or permit. Owen writes a note for the next shift, and hands it over. It goes into the shift log, with the pallets, the OEE and his note.",
+        "narration": "Last comes the handover. It says nothing is left open, no lock, bypass, hold or permit. Owen writes a note for the next shift, that the bearing set is on order. Then he hands the shift over. It goes into the shift log, with the pallets, the OEE and his note.",
         "expected": "The handover reads Nothing is left open, then Handed over at 10:35 by Owen Clarke, and its latest log entry reads Owen Clarke handed the shift over: 11 pallets made of 16 planned, OEE 43%, with the note."
       },
       {
