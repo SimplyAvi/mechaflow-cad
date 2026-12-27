@@ -60,10 +60,10 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // Sixteen steps of a seeded shift in the browser (ten when this was measured): 3.9 s to 5.0 s in all over ten runs on a busy laptop, so 0.9 s a step
   // times 1.8. The slowest single step, the first with the page load, took 1.8 s; 3 s a step leaves room for it.
   plant: 3,
-  // Nine steps of a seeded dish soap shift in the browser: 22.0 s to 23.3 s in all over four runs on a busy laptop.
-  // Of that, 11.8 s is the shift playing 59 simulated minutes at five minutes a second, which a slower runner does not
-  // stretch; the other 10.4 s times 1.8 is 18.7 s. That is 30.5 s, 3.4 s a step; 5 s a step leaves room for a runner
-  // whose clock ticks late while the shift plays.
+  // Sixteen steps of a seeded dish soap shift in the browser: 34 s in all in one run on a busy laptop, of which the
+  // first step's page load and the shift played at five minutes a second take 12.7 s and a few seconds more, which a
+  // slower runner does not stretch. 34 s times 1.8 is 61 s, 3.8 s a step; 5 s a step leaves room for a runner whose
+  // clock ticks late while the shift plays.
   'soap-plant': 5,
 };
 

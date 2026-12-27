@@ -209,7 +209,7 @@ export const soapPlant: Journey = {
         await expect(said(page, 'Hana Sato entered the results for Batch 0001: colour and fragrance against the standard outside the limits.')).toBeVisible();
         await expect(release(page)).toHaveCount(0);
         await nextStep(page).getByRole('button', { name: 'Send Batch 0001 for rework', exact: true }).click();
-        await expect(said(page, 'Hana Sato sent Batch 0001 for rework: 40 kg of')).toBeVisible();
+        await expect(said(page, 'Hana Sato sent Batch 0001 for rework: 5 kg of 1% dye solution stirred in')).toBeVisible();
         await expect(machine(page, TRANSFER)).toHaveAccessibleName(`${TRANSFER}: held for quality`);
         await sample(page).click();
         await expect(said(page, 'Hana Sato drew sample S-002 of Batch 0001')).toBeVisible();
@@ -222,10 +222,10 @@ export const soapPlant: Journey = {
         // The transfer has no second batch to move yet, so it waits, and says so at once.
         await expect(machine(page, TRANSFER)).toHaveAccessibleName(`${TRANSFER}: starved`);
         await expect(release(page)).toHaveCount(0);
-        // The batch's 9,960 kg and the 40 kg of brine stirred in join the 1,924 kg in the holding tanks, and the feed pump, repaired
+        // The batch's 9,960 kg and the 5 kg of dye solution stirred in join the 1,924 kg in the holding tanks, and the feed pump, repaired
         // by now, has drawn 1,992 kg of it for the filler since the first sample.
         await expect(machine(page, HOLDING)).toHaveAccessibleName(`${HOLDING}: in service, 32% full`);
-        await expect(await sheetFact(page, HOLDING, 'Holds')).toHaveText('9,932 of 31,050 kg (32%)');
+        await expect(await sheetFact(page, HOLDING, 'Holds')).toHaveText('9,897 of 31,050 kg (32%)');
         await expect(fact(page, 'On its way in')).toHaveCount(0);
         await expect(machine(page, FEED)).toHaveAccessibleName(`${FEED}: working`);
         await expect(line(page, 'feed-p-361')).toHaveClass(/is-moving/);
@@ -597,7 +597,7 @@ export const soapPlant: Journey = {
     },
     {
       id: 'soap-plant.safety',
-      title: 'An operator presses the packaging line\'s emergency stop and the line stops; nobody starts it by itself, an administrator may not reset it, the operator resets and restarts it, and only the supervisor has the interlock bypass',
+      title: 'An operator presses the packaging line\'s emergency stop and the line stops; nobody starts it by itself, an administrator may not reset it, the operator resets and restarts it, and an operator may ask for an interlock bypass that only the supervisor signs',
       run: async ({ page, expect }) => {
         await restartShift(page);
         await actAs(page, 'Kofi Mensah, operator');
@@ -612,7 +612,7 @@ export const soapPlant: Journey = {
         await expect(said(page, 'Kofi Mensah pressed the emergency stop at')).toBeVisible();
         await expect(machine(page, FILLER)).toHaveAttribute('data-lamp', 'red');
         await expect(zone).toContainText('pressed by Kofi Mensah');
-        await expect(panel(page).getByRole('button', { name: 'Approve the bypass' })).toHaveCount(0);
+        await expect(panel(page).getByRole('button', { name: 'Ask for the bypass' })).toBeVisible();
 
         await actAs(page, 'Noor Haddad, administrator');
         await expect(tab(page, 'Safety')).toHaveCount(0);
@@ -630,7 +630,8 @@ export const soapPlant: Journey = {
 
         await actAs(page, 'Owen Clarke, shift supervisor');
         await tab(page, 'Safety').click();
-        await expect(panel(page).getByRole('button', { name: 'Approve the bypass' })).toBeVisible();
+        await expect(panel(page).getByRole('button', { name: 'Ask for the bypass' })).toHaveCount(0);
+        await expect(panel(page)).toContainText('Ask an operator, team leader or maintenance technician.');
       },
     },
     {
