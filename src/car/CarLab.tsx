@@ -3,11 +3,12 @@ import { Check } from 'lucide-react';
 import { saveFile } from '../print/saveFile';
 import { useUnits } from '../units/UnitsContext';
 import type { Units } from '../units/units';
+import { display, percent, rpmText } from './charts';
 import {
   byAssembly, bySystem, engineGeometry, lineMassKg, massKg, pieces, raisedBy, valveEvents,
   type CarDesign, type CarPart, type CarWarning, type EngineSpec,
 } from './design';
-import { CurvesView, CycleView, display, energyShares, percent, rpmText } from './EngineViews';
+import { CurvesView, CycleView, energyShares } from './EngineViews';
 import { bestPoint, fullLoadCurve, peak, phasing, readMap, type EngineMap } from './engineSim';
 import { cycleFor, useEngineMap, type MapProgress } from './engineStore';
 import { Figure } from './Figure';
