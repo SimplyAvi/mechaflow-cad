@@ -5,7 +5,7 @@
 import type { KeyboardEvent } from 'react';
 import { level, measureUnits, sees, statusNames, type BufferDef, type RoleId, type Simulation, type StationDef } from '../sim';
 import { BAND_COLUMNS, layoutFloor } from './layout';
-import { PRIORITIES, PRIORITY_LOOK, priorityPath, STATUS_LOOK } from './look';
+import { PRIORITIES, PRIORITY_LOOK, priorityNumberY, priorityPath, STATUS_LOOK } from './look';
 
 const COLUMN = 182;
 const BOX_W = 138;
@@ -266,8 +266,8 @@ export function FloorMap({ sim, role, selected, onSelect }: Props) {
           <text x={x + 30} y={y + boxH - 29} className="plant-station-status">{look.label}</text>
           <text x={x + 10} y={y + boxH - 10} className="plant-station-count">{run.made} made{run.madeBad ? ` · ${run.madeBad} bad` : ''}</text>
           {urgent && mark && <g className={`plant-station-alarm priority-${urgent}`} aria-hidden="true">
-            <path d={priorityPath(mark.shape, x + BOX_W - 14, y + 2, 8)} />
-            <text x={x + BOX_W - 14} y={y + 6} textAnchor="middle">{mark.number}</text>
+            <path d={priorityPath(mark.shape, x + BOX_W - 12, y - 4, 10)} />
+            <text x={x + BOX_W - 12} y={priorityNumberY(mark.shape, y - 4, 10)} textAnchor="middle" dominantBaseline="central">{mark.number}</text>
           </g>}
         </g>;
       })}

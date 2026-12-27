@@ -34,6 +34,11 @@ export const PRIORITY_LOOK: Readonly<Record<Alarm['priority'], { number: number;
 
 export const PRIORITIES: readonly Alarm['priority'][] = ['critical', 'high', 'medium', 'low'];
 
+/** Where a priority's number sits in its shape drawn at (x, y): a triangle's middle lies below the point it is drawn at. */
+export function priorityNumberY(shape: (typeof PRIORITY_LOOK)[Alarm['priority']]['shape'], y: number, r: number): number {
+  return shape === 'triangle' ? y + r * 0.3 : y;
+}
+
 /** A priority's shape as an SVG path centred on (x, y), r across from the centre to a side. */
 export function priorityPath(shape: (typeof PRIORITY_LOOK)[Alarm['priority']]['shape'], x: number, y: number, r: number): string {
   switch (shape) {

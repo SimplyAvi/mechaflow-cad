@@ -118,9 +118,13 @@
 .plant-station-icon { color: #607080; }
 :is(.plant-station, .plant-key-swatch).tone-waiting rect { fill: var(--plant-surface); stroke-dasharray: 5 3; }
 :is(.plant-station, .plant-key-swatch).tone-fault rect { fill: var(--plant-red-dim); stroke: var(--plant-red); stroke-width: 2; }
-.plant-station.tone-fault .plant-station-status, .tone-fault .plant-station-icon { color: var(--plant-red); fill: var(--plant-red); }
+/* The status word takes the fill; the icon only its colour, since a filled icon loses its inner mark and a filled
+   triangle would read as the high alarm priority's shape. */
+.plant-station.tone-fault .plant-station-status { fill: var(--plant-red); }
+.tone-fault .plant-station-icon { color: var(--plant-red); }
 :is(.plant-station, .plant-key-swatch).tone-safety rect { fill: var(--plant-amber-dim); stroke: var(--plant-amber); stroke-width: 2; }
-.plant-station.tone-safety .plant-station-status, .tone-safety .plant-station-icon { color: var(--plant-amber); fill: var(--plant-amber); }
+.plant-station.tone-safety .plant-station-status { fill: var(--plant-amber); }
+.tone-safety .plant-station-icon { color: var(--plant-amber); }
 :is(.plant-station, .plant-key-swatch):is(.tone-maintenance, .tone-approval) rect { fill: var(--plant-blue-dim); stroke: var(--plant-blue); stroke-width: 2; }
 :is(.plant-station, .plant-key-swatch).tone-approval rect { stroke-dasharray: 6 3; }
 :is(.tone-maintenance, .tone-approval) .plant-station-icon { color: var(--plant-blue); }
@@ -129,7 +133,7 @@
 :is(.plant-station, .plant-key-swatch).tone-planned rect { fill: #eef0f3; }
 /* Alarm priority marks, 1 the most urgent, each with its own shape as well as its colour. */
 .plant-station-alarm path, .plant-priority-mark path { stroke: white; stroke-width: 1.5; }
-.plant-station-alarm text, .plant-priority-mark text { fill: white; font-size: 10.5px; font-weight: 700; }
+.plant-station-alarm text, .plant-priority-mark text { fill: white; font-size: 11px; font-weight: 700; }
 .priority-critical > path { fill: var(--plant-red); }
 .priority-high > path { fill: #c2410c; }
 .priority-medium > path { fill: #a15c07; }
@@ -218,17 +222,16 @@
 .plant-permissions th, .plant-permissions td { padding: 3px 5px; border-bottom: 1px solid var(--plant-line); text-align: left; }
 .plant-permissions thead th { font-weight: 600; color: var(--plant-muted); }
 
-.plant-oee { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; }
-.plant-hero { padding-right: 12px; border-right: 1px solid var(--plant-line); }
-.plant-hero .plant-tile-note { max-width: 96px; }
+.plant-oee { display: grid; gap: 8px; }
+.plant-hero { display: flex; align-items: baseline; gap: 10px; }
 .plant-hero-value { font-size: 36px; font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .plant-factors, .plant-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
 .plant-tiles { padding-top: 8px; border-top: 1px solid var(--plant-line); }
-.plant-shops ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; margin-top: 4px; }
-.plant-shops li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; align-items: center; }
+.plant-shops ul { display: grid; gap: 3px; margin-top: 4px; }
+.plant-shops li { display: grid; grid-template-columns: 172px minmax(0, 1fr) 38px; gap: 8px; align-items: center; }
 .plant-shop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.plant-shop-value { font-size: 12px; font-variant-numeric: tabular-nums; }
-.plant-shop-bar { grid-column: 1 / -1; width: 100%; height: 8px; }
+.plant-shop-value { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.plant-shop-bar { width: 100%; height: 8px; }
 .plant-shop-track { fill: #dfe5eb; }
 .plant-shop-fill { fill: #7b8b9b; }
 .plant-shop-fill.is-stopped { fill: var(--plant-red); }
