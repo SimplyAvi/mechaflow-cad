@@ -24,6 +24,11 @@ export function span(seconds: number): string {
 
 export const percent = (value: number): string => `${Math.round(value * 100)}%`;
 
+/** Names in a sentence: Underbody cell, Body side cell and Respot line. */
+export function listWords(names: readonly string[]): string {
+  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
 /** Which stops matter most to a person reading the floor: a fault before a repair under way before a wait. */
 const SEVERITY: readonly StationStatus[] = ['faulted', 'safety-stop', 'locked-out', 'in-repair', 'awaiting-restart', 'held', 'planned-stop', 'paused'];
 
