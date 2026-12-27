@@ -963,6 +963,8 @@ const topSpeed: Step = {
     expect(Math.abs(numberIn(us['Engine speed at 60 mph in 6th']) - 2314.7)).toBeLessThanOrEqual(1);
     // 60 mph is 3.44 km/h short of 100 km/h, which 3rd takes 0.6 s over: 10.6 s where 100 km/h takes 11.2 s.
     expect(us['0 to 60 mph']).toBe('10.6 s');
+    // 1.1575 kg/m³ of air is 1.1575 × 0.3048³ m³ in a cubic foot ÷ 0.4536 kg in a pound = 0.0723 lb/ft³.
+    await expect(gearCard(inUs)).toContainText('the air is the engine’s test air, 0.0723 lb/ft³.');
     await inUs.getByRole('button', { name: 'Close car lab' }).click();
     await system.selectOption({ label: 'Metric' });
     await expect(system).toHaveValue('metric');
@@ -972,6 +974,7 @@ const topSpeed: Step = {
     await expect(gears).toBeVisible();
     await simulated(context, gears);
     const start = await reading(lab);
+    await expect(gears).toContainText('the air is the engine’s test air, 1.16 kg/m³.');
     await expect(gears).toContainText('The gears drive the front wheels through a 4.06 final drive; reverse is 3.7.');
     await expect(gears).toContainText('The 205/55 R16 91V tires roll on a 310 mm radius, with a rolling resistance of 0.007.');
 
