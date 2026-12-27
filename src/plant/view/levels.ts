@@ -1,7 +1,7 @@
 /* What the screen says when a person looks closer than the whole plant: one shop's stations and how a stop spreads
- * along its line, and one cell's robots and machines by group, which of them has failed or is wearing, the wear
- * most urgent reading, and what an alarm there means. Plain functions of the simulation, so they can be tested
- * without the screen. */
+ * along its line, and one cell's robots and machines by group, which of them has failed or is wearing, its wear
+ * readings the most urgent first, and what an alarm there means. Plain functions of the simulation, so they can be
+ * tested without the screen. */
 import {
   equipmentDef, modeDef, reaches, statusNames, STOPPED,
   type Alarm, type EquipmentDef, type PlantDefinition, type SignalDef, type Simulation, type StationDef, type StationRun,
