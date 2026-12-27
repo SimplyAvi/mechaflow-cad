@@ -190,6 +190,7 @@
     "plant.repair-relay",
     "plant.safety-cell",
     "plant.timeline",
+    "plant.two-repairs",
     "plant.wear-warning"
   ],
   "retired": {}
