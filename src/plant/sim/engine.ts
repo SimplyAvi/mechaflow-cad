@@ -3,7 +3,10 @@
  * raises signals every cycle, a signal past its warning level asks for maintenance, and a failure stops the station
  * until people put it right (actions.ts). Events at one time run in the order they were scheduled, and every draw
  * comes from the seeded source, so a run replays exactly. */
+import type { CodingDef } from './assurance';
 import { annunciate, floodCheck, unshelve } from './alarms';
+import { bypassEnd, readingsEvent, scheduleReadings } from './safety';
+import { chartEvent, openBatchQc, scheduleChart } from './quality';
 import { checkFlowsheet } from './flowsheet';
 import { measureUnits, type BufferDef, type EquipmentDef, type FailureModeDef, type Measure, type PhaseDef, type PlantDefinition, type RoleId, type Seconds, type SignalDef, type SourceDef, type StationDef, type StationInput } from './model';
 import { seeded } from './random';
@@ -353,7 +356,7 @@ function newStationRun(sim: Simulation, station: StationDef): StationRun {
   const run: StationRun = {
     id: station.id, current: null, cycleEndsAt: null, frozenLeft: null, cycleToken: 0, step: null, waitingSince: null,
     batch: null, material: 0, taken: {}, out: [], held: false, fault: null,
-    guardOpen: false, safetyLatched: false, needsRestart: false, tripped: null, locks: [], repair: null, awaitingApproval: false,
+    guardOpen: false, safetyLatched: false, estop: null, bypass: null, needsRestart: false, tripped: null, locks: [], repair: null, awaitingApproval: false,
     paused: false, planned: false, routine: null, cycles: 0, runningSeconds: 0, workingSince: null, nextFailure: {},
     signals: {}, warned: [], alarmed: [], renewed: [], readAt: 0, tasksDone: {}, cause: null, causeSince: 0, causeTime: {},
     sinceRoutine: {}, status: 'starved', since: 0, gapSince: null, time: emptyTime(), made: 0, madeBad: 0,
@@ -392,6 +395,8 @@ export function createSimulation(def: PlantDefinition, options: SimulationOption
     crewTimes: { ...DEFAULT_CREW, ...def.crew }, planned: new Set(), lineDown: { seconds: 0, since: null },
     stock: Object.fromEntries((def.spares ?? []).map(spare => [spare.id, spare.stock])), onOrder: [],
     flood: { since: null, recent: [], floods: 0, heldBack: 0 },
+    quality: { batches: {}, chart: [], chartOffset: 0, chartStartedAt: 0, samples: 0, codes: {} },
+    safety: { ppe: {}, permits: [], upsets: {}, readings: {}, spills: [], pressed: {}, trips: 0 },
   };
   for (const buffer of def.buffers) sim.buffers[buffer.id] = { id: buffer.id, units: [] };
   for (const buffer of def.buffers) if (buffer.initial) fill(sim, buffer.id, buffer.initial, unitNameFor(def, buffer.id));
@@ -401,6 +406,8 @@ export function createSimulation(def: PlantDefinition, options: SimulationOption
     schedule(sim, { at: fault.at, kind: 'scenario', station: fault.station, equipment: fault.equipment, mode: fault.mode });
   }
   scheduleDisturbances(sim);
+  scheduleChart(sim);
+  scheduleReadings(sim);
   for (const station of def.stations) tryStart(sim, station.id);
   refreshAll(sim);
   return sim;
@@ -529,6 +536,13 @@ function takeFrom(sim: Simulation, buffer: string, quantity: number): Unit[] {
   return taken;
 }
 
+/** Takes material out of a buffer for something other than a station's cycle, such as a correction added to a batch. */
+export function takeFromBuffer(sim: Simulation, buffer: string, quantity: number): Unit[] {
+  const taken = takeFrom(sim, buffer, quantity);
+  afterTakes(sim, [{ buffer, take: quantity }]);
+  return taken;
+}
+
 /** Stations that feed, reject or send a side output into a buffer, which may move once it has room. */
 const feeders = (sim: Simulation, buffer: string): readonly StationDef[] => indexOf(sim.def).feeders.get(buffer) ?? NONE;
 const takers = (sim: Simulation, buffer: string): readonly StationDef[] => indexOf(sim.def).takers.get(buffer) ?? NONE;
@@ -572,6 +586,11 @@ function takeInputs(sim: Simulation, run: StationRun, takes: readonly StationInp
     const measure = measureOf(sim, input.buffer);
     for (const unit of units) {
       run.taken[input.buffer] = (run.taken[input.buffer] ?? 0) + unit.quantity;
+      // A batch remembers each delivery and each earlier batch it was made from, by name, so a trace can follow them back.
+      if (run.batch && measure !== 'count') {
+        const record = sim.batches.find(candidate => candidate.id === run.batch)!;
+        record.lots[unit.name] = (record.lots[unit.name] ?? 0) + unit.quantity;
+      }
       if (sim.def.balance) run.material += materialIn(sim, unit, measure);
     }
     run.current.push(...units);
@@ -612,7 +631,7 @@ export function tryStart(sim: Simulation, id: string): void {
     const number = nextId(sim, `batch:${id}`);
     run.batch = `${id}-${serial(number)}`;
     sim.batches.push({
-      id: run.batch, station: id, number, startedAt: sim.now, endedAt: null, made: null,
+      id: run.batch, station: id, number, startedAt: sim.now, endedAt: null, made: null, lots: {},
       phases: def.phases!.map(phase => ({ id: phase.id, name: phase.name, startedAt: null, endedAt: null, waited: 0, took: {} })),
     });
     run.current = [];
@@ -867,6 +886,7 @@ function cycleEnd(sim: Simulation, id: string): void {
       unit.reworked += 1;
       run.reworked += 1;
     }
+    if (def.codes) unit.code = codeFor(sim, def.codes, unit.lot);
     run.made += 1;
     if (unit.defects.length) run.madeBad += 1;
     run.out.push({ unit, to });
@@ -877,6 +897,7 @@ function cycleEnd(sim: Simulation, id: string): void {
       station: id, priority: 'medium', kind: 'hold', text: `${made[0].name} waits for a quality release: ${def.quality.hold.reason}.`,
       next: 'A quality inspector tests it and releases it.',
     });
+    openBatchQc(sim, id, made[0]);
   }
 
   startRoutines(sim, def, run);
@@ -899,10 +920,31 @@ function makeUnits(sim: Simulation, def: StationDef, inputs: Unit[], material: n
   const pieces = inputs.reduce((sum, unit) => sum + (unit.pieces ?? 0), 0);
   for (const unit of made) {
     if (sim.def.balance) unit.content = material / made.length;
-    if (piece?.station === def.id) unit.pieces = 1;
-    else if (pieces > 0) unit.pieces = pieces / made.length;
+    if (piece?.station === def.id) {
+      unit.pieces = 1;
+      if (unit.lot) unit.lots = { [unit.lot]: 1 };
+    } else if (pieces > 0) {
+      unit.pieces = pieces / made.length;
+      const lots: Record<string, number> = {};
+      for (const input of inputs) for (const [lot, count] of Object.entries(input.lots ?? {})) lots[lot] = (lots[lot] ?? 0) + count / made.length;
+      if (Object.keys(lots).length) unit.lots = lots;
+    }
   }
   return made;
+}
+
+/** The text printed on a unit: its lot, the day it was made and the day it is best before. */
+function codeFor(sim: Simulation, codes: CodingDef, lot: string | undefined): string {
+  const start = new Date(`${sim.def.assurance?.startDate ?? '2027-01-04'}T00:00:00Z`);
+  const made = new Date(start.getTime() + Math.floor(sim.now / 86400) * 86400_000);
+  const before = new Date(made);
+  before.setUTCMonth(before.getUTCMonth() + codes.shelfLifeMonths);
+  const day = (date: Date): string => date.toISOString().slice(0, 10);
+  const number = lot?.match(/(\d+)$/)?.[1] ?? '0000';
+  const text = `${codes.prefix}${number} ${day(made)} BB ${day(before)}`;
+  const known = (sim.quality.codes[text] ??= { lot: lot ?? '', first: sim.now, count: 0 });
+  known.count += 1;
+  return text;
 }
 
 function shapeUnits(sim: Simulation, def: StationDef, inputs: Unit[], material: number): Unit[] {
@@ -1136,6 +1178,9 @@ export function processEvent(sim: Simulation, event: SimEvent): void {
     case 'restock': restock(sim, event); break;
     case 'disturbance': disturbance(sim, event); break;
     case 'flood-check': floodCheck(sim); break;
+    case 'chart': chartEvent(sim); break;
+    case 'readings': readingsEvent(sim); break;
+    case 'bypass-end': bypassEnd(sim, event.station!); break;
     case 'crew': break;
   }
 }

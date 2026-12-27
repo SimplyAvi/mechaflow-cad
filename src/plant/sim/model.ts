@@ -5,6 +5,7 @@
  * kilograms or kilowatt-hours.
  * See docs/plant-simulation.md. */
 
+import type { AssuranceDef, CodingDef, HazardDef, ReadingDef } from './assurance';
 import type { FlowsheetDef } from './flowsheet';
 
 /** Every time in the simulation is in seconds from the start of the shift. */
@@ -355,6 +356,12 @@ export interface StationDef {
   equipment: EquipmentDef[];
   cell?: SafetyCellDef;
   quality?: QualityDef;
+  /** What the material here can do to a person, and what anyone who works here wears. */
+  hazards?: HazardDef[];
+  /** Readings of the process that alarm and trip the station. */
+  readings?: ReadingDef[];
+  /** Marks each unit it makes with its lot and dates. */
+  codes?: CodingDef;
 }
 
 /** One statement on a data sheet. A statement that holds a figure says what the figure rests on. */
@@ -511,4 +518,6 @@ export interface PlantDefinition {
   machines?: DataSheet[];
   /** The plant as a process flow drawing, for a plant that is read by its tanks and pipes. */
   flowsheet?: FlowsheetDef;
+  /** Its tests, charts, emergency stops, spills and permits. */
+  assurance?: AssuranceDef;
 }

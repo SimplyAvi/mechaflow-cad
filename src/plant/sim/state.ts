@@ -5,6 +5,7 @@ import type { AlarmPriority, CrewTimes, PlantDefinition, RoleId, Seconds } from 
 import type { DowntimeCause } from './upkeep';
 import type { Random } from './random';
 import type { ActionId } from './roles';
+import type { QualityState, SafetyState } from './assurance';
 
 export interface Defect {
   name: string;
@@ -28,6 +29,10 @@ export interface Unit {
   content?: number;
   /** How many of the plant's sold pieces it is or holds: one for a bottle, twelve for a case of them. */
   pieces?: number;
+  /** For a unit that holds sold pieces: how many of them each batch lot made. */
+  lots?: Record<string, number>;
+  /** The lot and dates printed on it, where a station codes what it makes. */
+  code?: string;
 }
 
 export interface BufferRun {
@@ -103,6 +108,10 @@ export interface StationRun {
   guardOpen: boolean;
   /** Set when a guard opens; only a reset at the cell, with the guard shut, clears it. */
   safetyLatched: boolean;
+  /** The emergency stop zone that stopped it, until a person restarts it. */
+  estop: string | null;
+  /** A supervisor's bypass of its interlocks, until it ends. */
+  bypass: { by: string; until: Seconds; permit: string } | null;
   /** Set by a reset or a cleared jam: the station waits for a person to press restart. */
   needsRestart: boolean;
   /** The disturbance that stopped it, by id, until a person restarts it. */
@@ -246,7 +255,7 @@ export interface LogEntry {
   text: string;
 }
 
-export type EventKind = 'cycle-end' | 'failure' | 'routine-end' | 'repair-end' | 'arrive' | 'crew' | 'scenario' | 'unshelve' | 'restock' | 'disturbance' | 'flood-check';
+export type EventKind = 'cycle-end' | 'failure' | 'routine-end' | 'repair-end' | 'arrive' | 'crew' | 'scenario' | 'unshelve' | 'restock' | 'disturbance' | 'flood-check' | 'readings' | 'chart' | 'bypass-end';
 
 export interface SimEvent {
   at: Seconds;
@@ -298,6 +307,8 @@ export interface BatchRecord {
   endedAt: Seconds | null;
   /** The name of the unit it made, once made. */
   made: string | null;
+  /** What it took, by the name of each delivery or batch, in the buffer's measure: what a trace follows back. */
+  lots: Record<string, number>;
   phases: BatchPhase[];
 }
 
@@ -338,4 +349,6 @@ export interface Simulation {
   onOrder: Array<{ part: string; quantity: number; arrivesAt: Seconds }>;
   /** Alarm flood: when the one under way began, when each recent alarm was raised, and the shift's totals. */
   flood: { since: Seconds | null; recent: Seconds[]; floods: number; heldBack: number };
+  quality: QualityState;
+  safety: SafetyState;
 }

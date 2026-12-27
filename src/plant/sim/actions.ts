@@ -6,6 +6,8 @@ import { clearAlarm, equipmentDef, fail, freeze, log, modeDef, openWorkOrder, ra
 import type { PersonDef, RoleId, Seconds } from './model';
 import { anyOf, can, rolesFor, type ActionId } from './roles';
 import type { Simulation, StationRun, WorkOrder, WorkOrderState } from './state';
+import { adjustProcess, advice, enterResults, heldBatch, rejectBatch, releaseBatch, reworkBatch, sampleBatch } from './quality';
+import { bypassInterlock, cleanSpill, closePermit, emergencyStop, issuePermit, openPermit, permitDefFor, permitFor, ppeRefusal, requestPermit, resetZone, startSpill, startUpset, tripRefusal, wearPpe, zoneWaiting } from './safety';
 import { arrivalOf, disturb, orderPartFor, partMissing, spareDef, takePart, workOf } from './upkeep';
 
 export interface Target {
@@ -21,8 +23,13 @@ export interface Target {
   disturbance?: string;
   /** Why: for shelving an alarm, calling maintenance or holding work. */
   reason?: string;
-  /** For shelving: for how many minutes. */
+  /** For shelving or a bypass: for how many minutes. */
   minutes?: number;
+  /** For a permit: its id. */
+  permit?: string;
+  /** For a drill that pushes a reading up, or a spill from a tank. */
+  reading?: string;
+  tank?: string;
 }
 
 export type Outcome = { ok: true; text: string } | { ok: false; reason: string };
@@ -63,14 +70,7 @@ const orderOf = (sim: Simulation, target: Target): WorkOrder | undefined =>
   target.workOrder ? sim.workOrders.find(order => order.id === target.workOrder)
     : sim.workOrders.find(order => order.station === target.station && order.state !== 'closed');
 
-/** A repair's steps as one sentence: each after the first starts in lower case after its semicolon, unless it starts
- * with an abbreviation such as PLC. */
-export const inOneSentence = (steps: readonly string[]): string =>
-  steps.map((step, index) => (index && /^[A-Z][a-z]/.test(step) ? step[0].toLowerCase() + step.slice(1) : step)).join('; ');
-
-/** The jam at a station that is not restarted yet: its guard, reset and restart steps go in its history. */
-const openJam = (sim: Simulation, station: string): WorkOrder | undefined =>
-  sim.workOrders.find(order => order.station === station && order.kind === 'jam' && order.state !== 'closed');
+const repairsAt = (sim: Simulation, station: string): WorkOrder[] => sim.workOrders.filter(order => order.station === station && order.state !== 'closed');
 
 const hasGuard = (sim: Simulation, station: string): boolean =>
   (stationDef(sim, station).cell?.guards ?? []).some(guard => guard === 'interlocked-door' || guard === 'light-curtain' || guard === 'area-scanner');
@@ -96,6 +96,8 @@ export function act(sim: Simulation, personId: string, action: ActionId, target:
   }
   const run = sim.stations[target.station];
   if (!run) return refuse(sim, person, target, `there is no station ${target.station}.`);
+  const dress = ppeRefusal(sim, person, action, target.station);
+  if (dress) return refuse(sim, person, target, dress);
   const handler = handlers[action];
   return handler(sim, person, run, target);
 }
@@ -123,6 +125,18 @@ const verbs: Readonly<Record<ActionId, string>> = {
   pause: 'pause a station',
   resume: 'resume a station',
   'release-hold': 'release held work',
+  sample: 'draw a batch sample',
+  'enter-results': 'enter laboratory results',
+  'rework-batch': 'send a batch for rework',
+  'reject-batch': 'reject a batch',
+  'adjust-process': 'adjust the process',
+  'emergency-stop': 'press an emergency stop',
+  'wear-ppe': 'put on protective equipment',
+  'clean-spill': 'clean up a spill',
+  'request-permit': 'ask for a work permit',
+  'issue-permit': 'sign a work permit',
+  'close-permit': 'close a work permit',
+  'bypass-interlock': 'bypass an interlock',
   'inject-fault': 'start a drill',
 };
 
@@ -214,6 +228,10 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (order.state === 'assigned') return refuse(sim, person, target, 'you have not reached the station yet.');
     if (order.state !== 'on-site') return refuse(sim, person, target, `${order.id} is past the lockout step.`);
     if (run.cycleEndsAt !== null) return refuse(sim, person, target, 'the station is finishing the cycle under way; lock out once it stops.');
+    const permit = permitDefFor(sim, order.station, order.equipment);
+    if (permit && !permitFor(sim, order)) {
+      return refuse(sim, person, target, `this is ${permit.name.toLowerCase()}: ask for a permit and have the shift supervisor sign it before the lockout.`);
+    }
     run.locks.push({ person: person.id, at: sim.now });
     freeze(sim, run);
     order.state = 'locked-out';
@@ -338,6 +356,8 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (order.state === 'verified' && ready === 'signed-off') return refuse(sim, person, target, 'an operator has not signed the machine off yet.');
     if (order.state !== ready) return refuse(sim, person, target, `${order.id} is not finished.`);
     if (run.guardOpen) return refuse(sim, person, target, 'the guard is open.');
+    const openOne = repairsAt(sim, target.station).map(item => openPermit(sim, item)).find(Boolean);
+    if (openOne) return refuse(sim, person, target, `permit ${openOne.id} is still open: close it once the work is done and everyone is out.`);
     const untested = untestedRepair(sim, target.station);
     if (untested) return refuse(sim, person, target, `${untested.id} is repaired here but not ${untested.state === 'verified' ? 'signed off' : 'tested'} yet.`);
     const repairs = sim.workOrders.filter(candidate => candidate.station === target.station && candidate.kind !== 'jam');
@@ -362,6 +382,14 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (!hasGuard(sim, target.station)) return refuse(sim, person, target, `${name(sim, target.station)} has no guard door to open.`);
     if (run.guardOpen) return refuse(sim, person, target, 'the guard is already open.');
     const wasRunning = !run.fault && !run.locks.length && !run.repair && !run.awaitingApproval && !run.safetyLatched;
+    if (run.bypass) {
+      run.guardOpen = true;
+      raiseAlarm(sim, {
+        station: target.station, priority: 'medium', kind: 'safety', text: `Guard open at ${name(sim, target.station)} under bypass ${run.bypass.permit}: its interlock does not stop the machines.`,
+        next: 'Close the guard as soon as the work is done; the bypass ends by itself.',
+      });
+      return done(sim, person, target, `opened the guard at ${name(sim, target.station)} under bypass ${run.bypass.permit}; the machines keep running.`);
+    }
     run.guardOpen = true;
     run.safetyLatched = true;
     freeze(sim, run);
@@ -381,13 +409,17 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (!run.guardOpen) return refuse(sim, person, target, 'the guard is already closed.');
     if (run.repair && orderOf(sim, target)?.kind === 'jam') return refuse(sim, person, target, 'someone is still clearing the jam inside.');
     run.guardOpen = false;
-    openJam(sim, target.station)?.history.push({ at: sim.now, text: 'Guard shut.', person: person.id, stage: 'guard-shut' });
+    for (const alarm of sim.alarms.filter(candidate => candidate.station === target.station && candidate.active && candidate.text.startsWith('Guard open at'))) clearAlarm(sim, alarm);
     return done(sim, person, target, `closed the guard at ${name(sim, target.station)}.`);
   },
 
   reset(sim, person, run, target) {
     if (run.guardOpen) return refuse(sim, person, target, 'close the guard first: a reset with the guard open would not hold.');
     if (!run.safetyLatched) return refuse(sim, person, target, 'there is no safety stop to reset.');
+    if (run.estop) {
+      const count = resetZone(sim, run);
+      return done(sim, person, target, `reset the emergency stop at ${name(sim, target.station)}; ${count} ${count === 1 ? 'station waits' : 'stations wait'} for a restart and none starts by itself.`);
+    }
     run.safetyLatched = false;
     run.needsRestart = true;
     openJam(sim, target.station)?.history.push({ at: sim.now, text: 'Safety stop reset at the cell.', person: person.id, stage: 'reset' });
@@ -401,8 +433,18 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (run.locks.length) return refuse(sim, person, target, 'a lock is still on this station.');
     if (run.awaitingApproval) return refuse(sim, person, target, 'after a repair, a team leader or supervisor approves the restart.');
     if (!run.needsRestart) return refuse(sim, person, target, 'it is not waiting for a restart.');
+    const hot = tripRefusal(sim, target.station);
+    if (hot) return refuse(sim, person, target, hot);
+    const others = zoneWaiting(sim, run).filter(other => !other.fault && !other.locks.length && !other.awaitingApproval && !other.guardOpen);
     run.needsRestart = false;
+    run.estop = null;
     run.tripped = null;
+    for (const other of others) {
+      other.needsRestart = false;
+      other.estop = null;
+      resume(sim, other.id);
+      for (const alarm of sim.alarms.filter(candidate => candidate.station === other.id && candidate.active && candidate.kind === 'safety')) clearAlarm(sim, alarm);
+    }
     const jam = sim.workOrders.find(order => order.station === target.station && order.kind === 'jam' && order.state === 'repaired');
     if (jam) {
       jam.state = 'closed';
@@ -434,6 +476,10 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
 
   'release-hold'(sim, person, run, target) {
     if (!run.held) return refuse(sim, person, target, 'nothing is held here.');
+    if (sim.def.assurance?.batch?.station === target.station) {
+      const released = releaseBatch(sim, person, target.station, target.reason?.trim() || 'every test is inside its limits.');
+      return released.ok ? done(sim, person, target, released.text) : refuse(sim, person, target, released.reason);
+    }
     run.held = false;
     for (const alarm of sim.alarms.filter(candidate => candidate.station === target.station && candidate.kind === 'hold' && candidate.active)) clearAlarm(sim, alarm);
     const outcome = done(sim, person, target, `tested and released the held work at ${name(sim, target.station)}.`);
@@ -442,7 +488,78 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     return outcome;
   },
 
+  sample(sim, person, _run, target) {
+    const outcome = sampleBatch(sim, person, target.station);
+    return outcome.ok ? done(sim, person, target, outcome.text) : refuse(sim, person, target, outcome.reason);
+  },
+
+  'enter-results'(sim, person, _run, target) {
+    const outcome = enterResults(sim, person, target.station);
+    return outcome.ok ? done(sim, person, target, outcome.text) : refuse(sim, person, target, outcome.reason);
+  },
+
+  'rework-batch'(sim, person, _run, target) {
+    const outcome = reworkBatch(sim, person, target.station, target.reason?.trim() ?? '');
+    return outcome.ok ? done(sim, person, target, outcome.text) : refuse(sim, person, target, outcome.reason);
+  },
+
+  'reject-batch'(sim, person, _run, target) {
+    const outcome = rejectBatch(sim, person, target.station, target.reason?.trim() ?? '');
+    return outcome.ok ? done(sim, person, target, outcome.text) : refuse(sim, person, target, outcome.reason);
+  },
+
+  'adjust-process'(sim, person, _run, target) {
+    const outcome = adjustProcess(sim, person);
+    return outcome.ok ? done(sim, person, target, outcome.text) : refuse(sim, person, target, outcome.reason);
+  },
+
+  'emergency-stop'(sim, person, _run, target) {
+    const outcome = emergencyStop(sim, person, target.station);
+    return outcome.ok ? done(sim, person, target, outcome.text) : refuse(sim, person, target, outcome.reason);
+  },
+
+  'wear-ppe'(sim, person, _run, target) {
+    const outcome = wearPpe(sim, person, target.station);
+    return outcome.ok ? done(sim, person, target, outcome.text) : refuse(sim, person, target, outcome.reason);
+  },
+
+  'clean-spill'(sim, person, _run, target) {
+    const outcome = cleanSpill(sim, person, target.station);
+    return outcome.ok ? done(sim, person, target, outcome.text) : refuse(sim, person, target, outcome.reason);
+  },
+
+  'request-permit'(sim, person, _run, target) {
+    const outcome = requestPermit(sim, person, orderOf(sim, target));
+    return outcome.ok ? done(sim, person, target, outcome.text) : refuse(sim, person, target, outcome.reason);
+  },
+
+  'issue-permit'(sim, person, _run, target) {
+    const permit = target.permit ?? sim.safety.permits.find(candidate => candidate.station === target.station && candidate.issuedBy === null && candidate.closedAt === null)?.id;
+    const outcome = issuePermit(sim, person, permit);
+    return outcome.ok ? done(sim, person, target, outcome.text) : refuse(sim, person, target, outcome.reason);
+  },
+
+  'close-permit'(sim, person, _run, target) {
+    const permit = target.permit ?? sim.safety.permits.find(candidate => candidate.station === target.station && candidate.issuedBy !== null && candidate.closedAt === null)?.id;
+    const outcome = closePermit(sim, person, permit);
+    return outcome.ok ? done(sim, person, target, outcome.text) : refuse(sim, person, target, outcome.reason);
+  },
+
+  'bypass-interlock'(sim, person, _run, target) {
+    if (!hasGuard(sim, target.station)) return refuse(sim, person, target, `${name(sim, target.station)} has no interlock to bypass.`);
+    const outcome = bypassInterlock(sim, person, target.station, target.reason, target.minutes);
+    return outcome.ok ? done(sim, person, target, outcome.text) : refuse(sim, person, target, outcome.reason);
+  },
+
   'inject-fault'(sim, person, run, target) {
+    if (target.tank) {
+      const spilled = startSpill(sim, person, target.tank);
+      return spilled.ok ? done(sim, person, target, spilled.text) : refuse(sim, person, target, spilled.reason);
+    }
+    if (target.reading) {
+      const upset = startUpset(sim, person, target.station, target.reading);
+      return upset.ok ? done(sim, person, target, upset.text) : refuse(sim, person, target, upset.reason);
+    }
     if (target.disturbance) {
       const found = sim.def.disturbances?.find(candidate => candidate.id === target.disturbance);
       if (!found) return refuse(sim, person, target, 'the plant has no such disturbance.');
@@ -505,9 +622,17 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
           after: order.kind !== 'corrective' && !order.urgent ? Math.max(times.dispatch, order.createdAt + (times.planned ?? 0) - sim.now) : times.dispatch,
         });
         break;
-      case 'on-site':
+      case 'on-site': {
+        const permitDef = permitDefFor(sim, order.station, order.equipment);
+        const asked = openPermit(sim, order);
+        if (permitDef && !permitFor(sim, order)) {
+          if (!asked) steps.push({ action: 'request-permit', target, roles: ['maintenance'], person: technician, text: `Ask for a ${permitDef.name.toLowerCase()} permit for ${station}`, after: 60 });
+          else if (!asked.issuedBy) steps.push({ action: 'issue-permit', target: { ...target, permit: asked.id }, roles: rolesFor('issue-permit'), text: `Sign permit ${asked.id} for ${station}`, after: times.approve });
+          break;
+        }
         if (run.cycleEndsAt === null) steps.push({ action: 'lock', target, roles: ['maintenance'], person: technician, text: `Lock out ${station}`, after: times.lockout });
         break;
+      }
       case 'locked-out':
       case 'zero-energy':
       case 'diagnosed': {
@@ -519,7 +644,8 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
         break;
       }
       case 'repaired':
-        if (run.locks.some(lock => lock.person === technician)) steps.push({ action: 'unlock', target, roles: ['maintenance'], person: technician, text: `Take the lock off ${station}`, after: 30 });
+        if (openPermit(sim, order)) steps.push({ action: 'close-permit', target: { ...target, permit: openPermit(sim, order)!.id }, roles: ['maintenance'], person: technician, text: `Close the permit for ${station}`, after: 30 });
+        else if (run.locks.some(lock => lock.person === technician)) steps.push({ action: 'unlock', target, roles: ['maintenance'], person: technician, text: `Take the lock off ${station}`, after: 30 });
         else if (!run.locks.length) steps.push({ action: 'verify', target, roles: ['maintenance'], person: technician, text: `Test ${station} after the repair`, after: times.verify });
         break;
       case 'verified':
@@ -540,11 +666,33 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
     const run = sim.stations[def.id];
     const target = { station: def.id };
     if (sim.workOrders.some(order => order.station === def.id && order.kind === 'jam' && order.state !== 'closed')) continue;
-    if (run.held) steps.push({ action: 'release-hold', target, roles: rolesFor('release-hold'), text: `Test and release the held work at ${def.name}`, after: times.release });
+    const qc = heldBatch(sim, def.id);
+    if (qc) {
+      const now = advice(sim, qc);
+      if (qc.status === 'quarantined') steps.push({ action: 'sample', target, roles: rolesFor('sample'), text: `Draw a sample of ${qc.batch} at ${def.name}`, after: 120 });
+      else if (qc.status === 'in-lab') steps.push({ action: 'enter-results', target, roles: rolesFor('enter-results'), text: `Enter the laboratory's results for ${qc.batch}`, after: Math.max(10, qc.sample!.readyAt - sim.now) });
+      else if (now === 'release') steps.push({ action: 'release-hold', target, roles: rolesFor('release-hold'), text: `Release ${qc.batch} to the holding tanks`, after: times.approve });
+      else if (now === 'rework') steps.push({ action: 'rework-batch', target, roles: rolesFor('rework-batch'), text: `Send ${qc.batch} for rework`, after: times.approve });
+      else if (now === 'reject') steps.push({ action: 'reject-batch', target, roles: rolesFor('reject-batch'), text: `Reject ${qc.batch}`, after: times.approve });
+    } else if (run.held) steps.push({ action: 'release-hold', target, roles: rolesFor('release-hold'), text: `Test and release the held work at ${def.name}`, after: times.release });
     if (run.fault || run.locks.length || run.repair) continue;
+    if (run.estop) {
+      const leader = sim.def.stations.find(item => {
+        const other = sim.stations[item.id];
+        return other.estop === run.estop && other.safetyLatched === run.safetyLatched && other.needsRestart === run.needsRestart && !other.fault && !other.locks.length;
+      });
+      if (leader?.id !== def.id) continue;
+    }
     if (run.guardOpen) steps.push({ action: 'close-guard', target, roles: rolesFor('reset'), text: `Close the guard at ${def.name}`, after: times.reset });
     else if (run.safetyLatched) steps.push({ action: 'reset', target, roles: rolesFor('reset'), text: `Reset the safety stop at ${def.name}`, after: times.reset });
-    else if (run.needsRestart && !run.awaitingApproval) steps.push({ action: 'restart', target, roles: rolesFor('restart'), text: `Restart ${def.name}`, after: times.reset });
+    else if (run.needsRestart && !run.awaitingApproval && !tripRefusal(sim, def.id)) steps.push({ action: 'restart', target, roles: rolesFor('restart'), text: `Restart ${def.name}`, after: times.reset });
+  }
+  for (const spill of sim.safety.spills.filter(item => item.cleanedAt === null)) {
+    steps.push({ action: 'clean-spill', target: { station: spill.station }, roles: rolesFor('clean-spill'), text: `Clean up spill ${spill.id} at ${name(sim, spill.station)}`, after: 300 });
+  }
+  const chart = sim.def.assurance?.chart;
+  if (chart && sim.alarms.some(alarm => alarm.station === chart.station && alarm.kind === 'warning' && alarm.active && alarm.text.startsWith(chart.name))) {
+    steps.push({ action: 'adjust-process', target: { station: chart.station }, roles: rolesFor('adjust-process'), text: `Adjust the fill at ${name(sim, chart.station)}`, after: 300 });
   }
   return steps;
 }

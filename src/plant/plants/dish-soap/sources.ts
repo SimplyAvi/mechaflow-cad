@@ -61,6 +61,21 @@ export const sources = {
   isa182: { title: 'ISA-18.2, management of alarm systems for the process industries', url: 'https://www.isa.org/standards-and-publications/isa-standards/isa-18-series-of-standards' },
   osha147: { title: 'OSHA 29 CFR 1910.147, the control of hazardous energy (lockout/tagout)', url: 'https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.147' },
   iso14119: { title: 'Machinebuilding.net, EN ISO 14119', url: 'https://machinebuilding.net/en-iso-141192013-the-standard-for-guard-interlocking-devices' },
+  ars1465: { title: 'ARS 1465, liquid dishwashing detergent specification', url: 'https://members.wto.org/crnattachments/2018/TBT/RWA/18_2056_00_e.pdf' },
+  iso17516: { title: 'ISO 17516, microbiological limits for cosmetics, summary', url: 'https://umbrex.com/resources/frameworks/cosmetics-personal-care-frameworks/iso-17516-cosmetic-microbiological-limits/' },
+  'nist-xbar': { title: 'NIST/SEMATECH, X-bar and R control charts', url: 'https://itl.nist.gov/div898/handbook/pmc/section3/pmc321.htm' },
+  'nist-rules': { title: 'NIST/SEMATECH, run rules for control charts', url: 'https://itl.nist.gov/div898/handbook/pmc/section3/pmc32.htm' },
+  'sds-naoh': { title: 'Safety data sheet, sodium hydroxide solution', url: 'https://www.itwreagents.com/download_file/sds/141571/gb/sds_141571_en.pdf' },
+  'sds-labsa': { title: 'Safety data sheet, LABSA', url: 'https://ittehadchemicals.com/wp-content/uploads/2026/02/MSDS-LABSA.pdf' },
+  'sds-sles': { title: 'Safety data sheet, sodium laureth sulfate', url: 'https://redox.com/wp-content/sds/3414.pdf' },
+  'sds-citric': { title: 'Safety data sheet, citric acid', url: 'https://gustavus.edu/chemistry/concertFiles/media/Citric_Acid_SDS.pdf' },
+  'sds-preservative': { title: 'Safety data sheet, isothiazolinone preservative', url: 'https://www.hommel-hercules.com/uploads/datenblaetter/42202100_SDB.pdf' },
+  'sds-fragrance': { title: 'Safety data sheet, fragrance oil', url: 'https://cdn.shopify.com/s/files/1/0536/2194/8596/files/LEMON_CREME_SDS.pdf' },
+  iec61511: { title: 'IEC 61511-1, functional safety of safety instrumented systems, Indian standard copy', url: 'https://law.resource.org/pub/in/bis/S05/is.iec.61511.1.2003.pdf' },
+  'osha-confined': { title: 'OSHA 29 CFR 1910.146, permit-required confined spaces', url: 'https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.146' },
+  'osha-hotwork': { title: 'OSHA 29 CFR 1910.252, welding, cutting and brazing', url: 'https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.252' },
+  nfpa51b: { title: 'Bonneville Power Administration, hot work permit after NFPA 51B', url: 'https://www.bpa.gov/-/media/Aep/customers-and-contractors/safety/hot-work-permit.pdf' },
+  'hse-bunds': { title: 'HSE, containment measures: bunds', url: 'https://hse.gov.uk/comah/sragtech/techmeascontain.htm' },
 } as const satisfies Record<string, { title: string; url: string }>;
 
 type SourceKey = keyof typeof sources;

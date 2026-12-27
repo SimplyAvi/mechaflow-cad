@@ -3,6 +3,7 @@
  * can fail the ways its data sheet lists (failures.ts): readings trend toward their warning and alarm levels, jams and
  * breakdowns stop stations, planned maintenance falls due, and people answer, repair and return each to service. */
 import type { AreaDef, PersonDef, PlantDefinition } from '../../sim';
+import { assurance, buffers as assuranceBuffers, withAssurance } from './assurance';
 import { alarmRules, disturbances, repairChecks, spares, withFailures } from './failures';
 import { flowsheet } from './flowsheet';
 import * as packaging from './packaging';
@@ -52,9 +53,9 @@ export const dishSoapPlant: PlantDefinition = {
   shiftSeconds: SHIFT_SECONDS,
   shiftStart: { hour: 6, minute: 0 },
   areas,
-  buffers: [...receiving.buffers, ...processing.buffers, ...packaging.buffers, ...services.buffers],
+  buffers: [...receiving.buffers, ...processing.buffers, ...packaging.buffers, ...services.buffers, ...assuranceBuffers],
   sources: [...receiving.sources, ...processing.sources, ...packaging.sources, ...services.sources],
-  stations: withFailures([...receiving.stations, ...processing.stations, ...packaging.stations, ...services.stations], machines),
+  stations: withAssurance(withFailures([...receiving.stations, ...processing.stations, ...packaging.stations, ...services.stations], machines)),
   sinks: ['warehouse'],
   people,
   // The laboratory's full check of a batch takes 30 to 60 minutes; the batch waits in its holding tank meanwhile.
@@ -67,4 +68,5 @@ export const dishSoapPlant: PlantDefinition = {
   repairChecks,
   machines,
   flowsheet,
+  assurance,
 };

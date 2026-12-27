@@ -28,9 +28,21 @@ export type ActionId =
   | 'pause'
   | 'resume'
   | 'release-hold'
+  | 'sample'
+  | 'enter-results'
+  | 'rework-batch'
+  | 'reject-batch'
+  | 'adjust-process'
+  | 'emergency-stop'
+  | 'wear-ppe'
+  | 'clean-spill'
+  | 'request-permit'
+  | 'issue-permit'
+  | 'close-permit'
+  | 'bypass-interlock'
   | 'inject-fault';
 
-export type PanelId = 'floor' | 'alarms' | 'signals' | 'work-orders' | 'maintenance' | 'quality' | 'figures' | 'people' | 'drills' | 'log';
+export type PanelId = 'floor' | 'alarms' | 'signals' | 'work-orders' | 'maintenance' | 'quality' | 'safety' | 'figures' | 'people' | 'drills' | 'log';
 
 /** Every role, in the order a plant's people are listed: from the floor up, the administrator last. */
 export const ROLES: readonly RoleId[] = ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer', 'admin'];
@@ -81,16 +93,31 @@ const allowed: Readonly<Record<ActionId, readonly RoleId[]>> = {
   pause: ['operator', 'team-leader', 'supervisor'],
   resume: ['operator', 'team-leader', 'supervisor'],
   'release-hold': ['quality'],
+  // Only quality draws samples and decides on a batch: an operator may hold it, never wave it through.
+  sample: ['quality'],
+  'enter-results': ['quality'],
+  'rework-batch': ['quality'],
+  'reject-batch': ['quality'],
+  'adjust-process': ['operator', 'team-leader'],
+  // A button within reach of anyone on the floor.
+  'emergency-stop': ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer'],
+  'wear-ppe': ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer'],
+  'clean-spill': ['operator', 'team-leader'],
+  'request-permit': ['maintenance'],
+  // A permit is signed by someone who is not doing the work; a bypass of an interlock only by the shift supervisor.
+  'issue-permit': ['supervisor'],
+  'close-permit': ['maintenance', 'supervisor'],
+  'bypass-interlock': ['supervisor'],
   'inject-fault': ['engineer'],
 };
 
 const visible: Readonly<Record<RoleId, readonly PanelId[]>> = {
-  operator: ['floor', 'alarms', 'quality', 'figures'],
-  'team-leader': ['floor', 'alarms', 'work-orders', 'quality', 'figures'],
-  maintenance: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance'],
-  quality: ['floor', 'alarms', 'quality', 'figures'],
-  supervisor: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance', 'quality', 'figures', 'people', 'log'],
-  engineer: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance', 'quality', 'figures', 'drills', 'log'],
+  operator: ['floor', 'alarms', 'quality', 'safety', 'figures'],
+  'team-leader': ['floor', 'alarms', 'work-orders', 'quality', 'safety', 'figures'],
+  maintenance: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance', 'safety'],
+  quality: ['floor', 'alarms', 'quality', 'safety', 'figures'],
+  supervisor: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance', 'quality', 'safety', 'figures', 'people', 'log'],
+  engineer: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance', 'quality', 'safety', 'figures', 'drills', 'log'],
   admin: ['floor', 'people'],
 };
 

@@ -14,4 +14,6 @@ export type { FlowLink, FlowOutlet, FlowPipe, FlowSection, FlowShape, FlowSymbol
 export { batchNow, carrying, contents, flowing, LAMPS, stackLight, waitsFor, type BatchNow, type Contents, type Lamp, type StackLight } from './flow';
 export { anyOf, can, ROLES, roleDuties, roleNames, rolesFor, sees, type ActionId, type PanelId } from './roles';
 export { seeded, type Random } from './random';
-export { partsAt, reaches } from './parts';
+export type { AssuranceDef, BatchCheckDef, BatchQc, BatchQualityDef, BatchStatus, ChartDef, ChartPoint, CodingDef, EstopZoneDef, HazardDef, Permit, PermitDef, QualityState, ReadingDef, ReadingOf, Result, SafetyState, SpillDef } from './assurance';
+export { advice, brokenRules, checkOf, deliveries, failedChecks, genealogy, heldBatch, RULES, spreadOf, standardError, traceCode, within, type Genealogy, type Trace } from './quality';
+export { hazardsOf, kitFor, permitDefFor, permitFor, openPermit, readingNow, readingKey, zoneOf } from './safety';
