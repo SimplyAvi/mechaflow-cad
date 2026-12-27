@@ -40,14 +40,18 @@ export function Figures({ sim }: { sim: Simulation }) {
     </div>)}</dl>
     <div className="plant-shops">
       <h3>Each shop's availability</h3>
-      <ul>{shops.map(shop => <li key={shop.area} aria-label={`${shop.name}: ${percent(shop.availability)} available${shop.stopped ? `, ${shop.stopped} stopped` : ''}${shop.waiting ? `, ${shop.waiting} waiting` : ''}`}>
+      <ul>{shops.map(shop => {
+        const now = [shop.stopped && `${shop.stopped} stopped`, shop.waiting && `${shop.waiting} waiting`].filter(Boolean).join(', ');
+        return <li key={shop.area} aria-label={`${shop.name}: ${percent(shop.availability)} available${now ? `, ${now}` : ''}`}>
         <span className="plant-shop-name" aria-hidden="true">{shop.name}</span>
         <svg viewBox="0 0 100 8" preserveAspectRatio="none" className="plant-shop-bar" aria-hidden="true">
           <rect x={0} y={1} width={100} height={6} rx={3} className="plant-shop-track" />
           <rect x={0} y={1} width={Math.max(2, shop.availability * 100)} height={6} rx={3} className={shop.stopped ? 'plant-shop-fill is-stopped' : 'plant-shop-fill'} />
         </svg>
         <span className="plant-shop-value" aria-hidden="true">{percent(shop.availability)}</span>
-      </li>)}</ul>
+        {now && <span className={shop.stopped ? 'plant-shop-now is-stopped' : 'plant-shop-now'} aria-hidden="true">{now}</span>}
+      </li>;
+      })}</ul>
     </div>
     <div className="plant-lost">
       <h3>Where the time went</h3>
