@@ -8,8 +8,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_ARMS } from '../measure/sample/arms';
-import { bodySurface, cutPoints, hullAround, insideBody, skinDistance } from './bodySurface';
-import { parseBodySkin } from './lifelike/body';
+import { bodySurface, cutPoints, hullAround, insideBody, skinDistance, skinNearest } from './bodySurface';
+import { BODY, parseBodySkin } from './lifelike/body';
 import { armJoints, crownOf, legJoints, poseAtJoints, STANDING, ZERO_ARM, type BodySide, type Vec } from './lifelike/joints';
 import { measuredSkeleton } from './lifelike/measured';
 
@@ -71,6 +71,22 @@ describe('how far a point is from the skin', () => {
       expect(skinDistance(surface, [crown[0], crown[1], crown[2] + 500], 60)).toBe(60);
       // The middle of the hips is deeper under the skin than 20 mm.
       expect(skinDistance(surface, [(leg.hip[0] + other.hip[0]) / 2, (leg.hip[1] + other.hip[1]) / 2, leg.hip[2]], 20)).toBe(-20);
+    });
+
+    it(`names the part of ${id}'s body whose skin is nearest a point, and none past the limit`, () => {
+      // Intent, from the everyday-use checks on the worn arm assist: a part may rest on some of the body and not the rest,
+      // so where it is inside the skin the check needs to know whose skin that is. Over the head the nearest skin is the
+      // head's, under a sole that foot's, and the designed arm's elbow joint is under the skin of its upper arm or forearm.
+      const name = (group: number) => BODY.groups[group]?.name ?? 'none';
+      const crown = crownOf(posed), sole = legJoints(posed, side).sole, s = SUFFIX[side];
+      const over = skinNearest(surface, [crown[0], crown[1], crown[2] + 40]);
+      expect(name(over.group)).toBe('head');
+      expect(over.distanceMm).toBeCloseTo(40, 1);
+      expect(name(skinNearest(surface, [sole[0], sole[1], sole[2] - 25]).group)).toBe(`foot.${s}`);
+      const elbow = skinNearest(surface, armJoints(posed, side).elbow);
+      expect([`upperarm.${s}`, `forearm.${s}`]).toContain(name(elbow.group));
+      expect(elbow.distanceMm).toBeLessThan(0);
+      expect(skinNearest(surface, [crown[0], crown[1], crown[2] + 500], 60)).toEqual({ distanceMm: 60, group: -1 });
     });
   }
 });

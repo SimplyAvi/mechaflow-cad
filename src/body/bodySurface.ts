@@ -22,7 +22,15 @@ export interface BodySurface {
   count: readonly [number, number, number];
   cellStart: Uint32Array;
   cellTriangles: Uint32Array;
+  /** Each box that no triangle touches, outside the body or inside it, and 0 for a box the skin passes through. */
+  cellSide: Uint8Array;
+  /** A mark for each triangle, so that a question reads each once without keeping a set of those it has read. */
+  marks: Uint32Array;
+  question: { count: number };
 }
+
+/** A box no triangle touches is wholly outside the body or wholly inside it: the skin does not pass through it. */
+const OUTSIDE = 1, INSIDE = 2;
 
 const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -58,7 +66,42 @@ export function bodySurface(skin: BodySkin, posed: PosedBody): BodySurface {
       cellTriangles[cellStart[cell]! + filled[cell]!++] = t;
     }
   }
-  return { skin, posed, positions, low: low as unknown as Vec, count, cellStart, cellTriangles };
+  return {
+    skin, posed, positions, low: low as unknown as Vec, count, cellStart, cellTriangles, cellSide: sidesOf(count, cellStart),
+    marks: new Uint32Array(triangles), question: { count: 0 },
+  };
+}
+
+/** Which side of the skin each empty box is on. A triangle is listed in every box its extents touch, so between two
+ * neighbouring empty boxes no skin passes: they are on the same side. The empty boxes reached from the grid's edge
+ * through empty boxes are outside, the rest inside. */
+function sidesOf(count: readonly [number, number, number], cellStart: Uint32Array): Uint8Array {
+  const [nx, ny, nz] = count, sides = new Uint8Array(nx * ny * nz), empty = (cell: number) => cellStart[cell] === cellStart[cell + 1];
+  const queue: number[] = [];
+  for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) {
+    const cell = (x * ny + y) * nz + z;
+    if ((x === 0 || y === 0 || z === 0 || x === nx - 1 || y === ny - 1 || z === nz - 1) && empty(cell)) { sides[cell] = OUTSIDE; queue.push(cell); }
+  }
+  for (let head = 0; head < queue.length; head++) {
+    const cell = queue[head]!, z = cell % nz, y = Math.floor(cell / nz) % ny, x = Math.floor(cell / (ny * nz));
+    for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const) {
+      const [a, b, c] = [x + dx, y + dy, z + dz];
+      if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) continue;
+      const next = (a * ny + b) * nz + c;
+      if (sides[next] || !empty(next)) continue;
+      sides[next] = OUTSIDE;
+      queue.push(next);
+    }
+  }
+  for (let cell = 0; cell < sides.length; cell++) if (!sides[cell] && empty(cell)) sides[cell] = INSIDE;
+  return sides;
+}
+
+/** The side of the skin a point's box is on, or 0 where the skin passes through its box and the box cannot say. */
+function boxSide(surface: BodySurface, point: Vec): number {
+  const { low, count } = surface, at = [0, 1, 2].map(axis => Math.floor((point[axis]! - low[axis]!) / CELL_MM));
+  if (at.some((cell, axis) => cell! < 0 || cell! >= count[axis]!)) return OUTSIDE;
+  return surface.cellSide[(at[0]! * count[1] + at[1]!) * count[2] + at[2]!]!;
 }
 
 const corner = (surface: BodySurface, triangle: number, which: number): Vec => {
@@ -97,6 +140,8 @@ const NUDGES_MM: readonly (readonly [number, number])[] = [[0.00137, 0.00091], [
  * times ahead of the point, and as the skin is closed, an odd number behind it too. Where the two disagree the line
  * ran along an edge, and it is drawn again a little to one side. Only the row of boxes the line runs through is read. */
 export function insideBody(surface: BodySurface, point: Vec): boolean {
+  const side = boxSide(surface, point);
+  if (side) return side === INSIDE;
   const { low, count, cellStart, cellTriangles } = surface;
   let ahead = 0;
   for (const [nudgeY, nudgeZ] of NUDGES_MM) {
@@ -133,21 +178,31 @@ export function insideBody(surface: BodySurface, point: Vec): boolean {
  * looked for, so a point further away than that reads `withinMm` outside, or `-withinMm` inside.
  */
 export function skinDistance(surface: BodySurface, point: Vec, withinMm = 60): number {
-  const { low, count, cellStart, cellTriangles } = surface;
+  return skinNearest(surface, point, withinMm).distanceMm;
+}
+
+/**
+ * How far a point is from the skin, as skinDistance reads it, and the group that moves the nearest skin most: the body
+ * group's index in BODY.groups, or -1 where no skin is within `withinMm`. Something worn rests on some of the body and
+ * not the rest, so where it is inside the skin it is the group there that says whether it may be.
+ */
+export function skinNearest(surface: BodySurface, point: Vec, withinMm = 60): { distanceMm: number; group: number } {
+  const { low, count, cellStart, cellTriangles, marks, question } = surface;
   const from = [0, 1, 2].map(axis => Math.max(0, Math.floor((point[axis]! - withinMm - low[axis]!) / CELL_MM)));
   const to = [0, 1, 2].map(axis => Math.min(count[axis]! - 1, Math.floor((point[axis]! + withinMm - low[axis]!) / CELL_MM)));
-  let nearest = withinMm * withinMm;
-  const seen = new Set<number>();
+  let nearest = withinMm * withinMm, group = -1;
+  const mark = ++question.count;
   for (let x = from[0]!; x <= to[0]!; x++) for (let y = from[1]!; y <= to[1]!; y++) for (let z = from[2]!; z <= to[2]!; z++) {
     const cell = (x * count[1] + y) * count[2] + z;
     for (let k = cellStart[cell]!; k < cellStart[cell + 1]!; k++) {
       const t = cellTriangles[k]!;
-      if (seen.has(t)) continue;
-      seen.add(t);
-      nearest = Math.min(nearest, distanceSquared(point, corner(surface, t, 0), corner(surface, t, 1), corner(surface, t, 2)));
+      if (marks[t] === mark) continue;
+      marks[t] = mark;
+      const away = distanceSquared(point, corner(surface, t, 0), corner(surface, t, 1), corner(surface, t, 2));
+      if (away < nearest) { nearest = away; group = surface.skin.groups[surface.skin.indices[t * 3]! * 4]!; }
     }
   }
-  return (insideBody(surface, point) ? -1 : 1) * Math.sqrt(nearest);
+  return { distanceMm: (insideBody(surface, point) ? -1 : 1) * Math.sqrt(nearest), group };
 }
 
 /** The groups a cut is taken through, by name: `spine` matches every piece of the spine, `upperarm.L` one group. */
