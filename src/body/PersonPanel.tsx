@@ -77,7 +77,7 @@ export function PersonPanel({ person, hidden, showAll, onShowAll, onHeight, onOp
           <button type="button" onClick={onOpenStandard}>Open the hand assist standard</button>
         </>}
         {onOpenArmStandard && <>
-          <p><strong>Arm assist standard.</strong> Eight steps from their sizes to a lift rating, a motor check and the parts of a cable-tension arm worn on the back. Each step says what it decided and why.</p>
+          <p><strong>Arm assist standard.</strong> Nine steps from their sizes to a lift rating, a motor check and the parts of a cable-tension arm worn on the back. Each step says what it decided and why.</p>
           <button type="button" onClick={onOpenArmStandard}>Open the arm assist standard</button>
         </>}
         {onOpenHipsStandard && <>

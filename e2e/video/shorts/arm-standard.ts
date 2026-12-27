@@ -1,8 +1,8 @@
 /* Video 05 of the arm series, The arm assist standard, step by step. It opens on the simulated person wearing the arm
  * assist, turned to their back and their side so the harness, the back unit, the battery and the cables along the body are
- * seen before anything else. Then a simulated arm is taken through the eight steps, and the hand end is shown as the hand
- * assist's cup grab on the simulated forearm and hand. The app can't yet draw the whole arm lifting a load, so the closing
- * says so on screen and aloud. */
+ * seen before anything else. Then a simulated arm is taken through the standard's steps but the eighth, which it does not
+ * show yet, and the hand end is shown as the hand assist's cup grab on the simulated forearm and hand. The app can't yet
+ * draw the whole arm lifting a load, so the closing says so on screen and aloud. */
 import type { Page } from '@playwright/test';
 import type { StepContext } from '../../gate/types';
 import { newDesign, openWorkspace } from '../../journeys/shared';
@@ -238,7 +238,7 @@ export const armStandard: Actions = {
 
   'arm-result': {
     actions: async ({ page, expect }) => {
-      await step(page, 8).click();
+      await step(page, 9).click();
       await expect(title(page)).toHaveText('Pass or fail, design code and parts');
       await sentence(page, 1);
       await panel(page).getByRole('status').filter({ hasText: 'All 22 checks pass' }).hover();

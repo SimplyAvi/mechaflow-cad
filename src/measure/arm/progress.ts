@@ -144,6 +144,9 @@ export function armProgress(assembly: AssemblyDocument, design: ArmDesign | null
   states.lift = verdict('lift');
   states.motor = verdict('motor');
   states.mass = verdict('mass');
+  // The everyday checks are worked in the app once the body is loaded, so the panel gives this step their verdict; until then
+  // it has nothing to do, and is never where the standard sends the person next.
+  states.everyday = measured ? 'done' : 'later';
   states.summary = !measured ? 'later' : design!.passes ? 'pass' : 'fail';
   // The hand end's own checks are the hand assist standard's; they fail the design, so the hand step says so.
   if (measured && design!.checks.some(check => check.step === 'hand' && !check.pass)) states.hand = 'fail';

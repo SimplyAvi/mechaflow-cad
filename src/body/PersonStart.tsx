@@ -74,7 +74,7 @@ export function PersonStart({ onStart, onBack }: { onStart: (person: PersonBrief
             <span className="start-hint">{SAMPLE_ARMS.filter(arm => arm.side === side).length} simulated {side} forearms, no photos needed.</span>
           </button></li>
         </ul>
-        {leadsToArmStandard(chosen) && <p className="start-note">Then the arm assist standard takes it, in eight steps, from their sizes to a lift rating, a motor check and the parts of a cable-tension arm.</p>}
+        {leadsToArmStandard(chosen) && <p className="start-note">Then the arm assist standard takes it, in nine steps, from their sizes to a lift rating, a motor check and the parts of a cable-tension arm.</p>}
         {!leadsToArmStandard(chosen) && leadsToHandStandard(chosen) && <p className="start-note">Then the hand assist standard takes it, in seven steps, from their measurements to the parts of a hand assist that springs hold open and their own grip closes.</p>}
       </> : <>
         <label className="person-height">Standing height

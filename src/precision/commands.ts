@@ -285,7 +285,7 @@ export function workspaceCommands({ fitOpen, onToggleFit, documents, modeling, p
       reason: noDocument || (!standardOpen && locked), run: onToggleStandard ?? (() => undefined), absent: !onToggleStandard,
     },
     armStandard: {
-      icon: ListOrdered, label: 'Arm standard', hint: 'The arm assist standard: eight steps from the person’s sizes to a rating, a motor check and the parts', expanded: armStandardOpen,
+      icon: ListOrdered, label: 'Arm standard', hint: 'The arm assist standard: nine steps from the person’s sizes to a rating, a motor check and the parts', expanded: armStandardOpen,
       reason: noDocument || (!armStandardOpen && locked), run: onToggleArmStandard ?? (() => undefined), absent: !onToggleArmStandard,
     },
     hipsStandard: {

@@ -40,7 +40,7 @@ interface Props {
   onClose: () => void;
 }
 
-const SHORT: Readonly<Record<StepId, string>> = { body: 'Body', cuffs: 'Cuffs', hand: 'Hand', motors: 'Motors', lift: 'Lift', motor: 'Motor', mass: 'Mass', summary: 'Result' };
+const SHORT: Readonly<Record<StepId, string>> = { body: 'Body', cuffs: 'Cuffs', hand: 'Hand', motors: 'Motors', lift: 'Lift', motor: 'Motor', mass: 'Mass', everyday: 'Daily', summary: 'Result' };
 
 export function ArmStandardPanel(props: Props) {
   const { units, title, exporting, onClose } = props;

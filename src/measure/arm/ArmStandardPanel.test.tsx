@@ -83,7 +83,7 @@ describe('the arm assist standard panel', () => {
     // The small arm's wearer with fingers twice a relaxed stroke hand's stiffness, whose springs press the skin past the limits.
     const small = withSimulatedArm(blank(), arm('arm-01'));
     render(<Harness start={drawArm(withHandAssistSettings(small, { ...handAssistSettingsOf(small), stiffnessNm: 0.06 }), 2)} calls={calls} />);
-    fireEvent.click(step(8));
+    fireEvent.click(step(9));
     expect(panel()).toHaveTextContent(/\d+ of \d+ checks fail\. The design is not to the standard until they pass\./);
     const fix = within(panel()).getByRole('group', { name: 'What would make each failure pass' });
     expect(within(fix).getAllByRole('listitem').length).toBeGreaterThan(0);
@@ -91,7 +91,7 @@ describe('the arm assist standard panel', () => {
     // The powered grip is the other hand end: with no hand checks the small arm passes.
     fireEvent.click(step(3));
     fireEvent.click(screen.getByRole('radio', { name: /^The powered grip/ }));
-    fireEvent.click(step(8));
+    fireEvent.click(step(9));
     expect(panel()).toHaveTextContent(/All \d+ checks pass\. This design is to the standard\./);
     // The hand end is nothing the drawing reads, so the drawn arm stays as it was and only the clinician's tick is left.
     expect(step(4)).toHaveAccessibleName(/done$/);
@@ -122,7 +122,7 @@ describe('the arm assist standard panel', () => {
   it('exports only after a clinician is told to check this design’s code', () => {
     const calls = { onExport: vi.fn(), onOpenLayout: vi.fn() };
     render(<Harness start={drawArm(withSimulatedArm(blank(), arm('arm-12')), 2)} calls={calls} />);
-    fireEvent.click(step(8));
+    fireEvent.click(step(9));
     const exportButton = screen.getByRole('button', { name: 'Export the parts' });
     expect(exportButton).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox', { name: 'A clinician will check this before anyone wears it' }));

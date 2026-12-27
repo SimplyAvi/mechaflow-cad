@@ -35,7 +35,7 @@ async function startDesign(context: StepContext, side: 'Left' | 'Right', sampleA
   for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers']) await dialog.getByRole('button', { name: region, exact: true }).click();
   await dialog.getByRole('button', { name: 'Continue' }).click();
   await dialog.getByRole('radio', { name: side }).check();
-  await expect(dialog).toContainText('Then the arm assist standard takes it, in eight steps');
+  await expect(dialog).toContainText('Then the arm assist standard takes it, in nine steps');
   await dialog.getByRole('button', { name: 'Try a simulated arm' }).click();
   const samples = page.getByRole('dialog', { name: 'Try with a sample arm' });
   await expect(samples).toBeVisible();
@@ -144,13 +144,13 @@ async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean
   await step(7).click();
   await expect(checks('Checks of mass and the lightest walls')).toContainText('against 5 kg');
 
-  await step(8).click();
+  await step(9).click();
   await expect(title).toHaveText('Pass or fail, design code and parts');
   if (arm.stiffness) {
     await expect(panel).toContainText(`All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
     await step(3).click();
     await panel.getByRole('textbox', { name: 'Finger stiffness at each knuckle (N·m)' }).fill(arm.stiffness);
-    await step(8).click();
+    await step(9).click();
   }
   const first = (await panel.getByText(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/).textContent())!;
   if (arm.fails.length) {
@@ -167,7 +167,7 @@ async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean
     await expect(step(4)).toHaveAccessibleName(/done$/);
     // The person no longer wears the hand assist: the view draws the space the powered grip is given in its place.
     if (!rerun) await expectWorn(context, 'left', 'powered-grip');
-    await step(8).click();
+    await step(9).click();
   }
   await expect(panel).toContainText(`All ${CHECKS[arm.end]} checks pass. This design is to the standard.`);
   await page.screenshot({ path: context.outputPath(`arm-standard-${arm.name}-passes${rerun ? '-rerun' : ''}.png`) });
@@ -188,7 +188,7 @@ async function throughTheStandard(context: StepContext, arm: Arm, rerun: boolean
     // Closed, the layout's lines leave the view and the worn parts' names return.
     await expect(viewport).not.toHaveAttribute('data-layout-points');
     await expect.poll(async () => names(await viewport.getAttribute('data-worn-named')).length, 'the worn parts are named again').toBeGreaterThan(0);
-    await step(8).click();
+    await step(9).click();
   }
 
   const exportParts = panel.getByRole('button', { name: 'Export the parts', exact: true });

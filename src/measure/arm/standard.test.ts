@@ -33,7 +33,7 @@ describe('the arm assist standard', () => {
     expect(again.code).toBe(first.code);
     expect(again.code).toMatch(/^AS1-[0-9A-F]{4}-[0-9A-F]{4}$/);
     expect(JSON.stringify(again.steps)).toBe(JSON.stringify(first.steps));
-    expect(first.steps.map(step => step.id)).toEqual(['body', 'cuffs', 'hand', 'motors', 'lift', 'motor', 'mass', 'summary']);
+    expect(first.steps.map(step => step.id)).toEqual(['body', 'cuffs', 'hand', 'motors', 'lift', 'motor', 'mass', 'everyday', 'summary']);
     expect(first.steps.map(step => step.id)).toEqual(STEPS.map(step => step.id));
     for (const step of first.steps) {
       expect(step.decided.length, `${step.id} decided`).toBeGreaterThan(0);
@@ -128,7 +128,7 @@ describe('the arm assist standard', () => {
 
 describe('every simulated arm', () => {
   const REGIONS = ['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'] as const;
-  it.each(SAMPLE_ARMS.map(item => [item.id, item.side] as const))('arm %s (%s) takes all eight steps, and says what would make each of its failures pass', (id, side) => {
+  it.each(SAMPLE_ARMS.map(item => [item.id, item.side] as const))('arm %s (%s) takes all nine steps, and says what would make each of its failures pass', (id, side) => {
     const design = work(withSimulatedArm(withPerson(newAssembly(`Arm ${id}`), personBrief([...REGIONS], side)), arm(id)));
     expect(design.steps.map(step => step.id)).toEqual(STEPS.map(step => step.id));
     for (const step of design.steps) expect(step.decided.length, `${step.id} decided`).toBeGreaterThan(0);
@@ -173,10 +173,10 @@ describe('the arm drawn into a design', () => {
     const after = work(drawn);
     expect(after.source).toBe('drawn');
     expect(after.code).toBe(proposed.code);
-    expect(armProgress(drawn, after).states).toMatchObject({ body: 'done', motors: 'done', lift: 'pass', motor: 'pass', mass: 'pass', summary: 'pass' });
+    expect(armProgress(drawn, after).states).toMatchObject({ body: 'done', motors: 'done', lift: 'pass', motor: 'pass', mass: 'pass', everyday: 'done', summary: 'pass' });
     // Until it is drawn the checks are worked on the machine the standard would draw, and say so by the step still waiting.
     expect(armProgress(before, proposed).states).toMatchObject({ body: 'done', motors: 'next', lift: 'pass', summary: 'pass' });
-    expect(armProgress(blankOf(), null).states).toMatchObject({ body: 'next', motors: 'later', lift: 'later', summary: 'later' });
+    expect(armProgress(blankOf(), null).states).toMatchObject({ body: 'next', motors: 'later', lift: 'later', everyday: 'later', summary: 'later' });
   });
 
   it('draws again over the earlier arm rather than beside it', () => {
