@@ -5,6 +5,7 @@ import type { CSSProperties } from 'react';
 import type { RoleId, Simulation, WorkOrder } from '../sim';
 import { STATUS_LOOK } from './look';
 import { PriorityMark } from './PriorityMark';
+import type { Lane } from './relay';
 import { timelineOf } from './timeline';
 import { clockAt } from './words';
 
@@ -23,13 +24,22 @@ function rowsOf<T>(items: readonly T[], from: (item: T) => number, to: (item: T)
  * this take rows of their own. */
 const ALARM_WIDTH = 600;
 
-/** How a work order's parts look, by who took the step each part leads up to. */
-const REPAIR_KEY: ReadonlyArray<{ look: string; words: string }> = [
-  { look: 'is-team-leader', words: "A team leader's or supervisor's step" },
-  { look: 'is-maintenance', words: "A technician's step" },
-  { look: 'is-operator', words: "An operator's step" },
-  { look: 'is-current', words: 'The step under way' },
-];
+interface Look { look: string; words: string }
+
+const LEADER: Look = { look: 'is-leader', words: "A team leader's or supervisor's step" };
+/** How a work order's parts look, by the lane of who took the step each part leads up to; the key lists those drawn. */
+const LANE_LOOK: Readonly<Record<Lane, Look>> = {
+  plant: { look: 'is-plant', words: 'The station' },
+  operator: { look: 'is-operator', words: "An operator's step" },
+  'team-leader': LEADER,
+  supervisor: LEADER,
+  maintenance: { look: 'is-maintenance', words: "A technician's step" },
+  quality: { look: 'is-quality', words: "A quality inspector's step" },
+  engineer: { look: 'is-engineer', words: "The plant engineer's step" },
+  admin: { look: 'is-admin', words: "The administrator's step" },
+};
+/** The step under way is drawn one way whoever's it is, since nobody has taken it yet. */
+const UNDER_WAY: Look = { look: 'is-current', words: 'The step under way' };
 
 export function ShiftTimeline({ sim, role, selected, onStation, onOrder }: {
   sim: Simulation;
@@ -49,6 +59,11 @@ export function ShiftTimeline({ sim, role, selected, onStation, onOrder }: {
   const alarms = line.alarms ?? [];
   const alarmRows = rowsOf(alarms, alarm => alarm.at, alarm => alarm.at + ALARM_WIDTH);
   const order = (id: string) => sim.workOrders.find(item => item.id === id)!;
+  const drawn = repairs.flatMap(repair => repair.parts);
+  const key = [...new Set([
+    ...drawn.filter(part => !part.current).map(part => LANE_LOOK[part.lane]),
+    ...drawn.filter(part => part.current).map(() => UNDER_WAY),
+  ])];
 
   return <section className="plant-timeline" aria-label="Shift timeline">
     <div className="plant-timeline-head">
@@ -80,7 +95,7 @@ export function ShiftTimeline({ sim, role, selected, onStation, onOrder }: {
             return <li key={repair.order} className="plant-timeline-mark" style={place(repair.from, repair.to, repairRows[index])}>
               <button type="button" className={`plant-timeline-repair${repair.station === selected ? ' is-selected' : ''}`} aria-label={repair.words}
                 title={repair.words} onClick={() => onOrder(order(repair.order))}>
-                {repair.parts.map(part => <span key={part.from} className={`is-${part.lane}${part.current ? ' is-current' : ''}`}
+                {repair.parts.map(part => <span key={part.from} className={part.current ? UNDER_WAY.look : LANE_LOOK[part.lane].look}
                   style={{ left: `${((part.from - repair.from) / length) * 100}%`, width: `${((part.to - part.from) / length) * 100}%` }} />)}
               </button>
             </li>;
@@ -101,8 +116,8 @@ export function ShiftTimeline({ sim, role, selected, onStation, onOrder }: {
         <ol>{line.hours.map(hour => <li key={hour} style={{ left: x(hour) }}>{clockAt(sim, hour)}</li>)}</ol>
       </div>
     </div>
-    {line.repairs && <ul className="plant-timeline-key" aria-label="Repair steps">
-      {REPAIR_KEY.map(item => <li key={item.look}><span className={item.look} aria-hidden="true" />{item.words}</li>)}
+    {key.length > 0 && <ul className="plant-timeline-key" aria-label="Repair steps">
+      {key.map(item => <li key={item.look}><span className={item.look} aria-hidden="true" />{item.words}</li>)}
     </ul>}
   </section>;
 }

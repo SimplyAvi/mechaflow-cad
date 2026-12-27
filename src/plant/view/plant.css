@@ -411,10 +411,10 @@
 
 /* The shift timeline under every level: a lane per shop, then repairs and alarms, against the shift's hours. The part
  * of the shift gone by is shaded and the blue line is now; marks sit at their times as percentages of the track. */
-.plant-timeline { flex: none; background: var(--plant-surface); border: 1px solid var(--plant-line); border-radius: 8px; padding: 8px 12px 10px; }
+.plant-timeline { --plant-timeline-names: 11rem; flex: none; background: var(--plant-surface); border: 1px solid var(--plant-line); border-radius: 8px; padding: 8px 12px 10px; }
 .plant-timeline-head h2 { font-size: 14px; font-weight: 600; line-height: 1.35; }
 .plant-timeline-head h2 span { margin-left: 6px; font-size: 12.5px; font-weight: 400; }
-.plant-timeline-body { --plant-timeline-names: 11rem; margin-top: 8px; display: grid; grid-template-columns: var(--plant-timeline-names) minmax(0, 1fr); }
+.plant-timeline-body { margin-top: 8px; display: grid; grid-template-columns: var(--plant-timeline-names) minmax(0, 1fr); }
 .plant-timeline-lane, .plant-timeline-axis { display: contents; }
 .plant-timeline-name { padding-right: 8px; font-size: 12px; line-height: 1.2; text-align: right; color: var(--plant-ink); align-self: center; }
 .plant-timeline-track {
@@ -440,11 +440,14 @@
 .plant-app .plant-timeline-stop.tone-quality { border-color: var(--plant-violet); background: var(--plant-violet-dim); }
 .plant-app .plant-timeline-repair { position: relative; overflow: hidden; border: 1px solid #7d8fa1; background: white; }
 .plant-timeline-repair span, .plant-timeline-key span { position: absolute; top: 0; bottom: 0; }
-.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-team-leader,
-.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-supervisor { background: #596a7c; }
+.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-leader { background: #596a7c; }
 .plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-maintenance { background: repeating-linear-gradient(135deg, var(--plant-blue) 0 2px, var(--plant-blue-dim) 2px 5px); }
 .plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-operator { background: #c9a227; }
-.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-current { box-shadow: inset 0 0 0 2px var(--plant-blue); background-color: white; }
+.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-quality { background: var(--plant-violet); }
+.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-engineer { background: #2f8f83; }
+.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-plant { background: #c3ccd6; }
+.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-admin { background: #8b9aab; }
+.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-current { box-shadow: inset 0 0 0 2px var(--plant-blue); background: white; }
 .plant-app .plant-timeline-mark button.is-selected, .plant-app .plant-timeline-point button.is-selected { outline: 2px solid var(--plant-blue); outline-offset: 1px; }
 .plant-timeline-point { top: calc(var(--plant-row, 0) * var(--plant-row-height) + 1px); transform: translateX(-50%); }
 .plant-app .plant-timeline-point button { display: grid; place-items: center; width: 18px; height: 16px; min-height: 0; padding: 0; border: 0; background: none; }
@@ -452,6 +455,6 @@
 .plant-timeline-axis li { position: absolute; top: 2px; transform: translateX(-50%); font-size: 11px; color: var(--plant-muted); font-variant-numeric: tabular-nums; }
 .plant-timeline-axis li:first-child { transform: none; }
 .plant-timeline-axis li:last-child { transform: translateX(-100%); }
-.plant-timeline-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; margin-left: 11rem; font-size: 12px; color: var(--plant-muted); }
+.plant-app .plant-timeline-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 0 var(--plant-timeline-names); font-size: 12px; color: var(--plant-muted); }
 .plant-timeline-key li { display: flex; align-items: center; gap: 6px; }
 .plant-timeline-key span { position: relative; display: inline-block; width: 18px; height: 10px; border: 1px solid #7d8fa1; border-radius: 2px; }
