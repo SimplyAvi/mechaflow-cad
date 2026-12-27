@@ -7,10 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { personBrief, withPerson } from '../../body/person';
 import { layoutOf } from '../../layout/geometry';
 import { movePoint, removePoint } from '../../layout/edit';
-import { canonicalJson, newAssembly, type AssemblyDocument } from '../../precision/documents';
-import { digest } from '../../precision/exports';
+import { newAssembly, type AssemblyDocument } from '../../precision/documents';
 import { editDocument, openDocument, saveDocument } from '../../precision/documentFile';
-import { drawableReadings } from '../armShape';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { handAssistSettingsOf, withHandAssistSettings } from '../hand/parts';
 import { armProgress, drawArm, editedByHand, inputsOf, savedOf, withClinicianCheck, withHandEnd, withSimulatedArm } from './progress';
@@ -228,7 +226,7 @@ describe('the arm drawn into a design', () => {
     const taller = withPerson(drawn, personBrief(['shoulder', 'upper-arm', 'elbow', 'forearm', 'hand'], 'left', 1900));
     const design = work(taller);
     expect(design.source).toBe('proposed');
-    expect(armProgress(taller, design)).toMatchObject({ drawn: false, stale: true, missing: false, states: { motors: 'update' } });
+    expect(armProgress(taller, design)).toMatchObject({ drawn: false, stale: true, earlierDrawing: false, missing: false, states: { motors: 'update' } });
   });
 
   it('is made out of date by the forearm’s or hand’s length, which the drawing reads, and not by the hand’s breadth, which it does not', () => {
@@ -242,28 +240,21 @@ describe('the arm drawn into a design', () => {
     expect(armProgress(handLonger, work(handLonger))).toMatchObject({ stale: true });
   });
 
-  it('is made out of date by an earlier drawing of the standard’s, and works the checks on the machine it draws now', () => {
-    // A design saved before the standard drew the elbow's drum above the shoulder and the forearm cuff's ring bearing: its
-    // record of the drawing is keyed by the sizes alone, as it was then.
+  it('is made out of date by an earlier drawing of the standard’s, says so rather than that the sizes changed, and works the checks on the machine it draws now', () => {
+    // Both drawn for these same sizes: one saved before the standard numbered its drawings, which keeps no drawing in its
+    // record, and one saved by the drawing before this one, with the back unit standing further behind the shoulder.
     const drawn = drawArm(designOf(MEDIAN), SAFETY), now = work(drawn);
-    const reference = drawn.measuredReference!, readings = drawableReadings(reference.readings);
-    const earlierKey = digest(canonicalJson({
-      readings: readings.map(item => [item.distanceMm, item.circumferenceMm, item.widthMm]),
-      handLengthMm: reference.hand?.lengthMm ?? null, forearmLengthMm: reference.forearmLengthMm ?? null, side: drawn.person!.side, heightMm: drawn.person!.heightMm, safetyFactor: SAFETY,
-    }));
-    // And one saved by the drawing before this one, with the back unit standing further behind the shoulder.
-    const lastKey = digest(canonicalJson({
-      readings: readings.map(item => [item.distanceMm, item.circumferenceMm, item.widthMm]),
-      handLengthMm: reference.hand?.lengthMm ?? null, forearmLengthMm: reference.forearmLengthMm ?? null, side: drawn.person!.side, heightMm: drawn.person!.heightMm, safetyFactor: SAFETY,
-      drawing: 2,
-    }));
-    expect(armProgress(drawn, now)).toMatchObject({ drawn: true, stale: false, states: { motors: 'done' } });
-    for (const key of [earlierKey, lastKey]) {
-      const earlier = editDocument(drawn, draft => { const saved = draft.metadata.armStandard as { made: { key: string } }; saved.made.key = key; });
+    expect(armProgress(drawn, now)).toMatchObject({ drawn: true, stale: false, earlierDrawing: false, states: { motors: 'done' } });
+    for (const drawing of [undefined, 2]) {
+      const earlier = editDocument(drawn, draft => {
+        const made = (draft.metadata.armStandard as { made: { drawing?: number } }).made;
+        if (drawing === undefined) delete made.drawing;
+        else made.drawing = drawing;
+      });
       const design = work(earlier);
       expect(design.source).toBe('proposed');
       expect(design.code).toBe(now.code);
-      expect(armProgress(earlier, design)).toMatchObject({ drawn: false, stale: true, missing: false, states: { motors: 'update' } });
+      expect(armProgress(earlier, design)).toMatchObject({ drawn: false, stale: true, earlierDrawing: true, missing: false, states: { motors: 'update' } });
     }
   });
 

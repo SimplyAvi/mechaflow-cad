@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { personBrief, withPerson } from '../../body/person';
 import { newAssembly, type AssemblyDocument } from '../../precision/documents';
+import { editDocument } from '../../precision/documentFile';
 import { METRIC, US_CUSTOMARY, type Units } from '../../units/units';
 import { SAMPLE_ARMS } from '../sample/arms';
 import { ArmStandardPanel } from './ArmStandardPanel';
@@ -76,6 +77,18 @@ describe('the arm assist standard panel', () => {
     expect(panel()).toHaveTextContent('The person’s sizes changed since the arm was drawn. Draw it again to match.');
     expect(panel()).not.toHaveTextContent('missing a point');
     expect(screen.getByRole('button', { name: 'Draw the arm again to these sizes' })).toBeEnabled();
+  });
+
+  it('says an arm drawn by an earlier drawing of the standard needs drawing again because the standard draws it differently now', () => {
+    // Drawn for these same sizes by the drawing before this one.
+    const drawn = editDocument(drawArm(withSimulatedArm(blank(), arm('arm-12')), 2), draft => { (draft.metadata.armStandard as { made: { drawing?: number } }).made.drawing = 2; });
+    render(<Harness start={drawn} calls={{ onExport: vi.fn(), onOpenLayout: vi.fn() }} />);
+    expect(step(4)).toHaveAccessibleName(/needs an update$/);
+    fireEvent.click(step(4));
+    expect(panel()).toHaveTextContent('The standard now draws this arm differently from when it was drawn. Draw it again to match.');
+    expect(panel()).not.toHaveTextContent('sizes changed');
+    fireEvent.click(screen.getByRole('button', { name: 'Draw the arm again to these sizes' }));
+    expect(step(4)).toHaveAccessibleName(/done$/);
   });
 
   it('says what fails and what would make it pass, and offers nothing to export until every check passes', () => {

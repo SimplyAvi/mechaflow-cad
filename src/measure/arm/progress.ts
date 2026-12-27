@@ -22,7 +22,14 @@ const KEY = 'armStandard';
 const SIMULATED_DAY = '2026-01-01';
 
 /** What the document keeps of the standard: the hand end chosen, and how the machine in the layout was drawn. */
-interface Saved { handEnd?: HandEnd; /** The design code a clinician was told to check. */ cleared?: string; made?: { ids: MachineIds; key: string; layout: string } }
+interface Saved {
+  handEnd?: HandEnd;
+  /** The design code a clinician was told to check. */
+  cleared?: string;
+  /** The machine drawn: its points, the sizes it was drawn for, its layout as drawn, and which of the standard's drawings drew
+   * it, which a design saved before the drawings were numbered does not have. */
+  made?: { ids: MachineIds; key: string; layout: string; drawing?: number };
+}
 export const savedOf = (assembly: AssemblyDocument): Saved => (assembly.metadata[KEY] as Saved | undefined) ?? {};
 /** The hand end of a design: the hand assist standard's, which has no motor, until another is chosen. */
 export const handEndOf = (assembly: AssemblyDocument): HandEnd => savedOf(assembly).handEnd ?? 'hand-standard';
@@ -58,13 +65,12 @@ export const layoutDigest = (assembly: AssemblyDocument): string => digest(canon
 /** The cuff the standard makes: the forearm's own settings, open along the palm side where the hand assist's springs ride on its back. */
 const cuffOf = (reference: MeasuredReference, handEnd: HandEnd): CuffSettings => ({ ...startingSettings(reference), ...(handEnd === 'hand-standard' ? { openOn: 'palm' as const } : {}) });
 
-/** What the machine is drawn from: the readings, the forearm's and the hand's lengths, the person's height and the safety factor,
- * and which of the standard's drawings drew it. The cuffs follow from the readings, and the hand end and the hand's breadth
- * change nothing the drawing reads, so changing either does not make the drawing out of date. */
+/** What the machine is drawn from: the readings, the forearm's and the hand's lengths, the person's height and the safety factor.
+ * The cuffs follow from the readings, and the hand end and the hand's breadth change nothing the drawing reads, so changing
+ * either does not make the drawing out of date. */
 const machineKey = (inputs: Pick<ArmInputs, 'reference' | 'person' | 'safetyFactor'>): string => digest(canonicalJson({
   readings: drawableReadings(inputs.reference.readings).map(item => [item.distanceMm, item.circumferenceMm, item.widthMm]),
   handLengthMm: inputs.reference.hand?.lengthMm ?? null, forearmLengthMm: inputs.reference.forearmLengthMm ?? null, side: inputs.person.side, heightMm: inputs.person.heightMm, safetyFactor: inputs.safetyFactor,
-  drawing: MACHINE_DRAWING,
 }));
 
 /** The points of a drawn machine that the standard reads back; a drawing missing any is no longer the machine it drew. */
@@ -87,7 +93,7 @@ export function inputsOf(assembly: AssemblyDocument, safetyFactor: number): ArmI
   const base = { reference, person, handEnd, cuff: cuffOf(reference, handEnd), hand: handAssistSettingsOf(assembly), safetyFactor };
   const made = savedOf(assembly).made;
   const drawn = made && !lostPoint(assembly);
-  const kept = drawn && (made.layout !== layoutDigest(assembly) || made.key === machineKey(base));
+  const kept = drawn && (made.layout !== layoutDigest(assembly) || (made.key === machineKey(base) && made.drawing === MACHINE_DRAWING));
   return { ...base, machine: kept ? assembly : null, ids: kept ? made.ids : null };
 }
 
@@ -118,9 +124,12 @@ export interface ArmProgress {
   states: Record<StepId, StepState>;
   /** The first step not done, or the last. */
   current: StepId;
-  /** The machine is in the layout, whether it was drawn for other sizes than the person's now, and whether it was moved by hand. */
+  /** The machine is in the layout, whether it was drawn for other sizes than the person's now or by an earlier drawing of the
+   * standard's, and whether it was moved by hand. */
   drawn: boolean;
   stale: boolean;
+  /** It was drawn by an earlier drawing of the standard's, which is why it is out of date even where the sizes are the same. */
+  earlierDrawing: boolean;
   edited: boolean;
   /** The drawing has lost a point the standard drew, which is why it is no longer read back. */
   missing: boolean;
@@ -133,8 +142,9 @@ export function armProgress(assembly: AssemblyDocument, design: ArmDesign | null
   const made = savedOf(assembly).made;
   const drawn = Boolean(made) && Boolean(design) && design!.source === 'drawn';
   const edited = editedByHand(assembly);
-  // A drawing moved by hand is kept as it is, and still out of date when the sizes it was drawn for have changed.
-  const stale = Boolean(made) && (!drawn || (inputs !== undefined && made!.key !== machineKey(inputs)));
+  const earlierDrawing = Boolean(made) && made!.drawing !== MACHINE_DRAWING;
+  // A drawing moved by hand is kept as it is, and still out of date when the sizes it was drawn for, or the drawing, have changed.
+  const stale = Boolean(made) && (!drawn || earlierDrawing || (inputs !== undefined && made!.key !== machineKey(inputs)));
   const states = {} as Record<StepId, StepState>;
   const measured = design !== null && inputs !== undefined;
   states.body = measured ? 'done' : 'next';
@@ -154,7 +164,7 @@ export function armProgress(assembly: AssemblyDocument, design: ArmDesign | null
   // What is still to do comes before what fails, since a failure is read once the arm is drawn.
   const order = STEPS.map(step => step.id);
   const current = order.find(id => states[id] === 'next' || states[id] === 'update') ?? order.find(id => states[id] === 'fail') ?? 'summary';
-  return { states, current, drawn, stale, edited, missing: lostPoint(assembly) };
+  return { states, current, drawn, stale, earlierDrawing, edited, missing: lostPoint(assembly) };
 }
 
 /** The design with the arm drawn again from the person's sizes: the layout and its motors replaced by the machine the standard
@@ -173,7 +183,7 @@ export function drawArm(assembly: AssemblyDocument, safetyFactor: number): Assem
     draft.mates = [...assembly.mates.filter(mate => !mate.ends.some(end => motors.has(end.instanceId))), ...machine.mates];
     if (machine.liftLoadKg !== undefined) draft.liftLoadKg = machine.liftLoadKg;
   });
-  return keep(next, { ...savedOf(assembly), made: { ids: design.ids, key: machineKey(base), layout: layoutDigest(next) } });
+  return keep(next, { ...savedOf(assembly), made: { ids: design.ids, key: machineKey(base), layout: layoutDigest(next), drawing: MACHINE_DRAWING } });
 }
 
 export const hasLayout = (assembly: AssemblyDocument): boolean => layoutOf(assembly).points.length > 0;
