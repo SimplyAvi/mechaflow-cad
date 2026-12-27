@@ -46,9 +46,10 @@ interface Segment {
 /** The side view of a person at their size. */
 export interface SideBody {
   skeleton: BodySkeleton;
-  /** The ankle, where the feet are held to the floor, standing; and the feet's mass and centre of mass. */
+  /** The ankle, where the feet are held to the floor, standing; and the feet's mass and centre of mass, and where along the
+   * floor the heel, the ball of the foot and the toes are standing, m. */
   ankle: P2;
-  foot: { massKg: number; centre: P2; heel: number; toe: number };
+  foot: { massKg: number; centre: P2; heel: number; ball: number; toe: number };
   segments: Record<SegmentName, Segment>;
   /** The hip joint's height above the seat when seated, m: the flesh under the hips, pressed. */
   seatedHipAbove: number;
@@ -84,11 +85,12 @@ export function sideBody(skeleton: BodySkeleton, belowHipMm: number): SideBody {
     return { massKg, length: Math.hypot(...d), restAngle, along: r[0] * up(restAngle)[0] + r[1] * up(restAngle)[1], across: r[0] * forward(restAngle)[0] + r[1] * forward(restAngle)[1], inertia };
   };
   const feet = lumped(SEGMENT_GROUPS.foot);
-  // The sole runs from the heel, a little behind the ankle, to the toes: the lifelike foot's own length, scaled.
+  // The sole runs from the heel, a little behind the ankle, to the toes: the lifelike foot's own length, scaled. The ball,
+  // under the joints at the base of the toes, is about seven tenths of the way from the heel.
   const footMm = 0.152 * skeleton.heightMm;
   return {
     skeleton, ankle: joints.ankle,
-    foot: { massKg: feet.massKg, centre: feet.centre, heel: joints.ankle[0] - 0.25 * footMm / 1000, toe: joints.ankle[0] + 0.75 * footMm / 1000 },
+    foot: { massKg: feet.massKg, centre: feet.centre, heel: joints.ankle[0] - 0.25 * footMm / 1000, ball: joints.ankle[0] + 0.45 * footMm / 1000, toe: joints.ankle[0] + 0.75 * footMm / 1000 },
     segments: {
       shank: segment('shank', joints.ankle, joints.knee), thigh: segment('thigh', joints.knee, joints.hip),
       pelvis: segment('pelvis', joints.hip, joints.lumbar), trunk: segment('trunk', joints.lumbar, joints.shoulder),
@@ -134,8 +136,9 @@ export const through = (keys: [number, number][], t: number) => {
   return keys.at(-1)![1];
 };
 
-/** A leg's shank and thigh tilts past standing, forward positive. */
-export interface LegTilts { shank: number; thigh: number }
+/** A leg's shank and thigh tilts past standing, forward positive, and its foot's pitch, toes down: the heel lifted off the
+ * step with the ball of the foot still on it, or the foot coming down toes first. Without a pitch the foot is level. */
+export interface LegTilts { shank: number; thigh: number; foot?: number }
 /** Each segment's tilt past standing at a moment of a movement, forward positive: each leg's, the left first, then the
  * pelvis's and the trunk's. */
 export interface Tilts { legs: readonly [LegTilts, LegTilts]; pelvis: number; trunk: number }
@@ -188,8 +191,15 @@ const standingHip = (body: SideBody): P2 => {
   return add(add(body.ankle, mul(up(shank.restAngle), shank.length)), mul(up(thigh.restAngle), thigh.length));
 };
 
-/** Each leg's ankle and knee and the centres of its foot, shank and thigh. */
-export interface LegPoints { ankle: P2; knee: P2; centres: { foot: P2; shank: P2; thigh: P2 } }
+/** Each leg's ankle and knee, its sole's heel, ball and toes, and the centres of its foot, shank and thigh. */
+export interface LegPoints { ankle: P2; knee: P2; sole: { heel: P2; ball: P2; toe: P2 }; centres: { foot: P2; shank: P2; thigh: P2 } }
+
+/** Where a point of the foot is, standing at `at` (the floor's own coordinates), with the ankle at a point and the foot
+ * pitched toes down by an angle. */
+export function footPoint(body: SideBody, ankle: P2, pitch: number, at: P2): P2 {
+  const r = sub(at, body.ankle), c = Math.cos(pitch), s = Math.sin(pitch);
+  return [ankle[0] + r[0] * c + r[1] * s, ankle[1] - r[0] * s + r[1] * c];
+}
 export interface Points { legs: [LegPoints, LegPoints]; hip: P2; lumbar: P2; shoulder: P2; centres: { pelvis: P2; trunk: P2 } }
 
 /** Where every joint and centre is, the left ankle where it is: up the left leg to the hips, the trunk above them, and down
@@ -203,7 +213,10 @@ export function pointsOf(body: SideBody, tilts: Tilts, ankle: P2 = body.ankle): 
   const hip = add(leftKnee, mul(up(at('thigh', left.thigh)), s.thigh.length));
   const rightKnee = sub(hip, mul(up(at('thigh', right.thigh)), s.thigh.length));
   const rightAnkle = sub(rightKnee, mul(up(at('shank', right.shank)), s.shank.length));
-  const leg = (a: P2, knee: P2, l: LegTilts): LegPoints => ({ ankle: a, knee, centres: { foot: add(a, sub(body.foot.centre, body.ankle)), shank: centre('shank', l.shank, a), thigh: centre('thigh', l.thigh, knee) } });
+  const leg = (a: P2, knee: P2, l: LegTilts): LegPoints => {
+    const on = (at: P2) => footPoint(body, a, l.foot ?? 0, at), { heel, ball, toe } = body.foot;
+    return { ankle: a, knee, sole: { heel: on([heel, 0]), ball: on([ball, 0]), toe: on([toe, 0]) }, centres: { foot: on(body.foot.centre), shank: centre('shank', l.shank, a), thigh: centre('thigh', l.thigh, knee) } };
+  };
   const lumbar = add(hip, mul(up(at('pelvis', tilts.pelvis)), s.pelvis.length)), shoulder = add(lumbar, mul(up(at('trunk', tilts.trunk)), s.trunk.length));
   return { legs: [leg(ankle, leftKnee, left), leg(rightAnkle, rightKnee, right)], hip, lumbar, shoulder, centres: { pelvis: centre('pelvis', tilts.pelvis, hip), trunk: centre('trunk', tilts.trunk, lumbar) } };
 }
@@ -219,7 +232,8 @@ export function centreOf(body: SideBody, points: Points): P2 {
 /** One leg at a moment of a movement: its bends, their rates and the moments it makes, extension positive (plantar flexion
  * at the ankle), and what the floor carries under its foot. */
 export interface LegSample {
-  /** Knee and hip flexion and the ankle's dorsiflexion past standing, rad; the knee's and the hip's rates, rad/s. */
+  /** Knee and hip flexion and the ankle's dorsiflexion past standing (the shank's tilt over the foot), rad; the knee's and
+   * the hip's rates, rad/s. */
   knee: number; hip: number; ankle: number; kneeRate: number; hipRate: number;
   /** The knee and hip extension moments and the ankle's plantar flexion moment, N·m. */
   kneeMoment: number; hipMoment: number; ankleMoment: number;
@@ -259,6 +273,33 @@ export interface Path {
   /** The left foot's share of the floor's push, the right's being the rest, and none for a foot in the air; where it is
    * missing, half each. */
   share?: (t: number) => number;
+  /** The stretch along the floor, m, that each foot's push can sit in: from where it is held up behind to its toes. Where it
+   * is missing, the pushes go wherever the body needs them. */
+  held?: (t: number, leg: Leg) => readonly [number, number];
+}
+
+/** As a heel lifts through its first this much, the foot's push moves from under the ankle onto the ball of the foot. */
+export const ON_BALL = 5 * DEG;
+
+/** How far along the floor each foot's push moves from where it was first taken, kept within each foot's stretch where
+ * that can be, so that together they move the pushes as far as one move of both by `along` would: what one foot cannot
+ * take the other does. Where neither can, the more loaded foot takes the rest past its stretch. Shares are each foot's
+ * part of the push, together one. */
+export function spread(along: number, shares: readonly [number, number], stretches: readonly [readonly [number, number], readonly [number, number]]): [number, number] {
+  const fits = LEGS.every(i => shares[i] === 0 || (along >= stretches[i][0] && along <= stretches[i][1]));
+  if (fits) return [along, along];
+  const at = (x: number) => LEGS.map(i => Math.min(stretches[i][1], Math.max(stretches[i][0], x))) as [number, number];
+  const moved = (x: number) => { const m = at(x); return shares[0] * m[0] + shares[1] * m[1]; };
+  const ends = LEGS.filter(i => shares[i] > 0).flatMap(i => stretches[i]);
+  let low = Math.min(...ends), high = Math.max(...ends);
+  if (along <= moved(low) || along >= moved(high)) {
+    const end = along <= moved(low) ? low : high, m = at(end), more = shares[0] >= shares[1] ? 0 : 1;
+    m[more] += (along - moved(end)) / shares[more];
+    return m;
+  }
+  // `moved` only grows with x, so halving the range finds where it reaches `along`.
+  for (let k = 0; k < 60; k++) { const mid = (low + high) / 2; if (moved(mid) < along) low = mid; else high = mid; }
+  return at((low + high) / 2);
 }
 
 /** What the seat carries while seated: the trunk, the pelvis and half the thighs. */
@@ -392,32 +433,36 @@ function sampleAt(body: SideBody, path: Path, seatHeight: number, t: number): Mo
   const legNeeds = (i: Leg) => add(add(needs(i, 'foot'), needs(i, 'shank')), needs(i, 'thigh'));
   const floorPush = add(hipForce, add(legNeeds(0), legNeeds(1)));
   const left = path.share?.(clamp(t)) ?? 0.5, shares = [left, 1 - left] as const;
-  // Bottom up each leg, its foot level on the floor (feet do not turn), its push first taken under its ankle.
+  // Bottom up each leg, its push first taken on the floor under its ankle, or as its heel lifts under the ball of its foot.
+  // The foot's own turning is left out: it is light and short.
   const legOf = (i: Leg) => {
-    const p = now.legs[i], c = p.centres, push = mul(floorPush, shares[i]);
-    const under: P2 = [p.ankle[0], p.ankle[1] - body.ankle[1]];
+    const p = now.legs[i], c = p.centres, push = mul(floorPush, shares[i]), onBall = jerk((tNow.legs[i].foot ?? 0) / ON_BALL);
+    const flat: P2 = [p.ankle[0], p.ankle[1] - body.ankle[1]], under = add(flat, mul(sub(p.sole.ball, flat), onBall));
     const ankleForce = sub(push, needs(i, 'foot'));
     const ankleOnShank = cross(sub(under, c.foot), push) - cross(sub(p.ankle, c.foot), ankleForce);
     const kneeForce = sub(ankleForce, needs(i, 'shank'));
     const kneeOnThigh = ankleOnShank + cross(sub(p.ankle, c.shank), ankleForce) - cross(sub(p.knee, c.shank), kneeForce) - s.shank.inertia / 2 * second(x => x.legs[i].shank);
     const onPelvis = sub(kneeForce, needs(i, 'thigh'));
     const hipOn = kneeOnThigh + cross(sub(p.knee, c.thigh), kneeForce) - cross(sub(now.hip, c.thigh), onPelvis) - s.thigh.inertia / 2 * second(x => x.legs[i].thigh);
-    return { push, ankleOnShank, kneeOnThigh, hipOn };
+    return { push, ankleOnShank, kneeOnThigh, hipOn, under };
   };
   const legs = LEGS.map(legOf);
-  // Where the pushes sit: each the same way along its own foot, as far as makes both legs together give the pelvis what it
-  // takes from them. Moving a push forward along the floor by x turns every joint above it by -x times its upward part.
+  // Where the pushes sit: each the same way along the floor from where it was first taken, as far as makes both legs
+  // together give the pelvis what it takes from them. Moving a push forward along the floor by x turns every joint above it
+  // by -x times its upward part.
+  // Where the path says what each foot stands on, no push leaves its own foot while the other can take it.
   const along = (legs[0]!.hipOn + legs[1]!.hipOn - hipOnPelvis) / floorPush[1];
+  const moves = path.held ? spread(along, shares, LEGS.map(i => path.held!(clamp(t), i).map(x => x - legs[i]!.under[0]) as [number, number]) as [[number, number], [number, number]]) : [along, along];
 
   const com = centreOf(body, now);
   const legSample = (i: Leg): LegSample => {
-    const l = legs[i]!, shift = -along * l.push[1];
+    const l = legs[i]!, shift = -moves[i]! * l.push[1];
     return {
-      knee: tNow.legs[i].shank - tNow.legs[i].thigh, hip: tNow.pelvis - tNow.legs[i].thigh, ankle: tNow.legs[i].shank,
+      knee: tNow.legs[i].shank - tNow.legs[i].thigh, hip: tNow.pelvis - tNow.legs[i].thigh, ankle: tNow.legs[i].shank - (tNow.legs[i].foot ?? 0),
       kneeRate: rate(x => x.legs[i].shank - x.legs[i].thigh), hipRate: rate(x => x.pelvis - x.legs[i].thigh),
       // The signs turn each into extension positive.
       kneeMoment: l.kneeOnThigh + shift, hipMoment: -(l.hipOn + shift), ankleMoment: -(l.ankleOnShank + shift),
-      floor: l.push[1], pressure: now.legs[i].ankle[0] + along, grounded: shares[i] > 0,
+      floor: l.push[1], pressure: l.under[0] + moves[i]!, grounded: shares[i] > 0,
     };
   };
   return {
@@ -437,7 +482,7 @@ export const sit = (body: SideBody, plan: RisePlan = standardPlan(body)): Move =
 export function poseAt(body: SideBody, sample: MoveSample): BodyPose {
   const { tilts } = sample, rest = body.skeleton.pivots['thigh.L'];
   const hip = sample.points.hip, bend = tilts.trunk - tilts.pelvis;
-  const legs = (s: 'L' | 'R', i: Leg) => { const l = tilts.legs[i]; return { [`thigh.${s}`]: [0, l.thigh - tilts.pelvis, 0], [`shank.${s}`]: [0, l.shank - l.thigh, 0], [`foot.${s}`]: [0, -l.shank, 0] }; };
+  const legs = (s: 'L' | 'R', i: Leg) => { const l = tilts.legs[i]; return { [`thigh.${s}`]: [0, l.thigh - tilts.pelvis, 0], [`shank.${s}`]: [0, l.shank - l.thigh, 0], [`foot.${s}`]: [0, (l.foot ?? 0) - l.shank, 0] }; };
   // The mesh stands with its arms 40° out from its sides; turned in to 12° and a little forward, they hang as arms do.
   const arms = (s: 'L' | 'R', sign: number) => ({ [`upperarm.${s}`]: [-sign * 0.48, -0.25 - 0.4 * Math.max(0, tilts.trunk) , 0], [`forearm.${s}`]: [0, -0.5, 0] });
   return {
