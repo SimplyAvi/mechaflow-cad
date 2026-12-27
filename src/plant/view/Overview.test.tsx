@@ -39,8 +39,11 @@ describe('the plant overview on screen', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Needs attention: 2 alarms on the list, 2 not acknowledged; 1 spare part at or under the reorder level.');
     expect(card('Open alarms')).toHaveTextContent('2 on the list 2 not acknowledged');
     expect(card('Open alarms')).toHaveTextContent('By priority0 critical, 0 high, 0 medium, 2 low');
-    expect(rows('Downtime by machine')).toEqual([['Drum filler', '10 min', 'minor stops 10 min'], ['Drum labeller', '10 min', 'minor stops 10 min']]);
-    expect(within(card('Downtime by cause')).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Minor stops20 min']);
+    expect(rows('Downtime by machine')).toEqual([
+      ['Drum filler', '10 min', 'minor stops 5 min, waiting for an operator 5 min'],
+      ['Drum labeller', '10 min', 'minor stops 5 min, waiting for an operator 5 min'],
+    ]);
+    expect(within(card('Downtime by cause')).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Minor stops10 min', 'Waiting for an operator10 min']);
     expect(card('Output against plan')).toHaveTextContent('0 drums made of 11 planned by now');
     expect(card('Output against plan')).toHaveTextContent('11 drums behind the plan.');
   });

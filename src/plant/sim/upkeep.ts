@@ -15,6 +15,7 @@ export type DowntimeCause =
   | 'calibration'
   | 'cleaning'
   | 'minor-stop'
+  | 'waiting-operator'
   | 'quality-hold'
   | 'safety-stop'
   | 'operator-stop'
@@ -29,6 +30,7 @@ export const causeNames: Readonly<Record<DowntimeCause, string>> = {
   calibration: 'Calibration',
   cleaning: 'Cleaning in place',
   'minor-stop': 'Minor stops',
+  'waiting-operator': 'Waiting for an operator',
   'quality-hold': 'Quality hold',
   'safety-stop': 'Safety stop',
   'operator-stop': 'Stopped by an operator',
@@ -97,11 +99,23 @@ export function causeOf(sim: Simulation, run: StationRun, status: StationStatus)
   return planned || kind !== 'maintenance' ? TASK_CAUSE[kind] : 'breakdown';
 }
 
+/** The longest a stop an operator clears counts as a minor stop. The six big losses put minor stops at a minute or
+ * two and well under five minutes; a jam left longer is lost to the want of an operator, not to the machine. */
+export const MINOR_STOP_SECONDS: Seconds = 300;
+
+/** Adds one stretch of a cause to a ledger, splitting a minor stop that outlasts its limit. */
+export function bookCause(time: Partial<Record<DowntimeCause, Seconds>>, cause: DowntimeCause, seconds: Seconds): void {
+  const add = (to: DowntimeCause, more: Seconds) => { if (more > 0) time[to] = (time[to] ?? 0) + more; };
+  if (cause !== 'minor-stop') { add(cause, seconds); return; }
+  add('minor-stop', Math.min(seconds, MINOR_STOP_SECONDS));
+  add('waiting-operator', seconds - MINOR_STOP_SECONDS);
+}
+
 /** Keeps the ledger of why a station is not working, as its status and its work order move on. */
 export function noteCause(sim: Simulation, run: StationRun, status: StationStatus): void {
   const cause = causeOf(sim, run, status);
   if (cause === run.cause) return;
-  if (run.cause) run.causeTime[run.cause] = (run.causeTime[run.cause] ?? 0) + sim.now - run.causeSince;
+  if (run.cause) bookCause(run.causeTime, run.cause, sim.now - run.causeSince);
   run.cause = cause;
   run.causeSince = sim.now;
 }

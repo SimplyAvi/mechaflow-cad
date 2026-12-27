@@ -10,7 +10,7 @@
 import { stationDef } from './engine';
 import type { Seconds } from './model';
 import { DOWN, STOPPED, type Simulation, type StationStatus } from './state';
-import type { DowntimeCause } from './upkeep';
+import { bookCause, type DowntimeCause } from './upkeep';
 
 export interface ShopFigures {
   area: string;
@@ -164,7 +164,7 @@ export interface CauseTime {
 export function causeTime(sim: Simulation, station: string): Partial<Record<DowntimeCause, Seconds>> {
   const run = sim.stations[station];
   const time = { ...run.causeTime };
-  if (run.cause) time[run.cause] = (time[run.cause] ?? 0) + (sim.now - run.causeSince);
+  if (run.cause) bookCause(time, run.cause, sim.now - run.causeSince);
   return time;
 }
 

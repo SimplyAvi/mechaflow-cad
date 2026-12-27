@@ -290,6 +290,22 @@ describe('stops nobody repairs', () => {
     expect(sim.workOrders[0].state).toBe('closed');
     expect(causeTime(sim, 'labeller')['minor-stop']).toBe(120);
   });
+
+  // Intent: THIS STEP, downtime by cause read by a plant engineer. A jam nobody clears for a quarter of an hour is not
+  // fifteen minutes of minor stops: the first five minutes are, and the rest is lost waiting for an operator, both while
+  // it stands and once it is cleared.
+  it('counts no more than five minutes of a jam left standing as a minor stop, and the rest as waiting for an operator', () => {
+    const sim = upkeepShift([]);
+    advance(sim, 100);
+    expect(perform(sim, 'eli', 'inject-fault', { station: 'labeller', equipment: 'head', mode: 'label-jam' }).ok).toBe(true);
+    advance(sim, 100 + 15 * 60);
+    expect(causeTime(sim, 'labeller')).toMatchObject({ 'minor-stop': 300, 'waiting-operator': 600 });
+    const target = { station: 'labeller', workOrder: orderFor(sim, 'label-jam').id };
+    expect(perform(sim, 'ana', 'clear-jam', target).ok).toBe(true);
+    advance(sim, 100 + 17 * 60);
+    expect(perform(sim, 'ana', 'restart', target).ok).toBe(true);
+    expect(sim.stations.labeller.causeTime).toMatchObject({ 'minor-stop': 300, 'waiting-operator': 720 });
+  });
 });
 
 describe('cleaning', () => {

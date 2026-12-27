@@ -8,8 +8,9 @@ const SHIFT = 8 * 3600;
 
 describe('a plant\'s overview', () => {
   // Intent: requirement 8, downtime by cause and machine. A voltage dip 100 s into the shift trips the filler and the
-  // labeller, and nobody restarts them: ten minutes later each has lost those ten minutes to a minor stop, as
-  // the layer names a drive trip, and the transfer pump, which only waits for room behind them, is not on the list.
+  // labeller, and nobody restarts them: ten minutes later each has lost five of them to a minor stop, as the layer
+  // names a drive trip, and five more waiting for an operator to restart it; the transfer pump, which only waits for
+  // room behind them, is not on the list.
   it('lists the machines that stopped for a reason of their own, longest first, and leaves out the ones that only waited', () => {
     const sim = upkeepShift([]);
     advance(sim, 100);
@@ -17,8 +18,8 @@ describe('a plant\'s overview', () => {
     advance(sim, 700);
     const machines = plantOverview(sim).machines;
     expect(machines.map(machine => [machine.name, machine.seconds, machine.causes.map(item => item.cause)])).toEqual([
-      ['Drum filler', 600, ['minor-stop']],
-      ['Drum labeller', 600, ['minor-stop']],
+      ['Drum filler', 600, ['minor-stop', 'waiting-operator']],
+      ['Drum labeller', 600, ['minor-stop', 'waiting-operator']],
     ]);
   });
 

@@ -6,7 +6,7 @@ export { DOWN, STOPPED } from './state';
 export { amountIn, checkDefinition, createSimulation, equipmentDef, level, modeDef, past, stationDef, statusNames, statusOf, type SimulationOptions } from './engine';
 export { act, inOneSentence, jobOf, pendingSteps, personOf, repairStage, stepKey, waitsForPerson, type Outcome, type PendingStep, type Target } from './actions';
 export { alarmFigures, alarmList, alarmState, alarmStateNames, annunciated, flooding, PRIORITIES, type AlarmFigures, type AlarmState } from './alarms';
-export { arrivalOf, causeNames, causeOf, partMissing, spareDef, taskCounters, workOf, type DowntimeCause, type TaskCounter } from './upkeep';
+export { arrivalOf, causeNames, causeOf, MINOR_STOP_SECONDS, partMissing, spareDef, taskCounters, workOf, type DowntimeCause, type TaskCounter } from './upkeep';
 export { advance, perform, runUntil, setSimulated } from './run';
 export { causeTime, downtimeByCause, plantFigures, shopFigures, stationFigures, timeIn, type CauseTime, type Downtime, type PlantFigures, type ShopFigures, type StationFigures } from './figures';
 export { consumption, litresIn, materialBalance, type Consumption, type Holding, type MaterialBalance } from './balance';
