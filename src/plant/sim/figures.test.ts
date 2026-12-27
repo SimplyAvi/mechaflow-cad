@@ -31,8 +31,7 @@ describe('shop figures', () => {
     expect(shops(sim).body).toMatchObject({ downSeconds: 0, availability: 1, stopped: 1 });
   });
 
-  // Intent: the figures beside the map agree on the opening screen; the plant read 0% available while every shop read
-  // 100% before any time had passed.
+  // Intent: the figures beside the map agree on the opening screen.
   it('reads the plant and every shop fully available before any time has passed', () => {
     const sim = createSimulation(carPlant, { seed: 7, simulated: [] });
     expect(plantFigures(sim).availability).toBe(1);
