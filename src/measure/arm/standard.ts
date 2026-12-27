@@ -506,7 +506,7 @@ function massStep(budget: MassBudget, strengths: { id: string; found: ReturnType
       }),
     }],
     why: [
-      'Everything drawn and placed is added up by the layout’s mass budget: the motors and their gearboxes from the library, the links as tubes in aluminium from their size, the cables from their mass for each metre, and the cuffs, the elbow’s hardware and the hand end as allowances.',
+      'Everything drawn and placed is added up by the layout’s mass budget: the motors and their gearboxes from the library, the links as tubes in aluminium from their size, the cables from their mass for each metre, and the cuffs, the forearm ring bearing’s races, the elbow’s hardware and the hand end as allowances.',
       'Each link is a round tube whose wall is the thinnest, in tenths of a millimetre and never under 1 mm, that holds the bending moment at the design’s safety factor. Bending only: torsion, buckling and the fittings at the ends are not checked.',
       'The 5 kg is what a wearable arm is held to, the machine and its tools for one arm.',
     ],
