@@ -151,15 +151,30 @@ describe('the device’s joints following the arm’s', () => {
     pointPart('upper-bar', 'Upper arm bar', joints.shoulder, { path: [joints.shoulder, joints.elbow] }),
     pointPart('forearm-bar', 'Forearm bar', joints.elbow, { path: [joints.elbow, joints.wrist] }),
   ];
-  const apart = (upper: Matrix4, fore: Matrix4) => {
-    const prep = prepared(bars), pose = poseOf(prep, activity('rest'), 0, posed);
-    return findingsAt(prep, { ...pose, carry: { trunk: IDENTITY, upper, fore } }, surface, NOTHING).find(item => item.check === 'joints')!;
+  /** The worst joint, with the forearm's bar carried by `fore` behind its ring bearing and the cuff by `cuff`. */
+  const apart = (upper: Matrix4, fore: Matrix4, cuff = fore, parts = bars) => {
+    const prep = prepared(parts), pose = poseOf(prep, activity('rest'), 0, posed);
+    return findingsAt(prep, { ...pose, carry: { trunk: IDENTITY, upper, elbow: fore, fore: cuff } }, surface, NOTHING).filter(item => item.check === 'joints').reduce((a, b) => (b.mm > a.mm ? b : a));
   };
   it('fails by how far the two halves of a joint come apart, past the liner, and passes within it', () => {
     // The upper arm carried 50 mm up from the trunk takes the bar's top 50 mm from the frame's pivot.
     expect(apart(new Matrix4().makeTranslation(0, 0, 50), new Matrix4().makeTranslation(0, 0, 50))).toMatchObject({ against: 'at the shoulder', mm: expect.closeTo(50, 6), fails: true });
     expect(apart(IDENTITY, new Matrix4().makeTranslation(30, 0, 0))).toMatchObject({ against: 'at the elbow', mm: expect.closeTo(30, 6), fails: true });
     expect(apart(new Matrix4().makeTranslation(0, 0, 2), new Matrix4().makeTranslation(0, 0, 2))).toMatchObject({ mm: expect.closeTo(2, 6), fails: false });
+  });
+  it('keeps the ring bearing round the forearm cuff as the cuff turns about the forearm’s line, and fails when it turns about another', () => {
+    // The races' axis is the forearm's line, from 60 to 180 mm past the elbow.
+    const line = new Vector3(...joints.wrist).sub(new Vector3(...joints.elbow)).normalize();
+    const on = (mm: number): Vec => along(joints.elbow, [line.x, line.y, line.z], mm);
+    const ring = pointPart('forearm-ring', 'Forearm ring bearing', on(60), { path: [on(60), on(180)] });
+    const turn = (offMm: number) => {
+      // A quarter turn about a line parallel to the forearm's, `offMm` from it.
+      const off = new Vector3(0, 0, 1).cross(line).normalize().multiplyScalar(offMm), at = new Vector3(...joints.elbow).add(off);
+      return new Matrix4().makeTranslation(at.x, at.y, at.z).multiply(new Matrix4().makeRotationAxis(line, Math.PI / 2)).multiply(new Matrix4().makeTranslation(-at.x, -at.y, -at.z));
+    };
+    expect(apart(IDENTITY, IDENTITY, turn(0), [...bars, ring])).toMatchObject({ mm: expect.closeTo(0, 6), fails: false });
+    // Turned a quarter turn about a line 20 mm off, every point of the axis moves 2 × 20 × sin 45°.
+    expect(apart(IDENTITY, IDENTITY, turn(20), [...bars, ring])).toMatchObject({ against: 'at the forearm', mm: expect.closeTo(40 * Math.sin(Math.PI / 4), 6), fails: true });
   });
 });
 
@@ -254,8 +269,14 @@ describe('on the simulated arms', () => {
     }
     // The stop button, on the front of the belt toward the free arm, is pressed into nothing: the worn arm reaching across
     // the body or washing under the other arm does not come onto it, and nor does a thigh sitting down.
-    const stopPresses = everyday.readings.flatMap(reading => reading.findings).filter(finding => finding.check === 'presses' && finding.partId === 'stop-button');
+    const all = everyday.readings.flatMap(reading => reading.findings);
+    const stopPresses = all.filter(finding => finding.check === 'presses' && finding.partId === 'stop-button');
     expect(stopPresses.map(finding => `${finding.activity} ${finding.against} ${finding.mm}`)).toEqual([]);
+    // With the forearm's bar behind its ring bearing, the elbow's hinge and the bearing's races stay together within the
+    // liner in every activity, the hand palm up, palm down or anywhere between.
+    const lowerJoints = all.filter(finding => finding.check === 'joints' && finding.against !== 'at the shoulder');
+    expect(new Set(lowerJoints.map(finding => finding.against))).toEqual(new Set(['at the elbow', 'at the forearm']));
+    expect(lowerJoints.filter(finding => finding.fails).map(finding => `${finding.activity} ${finding.against} ${finding.mm}`)).toEqual([]);
     // Sitting at a table, the table top is under the forearm, within the 28 to 34 in an accessible one may be (ADA 902.3).
     const table = everyday.readings.find(reading => reading.activity.id === 'mouth')!.surroundings.slabs.find(item => item.id === 'table')!;
     expect(table.high[2]).toBeGreaterThanOrEqual(28 * 25.4);

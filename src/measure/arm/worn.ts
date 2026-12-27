@@ -24,6 +24,7 @@ import { AXIS_HEIGHT_MM, ovalPoint, type Oval } from '../armShape';
 import type { CuffLayout, CuffSettings } from '../cuff';
 import { cablePath as fingerCable, PIECE, poseAt, pulleyRun, thumbStrap } from '../hand/device';
 import { FINGERS, poseHand } from '../hand/handShape';
+import { FOREARM_RING } from './cuffs';
 import { DRUM_MM, TUBES, type MachineIds } from './machine';
 import type { ArmDesign } from './standard';
 import type { Wearer } from './wearer';
@@ -125,7 +126,7 @@ const bandAngles = (edge: number) => Array.from({ length: AROUND + 1 }, (_, i) =
 /** The forearm's cuff, as the standard lays it out round the measured arm: the shell's inner face the liner's
  * thickness off the skin's oval, its outer face a wall further. A palm-side cuff is turned over about the arm's middle
  * line, as its part is placed (cuffPlacement). */
-function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: Matrix4): { mesh: WornMesh; side: (atMm: number, sign: number) => Vec } {
+function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: Matrix4, out: number): { mesh: WornMesh; side: (atMm: number, sign: number) => Vec; race: (atMm: number) => { mesh: WornMesh; side: (sign: number) => Vec; axis: Vec } } {
   const turned = layout.openOn === 'palm' ? -1 : 1;
   const place = (atMm: number, oval: Oval, direction: number, outMm: number): Vec => {
     const [u, v] = ovalPoint(oval, direction, outMm);
@@ -133,9 +134,21 @@ function forearmCuffMesh(layout: CuffLayout, settings: CuffSettings, armFrame: M
   };
   const face = (outMm: number) => layout.stations.map(station => bandAngles(station.edge).map(direction => place(station.atMm, station.oval, direction, station.flareMm + outMm)));
   const middle = layout.stations[Math.floor(layout.stations.length / 2)]!;
+  const onShell = middle.flareMm + settings.gapMm + settings.wallMm + FOREARM_RING.gapMm;
+  // The band is round the back of the forearm, at three quarters of a turn; the outer side is a quarter turn from there,
+  // at no turn or at half a turn, whichever the arm frame puts outward.
+  const outer = dotOf(minus(place(0, middle.oval, 0, 0), place(0, middle.oval, Math.PI, 0)), [0, out, 0]) >= 0 ? 0 : Math.PI;
+  const backward = outer === 0 ? -1 : 1, rad = Math.PI / 180;
+  const raceAngles = Array.from({ length: 13 }, (_, i) => outer + backward * (-FOREARM_RING.palmwardDeg + (FOREARM_RING.palmwardDeg + FOREARM_RING.backwardDeg) * i / 12) * rad);
+  const raceFace = (atMm: number, outMm: number) => [-0.5, 0.5].map(off => raceAngles.map(direction => place(atMm + off * FOREARM_RING.widthMm, middle.oval, direction, outMm)));
   return {
     mesh: shell(face(settings.gapMm), face(settings.gapMm + settings.wallMm)),
     side: (atMm, sign) => place(atMm, middle.oval, sign > 0 ? 0 : Math.PI, settings.gapMm + settings.wallMm),
+    race: atMm => ({
+      mesh: shell(raceFace(atMm, onShell), raceFace(atMm, onShell + FOREARM_RING.thickMm)),
+      side: sign => place(atMm, middle.oval, sign > 0 ? 0 : Math.PI, onShell + FOREARM_RING.thickMm),
+      axis: vec(new Vector3(atMm, 0, AXIS_HEIGHT_MM).applyMatrix4(armFrame)),
+    }),
   };
 }
 
@@ -489,16 +502,21 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   }
   const armFrame = wearer.armFrame;
   if (armFrame) {
-    const { layout: cuffLayout, settings } = design.forearmCuff, fore = forearmCuffMesh(cuffLayout, settings, armFrame);
-    const holds = [0.25, 0.75].map(share => {
-      const atMm = cuffLayout.fromMm + (cuffLayout.toMm - cuffLayout.fromMm) * share, sides = [fore.side(atMm, 1), fore.side(atMm, -1)];
-      return dotOf(minus(sides[0]!, sides[1]!), Y) >= 0 ? sides[0]! : sides[1]!;
-    });
+    const { layout: cuffLayout, settings } = design.forearmCuff, fore = forearmCuffMesh(cuffLayout, settings, armFrame, out);
     const middleMm = (cuffLayout.fromMm + cuffLayout.toMm) / 2, over = cuffLayout.stations[Math.floor(cuffLayout.stations.length / 2)]!.oval.halfDepth;
     cuffs.push({
       id: 'forearm-cuff', name: 'Forearm cuff', on: 'arm', paddingMm: 0, at: vec(new Vector3(middleMm, 0, AXIS_HEIGHT_MM).applyMatrix4(armFrame)),
-      shapes: [{ color: COLORS.printed, mesh: fore.mesh }, ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, elbow, hook) }))],
+      shapes: [{ color: COLORS.printed, mesh: fore.mesh }],
       label: { at: vec(new Vector3(middleMm, 0, AXIS_HEIGHT_MM + over).applyMatrix4(armFrame)) },
+    });
+    // The bar takes hold of the cuff through the ring bearing's races, which turn round it: the cuff goes with the forearm as
+    // the hand turns, the bar stays with the elbow's hinge. Its path is the races' axis, the cuff's own middle line.
+    const races = FOREARM_RING.at.map(share => fore.race(cuffLayout.fromMm + (cuffLayout.toMm - cuffLayout.fromMm) * share));
+    const holds = races.map(race => { const sides = [race.side(1), race.side(-1)]; return dotOf(minus(sides[0]!, sides[1]!), Y) >= 0 ? sides[0]! : sides[1]!; });
+    cuffs.push({
+      id: 'forearm-ring', name: 'Forearm ring bearing', on: 'arm', paddingMm: 0, at: races[0]!.axis, path: races.map(race => race.axis),
+      shapes: [...races.map(race => ({ color: COLORS.hinge, mesh: race.mesh })), ...holds.map(hold => ({ color: COLORS.hinge, mesh: bracket(hold, elbow, hook) }))],
+      label: { at: holds[0]!, facing: Y },
     });
   }
 

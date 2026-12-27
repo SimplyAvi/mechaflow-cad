@@ -62,11 +62,12 @@ async function expectStanding({ page, expect }: StepContext, side: 'left' | 'rig
 
 /** Every part of the arm assist the person wears whatever the hand end is: the harness, the back plate with what rides
  * on it, the stop button and its cable, both motors at their drums, the four pulleys, the two cuffs with the bars and the
- * hinge between them, the palm hook, the two cables with their anchor, the power cable and the frame at the back. */
+ * hinge between them, the forearm bar's ring bearing, the palm hook, the two cables with their anchor, the power cable and
+ * the frame at the back. */
 const WORN_PARTS = [
   'shoulder-strap-left', 'shoulder-strap-right', 'chest-strap', 'waist-belt', 'back-plate', 'battery', 'controller', 'stop-button', 'stop-cable',
   'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'shoulder-pulley', 'elbow-pulley', 'hinge-pulley', 'guide-pulley',
-  'upper-cuff', 'upper-bar', 'elbow-hinge', 'forearm-bar', 'forearm-cuff', 'palm-hook', 'elbow-cable', 'shoulder-cable', 'cable-anchor',
+  'upper-cuff', 'upper-bar', 'elbow-hinge', 'forearm-bar', 'forearm-cuff', 'forearm-ring', 'palm-hook', 'elbow-cable', 'shoulder-cable', 'cable-anchor',
   'power-cable', 'back-frame',
 ];
 /** What the hand end adds to them: the hand assist on the back of the hand, or the space the powered grip is given. */

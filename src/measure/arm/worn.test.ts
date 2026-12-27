@@ -47,7 +47,7 @@ const SLACK_MM = 0.05;
 
 const EVERY_PART = [
   'back-plate', 'battery', 'controller', 'stop-button', 'shoulder-motor', 'elbow-motor', 'elbow-drum', 'shoulder-drum', 'upper-cuff',
-  'forearm-cuff', 'elbow-hinge', 'hand-assist', 'palm-hook', 'shoulder-strap-left', 'shoulder-strap-right', 'stop-cable', 'chest-strap',
+  'forearm-cuff', 'forearm-ring', 'elbow-hinge', 'hand-assist', 'palm-hook', 'shoulder-strap-left', 'shoulder-strap-right', 'stop-cable', 'chest-strap',
   'waist-belt', 'shoulder-pulley', 'elbow-pulley', 'hinge-pulley', 'guide-pulley', 'elbow-cable', 'shoulder-cable', 'power-cable',
   'cable-anchor', 'back-frame', 'upper-bar', 'forearm-bar',
 ];
@@ -377,6 +377,17 @@ describe('the worn picture against the layout the figures are worked from', () =
       upper.inner.forEach((corner, i) => expect(Math.hypot(corner[0] - upper.outer[i]![0], corner[1] - upper.outer[i]![1], corner[2] - upper.outer[i]![2])).toBeCloseTo(WALL_MM, 2));
     });
 
+    it(`holds ${id}'s forearm bar on the forearm cuff through ring bearing races on its outer side, at a quarter and three quarters of it`, () => {
+      const { part, wearer } = wornFor(id, side), ring = part('forearm-ring'), toArm = wearer.armFrame!.clone().invert();
+      // The races turn about the cuff's own middle line: 60 and 150 mm from the wrist crease, a quarter and three quarters
+      // of the cuff's 15 to 195 mm.
+      const axis = ring.path!.map(point => new Vector3(...point).applyMatrix4(toArm));
+      expect(axis.map(point => point.x)).toEqual([expect.closeTo(60, 3), expect.closeTo(150, 3)]);
+      for (const point of axis) { expect(point.y).toBeCloseTo(0, 3); expect(point.z).toBeCloseTo(AXIS_HEIGHT_MM, 3); }
+      // Nothing of it is on the inner side of that line, toward the body.
+      for (const corner of partCorners(ring)) expect((corner[1] - ring.path![0]![1]) * outOf(side)).toBeGreaterThan(0);
+    });
+
     it(`leaves ${id}'s palm hook exactly where the layout has it, listed as left there and judged by no check`, () => {
       const { part, parts, layout, ids } = wornFor(id, side), hook = part('palm-hook');
       expect(hook.at).toEqual(pointOf(layout, ids.hook)!.atMm);
@@ -397,7 +408,7 @@ describe('names for the parts that face whoever looks, as the person is turned',
   const ON_THE_CHEST = ['stop-button', 'chest-strap', 'shoulder-strap-left', 'shoulder-strap-right', 'waist-belt'];
   const ON_THE_BACK = ['back-plate', 'battery', 'controller', 'shoulder-motor', 'elbow-motor', 'shoulder-drum', 'elbow-drum', 'back-frame', 'power-cable'];
   const ROUND_THE_ARM = ['upper-cuff', 'forearm-cuff', 'hand-assist', 'palm-hook'];
-  const BESIDE_THE_ARM = ['shoulder-pulley', 'elbow-pulley', 'elbow-hinge', 'cable-anchor', 'upper-bar', 'forearm-bar', 'elbow-cable', 'shoulder-cable'];
+  const BESIDE_THE_ARM = ['shoulder-pulley', 'elbow-pulley', 'elbow-hinge', 'cable-anchor', 'forearm-ring', 'upper-bar', 'forearm-bar', 'elbow-cable', 'shoulder-cable'];
 
   for (const { id, side } of ARMS) {
     const named = (to: 'front' | 'side' | 'back') => { const eye = personFrom(side, to); return wornFor(id, side).parts.filter(part => facesEye(part.label, eye)).map(part => part.id); };

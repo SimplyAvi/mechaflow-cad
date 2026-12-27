@@ -24,7 +24,7 @@ import { drawableReadings } from '../armShape';
 import { CUFF_SHELL_MATERIALS, CUFF_MATERIALS, cuffPart, cuffRecord, linerChoiceNames, type CuffLayout, type CuffSettings } from '../cuff';
 import type { HandAssistSettings } from '../hand/assist';
 import { standardDesign as handDesign, type StandardDesign as HandDesign, type Value, type Decided, type Table } from '../hand/standard';
-import { cuffKg, upperReference, upperSettings, UPPER_ARM_RATIO } from './cuffs';
+import { cuffKg, forearmRingKg, upperReference, upperSettings, UPPER_ARM_RATIO } from './cuffs';
 import { PULLEYS, DRUM_MM, sizesOf, type MachineIds, type Sizes } from './machine';
 import { LEAST_WALL_MM, lightestMotor, proposeMachine } from './machineChoice';
 import { activitiesFor, frameAt, FULL_BEND_DEG } from '../../body/activities';
@@ -186,7 +186,7 @@ export function armDesign(inputs: ArmInputs): ArmDesign {
 
   const hand = inputs.handEnd === 'hand-standard' ? handDesign({ reference, cuff: inputs.cuff, settings: inputs.hand }) : null;
 
-  const proposed = inputs.machine && inputs.ids ? null : proposeMachine({ reference, person, cuffKg: cuffMass, safetyFactor }, library);
+  const proposed = inputs.machine && inputs.ids ? null : proposeMachine({ reference, person, cuffKg: cuffMass, bearingsKg: { forearm: forearmRingKg(forearm.layout, inputs.cuff) }, safetyFactor }, library);
   const drawn = proposed ?? { assembly: inputs.machine!, ids: inputs.ids!, sizes };
   const machine = machineOf(drawn.assembly), ids = drawn.ids;
   const layout = layoutOf(machine);

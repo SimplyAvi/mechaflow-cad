@@ -62,6 +62,7 @@ export interface Sizing {
   reference: MeasuredReference;
   person: PersonBrief;
   cuffKg: { upper: number; fore: number };
+  bearingsKg?: { forearm?: number };
   safetyFactor: number;
 }
 

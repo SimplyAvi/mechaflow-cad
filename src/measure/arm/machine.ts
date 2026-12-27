@@ -49,6 +49,9 @@ export interface MachineInputs {
   elbowMotor: MotorChoice;
   /** What each cuff weighs, kg, held as an allowance where it rides. */
   cuffKg: { upper: number; fore: number };
+  /** What the device's joints beside the arm's own weigh, kg, held as an allowance where each rides: the forearm bar's ring
+   * bearing round the forearm cuff. */
+  bearingsKg?: { forearm?: number };
   /** The wall of each link's tube, mm, and the side each pulley is passed: what the standard chose, drawn again. */
   walls?: Walls;
   sides?: Sides;
@@ -117,6 +120,7 @@ export function drawMachine(inputs: MachineInputs): { assembly: AssemblyDocument
   const upperCuff = envelope(handBox.assembly, elbow, 'Upper arm cuff', inputs.cuffKg.upper);
   const foreCuff = envelope(upperCuff.assembly, anchor, 'Forearm cuff', inputs.cuffKg.fore);
   a = foreCuff.assembly;
+  if (inputs.bearingsKg?.forearm) a = envelope(a, anchor, 'Forearm ring bearing', inputs.bearingsKg.forearm).assembly;
 
   const elbowDrum = addPoint(a, at(shoulderAt, BACK.elbowDrum), { fixed: true, name: 'Elbow drum' });
   const hinge = addPoint(elbowDrum.assembly, at(shoulderAt, BACK.hinge), { fixed: true, name: 'Hinge pulley' });
