@@ -65,6 +65,9 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // slower runner does not stretch. 34 s times 1.8 is 61 s, 3.8 s a step; 5 s a step leaves room for a runner whose
   // clock ticks late while the shift plays.
   'soap-plant': 5,
+  // Each step works out one or two simulated wearers' suits in the browser and plays their scenarios on the lifelike body:
+  // the slower of the two took 8.9 s on a laptop. Times 1.8, that is 16 s.
+  'hips-standard': 16,
 };
 
 /**
