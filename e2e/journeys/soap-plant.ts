@@ -943,7 +943,7 @@ export const soapPlant: Journey = {
         await expect(card(page, 'OEE')).toContainText('43% OEE');
         await expect(card(page, 'OEE')).toContainText('47%, 2 h 26 min with the line down');
         await expect(card(page, 'OEE')).toContainText('92% against a 648 s ideal cycle for one pallet');
-        await expect(card(page, 'OEE')).toContainText('100%, 11 of 11 pallets right first time');
+        await expect(card(page, 'OEE')).toContainText('100%, 14,256 of 14,256 bottles right first time');
         // The walk's own stops, each under its reason: the pump's bearing change and the batch's hold and rework.
         await expect(card(page, 'Downtime by cause')).toContainText(/Planned maintenance\s*2 h/);
         await expect(card(page, 'Downtime by cause')).toContainText(/Quality hold\s*1 h 30 min/);

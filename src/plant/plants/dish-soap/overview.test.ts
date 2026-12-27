@@ -1,7 +1,7 @@
 /* The dish soap plant's overview half way through a shift from seed 1 with the whole crew simulated: bottles against
  * the plan, the machines that lost time, the store, and energy and water for each tonne shipped. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { advance, createSimulation, plantOverview, sees, type Overview, type Simulation } from '../../sim';
+import { advance, createSimulation, plantFigures, plantOverview, sees, type Overview, type PlantDefinition, type Simulation } from '../../sim';
 import { dishSoapPlant } from './index';
 
 const HALF_SHIFT = 6 * 3600;
@@ -68,4 +68,35 @@ describe('the dish soap plant\'s overview at 12:00', () => {
   it('is for the shift supervisor and the plant engineer only', () => {
     expect(dishSoapPlant.people.filter(person => sees(person.role, 'overview')).map(person => person.name)).toEqual(['Owen Clarke', 'Lucía Ferrer']);
   });
+});
+
+describe('the dish soap plant\'s quality figure', () => {
+  // Intent: requirement 8, OEE quality is the good count over the total count, and the plant sells bottles: a bottle
+  // with a code nobody can read spoils that bottle, not the 1,296 on its pallet. With the coder printing one bad code
+  // in fifty and the cameras blind to codes, about one bottle in fifty leaves bad and nearly every pallet carries one.
+  it('counts good bottles over all bottles, so one bad bottle does not spoil its pallet', () => {
+    const coder = dishSoapPlant.stations.find(station => station.id === 'coder')!;
+    const blind: PlantDefinition = {
+      ...dishSoapPlant,
+      stations: dishSoapPlant.stations.map(station => {
+        if (station.id === 'coder') return { ...station, quality: { ...station.quality!, defectRate: 0.02 } };
+        if (station.id !== 'vision') return station;
+        const inspects = station.quality!.inspects!;
+        return { ...station, quality: { ...station.quality!, inspects: { ...inspects, finds: inspects.finds!.filter(name => name !== coder.quality!.defect) } } };
+      }),
+    };
+    const sim = createSimulation(blind, { seed: 1 });
+    advance(sim, HALF_SHIFT);
+    const figures = plantFigures(sim);
+    expect(figures.finished).toBeGreaterThan(10);
+    expect(figures.pieces).toBe(figures.finished * BOTTLES_PER_PALLET);
+    expect(figures.good / figures.finished).toBeLessThan(0.1);
+    expect(figures.quality).toBeGreaterThan(0.97);
+    expect(figures.quality).toBeLessThan(0.99);
+    const defects = sim.finished.flatMap(item => item.unit.defects);
+    const badCodes = defects.filter(defect => defect.name === coder.quality!.defect).length;
+    expect(figures.pieces - figures.firstPassPieces).toBeGreaterThanOrEqual(badCodes);
+    expect(figures.pieces - figures.firstPassPieces).toBeLessThanOrEqual(defects.length);
+    expect(figures.quality).toBeCloseTo(figures.firstPassPieces / figures.pieces, 12);
+  }, 30_000);
 });

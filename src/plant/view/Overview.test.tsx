@@ -87,6 +87,15 @@ describe('the plant overview on screen', () => {
     expect(within(card('Output against plan')).getByText('Batches').nextElementSibling).toHaveTextContent('1 made: 0 released, 1 held for quality, 0 rejected; 1 was reworked');
   }, 30_000);
 
+  // Intent: requirement 8, OEE quality: the plant sells bottles, so the overview counts its quality in bottles. By
+  // 12:00 on seed 1, 19 pallets of 1,296 bottles have left the plant.
+  it('counts quality in the bottles the plant sells, not in pallets', () => {
+    const sim = createSimulation(dishSoapPlant, { seed: 1 });
+    advance(sim, 6 * 3600);
+    render(<Overview sim={sim} person="owen" onAct={() => undefined} onStation={() => undefined} onPanel={() => undefined} panels={[]} />);
+    expect(within(card('OEE')).getByText('Quality').nextElementSibling!.textContent).toMatch(/^(99|100)%, [\d,]+ of 24,624 bottles right first time$/);
+  }, 30_000);
+
   // Intent: requirement 5, the supervisor keeps the shift log for handover. A lock put on at 06:06 is handed over
   // with the output, the OEE, what is open and the supervisor's note, in the log the next shift reads; the overview
   // says when and by whom. The engineer, who also reads the overview, is told who hands over and is offered no button.

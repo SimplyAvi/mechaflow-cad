@@ -19,7 +19,12 @@ export function Figures({ sim }: { sim: Simulation }) {
   const factors: Array<{ label: string; value: string; note: string }> = [
     { label: 'Availability', value: percent(figures.availability), note: `${span(figures.downSeconds)} down` },
     { label: 'Performance', value: percent(figures.performance), note: `${sim.def.idealCycleSeconds} s ideal cycle` },
-    { label: 'Quality', value: percent(figures.quality), note: `${figures.firstPass} right first time, ${figures.good - figures.firstPass} reworked` },
+    {
+      label: 'Quality', value: percent(figures.quality),
+      note: figures.pieces > 0 && sim.def.product.piece
+        ? `${figures.firstPassPieces.toLocaleString('en')} of ${figures.pieces.toLocaleString('en')} ${sim.def.product.piece.units} right first time`
+        : `${figures.firstPass} right first time, ${figures.good - figures.firstPass} reworked`,
+    },
   ];
   const tiles: Array<{ label: string; value: string; note: string }> = [
     { label: `${units[0].toUpperCase()}${units.slice(1)} made`, value: String(figures.finished), note: `${figures.target} planned by now` },

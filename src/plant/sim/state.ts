@@ -29,6 +29,8 @@ export interface Unit {
   content?: number;
   /** How many of the plant's sold pieces it is or holds: one for a bottle, twelve for a case of them. */
   pieces?: number;
+  /** For a pack of sold pieces, such as a case of bottles: how many of the pieces packed into it had a defect or a rework. */
+  badPieces?: number;
   /** For a unit that holds sold pieces: how many of them each batch lot made. */
   lots?: Record<string, number>;
   /** The lot and dates printed on it, where a station codes what it makes. */

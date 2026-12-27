@@ -929,6 +929,12 @@ function cycleEnd(sim: Simulation, id: string): void {
   unload(sim, id);
 }
 
+/** How many of a unit's sold pieces are not right first time: a piece with a defect or a rework, or the count a pack
+ * carries from the pieces packed into it. A piece is judged by its own defects whenever it is read, since stations
+ * after the one that made it, such as a coder, can still mark it. */
+export const badPieces = (unit: Unit): number =>
+  unit.badPieces ?? (unit.pieces === 1 && (unit.defects.length > 0 || unit.reworked > 0) ? 1 : 0);
+
 /** What a cycle makes of its inputs. `material` is the balanced material the cycle has left for its product. */
 function makeUnits(sim: Simulation, def: StationDef, inputs: Unit[], material: number): Unit[] {
   const made = shapeUnits(sim, def, inputs, material);
@@ -943,6 +949,7 @@ function makeUnits(sim: Simulation, def: StationDef, inputs: Unit[], material: n
       if (unit.lot) unit.lots = { [unit.lot]: 1 };
     } else if (pieces > 0) {
       unit.pieces = pieces / made.length;
+      if (unit.pieces > 1) unit.badPieces = inputs.reduce((sum, input) => sum + badPieces(input), 0) / made.length;
       const lots: Record<string, number> = {};
       for (const input of inputs) for (const [lot, count] of Object.entries(input.lots ?? {})) lots[lot] = (lots[lot] ?? 0) + count / made.length;
       if (Object.keys(lots).length) unit.lots = lots;

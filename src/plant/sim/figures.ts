@@ -7,7 +7,7 @@
  * no defect and no rework. The plan, takt, is a separate figure: target.
  * A shop's availability follows the line's rule on its own stations and exits. A shop gets no performance, quality or
  * count against plan: its exits make different parts at different rates, so no one count of a shop is set by takt. */
-import { stationDef } from './engine';
+import { badPieces, stationDef } from './engine';
 import type { Seconds } from './model';
 import { DOWN, STOPPED, type Simulation, type StationStatus } from './state';
 import { bookCause, type DowntimeCause } from './upkeep';
@@ -39,6 +39,10 @@ export interface PlantFigures {
   escaped: number;
   /** Finished units that never needed rework. */
   firstPass: number;
+  /** For a plant that sells pieces packed, such as bottles on a pallet: the pieces in the finished units, and those
+   * of them right first time. Zero for a plant whose finished unit is what it sells. */
+  pieces: number;
+  firstPassPieces: number;
   availability: number;
   performance: number;
   quality: number;
@@ -72,7 +76,10 @@ export function plantFigures(sim: Simulation): PlantFigures {
   const availability = elapsed > 0 ? running / elapsed : 1;
   const performance = running > 0 ? (finished * sim.def.idealCycleSeconds) / running : 0;
   const firstPass = sim.finished.filter(item => item.good && item.unit.reworked === 0).length;
-  const quality = finished > 0 ? firstPass / finished : 0;
+  // A plant that sells pieces packed counts its quality in pieces: one faulty bottle spoils one bottle, not its pallet.
+  const pieces = sim.def.product.piece ? sim.finished.reduce((sum, item) => sum + (item.unit.pieces ?? 0), 0) : 0;
+  const firstPassPieces = pieces - sim.finished.reduce((sum, item) => sum + badPieces(item.unit), 0);
+  const quality = pieces > 0 ? firstPassPieces / pieces : finished > 0 ? firstPass / finished : 0;
   const downtime: Downtime[] = [];
   for (const def of sim.def.stations) {
     const time = timeIn(sim, def.id);
@@ -89,6 +96,8 @@ export function plantFigures(sim: Simulation): PlantFigures {
     good,
     escaped: finished - good,
     firstPass,
+    pieces,
+    firstPassPieces: pieces > 0 ? firstPassPieces : 0,
     availability,
     performance,
     quality,

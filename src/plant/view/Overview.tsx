@@ -92,7 +92,7 @@ export function Overview({ sim, person, onAct, onStation, onPanel, panels }: Pro
         <dl className="plant-card-facts">
           <div><dt>Availability</dt><dd>{percent(figures.availability)}, {span(figures.downSeconds)} with the line down</dd></div>
           <div><dt>Performance</dt><dd>{percent(figures.performance)} against a {count(sim.def.idealCycleSeconds)} s ideal cycle for one {product.unit}</dd></div>
-          <div><dt>Quality</dt><dd>{percent(figures.quality)}, {figures.firstPass} of {figures.finished} {figures.finished === 1 ? product.unit : product.units} right first time</dd></div>
+          <div><dt>Quality</dt><dd>{percent(figures.quality)}, {pieces && figures.pieces > 0 ? `${count(figures.firstPassPieces)} of ${plural(figures.pieces, pieces.unit, pieces.units)}` : `${count(figures.firstPass)} of ${plural(figures.finished, product.unit, product.units)}`} right first time</dd></div>
           <div><dt>Mean repair</dt><dd>{figures.meanRepairMinutes === null ? 'No repair closed yet' : `${Math.round(figures.meanRepairMinutes)} min from stop to restart over ${plural(figures.repairs, 'repair', 'repairs')}`}</dd></div>
         </dl>
       </section>
