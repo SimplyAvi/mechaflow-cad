@@ -143,6 +143,19 @@ export type WorkOrderState =
   | 'verified'
   | 'closed';
 
+/** The step of a repair a history entry finishes, in the order a repair takes them. */
+export type RepairStage = 'reported' | 'sent' | 'on-site' | 'locked-out' | 'repaired' | 'lock-off' | 'tested' | 'approved';
+/** The step of a jam a history entry finishes, in the order an operator takes them. */
+export type JamStage = 'stopped' | 'guard-open' | 'cleared' | 'guard-shut' | 'reset' | 'restarted';
+
+export interface WorkOrderEntry {
+  at: Seconds;
+  text: string;
+  person?: string;
+  /** Set on the entry that finishes a step, so the step can be shown with who took it and when. */
+  stage?: RepairStage | JamStage;
+}
+
 export interface WorkOrder {
   id: string;
   kind: 'corrective' | 'predictive' | 'jam';
@@ -156,7 +169,7 @@ export interface WorkOrder {
   closedAt: Seconds | null;
   /** When the station stopped for this work, to count its downtime. */
   stoppedAt: Seconds | null;
-  history: Array<{ at: Seconds; text: string; person?: string }>;
+  history: WorkOrderEntry[];
 }
 
 export type LogKind =

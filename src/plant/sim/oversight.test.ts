@@ -227,4 +227,38 @@ describe('people repairing a stopped station', () => {
     expect(sees('admin', 'alarms')).toBe(false);
     expect(sees('admin', 'work-orders')).toBe(false);
   });
+
+  // Intent: the plant screen's repair level shows each step of a work order with who took it and when (the step
+  // relay in the plan for the plant screen); the history marks the entry that finishes each step.
+  it('records who finished each step of a repair and of a jam, in the order they were taken', () => {
+    const sim = createSimulation(carPlant, { seed: 7, simulated: [] });
+    advance(sim, DRILL_AT + 1);
+    const target = { station: 'framing' };
+    expect(perform(sim, 'priya', 'dispatch', { ...target, technician: 'sam' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    expect(perform(sim, 'sam', 'lock', target).ok).toBe(true);
+    expect(perform(sim, 'sam', 'repair', target).ok).toBe(true);
+    advance(sim, sim.now + 25 * 60);
+    expect(perform(sim, 'sam', 'unlock', target).ok).toBe(true);
+    expect(perform(sim, 'sam', 'verify', target).ok).toBe(true);
+    expect(perform(sim, 'dana', 'approve-restart', target).ok).toBe(true);
+    expect(framingOrder(sim).history.filter(entry => entry.stage).map(entry => [entry.stage, entry.person])).toEqual([
+      ['reported', undefined], ['sent', 'priya'], ['on-site', 'sam'], ['locked-out', 'sam'], ['repaired', 'sam'],
+      ['lock-off', 'sam'], ['tested', 'sam'], ['approved', 'dana'],
+    ]);
+
+    const jams = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+    expect(runUntil(jams, current => current.workOrders.some(order => order.kind === 'jam'), 8 * 3600)).toBe(true);
+    const jam = jams.workOrders.find(order => order.kind === 'jam')!;
+    const at = { station: jam.station };
+    expect(perform(jams, 'luis', 'open-guard', at).ok).toBe(true);
+    expect(perform(jams, 'luis', 'clear-jam', at).ok).toBe(true);
+    expect(runUntil(jams, () => jam.state === 'repaired', jams.now + 3600)).toBe(true);
+    expect(perform(jams, 'priya', 'close-guard', at).ok).toBe(true);
+    expect(perform(jams, 'luis', 'reset', at).ok).toBe(true);
+    expect(perform(jams, 'luis', 'restart', at).ok).toBe(true);
+    expect(jam.history.filter(entry => entry.stage).map(entry => [entry.stage, entry.person])).toEqual([
+      ['stopped', undefined], ['guard-open', 'luis'], ['cleared', 'luis'], ['guard-shut', 'priya'], ['reset', 'luis'], ['restarted', 'luis'],
+    ]);
+  });
 });
