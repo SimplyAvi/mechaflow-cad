@@ -2,7 +2,7 @@
  * quality hold and guard stop (set up out of the film), shows what each role is offered, then reads the supervisor's
  * overview card by card, hands the shift over with a note and opens the whole shift log. */
 import type { Page } from '@playwright/test';
-import { beat, cut, scrollAlong, sentence, type, type Actions } from '../film';
+import { beat, cut, sentence, type, type Actions } from '../film';
 import {
   CAPPER, INES, MARTA, OWEN, PUMP,
   actAs, alarms, bring, card, clock, fact, overview, panel, tab, throughTheGuardStop, throughTheQualityHold, throughTheRepair, toTheWorkOrder,
@@ -15,7 +15,7 @@ const offered = async (page: Page): Promise<string[]> =>
 const cardRows = (page: Page, name: string): Promise<string[]> => card(page, name).getByRole('row')
   .evaluateAll(list => list.map(row => [...row.querySelectorAll('th,td')].map(cell => cell.textContent).join(' | ')));
 const log = (page: Page) => panel(page).getByRole('list', { name: 'Log entries' });
-const NOTE = 'The bearing set is on order.';
+const NOTE = 'Bearing set on order.';
 
 export const soapOverview: Actions = {
   'soap-roles': {
@@ -35,11 +35,12 @@ export const soapOverview: Actions = {
       await actAs(page, INES);
       await sentence(page, 2);
       await bring(page, alarms(page).getByRole('heading', { name: /^Alarms/ }));
-      await bring(page, page.getByRole('tablist', { name: 'Panels' }));
       await sentence(page, 3);
-      await actAs(page, MARTA);
       await bring(page, page.getByRole('tablist', { name: 'Panels' }));
       await sentence(page, 4);
+      await actAs(page, MARTA);
+      await bring(page, page.getByRole('tablist', { name: 'Panels' }));
+      await sentence(page, 5);
       await actAs(page, OWEN);
       await page.getByRole('radio', { name: 'Overview' }).hover();
     },
@@ -117,7 +118,8 @@ export const soapOverview: Actions = {
       await causes.getByText('Quality hold', { exact: true }).hover();
       await sentence(page, 2);
       await bring(page, machines);
-      await sentence(page, 3);
+      // The click starts as the sentence before it ends, so the station is open while the words say so.
+      await sentence(page, 3, 0.8);
       await machines.getByRole('button', { name: PUMP }).click();
     },
     check: async ({ page, expect }) => {
@@ -184,9 +186,10 @@ export const soapOverview: Actions = {
       await card(page, 'Handover').getByRole('button', { name: 'Open the whole shift log' }).click();
       await bring(page, log(page).getByRole('listitem').first());
       await sentence(page, 1);
-      await scrollAlong(page, log(page), 0.3, 0.6);
-      await bring(page, log(page).getByRole('listitem').filter({ hasText: `Owen Clarke approved the restart of ${PUMP}.` }));
+      await log(page).getByRole('listitem').first().hover();
       await sentence(page, 2);
+      await bring(page, log(page).getByRole('listitem').filter({ hasText: `Owen Clarke approved the restart of ${PUMP}.` }));
+      await sentence(page, 3);
       await page.getByRole('textbox', { name: 'Seed' }).hover();
     },
     check: async ({ page, expect }) => {

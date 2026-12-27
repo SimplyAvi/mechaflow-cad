@@ -635,26 +635,26 @@
       {
         "id": "soap-rework",
         "title": "Failed, reworked and released",
-        "narration": "At ten to ten, she enters the lab's results, and the colour and fragrance fail. So the batch is reworked, with five kilograms of dye solution stirred in. A second sample goes to the lab, and this time every test passes. Hana releases the batch to the holding tanks. The Quality tab records it, released and reworked once.",
+        "narration": "At ten to ten, the lab's results are in. She enters them, and the colour and fragrance fail. So the batch is reworked, with five kilograms of dye solution stirred in. A second sample goes to the lab. Forty five minutes later, every test passes. Hana releases the batch to the holding tanks. The Quality tab records it, released and reworked once.",
         "expected": "Batch 0001's colour and fragrance were outside the limits at 09:50, it was reworked with 5 kg of 1% dye solution, passed at 10:35 and was released; the Quality tab reads Released · reworked 1 time."
       },
       {
         "id": "soap-guard",
         "title": "A guard opened on the filler",
-        "narration": "Kofi, another operator, opens the guard on the filler. The filler and capper stop at once, with a red lamp and an alarm. He acknowledges the alarm and closes the guard, but that doesn't start them. Resetting the safety stop doesn't either. They only start again when Kofi restarts them, and the screen says he did. The filler is amber for now, starved until soap reaches its bowl.",
+        "narration": "Kofi, another operator, works on the packaging line. He opens the filler's station, and then its guard. The filler and capper stop at once, with a red lamp and an alarm. He acknowledges the alarm and closes the guard, but that doesn't start them. Resetting the safety stop doesn't either. They only start again when Kofi restarts them, and the screen says he did. The filler is amber for now, starved until soap reaches its bowl.",
         "expected": "Kofi Mensah opened the guard at FL-403 filler and CP-404 capper and it went into a safety stop with a red lamp; after he closed the guard and reset it the lamp stayed red, and after his restart it is no longer red."
       },
       {
         "id": "soap-bypass",
         "title": "A bypass needs the supervisor",
-        "narration": "On the Safety tab, each zone has its emergency stop, and after a reset nothing starts by itself. Kofi can ask to bypass an interlock, for a short time and with a reason. Here, it's to clear a label jam. He asks, and it waits as a permit that only the shift supervisor signs. Owen has it as his next step, and signs it. The permit on the Safety tab now reads signed by him. It's open for ten minutes, but he closes it again straight away.",
+        "narration": "On the Safety tab, each zone has its emergency stop, and after a reset nothing starts by itself. Kofi can ask to bypass an interlock, for a short time and with a reason. Here, it's to clear a cap jam. He asks, and it waits as a permit that only the shift supervisor signs. Owen has it as his next step, and signs it. The permit on the Safety tab now reads signed by him. It's open for ten minutes, but he closes it again straight away.",
         "expected": "Kofi Mensah asked for an interlock bypass on the filler with a reason; the permit waited for a signature, Owen Clarke signed it from his next step, for 10 minutes once signed, and closed it."
       },
       {
         "id": "soap-log",
         "title": "Everything in the shift log",
-        "narration": "Every act of the shift is in the shift log, newest first, with its time and who did it. The repair, the quality hold and the guard stop are all there. The next video reads the whole shift on one page, and hands it over.",
-        "expected": "Owen Clarke's Shift log tab lists the bypass at the top and, further down, Hana Sato's release of Batch 0001 and Owen Clarke's approval of the pump's restart."
+        "narration": "Every act of the shift is in the shift log, newest first, with its time and who did it. The bypass and the guard stop are near the top. Below them is the quality hold. Further down is the pump's repair. The next video reads the whole shift on one page, and hands it over.",
+        "expected": "Owen Clarke's Shift log tab lists the bypass at the top, Kofi Mensah's restart after the guard stop, Hana Sato's release of Batch 0001 and, further down, Marta Lindqvist's repair of the pump."
       }
     ]
   },
@@ -664,7 +664,7 @@
       {
         "id": "soap-roles",
         "title": "Each role sees its own panels",
-        "narration": "It's twenty five to eleven, after the repair, the quality hold and the guard stop. Each person sees the panels their role needs. Operators get the alarm list at the top, then the quality and safety panels. Technicians get the work orders and maintenance, but not quality. The supervisor and the plant engineer also get a third drawing, the overview.",
+        "narration": "It's twenty five to eleven, after the repair, the quality hold and the guard stop. Each person sees the panels their role needs. Operators get the alarm list at the top. Below the shift figures, their panels include quality and safety. Technicians get the work orders and maintenance, but not quality. The supervisor and the plant engineer also get a third drawing, the overview.",
         "expected": "At 10:35 Inés Duarte is offered Alarms, Quality and Safety, Marta Lindqvist also Work orders and Maintenance, and Owen Clarke an Overview drawing beside Process flow and Station map."
       },
       {
@@ -706,7 +706,7 @@
       {
         "id": "soap-shift-log",
         "title": "The whole shift log",
-        "narration": "Open the whole shift log, and every act of the shift is there, newest first. The handover is at the top, and the pump's restart is further down. The simulation is seeded, so the same seed plays the same shift again.",
+        "narration": "Open the whole shift log, and every act of the shift is there, newest first. The handover is at the top. The pump's restart is further down. The simulation is seeded, so the same seed plays the same shift again.",
         "expected": "The Shift log tab is open with Owen Clarke handed the shift over at the top, Owen Clarke approved the restart of P-361 feed to the filler further down, and the seed field beside Same seed, same shift."
       }
     ]

@@ -81,6 +81,8 @@ export const soapMaintenance: Actions = {
       await form.getByRole('button', { name: 'Cancel' }).click();
       await expect(form).toHaveCount(0);
       await alarm(page, 'A-0001').getByRole('button', { name: 'Acknowledge' }).click();
+      // Shelve moves into the place Acknowledge had, under the pointer, as if it had been pressed.
+      await alarm(page, 'A-0001').getByText(/^Acknowledged by/).hover();
       await sentence(page, 3);
       await point(machine(page, FEED));
     },
@@ -174,7 +176,8 @@ export const soapMaintenance: Actions = {
       await bring(page, ask.getByRole('heading', { name: 'Ask for help' }));
       await sentence(page, 2);
       await ask.getByLabel('What looks wrong').selectOption({ label: 'A-321 agitator: agitator gearbox bearing and gear wear' });
-      await sentence(page, 3);
+      // The typing starts as soon as the pick is made, not with the sentence about the noise: on a busy machine it ran
+      // on into the next sentence, and the call came after the words had said it.
       await type(ask.getByLabel('What you saw'), 'A knocking noise from the gearbox');
       await sentence(page, 4);
       await ask.getByRole('button', { name: 'Call maintenance' }).click();

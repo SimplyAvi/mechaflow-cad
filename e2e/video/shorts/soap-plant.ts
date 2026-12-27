@@ -48,6 +48,10 @@ export const HANA = 'Hana Sato, quality inspector';
 export const KOFI = 'Kofi Mensah, operator';
 export const OWEN = 'Owen Clarke, shift supervisor';
 
+/** The step that signs video 03's interlock bypass, and the reason Kofi gives for it. */
+export const SIGN = /^Sign bypass P-\d{3} at FL-403 filler and CP-404 capper$/;
+export const JAM = 'clear a cap jam';
+
 /** The dish soap plant at 06:00, opened by its address. */
 export async function openPlant({ page, expect }: StepContext): Promise<void> {
   await page.goto('/?workspace=plant&plant=dish-soap');
