@@ -207,6 +207,10 @@ const ENGINE_MASS_SHARE = 0.0025;
  * is out of gear or its clutch slips, since its speed then does not follow the car's. */
 export const speedingUpMassKg = (car: RoadCar, gear: number | null): number =>
   car.massKg * (1 + WHEELS_MASS_SHARE + (gear === null ? 0 : ENGINE_MASS_SHARE * overall(car, gear) ** 2));
+/** The moment of inertia of the engine's turning parts, flywheel and clutch, in kg·m²: the one that, seen through any
+ * gear's overall ratio G at the wheels, adds `ENGINE_MASS_SHARE` × G² of the car's mass, so a simulation that turns the
+ * engine on its own speeds the car up as `speedingUpMassKg` does once the clutch is home. */
+export const engineInertiaKgM2 = (car: RoadCar): number => ENGINE_MASS_SHARE * car.massKg * car.wheelRadiusM ** 2;
 const STEP_SECONDS = 0.002;
 /** Under this, in m/s², the car is taken to have stopped gaining speed: near its top speed the gain only ever shrinks, so
  * a run to a speed it cannot hold would otherwise never end. A thousandth of gravity. */
