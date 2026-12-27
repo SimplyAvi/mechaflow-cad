@@ -46,6 +46,7 @@ import type { BodySkin } from '../body/lifelike/body';
 import { bodySurface } from '../body/bodySurface';
 import { personFrom, type PersonSide } from '../body/lifelike/joints';
 import { WornBar } from '../body/WornBar';
+import { useEveryday, type EverydayInput } from '../measure/arm/useEveryday';
 import type { WornView } from '../body/WornLayer';
 import type { SizeHow } from '../body/PersonStart';
 import { hasNoMotors, hidesArmLayout, personOf, personTitle, withPerson } from '../body/person';
@@ -1749,18 +1750,25 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       return null;
     }
   }, [armDocument, safetyFactor.value]);
-  const wornParts = useMemo(() => {
+  const wornInput = useMemo((): (EverydayInput & { drawn: boolean }) | null => {
     if (!wornDesign || !wearer?.armFrame || activeDocument?.kind !== 'assembly' || simulating) return null;
     const ids = savedOf(activeDocument).made?.ids;
     const drawn = ids && [ids.shoulder, ids.elbow, ids.hook].every(id => activeDocument.layout?.points.some(point => point.id === id));
     // Before the arm is drawn in the design, the machine the standard would draw.
-    const from = drawn ? { machine: activeDocument, ids } : { machine: wornDesign.machine, ids: wornDesign.ids };
+    return drawn ? { design: wornDesign, wearer, machine: activeDocument, ids, drawn } : { design: wornDesign, wearer, machine: wornDesign.machine, ids: wornDesign.ids, drawn: false };
+  }, [wornDesign, wearer, activeDocument, simulating]);
+  const wornParts = useMemo(() => {
+    if (!wornInput) return null;
+    const { design, wearer, machine, ids, drawn } = wornInput;
     return {
-      parts: (skin: BodySkin) => wornArm({ ...from, design: wornDesign, wearer, surface: bodySurface(skin, wearer.posed) }).parts,
+      parts: (skin: BodySkin) => wornArm({ machine, ids, design, wearer, surface: bodySurface(skin, wearer.posed) }).parts,
       // The layout mounts each motor on the joint it turns; worn, each is drawn at the back, at the drum it winds.
       motors: drawn ? [ids.elbowMotor, ids.shoulderMotor] : [],
     };
-  }, [wornDesign, wearer, activeDocument, simulating]);
+  }, [wornInput]);
+  // The everyday step's checks, worked out on the person wearing the design once the body is loaded. See
+  // docs/arm-assist-standard.md, "Out of the wearer's way".
+  const everyday = useEveryday(wornInput);
   const wornSide = wearer?.side;
   // With the layout open its own names are over the person, so what is worn goes unnamed until it closes.
   const wornView = useMemo(() => wornParts && wornSide && { parts: wornParts.parts, named: !layoutOpen, from: personFrom(wornSide, 'front') }, [wornParts, wornSide, layoutOpen]);
@@ -2517,7 +2525,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onHandEnd={handEnd => armStep('Choose the hand end', 'The hand end is chosen. Every check is worked again.', assembly => withHandEnd(assembly, handEnd))}
         onDraw={() => armStep('Draw the arm', 'The arm is drawn: open the layout to drag any point of it.', assembly => drawArm(assembly, safetyFactor.value))}
         onOpenLayout={() => openLayout()}
-        onExport={design => void exportArm(design)} onClose={closeArmStandard} />}
+        onExport={design => void exportArm(design)} onClose={closeArmStandard} everyday={everyday} />}
       {hipsOpen && <HipsStandardPanel key={activeDocument!.id} units={quantities} locked={sketching} title={person ? personTitle(person) : activeDocument!.name}
         wearer={hipsWearer} standard={hips.standard} working={hips.working} problem={hips.problem}
         cleared={hipsSavedOf(activeDocument as AssemblyDocument).cleared ?? null}
