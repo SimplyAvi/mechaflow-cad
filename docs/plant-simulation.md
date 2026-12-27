@@ -252,7 +252,7 @@ The second plant makes hand dishwashing liquid (`src/plant/plants/dish-soap/`). 
 
 Its material is balanced in kilograms from tankers to pallets: every kilogram that came in is in a tank, a bottle, a named loss route or on a pallet. Its 42 machine data sheets are typed data in `sheets/`, each placed on the station, tank or equipment it describes. Its process flow drawing (`flowsheet.ts`) places them as 63 symbols joined by 39 lines, from the tank farm to the pallets.
 
-The plant runs a 12-hour shift from 06:00 with eight people. Its machines fail as their data sheets say (`failures.ts`): each sheet's failure modes run on the machine in the simulation, a mode whose sheet gives levels trends as a reading toward its warning, alarm and trip, jams are cleared by an operator, and the rest happen at random. The sheets' technician tasks by running hours or cycles fall due as planned work, repairs take parts from a store of nine spares, the electrical supply and the control system reach the plant as four disturbances, and a repair is proved, explained and signed back by the operator. [Failures, signals and repairs](dish-soap-plant.md#failures-signals-and-repairs) says how each is derived and which few readings are set to move within one shift. Safety cells, quality decisions on lots and the plant's own figures come with its next steps.
+The plant runs a 12-hour shift from 06:00 with eight people. Its machines fail as their data sheets say (`failures.ts`): each sheet's failure modes run on the machine in the simulation, a mode whose sheet gives levels trends as a reading toward its warning, alarm and trip, jams are cleared by an operator, and the rest happen at random. The sheets' technician tasks by running hours or cycles fall due as planned work, repairs take parts from a store of nine spares, the electrical supply and the control system reach the plant as four disturbances, and a repair is proved, explained and signed back by the operator. [Failures, signals and repairs](dish-soap-plant.md#failures-signals-and-repairs) says how each is derived and which few readings are set to move within one shift. Its quality and safety ([quality](dish-soap-plant.md#quality-specification-and-checks), [safety](dish-soap-plant.md#safety)) run on the layer too: a batch is sampled, tested and released, reworked or rejected before the filler may have it, a chart watches the fill weight, a printed code traces to its batch and deliveries, and emergency stop zones, high-high trips, protective equipment, permits, bypasses and spill response need the person and the order the design gives. The plant's own figures come with its next step.
 
 ## Roles
 
@@ -260,11 +260,11 @@ Seventeen people are on the car plant's shift: an operator for each shop or pair
 
 | Role | Does | Sees |
 | --- | --- | --- |
-| Operator | Answers and shelves alarms, clears jams, pauses, resets and restarts stations, calls maintenance, holds work, signs a repaired machine off | Floor, alarms, quality, figures |
-| Team leader | As an operator, and sends a technician and approves a restart after a repair | Floor, alarms, work orders, quality, figures |
-| Maintenance technician | Takes work orders, locks out, proves zero energy, finds the cause, repairs, tests, takes their own lock off and resets | Floor, alarms, signals, work orders, maintenance |
-| Quality inspector | Holds work, and releases work held for a test | Floor, alarms, quality, figures |
-| Shift supervisor | Answers and shelves alarms, sends technicians, approves restarts | Every panel except drills |
+| Operator | Answers and shelves alarms, clears jams, pauses, resets and restarts stations, calls maintenance, holds work, signs a repaired machine off, presses an emergency stop, puts on protective equipment, cleans up a spill, adjusts the process when the chart says so | Floor, alarms, quality, safety, figures |
+| Team leader | As an operator, and sends a technician and approves a restart after a repair | Floor, alarms, work orders, quality, safety, figures |
+| Maintenance technician | Takes work orders, locks out, proves zero energy, finds the cause, repairs, tests, takes their own lock off and resets, asks for a work permit and closes it, presses an emergency stop, puts on protective equipment | Floor, alarms, signals, work orders, maintenance, safety |
+| Quality inspector | Holds work, draws a sample, enters the laboratory's results, and releases, reworks or rejects a held batch | Floor, alarms, quality, safety, figures |
+| Shift supervisor | Answers and shelves alarms, sends technicians, approves restarts, signs work permits and closes them, approves an interlock bypass | Every panel except drills |
 | Plant engineer | Sets up drills | Every panel except people |
 | Administrator | Manages people and settings, and runs no machine | Floor and people |
 
