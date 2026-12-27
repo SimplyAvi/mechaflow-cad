@@ -31,6 +31,10 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // phone's window and 32 other window widths took 9.4 s, about 19 s: thirteen steps in about 105 s, 8.1 s a step,
   // rounded up.
   'car-lab': 8.5,
+  // Its five steps drive the car on the simulation's clock, at up to 60 times real time: 40.5 s on a laptop,
+  // 11.1 s for the first with the page load and the engine's simulation, 5.9 s for the fastest. At the 1.98 ratio of run
+  // 52128248752 that is 80 s, 16 s a step.
+  'car-drive': 16,
   forearm: 19,
   'forearm-sample': 47,
   'body-start': 24,

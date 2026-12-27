@@ -1503,6 +1503,370 @@ export const vehicle: Journey = {
   ],
 };
 
+/* Driving the car from the Drive it step. */
+
+const cluster = (lab: Locator): Locator => lab.getByRole('region', { name: 'Instrument cluster' });
+/** The cluster's readout by its terms: speed, cruise control, gear, engine speed, fuel use now and coolant. */
+const readout = (lab: Locator): Promise<Record<string, string>> => lab.locator('dl[aria-label="Cluster readout"] > div').evaluateAll(items =>
+  Object.fromEntries(items.map(item => [item.querySelector('dt')!.textContent!.trim(), item.querySelector('dd')!.textContent!.trim()])));
+const reading = async (lab: Locator, term: string): Promise<string> => (await readout(lab))[term]!;
+/** The speed the cluster reads, in its own unit. */
+const speedOf = async (lab: Locator): Promise<number> => numberIn(await reading(lab, 'Speed'));
+/** The lights on the cluster that are on or flashing, each as "Oil pressure, on". */
+const litLights = async (lab: Locator): Promise<string[]> => (await lab.getByRole('list', { name: 'Lights on the cluster' }).getByRole('listitem').allTextContents())
+  .filter(text => !text.endsWith(', off'));
+const pedal = (lab: Locator, name: 'Clutch' | 'Brake' | 'Accelerator'): Locator => lab.getByRole('slider', { name });
+const gearButton = (lab: Locator, name: string): Locator => lab.getByRole('group', { name: 'Gear lever' }).getByRole('button', { name, exact: true });
+const cruiseButton = (lab: Locator, name: 'CRUISE' | 'SET −' | 'RES +' | 'CANCEL'): Locator => lab.getByRole('group', { name: 'Cruise control' }).getByRole('button', { name, exact: true });
+const clockButton = (lab: Locator, name: 'Paused' | 'Real time' | '10×' | '60×'): Locator => lab.getByRole('group', { name: 'Clock' }).getByRole('button', { name, exact: true });
+const faultButton = (lab: Locator, name: RegExp): Locator => lab.getByRole('region', { name: 'Inject a fault' }).getByRole('button', { name });
+const controllerLog = (lab: Locator): Locator => lab.getByRole('log', { name: 'What the engine controller did' }).getByRole('listitem');
+const storedCodes = (lab: Locator): Locator => lab.getByRole('list', { name: 'Stored trouble codes' }).getByRole('listitem');
+/** What a refused move says beside the controls. */
+const controlsNotice = (lab: Locator): Locator => lab.getByRole('region', { name: 'Controls' }).getByRole('status');
+const going = (lab: Locator): Locator => lab.locator('.car-lab-going');
+/** How long a drive's clock is given to reach a state, in ms: seconds of simulated driving at 60 times real time, or a few at 10 times. */
+const DRIVE_WAIT_MS = 15_000;
+
+/** A new car's lab open at the Drive it step, the drive cruising once the engine's map is in. */
+const openDrive = async (context: StepContext): Promise<Locator> => {
+  await startCar(context);
+  const lab = await openCarLab(context);
+  await goToStep(context, lab, 'Drive it');
+  await context.expect(cluster(lab)).toBeVisible({ timeout: MAP_WAIT_MS });
+  return lab;
+};
+
+/** Each light lit is one the part that finds the fault can turn on, as the Warning lights table names its parts. */
+const litByPart = async ({ expect }: StepContext, lab: Locator, part: string): Promise<void> => {
+  const table = warningLights(lab);
+  for (const lit of await litLights(lab)) {
+    const name = lit.replace(/, (on|flashing)$/, '');
+    if (name === 'Cruise') continue;
+    const row = table.getByRole('row').filter({ has: lab.page().getByRole('rowheader', { name: new RegExp(`^${name}`) }) });
+    await expect(row.getByRole('cell').last(), name).toContainText(part);
+  }
+};
+
+const driveCruise: Step = {
+  id: 'car.drive-cruise',
+  title: 'The Drive it step waits for the engine’s simulation, then cruises at 100 km/h in 6th on cruise control with no warning light; the brake and the clutch cancel it and RES + brings the car back, SET − and RES + move the set speed a km/h or a mile an hour at a press and refuse to go under 30 km/h, the accelerator speeds the car past the set speed and lets it come back, held with the brake it is overridden, and in US units the cluster reads mph, °F and mpg',
+  run: async (context) => {
+    const { page, expect } = context;
+
+    // In US customary first, on a page that has simulated nothing yet: the step shows how far the engine's simulation
+    // has come and no figure of the drive until the cluster can show them all.
+    await startCar(context);
+    const system = page.getByRole('combobox', { name: 'Unit system' });
+    await system.selectOption({ label: 'US customary' });
+    const inUs = await openCarLab(context);
+    await goToStep(context, inUs, 'Drive it');
+    await expect(inUs.getByRole('progressbar', { name: 'Engine speeds simulated' })).toBeVisible();
+    await expect(cluster(inUs)).toHaveCount(0);
+    await expect(cluster(inUs)).toBeVisible({ timeout: MAP_WAIT_MS });
+    await clockButton(inUs, 'Paused').click();
+    // 100 km/h is 62.14 mph; cruise control sets whole miles an hour from there.
+    expect(await readout(inUs)).toMatchObject({ Speed: '62 mph', 'Cruise control': 'Cruise 62', Gear: '6' });
+    expect(await reading(inUs, 'Now')).toMatch(/^\d+\.\d mpg$/);
+    expect(await reading(inUs, 'Coolant')).toMatch(/^\d+ °F$/);
+    await cruiseButton(inUs, 'RES +').click();
+    await expect.poll(() => reading(inUs, 'Cruise control')).toBe('Cruise 63');
+    await expect(controllerLog(inUs).first()).toContainText('Cruise set to 63 mph');
+    await cruiseButton(inUs, 'SET −').click();
+    await cruiseButton(inUs, 'SET −').click();
+    await expect.poll(() => reading(inUs, 'Cruise control')).toBe('Cruise 61');
+    await inUs.getByRole('button', { name: 'Close car lab' }).click();
+    await system.selectOption({ label: 'Metric' });
+    await expect(page.getByRole('contentinfo')).toContainText('Showing metric units.');
+
+    // Metric, the map already simulated: cruising at 100 km/h in 6th, the engine's speed what "What is going on" rounds.
+    const lab = await openCarLab(context);
+    await goToStep(context, lab, 'Drive it');
+    await expect(cluster(lab)).toBeVisible();
+    for (const card of ['Controls', 'Inject a fault', 'What the engine controller did']) await simulated(context, lab.getByRole('region', { name: card }));
+    const cruising = await readout(lab);
+    expect(cruising).toMatchObject({ Speed: '100 km/h', 'Cruise control': 'Cruise 100', Gear: '6' });
+    await expect(going(lab)).toContainText(`cruise control is holding 100 km/h in 6th at about ${(Math.round(numberIn(cruising['Engine speed']) / 100) * 100).toLocaleString('en-US')} rpm.`);
+    expect(await litLights(lab)).toEqual(['Cruise, on']);
+    await expect(cluster(lab).getByRole('img', { name: /^Rev counter: [\d,]+ rpm, redline 6,500 rpm$/ })).toBeVisible();
+    // The driver controls and the warning lights the step listed before are still there under the drive.
+    await expect(lab.getByRole('list', { name: 'Driver controls' })).toBeVisible();
+    await expect(warningLights(lab)).toBeVisible();
+
+    // The brake cancels cruise control, which keeps 100 km/h to go back to; RES + goes back to it.
+    await clockButton(lab, '10×').click();
+    await pedal(lab, 'Brake').press('PageUp');
+    await expect(pedal(lab, 'Brake')).toHaveAttribute('aria-valuetext', '25 % pressed');
+    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Cruise on, 100 km/h set');
+    await expect(controllerLog(lab).first()).toContainText('Cruise cancelledbrake pressed');
+    await expect.poll(() => speedOf(lab), { timeout: DRIVE_WAIT_MS }).toBeLessThanOrEqual(90);
+    await pedal(lab, 'Brake').press('Home');
+    await cruiseButton(lab, 'RES +').click();
+    await expect(controllerLog(lab).first()).toContainText('Cruise holding 100 km/h again');
+    await expect.poll(() => speedOf(lab), { timeout: DRIVE_WAIT_MS }).toBe(100);
+    expect(await litLights(lab)).toEqual(['Cruise, on']);
+
+    // The accelerator takes the car past the set speed with cruise control still holding; let go, the car comes back.
+    for (let press = 0; press < 3; press++) await pedal(lab, 'Accelerator').press('PageUp');
+    await expect.poll(() => speedOf(lab), { timeout: DRIVE_WAIT_MS }).toBeGreaterThanOrEqual(105);
+    expect(await reading(lab, 'Cruise control')).toBe('Cruise 100');
+    await pedal(lab, 'Accelerator').press('Home');
+    await expect.poll(() => speedOf(lab), { timeout: DRIVE_WAIT_MS }).toBe(100);
+    expect(await reading(lab, 'Cruise control')).toBe('Cruise 100');
+
+    // SET − and RES + move the set speed a km/h at a press while it holds.
+    await cruiseButton(lab, 'RES +').click();
+    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Cruise 101');
+    await cruiseButton(lab, 'SET −').click();
+    await cruiseButton(lab, 'SET −').click();
+    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Cruise 99');
+    await expect(controllerLog(lab).first()).toContainText('Cruise set to 99 km/h');
+
+    // The clutch cancels it too, and so does CANCEL.
+    await pedal(lab, 'Clutch').press('PageUp');
+    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Cruise on, 99 km/h set');
+    await expect(controllerLog(lab).first()).toContainText('Cruise cancelledclutch pressed');
+    await pedal(lab, 'Clutch').press('Home');
+    await cruiseButton(lab, 'RES +').click();
+    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Cruise 99');
+    await cruiseButton(lab, 'CANCEL').click();
+    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Cruise on, 99 km/h set');
+    await expect(controllerLog(lab).first()).toContainText('Cruise cancelledCANCEL pressed');
+
+    // Accelerator and brake held together for a second: the brake wins and the controller cuts the engine's torque.
+    await pedal(lab, 'Accelerator').press('PageUp');
+    await pedal(lab, 'Brake').press('PageUp');
+    await expect(controllerLog(lab).filter({ hasText: 'Engine torque cut' })).toContainText('brake and accelerator held together for 1 s', { timeout: DRIVE_WAIT_MS });
+    await pedal(lab, 'Brake').press('Home');
+    await pedal(lab, 'Accelerator').press('Home');
+
+    // Held still, SET − steps the set speed down to 30 km/h and no lower: 99 − 69 presses.
+    await cruiseButton(lab, 'RES +').click();
+    await clockButton(lab, 'Paused').click();
+    for (let press = 0; press < 69; press++) await cruiseButton(lab, 'SET −').click();
+    await expect.poll(() => reading(lab, 'Cruise control')).toBe('Cruise 30');
+    await cruiseButton(lab, 'SET −').click();
+    await expect(controlsNotice(lab)).toHaveText('Cruise control holds no speed under 30 km/h.');
+    expect(await reading(lab, 'Cruise control')).toBe('Cruise 30');
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
+const driveTakeover: Step = {
+  id: 'car.drive-takeover',
+  title: 'The automatic run drives the WLTC from standing, moving the pedals and the gear lever itself within 3 km/h of the cycle’s speed, until the driver presses the accelerator and takes over, which the controller’s log records; a warning light alone leaves the step unticked, and taking over after one finishes it, with Next leading to Service',
+  run: async (context) => {
+    const { expect } = context;
+    const lab = await openDrive(context);
+    await expect(carLabStep(lab, 'Drive it')).not.toHaveAccessibleName(/, done/);
+
+    // A warning light on its own: low oil pressure lights the red light while cruising, and the step stays unticked.
+    await faultButton(lab, /^Low oil pressure/).click();
+    await expect.poll(() => litLights(lab), { timeout: DRIVE_WAIT_MS }).toContain('Oil pressure, on');
+    await faultButton(lab, /^Low oil pressure/).click();
+    await expect(faultButton(lab, /^Low oil pressure/)).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => litLights(lab), { timeout: DRIVE_WAIT_MS }).not.toContain('Oil pressure, on');
+    await expect(carLabStep(lab, 'Drive it')).not.toHaveAccessibleName(/, done/);
+
+    // The automatic run starts standing in neutral and drives the cycle in the fuel step's gears.
+    await clockButton(lab, '60×').click();
+    await lab.getByRole('button', { name: 'Run WLTC automatically' }).click();
+    await expect(lab.getByRole('button', { name: 'Run WLTC automatically' })).toBeDisabled();
+    await expect(controllerLog(lab).first()).toContainText('Automatic run starteddriving the WLTC class 3b in the gears of the fuel step');
+    await expect(going(lab)).toContainText(/the automatic run is driving the WLTC class 3b: [\d,]+ of 1,800 s/);
+    // Under way, it presses the accelerator and puts the lever into a gear on its own.
+    await expect.poll(() => pedal(lab, 'Accelerator').getAttribute('aria-valuenow').then(Number), { timeout: DRIVE_WAIT_MS }).toBeGreaterThan(0);
+    await expect(lab.getByRole('group', { name: 'Gear lever' }).getByRole('button', { pressed: true })).not.toHaveAccessibleName('Gear N, neutral', { timeout: DRIVE_WAIT_MS });
+    const cycleSecond = async (): Promise<number> => numberIn((await going(lab).textContent())!.split('WLTC class 3b: ')[1]!);
+    await expect.poll(cycleSecond, { timeout: DRIVE_WAIT_MS }).toBeGreaterThanOrEqual(200);
+    const behind = lab.getByRole('region', { name: 'Controls' }).getByText(/of the WLTC, at most [\d.]+ km\/h off its speed so far\.$/);
+    expect(numberIn((await behind.textContent())!.split('at most ')[1]!)).toBeLessThanOrEqual(3);
+
+    // The driver presses the accelerator: the run stops and the log says when and how fast.
+    await pedal(lab, 'Accelerator').press('PageUp');
+    const tookOver = controllerLog(lab).filter({ hasText: 'Driver took over' });
+    await expect(tookOver).toContainText(/accelerator pressed [\d,]+ s into the WLTC, at \d+ km\/h/);
+    await expect(going(lab)).not.toContainText('automatic run');
+    await expect(lab.getByRole('button', { name: 'Run WLTC automatically' })).toBeEnabled();
+    await expect(carLabStep(lab, 'Drive it')).toHaveAccessibleName(/, done/);
+    await pedal(lab, 'Accelerator').press('Home');
+
+    await lab.getByRole('button', { name: 'Next: Service' }).click();
+    await expect(carLabStep(lab, 'Service')).toHaveAttribute('aria-current', 'step');
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
+const driveFaults: Step = {
+  id: 'car.drive-faults',
+  title: 'Each of the Drive it step’s four faults, set off while cruising, lights only lights its detecting part can turn on and stores its code: overheating limits torque at 112 °C and lights the red engine temperature light at 120 °C, low oil pressure lights the red oil light, a misfire on cylinder 3 flashes the check engine light until its fuel is cut, and a failed pedal sensor reduces power and turns cruise control off once the accelerator is pressed',
+  run: async (context) => {
+    const { expect } = context;
+    const lab = await openDrive(context);
+    await clockButton(lab, '60×').click();
+    const codes = (): Promise<string[]> => storedCodes(lab).locator('.car-lab-code').allTextContents();
+    const message = cluster(lab).getByRole('status');
+
+    // Overheating: the thermostat stuck shut, the coolant climbs past the torque limit and then the red light.
+    await faultButton(lab, /^Overheating P0217$/).click();
+    await expect(faultButton(lab, /^Overheating/)).toHaveAttribute('aria-pressed', 'true');
+    await expect(controllerLog(lab).first()).toContainText('Fault set off: OverheatingThe thermostat sticks shut');
+    await expect(controllerLog(lab).filter({ hasText: 'Fan on full, torque limited to 50 %' })).toContainText(/coolant 112 °C, over the 112 °C limit; code P0217 stored/, { timeout: DRIVE_WAIT_MS });
+    await expect(message).toHaveText('Engine hot: power reduced');
+    await expect.poll(() => litLights(lab), { timeout: DRIVE_WAIT_MS }).toEqual(expect.arrayContaining(['Check engine, on', 'Engine temperature, on']));
+    await expect(message).toHaveText('Engine hot: stop safely');
+    expect(numberIn(await reading(lab, 'Coolant'))).toBeGreaterThanOrEqual(120);
+    expect(await codes()).toEqual(['P0217']);
+    await litByPart(context, lab, 'Coolant temperature sensor');
+    await faultButton(lab, /^Overheating/).click();
+    await expect(controllerLog(lab).first()).toContainText('Fault repaired: Overheating');
+
+    // Low oil pressure: a worn pump, the red light at once and the code after two seconds of it.
+    await lab.getByRole('button', { name: 'Stop and reset' }).click();
+    await expect.poll(codes).toEqual([]);
+    await expect.poll(() => litLights(lab)).toEqual(['Cruise, on']);
+    await faultButton(lab, /^Low oil pressure P0524$/).click();
+    await expect.poll(() => litLights(lab), { timeout: DRIVE_WAIT_MS }).toContain('Oil pressure, on');
+    await expect(message).toHaveText('Oil pressure low: stop the engine');
+    await expect(controllerLog(lab).filter({ hasText: 'Oil pressure light on, code P0524 stored' })).toContainText(/0\.\d+ bar at [\d,]+ rpm, under the 0\.5 bar the switch closes at/, { timeout: DRIVE_WAIT_MS });
+    expect(await codes()).toEqual(['P0524']);
+    await litByPart(context, lab, 'Oil pressure switch');
+
+    // A misfire on cylinder 3: the light flashes once the monitor has counted it, and holds once the fuel is cut.
+    await lab.getByRole('button', { name: 'Stop and reset' }).click();
+    await clockButton(lab, '10×').click();
+    await faultButton(lab, /^Misfire, cylinder 3 P0303$/).click();
+    await expect.poll(() => litLights(lab), { timeout: DRIVE_WAIT_MS }).toContain('Check engine, flashing');
+    await expect(controllerLog(lab).filter({ hasText: 'Check engine light flashing, code P0303 stored' })).toContainText('cylinder 3 has not fired for 200 revolutions');
+    await litByPart(context, lab, 'Crankshaft position sensor');
+    await expect(controllerLog(lab).filter({ hasText: 'Fuel to cylinder 3 cut' })).toHaveCount(1, { timeout: DRIVE_WAIT_MS });
+    await expect.poll(() => litLights(lab)).toContain('Check engine, on');
+    expect(await codes()).toEqual(['P0303']);
+    // Cruise control makes up for the dead cylinder and holds its speed.
+    await expect.poll(() => speedOf(lab), { timeout: DRIVE_WAIT_MS }).toBe(100);
+
+    // A failed pedal sensor shows only once the pedal is pressed far enough for the two sensors to disagree.
+    await lab.getByRole('button', { name: 'Stop and reset' }).click();
+    await faultButton(lab, /^Failed pedal sensor P2138$/).click();
+    await expect.poll(() => litLights(lab)).toEqual(['Cruise, on']);
+    await pedal(lab, 'Accelerator').press('PageUp');
+    await expect.poll(() => litLights(lab), { timeout: DRIVE_WAIT_MS }).toEqual(['Check engine, on', 'Reduced engine power, on']);
+    await expect(controllerLog(lab).filter({ hasText: 'Power reduced, code P2138 stored' })).toContainText('torque held to 25 % and cruise control off');
+    await expect(message).toHaveText('Pedal fault: power reduced');
+    expect(await reading(lab, 'Cruise control')).toBe('Cruise off');
+    await cruiseButton(lab, 'CRUISE').click();
+    await expect(controlsNotice(lab)).toHaveText('Cruise control is off while the accelerator pedal’s sensors disagree (P2138).');
+    expect(await codes()).toEqual(['P2138']);
+    await litByPart(context, lab, 'Accelerator pedal with two position sensors');
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
+const driveManual: Step = {
+  id: 'car.drive-manual',
+  title: 'Driving by hand from standing: the clutch dragged down and the lever dragged through the gate into 1st, the car pulls away as the clutch comes up; the lever refuses a gear with the clutch up and says why, stopping in gear stalls the engine and lights the oil and charging lights, Start works only with the clutch down, and the clutch let out with no accelerator only creeps',
+  run: async (context) => {
+    const { page, expect } = context;
+    const lab = await openDrive(context);
+    // The automatic run stands the car in neutral with the engine idling; pressing the clutch takes it over at once.
+    await lab.getByRole('button', { name: 'Run WLTC automatically' }).click();
+    await clockButton(lab, '10×').click();
+
+    // Drag the clutch pedal all the way down, as a foot would.
+    const clutch = (await pedal(lab, 'Clutch').boundingBox())!;
+    await page.mouse.move(clutch.x + clutch.width / 2, clutch.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(clutch.x + clutch.width / 2, clutch.y + clutch.height + 20, { steps: 5 });
+    await page.mouse.up();
+    await expect(pedal(lab, 'Clutch')).toHaveAttribute('aria-valuetext', '100 % pressed');
+    await expect(controllerLog(lab).filter({ hasText: 'Driver took over' })).toContainText('clutch pressed');
+    expect(await readout(lab)).toMatchObject({ Speed: '0 km/h', Gear: 'N' });
+
+    // Drag the knob from neutral along the gate and up into 1st: where 1st sits on the gate is where its label is.
+    const gate = lab.locator('.car-lab-gate > svg');
+    const knob = (await gate.locator('.car-lab-gate-knob').boundingBox())!;
+    const first = (await gearButton(lab, 'Gear 1').boundingBox())!;
+    const middleY = knob.y + knob.height / 2;
+    await page.mouse.move(knob.x + knob.width / 2, middleY);
+    await page.mouse.down();
+    await page.mouse.move(first.x + first.width / 2, middleY, { steps: 4 });
+    await page.mouse.move(first.x + first.width / 2, first.y + first.height + 4, { steps: 4 });
+    await page.mouse.up();
+    await expect(gearButton(lab, 'Gear 1')).toHaveAttribute('aria-pressed', 'true');
+    expect(await reading(lab, 'Gear')).toBe('1');
+
+    // A little accelerator, and the clutch let up a step at a time: the car pulls away in 1st.
+    await pedal(lab, 'Accelerator').press('PageUp');
+    for (let press = 0; press < 20; press++) await pedal(lab, 'Clutch').press('ArrowDown');
+    await expect(pedal(lab, 'Clutch')).toHaveAttribute('aria-valuetext', '0 % pressed');
+    await expect.poll(() => speedOf(lab), { timeout: DRIVE_WAIT_MS }).toBeGreaterThanOrEqual(10);
+    expect(await reading(lab, 'Gear')).toBe('1');
+
+    // With the clutch up the lever does not go into 2nd, and says why.
+    await gearButton(lab, 'Gear 2').click();
+    await expect(controlsNotice(lab)).toHaveText('Press the clutch past 90 % to move the lever into 2nd.');
+    await expect(gearButton(lab, 'Gear 1')).toHaveAttribute('aria-pressed', 'true');
+
+    // Braking firmly to a stop in gear with the clutch up stalls the engine: the oil pressure and charging lights come
+    // on. A light brake is not enough, since the idle speed governor may open the throttle as far as full load.
+    await pedal(lab, 'Accelerator').press('Home');
+    for (let press = 0; press < 3; press++) await pedal(lab, 'Brake').press('PageUp');
+    await expect(pedal(lab, 'Brake')).toHaveAttribute('aria-valuetext', '75 % pressed');
+    await expect(controllerLog(lab).filter({ hasText: 'Engine stalled' })).toContainText('engine speed fell under 400 rpm', { timeout: DRIVE_WAIT_MS });
+    await expect(cluster(lab).getByRole('status')).toHaveText('Engine stalled: clutch down, then Start');
+    await expect.poll(() => litLights(lab)).toEqual(expect.arrayContaining(['Oil pressure, on', 'Battery charging, on']));
+    await expect.poll(() => speedOf(lab), { timeout: DRIVE_WAIT_MS }).toBe(0);
+
+    // Start works only with the clutch down.
+    await lab.getByRole('button', { name: 'Start engine' }).click();
+    await expect(controlsNotice(lab)).toHaveText('Press the clutch past 90 % to start the engine.');
+    await pedal(lab, 'Clutch').press('End');
+    await lab.getByRole('button', { name: 'Start engine' }).click();
+    await expect(controllerLog(lab).first()).toContainText('Engine startedStart pressed with the clutch down');
+    await expect(lab.getByRole('button', { name: 'Engine running' })).toBeDisabled();
+    await expect.poll(() => litLights(lab)).toEqual([]);
+
+    // The clutch let out at once in 1st with the brake off and no accelerator: the idle speed governor holds the engine
+    // and the car creeps at walking pace, no faster.
+    await pedal(lab, 'Brake').press('Home');
+    await pedal(lab, 'Clutch').press('Home');
+    await clockButton(lab, 'Real time').click();
+    await page.waitForTimeout(1500);
+    expect(await speedOf(lab)).toBeLessThanOrEqual(6);
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
+const driveNarrow: Step = {
+  id: 'car.drive-narrow',
+  title: 'In a window 390 px wide, every control of the Drive it step, the pedals, the gear lever, the cruise control and clock buttons, the automatic run and the faults, sits whole in the window, and no window tried from 390 px to 1,464 px wide, an iPad’s 820 px and 834 px among them, hides part of the cluster, the controls, the faults or the log behind a sideways scroll',
+  run: (context) => inWindow(context, phone, 'Drive it', async (lab) => {
+    const { page, expect } = context;
+    await expect(cluster(lab)).toBeVisible({ timeout: MAP_WAIT_MS });
+    const controls = [
+      pedal(lab, 'Clutch'), pedal(lab, 'Brake'), pedal(lab, 'Accelerator'),
+      ...['Gear R, reverse', 'Gear 1', 'Gear 2', 'Gear 3', 'Gear 4', 'Gear 5', 'Gear 6', 'Gear N, neutral'].map(name => gearButton(lab, name)),
+      lab.locator('.car-lab-gate > svg'),
+      ...(['CRUISE', 'SET −', 'RES +', 'CANCEL'] as const).map(name => cruiseButton(lab, name)),
+      lab.getByRole('button', { name: 'Run WLTC automatically' }), lab.getByRole('button', { name: 'Stop and reset' }),
+      ...(['Paused', 'Real time', '10×', '60×'] as const).map(name => clockButton(lab, name)),
+      ...[/^Overheating/, /^Low oil pressure/, /^Misfire/, /^Failed pedal sensor/].map(name => faultButton(lab, name)),
+      cluster(lab).getByRole('img', { name: /^Rev counter/ }), cluster(lab).getByRole('img', { name: /^Speedometer/ }),
+    ];
+    for (const control of controls) {
+      await control.evaluate((found) => found.scrollIntoView({ block: 'center' }));
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    const parts = [cluster(lab), lab.locator('.car-lab-gate'), lab.getByRole('region', { name: 'Inject a fault' }), lab.getByRole('log', { name: 'What the engine controller did' })];
+    const widths = [820, 834];
+    for (let width = 390; width <= 1464; width += 20) widths.push(width);
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const part of parts) expect(await sidewaysScroll(part), `a window ${width} px wide`).toEqual([]);
+    }
+  }),
+};
+
 /**
  * The MF-1 car in the car lab, which CI runs as a job of its own so the car journey keeps its room. Every step here
  * starts its own car, so none needs what another journey left behind.
@@ -1511,4 +1875,11 @@ export const carLab: Journey = {
   id: 'car-lab',
   title: 'MF-1 car in the car lab: parts list, download, engine, drag, top speed and fuel on drive cycles',
   steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, warningLightsNarrow, warningLightsTablet, engineSimulation, engineCycle, dragBuildUp, topSpeed, fuelCycles, fuelMap, fuelTablesNarrow],
+};
+
+/** Driving the MF-1 from the car lab's Drive it step, a job of its own beside the car lab's so each keeps its room. */
+export const carDrive: Journey = {
+  id: 'car-drive',
+  title: 'MF-1 car in the car lab: driving it with cruise control, the automatic run, a take over and four faults',
+  steps: [driveCruise, driveTakeover, driveFaults, driveManual, driveNarrow],
 };
