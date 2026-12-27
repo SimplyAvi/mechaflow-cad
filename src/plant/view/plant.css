@@ -71,7 +71,9 @@
 .plant-intro button { min-height: 28px; padding: 2px 6px; }
 
 .plant-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 12px; padding: 12px; min-height: 0; }
-.plant-floor-area, .plant-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
+/* Positioned, so an absolutely placed child such as a visually hidden heading scrolls and clips with its column
+   instead of stretching the page past the window. */
+.plant-floor-area, .plant-side { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
 @media (max-width: 900px) {
   .plant-app { height: auto; }
   .plant-main { grid-template-columns: minmax(0, 1fr); }
@@ -91,7 +93,8 @@
 .plant-station rect { fill: #f6f8fa; stroke: #9aa8b6; stroke-width: 1.2; }
 .plant-station:hover rect { fill: #eef2f6; }
 .plant-station:focus-visible rect, .plant-station.is-selected rect { stroke: var(--plant-blue); stroke-width: 3; }
-.plant-station-name { fill: var(--plant-ink); font-size: 14px; font-weight: 600; }
+.plant-station-name { color: var(--plant-ink); font-size: 14px; font-weight: 600; line-height: 17px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.plant-station-name.is-two-lines { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .plant-station-status { fill: var(--plant-ink); font-size: 13.5px; }
 .plant-station-count { fill: var(--plant-muted); font-size: 12.5px; }
 .plant-station-icon { color: #607080; }
@@ -147,8 +150,8 @@
 .plant-subsection { display: flex; flex-direction: column; gap: 6px; }
 .plant-machine { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--plant-line); }
 .plant-machine h4 { font-size: 13px; }
-.plant-modes summary { cursor: pointer; color: var(--plant-blue); }
-.plant-modes li { padding: 3px 0; }
+.plant-modes summary, .plant-parts summary { cursor: pointer; color: var(--plant-blue); }
+.plant-modes li, .plant-parts li { padding: 3px 0; }
 .plant-basis { font-size: 11.5px; color: var(--plant-muted); }
 
 .plant-signal { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; background: #f6f8fa; border-radius: 6px; }

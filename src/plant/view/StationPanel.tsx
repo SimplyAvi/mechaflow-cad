@@ -1,8 +1,10 @@
-/* One station up close: what it does, its state and counts, the controls at its cell that the person's role may
- * use, each machine with its wear signals and the ways it fails, its safety cell and its quality checks. */
+/* One station up close: what it does, its state and counts, the parts of the product it makes and fits, the controls
+ * at its cell that the person's role may use, each machine with its make and model, its wear signals and the ways it
+ * fails, its safety cell and its quality checks. */
 import { DoorClosed, DoorOpen, Pause, Play, Power, RotateCcw } from 'lucide-react';
 import {
-  can, level, personOf, sees, statusNames, type ActionId, type EquipmentDef, type FailureModeDef, type Simulation, type Target,
+  can, level, measureUnits, partsAt, personOf, sees, statusNames, type ActionId, type Basis, type BufferDef, type EquipmentDef, type FailureModeDef,
+  type PartRoute, type Simulation, type Target,
 } from '../sim';
 import { STATUS_LOOK } from './look';
 import { SignalMeter } from './SignalMeter';
@@ -33,6 +35,28 @@ function causeWords(equipment: EquipmentDef, mode: FailureModeDef): string {
   return `${mode.cause === 'jam' ? 'Jams' : 'Fails without warning'} about once every ${every} of running${equipment.count && equipment.count > 1 ? ` across all ${equipment.count}` : ''}`;
 }
 
+/** What a buffer holds of what it can: 3 of 6 for a queue, 9,960 of 20,700 kg for a tank. */
+const held = (buffer: BufferDef, value: number): string =>
+  `${Math.round(value).toLocaleString('en')} of ${buffer.capacity.toLocaleString('en')}${buffer.measure === 'count' ? '' : ` ${measureUnits[buffer.measure]}`}`;
+
+const words = (id: string): string => id.replace(/-/g, ' ');
+
+/** Where a figure comes from, linked when it has a page. */
+function Source({ basis }: { basis: Basis }) {
+  return basis.url ? <a href={basis.url} target="_blank" rel="noreferrer">{basis.text}</a> : <>{basis.text}</>;
+}
+
+/** Parts of the product with what happens to each here; a long list starts folded so the panel stays short. */
+function PartList({ title, routes, says }: { title: string; routes: PartRoute[]; says: (route: PartRoute) => string }) {
+  if (!routes.length) return null;
+  return <details className="plant-parts" open={routes.length <= 6}>
+    <summary>{title} ({routes.length})</summary>
+    <ul>{routes.map(route => <li key={route.part}>
+      <strong>{route.name}{route.quantity > 1 ? ` × ${route.quantity}` : ''}</strong>: {says(route)}
+    </li>)}</ul>
+  </details>;
+}
+
 export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
   const def = sim.def.stations.find(candidate => candidate.id === station)!;
   const run = sim.stations[station];
@@ -54,7 +78,16 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
   const usable = controls.filter(control => control.show && can(me.role, control.action) && !mine.some(step => step.action === control.action));
   const inputs = def.inputs.map(input => sim.def.buffers.find(buffer => buffer.id === input.buffer)!);
   const showSignals = sees(me.role, 'signals');
-  const robots = def.equipment.filter(equipment => equipment.kind === 'robot').reduce((sum, equipment) => sum + (equipment.count ?? 1), 0);
+  const counted = (kind: EquipmentDef['kind']): number => def.equipment.filter(equipment => equipment.kind === kind).reduce((sum, equipment) => sum + (equipment.count ?? 1), 0);
+  const robots = counted('robot');
+  const people = counted('person');
+  const runBy = robots ? null : people ? `${people} ${people === 1 ? 'person' : 'people'}` : def.equipment.length ? 'Machines' : null;
+  const parts = partsAt(sim.def, station);
+  const stationName = (id: string): string => sim.def.stations.find(candidate => candidate.id === id)?.name ?? id;
+  const madeHere = (route: PartRoute): string => {
+    const here = route.steps.filter(step => step.station === station).map(step => words(step.process)).join(', ');
+    return route.fittedAt === station ? here : `${here}; fitted at ${stationName(route.fittedAt)}`;
+  };
 
   return <section className="plant-panel plant-station-panel" aria-labelledby={`station-${station}-title`}>
     <header className="plant-panel-head">
@@ -68,13 +101,14 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
     <dl className="plant-facts">
       <div><dt>Makes</dt><dd>{def.output.unitName}</dd></div>
       <div><dt>Process</dt><dd>{def.kind[0].toUpperCase()}{def.kind.slice(1).replace(/-/g, ' ')}</dd></div>
-      <div><dt>Robots</dt><dd>{robots || 'None'}</dd></div>
+      {robots > 0 && <div><dt>Robots</dt><dd>{robots}</dd></div>}
+      {runBy && <div><dt>Run by</dt><dd>{runBy}</dd></div>}
       <div><dt>Cycle</dt><dd>{def.cycleSeconds} s</dd></div>
       <div><dt>Made</dt><dd>{run.made}</dd></div>
       <div><dt>Made bad</dt><dd>{run.madeBad}</dd></div>
       {def.reject && <div><dt>Rejected</dt><dd>{run.rejected}</dd></div>}
       {def.quality?.rework && <div><dt>Reworked</dt><dd>{run.reworked}</dd></div>}
-      {inputs.map(buffer => <div key={buffer.id}><dt>{buffer.name}</dt><dd>{Math.round(level(sim, buffer.id))} of {buffer.capacity}</dd></div>)}
+      {inputs.map(buffer => <div key={buffer.id}><dt>{buffer.name}</dt><dd>{held(buffer, level(sim, buffer.id))}</dd></div>)}
     </dl>
 
     {(mine.length > 0 || usable.length > 0) && <div className="plant-controls" role="group" aria-label={`What you can do at ${def.name}`}>
@@ -85,6 +119,12 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
         <ControlIcon size={16} aria-hidden="true" /><span>{label}</span>
       </button>)}
     </div>}
+
+    {(parts.made.length > 0 || parts.fitted.length > 0) && <section className="plant-subsection" aria-label="Parts">
+      <h3>Parts</h3>
+      <PartList title="Made here" routes={parts.made} says={madeHere} />
+      <PartList title="Fitted here" routes={parts.fitted} says={route => `${words(route.join)}${route.source === 'buy' ? ', bought in' : ''}`} />
+    </section>}
 
     {def.cell && <section className="plant-subsection" aria-label="Safety cell">
       <h3>Safety cell</h3>
@@ -105,6 +145,7 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
       {def.equipment.map(equipment => <article key={equipment.id} className="plant-machine">
         <h4>{equipment.name}</h4>
         <p>{equipment.does}</p>
+        {equipment.model && <p className="plant-basis">Model: {equipment.model.name}, from <Source basis={equipment.model.basis} /></p>}
         {equipment.spec && <dl className="plant-spec">{equipment.spec.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>}
         {showSignals && equipment.signals?.map(signal => <SignalMeter key={signal.id} signal={signal}
           value={run.signals[`${equipment.id}/${signal.id}`]} trend={sim.trends[`${station}/${equipment.id}/${signal.id}`] ?? []} />)}

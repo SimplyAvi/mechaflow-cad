@@ -1,14 +1,19 @@
 /* What a plant is made of, as data: the shops, the stations in them, the machines and robots in each station, how each
  * of those fails and what it shows before it does, and where material waits between stations. The layer is shared by
  * every plant MechaFlow simulates (a car plant and a dish soap plant so far), so nothing here names a product: a unit
- * is anything a station takes in and gives out, counted or measured, and a tank is a buffer whose capacity is litres.
+ * is anything a station takes in and gives out, counted or measured, and a tank is a buffer whose capacity is litres,
+ * kilograms or kilowatt-hours.
  * See docs/plant-simulation.md. */
 
 /** Every time in the simulation is in seconds from the start of the shift. */
 export type Seconds = number;
 
-/** How a quantity of material is counted: whole units, or measured in litres or kilograms. */
-export type Measure = 'count' | 'litre' | 'kilogram';
+/** How a quantity is counted: whole units, material measured in litres or kilograms, or energy in kilowatt-hours
+ * (the cooling a chiller has in hand, the heat in a hot water circuit). */
+export type Measure = 'count' | 'litre' | 'kilogram' | 'kilowatt-hour';
+
+/** The unit a measured quantity is written with; a count has none. */
+export const measureUnits: Readonly<Record<Measure, string>> = { count: '', litre: 'L', kilogram: 'kg', 'kilowatt-hour': 'kWh' };
 
 /** A published or estimated figure's origin, so a reader can tell a sourced number from an assumption. */
 export interface Basis {
@@ -37,6 +42,8 @@ export interface BufferDef {
   area?: string;
   /** What it holds when the shift starts. */
   initial?: number;
+  /** Kilograms per litre of what it holds, for a tank measured in kilograms, so its volume can be shown too. */
+  density?: number;
 }
 
 /** Material that comes from outside the plant: coil steel, bought parts, raw chemicals. It keeps its buffer full. */
@@ -135,6 +142,8 @@ export interface EquipmentDef {
   does: string;
   /** Ratings such as payload and reach, as label and value. */
   spec?: Array<[string, string]>;
+  /** The make and model the ratings are for, and the data sheet or page they come from. */
+  model?: { name: string; basis: Basis };
   signals?: SignalDef[];
   failureModes: FailureModeDef[];
   routines?: RoutineDef[];
@@ -153,9 +162,10 @@ export interface QualityDef {
   /** The share of units a healthy station makes bad, and what is wrong with them. */
   defectRate?: number;
   defect?: string;
-  /** An inspection: finds a defect a unit carries with this probability and sends the unit to the station's reject buffer. */
-  inspects?: { detection: number; checks: string; method: string; basis?: Basis };
-  /** Rework: takes every defect off a unit. */
+  /** An inspection: finds a defect a unit carries with this probability and sends the unit to the station's reject
+   * buffer. It sees only the defects `finds` names, by name, and every defect when that is not given. */
+  inspects?: { detection: number; checks: string; method: string; finds?: string[]; basis?: Basis };
+  /** Rework: takes off a unit the defects the inspection that rejected it found, and leaves the rest. */
   rework?: boolean;
   /** Every unit waits after its cycle until a quality inspector releases it, such as a batch waiting on a lab test. */
   hold?: { reason: string };
@@ -174,6 +184,9 @@ export interface StationDef {
   /** A short kind, such as `spot-weld-cell`, that a plant's own drawings and words can key on. */
   kind: string;
   does: string;
+  /** The processes it does, by their ids on the product's list of processes: a made part's step at this station must
+   * name one of them. */
+  processes?: string[];
   /** One cycle takes `take` from every input: two inputs make an assembly. */
   inputs: StationInput[];
   output: { buffer: string; make: number; unitName: string };
@@ -183,6 +196,117 @@ export interface StationDef {
   equipment: EquipmentDef[];
   cell?: SafetyCellDef;
   quality?: QualityDef;
+}
+
+/** One statement on a data sheet. A statement that holds a figure says what the figure rests on. */
+export interface Fact {
+  text: string;
+  basis?: Basis;
+}
+
+/** A limit on a reading: one number for a reading that rises or falls toward trouble, a low and a high for a band. */
+export type Limit = number | { low: number; high: number };
+
+/** One level of a reading. `says` gives it in words as the data sheet does, with its qualifier ("5.1, the top of zone
+ * B", "pot level up 10% of span in 24 h"); `at` is the level itself in the reading's unit when it is one number or a band. */
+export interface SheetLimit {
+  at?: Limit;
+  says: string;
+}
+
+/** The reading that shows a failure coming, with the levels at which it warns, alarms and trips. */
+export interface SheetReading {
+  /** What is read, such as "Bearing housing vibration". */
+  name: string;
+  unit: string;
+  /** Which way trouble shows: the reading rises, falls, or leaves a band on either side. */
+  trouble: 'rises' | 'falls' | 'band';
+  warning?: SheetLimit;
+  alarm?: SheetLimit;
+  /** The level at which the machine stops by itself, where it has one. */
+  trip?: SheetLimit;
+  /** What happens at the alarm or trip, or what to do about it. */
+  action: string;
+}
+
+/** A way a machine fails, as its data sheet lists it. The engine does not act on it: a failure it runs is a
+ * `FailureModeDef` on the station's equipment. */
+export interface SheetFailureMode {
+  name: string;
+  /** Its ISO 14224 failure mode code, such as VIB or ELP, where one fits. */
+  code?: string;
+  /** How bad it is, in ISO 14224's words. */
+  severity?: 'critical' | 'degraded' | 'incipient';
+  reading?: SheetReading;
+  /** What its limits rest on; given whenever it has a reading. */
+  basis?: Basis;
+}
+
+/** A planned maintenance task and when it comes due, whichever of its intervals is reached first. */
+export interface SheetTask {
+  task: string;
+  /** Running hours, cycles and calendar days; `when` holds an interval that is an event instead, such as "each batch". */
+  every: { hours?: number; cycles?: number; days?: number; when?: string };
+  /** Who does it; `automatic` for a task the machine does by itself. */
+  by: Array<RoleId | 'automatic'>;
+  basis: Basis;
+}
+
+/** Where a machine is in the simulation: a station or one piece of its equipment, a buffer, or a source. */
+export type SheetPlace = { station: string; equipment?: string } | { buffer: string } | { source: string };
+
+/** A machine's data sheet: what an engineer reads before buying, running or repairing it. */
+export interface DataSheet {
+  /** The machine's tag on the plant's drawings, such as "P-101". */
+  tag: string;
+  name: string;
+  area: string;
+  /** Every place it has in the simulation; empty for a machine the simulation does not run, which says why in `outside`. */
+  at: SheetPlace[];
+  outside?: string;
+  purpose: string;
+  /** Capacity and rate. */
+  capacity: Fact[];
+  /** Materials of construction. */
+  materials: Fact[];
+  /** Drive and power. */
+  drive: Fact[];
+  /** Instruments and signals. */
+  instruments: Fact[];
+  interlocks: Fact[];
+  failureModes: SheetFailureMode[];
+  maintenance: SheetTask[];
+  hazards: Fact[];
+}
+
+/** One step in making a part: the station that does it and the process it does there, by its id on the product's
+ * list of processes. */
+export interface PartStep {
+  station: string;
+  process: string;
+}
+
+/**
+ * How one line of the product's parts list reaches the product. A made part goes through its steps in the plant, in
+ * order; a bought part arrives from a source straight at the station that fits it, in the order the product is built.
+ * Either way it joins the product at one station. The engine does not move parts by these routes: its units are what
+ * stations take and make, and a route says which of them carry this part.
+ */
+export interface PartRoute {
+  /** The part's id on the product's parts list. */
+  part: string;
+  name: string;
+  /** How many one unit of the product takes. */
+  quantity: number;
+  source: 'make' | 'buy';
+  /** For a made part, its steps in order; empty for a bought part, whose processes are its supplier's. */
+  steps: PartStep[];
+  /** For a bought part, the source that delivers it to the station that fits it. */
+  delivery?: string;
+  /** The station where it joins the product. */
+  fittedAt: string;
+  /** How it is joined there, such as bolted, spot-welded or filled. */
+  join: string;
 }
 
 /** The people a plant has on a shift; each acts in one role. Names are made up: everyone here is simulated. */
@@ -240,4 +364,8 @@ export interface PlantDefinition {
   crew?: Partial<CrewTimes>;
   /** Failures set for this plant's training run. */
   scenario?: ScenarioFault[];
+  /** Every machine's data sheet. */
+  machines?: DataSheet[];
+  /** How each part of the product is made or delivered, and where it is fitted. */
+  parts?: PartRoute[];
 }

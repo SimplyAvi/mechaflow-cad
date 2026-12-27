@@ -75,7 +75,7 @@ export default function PlantView({ search = window.location.search }: { search?
       </button>
       <p className="plant-clock" aria-live="off">
         <strong>{clockAt(sim)}</strong>
-        <span className="plant-muted">{span(sim.now)} into an {span(def.shiftSeconds)} shift</span>
+        <span className="plant-muted">{span(sim.now)} into the {span(def.shiftSeconds)} shift</span>
       </p>
     </div>
 

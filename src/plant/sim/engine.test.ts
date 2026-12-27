@@ -58,7 +58,10 @@ describe('the plant simulation', () => {
     expect(figures.oee).toBeCloseTo((figures.firstPass * 57) / (8 * 3600), 10);
     expect(figures.target).toBe(480);
     expect(figures.availability).toBeLessThan(1);
-    expect(figures.downtime[0]).toMatchObject({ station: 'framing', status: 'in-repair', seconds: 25 * 60 });
+    const clamp = carPlant.stations.find(station => station.id === 'framing')!.equipment.flatMap(equipment => equipment.failureModes).find(mode => mode.id === 'clamp-cylinder')!;
+    expect(figures.downtime).toContainEqual(expect.objectContaining({ station: 'framing', status: 'in-repair', seconds: clamp.repair.minutes * 60 }));
+    const lost = figures.downtime.map(item => item.seconds);
+    expect(lost).toEqual([...lost].sort((a, b) => b - a));
   });
 
   // Intent: a routine such as tip dressing is machine work, so it stops with its station, even behind an open guard.

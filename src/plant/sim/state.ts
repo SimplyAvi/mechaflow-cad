@@ -9,6 +9,8 @@ export interface Defect {
   name: string;
   station: string;
   at: Seconds;
+  /** The inspection that rejected the unit for this defect: the repair it goes to puts right what is marked. */
+  markedBy?: string;
 }
 
 export interface Unit {
@@ -222,6 +224,9 @@ export interface Simulation {
   trends: Record<string, Array<[Seconds, number]>>;
   finished: Array<{ at: Seconds; unit: Unit; good: boolean }>;
   counters: Record<string, number>;
+  /** The number sequence each unit name draws from, by the name that leads it. Names a station turns into one another
+   * one for one share a sequence, so a unit keeps its number through every rename and no two units share a name. */
+  numbering: Map<string, string>;
   /** The roles the simulation plays for itself; a person at the screen plays the rest. */
   simulated: ReadonlySet<RoleId>;
   crewTimes: CrewTimes;

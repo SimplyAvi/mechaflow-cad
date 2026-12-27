@@ -4,6 +4,7 @@
  * until people put it right (actions.ts). Events at one time run in the order they were scheduled, and every draw
  * comes from the seeded source, so a run replays exactly. */
 import type { EquipmentDef, FailureModeDef, PlantDefinition, RoleId, Seconds, SignalDef, StationDef } from './model';
+import { checkParts } from './parts';
 import { seeded } from './random';
 import { ROLES } from './roles';
 import { DOWN, type ActiveFault, type Alarm, type LogEntry, type SimEvent, type Simulation, type StationRun, type StationStatus, type Unit, type WorkOrder } from './state';
@@ -34,6 +35,37 @@ export function checkDefinition(def: PlantDefinition): string[] {
       for (const routine of equipment.routines ?? []) {
         if (!signals.has(routine.lowers.signal)) problems.push(`${station.id}/${equipment.id}: routine ${routine.id} lowers a signal its equipment does not have.`);
       }
+    }
+  }
+  problems.push(...checkMachines(def), ...checkParts(def));
+  return problems;
+}
+
+/** What is wrong with the machines' data sheets: a sheet must be findable by its tag and say where its machine is. */
+function checkMachines(def: PlantDefinition): string[] {
+  const problems: string[] = [];
+  const areas = new Set(def.areas.map(area => area.id));
+  const tags = new Set<string>();
+  for (const sheet of def.machines ?? []) {
+    if (tags.has(sheet.tag)) problems.push(`Two data sheets carry the tag ${sheet.tag}.`);
+    tags.add(sheet.tag);
+    if (!areas.has(sheet.area)) problems.push(`Data sheet ${sheet.tag} is in area "${sheet.area}", which the plant does not have.`);
+    if (!sheet.at.length && !sheet.outside) problems.push(`Data sheet ${sheet.tag} has no place in the plant and does not say why.`);
+    for (const place of sheet.at) {
+      if ('buffer' in place) {
+        if (!def.buffers.some(buffer => buffer.id === place.buffer)) problems.push(`Data sheet ${sheet.tag} names buffer "${place.buffer}", which the plant does not have.`);
+      } else if ('source' in place) {
+        if (!def.sources.some(source => source.id === place.source)) problems.push(`Data sheet ${sheet.tag} names source "${place.source}", which the plant does not have.`);
+      } else {
+        const station = def.stations.find(candidate => candidate.id === place.station);
+        if (!station) problems.push(`Data sheet ${sheet.tag} names station "${place.station}", which the plant does not have.`);
+        else if (place.equipment && !station.equipment.some(equipment => equipment.id === place.equipment)) {
+          problems.push(`Data sheet ${sheet.tag} names equipment "${place.equipment}", which station ${place.station} does not have.`);
+        }
+      }
+    }
+    for (const mode of sheet.failureModes) {
+      if (mode.reading && !mode.basis) problems.push(`Data sheet ${sheet.tag}: the limits of "${mode.name}" do not say what they rest on.`);
     }
   }
   return problems;
@@ -94,8 +126,37 @@ function unitNameFor(def: PlantDefinition, buffer: string): string {
   return def.buffers.find(candidate => candidate.id === buffer)?.name ?? buffer;
 }
 
+/** The names the units in a buffer can carry: what the stations filling it make, or what its sources deliver. */
+const namesIn = (def: PlantDefinition, buffer: string): string[] => [
+  ...def.stations.filter(station => station.output.buffer === buffer || station.reject === buffer).map(station => station.output.unitName),
+  ...def.sources.filter(source => source.into === buffer).map(source => source.unitName),
+  unitNameFor(def, buffer),
+];
+
+/** Whether a station makes one unit from one, so the unit keeps its number: Body 0042 is the same body in every shop. */
+function keepsNumber(def: PlantDefinition, station: StationDef): boolean {
+  const first = station.inputs[0];
+  const counted = (buffer: string) => def.buffers.find(candidate => candidate.id === buffer)?.measure === 'count';
+  return first !== undefined && first.take === 1 && station.output.make === 1 && counted(first.buffer) && counted(station.output.buffer);
+}
+
+function numberingOf(def: PlantDefinition): Map<string, string> {
+  const joined = new Map<string, string>();
+  const lead = (name: string): string => {
+    while (joined.has(name)) name = joined.get(name)!;
+    return name;
+  };
+  for (const station of def.stations.filter(candidate => keepsNumber(def, candidate))) {
+    for (const name of namesIn(def, station.inputs[0].buffer)) {
+      const [from, to] = [lead(name), lead(station.output.unitName)];
+      if (from !== to) joined.set(to, from);
+    }
+  }
+  return new Map([...joined.keys()].map(name => [name, lead(name)]));
+}
+
 function newUnit(sim: Simulation, name: string, quantity: number, from?: Unit[]): Unit {
-  const n = nextId(sim, `unit:${name}`);
+  const n = nextId(sim, `unit:${sim.numbering.get(name) ?? name}`);
   return {
     id: `${name}-${serial(n)}`,
     name: `${name} ${serial(n)}`,
@@ -164,7 +225,7 @@ export function createSimulation(def: PlantDefinition, options: SimulationOption
   const seed = options.seed ?? 1;
   const sim: Simulation = {
     def, seed, random: seeded(seed), now: 0, seq: 0, queue: [], buffers: {}, stations: {}, alarms: [], workOrders: [],
-    log: [], trends: {}, finished: [], counters: {}, simulated: new Set(options.simulated ?? ROLES),
+    log: [], trends: {}, finished: [], counters: {}, numbering: numberingOf(def), simulated: new Set(options.simulated ?? ROLES),
     crewTimes: { ...DEFAULT_CREW, ...def.crew }, planned: new Set(), lineDown: { seconds: 0, since: null },
   };
   for (const buffer of def.buffers) sim.buffers[buffer.id] = { id: buffer.id, units: [] };
@@ -415,14 +476,19 @@ function cycleEnd(sim: Simulation, id: string): void {
       if (sim.random.chance(rate)) unit.defects.push({ name, station: id, at: sim.now });
     }
     let to = def.output.buffer;
-    if (def.quality?.inspects && unit.defects.some(() => sim.random.chance(def.quality!.inspects!.detection))) {
+    const inspects = def.quality?.inspects;
+    const visible = inspects ? unit.defects.filter(defect => !inspects.finds || inspects.finds.includes(defect.name)) : [];
+    if (inspects && visible.some(() => sim.random.chance(inspects.detection))) {
       to = def.reject!;
       run.rejected += 1;
-      log(sim, { kind: 'reject', station: id, text: `${def.name} rejected ${unit.name}: ${unit.defects.map(defect => defect.name).join(', ')}.` });
+      log(sim, { kind: 'reject', station: id, text: `${def.name} rejected ${unit.name}: ${visible.map(defect => defect.name).join(', ')}.` });
+      // New defect objects, since the units cut from one batch share theirs.
+      unit.defects = unit.defects.map(defect => visible.includes(defect) ? { ...defect, markedBy: id } : defect);
     }
-    if (def.quality?.rework && unit.defects.length) {
-      log(sim, { kind: 'rework', station: id, text: `${def.name} reworked ${unit.name}: ${unit.defects.map(defect => defect.name).join(', ')} put right.` });
-      unit.defects = [];
+    const fixed = def.quality?.rework ? unit.defects.filter(defect => defect.markedBy) : [];
+    if (fixed.length) {
+      log(sim, { kind: 'rework', station: id, text: `${def.name} reworked ${unit.name}: ${fixed.map(defect => defect.name).join(', ')} put right.` });
+      unit.defects = unit.defects.filter(defect => !fixed.includes(defect));
       unit.reworked += 1;
       run.reworked += 1;
     }
@@ -452,9 +518,8 @@ function cycleEnd(sim: Simulation, id: string): void {
 function makeUnits(sim: Simulation, def: StationDef, inputs: Unit[]): Unit[] {
   const { buffer, make, unitName } = def.output;
   const first = inputs[0];
-  // One thing in, one thing out keeps its number through the line, so Body 0042 is the same body in every shop.
-  if (measureOf(sim, buffer) === 'count' && make === 1 && def.inputs[0]?.take === 1 && first && first.quantity === 1) {
-    const number = first.name.match(/(\d+)$/)?.[1] ?? serial(nextId(sim, `unit:${unitName}`));
+  const number = first?.name.match(/(\d+)$/)?.[1];
+  if (keepsNumber(sim.def, def) && number) {
     return [{
       ...first, id: `${unitName}-${number}`, name: `${unitName} ${number}`,
       defects: inputs.flatMap(unit => unit.defects), reworked: inputs.reduce((sum, unit) => sum + unit.reworked, 0),
