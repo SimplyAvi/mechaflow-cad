@@ -161,7 +161,8 @@ function cableLine(prep: Prepared, id: string, carry: Record<Carrier, Matrix4>):
   return kept && kept.length > 1 ? kept.map(item => moved(carry[item.carrier], item.at)) : null;
 }
 
-/** The device on the person with the joints at `joints`, the body moved by `move` for a posture. */
+/** The device carried with the body as `posed` has it: each part with the trunk, upper arm or forearm it is strapped to,
+ * each cable through its kept places on them. */
 function poseWith(prep: Prepared, posed: PosedBody): { carry: Record<Carrier, Matrix4>; parts: WornPart[]; armFrame: Matrix4 | null } {
   const now = carriersOf(posed, prep.side);
   const carry = { trunk: now.trunk.clone().multiply(prep.undo.trunk), upper: now.upper.clone().multiply(prep.undo.upper), fore: now.fore.clone().multiply(prep.undo.fore) };
