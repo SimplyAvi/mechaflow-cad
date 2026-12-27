@@ -1,10 +1,11 @@
 /* The plant floor from above as a flow: each station a box showing its state in words and icon, the buffers between
  * them with what they hold, and the shops they sit in, band under band where the plant is wider than the map. A
- * station is picked by clicking it or pressing Enter on it. */
+ * station with an open alarm carries its most urgent alarm's priority number in that priority's shape. A station is
+ * picked by clicking it or pressing Enter on it. */
 import type { KeyboardEvent } from 'react';
 import { level, measureUnits, sees, statusNames, type BufferDef, type RoleId, type Simulation, type StationDef } from '../sim';
 import { BAND_COLUMNS, layoutFloor } from './layout';
-import { STATUS_LOOK } from './look';
+import { PRIORITIES, PRIORITY_LOOK, priorityPath, STATUS_LOOK } from './look';
 
 const COLUMN = 182;
 const BOX_W = 138;
@@ -250,9 +251,12 @@ export function FloorMap({ sim, role, selected, onSelect }: Props) {
         const run = sim.stations[station.id];
         const look = STATUS_LOOK[run.status];
         const Icon = look.icon;
-        const alarms = sees(role, 'alarms') ? sim.alarms.filter(alarm => alarm.station === station.id && alarm.active).length : 0;
+        const open = sees(role, 'alarms') ? sim.alarms.filter(alarm => alarm.station === station.id && alarm.active) : [];
+        const urgent = PRIORITIES.find(priority => open.some(alarm => alarm.priority === priority));
+        const mark = urgent && PRIORITY_LOOK[urgent];
         return <g key={station.id} role="button" tabIndex={0} aria-pressed={selected === station.id}
-          aria-label={`${station.name}: ${statusNames[run.status]}`} className={`plant-station tone-${look.tone}${selected === station.id ? ' is-selected' : ''}`}
+          aria-label={`${station.name}: ${statusNames[run.status]}${mark ? `, alarm priority ${mark.number}, ${mark.label.toLowerCase()}` : ''}`}
+          className={`plant-station tone-${look.tone}${selected === station.id ? ' is-selected' : ''}`}
           onClick={() => onSelect(station.id)} onKeyDown={pick(station)}>
           <rect x={x} y={y} width={BOX_W} height={boxH} rx={6} />
           <foreignObject x={x + 10} y={y + 7} width={BOX_W - 18} height={twoLines ? 34 : 18}>
@@ -261,9 +265,9 @@ export function FloorMap({ sim, role, selected, onSelect }: Props) {
           <Icon x={x + 9} y={y + boxH - 42} width={16} height={16} className="plant-station-icon" aria-hidden="true" />
           <text x={x + 30} y={y + boxH - 29} className="plant-station-status">{look.label}</text>
           <text x={x + 10} y={y + boxH - 10} className="plant-station-count">{run.made} made{run.madeBad ? ` · ${run.madeBad} bad` : ''}</text>
-          {alarms > 0 && <g className="plant-station-alarm" aria-hidden="true">
-            <path d={`M${x + BOX_W - 14},${y - 8} l10,10 l-10,10 l-10,-10 z`} />
-            <text x={x + BOX_W - 14} y={y + 6} textAnchor="middle">{alarms}</text>
+          {urgent && mark && <g className={`plant-station-alarm priority-${urgent}`} aria-hidden="true">
+            <path d={priorityPath(mark.shape, x + BOX_W - 14, y + 2, 8)} />
+            <text x={x + BOX_W - 14} y={y + 6} textAnchor="middle">{mark.number}</text>
           </g>}
         </g>;
       })}

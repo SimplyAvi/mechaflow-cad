@@ -4,7 +4,7 @@ import {
   CircleDot, Circle, CircleArrowRight, TriangleAlert, OctagonX, Lock, Wrench, BadgeCheck, CirclePause, Clock,
   type LucideIcon,
 } from 'lucide-react';
-import type { StationStatus } from '../sim';
+import type { Alarm, StationStatus } from '../sim';
 
 export type Tone = 'normal' | 'waiting' | 'fault' | 'safety' | 'maintenance' | 'approval' | 'quality' | 'planned';
 
@@ -22,3 +22,24 @@ export const STATUS_LOOK: Readonly<Record<StationStatus, { icon: LucideIcon; ton
   routine: { icon: Clock, tone: 'planned', label: 'Routine' },
   'planned-stop': { icon: Clock, tone: 'planned', label: 'Planned stop' },
 };
+
+/** How each alarm priority looks, after ISA-101 and ISA-18.2: a number, 1 the most urgent, inside a shape of its own, so
+ * a priority reads by number and shape as well as by colour. */
+export const PRIORITY_LOOK: Readonly<Record<Alarm['priority'], { number: number; shape: 'square' | 'triangle' | 'diamond' | 'circle'; label: string }>> = {
+  critical: { number: 1, shape: 'square', label: 'Critical' },
+  high: { number: 2, shape: 'triangle', label: 'High' },
+  medium: { number: 3, shape: 'diamond', label: 'Medium' },
+  low: { number: 4, shape: 'circle', label: 'Low' },
+};
+
+export const PRIORITIES: readonly Alarm['priority'][] = ['critical', 'high', 'medium', 'low'];
+
+/** A priority's shape as an SVG path centred on (x, y), r across from the centre to a side. */
+export function priorityPath(shape: (typeof PRIORITY_LOOK)[Alarm['priority']]['shape'], x: number, y: number, r: number): string {
+  switch (shape) {
+    case 'square': return `M${x - r},${y - r} h${2 * r} v${2 * r} h${-2 * r} z`;
+    case 'triangle': return `M${x},${y - r * 1.25} L${x + r * 1.3},${y + r} L${x - r * 1.3},${y + r} z`;
+    case 'diamond': return `M${x},${y - r * 1.35} L${x + r * 1.35},${y} L${x},${y + r * 1.35} L${x - r * 1.35},${y} z`;
+    case 'circle': return `M${x - r},${y} a${r},${r} 0 1,0 ${2 * r},0 a${r},${r} 0 1,0 ${-2 * r},0`;
+  }
+}
