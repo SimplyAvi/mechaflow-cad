@@ -80,7 +80,7 @@ describe('the overview on the plant screen', () => {
     await user.click(screen.getByRole('radio', { name: 'Overview' }));
     expect(screen.getByRole('heading', { level: 2, name: 'Plant overview' })).toBeInTheDocument();
     expect(card('Energy and water')).toHaveTextContent('Mains water');
-    expect(screen.queryByRole('heading', { name: 'Shift figures' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Shift so far' })).toBeNull();
     await user.selectOptions(screen.getByLabelText('Acting as'), 'Inés Duarte, operator');
     expect(screen.queryByRole('heading', { level: 2, name: 'Plant overview' })).toBeNull();
     expect(screen.getByRole('radio', { name: 'Process flow' })).toBeChecked();

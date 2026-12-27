@@ -254,7 +254,7 @@ export const soapPlantShift: Journey = {
         await expect(await stationFact(page, 'PK-411 case packer (Case erector, case packer and case sealer)', 'PK-411 case packer', 'Made')).toHaveText('2399');
         await expect(await stationFact(page, 'PZ-413 Palletiser', 'PZ-413 palletiser', 'Made')).toHaveText('22');
         await expect(flow(page).getByRole('img', { name: '22 pallets finished' })).toBeVisible();
-        const figures = page.getByRole('region', { name: 'Shift figures' });
+        const figures = page.getByRole('region', { name: 'Shift so far' });
         await expect(figures).toContainText(/Pallets made\s*22/);
         await expect(figures).toContainText('24 planned by now');
       },

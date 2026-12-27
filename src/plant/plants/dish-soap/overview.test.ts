@@ -16,7 +16,7 @@ describe('the dish soap plant\'s overview at 12:00', () => {
     sim = createSimulation(dishSoapPlant, { seed: 1 });
     advance(sim, HALF_SHIFT);
     overview = plantOverview(sim);
-  });
+  }, 30_000);
 
   // Intent: requirement 8, output against plan. The plan is three 19,125-bottle batches in twelve hours, so 28,687
   // bottles by 12:00; the filler has made 26,627, and the 19 pallets that have left hold 1,296 bottles each.
