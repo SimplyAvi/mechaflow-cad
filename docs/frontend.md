@@ -302,7 +302,7 @@ End-to-end local smoke test:
 npm run smoke
 ```
 
-The smoke test chooses unused ports unless `MECHAFLOW_API_PORT` and `MECHAFLOW_FRONTEND_PORT` are set. It starts the mock backend, verifies `/health`, `/api/metadata`, and `/api/projects/sample/panel-data`, builds the frontend with `VITE_API_BASE_URL`, starts Vite preview, executes the built app in a browser-like DOM, verifies the default entry renders the 3D workspace, and verifies the classic cockpit it links to loaded project panel data from the configured backend.
+The smoke test chooses unused ports unless `MECHAFLOW_API_PORT` and `MECHAFLOW_FRONTEND_PORT` are set. It starts the mock backend, verifies `/health`, `/api/metadata`, and `/api/projects/sample/panel-data`, builds the frontend with `VITE_API_BASE_URL`, starts Vite preview, executes the built app in a browser-like DOM, verifies the default entry renders the 3D workspace, and verifies the classic cockpit it links to loaded project panel data from the configured backend. A termination signal to its process group stops the mock backend and preview it started as well (`tests/cancelled-run.test.mjs`).
 
 ## Backend contract mirrored by the frontend
 

@@ -5,6 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { JSDOM } from 'jsdom';
 import { stage } from './ci-stage.mjs';
+import './exit-on-term.mjs';
 import { parsePort, resolvePortPair } from './port-utils.mjs';
 
 const host = process.env.FRONTEND_HOST || process.env.BACKEND_HOST || process.env.MECHAFLOW_API_HOST || '127.0.0.1';
@@ -143,10 +144,12 @@ const openApp = async (html, url) => {
 };
 
 const shutdown = () => {
-  for (const child of children) {
+  for (const child of children.splice(0)) {
     terminate(child);
   }
 };
+// The servers lead process groups of their own, so a signal that ends this script does not reach them.
+process.on('exit', shutdown);
 
 try {
   console.log(`Smoke test using backend ${apiBaseUrl} and frontend ${frontendUrl}`);
