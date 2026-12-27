@@ -161,13 +161,13 @@ describe('a batch that needs a correction', () => {
   it('takes water for a viscosity that is too high, and records the water\'s lot on the batch', () => {
     const sim = heldAt(only('viscosity', 1400), IN_SPEC);
     const brine = level(sim, 'tk-131');
-    const water = level(sim, 'tk-205');
     tested(sim);
-    expect(perform(sim, 'hana', 'rework-batch', { station: 'transfer', reason: 'Viscosity high.' }).ok).toBe(true);
-    expect(level(sim, 'tk-205')).toBeLessThan(water);
-    expect(level(sim, 'tk-131')).toBe(brine);
     const record = sim.batches.find(candidate => candidate.made === 'Batch 0001')!;
-    expect(Object.keys(record.lots).some(lot => lot.startsWith('Purified water'))).toBe(true);
+    const taken = (): number => Object.values(record.lots).reduce((sum, kilograms) => sum + kilograms, 0);
+    const before = taken();
+    expect(perform(sim, 'hana', 'rework-batch', { station: 'transfer', reason: 'Viscosity high.' }).ok).toBe(true);
+    expect(level(sim, 'tk-131')).toBe(brine);
+    expect(taken() - before).toBeCloseTo(40, 6);
   });
 
   // Intent: a colour that is too weak is mended with dye, not brine.

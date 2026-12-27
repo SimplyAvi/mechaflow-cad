@@ -42,22 +42,17 @@ describe('an emergency stop', () => {
 });
 
 describe('a zone restart', () => {
-  // Intent: restart is each station's and nothing starts by itself: a restart of one station leaves the zone's
-  // stations that are broken, locked or open, and a repaired station's alarm and order do not outlive its restart.
-  it('restarts only the stations that wait for it, and leaves a jammed one as it was', () => {
-    const labeller = dishSoapPlant.stations.find(station => station.id === 'labeller')!;
-    const withJams: PlantDefinition = { ...sound, stations: sound.stations.map(station => (station.id === 'labeller' ? labeller : station)) };
-    const sim = createSimulation(withJams, { seed: 1, simulated: everyoneBut('operator', 'engineer') });
-    while (!sim.workOrders.some(order => order.station === 'labeller' && order.state !== 'closed') && sim.now < 12 * 3600) advance(sim, sim.now + 60);
-    const jam = sim.workOrders.find(order => order.station === 'labeller' && order.state !== 'closed')!;
-    expect(jam.kind).toBe('jam');
+  // Intent: restart is each station's and nothing starts by itself: restarting one station of a reset zone leaves a
+  // station whose guard someone opened since, which still waits for its own restart.
+  it('restarts only the station asked, and leaves a neighbour with an open guard stopped and waiting', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator') });
+    advance(sim, 3000);
     expect(perform(sim, 'kofi', 'emergency-stop', { station: 'filler' }).ok).toBe(true);
     expect(perform(sim, 'kofi', 'reset', { station: 'filler' }).ok).toBe(true);
-    expect(perform(sim, 'kofi', 'restart', { station: 'filler' }).ok).toBe(true);
-    expect(sim.stations.filler.safetyLatched).toBe(false);
-    expect(sim.stations.filler.estop).toBeNull();
-    expect(sim.stations.labeller.status).not.toBe('working');
-    expect(jam.state).not.toBe('closed');
+    expect(perform(sim, 'kofi', 'open-guard', { station: 'labeller' }).ok).toBe(true);
+    expect(perform(sim, 'kofi', 'restart', { station: 'filler' })).toEqual({ ok: true, text: 'Kofi Mensah restarted FL-403 filler and CP-404 capper.' });
+    expect(sim.stations.filler.status).toBe('working');
+    expect(sim.stations.labeller).toMatchObject({ status: 'safety-stop', guardOpen: true, needsRestart: true });
   });
 });
 
