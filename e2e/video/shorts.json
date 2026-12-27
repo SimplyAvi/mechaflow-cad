@@ -481,74 +481,233 @@
       }
     ]
   },
-  "car-plant-fault": {
-    "cover": { "step": "car-fault-send", "line": "The framing station's clamp failure, taken from its alarm to an approved restart by the people whose roles allow each step." },
+  "soap-machines": {
+    "cover": { "step": "soap-line", "line": "Every machine a dish soap plant needs, in the order the soap meets it, each with its own data sheet." },
     "steps": [
       {
-        "id": "car-fault-crew-off",
-        "title": "Only people answer it",
-        "narration": "This video follows one fault in the car plant, from its alarm to the restart. Usually a simulated crew answers each fault on its own. Here the crew's switched off, so nothing's put right until a person acts. The Acting as list switches between the people on this shift. Each person's role decides what they see, and which steps they can take.",
-        "expected": "The car plant opens at 06:00; Simulated crew on is pressed and reads Simulated crew off; Acting as reads Luis Romero, operator, and the next step is the operator's."
+        "id": "soap-open",
+        "title": "From the start screen to the soap plant",
+        "narration": "MechaFlow's start screen has a way into its plant simulation. Pick Plant simulation, then the dish soap plant. It makes dish soap in ten tonne batches, and fills half litre bottles, twelve to a case. It's all simulated, and nothing here moves a real machine.",
+        "expected": "The start screen's Plant simulation link opens the plant simulation, and the Dish soap plant link opens the soap plant at 06:00, its banner reading Makes dish soap in 10,000 kg batches and fills 500 mL bottles, 12 to a case, 108 cases to a pallet, beside Simulation only."
       },
       {
-        "id": "car-fault-stop",
-        "title": "The framing station stops",
-        "narration": "Run until something needs someone plays the shift, and stops when a step waits for a person. At twelve past six, the framing station stops with a clamp cylinder failure. It turns red on the map, with a two for a high priority alarm. The alarm list says what stopped, and that the response is to send a maintenance technician.",
-        "expected": "The clock stops at 06:12; Framing station reads stopped by a fault, alarm priority 2, high; alarm A-0001 is High, reads Framing gate, clamp cylinder failure, and its response is Send a maintenance technician to repair it."
+        "id": "soap-guide",
+        "title": "The guide and the stack lights",
+        "narration": "The guide along the top says what this view is for, what's going on now, and your next step. Every machine is drawn in grey, with a stack light where one lamp is lit. Green means running, amber needs attention, blue needs a person, and red is stopped. The legend under the drawing says the same, and how a tank shows what it holds.",
+        "expected": "The guide's three parts are pointed at in turn, then the legend under the drawing, which reads Stack light, top to bottom: red stopped or faulted, blue needs a person, amber needs attention, green running."
       },
       {
-        "id": "car-fault-cell",
-        "title": "What the alarm means",
-        "narration": "Luis Romero, one of the operators, opens the framing station's cell. The drawing marks gate B, the framing gate, as failed. The alarm response gives the likely cause, a failure that no reading warns of. If nobody acts, the stations before it block, and the ones after it starve. Each hour it stands, about sixty four bodies aren't made.",
-        "expected": "The Framing station's cell is open; its key reads B, Framing gate, failed with a clamp cylinder failure; the alarm response's likely cause is a failure no reading warns of, and if nobody acts the stations before it block, those after starve, and about 64 bodies an hour are not made."
+        "id": "soap-receiving",
+        "title": "Raw materials and purified water",
+        "narration": "The drawing puts every machine in the order the product meets it. Tankers unload into four bulk tanks of surfactants, acid and caustic soda. Smaller day tanks hold the fragrance, dye, preservative and citric acid. Water is filtered, softened, and sent through reverse osmosis and ultraviolet light. Then it's kept moving round a loop, ready for each batch.",
+        "expected": "The receiving and storage area and the purified water train are pointed at in the order the product meets them: the tanker bay, the four bulk tanks, the four day tanks, then the filter, softener, reverse osmosis, ultraviolet unit, purified water tank and loop pump."
       },
       {
-        "id": "car-fault-roles",
-        "title": "Who sees what",
-        "narration": "Not everyone sees the same cell. Acting as Ken Ito, the plant engineer, the welding robots' electrode cap reading appears, beside its normal band. Alex Morgan, the administrator, sees the same cell with no alarm and no readings. Instead, Alex keeps the list of people on shift, and what each role does. Back as Luis, the alarm's still waiting to be acknowledged.",
-        "expected": "As Ken Ito the cell's Readings list the 8 spot welding robots' electrode cap face diameter against its normal band of 6 to 7.4; as Alex Morgan it has no readings and no alarm response, and People lists who is on shift with what each role does; as Luis Romero the alarm is not acknowledged and its Acknowledge button is there."
+        "id": "soap-reactor",
+        "title": "The premix reactor and the main mixer",
+        "narration": "In processing, the premix reactor neutralises the acid with caustic soda, under cooling. The main mixer then makes each batch in ten phases, and names the one it's in. Click a machine, and its data sheet opens beside the drawing. The mixer holds twelve cubic metres, and takes about two and a half hours a batch.",
+        "expected": "M-321 main mixer's data sheet is open on the Machine tab, its capacity reading 12 m³ and about 2.5 hours a batch, after the reactor and the mixer's batch and phase note were pointed at."
       },
       {
-        "id": "car-fault-ack",
-        "title": "Luis acknowledges",
-        "narration": "Luis acknowledges the alarm, and the alarm response now says who did. Luis can't send a technician, though. That step waits beside the cell, with a button to act as Priya Nair, the team leader. Sam Ortiz, a maintenance technician, could take the job too.",
-        "expected": "The alarm reads Acknowledged by Luis Romero; Waiting for someone else lists Send a technician to Framing station (WO-0001) with Act as Priya Nair, team leader, and Act as Sam Ortiz, maintenance technician."
+        "id": "soap-sheet",
+        "title": "Everything on one data sheet",
+        "narration": "Scroll down, and the sheet keeps going. It lists what the mixer's made of, its drives and their power, and its instruments and interlocks. Each way it can fail names the reading that shows it, with its warning, alarm and trip levels. Then come its maintenance plan and its hazards. Each figure says where it comes from, and the plant's own choices are marked as estimates.",
+        "expected": "The mixer's data sheet scrolls from its capacity to its hazards, past its materials, drive and power, instruments and signals, interlocks, failure modes with their levels and sources, and maintenance plan."
       },
       {
-        "id": "car-fault-send",
-        "title": "Priya sends a technician",
-        "narration": "Acting as Priya Nair, the repair gets a level of its own, for work order one. Each step sits in the lane of the role that takes it, and the lit step is under way. Priya sends Sam Ortiz, one of four free technicians. Above, what's going on now says Sam's on the way, and there at sixteen past six.",
-        "expected": "Acting as Priya Nair, team leader, Repair WO-0001 is the open level, with Technician sent under way in the team leader's lane and four Send buttons; after Send Sam Ortiz, What is going on reads Sam Ortiz is on the way, there at 06:16."
+        "id": "soap-finishing",
+        "title": "Filtered, held and tested",
+        "narration": "A finished batch is pumped through a bag filter, and a vacuum deaerator takes the air out. Inline probes read its pH and viscosity. The batch is held until the quality lab releases it into the holding tanks. The lab checks the raw materials, the packaging and the water too. A rework tank takes back whatever has to be made again.",
+        "expected": "The transfer pump, bag filter, deaerator, inline probes and holding tanks are pointed at, then QC-371 quality lab's data sheet reads Checks raw materials, batches, packaging and water, and keeps retained samples, and the rework tank is pointed at last."
       },
       {
-        "id": "car-fault-lockout",
-        "title": "Sam locks out the cell",
-        "narration": "Running on, Sam reaches the station, and the next step waits for Sam alone. On the cell, only the person who puts a lock on can take it off. Acting as Sam Ortiz, the cell's locked out with Sam's own lock and tag. Sam tries to start it, to prove nothing can move.",
-        "expected": "The clock reads 06:16 and Lock out Framing station waits for Sam Ortiz; Locks on the cell says only the person who puts a lock on takes it off; acting as Sam Ortiz, Locks on the cell reads Sam Ortiz's lock and tag, on since 06:16, and Locked out is done by Sam Ortiz."
+        "id": "soap-line",
+        "title": "The packaging line",
+        "narration": "A feed pump sends the released soap to the packaging line. Empty bottles are stood up and blown clean with air, then filled and capped. The filler sets the line's pace, at a hundred and twenty bottles a minute. Each bottle is labelled, coded with its lot and date, weighed and checked by a camera. Good ones are packed twelve to a case, stacked on pallets, wrapped and labelled.",
+        "expected": "FL-403 filler's data sheet reads Rotary net-weight filler, 24 heads, 120 bottles a minute, and the packaging line's machines from the unscrambler to the pallet labeller are pointed at in order."
       },
       {
-        "id": "car-fault-repair",
-        "title": "The repair",
-        "narration": "Next, Sam starts the repair, which takes twenty five minutes. Sam bleeds the air and changes the clamp cylinder, then checks the clamp closes on its sensor. Running on to forty one past six, the repair's done. The cell's still locked out, though, until Sam takes the lock off.",
-        "expected": "Repaired reads Bleed the air; change the clamp cylinder; check the clamp closes on its sensor (25 min); after running on, the clock reads 06:41 and What is going on reads Framing station is locked out, Repaired; Sam Ortiz takes their lock off next."
+        "id": "soap-services",
+        "title": "Cleaning, wastewater and utilities",
+        "narration": "Below the line, a clean in place skid washes the vessels and their pipes without taking them apart. Wastewater is treated before it goes to the sewer. Compressed air, chilled glycol and hot water serve the whole plant. The power supply and the control system are drawn too, but they aren't simulated, and their sheets say so.",
+        "expected": "The cleaning skid, the wastewater plant and the three utilities are pointed at, and EL-731 electrical supply's data sheet reads Not simulated."
       },
       {
-        "id": "car-fault-test",
-        "title": "Lock off and a slow test",
-        "narration": "Before a restart, five things must be true, and this list ticks each one off. Sam takes the lock off once the tools are out and everyone's clear. Then Sam runs a test cycle at slow speed under power, and it works. With every sign-off ticked, the restart waits for a team leader or supervisor.",
-        "expected": "Before restart lists five sign-offs; after Sam Ortiz takes the lock off and tests, all five read yes, and Approve the restart of Framing station waits for a team leader or shift supervisor."
+        "id": "soap-station",
+        "title": "A machine's station",
+        "narration": "Each machine also belongs to a station, where the simulated work happens. The feed pump's station sends soap from the holding tanks to the filler, a hundred kilograms at a time. It shows what it makes, its cycle, and how much is left in the tanks. If something looks wrong, an operator says what, and calls maintenance from here. The station map draws the same stations as boxes on the plant floor.",
+        "expected": "The P-361 feed to the filler station panel shows Makes Soap at the filler, Cycle 58 s, the holding tanks at 7,900 of 31,050 kg, and Ask for help with Call maintenance; then the station map shows its 34 stations."
       },
       {
-        "id": "car-fault-approve",
-        "title": "Dana approves the restart",
-        "narration": "Acting as Dana Brooks, the shift supervisor, the restart's approved, and the framing station runs again. Each step now shows who took it, and when. The record keeps every entry with a name beside it. The stop cost twenty nine minutes, time for thirty one of its cycles.",
-        "expected": "Dana Brooks approves the restart; Restart approved is done by Dana Brooks and no step is under way; the Record's last entry is Restart approved, Dana Brooks; Cost of this stop reads 29 min stopped, time for 31 of its 56 s cycles."
+        "id": "soap-play",
+        "title": "Play the shift",
+        "narration": "Back on the process flow, press Play, and the shift runs at a minute a second. The clock moves, and soap moves along the dashed lines. Pause stops it all. In the next video, a machine starts to wear, and asks for maintenance.",
+        "expected": "The process flow is back, the clock has moved past 06:00 and stands still once paused, and Play is offered again."
+      }
+    ]
+  },
+  "soap-maintenance": {
+    "cover": { "step": "soap-alarm", "line": "A pump's bearing starts to wear, and the plant asks for a technician before it fails." },
+    "steps": [
+      {
+        "id": "soap-wear",
+        "title": "Run until something needs you",
+        "narration": "Here's the soap plant at six in the morning, the start of a twelve hour shift. You're acting as Inés, one of the operators. Press Run until something needs you. The plant runs on by itself, and stops at nineteen minutes past six.",
+        "expected": "The soap plant opens at 06:00 with Inés Duarte, operator, acting; Run until something needs you stops the clock at 06:19 with Acknowledge A-0001 at P-361 feed to the filler as the next step."
       },
       {
-        "id": "car-fault-timeline",
-        "title": "The stop on the timeline",
-        "narration": "Back on the whole plant, the shift timeline shows the stop as a box in the body shop's lane. The work order sits in the repairs lane, with the alarm below it. In the shift so far, mean repair reads twenty nine minutes for the one repair. Where the time went splits it into four minutes stopped by the fault, and twenty five in repair. Every step here waited for a person whose role allows it, and the record keeps who took each one.",
-        "expected": "The Shift timeline's Body shop lane holds Framing station stopped by a fault, then locked out, in repair and waiting for restart approval, 06:12 to 06:41, 29 min; Repairs holds WO-0001 and Alarms holds A-0001; Mean repair reads 29 min, 1 repair; Where the time went reads Framing station, in repair 25 min and stopped by a fault 4 min."
+        "id": "soap-first-sign",
+        "title": "The first sign",
+        "narration": "The pump that feeds the filler has turned amber. It still runs, but its bearing is wearing, and its vibration has just passed the warning level. The guide says a technician has been asked for, before it fails. Your next step is to acknowledge its alarm.",
+        "expected": "P-361's lamp is amber and its state reads working, with a maintenance warning; the guide reads Asked for before a failure; waiting for a technician to be sent."
+      },
+      {
+        "id": "soap-alarm",
+        "title": "The alarm",
+        "narration": "The alarm list sorts alarms by priority, and this one's low. It names the reading, 4.54 millimetres a second, against a warning at 4.5. Its response is to send a technician while the pump still runs, because at 8.9 it stops.",
+        "expected": "A-0001 is Low and reads Maintenance due soon: P-361 filler feed pump, bearing housing vibration 4.54 mm/s RMS (warning at 4.5, limit 8.9), with the response Send a technician while it still runs: it stops at 8.9 mm/s RMS."
+      },
+      {
+        "id": "soap-shelve",
+        "title": "Shelve, or acknowledge",
+        "narration": "An operator can shelve an alarm for a while, but only with a reason, and for two hours at most. A shelved alarm comes back by itself. Inés acknowledges this one instead. Acknowledged isn't repaired, so the pump stays amber until the work's done.",
+        "expected": "The shelve form asks for a reason and minutes, 120 at most, and is cancelled; A-0001 reads Acknowledged by Inés Duarte at 06:19, and P-361's lamp is still amber."
+      },
+      {
+        "id": "soap-readings",
+        "title": "What maintenance sees",
+        "narration": "Now act as Marta, a maintenance technician. Her Maintenance tab trends ninety three readings, and one is past a level. It's the pump's bearing vibration. Past the warning, the work can be planned. Past the alarm at 5.6, it's due now, and at its limit of 8.9 the pump fails.",
+        "expected": "Marta Lindqvist, maintenance technician, acts; the Maintenance tab reads 93 readings are trended. 1 is past a level, and the bearing housing vibration reads 4.54 mm/s RMS, Warning 4.5, Alarm 5.6, Limit 8.9, Past its warning level."
+      },
+      {
+        "id": "soap-planned",
+        "title": "Planned maintenance and the store",
+        "narration": "Below that, planned maintenance counts the hours or cycles each task has run since it was last done. The label heads' sensors are at ninety nine percent, so their calibration is nearly due. A due task raises a work order and an amber light, but no alarm. Last, the spare parts store has two bearing and seal sets.",
+        "expected": "The planned maintenance table lists Calibrate the sensors on the front and back label heads at 99% used, and the spare parts store lists 2 bearing and seal sets."
+      },
+      {
+        "id": "soap-work-order",
+        "title": "The work order",
+        "narration": "On the Work orders tab, the pump's work order was planned from the warning. It names the likely cause, wear in the bearing and timing gear, and the part it'll take from the store. Every repair goes through the same steps, from reported to restart approved. Marta takes this one herself.",
+        "expected": "WO-0001 reads Planned from a warning, P-361 filler feed pump: bearing and timing gear wear, and Spare part: bearing and seal set, 2 in the store, with its steps from Reported to Restart approved; Marta Lindqvist took WO-0001."
+      },
+      {
+        "id": "soap-called",
+        "title": "A sign a person notices",
+        "narration": "Not every sign comes from a sensor. As Inés again, open the mixer's station and ask for help. Pick what looks wrong, and say what you saw, here a knocking noise from the gearbox. Call maintenance, and it becomes a work order. Marta sees it on her list, called by Inés.",
+        "expected": "Inés Duarte called maintenance to A-321 agitator at M-321 main mixer with A knocking noise from the gearbox, and Marta Lindqvist's Work orders tab lists it as Called by Inés Duarte."
+      }
+    ]
+  },
+  "soap-people": {
+    "cover": { "step": "soap-handback", "line": "A repair under lockout, a batch held and reworked, and a guard stop, each step taken by the person whose step it is." },
+    "steps": [
+      {
+        "id": "soap-lockout",
+        "title": "Locked out before the work",
+        "narration": "Marta has taken the pump's work order. Run on, and she's on site, with her next step to lock the pump out. The pump stops, and its lamp turns red. The guide says it's locked out.",
+        "expected": "Marta Lindqvist locked out P-361 feed to the filler: its lamp is red and the guide's heading reads P-361 feed to the filler is locked out."
+      },
+      {
+        "id": "soap-lock-holds",
+        "title": "Nobody starts a locked machine",
+        "narration": "Switch to Inés, the operator, and open the pump's station. It says locked out, and there's no restart for her to press. Only the person whose lock is on can take it off.",
+        "expected": "As Inés Duarte, the P-361 station panel reads Locked out with no Restart button, and her next step offers nothing about the lock."
+      },
+      {
+        "id": "soap-repair",
+        "title": "Proved, found and repaired",
+        "narration": "Back as Marta, she proves zero energy, so the pump can't start and nothing stored is left. Then she finds the cause. The bearing has play, and its grease is dark. She starts the repair, which takes two hours. The work order ticks off each step as it's done.",
+        "expected": "Marta Lindqvist verified zero energy, found The bearing has play and its grease is dark, and started repairing P-361 filler feed pump (120 min); the pump is in repair and WO-0001 shows its steps."
+      },
+      {
+        "id": "soap-handback",
+        "title": "Handed back through three people",
+        "narration": "Run on, and two hours later the repair is done. Marta takes her lock off, and tests the pump, and it works. Its lamp turns blue, because it now waits for people. Inés signs it off as the operator. Then Owen, the shift supervisor, approves the restart, and the pump's green again.",
+        "expected": "Two hours on, Marta Lindqvist took the lock off and tested the pump, its lamp blue; Inés Duarte signed it off, Owen Clarke approved the restart, and the pump works with a green lamp."
+      },
+      {
+        "id": "soap-held",
+        "title": "A batch held for its test",
+        "narration": "Hana, the quality inspector, runs on to five past nine. The first batch is held at the transfer pump until it's tested, so its lamp is blue. She draws a sample, and sends it to the lab. The results take forty five minutes.",
+        "expected": "At 09:05 the heading reads P-322 transfer to holding is held for quality., its lamp is blue, and Hana Sato drew sample S-001 of Batch 0001 with results in 45 min."
+      },
+      {
+        "id": "soap-rework",
+        "title": "Failed, reworked and released",
+        "narration": "At ten to ten, she enters the lab's results, and the colour and fragrance fail. So the batch is reworked, with five kilograms of dye solution stirred in. A second sample passes every test. Hana releases the batch to the holding tanks, and the Quality tab records it, reworked once.",
+        "expected": "Batch 0001's colour and fragrance were outside the limits at 09:50, it was reworked with 5 kg of 1% dye solution, passed at 10:35 and was released; the Quality tab reads Released · reworked 1 time."
+      },
+      {
+        "id": "soap-guard",
+        "title": "A guard opened on the filler",
+        "narration": "Kofi, another operator, opens the guard on the filler. The filler and capper stop at once, with a red lamp and an alarm. Closing the guard doesn't start them, and resetting the stop doesn't either. They only run again when Kofi restarts them.",
+        "expected": "Kofi Mensah opened the guard at FL-403 filler and CP-404 capper and it went into a safety stop with a red lamp; after he closed the guard and reset it the lamp stayed red, and after his restart it is no longer red."
+      },
+      {
+        "id": "soap-bypass",
+        "title": "A bypass needs the supervisor",
+        "narration": "On the Safety tab, each zone has its emergency stop, and after a reset nothing starts by itself. Kofi can ask to bypass an interlock, for a short time and with a reason. It waits as a permit, and only the shift supervisor signs it. Owen signs it, then closes it again.",
+        "expected": "Kofi Mensah asked for an interlock bypass on the filler with a reason; the permit waited for a signature, Owen Clarke signed it, and closed it."
+      },
+      {
+        "id": "soap-log",
+        "title": "Everything in the shift log",
+        "narration": "Every act of the shift is in the shift log, newest first, with its time and who did it. The repair, the quality hold and the guard stop are all there. The next video reads the whole shift on one page, and hands it over.",
+        "expected": "Owen Clarke's Shift log tab lists the bypass at the top and, further down, Hana Sato's release of Batch 0001 and Owen Clarke's approval of the pump's restart."
+      }
+    ]
+  },
+  "soap-overview": {
+    "cover": { "step": "soap-oee", "line": "The supervisor reads the shift on one page, from bottles against plan to energy, and hands it over with a note." },
+    "steps": [
+      {
+        "id": "soap-roles",
+        "title": "Each role sees its own panels",
+        "narration": "It's twenty five to eleven, after the repair, the quality hold and the guard stop. Each person sees the panels their role needs. Operators get alarms, quality and safety. Technicians get the work orders and maintenance as well. The supervisor and the plant engineer also get a third drawing, the overview.",
+        "expected": "At 10:35 Inés Duarte is offered Alarms, Quality and Safety, Marta Lindqvist also Work orders and Maintenance, and Owen Clarke an Overview drawing beside Process flow and Station map."
+      },
+      {
+        "id": "soap-overview-open",
+        "title": "The shift on one page",
+        "narration": "Owen, the shift supervisor, opens the overview. It's the shift on one page, four hours and thirty five minutes in, to read from the top at handover. Up top, it says what needs attention, one spare part at its reorder level.",
+        "expected": "The overview reads The shift on one page at 10:35, 4 h 35 min in, and Needs attention: 1 spare part at or under the reorder level."
+      },
+      {
+        "id": "soap-output",
+        "title": "Made against the plan",
+        "narration": "The line has made fifteen thousand three hundred and seven bottles, against almost twenty two thousand planned by now. That's eleven pallets of the sixteen planned. The shift's one batch was reworked once, and then released.",
+        "expected": "Output against plan reads 15,307 bottles made of 21,914 planned by now, 11 of 16 planned pallets, and 1 made: 1 released with 1 reworked."
+      },
+      {
+        "id": "soap-oee",
+        "title": "OEE and its three parts",
+        "narration": "Overall equipment effectiveness is forty three percent. Availability is the weak part, at forty seven percent, with the line down for almost two and a half hours. Performance is ninety two percent of the ideal cycle. Quality is a hundred percent, every bottle right first time.",
+        "expected": "The OEE card reads 43% OEE, availability 47%, 2 h 26 min with the line down, performance 92% against a 648 s ideal cycle, and quality 100%."
+      },
+      {
+        "id": "soap-downtime",
+        "title": "Where the time went",
+        "narration": "Downtime is split by cause. The pump's repair is two hours of planned maintenance, and the quality hold is an hour and a half. Split by machine, each name opens its station. So Owen can go straight to the feed pump.",
+        "expected": "Downtime by cause lists Planned maintenance 2 h and Quality hold 1 h 30 min, and Downtime by machine's P-361 feed to the filler opens that station's panel."
+      },
+      {
+        "id": "soap-resources",
+        "title": "Alarms, the store and energy",
+        "narration": "Further down are the alarms raised this shift, and the open work orders, none now. The pump's repair took a bearing set, which left one in the store, so two more are on order. Energy and water are metered too. The shift has used three hundred and fifty three kilowatt hours of electricity so far.",
+        "expected": "Open work orders reads 0 open, Spare parts lists Bearing and seal set with 1 in the store and 2 on order, and Energy and water lists Electricity 353 kWh."
+      },
+      {
+        "id": "soap-handover",
+        "title": "Hand the shift over",
+        "narration": "Last comes the handover. It says nothing is left open, no lock, bypass, hold or permit. Owen writes a note for the next shift, and hands it over. It goes into the shift log, with the pallets, the OEE and his note.",
+        "expected": "The handover reads Nothing is left open, then Handed over at 10:35 by Owen Clarke, and its latest log entry reads Owen Clarke handed the shift over: 11 pallets made of 16 planned, OEE 43%, with the note."
+      },
+      {
+        "id": "soap-shift-log",
+        "title": "The whole shift log",
+        "narration": "Open the whole shift log, and every act of the shift is there, newest first. The handover is at the top, and the pump's restart is further down. The simulation is seeded, so the same seed plays the same shift again.",
+        "expected": "The Shift log tab is open with Owen Clarke handed the shift over at the top, Owen Clarke approved the restart of P-361 feed to the filler further down, and the seed field beside Same seed, same shift."
       }
     ]
   }

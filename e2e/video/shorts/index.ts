@@ -8,8 +8,16 @@ import { handAssist } from './hand-assist';
 import { handReadout } from './hand-readout';
 import { hipsAssist } from './hips-assist';
 import { hollowLinks } from './hollow-links';
+import { soapMachines } from './soap-machines';
+import { soapMaintenance } from './soap-maintenance';
+import { soapOverview } from './soap-overview';
+import { soapPeople } from './soap-people';
 
-export const shorts: Record<string, Actions> = { 'hollow-links': hollowLinks, 'hand-assist': handAssist, 'hand-readout': handReadout, 'arm-standard': armStandard, 'hips-assist': hipsAssist, 'car-plant-shops': carPlantShops, 'car-plant-cells': carPlantCells, 'car-plant-fault': carPlantFault };
+export const shorts: Record<string, Actions> = {
+  'hollow-links': hollowLinks, 'hand-assist': handAssist, 'hand-readout': handReadout, 'arm-standard': armStandard, 'hips-assist': hipsAssist,
+  'car-plant-shops': carPlantShops, 'car-plant-cells': carPlantCells,
+  'soap-machines': soapMachines, 'soap-maintenance': soapMaintenance, 'soap-people': soapPeople, 'soap-overview': soapOverview,
+};
 
 /** Which shorts to film: all of them, or the comma-separated slugs in VIDEO_SHORTS. */
 export const wantedShorts = (requested = process.env.VIDEO_SHORTS): string[] => {
