@@ -11,7 +11,10 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
+import shlex
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -660,3 +663,43 @@ def test_the_version_is_read_from_the_tool_itself() -> None:
     if have_solvers:
         for tool in tools.solver_status().tools:
             assert tool.version and tool.version[0].isdigit()
+
+
+def slow_first_launch(folder: Path, command: str) -> str:
+    """Puts ``command`` in ``folder`` as an Intel build is on Apple Silicon: its first launch takes far longer than
+    the version read waits, while Rosetta translates it, and every launch after it answers at once."""
+    real = shutil.which(command)
+    assert real, f"{command} is not on PATH"
+    program = folder / command
+    program.write_text(
+        "#!/bin/sh\n"
+        f"mkdir {shlex.quote(str(folder / (command + '.launched')))} 2>/dev/null && exec sleep 600\n"
+        f'exec {shlex.quote(real)} "$@"\n'
+    )
+    program.chmod(0o755)
+    return real
+
+
+@needs_solvers
+def test_a_solve_after_a_slow_first_launch_names_the_real_versions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The bug fixed: a version read cut off by a slow first launch was kept, so every later solve said unknown."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    calculix = next(command for command in ("ccx", "calculix") if shutil.which(command))
+    real = {"Gmsh": slow_first_launch(folder, "gmsh"), "CalculiX": slow_first_launch(folder, calculix)}
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+    # Long enough for a launch that answers at once on a busy runner, short enough to keep the test quick.
+    monkeypatch.setattr(tools, "VERSION_TIMEOUT_S", 3)
+    api = client(tmp_path)
+
+    first = api.get("/api/solver/status").json()
+    assert [(tool["name"], tool["available"], tool["version"]) for tool in first["tools"]] == [
+        ("Gmsh", True, None), ("CalculiX", True, None)
+    ]
+
+    result = solved(api, request([load("force", [0, 0, -10], FREE_END)]))
+    named = {"Gmsh": result["mesher_version"], "CalculiX": result["solver_version"]}
+    for name, version in named.items():
+        said = subprocess.run([real[name], tools.VERSION_ARGUMENT[name]], capture_output=True, text=True, timeout=60, check=False)
+        assert version in re.findall(r"\d+(?:\.\d+)+", said.stdout + said.stderr), (name, version)
+    assert {tool["name"]: tool["version"] for tool in api.get("/api/solver/status").json()["tools"]} == named
