@@ -3,7 +3,7 @@
  * permits, bypasses and spill response follow the order the design gives (docs/dish-soap-plant.md, "Safety" and
  * "People in the loop"); each role does only its own part and is told whom to ask. Expected values are typed here. */
 import { describe, expect, it } from 'vitest';
-import { advance, causeTime, createSimulation, materialBalance, perform, ROLES, type PlantDefinition, type RoleId, type Simulation } from '../../sim';
+import { advance, causeTime, createSimulation, materialBalance, pendingSteps, perform, ROLES, type PlantDefinition, type RoleId, type Simulation } from '../../sim';
 import { dishSoapPlant } from './index';
 
 const everyoneBut = (...roles: RoleId[]): RoleId[] => ROLES.filter(role => !roles.includes(role));
@@ -204,6 +204,39 @@ describe('a permit that lapsed', () => {
     expect(perform(sim, 'marta', 'request-permit', { station: 'reactor', workOrder: 'WO-0001' }).ok).toBe(true);
     expect(perform(sim, 'owen', 'issue-permit', { station: 'reactor', permit: 'P-002' }).ok).toBe(true);
     expect(perform(sim, 'marta', 'lock', { station: 'reactor', workOrder: 'WO-0001' }).ok).toBe(true);
+  });
+
+  // Intent: a permit holds for the whole job: it cannot be closed while the repair goes on, and once it has run out
+  // after the lockout, nobody verifies zero energy, finds the cause or repairs under it until a new one is signed.
+  it('stops each later step once it has run out, and cannot be closed during the repair', () => {
+    const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: everyoneBut('operator', 'engineer', 'supervisor', 'maintenance') });
+    advance(sim, 1000);
+    const order = { station: 'reactor', workOrder: 'WO-0001' };
+    expect(perform(sim, 'lucia', 'inject-fault', { station: 'reactor', equipment: 'a-311', mode: 'agitator-motor-overload' }).ok).toBe(true);
+    expect(perform(sim, 'owen', 'dispatch', { ...order, technician: 'marta' }).ok).toBe(true);
+    advance(sim, sim.now + 1800);
+    expect(perform(sim, 'marta', 'wear-ppe', { station: 'reactor' }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'request-permit', order).ok).toBe(true);
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'reactor', permit: 'P-001' }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'lock', order).ok).toBe(true);
+    advance(sim, sim.now + 121 * 60);
+    const lapsed = { ok: false, reason: 'this is confined space entry and its permit is no longer in force: ask for a new one and have the shift supervisor sign it before going on.' };
+    expect(perform(sim, 'marta', 'try-start', order)).toEqual(lapsed);
+    expect(pendingSteps(sim).filter(step => step.target.workOrder === 'WO-0001').map(step => step.action)).toEqual(['request-permit']);
+    expect(perform(sim, 'marta', 'request-permit', order).ok).toBe(true);
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'reactor', permit: 'P-002' }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'try-start', order).ok).toBe(true);
+    advance(sim, sim.now + 121 * 60);
+    expect(perform(sim, 'marta', 'find-cause', order)).toEqual(lapsed);
+    expect(perform(sim, 'marta', 'request-permit', order).ok).toBe(true);
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'reactor', permit: 'P-003' }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'find-cause', order).ok).toBe(true);
+    advance(sim, sim.now + 121 * 60);
+    expect(perform(sim, 'marta', 'repair', order)).toEqual(lapsed);
+    expect(perform(sim, 'marta', 'request-permit', order).ok).toBe(true);
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'reactor', permit: 'P-004' }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'repair', order).ok).toBe(true);
+    expect(perform(sim, 'marta', 'close-permit', { station: 'reactor', permit: 'P-004' })).toEqual({ ok: false, reason: 'WO-0001 is not finished: close P-004 once the work is done and everyone is out.' });
   });
 });
 

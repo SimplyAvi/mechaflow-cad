@@ -90,6 +90,13 @@ function done(sim: Simulation, person: PersonDef, target: Target, text: string):
 
 const name = (sim: Simulation, station: string): string => stationDef(sim, station).name;
 
+/** Why work under a permit may not go on: the permit it needs is not signed, was closed or has run out. */
+function permitLapsed(sim: Simulation, order: WorkOrder): string | null {
+  const def = permitDefFor(sim, order.station, order.equipment);
+  if (!def || permitFor(sim, order)) return null;
+  return `this is ${def.name.toLowerCase()} and its permit is no longer in force: ask for a new one and have the shift supervisor sign it before going on.`;
+}
+
 /** Does what a person asks, or says why not. Nothing changes on a refusal but the log. */
 export function act(sim: Simulation, personId: string, action: ActionId, target: Target): Outcome {
   const person = personOf(sim, personId);
@@ -271,6 +278,8 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     if (order.assignee !== person.id) return refuse(sim, person, target, `${order.id} is not yours.`);
     if (!run.locks.some(lock => lock.person === person.id)) return refuse(sim, person, target, 'put your own lock on first, then try to start it.');
     if (repairStage(sim, order) !== 'try-start') return refuse(sim, person, target, `${order.id} does not wait for that check.`);
+    const lapsedTry = permitLapsed(sim, order);
+    if (lapsedTry) return refuse(sim, person, target, lapsedTry);
     order.state = 'zero-energy';
     order.history.push({ at: sim.now, text: 'Zero energy verified: tried to start it and nothing moved; pressure, heat and stored motion released.', person: person.id });
     return done(sim, person, target, `verified zero energy at ${name(sim, target.station)}: it does not start, and nothing stored is left.`);
@@ -282,6 +291,8 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     if (order.assignee !== person.id) return refuse(sim, person, target, `${order.id} is not yours.`);
     if (order.state === 'locked-out' && sim.def.repairChecks?.zeroEnergy) return refuse(sim, person, target, 'verify zero energy first: nobody reaches into a machine that was only locked.');
     if (repairStage(sim, order) !== 'find-cause') return refuse(sim, person, target, `${order.id} does not wait for its cause.`);
+    const lapsedFind = permitLapsed(sim, order);
+    if (lapsedFind) return refuse(sim, person, target, lapsedFind);
     const work = workOf(sim, order);
     order.state = 'diagnosed';
     const part = work.part ? spareDef(sim, work.part) : undefined;
@@ -305,6 +316,8 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     if (stage === 'find-cause') return refuse(sim, person, target, 'find the cause first, so the repair puts the right thing right.');
     if (stage !== 'repair' && order.state !== 'on-site') return refuse(sim, person, target, `${order.id} is not ready to repair.`);
     if (run.repair) return refuse(sim, person, target, `${personOf(sim, run.repair.person).name} is repairing ${name(sim, order.station)} now; start once that repair is done.`);
+    const lapsedRepair = permitLapsed(sim, order);
+    if (lapsedRepair) return refuse(sim, person, target, lapsedRepair);
     if (!takePart(sim, order, person.id)) {
       const part = spareDef(sim, mode.repair.part!);
       const arrives = arrivalOf(sim, part.id);
@@ -630,6 +643,15 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
       continue;
     }
     const technician = order.assignee ?? undefined;
+    /** A permit the work needs and has not in force, run out included: asking for it and signing it come first. */
+    const permitWaits = (): boolean => {
+      const permitDef = permitDefFor(sim, order.station, order.equipment);
+      if (!permitDef || permitFor(sim, order)) return false;
+      const asked = openPermit(sim, order);
+      if (!asked) steps.push({ action: 'request-permit', target, roles: ['maintenance'], person: technician, text: `Ask for a ${permitDef.name.toLowerCase()} permit for ${station}`, after: 60 });
+      else if (!asked.issuedBy) steps.push({ action: 'issue-permit', target: { ...target, permit: asked.id }, roles: rolesFor('issue-permit'), text: `Sign permit ${asked.id} for ${station}`, after: times.approve });
+      return true;
+    };
     switch (order.state) {
       case 'requested':
         steps.push({
@@ -638,20 +660,14 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
           after: order.kind !== 'corrective' && !order.urgent ? Math.max(times.dispatch, order.createdAt + (times.planned ?? 0) - sim.now) : times.dispatch,
         });
         break;
-      case 'on-site': {
-        const permitDef = permitDefFor(sim, order.station, order.equipment);
-        const asked = openPermit(sim, order);
-        if (permitDef && !permitFor(sim, order)) {
-          if (!asked) steps.push({ action: 'request-permit', target, roles: ['maintenance'], person: technician, text: `Ask for a ${permitDef.name.toLowerCase()} permit for ${station}`, after: 60 });
-          else if (!asked.issuedBy) steps.push({ action: 'issue-permit', target: { ...target, permit: asked.id }, roles: rolesFor('issue-permit'), text: `Sign permit ${asked.id} for ${station}`, after: times.approve });
-          break;
-        }
+      case 'on-site':
+        if (permitWaits()) break;
         if (run.cycleEndsAt === null) steps.push({ action: 'lock', target, roles: ['maintenance'], person: technician, text: `Lock out ${station}`, after: times.lockout });
         break;
-      }
       case 'locked-out':
       case 'zero-energy':
       case 'diagnosed': {
+        if (permitWaits()) break;
         const stage = repairStage(sim, order);
         if (stage === 'try-start') steps.push({ action: 'try-start', target, roles: ['maintenance'], person: technician, text: `Verify zero energy at ${station}`, after: 60 });
         else if (stage === 'find-cause') steps.push({ action: 'find-cause', target, roles: ['maintenance'], person: technician, text: `Find the cause at ${station}`, after: 300 });

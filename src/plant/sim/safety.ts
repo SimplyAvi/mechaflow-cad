@@ -137,7 +137,7 @@ export function issuePermit(sim: Simulation, person: PersonDef, permitId: string
   return { ok: true, text: `signed ${permit.id}, the ${def.name.toLowerCase()} permit for ${name(sim, permit.station)}, for ${def.minutes} minutes after checking: ${list(def.checks)}.` };
 }
 
-const BEFORE_REPAIR_ENDS = ['requested', 'assigned', 'on-site', 'locked-out', 'zero-energy', 'diagnosed'];
+const BEFORE_REPAIR_ENDS = ['requested', 'assigned', 'on-site', 'locked-out', 'zero-energy', 'diagnosed', 'in-repair'];
 
 export function closePermit(sim: Simulation, person: PersonDef, permitId: string | undefined): Outcome {
   const permit = sim.safety.permits.find(candidate => candidate.id === permitId);
