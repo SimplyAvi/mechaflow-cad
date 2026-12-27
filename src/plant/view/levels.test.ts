@@ -29,7 +29,7 @@ describe('a shop level', () => {
     expect(shop.stations.map(station => station.id)).toEqual(['underbody', 'sides', 'framing', 'respot', 'closures', 'inspection', 'rework']);
   });
 
-  // Intent: option A's line view says in words that a stop spreads both ways: the stations before it block once the
+  // Intent: the shop's line says in words that a stop spreads both ways: the stations before it block once the
   // buffers between fill, and the ones after it starve. Half an hour after the framing gate fails, with nobody acting,
   // the underbody and body side conveyors (4 bodies each) are full and the three conveyors after framing (3 each) are
   // empty. The rework booth waits only for rejects, so the stop does not explain it.
@@ -79,7 +79,7 @@ describe('a shop level', () => {
 });
 
 describe('a cell level', () => {
-  // Intent: option A's cell drawing marks the robots and machines by group and the group that failed. The framing
+  // Intent: the cell drawing marks the robots and machines by group and the group that failed. The framing
   // station has 8 spot welding robots around its gate, and its scripted failure is the gate's clamp cylinder.
   it('groups the framing cell\'s robots and machines and marks the failed gate', () => {
     const sim = afterFramingFault();
@@ -109,7 +109,7 @@ describe('a cell level', () => {
     return sim;
   };
 
-  // Intent: option A lists a cell's readings against their normal band and marks a part wearing before its alarm.
+  // Intent: the cell lists its readings against their normal band and marks a part wearing once it passes its warning.
   // The respot line's caps were last changed late in the shift before (6.85 mm against a fresh 6 and a limit of 8),
   // so they pass their warning level of 7.4 mm early in this one and its robots read as worn.
   it('marks a group worn once its reading passes its warning level', () => {
@@ -120,9 +120,9 @@ describe('a cell level', () => {
     expect(cellGroups(sim, 'respot').map(group => group.state)).toEqual(['worn']);
   });
 
-  // Intent: a part that asked for maintenance stays marked until it is put right. Fault found on the cell level:
-  // tip dressing takes half a millimetre off the respot caps every ten bodies, so two minutes after their warning the
-  // reading was back under 7.4 mm and the drawing said "No fault" beside the open warning.
+  // Intent: a part that asked for maintenance stays marked until it is put right. Tip dressing takes half a millimetre
+  // off the respot caps every ten bodies, so two minutes after their warning the reading is back under 7.4 mm while
+  // the warning stays open.
   it('keeps a group worn after a routine brings its reading back under the warning level', () => {
     const sim = atWarning('respot');
     advance(sim, sim.now + 2 * 60);
@@ -132,7 +132,7 @@ describe('a cell level', () => {
     expect(cellGroups(sim, 'respot').map(group => group.state)).toEqual(['worn']);
   });
 
-  // Intent: option A shows the reading that leads to trouble first. The differential line lists its lathes' tool
+  // Intent: the cell shows the reading that leads to trouble first. The differential line lists its lathes' tool
   // wear before its backlash probe's drift; when the probe's drift passes its warning level (8 of a limit of 12 µm)
   // the lathes' tools, though further through their life, are short of their warning level of 85%, so the probe leads.
   it('puts a reading past its warning level first, whichever machine it is on', () => {
@@ -145,7 +145,7 @@ describe('a cell level', () => {
 });
 
 describe('an alarm\'s meaning', () => {
-  // Intent: option A's alarm response gives the likely cause and what happens if nobody acts, after ISA-18.2's
+  // Intent: the cell's alarm response gives the likely cause and what happens if nobody acts, after ISA-18.2's
   // alarm rationalisation. The framing gate's clamp cylinder fails without warning; the framing station makes a
   // body every 56 s, so each hour it stands about 64 bodies are not made there.
   it('gives the framing fault\'s cause and what a stop costs each hour', () => {

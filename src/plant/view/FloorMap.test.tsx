@@ -182,9 +182,9 @@ describe('the floor map of the whole car plant', () => {
 });
 
 describe('one shop\'s line', () => {
-  // Intent: the approved plant screen (option A) opens a shop's line from the plant map, drawing only that shop's
-  // stations. What reaches the body shop from the press shop and its suppliers comes in from outside the line, and
-  // the bodies it makes for the paint shop wait under the station that makes them.
+  // Intent: a shop's level draws its line on its own, with only that shop's stations. What reaches the body shop from
+  // the press shop and its suppliers comes in from outside the line, and the bodies it makes for the paint shop wait
+  // under the station that makes them.
   it('draws the body shop\'s stations alone, with what comes in from other shops and what it sends on', () => {
     const { container } = render(<FloorMap sim={createSimulation(carPlant, { seed: 7 })} role="operator" selected={null} onSelect={() => undefined} area="body" />);
     expect(container.querySelector('figure')!.getAttribute('aria-label')).toBe('Body shop line');
