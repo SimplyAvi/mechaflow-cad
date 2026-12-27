@@ -61,6 +61,14 @@ describe('the floor map', () => {
     expect(markers(warned, 'operator').find(marker => marker.priority === 'priority-low')).toMatchObject({ number: '4' });
     expect(markers(warned, 'operator').find(marker => marker.priority === 'priority-low')!.station)
       .toMatch(new RegExp(`^${carPlant.stations.find(station => station.id === low.station)!.name}: .*, alarm priority 4, low$`));
+
+    // The respot line's wear warning stays open when a weld gun servo fault, high, stops it: the high one is shown.
+    expect(low.station).toBe('respot');
+    expect(perform(warned, 'ken', 'inject-fault', { station: 'respot', equipment: 'welders', mode: 'gun-servo' }).ok).toBe(true);
+    expect(low.active).toBe(true);
+    expect(markers(warned, 'operator').filter(marker => marker.station!.startsWith('Respot line:'))).toEqual([
+      { station: 'Respot line: stopped by a fault, alarm priority 2, high', number: '2', priority: 'priority-high' },
+    ]);
   });
 });
 
