@@ -141,10 +141,13 @@ export function signOffsOf(sim: Simulation, order: WorkOrder): SignOff[] {
   ];
 }
 
-/** How long the station has been stopped for this work, and how many of its cycles that time would have run. */
+/** How long the station has been stopped for this work, and how many of its cycles that time would have run; none
+ * while it still runs. A planned repair's stop is set when its technician arrives, at the end of the cycle under way,
+ * so it can lie up to a cycle ahead. */
 export function stopOf(sim: Simulation, order: WorkOrder): { seconds: number; cycles: number } | null {
-  if (order.stoppedAt === null) return null;
-  const seconds = (order.closedAt ?? sim.now) - order.stoppedAt;
+  const end = order.closedAt ?? sim.now;
+  if (order.stoppedAt === null || end < order.stoppedAt) return null;
+  const seconds = end - order.stoppedAt;
   const cycle = sim.def.stations.find(station => station.id === order.station)!.cycleSeconds;
   return { seconds, cycles: Math.floor(seconds / cycle) };
 }

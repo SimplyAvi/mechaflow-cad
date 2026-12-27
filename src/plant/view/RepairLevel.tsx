@@ -157,7 +157,7 @@ function StopCost({ sim, order }: { sim: Simulation; order: WorkOrder }) {
     <h2>Cost of this stop <span className="plant-muted">simulated</span></h2>
     {stop
       ? <p><strong>{span(stop.seconds)}</strong> stopped{order.state === 'closed' ? '' : ' so far'}, time for {stop.cycles} of its {cycle} s cycles.</p>
-      : <p>Still running: it stops for the repair once the technician arrives.</p>}
+      : <p>Still running: it stops for the repair once the technician is there and the cycle under way ends.</p>}
   </section>;
 }
 

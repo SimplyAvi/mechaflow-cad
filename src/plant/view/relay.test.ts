@@ -88,6 +88,20 @@ describe('a repair as a relay between roles', () => {
     expect(stopOf(sim, framingOrder(sim))).toEqual({ seconds: 1741, cycles: 31 });
   });
 
+  // Intent: the cost of a stop is never shown before the station stops. A planned repair's technician reaches the Respot
+  // line at 1384 s, while a 55-second cycle runs on to 1393 s, when the station stops for the repair.
+  it('shows no stop for a planned repair until the cycle under way ends', () => {
+    const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+    expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
+    const caps = sim.workOrders.find(order => order.mode === 'cap-wear')!;
+    expect(perform(sim, 'priya', 'dispatch', { station: 'respot', workOrder: caps.id, technician: 'sam' }).ok).toBe(true);
+    expect(runUntil(sim, () => caps.state === 'on-site', sim.now + 600)).toBe(true);
+    expect([sim.now, caps.stoppedAt]).toEqual([1384, 1393]);
+    expect(stopOf(sim, caps)).toBeNull();
+    advance(sim, 1393 + 110);
+    expect(stopOf(sim, caps)).toEqual({ seconds: 110, cycles: 2 });
+  });
+
   // Intent: a jam is the operator's relay: guard open, cleared, guard shut, reset and restarted at the cell.
   it('gives a press line jam to the operator, starting with the guard', () => {
     const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
