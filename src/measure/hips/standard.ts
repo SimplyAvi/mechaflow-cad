@@ -142,6 +142,8 @@ type Made = Pick<StepDesign, 'decided' | 'tables' | 'why'>;
 
 function madeFor(id: StepId, d: HipsDesign): Made {
   const { wearer, levers, cords, efforts } = d;
+  // Whether the wearer may sit hooked on a while: no strap presses over what is worn all day, seated upright.
+  const seatedKPa = Math.max(...d.fitting.map(p => p.seatedKPa ?? 0)), sitsHookedOn = seatedKPa <= ALL_DAY_KPA;
   switch (id) {
     case 'body': return {
       decided: [
@@ -167,7 +169,9 @@ function madeFor(id: StepId, d: HipsDesign): Made {
         { label: 'Knee arc’s top, seated', value: mm(d.room.tableMm) },
         { label: 'Across the hip frames', value: mm(d.room.widthMm) },
         { label: 'Suit mass', value: text(kg(d.massKg)) },
-        { label: 'Sitting hooked on', value: text(`As long as the wearer likes: every strap presses under ${ALL_DAY_KPA} kPa seated upright`) },
+        { label: 'Sitting hooked on', value: text(sitsHookedOn
+          ? `As long as the wearer likes: no strap presses over ${ALL_DAY_KPA} kPa seated upright`
+          : 'Only to stand up, or just after sitting down; to sit a while, the wearer pulls the tabs') },
       ],
       tables: [
         { caption: 'Where each piece sits, out of the way', columns: ['Does', 'Sits'], rows: d.fitting.map(p => ({ label: p.name, cells: [text(p.role), text(p.where)] })) },
@@ -182,7 +186,7 @@ function madeFor(id: StepId, d: HipsDesign): Made {
           rows: d.fitting.filter(p => p.seatedN !== null).map(p => ({ label: p.name, cells: [
             text(n(p.seatedN!)),
             text(p.seatedKPa === null ? 'On the shoulders' : `${p.seatedKPa.toFixed(1)} kPa`),
-            text(p.seatedKPa === null ? 'Not worked' : p.seatedKPa <= ALL_DAY_KPA ? `Under ${ALL_DAY_KPA} kPa` : `Over ${ALL_DAY_KPA} kPa`),
+            text(p.seatedKPa === null ? 'Not worked' : p.seatedKPa <= ALL_DAY_KPA ? `Within ${ALL_DAY_KPA} kPa` : `Over ${ALL_DAY_KPA} kPa`),
           ] })),
         },
         { caption: 'The suit’s mass', columns: ['Mass', 'From'], rows: d.parts.map(p => ({ label: p.name, cells: [text(`${p.grams} g`), text(p.basis)] })) },
@@ -191,7 +195,9 @@ function madeFor(id: StepId, d: HipsDesign): Made {
         'Nothing is on the front of the thighs or the knees, where the hands push to stand up, and nothing is under the seat or the buttocks. The arms and the hands are free: the harness sits below the armpits.',
         'The hip frames and the knee frames ride beside the joints, hinged at them, so they bend with the legs and fit between a chair’s arms and under a table.',
         'There is no motor and no battery for power. The only battery is the monitor’s coin cell, which drives nothing.',
-        `Sitting upright hooked on, the cords hang ${n(2 * d.pulls.seated)} on the shoulders and the straps press at most ${Math.max(...d.fitting.map(p => p.seatedKPa ?? 0)).toFixed(1)} kPa, within the ${ALL_DAY_KPA} kPa a band round the waist is tolerated at all day (Lee et al. 2020). The wearer sits hooked on as long as they like, with no tab to pull first.`,
+        sitsHookedOn
+          ? `Sitting upright hooked on, the cords hang ${n(2 * d.pulls.seated)} on the shoulders and the straps press at most ${seatedKPa.toFixed(1)} kPa, within the ${ALL_DAY_KPA} kPa a band round the waist is tolerated at all day (Lee et al. 2020). The wearer sits hooked on as long as they like, with no tab to pull first.`
+          : `Sitting upright hooked on, the cords hang ${n(2 * d.pulls.seated)} on the shoulders and the straps press up to ${seatedKPa.toFixed(1)} kPa, over the ${ALL_DAY_KPA} kPa a band round the waist is tolerated at all day (Lee et al. 2020). No study found gives how long a strap is tolerated between that and the ${PRESSURE_KPA} kPa where discomfort starts, so the wearer sits hooked on only to stand up, and pulls the tabs to sit a while.`,
       ],
     };
     case 'cords': return {
@@ -225,7 +231,9 @@ function madeFor(id: StepId, d: HipsDesign): Made {
           ? `One band stiff enough to pull ${n(PULL_CAP_N)} at the deepest lean would press the straps past the ${ALL_DAY_KPA} kPa worn all day seated upright. So the band from the slack is softer, pulling only ${n(d.pulls.seated)} seated upright, and a second band beside it, on a tether as long as the path seated upright, takes up as the wearer leans: together they pull ${n(PULL_CAP_N)} at the deepest lean, nine tenths of the harness link’s ${n(cords.breakN)}.`
           : `The band is as stiff as pulls ${n(PULL_CAP_N)} at the deepest lean of standing up or sitting down, nine tenths of the harness link’s ${n(cords.breakN)}.`,
         ...(cords.second ? ['At the first fitting the clinician shortens each second band’s tether, the wearer seated upright with the feet drawn back, until it is just taut, and marks it.'] : []),
-        `Sitting upright, each cord pulls ${n(d.pulls.seated)}, so the wearer sits hooked on as long as they like. Sitting back with the legs stretched out leaves the cords loose to hook on.`,
+        sitsHookedOn
+          ? `Sitting upright, each cord pulls ${n(d.pulls.seated)}, so the wearer sits hooked on as long as they like. Sitting back with the legs stretched out leaves the cords loose to hook on.`
+          : `Sitting upright, each cord pulls ${n(d.pulls.seated)}. To sit a long while, the wearer pulls the tabs and hooks back on before standing; sitting back with the legs stretched out leaves the cords loose to hook on.`,
       ],
     };
     case 'technique': {
@@ -348,7 +356,7 @@ function checksOf(d: HipsDesign): HipsCheck[] {
   for (const p of d.fitting.filter(x => x.pressureKPa !== null)) add('fitting', `pressure-${p.id}`, `${p.name}: pressure`, p.pressureKPa! <= PRESSURE_KPA,
     `${p.pressureKPa!.toFixed(1)} kPa at ${n(p.forceN!)}, ${p.widthMm} mm wide.`, `Discomfort starts from about ${PRESSURE_KPA} kPa on the limbs (Kermavnar et al. 2018). The force is taken over half the girth.`, 'A wider strap.');
   for (const p of d.fitting.filter(x => x.seatedKPa !== null)) add('fitting', `seated-${p.id}`, `${p.name}: sitting hooked on`, p.seatedKPa! <= ALL_DAY_KPA,
-    `${p.seatedKPa!.toFixed(1)} kPa at ${n(p.seatedN!)}, sitting upright with the cords hooked on; ${p.seatedKPa! <= ALL_DAY_KPA ? 'under' : 'over'} the ${ALL_DAY_KPA} kPa worn all day.`,
+    `${p.seatedKPa!.toFixed(1)} kPa at ${n(p.seatedN!)}, sitting upright with the cords hooked on; ${p.seatedKPa! <= ALL_DAY_KPA ? 'within' : 'over'} the ${ALL_DAY_KPA} kPa worn all day.`,
     `At most the ${ALL_DAY_KPA} kPa a band round the waist is tolerated at all day (Lee et al. 2020), so the wearer can sit hooked on as long as they like.`, 'A softer first band with a second band that takes up past seated upright, or a wider strap.');
   for (const p of d.fitting.filter(x => x.comfortN !== null)) add('fitting', `comfort-${p.id}`, `${p.name}: pull`, p.forceN! <= p.comfortN!,
     `${n(p.forceN!)} at most, against ${n(p.comfortN!)}.`, 'The pull people tolerated there, the mean less one standard deviation (Yandell et al. 2020). The breakaway links open below it.', 'A lower breakaway pull.');

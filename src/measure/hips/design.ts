@@ -326,7 +326,9 @@ function cordsFor(levers: Levers, moves: readonly Move[], seated: { length: numb
   const slack = lengthening(levers, WALK) + WALK_MARGIN_M;
   const deepest = Math.max(...moves.flatMap(m => m.samples.map(s => lengthOf(levers, s))));
   const one = PULL_CAP_N / (deepest - slack);
-  const alone = seated.length <= slack || one * (seated.length - slack) <= seated.mostN;
+  // One band does when it already pulls little enough seated upright, or when no second band could take up past seated
+  // upright: the path never lengthens past it, or no pull at all is light enough there. The seated strap check then says so.
+  const alone = seated.length <= slack || seated.length >= deepest || seated.mostN <= 0 || one * (seated.length - slack) <= seated.mostN;
   const stiffness = alone ? one : seated.mostN / (seated.length - slack);
   return {
     levers, slack, stiffness,
