@@ -203,15 +203,20 @@
     "plant.timeline",
     "plant.two-repairs",
     "plant.wear-warning",
+    "soap-plant.call-and-hold",
     "soap-plant.counts",
     "soap-plant.data-sheet",
+    "soap-plant.flood-and-downtime",
     "soap-plant.flow-runs",
     "soap-plant.from-start",
     "soap-plant.held-batch",
+    "soap-plant.jam",
     "soap-plant.open",
     "soap-plant.release",
+    "soap-plant.repair",
     "soap-plant.seed",
-    "soap-plant.unknown-plant"
+    "soap-plant.unknown-plant",
+    "soap-plant.warning"
   ],
   "retired": {}
 }
