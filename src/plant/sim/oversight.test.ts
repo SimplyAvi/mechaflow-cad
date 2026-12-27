@@ -94,9 +94,9 @@ describe('people repairing a stopped station', () => {
     expect(actedAtFraming().map(entry => entry.person)).toEqual(['maya', 'priya', 'sam', 'sam', 'sam', 'sam', 'priya']);
   });
 
-  // Intent (the bug this fixes): a technician at the screen took a work order the crew had planned to send someone
-  // to, and a minute later the shift's log read "Refused. Priya Nair: WO-0001 already has a technician." A step a
-  // person has already taken is dropped when the crew comes to it, with nothing written to the log.
+  // Intent: a step a person has already taken is dropped when the crew comes to it, with nothing written to the log;
+  // without the drop the log would read "Refused. Priya Nair: WO-0001 already has a technician." a minute after a
+  // technician at the screen took the order.
   it('drops a step the crew planned once a person has taken it, with no entry in the log', () => {
     const crewBeside = (role: RoleId) => ROLES.filter(candidate => candidate !== role);
     const sim = createSimulation(carPlant, { seed: 7, simulated: crewBeside('operator') });
