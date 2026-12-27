@@ -51,15 +51,16 @@ describe('a plant\'s overview', () => {
 
   // Intent: requirement 8, energy and water. A meter on the water tank reads what the mixing vessel has drawn from it:
   // 1,600 kg of water for each 2,000 kg batch, and a batch charged every twenty minutes: four by
-  // the end of the first hour.
+  // the end of the first hour. Ten 200 kg drums have left by then, 2 t, so the meter reads 3,200 kg for each tonne.
   it('reads on a meter what the stations took from its buffer', () => {
     const metered: PlantDefinition = { ...lemonadeUpkeep(), meters: [{ id: 'water', name: 'Water', buffer: 'water' }] };
     const sim = createSimulation(metered, { seed: 3, simulated: ['operator', 'maintenance', 'supervisor', 'quality'] });
     advance(sim, 3600);
     const water = plantOverview(sim).meters.find(meter => meter.id === 'water')!;
     expect(water).toMatchObject({ name: 'Water', measure: 'kilogram', quantity: 6400 });
-    expect(sim.shipped).toBeGreaterThan(0);
-    expect(water.perTonne).toBeCloseTo(water.quantity / (sim.shipped / 1000), 9);
+    expect(sim.finished).toHaveLength(10);
+    expect(sim.shipped).toBe(2000);
+    expect(water.perTonne).toBeCloseTo(3200, 9);
   });
 
   // Intent: a definition that cannot work is refused when the plant is made, with a sentence that says what is wrong.

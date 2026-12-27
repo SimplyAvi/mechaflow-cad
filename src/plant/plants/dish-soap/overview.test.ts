@@ -1,7 +1,7 @@
 /* The dish soap plant's overview half way through a shift from seed 1 with the whole crew simulated: bottles against
  * the plan, the machines that lost time, the store, and energy and water for each tonne shipped. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { advance, createSimulation, level, plantOverview, sees, type Overview, type Simulation } from '../../sim';
+import { advance, createSimulation, plantOverview, sees, type Overview, type Simulation } from '../../sim';
 import { dishSoapPlant } from './index';
 
 const HALF_SHIFT = 6 * 3600;
@@ -48,17 +48,19 @@ describe('the dish soap plant\'s overview at 12:00', () => {
   });
 
   // Intent: requirement 8, energy and water, and the design's aspect 26, energy and water per tonne. The water train
-  // takes 100 kg of mains water a minute it runs; what reached the sewer is what the sewer ledger holds; each
-  // meter's per-tonne figure is its reading over the 12.8 t shipped.
+  // takes 100 kg of mains water a minute it runs, 265 minutes by 12:00, and rejects 25 kg of each 100 to the sewer:
+  // 6,625 kg. The wastewater plant has passed 71 lots of 100 kg, which makes 13,725 kg to the sewer. Each meter's
+  // per-tonne figure is its reading over the 12.80448 t on the 19 pallets shipped.
   it('meters electricity, mains water, water to the sewer and gas, each for a tonne shipped', () => {
     const meters = Object.fromEntries(overview.meters.map(meter => [meter.name, meter]));
     expect(Object.keys(meters)).toEqual(['Electricity', 'Mains water', 'Water to the sewer', 'Natural gas']);
-    expect(meters['Mains water'].quantity).toBe(100 * sim.stations['water-treatment'].made);
     expect(meters['Mains water'].quantity).toBe(26500);
-    expect(meters['Water to the sewer'].quantity).toBe(level(sim, 'sewer'));
+    expect(meters['Water to the sewer'].quantity).toBe(265 * 25 + 71 * 100);
     expect(meters.Electricity.quantity).toBeCloseTo(531.09, 2);
     expect(meters['Natural gas'].quantity).toBeCloseTo(222.22, 2);
-    for (const meter of overview.meters) expect(meter.perTonne).toBeCloseTo(meter.quantity / (19 * PALLET_KG / 1000), 6);
+    expect(overview.meters.map(meter => [meter.name, Math.round(meter.perTonne! * 100) / 100])).toEqual([
+      ['Electricity', 41.48], ['Mains water', 2069.59], ['Water to the sewer', 1071.89], ['Natural gas', 17.36],
+    ]);
   });
 
   // Intent: requirement 5, each role sees only its own part: the supervisor reads the overview, and so does the
