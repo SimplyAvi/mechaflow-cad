@@ -103,6 +103,22 @@ describe('the body posed', () => {
       expectNear(from({ flexionDeg: 60, elbowDeg: 30 }, 'wrist'), [UPPER_ARM_MM * Math.sin(60 * r) + forearmMm, 0, -UPPER_ARM_MM * Math.cos(60 * r)]);
     });
 
+    it(`bends arm ${id}'s elbow about the hinge its skin is modelled with, which lies across the body`, () => {
+      // Intent: the layout and the worn elbow hinge bend the elbow about the line across the body, so the skin must
+      // crease about that same line, or the forearm's skin rolls at the elbow and wrings against the hand at the wrist.
+      // The mesh's elbow is modelled a little bent: its hinge is square to its upper arm and to its forearm. Bending
+      // forward turns the forearm about the line to the person's right, [0, -1, 0], for either arm.
+      const s = side === 'left' ? 'L' : 'R', at = (part: 'upperarm' | 'forearm' | 'hand') => new Vector3(...BODY.groups[GROUP_NAMES.indexOf(`${part}.${s}`)]!.pivot);
+      const hinge = at('forearm').sub(at('upperarm')).cross(at('hand').sub(at('forearm'))).normalize();
+      for (const elbowDeg of [0, 90]) {
+        const { frames } = poseAtJoints(body, withArm(side, { elbowDeg }));
+        for (const part of ['upperarm', 'forearm'] as const) {
+          const carried = hinge.clone().transformDirection(frames[GROUP_NAMES.indexOf(`${part}.${s}`)]!);
+          expectNear(carried.toArray(), [0, -1, 0], 1e-9);
+        }
+      }
+    });
+
     it(`bends arm ${id}'s hand toward the palm and toward the little finger at the wrist`, () => {
       // Hanging, the palm faces the thigh, so the hand bends toward the body's middle; the little finger is at the back.
       expectNear(from({ wristDeg: 90 }, 'fingertip', 'wrist'), [0, -out * handMm, 0]);
