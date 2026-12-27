@@ -31,7 +31,7 @@ const xLight = source('Dürr x-light and x-wheel', 'https://durr-group.com/en/du
 
 export const stations: StationDef[] = [
   {
-    id: 'eol-flash', name: 'Electrical test and programming', area: 'eol', kind: 'electrical-test', cycleSeconds: 56,
+    id: 'eol-flash', name: 'Electrical test and software', area: 'eol', kind: 'electrical-test', cycleSeconds: 56,
     does: 'Plugs into the car\'s diagnostic port, flashes each control unit\'s software for this car\'s build, pairs its keys and checks every circuit.',
     inputs: [{ buffer: 'to-eol', take: 1 }, keysKit.input], output: { buffer: 'to-align', make: 1, unitName: 'Car' },
     cell: sharedSpace,
