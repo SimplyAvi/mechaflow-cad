@@ -143,6 +143,17 @@ function openItems(sim: Simulation): OpenItem[] {
   return items;
 }
 
+/** The store, part by part: the one reading of it, and the one rule for a part that is low, for every screen. */
+export const spareLevels = (sim: Simulation): SpareLevel[] => (sim.def.spares ?? []).map(spare => {
+  const stock = sim.stock[spare.id] ?? 0;
+  return {
+    id: spare.id, name: spare.name, stock, reorderAt: spare.reorderAt,
+    onOrder: sim.onOrder.filter(order => order.part === spare.id).reduce((sum, order) => sum + order.quantity, 0),
+    arrivesAt: arrivalOf(sim, spare.id),
+    low: stock <= spare.reorderAt,
+  };
+});
+
 export function plantOverview(sim: Simulation): Overview {
   const piece = sim.def.product.piece;
   const figures = plantFigures(sim);
@@ -174,15 +185,7 @@ export function plantOverview(sim: Simulation): Overview {
       planned: open.filter(order => order.kind === 'planned').length,
       list: open,
     },
-    spares: (sim.def.spares ?? []).map(spare => {
-      const stock = sim.stock[spare.id] ?? 0;
-      return {
-        id: spare.id, name: spare.name, stock, reorderAt: spare.reorderAt,
-        onOrder: sim.onOrder.filter(order => order.part === spare.id).reduce((sum, order) => sum + order.quantity, 0),
-        arrivesAt: arrivalOf(sim, spare.id),
-        low: stock <= spare.reorderAt,
-      };
-    }),
+    spares: spareLevels(sim),
     meters: meterReadings(sim),
     shipped: sim.shipped,
     handover: openItems(sim),

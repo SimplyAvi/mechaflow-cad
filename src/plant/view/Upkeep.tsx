@@ -3,7 +3,7 @@
  * when. Each list says where its figures come from. */
 import { useState } from 'react';
 import {
-  arrivalOf, personOf, taskCounters, type LogEntry, type SignalDef, type Simulation, type StationDef, type EquipmentDef,
+  personOf, spareLevels, taskCounters, type LogEntry, type SignalDef, type Simulation, type StationDef, type EquipmentDef,
 } from '../sim';
 import { levelsOf, SignalMeter, ZONE_WORDS, zoneOf } from './SignalMeter';
 import { clockAt } from './words';
@@ -71,16 +71,12 @@ export function MaintenancePanel({ sim, onStation }: { sim: Simulation; onStatio
       <p className="plant-muted">A repair takes its part from the store. At or under the reorder level more are ordered, and a repair whose part is missing waits for the delivery.</p>
       <table className="plant-table">
         <thead><tr><th scope="col">Part</th><th scope="col">In the store</th><th scope="col">Reorder at</th><th scope="col">On order</th></tr></thead>
-        <tbody>{spares.map(spare => {
-          const arrives = arrivalOf(sim, spare.id);
-          const ordered = sim.onOrder.filter(order => order.part === spare.id).reduce((sum, order) => sum + order.quantity, 0);
-          return <tr key={spare.id} className={(sim.stock[spare.id] ?? 0) === 0 ? 'is-due' : undefined}>
-            <th scope="row">{spare.name}</th>
-            <td>{sim.stock[spare.id] ?? 0}</td>
-            <td>{spare.reorderAt}</td>
-            <td>{ordered ? `${ordered}, here ${arrives !== null && arrives < sim.def.shiftSeconds ? `at ${clockAt(sim, arrives)}` : 'after this shift'}` : 'None'}</td>
-          </tr>;
-        })}</tbody>
+        <tbody>{spareLevels(sim).map(spare => <tr key={spare.id} className={spare.low ? 'is-due' : undefined}>
+          <th scope="row">{spare.name}</th>
+          <td>{spare.stock}</td>
+          <td>{spare.reorderAt}</td>
+          <td>{spare.onOrder ? `${spare.onOrder}, here ${spare.arrivesAt !== null && spare.arrivesAt < sim.def.shiftSeconds ? `at ${clockAt(sim, spare.arrivesAt)}` : 'after this shift'}` : 'None'}</td>
+        </tr>)}</tbody>
       </table>
       {spares[0].basis && <p className="plant-basis">{spares[0].basis.estimate ? 'Estimate: ' : 'Basis: '}{spares[0].basis.text.replace(/^Estimate: /, '')}</p>}
     </section>}

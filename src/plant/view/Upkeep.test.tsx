@@ -189,6 +189,9 @@ describe('the maintenance panel', () => {
       ['Valve seal kit', '1', '1', 'None'],
       ['Pump bearing kit', '1', '0', 'None'],
     ]);
+    // One rule for a low part on every screen: the seal kit stands at its reorder level of 1 and is marked, as the
+    // overview marks it; the bearing kit is above its level of 0.
+    expect(within(screen.getByRole('region', { name: 'Spare parts' })).getAllByRole('row').slice(1).map(row => row.classList.contains('is-due'))).toEqual([true, false]);
   });
 
   // Intent: THIS STEP, condition readings trend on screen with their warning and alarm limits. The pump's vibration
