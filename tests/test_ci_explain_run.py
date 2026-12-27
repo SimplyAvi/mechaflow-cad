@@ -227,3 +227,34 @@ def test_annotations_are_escaped_as_github_reads_workflow_commands():
     stopped = explain_run.retry_warnings([timed_out("ok")], ["Retrying:", "The retry could not be started (HTTP 403\nForbidden)."], True, [])
     assert stopped == ["::warning title=Retrying a failed run automatically::The retry could not be started (HTTP 403%0AForbidden)."]
 
+
+
+# GitHub's records of run 52134431722's Mac app job, attempt 1, which never got a runner.
+NO_RUNNER = {
+    "name": "Mac app, packaged and installer smokes",
+    "conclusion": "cancelled",
+    "created_at": "2026-12-27T16:02:56Z",
+    "started_at": "2026-12-27T16:02:56Z",
+    "completed_at": "2026-12-27T16:17:57Z",
+    "labels": ["macos-latest"],
+    "runner_name": "",
+    "steps": [],
+}
+NO_RUNNER_FAILURE = ["The job was not acquired by Runner of type hosted even after multiple attempts"]
+NO_RUNNER_NOTICE = ["Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."]
+
+
+def test_a_job_github_gave_no_runner_says_so_and_is_retried_once():
+    verdict = explain_run.explain(NO_RUNNER, NO_RUNNER_FAILURE, "", NO_RUNNER_NOTICE)
+
+    assert verdict.headline == (
+        "GitHub gave it no macos-latest runner and cancelled it after 15m01s in the queue. Nothing in it ran."
+    )
+    assert NO_RUNNER_NOTICE[0] in verdict.detail
+    assert explain_run.retry_decision([verdict], attempt=1) == (
+        True,
+        [
+            "Retrying automatically, once, with fresh time limits, because:",
+            "Mac app, packaged and installer smokes: GitHub had no macos-latest runner free.",
+        ],
+    )

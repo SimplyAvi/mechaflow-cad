@@ -19,11 +19,12 @@ GitHub shows both a time limit and a replaced run as "cancelled" in the run list
 | Hit the job's N time limit | Every step stayed under its own limit but together they did not fit. | Use the step times to find what grew. |
 | Replaced by a newer push | `cancel-in-progress` stopped the run. Nothing failed. | Read the newer run. |
 | Cancelled … no time limit and no newer push | A person cancelled it, or GitHub lost the runner. | Re-run. |
+| GitHub gave it no … runner and cancelled it … in the queue | GitHub had no free runner of that kind and gave up after about 15 minutes. Its hosted Apple Silicon Macs (`macos-latest`) run short at busy times, and GitHub adds a notice saying so. Nothing ran. | Re-run later. |
 | System package install failed | Both Ubuntu mirrors were unreachable or too slow. | Re-run. Nothing in the repository was tested. |
 
 ## The one automatic retry
 
-If everything that did not pass was a time limit or an infrastructure fault (a setup or install step that could not download, a lost runner), CI re-runs the failed jobs once, with fresh time limits. The summary page lists why under "Automatic retry", and the retried attempt's summary says what stopped attempt 1. The run shows as failed until the new attempt starts, a few seconds later.
+If everything that did not pass was a time limit or an infrastructure fault (a setup or install step that could not download, a lost runner, no runner given), CI re-runs the failed jobs once, with fresh time limits. The summary page lists why under "Automatic retry", and the retried attempt's summary says what stopped attempt 1. The run shows as failed until the new attempt starts, a few seconds later.
 
 A retry is also an annotation, so a run that ends green says so: the retried run lists "Retrying a failed run automatically" and its second attempt "This run is the automatic retry, and it passed" with what attempt 1 hit, on the run's page and in its checks. A green run with that annotation passed only because of the retry: treat the time limit it names as a failure to fix, not noise.
 
