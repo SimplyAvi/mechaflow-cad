@@ -526,16 +526,21 @@ const inWindow = async (context: StepContext, size: WindowSize, step: CarLabStep
   }
 };
 
-/** Each of these rows of a four-column table shows all four of its cells whole inside the window, and neither the
- * table's frame nor anything around it, up to the page, holds more than its own width, so nothing hides sideways. */
-const expectWholeInWindow = async ({ expect }: StepContext, table: Locator, rows: Locator): Promise<void> => {
+/** Each of these rows of a table of this many columns shows its cells, which span them all, whole inside the window,
+ * and neither the table's frame nor anything around it, up to the page, holds more than its own width, so nothing
+ * hides sideways. */
+const expectWholeInWindow = async ({ expect }: StepContext, table: Locator, rows: Locator, columns: number): Promise<void> => {
   // Whole inside the window counts what the table's frame cuts off, so a column that runs past the frame fails here.
   for (const row of await rows.all()) {
     // Centered, because a row brought only to the page's edge can lose a fraction of a pixel of its height there.
     await row.evaluate((found) => found.scrollIntoView({ block: 'center' }));
     const cells = await row.getByRole('columnheader').or(row.getByRole('rowheader')).or(row.getByRole('cell')).all();
-    expect(cells).toHaveLength(4);
-    for (const cell of cells) await expect(cell).toBeInViewport({ ratio: 1 });
+    let spanned = 0;
+    for (const cell of cells) {
+      spanned += await cell.evaluate((found) => (found as HTMLTableCellElement).colSpan);
+      await expect(cell).toBeInViewport({ ratio: 1 });
+    }
+    expect(spanned).toBe(columns);
   }
   expect(await sidewaysScroll(table)).toEqual([]);
 };
@@ -555,7 +560,7 @@ const engineSheetNarrow: Step = {
   run: (context) => inWindow(context, phone, 'Engine', async (lab) => {
     const assemblies = lab.getByRole('table', { name: 'Engine assemblies' });
     await context.expect(assemblies.getByRole('columnheader')).toHaveText(['Assembly', 'Lines', 'Pieces', /^Mass/]);
-    await expectWholeInWindow(context, assemblies, assemblies.getByRole('row'));
+    await expectWholeInWindow(context, assemblies, assemblies.getByRole('row'), 4);
   }),
 };
 
@@ -569,7 +574,7 @@ const expectLightsStacked = async (context: StepContext, lab: Locator): Promise<
   await expect(lights.getByRole('columnheader')).toHaveText(['Light', ...lightColumns]);
   const rows = lights.getByRole('row').filter({ has: lab.page().getByRole('rowheader') });
   await expect(rows).not.toHaveCount(0);
-  await expectWholeInWindow(context, lights, rows);
+  await expectWholeInWindow(context, lights, rows, 4);
   // Each cell's first line is its column's name, which the stylesheet sets in capitals.
   for (const row of await rows.all()) {
     await expect(row.getByRole('cell')).toHaveText(lightColumns.map(column => new RegExp(`^${column}\\n\\S`, 'i')), { useInnerText: true });
@@ -1198,8 +1203,9 @@ const fuelCycles: Step = {
 
     // The WLTC's phases as table A1/12 publishes them: 589, 433, 455 and 323 s over 3,095, 4,756, 7,162 and 8,254 m, up
     // to 56.5, 76.6, 97.4 and 131.3 km/h. Their fuel, each over its own length, comes to the whole cycle's.
+    // Read as drawn: each cell also holds its column's name, which shows only when the row is a block.
     const phases = await lab.getByRole('table', { name: 'Each phase of the WLTC class 3b' }).locator('tbody tr').evaluateAll(rows => rows.map(row => {
-      const [name, time, length, top, fuel] = Array.from(row.children, cell => cell.textContent!.trim());
+      const [name, time, length, top, fuel] = Array.from(row.children, cell => (cell as HTMLElement).innerText.trim());
       return { name, time, km: Number(length.replace(' km', '')), top, fuel: Number(fuel.replace(' L/100 km', '')) };
     }));
     expect(phases.map(phase => [phase.name, phase.time, phase.top])).toEqual([
@@ -1232,10 +1238,10 @@ const fuelCycles: Step = {
     await expect(lab.getByRole('table', { name: /^Each phase of/ })).toHaveCount(0);
 
     for (const [name, figures] of [['WLTC class 3b', wltc], ['EPA city (UDDS)', city], ['EPA highway (HWFET)', highway]] as const) {
-      await expect(row(name).getByRole('cell')).toHaveText([/ km$/, / s$/, / km\/h$/, figures['Fuel use'], figures['Carbon dioxide'], figures['Range on a full tank']]);
+      await expect(row(name).getByRole('cell')).toHaveText([/ km$/, / s$/, / km\/h$/, figures['Fuel use'], figures['Carbon dioxide'], figures['Range on a full tank']], { useInnerText: true });
     }
     // By distance, as the EPA weighs them: each of the two is rounded to 0.05 L/100 km, and so is the combined figure.
-    const combined = await combinedRow.getByRole('cell').allTextContents();
+    const combined = await combinedRow.getByRole('cell').allInnerTexts();
     expect(Math.abs(numberIn(combined[1]) - (0.55 * numberIn(city['Fuel use']) + 0.45 * numberIn(highway['Fuel use'])))).toBeLessThanOrEqual(0.1);
     expect(Math.abs(numberIn(combined[2]) - (0.55 * numberIn(city['Carbon dioxide']) + 0.45 * numberIn(highway['Carbon dioxide'])))).toBeLessThanOrEqual(1);
     await expect(tryThis).toContainText(`Choose EPA city, then EPA highway: ${city['Fuel use']} and ${highway['Fuel use']}, ${combined[1]} combined.`);
@@ -1265,6 +1271,56 @@ const fuelCycles: Step = {
     await system.selectOption({ label: 'Metric' });
     await expect(page.getByRole('contentinfo')).toContainText('Showing metric units.');
   },
+};
+
+/** Each cell of each of these rows matches its pattern or, given a column's name, shows that name on its first line,
+ * which the stylesheet sets in capitals. */
+const expectLabeled = async ({ expect }: StepContext, rows: Locator, cells: readonly (string | RegExp)[]): Promise<void> => {
+  for (const row of await rows.all()) {
+    await expect(row.getByRole('cell')).toHaveText(cells.map(cell => typeof cell === 'string' ? new RegExp(`^${cell}\\n\\S`, 'i') : cell), { useInnerText: true });
+  }
+};
+
+const fuelTablesNarrow: Step = {
+  id: 'car.fuel-tables-narrow',
+  title: 'In a window 390 px wide, each cycle and each of the WLTC’s phases in the fuel step’s tables, the EPA combined figure included, is a block with each figure whole in the window under its column’s name, and no window tried from 390 px to 1,464 px wide, an iPad’s 820 px and 834 px among them, hides part of either table behind a sideways scroll',
+  run: (context) => inWindow(context, phone, 'Fuel on drive cycles', async (lab) => {
+    const { page, expect } = context;
+    await expect(fuelFigures(lab, 'WLTC class 3b')).toBeVisible({ timeout: MAP_WAIT_MS });
+    // Driving the two EPA cycles fills every row of the first table and its combined figure; back on the WLTC, the
+    // second table shows its four phases.
+    for (const name of ['EPA city (UDDS)', 'EPA highway (HWFET)', 'WLTC class 3b'] as const) {
+      await cycleButton(lab, name).click();
+      await expect(fuelFigures(lab, name)).toBeVisible();
+    }
+    const figures = ['Fuel use', 'Carbon dioxide'];
+    const results = lab.getByRole('table', { name: 'The three cycles side by side' });
+    const resultColumns = ['Length', 'Time', 'Average speed', ...figures, 'Range on a full tank'];
+    await expect(results.getByRole('columnheader')).toHaveText(['Cycle', ...resultColumns]);
+    const cycles = results.locator('tbody').getByRole('row');
+    await expect(cycles.getByRole('rowheader')).toHaveText(['WLTC class 3b', 'EPA city (UDDS)', 'EPA highway (HWFET)']);
+    await expectWholeInWindow(context, results, results.getByRole('row').filter({ has: page.getByRole('rowheader') }), 7);
+    await expectLabeled(context, cycles, resultColumns);
+    await expectLabeled(context, results.locator('tfoot').getByRole('row'), [/^By distance, as the EPA weighs them$/, ...figures, 'Range on a full tank']);
+
+    const phases = lab.getByRole('table', { name: 'Each phase of the WLTC class 3b' });
+    const phaseColumns = ['Time', 'Length', 'Top speed', ...figures];
+    await expect(phases.getByRole('columnheader')).toHaveText(['Phase', ...phaseColumns]);
+    const rows = phases.getByRole('row').filter({ has: page.getByRole('rowheader') });
+    await expect(rows.getByRole('rowheader')).toHaveText(['Low', 'Medium', 'High', 'Extra High']);
+    await expectWholeInWindow(context, phases, rows, 6);
+    await expectLabeled(context, rows, phaseColumns);
+
+    // 761 px is the narrowest window with the step rail beside the page, at 1,024 px the tables have just the room to
+    // show their columns, and from 1,464 px the page is as wide as its 1,180 px column, so a wider window gives them no
+    // more room.
+    const widths = [761, 820, 834, 1024];
+    for (let width = 390; width <= 1464; width += 40) widths.push(width);
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const table of [results, phases]) expect(await sidewaysScroll(table), `${await table.getAttribute('aria-label')} in a window ${width} px wide`).toEqual([]);
+    }
+  }),
 };
 
 const fuelMap: Step = {
@@ -1454,5 +1510,5 @@ export const vehicle: Journey = {
 export const carLab: Journey = {
   id: 'car-lab',
   title: 'MF-1 car in the car lab: parts list, download, engine, drag, top speed and fuel on drive cycles',
-  steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, warningLightsNarrow, warningLightsTablet, engineSimulation, engineCycle, dragBuildUp, topSpeed, fuelCycles, fuelMap],
+  steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, warningLightsNarrow, warningLightsTablet, engineSimulation, engineCycle, dragBuildUp, topSpeed, fuelCycles, fuelMap, fuelTablesNarrow],
 };

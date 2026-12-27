@@ -246,48 +246,65 @@ export function cycleRuns(design: CarDesign, map: EngineMap, shiftUpRpm = 0): Re
   return Object.fromEntries(cycleIds.map(id => [id, runCycle(car, design.engine, map, driveCycle(id), rule)])) as Record<CycleId, CycleRun>;
 }
 
+/* With little room, each row of these tables is laid out as a block, as the Drive step's warning lights are (CarLab.tsx and
+ * carLab.css), so every part names its role and each figure carries its column's name for the eye. */
+
+/** A figure under its column's name, which shows only while the row is a block. */
+const Cell = ({ column, children }: { column: string; children: string }) =>
+  <td role="cell"><span className="car-lab-cell-label" aria-hidden="true">{column}</span>{children}</td>;
+const Head = ({ columns }: { columns: readonly string[] }) =>
+  <thead role="rowgroup"><tr role="row">{columns.map(column => <th key={column} role="columnheader" scope="col">{column}</th>)}</tr></thead>;
+
+const resultColumns = ['Cycle', 'Length', 'Time', 'Average speed', 'Fuel use', 'Carbon dioxide', 'Range on a full tank'] as const;
+
 function ResultsTable({ design, runs, driven, text, shown }: { design: CarDesign; runs: Record<CycleId, CycleRun>; driven: ReadonlySet<CycleId>; text: CycleText; shown: Display }) {
   const figuresOf = (id: CycleId): CycleFigures => cycleFigures(design.engine, design.car.fuelTankL, runs[id]);
   const combined = driven.has('udds') && driven.has('hwfet') ? epaCombined(figuresOf('udds').lPer100Km, figuresOf('hwfet').lPer100Km) : null;
   const combinedCo2 = combined === null ? null : epaCombined(figuresOf('udds').co2GKm, figuresOf('hwfet').co2GKm);
-  return <div className="car-lab-table">
-    <table aria-label="The three cycles side by side">
-      <thead><tr><th scope="col">Cycle</th><th scope="col">Length</th><th scope="col">Time</th><th scope="col">Average speed</th>
-        <th scope="col">Fuel use</th><th scope="col">Carbon dioxide</th><th scope="col">Range on a full tank</th></tr></thead>
-      <tbody>
+  const [, length, time, speed, economy, co2, range] = resultColumns;
+  return <div className="car-lab-table is-short is-stacked">
+    <table role="table" aria-label="The three cycles side by side">
+      <Head columns={resultColumns} />
+      <tbody role="rowgroup">
         {cycleIds.map(id => {
           const run = runs[id];
-          if (!driven.has(id)) return <tr key={id}><th scope="row">{run.cycle.name}</th><td colSpan={6} className="car-lab-quiet">Not driven yet: choose it above.</td></tr>;
+          if (!driven.has(id)) return <tr key={id} role="row"><th role="rowheader" scope="row">{run.cycle.name}</th><td role="cell" colSpan={6} className="car-lab-quiet">Not driven yet: choose it above.</td></tr>;
           const result = figuresOf(id);
-          return <tr key={id}>
-            <th scope="row">{run.cycle.name}</th><td>{text.distance(run.distanceKm)}</td><td>{whole(run.seconds.length)} s</td>
-            <td>{shown.speed.text(run.distanceKm / run.seconds.length * 3600)}</td>
-            <td>{text.economy(result.lPer100Km)}</td><td>{text.co2(result.co2GKm)}</td><td>{text.range(result.rangeKm)}</td>
+          return <tr key={id} role="row">
+            <th role="rowheader" scope="row">{run.cycle.name}</th>
+            <Cell column={length}>{text.distance(run.distanceKm)}</Cell><Cell column={time}>{`${whole(run.seconds.length)} s`}</Cell>
+            <Cell column={speed}>{shown.speed.text(run.distanceKm / run.seconds.length * 3600)}</Cell>
+            <Cell column={economy}>{text.economy(result.lPer100Km)}</Cell><Cell column={co2}>{text.co2(result.co2GKm)}</Cell>
+            <Cell column={range}>{text.range(result.rangeKm)}</Cell>
           </tr>;
         })}
       </tbody>
-      <tfoot><tr>
-        <th scope="row">EPA combined<span>55 % city, 45 % highway</span></th>
-        {combined === null ? <td colSpan={6} className="car-lab-quiet">Drive EPA city and EPA highway to combine them.</td> : <>
-          <td colSpan={3} className="car-lab-quiet">By distance, as the EPA weighs them</td>
-          <td>{text.economy(combined)}</td><td>{text.co2(combinedCo2!)}</td><td>{text.range(design.car.fuelTankL / combined * 100)}</td>
+      <tfoot role="rowgroup"><tr role="row">
+        <th role="rowheader" scope="row">EPA combined<span>55 % city, 45 % highway</span></th>
+        {combined === null ? <td role="cell" colSpan={6} className="car-lab-quiet">Drive EPA city and EPA highway to combine them.</td> : <>
+          <td role="cell" colSpan={3} className="car-lab-quiet">By distance, as the EPA weighs them</td>
+          <Cell column={economy}>{text.economy(combined)}</Cell><Cell column={co2}>{text.co2(combinedCo2!)}</Cell>
+          <Cell column={range}>{text.range(design.car.fuelTankL / combined * 100)}</Cell>
         </>}
       </tr></tfoot>
     </table>
   </div>;
 }
 
+const phaseColumns = ['Phase', 'Time', 'Length', 'Top speed', 'Fuel use', 'Carbon dioxide'] as const;
+
 function PhaseTable({ design, run, text, shown }: { design: CarDesign; run: CycleRun; text: CycleText; shown: Display }) {
-  return <div className="car-lab-table is-short">
-    <table aria-label={`Each phase of the ${run.cycle.name}`}>
-      <thead><tr><th scope="col">Phase</th><th scope="col">Time</th><th scope="col">Length</th><th scope="col">Top speed</th><th scope="col">Fuel use</th><th scope="col">Carbon dioxide</th></tr></thead>
-      <tbody>{run.phases.map(phase => {
+  const [, time, length, top, economy, co2] = phaseColumns;
+  return <div className="car-lab-table is-short is-stacked">
+    <table role="table" aria-label={`Each phase of the ${run.cycle.name}`}>
+      <Head columns={phaseColumns} />
+      <tbody role="rowgroup">{run.phases.map(phase => {
         const result = cycleFigures(design.engine, design.car.fuelTankL, run, phase.fromS, phase.toS);
-        return <tr key={phase.name}>
-          <th scope="row">{phase.name}</th><td>{whole(phase.toS - phase.fromS)} s</td>
-          <td>{text.distance(cycleDistanceKm(run.cycle, phase.fromS, phase.toS))}</td>
-          <td>{shown.speed.text(Math.max(...run.cycle.speedsKmh.slice(phase.fromS, phase.toS + 1)), 4)}</td>
-          <td>{text.economy(result.lPer100Km)}</td><td>{text.co2(result.co2GKm)}</td>
+        return <tr key={phase.name} role="row">
+          <th role="rowheader" scope="row">{phase.name}</th><Cell column={time}>{`${whole(phase.toS - phase.fromS)} s`}</Cell>
+          <Cell column={length}>{text.distance(cycleDistanceKm(run.cycle, phase.fromS, phase.toS))}</Cell>
+          <Cell column={top}>{shown.speed.text(Math.max(...run.cycle.speedsKmh.slice(phase.fromS, phase.toS + 1)), 4)}</Cell>
+          <Cell column={economy}>{text.economy(result.lPer100Km)}</Cell><Cell column={co2}>{text.co2(result.co2GKm)}</Cell>
         </tr>;
       })}</tbody>
     </table>
