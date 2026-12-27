@@ -353,4 +353,6 @@ export interface Simulation {
   flood: { since: Seconds | null; recent: Seconds[]; floods: number; heldBack: number };
   quality: QualityState;
   safety: SafetyState;
+  /** The same for each shop or area, by its id, for each shop's availability. */
+  areaDown: Record<string, { seconds: Seconds; since: Seconds | null }>;
 }

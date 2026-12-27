@@ -400,6 +400,7 @@ export function createSimulation(def: PlantDefinition, options: SimulationOption
     flood: { since: null, recent: [], floods: 0, heldBack: 0 },
     quality: { batches: {}, chart: [], chartOffset: 0, chartStartedAt: 0, samples: 0, codes: {} },
     safety: { ppe: {}, permits: [], upsets: {}, readings: {}, spills: [], pressed: {}, trips: 0 },
+    areaDown: Object.fromEntries(def.areas.map(area => [area.id, { seconds: 0, since: null }])),
   };
   for (const buffer of def.buffers) sim.buffers[buffer.id] = { id: buffer.id, units: [] };
   for (const buffer of def.buffers) if (buffer.initial) fill(sim, buffer.id, buffer.initial, unitNameFor(def, buffer.id));
@@ -494,12 +495,14 @@ export function refreshAll(sim: Simulation): void {
   // counts pieces is read at the station that makes them, since its last station only works once a pallet. Which stop holds
   // the end up is not traced, so a stop the buffers ride through still counts whenever the end of the line waits, even
   // for its usual gap between units. The end of the line waiting with nothing stopped is lost speed instead.
+  const notWorking = (runs: StationRun[]): boolean => runs.every(run => run.status !== 'working');
   const pace = sim.def.product.piece ? [sim.stations[sim.def.product.piece.station]] : endStations(sim).map(station => sim.stations[station.id]);
-  const down = anyDown && pace.every(run => run.status !== 'working');
-  if (down && sim.lineDown.since === null) sim.lineDown.since = sim.now;
-  if (!down && sim.lineDown.since !== null) {
-    sim.lineDown.seconds += sim.now - sim.lineDown.since;
-    sim.lineDown.since = null;
+  tally(anyDown && notWorking(pace), sim.lineDown, sim.now);
+  // A shop is down by the same rule, on its own stations and the ones its work leaves it from. A shop that waits on
+  // another shop's stop is starved or blocked, not down, so the stop counts against the shop it is in.
+  for (const area of sim.def.areas) {
+    const stopped = sim.def.stations.some(station => station.area === area.id && DOWN.has(sim.stations[station.id].status));
+    tally(stopped && notWorking(exitsOf(sim, area.id).map(station => sim.stations[station.id])), sim.areaDown[area.id], sim.now);
   }
 }
 
