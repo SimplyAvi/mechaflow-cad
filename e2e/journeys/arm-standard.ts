@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import type { Journey, Step, StepContext } from '../gate/types';
 import { newDesign, openWorkspace, unzip } from './shared';
 
@@ -344,6 +344,189 @@ export const armStandardRightJourney: Journey = {
       await expect(viewport).not.toHaveAttribute('data-layout-points');
       await expect(viewport, 'no motor solid at a joint once the layout is closed').not.toHaveAttribute('data-solids');
       await expectNamed(context, 'front', onTheChest, onTheBack);
+    },
+  }],
+};
+
+/** The everyday activities in the order the bar lists them: what is round the person in each, as the view names it, and
+ * the moment of it last checked, its furthest (docs/arm-assist-standard.md, "Out of the wearer's way"). */
+const ACTIVITIES = [
+  { id: 'rest', label: 'Arm at rest', around: '', furthest: 0 },
+  { id: 'walk', label: 'Walk', around: '', furthest: 0.5 },
+  { id: 'mouth', label: 'Hand to mouth', around: 'chair table', furthest: 0.5 },
+  { id: 'comb', label: 'Comb the hair', around: '', furthest: 0.5 },
+  { id: 'wash', label: 'Wash under the arm', around: '', furthest: 0.5 },
+  { id: 'reach', label: 'Reach forward', around: 'chair table', furthest: 0.5 },
+  { id: 'across', label: 'Reach across', around: 'chair table', furthest: 0.5 },
+  { id: 'shelf', label: 'Reach up', around: '', furthest: 0.5 },
+  { id: 'behind', label: 'Behind the back', around: '', furthest: 0.5 },
+  { id: 'chair', label: 'Sit back', around: 'chair armrests', furthest: 0 },
+  { id: 'doorway', label: 'Doorway', around: 'doorway', furthest: 0.5 },
+  { id: 'bed', label: 'Lie in bed', around: 'bed', furthest: 0 },
+  { id: 'coat', label: 'Put on a coat', around: '', furthest: 0.5 },
+  { id: 'bend', label: 'Bend fully', around: '', furthest: 0.5 },
+  { id: 'lift', label: 'Assisted lift', around: '', furthest: 1 },
+] as const;
+/** The step's checks, in the order the panel lists them. */
+const EVERYDAY_CHECKS = [
+  'Presses only where it is worn', 'Cables clear of the inside of the elbow', 'Cables clear of the armpit', 'Cables clear of the neck', 'Cables clear of the face',
+  'Cuffs clear of each other at full bend', 'The device’s joints follow the arm’s', 'Clear of the chair', 'Clear of the armrests', 'Clear of the table',
+  'Clear of the door frame', 'Narrower than an accessible doorway', 'Clear of the bed', 'Fits under a coat sleeve',
+];
+/** Where a limit, or the angles of the activity its figure is read in, come from: a study with its year and link, or a doc. */
+const CITED = /(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/;
+
+/**
+ * The standard's step "Out of the wearer's way" for a new design with a simulated arm: the arm drawn, the step opened and
+ * worked out in the app on the person wearing the arm assist, and each check read Pass or Fail in millimetres, in an
+ * activity at an angle, with where its limit comes from and, failing, what would make it pass; the palm hook listed as
+ * left where it is and judged by none of them. The step's verdict is its own: the result in the last step is `result`,
+ * as it was before this step was added, with the step's checks read beside it. Answers the labels of the checks that fail.
+ */
+async function readEveryday(context: StepContext, side: 'Left' | 'Right', sampleArm: string, name: string, result: string): Promise<string[]> {
+  const { page, expect } = context;
+  await startDesign(context, side, sampleArm);
+  const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
+  const title = panel.getByRole('heading', { level: 3 });
+  const step = (number: number) => panel.getByRole('navigation', { name: 'Steps of the standard' }).getByRole('button', { name: new RegExp(`^Step ${number}:`) });
+  await panel.getByRole('button', { name: /^Draw the arm( again to these sizes)?$/ }).click();
+  await expect(title).toHaveText('What the arm can lift');
+  await expect(step(8)).toHaveAccessibleName(/^Step 8: Out of the wearer’s way, /);
+  await step(8).click();
+  await expect(title).toHaveText('Out of the wearer’s way');
+  // What the step is for, said on the panel before anything is read.
+  await expect(panel).toContainText('The arm assist worn through everyday activities, from eating to lying in bed');
+  // The step's own status, not the design code above the steps, which is a status too.
+  const status = panel.getByRole('region', { name: 'Out of the wearer’s way' }).getByRole('status');
+  await expect(status).toHaveText(/^(\d+ of 14 checks of this step fail\. They are not yet part of the result in step 9\.|All 14 checks of this step pass\.)$/, { timeout: 60_000 });
+  const rows = panel.getByRole('list', { name: 'Checks of out of the wearer’s way' }).getByRole('listitem');
+  const read = await rows.evaluateAll(items => items.map(item => ({
+    verdict: item.querySelector('.measure-hand-verdict')?.textContent ?? '', label: item.querySelector('strong')?.textContent ?? '',
+    text: item.querySelector('p')?.textContent ?? '', fix: item.querySelector('.standard-remedy')?.textContent ?? null, basis: item.querySelector('details p')?.textContent ?? '',
+  })));
+  expect(read.map(row => row.label)).toEqual(EVERYDAY_CHECKS);
+  for (const row of read) {
+    expect(row.verdict, row.label).toMatch(/^(Pass|Fail)$/);
+    // The figure, the activity it is read in, and the limit it is held to.
+    expect(row.text, row.label).toMatch(/\d mm/);
+    expect(row.text, row.label).toMatch(/ Limit: .+\.$/);
+    expect(row.basis, row.label).toMatch(CITED);
+    expect(`${row.text}${row.basis}${row.fix ?? ''}`, row.label).not.toMatch(/palm hook/i);
+    if (row.verdict === 'Fail') expect(row.fix, row.label).toMatch(/^To pass: .*\d mm/);
+    else expect(row.fix, row.label).toBeNull();
+  }
+  const fails = read.filter(row => row.verdict === 'Fail').map(row => row.label);
+  await expect(status).toHaveText(fails.length ? `${fails.length} of 14 checks of this step fail. They are not yet part of the result in step 9.` : 'All 14 checks of this step pass.');
+  await expect(step(8)).toHaveAccessibleName(`Step 8: Out of the wearer’s way, ${fails.length ? 'fails' : 'passes'}`);
+  await expect(panel.getByText('Left where it is and not judged: palm hook.')).toBeVisible();
+  // Where a limit comes from opens under its check.
+  const first = rows.first();
+  await first.getByText('Where the limit comes from').click();
+  await expect(first.locator('details p')).toBeVisible();
+  writeFileSync(context.outputPath(`arm-everyday-${name}-checks.json`), JSON.stringify(read, null, 2));
+  await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-checks.png`) });
+
+  await step(9).click();
+  await expect(title).toHaveText('Pass or fail, design code and parts');
+  await expect(panel.getByRole('region', { name: 'Pass or fail, design code and parts' }).getByRole('status')).toHaveText(result);
+  await expect(panel).toContainText(`Out of the wearer’s way, step 8: read beside the result, not yet part of it. ${fails.length} of 14 fail.`);
+  await expect(panel.getByRole('list', { name: 'Out of the wearer’s way', exact: true }).getByRole('listitem')).toHaveCount(14);
+  await step(8).click();
+  return fails;
+}
+
+/**
+ * The activity bar: opened from the step, each activity picked in turn on the person wearing the arm assist, with what
+ * is round them in it drawn in the view and the part nearest the skin marked there and named on the bar. `motion` plays
+ * each from its start to its end; under reduced motion nothing plays, and each is shown at its furthest moment. `pictures`
+ * are the activities photographed. Closed, the person stands as the design has them again.
+ */
+async function playEveryday(context: StepContext, name: string, motion: boolean, activities: readonly (typeof ACTIVITIES)[number][], pictures: readonly string[]): Promise<void> {
+  const { page, expect } = context;
+  const panel = page.getByRole('complementary', { name: 'Arm assist standard' });
+  const viewport = page.getByRole('application', { name: '3D viewport' });
+  const bar = page.getByRole('region', { name: 'Everyday activities' });
+  const play = panel.getByRole('button', { name: 'Play the activities' });
+  await play.click();
+  await expect(bar).toBeVisible();
+  await expect(play, 'the bar is open already').toBeDisabled();
+  await expect(viewport).toHaveAttribute('data-activity-shown', 'rest');
+  // The bar sits over the view's left, clear of the panel on its right.
+  const [over, beside] = [(await bar.boundingBox())!, (await panel.boundingBox())!];
+  expect(over.x + over.width, 'the activity bar is clear of the standard\'s panel').toBeLessThanOrEqual(beside.x);
+  await expect(bar).toContainText('Simulated person, not a real one. Nothing is saved.');
+  const slider = bar.getByRole('slider', { name: 'Moment of the activity' });
+  for (const activity of activities) {
+    const choice = bar.getByRole('group', { name: 'Activity' }).getByRole('button', { name: activity.label, exact: true });
+    await choice.click();
+    await expect(choice).toHaveAttribute('aria-pressed', 'true');
+    await expect(viewport).toHaveAttribute('data-activity-shown', activity.id);
+    if (activity.around) await expect(viewport).toHaveAttribute('data-surroundings', activity.around);
+    else await expect(viewport).not.toHaveAttribute('data-surroundings');
+    if (motion) {
+      // Played from its start, it moves on through the motion and stops at its end, to be played again.
+      await expect(bar.getByRole('button', { name: 'Pause' })).toBeVisible();
+      await expect(bar.getByRole('button', { name: 'Play again' })).toBeVisible({ timeout: 10_000 });
+      await expect(viewport).toHaveAttribute('data-activity-share', '1.00');
+      await slider.fill(String(activity.furthest));
+    } else await expect(bar.getByRole('button', { name: /^Play/ })).toHaveCount(0);
+    await expect(viewport).toHaveAttribute('data-activity-share', activity.furthest.toFixed(2));
+    await expect(slider).toHaveAttribute('aria-valuetext', `${Math.round(activity.furthest * 100)}% through`);
+    // The part nearest the skin: named on the bar, and marked and named in the view.
+    const nearest = bar.getByRole('definition').filter({ hasText: / mm/ });
+    await expect(nearest).toHaveText(/^.+, \d+(\.\d)? mm (from|into) the skin$/);
+    const marked = await bar.locator('[data-marked]').getAttribute('data-marked');
+    await expect(viewport).toHaveAttribute('data-worn-marked', marked!);
+    await expect(page.locator('.measure-label.is-marked')).toContainText(/nearest, \d+(\.\d)? mm (from|into) the skin/);
+    await expect(bar.getByRole('region', { name: 'Checks in this activity' })).toContainText(/^(Every out-of-the-way check passes in this activity\.|Fails here: .+)$/);
+    if (pictures.includes(activity.id)) await page.screenshot({ path: context.outputPath(`arm-everyday-${name}-${activity.id}.png`) });
+  }
+  await bar.getByRole('button', { name: 'Close the everyday activities' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(viewport).not.toHaveAttribute('data-activity-shown');
+  await expect(viewport).not.toHaveAttribute('data-surroundings');
+  await expect(play).toBeEnabled();
+}
+
+/**
+ * Out of the wearer's way: the standard's step that wears the arm assist through everyday activities on the lifelike
+ * body, read in the panel for the simulated arms 01, 12 and 24 and a right arm, and the activity bar that plays each
+ * activity in the view (the ask: checks that sample each activity along its motion, read in the panel with their figures
+ * and sources, and a bar to play each activity on the worn body with the nearest part marked).
+ */
+export const armEverydayJourney: Journey = {
+  id: 'arm-everyday',
+  title: 'The arm assist worn through everyday activities: the standard\'s out-of-the-way checks read on three simulated arms and a right arm, and each activity played on the person wearing it',
+  steps: [{
+    id: 'arm-everyday.median',
+    title: 'The median simulated arm (sample arm 12): its out-of-the-way checks read Pass or Fail with their figures and sources, beside a result they leave as it was, then each of the fifteen activities played on the person wearing the arm assist, with what is round them and the part nearest the skin marked',
+    run: async (context) => {
+      await context.page.emulateMedia({ reducedMotion: 'no-preference' });
+      const fails = await readEveryday(context, 'Left', '12', 'median', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
+      context.memory['arm-everyday-fails-median'] = fails.join('; ');
+      await playEveryday(context, 'median', true, ACTIVITIES, ['mouth', 'behind', 'chair', 'doorway', 'bed', 'lift']);
+      await expectStanding(context, 'left');
+      await expectWorn(context, 'left');
+    },
+  }, {
+    id: 'arm-everyday.small-large',
+    title: 'The small and the large simulated arms (sample arms 01 and 24): each one\'s out-of-the-way checks read with their figures and sources, and the doorway and the bed shown still under reduced motion',
+    run: async (context) => {
+      // Steps share one page, so the motion the step before asked for is put back.
+      await context.page.emulateMedia({ reducedMotion: 'reduce' });
+      for (const [arm, name] of [['01', 'small'], ['24', 'large']] as const) {
+        await readEveryday(context, 'Left', arm, name, `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
+        await playEveryday(context, name, false, ACTIVITIES.filter(activity => activity.id === 'doorway' || activity.id === 'bed'), ['doorway']);
+      }
+    },
+  }, {
+    id: 'arm-everyday.right',
+    title: 'A right arm (sample arm 06): its out-of-the-way checks read with their figures and sources, and the activities that reach across the body, behind it and up shown on the right side',
+    run: async (context) => {
+      await context.page.emulateMedia({ reducedMotion: 'reduce' });
+      await readEveryday(context, 'Right', '06', 'right', `All ${CHECKS['hand-standard']} checks pass. This design is to the standard.`);
+      await playEveryday(context, 'right', false, ACTIVITIES.filter(activity => ['across', 'behind', 'shelf', 'mouth'].includes(activity.id)), ['across', 'mouth']);
+      await expectStanding(context, 'right');
     },
   }],
 };

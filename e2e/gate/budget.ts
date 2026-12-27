@@ -91,6 +91,10 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // Each step works out one or two simulated wearers' suits in the browser and plays their scenarios on the lifelike body:
   // the slower of the two took 8.9 s on a laptop. Times 1.8, that is 16 s.
   'hips-standard': 16,
+  // Four simulated arms' out-of-the-way checks worked out in the browser, and the activities played on the person wearing
+  // the arm assist, fifteen of them in real time in the first step: 46.5 s, 13.8 s and 8.2 s on a laptop, 23 s a step.
+  // Times 1.8, that is 42 s.
+  'arm-everyday': 42,
 };
 
 /**
