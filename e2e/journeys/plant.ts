@@ -16,12 +16,16 @@ import type { Journey, StepContext } from '../gate/types';
  * The simulation is seeded, so every run of the shift is the same shift.
  */
 
+const guide = (page: Page): Locator => page.getByRole('region', { name: 'Guide' });
 export const guidance = (page: Page): Locator => page.getByRole('region', { name: 'What is going on' });
 export const nextStep = (page: Page): Locator => page.getByRole('region', { name: 'Your next step' });
 const others = (page: Page): Locator => page.getByRole('region', { name: 'Waiting for someone else' });
 const floor = (page: Page): Locator => page.getByRole('group', { name: 'Car plant floor map' });
 const station = (page: Page, name: string): Locator => floor(page).getByRole('button', { name: new RegExp(`^${name}:`) });
 export const panel = (page: Page): Locator => page.getByRole('tabpanel');
+export const alarms = (page: Page): Locator => page.getByRole('region', { name: 'Alarms' });
+const figures = (page: Page): Locator => page.getByRole('region', { name: 'Shift so far' });
+export const headline = (page: Page): Locator => guidance(page).getByRole('heading', { level: 3 });
 
 export async function actAs(page: Page, person: string): Promise<void> {
   await page.getByRole('combobox', { name: 'Acting as' }).selectOption({ label: person });
@@ -57,12 +61,12 @@ export const plant: Journey = {
         await page.getByRole('link', { name: 'Plant simulation' }).click();
         await expect(page.getByRole('heading', { name: 'MechaFlow Plant simulation' })).toBeVisible();
         await expect(page.getByRole('banner')).toContainText('Simulation only');
-        await expect(overview(page).getByRole('region', { name: 'What this view is for' })).toContainText(
+        await expect(guide(page).getByRole('region', { name: 'What this view is for' })).toContainText(
           'Watch the whole plant on one screen. Grey is running or a planned stop, a dashed outline is waiting on a neighbour, '
           + 'and colour is a stop that needs people. A station\'s number is its most urgent alarm\'s priority, 1 the most urgent.',
         );
-        await expect(overview(page).getByRole('region', { name: 'What is going on' })).toBeVisible();
-        await expect(overview(page).getByRole('region', { name: 'Your next step' })).toBeVisible();
+        await expect(guide(page).getByRole('region', { name: 'What is going on' })).toBeVisible();
+        await expect(guide(page).getByRole('region', { name: 'Your next step' })).toBeVisible();
         const map = page.getByRole('region', { name: 'Plant floor' });
         await expect(map.getByRole('list', { name: 'Station states' }).getByRole('listitem')).toHaveText([
           'Working', 'Starved', 'Blocked', 'Fault', 'Safety stop', 'Locked out', 'In repair', 'Needs approval', 'Quality hold', 'Routine', 'Paused', 'Planned stop',
@@ -120,7 +124,7 @@ export const plant: Journey = {
         const last = station(page, 'Final inspection');
         await last.scrollIntoViewIfNeeded();
         await expect(last).toBeInViewport();
-        await expect(overview(page)).toBeInViewport();
+        await expect(guide(page)).toBeInViewport();
         await expect(nextStep(page).getByRole('button', { name: 'Acknowledge A-0001 at Framing station' })).toBeInViewport();
         await expect(alarms(page).getByRole('listitem').filter({ hasText: 'A-0001' })).toBeInViewport();
         await expect(figures(page).getByText('OEE', { exact: true })).toBeInViewport();
@@ -133,7 +137,7 @@ export const plant: Journey = {
         await expect(lost).toBeInViewport();
         await expect(figures(page).getByRole('listitem', { name: /^End of line: / })).toBeInViewport();
         await expect(last).toBeInViewport();
-        await expect(overview(page)).toBeInViewport();
+        await expect(guide(page)).toBeInViewport();
         expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), 'page height past the window').toBe(0);
         // Half of a 1,920 px screen: the screen keeps to the window's width, so the person's next step is not cut off at
         // its right edge.

@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { workspacePath } from '../gate/environment';
 import type { Journey } from '../gate/types';
-import { actAs, guidance, nextStep, panel, runUntilNeeded } from './plant';
+import { actAs, alarms, headline, nextStep, panel, runUntilNeeded } from './plant';
 
 /*
  * Two journeys through the dish soap plant. `soap-plant`, at the end of this file, is the whole workflow walked once
@@ -40,7 +40,10 @@ const clock = (page: Page): Locator => shift(page).locator('.plant-clock strong'
 const batches = (page: Page): Locator => page.getByRole('list', { name: 'Batches' }).getByRole('listitem');
 const tab = (page: Page, name: string): Locator => page.getByRole('tab', { name: new RegExp(`^${name}`) });
 const said = (page: Page, text: string): Locator => page.getByRole('status').filter({ hasText: text });
-const heading = (page: Page): Locator => guidance(page).getByRole('heading', { level: 2 });
+const heading = headline;
+const purpose = (page: Page): Locator => page.getByRole('region', { name: 'What this view is for' });
+/** The open alarms at one priority, as the count beside the alarm list names it. */
+const open = (page: Page, priority: string, count: number): Locator => alarms(page).getByRole('listitem', { name: `${priority}: ${count} open`, exact: true });
 const take = (page: Page, name: string | RegExp): Promise<void> => nextStep(page).getByRole('button', { name, exact: true }).click();
 /** A table's rows on the open panel, each as its cells joined by a bar. */
 const rows = (page: Page, region: string): Promise<string[]> => panel(page).getByRole('region', { name: region }).getByRole('row')
@@ -120,12 +123,12 @@ export const soapPlantShift: Journey = {
         await expect(page.getByRole('list', { name: 'How to read the drawing' }).getByRole('listitem').first())
           .toHaveText('Stack light, top to bottom: red stopped or faulted, blue needs a person, amber needs attention, green running.');
 
-        const how = page.getByRole('complementary', { name: 'How this works' });
-        await expect(how).toContainText('This screen runs one simulated shift in the plant, so you can watch it work, fail and be put right. Nothing here moves a real machine.');
-        await expect(how.getByRole('listitem')).toHaveText([/^Run the shift\./, /^Take your step\./, /^Look closer\. Click a machine on the drawing for its data sheet and its station\./]);
+        await expect(page.getByRole('banner')).toContainText('Simulation only');
+        await expect(purpose(page)).toContainText('Run one simulated shift and watch the plant work, fail and be put right; nothing here moves a real machine.');
+        await expect(purpose(page)).toContainText('Press Play, or Run until something needs you, and click a machine for its data sheet and its station.');
         await expect(nextStep(page).getByRole('button', { name: /^Run until something needs/ })).toBeVisible();
         await expect(clock(page)).toHaveText('06:00');
-        await expect(guidance(page).getByRole('heading', { level: 2 })).toHaveText(/^The plant is running/);
+        await expect(heading(page)).toHaveText(/^The plant is running/);
 
         await page.getByRole('radio', { name: 'Station map' }).click();
         await expect(floor(page).getByRole('button')).toHaveCount(34);
@@ -336,26 +339,25 @@ export const soapPlantShift: Journey = {
         await expect(clock(page)).toHaveText('06:19');
         await expect(machine(page, FEED)).toHaveAccessibleName(`${FEED}: working, with a maintenance warning`);
         await expect(machine(page, FEED)).toHaveAttribute('data-lamp', 'amber');
-        await expect(tab(page, 'Alarms')).toHaveText('Alarms (1)');
+        await expect(alarms(page)).toContainText('1 not acknowledged.');
         for (const name of ['Work orders', 'Maintenance', 'People', 'Drills', 'Shift log']) await expect(tab(page, name)).toHaveCount(0);
 
-        await tab(page, 'Alarms').click();
-        const alarm = panel(page).getByRole('list', { name: 'Alarm list' }).getByRole('listitem').filter({ hasText: 'A-0001' });
+        const alarm = alarms(page).getByRole('list', { name: 'Alarm list' }).getByRole('listitem').filter({ hasText: 'A-0001' });
         await expect(alarm).toContainText('Low');
         await expect(alarm).toContainText('Maintenance due soon: P-361 filler feed pump, bearing housing vibration 4.54 mm/s RMS (warning at 4.5, limit 8.9).');
         await expect(alarm).toContainText('Unacknowledged. Response: Send a technician while it still runs: it stops at 8.9 mm/s RMS.');
         await alarm.getByRole('button', { name: 'Shelve' }).click();
-        const form = panel(page).getByRole('form', { name: 'Shelve A-0001' });
+        const form = alarms(page).getByRole('form', { name: 'Shelve A-0001' });
         await form.getByLabel('Reason').fill('The bearing set is planned for the next gap');
         await form.getByLabel('Minutes, 120 at most').fill('60');
         await form.getByRole('button', { name: 'Shelve A-0001' }).click();
         await expect(said(page, 'Inés Duarte shelved A-0001 for 60 min: The bearing set is planned for the next gap')).toBeVisible();
-        await expect(panel(page)).toContainText('On the list: 0 critical, 0 high, 0 medium, 0 low; 0 unacknowledged.');
+        await expect(open(page, 'Low', 0)).toBeVisible();
         // 60 minutes from 06:19.
-        await expect(panel(page).getByRole('list', { name: 'Shelved alarms' }).getByRole('listitem'))
+        await expect(alarms(page).getByRole('list', { name: 'Shelved alarms' }).getByRole('listitem'))
           .toContainText(['Shelved by Inés Duarte until 07:19: The bearing set is planned for the next gap']);
         // A shelved alarm no longer calls for the operator, and the pump's light still asks for attention.
-        await expect(tab(page, 'Alarms')).toHaveText('Alarms');
+        await expect(alarms(page)).not.toContainText('not acknowledged.');
         await expect(machine(page, FEED)).toHaveAttribute('data-lamp', 'amber');
       },
     },
@@ -369,7 +371,7 @@ export const soapPlantShift: Journey = {
         await expect(heading(page)).toHaveText('LB-405 labeller is stopped by a fault: placement drift, misfeeds and skewed labels.');
         await expect(machine(page, LABELLER)).toHaveAccessibleName(`${LABELLER}: stopped by a fault`);
         await expect(machine(page, LABELLER)).toHaveAttribute('data-lamp', 'red');
-        const alarm = panel(page).getByRole('list', { name: 'Alarm list' }).getByRole('listitem').filter({ hasText: 'A-0002' });
+        const alarm = alarms(page).getByRole('list', { name: 'Alarm list' }).getByRole('listitem').filter({ hasText: 'A-0002' });
         await expect(alarm).toContainText('LB-405 labeller stopped: Front and back label heads, placement drift, misfeeds and skewed labels.');
         await expect(alarm).toContainText('Unacknowledged. Response: An operator opens the guard, clears it, closes the guard, resets and restarts.');
         await alarm.getByRole('button', { name: 'Acknowledge' }).click();
@@ -396,7 +398,8 @@ export const soapPlantShift: Journey = {
       title: 'As a maintenance technician, the pump\'s reading shows past its warning with its levels and its work order names the spare part; the technician takes the order, locks out, proves zero energy, finds the cause, repairs with the part from the store, takes the lock off and tests, the operator signs off and the supervisor approves, and the store reorders the part',
       run: async ({ page, expect }) => {
         await actAs(page, 'Marta Lindqvist, maintenance technician');
-        for (const name of ['Alarms', 'Work orders', 'Maintenance']) await expect(tab(page, name)).toBeVisible();
+        await expect(alarms(page)).toBeVisible();
+        for (const name of ['Work orders', 'Maintenance']) await expect(tab(page, name)).toBeVisible();
         for (const name of ['Quality', 'People', 'Drills', 'Shift log']) await expect(tab(page, name)).toHaveCount(0);
 
         await tab(page, 'Maintenance').click();
@@ -533,14 +536,15 @@ export const soapPlantShift: Journey = {
         await expect(machine(page, FILLER)).toHaveAttribute('data-lamp', 'red');
         await expect(machine(page, FEED)).toHaveAccessibleName(`${FEED}: tripped, waiting for a restart`);
 
-        await tab(page, 'Alarms').click();
-        await expect(panel(page).getByRole('status')).toHaveText('Alarm flood: more than 10 alarms in 10 min. Low and medium alarms that are not about safety are held back until the rate falls.');
+        await expect(alarms(page).getByRole('status')).toHaveText('Alarm flood: more than 10 alarms in 10 min. Low and medium alarms that are not about safety are held back until the rate falls.');
         // Seventeen trips and the pump's warning of 06:19 make eighteen alarms in a minute. The list keeps the first
         // ten, the warning and nine trips, and holds the other eight trips back.
-        await expect(panel(page).getByRole('list', { name: 'Alarm list' }).locator('> li')).toHaveCount(10);
-        await expect(panel(page)).toContainText('On the list: 0 critical, 0 high, 9 medium, 1 low; 10 unacknowledged.');
-        await expect(panel(page).locator('summary')).toHaveText('Held back during the flood (8)');
-        await expect(panel(page).getByRole('list', { name: 'Alarm list' }).locator('> li').filter({ hasText: 'FL-403 filler and CP-404 capper stopped' }))
+        await expect(alarms(page).getByRole('list', { name: 'Alarm list' }).locator('> li')).toHaveCount(10);
+        await expect(open(page, 'Medium', 9)).toBeVisible();
+        await expect(open(page, 'Low', 1)).toBeVisible();
+        await expect(alarms(page)).toContainText('10 not acknowledged.');
+        await expect(alarms(page).locator('summary')).toHaveText('Held back during the flood (8)');
+        await expect(alarms(page).getByRole('list', { name: 'Alarm list' }).locator('> li').filter({ hasText: 'FL-403 filler and CP-404 capper stopped' }))
           .toContainText('its drive tripped on undervoltage during a dip in the supply.');
 
         await runUntilNeeded(page);
@@ -696,7 +700,9 @@ const drawings = (page: Page): Locator => page.getByRole('radiogroup', { name: '
 /** A card's table rows on the overview, each as its cells joined by a bar. */
 const cardRows = (page: Page, name: string): Promise<string[]> => card(page, name).getByRole('row')
   .evaluateAll(list => list.map(row => [...row.querySelectorAll('th,td')].map(cell => cell.textContent).join(' | ')));
-const tabs = (page: Page): Promise<string[]> => page.getByRole('tab').evaluateAll(list => list.map(item => (item.textContent ?? '').replace(/ \(\d+\)$/, '')));
+/** What a role is offered beside the drawing: the alarm list where it stands there, then its tabs. */
+const tabs = async (page: Page): Promise<string[]> =>
+  [...(await alarms(page).count() ? ['Alarms'] : []), ...await page.getByRole('tab').evaluateAll(list => list.map(item => item.textContent ?? ''))];
 
 export const soapPlant: Journey = {
   id: 'soap-plant',
@@ -716,8 +722,7 @@ export const soapPlant: Journey = {
         await page.getByRole('navigation', { name: 'Plants' }).getByRole('link', { name: 'Dish soap plant' }).click();
         await expect(page).toHaveURL(/[?&]workspace=plant&plant=dish-soap$/);
         await expect(page.getByRole('banner')).toContainText('Makes dish soap in 10,000 kg batches and fills 500 mL bottles, 12 to a case, 108 cases to a pallet.');
-        await expect(page.getByRole('complementary', { name: 'How this works' }))
-          .toContainText('This screen runs one simulated shift in the plant, so you can watch it work, fail and be put right. Nothing here moves a real machine.');
+        await expect(purpose(page)).toContainText('Run one simulated shift and watch the plant work, fail and be put right; nothing here moves a real machine.');
         await expect(clock(page)).toHaveText('06:00');
         await expect(page.getByRole('combobox', { name: 'Acting as' }).locator('option:checked')).toHaveText('Inés Duarte, operator');
         await expect(flow(page).getByRole('button')).toHaveCount(63);
@@ -764,10 +769,9 @@ export const soapPlant: Journey = {
         await expect(nextStep(page).getByRole('button', { name: `Acknowledge A-0001 at ${PUMP}` })).toBeVisible();
         await expect(machine(page, FEED)).toHaveAccessibleName(`${FEED}: working, with a maintenance warning`);
         await expect(machine(page, FEED)).toHaveAttribute('data-lamp', 'amber');
-        await expect(tab(page, 'Alarms')).toHaveText('Alarms (1)');
+        await expect(alarms(page)).toContainText('1 not acknowledged.');
 
-        await tab(page, 'Alarms').click();
-        const alarm = panel(page).getByRole('list', { name: 'Alarm list' }).getByRole('listitem').filter({ hasText: 'A-0001' });
+        const alarm = alarms(page).getByRole('list', { name: 'Alarm list' }).getByRole('listitem').filter({ hasText: 'A-0001' });
         await expect(alarm).toContainText('Maintenance due soon: P-361 filler feed pump, bearing housing vibration 4.54 mm/s RMS (warning at 4.5, limit 8.9)');
         await alarm.getByRole('button', { name: 'Acknowledge' }).click();
         await expect(said(page, 'Inés Duarte acknowledged A-0001')).toBeVisible();
