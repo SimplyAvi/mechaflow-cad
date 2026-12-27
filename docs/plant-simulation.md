@@ -247,5 +247,5 @@ The crew takes a step only while it is still open. If you take a step the crew h
   - the shift timeline's lanes, a stop and an alarm picked from it, two repairs at one station each opened from it at the top of its level, and the lanes the operator and the administrator see;
   - a robot cell's guard;
   - the quality inspector's rejects and the shift figures, with each shop's availability;
-  - one station repaired by two technicians in turn, with the first repair's work order waiting for the other technician's lock once its own is off;
+  - one station repaired by two technicians in turn, with the first repair's work order waiting for the other technician's lock once its own is off, in the list of work orders and on its repair level;
   - what an administrator may not do.

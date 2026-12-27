@@ -10,7 +10,8 @@ import type { Journey, StepContext } from '../gate/types';
  * welding robot's wear warning, read which parts a station makes and fits and which robots it has, then play every
  * role in a repair of their own, take another from its repair level step by step, look back over the shift on its
  * timeline, open a robot cell's guard, read the quality checks and figures, repair one station as two technicians in
- * turn and read whose lock each work order waits for, and see what an administrator may not do.
+ * turn and read whose lock each work order waits for, in the list of work orders and on the repair level, and see what
+ * an administrator may not do.
  * The simulation is seeded, so every run of the shift is the same shift.
  */
 
@@ -504,7 +505,7 @@ export const plant: Journey = {
     },
     {
       id: 'plant.two-repairs',
-      title: 'With the crew off, two technicians repair one station in turn: once the first has taken their own lock off, its work order waits for the other technician\'s lock, not for its own technician, and one approval restarts the station after both tests',
+      title: 'With the crew off, two technicians repair one station in turn: once the first has taken their own lock off, its work order waits for the other technician\'s lock, not for its own technician, in the list of work orders and on the repair level, and one approval restarts the station after both tests',
       run: async (context) => {
         const { page, expect } = context;
         await page.getByRole('button', { name: 'Simulated crew on' }).click();
@@ -554,6 +555,23 @@ export const plant: Journey = {
         const graceUnlock = nextStep(page).getByRole('button', { name: 'Take the lock off Respot line' });
         await runUntilShown(page, graceUnlock);
         await expect(servo).toContainText('Repaired; Grace Kim takes their lock off next.');
+
+        // With the fault's own repair done, the station's repair level is the cap order's: Sam took its lock off, and
+        // its test is the step lit, waiting for Grace's lock and offered to nobody.
+        await station(page, 'Respot line').click();
+        await levels(page).getByRole('button', { name: `Repair ${capsId}` }).click();
+        await expect(page.getByRole('region', { name: `Repair ${capsId} at Respot line` }).getByRole('paragraph').first()).toHaveText(waiting);
+        const relay = page.getByRole('list', { name: `Who takes each step of ${capsId}` });
+        await expect(relay.getByRole('listitem').filter({ hasText: /^Lock off:/ })).toHaveText(/^Lock off: Maintenance technician, done by Sam Ortiz/);
+        const lit = relay.getByRole('listitem').filter({ hasText: /^Tested:/ });
+        await expect(lit).toHaveText(/^Tested: Maintenance technician, waiting/);
+        await expect(lit).toHaveAttribute('aria-current', 'step');
+        const tested = page.getByRole('region', { name: 'Steps' }).getByRole('listitem').filter({ hasText: /^\dTested / });
+        await expect(tested).toContainText('Waiting, then Sam Ortiz');
+        await expect(tested).toContainText(waiting);
+        await expect(tested.getByRole('button')).toHaveCount(0);
+        await levels(page).getByRole('button', { name: 'Plant' }).click();
+        await page.getByRole('tab', { name: 'Work orders' }).click();
         await graceUnlock.click();
         await expect(caps).toContainText('Repaired and unlocked; Sam Ortiz tests it next.');
         await expect(stage(caps, 'Tested')).toHaveAttribute('aria-current', 'step');
