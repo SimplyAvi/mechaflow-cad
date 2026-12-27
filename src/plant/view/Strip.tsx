@@ -26,6 +26,7 @@ export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, level 
   const purpose = {
     plant: `Watch the whole plant on one screen. Grey is running or a planned stop, a dashed outline is waiting on a neighbour, and colour is a stop that needs people.${alarms ? ' A station\'s number is its most urgent alarm\'s priority, 1 the most urgent.' : ''} Press Play, or Run until something needs you, and click a station to look closer.`,
     shop: 'See one shop\'s line: each station\'s state, the buffers between them, and how a stop spreads, blocking the stations before it and starving the ones after it. Click a station to open its cell.',
+    repair: 'Follow one work order from its report to its restart: each step in the lane of the role that takes it, who took it and when, what must be true before the restart, and the record of every entry. Your own step has its button here.',
     cell: `See one cell from above: its robots and machines, its guards and what has failed${signals ? ', each reading against its normal band and the most urgent one over the shift' : ''}${alarms ? ', and what its alarm means with the response' : ''}. Plant, above, goes back to the whole plant.`,
   }[level];
   return <section className="plant-strip" aria-label="Overview">
