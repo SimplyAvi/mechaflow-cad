@@ -134,7 +134,8 @@ export default function PlantView({ search = window.location.search }: { search?
             {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={shown === item} onClick={() => setTab(item)}>{TAB_WORDS[item]}</button>)}
           </div>
           <div role="tabpanel" aria-label={TAB_WORDS[shown]} className="plant-tabpanel">
-            {shown === 'station' && selected && <StationPanel sim={sim} station={selected} person={plant.person} onAct={plant.act}
+            {/* Keyed by station, so what was picked or typed in a form at one station never carries to the next. */}
+            {shown === 'station' && selected && <StationPanel key={selected} sim={sim} station={selected} person={plant.person} onAct={plant.act}
               onClose={() => { setSelected(null); setTab('quality'); }} />}
             {shown === 'machine' && machine && <MachineSheet sim={sim} symbol={machine} onStation={select}
               onClose={() => { setMachine(null); setTab('quality'); }} />}

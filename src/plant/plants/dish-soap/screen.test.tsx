@@ -195,6 +195,29 @@ describe('the dish soap plant in the plant screen', () => {
   });
 
   // Intent (this step): the station map the earlier steps built stays one click away, with the batches under both.
+  // Intent: a screen that explains itself: the call-maintenance form starts afresh at each station, so what was picked
+  // and typed at the mixer is never sent for the reactor picked next on the station map.
+  it('starts the call-maintenance form afresh at each station', () => {
+    const { machine } = open();
+    actAs('ines');
+    const station = (symbol: RegExp, name: string) => {
+      fireEvent.click(machine(symbol));
+      fireEvent.click(within(screen.getByRole('tabpanel', { name: 'Machine' })).getByRole('button', { name: `Open ${name}` }));
+      return within(screen.getByRole('tabpanel', { name: 'Station' })).getByRole('form', { name: 'Call maintenance' });
+    };
+    const mixer = station(/^M-321 /, 'M-321 main mixer');
+    const pick = within(mixer).getByLabelText('What looks wrong') as HTMLSelectElement;
+    fireEvent.change(pick, { target: { value: pick.options[1].value } });
+    fireEvent.change(within(mixer).getByLabelText('What you saw'), { target: { value: 'A knocking noise' } });
+    expect(within(mixer).getByRole('button', { name: 'Call maintenance' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Station map' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Dish soap plant floor map' })).getByRole('button', { name: /^R-311 premix reactor/ }));
+    const reactor = within(screen.getByRole('tabpanel', { name: 'Station' })).getByRole('form', { name: 'Call maintenance' });
+    expect(within(reactor).getByLabelText('What looks wrong')).toHaveValue('');
+    expect(within(reactor).getByLabelText('What you saw')).toHaveValue('');
+    expect(within(reactor).getByRole('button', { name: 'Call maintenance' })).toBeDisabled();
+  });
+
   it('switches to the station map and back', () => {
     open();
     fireEvent.click(screen.getByRole('radio', { name: 'Station map' }));
