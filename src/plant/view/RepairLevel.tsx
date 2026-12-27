@@ -3,6 +3,7 @@
  * and the button for the person whose step it is; what must be true before the restart; the locks on the cell; what
  * the stop has cost; and the record of every entry. It shows to the roles that see work orders (roles.ts). */
 import { Circle, CircleCheck, Lock } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import {
   anyOf, equipmentDef, modeDef, personOf, roleNames, rolesFor, type ActionId, type Simulation, type Target, type WorkOrder,
 } from '../sim';
@@ -78,22 +79,41 @@ function RelayLanes({ sim, relay }: { sim: Simulation; relay: Relay }) {
       : `${start} H ${x(index + 1)} V ${y(row(step))} H ${x(index + 1 + GAP)}`;
     return <path key={step.id} d={path} className={step.state === 'next' ? 'is-next' : 'is-done'} />;
   });
+  const scroller = useRef<HTMLDivElement>(null);
+  const labels = useRef<HTMLLIElement>(null);
+  const lit = useRef<HTMLLIElement>(null);
+  const current = steps.find(step => step.state === 'current')?.id;
+  // In a window too narrow for every step the relay scrolls sideways under its lane names, which stay put; each time
+  // the work moves on, the step under way is brought to the middle of the lanes if it is not wholly in view, so
+  // whoever looks sees whose turn it is without scrolling.
+  useEffect(() => {
+    const view = scroller.current;
+    const box = lit.current;
+    if (!view || !box || view.scrollWidth <= view.clientWidth) return;
+    const names = labels.current?.offsetWidth ?? 0;
+    const left = box.getBoundingClientRect().left - view.getBoundingClientRect().left + view.scrollLeft;
+    const right = left + box.offsetWidth;
+    if (left >= view.scrollLeft + names && right <= view.scrollLeft + view.clientWidth) return;
+    view.scrollLeft = (left + right) / 2 - (names + view.clientWidth) / 2;
+  }, [relay.order.id, current]);
   return <figure className="plant-relay" aria-labelledby="plant-relay-caption">
     <figcaption id="plant-relay-caption">Who takes each step <span className="plant-muted">a lane per role; the lit step is under way</span></figcaption>
-    <div className="plant-relay-body" style={{ gridTemplateRows: `repeat(${lanes.length}, var(--plant-lane))`, minWidth: `calc(8.5rem + ${columns * COLUMN}px)` }}>
-      <ul className="plant-relay-lanes" aria-hidden="true">
-        {lanes.map(lane => <li key={lane}>{laneName(lane)}</li>)}
-      </ul>
-      <div className="plant-relay-track" style={{ gridRow: `1 / span ${lanes.length}` }}>
-        <svg className="plant-relay-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{links}</svg>
-        <ol aria-label={`Who takes each step of ${relay.order.id}`} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${lanes.length}, var(--plant-lane))` }}>
-          {steps.map((step, index) => <li key={step.id} className={`plant-relay-step is-${step.state}`} style={{ gridRow: row(step) + 1, gridColumn: index + 1 }}
-            aria-current={step.state === 'current' ? 'step' : undefined}>
-            <strong>{step.label}</strong>
-            <span className="plant-visually-hidden">: {laneName(step.lane)}, {step.state === 'done' ? `done by ${step.owner}` : step.state === 'current' ? 'under way' : 'to come'}</span>
-            <span aria-hidden="true">{boxWords(sim, step)}</span>
-          </li>)}
-        </ol>
+    <div className="plant-relay-scroll" ref={scroller}>
+      <div className="plant-relay-body" style={{ gridTemplateRows: `repeat(${lanes.length}, var(--plant-lane))`, minWidth: `calc(8.5rem + ${columns * COLUMN}px)` }}>
+        <ul className="plant-relay-lanes" aria-hidden="true">
+          {lanes.map((lane, index) => <li key={lane} ref={index ? undefined : labels}>{laneName(lane)}</li>)}
+        </ul>
+        <div className="plant-relay-track" style={{ gridRow: `1 / span ${lanes.length}` }}>
+          <svg className="plant-relay-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{links}</svg>
+          <ol aria-label={`Who takes each step of ${relay.order.id}`} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${lanes.length}, var(--plant-lane))` }}>
+            {steps.map((step, index) => <li key={step.id} className={`plant-relay-step is-${step.state}`} style={{ gridRow: row(step) + 1, gridColumn: index + 1 }}
+              aria-current={step.state === 'current' ? 'step' : undefined} ref={step.state === 'current' ? lit : undefined}>
+              <strong>{step.label}</strong>
+              <span className="plant-visually-hidden">: {laneName(step.lane)}, {step.state === 'done' ? `done by ${step.owner}` : step.state === 'current' ? 'under way' : 'to come'}</span>
+              <span aria-hidden="true">{boxWords(sim, step)}</span>
+            </li>)}
+          </ol>
+        </div>
       </div>
     </div>
   </figure>;

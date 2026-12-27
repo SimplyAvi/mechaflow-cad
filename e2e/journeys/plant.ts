@@ -342,7 +342,7 @@ export const plant: Journey = {
     },
     {
       id: 'plant.repair-relay',
-      title: 'With the crew off, a drilled repair is taken step by step from its repair level by each person in turn, each step lit in its taker\'s lane, the sign-offs ticked and the record naming who did what; the operator and the administrator get no repair level',
+      title: 'With the crew off, a drilled repair is taken step by step from its repair level by each person in turn, each step lit in its taker\'s lane and kept in view in a narrow window, the sign-offs ticked and the record naming who did what; the operator and the administrator get no repair level',
       run: async ({ page, expect }) => {
         await page.getByRole('button', { name: 'Simulated crew on' }).click();
         await actAs(page, 'Ken Ito, plant engineer');
@@ -399,7 +399,17 @@ export const plant: Journey = {
           'Repair done: yes', 'Every lock off the cell: not yet', 'Test cycle run at slow speed: not yet', 'Guard closed: yes', 'No other repair here waiting for its test: yes',
         ]);
         await unlock.click();
-        await step('Tested').getByRole('button', { name: 'Test Closures cell after the repair' }).click();
+        // In a window too narrow for every step the relay scrolls sideways, and the step under way is brought into view.
+        const full = page.viewportSize()!;
+        try {
+          await page.setViewportSize({ width: 1280, height: 800 });
+          await step('Tested').getByRole('button', { name: 'Test Closures cell after the repair' }).click();
+          await expect(box('Restart approved')).toHaveAttribute('aria-current', 'step');
+          await page.getByRole('figure', { name: /^Who takes each step/ }).scrollIntoViewIfNeeded();
+          await expect(box('Restart approved')).toBeInViewport({ ratio: 1 });
+        } finally {
+          await page.setViewportSize(full);
+        }
 
         await actAs(page, 'Dana Brooks, shift supervisor');
         await expect(signOffs).toHaveText([/: yes$/, /: yes$/, /: yes$/, /: yes$/, /: yes$/]);
