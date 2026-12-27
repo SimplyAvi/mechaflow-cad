@@ -287,14 +287,14 @@ describe('driving by hand', () => {
     expect([state.running, Math.round(state.rpm), state.speedMs]).toEqual([true, 750, 0]);
   });
 
-  it('creeps at no more than idle speed in 1st when the clutch is let up standing with no accelerator, rather than leaping', () => {
+  it('creeps on at idle speed in 1st when the clutch is let up standing with no accelerator, rather than leaping or stalling', () => {
     // 1st at idle: 750 rpm × π / 30 × 0.31 m / (3.77 × 4.06) = 1.591 m/s, 5.73 km/h.
     let state = moveLever(press(standing(), 'clutch', 1), car, 1);
     state = press(state, 'clutch', 0);
     let fastest = 0;
     for (let k = 0; k < 500; k++) { state = advance(state, car, STEP_S); fastest = Math.max(fastest, kmh(state)); }
     expect(fastest).toBeLessThan(5.74);
-    expect(state.running ? kmh(state) : 5.73).toBeCloseTo(5.73, 1);
+    expect([state.running, kmh(state)]).toEqual([true, expect.closeTo(5.73, 1)]);
   });
 });
 
