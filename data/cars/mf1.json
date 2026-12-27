@@ -12,13 +12,33 @@
     "widthMm": 1790,
     "heightMm": 1450,
     "wheelbaseMm": 2640,
+    "frontOverhangMm": 880,
     "frontTrackMm": 1550,
     "rearTrackMm": 1545,
     "groundClearanceMm": 140,
     "frontalAreaM2": 2.21,
     "dragCoefficientTarget": 0.29,
+    "aero": {
+      "zones": {
+        "frontPlan": {"form": "Well-rounded", "rating": 2},
+        "frontElevation": {"form": "Medium height, rounded, sloping up", "rating": 3},
+        "scuttle": {"form": "Flush, well-rounded sides", "rating": 1},
+        "windscreenPlan": {"form": "Bowed", "rating": 3},
+        "windscreenPeak": {"form": "Rounded", "rating": 1},
+        "roofPlan": {"form": "Tapering to rear", "rating": 1},
+        "rearEnd": {"form": "Hatchback, 40° to 90°", "rating": 4},
+        "rearQuarters": {"form": "Tapering to rear", "rating": 1},
+        "underbody": {"form": "Flush floor", "rating": 1},
+        "surface": {"form": "Perfectly smooth body, with mirrors", "rating": 4},
+        "coolingAir": {"form": "Very good design", "rating": 2}
+      },
+      "wheels": {"form": "Fender doesn't cover side", "constant": 0.0267},
+      "liftCoefficient": 0.32,
+      "spoilerPitchDeg": 0
+    },
     "massBudgetKg": 1250,
     "frontAxleShare": 0.61,
+    "centerOfGravityHeightMm": 550,
     "fuelTankL": 50,
     "tire": {"size": "205/55 R16 91V", "rollingRadiusMm": 310, "rollingResistance": 0.007},
     "brakes": {"frontDiscMm": 280, "frontDiscThicknessMm": 25, "rearDiscMm": 272, "rearDiscThicknessMm": 10}

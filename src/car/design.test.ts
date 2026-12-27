@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import data from '../../data/cars/mf1.json';
-import { engineGeometry, mf1, parseCarDesign, partsOf } from './design';
+import { engineGeometry, mf1, parseCarDesign, partsOf, tireSize } from './design';
 import { partsCsv, partsJson } from './partsFile';
 
 /* The captain asked for a car with "an engine fully designed", with the "control aspects ... for a human intervening",
@@ -91,6 +91,37 @@ describe('a broken design file is refused', () => {
 
   it('refuses a firing order that misses a cylinder', () => {
     expect(() => parseCarDesign(broken(copy => { copy.engine.firingOrder = [1, 3, 3, 2]; }))).toThrow(/firingOrder must name each cylinder once/);
+  });
+
+  /* The drag and top speed step works the car's drag out from the form of its body, its tires and its roof spoiler, so a
+   * design that leaves one of them unreadable is refused rather than given a drag coefficient. */
+  it('refuses a body zone with no whole rating, or one left out', () => {
+    expect(() => parseCarDesign(broken(copy => { copy.car.aero.zones.rearEnd.rating = 2.5; })))
+      .toThrow('Car design: car aero zones rearEnd rating must be a whole number from 0 to 9.');
+    expect(() => parseCarDesign(broken(copy => { delete (copy.car.aero.zones as Partial<typeof copy.car.aero.zones>).underbody; })))
+      .toThrow('Car design: car aero zones is missing underbody.');
+  });
+
+  it('refuses a roof spoiler tilted further than the study behind its drag went', () => {
+    expect(() => parseCarDesign(broken(copy => { copy.car.aero.spoilerPitchDeg = 20; }))).toThrow('Car design: car aero spoilerPitchDeg must be a number from 0 to 15.');
+  });
+
+  it('refuses a tire size it cannot read a width and a diameter from', () => {
+    expect(() => parseCarDesign(broken(copy => { copy.car.tire.size = '205-55-16'; }))).toThrow('Car design: tire size 205-55-16 must read like 205/55 R16.');
+  });
+
+  it('refuses a front overhang and wheelbase longer than the car', () => {
+    // 1,700 + 2,640 mm is more than the 4,300 mm the car is long.
+    expect(() => parseCarDesign(broken(copy => { copy.car.frontOverhangMm = 1700; }))).toThrow(/must leave a rear overhang within lengthMm/);
+  });
+});
+
+describe('a tire’s size gives its width and how far it is across', () => {
+  it('reads 205/55 R16 as 205 mm wide and 631.9 mm across', () => {
+    // A 16 in rim is 406.4 mm, and each sidewall is 55 % of 205 mm: 406.4 + 2 × 112.75.
+    const { widthMm, diameterMm } = tireSize(mf1.car.tire.size);
+    expect(widthMm).toBe(205);
+    expect(diameterMm).toBeCloseTo(631.9, 6);
   });
 });
 
