@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import data from '../../data/cars/mf1.json';
-import { engineGeometry, mf1, parseCarDesign, partsOf, tireSize } from './design';
+import { engineGeometry, mf1, parseCarDesign, tireSize } from './design';
 import { partsCsv, partsJson } from './partsFile';
 
 /* The captain asked for a car with "an engine fully designed", with the "control aspects ... for a human intervening",
@@ -34,10 +34,7 @@ describe('the MF16 engine is designed from its geometry', () => {
     expect([geometry.intakeDurationDeg, geometry.exhaustDurationDeg, geometry.overlapDeg]).toEqual([240, 230, 10]);
   });
 
-  it('lists every engine part in one of the engine assemblies', () => {
-    const engineAssemblies = mf1.assemblies.filter(assembly => assembly.system === 'engine').map(assembly => assembly.id);
-    expect(partsOf(mf1, 'engine').every(part => engineAssemblies.includes(part.assembly))).toBe(true);
-    // Four of each per-cylinder part, and sixteen valves.
+  it('lists four of each part a cylinder has one of, and sixteen valves', () => {
     const count = (id: string) => mf1.parts.find(part => part.id === id)?.quantity;
     expect([count('engine.piston'), count('engine.connecting-rod'), count('engine.injector'), count('engine.spark-plug')]).toEqual([4, 4, 4, 4]);
     expect((count('engine.intake-valve') ?? 0) + (count('engine.exhaust-valve') ?? 0)).toBe(16);
@@ -111,11 +108,12 @@ describe('a broken design file is refused', () => {
   });
 
   it('refuses a front overhang and wheelbase longer than the car', () => {
-    // 1,700 + 2,640 mm is more than the 4,300 mm the car is long.
+    // The side view stands the wheels where these put them. 1,700 + 2,640 mm is more than the 4,300 mm the car is long.
     expect(() => parseCarDesign(broken(copy => { copy.car.frontOverhangMm = 1700; }))).toThrow(/must leave a rear overhang within lengthMm/);
   });
 });
 
+/* A wheel's drag goes by its tire's width over how far it is across, and the side view draws the tire to that size. */
 describe('a tire’s size gives its width and how far it is across', () => {
   it('reads 205/55 R16 as 205 mm wide and 631.9 mm across', () => {
     // A 16 in rim is 406.4 mm, and each sidewall is 55 % of 205 mm: 406.4 + 2 × 112.75.

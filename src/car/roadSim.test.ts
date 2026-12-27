@@ -171,27 +171,44 @@ describe('6th gear can be regeared', () => {
 });
 
 describe('from a standing start', () => {
+  const to = (kmh: number) => sprint(car, mf1.engine, map, kmh / KMH)!;
+
   it('leaves the line as hard as the front tires grip, while the clutch slips', () => {
     // Grip: 0.9 × 12,217 N × 0.61 on the front, over 1 + 0.9 × 0.55 m / 2.64 m for the weight that moves back = 5,648 N,
     // less than the 7,080 N 1st gear could push with. Against about 90 N of road and 1.04 × 1,245.8 kg: 4.29 m/s², so
     // 20 km/h (5.56 m/s) takes 1.295 s.
-    expect(sprint(car, mf1.engine, map, 20 / KMH)!.seconds).toBeCloseTo(1.295, 2);
+    expect(to(20).seconds).toBeCloseTo(1.295, 2);
   });
 
-  it('reaches 100 km/h in 3rd, since 2nd runs out at 91 km/h', () => {
-    expect(sprint(car, mf1.engine, map, 100 / KMH)!.gears).toEqual([1, 2, 3]);
+  it('speeds the engine up as well as the car once the clutch is home: 60 to 70 km/h in 2nd takes 1.16 s', () => {
+    // 2nd is 2.05 × 4.06 = 8.323 overall, so the engine turns 4,273 to 4,985 rpm, where it gives 154 N·m:
+    // 0.93 × 154 × 8.323 / 0.31 m = 3,845 N, less 212 N of road at 65 km/h. The car, its wheels and the engine count as
+    // 1,245.8 kg × (1.04 + 0.0025 × 8.323²) = 1,511 kg, so 2.40 m/s², and 2.778 m/s takes 1.156 s.
+    expect(to(70).seconds - to(60).seconds).toBeCloseTo(1.156, 2);
   });
 
-  it('loses half a second and some speed at each of the two gear changes on the way to 100 km/h', () => {
+  it('holds each gear to the redline, where 1st runs out at 49.6 km/h and 2nd at 91.3 km/h', () => {
+    expect([49, 52, 91, 93].map(kmh => to(kmh).gears)).toEqual([[1], [1, 2], [1, 2], [1, 2, 3]]);
+  });
+
+  it('loses at each gear change its half second without drive and the time to win back the speed the road took', () => {
+    // Out of 1st at 49.6 km/h the road's 159 N slows the 1,295.6 kg of car and wheels by 0.061 m/s in the half second,
+    // and 2nd wins that back at 2.32 m/s² (147 N·m at 3,534 rpm) in 0.026 s. Out of 2nd at 91.3 km/h, 335 N takes
+    // 0.129 m/s, and 3rd wins it back at 1.60 m/s² (153.5 N·m at 4,344 rpm, 1,392 kg) in 0.081 s. 1 + 0.026 + 0.081.
     const instant = sprint(car, mf1.engine, map, 100 / KMH, { ...roadModel, shiftSeconds: 0 })!.seconds;
-    const lost = sprint(car, mf1.engine, map, 100 / KMH)!.seconds - instant;
-    expect(lost).toBeGreaterThan(1);
-    expect(lost).toBeLessThan(1.3);
+    expect(to(100).seconds - instant).toBeCloseTo(1.107, 2);
   });
 
-  it('cannot be quicker to 100 km/h than its power allows', () => {
-    // ½ × 1,245.8 kg × 27.78² = 480.6 kJ of motion; at most 0.93 × 90 kW reaches the road, so no less than 5.7 s, and two gear changes.
-    expect(sprint(car, mf1.engine, map, 100 / KMH)!.seconds).toBeGreaterThan(5.7 + 1);
+  it('takes 11.2 s to 100 km/h, and 0.6 s less to 60 mph', () => {
+    // By hand, with the engine's mean torque over each stretch: 2.36 s slipping the clutch at the grip limit until the
+    // car catches the engine's 4,750 rpm at 36.3 km/h; 1.15 s on to the redline in 1st (146 N·m, 3.24 m/s²); 5.07 s in
+    // 2nd (148.5 N·m, 2.29 m/s²); 1.60 s in 3rd from 90.8 km/h (154 N·m, 1.60 m/s²); and two half-second changes:
+    // 11.17 s. The simulation follows the torque curve, so it is allowed 0.15 s either side of that.
+    const seconds = to(100).seconds;
+    expect(seconds).toBeGreaterThan(11.02);
+    expect(seconds).toBeLessThan(11.32);
+    // 60 mph is 96.56 km/h, 0.956 m/s sooner at 3rd's 1.59 m/s².
+    expect(seconds - to(96.56).seconds).toBeCloseTo(0.6, 1);
   });
 
   it('never reaches a speed the car cannot hold', () => {

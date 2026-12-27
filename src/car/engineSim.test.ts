@@ -97,17 +97,26 @@ describe('the spark is held back only where the end gas would autoignite', () =>
     const idle = simulateCycle(engine, { rpm: 750 });
     const countAt = (sparkDeg: number): number => simulateCycle(engine, { rpm: 750, sparkDeg }).knockCount;
 
-    it('counts less knock the later the spark, from best timing to the spark it settles on', () => {
-      expect(idle.bestSparkDeg).toBeLessThan(-10);
-      expect(idle.sparkDeg).toBeGreaterThan(15);
-      const counts: number[] = [];
-      for (let spark = -14; spark <= 22; spark += 2) counts.push(countAt(spark));
-      for (let i = 1; i < counts.length; i++) expect(counts[i], `spark ${-14 + 2 * i}°`).toBeLessThan(counts[i - 1]!);
+    it('counts less knock the later the spark, at every degree from 14° before top center to 22° after', () => {
+      // The sweep starts ahead of best timing and ends past the spark the search settles on, which comes after top center.
+      expect(idle.bestSparkDeg).toBeGreaterThan(-14);
+      expect(idle.sparkDeg).toBeGreaterThan(0);
+      expect(idle.sparkDeg).toBeLessThan(22);
+      let earlier = countAt(-14);
+      for (let spark = -13; spark <= 22; spark++) {
+        const count = countAt(spark);
+        expect(count, `spark ${spark}°`).toBeLessThan(earlier);
+        earlier = count;
+      }
     });
 
-    it('settles on the earliest spark that does not knock: every earlier one back to best timing does', () => {
+    it('settles on the earliest spark that does not knock: every whole degree earlier, back to best timing, does', () => {
       expect(idle.knockCount).toBeLessThan(1);
-      for (let spark = Math.ceil(idle.bestSparkDeg); spark <= idle.sparkDeg - 1; spark++) expect(countAt(spark), `spark ${spark}°`).toBeGreaterThanOrEqual(1);
+      const earlier: number[] = [];
+      for (let spark = Math.ceil(idle.bestSparkDeg); spark < idle.sparkDeg; spark++) earlier.push(spark);
+      // Best timing is before top center and the spark found is over 15° after it, so no fewer than 15 sparks are tried.
+      expect(earlier.length).toBeGreaterThanOrEqual(15);
+      for (const spark of earlier) expect(countAt(spark), `spark ${spark}°`).toBeGreaterThanOrEqual(1);
     });
   });
 });
@@ -251,13 +260,15 @@ describe('a cycle at a chosen load', () => {
     expect(cycle.peakPressureDeg).toBeGreaterThan(5);
     expect(cycle.peakPressureDeg).toBeLessThan(35);
     expect(Math.max(...cycle.trace!.pressurePa)).toBeCloseTo(cycle.peakPressureBar * 1e5, 3);
-    // Compressed 11.5 to 1 and then burned, the gas is far above the 11.5 × 0.99 bar a cold squeeze at constant temperature would give.
-    expect(cycle.peakPressureBar).toBeGreaterThan(11.4);
+    // Squeezed 11.5 to 1 with no heat lost, air at 0.99 bar reaches 0.99 × 11.5^1.4 = 30 bar. The burn has to take it at
+    // least half as high again.
+    expect(cycle.peakPressureBar).toBeGreaterThan(45);
   });
 });
 
 describe('shares shown as percentages', () => {
   it('add up to exactly 100 by giving the tenths lost in rounding down to the shares that lost most', () => {
+    // Three equal shares lose the same third of a tenth each, so the one tenth left over goes to the first.
     expect(percentShares([1, 1, 1])).toEqual([33.4, 33.3, 33.3]);
     // 239.4, 85.2, 58.3, 284.6, 307.5 and 25.0 tenths round down to 998; the two left go to 284.6 and 307.5.
     expect(percentShares([23.94, 8.52, 5.83, 28.46, 30.75, 2.5])).toEqual([23.9, 8.5, 5.8, 28.5, 30.8, 2.5]);
