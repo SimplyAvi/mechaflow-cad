@@ -79,12 +79,12 @@ export interface CordsNow {
   /** The band's stretch, m. */
   stretch: Pair;
   steady: [boolean, boolean];
-  /** What a technician must put right before the cords are as fitted again: the share of each cord's first band's (and
-   * Steady band's) stiffness lost, and its second band's, and how far each strap has slipped, m. */
-  worn: Pair; secondWorn: Pair; slip: Pair;
+  /** What a technician must put right before the cords are as fitted again: the share of stiffness each cord's first band,
+   * second band and Steady band has lost, and how far each strap has slipped, m. */
+  worn: Pair; secondWorn: Pair; steadyWorn: Pair; slip: Pair;
 }
 
-export const cordsAtStart = (): CordsNow => ({ state: ['loose', 'loose'], tension: [0, 0], stretch: [0, 0], steady: [false, false], worn: [0, 0], secondWorn: [0, 0], slip: [0, 0] });
+export const cordsAtStart = (): CordsNow => ({ state: ['loose', 'loose'], tension: [0, 0], stretch: [0, 0], steady: [false, false], worn: [0, 0], secondWorn: [0, 0], steadyWorn: [0, 0], slip: [0, 0] });
 
 /** How far past its slack a cord's path may be and still be hooked back on by hand, m. */
 export const HOOK_ROOM_M = 0.005;
@@ -92,7 +92,7 @@ const slackOf = (cords: Cords, s: Pick<CordsNow, 'steady' | 'slip'>, i: Side) =>
 
 /** The cords at a moment: what the body's bends and what has been done to them make of each. Pure: each step from the last. */
 export function cordsStep(before: CordsNow, cords: Cords, length: Pair, t: number, events: readonly Event[]): CordsNow {
-  const s: CordsNow = { state: [...before.state], tension: [0, 0], stretch: [0, 0], steady: [...before.steady], worn: [...before.worn], secondWorn: [...before.secondWorn], slip: [...before.slip] };
+  const s: CordsNow = { state: [...before.state], tension: [0, 0], stretch: [0, 0], steady: [...before.steady], worn: [...before.worn], secondWorn: [...before.secondWorn], steadyWorn: [...before.steadyWorn], slip: [...before.slip] };
   for (const e of events) {
     if (Math.abs(e.at - t) > 0.005) continue;
     const sides = 'side' in e && e.side !== null ? [e.side] : SIDES;
@@ -103,13 +103,18 @@ export function cordsStep(before: CordsNow, cords: Cords, length: Pair, t: numbe
     // can give, which is why it is done with the legs stretched out.
     if (e.kind === 'rehook') for (const i of sides) if ((s.state[i] === 'released' || s.state[i] === 'open') && length[i] <= slackOf(cords, s, i) + HOOK_ROOM_M) s.state[i] = 'loose';
     if (e.kind === 'cord-snaps') s.state[e.side] = 'snapped';
-    if (e.kind === 'cord-worn') for (const i of sides) { if (e.band !== 'second') s.worn[i] = e.share; if (e.band !== 'first') s.secondWorn[i] = e.share; }
+    // Age wears every band of the cord; a torn tube weakens only the band it is in.
+    if (e.kind === 'cord-worn') for (const i of sides) {
+      if (e.band !== 'second') s.worn[i] = e.share;
+      if (e.band !== 'first') s.secondWorn[i] = e.share;
+      if (e.band === undefined) s.steadyWorn[i] = e.share;
+    }
     if (e.kind === 'strap-slip') s.slip[e.side] = e.by;
-    if (e.kind === 'repaired') { s.worn = [0, 0]; s.secondWorn = [0, 0]; s.slip = [0, 0]; s.state = s.state.map(x => x === 'snapped' ? 'loose' : x) as CordsNow['state']; }
+    if (e.kind === 'repaired') { s.worn = [0, 0]; s.secondWorn = [0, 0]; s.steadyWorn = [0, 0]; s.slip = [0, 0]; s.state = s.state.map(x => x === 'snapped' ? 'loose' : x) as CordsNow['state']; }
   }
   for (const i of SIDES) {
     if (s.state[i] === 'released' || s.state[i] === 'open' || s.state[i] === 'snapped') continue;
-    const stiffness = (s.steady[i] ? cords.steadyStiffness : cords.stiffness) * (1 - s.worn[i]);
+    const stiffness = s.steady[i] ? cords.steadyStiffness * (1 - s.steadyWorn[i]) : cords.stiffness * (1 - s.worn[i]);
     const slack = slackOf(cords, s, i);
     const stretch = Math.max(0, length[i] - slack);
     // Shortening, the band pulls by its return share of what it pulled stretching at the same stretch: the two branches
