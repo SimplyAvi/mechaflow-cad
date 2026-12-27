@@ -37,12 +37,17 @@ export default function PlantView({ search = window.location.search }: { search?
   const [level, setLevel] = useState<Level>('plant');
   const panels = useRef<HTMLDivElement>(null);
   const floorArea = useRef<HTMLDivElement>(null);
+  const [reveals, setReveals] = useState(0);
 
   const tabs = (['work-orders', 'quality', 'people', 'drills'] as const).filter(item => sees(me.role, item as PanelId));
   const shown: Tab | null = tab === 'station' && selected ? 'station' : tabs.includes(tab as typeof tabs[number]) ? tab : tabs[0] ?? null;
   const select = (station: string) => {
     setSelected(station);
     setTab('station');
+  };
+  const pickOnMap = (station: string) => {
+    select(station);
+    setReveals(count => count + 1);
   };
   // The shop and the cell are those of the picked station, so with none picked only the plant is open.
   const picked = selected ? def.stations.find(station => station.id === selected) : undefined;
@@ -59,10 +64,12 @@ export default function PlantView({ search = window.location.search }: { search?
   useEffect(() => {
     floorArea.current?.scrollTo?.(0, 0);
   }, [open]);
-  // The panels sit under the alarms and figures, so a station picked on the map brings its panel into view.
+  // The panels sit under the alarms and figures, so a station picked on the plant map brings its panel into view. A
+  // station picked on a shop's line opens its cell instead, and where the page scrolls as one column the faceplate
+  // sits below it, so that pick leaves the page where it is.
   useEffect(() => {
-    if (selected) panels.current?.scrollIntoView?.({ block: 'start' });
-  }, [selected]);
+    if (reveals) panels.current?.scrollIntoView?.({ block: 'start' });
+  }, [reveals]);
   const actAs = (person: string) => plant.setPerson(person);
 
   return <div className="plant-app">
@@ -115,7 +122,7 @@ export default function PlantView({ search = window.location.search }: { search?
             <h2>Plant floor <span className="plant-muted">{def.areas.length} shops, material flowing left to right and on into the band below</span></h2>
             <Legend role={me.role} />
           </div>
-          <FloorMap sim={sim} role={me.role} selected={selected} onSelect={select} />
+          <FloorMap sim={sim} role={me.role} selected={selected} onSelect={pickOnMap} />
         </section>}
         {/* Over a cell its shop's line follows it, for where the stop sits and how it spreads. */}
         {open === 'cell' && picked && <CellLevel sim={sim} station={picked.id} person={plant.person} onAct={plant.act} />}

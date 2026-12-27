@@ -170,10 +170,15 @@ export const plant: Journey = {
           'After it, Respot line, Closures cell and Inline measuring still work through what is already past it.',
         ]);
 
+        // Where the page scrolls as one column, the faceplate sits below the floor: the cell this click opens stays in view.
+        const size = page.viewportSize()!;
+        await page.setViewportSize({ width: 900, height: 800 });
         await line.getByRole('button', { name: /^Framing station:/ }).click();
+        const cell = page.getByRole('region', { name: 'Cell: Framing station' });
+        await expect(cell.getByRole('heading', { level: 2 })).toBeInViewport();
+        await page.setViewportSize(size);
         await expect(levels(page).getByRole('button', { name: 'Framing station' })).toHaveAttribute('aria-current', 'page');
         await expect(purpose(page)).toContainText('See one cell from above');
-        const cell = page.getByRole('region', { name: 'Cell: Framing station' });
         await expect(cell.getByRole('img', { name: /^Framing station from above\./ })).toHaveAccessibleName(
           'Framing station from above. A: 8 spot welding robots, around the line, no fault. B: Framing gate, on the line, failed: clamp cylinder failure. '
           + 'Guarded by a fence, an interlocked door and a light curtain at the entry; the door is closed.',
