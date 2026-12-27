@@ -674,7 +674,10 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
     if (qc) {
       const now = advice(sim, qc);
       if (qc.status === 'quarantined') steps.push({ action: 'sample', target, roles: rolesFor('sample'), text: `Draw a sample of ${qc.batch} at ${def.name}`, after: 120 });
-      else if (qc.status === 'in-lab') steps.push({ action: 'enter-results', target, roles: rolesFor('enter-results'), text: `Enter the laboratory's results for ${qc.batch}`, after: Math.max(10, qc.sample!.readyAt - sim.now) });
+      else if (qc.status === 'in-lab') {
+        // Offered once the laboratory has finished, so a run that waits for a person stops when the results are in.
+        if (qc.sample!.readyAt <= sim.now) steps.push({ action: 'enter-results', target, roles: rolesFor('enter-results'), text: `Enter the laboratory's results for ${qc.batch}`, after: 60 });
+      }
       else if (now === 'release') steps.push({ action: 'release-hold', target, roles: rolesFor('release-hold'), text: `Release ${qc.batch} to the holding tanks`, after: times.approve });
       else if (now === 'rework') steps.push({ action: 'rework-batch', target, roles: rolesFor('rework-batch'), text: `Send ${qc.batch} for rework`, after: times.approve });
       else if (now === 'reject') steps.push({ action: 'reject-batch', target, roles: rolesFor('reject-batch'), text: `Reject ${qc.batch}`, after: times.approve });

@@ -1183,6 +1183,8 @@ export function processEvent(sim: Simulation, event: SimEvent): void {
     case 'chart': chartEvent(sim); break;
     case 'readings': readingsEvent(sim); break;
     case 'bypass-end': bypassEnd(sim, event.station!); break;
+    // The laboratory's results are ready: nothing changes but what a person may now do, which the crew plans from.
+    case 'lab':
     case 'crew': break;
   }
 }

@@ -40,7 +40,9 @@ const take = (page: Page, name: string | RegExp): Promise<void> => nextStep(page
 /** A table's rows on the open panel, each as its cells joined by a bar. */
 const rows = (page: Page, region: string): Promise<string[]> => panel(page).getByRole('region', { name: region }).getByRole('row')
   .evaluateAll(list => list.map(row => [...row.querySelectorAll('th,td')].map(cell => cell.textContent).join(' | ')));
-const release = (page: Page): Locator => nextStep(page).getByRole('button', { name: 'Test and release the held work at P-322 transfer to holding' });
+const sample = (page: Page): Locator => nextStep(page).getByRole('button', { name: 'Draw a sample of Batch 0001 at P-322 transfer to holding' });
+const results = (page: Page): Locator => nextStep(page).getByRole('button', { name: "Enter the laboratory's results for Batch 0001" });
+const release = (page: Page): Locator => nextStep(page).getByRole('button', { name: 'Release Batch 0001 to the holding tanks' });
 
 const MIXER = 'M-321 Main mixer';
 const REACTOR = 'R-311 Neutralisation reactor';
@@ -188,15 +190,25 @@ export const soapPlant: Journey = {
         await expect(fact(page, 'On its way in')).toHaveText('9,960 kg');
         // What chance decides by this hold is how many bottles the checks reject: seven at the vision inspection for seed 7.
         await expect(await stationFact(page, ...VISION)).toHaveText('7');
-        await expect(release(page)).toBeVisible();
+        await expect(sample(page)).toBeVisible();
+        await expect(release(page)).toHaveCount(0);
       },
     },
     {
       id: 'soap-plant.release',
-      title: 'The quality inspector tests and releases the held batch, and its soap is in the holding tanks, where it waits for the feed pump\'s repair',
+      title: 'The quality inspector samples the held batch, enters the laboratory\'s results 45 minutes later and releases it, and its soap is in the holding tanks, where it waits for the feed pump\'s repair',
       run: async ({ page, expect }) => {
+        await sample(page).click();
+        await expect(said(page, 'Hana Sato drew sample S-001 of Batch 0001 and sent it to the laboratory (results in 45 min).')).toBeVisible();
+        // The batch stays held while the laboratory works: nothing offers a release before the results are in.
+        await expect(release(page)).toHaveCount(0);
+        await runUntilNeeded(page);
+        await expect(clock(page)).toHaveText('09:50');
+        await results(page).click();
+        await expect(said(page, 'Hana Sato entered the results for Batch 0001: every test is inside its limits.')).toBeVisible();
+        await expect(machine(page, TRANSFER)).toHaveAccessibleName(`${TRANSFER}: held for quality`);
         await release(page).click();
-        await expect(page.getByRole('status').filter({ hasText: 'Hana Sato tested and released the held work at P-322 transfer to holding.' })).toBeVisible();
+        await expect(said(page, 'Hana Sato released Batch 0001 to the holding tanks:')).toBeVisible();
         // The transfer has no second batch to move yet, so it waits, and says so at once.
         await expect(machine(page, TRANSFER)).toHaveAccessibleName(`${TRANSFER}: starved`);
         await expect(release(page)).toHaveCount(0);

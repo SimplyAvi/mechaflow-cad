@@ -68,6 +68,7 @@ export function sampleBatch(sim: Simulation, person: PersonDef, station: string)
   qc.sample = { id: `S-${String(sim.quality.samples).padStart(3, '0')}`, at: sim.now, by: person.id, readyAt: sim.now + quality.labMinutes * 60 };
   qc.status = 'in-lab';
   qc.results = null;
+  schedule(sim, { at: qc.sample.readyAt, kind: 'lab', station });
   return { ok: true, text: `drew sample ${qc.sample.id} of ${qc.batch} and sent it to the laboratory (results in ${quality.labMinutes} min).` };
 }
 

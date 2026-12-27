@@ -255,7 +255,7 @@ export interface LogEntry {
   text: string;
 }
 
-export type EventKind = 'cycle-end' | 'failure' | 'routine-end' | 'repair-end' | 'arrive' | 'crew' | 'scenario' | 'unshelve' | 'restock' | 'disturbance' | 'flood-check' | 'readings' | 'chart' | 'bypass-end';
+export type EventKind = 'cycle-end' | 'failure' | 'routine-end' | 'repair-end' | 'arrive' | 'crew' | 'scenario' | 'unshelve' | 'restock' | 'disturbance' | 'flood-check' | 'readings' | 'chart' | 'bypass-end' | 'lab';
 
 export interface SimEvent {
   at: Seconds;
