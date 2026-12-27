@@ -242,6 +242,9 @@ describe('on the simulated arms', () => {
     for (const check of everyday.checks) {
       expect(check.step).toBe('everyday');
       expect(check.text.split(' Limit:')[0], check.id).toMatch(/\d mm/);
+      // Each check reads with the part, the activity and the angle it is read at; a cable that comes nowhere near a place
+      // has no part or moment to name.
+      if (!check.text.startsWith('No tight cable comes within')) expect(check.text, check.id).toMatch(/\d+°/);
       expect(check.text, check.id).toMatch(/Limit: .+\.$/);
       // Where its limit and the activity's angles come from: a published study with its year and link, or the body's own doc.
       expect(check.basis, check.id).toMatch(/(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/);
