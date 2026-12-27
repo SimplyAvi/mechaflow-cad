@@ -285,7 +285,7 @@ const sourcing: Step = {
 const carSystems = ['Body and closures', 'Suspension and steering', 'Brakes', 'Wheels and tires', 'Engine', 'Clutch, gearbox and drive shafts',
   'Fuel system', 'Exhaust and emissions', 'Cooling and climate', 'Electrical system', 'Driver and service controls', 'Interior and safety', 'Fluids'];
 
-type CarLabStep = 'The car and its parts' | 'Engine' | 'Drive it' | 'Service';
+type CarLabStep = 'The car and its parts' | 'Engine' | 'Drag and top speed' | 'Fuel on drive cycles' | 'Drive it' | 'Service';
 const carLabStep = (lab: Locator, step: CarLabStep): Locator => lab.getByRole('navigation', { name: 'Car lab steps' }).getByRole('button', { name: step });
 const goToStep = async ({ expect }: StepContext, lab: Locator, step: CarLabStep): Promise<void> => {
   await carLabStep(lab, step).click();
@@ -800,6 +800,259 @@ const engineCycle: Step = {
   },
 };
 
+/* Step 3 of the car lab, built from the ask to "simulate the drag and top speed in each gear" and the design approved
+ * for it: a drag build-up by body feature with a roof spoiler to tilt, and each gear's power against the road's with a
+ * 6th gear to regear. The figures these steps expect are worked out in their comments from data/cars/mf1.json and the
+ * method and sources in docs/car-figures.md. */
+
+const dragCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Drag build-up', exact: true });
+const gearCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Power in each gear', exact: true });
+/** The car lab of the car on the page, at its Drag and top speed step. */
+const openDragStep = async (context: StepContext): Promise<Locator> => {
+  const lab = await openCarLab(context);
+  await goToStep(context, lab, 'Drag and top speed');
+  return lab;
+};
+/** A figure that may be taken off: the build-up writes a share that lowers the drag with a minus sign. */
+const signed = (shown: string): number => Number(shown.replace('−', '-'));
+/** Counted in ten-thousandths, the shares of a drag coefficient add up exactly. */
+const tenThousandths = (shares: readonly number[]): number => shares.reduce((sum, share) => sum + Math.round(share * 1e4), 0);
+
+const dragBuildUp: Step = {
+  id: 'car.drag-build-up',
+  title: 'The drag step builds the drag coefficient up from each feature of the body in bars that add up to it, beside its target, picks a feature from its bar or from the side view, and tilts the roof spoiler alike by pointer and keyboard',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context);
+    const lab = await openDragStep(context);
+    const drag = dragCard(lab);
+    await simulated(context, drag);
+
+    const bars = drag.getByRole('list', { name: 'Drag coefficient by feature' });
+    const shares = async (): Promise<Record<string, number>> => Object.fromEntries(await bars.getByRole('button').evaluateAll(list =>
+      list.map(bar => [bar.children[0].textContent!, Number(bar.children[2].textContent)])));
+    const total = async (): Promise<number> => Number(await bars.getByRole('listitem').filter({ hasText: 'MF-1, all together' }).locator('span').last().textContent());
+    const car = (): Promise<Record<string, string>> => figuresIn(drag.locator('dl[aria-label="The car’s drag"]'));
+    const picked = (): Promise<Record<string, string>> => figuresIn(drag.locator('dl[aria-label="The feature picked"]'));
+
+    // Each point a zone of the body is rated adds 0.0095. The MF-1's front is rated 2 and 3, its cowl and windscreen 1, 3
+    // and 1, its roof 1, its floor 1, its skin 4 and its cooling air 2.
+    const designed = await shares();
+    expect(Object.keys(designed)).toEqual(['Front end', 'Cowl and windscreen', 'Roof', 'Rear end', 'Underbody', 'Surface and mirrors', 'Cooling air', 'Wheels and arches', 'Lift']);
+    expect(designed).toMatchObject({ 'Front end': 0.0475, 'Cowl and windscreen': 0.0475, Roof: 0.0095, Underbody: 0.0095, 'Surface and mirrors': 0.038, 'Cooling air': 0.019 });
+    // The rear end is rated 4 and 1, less the 0.00795 a roof spoiler in line with the roof saves: 0.03955. Four wheels the
+    // fenders leave open at the side come to 0.08975 on 205/55 R16 tires, and a lift coefficient of 0.32 adds 0.00358.
+    expect(Math.abs(designed['Rear end'] - 0.03955)).toBeLessThanOrEqual(0.0001);
+    expect(Math.abs(designed['Wheels and arches'] - 0.08975)).toBeLessThanOrEqual(0.0001);
+    expect(Math.abs(designed.Lift - 0.00358)).toBeLessThanOrEqual(0.0001);
+    expect(await total()).toBe(0.3039);
+    expect(tenThousandths(Object.values(designed))).toBe(3039);
+
+    // The car's drag follows from that coefficient: times the 2.21 m² frontal area it is 0.672 m² of drag area, which
+    // ½ × 1.1575 kg/m³ of air × (120 km/h = 33.33 m/s)² pushes on with 432 N, and 432 N at 33.33 m/s is 14.4 kW.
+    const start = await car();
+    expect(start).toMatchObject({ 'Drag coefficient': '0.304', 'Roof spoiler': 'in line with the roof', 'Frontal area': '2.21 m²', 'Drag area': '0.672 m²', 'Air drag at 120 km/h': '432 N', 'Power it takes': '14.4 kW' });
+    const target = drag.locator('dl[aria-label="Drag coefficient beside its target"]');
+    await expect(target).toContainText('The target was 0.29.');
+    await expect(target).toContainText('nothing here was measured in a wind tunnel');
+
+    // From the keyboard first, with the pointer still on the rail: reaching a bar picks its feature.
+    expect((await picked()).Feature).toBe('Wheels and arches');
+    const front = bars.getByRole('button', { name: /^Front end/ });
+    await front.focus();
+    await expect(front).toHaveAttribute('aria-pressed', 'true');
+    expect(await picked()).toMatchObject({ Feature: 'Front end', 'Its drag coefficient': '0.0475', 'Front, seen from above': 'Well-rounded', 'Front, seen from the side': 'Medium height, rounded, sloping up' });
+
+    // The roof spoiler from the keyboard. Tilted up 15° it adds 11 % of the 0.265 of the body it was studied on, where in
+    // line with the roof it took off 3 %: 0.0371 more, on the rear end's bar alone.
+    const side = drag.getByRole('img', { name: /^The MF-1 from the side/ });
+    const spoiler = drag.getByRole('slider', { name: /^Roof spoiler angle/ });
+    await expect(spoiler).toHaveAttribute('aria-valuetext', 'in line with the roof');
+    await spoiler.press('End');
+    await expect(spoiler).toHaveAttribute('aria-valuetext', 'tilted up 15° from the line of the roof');
+    await spoiler.press('ArrowRight');
+    await expect(spoiler).toHaveAttribute('aria-valuetext', 'tilted up 15° from the line of the roof');
+    const tilted = { car: await car(), shares: await shares(), picked: await picked() };
+    expect(tilted.car).toMatchObject({ 'Drag coefficient': '0.341', 'Roof spoiler': 'tilted up 15°' });
+    expect(tilted.picked).toMatchObject({ Feature: 'Rear end', 'Roof spoiler': 'Tilted up 15°' });
+    expect(Math.abs(tilted.shares['Rear end'] - 0.07665)).toBeLessThanOrEqual(0.0001);
+    expect(tenThousandths(Object.values(tilted.shares))).toBe(3410);
+    expect(await total()).toBe(0.341);
+    for (const feature of ['Front end', 'Cowl and windscreen', 'Roof', 'Underbody', 'Surface and mirrors', 'Cooling air']) expect(tilted.shares[feature], feature).toBe(designed[feature]);
+    await expect(side).toHaveAccessibleName(/Its roof spoiler is tilted up 15°\.$/);
+    await spoiler.press('Home');
+    expect(await car()).toEqual(start);
+
+    // The same build-up as a table: every rated line is its rating times 0.0095, and the lines add up to the total, each
+    // rounded by half a ten-thousandth at most.
+    await drag.getByText('The build-up as a table').click();
+    const lines = await drag.getByRole('table', { name: 'Drag build-up' }).locator('tbody tr').evaluateAll(rows => rows.map(row => Array.from(row.children, cell => cell.textContent!.trim())));
+    expect(lines.filter(line => line[3] !== '–')).toHaveLength(11);
+    for (const [, what, , rating, share] of lines) if (rating !== '–') expect(Math.abs(Number(share) - Number(rating) * 0.0095), what).toBeLessThanOrEqual(0.00005);
+    expect(lines.find(line => line[1] === 'Rear window and tail')).toEqual(['Rear end', 'Rear window and tail', 'Hatchback, 40° to 90°', '4', '0.0380']);
+    expect(lines.find(line => line[1] === 'Roof spoiler')).toEqual(['Rear end', 'Roof spoiler', 'In line with the roof', '–', '−0.0080']);
+    expect(Math.abs(lines.reduce((sum, line) => sum + signed(line[4]), 0) - 0.3039)).toBeLessThanOrEqual(lines.length * 0.00005 + 0.00005);
+
+    // Pointing at the car picks the feature under the pointer. The side view is to scale inside a 10 px margin: the front
+    // axle is 880 mm back along the 4,300 mm car, and the wheel's center is the tire's 316 mm radius above the road, which
+    // is drawn 8 px above the picture's foot.
+    await side.scrollIntoViewIfNeeded();
+    const view = (await side.boundingBox())!;
+    const scale = (view.width - 20) / 4300;
+    await page.mouse.move(view.x + 10 + 880 * scale, view.y + view.height - 8 - 316 * scale);
+    await expect(bars.getByRole('button', { name: /^Wheels and arches/ })).toHaveAttribute('aria-pressed', 'true');
+    expect((await picked()).Feature).toBe('Wheels and arches');
+
+    // The same by pointer. The spoiler's orange tip sits at the rear edge of the roof, 85 % of the way back along the car
+    // and at its top, 36 px under the picture's head. A short pull up tilts it part of the way; a pull to the head of
+    // the picture stops at 15°, and pulling back down ends in line with the roof.
+    const tip = { x: view.x + 10 + 0.85 * 4300 * scale + 6, y: view.y + 36 };
+    await page.mouse.move(tip.x, tip.y);
+    await page.mouse.down();
+    await page.mouse.move(tip.x, tip.y - 10, { steps: 3 });
+    const partWay = numberIn((await car())['Drag coefficient']);
+    expect(partWay).toBeGreaterThan(0.304);
+    expect(partWay).toBeLessThan(0.341);
+    await page.mouse.move(tip.x, tip.y - 33, { steps: 5 });
+    await page.mouse.up();
+    await expect(spoiler).toHaveAttribute('aria-valuetext', 'tilted up 15° from the line of the roof');
+    expect({ car: await car(), shares: await shares(), picked: await picked() }).toEqual(tilted);
+    await page.mouse.move(tip.x, tip.y);
+    await page.mouse.down();
+    await page.mouse.move(tip.x, tip.y + 40, { steps: 5 });
+    await page.mouse.up();
+    await expect(spoiler).toHaveAttribute('aria-valuetext', 'in line with the roof');
+    expect(await car()).toEqual(start);
+    expect(await shares()).toEqual(designed);
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
+const topSpeed: Step = {
+  id: 'car.top-speed',
+  title: 'The drag step sets each gear’s power at the wheels against the power the road takes: a top speed for every gear with what stops it, the car’s top speed and its gear, and a 6th gear regeared alike by pointer and keyboard, which finishes the step; in US units it reads miles an hour and the time to 60 mph',
+  run: async (context) => {
+    const { page, expect } = context;
+    const reading = (lab: Locator): Promise<Record<string, string>> => figuresIn(gearCard(lab).locator('dl[aria-label="Top speed and 6th gear"]'));
+
+    // In US customary first, on a page that has simulated nothing yet: the drag build-up needs no engine and is there at
+    // once, while each gear's power waits for the engine's simulation and says how far it has come.
+    await startCar(context);
+    const system = page.getByRole('combobox', { name: 'Unit system' });
+    await system.selectOption({ label: 'US customary' });
+    const inUs = await openDragStep(context);
+    await expect(dragCard(inUs)).toBeVisible();
+    await expect(inUs.getByRole('progressbar', { name: 'Engine speeds simulated' })).toBeVisible();
+    await expect(gearCard(inUs)).toBeVisible({ timeout: 30_000 });
+    const us = await reading(inUs);
+    expect(Object.keys(us)).toEqual(['Top speed', '6th gear ratio', 'Top speed in 6th', 'Engine speed at 60 mph in 6th', 'Engine speed at 75 mph in 6th', '0 to 60 mph']);
+    expect(us['Top speed']).toMatch(/^\d+ mph in 5th$/);
+    // 60 mph is 26.82 m/s: × 0.69 × 4.06 over the tire's 0.31 m is 242.4 rad/s, 2,315 rpm.
+    expect(Math.abs(numberIn(us['Engine speed at 60 mph in 6th']) - 2314.7)).toBeLessThanOrEqual(1);
+    expect(us['0 to 60 mph']).toMatch(/^\d+\.\d s$/);
+    await inUs.getByRole('button', { name: 'Close car lab' }).click();
+    await system.selectOption({ label: 'Metric' });
+    await expect(system).toHaveValue('metric');
+
+    const lab = await openDragStep(context);
+    const gears = gearCard(lab);
+    await expect(gears).toBeVisible();
+    await simulated(context, gears);
+    const start = await reading(lab);
+
+    // Every gear in the table. 6,500 rpm is 680.68 rad/s, 211.01 m/s at the tread of a 0.31 m tire, over the gear's ratio
+    // times the 4.06 final drive: no gear goes faster than that, and a gear the redline stops goes exactly that fast.
+    await gears.getByText('Each gear as a table').click();
+    const table = await gears.getByRole('table', { name: 'Top speed in each gear' }).locator('tbody tr').evaluateAll(rows => rows.map(row => {
+      const [gear, ratio, , top, rpm, stoppedBy] = Array.from(row.children, cell => cell.textContent!.trim().replace(/,/g, ''));
+      return { gear, ratio: Number(ratio), top: Number(top), rpm: Number(rpm), stoppedBy };
+    }));
+    expect(table.map(row => [row.gear, row.ratio])).toEqual([['1st', 3.77], ['2nd', 2.05], ['3rd', 1.37], ['4th', 1.04], ['5th', 0.84], ['6th', 0.69]]);
+    const atRedline = (ratio: number): number => 6500 * 2 * Math.PI / 60 * 0.31 / (ratio * 4.06) * 3.6;
+    for (const row of table) {
+      if (row.stoppedBy === 'the redline') {
+        expect(row.rpm, row.gear).toBe(6500);
+        expect(Math.abs(row.top - atRedline(row.ratio)), row.gear).toBeLessThanOrEqual(0.06);
+      } else {
+        expect(row.stoppedBy, row.gear).toBe('the road taking all the power');
+        expect(row.rpm, row.gear).toBeLessThan(6500);
+        // Its speed is still its engine speed through the gearing.
+        expect(Math.abs(row.top - atRedline(row.ratio) * row.rpm / 6500), row.gear).toBeLessThanOrEqual(0.15);
+      }
+    }
+    // 49.6, 91.3, 136.6 and 179.9 km/h at the redline in 1st to 4th; 5th and 6th are too tall to reach it.
+    expect(table.map(row => row.stoppedBy === 'the redline')).toEqual([true, true, true, true, false, false]);
+    expect(table.slice(0, 4).map(row => Math.round(row.top * 10) / 10)).toEqual([49.6, 91.3, 136.6, 179.9]);
+
+    // The car's top speed is its fastest gear's, named with the gear, on the chart and in the rail.
+    const fastest = table.reduce((best, row) => (row.top > best.top ? row : best));
+    expect(fastest.gear).toBe('5th');
+    expect(start['Top speed']).toMatch(/^\d+ km\/h in 5th$/);
+    expect(Math.abs(numberIn(start['Top speed']) - fastest.top)).toBeLessThanOrEqual(0.55);
+    // A mile is 1.609344 km.
+    expect(Math.abs(numberIn(us['Top speed']) - fastest.top / 1.609344)).toBeLessThanOrEqual(0.55);
+    const chart = gears.getByRole('img', { name: /^Power at the wheels in each of 6 gears/ });
+    await expect(chart).toHaveAccessibleName(new RegExp(`the car’s is ${start['Top speed'].replace('/', '\\/')}\\.$`));
+    await expect(carLabStep(lab, 'Drag and top speed')).toContainText(`Cd 0.304, ${start['Top speed'].replace(' in 5th', '')}`);
+
+    // 6th as designed: 100 km/h is 27.78 m/s, × 0.69 × 4.06 over 0.31 m is 251.0 rad/s, 2,397 rpm, and 120 km/h is 2,876.5.
+    expect(start['6th gear ratio']).toBe('0.69');
+    expect(Math.abs(numberIn(start['Top speed in 6th']) - table[5].top)).toBeLessThanOrEqual(0.55);
+    expect(start['Engine speed at 100 km/h in 6th']).toBe('2,397 rpm');
+    expect(Math.abs(numberIn(start['Engine speed at 120 km/h in 6th']) - 2876.5)).toBeLessThanOrEqual(1);
+    // From rest, 2nd runs out at 91 km/h, so 100 km/h comes in 3rd; 60 mph is 96.6 km/h and comes sooner.
+    expect(start['0 to 100 km/h']).toMatch(/^\d+\.\d s$/);
+    await expect(gears.locator('dl[aria-label="Top speed and 6th gear"]')).toContainText('through 1st, 2nd and 3rd');
+    expect(numberIn(us['0 to 60 mph'])).toBeLessThan(numberIn(start['0 to 100 km/h']));
+
+    // Regearing 6th from the keyboard, between the tallest the chart holds and a step under 5th's 0.84. A taller 6th
+    // turns the engine slower at the same speed, in proportion: 2,876.5 × 0.60 / 0.69 = 2,501 rpm at 120 km/h.
+    const sixth = gears.getByRole('slider', { name: /^6th gear ratio/ });
+    await expect(sixth).toHaveAttribute('aria-valuetext', '0.69 to 1');
+    await expect(carLabStep(lab, 'Drag and top speed')).not.toHaveAccessibleName(/, done/);
+    await sixth.press('Home');
+    await sixth.press('ArrowLeft');
+    await expect(sixth).toHaveAttribute('aria-valuetext', '0.60 to 1');
+    await expect(carLabStep(lab, 'Drag and top speed')).toHaveAccessibleName(/, done/);
+    const tall = await reading(lab);
+    expect(tall['6th gear ratio']).toBe('0.60');
+    expect(Math.abs(numberIn(tall['Engine speed at 120 km/h in 6th']) - 2501.3)).toBeLessThanOrEqual(1);
+    expect(numberIn(tall['Top speed in 6th'])).toBeLessThan(numberIn(start['Top speed in 6th']));
+    expect(tall['Top speed']).toBe(start['Top speed']);
+    await sixth.press('End');
+    await sixth.press('ArrowRight');
+    await expect(sixth).toHaveAttribute('aria-valuetext', '0.83 to 1');
+    const short = await reading(lab);
+    expect(numberIn(short['Top speed in 6th'])).toBeGreaterThan(numberIn(start['Top speed in 6th']));
+
+    // The same by pointer: the orange peak of 6th goes where the pointer is, read off the chart's own speed scale. The
+    // engine's power peaks at 6,250 rpm, 202.9 m/s at the tread, so a peak at 250 km/h (69.44 m/s) takes an overall ratio
+    // of 2.922, a 6th of 0.72. Past the ends of the scale the ratio stops where the keyboard stopped.
+    await chart.scrollIntoViewIfNeeded();
+    const plot = (await chart.boundingBox())!;
+    const at = async (kmh: number): Promise<number> => {
+      const tick = (await chart.getByText(String(kmh), { exact: true }).boundingBox())!;
+      return tick.x + tick.width / 2;
+    };
+    await page.mouse.move(await at(250), plot.y + plot.height / 2);
+    await page.mouse.down();
+    await expect(sixth).toHaveAttribute('aria-valuetext', '0.72 to 1');
+    await page.mouse.move(plot.x + plot.width + 40, plot.y + plot.height / 2, { steps: 4 });
+    await page.mouse.up();
+    expect(await reading(lab)).toEqual(tall);
+    await page.mouse.move(await at(250), plot.y + plot.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(await at(150), plot.y + plot.height / 2, { steps: 4 });
+    await page.mouse.up();
+    expect(await reading(lab)).toEqual(short);
+
+    // The step leads on to the next one.
+    await lab.getByRole('button', { name: 'Next: Fuel on drive cycles' }).click();
+    await expect(carLabStep(lab, 'Fuel on drive cycles')).toHaveAttribute('aria-current', 'step');
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
 export const vehicle: Journey = {
   id: 'car',
   title: 'Car that has to reach a top speed',
@@ -837,6 +1090,6 @@ export const vehicle: Journey = {
  */
 export const carLab: Journey = {
   id: 'car-lab',
-  title: 'MF-1 car in the car lab: parts list, download and engine',
-  steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, warningLightsNarrow, engineSimulation, engineCycle],
+  title: 'MF-1 car in the car lab: parts list, download, engine, drag and top speed',
+  steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, warningLightsNarrow, engineSimulation, engineCycle, dragBuildUp, topSpeed],
 };
