@@ -13,7 +13,7 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
 
 ## The screen
 
-The screen follows option A of the plant screen preview: an overview strip across the top, the floor map on the left, and the figures a role watches beside it.
+The screen has an overview strip across the top, the floor map on the left, and the alarms and figures a role watches beside it.
 
 - **Header.** It names the plant, says it is a simulation, and picks who you act as. Each person has one [role](#roles), and the screen shows only that role's panels and controls.
 - **Shift toolbar.**
@@ -42,7 +42,7 @@ The screen follows option A of the plant screen preview: an overview strip acros
 - **Shift so far**, beside the map:
   - OEE in large type, with availability, performance and quality.
   - Units made against plan, units per hour and the mean repair time.
-  - Each shop's availability, with the stations stopped or waiting in it.
+  - Each shop's availability, with how many of its stations are stopped or waiting written under it.
   - Where the time went, as ranked bars.
 - **Panels**, under the alarms and figures. Picking a station brings them into view. Tabs your role may see:
   - **Station**: the faceplate. It shows:
@@ -105,7 +105,7 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 
 **Figures** (`src/plant/sim/figures.ts`):
 
-- **Availability.** The share of the shift in which the line was not down. The line is down while some station is stopped, by a fault, repair, lockout, safety stop, hold, pause or planned stop, and no station at the end of the line is working. The simulation does not trace which stop holds the end up.
+- **Availability.** The share of the shift in which the line was not down. The line is down while some station is stopped, by a fault, repair, lockout, safety stop, hold, pause or planned stop, and no station at the end of the line is working. The simulation does not trace which stop holds the end up. Before any time has passed it reads 100%.
 - **Performance.** Units made times the ideal cycle, divided by the time the line could run.
 - **Quality.** The share of finished units made right the first time, with no defect and no rework.
 - **OEE.** Availability times performance times quality.
@@ -212,7 +212,7 @@ When the simulated crew is on, it plays every role except the one you act as. Wh
 
   Run them with `npx vitest run src/plant`.
 - The `plant` journey of the [design acceptance gate](design-acceptance-gate.md) (`e2e/journeys/plant.ts`) runs a shift in the browser. It covers:
-  - the overview strip, the map's key, and the alarms and figures staying in view while the map scrolls;
+  - the overview strip, the map's key, and the alarm, OEE and output staying in view while the map scrolls, with the rest of the figures scrolling in their own column;
   - the framing fault answered with the crew, while the cells before it block and the line after it starves, with its priority on the map;
   - a welding robot's wear warning, with its alarm, planned work order and signal;
   - a station from every shop on the floor map;
