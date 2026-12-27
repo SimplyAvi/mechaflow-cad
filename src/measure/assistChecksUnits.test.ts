@@ -23,9 +23,10 @@ const US = unitsFor('us');
 const METRIC_FIGURE = /(?<![\w.])[-−]?\d[\d,]*(?:\.\d+)?\s*(?:mm|cm|km|m|kN|N·mm|N·m|Nm|N|kg|g|kPa|MPa|GPa|Pa|°C)(?![A-Za-z0-9])/;
 
 interface Shown { label: string; text: string; basis: string; fix?: string | null }
-/** Each check as its panel shows it in US customary, with the figure left in metric, if any. */
-const leftMetric = (checks: readonly Shown[]) => checks.flatMap(check => [check.label, check.text, check.basis, check.fix ?? '']
-  .map(sentence => US.prose(sentence)).filter(sentence => METRIC_FIGURE.test(sentence)).map(sentence => `${check.label}: ${sentence}`));
+/** Each check as its panel shows it in US customary, its label as written and the rest converted, where a figure is left
+ * in metric. */
+const leftMetric = (checks: readonly Shown[]) => checks.flatMap(check => [check.label, ...[check.text, check.basis, check.fix ?? ''].map(US.prose)]
+  .filter(sentence => METRIC_FIGURE.test(sentence)).map(sentence => `${check.label}: ${sentence}`));
 
 const SIZES = ['arm-01', 'arm-12', 'arm-24'];
 /** The starting figures, and figures that fail checks: fingers too stiff for the springs, twice a relaxed stroke hand's,
