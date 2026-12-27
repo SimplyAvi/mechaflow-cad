@@ -63,7 +63,7 @@ The screen has a guide strip across the top, the plant's drawing on the left, an
   - **Downtime by cause** and **Downtime by machine**: every station's stopped time under its reason, and the stations stopped longest for reasons of their own, each a button that opens the station. Starved and blocked time is said apart.
   - **Open alarms**, **Open work orders** and **Spare parts**: the counts by priority and state, the orders with no technician or waiting for a part, and the parts nearest their reorder level with what is on order. Each has a button that brings its list or panel into view.
   - **Energy and water**: every meter the plant names, and electricity, since the shift began and for each tonne shipped.
-  - **Handover**: what is left open for the next shift (locks, bypasses, holds, permits, pressed emergency stops, spills), then the latest of the shift log.
+  - **Handover**: what is left open for the next shift (locks, bypasses, holds, permits, pressed emergency stops, spills), then the latest of the shift log. The shift supervisor hands the shift over here with an optional note: `handOver` writes the output against plan, the OEE, the open work orders and alarms and each thing left open into the shift log as a `handover` entry, and the card says when and by whom.
 
   A plant with no process flow drawing shows the overview beside its floor map for the same roles.
 - **Panels**, under the alarms and figures. Picking a machine or a station brings them into view. Tabs your role may see:
@@ -278,7 +278,7 @@ Seventeen people are on the car plant's shift: an operator for each shop or pair
 | Team leader | As an operator, and sends a technician and approves a restart after a repair or a trip | Floor, alarms, work orders, quality, safety, figures |
 | Maintenance technician | Takes work orders, locks out, proves zero energy, finds the cause, repairs, tests, takes their own lock off and resets, asks for a work permit or an interlock bypass and closes the permit, presses an emergency stop, puts on protective equipment | Floor, alarms, signals, work orders, maintenance, safety |
 | Quality inspector | Holds work, draws a sample, enters the laboratory's results, and releases, reworks or rejects a held batch, presses an emergency stop, puts on protective equipment | Floor, alarms, quality, safety, figures |
-| Shift supervisor | Answers and shelves alarms, sends technicians, approves restarts, including the restart after a trip, signs work permits and interlock bypasses and closes them, presses an emergency stop, puts on protective equipment | Every panel except drills, and the overview |
+| Shift supervisor | Answers and shelves alarms, sends technicians, approves restarts, including the restart after a trip, signs work permits and interlock bypasses and closes them, presses an emergency stop, puts on protective equipment, hands the shift over | Every panel except drills, and the overview |
 | Plant engineer | Sets up drills, presses an emergency stop, puts on protective equipment | Every panel except people, and the overview |
 | Administrator | Manages people and settings, and runs no machine | Floor and people |
 

@@ -247,7 +247,8 @@ export type LogKind =
   | 'escaped'
   | 'drill'
   | 'stock'
-  | 'flood';
+  | 'flood'
+  | 'handover';
 
 export interface LogEntry {
   at: Seconds;

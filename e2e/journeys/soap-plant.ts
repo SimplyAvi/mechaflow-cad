@@ -927,7 +927,7 @@ export const soapPlant: Journey = {
     },
     {
       id: 'plant.overview',
-      title: 'The supervisor opens the overview and reads the shift on one page: bottles against plan, OEE with its three parts, lost time by cause and machine, alarms, work orders, the store, energy and water, and what is left open, with a way from each to its panel',
+      title: 'The supervisor opens the overview and reads the shift on one page: bottles against plan, OEE with its three parts, lost time by cause and machine, alarms, work orders, the store, energy and water, and what is left open, with a way from each to its panel, and hands the shift over with a note',
       run: async ({ page, expect }) => {
         await actAs(page, 'Owen Clarke, shift supervisor');
         await page.getByRole('radio', { name: 'Overview' }).click();
@@ -965,6 +965,12 @@ export const soapPlant: Journey = {
         ]);
         await expect(card(page, 'Handover')).toContainText('Nothing is left open: no lock, bypass, hold, permit, pressed emergency stop or spill.');
         await expect(card(page, 'Handover').getByRole('list', { name: 'Latest log entries' }).getByRole('listitem').first()).toContainText(`Kofi Mensah restarted ${CAPPER}.`);
+        // The supervisor writes the handover with a note, and it goes into the shift log the next shift reads.
+        await card(page, 'Handover').getByLabel('Note for the next shift').fill('The bearing set is on order.');
+        await card(page, 'Handover').getByRole('button', { name: 'Hand the shift over' }).click();
+        await expect(card(page, 'Handover')).toContainText('Handed over at 10:35 by Owen Clarke.');
+        await expect(card(page, 'Handover').getByRole('list', { name: 'Latest log entries' }).getByRole('listitem').first())
+          .toContainText(/Owen Clarke handed the shift over: 11 pallets made of 16 planned, OEE 43%; 0 work orders open and \d+ alarms? on the list; nothing left open\. Note: The bearing set is on order\./);
 
         await card(page, 'Downtime by machine').getByRole('button', { name: 'P-361 feed to the filler' }).click();
         await expect(page.getByRole('tab', { name: 'Station' })).toHaveAttribute('aria-selected', 'true');
@@ -972,6 +978,7 @@ export const soapPlant: Journey = {
         await card(page, 'Handover').getByRole('button', { name: 'Open the whole shift log' }).click();
         await expect(tab(page, 'Shift log')).toHaveAttribute('aria-selected', 'true');
         await expect(panel(page)).toContainText('Owen Clarke approved the restart of P-361 feed to the filler.');
+        await expect(panel(page)).toContainText('Owen Clarke handed the shift over');
 
         await page.getByRole('radio', { name: 'Process flow' }).click();
         await expect(flow(page).getByRole('button')).toHaveCount(63);

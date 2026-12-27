@@ -9,8 +9,10 @@ import type { Simulation, StationRun, WorkOrder, WorkOrderState } from './state'
 import { adjustProcess, advice, enterResults, heldBatch, rejectBatch, releaseBatch, reworkBatch, sampleBatch } from './quality';
 import { bypassInterlock, cleanSpill, closePermit, emergencyStop, issuePermit, openPermit, permitDefFor, permitFor, ppeRefusal, requestPermit, resetZone, startSpill, startUpset, tripApproval, tripRefusal, wearPpe, zoneWaiting } from './safety';
 import { arrivalOf, disturb, orderPartFor, partMissing, spareDef, takePart, workOf } from './upkeep';
+import { handOver } from './overview';
 
 export interface Target {
+  /** The station acted on; empty for the handover, which is the whole shift's. */
   station: string;
   alarm?: string;
   workOrder?: string;
@@ -21,7 +23,7 @@ export interface Target {
   mode?: string;
   /** For a drill of a disturbance: which one. */
   disturbance?: string;
-  /** Why: for shelving an alarm, calling maintenance or holding work. */
+  /** Why: for shelving an alarm, calling maintenance or holding work; the supervisor's note for a handover. */
   reason?: string;
   /** For shelving or a bypass: for how many minutes. */
   minutes?: number;
@@ -94,6 +96,7 @@ export function act(sim: Simulation, personId: string, action: ActionId, target:
   if (!can(person.role, action)) {
     return refuse(sim, person, target, `${anyOf([person.role])} may not ${verbs[action]}; ask ${anyOf(rolesFor(action))}.`);
   }
+  if (action === 'hand-over') return { ok: true, text: handOver(sim, person, target.reason ?? '') };
   const run = sim.stations[target.station];
   if (!run) return refuse(sim, person, target, `there is no station ${target.station}.`);
   const dress = ppeRefusal(sim, person, action, target.station);
@@ -137,6 +140,7 @@ const verbs: Readonly<Record<ActionId, string>> = {
   'issue-permit': 'sign a work permit',
   'close-permit': 'close a work permit',
   'bypass-interlock': 'bypass an interlock',
+  'hand-over': 'hand the shift over',
   'inject-fault': 'start a drill',
 };
 
@@ -159,7 +163,7 @@ function restartStation(sim: Simulation, person: PersonDef, id: string): void {
   resume(sim, id);
 }
 
-const handlers: Readonly<Record<ActionId, Handler>> = {
+const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
   acknowledge(sim, person, _run, target) {
     const alarm = sim.alarms.find(candidate => candidate.id === target.alarm);
     if (!alarm) return refuse(sim, person, target, 'that alarm is not there.');

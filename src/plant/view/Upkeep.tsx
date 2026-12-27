@@ -84,7 +84,7 @@ export function MaintenancePanel({ sim, onStation }: { sim: Simulation; onStatio
 }
 
 const LOG_GROUPS: ReadonlyArray<{ id: string; label: string; kinds: ReadonlyArray<LogEntry['kind']> }> = [
-  { id: 'people', label: 'What people did', kinds: ['action', 'refused', 'drill'] },
+  { id: 'people', label: 'What people did', kinds: ['action', 'refused', 'drill', 'handover'] },
   { id: 'alarms', label: 'Alarms and stops', kinds: ['fault', 'warning', 'alarm', 'flood', 'status'] },
   { id: 'upkeep', label: 'Repairs and stock', kinds: ['repair', 'routine', 'stock'] },
   { id: 'quality', label: 'Quality', kinds: ['reject', 'rework', 'escaped'] },

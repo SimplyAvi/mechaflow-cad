@@ -121,7 +121,7 @@ export default function PlantView({ search = window.location.search }: { search?
       <div className="plant-floor-area">
         <PlantDrawing sim={sim} role={me.role} playing={plant.playing} station={selected} machine={machine} onStation={select} onMachine={open}
           drawing={drawing} drawings={drawings} onDrawing={setDrawing}
-          overview={<Overview sim={sim} onStation={select} onPanel={show} panels={[...(sees(me.role, 'alarms') ? ['alarms' as const] : []), ...tabs]} />} />
+          overview={<Overview sim={sim} person={plant.person} onAct={plant.act} onStation={select} onPanel={show} panels={[...(sees(me.role, 'alarms') ? ['alarms' as const] : []), ...tabs]} />} />
       </div>
       <div className="plant-side">
         <Waiting sim={sim} person={plant.person} onActAs={actAs} />

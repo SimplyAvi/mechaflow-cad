@@ -134,6 +134,7 @@ const ACTION_WORDS: Readonly<Partial<Record<ActionId, string>>> = {
   sample: 'Draw a batch sample', 'enter-results': 'Enter laboratory results', 'rework-batch': 'Send a batch for rework', 'reject-batch': 'Reject a batch',
   'adjust-process': 'Adjust the process', 'emergency-stop': 'Press an emergency stop', 'wear-ppe': 'Put on protective equipment', 'clean-spill': 'Clean up a spill',
   'request-permit': 'Ask for a work permit', 'issue-permit': 'Sign a work permit', 'close-permit': 'Close a work permit', 'bypass-interlock': 'Bypass an interlock',
+  'hand-over': 'Hand the shift over',
 };
 
 export function PeopleList({ sim, person }: { sim: Simulation; person: string }) {

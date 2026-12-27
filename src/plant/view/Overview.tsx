@@ -2,12 +2,19 @@
  * where the time went by cause and by machine, what is open (alarms, work orders, spare parts at their reorder
  * level), what the plant has used of energy and water, and what the next shift takes over, with the latest of the
  * shift log. Grey at rest; colour marks only what is abnormal. */
-import { causeNames, downtimeByCause, measureUnits, plantOverview, PRIORITIES, stationDef, type Measure, type Simulation } from '../sim';
+import { useState } from 'react';
+import {
+  anyOf, can, causeNames, downtimeByCause, measureUnits, personOf, plantOverview, PRIORITIES, rolesFor, stationDef,
+  type ActionId, type Measure, type Simulation, type Target,
+} from '../sim';
 import { clockAt, orderProgress, percent, span } from './words';
 import './overview.css';
 
 interface Props {
   sim: Simulation;
+  /** The person at the screen, who hands the shift over when their role may. */
+  person: string;
+  onAct: (action: ActionId, target: Target) => void;
   onStation: (station: string) => void;
   /** Opens one of the lists beside the drawing. */
   onPanel: (panel: 'alarms' | 'work-orders' | 'maintenance' | 'log') => void;
@@ -29,8 +36,12 @@ function PlanBar({ made, planned, label }: { made: number; planned: number; labe
   </svg>;
 }
 
-export function Overview({ sim, onStation, onPanel, panels }: Props) {
+export function Overview({ sim, person, onAct, onStation, onPanel, panels }: Props) {
+  const [note, setNote] = useState('');
   const overview = plantOverview(sim);
+  const me = personOf(sim, person);
+  const handedOver = sim.log.filter(entry => entry.kind === 'handover').at(-1);
+  const handerOver = anyOf(rolesFor('hand-over'));
   const { figures, pieces, batches, alarms, orders, spares, meters, handover } = overview;
   const product = sim.def.product;
   const causes = downtimeByCause(sim).filter(item => item.cause !== 'starved' && item.cause !== 'blocked');
@@ -173,6 +184,13 @@ export function Overview({ sim, onStation, onPanel, panels }: Props) {
           : <ol className="plant-log" aria-label="Latest log entries">{latest.map((entry, index) => <li key={`${entry.at}-${index}`} className={entry.kind === 'refused' ? 'is-refused' : undefined}>
             <time>{clockAt(sim, entry.at)}</time><span>{entry.kind === 'refused' ? 'Refused. ' : ''}{entry.text}</span>
           </li>)}</ol>}
+        {handedOver && <p className="plant-card-note">Handed over at {clockAt(sim, handedOver.at)} by {personOf(sim, handedOver.person!).name}.</p>}
+        {can(me.role, 'hand-over')
+          ? <form className="plant-handover" onSubmit={event => { event.preventDefault(); onAct('hand-over', { station: '', reason: note }); setNote(''); }}>
+            <label>Note for the next shift<input type="text" value={note} onChange={event => setNote(event.target.value)} placeholder="Optional" /></label>
+            <button type="submit">Hand the shift over</button>
+          </form>
+          : <p className="plant-muted">{handerOver[0].toUpperCase()}{handerOver.slice(1)} hands the shift over: output, OEE, what is open and what is left open go into the shift log with a note.</p>}
         {panels.includes('log') && <button type="button" onClick={() => onPanel('log')}>Open the whole shift log</button>}
       </section>
     </div>

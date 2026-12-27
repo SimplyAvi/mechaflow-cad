@@ -40,6 +40,7 @@ export type ActionId =
   | 'issue-permit'
   | 'close-permit'
   | 'bypass-interlock'
+  | 'hand-over'
   | 'inject-fault';
 
 export type PanelId = 'floor' | 'alarms' | 'signals' | 'work-orders' | 'maintenance' | 'quality' | 'safety' | 'figures' | 'overview' | 'people' | 'drills' | 'log';
@@ -62,7 +63,7 @@ export const roleDuties: Readonly<Record<RoleId, string>> = {
   'team-leader': 'Leads a team on the line: answers alarms, sends a technician, and approves a restart after a repair.',
   maintenance: 'Keeps machines running: takes work orders, locks a machine out, repairs it, tests it and takes their lock off.',
   quality: 'Owns the checks: reads what inspections find and releases work held for a test.',
-  supervisor: 'Runs the shift: sees every figure, sends technicians and approves restarts.',
+  supervisor: 'Runs the shift: sees every figure, sends technicians, approves restarts and hands the shift over.',
   engineer: 'Improves the plant: reads every signal and failure, and sets up drills that make a machine fail on purpose.',
   admin: 'Manages people and settings. Runs no machine, so a mistake in an account cannot start one.',
 };
@@ -108,6 +109,8 @@ const allowed: Readonly<Record<ActionId, readonly RoleId[]>> = {
   'issue-permit': ['supervisor'],
   'close-permit': ['maintenance', 'supervisor'],
   'bypass-interlock': ['operator', 'team-leader', 'maintenance'],
+  // The supervisor keeps the shift log for the handover, so the handover is theirs to write.
+  'hand-over': ['supervisor'],
   'inject-fault': ['engineer'],
 };
 

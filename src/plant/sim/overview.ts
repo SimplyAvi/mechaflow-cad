@@ -3,9 +3,9 @@
  * takes over. Every figure is read from the simulation's own clock, counts and ledgers; nothing here changes it. */
 import { alarmFigures, annunciated, type AlarmFigures } from './alarms';
 import { consumption } from './balance';
-import { level, stationDef } from './engine';
+import { level, log, stationDef } from './engine';
 import { causeTime, plantFigures, type PlantFigures } from './figures';
-import type { Measure, PlantDefinition, Seconds } from './model';
+import type { Measure, PersonDef, PlantDefinition, Seconds } from './model';
 import type { Simulation, WorkOrder } from './state';
 import { arrivalOf, partMissing, type DowntimeCause } from './upkeep';
 
@@ -141,6 +141,26 @@ function openItems(sim: Simulation): OpenItem[] {
     if (spill.cleanedAt === null) items.push({ kind: 'spill', station: spill.station, text: `A spill at ${stationDef(sim, spill.station).name} is not cleaned up.` });
   }
   return items;
+}
+
+/** The supervisor's handover, written into the shift log where the next shift reads it: what the shift made against
+ * its plan and its OEE, the work orders and alarms still open, each thing left open, and the supervisor's own note.
+ * A second handover in one shift is another entry, as a corrected handover is on paper; the first stays on record. */
+export function handOver(sim: Simulation, person: PersonDef, note: string): string {
+  const figures = plantFigures(sim);
+  const { unit, units } = sim.def.product;
+  const counted = (value: number, one: string, many: string): string => `${value} ${value === 1 ? one : many}`;
+  const orders = sim.workOrders.filter(order => order.state !== 'closed').length;
+  const alarms = sim.alarms.filter(annunciated).length;
+  const items = openItems(sim);
+  const words = [
+    `${person.name} handed the shift over: ${counted(figures.finished, unit, units)} made of ${figures.target} planned, OEE ${Math.round(figures.oee * 100)}%;`,
+    `${counted(orders, 'work order', 'work orders')} open and ${counted(alarms, 'alarm', 'alarms')} on the list;`,
+    items.length ? `${counted(items.length, 'thing', 'things')} left open: ${items.map(item => item.text).join(' ')}` : 'nothing left open.',
+    note.trim() ? `Note: ${note.trim()}` : '',
+  ].filter(Boolean).join(' ');
+  log(sim, { kind: 'handover', person: person.id, text: words });
+  return words;
 }
 
 /** The store, part by part: the one reading of it, and the one rule for a part that is low, for every screen. */
