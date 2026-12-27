@@ -18,7 +18,9 @@
 .car-lab-rail { overflow: auto; padding: 14px 10px; border-right: 1px solid #d4dce4; background: #f7f9fb; }
 .car-lab-rail .car-lab-kicker { padding: 0 8px 8px; color: #596a7c; }
 .car-lab-rail ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.car-lab .car-lab-rail button { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 8px; width: 100%; padding: 7px 8px; border-color: transparent; background: transparent; text-align: left; }
+/* Placed against its own button, a step's hidden ", done" note stays inside the steps' sideways list on a phone, where
+   it would otherwise widen the whole lab. */
+.car-lab .car-lab-rail button { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 8px; width: 100%; padding: 7px 8px; border-color: transparent; background: transparent; text-align: left; }
 .car-lab .car-lab-rail button:hover { background: #e7edf3; }
 .car-lab .car-lab-rail button[aria-current="step"] { border-color: #b9cde3; background: #dce8f4; }
 .car-lab-step-number { display: grid; grid-row: span 2; place-items: center; width: 24px; height: 24px; border: 1px solid #b9c5d2; border-radius: 50%; background: white; color: #596a7c; font-size: 12px; font-weight: 600; }
@@ -207,6 +209,27 @@
 .car-lab-line.is-moved { stroke: #f47230; stroke-width: 2.5; }
 .car-lab-scale li > .is-line.is-series { background: #225f9f; }
 
+/* Fuel on drive cycles. */
+.car-lab-cycles { display: grid; gap: 12px; }
+.car-lab-choice { display: flex; flex-wrap: wrap; gap: 6px; }
+.car-lab .car-lab-choice button { display: grid; justify-items: start; min-width: 168px; padding: 6px 12px; text-align: left; }
+.car-lab .car-lab-choice button[aria-pressed="true"] { border-color: #225f9f; background: #dce8f4; font-weight: 600; }
+.car-lab-choice button > .car-lab-quiet { font-weight: 400; }
+.car-lab-cycles .car-lab-figures.is-totals { margin-top: 0; }
+.car-lab-phase { fill: #f3f5f8; }
+.car-lab-flow { fill: #cce3fd; stroke: #225f9f; stroke-width: 1; stroke-linejoin: round; }
+.car-lab-seconds circle { fill: #f47230; fill-opacity: 0.55; }
+.car-lab-hit.is-slide { cursor: ew-resize; }
+.car-lab-scale li > .is-second { box-sizing: border-box; width: 6px; height: 6px; border-radius: 50%; background: #f47230; opacity: 0.7; vertical-align: middle; }
+.car-lab-scale li > .is-line.is-dashed { background: repeating-linear-gradient(90deg, #596a7c 0 5px, transparent 5px 8px); }
+/* A heading over the step's own simulated figures carries the badge a card's header does. */
+.car-lab-cycles > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 12px; padding-bottom: 5px; border-bottom: 2px solid #263444; }
+.car-lab-cycles > header h3 { margin: 0; padding: 0; border: 0; }
+.car-lab-table tfoot th > span { display: block; color: #596a7c; font-size: 11px; font-weight: 400; }
+/* A figure keeps its unit beside it rather than break "589 s" in two; a sentence in a row wraps. */
+.car-lab-cycles .car-lab-table td:not(.car-lab-quiet) { white-space: nowrap; }
+.car-lab-cycles .car-lab-chart > svg + .car-lab-chart-title { margin-top: 10px; }
+
 /* A few short columns fit a phone's width, so these tables wrap where the parts table scrolls. */
 .car-lab-table.is-short table { min-width: 0; }
 .car-lab-table.is-short tbody th { min-width: 0; white-space: nowrap; }
@@ -236,14 +259,16 @@
    about 740 px, so with less than 736 px each row of a stacked table becomes a block: the row's name, then each cell
    under its column's name. A window narrower than 761 px, with the step rail above the page, gives the table at most
    734 px, so all of those stack, as do windows up to about 1,020 px with the rail beside the page. The header row
-   stays, out of sight, for screen readers. */
+   stays, out of sight, for screen readers. The fuel step's tables of figures stack the same way: the three cycles side
+   by side need about 600 px as a grid, more than an iPad held upright leaves them beside the rail. */
 .car-lab-table.is-stacked { container: car-lab-stacked / inline-size; }
 
 @container car-lab-stacked (max-width: 735px) {
-  .car-lab-table.is-stacked :is(table, tbody) { display: block; min-width: 0; }
+  .car-lab-table.is-stacked :is(table, tbody, tfoot) { display: block; min-width: 0; }
   .car-lab-table.is-stacked thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .car-lab-table.is-stacked tbody tr { display: grid; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e6ebf0; }
-  .car-lab-table.is-stacked tbody :is(th, td) { min-width: 0; padding: 0; border: 0; }
-  .car-lab-table.is-stacked tbody th { font-size: 13px; }
+  .car-lab-table.is-stacked :is(tbody, tfoot) tr { display: grid; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e6ebf0; }
+  .car-lab-table.is-stacked tfoot tr { border-top: 2px solid #d4dce4; }
+  .car-lab-table.is-stacked :is(tbody, tfoot) :is(th, td) { min-width: 0; padding: 0; border: 0; }
+  .car-lab-table.is-stacked :is(tbody, tfoot) th { font-size: 13px; }
   .car-lab-table.is-stacked .car-lab-cell-label { display: block; color: #596a7c; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 }

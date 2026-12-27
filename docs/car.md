@@ -20,11 +20,15 @@ Start a combustion car with **New design**, then choose **Analyze**, **Car lab**
    - **Power in each gear**: the power at the wheels in each of the six gears against road speed, with the power the road takes. Where a gear's curve crosses the road's the car goes no faster in that gear; a gear that reaches the redline first stops there. The peak of the 6th gear's curve can be dragged along the chart to regear it. Beside it are the top speed and its gear, the 6th gear's own top speed, the engine speed at 100 and 120 km/h in 6th and the time from rest to 100 km/h. In US units those read at 60 and 75 mph and to 60 mph, each worked out for that speed. Under them the card names what the figures stand on: the driver and the car's mass, the share of the engine's power that reaches the road, the air, the final drive and the driven wheels, and the tires' rolling radius and rolling resistance.
 
    The spoiler and the 6th gear each have a slider, and each card has its figures as a table. The second card waits for the engine's simulation and shows its progress until then. Done when 6th is regeared and its top speed read.
-4. **Fuel on drive cycles**: not built yet; it shows the fuel, tank, engine and mass the simulation will start from.
+4. **Fuel on drive cycles**: the car as designed driven over three standard cycles a second at a time, each chosen with a button: the WLTC for class 3b cars, and the EPA city (UDDS) and highway (HWFET) cycles. For the cycle chosen it shows the fuel use, in L/100 km with mpg under it, the carbon dioxide, the range on a full tank and the fuel the cycle took.
+   - **Speed and fuel over the cycle**: the speed to drive at each second, with the WLTC's four phases marked, over the fuel the engine burns each second. Dragging along the chart or moving its slider reads any second: its speed, phase, gear, engine speed, torque, fuel flow and the fuel used so far.
+   - **Where the cycle runs the engine**: the efficiency map of the Engine step with a dot for each second the engine drives the wheels, and the second being read lit among them. Pointing at a dot reads its second, a dot beside the dashed line too: a press there moves the line only once it drags. The dashed line is the engine speed the car shifts up from; dragging it, or moving its slider, from the least the rule allows up to 3,000 rpm drives every cycle again, and the dots move to higher engine speeds. Under it are how long the engine pulls, how long the fuel is cut off, the share of the fuel burned idling and the engine's efficiency over the cycle, with the time and fuel in each gear as a table.
+
+   Under the cards the three cycles are side by side with the EPA's combined figure, and the WLTC's phases each have their own figures. The cycle's fuel figures and both tables are marked simulated, as the cards are. Wherever a table has less than 736 px, in a phone's window, an iPad's held upright or any window up to about 1,020 px wide, each of its rows is a block of its own with each figure under its column's name, so nothing scrolls sideways; wider windows show the columns. The speed traces are there at once; the fuel waits for the engine's simulation and shows its progress until then. Done when all three cycles are driven.
 5. **Drive it**: for now, the driver controls and each warning light with what it means, what the driver does and the parts that turn it on. Wherever the table has less than 736 px, in a phone's window, an iPad's held upright or any window up to about 1,020 px wide, each light is a block of its own with each of those under its column's name, so nothing scrolls sideways; wider windows show the four columns.
 6. **Service**: for now, the service points.
 
-Its code is in `src/car/`: `design.ts` reads the file and works out what follows from it, `partsFile.ts` writes the downloads, `engineSim.ts` simulates the engine, `engineStore.ts` runs that simulation in short slices so the page keeps answering, `EngineViews.tsx` draws the Cycle and Curves views, `roadSim.ts` builds up the drag and takes the car down the road, `RoadViews.tsx` draws the Drag and top speed step, `charts.tsx` holds what the charts of both share and `CarLab.tsx` is the page.
+Its code is in `src/car/`: `design.ts` reads the file and works out what follows from it, `partsFile.ts` writes the downloads, `engineSim.ts` simulates the engine, `engineStore.ts` runs that simulation in short slices so the page keeps answering, `EngineViews.tsx` draws the Cycle and Curves views, `roadSim.ts` builds up the drag and takes the car down the road, `RoadViews.tsx` draws the Drag and top speed step, `cycleSim.ts` drives the car over the drive cycles in [`data/cars/drive-cycles.json`](../data/cars/drive-cycles.json), `CycleViews.tsx` draws the Fuel on drive cycles step, `MapField.tsx` draws the efficiency map both the Engine step and the fuel step stand on, `charts.tsx` holds what the charts share and `CarLab.tsx` is the page.
 
 ## The car
 
@@ -53,7 +57,7 @@ The MF16 is a four-stroke, naturally aspirated, port-injected inline four. What 
 | Intake runners | One a cylinder, 600 mm long and 35 mm across | |
 | Speeds | Idle 750 rpm, redline 6500 rpm, fuel cut 6700 rpm | 17.7 m/s mean piston speed at the redline |
 | Firing order | 1-3-4-2 | |
-| Fuel | E10 gasoline, RON 95 (EN 228): lower heating value 41.3 MJ/kg, 0.745 kg/L, 14.1 parts of air to one of fuel | |
+| Fuel | E10 gasoline, RON 95 (EN 228): lower heating value 41.3 MJ/kg, 0.745 kg/L, 14.1 parts of air to one of fuel, 82.9 % carbon by mass | 2263 g of carbon dioxide from each liter burned |
 
 The exhaust manifold is cast into the head, the throttle is electronic with a 52 mm bore, and a close-coupled three-way catalyst has an oxygen sensor before and after it.
 
@@ -90,7 +94,7 @@ Where the first figures and the preview of this step turned out wrong:
 - **No pressure waves.** The runner's air has inertia, which gives the ram effect, but waves do not travel along it, and the exhaust has no tuning at all: only a back pressure that grows with the square of the flow.
 - **One burn duration, 60° of crank, at every speed and load.** A real burn is slower at light load and with more burned gas kept in the cylinder.
 - **One phaser schedule at every load**: from 1000 rpm up the one that gives the most full-load torque, and at idle speed both camshafts at rest. A real controller opens more overlap at part load to cut pumping.
-- **Always just enough air to burn the fuel.** No enrichment at full throttle, no fuel cut on the overrun, no cold start.
+- **Always just enough air to burn the fuel.** No enrichment at full throttle and no cold start. The drive cycles add a fuel cut on the overrun, below.
 - **A knock model fitted on one other engine.** The ignition delay is a published correlation, lengthened 7 % as one thesis found on a 2.0 liter engine. The spark figures at full throttle, and with them the last percent or two of torque, rest on that. Idle speed with the throttle wide open is the least certain point of the curve: there the squeeze of the piston alone, with no spark at all, uses up 87 % of the end gas's ignition delay, so the spark has to wait until 18° after top dead center, and an ignition delay 13 % shorter would leave no spark that does not knock. Closing the throttle to 95 % of the test air's pressure lets the spark come 7° earlier, for 4 % more torque.
 - **A knock count read at whole degrees of crank.** The count stops at the step where the pressure peaks, so as the spark moves it changes in steps of up to 0.05. The spark at the knock limit is good to about a degree, not to the quarter of a degree its search stops at.
 - **A warm engine at a steady speed.** Wall temperature, friction and the catalyst do not change with load or time, and nothing here is a transient.
@@ -159,6 +163,51 @@ Where the first figures and the preview of this step turned out wrong:
 - **A measured turning mass.** The rule of thumb makes the car 1.63 times as heavy to speed up in 1st gear, where another textbook gives 1.3 to 1.4, so the run from rest is on the slow side.
 - **A car to hold it against.** The nearest published cars are a Golf VIII 1.0 TSI, with 81 kW, a drag area of 0.61 m² and 1264 kg, which its maker gives 202 km/h and 10.2 s, and a Mazda3 2.0 with 90 kW and 1349 kg, given 197 km/h and 10.4 s. Scaled from the Golf by power and drag area the MF-1 would reach about 202 km/h, so the simulated 211 km/h is about 4 % above what that car suggests. The thinner test air, tires that roll as easily at top speed as at 80 km/h and one loss figure for the whole driveline all push that way.
 
+## The car on drive cycles, simulated
+
+`src/car/cycleSim.ts` drives the car over a drive cycle one second at a time, on the simulated engine's map and the road model above. Each rule and constant and its source, or the word assumption, is under [drive cycles and fuel economy rules](car-figures.md#drive-cycles-and-fuel-economy-rules) in MF-1 car figures.
+
+**These are simulated figures. No car was driven on a dynamometer or a road.**
+
+| | WLTC class 3b | EPA city (UDDS) | EPA highway (HWFET) |
+| --- | --- | --- | --- |
+| Time and length | 1800 s, 23.27 km | 1369 s, 11.99 km | 765 s, 16.51 km |
+| Fuel use | 5.39 L/100 km, 43.6 mpg | 5.34 L/100 km, 44.0 mpg | 4.28 L/100 km, 54.9 mpg |
+| Carbon dioxide | 122 g/km | 121 g/km | 97 g/km |
+| Range on the 50 L tank | 928 km | 936 km | 1168 km |
+| Engine pulling, fuel cut off | 1074 s, 453 s | 751 s, 326 s | 674 s, 82 s |
+| Fuel burned idling | 2.5 % | 5.5 % | 0.1 % |
+| Engine efficiency over the cycle | 27.4 % | 24.1 % | 26.6 % |
+
+The EPA's combined figure, 55 % city and 45 % highway, is 4.87 L/100 km, 48.3 mpg. The WLTC's phases take 6.03 L/100 km (Low), 5.10 (Medium), 4.80 (High) and 5.82 (Extra High). On none of the three cycles does the car fall behind the speed it is asked to drive: the most it asks of the engine is 128 N·m, and the fastest it turns it is 3292 rpm.
+
+### How each second is driven
+
+`data/cars/drive-cycles.json` holds each cycle as published, a speed for every second: the WLTC in km/h from UN GTR No. 15, the EPA's two in mph to a tenth, which `parseDriveCycles` reads into km/h. The file is read strictly: each of the three cycles once, every speed a number of zero or more, a cycle that starts and ends standing still, and phases that end in order at its last second.
+
+Each second runs at the mean of its two speeds and gains the difference between them, so the car covers exactly the cycle's distance. Under 1 km/h at both ends of a second the car stands, out of gear, and the engine idles at 750 rpm.
+
+The gear for each second follows the rule test drivers use on the WLTC, in UN GTR No. 15, Annex 2: the highest gear that keeps the engine within its range and has, at 90 % of its full-load power, what the road and the gain in speed take, with the car a tenth heavier for the drivetrain's turning parts. The rule's least engine speed for 3rd gear and up is an eighth of the way from idle to the speed of most power: 1437.5 rpm for the MF16, whose power peaks at 6250 rpm. 2nd gear goes down to 915 rpm and 1st to idle. Below idle in 1st the clutch slips with the engine at idle speed. The same rule picks the gears on the EPA's cycles, where a real test follows the maker's own shift schedule.
+
+The force at the wheels is the road's drag and rolling plus what speeding up takes, with the engine's and wheels' turning parts counted as in the drag step. Where that force pulls the car, the engine's torque follows through the gear and the driveline's 93 %, and the fuel is read from the map at that engine speed and torque. Where the wheels turn the engine, in gear, no fuel is injected above 1000 rpm, and below it the engine burns what keeps it turning. That fuel, and the fuel at idle, is read from the map at no torque: each speed's lightest throttle carried on in a straight line to no torque, 0.094 g/s at idle speed, about 0.45 L/h.
+
+Carbon dioxide is all the fuel's carbon burned: 82.9 % of each kilogram of E10, as the EU's fuel consumption formula for E10 takes it, times 44.009 / 12.011.
+
+Where the preview of this step turned out wrong:
+
+- **It gave 5.88 L/100 km on the EPA city cycle, 4.59 on the highway cycle and 5.30 combined**, from the engine's average efficiency over each cycle. Driven second by second on the map, with the fuel cut off on the overrun, the car takes 5.34, 4.28 and 4.87.
+- **Shifting up as early as the rule allows is what makes the figures this low.** Shifting up from 2500 rpm instead, as the guide's last **Try this** does, the WLTC takes 6.18 L/100 km and the EPA combined figure is 5.99.
+
+### What the drive cycles leave out
+
+- **A cold start.** The engine is warm from the first second, as it is for the EPA's highway test. The WLTC and the city cycle are driven from a cold start, which costs a real engine fuel while it warms up.
+- **Accessories.** Nothing but the engine runs from the engine: no alternator load, no air conditioning.
+- **The rule's corrections.** Annex 2's paragraph 4 holds each gear at least 3 s while the car speeds up or slows, skips no gear while it speeds up, changes no gear where speeding up turns to slowing, and replaces a gear used for 1 to 5 s between two spells of one other gear with that gear. Those are left out, so a gear can change every second.
+- **A transient engine.** Every second is read from the map of steady running, warm, with no lag in the air path, the fuel film or the spark.
+- **The fuel cut's speed.** Cutting the fuel above 1000 rpm on the overrun is an assumption; a real controller also waits a moment and brings the fuel back above idle speed.
+- **The test's own settings.** The car is driven at its parts list's mass with a 75 kg driver, not at a test mass, and on the road model's own drag and rolling, not on road load coefficients from a coast-down.
+- **The EPA label.** The window sticker lowers the test results by a formula to stand for real driving; these are the test results, unadjusted.
+
 ## Why it is this way
 
 Each design call is in the file's `decisions`, with what else was weighed and why. In short:
@@ -189,7 +238,7 @@ Sixteen warning lights are listed with their color, what each means and what the
 | Field | What it holds |
 | --- | --- |
 | `id`, `name`, `title`, `version` | Which design and which revision of it. A change to a part raises `version`. |
-| `car`, `engine`, `drivetrain` | The design figures in the tables above. Lengths in mm, masses in kg, angles in degrees, speeds in rpm. `engine.targets` is what the engine was laid out to reach: peak torque and power with their speeds, and a best brake efficiency as a share of one. `car.aero` is what the drag is built up from: the `form` and `rating` of each body zone in `zones`, the `wheels`' fender form with its constant, the `liftCoefficient` and the roof spoiler's `spoilerPitchDeg`, 0 in line with the roof. `car.dragCoefficientTarget` is a target, shown beside the built-up coefficient. |
+| `car`, `engine`, `drivetrain` | The design figures in the tables above. Lengths in mm, masses in kg, angles in degrees, speeds in rpm. `engine.fuel.carbonMassShare` is the share of the fuel's mass that is carbon, which the drive cycles turn into carbon dioxide. `engine.targets` is what the engine was laid out to reach: peak torque and power with their speeds, and a best brake efficiency as a share of one. `car.aero` is what the drag is built up from: the `form` and `rating` of each body zone in `zones`, the `wheels`' fender form with its constant, the `liftCoefficient` and the roof spoiler's `spoilerPitchDeg`, 0 in line with the roof. `car.dragCoefficientTarget` is a target, shown beside the built-up coefficient. |
 | `decisions` | `topic`, `choice`, `alternatives` and `why` of each design call. |
 | `systems` | Each system's `id`, three-letter `number` and `role`, in the order the list is read. |
 | `assemblies` | Each assembly's `id`, the `system` it belongs to and its `name`. |

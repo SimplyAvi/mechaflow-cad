@@ -276,7 +276,7 @@ jobs:
             limit_minutes: 3
             step_minutes: 5
           - journey: car-lab
-            name: car lab, parts list, engine and drag
+            name: car lab, parts list, engine, drag and fuel
             limit_minutes: 3
             step_minutes: 5
           - journey: forearm

@@ -26,8 +26,11 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // backend's start, about 2 s, which three steps share instead of 26, that is 6.2 s a step, rounded up. Run alone on CI,
   // its nine steps up to the top speed took 58.9 s (run 52141480220), 6.5 s a step. The warning lights beside the step
   // rail took 4.1 s to 5.8 s on a laptop over ten runs, about 11 s at the 1.98 ratio of run 52128248752 (44.1 s on CI
-  // for seven steps that took 22.3 s on a laptop): ten steps in about 70 s, 7 s a step.
-  'car-lab': 7,
+  // for seven steps that took 22.3 s on a laptop): ten steps in about 70 s. The two fuel on drive cycles steps took
+  // 3.5 s and 4.4 s on a laptop, about 16 s at that ratio: twelve steps in about 86 s. The fuel step's tables in a
+  // phone's window and 32 other window widths took 9.4 s, about 19 s: thirteen steps in about 105 s, 8.1 s a step,
+  // rounded up.
+  'car-lab': 8.5,
   forearm: 19,
   'forearm-sample': 47,
   'body-start': 24,

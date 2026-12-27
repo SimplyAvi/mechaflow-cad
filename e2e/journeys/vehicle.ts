@@ -526,16 +526,21 @@ const inWindow = async (context: StepContext, size: WindowSize, step: CarLabStep
   }
 };
 
-/** Each of these rows of a four-column table shows all four of its cells whole inside the window, and neither the
- * table's frame nor anything around it, up to the page, holds more than its own width, so nothing hides sideways. */
-const expectWholeInWindow = async ({ expect }: StepContext, table: Locator, rows: Locator): Promise<void> => {
+/** Each of these rows of a table of this many columns shows its cells, which span them all, whole inside the window,
+ * and neither the table's frame nor anything around it, up to the page, holds more than its own width, so nothing
+ * hides sideways. */
+const expectWholeInWindow = async ({ expect }: StepContext, table: Locator, rows: Locator, columns: number): Promise<void> => {
   // Whole inside the window counts what the table's frame cuts off, so a column that runs past the frame fails here.
   for (const row of await rows.all()) {
     // Centered, because a row brought only to the page's edge can lose a fraction of a pixel of its height there.
     await row.evaluate((found) => found.scrollIntoView({ block: 'center' }));
     const cells = await row.getByRole('columnheader').or(row.getByRole('rowheader')).or(row.getByRole('cell')).all();
-    expect(cells).toHaveLength(4);
-    for (const cell of cells) await expect(cell).toBeInViewport({ ratio: 1 });
+    let spanned = 0;
+    for (const cell of cells) {
+      spanned += await cell.evaluate((found) => (found as HTMLTableCellElement).colSpan);
+      await expect(cell).toBeInViewport({ ratio: 1 });
+    }
+    expect(spanned).toBe(columns);
   }
   expect(await sidewaysScroll(table)).toEqual([]);
 };
@@ -555,7 +560,7 @@ const engineSheetNarrow: Step = {
   run: (context) => inWindow(context, phone, 'Engine', async (lab) => {
     const assemblies = lab.getByRole('table', { name: 'Engine assemblies' });
     await context.expect(assemblies.getByRole('columnheader')).toHaveText(['Assembly', 'Lines', 'Pieces', /^Mass/]);
-    await expectWholeInWindow(context, assemblies, assemblies.getByRole('row'));
+    await expectWholeInWindow(context, assemblies, assemblies.getByRole('row'), 4);
   }),
 };
 
@@ -569,7 +574,7 @@ const expectLightsStacked = async (context: StepContext, lab: Locator): Promise<
   await expect(lights.getByRole('columnheader')).toHaveText(['Light', ...lightColumns]);
   const rows = lights.getByRole('row').filter({ has: lab.page().getByRole('rowheader') });
   await expect(rows).not.toHaveCount(0);
-  await expectWholeInWindow(context, lights, rows);
+  await expectWholeInWindow(context, lights, rows, 4);
   // Each cell's first line is its column's name, which the stylesheet sets in capitals.
   for (const row of await rows.all()) {
     await expect(row.getByRole('cell')).toHaveText(lightColumns.map(column => new RegExp(`^${column}\\n\\S`, 'i')), { useInnerText: true });
@@ -1101,6 +1106,372 @@ const topSpeed: Step = {
   },
 };
 
+/* Fuel on drive cycles. */
+
+type CycleName = 'WLTC class 3b' | 'EPA city (UDDS)' | 'EPA highway (HWFET)';
+const cycleButton = (lab: Locator, name: CycleName): Locator =>
+  lab.getByRole('group', { name: 'Drive cycle' }).getByRole('button', { name: new RegExp(`^${name.replace(/[()]/g, '\\$&')}`) });
+const traceCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Speed and fuel over the cycle', exact: true });
+const cycleMapCard = (lab: Locator): Locator => lab.getByRole('region', { name: 'Where the cycle runs the engine', exact: true });
+const fuelFigures = (lab: Locator, name: CycleName): Locator => lab.locator(`dl[aria-label="Fuel on the ${name}"]`);
+/** The note under each figure of a list, by label: "43.6 mpg" under "5.4 L/100 km". */
+const notesIn = (scope: Locator): Promise<Record<string, string>> => scope.locator('dt').evaluateAll(terms => Object.fromEntries(terms.map(term =>
+  [term.textContent!.trim(), term.nextElementSibling!.querySelector('span')?.textContent?.trim() ?? ''])));
+/** What a figure shown to its last decimal place can be: "1.25 L" is 1.245 L to 1.255 L. */
+const shownRange = (shown: string): [number, number] => {
+  const [figure] = shown.replace(/,/g, '').match(/\d+(\.\d+)?/)!;
+  const half = 0.5 * 10 ** -(figure.split('.')[1]?.length ?? 0);
+  return [Number(figure) - half, Number(figure) + half];
+};
+// A US gallon is 3.785411784 L and a mile 1.609344 km, so x L/100 km is 100 × 3.785411784 / 1.609344 / x mpg.
+const MILE_KM = 1.609344;
+const GALLON_L = 3.785411784;
+const MPG_LITERS = 100 * GALLON_L / MILE_KM;
+/** Carbon dioxide from a liter of the MF-1's E10 gasoline, g: 0.745 kg/L × 82.9 % carbon × 44.009 / 12.011 (data/cars/mf1.json). */
+const CO2_G_PER_L = 2262.9;
+/** Each cycle's length as published: UN GTR No. 15, table A1/12, 23,266 m; the EPA's 7.45 and 10.26 miles. */
+const CYCLE_KM: Record<CycleName, number> = { 'WLTC class 3b': 23.266, 'EPA city (UDDS)': 7.45 * MILE_KM, 'EPA highway (HWFET)': 10.26 * MILE_KM };
+
+/** A cycle's figures in metric: fuel use, carbon dioxide and range agree with the fuel the cycle took over its length,
+ * to the places each is shown to. */
+const fuelAgrees = async (context: StepContext, lab: Locator, name: CycleName): Promise<Record<string, string>> => {
+  const { expect } = context;
+  const within = (value: number, [low, high]: readonly [number, number], what: string): void => {
+    expect(value >= low && value <= high, `${name}, ${what}: ${value} is outside ${low} to ${high}`).toBe(true);
+  };
+  const figures = await figuresIn(fuelFigures(lab, name));
+  const notes = await notesIn(fuelFigures(lab, name));
+  expect(Object.keys(figures)).toEqual(['Fuel use', 'Carbon dioxide', 'Range on a full tank', 'Fuel for the cycle']);
+  expect(figures['Fuel use']).toMatch(/^\d+\.\d L\/100 km$/);
+  expect(figures['Carbon dioxide']).toMatch(/^\d+ g\/km$/);
+  expect(notes['Range on a full tank']).toBe('on 50 L');
+  const [lowL, highL] = shownRange(figures['Fuel for the cycle']);
+  const per100: [number, number] = [lowL / CYCLE_KM[name] * 100, highL / CYCLE_KM[name] * 100];
+  within(numberIn(figures['Fuel use']), [per100[0] - 0.05, per100[1] + 0.05], 'fuel use');
+  within(numberIn(notes['Fuel use']), [MPG_LITERS / per100[1] - 0.05, MPG_LITERS / per100[0] + 0.05], 'mpg');
+  within(numberIn(figures['Carbon dioxide']), [CO2_G_PER_L * per100[0] / 100 - 0.5, CO2_G_PER_L * per100[1] / 100 + 0.5], 'carbon dioxide');
+  within(numberIn(figures['Range on a full tank']), [50 / per100[1] * 100 - 0.5, 50 / per100[0] * 100 + 0.5], 'range');
+  return { ...figures, mpg: notes['Fuel use'] };
+};
+
+const fuelCycles: Step = {
+  id: 'car.fuel-cycles',
+  title: 'The fuel step drives the WLTC, EPA city and EPA highway cycles as published, each with fuel use, carbon dioxide and range that agree with the fuel it took, the WLTC in its four phases, and an EPA combined figure of 55 % city and 45 % highway once both are driven, which finishes the step; in US units it reads mpg, g/mi and miles',
+  run: async (context) => {
+    const { page, expect } = context;
+
+    // In US customary first, on a page that has simulated nothing yet: the speed to drive is there at once, while the
+    // fuel waits for the engine's simulation and says how far it has come.
+    await startCar(context);
+    const system = page.getByRole('combobox', { name: 'Unit system' });
+    await system.selectOption({ label: 'US customary' });
+    const inUs = await openCarLab(context);
+    await goToStep(context, inUs, 'Fuel on drive cycles');
+    await expect(inUs.getByRole('progressbar', { name: 'Engine speeds simulated' })).toBeVisible();
+    await expect(traceCard(inUs).getByRole('img', { name: /^WLTC class 3b: the speed to drive at each second for 1,800 s, up to 81\.6 mph, in 4 phases/ })).toBeVisible();
+    await expect(fuelFigures(inUs, 'WLTC class 3b')).toBeVisible({ timeout: MAP_WAIT_MS });
+    const us = await figuresIn(fuelFigures(inUs, 'WLTC class 3b'));
+    const usNotes = await notesIn(fuelFigures(inUs, 'WLTC class 3b'));
+    expect(us['Fuel use']).toMatch(/^\d+\.\d mpg$/);
+    expect(us['Carbon dioxide']).toMatch(/^\d+ g\/mi$/);
+    expect(us['Range on a full tank']).toMatch(/^\d+ mi$/);
+    expect(us['Fuel for the cycle']).toMatch(/^[\d.]+ gal$/);
+    // 23,266 m is 14.46 miles, and the 50 L tank 13.2 gallons.
+    await expect(inUs).toContainText('WLTC class 3b: 1,800 s over 14.46 mi');
+    expect(usNotes['Range on a full tank']).toBe('on 13.2 gal');
+    await inUs.getByRole('button', { name: 'Close car lab' }).click();
+    await system.selectOption({ label: 'Metric' });
+    await expect(system).toHaveValue('metric');
+
+    const lab = await openCarLab(context);
+    await goToStep(context, lab, 'Fuel on drive cycles');
+    await expect(cycleButton(lab, 'WLTC class 3b')).toHaveAttribute('aria-pressed', 'true');
+    await simulated(context, traceCard(lab));
+    await expect(lab).toContainText('WLTC class 3b: 1,800 s over 23.27 km, a speed for each second as published in UN GTR No. 15');
+    const wltc = await fuelAgrees(context, lab, 'WLTC class 3b');
+    // What the step works out is marked simulated, as a card's figures are: the fuel figures here and both tables below.
+    const marked = (name: string): Locator => lab.locator('header').filter({ has: page.getByRole('heading', { name, exact: true }) });
+    await simulated(context, marked('Fuel on the WLTC class 3b'));
+    // The same figures in US units: the mpg read there is the note here, and the rest are the metric ones converted.
+    expect(us['Fuel use']).toBe(wltc.mpg);
+    expect(Math.abs(numberIn(us['Carbon dioxide']) - numberIn(wltc['Carbon dioxide']) * MILE_KM)).toBeLessThanOrEqual(0.5 * MILE_KM + 0.5);
+    expect(Math.abs(numberIn(us['Range on a full tank']) - numberIn(wltc['Range on a full tank']) / MILE_KM)).toBeLessThanOrEqual(0.5 / MILE_KM + 0.5);
+    expect(Math.abs(numberIn(us['Fuel for the cycle']) - numberIn(wltc['Fuel for the cycle']) / GALLON_L)).toBeLessThanOrEqual(0.005 / GALLON_L + 0.0005);
+    await expect(carLabStep(lab, 'Fuel on drive cycles')).toContainText(`${wltc['Fuel use']} on the WLTC`);
+    const tryThis = lab.getByRole('complementary', { name: 'Try this' });
+    await expect(tryThis).toContainText(`Read the WLTC: ${wltc['Fuel use']}, ${wltc['Carbon dioxide']} of carbon dioxide and ${wltc['Range on a full tank']} on a full tank.`);
+
+    // The WLTC's phases as table A1/12 publishes them: 589, 433, 455 and 323 s over 3,095, 4,756, 7,162 and 8,254 m, up
+    // to 56.5, 76.6, 97.4 and 131.3 km/h. Their fuel, each over its own length, comes to the whole cycle's.
+    // Read as drawn: each cell also holds its column's name, which shows only when the row is a block.
+    const phases = await lab.getByRole('table', { name: 'Each phase of the WLTC class 3b' }).locator('tbody tr').evaluateAll(rows => rows.map(row => {
+      const [name, time, length, top, fuel] = Array.from(row.children, cell => (cell as HTMLElement).innerText.trim());
+      return { name, time, km: Number(length.replace(' km', '')), top, fuel: Number(fuel.replace(' L/100 km', '')) };
+    }));
+    expect(phases.map(phase => [phase.name, phase.time, phase.top])).toEqual([
+      ['Low', '589 s', '56.5 km/h'], ['Medium', '433 s', '76.6 km/h'], ['High', '455 s', '97.4 km/h'], ['Extra High', '323 s', '131.3 km/h'],
+    ]);
+    [3.095, 4.756, 7.162, 8.254].forEach((km, index) => expect(Math.abs(phases[index].km - km), phases[index].name).toBeLessThanOrEqual(0.0055));
+    const byLength = phases.reduce((sum, phase) => sum + phase.fuel * phase.km, 0) / phases.reduce((sum, phase) => sum + phase.km, 0);
+    expect(Math.abs(byLength - numberIn(wltc['Fuel use']))).toBeLessThanOrEqual(0.1);
+
+    // The other two cycles wait to be driven, and so does the combined figure; driving both finishes the step.
+    const results = lab.getByRole('table', { name: 'The three cycles side by side' });
+    await simulated(context, marked('The three cycles side by side'));
+    await simulated(context, marked('Each phase of the WLTC class 3b'));
+    const row = (name: string): Locator => results.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
+    await expect(row('EPA city (UDDS)')).toContainText('Not driven yet: choose it above.');
+    const combinedRow = results.locator('tfoot tr');
+    await expect(combinedRow.getByRole('rowheader')).toHaveText('EPA combined55 % city, 45 % highway');
+    await expect(combinedRow).toContainText('Drive EPA city and EPA highway to combine them.');
+    await expect(carLabStep(lab, 'Fuel on drive cycles')).not.toHaveAccessibleName(/, done/);
+    await cycleButton(lab, 'EPA city (UDDS)').click();
+    await expect(cycleButton(lab, 'EPA city (UDDS)')).toHaveAttribute('aria-pressed', 'true');
+    await expect(lab).toContainText('EPA city (UDDS): 1,369 s over 11.99 km, a speed for each second as published in US EPA');
+    const city = await fuelAgrees(context, lab, 'EPA city (UDDS)');
+    await expect(carLabStep(lab, 'Fuel on drive cycles')).not.toHaveAccessibleName(/, done/);
+    await cycleButton(lab, 'EPA highway (HWFET)').click();
+    await expect(lab).toContainText('EPA highway (HWFET): 765 s over 16.51 km, a speed for each second as published in US EPA');
+    const highway = await fuelAgrees(context, lab, 'EPA highway (HWFET)');
+    await expect(carLabStep(lab, 'Fuel on drive cycles')).toHaveAccessibleName(/, done/);
+    // No phases of its own: the EPA highway cycle is one run.
+    await expect(lab.getByRole('table', { name: /^Each phase of/ })).toHaveCount(0);
+
+    for (const [name, figures] of [['WLTC class 3b', wltc], ['EPA city (UDDS)', city], ['EPA highway (HWFET)', highway]] as const) {
+      await expect(row(name).getByRole('cell')).toHaveText([/ km$/, / s$/, / km\/h$/, figures['Fuel use'], figures['Carbon dioxide'], figures['Range on a full tank']], { useInnerText: true });
+    }
+    // By distance, as the EPA weighs them: each of the two is rounded to 0.05 L/100 km, and so is the combined figure.
+    const combined = await combinedRow.getByRole('cell').allInnerTexts();
+    expect(Math.abs(numberIn(combined[1]) - (0.55 * numberIn(city['Fuel use']) + 0.45 * numberIn(highway['Fuel use'])))).toBeLessThanOrEqual(0.1);
+    expect(Math.abs(numberIn(combined[2]) - (0.55 * numberIn(city['Carbon dioxide']) + 0.45 * numberIn(highway['Carbon dioxide'])))).toBeLessThanOrEqual(1);
+    await expect(tryThis).toContainText(`Choose EPA city, then EPA highway: ${city['Fuel use']} and ${highway['Fuel use']}, ${combined[1]} combined.`);
+
+    await lab.getByRole('button', { name: 'Next: Drive it' }).click();
+    await expect(carLabStep(lab, 'Drive it')).toHaveAttribute('aria-current', 'step');
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+
+    // The EPA cycles in US customary, over the miles the EPA publishes, each in the mpg its metric figures gave as a note.
+    await system.selectOption({ label: 'US customary' });
+    const epaInUs = await openCarLab(context);
+    await goToStep(context, epaInUs, 'Fuel on drive cycles');
+    for (const [name, line, metric] of [
+      ['EPA city (UDDS)', 'EPA city (UDDS): 1,369 s over 7.45 mi', city],
+      ['EPA highway (HWFET)', 'EPA highway (HWFET): 765 s over 10.26 mi', highway],
+    ] as const) {
+      await cycleButton(epaInUs, name).click();
+      await expect(epaInUs).toContainText(line);
+      await expect(fuelFigures(epaInUs, name)).toBeVisible({ timeout: MAP_WAIT_MS });
+      const figures = await figuresIn(fuelFigures(epaInUs, name));
+      expect(figures['Fuel use']).toBe(metric.mpg);
+      expect(figures['Carbon dioxide']).toMatch(/^\d+ g\/mi$/);
+      expect(figures['Range on a full tank']).toMatch(/^\d+ mi$/);
+    }
+    await epaInUs.getByRole('button', { name: 'Close car lab' }).click();
+    // The project keeps its unit system for the steps after this one, once the footer says it is written.
+    await system.selectOption({ label: 'Metric' });
+    await expect(page.getByRole('contentinfo')).toContainText('Showing metric units.');
+  },
+};
+
+/** Each cell of each of these rows matches its pattern or, given a column's name, shows that name on its first line,
+ * which the stylesheet sets in capitals. */
+const expectLabeled = async ({ expect }: StepContext, rows: Locator, cells: readonly (string | RegExp)[]): Promise<void> => {
+  for (const row of await rows.all()) {
+    await expect(row.getByRole('cell')).toHaveText(cells.map(cell => typeof cell === 'string' ? new RegExp(`^${cell}\\n\\S`, 'i') : cell), { useInnerText: true });
+  }
+};
+
+const fuelTablesNarrow: Step = {
+  id: 'car.fuel-tables-narrow',
+  title: 'In a window 390 px wide, each cycle and each of the WLTC’s phases in the fuel step’s tables, the EPA combined figure included, is a block with each figure whole in the window under its column’s name, and no window tried from 390 px to 1,464 px wide, an iPad’s 820 px and 834 px among them, hides part of either table behind a sideways scroll',
+  run: (context) => inWindow(context, phone, 'Fuel on drive cycles', async (lab) => {
+    const { page, expect } = context;
+    await expect(fuelFigures(lab, 'WLTC class 3b')).toBeVisible({ timeout: MAP_WAIT_MS });
+    // Driving the two EPA cycles fills every row of the first table and its combined figure; back on the WLTC, the
+    // second table shows its four phases.
+    for (const name of ['EPA city (UDDS)', 'EPA highway (HWFET)', 'WLTC class 3b'] as const) {
+      await cycleButton(lab, name).click();
+      await expect(fuelFigures(lab, name)).toBeVisible();
+    }
+    const figures = ['Fuel use', 'Carbon dioxide'];
+    const results = lab.getByRole('table', { name: 'The three cycles side by side' });
+    const resultColumns = ['Length', 'Time', 'Average speed', ...figures, 'Range on a full tank'];
+    await expect(results.getByRole('columnheader')).toHaveText(['Cycle', ...resultColumns]);
+    const cycles = results.locator('tbody').getByRole('row');
+    await expect(cycles.getByRole('rowheader')).toHaveText(['WLTC class 3b', 'EPA city (UDDS)', 'EPA highway (HWFET)']);
+    await expectWholeInWindow(context, results, results.getByRole('row').filter({ has: page.getByRole('rowheader') }), 7);
+    await expectLabeled(context, cycles, resultColumns);
+    await expectLabeled(context, results.locator('tfoot').getByRole('row'), [/^By distance, as the EPA weighs them$/, ...figures, 'Range on a full tank']);
+
+    const phases = lab.getByRole('table', { name: 'Each phase of the WLTC class 3b' });
+    const phaseColumns = ['Time', 'Length', 'Top speed', ...figures];
+    await expect(phases.getByRole('columnheader')).toHaveText(['Phase', ...phaseColumns]);
+    const rows = phases.getByRole('row').filter({ has: page.getByRole('rowheader') });
+    await expect(rows.getByRole('rowheader')).toHaveText(['Low', 'Medium', 'High', 'Extra High']);
+    await expectWholeInWindow(context, phases, rows, 6);
+    await expectLabeled(context, rows, phaseColumns);
+
+    // 761 px is the narrowest window with the step rail beside the page, at 1,024 px the tables have just the room to
+    // show their columns, and from 1,464 px the page is as wide as its 1,180 px column, so a wider window gives them no
+    // more room.
+    const widths = [761, 820, 834, 1024];
+    for (let width = 390; width <= 1464; width += 40) widths.push(width);
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const table of [results, phases]) expect(await sidewaysScroll(table), `${await table.getAttribute('aria-label')} in a window ${width} px wide`).toEqual([]);
+    }
+  }),
+};
+
+const fuelMap: Step = {
+  id: 'car.fuel-map',
+  title: 'The fuel step draws each second the engine drives the wheels as a dot on the efficiency map: the second being read, picked alike by dragging the speed trace, by its slider and by pointing at a dot, one beside the shift-up line included, is lit on the map, and the shift-up speed, dragged on the map or moved by its slider, moves the dots to higher engine speeds and raises the fuel the WLTC takes',
+  run: async (context) => {
+    const { page, expect } = context;
+    await startCar(context);
+    const lab = await openCarLab(context);
+    await goToStep(context, lab, 'Fuel on drive cycles');
+    const trace = traceCard(lab), onMap = cycleMapCard(lab);
+    await expect(onMap).toBeVisible({ timeout: MAP_WAIT_MS });
+    await simulated(context, onMap);
+    const time = trace.getByRole('slider', { name: /^Time to read/ });
+    const read = (): Promise<Record<string, string>> => figuresIn(trace.locator('dl[aria-label="The second being read"]'));
+    const field = onMap.getByRole('img', { name: /^Efficiency map with a dot/ });
+    const dots = field.locator('g.car-lab-seconds > circle');
+    const ofMap = (): Promise<Record<string, string>> => figuresIn(onMap.locator('dl[aria-label="The cycle on the map"]'));
+    /** The map names the second being read where the engine drives the wheels, at that second's speed and torque. */
+    const litAt = async (second: Record<string, string>): Promise<void> => {
+      await expect(field).toHaveAccessibleName(second['The car'].startsWith('Driving') || second['The car'].startsWith('Pulling')
+        ? new RegExp(`The second being read, ${second.Time}, is at ${second['Engine speed']} and ${second.Torque}\\.$`)
+        : new RegExp(`At ${second.Time} the engine is not driving the wheels\\.$`));
+    };
+
+    // A dot for each second the engine drives the wheels, which the map's figures count.
+    const pulling = numberIn((await ofMap())['Engine pulling']);
+    await expect(dots).toHaveCount(pulling);
+    await expect(field).toHaveAccessibleName(new RegExp(`^Efficiency map with a dot for each of the ${pulling.toLocaleString('en-US')} seconds of the WLTC class 3b the engine drives the wheels\\. The car shifts up from 1,438 rpm\\.`));
+
+    // The cursor starts at the WLTC's top speed: from 131.3 km/h at 1,724 s to 131.2 km/h, in 6th at a mean 131.25 km/h,
+    // 0.69 × 4.06 × 131.25 / 3.6 / 0.31 = 329.5 rad/s, 3,146 rpm.
+    await expect(time).toHaveAttribute('aria-valuetext', '1,724 s, Extra High phase');
+    const top = await read();
+    expect(top).toMatchObject({ Time: '1,724 s', Speed: '131 km/h', 'The car': 'Driving in 6th', 'Engine speed': '3,146 rpm' });
+    await litAt(top);
+    await expect(lab.getByRole('complementary', { name: 'Try this' })).toContainText(`at 1,724 s: 131 km/h in 6th at 3,146 rpm, burning ${top['Fuel flow']}.`);
+
+    // From the keyboard: the cycle starts standing still, and the cursor stops a second short of its end.
+    await time.press('Home');
+    await expect(time).toHaveAttribute('aria-valuetext', '0 s, Low phase');
+    const standing = await read();
+    expect(standing).toMatchObject({ Time: '0 s', Speed: '0 km/h', 'The car': 'Standing, the engine idling', 'Engine speed': '750 rpm', Torque: 'none' });
+    await litAt(standing);
+    await time.press('End');
+    await time.press('ArrowRight');
+    await expect(time).toHaveAttribute('aria-valuetext', '1,799 s, Extra High phase');
+
+    // Dragged along the speed trace, the cursor follows the pointer on the chart's own time scale.
+    const speedChart = trace.getByRole('img', { name: /^WLTC class 3b: the speed to drive/ });
+    const flowChart = trace.getByRole('img', { name: /^The fuel the engine burns each second/ });
+    await speedChart.scrollIntoViewIfNeeded();
+    const chart = (await speedChart.boundingBox())!;
+    const atTime = async (label: string): Promise<number> => {
+      const tick = (await flowChart.getByText(label, { exact: true }).boundingBox())!;
+      return tick.x + tick.width / 2;
+    };
+    await page.mouse.move(await atTime('600'), chart.y + chart.height / 2);
+    await page.mouse.down();
+    await expect(time).toHaveAttribute('aria-valuetext', /^(599|600) s, Medium phase$/);
+    await page.mouse.move(await atTime('1,200'), chart.y + chart.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect(time).toHaveAttribute('aria-valuetext', /^1,(199|200) s, High phase$/);
+    const dragged = await read();
+    expect(dragged.Time).toMatch(/^1,(199|200) s$/);
+    await litAt(dragged);
+    await time.press('ArrowRight');
+    expect((await read()).Time).toBe(`${(numberIn(dragged.Time) + 1).toLocaleString('en-US')} s`);
+
+    // Pointing at a dot reads that second: the lit point is drawn where the dot is. The dot furthest right is the
+    // highest engine speed the cycle runs at.
+    await field.scrollIntoViewIfNeeded();
+    const centers = await dots.evaluateAll(found => found.map(dot => {
+      const box = dot.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    }));
+    const furthest = centers.reduce((best, dot) => (dot.x > best.x ? dot : best));
+    await page.mouse.move(furthest.x, furthest.y);
+    await page.mouse.down();
+    await page.mouse.up();
+    const lit = (await field.locator('circle.car-lab-point').boundingBox())!;
+    expect(Math.abs(lit.x + lit.width / 2 - furthest.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(lit.y + lit.height / 2 - furthest.y)).toBeLessThanOrEqual(0.5);
+    const pointed = await read();
+    expect(pointed['The car']).toMatch(/^Driving in /);
+    await litAt(pointed);
+    await expect(time).toHaveAttribute('aria-valuetext', new RegExp(`^${pointed.Time}`));
+
+    // Steady cruising runs the engine just above the shift-up speed, under the dashed line's grab strip, 8 px either side
+    // of it: 50 km/h in 5th is 1,459 rpm, against a line at 1,437.5 rpm. A press there that does not move reads the dot
+    // under it and leaves the line where it was.
+    const shiftUp = onMap.getByRole('slider', { name: /^Shift up from/ });
+    const fuelUse = async (): Promise<string> => (await figuresIn(fuelFigures(lab, 'WLTC class 3b')))['Fuel use'];
+    const dashed = async (): Promise<number> => {
+      const box = (await field.locator('line.car-lab-reference').boundingBox())!;
+      return box.x + box.width / 2;
+    };
+    const lineX = await dashed();
+    const cruising = centers.filter(dot => dot.x > lineX + 1 && dot.x < lineX + 8).sort((a, b) => a.x - b.x)[0]!;
+    expect(cruising, 'a dot under the strip, right of the line').toBeDefined();
+    const beforeFuel = await fuelUse();
+    await page.mouse.move(cruising.x, cruising.y);
+    await page.mouse.down();
+    await page.mouse.up();
+    const litCruising = (await field.locator('circle.car-lab-point').boundingBox())!;
+    expect(Math.abs(litCruising.x + litCruising.width / 2 - cruising.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(litCruising.y + litCruising.height / 2 - cruising.y)).toBeLessThanOrEqual(0.5);
+    await litAt(await read());
+    await expect(shiftUp).toHaveAttribute('aria-valuetext', '1,438 rpm, the rule’s least');
+    expect(await dashed()).toBe(lineX);
+    expect(await fuelUse()).toBe(beforeFuel);
+
+    // Shifting up later, from the slider's keys: 17 steps of 62.5 rpm from the rule's least, 1,437.5 rpm, is 2,500 rpm.
+    // The engine then turns faster for the same speed, so the dots move right and the WLTC takes more fuel, as Try
+    // this says it will.
+    const meanX = (): Promise<number> => dots.evaluateAll(found => found.reduce((sum, dot) => sum + Number(dot.getAttribute('cx')), 0) / found.length);
+    await expect(shiftUp).toHaveAttribute('aria-valuetext', '1,438 rpm, the rule’s least');
+    const asDesigned = { fuel: await fuelUse(), x: await meanX() };
+    for (let step = 0; step < 17; step++) await shiftUp.press('ArrowRight');
+    await expect(shiftUp).toHaveAttribute('aria-valuetext', '2,500 rpm');
+    expect(await ofMap()).toMatchObject({ 'Shift up from': '2,500 rpm' });
+    const later = await fuelUse();
+    expect(numberIn(later)).toBeGreaterThan(numberIn(asDesigned.fuel));
+    expect(await meanX()).toBeGreaterThan(asDesigned.x);
+    await expect(lab.getByRole('complementary', { name: 'Try this' })).toContainText(`the dots move right, and the WLTC takes ${later}.`);
+    await expect(field).toHaveAccessibleName(/The car shifts up from 2,500 rpm\./);
+
+    // The same by pointer: the dashed line goes where it is dragged, read off the map's own speed scale, and stops at the
+    // rule's least and at 3,000 rpm past the ends.
+    const atRpm = async (label: string): Promise<number> => {
+      const tick = (await field.getByText(label, { exact: true }).boundingBox())!;
+      return tick.x + tick.width / 2;
+    };
+    const area = (await field.boundingBox())!;
+    const dragLine = async (toX: number): Promise<void> => {
+      await page.mouse.move(await dashed(), area.y + area.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(toX, area.y + area.height / 2, { steps: 4 });
+      await page.mouse.up();
+    };
+    await dragLine(await atRpm('2,000'));
+    await expect(shiftUp).toHaveAttribute('aria-valuetext', '2,000 rpm');
+    await dragLine(area.x + area.width + 40);
+    await expect(shiftUp).toHaveAttribute('aria-valuetext', '3,000 rpm');
+    await dragLine(area.x - 40);
+    await expect(shiftUp).toHaveAttribute('aria-valuetext', '1,438 rpm, the rule’s least');
+    expect(await fuelUse()).toBe(asDesigned.fuel);
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  },
+};
+
 export const vehicle: Journey = {
   id: 'car',
   title: 'Car that has to reach a top speed',
@@ -1138,6 +1509,6 @@ export const vehicle: Journey = {
  */
 export const carLab: Journey = {
   id: 'car-lab',
-  title: 'MF-1 car in the car lab: parts list, download, engine, drag and top speed',
-  steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, warningLightsNarrow, warningLightsTablet, engineSimulation, engineCycle, dragBuildUp, topSpeed],
+  title: 'MF-1 car in the car lab: parts list, download, engine, drag, top speed and fuel on drive cycles',
+  steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, warningLightsNarrow, warningLightsTablet, engineSimulation, engineCycle, dragBuildUp, topSpeed, fuelCycles, fuelMap, fuelTablesNarrow],
 };

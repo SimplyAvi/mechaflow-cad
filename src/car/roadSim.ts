@@ -141,7 +141,7 @@ export function roadCar(design: CarDesign, dragCoefficient: number, model: RoadM
 }
 
 export const KMH = 3.6;
-const RAD_S_PER_RPM = Math.PI / 30;
+export const RAD_S_PER_RPM = Math.PI / 30;
 
 /** The air's drag at this speed, in newtons. */
 export const airDragN = (car: RoadCar, speedMs: number, model: RoadModel = roadModel): number => 0.5 * model.airDensityKgM3 * car.dragAreaM2 * speedMs ** 2;
@@ -152,7 +152,8 @@ export const roadForceN = (car: RoadCar, speedMs: number, model: RoadModel = roa
 /** The power at the wheels that holds this speed. */
 export const roadPowerKw = (car: RoadCar, speedMs: number, model: RoadModel = roadModel): number => roadForceN(car, speedMs, model) * speedMs / 1000;
 
-const overall = (car: RoadCar, gear: number): number => car.gearRatios[gear - 1]! * car.finalDrive;
+/** The engine's turns for each turn of the wheels in this gear: the gear's ratio times the final drive's. */
+export const overall = (car: RoadCar, gear: number): number => car.gearRatios[gear - 1]! * car.finalDrive;
 /** Road speed at this engine speed in this gear, with the clutch home. */
 export const roadSpeedMs = (car: RoadCar, gear: number, rpm: number): number => rpm * RAD_S_PER_RPM * car.wheelRadiusM / overall(car, gear);
 export const engineRpmAt = (car: RoadCar, gear: number, speedMs: number): number => speedMs * overall(car, gear) / (car.wheelRadiusM * RAD_S_PER_RPM);
@@ -201,6 +202,11 @@ export const fastest = (tops: readonly (GearTop | null)[]): GearTop =>
 const WHEELS_MASS_SHARE = 0.04;
 /** What the engine, flywheel and clutch add to it, for each unit of the overall gear ratio squared. */
 const ENGINE_MASS_SHARE = 0.0025;
+/** The mass to be sped up to gain speed, in kg: the car's, with what its wheels, brakes and shafts add and, with a gear
+ * engaged and the clutch home, what the engine's turning parts add through that gear. Nothing for the engine while it
+ * is out of gear or its clutch slips, since its speed then does not follow the car's. */
+export const speedingUpMassKg = (car: RoadCar, gear: number | null): number =>
+  car.massKg * (1 + WHEELS_MASS_SHARE + (gear === null ? 0 : ENGINE_MASS_SHARE * overall(car, gear) ** 2));
 const STEP_SECONDS = 0.002;
 /** Under this, in m/s², the car is taken to have stopped gaining speed: near its top speed the gain only ever shrinks, so
  * a run to a speed it cannot hold would otherwise never end. A thousandth of gravity. */
@@ -215,7 +221,7 @@ export function sprint(car: RoadCar, engine: EngineSpec, map: EngineMap, toMs: n
   const weightN = car.massKg * model.gravityMs2;
   // Speeding up moves weight off the front wheels: the push at the limit is grip × (front load − push × height / wheelbase).
   const gripN = model.grip * weightN * car.drivenShare / (1 + model.grip * car.centerOfGravityHeightM / car.wheelbaseM);
-  const wheelsOnly = car.massKg * (1 + WHEELS_MASS_SHARE);
+  const wheelsOnly = speedingUpMassKg(car, null);
   const launchRpm = peak(fullLoadCurve(map), point => point.torqueNm).rpm;
   let seconds = 0, speed = 0, gear = 1;
   const gears = [1];
@@ -233,8 +239,7 @@ export function sprint(car: RoadCar, engine: EngineSpec, map: EngineMap, toMs: n
     const rpm = slipping ? launchRpm : turning;
     const engineN = model.drivelineEfficiency * fullLoadTorque(map, rpm) * overall(car, gear) / car.wheelRadiusM;
     const road = roadForceN(car, speed, model);
-    // While the clutch slips the engine holds its speed, so only the car and its wheels are sped up.
-    const geared = slipping ? wheelsOnly : car.massKg * (1 + WHEELS_MASS_SHARE + ENGINE_MASS_SHARE * overall(car, gear) ** 2);
+    const geared = speedingUpMassKg(car, slipping ? null : gear);
     const gain = Math.min((engineN - road) / geared, (gripN - road) / wheelsOnly);
     if (gain < LEAST_GAIN) return null;
     const step = Math.min(STEP_SECONDS, (toMs - speed) / gain);
