@@ -625,9 +625,11 @@ export function everydayChecks(input: EverydayInput, onActivity?: (done: number,
 /** The checks from every activity's readings. */
 export function finish(prep: Prepared, readings: ActivityReading[]): Everyday {
   const { finding, meetsDeg } = cuffsAtFullBend(prep);
-  const findings = [...readings.flatMap(reading => reading.findings), ...(finding ? [finding] : [])];
+  // The cuffs are read once, bending fully, and that activity's reading carries them, so what fails in it says so too.
+  const read = finding ? readings.map(reading => reading.activity.id === finding.activity ? { ...reading, findings: [...reading.findings, finding] } : reading) : readings;
+  const findings = read.flatMap(reading => reading.findings);
   const checks = ORDER.flatMap(id => { const check = checkOf(id, findings, prep, meetsDeg); return check ? [check] : []; });
-  return { prep, readings, checks, cuffsMeetDeg: meetsDeg };
+  return { prep, readings: read, checks, cuffsMeetDeg: meetsDeg };
 }
 
 export type { Prepared as EverydayPrepared };

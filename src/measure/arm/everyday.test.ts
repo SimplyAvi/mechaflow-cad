@@ -253,6 +253,10 @@ describe('on the simulated arms', () => {
     const table = everyday.readings.find(reading => reading.activity.id === 'mouth')!.surroundings.slabs.find(item => item.id === 'table')!;
     expect(table.high[2]).toBeGreaterThanOrEqual(28 * 25.4);
     expect(table.high[2]).toBeLessThanOrEqual(34 * 25.4);
+    // Bending fully, what the activity bar says fails in it includes the cuffs, read at that activity's full bend.
+    const cuffs = everyday.checks.find(check => check.id === 'everyday-cuffs')!;
+    const bend = everyday.readings.find(reading => reading.activity.id === 'bend')!;
+    expect(bend.findings.some(finding => finding.check === 'cuffs' && finding.fails)).toBe(!cuffs.pass);
     const doorway = everyday.readings.find(reading => reading.activity.id === 'doorway')!, jambs = doorway.surroundings.slabs;
     expect(jambs.find(item => item.id === 'jamb-left')!.low[1] - jambs.find(item => item.id === 'jamb-right')!.high[1]).toBeCloseTo(DOOR_MM, 6);
     // Going through the doorway, the wall is across the body at the moment the activity is shown still and checked at,
