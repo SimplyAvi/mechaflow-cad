@@ -245,7 +245,7 @@ The crew takes a step only while it is still open. If you take a step the crew h
   - a drilled repair played in every role;
   - a drilled repair taken step by step from its repair level by each person in turn, with each step lit in its taker's lane and the step under way kept in view in a narrow window, the sign-offs and the record, and no repair level for the operator or the administrator;
   - the shift timeline's lanes, a stop and an alarm picked from it, two repairs at one station each opened from it at the top of its level, and the lanes the operator and the administrator see;
-  - one station repaired by two technicians in turn, with the first repair's work order waiting for the other technician's lock once its own is off;
   - a robot cell's guard;
   - the quality inspector's rejects and the shift figures, with each shop's availability;
+  - one station repaired by two technicians in turn, with the first repair's work order waiting for the other technician's lock once its own is off;
   - what an administrator may not do.

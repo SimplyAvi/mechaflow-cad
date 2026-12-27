@@ -9,8 +9,8 @@ import type { Journey, StepContext } from '../gate/types';
  * the operator's, the engineer's and the administrator's roles, answer the framing station's alarm and watch the line block and starve while the simulated crew repairs it, read a
  * welding robot's wear warning, read which parts a station makes and fits and which robots it has, then play every
  * role in a repair of their own, take another from its repair level step by step, look back over the shift on its
- * timeline, repair one station as two technicians in turn and read whose lock each work order waits for, open a robot
- * cell's guard, read the quality checks and figures, and see what an administrator may not do.
+ * timeline, open a robot cell's guard, read the quality checks and figures, repair one station as two technicians in
+ * turn and read whose lock each work order waits for, and see what an administrator may not do.
  * The simulation is seeded, so every run of the shift is the same shift.
  */
 
@@ -472,6 +472,37 @@ export const plant: Journey = {
       },
     },
     {
+      id: 'plant.safety-cell',
+      title: 'Opening a robot cell guard stops it, and it runs again only after close, reset and restart, in that order',
+      run: async ({ page, expect }) => {
+        await actAs(page, 'Maya Chen, operator');
+        await station(page, 'Body side cell').click();
+        const controls = panel(page).getByRole('group', { name: 'What you can do at Body side cell' });
+        await controls.getByRole('button', { name: 'Open the guard' }).click();
+        await expect(station(page, 'Body side cell')).toHaveAccessibleName('Body side cell: in a safety stop, alarm priority 2, high');
+        await controls.getByRole('button', { name: 'Restart' }).click();
+        await expect(page.getByRole('alert').filter({ hasText: 'Not done: The guard is open: close it, reset at the cell, then restart.' })).toBeVisible();
+        await controls.getByRole('button', { name: 'Close the guard' }).click();
+        await controls.getByRole('button', { name: 'Reset the safety stop' }).click();
+        await expect(page.getByRole('status').filter({ hasText: 'it waits for a restart and does not start by itself' })).toBeVisible();
+        await expect(station(page, 'Body side cell')).toHaveAccessibleName('Body side cell: in a safety stop, alarm priority 2, high');
+        await controls.getByRole('button', { name: 'Restart' }).click();
+        await expect(station(page, 'Body side cell')).not.toHaveAccessibleName(/safety stop|alarm/);
+      },
+    },
+    {
+      id: 'plant.quality',
+      title: 'The quality inspector reads what the paint scan rejected, and the shift figures show OEE and output against plan',
+      run: async ({ page, expect }) => {
+        await actAs(page, 'Tomás Silva, quality inspector');
+        await page.getByRole('tab', { name: 'Quality' }).click();
+        await expect(panel(page).getByRole('listitem').filter({ hasText: /Paint scan rejected Body \d{4}: Dirt or crater in the paint/ }).first()).toBeVisible();
+        await expect(figures(page)).toContainText('OEE');
+        await expect(figures(page)).toContainText(/Cars made\s*\d+/);
+        await expect(figures(page)).toContainText(/planned by now/);
+      },
+    },
+    {
       id: 'plant.two-repairs',
       title: 'With the crew off, two technicians repair one station in turn: once the first has taken their own lock off, its work order waits for the other technician\'s lock, not for its own technician, and one approval restarts the station after both tests',
       run: async (context) => {
@@ -537,37 +568,6 @@ export const plant: Journey = {
         await expect(servo).toContainText('Closed at');
         await expect(station(page, 'Respot line')).not.toHaveAccessibleName(/stopped|repair|locked|approval|alarm/);
         await page.getByRole('button', { name: 'Simulated crew off' }).click();
-      },
-    },
-    {
-      id: 'plant.safety-cell',
-      title: 'Opening a robot cell guard stops it, and it runs again only after close, reset and restart, in that order',
-      run: async ({ page, expect }) => {
-        await actAs(page, 'Maya Chen, operator');
-        await station(page, 'Body side cell').click();
-        const controls = panel(page).getByRole('group', { name: 'What you can do at Body side cell' });
-        await controls.getByRole('button', { name: 'Open the guard' }).click();
-        await expect(station(page, 'Body side cell')).toHaveAccessibleName('Body side cell: in a safety stop, alarm priority 2, high');
-        await controls.getByRole('button', { name: 'Restart' }).click();
-        await expect(page.getByRole('alert').filter({ hasText: 'Not done: The guard is open: close it, reset at the cell, then restart.' })).toBeVisible();
-        await controls.getByRole('button', { name: 'Close the guard' }).click();
-        await controls.getByRole('button', { name: 'Reset the safety stop' }).click();
-        await expect(page.getByRole('status').filter({ hasText: 'it waits for a restart and does not start by itself' })).toBeVisible();
-        await expect(station(page, 'Body side cell')).toHaveAccessibleName('Body side cell: in a safety stop, alarm priority 2, high');
-        await controls.getByRole('button', { name: 'Restart' }).click();
-        await expect(station(page, 'Body side cell')).not.toHaveAccessibleName(/safety stop|alarm/);
-      },
-    },
-    {
-      id: 'plant.quality',
-      title: 'The quality inspector reads what the paint scan rejected, and the shift figures show OEE and output against plan',
-      run: async ({ page, expect }) => {
-        await actAs(page, 'Tomás Silva, quality inspector');
-        await page.getByRole('tab', { name: 'Quality' }).click();
-        await expect(panel(page).getByRole('listitem').filter({ hasText: /Paint scan rejected Body \d{4}: Dirt or crater in the paint/ }).first()).toBeVisible();
-        await expect(figures(page)).toContainText('OEE');
-        await expect(figures(page)).toContainText(/Cars made\s*\d+/);
-        await expect(figures(page)).toContainText(/planned by now/);
       },
     },
     {
