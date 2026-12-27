@@ -1,6 +1,7 @@
 /* The plant simulation screen: a shift in one plant, run by the person at the screen in one role while the simulated crew plays the rest. A strip across the top says what the view is for,
  * what is going on and the next step; the floor map with its key fills the left; beside it, the steps waiting for
- * someone else, the alarms, the shift so far and the panels the role may see. */
+ * someone else, the alarms, the shift so far and the panels the role may see. A picked station opens two levels under
+ * the plant: its shop's line, and its cell. */
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, Users } from 'lucide-react';
 import { workspaceHref, plantIdOf } from '../../precision/route';
@@ -9,7 +10,10 @@ import { personOf, roleNames, sees, type PanelId } from '../sim';
 import { FloorMap } from './FloorMap';
 import { Figures } from './Figures';
 import { Legend } from './Legend';
+import { CellLevel } from './CellLevel';
+import { LevelBar, type Level } from './LevelBar';
 import { AlarmList, Drills, HeldWork, PeopleList, WorkOrderList } from './Panels';
+import { ShopLevel } from './ShopLevel';
 import { StationPanel } from './StationPanel';
 import { Strip, Waiting } from './Strip';
 import { SPEEDS, usePlant, type Speed } from './usePlant';
@@ -30,7 +34,10 @@ export default function PlantView({ search = window.location.search }: { search?
   const me = personOf(sim, plant.person);
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('quality');
+  const [level, setLevel] = useState<Level>('plant');
   const panels = useRef<HTMLDivElement>(null);
+  const floorArea = useRef<HTMLDivElement>(null);
+  const [reveals, setReveals] = useState(0);
 
   const tabs = (['work-orders', 'quality', 'people', 'drills'] as const).filter(item => sees(me.role, item as PanelId));
   const shown: Tab | null = tab === 'station' && selected ? 'station' : tabs.includes(tab as typeof tabs[number]) ? tab : tabs[0] ?? null;
@@ -38,10 +45,31 @@ export default function PlantView({ search = window.location.search }: { search?
     setSelected(station);
     setTab('station');
   };
-  // The panels sit under the alarms and figures, so a station picked on the map brings its panel into view.
+  const pickOnMap = (station: string) => {
+    select(station);
+    setReveals(count => count + 1);
+  };
+  // The shop and the cell are those of the picked station, so with none picked only the plant is open.
+  const picked = selected ? def.stations.find(station => station.id === selected) : undefined;
+  const open: Level = picked ? level : 'plant';
+  const openCell = (station: string) => {
+    select(station);
+    setLevel('cell');
+  };
+  const unpick = () => {
+    setSelected(null);
+    setLevel('plant');
+  };
+  // A level opens at its top, wherever the one before it was scrolled to.
   useEffect(() => {
-    if (selected) panels.current?.scrollIntoView?.({ block: 'start' });
-  }, [selected]);
+    floorArea.current?.scrollTo?.(0, 0);
+  }, [open]);
+  // The panels sit under the alarms and figures, so a station picked on the plant map brings its panel into view. A
+  // station picked on a shop's line opens its cell instead, and where the page scrolls as one column the faceplate
+  // sits below it, so that pick leaves the page where it is.
+  useEffect(() => {
+    if (reveals) panels.current?.scrollIntoView?.({ block: 'start' });
+  }, [reveals]);
   const actAs = (person: string) => plant.setPerson(person);
 
   return <div className="plant-app">
@@ -74,7 +102,7 @@ export default function PlantView({ search = window.location.search }: { search?
         title={plant.crew ? 'The simulated crew takes every step your role may not' : 'Every step waits for a person: act as each one in turn'}>
         <Users size={18} aria-hidden="true" /><span>Simulated crew {plant.crew ? 'on' : 'off'}</span>
       </button>
-      <button type="button" className="plant-tool" onClick={() => { plant.restart(); setSelected(null); }}>
+      <button type="button" className="plant-tool" onClick={() => { plant.restart(); unpick(); }}>
         <RotateCcw size={18} aria-hidden="true" /><span>Restart the shift</span>
       </button>
       <p className="plant-clock" aria-live="off">
@@ -83,17 +111,22 @@ export default function PlantView({ search = window.location.search }: { search?
       </p>
     </div>
 
-    <Strip sim={sim} person={plant.person} crew={plant.crew} last={plant.last} onAct={plant.act} onRunUntilNeeded={plant.runUntilNeeded} />
+    <LevelBar sim={sim} level={open} station={selected} onLevel={setLevel} />
+
+    <Strip sim={sim} person={plant.person} crew={plant.crew} last={plant.last} onAct={plant.act} onRunUntilNeeded={plant.runUntilNeeded} level={open} />
 
     <main className="plant-main">
-      <div className="plant-floor-area">
-        <section className="plant-floor-card" aria-label="Plant floor">
+      <div className="plant-floor-area" ref={floorArea}>
+        {open === 'plant' && <section className="plant-floor-card" aria-label="Plant floor">
           <div className="plant-floor-head">
             <h2>Plant floor <span className="plant-muted">{def.areas.length} shops, material flowing left to right and on into the band below</span></h2>
             <Legend role={me.role} />
           </div>
-          <FloorMap sim={sim} role={me.role} selected={selected} onSelect={select} />
-        </section>
+          <FloorMap sim={sim} role={me.role} selected={selected} onSelect={pickOnMap} />
+        </section>}
+        {/* Over a cell its shop's line follows it, for where the stop sits and how it spreads. */}
+        {open === 'cell' && picked && <CellLevel sim={sim} station={picked.id} person={plant.person} onAct={plant.act} />}
+        {open !== 'plant' && picked && <ShopLevel sim={sim} role={me.role} area={picked.area} selected={selected} onSelect={openCell} compact={open === 'cell'} />}
       </div>
       <div className="plant-side">
         <Waiting sim={sim} person={plant.person} onActAs={actAs} />
@@ -106,7 +139,7 @@ export default function PlantView({ search = window.location.search }: { search?
           </div>
           <div role="tabpanel" aria-label={TAB_WORDS[shown]} className="plant-tabpanel">
             {shown === 'station' && selected && <StationPanel sim={sim} station={selected} person={plant.person} onAct={plant.act}
-              onClose={() => { setSelected(null); setTab('quality'); }} />}
+              onClose={() => { unpick(); setTab('quality'); }} />}
             {shown === 'work-orders' && <WorkOrderList sim={sim} />}
             {shown === 'quality' && <HeldWork sim={sim} person={plant.person} onAct={plant.act} />}
             {shown === 'people' && <PeopleList sim={sim} person={plant.person} />}

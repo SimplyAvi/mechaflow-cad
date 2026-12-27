@@ -180,3 +180,24 @@ describe('the floor map of the whole car plant', () => {
     ]);
   });
 });
+
+describe('one shop\'s line', () => {
+  // Intent: a shop's level draws its line on its own, with only that shop's stations. What reaches the body shop from
+  // the press shop and its suppliers comes in from outside the line, and the bodies it makes for the paint shop wait
+  // under the station that makes them.
+  it('draws the body shop\'s stations alone, with what comes in from other shops and what it sends on', () => {
+    const { container } = render(<FloorMap sim={createSimulation(carPlant, { seed: 7 })} role="operator" selected={null} onSelect={() => undefined} area="body" />);
+    expect(container.querySelector('figure')!.getAttribute('aria-label')).toBe('Body shop line');
+    expect(container.querySelector('svg')!.getAttribute('aria-label')).toBe('Body shop line map');
+    expect([...container.querySelectorAll('.plant-station')].map(station => station.getAttribute('aria-label')!.split(':')[0])).toEqual([
+      'Underbody cell', 'Body side cell', 'Framing station', 'Respot line', 'Closures cell', 'Inline measuring', 'Rework booth',
+    ]);
+    const amounts = pills(container).map(pill => pill.title.startsWith('Fed by ') ? pill.text : pill.title.slice(0, pill.title.lastIndexOf(':')));
+    expect(amounts.sort()).toEqual([
+      '2 feeds', 'Bodies to the paint shop', 'Body side buffer', 'Floor panel store', 'Framed body conveyor', 'Hardened pillar store',
+      'Measuring queue', 'Outer panel store', 'Rework queue', 'Underbody conveyor', 'Welded body conveyor',
+    ]);
+    const paint = pills(container).find(pill => pill.title.startsWith('Bodies to the paint shop:'))!;
+    expect(paint.top).toBeGreaterThan(box(container, 'Inline measuring').bottom);
+  });
+});

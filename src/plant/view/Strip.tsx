@@ -2,6 +2,7 @@
  * wait for someone else are listed beside the map, each with a way to act as that person. */
 import { CircleAlert, CircleCheck, FastForward, UserRound } from 'lucide-react';
 import { anyOf, personOf, roleNames, sees, stepKey, type ActionId, type Outcome, type Simulation, type Target } from '../sim';
+import type { Level } from './LevelBar';
 import { StepButtons } from './StepButton';
 import { clockAt, situation, stepsFor } from './words';
 
@@ -12,19 +13,25 @@ interface Props {
   last: Outcome | null;
   onAct: (action: ActionId, target: Target) => void;
   onRunUntilNeeded: () => void;
+  /** The level the person is looking at, which decides what the view is for. */
+  level?: Level;
 }
 
-export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded }: Props) {
+export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, level = 'plant' }: Props) {
   const me = personOf(sim, person);
   const now = situation(sim);
   const { mine, others } = stepsFor(sim, person);
   const alarms = sees(me.role, 'alarms');
+  const signals = sees(me.role, 'signals');
+  const purpose = {
+    plant: `Watch the whole plant on one screen. Grey is running or a planned stop, a dashed outline is waiting on a neighbour, and colour is a stop that needs people.${alarms ? ' A station\'s number is its most urgent alarm\'s priority, 1 the most urgent.' : ''} Press Play, or Run until something needs you, and click a station to look closer.`,
+    shop: 'See one shop\'s line: each station\'s state, the buffers between them, and how a stop spreads, blocking the stations before it and starving the ones after it. Click a station to open its cell.',
+    cell: `See one cell from above: its robots and machines, its guards and what has failed${signals ? ', each reading against its normal band and the most urgent one over the shift' : ''}${alarms ? ', and what its alarm means with the response' : ''}. Plant, above, goes back to the whole plant.`,
+  }[level];
   return <section className="plant-strip" aria-label="Overview">
     <section className="plant-strip-part" aria-labelledby="plant-for-title">
       <h2 id="plant-for-title">What this view is for</h2>
-      <p>Watch the whole plant on one screen. Grey is running or a planned stop, a dashed outline is waiting on a neighbour,
-        and colour is a stop that needs people.{alarms ? ' A station\'s number is its most urgent alarm\'s priority, 1 the most urgent.' : ''} Press
-        Play, or Run until something needs you, and click a station to look closer.</p>
+      <p>{purpose}</p>
     </section>
 
     <section className={`plant-strip-part plant-going tone-${now.tone}`} aria-label="What is going on">

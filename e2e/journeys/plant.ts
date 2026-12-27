@@ -5,7 +5,8 @@ import type { Journey, StepContext } from '../gate/types';
 /*
  * A shift in the car plant, as a person runs it: open the plant from the workspace and read what the screen is for and
  * its key, run until something needs them, see the alarm's priority on the map with the alarms and figures in view
- * beside it, answer the framing station's alarm and watch the line block and starve while the simulated crew repairs it, read a
+ * beside it, look down from the plant to the body shop's line and the framing cell with its readings and alarm response, in
+ * the operator's, the engineer's and the administrator's roles, answer the framing station's alarm and watch the line block and starve while the simulated crew repairs it, read a
  * welding robot's wear warning, read which parts a station makes and fits and which robots it has, then play every
  * role in a repair of their own, open a robot cell's guard, read the quality checks and figures, and see what an
  * administrator may not do.
@@ -22,6 +23,8 @@ const panel = (page: Page): Locator => page.getByRole('tabpanel');
 const alarms = (page: Page): Locator => page.getByRole('region', { name: 'Alarms' });
 const figures = (page: Page): Locator => page.getByRole('region', { name: 'Shift so far' });
 const headline = (page: Page): Locator => guidance(page).getByRole('heading', { level: 3 });
+const levels = (page: Page): Locator => page.getByRole('navigation', { name: 'Plant levels' });
+const purpose = (page: Page): Locator => overview(page).getByRole('region', { name: 'What this view is for' });
 
 async function actAs(page: Page, person: string): Promise<void> {
   await page.getByRole('combobox', { name: 'Acting as' }).selectOption({ label: person });
@@ -142,6 +145,81 @@ export const plant: Journey = {
         await expect(nextStep(page).getByRole('button', { name: 'Acknowledge A-0001 at Framing station' })).toBeInViewport({ ratio: 1 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'page width past the window').toBe(0);
         await page.setViewportSize(size);
+      },
+    },
+    {
+      id: 'plant.drill-down',
+      title: 'From the stopped framing station on the map, its shop\'s line says how the stop spreads and its cell shows the failed gate, its readings against their band and the alarm\'s response; the administrator sees the levels without them, and Plant brings the map back',
+      run: async ({ page, expect }) => {
+        await expect(levels(page).getByRole('button')).toHaveCount(1);
+        await expect(levels(page).getByRole('button', { name: 'Plant' })).toHaveAttribute('aria-current', 'page');
+        await expect(levels(page)).toContainText('Click a station on the map, then its shop or its name here, to look at its line or its cell.');
+        await station(page, 'Framing station').click();
+        await levels(page).getByRole('button', { name: 'Body shop' }).click();
+        await expect(levels(page).getByRole('button', { name: 'Body shop' })).toHaveAttribute('aria-current', 'page');
+        await expect(purpose(page)).toContainText('See one shop\'s line');
+        await expect(page.getByRole('region', { name: 'Plant floor' })).toHaveCount(0);
+        const shopLine = page.getByRole('region', { name: 'Body shop line' });
+        await expect(shopLine.getByRole('heading', { level: 2 })).toContainText(/ · \d+% available this shift$/);
+        const line = page.getByRole('group', { name: 'Body shop line map' });
+        await expect(line.getByRole('button')).toHaveCount(7);
+        await expect(line.getByRole('button', { name: /^Framing station:/ })).toHaveAccessibleName('Framing station: stopped by a fault, alarm priority 2, high');
+        await expect(page.getByRole('region', { name: 'How a stop spreads' }).getByRole('listitem')).toHaveText([
+          'Framing station is stopped by a fault.',
+          'Before it, Underbody cell and Body side cell still work while the buffers between fill up.',
+          'After it, Respot line, Closures cell and Inline measuring still work through what is already past it.',
+        ]);
+
+        // Where the page scrolls as one column, the faceplate sits below the floor: a station picked on the shop's line
+        // opens its cell in view.
+        const size = page.viewportSize()!;
+        await page.setViewportSize({ width: 900, height: 800 });
+        await line.getByRole('button', { name: /^Respot line:/ }).click();
+        await expect(page.getByRole('region', { name: 'Cell: Respot line' }).getByRole('heading', { level: 2 })).toBeInViewport();
+        await page.setViewportSize(size);
+        // Under a cell its shop's line stays, to pick the next one.
+        await line.getByRole('button', { name: /^Framing station:/ }).click();
+        const cell = page.getByRole('region', { name: 'Cell: Framing station' });
+        await expect(levels(page).getByRole('button', { name: 'Framing station' })).toHaveAttribute('aria-current', 'page');
+        await expect(purpose(page)).toContainText('See one cell from above');
+        await expect(cell.getByRole('img', { name: /^Framing station from above\./ })).toHaveAccessibleName(
+          'Framing station from above. A: 8 spot welding robots, around the line, no fault. B: Framing gate, on the line, failed: clamp cylinder failure. '
+          + 'Guarded by a fence, an interlocked door and a light curtain at the entry; the door is closed.',
+        );
+        await expect(cell.getByRole('region', { name: 'Readings' })).toContainText('Readings are shown only to a maintenance technician, shift supervisor or plant engineer.');
+        const response = cell.getByRole('region', { name: 'Alarm response' });
+        const answer = (term: string): Locator => response.getByRole('term').filter({ hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
+        await expect(answer('Alarm')).toContainText('A-0001 · High · 06:12: Framing station stopped: Framing gate, clamp cylinder failure. Not acknowledged.');
+        await expect(answer('Likely cause')).toHaveText('Framing gate: clamp cylinder failure, a failure no reading warns of.');
+        await expect(answer('If nobody acts')).toHaveText(/Each hour it stands, about 64 bodies are not made here\.$/);
+        await expect(answer('Response')).toHaveText('Send a maintenance technician to repair it.');
+        await expect(response.getByRole('group', { name: 'Your step here' }).getByRole('button')).toHaveText(['Acknowledge A-0001 at Framing station']);
+
+        // A role that sees signals reads the welders' caps against their band and over the shift so far.
+        await actAs(page, 'Ken Ito, plant engineer');
+        const reading = cell.getByRole('region', { name: 'Readings' }).getByRole('listitem');
+        await expect(reading).toHaveCount(1);
+        await expect(reading).toContainText(/^8 spot welding robots: electrode cap face diameter[\d.]+ mm · Normal/);
+        await expect(reading).toContainText('Normal band 6 to 7.4 · warning 7.4 · limit 8 mm');
+        await expect(cell.getByRole('figure', { name: '8 spot welding robots: electrode cap face diameter this shift' }).getByRole('img'))
+          .toHaveAccessibleName(/^Electrode cap face diameter from [\d.]+ mm at 06:00 to [\d.]+ mm at 06:1\d; not yet past its warning level of 7\.4; limit 8 mm\.$/);
+        await expect(response.getByRole('group', { name: 'Your step here' })).toHaveCount(0);
+
+        // The administrator sees the cell and its guards, but no readings, alarm, step or shift figure.
+        await actAs(page, 'Alex Morgan, administrator');
+        await expect(levels(page).getByRole('button')).toHaveCount(3);
+        await expect(cell.getByRole('img', { name: /^Framing station from above\./ })).toBeVisible();
+        await expect(shopLine.getByRole('heading', { level: 2 })).toContainText('Level 2 · 7 stations');
+        await expect(shopLine.getByRole('heading', { level: 2 })).not.toContainText('available');
+        await expect(cell.getByRole('region', { name: 'Readings' }).getByRole('listitem')).toHaveCount(0);
+        await expect(response).toHaveCount(0);
+        await expect(cell.getByRole('button')).toHaveCount(0);
+
+        await actAs(page, 'Luis Romero, operator');
+        await levels(page).getByRole('button', { name: 'Plant' }).click();
+        await expect(page.getByRole('region', { name: 'Plant floor' })).toBeVisible();
+        await expect(page.getByRole('region', { name: 'Cell: Framing station' })).toHaveCount(0);
+        await expect(purpose(page)).toContainText('Watch the whole plant on one screen.');
       },
     },
     {

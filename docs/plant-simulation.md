@@ -22,8 +22,20 @@ The screen has an overview strip across the top, the floor map on the left, and 
   - Turn the simulated crew on or off.
   - Restart the shift.
   - The clock shows the time of day and how far into the 8-hour shift it is.
+- **Plant levels.** A bar under the toolbar names the level on screen. Picking a station on the map adds its shop and the station itself, which open its line and its cell when clicked. The open level is marked, and **Plant** goes back to the whole floor.
+  - **Shop**: only that shop's stations, drawn no larger than full size, with the shop's availability for a role that sees figures. Under the line, a list says in words how a stop spreads:
+    - which stations before it are blocked or still filling the buffers between;
+    - which after it are starved or still working through what is already past it;
+    - which wait on another shop;
+    - for a stopped repair station, where its rejects queue and which check blocks once that queue is full.
+
+    Clicking a station opens its cell, and the cell stays in view in a narrow window too.
+  - **Cell**: the station drawn from above, with the shop's line under it.
+    - The drawing shows the conveyor, the robots and people around the line, the machines on it, the unit inside, and the fence or enclosure, interlocked door, light curtain or area scanner. A lettered key names what has failed, a conveyor's drive included, and what is wearing.
+    - **Readings**, for a role that sees signals: each wear reading against its normal band, warning level and limit, the most urgent first, with the most urgent one drawn over the shift so far and the time it first passed its warning level.
+    - **Alarm response**, for a role that sees alarms: the station's most urgent open alarm, its likely cause, what happens if nobody acts, the response it asks for, and any step of yours there.
 - **Overview strip.** Three parts across the top, in view while the map scrolls:
-  - **What this view is for**: what the screen shows and how to start.
+  - **What this view is for**: what the open level shows and how to start.
   - **What is going on**: the time, one headline sentence on the state of the plant, then the details as sentences.
   - **Your next step**: the steps your role may take now, with **Run until something needs you**, which plays the shift until a new step appears. A dispatch step offers one button per technician.
 - **Floor map.** Its heading names the shops, and its key shows how each station state looks and, for a role that sees alarms, each alarm priority.
@@ -208,7 +220,7 @@ When the simulated crew is on, it plays every role except the one you act as. Wh
   - each shop's availability;
   - a plant measured in litres.
 
-  `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan. `src/plant/view/*.test.ts*` cover the floor map's layout and alarm priority marks, the overview's words and the station panel.
+  `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan. `src/plant/view/*.test.ts*` cover the floor map's layout and alarm priority marks, one shop's line drawn on its own, the overview's words and the station panel. `src/plant/view/levels.test.ts` covers the shop and cell levels: how a stop spreads along a line, a cell's groups with the failed or wearing one, its readings the most urgent first, and what an alarm there means, with what a stop costs each hour.
 
   Run them with `npx vitest run src/plant`.
 - The `plant` journey of the [design acceptance gate](design-acceptance-gate.md) (`e2e/journeys/plant.ts`) runs a shift in the browser. It covers:
@@ -216,6 +228,7 @@ When the simulated crew is on, it plays every role except the one you act as. Wh
   - the framing fault answered with the crew, while the cells before it block and the line after it starves, with its priority on the map and its shop's stopped station written under the shop's bar;
   - a welding robot's wear warning, with its alarm, planned work order and signal;
   - a station from every shop on the floor map;
+  - the body shop's line and the framing cell opened from the map, with the spread words, the cell drawing, its readings and the alarm response, as the operator, the plant engineer and the administrator, who sees no readings, alarm, step or availability;
   - a station's faceplate naming the parts it makes and fits, its process, and its robots with their makes and models;
   - a drilled repair played in every role;
   - a robot cell's guard;

@@ -5,6 +5,7 @@
 import type { KeyboardEvent } from 'react';
 import { level, measureUnits, sees, statusNames, type BufferDef, type RoleId, type Simulation, type StationDef } from '../sim';
 import { BAND_COLUMNS, layoutFloor } from './layout';
+import { shopOnly } from './levels';
 import { PRIORITIES, PRIORITY_LOOK, priorityNumberY, priorityPath, STATUS_LOOK } from './look';
 
 const COLUMN = 182;
@@ -29,6 +30,9 @@ interface Props {
   role: RoleId;
   selected: string | null;
   onSelect: (station: string) => void;
+  /** Draws only this shop's line: what reaches it from other shops comes in from outside the map, and what it makes
+   * for them leaves under the station that makes it. */
+  area?: string;
 }
 
 interface Chip { key: string; x: number; y: number; text: string; title: string; state: '' | 'is-full' | 'is-empty' }
@@ -38,8 +42,9 @@ const chipWidth = (text: string): number => Math.max(38, text.length * 6.8 + 12)
 const amount = (buffer: BufferDef, value: number): string =>
   buffer.measure === 'count' ? `${Math.round(value)}/${buffer.capacity}` : `${Math.round(value).toLocaleString('en')} ${measureUnits[buffer.measure]}`;
 
-export function FloorMap({ sim, role, selected, onSelect }: Props) {
-  const def = sim.def;
+export function FloorMap({ sim, role, selected, onSelect, area }: Props) {
+  const def = area ? shopOnly(sim.def, area) : sim.def;
+  const name = area ? `${def.areas[0].name} line` : `${def.name} floor`;
   const { placed, blocks, bands, columns } = layoutFloor(def);
   const cell = new Map(placed.map(item => [item.station.id, item]));
   const bufferDef = (id: string) => def.buffers.find(buffer => buffer.id === id)!;
@@ -226,8 +231,9 @@ export function FloorMap({ sim, role, selected, onSelect }: Props) {
     }
   };
 
-  return <figure className="plant-floor" aria-label={`${def.name} floor`}>
-    <svg viewBox={`0 0 ${width} ${height}`} width="100%" role="group" aria-label={`${def.name} floor map`}>
+  return <figure className={area ? 'plant-floor is-shop' : 'plant-floor'} aria-label={name}>
+    {/* A shop of a column or two would grow its boxes to the width of the screen, so it is drawn no larger than life. */}
+    <svg viewBox={`0 0 ${width} ${height}`} width="100%" style={area ? { maxWidth: width } : undefined} role="group" aria-label={`${name} map`}>
       <defs>
         <marker id="plant-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0,0 L8,4 L0,8 z" className="plant-arrowhead" />
