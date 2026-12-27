@@ -90,10 +90,11 @@ export function causeOf(sim: Simulation, run: StationRun, status: StationStatus)
   if (!order) return status === 'safety-stop' ? 'safety-stop' : 'breakdown';
   if (order.kind === 'jam') return 'minor-stop';
   const kind = workOf(sim, order).kind ?? 'maintenance';
-  if (order.kind === 'planned' || order.kind === 'predictive') return TASK_CAUSE[kind];
-  if (order.state === 'requested' || order.state === 'assigned') return 'waiting-technician';
+  const planned = order.kind === 'planned' || order.kind === 'predictive';
+  if (!planned && (order.state === 'requested' || order.state === 'assigned')) return 'waiting-technician';
+  // Asked before the kind of work: a planned stop that stands for want of its part is lost to the store, not to the plan.
   if (BEFORE_REPAIR.has(order.state) && partMissing(sim, order)) return 'waiting-part';
-  return kind === 'maintenance' ? 'breakdown' : TASK_CAUSE[kind];
+  return planned || kind !== 'maintenance' ? TASK_CAUSE[kind] : 'breakdown';
 }
 
 /** Keeps the ledger of why a station is not working, as its status and its work order move on. */

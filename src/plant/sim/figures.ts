@@ -48,7 +48,8 @@ export interface PlantFigures {
   downSeconds: Seconds;
   /** Down time by station and cause, longest first. */
   downtime: Downtime[];
-  /** Mean minutes from a failure to its station running again, over closed repairs. */
+  /** Mean minutes from a failure to its station running again, over closed repairs; work that was planned or done
+   * on a warning is no repair. */
   meanRepairMinutes: number | null;
   repairs: number;
   openAlarms: number;
@@ -80,7 +81,7 @@ export function plantFigures(sim: Simulation): PlantFigures {
     }
   }
   downtime.sort((a, b) => b.seconds - a.seconds);
-  const closed = sim.workOrders.filter(order => order.closedAt !== null && order.kind !== 'predictive' && order.stoppedAt !== null);
+  const closed = sim.workOrders.filter(order => order.closedAt !== null && order.kind !== 'predictive' && order.kind !== 'planned' && order.stoppedAt !== null);
   return {
     elapsed,
     target: Math.floor(elapsed / takt),

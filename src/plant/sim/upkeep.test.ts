@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { lemonadeFlowsheet } from '../../test/lemonadePlant';
 import { lemonadeUpkeep, upkeepShift } from '../../test/lemonadeUpkeep';
 import {
-  advance, arrivalOf, causeTime, checkDefinition, createSimulation, downtimeByCause, pendingSteps, perform, ROLES, runUntil, stackLight, taskCounters, type PlantDefinition, type Simulation, type Target,
+  advance, arrivalOf, causeTime, checkDefinition, createSimulation, downtimeByCause, pendingSteps, perform, plantFigures, ROLES, runUntil, stackLight, taskCounters, type PlantDefinition, type Simulation, type Target,
 } from './index';
 
 const SHIFT = 8 * 3600;
@@ -65,6 +65,30 @@ describe('planned maintenance', () => {
     expect(taskCounters(sim).find(counter => counter.task.id === 'seals')).toMatchObject({ cycles: 0, used: 0, order: undefined });
     expect(causeTime(sim, 'filler')['planned-maintenance']).toBe(sim.now - stoppedAt);
     expect(causeTime(sim, 'filler').breakdown).toBeUndefined();
+  });
+
+  // Intent: requirement 8, downtime by cause and the mean repair. A planned stop that stands for want of its part is
+  // counted as waiting for a part, like a repair's, and planned work is no repair in the mean time to repair. The
+  // store opens without the seal kit; Cal's first try at 20 cycles orders two, which take 30 minutes.
+  it('counts a planned stop without its part as waiting for a part, and its work as no repair', () => {
+    const plant = lemonadeUpkeep();
+    const sim = createSimulation({ ...plant, spares: plant.spares!.map(spare => (spare.id === 'valve-seal' ? { ...spare, stock: 0 } : spare)) }, { seed: 3, simulated: ['quality'] });
+    expect(runUntil(sim, current => orderFor(current, 'seals') !== undefined, SHIFT)).toBe(true);
+    const order = orderFor(sim, 'seals');
+    const target = { station: 'filler', workOrder: order.id };
+    expect(perform(sim, 'cal', 'dispatch', target).ok).toBe(true);
+    expect(runUntil(sim, current => current.stations.filler.status === 'planned-stop', SHIFT)).toBe(true);
+    const stoppedAt = sim.now;
+    expect(perform(sim, 'cal', 'lock', target).ok).toBe(true);
+    expect(perform(sim, 'cal', 'try-start', target).ok).toBe(true);
+    expect(perform(sim, 'cal', 'repair', target)).toEqual(refusal('there is no valve seal kit in the store; more arrive in 30 min.'));
+    advance(sim, stoppedAt + 30 * 60);
+    expect(perform(sim, 'cal', 'repair', target).ok).toBe(true);
+    advance(sim, sim.now + 10 * 60);
+    toService(sim, target);
+    expect(order.state).toBe('closed');
+    expect(causeTime(sim, 'filler')).toMatchObject({ 'waiting-part': 30 * 60, 'planned-maintenance': 10 * 60 });
+    expect(plantFigures(sim)).toMatchObject({ meanRepairMinutes: null, repairs: 0 });
   });
 
   // Intent: requirement 4, run-hour counters bring planned maintenance due; requirement 3, calibration is its own
