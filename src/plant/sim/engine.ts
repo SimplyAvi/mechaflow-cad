@@ -415,7 +415,7 @@ export function createSimulation(def: PlantDefinition, options: SimulationOption
 
 /** Stopped for a reason of its own, so its cycle is frozen and nothing leaves it. */
 export const halted = (run: StationRun): boolean =>
-  run.guardOpen || run.safetyLatched || run.needsRestart || run.fault !== null || run.locks.length > 0 || run.repair !== null
+  (run.guardOpen && !run.bypass) || run.safetyLatched || run.needsRestart || run.fault !== null || run.locks.length > 0 || run.repair !== null
   || run.awaitingApproval || run.paused;
 
 const canStart = (run: StationRun): boolean =>
@@ -424,7 +424,7 @@ const canStart = (run: StationRun): boolean =>
 export function statusOf(run: StationRun): StationStatus {
   if (run.repair) return 'in-repair';
   if (run.locks.length) return 'locked-out';
-  if (run.guardOpen || run.safetyLatched) return 'safety-stop';
+  if ((run.guardOpen && !run.bypass) || run.safetyLatched) return 'safety-stop';
   if (run.tripped) return 'tripped';
   if (run.needsRestart) return 'safety-stop';
   if (run.fault) return 'faulted';

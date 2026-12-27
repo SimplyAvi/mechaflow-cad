@@ -1,0 +1,160 @@
+/* The dish soap plant's safety and roles, through the engine: an emergency stop needs a person to reset it and then to
+ * restart; a tank or the reactor that reaches its high-high limit trips and waits for a person; protective equipment,
+ * permits, bypasses and spill response follow the order the design gives (docs/dish-soap-plant.md, "Safety" and
+ * "People in the loop"); each role does only its own part and is told whom to ask. Expected values are typed here. */
+import { describe, expect, it } from 'vitest';
+import { advance, createSimulation, materialBalance, perform, ROLES, type PlantDefinition, type RoleId, type Simulation } from '../../sim';
+import { dishSoapPlant } from './index';
+
+const everyoneBut = (...roles: RoleId[]): RoleId[] => ROLES.filter(role => !roles.includes(role));
+
+/** The plant with machines that neither wear nor break, so only what a test starts happens. */
+const sound: PlantDefinition = {
+  ...dishSoapPlant,
+  stations: dishSoapPlant.stations.map(station => ({ ...station, equipment: station.equipment.map(item => ({ ...item, failureModes: [], signals: [], tasks: [] })) })),
+  disturbances: [],
+};
+
+/** Steps the plant on until the station trips, so a test acts while the reading is still above its limit. */
+function untilTripped(sim: Simulation, station: string, limit = 3 * 3600): void {
+  const end = sim.now + limit;
+  while (sim.stations[station].status !== 'tripped' && sim.now < end) advance(sim, sim.now + 30);
+  expect(sim.stations[station].status).toBe('tripped');
+}
+
+describe('an emergency stop', () => {
+  // Intent: "emergency stops ... that need a person to reset and then restart": nothing starts by itself.
+  it('stops the zone, is reset by a floor role, and then waits for a person to restart each station', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'admin') });
+    advance(sim, 3000);
+    expect(perform(sim, 'kofi', 'emergency-stop', { station: 'filler' })).toEqual({
+      ok: true, text: 'Kofi Mensah pressed the emergency stop at FL-403 filler and CP-404 capper; Packaging line L-401 stopped (11 stations).',
+    });
+    expect(sim.stations.filler.status).toBe('safety-stop');
+    expect(perform(sim, 'kofi', 'restart', { station: 'filler' })).toEqual({ ok: false, reason: 'reset the safety stop at the cell first.' });
+    expect(perform(sim, 'noor', 'reset', { station: 'filler' })).toEqual({ ok: false, reason: 'an administrator may not reset a safety stop; ask an operator, team leader or maintenance technician.' });
+    expect(perform(sim, 'kofi', 'reset', { station: 'filler' }).ok).toBe(true);
+    advance(sim, sim.now + 300);
+    expect(sim.stations.filler.status).toBe('safety-stop');
+    expect(perform(sim, 'kofi', 'restart', { station: 'filler' }).ok).toBe(true);
+    expect(sim.stations.filler.status).toBe('working');
+  });
+});
+
+describe('a spill and protective equipment', () => {
+  // Intent: "chemical hazards with protective equipment" and "spill response": a person at the screen dresses for the
+  // chemical first, and what is cleaned up out of the bund goes to wastewater, so the balance still closes.
+  it('is cleaned up only by someone wearing what the sheet asks for, and the balance closes', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'engineer') });
+    advance(sim, 1000);
+    expect(perform(sim, 'lucia', 'inject-fault', { station: 'unload-caustic', tank: 'tk-113' }).ok).toBe(true);
+    expect(sim.safety.spills).toMatchObject([{ id: 'SP-01', tank: 'tk-113', bund: 'bund-caustic', quantity: 200, cleanedAt: null }]);
+    expect(perform(sim, 'ines', 'clean-spill', { station: 'unload-caustic' })).toEqual({
+      ok: false, reason: 'put on protective equipment first: nitrile gloves, chemical goggles and a face shield, for sodium hydroxide 50%.',
+    });
+    expect(perform(sim, 'ines', 'wear-ppe', { station: 'unload-caustic' }).ok).toBe(true);
+    expect(perform(sim, 'ines', 'wear-ppe', { station: 'unload-caustic' })).toEqual({ ok: false, reason: 'you are wearing it already.' });
+    expect(perform(sim, 'ines', 'clean-spill', { station: 'unload-caustic' })).toEqual({
+      ok: true, text: 'Inés Duarte cleaned up SP-01: 200 kg pumped from the bund to WW-601 equalisation tank.',
+    });
+    advance(sim, sim.now + 3600);
+    expect(Math.abs(materialBalance(sim)!.unaccounted)).toBeLessThan(0.001);
+  });
+});
+
+describe('a high-high trip', () => {
+  // Intent: "high-high trips for tank overfill": the unloading station stops at 95 % of the brim, and it will not
+  // restart while the tank is still above its high limit of 90 %.
+  it('stops an unloading station at an overfilling tank and refuses a restart until the level is back under high', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'engineer') });
+    advance(sim, 1000);
+    expect(perform(sim, 'lucia', 'inject-fault', { station: 'unload-caustic', reading: 'level-tk-113' }).ok).toBe(true);
+    untilTripped(sim, 'unload-caustic');
+    expect(sim.alarms.filter(alarm => alarm.priority === 'critical').map(alarm => alarm.text)).toEqual([
+      expect.stringMatching(/^TK-113 level reached its high-high limit \(9[5-9]\.\d % of the brim, trip at 95\): U-101 unloading caustic soda tripped\.$/),
+    ]);
+    const refused = perform(sim, 'ines', 'restart', { station: 'unload-caustic' });
+    expect(refused).toEqual({ ok: false, reason: 'TK-113 level is still 95.4 % of the brim, above its high level of 90: wait for it to come down.' });
+    expect(sim.safety.trips).toBe(1);
+  });
+
+  // Intent: "high-high trips for ... the neutralization temperature", restart approved by a supervisor.
+  it('stops the reactor at a temperature of 40 °C and lets only a shift supervisor restart it', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'engineer', 'supervisor') });
+    advance(sim, 900);
+    expect(perform(sim, 'lucia', 'inject-fault', { station: 'reactor', reading: 'tt-311b' }).ok).toBe(true);
+    untilTripped(sim, 'reactor');
+    expect(sim.alarms.some(alarm => alarm.priority === 'critical' && alarm.text.startsWith('R-311 temperature reached its high-high limit'))).toBe(true);
+    expect(perform(sim, 'ines', 'restart', { station: 'reactor' })).toEqual({ ok: false, reason: 'R-311 temperature is still 40.5 °C, above its high level of 35: wait for it to come down.' });
+    advance(sim, sim.now + 1800);
+    expect(perform(sim, 'ines', 'restart', { station: 'reactor' })).toEqual({ ok: false, reason: 'R-311 temperature tripped this station: a shift supervisor approves the restart.' });
+    expect(perform(sim, 'owen', 'restart', { station: 'reactor' })).toEqual({ ok: true, text: 'Owen Clarke restarted R-311 premix reactor.' });
+  });
+});
+
+describe('a repair inside a vessel', () => {
+  // Intent: "permits (confined space ...)" and "lockout enforced": the lock waits for a permit a supervisor signed, and
+  // the restart waits for the permit to be closed.
+  it('needs a signed confined space permit before the lock, and a closed one before the restart', () => {
+    const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: everyoneBut('operator', 'engineer', 'supervisor', 'maintenance') });
+    advance(sim, 1000);
+    expect(perform(sim, 'lucia', 'inject-fault', { station: 'reactor', equipment: 'a-311', mode: 'agitator-motor-overload' }).ok).toBe(true);
+    const order = 'WO-0001';
+    expect(perform(sim, 'owen', 'dispatch', { station: 'reactor', workOrder: order, technician: 'marta' }).ok).toBe(true);
+    advance(sim, sim.now + 1800);
+    expect(perform(sim, 'marta', 'lock', { station: 'reactor', workOrder: order })).toEqual({
+      ok: false, reason: 'put on protective equipment first: nitrile gloves, chemical goggles, a face shield, rubber gloves and an apron, for sodium hydroxide 50%.',
+    });
+    expect(perform(sim, 'marta', 'wear-ppe', { station: 'reactor' }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'lock', { station: 'reactor', workOrder: order })).toEqual({
+      ok: false, reason: 'this is confined space entry: ask for a permit and have the shift supervisor sign it before the lockout.',
+    });
+    expect(perform(sim, 'marta', 'request-permit', { station: 'reactor', workOrder: order }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'issue-permit', { station: 'reactor', permit: 'P-001' })).toEqual({ ok: false, reason: 'a maintenance technician may not sign a work permit; ask a shift supervisor.' });
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'reactor', permit: 'P-001' }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'lock', { station: 'reactor', workOrder: order }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'try-start', { station: 'reactor', workOrder: order }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'find-cause', { station: 'reactor', workOrder: order }).ok).toBe(true);
+    advance(sim, sim.now + 600);
+    expect(perform(sim, 'marta', 'repair', { station: 'reactor', workOrder: order }).ok).toBe(true);
+    advance(sim, sim.now + 3600);
+    expect(perform(sim, 'marta', 'unlock', { station: 'reactor', workOrder: order }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'verify', { station: 'reactor', workOrder: order }).ok).toBe(true);
+    expect(perform(sim, 'ines', 'sign-off', { station: 'reactor', workOrder: order }).ok).toBe(true);
+    expect(perform(sim, 'owen', 'approve-restart', { station: 'reactor', workOrder: order })).toMatchObject({ ok: false, reason: expect.stringContaining('P-001') });
+    expect(perform(sim, 'marta', 'close-permit', { station: 'reactor', permit: 'P-001' }).ok).toBe(true);
+    expect(perform(sim, 'owen', 'approve-restart', { station: 'reactor', workOrder: order }).ok).toBe(true);
+  });
+});
+
+describe('an interlock bypass', () => {
+  // Intent: "interlock bypass approved by a supervisor": with a reason, for at most 30 minutes; the machine keeps
+  // running with the guard open, and stops when the bypass ends with the guard still open.
+  it('is approved only by a supervisor, with a reason and a limit, and stops the machine when it ends with the guard open', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'supervisor') });
+    advance(sim, 3000);
+    expect(perform(sim, 'kofi', 'bypass-interlock', { station: 'filler', reason: 'clear a label jam', minutes: 10 })).toEqual({ ok: false, reason: 'an operator may not bypass an interlock; ask a shift supervisor.' });
+    expect(perform(sim, 'owen', 'bypass-interlock', { station: 'filler', minutes: 10 })).toEqual({ ok: false, reason: 'say why: a bypass is signed with its reason.' });
+    expect(perform(sim, 'owen', 'bypass-interlock', { station: 'filler', reason: 'clear a label jam', minutes: 45 })).toEqual({ ok: false, reason: 'a bypass lasts 30 minutes at most.' });
+    expect(perform(sim, 'owen', 'bypass-interlock', { station: 'filler', reason: 'clear a label jam', minutes: 10 }).ok).toBe(true);
+    expect(perform(sim, 'kofi', 'open-guard', { station: 'filler' }).ok).toBe(true);
+    advance(sim, sim.now + 300);
+    expect(sim.stations.filler.status).toBe('working');
+    advance(sim, sim.now + 400);
+    expect(sim.stations.filler.status).toBe('safety-stop');
+  });
+});
+
+describe('roles', () => {
+  // Intent: "each role sees and does only its own part, and is refused with the reason otherwise".
+  it('refuses each action to a role that does not own it, and says whom to ask', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'admin', 'engineer', 'maintenance', 'quality', 'supervisor') });
+    advance(sim, 600);
+    expect(perform(sim, 'noor', 'emergency-stop', { station: 'filler' }).ok).toBe(false);
+    expect(perform(sim, 'ines', 'sample', { station: 'transfer' })).toEqual({ ok: false, reason: 'an operator may not draw a batch sample; ask a quality inspector.' });
+    expect(perform(sim, 'ines', 'reject-batch', { station: 'transfer' })).toEqual({ ok: false, reason: 'an operator may not reject a batch; ask a quality inspector.' });
+    expect(perform(sim, 'ines', 'bypass-interlock', { station: 'filler', reason: 'x', minutes: 5 })).toEqual({ ok: false, reason: 'an operator may not bypass an interlock; ask a shift supervisor.' });
+    expect(perform(sim, 'hana', 'adjust-process', { station: 'filler' })).toEqual({ ok: false, reason: 'a quality inspector may not adjust the process; ask an operator or team leader.' });
+    expect(perform(sim, 'ines', 'request-permit', { station: 'reactor' })).toEqual({ ok: false, reason: 'an operator may not ask for a work permit; ask a maintenance technician.' });
+  });
+});
