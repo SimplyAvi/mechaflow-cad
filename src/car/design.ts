@@ -76,7 +76,8 @@ export interface EngineSpec {
   emissionsControl: string;
   oilL: number;
   coolantL: number;
-  fuel: { name: string; lowerHeatingValueMjKg: number; densityKgL: number; stoichiometricAirFuel: number };
+  /** `carbonMassShare` is the share of the fuel's mass that is carbon, which leaves the exhaust as carbon dioxide. */
+  fuel: { name: string; lowerHeatingValueMjKg: number; densityKgL: number; stoichiometricAirFuel: number; carbonMassShare: number };
   /** What the engine was laid out to reach, set before it was simulated: the simulated figures are shown beside these. */
   targets: { torqueNm: number; torqueRpm: number; powerKw: number; powerRpm: number; brakeEfficiency: number };
 }
@@ -211,11 +212,13 @@ function parseEngine(value: unknown): EngineSpec {
   Object.entries(timing).forEach(([key, angle]) => {
     if (typeof angle !== 'number' || !Number.isFinite(angle) || Math.abs(angle) >= 90) fail(`engine valveTiming ${key} must be an angle under 90 degrees.`);
   });
+  const fuel = figures<EngineSpec['fuel']>(spec.fuel, 'engine fuel', ['lowerHeatingValueMjKg', 'densityKgL', 'stoichiometricAirFuel', 'carbonMassShare'], ['name']);
+  if (fuel.carbonMassShare >= 1) fail('engine fuel carbonMassShare must be a share under 1.');
   return {
     ...(spec as unknown as EngineSpec),
     firingOrder: order,
     camPhasingDeg: figures(spec.camPhasingDeg, 'engine camPhasingDeg', ['intakeAdvance', 'exhaustRetard']),
-    fuel: figures(spec.fuel, 'engine fuel', ['lowerHeatingValueMjKg', 'densityKgL', 'stoichiometricAirFuel'], ['name']),
+    fuel,
     targets: figures(spec.targets, 'engine targets', ['torqueNm', 'torqueRpm', 'powerKw', 'powerRpm', 'brakeEfficiency']),
   };
 }

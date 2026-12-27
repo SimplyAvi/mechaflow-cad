@@ -73,7 +73,7 @@
     "emissionsControl": "Close-coupled three-way catalyst with an oxygen sensor before and after it",
     "oilL": 4.2,
     "coolantL": 6.0,
-    "fuel": {"name": "E10 gasoline, RON 95 (EN 228)", "lowerHeatingValueMjKg": 41.3, "densityKgL": 0.745, "stoichiometricAirFuel": 14.1},
+    "fuel": {"name": "E10 gasoline, RON 95 (EN 228)", "lowerHeatingValueMjKg": 41.3, "densityKgL": 0.745, "stoichiometricAirFuel": 14.1, "carbonMassShare": 0.829},
     "targets": {"torqueNm": 155, "torqueRpm": 4000, "powerKw": 88, "powerRpm": 6000, "brakeEfficiency": 0.36}
   },
   "drivetrain": {
