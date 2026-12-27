@@ -221,15 +221,19 @@ describe('where the arm assist takes hold of the body', () => {
       for (const point of belt) expect(Math.abs(point[2] - (SHOULDER_Z - 390))).toBeLessThan(2);
     });
 
-    it(`puts the stop button on the front of ${id}'s ${side} shoulder strap, facing forward`, () => {
-      const { part } = wornFor(id, side), stop = part('stop-button'), strap = part(`shoulder-strap-${side}`).path!;
-      const nearest = Math.min(...strap.map(point => Math.hypot(point[0] - stop.at![0], point[1] - stop.at![1], point[2] - stop.at![2])));
-      // Its block is 47 mm deep behind the panel face the head is on, and stands on the strap.
+    it(`puts the stop button on the front of ${id}'s belt, toward the free arm, facing forward`, () => {
+      const { part } = wornFor(id, side), stop = part('stop-button'), belt = part('waist-belt').path!;
+      const nearest = Math.min(...belt.map(point => Math.hypot(point[0] - stop.at![0], point[1] - stop.at![1], point[2] - stop.at![2])));
+      // Its block is 47 mm deep behind the panel face the head is on, and stands on the belt.
       expect(nearest).toBeLessThan(47 + 8);
       expect(stop.at![0]).toBeGreaterThan(100);
       expect(stop.label.facing![0]).toBeGreaterThan(0.5);
-      expect(stop.at![2]).toBeLessThan(SHOULDER_Z);
-      expect(stop.at![2]).toBeGreaterThan(SHOULDER_Z - 130);
+      // On the belt 45 mm from the body's middle toward the free arm. Its face stands 51 mm out, square to the belt where the
+      // belly curves round toward that side, so it is further from the middle than that by up to half its depth.
+      const towardFree = (stop.at![1] + outOf(side) * HALF_SHOULDERS) * -outOf(side);
+      expect(towardFree).toBeGreaterThan(45 - 5);
+      expect(towardFree).toBeLessThan(45 + 51 / 2);
+      expect(Math.abs(stop.at![2] - (SHOULDER_Z - 390))).toBeLessThan(25);
     });
 
     for (const pose of POSES) {

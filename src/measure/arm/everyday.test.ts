@@ -252,6 +252,10 @@ describe('on the simulated arms', () => {
       if (check.pass) expect(check.fix, check.id).toBeNull();
       else expect(check.fix, check.id).toMatch(/\d mm/);
     }
+    // The stop button, on the front of the belt toward the free arm, is pressed into nothing: the worn arm reaching across
+    // the body or washing under the other arm does not come onto it, and nor does a thigh sitting down.
+    const stopPresses = everyday.readings.flatMap(reading => reading.findings).filter(finding => finding.check === 'presses' && finding.partId === 'stop-button');
+    expect(stopPresses.map(finding => `${finding.activity} ${finding.against} ${finding.mm}`)).toEqual([]);
     // Sitting at a table, the table top is under the forearm, within the 28 to 34 in an accessible one may be (ADA 902.3).
     const table = everyday.readings.find(reading => reading.activity.id === 'mouth')!.surroundings.slabs.find(item => item.id === 'table')!;
     expect(table.high[2]).toBeGreaterThanOrEqual(28 * 25.4);

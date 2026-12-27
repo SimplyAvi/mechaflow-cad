@@ -44,8 +44,9 @@ export const WORN = {
   laneMm: { elbow: 24, shoulder: 36 },
   sheaveMm: 10,
   frameTubeMm: 16,
-  /** The stop button stands this far below the shoulder joints on the strap, within reach of the other hand. */
-  stopDropMm: 80,
+  /** The stop button stands on the front of the belt this far from the body's middle, toward the free arm, where that
+   * hand reaches it and the worn arm, reaching across or washing, does not. */
+  stopFromMiddleMm: 45,
 } as const;
 
 const COLORS = {
@@ -337,31 +338,34 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
   for (const { which, strap } of [...straps].sort((a, b) => Number(b.which === side) - Number(a.which === side))) {
     if (strap) harness.push(strapPart(`shoulder-strap-${which}`, 'Shoulder strap', strap, HARNESS.strapThickMm, 0.8));
   }
-  const worn = straps.find(item => item.which === side)?.strap;
-  if (worn) {
-    const middle = worn.rows[1]!, wantZ = trunk.middle[2] - WORN.stopDropMm * s;
-    const top = middle.reduce((best, point, i) => point[2] > middle[best]![2] ? i : best, 0);
-    const at = middle.reduce((best, point, i) => i > top && Math.abs(point[2] - wantZ) < Math.abs(middle[best]![2] - wantZ) ? i : best, middle.length - 1);
-    // The button's block stands on the strap, so the panel face its head is on is the block's depth out from it.
-    const way = worn.outward[1]![at]!, reach = reachOf(STOP_ITEM), panel = plus(middle[at]!, times(way, HARNESS.strapThickMm - reach.z0));
+  const chest = chestStrap(surface, trunk), belt = waistBelt(surface, trunk);
+  if (chest) harness.push(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5));
+  if (belt) harness.push(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5));
+  if (belt) {
+    // The belt's rows start and end at the middle of the back; the button goes on the front, toward the free arm.
+    const middle = belt.rows[1]!, centreX = middle.reduce((sum, point) => sum + point[0], 0) / middle.length;
+    const wantY = trunk.middle[1] - out * WORN.stopFromMiddleMm * s;
+    const at = middle.reduce((best, point, i) => point[0] > centreX && Math.abs(point[1] - wantY) < Math.abs(middle[best]![1] - wantY) ? i : best, Math.floor(middle.length / 2));
+    // The button's block stands on the belt, so the panel face its head is on is the block's depth out from it.
+    const way = belt.outward[1]![at]!, reach = reachOf(STOP_ITEM), panel = plus(middle[at]!, times(way, HARNESS.beltThickMm - reach.z0));
     carried.push({
       id: 'stop-button', name: 'Stop button', on: 'body', paddingMm: 0, at: panel,
       shapes: itemShapes(STOP_ITEM, panel, way, unitOf(crossOf(Z, way)), [COLORS.stopBox, COLORS.stopHead]),
       label: { at: plus(panel, times(way, reach.z1)), facing: way },
     });
     if (plate) {
-      const run = middle.slice(0, at + 1).map((point, i) => plus(point, times(worn.outward[1]![i]!, HARNESS.strapThickMm + 2))).reverse();
+      // Along the belt round the free arm's side to the middle of the back, and up to the controller.
+      const onBelt = middle.map((point, i) => plus(point, times(belt.outward[1]![i]!, HARNESS.beltThickMm + 2)));
+      const halfway = onBelt[Math.floor(at / 2)]!, freeFirst = (halfway[1] - trunk.middle[1]) * out < 0;
+      const run = freeFirst ? onBelt.slice(0, at + 1).reverse() : onBelt.slice(at);
       const line = [...run, plate.controllerAt];
       harness.push({
         id: 'stop-cable', name: 'Stop button cable', on: 'body', paddingMm: 0, path: line,
         shapes: [{ color: COLORS.signal, mesh: tube(filled(line, 12), 1.5, 6) }],
-        label: { at: run[Math.floor(run.length / 2)]!, facing: Z },
+        label: { at: run[Math.floor(run.length / 2)]!, facing: belt.outward[1]![at]! },
       });
     }
   }
-  const chest = chestStrap(surface, trunk), belt = waistBelt(surface, trunk);
-  if (chest) harness.push(strapPart('chest-strap', 'Chest strap', chest, HARNESS.strapThickMm, 0.5));
-  if (belt) harness.push(strapPart('waist-belt', 'Waist belt', belt, HARNESS.beltThickMm, 0.5));
   return { carried, harness, plate };
 }
 
