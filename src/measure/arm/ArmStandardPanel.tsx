@@ -90,7 +90,7 @@ export function ArmStandardPanel(props: Props) {
         <Status state={state} step={viewing} design={design} progress={progress} />
         <Work {...props} document={props.document} step={viewing} design={design} progress={progress} problem={worked.problem} act={act} />
         {step && <StepDecisions step={step} units={units} />}
-        {design && viewing !== 'summary' && <CheckList checks={design.checks.filter(check => check.step === viewing)} label={`Checks of ${info.title.toLowerCase()}`} />}
+        {design && viewing !== 'summary' && <CheckList checks={design.checks.filter(check => check.step === viewing)} label={`Checks of ${info.title.toLowerCase()}`} units={units} />}
       </section>
     </div>
     <div className="standard-foot">
@@ -173,15 +173,15 @@ function Hand({ document, locked, onHandEnd, onSettings, onEndField }: WorkProps
   </>;
 }
 
-function Summary({ design, drawn, locked, exporting, cleared, onClinician, onExport }: WorkProps & { design: ArmDesign; drawn: boolean }) {
+function Summary({ design, drawn, units, locked, exporting, cleared, onClinician, onExport }: WorkProps & { design: ArmDesign; drawn: boolean }) {
   const ready = design.passes && drawn, checked = cleared === design.code;
   const exported = exporting?.file;
   return <>
     {design.failures.length > 0 && <div className="standard-fix" role="group" aria-label="What would make each failure pass">
       <p><strong>To pass.</strong> Each failing check, and what would make it pass.</p>
-      <ul>{design.failures.map(check => <li key={check.id}><strong>{check.label}.</strong> {check.fix ?? check.text}</li>)}</ul>
+      <ul>{design.failures.map(check => <li key={check.id}><strong>{check.label}.</strong> {units.prose(check.fix ?? check.text)}</li>)}</ul>
     </div>}
-    <CheckList checks={design.checks} label="Every check" />
+    <CheckList checks={design.checks} label="Every check" units={units} />
     <label className="measure-check standard-tick">
       <input type="checkbox" checked={checked} disabled={locked || !ready} onChange={event => onClinician(design.code, event.target.checked)} />
       A clinician will check this before anyone wears it
@@ -196,16 +196,16 @@ function Summary({ design, drawn, locked, exporting, cleared, onClinician, onExp
   </>;
 }
 
-function CheckList({ checks, label }: { checks: ArmCheck[]; label: string }) {
+function CheckList({ checks, label, units }: { checks: ArmCheck[]; label: string; units: Units }) {
   if (!checks.length) return null;
   return <ul className="measure-hand-checks standard-checks" aria-label={label}>
     {checks.map(check => <li key={check.id} data-pass={check.pass}>
       <span className="measure-hand-verdict">{check.pass ? 'Pass' : 'Fail'}</span>
       <div>
         <strong>{check.label}</strong>
-        <p>{check.text}</p>
-        {!check.pass && check.fix && <p className="standard-remedy"><strong>To pass:</strong> {check.fix}</p>}
-        <details><summary>Where the limit comes from</summary><p>{check.basis}</p></details>
+        <p>{units.prose(check.text)}</p>
+        {!check.pass && check.fix && <p className="standard-remedy"><strong>To pass:</strong> {units.prose(check.fix)}</p>}
+        <details><summary>Where the limit comes from</summary><p>{units.prose(check.basis)}</p></details>
       </div>
     </li>)}
   </ul>;
