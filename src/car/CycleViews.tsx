@@ -146,6 +146,12 @@ const CycleDots = memo(function CycleDots({ run, frame }: { run: CycleRun; frame
   </g>;
 });
 
+/** A press on the map: on the dots, it reads the second nearest the pointer; on the shift-up line, where it began and the
+ * line's speed then, so a drag moves the line by as much as the pointer moves. */
+type Press = { on: 'dots' } | { on: 'line'; px: number; py: number; fromRpm: number; moved: boolean };
+/** How far a press on the shift-up line moves, in px, before it drags the line rather than reading a dot. */
+const DRAG_PX = 3;
+
 interface CycleMapProps {
   engine: EngineSpec;
   map: EngineMap;
@@ -163,7 +169,7 @@ function CycleMap({ engine, map, run, t, onTime, shiftUpRpm, onShiftUp, shown }:
   const best = useMemo(() => bestPoint(engine, map), [engine, map]);
   const classes = useMemo(() => fuelClasses(best), [best]);
   const frame = useMapFrame(engine, map, width, classes, shown);
-  const grabbed = useRef<'line' | 'dot' | null>(null);
+  const grabbed = useRef<Press | null>(null);
   const { x, y } = frame;
   const { left, right, upper, lower } = frame.geometry;
   const second = run.seconds[t]!;
@@ -182,16 +188,31 @@ function CycleMap({ engine, map, run, t, onTime, shiftUpRpm, onShiftUp, shown }:
     return [event.clientX - box.left, event.clientY - box.top] as const;
   };
   const move = (event: PointerEvent<SVGRectElement>): void => {
+    const press = grabbed.current;
     const [px, py] = point(event);
-    if (grabbed.current === 'line') onShiftUp(frame.at(px, py).rpm);
-    else if (grabbed.current === 'dot') pickDot(px, py);
+    if (press?.on === 'dots') pickDot(px, py);
+    if (press?.on !== 'line' || (!press.moved && Math.hypot(px - press.px, py - press.py) < DRAG_PX)) return;
+    press.moved = true;
+    onShiftUp(press.fromRpm + frame.at(px, py).rpm - frame.at(press.px, press.py).rpm);
   };
-  const grab = (kind: 'line' | 'dot') => (event: PointerEvent<SVGRectElement>): void => {
-    grabbed.current = kind;
+  const grabDots = (event: PointerEvent<SVGRectElement>): void => {
+    grabbed.current = { on: 'dots' };
     event.currentTarget.setPointerCapture(event.pointerId);
     move(event);
   };
-  const letGo = (): void => { grabbed.current = null; };
+  // The line's strip lies over the dots of steady cruising, just above the shift-up speed: a press there drags the line
+  // only once the pointer moves, and one that stays put reads the dot under it.
+  const grabLine = (event: PointerEvent<SVGRectElement>): void => {
+    const [px, py] = point(event);
+    grabbed.current = { on: 'line', px, py, fromRpm: shiftUpRpm, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const letGo = (event: PointerEvent<SVGRectElement>): void => {
+    const press = grabbed.current;
+    grabbed.current = null;
+    if (press?.on === 'line' && !press.moved) pickDot(...point(event));
+  };
+  const cancel = (): void => { grabbed.current = null; };
   const lit = second.torqueNm > 0;
   const litX = x(second.rpm), litY = y(second.torqueNm);
   const lineLabelRight = lineX < 0.6 * width;
@@ -206,9 +227,9 @@ function CycleMap({ engine, map, run, t, onTime, shiftUpRpm, onShiftUp, shown }:
       <text className="car-lab-direct is-haloed" x={litX + (litX > 0.6 * width ? -12 : 12)} y={litY + 4} textAnchor={litX > 0.6 * width ? 'end' : 'start'}>{whole(t)} s</text>
     </>}
     <rect className="car-lab-hit is-drag" x={left - 8} y={0} width={width - left - right + 16} height={lower + 4}
-      onPointerDown={grab('dot')} onPointerMove={move} onPointerUp={letGo} onPointerCancel={letGo} />
+      onPointerDown={grabDots} onPointerMove={move} onPointerUp={letGo} onPointerCancel={cancel} />
     <rect className="car-lab-hit is-drag is-slide" x={lineX - 8} y={upper} width={16} height={lower - upper}
-      onPointerDown={grab('line')} onPointerMove={move} onPointerUp={letGo} onPointerCancel={letGo} />
+      onPointerDown={grabLine} onPointerMove={move} onPointerUp={letGo} onPointerCancel={cancel} />
   </MapField></div>;
 }
 

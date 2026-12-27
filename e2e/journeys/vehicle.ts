@@ -1243,7 +1243,7 @@ const fuelCycles: Step = {
 
 const fuelMap: Step = {
   id: 'car.fuel-map',
-  title: 'The fuel step draws each second the engine drives the wheels as a dot on the efficiency map: the second being read, picked alike by dragging the speed trace, by its slider and by pointing at a dot, is lit on the map, and the shift-up speed, dragged on the map or moved by its slider, moves the dots to higher engine speeds and raises the fuel the WLTC takes',
+  title: 'The fuel step draws each second the engine drives the wheels as a dot on the efficiency map: the second being read, picked alike by dragging the speed trace, by its slider and by pointing at a dot, one beside the shift-up line included, is lit on the map, and the shift-up speed, dragged on the map or moved by its slider, moves the dots to higher engine speeds and raises the fuel the WLTC takes',
   run: async (context) => {
     const { page, expect } = context;
     await startCar(context);
@@ -1327,11 +1327,33 @@ const fuelMap: Step = {
     await litAt(pointed);
     await expect(time).toHaveAttribute('aria-valuetext', new RegExp(`^${pointed.Time}`));
 
+    // Steady cruising runs the engine just above the shift-up speed, under the dashed line's grab strip, 8 px either side
+    // of it: 50 km/h in 5th is 1,459 rpm, against a line at 1,437.5 rpm. A press there that does not move reads the dot
+    // under it and leaves the line where it was.
+    const shiftUp = onMap.getByRole('slider', { name: /^Shift up from/ });
+    const fuelUse = async (): Promise<string> => (await figuresIn(fuelFigures(lab, 'WLTC class 3b')))['Fuel use'];
+    const dashed = async (): Promise<number> => {
+      const box = (await field.locator('line.car-lab-reference').boundingBox())!;
+      return box.x + box.width / 2;
+    };
+    const lineX = await dashed();
+    const cruising = centers.filter(dot => dot.x > lineX + 1 && dot.x < lineX + 8).sort((a, b) => a.x - b.x)[0]!;
+    expect(cruising, 'a dot under the strip, right of the line').toBeDefined();
+    const beforeFuel = await fuelUse();
+    await page.mouse.move(cruising.x, cruising.y);
+    await page.mouse.down();
+    await page.mouse.up();
+    const litCruising = (await field.locator('circle.car-lab-point').boundingBox())!;
+    expect(Math.abs(litCruising.x + litCruising.width / 2 - cruising.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(litCruising.y + litCruising.height / 2 - cruising.y)).toBeLessThanOrEqual(0.5);
+    await litAt(await read());
+    await expect(shiftUp).toHaveAttribute('aria-valuetext', '1,438 rpm, the rule’s least');
+    expect(await dashed()).toBe(lineX);
+    expect(await fuelUse()).toBe(beforeFuel);
+
     // Shifting up later, from the slider's keys: 17 steps of 62.5 rpm from the rule's least, 1,437.5 rpm, is 2,500 rpm.
     // The engine then turns faster for the same speed, so the dots move right and the WLTC takes more fuel, as Try
     // this says it will.
-    const shiftUp = onMap.getByRole('slider', { name: /^Shift up from/ });
-    const fuelUse = async (): Promise<string> => (await figuresIn(fuelFigures(lab, 'WLTC class 3b')))['Fuel use'];
     const meanX = (): Promise<number> => dots.evaluateAll(found => found.reduce((sum, dot) => sum + Number(dot.getAttribute('cx')), 0) / found.length);
     await expect(shiftUp).toHaveAttribute('aria-valuetext', '1,438 rpm, the rule’s least');
     const asDesigned = { fuel: await fuelUse(), x: await meanX() };
@@ -1346,10 +1368,6 @@ const fuelMap: Step = {
 
     // The same by pointer: the dashed line goes where it is dragged, read off the map's own speed scale, and stops at the
     // rule's least and at 3,000 rpm past the ends.
-    const dashed = async (): Promise<number> => {
-      const box = (await field.locator('line.car-lab-reference').boundingBox())!;
-      return box.x + box.width / 2;
-    };
     const atRpm = async (label: string): Promise<number> => {
       const tick = (await field.getByText(label, { exact: true }).boundingBox())!;
       return tick.x + tick.width / 2;
