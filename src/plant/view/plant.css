@@ -231,15 +231,16 @@
 .plant-hero-value { font-size: 36px; font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .plant-factors, .plant-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
 .plant-tiles { padding-top: 8px; border-top: 1px solid var(--plant-line); }
-.plant-shops ul { display: grid; gap: 3px; margin-top: 4px; }
-.plant-shops li { display: grid; grid-template-columns: 172px minmax(0, 1fr) 38px; gap: 8px; align-items: center; }
+/* More room between shops than between a shop and the counts under it, so each count reads as its own shop's. */
+.plant-shops ul { display: grid; gap: 6px; margin-top: 4px; }
+.plant-shops li { display: grid; grid-template-columns: 172px minmax(0, 1fr) 38px; gap: 0 8px; align-items: center; }
 .plant-shop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .plant-shop-value { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
 .plant-shop-bar { width: 100%; height: 8px; }
 .plant-shop-track { fill: #dfe5eb; }
 .plant-shop-fill { fill: #7b8b9b; }
 .plant-shop-fill.is-stopped { fill: var(--plant-red); }
-.plant-shop-now { grid-column: 1 / -1; margin-top: -3px; font-size: 11px; line-height: 1.2; color: var(--plant-muted); }
+.plant-shop-now { grid-column: 1 / -1; font-size: 11px; line-height: 1.2; color: var(--plant-muted); }
 .plant-shop-now.is-stopped { color: var(--plant-red); }
 .plant-tile dd { margin: 0; }
 .plant-tile-label { color: var(--plant-muted); font-size: 12px; }
