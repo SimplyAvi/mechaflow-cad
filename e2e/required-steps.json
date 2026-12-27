@@ -108,6 +108,8 @@
     "car.engine-sheet-narrow",
     "car.engine-simulation",
     "car.fabrication",
+    "car.fuel-cycles",
+    "car.fuel-map",
     "car.fully-define",
     "car.intent",
     "car.intent-card-fits",

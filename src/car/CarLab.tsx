@@ -3,7 +3,7 @@ import { Check } from 'lucide-react';
 import { saveFile } from '../print/saveFile';
 import { useUnits } from '../units/UnitsContext';
 import type { Units } from '../units/units';
-import { display, fixed, percent, rpmText } from './charts';
+import { display, fixed, percent, rpmText, whole } from './charts';
 import {
   byAssembly, bySystem, engineGeometry, lineMassKg, massKg, pieces, raisedBy, spoilerPitch, valveEvents,
   type CarDesign, type CarPart, type CarWarning, type EngineSpec,
@@ -13,6 +13,7 @@ import { bestPoint, fullLoadCurve, peak, phasing, readMap, type EngineMap } from
 import { cycleFor, useEngineMap, type MapProgress } from './engineStore';
 import { Figure } from './Figure';
 import { partsCsv, partsFileName, partsJson } from './partsFile';
+import { CyclesView, LATER_SHIFT_RPM, cyclesSummary } from './CycleViews';
 import { DragView, SIXTH, dragCoefficientText, dragSummary, pitchText, topSpeedText } from './RoadViews';
 import { KMH } from './roadSim';
 import './carLab.css';
@@ -31,8 +32,7 @@ const steps: readonly { id: StepId; name: string; purpose: string; later?: strin
   { id: 'drag', name: 'Drag and top speed',
     purpose: 'See what holds the car back at speed, and how fast it can go in each gear.' },
   { id: 'cycles', name: 'Fuel on drive cycles',
-    purpose: 'See how much fuel the car uses over standard test drives, and the carbon dioxide and range that follow.',
-    later: 'Not built yet. A later version drives the car over the WLTC class 3b, EPA city and EPA highway cycles, starting from the figures below.' },
+    purpose: 'See how much fuel the car uses over standard test drives, and the carbon dioxide and range that follow.' },
   { id: 'drive', name: 'Drive it',
     purpose: 'Sit in the driver’s seat: the pedals, the gear lever, cruise control, and the warning lights that tell the driver something is wrong.',
     later: 'Driving the car, taking over from cruise control and setting off faults come in a later version. For now this step lists the controls and the lights.' },
@@ -119,6 +119,27 @@ function dragGuide(design: CarDesign, units: Units, map: EngineMap | null): Guid
   };
 }
 
+/** What the Fuel on drive cycles step says, with the figures its simulation gives for the car as designed. The cycles
+ * wait for the engine's map. */
+function cyclesGuide(design: CarDesign, units: Units, map: EngineMap | null): Guide {
+  const going = 'the car as designed is driven over each cycle a second at a time. The gear for each second follows the UN rule test drivers use, the force at the wheels comes from the road model of the drag step, and the fuel from the engine’s map. Every figure here comes from the simulation.';
+  const doneWhen = 'you have driven all three cycles.';
+  const summary = cyclesSummary(design, map, units);
+  if (!summary) return { hint: 'WLTC, EPA city and highway', going, tryThis: [], doneWhen };
+  const { text, shown, wltc, city, highway, combined, later, top, topGear, density } = summary;
+  return {
+    hint: `${text.economy(wltc.lPer100Km)} on the WLTC`,
+    going,
+    tryThis: [
+      `Read the WLTC: ${text.economy(wltc.lPer100Km)}, ${text.co2(wltc.co2GKm)} of carbon dioxide and ${text.range(wltc.rangeKm)} on a full tank.`,
+      `Read the second the WLTC peaks, at ${whole(top.t)} s: ${shown.speed.text(top.speedKmh)} in ${topGear} at ${rpmText(top.rpm)}, burning ${shown.fuel.text(top.fuelKgS * 3600 / density)}.`,
+      `Choose EPA city, then EPA highway: ${text.economy(city.lPer100Km)} and ${text.economy(highway.lPer100Km)}, ${text.economy(combined)} combined.`,
+      `Drag the dashed shift-up line on the map to ${rpmText(LATER_SHIFT_RPM)}: the dots move right, and the WLTC takes ${text.economy(later.lPer100Km)}.`,
+    ],
+    doneWhen,
+  };
+}
+
 /** What the rail, the "What is going on" line and the "Try this" list say for each step, with the figures the design gives. */
 function guides(design: CarDesign, units: Units, engineView: EngineView, map: EngineMap | null): Record<StepId, Guide> {
   const { car, engine } = design;
@@ -146,7 +167,7 @@ function guides(design: CarDesign, units: Units, engineView: EngineView, map: En
       doneWhen: 'you have found the best-efficiency island on the efficiency map.',
     },
     drag: dragGuide(design, units, map),
-    cycles: { hint: 'Not built yet', tryThis: [] },
+    cycles: cyclesGuide(design, units, map),
     drive: {
       hint: 'Controls and warning lights',
       going: `${design.parts.filter(part => part.control === 'driver').length} driver controls and ${design.warnings.length} warning lights, each light with the parts that can turn it on.`,
@@ -384,17 +405,6 @@ function EngineSheet({ design }: { design: CarDesign }) {
   </>;
 }
 
-function CyclesStep({ design }: { design: CarDesign }) {
-  const units = useUnits();
-  const { car, engine } = design;
-  return <dl className="car-lab-figures" aria-label="Figures the fuel use starts from">
-    <Figure label="Fuel" value={engine.fuel.name} note={`${engine.fuel.lowerHeatingValueMjKg} MJ/kg, ${units.text('density', engine.fuel.densityKgL * 1000)}`} />
-    <Figure label="Fuel tank" value={liters(units, car.fuelTankL)} />
-    <Figure label="Engine" value={`${engine.code}, ${units.text('volume', engineGeometry(engine).displacementCc * 1000, { digits: 4 })}`} note={`${engine.compressionRatio} to 1 compression`} />
-    <Figure label="Curb mass" value={units.text('mass', massKg(design.parts), { digits: 4 })} note="from the parts list" />
-  </dl>;
-}
-
 function ControlList({ label, parts, design }: { label: string; parts: CarPart[]; design: CarDesign }) {
   return <ul className="car-lab-controls" aria-label={label}>
     {parts.map(part => <li key={part.id}>
@@ -454,9 +464,9 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   const [step, setStep] = useState<StepId>('car');
   const [engineView, setEngineView] = useState<EngineView>('sheet');
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  // The Engine step and the Drag and top speed step both read the engine's map, so whichever is opened first starts its
-  // simulation, and the curves are usually there by the time they are asked for.
-  const progress = useEngineMap(design.engine, step === 'engine' || step === 'drag');
+  // The Engine step, the Drag and top speed step and the Fuel on drive cycles step all read the engine's map, so whichever
+  // is opened first starts its simulation, and the map is usually there by the time the next one asks for it.
+  const progress = useEngineMap(design.engine, step === 'engine' || step === 'drag' || step === 'cycles');
   const [done, setDone] = useState<ReadonlySet<StepId>>(new Set());
   const [status, setStatus] = useState('');
   const [problem, setProblem] = useState('');
@@ -500,7 +510,7 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
       <EngineStep design={design} view={engineView} progress={progress} onFound={() => finish('engine')} />
     </div>,
     drag: <DragView design={design} progress={progress} onRegeared={() => finish('drag')} />,
-    cycles: <CyclesStep design={design} />,
+    cycles: <CyclesView design={design} progress={progress} onDriven={() => finish('cycles')} />,
     drive: <DriveStep design={design} />,
     service: <ServiceStep design={design} />,
   };
