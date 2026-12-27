@@ -532,7 +532,7 @@ jobs:
   mac-app:
     name: Mac app, packaged and installer smokes
     needs: mac-app-needed
-    # Only an explicit `false` skips it, so a missing answer builds the app.
+    # Any answer but `false` builds the app. A failed decision job skips it, and fails the run itself.
     if: needs.mac-app-needed.outputs.needed != 'false'
     # Apple Silicon. An Intel build is not checked.
     runs-on: macos-latest

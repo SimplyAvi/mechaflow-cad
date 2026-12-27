@@ -44,10 +44,11 @@ def test_a_packaging_change_builds_the_mac_app_and_names_the_files():
 
 
 def test_a_workflow_change_builds_the_mac_app_only_when_it_reaches_that_job():
-    # Pull request 218 renamed a gate journey in the workflow's matrix.
-    renamed = WORKFLOW.replace("name: car lab, parts list, engine and drag", "name: car lab, parts list and engine")
-    assert renamed != WORKFLOW
-    needed, _ = mac_app_needed.decide("pull_request", files(218), PACKAGE, (renamed, WORKFLOW))
+    # Pull request 218 changed only another job's lines, as most workflow edits do. The job header is the anchor
+    # because feature pull requests rename the gate journeys' display names.
+    other_job = WORKFLOW.replace("\n  explain:\n", "\n  explain:\n    # Reads every job's result.\n", 1)
+    assert other_job != WORKFLOW
+    needed, _ = mac_app_needed.decide("pull_request", files(218), PACKAGE, (other_job, WORKFLOW))
     assert not needed
 
     # Pull request 73 added the `defaults` every job's steps run with.
