@@ -95,10 +95,10 @@ const AUTO_HOLD_BRAKE = 0.3;
 /** Under this speed, in m/s, a gear the other way round may be engaged. An assumption. */
 const STANDING_MS = 0.5;
 
-/** The coolant's thermal mass: 50 % glycol at the engine's running temperature, and the aluminum block and head the
- * coolant runs through. */
-const COOLANT_KG_PER_L = 1.06;
-const COOLANT_J_KGK = 3500;
+/** The coolant's thermal mass: 50 % ethylene glycol by mass at 90 °C, the engine's running temperature, and the
+ * aluminum block and head the coolant runs through. */
+const COOLANT_KG_PER_L = 1.036;
+const COOLANT_J_KGK = 3690;
 const ALUMINUM_J_KGK = 900;
 const COOLED_PARTS = ['engine.cylinder-block', 'engine.cylinder-head'];
 /** The radiator is sized to shed this share of the fuel's energy at the car's top speed with its throttle wide open,
