@@ -1,7 +1,7 @@
 import { memo, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useUnits } from '../units/UnitsContext';
 import { convert, type Units } from '../units/units';
-import { Card, Reading, clamp, display, figures, fixed, linear, percent, roundStep, rpmText, ticks, useWidth, whole, type Display } from './charts';
+import { Card, Reading, Simulated, clamp, display, figures, fixed, linear, percent, roundStep, rpmText, ticks, useWidth, whole, type Display } from './charts';
 import type { CarDesign, EngineSpec } from './design';
 import {
   cycleDistanceKm, cycleFigures, cycleIds, driveCycle, epaCombined, gearRule, leastShiftUpRpm, litersOf, runCycle,
@@ -366,12 +366,13 @@ export function CyclesView({ design, progress, onDriven }: CyclesViewProps) {
     </div>
     <p className="car-lab-quiet">{cycle.name}: {whole(last)} s over {text.distance(cycleDistanceKm(cycle))}, a speed for each second as published in {cycle.source}.</p>
 
-    {run && result ? <dl className="car-lab-figures is-totals" aria-label={`Fuel on the ${cycle.name}`}>
+    {run && result ? <><header><h3>Fuel on the {cycle.name}</h3><Simulated /></header>
+    <dl className="car-lab-figures is-totals" aria-label={`Fuel on the ${cycle.name}`}>
       <Figure label="Fuel use" value={text.economy(result.lPer100Km)} note={text.otherEconomy(result.lPer100Km)} />
       <Figure label="Carbon dioxide" value={text.co2(result.co2GKm)} note="all the fuel’s carbon, burned" />
       <Figure label="Range on a full tank" value={text.range(result.rangeKm)} note={`on ${text.volume(design.car.fuelTankL)}`} />
       <Figure label="Fuel for the cycle" value={text.volume(result.fuelL)} note={`over ${text.distance(run.distanceKm)} in ${whole(run.seconds.length)} s`} />
-    </dl> : <div className="car-lab-simulating" aria-live="polite">
+    </dl></> : <div className="car-lab-simulating" aria-live="polite">
       <p><strong>Simulating the engine:</strong> {progress.done} of {progress.of} engine speeds.</p>
       <progress max={Math.max(progress.of, 1)} value={progress.done} aria-label="Engine speeds simulated" />
       <p className="car-lab-quiet">The fuel each second takes is read from the engine’s map, so the cycles wait for the engine’s simulation. The speed to drive is already here.</p>
@@ -423,10 +424,10 @@ export function CyclesView({ design, progress, onDriven }: CyclesViewProps) {
     </div>
 
     {runs && <>
-      <h3>The three cycles side by side</h3>
+      <header><h3>The three cycles side by side</h3><Simulated /></header>
       <ResultsTable design={design} runs={runs} driven={driven} text={text} shown={shown} />
       {run && run.phases.length > 0 && <>
-        <h3>Each phase of the {cycle.name}</h3>
+        <header><h3>Each phase of the {cycle.name}</h3><Simulated /></header>
         <PhaseTable design={design} run={run} text={text} shown={shown} />
       </>}
     </>}

@@ -1184,6 +1184,9 @@ const fuelCycles: Step = {
     await simulated(context, traceCard(lab));
     await expect(lab).toContainText('WLTC class 3b: 1,800 s over 23.27 km, a speed for each second as published in UN GTR No. 15');
     const wltc = await fuelAgrees(context, lab, 'WLTC class 3b');
+    // What the step works out is marked simulated, as a card's figures are: the fuel figures here and both tables below.
+    const marked = (name: string): Locator => lab.locator('header').filter({ has: page.getByRole('heading', { name, exact: true }) });
+    await simulated(context, marked('Fuel on the WLTC class 3b'));
     // The same figures in US units: the mpg read there is the note here, and the rest are the metric ones converted.
     expect(us['Fuel use']).toBe(wltc.mpg);
     expect(Math.abs(numberIn(us['Carbon dioxide']) - numberIn(wltc['Carbon dioxide']) * MILE_KM)).toBeLessThanOrEqual(0.5 * MILE_KM + 0.5);
@@ -1208,6 +1211,8 @@ const fuelCycles: Step = {
 
     // The other two cycles wait to be driven, and so does the combined figure; driving both finishes the step.
     const results = lab.getByRole('table', { name: 'The three cycles side by side' });
+    await simulated(context, marked('The three cycles side by side'));
+    await simulated(context, marked('Each phase of the WLTC class 3b'));
     const row = (name: string): Locator => results.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
     await expect(row('EPA city (UDDS)')).toContainText('Not driven yet: choose it above.');
     const combinedRow = results.locator('tfoot tr');

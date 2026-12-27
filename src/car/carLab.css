@@ -220,7 +220,9 @@
 .car-lab-hit.is-slide { cursor: ew-resize; }
 .car-lab-scale li > .is-second { box-sizing: border-box; width: 6px; height: 6px; border-radius: 50%; background: #f47230; opacity: 0.7; vertical-align: middle; }
 .car-lab-scale li > .is-line.is-dashed { background: repeating-linear-gradient(90deg, #596a7c 0 5px, transparent 5px 8px); }
-.car-lab-cycles > h3 { margin-top: 12px; }
+/* A heading over the step's own simulated figures carries the badge a card's header does. */
+.car-lab-cycles > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 12px; padding-bottom: 5px; border-bottom: 2px solid #263444; }
+.car-lab-cycles > header h3 { margin: 0; padding: 0; border: 0; }
 .car-lab-table tfoot th > span { display: block; color: #596a7c; font-size: 11px; font-weight: 400; }
 /* A figure keeps its unit beside it: a table too wide for the window scrolls rather than break "589 s" in two. */
 .car-lab-cycles .car-lab-table td { white-space: nowrap; }
