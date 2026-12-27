@@ -42,7 +42,7 @@ export type ActionId =
   | 'bypass-interlock'
   | 'inject-fault';
 
-export type PanelId = 'floor' | 'alarms' | 'signals' | 'work-orders' | 'maintenance' | 'quality' | 'safety' | 'figures' | 'people' | 'drills' | 'log';
+export type PanelId = 'floor' | 'alarms' | 'signals' | 'work-orders' | 'maintenance' | 'quality' | 'safety' | 'figures' | 'overview' | 'people' | 'drills' | 'log';
 
 /** Every role, in the order a plant's people are listed: from the floor up, the administrator last. */
 export const ROLES: readonly RoleId[] = ['operator', 'team-leader', 'maintenance', 'quality', 'supervisor', 'engineer', 'admin'];
@@ -111,13 +111,15 @@ const allowed: Readonly<Record<ActionId, readonly RoleId[]>> = {
   'inject-fault': ['engineer'],
 };
 
+// The overview joins the store, the work orders and the shift log to the figures, so it goes to the two roles that
+// already see each of them.
 const visible: Readonly<Record<RoleId, readonly PanelId[]>> = {
   operator: ['floor', 'alarms', 'quality', 'safety', 'figures'],
   'team-leader': ['floor', 'alarms', 'work-orders', 'quality', 'safety', 'figures'],
   maintenance: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance', 'safety'],
   quality: ['floor', 'alarms', 'quality', 'safety', 'figures'],
-  supervisor: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance', 'quality', 'safety', 'figures', 'people', 'log'],
-  engineer: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance', 'quality', 'safety', 'figures', 'drills', 'log'],
+  supervisor: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance', 'quality', 'safety', 'figures', 'overview', 'people', 'log'],
+  engineer: ['floor', 'alarms', 'signals', 'work-orders', 'maintenance', 'quality', 'safety', 'figures', 'overview', 'drills', 'log'],
   admin: ['floor', 'people'],
 };
 
