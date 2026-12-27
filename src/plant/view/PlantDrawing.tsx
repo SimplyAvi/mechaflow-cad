@@ -1,16 +1,22 @@
-/* The plant's drawing: its process flow where the plant gives one, with the station map one click away, and the
- * batches under way beneath either. A plant without a process flow shows its station map alone. */
-import { useState } from 'react';
+/* The plant's drawing: its process flow where the plant gives one, with the station map one click away and the
+ * batches under way beneath either, and the plant overview beside them for a role that may read it. A plant with one
+ * drawing and no overview for the role shows its station map alone. */
+import type { ReactNode } from 'react';
 import type { RoleId, Simulation } from '../sim';
 import { BatchStrip } from './BatchStrip';
 import { FloorMap } from './FloorMap';
 import { ProcessFlow } from './ProcessFlow';
 
-type Drawing = 'flow' | 'map';
+export type Drawing = 'flow' | 'map' | 'overview';
 const DRAWINGS: Readonly<Record<Drawing, { name: string; says: string }>> = {
   flow: { name: 'Process flow', says: 'Every machine, in the order the product meets it. Click one to open its data sheet.' },
   map: { name: 'Station map', says: 'Every station and what waits between them. Click one for its state, controls and checks.' },
+  overview: { name: 'Overview', says: 'The shift in figures: output, lost time, what is open and what the plant used.' },
 };
+
+/** The drawings a plant has for a role, the first being the one it opens on. */
+export const drawingsFor = (sim: Simulation, overview: boolean): Drawing[] =>
+  [...(sim.def.flowsheet ? ['flow' as const] : []), 'map' as const, ...(overview ? ['overview' as const] : [])];
 
 interface Props {
   sim: Simulation;
@@ -18,23 +24,28 @@ interface Props {
   playing: boolean;
   station: string | null;
   machine: string | null;
+  /** The drawing shown, one of `drawings`. */
+  drawing: Drawing;
+  drawings: Drawing[];
+  onDrawing: (drawing: Drawing) => void;
+  /** The overview, drawn when it is the one shown. */
+  overview: ReactNode;
   onStation: (station: string) => void;
   onMachine: (symbol: string) => void;
 }
 
-export function PlantDrawing({ sim, role, playing, station, machine, onStation, onMachine }: Props) {
-  const [drawing, setDrawing] = useState<Drawing>('flow');
+export function PlantDrawing({ sim, role, playing, station, machine, drawing, drawings, onDrawing, overview, onStation, onMachine }: Props) {
   const map = <FloorMap sim={sim} role={role} selected={station} onSelect={onStation} />;
-  if (!sim.def.flowsheet) return map;
+  if (drawings.length === 1) return map;
   return <>
     <div className="plant-drawing-head">
       <div className="plant-speed" role="radiogroup" aria-label="Drawing">
-        {(['flow', 'map'] as const).map(item => <button key={item} type="button" role="radio" aria-checked={drawing === item}
-          onClick={() => setDrawing(item)}>{DRAWINGS[item].name}</button>)}
+        {drawings.map(item => <button key={item} type="button" role="radio" aria-checked={drawing === item}
+          onClick={() => onDrawing(item)}>{DRAWINGS[item].name}</button>)}
       </div>
       <p className="plant-muted">{DRAWINGS[drawing].says}</p>
     </div>
-    {drawing === 'flow' ? <ProcessFlow sim={sim} playing={playing} selected={machine} onOpen={onMachine} /> : map}
-    <BatchStrip sim={sim} />
+    {drawing === 'overview' ? overview : drawing === 'flow' ? <ProcessFlow sim={sim} playing={playing} selected={machine} onOpen={onMachine} /> : map}
+    {drawing !== 'overview' && sim.def.flowsheet && <BatchStrip sim={sim} />}
   </>;
 }

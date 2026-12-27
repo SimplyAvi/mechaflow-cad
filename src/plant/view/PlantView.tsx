@@ -2,7 +2,8 @@
  * crew plays the rest. A plant that gives a process flow drawing opens on it, every machine with its stack light, and
  * has the station map of every station and buffer behind a switch; a plant without one shows the station map. Beside
  * the drawing: what is going on and the next step, then the panels for a machine's data sheet, a station and what the
- * role may see. The figures run along the bottom. */
+ * role may see. The figures run along the bottom, and a role that runs the shift has the overview of it beside the
+ * drawings. */
 import { useState } from 'react';
 import { Pause, Play, RotateCcw, Users, X } from 'lucide-react';
 import { workspaceHref, plantIdOf } from '../../precision/route';
@@ -13,7 +14,8 @@ import { Guidance } from './Guidance';
 import { MachineSheet } from './MachineSheet';
 import { QualityPanel, SafetyPanel } from './Assurance';
 import { AlarmList, Drills, HeldWork, PeopleList, WorkOrderList } from './Panels';
-import { PlantDrawing } from './PlantDrawing';
+import { Overview } from './Overview';
+import { drawingsFor, PlantDrawing, type Drawing } from './PlantDrawing';
 import { PlantPicker } from './PlantPicker';
 import { SeedField } from './SeedField';
 import { StationPanel } from './StationPanel';
@@ -41,6 +43,7 @@ export default function PlantView({ search = window.location.search }: { search?
   const [machine, setMachine] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('alarms');
   const [intro, setIntro] = useState(true);
+  const [wanted, setDrawing] = useState<Drawing | null>(null);
 
   const tabs = (['alarms', 'work-orders', 'maintenance', 'quality', 'safety', 'people', 'drills', 'log'] as const).filter(item => sees(me.role, item as PanelId) && (item !== 'safety' || sim.def.assurance));
   const shown: Tab = tab === 'station' && selected ? 'station' : tab === 'machine' && machine ? 'machine'
@@ -54,6 +57,9 @@ export default function PlantView({ search = window.location.search }: { search?
     setTab('machine');
   };
   const actAs = (person: string) => plant.setPerson(person);
+  // A role that may not read the overview falls back to the plant's first drawing when the person acting changes.
+  const drawings = drawingsFor(sim, sees(me.role, 'overview'));
+  const drawing = wanted && drawings.includes(wanted) ? wanted : drawings[0];
   const active = alarmFigures(sim).unacknowledged;
 
   return <div className="plant-app">
@@ -112,8 +118,10 @@ export default function PlantView({ search = window.location.search }: { search?
 
     <main className="plant-main">
       <div className="plant-floor-area">
-        <PlantDrawing sim={sim} role={me.role} playing={plant.playing} station={selected} machine={machine} onStation={select} onMachine={open} />
-        {sees(me.role, 'figures') && <Figures sim={sim} />}
+        <PlantDrawing sim={sim} role={me.role} playing={plant.playing} station={selected} machine={machine} onStation={select} onMachine={open}
+          drawing={drawing} drawings={drawings} onDrawing={setDrawing}
+          overview={<Overview sim={sim} onStation={select} onPanel={setTab} panels={tabs} />} />
+        {sees(me.role, 'figures') && drawing !== 'overview' && <Figures sim={sim} />}
       </div>
       <div className="plant-side">
         <Guidance sim={sim} person={plant.person} crew={plant.crew} last={plant.last} onAct={plant.act} onActAs={actAs}
