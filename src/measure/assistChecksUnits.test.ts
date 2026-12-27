@@ -3,7 +3,7 @@
  * inches and pounds-force. The checks are written in metric and the panels convert them as they show them
  * (docs/units.md), so every sentence a simulated arm, hand or wearer gets, passing or failing, must hold only figures that
  * conversion knows: one it does not, such as N/m, would stay metric on screen. What each panel shows is held by its own
- * test; the whole path in the app by the gate's forearm-sample and hips-standard journeys. */
+ * test; the whole path in the app by the gate's forearm-sample, hand-standard-large and hips-standard journeys. */
 import { describe, expect, it } from 'vitest';
 import { personBrief, withPerson } from '../body/person';
 import { newAssembly } from '../precision/documents';
