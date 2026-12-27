@@ -1243,6 +1243,27 @@ const fuelCycles: Step = {
     await lab.getByRole('button', { name: 'Next: Drive it' }).click();
     await expect(carLabStep(lab, 'Drive it')).toHaveAttribute('aria-current', 'step');
     await lab.getByRole('button', { name: 'Close car lab' }).click();
+
+    // The EPA cycles in US customary, over the miles the EPA publishes, each in the mpg its metric figures gave as a note.
+    await system.selectOption({ label: 'US customary' });
+    const epaInUs = await openCarLab(context);
+    await goToStep(context, epaInUs, 'Fuel on drive cycles');
+    for (const [name, line, metric] of [
+      ['EPA city (UDDS)', 'EPA city (UDDS): 1,369 s over 7.45 mi', city],
+      ['EPA highway (HWFET)', 'EPA highway (HWFET): 765 s over 10.26 mi', highway],
+    ] as const) {
+      await cycleButton(epaInUs, name).click();
+      await expect(epaInUs).toContainText(line);
+      await expect(fuelFigures(epaInUs, name)).toBeVisible({ timeout: MAP_WAIT_MS });
+      const figures = await figuresIn(fuelFigures(epaInUs, name));
+      expect(figures['Fuel use']).toBe(metric.mpg);
+      expect(figures['Carbon dioxide']).toMatch(/^\d+ g\/mi$/);
+      expect(figures['Range on a full tank']).toMatch(/^\d+ mi$/);
+    }
+    await epaInUs.getByRole('button', { name: 'Close car lab' }).click();
+    // The project keeps its unit system for the steps after this one, once the footer says it is written.
+    await system.selectOption({ label: 'Metric' });
+    await expect(page.getByRole('contentinfo')).toContainText('Showing metric units.');
   },
 };
 
