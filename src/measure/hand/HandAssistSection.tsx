@@ -182,14 +182,17 @@ function Figures({ figures, gripN, units }: { figures: AssistFigures; gripN: num
   const travel = figures.fingers.map(item => item.travelMm);
   const [where, kPa] = (Object.entries(figures.closing) as [keyof Pressures, number][]).reduce((a, b) => b[1] > a[1] ? b : a);
   const passed = figures.checks.filter(check => check.pass).length;
+  // Whole millimetres, as the springs check's sentence gives the lever, rounded before the unit system converts them.
+  // units.text's digits are significant figures, so they cannot ask for this.
+  const mm = (value: number) => units.text('length', Math.round(value));
   return <div className="measure-hand-figures">
     <dl aria-label="What the design asks">
       <div><dt>Springs opening the hand</dt><dd>{figures.openSpareN >= 0 ? `${figures.openSpareN.toFixed(2)} N to spare` : `${(-figures.openSpareN).toFixed(2)} N short`}</dd></div>
-      <div><dt>Cable’s lever over a knuckle</dt><dd>{units.text('length', figures.leverMm.rest, { digits: 0 })} straight, {units.text('length', figures.leverMm.least, { digits: 0 })} or more as it closes</dd></div>
+      <div><dt>Cable’s lever over a knuckle</dt><dd>{mm(figures.leverMm.rest)} straight, {mm(figures.leverMm.least)} or more as it closes</dd></div>
       <div><dt>Grip to close the hand</dt><dd>up to {figures.closeN.toFixed(2)} N at a middle ring, against {gripN} N</dd></div>
       <div><dt>Finger force at rest</dt><dd>{figures.restN.toFixed(2)} N, against {SKIN.fingerN.toFixed(2)} N</dd></div>
       <div><dt>Skin while gripping</dt><dd>up to {mmHg(kPa).toFixed(0)} mmHg, under a {PLACES[where]}</dd></div>
-      <div><dt>Cable taken up opening</dt><dd>{units.text('length', Math.min(...travel), { digits: 0 })} to {units.text('length', Math.max(...travel), { digits: 0 })}</dd></div>
+      <div><dt>Cable taken up opening</dt><dd>{mm(Math.min(...travel))} to {mm(Math.max(...travel))}</dd></div>
       <div><dt>Spring</dt><dd>{springLabel(figures.spring.itemId)}, about {figures.springMonths.toFixed(0)} months</dd></div>
     </dl>
     <p id={`${id}-summary`} className={passed === figures.checks.length ? 'measure-drawn' : 'measure-worn'} role="status">
