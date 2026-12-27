@@ -8,8 +8,8 @@
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { parseBodySkin, poseSkin, trimmedIndices } from '../../body/bodySkin';
-import { armJoints, crownOf, type Vec } from '../../body/lifelikeBody';
+import { parseBodySkin } from '../../body/lifelike/body';
+import { armJoints, crownOf, skinOf, trimmedIndices, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
 import { movePoint } from '../../layout/edit';
 import { newAssembly } from '../../precision/documents';
@@ -33,7 +33,7 @@ const TOLERANCE_MM = 1;
 /** How far the lifelike forearm must run over the body's own at the nearest point of the body's cut, so no gap shows. */
 const OVERLAP_MM = 10;
 
-const bytes = readFileSync(new URL('../../../public/body/skin-32-groups.bin', import.meta.url));
+const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
 const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 
 const drawn = new Map<string, ReturnType<typeof drawArm>>();
@@ -80,7 +80,7 @@ describe('the person an arm assist design is for', () => {
 
     it(`joins ${id}'s lifelike forearm over the body's own forearm, overlapping it all round`, () => {
       const design = drawnFor(id, side), wearer = wearerOf(design, design.measuredReference!)!;
-      const positions = poseSkin(skin, wearer.posed), kept = trimmedIndices(skin, wearer.posed.fitted, side, BODY_FOREARM_KEPT_MM);
+      const positions = skinOf(skin, wearer.posed), kept = trimmedIndices(skin, wearer.posed.body, side, BODY_FOREARM_KEPT_MM);
       const joints = armJoints(wearer.posed, side), elbow = new Vector3(...joints.elbow);
       const toward = new Vector3(...joints.wrist).sub(elbow).normalize();
       // The body's cut: the points it keeps of the triangles it leaves out.

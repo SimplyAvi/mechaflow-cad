@@ -1,13 +1,14 @@
-/* The person an arm assist design is for, standing in its 3D view: the lifelike whole body (src/body/) fitted to their
+/* The person an arm assist design is for, standing in its 3D view: the lifelike whole body (src/body/lifelike/) fitted to their
  * standing height and to the arm measured or simulated for the design, the designed arm posed along the arm's layout from
  * the shoulder through the elbow to the palm hook, and the lifelike forearm and hand that the hand assist is fitted to
  * joined on at its wrist. docs/lifelike-body.md says why the hand is joined rather than the body's own used. */
 import { Matrix4, Vector3 } from 'three';
 import { leadsToArmStandard } from '../../body/regions';
 import {
-  fitBody, forearmFrame, forearmTurn, outwardOf, poseBody, proportionalArm, RELAXED_ARM, shoulderTurn, STANDING, turnVec, ZERO_ARM,
-  type ArmPose, type BodySize, type PosedBody, type Side, type Turn, type Vec,
-} from '../../body/lifelikeBody';
+  forearmFrame, forearmTurn, outwardOf, poseAtJoints, RELAXED_ARM, shoulderTurn, STANDING, turnVec, ZERO_ARM,
+  type ArmPose, type BodySide, type PosedBody, type Turn, type Vec,
+} from '../../body/lifelike/joints';
+import { measuredSkeleton, proportionalArm, type PersonSize } from '../../body/lifelike/measured';
 import { HEIGHT_OF, LENGTH_OF } from '../../body/proportions';
 import type { AssemblyDocument, MeasuredReference, PersonBrief, Proposal } from '../../precision/documents';
 import { AXIS_HEIGHT_MM, drawableReadings } from '../armShape';
@@ -34,7 +35,7 @@ const transposed = (t: Turn): Turn => [[t[0][0], t[1][0], t[2][0]], [t[0][1], t[
 
 /** The body's size: the person's standing height, and the arm the layout is drawn to, as big round as the forearm's
  * biggest reading and the upper arm the upper-arm cuff's ratio bigger; with no arm measured, the standard proportions'. */
-export function wearerSize(reference: MeasuredReference | null, person: Pick<PersonBrief, 'heightMm'>): BodySize {
+export function wearerSize(reference: MeasuredReference | null, person: Pick<PersonBrief, 'heightMm'>): PersonSize {
   const H = person.heightMm;
   if (!reference) return { heightMm: H, arm: proportionalArm(H) };
   const sizes = sizesOf(reference, person), readings = drawableReadings(reference.readings), hand = handSizesOf(reference);
@@ -63,7 +64,7 @@ const SHORTEST_SEGMENT_MM = 1;
  * turned as near down as the forearm's direction lets it (the standard's arm is drawn level, palm down), the wrist straight.
  * With either segment of no length it stays level.
  */
-export function aimArm(side: Side, shoulder: Vec, elbow: Vec, hook: Vec): ArmPose {
+export function aimArm(side: BodySide, shoulder: Vec, elbow: Vec, hook: Vec): ArmPose {
   const upper = sub(elbow, shoulder), fore = sub(hook, elbow);
   if (Math.hypot(...upper) < SHORTEST_SEGMENT_MM || Math.hypot(...fore) < SHORTEST_SEGMENT_MM) return LEVEL;
   const out = outwardOf(side), u = unit(upper), f = unit(fore);
@@ -82,7 +83,7 @@ export function aimArm(side: Side, shoulder: Vec, elbow: Vec, hook: Vec): ArmPos
 
 export interface Wearer {
   posed: PosedBody;
-  side: Side;
+  side: BodySide;
   /** From the arm coordinates the lifelike hand and the measured forearm are drawn in to the world, or null with no arm
    * measured. */
   armFrame: Matrix4 | null;
@@ -105,14 +106,14 @@ function madeOnTheArm(assembly: AssemblyDocument, reference: MeasuredReference):
 export function wearerOf(assembly: AssemblyDocument, reference: MeasuredReference | null): Wearer | null {
   const person = assembly.person;
   if (!person || !leadsToArmStandard(person.regions) || (reference && madeOnTheArm(assembly, reference))) return null;
-  const side: Side = person.side ?? 'right', size = wearerSize(reference, person);
+  const side: BodySide = person.side ?? 'right', size = wearerSize(reference, person);
   const shoulderAt: Vec = [0, 0, HEIGHT_OF.shoulder * person.heightMm];
   let arm = LEVEL, shoulder = shoulderAt;
   const ids = savedOf(assembly).made?.ids, points = assembly.layout?.points ?? [];
   const find = (id: string | undefined) => points.find(point => point.id === id)?.atMm;
   const [s, e, h] = [find(ids?.shoulder), find(ids?.elbow), find(ids?.hook)];
   if (s && e && h) { arm = aimArm(side, s, e, h); shoulder = s; }
-  const posed = poseBody(fitBody(size), { ...STANDING, arms: { left: FREE_ARM, right: FREE_ARM, [side]: arm } }, { shoulder: { side, at: shoulder } });
+  const posed = poseAtJoints(measuredSkeleton(size), { ...STANDING, arms: { left: FREE_ARM, right: FREE_ARM, [side]: arm } }, { shoulder: { side, at: shoulder } });
   if (!reference) return { posed, side, armFrame: null, forearmToMm: null };
   const frame = forearmFrame(posed, side), toThumb = reference.arm === 'left' ? 1 : -1;
   const x = new Vector3(...frame.towardElbow), y = new Vector3(...frame.towardThumb).multiplyScalar(toThumb), z = new Vector3(...frame.backOfHand);

@@ -3,15 +3,15 @@
  * weight. The canvas says what is drawn, for the tests: whether the body stands there, how tall it is, its side's
  * shoulder and elbow joints, and the side whose forearm and hand another layer draws in its place. */
 import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
-import { loadBodySkin, poseSkin, trimmedIndices, type BodySkin } from './bodySkin';
-import { armJoints, crownOf, type PosedBody, type Side } from './lifelikeBody';
+import { loadBodySkin, type BodySkin } from './lifelike/body';
+import { armJoints, crownOf, skinOf, trimmedIndices, type BodySide, type PosedBody } from './lifelike/joints';
 
 export interface BodyView {
   posed: PosedBody;
   /** The side whose shoulder joint the canvas reports: the side a design is for. */
-  side: Side;
+  side: BodySide;
   /** The forearm and hand left out, from `keepMm` past the elbow, where another forearm and hand are drawn instead. */
-  trim: { side: Side; keepMm: number } | null;
+  trim: { side: BodySide; keepMm: number } | null;
 }
 
 /** The skin's colour, the lifelike hand's and the measured arm's. */
@@ -85,11 +85,11 @@ export class BodyLayer {
       this.group.add(this.mesh);
     }
     const geometry = this.mesh.geometry, position = geometry.getAttribute('position') as BufferAttribute;
-    poseSkin(skin, view.posed, position.array as Float32Array<ArrayBuffer>);
+    skinOf(skin, view.posed, position.array as Float32Array<ArrayBuffer>);
     position.needsUpdate = true;
-    const trimKey = view.trim ? JSON.stringify([view.trim, view.posed.fitted.along]) : 'whole';
+    const trimKey = view.trim ? JSON.stringify([view.trim, view.posed.body.along]) : 'whole';
     if (trimKey !== this.trimKey) {
-      geometry.setIndex(new BufferAttribute(view.trim ? trimmedIndices(skin, view.posed.fitted, view.trim.side, view.trim.keepMm) : skin.indices, 1));
+      geometry.setIndex(new BufferAttribute(view.trim ? trimmedIndices(skin, view.posed.body, view.trim.side, view.trim.keepMm) : skin.indices, 1));
       this.trimKey = trimKey;
     }
     geometry.computeVertexNormals();

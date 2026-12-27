@@ -10,7 +10,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { cutPoints, insideBody, skinDistance, type BodySurface, type GroupFilter } from '../../body/bodySurface';
 import { backRest, chestStrap, HARNESS, shoulderStrap, trunkOf, waistBelt, type StrapRows } from '../../body/harness';
-import { armJoints, forearmFrame, outwardOf, type Side, type Vec } from '../../body/lifelikeBody';
+import { armJoints, forearmFrame, outwardOf, type BodySide, type Vec } from '../../body/lifelike/joints';
 import {
   band, between, block, crossOf, dotOf, filled, lengthOf, minus, plus, shell, times, tube, unitOf, wheel,
   type WornMesh, type WornPart,
@@ -297,7 +297,7 @@ interface PlateHold { edge: (share: number) => Vec; controllerAt: Vec; batteryAt
 
 /** The harness and the back plate with what rides on it. They hang on the trunk alone, so they are there whatever the
  * layout holds. `carried` is what the plate carries and the stop button; `harness` the straps. */
-function trunkParts(surface: BodySurface, side: Side): { carried: WornPart[]; harness: WornPart[]; plate: PlateHold | null } {
+function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]; harness: WornPart[]; plate: PlateHold | null } {
   const trunk = trunkOf(surface.posed), s = trunk.scale, out = outwardOf(side), Y: Vec = [0, out, 0], carried: WornPart[] = [], harness: WornPart[] = [];
   const rest = backRest(surface, trunk);
   const beltZ = trunk.middle[2] - HARNESS.beltDropMm * s, strapEndZ = beltZ + HARNESS.beltWidthMm * s / 2;

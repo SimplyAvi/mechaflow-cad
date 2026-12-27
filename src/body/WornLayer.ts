@@ -3,7 +3,7 @@
  * picked and has no weight. The canvas says what is drawn, for the tests: the parts, where each stands, which are left
  * as they are, which are named now and which side of the person is seen. */
 import { Box3, BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, Vector3, type Camera } from 'three';
-import type { BodySkin } from './bodySkin';
+import type { BodySkin } from './lifelike/body';
 import { facesEye, type WornPart } from './wornShapes';
 
 export interface WornView {

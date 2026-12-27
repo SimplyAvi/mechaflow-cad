@@ -13,9 +13,9 @@
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { parseBodySkin } from '../../body/bodySkin';
 import { bodySurface, skinDistance } from '../../body/bodySurface';
-import { armJoints, personFrom, type Side, type Vec } from '../../body/lifelikeBody';
+import { parseBodySkin } from '../../body/lifelike/body';
+import { armJoints, personFrom, type BodySide, type Vec } from '../../body/lifelike/joints';
 import { personBrief, withPerson } from '../../body/person';
 import { cornersOf, facesEye, partCorners, type WornPart } from '../../body/wornShapes';
 import { cablePath, routeCable } from '../../layout/cables';
@@ -52,7 +52,7 @@ const EVERY_PART = [
   'cable-anchor', 'back-frame', 'upper-bar', 'forearm-bar',
 ];
 
-const bytes = readFileSync(new URL('../../../public/body/skin-32-groups.bin', import.meta.url));
+const bytes = readFileSync(new URL('../../../public/body/skin.bin', import.meta.url));
 const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 
 /** The arm as the layout is posed: the upper arm `lowerDeg` below level, the forearm `bendDeg` up from the upper arm's line. */
@@ -67,7 +67,7 @@ function worn(machine: AssemblyDocument, design: ReturnType<typeof armDesign>, i
 
 const kept = new Map<string, ReturnType<typeof worn>>();
 /** The standard's design for a sample arm, drawn, and the arm assist worn in one of the poses. */
-function wornFor(id: string, side: Side, pose: typeof POSES[number] = POSES[0]) {
+function wornFor(id: string, side: BodySide, pose: typeof POSES[number] = POSES[0]) {
   const key = `${id}/${pose.name}`;
   if (!kept.has(key)) {
     if (pose === POSES[0]) {
@@ -86,7 +86,7 @@ function wornFor(id: string, side: Side, pose: typeof POSES[number] = POSES[0]) 
   return kept.get(key)!;
 }
 
-const outOf = (side: Side) => side === 'left' ? 1 : -1;
+const outOf = (side: BodySide) => side === 'left' ? 1 : -1;
 const acrossAndUp = (a: Vec, b: Vec) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 const lengthOfLine = (line: readonly Vec[]) => line.slice(1).reduce((sum, point, i) => sum + Math.hypot(point[0] - line[i]![0], point[1] - line[i]![1], point[2] - line[i]![2]), 0);
 /** The two faces of a part's first shape, a shell: its inner face's corners, then its outer face's, pair by pair. */

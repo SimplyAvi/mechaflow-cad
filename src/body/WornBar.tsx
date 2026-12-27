@@ -1,5 +1,5 @@
 import { Backpack, PersonStanding, PersonWalking, type LucideIcon } from 'lucide-react';
-import type { PersonSide } from './lifelikeBody';
+import type { PersonSide } from './lifelike/joints';
 import './body.css';
 
 const TURNS: readonly { side: PersonSide; label: string; icon: LucideIcon }[] = [

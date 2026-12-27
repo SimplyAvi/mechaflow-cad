@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Matrix4, Vector3, type Mesh, Quaternion, type MeshBasicMaterial, type Scene } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadBodySkin } from '../body/bodySkin';
+import { loadBodySkin } from '../body/lifelike/body';
 import { personBrief, withPerson } from '../body/person';
 import { wearerOf } from '../measure/arm/wearer';
 import { newAssembly } from './documents';
@@ -775,8 +775,8 @@ describe('scene controller', () => {
 describe('the person standing in the view', () => {
   /** The body's skin as the app serves it, for a fetch that would otherwise find no server under test; nothing else is served. */
   const serveSkin = () => {
-    const bytes = readFileSync(resolve(process.cwd(), 'public/body/skin-32-groups.bin'));
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/body/skin-32-groups.bin'
+    const bytes = readFileSync(resolve(process.cwd(), 'public/body/skin.bin'));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/body/skin.bin'
       ? { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) }
       : { ok: false, status: 404 }));
   };

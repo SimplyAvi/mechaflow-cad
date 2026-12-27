@@ -3,14 +3,14 @@
  * rests on the back. Each strap lies along the taut line round a flat cut through the trunk (bodySurface.ts), as
  * webbing pulled snug does: on the skin where the body is round, and bridging its hollows.
  *
- * The body stands upright and faces +x in every pose (lifelikeBody.ts), so the trunk's own directions are the world's.
+ * The body stands upright and faces +x in every pose (lifelike/joints.ts), so the trunk's own directions are the world's.
  * The sizes are for a person 1750 mm tall and grow with the height. */
 import { cutPoints, hullAround, type BodySurface, type GroupFilter } from './bodySurface';
-import { armJoints, crownOf, type PosedBody, type Side, type Vec } from './lifelikeBody';
+import { armJoints, crownOf, type BodySide, type PosedBody, type Vec } from './lifelike/joints';
 import { crossOf, dotOf, evenly, filled, minus, plus, times, unitOf } from './wornShapes';
 
 /** The groups of the skin a strap on the trunk goes round: not an arm lying across it, and not the head. */
-export const TRUNK: GroupFilter = ['root', 'spine', 'neck', 'clavicle', 'shoulder'];
+export const TRUNK: GroupFilter = ['pelvis', 'spine', 'chest', 'neck', 'shoulder'];
 
 /** The harness's sizes on a person 1750 mm tall, mm. Drops are below the shoulder joints. */
 export const HARNESS = {
@@ -68,11 +68,11 @@ function downTo(loop: readonly Vec[], start: number, step: 1 | -1, z: number): V
 
 const PLACES_ALONG = 64;
 /** What a strap over the shoulder lies on: the trunk, and the top of the upper arm where it rounds into the shoulder
- * under the strap's outer edge. */
-const OVER_THE_SHOULDER: GroupFilter = [...TRUNK, 'upperarm01'];
+ * under the strap's outer edge: its first 27%, down to where the muscle over the shoulder ends. */
+const OVER_THE_SHOULDER: GroupFilter = [...TRUNK, { name: 'upperarm', to: 0.27 }];
 
 /** A strap over one shoulder: from the back at `backZ`, up over the top of the shoulder and down the front to `frontZ`. */
-export function shoulderStrap(surface: BodySurface, trunk: Trunk, side: Side, backZ: number, frontZ: number): StrapRows | null {
+export function shoulderStrap(surface: BodySurface, trunk: Trunk, side: BodySide, backZ: number, frontZ: number): StrapRows | null {
   const s = trunk.scale, out = side === 'left' ? 1 : -1, rows: Vec[][] = [], outward: Vec[][] = [];
   for (const off of [-0.5, 0, 0.5]) {
     const y = trunk.middle[1] + out * (HARNESS.strapOffMm + off * HARNESS.strapWidthMm) * s;

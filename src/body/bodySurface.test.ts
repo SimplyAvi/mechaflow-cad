@@ -8,11 +8,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_ARMS } from '../measure/sample/arms';
-import { parseBodySkin } from './bodySkin';
 import { bodySurface, cutPoints, hullAround, insideBody, skinDistance } from './bodySurface';
-import { armJoints, crownOf, fitBody, legJoints, poseBody, STANDING, ZERO_ARM, type Side, type Vec } from './lifelikeBody';
+import { parseBodySkin } from './lifelike/body';
+import { armJoints, crownOf, legJoints, poseAtJoints, STANDING, ZERO_ARM, type BodySide, type Vec } from './lifelike/joints';
+import { measuredSkeleton } from './lifelike/measured';
 
-const bytes = readFileSync(new URL('../../public/body/skin-32-groups.bin', import.meta.url));
+const bytes = readFileSync(new URL('../../public/body/skin.bin', import.meta.url));
 const skin = parseBodySkin(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 
 /** Each arm's forearm at its biggest round, as data/sample-arms.json holds it, typed; the body's upper arm is fitted 1.1
@@ -26,13 +27,13 @@ const ARMS = [
 const HEIGHT_MM = 1750, UPPER_ARM_MM = 325.5;
 const SUFFIX = { left: 'L', right: 'R' } as const;
 
-function surfaceFor(id: string, side: Side) {
+function surfaceFor(id: string, side: BodySide) {
   const arm = SAMPLE_ARMS.find(item => item.id === id)!;
-  const fitted = fitBody({ heightMm: HEIGHT_MM, arm: {
+  const body = measuredSkeleton({ heightMm: HEIGHT_MM, arm: {
     upperArmMm: UPPER_ARM_MM, forearmMm: arm.forearmLengthMm, handMm: arm.handLengthMm,
     forearmGirthMm: arm.forearmCircumferenceMm, upperArmGirthMm: 1.1 * arm.forearmCircumferenceMm, handBreadthMm: arm.handBreadthMm,
   } });
-  const posed = poseBody(fitted, { ...STANDING, arms: { ...STANDING.arms, [side]: { ...ZERO_ARM, flexionDeg: 90, forearmDeg: 90 } } });
+  const posed = poseAtJoints(body, { ...STANDING, arms: { ...STANDING.arms, [side]: { ...ZERO_ARM, flexionDeg: 90, forearmDeg: 90 } } });
   return { posed, surface: bodySurface(skin, posed) };
 }
 
@@ -77,7 +78,7 @@ describe('how far a point is from the skin', () => {
 describe('the snug line round a cut through the body', () => {
   for (const { id, side, forearmGirthMm } of ARMS) {
     const { posed, surface } = surfaceFor(id, side);
-    const upperArm = [`upperarm01.${SUFFIX[side]}`, `upperarm02.${SUFFIX[side]}`];
+    const upperArm = [`upperarm.${SUFFIX[side]}`];
 
     it(`goes round ${id}'s raised upper arm in as much as the arm is big round`, () => {
       // The arm is level forward, so a cut square to it halfway along is an upright plane across the body.
@@ -92,7 +93,7 @@ describe('the snug line round a cut through the body', () => {
 
     it(`bridges the hollows of ${id}'s trunk at the waist and leaves no skin outside it`, () => {
       const waistZ = armJoints(posed, side).shoulder[2] - 280;
-      const cut = cutPoints(surface, [0, 0, waistZ], [0, 0, 1], ['root', 'spine']);
+      const cut = cutPoints(surface, [0, 0, waistZ], [0, 0, 1], ['pelvis', 'spine', 'chest']);
       const line = hullAround(cut, [1, 0, 0], [0, 1, 0]);
       expect(line.length).toBeGreaterThan(8);
       const turn = (o: Vec, a: Vec, b: Vec) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
