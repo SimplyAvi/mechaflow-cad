@@ -3,7 +3,7 @@
  * permits, bypasses and spill response follow the order the design gives (docs/dish-soap-plant.md, "Safety" and
  * "People in the loop"); each role does only its own part and is told whom to ask. Expected values are typed here. */
 import { describe, expect, it } from 'vitest';
-import { advance, createSimulation, materialBalance, perform, ROLES, type PlantDefinition, type RoleId, type Simulation } from '../../sim';
+import { advance, causeTime, createSimulation, materialBalance, perform, ROLES, type PlantDefinition, type RoleId, type Simulation } from '../../sim';
 import { dishSoapPlant } from './index';
 
 const everyoneBut = (...roles: RoleId[]): RoleId[] => ROLES.filter(role => !roles.includes(role));
@@ -38,6 +38,41 @@ describe('an emergency stop', () => {
     expect(sim.stations.filler.status).toBe('safety-stop');
     expect(perform(sim, 'kofi', 'restart', { station: 'filler' }).ok).toBe(true);
     expect(sim.stations.filler.status).toBe('working');
+  });
+});
+
+describe('the downtime of a stop for safety', () => {
+  // Intent: requirement 3, downtime by cause: an emergency stop is a safety stop, even while a repair an operator asked
+  // for at the station still waits for its technician, which stops nothing yet.
+  it('counts an emergency stop as a safety stop while a repair asked for at the station waits for its technician', () => {
+    const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: everyoneBut('operator', 'maintenance', 'admin') });
+    advance(sim, 3000);
+    const heads = dishSoapPlant.stations.find(station => station.id === 'filler')!.equipment.find(item => item.id === 'filling-heads')!;
+    const mode = heads.failureModes.find(candidate => candidate.cause !== 'jam')!;
+    expect(perform(sim, 'kofi', 'call-maintenance', { station: 'filler', equipment: heads.id, mode: mode.id, reason: 'One head drips' }).ok).toBe(true);
+    expect(perform(sim, 'kofi', 'emergency-stop', { station: 'filler' }).ok).toBe(true);
+    advance(sim, 3600);
+    expect(sim.stations.filler.status).toBe('safety-stop');
+    expect(causeTime(sim, 'filler')).toMatchObject({ 'safety-stop': 600 });
+    expect(Object.keys(causeTime(sim, 'filler'))).not.toContain('waiting-technician');
+  });
+
+  // Intent: requirement 3 and the safety requirement: a high-high trip waits for its reading to come back and for the
+  // supervisor's approval, which is lost to the trip, not to a minor stop or to the want of an operator.
+  it('counts a reactor trip on its temperature as a trip on a process limit until the restart', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'engineer', 'supervisor') });
+    advance(sim, 900);
+    expect(perform(sim, 'lucia', 'inject-fault', { station: 'reactor', reading: 'tt-311b' }).ok).toBe(true);
+    untilTripped(sim, 'reactor');
+    const trippedAt = sim.now;
+    advance(sim, sim.now + 1800);
+    expect(perform(sim, 'owen', 'approve-restart', { station: 'reactor' }).ok).toBe(true);
+    expect(perform(sim, 'ines', 'restart', { station: 'reactor' }).ok).toBe(true);
+    const time = causeTime(sim, 'reactor');
+    expect(time['process-trip']).toBeGreaterThanOrEqual(sim.now - trippedAt - 30);
+    expect(time['process-trip']).toBeLessThanOrEqual(sim.now - trippedAt);
+    expect(Object.keys(time)).not.toContain('minor-stop');
+    expect(Object.keys(time)).not.toContain('waiting-operator');
   });
 });
 

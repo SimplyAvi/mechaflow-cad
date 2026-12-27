@@ -18,6 +18,7 @@ export type DowntimeCause =
   | 'waiting-operator'
   | 'quality-hold'
   | 'safety-stop'
+  | 'process-trip'
   | 'operator-stop'
   | 'starved'
   | 'blocked';
@@ -33,6 +34,7 @@ export const causeNames: Readonly<Record<DowntimeCause, string>> = {
   'waiting-operator': 'Waiting for an operator',
   'quality-hold': 'Quality hold',
   'safety-stop': 'Safety stop',
+  'process-trip': 'Trip on a process limit',
   'operator-stop': 'Stopped by an operator',
   starved: 'Starved',
   blocked: 'Blocked',
@@ -50,12 +52,13 @@ export const spareDef = (sim: Simulation, id: string): SpareDef => {
 
 const TASK_CAUSE: Readonly<Record<TaskKind, DowntimeCause>> = { maintenance: 'planned-maintenance', calibration: 'calibration', cleaning: 'cleaning' };
 
-/** The work order that keeps a station stopped: the one its fault or repair names, else the furthest along. */
+/** The work order that keeps a station stopped: the one its fault or repair names, else one a technician has reached. */
 function stoppingOrder(sim: Simulation, run: StationRun): WorkOrder | undefined {
   const id = run.repair?.workOrder ?? run.fault?.workOrder;
   if (id) return sim.workOrders.find(order => order.id === id);
   const open = sim.workOrders.filter(order => order.station === run.id && order.state !== 'closed');
-  return open.find(order => order.state !== 'requested' && order.state !== 'assigned') ?? open[0];
+  // An order still waiting for its technician stops nothing: a planned one stops its station once the technician is there.
+  return open.find(order => order.state !== 'requested' && order.state !== 'assigned');
 }
 
 /** Whether a repair that needs a stocked part has none to take. */
@@ -85,7 +88,9 @@ export function causeOf(sim: Simulation, run: StationRun, status: StationStatus)
     case 'starved': return waitsForCleaning(sim, stationDef(sim, run.id), run) ? 'cleaning' : 'starved';
     case 'held': return 'quality-hold';
     case 'paused': return 'operator-stop';
-    case 'tripped': return 'minor-stop';
+    // A station trips on a disturbance from outside, which an operator clears, or on one of its own readings past its
+    // high-high limit, which waits for the process to come back and for its approver.
+    case 'tripped': return stationDef(sim, run.id).readings?.some(reading => reading.id === run.tripped) ? 'process-trip' : 'minor-stop';
     default: break;
   }
   const order = stoppingOrder(sim, run);
