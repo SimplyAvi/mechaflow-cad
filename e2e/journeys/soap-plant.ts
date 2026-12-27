@@ -939,7 +939,7 @@ export const soapPlant: Journey = {
         await expect(card(page, 'Output against plan')).toContainText('15,307 bottles made of 21,914 planned by now');
         await expect(card(page, 'Output against plan')).toContainText('6,607 bottles behind the plan.');
         await expect(card(page, 'Output against plan')).toContainText('11 of 16 planned, holding 14,256 bottles');
-        await expect(card(page, 'Output against plan')).toContainText('1 tested or waiting: 1 released, 0 held, 1 reworked, 0 rejected');
+        await expect(card(page, 'Output against plan')).toContainText('1 made: 1 released, 0 held for quality, 0 rejected; 1 was reworked');
         await expect(card(page, 'OEE')).toContainText('43% OEE');
         await expect(card(page, 'OEE')).toContainText('47%, 2 h 26 min with the line down');
         await expect(card(page, 'OEE')).toContainText('92% against a 648 s ideal cycle for one pallet');

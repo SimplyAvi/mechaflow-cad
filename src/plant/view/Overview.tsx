@@ -43,6 +43,8 @@ export function Overview({ sim, onStation, onPanel, panels }: Props) {
   const made = pieces ? pieces.made : figures.finished;
   const planned = pieces ? pieces.planned : figures.target;
   const units = pieces ? pieces.units : product.units;
+  const word = (value: number): string => (value === 1 ? (pieces ? pieces.unit : product.unit) : units);
+  const counted = (value: number): string => `${count(value)} ${word(value)}`;
   const behind = planned - made;
   const needs = [
     overview.alarmCount > 0 ? `${plural(overview.alarmCount, 'alarm', 'alarms')} on the list, ${alarms.unacknowledged} not acknowledged` : null,
@@ -61,15 +63,15 @@ export function Overview({ sim, onStation, onPanel, panels }: Props) {
     <div className="plant-overview-grid">
       <section className="plant-card" aria-label="Output against plan">
         <h3>Output against plan</h3>
-        <p className="plant-card-hero"><strong>{count(made)}</strong> {units} made <span className="plant-muted">of {count(planned)} planned by now</span></p>
-        <PlanBar made={made} planned={planned} label={`${count(made)} ${units} made of ${count(planned)} planned by now`} />
+        <p className="plant-card-hero"><strong>{count(made)}</strong> {word(made)} made <span className="plant-muted">of {count(planned)} planned by now</span></p>
+        <PlanBar made={made} planned={planned} label={`${counted(made)} made of ${count(planned)} planned by now`} />
         <p className={behind > 0 ? 'plant-card-note is-behind' : 'plant-card-note'}>
-          {sim.now === 0 ? 'The shift has not started.' : behind > 0 ? `${count(behind)} ${units} behind the plan.` : behind < 0 ? `${count(-behind)} ${units} ahead of the plan.` : 'On the plan.'}
+          {sim.now === 0 ? 'The shift has not started.' : behind > 0 ? `${counted(behind)} behind the plan.` : behind < 0 ? `${counted(-behind)} ahead of the plan.` : 'On the plan.'}
         </p>
         <dl className="plant-card-facts">
           {pieces && <div><dt>{product.units[0].toUpperCase()}{product.units.slice(1)} shipped</dt><dd>{count(figures.finished)} of {count(figures.target)} planned, holding {count(pieces.shipped)} {pieces.units}</dd></div>}
           {sim.def.balance && <div><dt>Product shipped</dt><dd>{amount(overview.shipped, sim.def.balance)}</dd></div>}
-          {batches && <div><dt>Batches</dt><dd>{batches.started} tested or waiting: {batches.released} released, {batches.held} held, {batches.reworked} reworked, {batches.rejected} rejected</dd></div>}
+          {batches && <div><dt>Batches</dt><dd>{batches.started} made: {batches.released} released, {batches.held} held for quality, {batches.rejected} rejected{batches.reworked > 0 ? `; ${plural(batches.reworked, 'was', 'were')} reworked` : ''}</dd></div>}
         </dl>
       </section>
 
@@ -79,7 +81,7 @@ export function Overview({ sim, onStation, onPanel, panels }: Props) {
         <dl className="plant-card-facts">
           <div><dt>Availability</dt><dd>{percent(figures.availability)}, {span(figures.downSeconds)} with the line down</dd></div>
           <div><dt>Performance</dt><dd>{percent(figures.performance)} against a {count(sim.def.idealCycleSeconds)} s ideal cycle for one {product.unit}</dd></div>
-          <div><dt>Quality</dt><dd>{percent(figures.quality)}, {figures.firstPass} of {figures.finished} {product.units} right first time</dd></div>
+          <div><dt>Quality</dt><dd>{percent(figures.quality)}, {figures.firstPass} of {figures.finished} {figures.finished === 1 ? product.unit : product.units} right first time</dd></div>
           <div><dt>Mean repair</dt><dd>{figures.meanRepairMinutes === null ? 'No repair closed yet' : `${Math.round(figures.meanRepairMinutes)} min from stop to restart over ${plural(figures.repairs, 'repair', 'repairs')}`}</dd></div>
         </dl>
       </section>

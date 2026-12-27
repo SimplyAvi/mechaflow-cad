@@ -3,8 +3,9 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { dishSoapPlant } from '../plants/dish-soap';
 import { upkeepShift } from '../../test/lemonadeUpkeep';
-import { advance, perform } from '../sim';
+import { advance, createSimulation, perform, ROLES, runUntil, type PlantDefinition } from '../sim';
 import { Overview } from './Overview';
 import PlantView from './PlantView';
 
@@ -58,6 +59,32 @@ describe('the plant overview on screen', () => {
     expect(screen.getByRole('status')).toHaveTextContent('1 thing left open for the next shift (a lock, bypass, hold, permit, pressed emergency stop or spill).');
     expect(within(card('Handover')).getByRole('list', { name: 'Left open' })).toHaveTextContent('holds its work for quality.');
   });
+
+  // Intent: THIS STEP, an overview a newcomer reads right. One drum made is one drum, not one drums.
+  it('names one unit made in the singular', () => {
+    const sim = upkeepShift();
+    expect(runUntil(sim, current => current.finished.length === 1, 3600)).toBe(true);
+    render(<Overview sim={sim} onStation={() => undefined} onPanel={() => undefined} panels={[]} />);
+    expect(card('Output against plan').querySelector('.plant-card-hero')).toHaveTextContent(/^1 drum made of \d+ planned by now$/);
+  });
+
+  // Intent: THIS STEP, requirement 6's rework read on the overview. Seed 14's first batch fails its viscosity and is
+  // reworked; waiting for its second test it is one batch made and held, once reworked, not one held and one reworked.
+  it('counts a reworked batch once among the batches made, and says it was reworked', () => {
+    const sound: PlantDefinition = {
+      ...dishSoapPlant,
+      stations: dishSoapPlant.stations.map(station => ({ ...station, equipment: station.equipment.map(item => ({ ...item, failureModes: [], signals: [], tasks: [] })) })),
+      disturbances: [],
+    };
+    const sim = createSimulation(sound, { seed: 14, simulated: ROLES.filter(role => role !== 'quality') });
+    expect(runUntil(sim, current => current.stations.transfer.status === 'held', 12 * 3600)).toBe(true);
+    expect(perform(sim, 'hana', 'sample', { station: 'transfer' }).ok).toBe(true);
+    advance(sim, sim.now + 45 * 60);
+    expect(perform(sim, 'hana', 'enter-results', { station: 'transfer' }).ok).toBe(true);
+    expect(perform(sim, 'hana', 'rework-batch', { station: 'transfer', reason: 'Viscosity low.' }).ok).toBe(true);
+    render(<Overview sim={sim} onStation={() => undefined} onPanel={() => undefined} panels={[]} />);
+    expect(within(card('Output against plan')).getByText('Batches').nextElementSibling).toHaveTextContent('1 made: 0 released, 1 held for quality, 0 rejected; 1 was reworked');
+  }, 30_000);
 
   // Intent: the next step is shown clearly: each card leads to the list it sums up, and a machine's name to the
   // machine. A list the role does not have gets no button.

@@ -1,8 +1,9 @@
 /* The overview's sentence about the plant and a work order's sentence and steps, read from a car plant shift. */
 import { describe, expect, it } from 'vitest';
+import { upkeepShift } from '../../test/lemonadeUpkeep';
 import { carPlant } from '../plants/car';
-import { advance, createSimulation, pendingSteps, perform, runUntil, type Simulation, type WorkOrder } from '../sim';
-import { orderProgress, situation, stagesOf, stepsFor } from './words';
+import { advance, createSimulation, runUntil } from '../sim';
+import { situation, stepsFor } from './words';
 
 /** A shift with no crew, run to the Respot line's cap wear warning and then stopped by a drilled weld gun servo
  * fault: two work orders open at one station, the planned cap change the older. */
@@ -29,6 +30,13 @@ describe('what is going on', () => {
       headline: 'No station is working: each one is blocked or waiting for parts.',
       lines: ['4 cars made, 60 planned by now.'],
     });
+  });
+
+  // Intent: THIS STEP, words a newcomer reads right: the first drum made is one drum, not one drums.
+  it('names one unit made in the singular while the plant runs', () => {
+    const sim = upkeepShift();
+    expect(runUntil(sim, current => current.finished.length === 1, 3600)).toBe(true);
+    expect(situation(sim).headline).toMatch(/^The plant is running: 1 drum made, \d+ planned by now\.$/);
   });
 
   // Intent: each role sees only what it may (standing direction on roles); an administrator sees no alarms, so is not

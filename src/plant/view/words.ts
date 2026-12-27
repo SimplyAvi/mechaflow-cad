@@ -92,11 +92,14 @@ export function openOrderAt(sim: Simulation, station: string): WorkOrder | undef
   return open.find(order => order.id === sim.stations[station].fault?.workOrder) ?? open[0];
 }
 
+/** The finished units so far, with the product's word for one or many. */
+const madeCount = (sim: Simulation): string => `${sim.finished.length} ${sim.finished.length === 1 ? sim.def.product.unit : sim.def.product.units}`;
+
 /** What is going on in the plant now, the worst first. */
 export function situation(sim: Simulation): Situation {
   const def = sim.def;
   if (sim.now >= def.shiftSeconds) {
-    return { tone: 'over', headline: `The shift is over: ${sim.finished.length} ${def.product.units} made of ${Math.floor(def.shiftSeconds / def.taktSeconds)} planned.`, lines: [] };
+    return { tone: 'over', headline: `The shift is over: ${madeCount(sim)} made of ${Math.floor(def.shiftSeconds / def.taktSeconds)} planned.`, lines: [] };
   }
   const stopped = def.stations
     .map(station => ({ station, run: sim.stations[station.id] }))
@@ -108,13 +111,13 @@ export function situation(sim: Simulation): Situation {
     return {
       tone: 'stopped',
       headline: 'No station is working: each one is blocked or waiting for parts.',
-      lines: [`${sim.finished.length} ${sim.finished.length === 1 ? def.product.unit : def.product.units} made, ${planned} planned by now.`],
+      lines: [`${madeCount(sim)} made, ${planned} planned by now.`],
     };
   }
   if (!stopped.length) {
     return {
       tone: 'running',
-      headline: `The plant is running: ${sim.finished.length} ${def.product.units} made, ${planned} planned by now.`,
+      headline: `The plant is running: ${madeCount(sim)} made, ${planned} planned by now.`,
       lines: sim.workOrders.filter(order => order.state !== 'closed').map(order => `${def.stations.find(station => station.id === order.station)!.name}: ${orderProgress(sim, order)}`),
     };
   }
