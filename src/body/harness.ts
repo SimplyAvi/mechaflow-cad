@@ -67,9 +67,10 @@ function downTo(loop: readonly Vec[], start: number, step: 1 | -1, z: number): V
 }
 
 const PLACES_ALONG = 64;
-/** What a strap over the shoulder lies on: the trunk, and the top of the upper arm where it rounds into the shoulder
- * under the strap's outer edge: its first 27%, down to where the muscle over the shoulder ends. */
-const OVER_THE_SHOULDER: GroupFilter = [...TRUNK, { name: 'upperarm', to: 0.27 }];
+/** What a strap over the shoulder lies on: the trunk, and the upper arm, whose skin rounds into the shoulder under the
+ * strap's outer edge. Only that much of an arm comes under a strap while the arm swings forward and back beside the
+ * trunk, which is every pose an arm takes here; an arm laid across the chest would lift the strap over it. */
+const OVER_THE_SHOULDER: GroupFilter = [...TRUNK, 'upperarm'];
 
 /** A strap over one shoulder: from the back at `backZ`, up over the top of the shoulder and down the front to `frontZ`. */
 export function shoulderStrap(surface: BodySurface, trunk: Trunk, side: BodySide, backZ: number, frontZ: number): StrapRows | null {

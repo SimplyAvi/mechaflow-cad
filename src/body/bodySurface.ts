@@ -150,29 +150,9 @@ export function skinDistance(surface: BodySurface, point: Vec, withinMm = 60): n
   return (insideBody(surface, point) ? -1 : 1) * Math.sqrt(nearest);
 }
 
-/** The groups a cut is taken through, by name: `spine` matches every piece of the spine, `upperarm.L` one group. A name
- * with `to` takes only the near end of its groups: the skin no further along a group's middle line, from its joint, than
- * that share of its length, as the mesh stands. */
-export type GroupFilter = readonly (string | { name: string; to: number })[];
-
-/** Whether each vertex of the skin is in the groups named, by the group that moves it most. */
-function verticesMatching(skin: BodySkin, names: GroupFilter): Uint8Array {
-  // For each group, the share of its length the filter takes: all of it, none, or its near end.
-  const taken = BODY.groups.map(group => names.reduce((most, entry) => {
-    const name = typeof entry === 'string' ? entry : entry.name;
-    return group.name === name || group.name.startsWith(name) ? Math.max(most, typeof entry === 'string' ? Infinity : entry.to) : most;
-  }, -Infinity));
-  const wanted = new Uint8Array(skin.positions.length / 3);
-  for (let i = 0; i < wanted.length; i++) {
-    const g = skin.groups[i * 4]!, share = taken[g]!;
-    if (share === Infinity) { wanted[i] = 1; continue; }
-    if (share === -Infinity) continue;
-    const { pivot, tip } = BODY.groups[g]!, line = sub(tip, pivot);
-    const along = dot(sub([skin.positions[i * 3]!, skin.positions[i * 3 + 1]!, skin.positions[i * 3 + 2]!], pivot), line) / dot(line, line);
-    wanted[i] = along <= share ? 1 : 0;
-  }
-  return wanted;
-}
+/** The groups a cut is taken through, by name: `spine` matches every piece of the spine, `upperarm.L` one group. */
+export type GroupFilter = readonly string[];
+const groupsMatching = (names: GroupFilter): Set<number> => new Set(BODY.groups.flatMap((group, i) => names.some(name => group.name === name || group.name.startsWith(name)) ? [i] : []));
 
 /**
  * Where a flat cut through the body meets the skin: the points at which the plane through `at`, square to `normal`,
@@ -181,11 +161,11 @@ function verticesMatching(skin: BodySkin, names: GroupFilter): Uint8Array {
  * taut line round them.
  */
 export function cutPoints(surface: BodySurface, at: Vec, normal: Vec, groups: GroupFilter): Vec[] {
-  const { skin, positions } = surface, wanted = verticesMatching(skin, groups), out: Vec[] = [];
+  const { skin, positions } = surface, wanted = groupsMatching(groups), out: Vec[] = [];
   const height = (i: number) => (positions[i * 3]! - at[0]) * normal[0] + (positions[i * 3 + 1]! - at[1]) * normal[1] + (positions[i * 3 + 2]! - at[2]) * normal[2];
   for (let t = 0; t < skin.indices.length; t += 3) {
     const ids = [skin.indices[t]!, skin.indices[t + 1]!, skin.indices[t + 2]!];
-    if (!ids.every(i => wanted[i])) continue;
+    if (!ids.every(i => wanted.has(skin.groups[i * 4]!))) continue;
     const heights = ids.map(height);
     for (let k = 0; k < 3; k++) {
       const [i, j] = [ids[k]!, ids[(k + 1) % 3]!], [hi, hj] = [heights[k]!, heights[(k + 1) % 3]!];
