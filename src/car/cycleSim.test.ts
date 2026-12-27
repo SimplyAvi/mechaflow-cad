@@ -101,6 +101,29 @@ describe('the gears follow the rule test drivers use', () => {
     expect(ruleGear(car, map, rule, 5.7, 1)).toBeNull();
     expect(ruleGear(car, map, rule, 5.8, 1)).toBe(1);
   });
+
+  it('keeps every second of all three cycles in 3rd and up at or above the shift-up speed, the rule’s least or a later one', () => {
+    for (const [shiftUpRpm, least] of [[0, 1437.5], [2000, 2000]] as const) {
+      for (const id of ['wltc', 'udds', 'hwfet'] as const) {
+        const seconds = runCycle(car, engine, map, driveCycle(id), gearRule(engine, map, shiftUpRpm)).seconds;
+        const inThirdAndUp = seconds.filter(second => second.gear !== null && second.gear >= 3);
+        expect(inThirdAndUp.length, `${id}, shifting up from ${least} rpm`).toBeGreaterThan(0);
+        expect(Math.min(...inThirdAndUp.map(second => second.rpm)), `${id}, shifting up from ${least} rpm`).toBeGreaterThanOrEqual(least);
+      }
+    }
+  });
+
+  it('turns the engine at the road speed through its gear and the final drive whenever the clutch is home', () => {
+    // data/cars/mf1.json: gears of 3.77, 2.05, 1.37, 1.04, 0.84 and 0.69, a final drive of 4.06 and a 310 mm rolling radius.
+    const ratios = [3.77, 2.05, 1.37, 1.04, 0.84, 0.69];
+    for (const id of ['wltc', 'udds', 'hwfet'] as const) {
+      const inGear = run(id).seconds.filter(second => second.state === 'pulling' || second.state === 'coasting');
+      expect(inGear.length, id).toBeGreaterThan(0);
+      for (const second of inGear) {
+        expect(second.rpm, `${id} at ${second.t} s`).toBeCloseTo(second.speedKmh / 3.6 / 0.31 * ratios[second.gear! - 1]! * 4.06 * 30 / Math.PI, 6);
+      }
+    }
+  });
 });
 
 describe('each second takes the fuel the map gives for what it asks of the engine', () => {
