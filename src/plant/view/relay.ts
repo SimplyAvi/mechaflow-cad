@@ -1,0 +1,150 @@
+/* A work order as a relay between roles, for the repair level: each step from report to restart in the lane of the role
+ * that takes it, who took it and when, what must be true before the restart, and what the stop has cost. A step done
+ * sits in the lane of the person who took it; a step to come sits in the lane of the role that usually takes it. */
+import {
+  anyOf, modeDef, pendingSteps, personOf, ROLES, rolesFor, type JamStage, type PendingStep, type PersonDef, type RepairStage,
+  type RoleId, type Simulation, type WorkOrder, type ActionId,
+} from '../sim';
+import { orderProgress, stagesOf, type Stage } from './words';
+
+/** The plant itself is the first lane: its station reports a stop before any person acts. */
+export type Lane = 'plant' | RoleId;
+type StepId = RepairStage | JamStage;
+
+/** In the order of stagesOf's labels, which this list names one for one. */
+const REPAIR_STEPS: readonly RepairStage[] = ['reported', 'sent', 'on-site', 'locked-out', 'repaired', 'lock-off', 'tested', 'approved'];
+const JAM_STEPS: readonly JamStage[] = ['stopped', 'guard-open', 'cleared', 'guard-shut', 'reset', 'restarted'];
+
+/** The role that usually takes each step: a team leader sends a technician and approves the restart; the technician
+ * does the rest; an operator clears a jam start to finish. */
+const OWNER: Readonly<Record<StepId, Lane>> = {
+  reported: 'plant', sent: 'team-leader', 'on-site': 'maintenance', 'locked-out': 'maintenance', repaired: 'maintenance',
+  'lock-off': 'maintenance', tested: 'maintenance', approved: 'team-leader',
+  stopped: 'plant', 'guard-open': 'operator', cleared: 'operator', 'guard-shut': 'operator', reset: 'operator', restarted: 'operator',
+};
+
+export interface RelayStep {
+  id: StepId;
+  label: string;
+  state: Stage['state'];
+  lane: Lane;
+  /** Who took a step done, and when; a step this repair did not need is done with nobody. */
+  by?: PersonDef;
+  at?: number;
+  /** Who takes a step not yet done: the one person it waits for, or the roles that may take it. */
+  owner: string;
+  /** The open step that waits for a person, for the step under way. */
+  pending?: PendingStep;
+  what: string;
+}
+
+export interface Relay {
+  order: WorkOrder;
+  steps: RelayStep[];
+  /** The plant, then each role a step sits with, in the plant's order of roles. */
+  lanes: Lane[];
+  /** Where the work order has got to, in one sentence. */
+  progress: string;
+}
+
+/** The work order a station's repair level shows: the one that stopped it, else its oldest open one, else its latest. */
+export function repairOrderAt(sim: Simulation, station: string): WorkOrder | undefined {
+  const here = sim.workOrders.filter(order => order.station === station);
+  const stopping = sim.stations[station].fault?.workOrder;
+  return here.find(order => order.id === stopping) ?? here.find(order => order.state !== 'closed') ?? here[here.length - 1];
+}
+
+export function relayOf(sim: Simulation, order: WorkOrder): Relay {
+  const ids = order.kind === 'jam' ? JAM_STEPS : REPAIR_STEPS;
+  const pending = pendingSteps(sim).find(step => step.target.workOrder === order.id && step.action !== 'acknowledge');
+  const technician = order.assignee ? personOf(sim, order.assignee) : undefined;
+  const steps = stagesOf(sim, order).map((stage, index): RelayStep => {
+    const id = ids[index];
+    const what = whatOf(sim, order, id);
+    if (stage.state === 'done') {
+      const entry = [...order.history].reverse().find(candidate => candidate.stage === id);
+      const by = entry?.person ? personOf(sim, entry.person) : undefined;
+      const lane = by?.role ?? OWNER[id];
+      return { id, label: stage.label, state: 'done', lane, by, at: entry?.at, owner: by?.name ?? (lane === 'plant' ? 'The station' : 'Not needed'), what };
+    }
+    const usual = OWNER[id];
+    if (stage.state === 'current' && pending) {
+      const person = pending.person ? personOf(sim, pending.person) : undefined;
+      const lane = person?.role ?? (usual !== 'plant' && pending.roles.includes(usual) ? usual : pending.roles[0]);
+      return { id, label: stage.label, state: 'current', lane, owner: person?.name ?? anyOf(pending.roles), pending, what };
+    }
+    const named = usual === 'maintenance' && technician;
+    return { id, label: stage.label, state: stage.state, lane: usual, owner: named ? technician.name : ownerWords(id, usual), what };
+  });
+  const used = new Set(steps.map(step => step.lane));
+  return { order, steps, lanes: (['plant', ...ROLES] as const).filter(lane => used.has(lane)), progress: orderProgress(sim, order) };
+}
+
+/** The action that takes a step, where any of several roles may take it. */
+const STEP_ACTION: Partial<Record<StepId, ActionId>> = {
+  sent: 'dispatch', approved: 'approve-restart', restarted: 'restart',
+  'guard-open': 'clear-jam', cleared: 'clear-jam', 'guard-shut': 'clear-jam', reset: 'clear-jam',
+};
+
+const ownerWords = (id: StepId, lane: Lane): string => {
+  if (lane === 'plant') return 'The station';
+  const action = STEP_ACTION[id];
+  return anyOf(action ? rolesFor(action) : [lane]);
+};
+
+function whatOf(sim: Simulation, order: WorkOrder, id: StepId): string {
+  const mode = modeDef(sim, order.station, order.equipment, order.mode);
+  switch (id) {
+    case 'reported': return order.kind === 'predictive'
+      ? 'A wear reading passed its warning level and asked for this repair while the station still runs.'
+      : 'The station stopped and raised its alarm, and the work order went out.';
+    case 'sent': return 'A team leader or supervisor sends a free technician, or a technician takes the job.';
+    case 'on-site': return 'The technician walks to the station.';
+    case 'locked-out': return mode.repair.lockout === false
+      ? 'This repair needs no lockout; the technician may lock out anyway.'
+      : 'The technician puts their own lock and tag on the cell\'s energy and tries to start it, to prove nothing can move.';
+    case 'repaired': return `${mode.repair.steps.join('; ')} (${mode.repair.minutes} min).`;
+    case 'lock-off': return 'Each person takes their own lock off, once tools are out and everyone is clear.';
+    case 'tested': return 'A test cycle at slow speed, under power, shows it works.';
+    case 'approved': return 'A team leader or supervisor checks every sign-off and approves the restart.';
+    case 'stopped': return 'The cell stopped on the jam and raised its alarm.';
+    case 'guard-open': return 'An operator opens the guard, which stops the cell\'s machines before a hand goes in.';
+    case 'cleared': return `The jam is cleared with the machines stopped (${mode.repair.minutes} min).`;
+    case 'guard-shut': return 'The guard is shut once hands and tools are out.';
+    case 'reset': return 'The safety stop is reset at the cell; the cell does not start by itself.';
+    case 'restarted': return 'The cell is restarted from its panel.';
+  }
+}
+
+export interface SignOff { label: string; met: boolean }
+
+/** What must be true before the station runs again, as the restart checks it (actions.ts). A closed work order met
+ * them all when it closed. */
+export function signOffsOf(sim: Simulation, order: WorkOrder): SignOff[] {
+  const run = sim.stations[order.station];
+  const closed = order.state === 'closed';
+  const met = (value: boolean): boolean => closed || value;
+  if (order.kind === 'jam') {
+    return [
+      { label: 'Jam cleared', met: met(order.state === 'repaired') },
+      { label: 'Guard shut', met: met(!run.guardOpen) },
+      { label: 'Safety stop reset', met: met(!run.safetyLatched) },
+    ];
+  }
+  const untested = sim.workOrders.some(other => other !== order && other.station === order.station && other.kind !== 'jam' && other.state === 'repaired');
+  return [
+    { label: 'Repair done', met: met(order.state === 'repaired' || order.state === 'verified') },
+    { label: 'Every lock off the cell', met: met(!run.locks.length) },
+    { label: 'Test cycle run at slow speed', met: met(order.state === 'verified') },
+    { label: 'Guard closed', met: met(!run.guardOpen) },
+    { label: 'No other repair here waiting for its test', met: met(!untested) },
+  ];
+}
+
+/** How long the station has been stopped for this work, and how many of its cycles that time would have run. */
+export function stopOf(sim: Simulation, order: WorkOrder): { seconds: number; cycles: number } | null {
+  if (order.stoppedAt === null) return null;
+  const seconds = (order.closedAt ?? sim.now) - order.stoppedAt;
+  const cycle = sim.def.stations.find(station => station.id === order.station)!.cycleSeconds;
+  return { seconds, cycles: Math.floor(seconds / cycle) };
+}
