@@ -19,6 +19,9 @@
   height: 100dvh;
   min-height: 480px;
   display: grid;
+  /* One column the window's width: an auto column would grow to the header's one-line width, so below about 1,080 px
+     the header, toolbar and strip would run past the window's right edge and cut off the next step. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto auto minmax(0, 1fr);
   background: var(--plant-canvas);
   color: var(--plant-ink);
