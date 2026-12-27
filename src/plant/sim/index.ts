@@ -18,3 +18,4 @@ export type { AssuranceDef, BatchCheckDef, BatchQc, BatchQualityDef, BatchStatus
 export { advice, brokenRules, checkOf, deliveries, failedChecks, genealogy, heldBatch, reworkPlan, RULES, spreadOf, standardError, traceCode, within, type Genealogy, type Trace } from './quality';
 export { hazardsOf, kitFor, permitDefFor, permitFor, openPermit, readingNow, readingKey, tripApproval, zoneOf } from './safety';
 export { partsAt, reaches } from './parts';
+export { plantOverview, type MachineDowntime, type MeterReading, type OpenItem, type Overview, type PieceOutput, type SpareLevel } from './overview';

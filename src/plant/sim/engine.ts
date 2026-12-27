@@ -9,6 +9,7 @@ import { bypassEnd, readingsEvent, scheduleReadings } from './safety';
 import { chartEvent, openBatchQc, scheduleChart } from './quality';
 import { checkFlowsheet } from './flowsheet';
 import { measureUnits, type BufferDef, type EquipmentDef, type FailureModeDef, type Measure, type PhaseDef, type PlantDefinition, type RoleId, type Seconds, type SignalDef, type SourceDef, type StationDef, type StationInput } from './model';
+import { checkMeters } from './overview';
 import { checkParts } from './parts';
 import { seeded } from './random';
 import { checkAssurance } from './assurance-check';
@@ -55,7 +56,7 @@ export function checkDefinition(def: PlantDefinition): string[] {
     for (const station of disturbance.stations) if (!stations.has(station)) problems.push(`Disturbance ${disturbance.id} names station "${station}", which the plant does not have.`);
     if (!(disturbance.everyHours > 0)) problems.push(`Disturbance ${disturbance.id} needs a mean time between two of them.`);
   }
-  problems.push(...checkBalance(def), ...checkMachines(def), ...checkParts(def), ...checkFlowsheet(def), ...checkAssurance(def));
+  problems.push(...checkBalance(def), ...checkMachines(def), ...checkParts(def), ...checkMeters(def), ...checkFlowsheet(def), ...checkAssurance(def));
   return problems;
 }
 

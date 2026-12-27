@@ -444,6 +444,15 @@ export interface DataSheet {
   hazards: Fact[];
 }
 
+/** A meter on a supply: it reads what the stations have taken from a buffer or, for a ledger nothing draws from such
+ * as water sent to the sewer, what the buffer holds. */
+export interface MeterDef {
+  id: string;
+  name: string;
+  buffer: string;
+  reads?: 'taken' | 'held';
+}
+
 /** One step in making a part: the station that does it and the process it does there, by its id on the product's
  * list of processes. */
 export interface PartStep {
@@ -515,8 +524,9 @@ export interface PlantDefinition {
   /** What the plant makes, in one sentence for someone who has never seen it. */
   summary: string;
   /** `piece` names the unit people buy when the plant ships it packed, such as a bottle on a pallet: the station
-   * whose output is one piece. Every packed unit then carries how many pieces it holds. */
-  product: { name: string; unit: string; units: string; measure: Measure; piece?: { station: string; unit: string; units: string } };
+   * whose output is one piece. Every packed unit then carries how many pieces it holds; `perUnit` is how many a
+   * finished unit holds, which turns the plan into pieces. */
+  product: { name: string; unit: string; units: string; measure: Measure; piece?: { station: string; unit: string; units: string; perUnit?: number } };
   /** The measure the plant's material is balanced in. When set, a counted unit carries how much of that material it
    * was made from (a bottle its fill), so the balance follows material through counted units to the end of the line. */
   balance?: 'litre' | 'kilogram';
@@ -551,4 +561,7 @@ export interface PlantDefinition {
   assurance?: AssuranceDef;
   /** How each part of the product is made or delivered, and where it is fitted. */
   parts?: PartRoute[];
+  /** What the plant meters of its water, fuel and other supplies, for the overview. Electricity is metered from the
+   * stations' drives without one. */
+  meters?: MeterDef[];
 }
