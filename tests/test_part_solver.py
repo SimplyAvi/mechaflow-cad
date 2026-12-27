@@ -561,7 +561,7 @@ def slow_first_launch(folder: Path, command: str) -> str:
 
 @needs_solvers
 def test_a_solve_after_a_slow_first_launch_names_the_real_versions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The bug fixed: a version read cut off by a slow first launch was kept, so every later solve said unknown."""
+    """A version read cut off by a slow first launch is not kept, so a later solve names the real versions, never unknown."""
     folder = tmp_path / "bin"
     folder.mkdir()
     calculix = next(command for command in ("ccx", "calculix") if shutil.which(command))
