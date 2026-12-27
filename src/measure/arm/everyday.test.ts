@@ -89,6 +89,12 @@ describe('a part pressing into the body', () => {
     expect(findings([pointPart('battery', 'Battery', along(vertex(back), normal(back), 10))]).filter(item => item.check === 'presses')).toEqual([]);
   });
 
+  // A bug fixed: a part deeper than skin is first looked for read as that search's 40 mm, however deep it was.
+  it('reads the whole depth of a part deep in the body', () => {
+    const deep = findings([pointPart('battery', 'Battery', along(vertex(back), normal(back), -60))]).filter(item => item.check === 'presses');
+    expect(deep[0]).toMatchObject({ partId: 'battery', fails: true, mm: expect.closeTo(60, 0) });
+  });
+
   it('leaves the palm hook where it is, unjudged', () => {
     const hook = pointPart('palm-hook', 'Palm hook', along(vertex(back), normal(back), -15), { leftAsIs: 'It stays exactly where the study put it.' });
     expect(findings([hook]).filter(item => item.partId === 'palm-hook')).toEqual([]);

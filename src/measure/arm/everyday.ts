@@ -237,6 +237,8 @@ const judged = (parts: readonly WornPart[]) => parts.filter(part => !part.leftAs
 /** Webbing, and the stop button's cable tied along a strap, lie on the skin and go with it as it moves; carried rigidly
  * they would seem to press wherever the skin moves under them, so they are not judged for pressing. */
 const LIES_ON_SKIN = (part: WornPart) => part.paddingMm > 0 || part.id === 'stop-cable';
+/** How far inside the body a hard part's point is looked for skin from: past the upper arm's thickness. */
+const DEEP_MM = 150;
 
 /** Where each part presses into the skin past its padding, other than where it is worn. */
 function pressesIn(prep: Prepared, pose: EverydayPose, surface: BodySurface): Finding[] {
@@ -248,7 +250,9 @@ function pressesIn(prep: Prepared, pose: EverydayPose, surface: BodySurface): Fi
     let worst = SLACK_MM, against = '';
     for (const point of points) {
       if (!insideBody(surface, point)) continue;
-      const near = skinNearest(surface, point, 40);
+      // Most points inside are near the skin, so they are looked for close by first; one past that is found where it is,
+      // so its depth is read whole rather than as the search's own reach.
+      const close = skinNearest(surface, point, 40), near = close.group >= 0 ? close : skinNearest(surface, point, DEEP_MM);
       if (near.group >= 0 && rests.has(near.group)) continue;
       const depth = -near.distanceMm - part.paddingMm;
       if (depth > worst) { worst = depth; against = groupWords(near.group, prep.side); }
