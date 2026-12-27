@@ -518,7 +518,8 @@ const engineSheetNarrow: Step = {
       await expect(assemblies.getByRole('columnheader')).toHaveText(['Assembly', 'Lines', 'Pieces', /^Mass/]);
       // Whole inside the window counts what the table's frame cuts off, so a column that runs past the frame fails here.
       for (const row of await assemblies.getByRole('row').all()) {
-        await row.scrollIntoViewIfNeeded();
+        // Centered, because a row brought only to the page's edge can lose a fraction of a pixel of its height there.
+        await row.evaluate((found) => found.scrollIntoView({ block: 'center' }));
         const cells = await row.getByRole('columnheader').or(row.getByRole('rowheader')).or(row.getByRole('cell')).all();
         expect(cells).toHaveLength(4);
         for (const cell of cells) await expect(cell).toBeInViewport({ ratio: 1 });
