@@ -223,10 +223,14 @@ export function chartEvent(sim: Simulation): void {
 export function adjustProcess(sim: Simulation, person: PersonDef): Outcome {
   const chart = sim.def.assurance?.chart;
   if (!chart) return no('this plant keeps no chart to adjust against.');
-  if (Math.abs(sim.quality.chartOffset) < 0.05 * spreadOf(sim, chart)) return no('the mean is on target; there is nothing to adjust.');
+  const alarms = sim.alarms.filter(item => item.station === chart.station && item.kind === 'warning' && item.active && item.text.startsWith(chart.name));
+  const on = Math.abs(sim.quality.chartOffset) < 0.1 * standardError(chart);
+  if (on && !alarms.length) return no('the mean is on target; there is nothing to adjust.');
   const was = sim.quality.chartOffset;
   sim.quality.chartOffset = 0;
-  for (const alarm of sim.alarms.filter(item => item.station === chart.station && item.kind === 'warning' && item.active && item.text.startsWith(chart.name))) clearAlarm(sim, alarm);
+  for (const alarm of alarms) clearAlarm(sim, alarm);
+  // A rule that breaks on a mean that is on target is a false signal, which the chart gives about once a shift.
+  if (on) return { ok: true, text: `checked the filling heads at ${stationDef(sim, chart.station).name}: the mean is on target, so the signal was a false one and nothing needed adjusting.` };
   return { ok: true, text: `adjusted the fill at ${stationDef(sim, chart.station).name}: the mean was ${was >= 0 ? '+' : ''}${was.toFixed(2)} ${chart.unit} off and is on target again.` };
 }
 

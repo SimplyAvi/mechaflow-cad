@@ -15,7 +15,7 @@ export const buffers: BufferDef[] = [
   { id: 'bund-caustic', name: 'Bund of the caustic tank', capacity: LEDGER, measure: 'kilogram', kind: 'storage', area: 'receiving' },
 ];
 
-const FILL_SIGNAL = 'filling-heads/standard-deviation-of-fill-weight-over-the-last-60-bottles';
+const FILL_SIGNAL = 'filling-heads/nozzle-valve-seal-wear';
 
 export const assurance: AssuranceDef = {
   startDate: '2027-01-04',
@@ -96,7 +96,7 @@ const readings: Record<string, ReadingDef[]> = {
   reactor: [{
     id: 'tt-311b', name: 'R-311 temperature', unit: '°C',
     of: { kind: 'temperature', startC: 25, riseC: 18, phase: 'dose-acid', cooledShare: 0.45, coolWith: 'chiller' },
-    high: 35, highHigh: 40, upset: { name: 'Loss of cooling while the acid is dosed', perMinute: 2 },
+    high: 35, highHigh: 40, upset: { name: 'Loss of cooling while the acid is dosed', perMinute: 2 }, restartBy: 'supervisor',
     basis: cite('hse-reaction', 'The controller slows the acid above 35 °C and an independent sensor trips it at 40 °C; the premix warms about 18 K without cooling and 45% of that with it (estimate).'),
   }],
 };

@@ -2,7 +2,7 @@
  * chart that watches a measured weight, how a unit is coded, the zones an emergency stop reaches, the readings that
  * trip a station, the hazards and protective equipment of a station, and the work that needs a permit. The layer's
  * checks and actions (quality.ts, safety.ts) read it; nothing here names a product. */
-import type { Basis, Seconds } from './model';
+import type { Basis, RoleId, Seconds } from './model';
 
 /** One test of a batch, with the limits it must stay inside. */
 export interface BatchCheckDef {
@@ -79,6 +79,8 @@ export interface ReadingDef {
   highHigh: number;
   /** A fault a drill can start that pushes the reading up: a valve that passes, a loss of cooling. */
   upset?: { name: string; perMinute: number };
+  /** The role that restarts the station after it trips on this reading, where it is not an operator's call. */
+  restartBy?: RoleId;
   basis: Basis;
 }
 

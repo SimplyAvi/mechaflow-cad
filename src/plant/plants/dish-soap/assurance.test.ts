@@ -1,0 +1,233 @@
+/* The dish soap plant's quality, safety and roles, through the engine: a batch is sampled, tested and released,
+ * reworked or rejected before the filler may have it; a chart watches the fill weight; a bottle's code leads back to
+ * its batch and the deliveries in it; emergency stops, lockout, protective equipment, trips, spills, permits and
+ * bypasses need the person and the order the design gives (docs/dish-soap-plant.md, "Quality specification and
+ * checks", "Safety" and "People in the loop"). Expected values are the design's own, typed here. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  advance, brokenRules, checkDefinition, createSimulation, deliveries, heldBatch, level, materialBalance, perform, ROLES, runUntil, traceCode,
+  type BatchCheckDef, type PlantDefinition, type RoleId, type Simulation,
+} from '../../sim';
+import { dishSoapPlant } from './index';
+
+const SHIFT = 12 * 3600;
+/** The mixer's first batch has gone through the filter and waits in quarantine at this time (seconds from the shift start). */
+const HELD_AT = 11200;
+
+/** Everyone but these roles is played by the simulation, so a test plays them. */
+const everyoneBut = (...roles: RoleId[]): RoleId[] => ROLES.filter(role => !roles.includes(role));
+
+/** The plant with machines that neither wear nor break, so a shift's counts follow the recipe alone. */
+const sound: PlantDefinition = {
+  ...dishSoapPlant,
+  stations: dishSoapPlant.stations.map(station => ({ ...station, equipment: station.equipment.map(item => ({ ...item, failureModes: [], signals: [], tasks: [] })) })),
+  disturbances: [],
+};
+
+/** Seeds found by searching the first batch's draws: of seed 1 it is in specification in every test; of seed 14 it is
+ * outside the viscosity limits alone, which a correction can put right. */
+const IN_SPEC = 1;
+const THIN = 14;
+
+const withBatchChecks = (plant: PlantDefinition, change: (check: BatchCheckDef) => Partial<BatchCheckDef>): PlantDefinition => ({
+  ...plant,
+  assurance: { ...plant.assurance!, batch: { ...plant.assurance!.batch!, checks: plant.assurance!.batch!.checks.map(check => ({ ...check, ...change(check) })) } },
+});
+
+function heldAt(plant: PlantDefinition, seed: number, simulated = everyoneBut('quality')): Simulation {
+  const sim = createSimulation(plant, { seed, simulated });
+  advance(sim, HELD_AT);
+  expect(sim.stations.transfer.status).toBe('held');
+  return sim;
+}
+
+/** Quality draws the sample, the laboratory takes its time and quality enters the results. */
+function tested(sim: Simulation): void {
+  expect(perform(sim, 'hana', 'sample', { station: 'transfer' }).ok).toBe(true);
+  advance(sim, sim.now + 45 * 60);
+  expect(perform(sim, 'hana', 'enter-results', { station: 'transfer' }).ok).toBe(true);
+}
+
+describe('the soap plant\'s definition of quality and safety', () => {
+  // Intent: the plant is accepted by the layer's check with its tests, chart, stops, spills and permits in it.
+  it('is a definition the layer accepts', () => {
+    expect(checkDefinition(dishSoapPlant)).toEqual([]);
+    expect(dishSoapPlant.assurance!.batch!.checks.map(check => check.id)).toEqual(['viscosity', 'ph', 'active', 'salt', 'colour', 'microbes']);
+  });
+});
+
+describe('a batch waiting for its tests', () => {
+  // Intent: "only a released batch reaches the filler": nobody may release a batch unseen, and the filler gets
+  // nothing until quality has entered passing results and released it.
+  it('is released only after a sample and passing results, and only by quality', () => {
+    const sim = heldAt(sound, IN_SPEC);
+    expect(sim.quality.batches['Batch 0001']).toMatchObject({ status: 'quarantined', rounds: 0 });
+    const before = sim.stations.filler.made;
+    expect(perform(sim, 'ines', 'release-hold', { station: 'transfer' })).toEqual({ ok: false, reason: 'an operator may not release held work; ask a quality inspector.' });
+    expect(perform(sim, 'hana', 'release-hold', { station: 'transfer' })).toEqual({ ok: false, reason: 'Batch 0001 has not been sampled; take a sample first.' });
+    expect(perform(sim, 'hana', 'sample', { station: 'transfer' }).ok).toBe(true);
+    expect(perform(sim, 'hana', 'sample', { station: 'transfer' })).toEqual({ ok: false, reason: 'Batch 0001 is in the laboratory already.' });
+    expect(perform(sim, 'hana', 'release-hold', { station: 'transfer' })).toEqual({ ok: false, reason: 'Batch 0001 waits for the laboratory\'s results; it cannot be released unseen.' });
+    advance(sim, sim.now + 30 * 60);
+    expect(perform(sim, 'hana', 'enter-results', { station: 'transfer' })).toEqual({ ok: false, reason: 'the laboratory needs 15 more minutes for S-001.' });
+    advance(sim, sim.now + 15 * 60);
+    expect(perform(sim, 'hana', 'enter-results', { station: 'transfer' }).ok).toBe(true);
+    expect(sim.stations.transfer.status).toBe('held');
+    expect(sim.stations.filler.made).toBe(before);
+
+    expect(perform(sim, 'hana', 'release-hold', { station: 'transfer' }).ok).toBe(true);
+    expect(sim.quality.batches['Batch 0001']).toMatchObject({ status: 'released', decided: { action: 'release', by: 'hana' } });
+    expect(sim.buffers.holding.units.some(unit => unit.name === 'Batch 0001')).toBe(true);
+    expect(runUntil(sim, now => now.stations.filler.made > before, SHIFT)).toBe(true);
+  });
+
+  // Intent: every batch the filler takes was released, over a whole shift in which the first batch needed a rework.
+  it('never lets the filler take a batch quality has not released', () => {
+    const sim = createSimulation(sound, { seed: THIN });
+    advance(sim, SHIFT);
+    const seen = new Set<string>();
+    for (const id of ['holding', 'filler-bowl']) for (const unit of sim.buffers[id].units) seen.add(unit.name);
+    for (const batch of sim.batches.filter(item => item.station === 'filler-feed')) seen.add(batch.made ?? '');
+    for (const name of seen) {
+      if (name) expect(sim.quality.batches[name]?.status, `${name} reached the filler`).toBe('released');
+    }
+    expect(sim.stations.filler.made).toBeGreaterThan(0);
+  });
+
+  // Intent: a batch outside a limit is never released; it is corrected with a measured addition that comes out of the
+  // brine tank, sampled again and then released, and the balance still closes.
+  it('is reworked when a result is outside its limits, the addition taken from the brine tank, and tested again', () => {
+    const sim = heldAt(sound, THIN);
+    const unit = sim.stations.transfer.out.find(item => !item.side)!.unit;
+    const kilograms = unit.quantity;
+    tested(sim);
+    expect(sim.quality.batches['Batch 0001'].results!.filter(result => result.verdict === 'fail').map(result => result.check)).toEqual(['viscosity']);
+    expect(perform(sim, 'hana', 'release-hold', { station: 'transfer' })).toEqual({ ok: false, reason: 'Batch 0001 failed viscosity; rework or reject it. A failed batch is never released.' });
+    expect(perform(sim, 'hana', 'rework-batch', { station: 'transfer', reason: 'Viscosity low.' }).ok).toBe(true);
+    expect(unit.quantity).toBeCloseTo(kilograms + 40, 6);
+    expect(sim.quality.batches['Batch 0001']).toMatchObject({ status: 'quarantined', rounds: 1 });
+    expect(sim.stations.transfer.status).toBe('held');
+    tested(sim);
+    expect(sim.quality.batches['Batch 0001'].results!.every(result => result.verdict === 'pass')).toBe(true);
+    expect(perform(sim, 'hana', 'release-hold', { station: 'transfer' }).ok).toBe(true);
+    expect(Math.abs(materialBalance(sim)!.unaccounted)).toBeLessThan(0.001);
+  });
+
+  // Intent: a contaminated batch cannot be corrected: rework is refused and the batch goes to disposal whole, so no
+  // kilogram of it reaches the filler and the balance still closes.
+  it('is rejected, not reworked, when it fails the microbial count', () => {
+    const contaminated = withBatchChecks(sound, check => (check.id === 'microbes' ? { mean: 140, sd: 0 } : {}));
+    const sim = heldAt(contaminated, IN_SPEC);
+    const kilograms = sim.stations.transfer.out.find(item => !item.side)!.unit.quantity;
+    tested(sim);
+    expect(perform(sim, 'hana', 'rework-batch', { station: 'transfer' })).toEqual({ ok: false, reason: 'Microbial count cannot be corrected: reject the batch.' });
+    expect(perform(sim, 'hana', 'reject-batch', { station: 'transfer', reason: '140 CFU/g, over the 100 limit.' }).ok).toBe(true);
+    expect(level(sim, 'off-spec')).toBeCloseTo(kilograms, 6);
+    expect(sim.quality.batches['Batch 0001'].decided).toMatchObject({ action: 'reject', by: 'hana' });
+    expect(sim.stations.transfer.held).toBe(false);
+    expect(heldBatch(sim, 'transfer')).toBeUndefined();
+    expect(Math.abs(materialBalance(sim)!.unaccounted)).toBeLessThan(0.001);
+  });
+
+  // Intent: a good batch is released, not rejected, and each decision is quality's alone (least privilege).
+  it('refuses a rejection of a good batch, and a decision by anyone but quality, with the reason', () => {
+    const sim = heldAt(sound, IN_SPEC);
+    tested(sim);
+    expect(perform(sim, 'hana', 'reject-batch', { station: 'transfer' })).toEqual({ ok: false, reason: 'Batch 0001 passed every test: a good batch is released, not rejected.' });
+    expect(perform(sim, 'owen', 'reject-batch', { station: 'transfer' })).toEqual({ ok: false, reason: 'a shift supervisor may not reject a batch; ask a quality inspector.' });
+    expect(perform(sim, 'ines', 'sample', { station: 'transfer' })).toEqual({ ok: false, reason: 'an operator may not draw a batch sample; ask a quality inspector.' });
+    expect(perform(sim, 'lucia', 'rework-batch', { station: 'transfer' })).toEqual({ ok: false, reason: 'a plant engineer may not send a batch for rework; ask a quality inspector.' });
+  });
+
+  // Intent: the simulated inspector takes every step and keeps the plant running; each step is recorded with who did it.
+  it('is sampled, tested and decided by the simulated inspector, each step logged with who did it', () => {
+    const sim = createSimulation(sound, { seed: THIN });
+    advance(sim, 6 * 3600);
+    const first = sim.quality.batches['Batch 0001'];
+    expect(first.sample).toMatchObject({ by: 'hana' });
+    expect(first.enteredBy).toBe('hana');
+    expect(first.rounds).toBe(1);
+    expect(first.status).toBe('released');
+    const mine = sim.log.filter(entry => entry.person === 'hana').map(entry => entry.text);
+    for (const words of ['drew sample', 'entered the results', 'sent Batch 0001 for rework', 'released Batch 0001']) expect(mine.some(text => text.includes(words)), words).toBe(true);
+  });
+});
+
+describe('the fill weight chart', () => {
+  // Intent: the Western Electric rules of docs/dish-soap-plant.md, "Fill weight control chart", each break named.
+  // The standard error is 1.7 g over the root of five bottles, 0.76 g.
+  const se = 1.7 / Math.sqrt(5);
+  it('finds each rule\'s break and none in a mean that is in control', () => {
+    expect(brokenRules([520.2, 519.5, 520.4, 519.9], 520, se)).toEqual([]);
+    expect(brokenRules([520, 520, 520, 520.1, 523], 520, se)).toEqual(['beyond-3']);
+    expect(brokenRules([520, 520, 521.7, 520, 521.6], 520, se)).toEqual(['two-of-three']);
+    expect(brokenRules([519.5, 520.9, 520.8, 521, 520.9], 520, se)).toEqual(['four-of-five']);
+    expect(brokenRules([520.3, 520.2, 520.4, 520.1, 520.5, 520.2, 520.3, 520.1], 520, se)).toEqual(['eight-one-side']);
+    expect(brokenRules([519.8, 519.6, 520.2, 519.7, 519.9, 519.8, 519.7, 519.9], 520, se)).toEqual([]);
+  });
+
+  // Intent: the filler's mean drifts until an operator adjusts it; the chart takes a subgroup every five minutes while
+  // the filler works, raises an alarm naming the rule that broke, and the adjustment brings the mean back.
+  it('raises an alarm when the fill weight drifts, and an operator\'s adjustment brings it back', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator') });
+    advance(sim, 3 * 3600);
+    const points = sim.quality.chart;
+    expect(points.length).toBeGreaterThan(20);
+    expect(points.every((point, index) => index === 0 || point.at - points[index - 1].at >= 300)).toBe(true);
+    const alarm = sim.alarms.find(candidate => candidate.station === 'filler' && candidate.text.startsWith('Fill weight chart'))!;
+    expect(alarm).toBeDefined();
+    expect(alarm.active).toBe(true);
+    expect(sim.quality.chartOffset).toBeGreaterThan(1);
+    expect(perform(sim, 'owen', 'adjust-process', { station: 'filler' })).toEqual({ ok: false, reason: 'a shift supervisor may not adjust the process; ask an operator or team leader.' });
+    expect(perform(sim, 'kofi', 'adjust-process', { station: 'filler' }).ok).toBe(true);
+    expect(sim.quality.chartOffset).toBe(0);
+    expect(alarm.active).toBe(false);
+    expect(perform(sim, 'kofi', 'adjust-process', { station: 'filler' })).toEqual({ ok: false, reason: 'the mean is on target; there is nothing to adjust.' });
+  });
+
+  // Intent: the simulation replays: the same seed draws the same subgroup means.
+  it('draws the same chart for the same seed', () => {
+    const a = createSimulation(sound, { seed: 3 });
+    const b = createSimulation(sound, { seed: 3 });
+    advance(a, 3600);
+    advance(b, 3600);
+    expect(a.quality.chart).toEqual(b.quality.chart);
+  });
+});
+
+describe('traceability from a bottle', () => {
+  let day: Simulation;
+  beforeAll(() => {
+    day = createSimulation(sound, { seed: IN_SPEC });
+    advance(day, SHIFT);
+  }, 30_000);
+
+  // Intent: a code printed on a bottle names its lot and dates, and from it quality can trace the batch, the tests it
+  // passed, the deliveries that went in, and the pallets that hold its bottles.
+  it('leads from the code on a bottle to its batch, the tests it passed, its raw material deliveries and its pallets', () => {
+    const trace = traceCode(day, 'L0002 2027-01-04 BB 2030-01-04')!;
+    expect(trace.lot).toBe('Batch 0002');
+    expect(trace.qc).toMatchObject({ status: 'released', decided: { action: 'release' } });
+    expect(trace.bottles).toBeGreaterThan(1000);
+    const raw = new Map<string, number>();
+    for (const item of deliveries(trace.tree)) raw.set(item.lot.replace(/ \d+$/, ''), (raw.get(item.lot.replace(/ \d+$/, '')) ?? 0) + item.quantity);
+    // The design's recipe: 1,200 kg of SLES paste and 500 kg of CAPB in the mixer, 1,200 kg of LABSA in the premix
+    // that batch took, found through the reactor's own batch. The first batch took the shift's opening premix, so
+    // it is traced no further.
+    expect(raw.get('SLES 70% paste')).toBeCloseTo(1200, 6);
+    expect(raw.get('CAPB 30%')).toBeCloseTo(500, 6);
+    expect(raw.get('LABSA 96%')).toBeCloseTo(1200, 6);
+    expect(trace.pallets.length).toBeGreaterThan(0);
+    expect(trace.pallets.reduce((sum, pallet) => sum + pallet.bottles, 0)).toBeLessThanOrEqual(trace.bottles);
+  });
+
+  // Intent: the stock the shift started with is lot 0000, made the day before, and a trace of it stops there; a code
+  // nobody printed leads nowhere.
+  it('codes the opening stock as lot 0000 from the day before, and finds nothing for a code that was never printed', () => {
+    expect(Object.keys(day.quality.codes).slice(0, 2).map(code => code.split(' ')[0])).toEqual(['L0000', 'L0001']);
+    const opening = traceCode(day, 'L0000 2027-01-03 BB 2030-01-03')!;
+    expect(opening.tree.from).toEqual([]);
+    expect(opening.qc).toBeUndefined();
+    expect(traceCode(day, 'L9999 2027-01-04 BB 2030-01-04')).toBeNull();
+  });
+});

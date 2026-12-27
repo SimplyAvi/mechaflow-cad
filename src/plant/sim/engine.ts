@@ -936,11 +936,13 @@ function makeUnits(sim: Simulation, def: StationDef, inputs: Unit[], material: n
 /** The text printed on a unit: its lot, the day it was made and the day it is best before. */
 function codeFor(sim: Simulation, codes: CodingDef, lot: string | undefined): string {
   const start = new Date(`${sim.def.assurance?.startDate ?? '2027-01-04'}T00:00:00Z`);
-  const made = new Date(start.getTime() + Math.floor(sim.now / 86400) * 86400_000);
+  // What the shift started with was made before it: it takes lot 0000 and the day before, and a trace stops there.
+  const madeHere = sim.batches.some(candidate => candidate.made === lot);
+  const made = new Date(start.getTime() + (madeHere ? Math.floor(sim.now / 86400) : -1) * 86400_000);
   const before = new Date(made);
   before.setUTCMonth(before.getUTCMonth() + codes.shelfLifeMonths);
   const day = (date: Date): string => date.toISOString().slice(0, 10);
-  const number = lot?.match(/(\d+)$/)?.[1] ?? '0000';
+  const number = madeHere ? lot?.match(/(\d+)$/)?.[1] ?? '0000' : '0000';
   const text = `${codes.prefix}${number} ${day(made)} BB ${day(before)}`;
   const known = (sim.quality.codes[text] ??= { lot: lot ?? '', first: sim.now, count: 0 });
   known.count += 1;

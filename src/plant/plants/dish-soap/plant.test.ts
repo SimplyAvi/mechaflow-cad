@@ -223,7 +223,12 @@ describe('one batch from the mixer to a pallet', () => {
   // Intent: a batch goes through its quality hold, the filter, holding, filling and packing to a pallet, and by the
   // design's roles quality alone releases it. Until then it waits in its holding tank and the filler gets none of it.
   it('holds the filtered batch until quality releases it, then fills and packs it onto a pallet', () => {
-    const sim = createSimulation(emptyHolding, { seed: 1, simulated: everyoneBut('quality') });
+    // A batch that is exactly on target in every test, so this journey is about the steps and not about a failed result.
+    const onTarget: PlantDefinition = {
+      ...emptyHolding,
+      assurance: { ...emptyHolding.assurance!, batch: { ...emptyHolding.assurance!.batch!, checks: emptyHolding.assurance!.batch!.checks.map(check => ({ ...check, sd: 0 })) } },
+    };
+    const sim = createSimulation(onTarget, { seed: 1, simulated: everyoneBut('quality') });
     advance(sim, 11100);
     expect(batchesOf(sim, 'transfer')[0]).toMatchObject({ startedAt: 9300, endedAt: 11100, made: 'Batch 0001' });
     expect(sim.stations.transfer.status).toBe('held');
@@ -237,6 +242,11 @@ describe('one batch from the mixer to a pallet', () => {
 
     expect(perform(sim, 'ines', 'release-hold', { station: 'transfer' }).ok).toBe(false);
     expect(sim.stations.transfer.status).toBe('held');
+    // Quality samples the batch, waits for the laboratory and enters its results before the batch can be released.
+    expect(perform(sim, 'hana', 'sample', { station: 'transfer' }).ok).toBe(true);
+    expect(perform(sim, 'hana', 'release-hold', { station: 'transfer' }).ok).toBe(false);
+    advance(sim, sim.now + 45 * 60);
+    expect(perform(sim, 'hana', 'enter-results', { station: 'transfer' }).ok).toBe(true);
     expect(perform(sim, 'hana', 'release-hold', { station: 'transfer' }).ok).toBe(true);
     // 9,960 kg reach the holding tank: the batch less its samples, the filter's 5 kg and the 30 kg left for cleaning.
     // The feed pump takes its first 99.6 kg at once.

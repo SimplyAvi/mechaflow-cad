@@ -435,6 +435,10 @@ const handlers: Readonly<Record<ActionId, Handler>> = {
     if (!run.needsRestart) return refuse(sim, person, target, 'it is not waiting for a restart.');
     const hot = tripRefusal(sim, target.station);
     if (hot) return refuse(sim, person, target, hot);
+    const tripped = stationDef(sim, target.station).readings?.find(reading => reading.id === run.tripped);
+    if (tripped?.restartBy && person.role !== tripped.restartBy) {
+      return refuse(sim, person, target, `${tripped.name} tripped this station: ${anyOf([tripped.restartBy])} approves the restart.`);
+    }
     const others = zoneWaiting(sim, run).filter(other => !other.fault && !other.locks.length && !other.awaitingApproval && !other.guardOpen);
     run.needsRestart = false;
     run.estop = null;
@@ -685,7 +689,7 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
     }
     if (run.guardOpen) steps.push({ action: 'close-guard', target, roles: rolesFor('reset'), text: `Close the guard at ${def.name}`, after: times.reset });
     else if (run.safetyLatched) steps.push({ action: 'reset', target, roles: rolesFor('reset'), text: `Reset the safety stop at ${def.name}`, after: times.reset });
-    else if (run.needsRestart && !run.awaitingApproval && !tripRefusal(sim, def.id)) steps.push({ action: 'restart', target, roles: rolesFor('restart'), text: `Restart ${def.name}`, after: times.reset });
+    else if (run.needsRestart && !run.awaitingApproval && !tripRefusal(sim, def.id)) steps.push({ action: 'restart', target, roles: restartRoles(sim, def.id), text: `Restart ${def.name}`, after: times.reset });
   }
   for (const spill of sim.safety.spills.filter(item => item.cleanedAt === null)) {
     steps.push({ action: 'clean-spill', target: { station: spill.station }, roles: rolesFor('clean-spill'), text: `Clean up spill ${spill.id} at ${name(sim, spill.station)}`, after: 300 });
@@ -696,6 +700,12 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
   }
   return steps;
 }
+
+/** Who may restart a station that tripped on a reading, or stopped for another reason. */
+const restartRoles = (sim: Simulation, station: string): readonly RoleId[] => {
+  const tripped = stationDef(sim, station).readings?.find(reading => reading.id === sim.stations[station].tripped);
+  return tripped?.restartBy ? [tripped.restartBy] : rolesFor('restart');
+};
 
 /** Whether a step waits for the person at the screen: theirs by name, or one their role may take. */
 export function waitsForPerson(sim: Simulation, step: PendingStep): boolean {
