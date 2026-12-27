@@ -350,8 +350,9 @@ export interface DriveState {
   /** How many lines the drive has logged, those dropped off the front of the log among them. */
   logged: number;
   auto: AutoRun | null;
-  /** The driver has taken over from cruise control or from the automatic run with a pedal or the lever, and has seen a
- * warning light come on: the two things the step asks of a newcomer. Kept through a reset. */
+  /** The driver has taken over, from cruise control with the brake or the clutch or from the automatic run with a pedal,
+   * the lever, a cruise control button or Start, and has seen a warning light come on: the two things the step asks of
+   * a newcomer. Kept through a reset. */
   tookOver: boolean;
   sawWarning: boolean;
 }
