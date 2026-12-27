@@ -169,6 +169,15 @@ describe('the dish soap plant in the plant screen', () => {
     expect(visionRejects(machine)).toBe('7');
   });
 
+  // Intent: THIS STEP, words that fit the plant: the soap plant is divided into areas, not a car plant's shops, in the
+  // shift figures as on the station map.
+  it('calls its eight parts areas in the shift figures and on the station map', () => {
+    open();
+    expect(screen.getByRole('heading', { level: 3, name: 'Each area\'s availability' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Station map' }));
+    expect(screen.getByRole('heading', { level: 2, name: /^Plant floor 8 areas,/ })).toBeInTheDocument();
+  });
+
   // Intent (this step): the station map the earlier steps built stays one click away, with the batches under both.
   it('switches to the station map and back', () => {
     open();

@@ -3,10 +3,13 @@
  * use them, not only the screen. */
 import {
   arrivalOf, DOWN, equipmentDef, measureUnits, modeDef, partMissing, pendingSteps, personOf, sees, spareDef, statusNames, waitsForPerson, workOf,
-  type BufferDef, type PendingStep, type PersonDef, type Simulation, type SpareDef, type StationStatus, type WorkOrder, type WorkOrderState,
+  type BufferDef, type PendingStep, type PersonDef, type PlantDefinition, type Simulation, type SpareDef, type StationStatus, type WorkOrder, type WorkOrderState,
 } from '../sim';
 
 const pad = (value: number): string => String(value).padStart(2, '0');
+
+/** What a plant calls the parts it is divided into: a process plant drawn as a flow has areas, a factory has shops. */
+export const areaWords = (def: PlantDefinition): { one: string; many: string } => (def.flowsheet ? { one: 'area', many: 'areas' } : { one: 'shop', many: 'shops' });
 
 /** The time of day on the shift's clock, 06:12. */
 export function clockAt(sim: Simulation, at: number = sim.now): string {

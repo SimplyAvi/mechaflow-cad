@@ -1,8 +1,8 @@
 /* The shift so far, beside the plant's drawing so it stays in view: OEE and its three factors, output against plan,
- * each shop's availability, where the lost time went, each bar with its name and minutes written beside it, and the
+ * each shop's or area's availability, where the lost time went, each bar with its name and minutes written beside it, and the
  * plant's downtime added up by cause. */
 import { causeNames, downtimeByCause, plantFigures, shopFigures, statusNames, type Simulation } from '../sim';
-import { clockAt, percent, span } from './words';
+import { areaWords, clockAt, percent, span } from './words';
 
 export function Figures({ sim }: { sim: Simulation }) {
   const figures = plantFigures(sim);
@@ -46,7 +46,7 @@ export function Figures({ sim }: { sim: Simulation }) {
       <dd className="plant-tile-note">{tile.note}</dd>
     </div>)}</dl>
     <div className="plant-shops">
-      <h3>Each shop's availability</h3>
+      <h3>Each {areaWords(sim.def).one}'s availability</h3>
       <ul>{shops.map(shop => {
         const now = [shop.stopped && `${shop.stopped} stopped`, shop.waiting && `${shop.waiting} waiting`].filter(Boolean).join(', ');
         return <li key={shop.area} aria-label={`${shop.name}: ${percent(shop.availability)} available${now ? `, ${now}` : ''}`}>

@@ -7,6 +7,7 @@ import { BatchStrip } from './BatchStrip';
 import { FloorMap } from './FloorMap';
 import { Legend } from './Legend';
 import { ProcessFlow } from './ProcessFlow';
+import { areaWords } from './words';
 
 export type Drawing = 'flow' | 'map' | 'overview';
 const DRAWINGS: Readonly<Record<Drawing, { name: string; says: string }>> = {
@@ -39,7 +40,7 @@ export function PlantDrawing({ sim, role, playing, station, machine, drawing, dr
   const areas = sim.def.areas.length;
   const map = <section className="plant-floor-card" aria-label="Plant floor">
     <div className="plant-floor-head">
-      <h2>Plant floor <span className="plant-muted">{areas} {sim.def.flowsheet ? 'areas' : 'shops'}, material flowing left to right and on into the band below</span></h2>
+      <h2>Plant floor <span className="plant-muted">{areas} {areaWords(sim.def).many}, material flowing left to right and on into the band below</span></h2>
       <Legend role={role} />
     </div>
     <FloorMap sim={sim} role={role} selected={station} onSelect={onStation} />

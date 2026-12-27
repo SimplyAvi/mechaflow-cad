@@ -54,7 +54,7 @@ The screen has a guide strip across the top, the plant's drawing on the left, an
 - **Shift so far**, beside the drawing, and hidden while the overview is open:
   - OEE in large type, with availability, performance and quality.
   - Units made against plan, units per hour and the mean repair time, over failures only: planned work and work done on a warning are no repairs.
-  - Each shop's availability, with how many of its stations are stopped or waiting written under it.
+  - Each shop's availability (each area's, in a plant drawn as a process flow), with how many of its stations are stopped or waiting written under it.
   - Where the time went, as ranked bars.
   - Downtime by cause, each cause with the station that lost most to it. Time spent starved or blocked is said in a sentence apart, since nothing is wrong at a station that waits.
 - **Overview.** The shift on one page, for the shift supervisor and the plant engineer, in place of the drawing, with the shift figures beside it put away. It opens with one sentence on what it is for and one line on what needs attention, then a card for each thing a shift is run by:
