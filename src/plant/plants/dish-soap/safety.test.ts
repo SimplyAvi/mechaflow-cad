@@ -297,6 +297,25 @@ describe('an interlock bypass', () => {
   });
 });
 
+describe('a restart after an emergency stop', () => {
+  // Intent: ISA-18.2, an alarm clears when its condition ends: a restart leaves the bypass alarm up while the bypass is
+  // in force, and a spill alarm up until the spill is cleaned up, and clears the emergency stop's own alarm.
+  it('clears the emergency stop\'s alarm and leaves a bypass in force and a spill not cleaned up on the list', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'supervisor', 'engineer') });
+    advance(sim, 3000);
+    expect(perform(sim, 'kofi', 'bypass-interlock', { station: 'filler', reason: 'clear a label jam', minutes: 20 }).ok).toBe(true);
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'filler', permit: 'P-001' }).ok).toBe(true);
+    expect(perform(sim, 'lucia', 'inject-fault', { station: 'unload-caustic', tank: 'tk-113' }).ok).toBe(true);
+    for (const station of ['filler', 'unload-caustic']) {
+      expect(perform(sim, 'kofi', 'emergency-stop', { station }).ok).toBe(true);
+      expect(perform(sim, 'kofi', 'reset', { station }).ok).toBe(true);
+      expect(perform(sim, 'kofi', 'restart', { station }).ok).toBe(true);
+    }
+    const active = sim.alarms.filter(alarm => alarm.active && alarm.kind === 'safety').map(alarm => alarm.text.split(':')[0]);
+    expect(active).toEqual(['The interlocks of FL-403 filler and CP-404 capper are bypassed (P-001)', 'Spill at U-101 unloading caustic soda']);
+  });
+});
+
 describe('roles', () => {
   // Intent: "each role sees and does only its own part, and is refused with the reason otherwise".
   it('refuses each action to a role that does not own it, and says whom to ask', () => {

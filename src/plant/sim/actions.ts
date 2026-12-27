@@ -5,7 +5,7 @@
 import { clearAlarm, equipmentDef, fail, freeze, inSentence, log, modeDef, openWorkOrder, raiseAlarm, refreshAll, resume, schedule, stationDef, unload } from './engine';
 import type { PersonDef, RoleId, Seconds } from './model';
 import { anyOf, can, rolesFor, type ActionId } from './roles';
-import type { Simulation, StationRun, WorkOrder, WorkOrderState } from './state';
+import type { Alarm, Simulation, StationRun, WorkOrder, WorkOrderState } from './state';
 import { adjustProcess, advice, enterResults, heldBatch, rejectBatch, releaseBatch, reworkBatch, sampleBatch } from './quality';
 import { bypassInterlock, cleanSpill, closePermit, emergencyStop, issuePermit, openPermit, permitDefFor, permitFor, ppeRefusal, requestPermit, resetZone, startSpill, startUpset, tripApproval, tripRefusal, wearPpe, zoneWaiting } from './safety';
 import { arrivalOf, disturb, orderPartFor, partCount, partMissing, partName, spareDef, takePart, workOf } from './upkeep';
@@ -153,6 +153,10 @@ const verbs: Readonly<Record<ActionId, string>> = {
 
 type Handler = (sim: Simulation, person: PersonDef, run: StationRun, target: Target) => Outcome;
 
+/** Safety alarms whose condition a restart does not end: a bypass in force, a guard open under it and a spill in the
+ * bund. Each clears where its condition ends: when the bypass ends, the guard closes or the spill is cleaned up. */
+const STANDING_SAFETY = ['The interlocks of ', 'Guard open at ', 'Spill at '];
+
 /** What a restart finishes at one station: the stop, the trip, a cleared jam's work order and the alarms that went with them. */
 function restartStation(sim: Simulation, person: PersonDef, id: string): void {
   const run = sim.stations[id];
@@ -166,7 +170,9 @@ function restartStation(sim: Simulation, person: PersonDef, id: string): void {
     jam.closedAt = sim.now;
     jam.history.push({ at: sim.now, text: 'Restarted.', person: person.id });
   }
-  for (const alarm of sim.alarms.filter(candidate => candidate.station === id && candidate.active && (candidate.kind === 'safety' || candidate.kind === 'trip' || (jam !== undefined && candidate.workOrder === jam.id)))) clearAlarm(sim, alarm);
+  const ended = (alarm: Alarm): boolean =>
+    (alarm.kind === 'safety' && !STANDING_SAFETY.some(prefix => alarm.text.startsWith(prefix))) || alarm.kind === 'trip' || (jam !== undefined && alarm.workOrder === jam.id);
+  for (const alarm of sim.alarms.filter(candidate => candidate.station === id && candidate.active && ended(candidate))) clearAlarm(sim, alarm);
   resume(sim, id);
 }
 
