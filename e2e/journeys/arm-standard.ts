@@ -310,15 +310,15 @@ export const armStandardRightJourney: Journey = {
       await expect(explode, 'Explode is off with a reason while there is no solid in the view to move').toHaveAttribute('aria-disabled', 'true');
 
       const turn = page.getByRole('group', { name: 'Turn the person' });
-      const onTheChest = ['stop-button', 'chest-strap'], onTheBack = ['back-plate', 'battery', 'controller'];
+      const onTheFront = ['stop-button', 'chest-strap'], onTheBack = ['back-plate', 'battery', 'controller'];
       await turn.getByRole('button', { name: 'Back of the person' }).click();
-      await expectNamed(context, 'back', onTheBack, [...onTheChest, 'waist-belt']);
+      await expectNamed(context, 'back', onTheBack, [...onTheFront, 'waist-belt']);
       await page.screenshot({ path: context.outputPath('arm-standard-right-worn-back.png') });
       await turn.getByRole('button', { name: 'Side of the person' }).click();
-      await expectNamed(context, 'side', ['shoulder-motor', 'elbow-motor', 'upper-cuff'], [...onTheChest, ...onTheBack]);
+      await expectNamed(context, 'side', ['shoulder-motor', 'elbow-motor', 'upper-cuff'], [...onTheFront, ...onTheBack]);
       await page.screenshot({ path: context.outputPath('arm-standard-right-worn-side.png') });
       await turn.getByRole('button', { name: 'Front of the person' }).click();
-      await expectNamed(context, 'front', onTheChest, onTheBack);
+      await expectNamed(context, 'front', onTheFront, onTheBack);
       await page.screenshot({ path: context.outputPath('arm-standard-right-worn-front.png') });
 
       // A motor picked in the design tree: its card stops under the bar that turns the person, so neither covers the other.
@@ -344,7 +344,7 @@ export const armStandardRightJourney: Journey = {
       await expect(panel).toBeVisible();
       await expect(viewport).not.toHaveAttribute('data-layout-points');
       await expect(viewport, 'no motor solid at a joint once the layout is closed').not.toHaveAttribute('data-solids');
-      await expectNamed(context, 'front', onTheChest, onTheBack);
+      await expectNamed(context, 'front', onTheFront, onTheBack);
     },
   }],
 };
