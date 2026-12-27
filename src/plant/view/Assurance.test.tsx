@@ -215,7 +215,7 @@ describe('the safety panel', () => {
       <StationPanel sim={sim} station="unload-caustic" person="ines" onAct={onAct} onClose={() => undefined} />
       <SafetyPanel sim={sim} person="ines" onAct={onAct} />
     </>}</Live>);
-    expect(screen.getByRole('region', { name: 'Spills' })).toHaveTextContent('SP-01 · 200 kg from tk-113');
+    expect(screen.getByRole('region', { name: 'Spills' })).toHaveTextContent('SP-01 · 200 kg from TK-113');
     await user.click(screen.getByRole('button', { name: 'Clean up SP-01' }));
     expect(screen.getByRole('region', { name: 'Spills' })).toHaveTextContent('SP-01');
     await user.click(screen.getByRole('button', { name: 'Put on protective equipment' }));
@@ -248,6 +248,7 @@ describe('stops and drills on the plant screen', () => {
     const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: everyoneBut('engineer') });
     advance(sim, 1000);
     render(<Live sim={sim} person="lucia">{onAct => <Drills sim={sim} onAct={onAct} />}</Live>);
+    expect(screen.getByRole('option', { name: /loss of cooling while the acid is dosed/i })).toHaveTextContent('R-311 premix reactor: loss of cooling while the acid is dosed, pushing R-311 temperature up');
     await user.selectOptions(screen.getByLabelText('Safety drill'), screen.getByRole('option', { name: /loss of cooling while the acid is dosed/i }));
     await user.click(screen.getByRole('button', { name: 'Start the safety drill' }));
     expect(sim.safety.upsets['reactor/tt-311b']).toBeDefined();

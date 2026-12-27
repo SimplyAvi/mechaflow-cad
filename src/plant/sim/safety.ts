@@ -2,7 +2,7 @@
  * a person puts on before work at a hazardous station, permits before confined-space and hot work, a supervisor's
  * bypass of an interlock that ends by itself, readings that alarm and trip a station at a high-high level, and a
  * spill that someone in protective equipment cleans from its bund. The actions (actions.ts) call these. */
-import { amountIn, clearAlarm, freeze, halted, level, log, planOf, raiseAlarm, schedule, stationDef, takeFromBuffer } from './engine';
+import { amountIn, clearAlarm, freeze, halted, inSentence, level, log, planOf, raiseAlarm, schedule, stationDef, takeFromBuffer } from './engine';
 import type { HazardDef, Permit, PermitDef, ReadingDef } from './assurance';
 import type { PersonDef, RoleId } from './model';
 import type { Simulation, StationRun, WorkOrder } from './state';
@@ -81,7 +81,7 @@ export function ppeRefusal(sim: Simulation, person: PersonDef, action: string, s
     return null;
   }
   const hazard = hazardsOf(sim, station)[0];
-  return `put on protective equipment first: ${list(kit)}, for ${hazard.name.toLowerCase()}.`;
+  return `put on protective equipment first: ${list(kit)}, for ${inSentence(hazard.name)}.`;
 }
 
 // ---- permits ----
@@ -285,7 +285,7 @@ export function startUpset(sim: Simulation, person: PersonDef, station: string, 
   const id = readingKey(station, reading.id);
   if (sim.safety.upsets[id]) return no('that drill is under way.');
   sim.safety.upsets[id] = { since: sim.now, perMinute: reading.upset.perMinute };
-  return { ok: true, text: `started a drill: ${reading.upset.name.toLowerCase()} at ${name(sim, station)}.` };
+  return { ok: true, text: `started a drill: ${inSentence(reading.upset.name)} at ${name(sim, station)}.` };
 }
 
 // ---- spills ----
@@ -300,10 +300,10 @@ export function startSpill(sim: Simulation, person: PersonDef, tank: string): Ou
   const hazard = hazardsOf(sim, def.station).find(candidate => candidate.id === def.hazard)!;
   sim.safety.spills.push({ id: `SP-${String(sim.safety.spills.length + 1).padStart(2, '0')}`, station: def.station, tank, bund: def.bund, sendTo: def.sendTo, at: sim.now, quantity, cleanedAt: null });
   raiseAlarm(sim, {
-    station: def.station, priority: 'high', kind: 'safety', text: `Spill at ${name(sim, def.station)}: ${amountIn(sim, tank, Math.round(quantity))} of ${hazard.name.toLowerCase()} in the bund.`,
+    station: def.station, priority: 'high', kind: 'safety', text: `Spill at ${name(sim, def.station)}: ${amountIn(sim, tank, Math.round(quantity))} of ${inSentence(hazard.name)} in the bund.`,
     next: `Wear ${list(hazard.ppe)}. ${hazard.response}`,
   });
-  return { ok: true, text: `started a drill: ${amountIn(sim, tank, Math.round(quantity))} of ${hazard.name.toLowerCase()} spilled into the bund at ${name(sim, def.station)}.` };
+  return { ok: true, text: `started a drill: ${amountIn(sim, tank, Math.round(quantity))} of ${inSentence(hazard.name)} spilled into the bund at ${name(sim, def.station)}.` };
 }
 
 export function cleanSpill(sim: Simulation, person: PersonDef, station: string): Outcome {

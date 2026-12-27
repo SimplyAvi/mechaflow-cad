@@ -304,9 +304,9 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     const part = work.part ? spareDef(sim, work.part) : undefined;
     order.history.push({
       at: sim.now, person: person.id,
-      text: `Cause found: ${work.finding ?? work.name.toLowerCase()}${part ? ` It needs ${partCount(1, part)}; ${sim.stock[part.id] ?? 0} in the store.` : ''}`,
+      text: `Cause found: ${work.finding ?? inSentence(work.name)}${part ? ` It needs ${partCount(1, part)}; ${sim.stock[part.id] ?? 0} in the store.` : ''}`,
     });
-    return done(sim, person, target, `found the cause at ${name(sim, target.station)}: ${work.finding ?? work.name.toLowerCase()}`);
+    return done(sim, person, target, `found the cause at ${name(sim, target.station)}: ${work.finding ?? inSentence(work.name)}`);
   },
 
   repair(sim, person, run, target) {
@@ -599,7 +599,7 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
       const found = sim.def.disturbances?.find(candidate => candidate.id === target.disturbance);
       if (!found) return refuse(sim, person, target, 'the plant has no such disturbance.');
       const stopped = disturb(sim, found.id, true);
-      return done(sim, person, target, `started a drill: ${found.name.toLowerCase()}, which stopped ${stopped} ${stopped === 1 ? 'station' : 'stations'}.`);
+      return done(sim, person, target, `started a drill: ${inSentence(found.name)}, which stopped ${stopped} ${stopped === 1 ? 'station' : 'stations'}.`);
     }
     if (!target.equipment || !target.mode) return refuse(sim, person, target, 'say which machine and which failure.');
     if (run.fault) return refuse(sim, person, target, 'this station is already stopped by a fault.');

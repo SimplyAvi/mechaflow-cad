@@ -1059,13 +1059,13 @@ function warn(sim: Simulation, def: StationDef, equipment: EquipmentDef, signal:
     if (openOrderFor(sim, def.id, equipment.id, mode.id)) continue;
     const order = openWorkOrder(sim, {
       kind: 'predictive', station: def.id, equipment: equipment.id, mode: mode.id,
-      text: `Asked for by its ${signal.name.toLowerCase()} at ${round(value)} ${signal.unit}: plan "${mode.name}" before it reaches ${signal.limit} ${signal.unit}.`,
+      text: `Asked for by its ${inSentence(signal.name)} at ${round(value)} ${signal.unit}: plan "${mode.name}" before it reaches ${signal.limit} ${signal.unit}.`,
     });
     raiseAlarm(sim, {
       station: def.id, equipment: equipment.id, priority: 'low', kind: 'warning', workOrder: order.id,
-      text: `Maintenance due soon: ${equipment.name}, ${signal.name.toLowerCase()} ${round(value)} ${signal.unit} (warning at ${signal.warn}, limit ${signal.limit}).`,
+      text: `Maintenance due soon: ${equipment.name}, ${inSentence(signal.name)} ${round(value)} ${signal.unit} (warning at ${signal.warn}, limit ${signal.limit}).`,
       next: mode.effect === 'defects'
-        ? `Plan "${mode.repair.steps[0] ?? mode.name}" soon: ${(mode.defect ?? mode.name).toLowerCase()} defects start past its warning level and grow as it nears its limit of ${signal.limit} ${signal.unit}.`
+        ? `Plan "${mode.repair.steps[0] ?? mode.name}" soon: ${inSentence(mode.defect ?? mode.name)} defects start past its warning level and grow as it nears its limit of ${signal.limit} ${signal.unit}.`
         : `Send a technician while it still runs: it stops at ${signal.limit} ${signal.unit}.`,
     });
   }
@@ -1093,9 +1093,9 @@ function alarmLevel(sim: Simulation, def: StationDef, equipment: EquipmentDef, s
     }
     raiseAlarm(sim, {
       station: def.id, equipment: equipment.id, priority: 'medium', kind: 'warning', workOrder: order?.id,
-      text: `${equipment.name}: ${signal.name.toLowerCase()} ${round(value)} ${signal.unit}, past its alarm level of ${signal.alarm} (limit ${signal.limit}).`,
+      text: `${equipment.name}: ${inSentence(signal.name)} ${round(value)} ${signal.unit}, past its alarm level of ${signal.alarm} (limit ${signal.limit}).`,
       next: mode.effect === 'defects'
-        ? `Stop for "${mode.repair.steps[0] ?? mode.name}" at the next gap: ${(mode.defect ?? mode.name).toLowerCase()} defects are growing.`
+        ? `Stop for "${mode.repair.steps[0] ?? mode.name}" at the next gap: ${inSentence(mode.defect ?? mode.name)} defects are growing.`
         : `Send a technician now: it stops at ${signal.limit} ${signal.unit}.`,
     });
   }
@@ -1125,12 +1125,12 @@ export function fail(sim: Simulation, station: string, equipment: string, mode: 
   order.stoppedAt = sim.now;
   const alarm = raiseAlarm(sim, {
     station, equipment, priority: modeInfo.priority, kind: 'fault', workOrder: order.id,
-    text: `${def.name} stopped: ${equipmentInfo.name}, ${modeInfo.name.toLowerCase()}.`,
+    text: `${def.name} stopped: ${equipmentInfo.name}, ${inSentence(modeInfo.name)}.`,
     next: jam ? 'An operator opens the guard, clears it, closes the guard, resets and restarts.' : 'Send a maintenance technician to repair it.',
   });
   run.fault = { equipment, mode, at: sim.now, alarm: alarm.id, workOrder: order.id };
   if (modeInfo.cause !== 'wear') run.nextFailure[key(equipment, mode)] = run.runningSeconds + drawFailure(sim, equipmentInfo, modeInfo);
-  log(sim, { kind: drill ? 'drill' : 'fault', station, text: `${drill ? 'Drill: ' : ''}${def.name} stopped: ${equipmentInfo.name}, ${modeInfo.name.toLowerCase()}.` });
+  log(sim, { kind: drill ? 'drill' : 'fault', station, text: `${drill ? 'Drill: ' : ''}${def.name} stopped: ${equipmentInfo.name}, ${inSentence(modeInfo.name)}.` });
   return run.fault;
 }
 

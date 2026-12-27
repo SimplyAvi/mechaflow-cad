@@ -201,7 +201,7 @@ export function SafetyPanel({ sim, person, onAct }: ActProps) {
     {spills.length > 0 && <section className="plant-subsection" aria-label="Spills">
       <h3>Spills</h3>
       <ul>{spills.map(spill => <li key={spill.id}>
-        <strong>{spill.id}</strong> · {amountIn(sim, spill.tank, spill.quantity)} from {spill.tank} into its bund at {stationDef(sim, spill.station).name}, {clockAt(sim, spill.at)}
+        <strong>{spill.id}</strong> · {amountIn(sim, spill.tank, spill.quantity)} from {spill.tank.toUpperCase()} into its bund at {stationDef(sim, spill.station).name}, {clockAt(sim, spill.at)}
         {can(me.role, 'clean-spill') ? <button type="button" onClick={() => onAct('clean-spill', { station: spill.station })}>Clean up {spill.id}</button> : <span className="plant-muted"> {askWho('clean-spill')}</span>}
       </li>)}</ul>
     </section>}

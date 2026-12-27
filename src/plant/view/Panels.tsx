@@ -191,7 +191,7 @@ export function Drills({ sim, onAct }: Omit<ActProps, 'person'>) {
   const [safety, setSafety] = useState('');
   const a = sim.def.assurance;
   const upsets = sim.def.stations.flatMap(station => (station.readings ?? []).filter(reading => reading.upset)
-    .map(reading => ({ value: `reading|${station.id}|${reading.id}`, label: `${station.name}: ${reading.upset!.name.toLowerCase()}, pushing ${reading.name.toLowerCase()} up` })));
+    .map(reading => ({ value: `reading|${station.id}|${reading.id}`, label: `${station.name}: ${inSentence(reading.upset!.name)}, pushing ${inSentence(reading.name)} up` })));
   const spills = (a?.spills ?? []).map(spill => ({ value: `tank|${spill.station}|${spill.tank}`, label: `${stationDef(sim, spill.station).name}: a spill from ${spill.tank.toUpperCase()}` }));
   const safetyDrills = [...upsets, ...spills];
   const disturbances = sim.def.disturbances ?? [];

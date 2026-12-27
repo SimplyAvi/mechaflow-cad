@@ -192,7 +192,7 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
 
     {def.quality && <section className="plant-subsection" aria-label="Quality">
       <h3>Quality</h3>
-      {def.quality.inspects && <p>Checks {def.quality.inspects.checks.toLowerCase()} with {def.quality.inspects.method.toLowerCase()}; finds {Math.round(def.quality.inspects.detection * 100)}% of what is wrong, and sends it for rework.</p>}
+      {def.quality.inspects && <p>Checks {inSentence(def.quality.inspects.checks)} with {inSentence(def.quality.inspects.method)}; finds {Math.round(def.quality.inspects.detection * 100)}% of what is wrong, and sends it for rework.</p>}
       {def.quality.defectRate !== undefined && <p>About {Math.round(def.quality.defectRate * 1000) / 10}% come out with: {def.quality.defect?.toLowerCase()}.</p>}
       {def.quality.rework && <p>Puts right what the inspection found, then sends it back to be checked again.</p>}
       {def.quality.hold && <p>Holds each batch until {def.quality.hold.reason}; a quality inspector releases it.</p>}
@@ -214,7 +214,7 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
             <strong>{mode.name}</strong>: {causeWords(equipment, mode)}.{' '}
             {mode.effect === 'defects' ? 'Past its warning level it makes bad parts. ' : 'It stops the station. '}
             Put right by {mode.repair.by === 'operator' ? 'an operator' : 'a maintenance technician'} in {mode.repair.minutes} min{mode.repair.lockout ? ', locked out' : ''}: {mode.repair.steps.join('; ').toLowerCase()}.
-            {mode.repair.spare ? ` Spare: ${mode.repair.spare.toLowerCase()}.` : ''}
+            {mode.repair.spare ? ` Spare: ${inSentence(mode.repair.spare)}.` : ''}
             {mode.repair.part ? ` Spare part: ${inSentence(spareDef(sim, mode.repair.part).name)}.` : ''}
             {mode.basis ? ` ${mode.basis.text}` : ''}
           </li>)}</ul>
