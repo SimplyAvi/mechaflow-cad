@@ -1,4 +1,4 @@
-import type { Journey } from '../gate/types';
+import type { Journey, Step } from '../gate/types';
 import * as shared from './shared';
 
 /** Measuring a limb starts from a design of its own, so it needs nothing another journey built. */
@@ -8,9 +8,52 @@ export const forearm: Journey = {
   steps: [shared.measureArm('forearm'), shared.measurePhotos('forearm'), shared.measureLive('forearm'), shared.forearmCuff('forearm')],
 };
 
+/** The bug this step guards: the panel once asked for these two figures to no significant figures, which threw, and the
+ * page showed The 3D workspace could not start in place of the workspace. */
+const handFigures: Step = {
+  id: 'forearm.hand-figures',
+  title: 'A sample arm whose forearm cuff is accepted shows the hand assist’s figures in the Measure arm panel, the cable’s lever over a knuckle and the cable taken up in whole millimetres, the lever as the springs check gives it, and the workspace stays',
+  run: async (context) => {
+    const { page, expect } = context;
+    await shared.openWorkspace(context);
+    const dialog = await shared.newDesign(context);
+    await dialog.getByRole('button', { name: 'Try with a sample arm' }).click();
+    await page.getByRole('dialog', { name: 'Try with a sample arm' }).getByRole('button', { name: 'Start with an average man’s arm' }).click();
+    const photos = page.getByRole('dialog', { name: 'Measure from photos' });
+    await expect(photos.getByText(/of 10 squares read/)).toHaveCount(3, { timeout: 60_000 });
+    const next = photos.getByRole('button', { name: 'Next' });
+    await next.click();
+    await next.click();
+    await photos.getByRole('button', { name: 'Fill the table' }).click();
+    const panel = page.getByRole('complementary', { name: 'Measure' });
+    await panel.getByRole('button', { name: 'Go to the forearm cuff' }).click();
+    await panel.getByRole('button', { name: 'Propose forearm cuff' }).click();
+    for (const no of await panel.getByRole('radio', { name: 'No' }).all()) await no.check();
+    await panel.getByRole('button', { name: 'Propose cuff' }).click();
+    const queue = page.getByRole('complementary', { name: 'Proposals' });
+    for (const title of ['Forearm cuff shell', 'Cuff liner, 3 mm soft TPU']) {
+      await queue.getByRole('article', { name: title }).getByRole('button', { name: 'Accept' }).click();
+    }
+
+    await shared.ribbonTab(page, 'Assembly');
+    await shared.documentCommand(page, 'Measure arm').click();
+    const hand = panel.getByRole('region', { name: 'Hand assist' });
+    await hand.getByRole('button', { name: /^Use the sample arm’s hand, / }).click();
+    await hand.getByRole('button', { name: 'Open the cuff along the palm side' }).click();
+    const figure = (term: string) => hand.getByRole('term').filter({ hasText: term }).locator('xpath=following-sibling::dd');
+    const lever = figure('Cable’s lever over a knuckle');
+    await expect(lever).toHaveText(/^\d+ mm straight, \d+ mm or more as it closes$/);
+    await expect(figure('Cable taken up opening')).toHaveText(/^\d+ mm to \d+ mm$/);
+    const [, straight, closing] = /^(\d+) mm straight, (\d+) mm or more as it closes$/.exec((await lever.textContent())!)!;
+    await expect(hand.getByRole('listitem').filter({ hasText: 'Springs open the hand' }))
+      .toContainText(`with a lever of ${straight} mm or more with the finger straight, and ${closing} mm or more as it closes`);
+    await expect(page.getByRole('main', { name: /3D workspace/ })).toBeVisible();
+  },
+};
+
 /** The demo with no arm to hand. Its photos are drawn and then taken live at the pace of a person reading, so it has a clock of its own. */
 export const forearmSample: Journey = {
   id: 'forearm-sample',
-  title: 'A sample forearm tried from its photos to its cuff',
-  steps: [shared.sampleArm('forearm')],
+  title: 'A sample forearm tried from its photos to its cuff and the hand assist’s figures',
+  steps: [shared.sampleArm('forearm'), handFigures],
 };
