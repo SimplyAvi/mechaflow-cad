@@ -279,6 +279,22 @@ describe('an interlock bypass', () => {
     expect(sim.stations.filler.status).toBe('safety-stop');
     expect(sim.safety.permits[0].closedAt).not.toBeNull();
   });
+
+  // Intent: a bypass lasts for its own permit's time: one closed early does not end the next one at its old time.
+  it('lasts its own minutes when an earlier bypass at the machine was closed early', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'supervisor') });
+    advance(sim, 3000);
+    expect(perform(sim, 'kofi', 'bypass-interlock', { station: 'filler', reason: 'clear a label jam', minutes: 10 }).ok).toBe(true);
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'filler', permit: 'P-001' }).ok).toBe(true);
+    advance(sim, 3120);
+    expect(perform(sim, 'owen', 'close-permit', { station: 'filler', permit: 'P-001' }).ok).toBe(true);
+    expect(perform(sim, 'kofi', 'bypass-interlock', { station: 'filler', reason: 'set a guide rail', minutes: 10 }).ok).toBe(true);
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'filler', permit: 'P-002' }).ok).toBe(true);
+    advance(sim, 3700);
+    expect(sim.stations.filler.bypass).toMatchObject({ permit: 'P-002', until: 3720 });
+    advance(sim, 3730);
+    expect(sim.stations.filler.bypass).toBeNull();
+  });
 });
 
 describe('roles', () => {

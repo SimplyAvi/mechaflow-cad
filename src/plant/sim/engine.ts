@@ -1200,7 +1200,12 @@ export function processEvent(sim: Simulation, event: SimEvent): void {
     case 'flood-check': floodCheck(sim); break;
     case 'chart': chartEvent(sim); break;
     case 'readings': readingsEvent(sim); break;
-    case 'bypass-end': bypassEnd(sim, event.station!); break;
+    case 'bypass-end': {
+      // The event carries only the station: a bypass closed early and followed by another must not end at the first one's time.
+      const bypass = sim.stations[event.station!].bypass;
+      if (bypass && bypass.until <= sim.now) bypassEnd(sim, event.station!);
+      break;
+    }
     // The laboratory's results are ready: nothing changes but what a person may now do, which the crew plans from.
     case 'lab':
     case 'crew': break;
