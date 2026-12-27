@@ -374,6 +374,10 @@ const EVERYDAY_CHECKS = [
   'Cuffs clear of each other at full bend', 'The device’s joints follow the arm’s', 'Clear of the chair', 'Clear of the armrests', 'Clear of the table',
   'Clear of the door frame', 'Narrower than an accessible doorway', 'Clear of the bed', 'Fits under a coat sleeve',
 ];
+/** The checks the design passes on every simulated arm; the other four still fail (docs/arm-assist-standard.md). */
+const PASSING_EVERYDAY = EVERYDAY_CHECKS.filter(label => ![
+  'Presses only where it is worn', 'Cuffs clear of each other at full bend', 'The device’s joints follow the arm’s', 'Fits under a coat sleeve',
+].includes(label));
 /** Where a limit, or the angles of the activity its figure is read in, come from: a study with its year and link, or a doc. */
 const CITED = /(\b(19|20)\d{2}\b.*https:\/\/)|docs\/[a-z-]+\.md/;
 
@@ -406,6 +410,8 @@ async function readEveryday(context: StepContext, side: 'Left' | 'Right', sample
     text: item.querySelector('p')?.textContent ?? '', fix: item.querySelector('.standard-remedy')?.textContent ?? null, basis: item.querySelector('details p')?.textContent ?? '',
   })));
   expect(read.map(row => row.label)).toEqual(EVERYDAY_CHECKS);
+  // What the design decisions have made pass reads Pass; any of these failing again undoes one of them.
+  expect(read.filter(row => PASSING_EVERYDAY.includes(row.label) && row.verdict !== 'Pass').map(row => `${row.label}: ${row.text}`)).toEqual([]);
   for (const row of read) {
     expect(row.verdict, row.label).toMatch(/^(Pass|Fail)$/);
     // The figure, the activity it is read in, and the limit it is held to.
