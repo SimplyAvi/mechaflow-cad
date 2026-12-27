@@ -27,15 +27,15 @@ export function AlarmList({ sim, person, onAct }: ActProps) {
   const cleared = sim.alarms.filter(alarm => !alarm.active && alarm.acknowledged).length;
   const recent = sim.alarms.filter(alarm => alarm.at > sim.now - RATE_SECONDS).length;
   const count = (priority: Alarm['priority']) => alarms.filter(alarm => alarm.priority === priority).length;
-  return <section className="plant-panel" aria-labelledby="plant-alarms-title">
+  return <section className="plant-panel" aria-label="Alarms">
     <div className="plant-panel-head">
-      <h2 id="plant-alarms-title">Alarms <span className="plant-muted">by priority</span></h2>
-      <p className="plant-alarm-counts">
+      <h2>Alarms <span className="plant-muted">by priority</span></h2>
+      <div className="plant-alarm-counts">
         <span>{recent} in the last 10 min</span>
-        {PRIORITIES.map(priority => <span key={priority} className="plant-alarm-count" aria-label={`${PRIORITY_LOOK[priority].label}: ${count(priority)} open`}>
+        <ul aria-label="Open by priority">{PRIORITIES.map(priority => <li key={priority} className="plant-alarm-count" aria-label={`${PRIORITY_LOOK[priority].label}: ${count(priority)} open`}>
           <PriorityMark priority={priority} /><span aria-hidden="true">{count(priority)}</span>
-        </span>)}
-      </p>
+        </li>)}</ul>
+      </div>
     </div>
     {alarms.length === 0 ? <p className="plant-muted">No open alarms.{cleared ? ` ${cleared} cleared this shift.` : ''}</p>
       : <ul className="plant-alarms">{alarms.map(alarm => <li key={alarm.id} className={`priority-${alarm.priority}${alarm.acknowledged ? ' is-acknowledged' : ''}`}>

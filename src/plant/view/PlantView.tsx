@@ -88,9 +88,9 @@ export default function PlantView({ search = window.location.search }: { search?
 
     <main className="plant-main">
       <div className="plant-floor-area">
-        <section className="plant-floor-card" aria-labelledby="plant-floor-title">
+        <section className="plant-floor-card" aria-label="Plant floor">
           <div className="plant-floor-head">
-            <h2 id="plant-floor-title">Plant floor <span className="plant-muted">{def.areas.length} shops, material flowing left to right and on into the band below</span></h2>
+            <h2>Plant floor <span className="plant-muted">{def.areas.length} shops, material flowing left to right and on into the band below</span></h2>
             <Legend role={me.role} />
           </div>
           <FloorMap sim={sim} role={me.role} selected={selected} onSelect={select} />

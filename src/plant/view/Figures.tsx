@@ -3,27 +3,24 @@
 import { plantFigures, shopFigures, statusNames, type Simulation } from '../sim';
 import { clockAt, percent, span } from './words';
 
-/** The longest stops shown; the rest are in each station's panel. */
-const LOST_SHOWN = 3;
-
 export function Figures({ sim }: { sim: Simulation }) {
   const figures = plantFigures(sim);
   const shops = shopFigures(sim);
-  const lost = figures.downtime.slice(0, LOST_SHOWN);
+  const lost = figures.downtime.slice(0, 5);
   const longest = Math.max(1, ...lost.map(item => item.seconds));
   const units = sim.def.product.units;
   const factors: Array<{ label: string; value: string; note: string }> = [
     { label: 'Availability', value: percent(figures.availability), note: `${span(figures.downSeconds)} down` },
     { label: 'Performance', value: percent(figures.performance), note: `${sim.def.idealCycleSeconds} s ideal cycle` },
-    { label: 'Quality', value: percent(figures.quality), note: `${figures.firstPass} right first time` },
+    { label: 'Quality', value: percent(figures.quality), note: `${figures.firstPass} right first time, ${figures.good - figures.firstPass} reworked` },
   ];
   const tiles: Array<{ label: string; value: string; note: string }> = [
     { label: `${units[0].toUpperCase()}${units.slice(1)} made`, value: String(figures.finished), note: `${figures.target} planned by now` },
     { label: 'Per hour', value: String(Math.round(figures.perHour)), note: `plan ${Math.round(figures.targetPerHour)}` },
     { label: 'Mean repair', value: figures.meanRepairMinutes === null ? 'None yet' : `${Math.round(figures.meanRepairMinutes)} min`, note: `${figures.repairs} ${figures.repairs === 1 ? 'repair' : 'repairs'}, stop to restart` },
   ];
-  return <section className="plant-panel plant-figures" aria-labelledby="plant-figures-title">
-    <h2 id="plant-figures-title">Shift so far <span className="plant-muted">{clockAt(sim, 0)} to {clockAt(sim)}</span></h2>
+  return <section className="plant-panel plant-figures" aria-label="Shift so far">
+    <h2>Shift so far <span className="plant-muted">{clockAt(sim, 0)} to {clockAt(sim)}</span></h2>
     <div className="plant-oee">
       <div className="plant-hero">
         <p className="plant-tile-label">OEE</p>
