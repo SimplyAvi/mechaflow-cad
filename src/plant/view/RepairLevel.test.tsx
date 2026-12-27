@@ -18,10 +18,9 @@ const underWay = (sim: Simulation, order: WorkOrder): { step: string; heard: str
 };
 
 describe('the repair level', () => {
-  // Intent: the relay shows whose turn it is (the plant screen's repair level). Fault found beside the words for a
-  // repair held by another technician's lock: the lit step read "Now: Sam Ortiz" while Sam could do nothing until
-  // Grace Kim's lock came off. Two repairs at the Respot line: Sam changes the electrode caps the wear warning asked
-  // for, and Grace the gun servo drilled to fail, each under their own lock.
+  // Intent: the repair level names whose turn it is only while someone may take the step or is at work on it; a step
+  // held by another technician's lock reads as waiting. Two repairs at the Respot line: Sam changes the electrode caps
+  // the wear warning asked for, and Grace the gun servo drilled to fail, each under their own lock.
   it('names whose turn it is while someone is at work on the step, and says it waits while another lock holds it', () => {
     const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
     expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
