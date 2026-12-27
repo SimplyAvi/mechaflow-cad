@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import { apiUrl, webPort, webUrl } from './e2e/gate/environment';
+// Playwright stops its web server from an exit handler, which a cancelled run's termination signal would skip.
+import './scripts/exit-on-term.mjs';
 
 export default defineConfig({
   testDir: './e2e',
