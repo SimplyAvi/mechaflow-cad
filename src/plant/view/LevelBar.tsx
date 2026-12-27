@@ -25,6 +25,6 @@ export function LevelBar({ sim, level, station, onLevel }: BarProps) {
         <span className="plant-level-number" aria-hidden="true">{index + 1}</span>{item.name}
       </button>
     </li>)}</ol>
-    {!picked && <p className="plant-muted">Click a station on the map to open its shop's line and its cell.</p>}
+    {!picked && <p className="plant-muted">Click a station on the map, then its shop or its name here, to look at its line or its cell.</p>}
   </nav>;
 }

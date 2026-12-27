@@ -153,7 +153,7 @@ export const plant: Journey = {
       run: async ({ page, expect }) => {
         await expect(levels(page).getByRole('button')).toHaveCount(1);
         await expect(levels(page).getByRole('button', { name: 'Plant' })).toHaveAttribute('aria-current', 'page');
-        await expect(levels(page)).toContainText('Click a station on the map to open its shop\'s line and its cell.');
+        await expect(levels(page)).toContainText('Click a station on the map, then its shop or its name here, to look at its line or its cell.');
         await station(page, 'Framing station').click();
         await levels(page).getByRole('button', { name: 'Body shop' }).click();
         await expect(levels(page).getByRole('button', { name: 'Body shop' })).toHaveAttribute('aria-current', 'page');
