@@ -3,7 +3,7 @@
  * that see it (roles.ts). */
 import { useState } from 'react';
 import {
-  alarmFigures, alarmList, alarmState, alarmStateNames, can, jobOf, personOf, PRIORITIES, ROLES, roleDuties, roleNames, rolesFor, spareDef, stationDef, workOf,
+  alarmFigures, alarmList, alarmState, alarmStateNames, can, heldBatch, jobOf, personOf, PRIORITIES, ROLES, roleDuties, roleNames, rolesFor, spareDef, stationDef, workOf,
   type ActionId, type Alarm, type Simulation, type Target,
 } from '../sim';
 import { clockAt, inSentence, orderProgress, span, stagesOf } from './words';
@@ -144,20 +144,27 @@ export function PeopleList({ sim, person }: { sim: Simulation; person: string })
   </section>;
 }
 
-export function HeldWork({ sim, person, onAct }: ActProps) {
+/** What waits for a test at stations whose work is held without a batch record, and the latest rejects. */
+export function HeldList({ sim, person, onAct }: ActProps) {
   const me = personOf(sim, person);
-  const held = sim.def.stations.filter(station => sim.stations[station.id].held);
+  const held = sim.def.stations.filter(station => sim.stations[station.id].held && !heldBatch(sim, station.id));
   const rejects = sim.log.filter(entry => entry.kind === 'reject').slice(-5).reverse();
-  return <section className="plant-panel" aria-labelledby="plant-quality-title">
-    <h2 id="plant-quality-title">Quality</h2>
+  return <>
     {held.length === 0 ? <p className="plant-muted">Nothing is held for a test.</p>
       : <ul>{held.map(station => <li key={station.id}>
-        {station.name} holds its last {station.output.unitName.toLowerCase()} until {station.quality?.hold?.reason}.
+        {station.name} holds its last {station.output.unitName.toLowerCase()} until {station.quality?.hold?.reason ?? 'quality has tested it'}.
         {can(me.role, 'release-hold') && <button type="button" onClick={() => onAct('release-hold', { station: station.id })}>Test and release</button>}
       </li>)}</ul>}
     <h3>Latest rejects</h3>
     {rejects.length === 0 ? <p className="plant-muted">No rejects yet this shift.</p>
       : <ul>{rejects.map(entry => <li key={`${entry.at}-${entry.text}`}>{clockAt(sim, entry.at)} {entry.text}</li>)}</ul>}
+  </>;
+}
+
+export function HeldWork(props: ActProps) {
+  return <section className="plant-panel" aria-labelledby="plant-quality-title">
+    <h2 id="plant-quality-title">Quality</h2>
+    <HeldList {...props} />
   </section>;
 }
 
@@ -167,6 +174,12 @@ export function Drills({ sim, onAct }: Omit<ActProps, 'person'>) {
   }))));
   const [choice, setChoice] = useState('');
   const [outside, setOutside] = useState('');
+  const [safety, setSafety] = useState('');
+  const a = sim.def.assurance;
+  const upsets = sim.def.stations.flatMap(station => (station.readings ?? []).filter(reading => reading.upset)
+    .map(reading => ({ value: `reading|${station.id}|${reading.id}`, label: `${station.name}: ${reading.upset!.name.toLowerCase()}, pushing ${reading.name.toLowerCase()} up` })));
+  const spills = (a?.spills ?? []).map(spill => ({ value: `tank|${spill.station}|${spill.tank}`, label: `${stationDef(sim, spill.station).name}: a spill from ${spill.tank.toUpperCase()}` }));
+  const safetyDrills = [...upsets, ...spills];
   const disturbances = sim.def.disturbances ?? [];
   return <section className="plant-panel" aria-labelledby="plant-drills-title">
     <h2 id="plant-drills-title">Drills</h2>
@@ -181,6 +194,20 @@ export function Drills({ sim, onAct }: Omit<ActProps, 'person'>) {
       const [station, equipment, mode] = choice.split('|');
       onAct('inject-fault', { station, equipment, mode });
     }}>Start the drill</button>
+    {safetyDrills.length > 0 && <>
+      <h3>Safety drills</h3>
+      <p>A drill pushes a reading toward its trip limit or spills a tank into its bund, so the crew practises the response.</p>
+      <label>Safety drill
+        <select value={safety} onChange={event => setSafety(event.target.value)}>
+          <option value="">Choose</option>
+          {safetyDrills.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+        </select>
+      </label>
+      <button type="button" disabled={!safety} onClick={() => {
+        const [kind, station, id] = safety.split('|');
+        onAct('inject-fault', kind === 'tank' ? { station, tank: id } : { station, reading: id });
+      }}>Start the safety drill</button>
+    </>}
     {disturbances.length > 0 && <>
       <h3>From outside the machines</h3>
       <p>A disturbance stops every running station it reaches. Nothing is broken: an operator restarts each one.</p>

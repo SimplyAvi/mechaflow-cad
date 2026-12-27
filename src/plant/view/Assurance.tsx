@@ -3,10 +3,11 @@
  * role that may press it (roles.ts); a role that may not sees whom to ask instead. */
 import { useState } from 'react';
 import {
-  advice, anyOf, can, personOf, readingNow, rolesFor, standardError, stationDef, traceCode, deliveries, within,
+  advice, anyOf, reworkPlan, can, personOf, readingNow, rolesFor, standardError, stationDef, traceCode, deliveries, within,
   type ActionId, type BatchQc, type Simulation, type Target,
 } from '../sim';
 import { clockAt, span } from './words';
+import { HeldList } from './Panels';
 
 interface ActProps {
   sim: Simulation;
@@ -38,7 +39,7 @@ function Chart({ sim }: { sim: Simulation }) {
   const last = points[points.length - 1];
   return <section className="plant-subsection" aria-label={chart.name}>
     <h3>{chart.name}</h3>
-    <p className="plant-muted">Mean of {chart.subgroup} {chart.unit === 'g' ? 'bottles' : 'units'} every {span(chart.everySeconds)}, against {chart.target} {chart.unit} with limits at three standard errors.</p>
+    <p className="plant-muted">Mean of {chart.subgroup} {sim.def.assurance!.words.items} every {span(chart.everySeconds)}, against {chart.target} {chart.unit} with limits at three standard errors.</p>
     <svg viewBox="0 0 330 120" width="100%" role="img" aria-label={`${chart.name}: ${points.length} subgroups${last?.broke.length ? `, last broke ${last.broke.join(' and ')}` : ''}`}>
       {line(chart.target + 3 * error, `UCL ${(chart.target + 3 * error).toFixed(1)}`, '4 3')}
       {line(chart.target, `${chart.target} ${chart.unit}`)}
@@ -80,7 +81,7 @@ function Batch({ sim, person, qc, onAct }: ActProps & { qc: BatchQc }) {
       {qc.status === 'quarantined' && button('sample', 'Draw a sample')}
       {qc.status === 'in-lab' && button('enter-results', 'Enter the results')}
       {qc.status === 'results' && <>
-        {advised && mine && <p className="plant-muted">The results call for: {advised === 'release' ? 'release' : advised === 'rework' ? `rework (${def.trim.quantity} kg of ${def.trim.what})` : 'rejection'}.</p>}
+        {advised && mine && <p className="plant-muted">The results call for: {advised === 'release' ? 'release' : advised === 'rework' ? `rework (${reworkPlan(sim, qc).trims.map(trim => `${trim.quantity} kg of ${trim.what}`).join(' and ')})` : 'rejection'}.</p>}
         {button('release-hold', 'Release the batch')}{button('rework-batch', 'Send for rework')}{button('reject-batch', 'Reject the batch')}
       </>}
       {!mine && <p className="plant-muted">Only quality tests and decides a batch. {askWho('sample')}</p>}
@@ -96,15 +97,15 @@ function Trace({ sim }: { sim: Simulation }) {
   return <section className="plant-subsection" aria-label="Trace a code">
     <h3>Trace a code</h3>
     <form onSubmit={event => { event.preventDefault(); setAsked(code); }}>
-      <label>Code on the bottle
+      <label>Code on the {sim.def.assurance!.words.item}
         <input type="text" list="plant-codes" value={code} onChange={event => setCode(event.target.value)} placeholder={known[known.length - 1] ?? 'No code printed yet'} />
       </label>
       <datalist id="plant-codes">{known.map(item => <option key={item} value={item} />)}</datalist>
       <button type="submit" disabled={!code.trim()}>Trace</button>
     </form>
-    {asked && !trace && <p role="status">No bottle carries {asked}.</p>}
+    {asked && !trace && <p role="status">No {sim.def.assurance!.words.item} carries {asked}.</p>}
     {trace && <div role="status">
-      <p><strong>{trace.code}</strong> comes from {trace.lot}; {trace.bottles.toLocaleString('en')} bottles carry it.</p>
+      <p><strong>{trace.code}</strong> comes from {trace.lot}; {trace.bottles.toLocaleString('en')} {sim.def.assurance!.words.items} carry it.</p>
       {trace.qc ? <p>{trace.qc.status === 'released' ? 'Tested and released' : STATUS_WORDS[trace.qc.status]}{trace.qc.sample ? `, sample ${trace.qc.sample.id}` : ''}.</p>
         : <p className="plant-muted">Made before the shift started: it has no test record here.</p>}
       <p>Raw material deliveries: {deliveries(trace.tree).length
@@ -120,12 +121,13 @@ export function QualityPanel({ sim, person, onAct }: ActProps) {
   const me = personOf(sim, person);
   return <section className="plant-panel" aria-labelledby="plant-quality-title">
     <h2 id="plant-quality-title">Quality</h2>
-    <p>A batch waits in quarantine until quality has sampled it, entered the laboratory's results and released it. Only a released batch reaches the filler.</p>
+    <p>A batch waits in quarantine until quality has sampled it, entered the laboratory's results and released it. Only a released batch reaches {sim.def.assurance!.words.next}.</p>
     {batches.length === 0 ? <p className="plant-muted">No batch has reached its test yet.</p> : <ul>{batches.map(qc => <Batch key={qc.batch} sim={sim} person={person} qc={qc} onAct={onAct} />)}</ul>}
     <Chart sim={sim} />
     {sim.def.assurance?.chart && can(me.role, 'adjust-process') && sim.quality.chart.length > 0 && <button type="button"
-      onClick={() => onAct('adjust-process', { station: sim.def.assurance!.chart!.station })}>Adjust the filler</button>}
+      onClick={() => onAct('adjust-process', { station: sim.def.assurance!.chart!.station })}>Adjust {sim.def.assurance!.words.adjusted}</button>}
     <Trace sim={sim} />
+    <HeldList sim={sim} person={person} onAct={onAct} />
   </section>;
 }
 
@@ -170,8 +172,9 @@ export function SafetyPanel({ sim, person, onAct }: ActProps) {
         : <ul>{permits.map(permit => {
           const def = a?.permits?.find(item => item.id === permit.def);
           return <li key={permit.id} aria-label={permit.id}>
-            <p><strong>{permit.id}</strong> · {def?.name ?? permit.def} · {stationDef(sim, permit.station).name} · asked by {personOf(sim, permit.requestedBy).name}
+            <p><strong>{permit.id}</strong> · {permit.def === 'interlock-bypass' ? 'Interlock bypass' : def?.name ?? permit.def} · {stationDef(sim, permit.station).name} · asked by {personOf(sim, permit.requestedBy).name}
               {permit.issuedBy ? ` · signed by ${personOf(sim, permit.issuedBy).name}${permit.expiresAt ? `, to ${clockAt(sim, permit.expiresAt)}` : ''}` : ' · waiting for a signature'}</p>
+            {permit.reason && <p className="plant-muted">Why: {permit.reason}{permit.minutes ? `, for ${permit.minutes} minutes once signed` : ''}.</p>}
             {!permit.issuedBy && (can(me.role, 'issue-permit') ? <button type="button" onClick={() => onAct('issue-permit', { station: permit.station, permit: permit.id })}>Sign {permit.id}</button> : <p className="plant-muted">{askWho('issue-permit')}</p>)}
             {can(me.role, 'close-permit') && <button type="button" onClick={() => onAct('close-permit', { station: permit.station, permit: permit.id })}>Close {permit.id}</button>}
           </li>;
@@ -191,8 +194,8 @@ export function SafetyPanel({ sim, person, onAct }: ActProps) {
         </label>
         <label>Reason<input type="text" value={bypass.reason} onChange={event => setBypass({ ...bypass, reason: event.target.value })} /></label>
         <label>Minutes, {a?.bypassMinutes ?? 30} at most<input type="number" min={1} max={a?.bypassMinutes ?? 30} value={bypass.minutes} onChange={event => setBypass({ ...bypass, minutes: event.target.value })} /></label>
-        <button type="submit" disabled={!bypass.station}>Approve the bypass</button>
-      </form> : <p className="plant-muted">A bypass lets a guard stay open while the machine runs, for a short time and with a reason. {askWho('bypass-interlock')}</p>}
+        <button type="submit" disabled={!bypass.station}>Ask for the bypass</button>
+      </form> : <p className="plant-muted">A bypass lets a guard stay open while the machine runs, for a short time and with a reason; a supervisor signs it as a permit below. {askWho('bypass-interlock')}</p>}
     </section>
     {spills.length > 0 && <section className="plant-subsection" aria-label="Spills">
       <h3>Spills</h3>

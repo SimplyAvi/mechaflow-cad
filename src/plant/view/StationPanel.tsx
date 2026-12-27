@@ -131,6 +131,15 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
         : <button type="button" onClick={() => onAct('wear-ppe', { station })}>Put on protective equipment</button>)}
     </section>}
 
+    {sim.def.assurance?.estops?.some(zone => zone.stations.includes(station)) && can(me.role, 'emergency-stop') && <section className="plant-subsection" aria-label="Emergency stop">
+      {(() => {
+        const zone = sim.def.assurance!.estops!.find(candidate => candidate.stations.includes(station))!;
+        return sim.safety.pressed[zone.id]
+          ? <p className="plant-muted">{zone.name} is stopped. It needs a reset, then a restart of each station.</p>
+          : <button type="button" onClick={() => onAct('emergency-stop', { station })}>Emergency stop: {zone.name}</button>;
+      })()}
+    </section>}
+
     {(mine.length > 0 || usable.length > 0) && <div className="plant-controls" role="group" aria-label={`What you can do at ${def.name}`}>
       {mine.map(step => <StepButtons key={`${step.action}-${step.target.workOrder ?? step.target.alarm ?? ''}`} sim={sim} person={person} step={step} onAct={onAct} />)}
       {jam && jam.state === 'requested' && run.guardOpen && can(me.role, 'clear-jam') && !mine.some(step => step.action === 'clear-jam')
