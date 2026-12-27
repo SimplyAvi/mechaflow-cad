@@ -80,11 +80,17 @@ describe('shares shown to a few decimals add up to the total shown', () => {
   });
 
   it('holds for the build-up at every whole angle of the spoiler', () => {
+    const tenThousandths = (pitch: number): { shares: number; total: number; coefficient: number } => {
+      const tilted = dragBuildUp(mf1.car, pitch);
+      const { shares, total } = shownShares(tilted);
+      return { shares: shares.reduce((whole, part) => whole + Math.round(part * 1e4), 0), total: Math.round(total * 1e4), coefficient: Math.round(tilted.cd * 1e4) };
+    };
     for (let pitch = 0; pitch <= 15; pitch++) {
-      const { shares, total } = shownShares(dragBuildUp(mf1.car, pitch));
-      const sum = shares.reduce((whole, part) => whole + Math.round(part * 1e4), 0);
-      expect(sum, `at ${pitch}°`).toBe(Math.round(total * 1e4));
+      const shown = tenThousandths(pitch);
+      expect([shown.shares, shown.total], `at ${pitch}°`).toEqual([shown.coefficient, shown.coefficient]);
     }
+    // 0.30388 as designed, and the 0.0371 the spoiler adds at 15° makes 0.34098.
+    expect([tenThousandths(0).shares, tenThousandths(15).shares]).toEqual([3039, 3410]);
     expect(shownShares(build).total).toBe(0.3039);
   });
 });
