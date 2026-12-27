@@ -324,6 +324,10 @@ jobs:
             limit_minutes: 3
             step_minutes: 5
           - journey: soap-plant
+            name: dish soap plant whole workflow from the start screen, machines, run, alarm, repair, batch release, interlock, roles and overview
+            limit_minutes: 3
+            step_minutes: 5
+          - journey: soap-plant-shift
             name: dish soap plant process flow, shift, batch test and release, quality and safety tabs, counts, data sheet and seed
             limit_minutes: 3
             step_minutes: 5

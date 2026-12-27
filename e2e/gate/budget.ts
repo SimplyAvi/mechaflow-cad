@@ -60,11 +60,16 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // Sixteen steps of a seeded shift in the browser (ten when this was measured): 3.9 s to 5.0 s in all over ten runs on a busy laptop, so 0.9 s a step
   // times 1.8. The slowest single step, the first with the page load, took 1.8 s; 3 s a step leaves room for it.
   plant: 3,
+  // The dish soap plant's whole workflow in eight steps, one seeded shift never restarted: 7.5 s in all on a busy
+  // laptop, of which the first step's page loads take 2.4 s. Times 1.8 that is 13.5 s, 1.7 s a step; 3 s a step leaves
+  // room for the step that plays the shift until its clock moves.
+  'soap-plant': 3,
   // Sixteen steps of a seeded dish soap shift in the browser: 34 s in all in one run on a busy laptop, of which the
   // first step's page load and the shift played at five minutes a second take 12.7 s and a few seconds more, which a
   // slower runner does not stretch. 34 s times 1.8 is 61 s, 3.8 s a step; 5 s a step leaves room for a runner whose
-  // clock ticks late while the shift plays.
-  'soap-plant': 5,
+  // clock ticks late while the shift plays. With the whole-workflow steps it would pass its job's share, so those are
+  // a journey of their own.
+  'soap-plant-shift': 5,
   // Each step works out one or two simulated wearers' suits in the browser and plays their scenarios on the lifelike body:
   // the slower of the two took 8.9 s on a laptop. Times 1.8, that is 16 s.
   'hips-standard': 16,
