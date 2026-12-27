@@ -546,7 +546,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     [measure.reference, measure.hidden, sketching, hipsOpen, measuredFocus, system]);
   const measuredArm = Boolean(measuredView?.bounds);
   // The person a whole-arm design is for, standing in the view, sized from the measured arm: with the hand drawn, it is
-  // joined at the designed arm's wrist.
+  // joined at the designed arm's wrist. A design can be for an arm and the hips together. With the hip assist standard
+  // open its own wearer is in the view, sat and stood through each scenario, so this person gives way until it closes,
+  // and with them what they wear and the bar that turns them: two bodies would stand through each other.
   const wearer = useMemo(() => {
     if (activeDocument?.kind !== 'assembly' || measure.hidden || sketching || hipsOpen) return null;
     return wearerOf(activeDocument, measure.reference);

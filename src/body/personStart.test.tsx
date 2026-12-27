@@ -9,10 +9,11 @@ import { inProcessKernel } from '../test/inProcessKernel';
 import { memoryProject } from '../test/memoryDirectory';
 import { REGIONS } from './regions';
 
-/** The person standing in the view, as the workspace last handed it to the scene. */
-const scene = vi.hoisted(() => ({ wearer: null as { body: { trim: unknown }; armFrame: Matrix4 | null } | null }));
+/** The person standing in the view and what they wear, as the workspace last handed them to the scene. */
+const scene = vi.hoisted(() => ({ wearer: null as { body: { trim: unknown }; armFrame: Matrix4 | null } | null, worn: null as object | null }));
 vi.mock('../precision/SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({
   setHand: (_view: unknown, wearer: typeof scene.wearer) => { scene.wearer = wearer; },
+  setWorn: (worn: object | null) => { scene.worn = worn; },
 }) }));
 
 const workspace = async () => {
@@ -33,6 +34,8 @@ const parts = () => screen.getByRole('list', { name: 'Parts of the body' });
 const next = () => press('Continue', picker());
 
 beforeEach(() => {
+  scene.wearer = null;
+  scene.worn = null;
   vi.unstubAllGlobals();
   window.localStorage.clear();
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
@@ -283,6 +286,35 @@ describe('designing for a person', () => {
     expect(Math.abs(wrist.z - 1431.5)).toBeLessThan(1);
     // No lifelike hand is drawn without the hand's sizes, so the body's own forearm and hand stay whole.
     expect(scene.wearer!.body.trim).toBeNull();
+  });
+
+  it('leaves the hip assist\'s wearer alone in the view of a design for an arm and the hips, and brings the arm\'s person back after', async () => {
+    // Intent: a design can be for a whole arm and the hips together. The hip assist standard shows its own wearer, sat
+    // and stood through each scenario, so while it is open the arm's standing person, what they wear and the bar that
+    // turns them must be out of the view, where two bodies would stand through each other; closing it brings them back.
+    await workspace();
+    press('Design for a person');
+    for (const region of ['Shoulder', 'Upper arm', 'Elbow', 'Forearm', 'Hand and fingers', 'Hip', 'Thigh']) press(region, parts());
+    next();
+    fireEvent.click(screen.getByRole('radio', { name: 'Left' }));
+    fireEvent.click(screen.getByRole('button', { name: /Try a simulated arm/ }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Try with a sample arm' })).getByRole('button', { name: /^Sample arm 12:/ }));
+    await screen.findByRole('complementary', { name: 'Arm assist standard' });
+    const turnBar = () => screen.queryByRole('group', { name: 'Turn the person' });
+    await waitFor(() => expect(scene.worn).not.toBeNull());
+    expect(scene.wearer?.armFrame).toBeTruthy();
+    expect(turnBar()).toBeVisible();
+
+    command('Hip standard');
+    await screen.findByRole('complementary', { name: 'Hip assist standard' });
+    expect(scene.wearer).toBeNull();
+    expect(scene.worn).toBeNull();
+    expect(turnBar()).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close the hip assist standard' }));
+    await waitFor(() => expect(scene.worn).not.toBeNull());
+    expect(scene.wearer?.armFrame).toBeTruthy();
+    expect(turnBar()).toBeVisible();
   });
 
   it('sizes a part with no photo measuring from the standard proportions at a height, and keeps the height', async () => {
