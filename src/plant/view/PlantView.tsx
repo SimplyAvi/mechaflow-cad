@@ -1,25 +1,27 @@
-/* The plant simulation screen: a shift in one plant, run by the person at the screen in one role while the simulated
- * crew plays the rest. The floor map shows every station and buffer; beside it, what is going on and the next step;
- * the side panels show what the role may see; the figures run along the bottom. */
-import { useState } from 'react';
-import { Pause, Play, RotateCcw, Users, X } from 'lucide-react';
+/* The plant simulation screen, after option A of the plant screen preview: a shift in one plant, run by the person at
+ * the screen in one role while the simulated crew plays the rest. A strip across the top says what the view is for,
+ * what is going on and the next step; the floor map with its key fills the left; beside it, the steps waiting for
+ * someone else, the alarms, the shift so far and the panels the role may see. */
+import { useEffect, useRef, useState } from 'react';
+import { Pause, Play, RotateCcw, Users } from 'lucide-react';
 import { workspaceHref, plantIdOf } from '../../precision/route';
 import { plantById, plants } from '../plants';
 import { personOf, roleNames, sees, type PanelId } from '../sim';
 import { FloorMap } from './FloorMap';
 import { Figures } from './Figures';
-import { Guidance } from './Guidance';
+import { Legend } from './Legend';
 import { AlarmList, Drills, HeldWork, PeopleList, WorkOrderList } from './Panels';
 import { StationPanel } from './StationPanel';
+import { Strip, Waiting } from './Strip';
 import { SPEEDS, usePlant, type Speed } from './usePlant';
 import { clockAt, span } from './words';
 import './plant.css';
 
 const SPEED_WORDS: Readonly<Record<Speed, string>> = { 1: 'Real time', 10: '10 times', 60: '1 min a second', 300: '5 min a second' };
 
-type Tab = 'station' | 'alarms' | 'work-orders' | 'quality' | 'people' | 'drills';
+type Tab = 'station' | 'work-orders' | 'quality' | 'people' | 'drills';
 const TAB_WORDS: Readonly<Record<Tab, string>> = {
-  station: 'Station', alarms: 'Alarms', 'work-orders': 'Work orders', quality: 'Quality', people: 'People', drills: 'Drills',
+  station: 'Station', 'work-orders': 'Work orders', quality: 'Quality', people: 'People', drills: 'Drills',
 };
 
 export default function PlantView({ search = window.location.search }: { search?: string }) {
@@ -28,17 +30,20 @@ export default function PlantView({ search = window.location.search }: { search?
   const { sim } = plant;
   const me = personOf(sim, plant.person);
   const [selected, setSelected] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('alarms');
-  const [intro, setIntro] = useState(true);
+  const [tab, setTab] = useState<Tab>('quality');
+  const panels = useRef<HTMLDivElement>(null);
 
-  const tabs = (['alarms', 'work-orders', 'quality', 'people', 'drills'] as const).filter(item => sees(me.role, item as PanelId));
-  const shown: Tab = tab === 'station' && selected ? 'station' : tabs.includes(tab as typeof tabs[number]) ? tab : tabs[0] ?? 'people';
+  const tabs = (['work-orders', 'quality', 'people', 'drills'] as const).filter(item => sees(me.role, item as PanelId));
+  const shown: Tab | null = tab === 'station' && selected ? 'station' : tabs.includes(tab as typeof tabs[number]) ? tab : tabs[0] ?? null;
   const select = (station: string) => {
     setSelected(station);
     setTab('station');
   };
+  // The panels sit under the alarms and figures, so a station picked on the map brings its panel into view.
+  useEffect(() => {
+    if (selected) panels.current?.scrollIntoView?.({ block: 'start' });
+  }, [selected]);
   const actAs = (person: string) => plant.setPerson(person);
-  const active = sim.alarms.filter(alarm => alarm.active && !alarm.acknowledged).length;
 
   return <div className="plant-app">
     <header className="plant-header">
@@ -47,7 +52,7 @@ export default function PlantView({ search = window.location.search }: { search?
         <h1>MechaFlow <span>Plant simulation</span></h1>
       </div>
       <div className="plant-title">
-        <strong>{def.name}</strong>
+        <strong>{def.name}<span className="plant-badge">Simulation only</span></strong>
         <span className="plant-muted">{def.summary}</span>
       </div>
       <label className="plant-acting">
@@ -79,38 +84,36 @@ export default function PlantView({ search = window.location.search }: { search?
       </p>
     </div>
 
-    {intro && <aside className="plant-intro" aria-label="How this works">
-      <ol>
-        <li><strong>Run the shift.</strong> Press Play, or Run until something needs you.</li>
-        <li><strong>Take your step.</strong> When something stops, your next step appears on the right; the crew does the rest.</li>
-        <li><strong>Look closer.</strong> Click a station to see its robots, wear signals, safety cell and checks.</li>
-      </ol>
-      <button type="button" onClick={() => setIntro(false)} aria-label="Hide how this works"><X size={16} aria-hidden="true" /></button>
-    </aside>}
+    <Strip sim={sim} person={plant.person} crew={plant.crew} last={plant.last} onAct={plant.act} onRunUntilNeeded={plant.runUntilNeeded} />
 
     <main className="plant-main">
       <div className="plant-floor-area">
-        <FloorMap sim={sim} role={me.role} selected={selected} onSelect={select} />
-        {sees(me.role, 'figures') && <Figures sim={sim} />}
+        <section className="plant-floor-card" aria-labelledby="plant-floor-title">
+          <div className="plant-floor-head">
+            <h2 id="plant-floor-title">Plant floor <span className="plant-muted">{def.areas.length} shops, material flowing left to right and on into the band below</span></h2>
+            <Legend role={me.role} />
+          </div>
+          <FloorMap sim={sim} role={me.role} selected={selected} onSelect={select} />
+        </section>
       </div>
       <div className="plant-side">
-        <Guidance sim={sim} person={plant.person} crew={plant.crew} last={plant.last} onAct={plant.act} onActAs={actAs}
-          onRunUntilNeeded={plant.runUntilNeeded} />
-        <div className="plant-tabs" role="tablist" aria-label="Panels">
-          {selected && <button type="button" role="tab" aria-selected={shown === 'station'} onClick={() => setTab('station')}>{TAB_WORDS.station}</button>}
-          {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={shown === item} onClick={() => setTab(item)}>
-            {TAB_WORDS[item]}{item === 'alarms' && active ? ` (${active})` : ''}
-          </button>)}
-        </div>
-        <div role="tabpanel" aria-label={TAB_WORDS[shown]} className="plant-tabpanel">
-          {shown === 'station' && selected && <StationPanel sim={sim} station={selected} person={plant.person} onAct={plant.act}
-            onClose={() => { setSelected(null); setTab('alarms'); }} />}
-          {shown === 'alarms' && <AlarmList sim={sim} person={plant.person} onAct={plant.act} />}
-          {shown === 'work-orders' && <WorkOrderList sim={sim} />}
-          {shown === 'quality' && <HeldWork sim={sim} person={plant.person} onAct={plant.act} />}
-          {shown === 'people' && <PeopleList sim={sim} person={plant.person} />}
-          {shown === 'drills' && <Drills sim={sim} onAct={plant.act} />}
-        </div>
+        <Waiting sim={sim} person={plant.person} onActAs={actAs} />
+        {sees(me.role, 'alarms') && <AlarmList sim={sim} person={plant.person} onAct={plant.act} />}
+        {sees(me.role, 'figures') && <Figures sim={sim} />}
+        {shown && <div className="plant-panels" ref={panels}>
+          <div className="plant-tabs" role="tablist" aria-label="Panels">
+            {selected && <button type="button" role="tab" aria-selected={shown === 'station'} onClick={() => setTab('station')}>{TAB_WORDS.station}</button>}
+            {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={shown === item} onClick={() => setTab(item)}>{TAB_WORDS[item]}</button>)}
+          </div>
+          <div role="tabpanel" aria-label={TAB_WORDS[shown]} className="plant-tabpanel">
+            {shown === 'station' && selected && <StationPanel sim={sim} station={selected} person={plant.person} onAct={plant.act}
+              onClose={() => { setSelected(null); setTab('quality'); }} />}
+            {shown === 'work-orders' && <WorkOrderList sim={sim} />}
+            {shown === 'quality' && <HeldWork sim={sim} person={plant.person} onAct={plant.act} />}
+            {shown === 'people' && <PeopleList sim={sim} person={plant.person} />}
+            {shown === 'drills' && <Drills sim={sim} onAct={plant.act} />}
+          </div>
+        </div>}
       </div>
     </main>
   </div>;

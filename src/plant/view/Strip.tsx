@@ -1,0 +1,70 @@
+/* The strip across the top of the plant screen, after option A of the plant screen preview: what this view is for,
+ * what is going on now, and the next step for the person at the screen, with the button that takes it. The steps that
+ * wait for someone else are listed beside the map, each with a way to act as that person. */
+import { CircleAlert, CircleCheck, FastForward, UserRound } from 'lucide-react';
+import { anyOf, personOf, roleNames, sees, stepKey, type ActionId, type Outcome, type Simulation, type Target } from '../sim';
+import { StepButtons } from './StepButton';
+import { clockAt, situation, stepsFor } from './words';
+
+interface Props {
+  sim: Simulation;
+  person: string;
+  crew: boolean;
+  last: Outcome | null;
+  onAct: (action: ActionId, target: Target) => void;
+  onRunUntilNeeded: () => void;
+}
+
+export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded }: Props) {
+  const me = personOf(sim, person);
+  const now = situation(sim);
+  const { mine, others } = stepsFor(sim, person);
+  const alarms = sees(me.role, 'alarms');
+  return <section className="plant-strip" aria-label="Overview">
+    <section className="plant-strip-part" aria-labelledby="plant-for-title">
+      <h2 id="plant-for-title">What this view is for</h2>
+      <p>Watch the whole plant on one screen. Grey means normal; a coloured station is {alarms
+        ? 'stopped or waiting, and the number on it is its alarm\'s priority, 1 the most urgent'
+        : 'stopped or waiting'}. Press Play, or Run until something needs you, and click a station to look closer.</p>
+    </section>
+
+    <section className={`plant-strip-part plant-going tone-${now.tone}`} aria-label="What is going on">
+      <h2>What is going on · {clockAt(sim)}</h2>
+      <h3 className="plant-headline">{now.headline}</h3>
+      {now.lines.length > 0 && <ul className="plant-lines">{now.lines.map(line => <li key={line}>{line}</li>)}</ul>}
+    </section>
+
+    <section className="plant-strip-part plant-next" aria-label="Your next step">
+      <h2>Next step · {roleNames[me.role]}</h2>
+      {mine.length > 0
+        ? <ol className="plant-steps">{mine.map(step => <li key={stepKey(step)}><StepButtons sim={sim} person={person} step={step} onAct={onAct} /></li>)}</ol>
+        : <p>{now.tone === 'over'
+          ? 'Restart the shift to run it again.'
+          : others.length
+            ? `Nothing waits for you. ${others.length === 1 ? 'One step waits' : `${others.length} steps wait`} for someone else, beside the map.`
+            : crew ? 'Nothing needs you now. The crew takes every step that is not yours.' : 'Nothing needs anyone now.'}</p>}
+      {now.tone !== 'over' && <button type="button" className="plant-run-until" onClick={onRunUntilNeeded}>
+        <FastForward size={16} aria-hidden="true" /><span>Run until something needs {crew ? 'you' : 'someone'}</span>
+      </button>}
+      {last && <p className={last.ok ? 'plant-outcome is-done' : 'plant-outcome is-refused'} role={last.ok ? 'status' : 'alert'}>
+        {last.ok ? <CircleCheck size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
+        <span>{last.ok ? last.text : `Not done: ${last.reason[0].toUpperCase()}${last.reason.slice(1)}`}</span>
+      </p>}
+    </section>
+  </section>;
+}
+
+/** The steps that wait for someone other than the person at the screen, with who may take each. */
+export function Waiting({ sim, person, onActAs }: { sim: Simulation; person: string; onActAs: (person: string) => void }) {
+  const { others } = stepsFor(sim, person);
+  if (!others.length) return null;
+  return <section className="plant-panel plant-others" aria-label="Waiting for someone else">
+    <h2>Waiting for someone else</h2>
+    <ul>{others.map(({ step, people }) => <li key={stepKey(step)}>
+      <span>{step.text}: a job for {step.person ? people[0].name : anyOf(step.roles)}.</span>
+      {people.slice(0, 2).map(candidate => <button key={candidate.id} type="button" onClick={() => onActAs(candidate.id)}>
+        <UserRound size={14} aria-hidden="true" /> Act as {candidate.name}, {roleNames[candidate.role].toLowerCase()}
+      </button>)}
+    </li>)}</ul>
+  </section>;
+}
