@@ -18,7 +18,9 @@
 .car-lab-rail { overflow: auto; padding: 14px 10px; border-right: 1px solid #d4dce4; background: #f7f9fb; }
 .car-lab-rail .car-lab-kicker { padding: 0 8px 8px; color: #596a7c; }
 .car-lab-rail ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.car-lab .car-lab-rail button { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 8px; width: 100%; padding: 7px 8px; border-color: transparent; background: transparent; text-align: left; }
+/* Placed against its own button, a step's hidden ", done" note stays inside the steps' sideways list on a phone, where
+   it would otherwise widen the whole lab. */
+.car-lab .car-lab-rail button { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 8px; width: 100%; padding: 7px 8px; border-color: transparent; background: transparent; text-align: left; }
 .car-lab .car-lab-rail button:hover { background: #e7edf3; }
 .car-lab .car-lab-rail button[aria-current="step"] { border-color: #b9cde3; background: #dce8f4; }
 .car-lab-step-number { display: grid; grid-row: span 2; place-items: center; width: 24px; height: 24px; border: 1px solid #b9c5d2; border-radius: 50%; background: white; color: #596a7c; font-size: 12px; font-weight: 600; }
