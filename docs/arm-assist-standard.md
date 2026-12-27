@@ -106,7 +106,7 @@ A motor that needs a reduction comes from the library as a bare motor; a bare mo
 
 ### Exporting
 
-**Export the parts** writes `arm-assist-<code>.zip`: `design-sheet.md`, with every decision, its reason, every check, what would make a failure pass and the code, and one print file in `print/` for each printed part: the forearm cuff, the upper arm cuff, and the hand assist's rings, linings, back-of-hand piece, forearm piece and coil carrier (with the hand assist standard's hand, the forearm piece stands in the forearm cuff's shell's place). Each STL carries the clinician's note in its header and is in millimetres standing the way it is to be printed. The motors, cables, pulleys and tubes are bought or cut to the layout and are in the checks, not the files.
+**Export the parts** writes `arm-assist-<code>.zip`: `design-sheet.md`, with every decision, its reason, every check, what would make a failure pass and the code, and one print file in `print/` for each printed part but the ring bearing's races (below): the forearm cuff, the upper arm cuff, and the hand assist's rings, linings, back-of-hand piece, forearm piece and coil carrier (with the hand assist standard's hand, the forearm piece stands in the forearm cuff's shell's place). Each STL carries the clinician's note in its header and is in millimetres standing the way it is to be printed. The motors, cables, pulleys and tubes are bought or cut to the layout and are in the checks, not the files. The forearm ring bearing's two races, and the groove in the cuff they run in, are drawn on the person and weighed in the mass budget, but are in no print file yet.
 
 ## Out of the wearer's way
 
