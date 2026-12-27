@@ -46,8 +46,11 @@ import type { BodySkin } from '../body/lifelike/body';
 import { bodySurface } from '../body/bodySurface';
 import { personFrom, type PersonSide } from '../body/lifelike/joints';
 import { WornBar } from '../body/WornBar';
+import { ActivityBar, nearestAt, nearestNote, useActivityPlay } from '../measure/arm/ActivityBar';
+import { activityBounds, everydayPose } from '../measure/arm/everyday';
 import { useEveryday, type EverydayInput } from '../measure/arm/useEveryday';
 import type { WornView } from '../body/WornLayer';
+import type { Surroundings } from '../body/surroundings';
 import type { SizeHow } from '../body/PersonStart';
 import { hasNoMotors, hidesArmLayout, personOf, personTitle, withPerson } from '../body/person';
 import { leadsToArmStandard, leadsToHandStandard, leadsToHipsStandard, regionsNoun } from '../body/regions';
@@ -690,6 +693,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
 
   // What the scene was last told is worn. A scene starts with nothing worn, so one made again is told again.
   const wornShown = useRef<WornView | null>(null);
+  const surroundingsShown = useRef<Surroundings['slabs'] | null>(null);
   // The first effect, so the scene exists for the ones below. A hot update runs them all
   // again in order, which refills the scene it recreates.
   useEffect(() => {
@@ -862,7 +866,9 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
     body: { posed: wearer.posed, side: wearer.side, trim: wearer.forearmToMm !== null ? { side: wearer.side, keepMm: BODY_FOREARM_KEPT_MM } : null },
     armFrame: wearer.armFrame,
   } : null, [wearer, simulating]);
-  const showHand = useEffectEvent(() => scene.current?.setHand(handView, standing));
+  // Playing an everyday activity, the person goes through it with their measured forearm and hand, and what they wear.
+  const showHand = useEffectEvent(() => scene.current?.setHand(handView, activityPose && standing
+    ? { body: { ...standing.body, posed: activityPose.posed }, armFrame: activityPose.armFrame } : standing));
   useEffect(() => {
     showHand();
   }, [handView, standing]);
@@ -1766,12 +1772,22 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       motors: drawn ? [ids.elbowMotor, ids.shoulderMotor] : [],
     };
   }, [wornInput]);
-  // The everyday step's checks, worked out on the person wearing the design once the body is loaded. See
-  // docs/arm-assist-standard.md, "Out of the wearer's way".
+  /* The everyday step's checks, worked out on the person wearing the design once the body is loaded, and the activities
+   * played on them in the view from that step. See docs/arm-assist-standard.md, "Out of the wearer's way". */
   const everyday = useEveryday(wornInput);
+  const everydayReady = everyday?.status === 'ready' ? everyday.everyday : null;
+  const [activitiesOpen, setActivitiesOpen] = useState(false);
+  const activities = useActivityPlay(everydayReady);
+  const acting = activitiesOpen && armOpen && !layoutOpen && everydayReady && activities.play && activities.reading ? { everyday: everydayReady, play: activities.play, reading: activities.reading } : null;
+  const actingId = acting?.play.activity, actingShare = acting?.play.share, actingPrep = acting?.everyday.prep, actingReading = acting?.reading;
+  const activityPose = useMemo(() => actingPrep && actingReading && actingShare !== undefined ? everydayPose(actingPrep, actingReading.activity, actingShare) : null,
+    [actingPrep, actingReading, actingShare]);
+  const activityNear = acting ? nearestAt(acting.reading, acting.play.share) : null;
   const wornSide = wearer?.side;
   // With the layout open its own names are over the person, so what is worn goes unnamed until it closes.
-  const wornView = useMemo(() => wornParts && wornSide && { parts: wornParts.parts, named: !layoutOpen, from: personFrom(wornSide, 'front') }, [wornParts, wornSide, layoutOpen]);
+  const nearId = activityNear?.partId, nearGap = activityNear?.gapMm;
+  const wornView = useMemo(() => activityPose ? { parts: () => activityPose.parts, named: false, follow: true, marked: nearId !== undefined && nearGap !== undefined ? { id: nearId, note: nearestNote(nearGap) } : null }
+    : wornParts && wornSide && { parts: wornParts.parts, named: !layoutOpen, from: personFrom(wornSide, 'front') }, [activityPose, nearId, nearGap, wornParts, wornSide, layoutOpen]);
   const showWorn = useEffectEvent(() => {
     const next = wornView || null;
     if (next === wornShown.current) return;
@@ -1781,6 +1797,36 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   useEffect(() => {
     showWorn();
   }, [wornView]);
+  useEffect(() => {
+    showHand();
+  }, [activityPose]);
+  const showSurroundings = useEffectEvent(() => {
+    const slabs = acting ? acting.reading.surroundings.slabs : null;
+    if (slabs !== surroundingsShown.current) {
+      surroundingsShown.current = slabs;
+      scene.current?.setSurroundings(slabs);
+    }
+    const shown = canvas.current?.dataset;
+    if (!shown) return;
+    if (acting) Object.assign(shown, { activityShown: acting.reading.activity.id, activityShare: acting.play.share.toFixed(2) });
+    else { delete shown.activityShown; delete shown.activityShare; }
+  });
+  useEffect(() => {
+    showSurroundings();
+  }, [actingId, actingShare]);
+  // Each activity is looked at from where its motion is in sight (the doorway from in front, the bed from above, a hand
+  // reaching behind the person from behind them), the person and what is round them framed whole.
+  const lookAtActivity = useEffectEvent(() => {
+    if (!acting) return;
+    const side = acting.everyday.prep.side, out = side === 'left' ? 1 : -1, posture = acting.reading.activity.posture;
+    const id = acting.reading.activity.id, behind = id === 'behind' || id === 'coat';
+    const direction: [number, number, number] = id === 'doorway' ? personFrom(side, 'front') as [number, number, number]
+      : posture === 'lying' ? [0.25, out, 0.9] : [behind ? -0.45 : 0.45, out, 0.25];
+    scene.current?.frameBox(activityBounds(acting.everyday.prep, acting.reading), direction);
+  });
+  useEffect(() => {
+    lookAtActivity();
+  }, [actingId]);
   const worn = Boolean(wornParts);
   // While the worn picture is the one on show, the motors' own solids, which the document keeps at the joints inside
   // the person's arm, are left out of the view: each motor would otherwise be seen twice. They are back with the
@@ -2326,7 +2372,12 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         />
         <span id="viewport-keys" className="sr-only">Arrows pan, Shift and arrows orbit, plus and minus zoom, left and right bracket step through what can be selected, Escape clears.</span>
         {orientation && !error && <ViewCube orientation={orientation} onView={showView} />}
-        {worn && !error && <WornBar onTurn={turnPerson} />}
+        {/* While an activity plays, it chooses where the person is seen from, and its bar takes the view's left, where the
+          * chips about the person would be half covered. */}
+        {worn && !error && !acting && <WornBar onTurn={turnPerson} />}
+        {!error && acting && <ActivityBar everyday={acting.everyday} play={acting.play} reducedMotion={prefersReducedMotion()}
+          onChoose={id => activities.choose(id, !prefersReducedMotion())} onPlay={activities.setPlaying} onSeek={activities.seek}
+          onClose={() => { setActivitiesOpen(false); focusViewport(); }} />}
         {(carried?.snapping ?? assembling.snapping) && <p className="snap-chip" role="status" aria-label="Mate preview">{carried?.snapping ?? assembling.snapping}</p>}
         {relation && !assembling.snapping && !assembling.ranging && !error && <p className="relation-chip" role="status" aria-label="Relationship">
           <strong>{relation.text}</strong>{relation.hint && <span>{relation.hint}</span>}
@@ -2348,10 +2399,10 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
             onClose={() => { setMenu(null); focusViewport(); }} />;
         })()}
         {solids.length > 0 && !error && <SelectionFilterBar {...bar} />}
-        {person && !personOpen && !error && <button type="button" className="person-chip" aria-label={`Designing for a person: ${personTitle(person)}. Open details`} onClick={openPerson}>
+        {person && !personOpen && !error && !acting && <button type="button" className="person-chip" aria-label={`Designing for a person: ${personTitle(person)}. Open details`} onClick={openPerson}>
           <span>{personTitle(person)}</span><small>for a person</small>
         </button>}
-        {measuredArm && !error && !relation && !simulating && <p className="measure-chip">{chipText(measuredView!.shape!, quantities)}</p>}
+        {measuredArm && !error && !relation && !simulating && !acting && <p className="measure-chip">{chipText(measuredView!.shape!, quantities)}</p>}
         {storage === 'opening' && !active && !error && <section className="precision-empty" data-workspace-overlay="true" aria-busy="true">
           <p>Opening saved documents…</p>
         </section>}
@@ -2525,7 +2576,8 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         onHandEnd={handEnd => armStep('Choose the hand end', 'The hand end is chosen. Every check is worked again.', assembly => withHandEnd(assembly, handEnd))}
         onDraw={() => armStep('Draw the arm', 'The arm is drawn: open the layout to drag any point of it.', assembly => drawArm(assembly, safetyFactor.value))}
         onOpenLayout={() => openLayout()}
-        onExport={design => void exportArm(design)} onClose={closeArmStandard} everyday={everyday} />}
+        onExport={design => void exportArm(design)} onClose={closeArmStandard}
+        everyday={everyday} activitiesOpen={Boolean(acting)} onActivities={() => setActivitiesOpen(true)} />}
       {hipsOpen && <HipsStandardPanel key={activeDocument!.id} units={quantities} locked={sketching} title={person ? personTitle(person) : activeDocument!.name}
         wearer={hipsWearer} standard={hips.standard} working={hips.working} problem={hips.problem}
         cleared={hipsSavedOf(activeDocument as AssemblyDocument).cleared ?? null}

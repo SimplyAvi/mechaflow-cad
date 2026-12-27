@@ -40,6 +40,9 @@ interface Props {
   onExport: (design: ArmDesign) => void;
   /** The out-of-the-way checks as the app works them out on the worn body, or null where no one is wearing the design. */
   everyday: EverydayState | null;
+  /** Whether the activities are being played in the view, and the way to open them there. */
+  activitiesOpen: boolean;
+  onActivities: () => void;
   onClose: () => void;
 }
 
@@ -193,10 +196,15 @@ function Hand({ document, locked, onHandEnd, onSettings, onEndField }: WorkProps
   </>;
 }
 
-function Everyday({ everyday }: WorkProps) {
+function Everyday({ everyday, activitiesOpen, onActivities }: WorkProps) {
   const ready = everyday?.status === 'ready';
   return <>
-    <p className="measure-note">Each activity is a motion of the person wearing the arm assist, with the chair, table, doorway or bed it needs.</p>
+    <div className="standard-actions">
+      <button type="button" className={activitiesOpen ? undefined : 'is-primary'} disabled={!ready || activitiesOpen} onClick={onActivities}>Play the activities</button>
+    </div>
+    <p className="measure-note">{activitiesOpen
+      ? 'The activities play in the view: pick one to see the person wearing the arm assist go through it, the part nearest the skin marked.'
+      : 'Each activity is a motion of the person wearing the arm assist, with the chair, table, doorway or bed it needs. Play them to see where a check fails.'}</p>
     {ready && everyday.leftAsIs.length > 0 && <p className="measure-note" data-left-as-is="true">Left where it is and not judged: {everyday.leftAsIs.join(', ').toLowerCase()}.</p>}
   </>;
 }
