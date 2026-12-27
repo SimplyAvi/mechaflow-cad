@@ -246,6 +246,8 @@ export function jointsAt(activity: Activity, share: number, side: BodySide): Joi
 
 /** How far a stride carries the body forward, as a share of standing height: about 0.8 of it at an easy walk. */
 const STRIDE_SHARE = 0.8;
+/** Going through a doorway, the moment the body is in it: halfway from a stride before it to a stride past it. */
+export const IN_DOORWAY_SHARE = 0.5;
 /** Lying in bed, the hips' joints are this far above the floor at 1750 mm tall, mm: a mattress top about as high as a
  * seat, and the hip joint about 110 mm above the back of the pelvis. */
 const LYING_HIP_MM = 610;
@@ -255,7 +257,7 @@ const LYING_HIP_MM = 610;
  * hips, the head toward -x, the hips `LYING_HIP_MM` up. Walking with nothing round it, the body walks on the spot. */
 export function bodyMove(activity: Activity, share: number, posed: PosedBody): Matrix4 {
   const H = posed.body.heightMm;
-  if (activity.id === 'doorway') return new Matrix4().makeTranslation((2 * Math.max(0, Math.min(1, share)) - 1) * STRIDE_SHARE * H, 0, 0);
+  if (activity.id === 'doorway') return new Matrix4().makeTranslation(2 * (Math.max(0, Math.min(1, share)) - IN_DOORWAY_SHARE) * STRIDE_SHARE * H, 0, 0);
   if (activity.posture === 'lying') {
     const hip = midHip(posed);
     // About y by -90°: up becomes -x (the head toward -x) and forward becomes up (the face up).

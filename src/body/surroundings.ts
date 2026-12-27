@@ -61,14 +61,15 @@ function extreme(cloud: BodyCloud, axis: 0 | 1 | 2, most: boolean, groups: Set<n
 const midY = (posed: PosedBody) => (armJoints(posed, 'left').shoulder[1] + armJoints(posed, 'right').shoulder[1]) / 2;
 
 /**
- * The surroundings of an activity, placed against the body in its first pose (share 0): for a table, the forearm lies
- * on it there before the reach.
+ * The surroundings of an activity, placed against the body in the pose given: its first (share 0) for a table, where the
+ * forearm lies on it before the reach, and for a doorway the moment the body is in it.
  *  - chair: a seat under the thighs and a backrest against the back, from the seat to `BACK_SHARE` of standing height
  *    above it, as high as an office chair's, to the shoulder blades;
  *  - armrests: one under each forearm;
  *  - table: its top under the worn forearm, its near edge at the elbow (the pose puts it within the heights an
  *    accessible table may be, TABLE_MM);
- *  - doorway: two jambs `DOOR_CLEAR_MM` apart either side of the body's middle, in a wall across the way it walks;
+ *  - doorway: two jambs `DOOR_CLEAR_MM` apart either side of the body's middle, in a wall across the way it walks at
+ *    its hips;
  *  - bed: a mattress under the body lying on its back.
  */
 export function surroundingsOf(activity: Activity, cloud: BodyCloud): Surroundings {

@@ -10,7 +10,7 @@
  * would have to do to follow is a check of its own: where the person turns in a way the device cannot, the two halves of
  * a device joint come apart. */
 import { Matrix4, Vector3 } from 'three';
-import { activitiesFor, activityBody, frameAt, FULL_BEND_DEG, type Activity, type ActivityId } from '../../body/activities';
+import { activitiesFor, activityBody, frameAt, FULL_BEND_DEG, IN_DOORWAY_SHARE, type Activity, type ActivityId } from '../../body/activities';
 import { bodySurface, cutPoints, hullAround, insideBody, skinNearest, type BodySurface } from '../../body/bodySurface';
 import { BODY, type BodySkin } from '../../body/lifelike/body';
 import { armJoints, poseAtJoints, skinOf, type ArmPose, type BodySide, type JointPose, type PosedBody, type Vec } from '../../body/lifelike/joints';
@@ -429,10 +429,11 @@ export interface Everyday {
   cuffsMeetDeg: number | null;
 }
 
-/** The surroundings of an activity, placed against the body and what lies flat on it in its first pose. */
+/** The surroundings of an activity, placed against the body and what lies flat on it in its first pose; a doorway's wall
+ * is placed across the walk where the body is in it, so the moments the checks read are in the doorway. */
 export function surroundingsFor(prep: Prepared, activity: Activity): Surroundings {
   if (!activity.surroundings.length) return { slabs: [], doorway: null };
-  const pose = everydayPose(prep, activity, 0), positions = bodySurface(prep.input.skin, pose.posed).positions;
+  const pose = everydayPose(prep, activity, activity.surroundings.includes('doorway') ? IN_DOORWAY_SHARE : 0), positions = bodySurface(prep.input.skin, pose.posed).positions;
   const groups = Array.from({ length: positions.length / 3 }, (_, i) => prep.input.skin.groups[i * 4]!);
   const flat = pose.parts.filter(part => FLAT.has(part.id)).flatMap(cornersOfPart);
   return surroundingsOf(activity, { posed: pose.posed, side: prep.side, positions, groups, flat });

@@ -18,7 +18,7 @@ import type { Slab, Surroundings } from '../../body/surroundings';
 import type { WornPart } from '../../body/wornShapes';
 import { newAssembly } from '../../precision/documents';
 import { SAMPLE_ARMS } from '../sample/arms';
-import { bentTo, cuffsAtFullBend, everydayChecks, findingsAt, poseOf, prepareEveryday, sleeveAt, SLEEVE_EASE_MM, type EverydayInput, type Finding } from './everyday';
+import { bentTo, cuffsAtFullBend, everydayChecks, everydayPose, findingsAt, poseOf, prepareEveryday, sleeveAt, SLEEVE_EASE_MM, type EverydayInput, type Finding } from './everyday';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
 import { wearerOf } from './wearer';
@@ -253,7 +253,13 @@ describe('on the simulated arms', () => {
     const table = everyday.readings.find(reading => reading.activity.id === 'mouth')!.surroundings.slabs.find(item => item.id === 'table')!;
     expect(table.high[2]).toBeGreaterThanOrEqual(28 * 25.4);
     expect(table.high[2]).toBeLessThanOrEqual(34 * 25.4);
-    const jambs = everyday.readings.find(reading => reading.activity.id === 'doorway')!.surroundings.slabs;
+    const doorway = everyday.readings.find(reading => reading.activity.id === 'doorway')!, jambs = doorway.surroundings.slabs;
     expect(jambs.find(item => item.id === 'jamb-left')!.low[1] - jambs.find(item => item.id === 'jamb-right')!.high[1]).toBeCloseTo(DOOR_MM, 6);
+    // Going through the doorway, the wall is across the body at the moment the activity is shown still and checked at,
+    // so the door frame is judged with the body in the doorway (the goal: the device against the door frame).
+    const shown = everydayPose(everyday.prep, doorway.activity, doorway.activity.looks.at(-1)!);
+    const across = bodySurface(skin, shown.posed).positions.filter((_, i) => i % 3 === 0);
+    expect(doorway.surroundings.doorway!.wallX).toBeGreaterThan(Math.min(...across));
+    expect(doorway.surroundings.doorway!.wallX).toBeLessThan(Math.max(...across));
   });
 });

@@ -139,7 +139,7 @@ Each activity is a motion of the whole body by its joint angles ([posed by joint
 | Bend fully | Standing | Elbow bent 150° | Soucie et al. 2011; Oosterwijk et al. 2018 |
 | Assisted lift | Standing | Elbow bent 90° with the forearm level, then the arm stretched out level | The standard's two lift ratings |
 
-What is round the person is placed against the body in the activity's first pose, against the skin and what lies flat on it (the webbing, the back plate, the cuffs and the hand assist), as a person sits back, rests their forearms, lies down or walks through. The chair has a seat under the thighs and a backrest from the seat to 30% of standing height above it, an office chair's; its armrests are under the forearms; the table top is under the worn forearm, its near edge at the elbow, within the 28 to 34 in an accessible table may be; the doorway's jambs stand 32 in apart either side of the body's middle, in a 4.5 in wall across the way the person walks; the mattress is under the body lying on its back.
+What is round the person is placed against the body in the activity's first pose, against the skin and what lies flat on it (the webbing, the back plate, the cuffs and the hand assist), as a person sits back, rests their forearms or lies down; the doorway is placed where the person is in it, halfway through the walk, which is the moment it is shown still and checked at. The chair has a seat under the thighs and a backrest from the seat to 30% of standing height above it, an office chair's; its armrests are under the forearms; the table top is under the worn forearm, its near edge at the elbow, within the 28 to 34 in an accessible table may be; the doorway's jambs stand 32 in apart either side of the body's middle, in a 4.5 in wall across the way the person walks; the mattress is under the body lying on its back.
 
 ### How the arm assist moves with the person
 
@@ -161,7 +161,7 @@ A check that fails names its worst case and lists the other activities it fails 
 
 ### What today's design fails
 
-On simulated arms 01, 12 and 24 (left) and 06 (right), each drawn by the standard at the starting figures with the hand assist standard's hand, today's design fails 6 of the 14 checks, and passes the other eight: the four cable checks (the nearest a cable comes is 31 mm, to the inside of the elbow while walking), the armrests (87 to 101 mm clear), the table (8.4 to 28 mm clear), the door frame (about 425 mm clear) and the doorway's width (97 to 156 mm narrower than 812.8 mm). It fails:
+On simulated arms 01, 12 and 24 (left) and 06 (right), each drawn by the standard at the starting figures with the hand assist standard's hand, today's design fails 6 of the 14 checks, and passes the other eight: the four cable checks (the nearest a cable comes is 31 mm, to the inside of the elbow while walking), the armrests (87 to 101 mm clear), the table (8.4 to 28 mm clear), the door frame (52 to 76 mm clear, the elbow hinge walking through) and the doorway's width (97 to 156 mm narrower than 812.8 mm). It fails:
 
 | Check | Worst, by arm (01, 12, 24, 06) | Why |
 | --- | --- | --- |
