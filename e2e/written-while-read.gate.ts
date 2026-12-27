@@ -93,10 +93,6 @@ test('Renaming a project keeps working when another write lands between taking a
       await form.getByRole('textbox', { name: 'Project name' }).fill(name);
       await form.getByRole('button', { name: submit }).click();
     };
-    // The first project lives in the workspace's own folder, which a rename leaves where it is; a second one moves.
-    await choose('New project…');
-    await nameIn('New project', 'Scratch project', 'Create project');
-    await expect(trigger).toContainText('Scratch project');
     await page.getByRole('button', { name: 'New part' }).first().click();
     const title = page.getByRole('textbox', { name: 'Document name' });
     await title.fill('Bracket');
@@ -105,12 +101,13 @@ test('Renaming a project keeps working when another write lands between taking a
     await expect(page.getByRole('status').filter({ hasText: 'Saved Bracket · revision 1' })).toBeVisible();
 
     await page.evaluate(() => { window.rewritten = []; window.rewriting = true; });
-    await choose('Rename Scratch project…');
-    await nameIn('Rename Scratch project', 'Renamed project', 'Rename project');
-    await expect(page.getByRole('contentinfo')).toContainText('Renamed Scratch project to Renamed project.');
+    await choose('Rename My project…');
+    await nameIn('Rename My project', 'Renamed project', 'Rename project');
+    await expect(page.getByRole('contentinfo')).toContainText('Renamed My project to Renamed project.');
     await expect(page.getByRole('alert')).toHaveCount(0);
     const rewritten = await page.evaluate(() => { window.rewriting = false; return window.rewritten ?? []; });
-    const copied = [/\/projects\/[^/]+\/project\.mfproject\.json$/, /\/projects\/[^/]+\/documents\/index\.json$/, /\/projects\/[^/]+\/versions\/\w{64}\/\w{64}\.mfpart\.json$/];
+    // The folder the copy reads from; the new folder's files are read after the copy, too.
+    const copied = [/\/projects\/my-project\/project\.mfproject\.json$/, /\/projects\/my-project\/documents\/index\.json$/, /\/projects\/my-project\/versions\/\w{64}\/\w{64}\.mfpart\.json$/];
     expect(rewritten, 'files written again while the rename copied them').toEqual(expect.arrayContaining(copied.map(file => expect.stringMatching(file))));
 
     await page.reload();
