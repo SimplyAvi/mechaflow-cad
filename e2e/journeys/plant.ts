@@ -26,6 +26,8 @@ export const panel = (page: Page): Locator => page.getByRole('tabpanel');
 export const alarms = (page: Page): Locator => page.getByRole('region', { name: 'Alarms' });
 const figures = (page: Page): Locator => page.getByRole('region', { name: 'Shift so far' });
 export const headline = (page: Page): Locator => guidance(page).getByRole('heading', { level: 3 });
+const levels = (page: Page): Locator => page.getByRole('navigation', { name: 'Plant levels' });
+const purpose = (page: Page): Locator => guide(page).getByRole('region', { name: 'What this view is for' });
 
 export async function actAs(page: Page, person: string): Promise<void> {
   await page.getByRole('combobox', { name: 'Acting as' }).selectOption({ label: person });

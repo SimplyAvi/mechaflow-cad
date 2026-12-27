@@ -1,14 +1,17 @@
 /* The plant simulation screen: a shift in one plant, run by the person at the screen in one role while the simulated
  * crew plays the rest. A strip across the top says what the view is for, what is going on and the next step. On the
  * left is the plant's drawing: its process flow where the plant gives one, with the station map and its key behind a
- * switch, and the overview of the shift for a role that runs it. Beside it: the steps waiting for someone else, the
- * alarms, the shift so far, and the panels for a machine's data sheet, a station and what the role may see. */
+ * switch, and the overview of the shift for a role that runs it. On the station map a picked station opens two levels
+ * under the plant: its shop's line, and its cell. Beside it: the steps waiting for someone else, the alarms, the shift
+ * so far, and the panels for a machine's data sheet, a station and what the role may see. */
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, Users } from 'lucide-react';
 import { workspaceHref, plantIdOf } from '../../precision/route';
 import { plantById, plants } from '../plants';
 import { personOf, roleNames, sees, type PanelId } from '../sim';
+import { CellLevel } from './CellLevel';
 import { Figures } from './Figures';
+import { LevelBar, type Level } from './LevelBar';
 import { MachineSheet } from './MachineSheet';
 import { QualityPanel, SafetyPanel } from './Assurance';
 import { AlarmList, Drills, HeldWork, PeopleList, WorkOrderList } from './Panels';
@@ -16,6 +19,7 @@ import { Overview } from './Overview';
 import { drawingsFor, PlantDrawing, type Drawing } from './PlantDrawing';
 import { PlantPicker } from './PlantPicker';
 import { SeedField } from './SeedField';
+import { ShopLevel } from './ShopLevel';
 import { StationPanel } from './StationPanel';
 import { Strip, Waiting } from './Strip';
 import { ShiftTimeline } from './ShiftTimeline';
@@ -41,38 +45,61 @@ export default function PlantView({ search = window.location.search }: { search?
   const [machine, setMachine] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('quality');
   const [wanted, setDrawing] = useState<Drawing | null>(null);
+  const [level, setLevel] = useState<Level>('plant');
   const panels = useRef<HTMLDivElement>(null);
   const alarms = useRef<HTMLDivElement>(null);
+  const floorArea = useRef<HTMLDivElement>(null);
 
   const tabs = (['work-orders', 'maintenance', 'quality', 'safety', 'people', 'drills', 'log'] as const).filter(item => sees(me.role, item as PanelId) && (item !== 'safety' || sim.def.assurance));
   const shown: Tab | null = tab === 'station' && selected ? 'station' : tab === 'machine' && machine ? 'machine'
     : tabs.includes(tab as typeof tabs[number]) ? tab : tabs[0] ?? null;
+  // The panels sit under the alarms and figures, so a station or machine picked on the drawing, or a panel opened
+  // from the overview, is brought into view. A station picked on a shop's line opens its cell instead, and where the
+  // page scrolls as one column the faceplate sits below it, so that pick leaves the page where it is.
+  const [reveals, setReveals] = useState(0);
+  useEffect(() => {
+    if (reveals) panels.current?.scrollIntoView?.({ block: 'start' });
+  }, [reveals]);
+  const reveal = () => setReveals(count => count + 1);
   const select = (station: string) => {
     setSelected(station);
     setTab('station');
+    reveal();
   };
   const open = (symbol: string) => {
     setMachine(symbol);
     setTab('machine');
+    reveal();
   };
-  // The panels sit under the alarms and figures, so a station or machine picked on the drawing, or a panel opened
-  // from the overview, is brought into view.
-  const [asked, setAsked] = useState(0);
-  useEffect(() => {
-    if (selected || machine || asked) panels.current?.scrollIntoView?.({ block: 'start' });
-  }, [selected, machine, asked]);
+  const openCell = (station: string) => {
+    setSelected(station);
+    setTab('station');
+    setLevel('cell');
+  };
+  const unpick = () => {
+    setSelected(null);
+    setLevel('plant');
+  };
   const show = (panel: Tab | 'alarms') => {
     if (panel === 'alarms') return alarms.current?.scrollIntoView?.({ block: 'start' });
     setTab(panel);
-    setAsked(count => count + 1);
+    reveal();
   };
   const actAs = (person: string) => plant.setPerson(person);
   // A role that may not read the overview falls back to the plant's first drawing when the person acting changes.
   const drawings = drawingsFor(sim, sees(me.role, 'overview'));
   const drawing = wanted && drawings.includes(wanted) ? wanted : drawings[0];
+  // The shop and the cell are those of the picked station on the station map, so with none picked, or on another
+  // drawing, only the plant is open.
+  const picked = selected ? def.stations.find(station => station.id === selected) : undefined;
+  const at: Level = picked && drawing === 'map' ? level : 'plant';
+  // A level opens at its top, wherever the one before it was scrolled to.
+  useEffect(() => {
+    floorArea.current?.scrollTo?.(0, 0);
+  }, [at]);
   const restart = (seed?: number) => {
     plant.restart(seed);
-    setSelected(null);
+    unpick();
   };
 
   return <div className="plant-app">
@@ -115,12 +142,19 @@ export default function PlantView({ search = window.location.search }: { search?
       </p>
     </div>
 
-    <Strip sim={sim} person={plant.person} crew={plant.crew} last={plant.last} onAct={plant.act} onRunUntilNeeded={plant.runUntilNeeded} />
+    {drawing === 'map' && <LevelBar sim={sim} level={at} station={selected} onLevel={setLevel} />}
+
+    <Strip sim={sim} person={plant.person} crew={plant.crew} last={plant.last} onAct={plant.act} onRunUntilNeeded={plant.runUntilNeeded} level={at} />
 
     <main className="plant-main">
-      <div className="plant-floor-area">
+      <div className="plant-floor-area" ref={floorArea}>
         <PlantDrawing sim={sim} role={me.role} playing={plant.playing} station={selected} machine={machine} onStation={select} onMachine={open}
           drawing={drawing} drawings={drawings} onDrawing={setDrawing}
+          under={at === 'plant' || !picked ? undefined : <>
+            {/* Over a cell its shop's line follows it, for where the stop sits and how it spreads. */}
+            {at === 'cell' && <CellLevel sim={sim} station={picked.id} person={plant.person} onAct={plant.act} />}
+            <ShopLevel sim={sim} role={me.role} area={picked.area} selected={selected} onSelect={openCell} compact={at === 'cell'} />
+          </>}
           overview={<Overview sim={sim} person={plant.person} onAct={plant.act} onStation={select} onPanel={show} panels={[...(sees(me.role, 'alarms') ? ['alarms' as const] : []), ...tabs]} />} />
       </div>
       <div className="plant-side">
@@ -136,7 +170,7 @@ export default function PlantView({ search = window.location.search }: { search?
           <div role="tabpanel" aria-label={TAB_WORDS[shown]} className="plant-tabpanel">
             {/* Keyed by station, so what was picked or typed in a form at one station never carries to the next. */}
             {shown === 'station' && selected && <StationPanel key={selected} sim={sim} station={selected} person={plant.person} onAct={plant.act}
-              onClose={() => { setSelected(null); setTab('quality'); }} />}
+              onClose={() => { unpick(); setTab('quality'); }} />}
             {shown === 'machine' && machine && <MachineSheet sim={sim} symbol={machine} onStation={select}
               onClose={() => { setMachine(null); setTab('quality'); }} />}
             {shown === 'work-orders' && <WorkOrderList sim={sim} />}

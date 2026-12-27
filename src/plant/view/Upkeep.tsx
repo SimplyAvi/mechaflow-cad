@@ -5,7 +5,8 @@ import { useState } from 'react';
 import {
   personOf, spareLevels, taskCounters, type LogEntry, type SignalDef, type Simulation, type StationDef, type EquipmentDef,
 } from '../sim';
-import { levelsOf, SignalMeter, ZONE_WORDS, zoneOf } from './SignalMeter';
+import { zoneOf, ZONE_WORDS } from './levels';
+import { levelsOf, SignalMeter } from './SignalMeter';
 import { clockAt } from './words';
 import './upkeep.css';
 

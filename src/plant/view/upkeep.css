@@ -38,3 +38,5 @@
 .plant-log li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; padding: 4px 0; border-top: 1px solid var(--plant-line); }
 .plant-log time { color: var(--plant-muted); font-variant-numeric: tabular-nums; }
 .plant-log li.is-refused { color: var(--plant-amber); }
+.zone-alarm .plant-band-now { fill: #b85c00; }
+.zone-alarm .plant-reading-zone { color: var(--plant-amber); font-weight: 700; }

@@ -1,6 +1,7 @@
 /* The plant's drawing: its process flow where the plant gives one, with the station map one click away and the
  * batches under way beneath either, and the plant overview beside them for a role that may read it. A plant with one
- * drawing and no overview for the role shows its station map alone. */
+ * drawing and no overview for the role shows its station map alone. On the station map, a level under the plant (a
+ * shop's line or a cell) takes the place of the whole floor. */
 import type { ReactNode } from 'react';
 import type { RoleId, Simulation } from '../sim';
 import { BatchStrip } from './BatchStrip';
@@ -32,13 +33,15 @@ interface Props {
   onDrawing: (drawing: Drawing) => void;
   /** The overview, drawn when it is the one shown. */
   overview: ReactNode;
+  /** A level under the plant, drawn in place of the whole floor on the station map. */
+  under?: ReactNode;
   onStation: (station: string) => void;
   onMachine: (symbol: string) => void;
 }
 
-export function PlantDrawing({ sim, role, playing, station, machine, drawing, drawings, onDrawing, overview, onStation, onMachine }: Props) {
+export function PlantDrawing({ sim, role, playing, station, machine, drawing, drawings, onDrawing, overview, under, onStation, onMachine }: Props) {
   const areas = sim.def.areas.length;
-  const map = <section className="plant-floor-card" aria-label="Plant floor">
+  const map = under ?? <section className="plant-floor-card" aria-label="Plant floor">
     <div className="plant-floor-head">
       <h2>Plant floor <span className="plant-muted">{areas} {areaWords(sim.def).many}, material flowing left to right and on into the band below</span></h2>
       <Legend role={role} />

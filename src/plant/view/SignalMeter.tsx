@@ -2,22 +2,14 @@
  * level where it has one and the limit marked and named with their numbers, and its recent trend against the same
  * levels. A reading that falls toward trouble fills the same way: the bar is how far it has gone toward its limit.
  * The zone it is in is said in words as well as colour. */
-import { past, type SignalDef } from '../sim';
+import type { SignalDef } from '../sim';
+import { zoneOf, ZONE_WORDS } from './levels';
 
 interface Props {
   signal: SignalDef;
   value: number;
   trend: Array<[number, number]>;
 }
-
-type Zone = 'normal' | 'warning' | 'alarm' | 'limit';
-
-export const zoneOf = (signal: SignalDef, value: number): Zone =>
-  past(signal, value, signal.limit) ? 'limit' : signal.alarm !== undefined && past(signal, value, signal.alarm) ? 'alarm' : past(signal, value, signal.warn) ? 'warning' : 'normal';
-
-export const ZONE_WORDS: Readonly<Record<Zone, string>> = {
-  normal: 'Normal', warning: 'Past its warning level', alarm: 'Past its alarm level', limit: 'At its limit',
-};
 
 const round = (reading: number): number => Math.round(reading * 100) / 100;
 

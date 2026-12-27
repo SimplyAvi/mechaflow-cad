@@ -5,6 +5,7 @@
 import type { KeyboardEvent } from 'react';
 import { level, measureUnits, sees, statusNames, type BufferDef, type RoleId, type Simulation, type StationDef } from '../sim';
 import { BAND_COLUMNS, layoutFloor } from './layout';
+import { shopOnly } from './levels';
 import { PRIORITIES, PRIORITY_LOOK, priorityNumberY, priorityPath, STATUS_LOOK } from './look';
 
 const COLUMN = 182;

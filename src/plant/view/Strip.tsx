@@ -22,18 +22,21 @@ export function Strip({ sim, person, crew, last, onAct, onRunUntilNeeded, level 
   const now = situation(sim);
   const { mine, others } = stepsFor(sim, person);
   const alarms = sees(me.role, 'alarms');
+  const signals = sees(me.role, 'signals');
+  // A plant drawn as a process flow is read machine by machine, so its whole-plant words say how to read the flow.
+  const purpose = {
+    plant: sim.def.flowsheet
+      ? 'Run one simulated shift and watch the plant work, fail and be put right; nothing here moves a real machine. Each machine is grey with one lamp lit: green running, amber needs attention, blue needs a person, red stopped. Press Play, or Run until something needs you, and click a machine for its data sheet and its station.'
+      : `Watch the whole plant on one screen. Grey is running or a planned stop, a dashed outline is waiting on a neighbour, and colour is a stop that needs people.${alarms ? ' A station\'s number is its most urgent alarm\'s priority, 1 the most urgent.' : ''} Press Play, or Run until something needs you, and click a station to look closer.`,
+    shop: 'See one shop\'s line: each station\'s state, the buffers between them, and how a stop spreads, blocking the stations before it and starving the ones after it. Click a station to open its cell.',
+    cell: `See one cell from above: its robots and machines, its guards and what has failed${signals ? ', each reading against its normal band and the most urgent one over the shift' : ''}${alarms ? ', and what its alarm means with the response' : ''}. Plant, above, goes back to the whole plant.`,
+  }[level];
   // The run leaves the steps already waiting and stops at the next one, so with steps waiting the button says "new".
   // Named apart from the plant overview a supervisor opens beside the drawings, so the two are told apart by name.
   return <section className="plant-strip" aria-label="Guide">
     <section className="plant-strip-part" aria-labelledby="plant-for-title">
       <h2 id="plant-for-title">What this view is for</h2>
-      {sim.def.flowsheet
-        ? <p>Run one simulated shift and watch the plant work, fail and be put right; nothing here moves a real machine. Each
-          machine is grey with one lamp lit: green running, amber needs attention, blue needs a person, red stopped. Press
-          Play, or Run until something needs you, and click a machine for its data sheet and its station.</p>
-        : <p>Watch the whole plant on one screen. Grey is running or a planned stop, a dashed outline is waiting on a neighbour,
-          and colour is a stop that needs people.{alarms ? ' A station\'s number is its most urgent alarm\'s priority, 1 the most urgent.' : ''} Press
-          Play, or Run until something needs you, and click a station to look closer.</p>}
+      <p>{purpose}</p>
     </section>
 
     <section className={`plant-strip-part plant-going tone-${now.tone}`} aria-label="What is going on">
