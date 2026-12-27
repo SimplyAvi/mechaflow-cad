@@ -165,10 +165,12 @@ export interface Reading {
 
 /** A fall: the trunk turning this fast, or tipped this far back or forward, with the hips off the seat. */
 export const FALL_RATE = 150 * DEG, FALL_BACK = -15 * DEG, FALL_FORWARD = 75 * DEG;
-/** A knee giving way: standing with the trunk within this of upright, a knee bending past this, this fast. Sitting down
- * the taught way leans the chest past it first (rise.ts, SIT_LEAN). Standing is both feet on the floor and both knees
- * within STRAIGHT of straight; a foot leaving the floor is a step, which ends standing until both feet are down and both
- * knees straight again, so a knee bending on the stairs or in walking is not a give-way. */
+/** A knee giving way: standing with the trunk within this of upright, a knee bending past this, this fast, and the other
+ * knee bent past STRAIGHT too: with both feet down the hips can only drop if both knees bend, and one knee bending while
+ * the other stays straight is a heel lifting to take a step. Sitting down the taught way leans the chest past it first
+ * (rise.ts, SIT_LEAN). Standing is both feet on the floor and both knees within STRAIGHT of straight; a foot leaving the
+ * floor is a step, which ends standing until both feet are down and both knees straight again, so a knee bending on the
+ * stairs or in walking is not a give-way. */
 export const GIVE_BEND = 10 * DEG, GIVE_RATE = 35 * DEG, UPRIGHT = 10 * DEG, STRAIGHT = 8 * DEG;
 /** Hips that leave the seat and are back on it within this long, without standing, are a try that did not make it; this
  * many in a row call the overseer. */
@@ -206,7 +208,7 @@ export function watchStep(before: Watch, r: Reading): Watch {
   if (!bothDown) w.standing = false;
   const standingNow = !r.hipsOnSeat && bothDown && r.knee[0] < STRAIGHT && r.knee[1] < STRAIGHT;
   if (standingNow) { w.standing = true; w.tries = 0; w.offAt = null; }
-  if (w.standing && SIDES.some(i => r.knee[i]! > GIVE_BEND && r.kneeRate[i]! > GIVE_RATE) && r.trunk < UPRIGHT) raise('gave-way', 'A knee gave way while standing.', true);
+  if (w.standing && SIDES.some(i => r.knee[i]! > GIVE_BEND && r.kneeRate[i]! > GIVE_RATE && r.knee[1 - i]! > STRAIGHT) && r.trunk < UPRIGHT) raise('gave-way', 'A knee gave way while standing.', true);
   if (before.offAt === null && !r.hipsOnSeat && !w.standing) w.offAt = r.t;
   if (r.hipsOnSeat) {
     if (w.offAt !== null && r.t - w.offAt < TRY_S && !w.standing) { w.tries += 1; if (w.tries >= TRIES) raise('tries', `${w.tries} tries to stand up without standing: check on the wearer.`, true); }

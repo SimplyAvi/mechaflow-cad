@@ -55,8 +55,8 @@ export const CLEAR = 0.02;
 export const HEEL_UP = 30 * DEG, TOE_DOWN = 20 * DEG;
 /** How long a heel takes to lift before the foot leaves a step, and to come down after it lands going down, s. */
 export const HEEL_S = 0.3, HEEL_DOWN_S = 0.2;
-/** The least either knee is bent from the first foot's lift to the last one's landing: near straight, a knee turns fast
- * for each millimetre of reach, which shakes the moments. */
+/** The least either knee is bent from the first foot's landing on the stair to the last one's: near straight, a knee
+ * turns fast for each millimetre of reach, which shakes the moments. */
 export const KNEE_MIN = 10 * DEG;
 /** Standing still while the load goes over the first standing foot, before the first step, and back to both after the
  * last, s. */
@@ -219,15 +219,18 @@ export function pendulum(knots: readonly Knot[], omega: number, x0: number, xEnd
   };
 }
 
-/** A way up or down the stair as a path the moments are worked on, with how far the centre of mass dips below standing as
- * each foot lands, m, each foot's swings and how long each swinging foot waits to go along the stair, a share of its
- * swing. */
-export interface StairPath extends Path { dip: number; swings: Swing[]; delays: readonly number[]; plan: StairPlan }
+/** A way up or down the stair as a path the moments are worked on: where the hips are and where each foot is, with its
+ * pitch, at each moment; how far the centre of mass dips below standing as the first foot lifts and as each foot lands,
+ * m; each foot's swings, and how long each swinging foot waits to go along the stair, a share of its swing. */
+export interface StairPath extends Path {
+  hip: (t: number) => P2; feet: (t: number) => { ankle: P2; pitch: number }[];
+  dip: { start: number; stair: number }; swings: Swing[]; delays: readonly number[]; plan: StairPlan;
+}
 
 /** Which swing a leg is in at a moment, or -1 while its foot is down. */
 const swingingAt = (swings: readonly Swing[], leg: Leg, t: number) => swings.findIndex(s => s.leg === leg && t > s.start && t < s.end);
 
-function pathWith(body: SideBody, plan: StairPlan, swings: Swing[], delays: readonly number[], dip: number): StairPath {
+function pathWith(body: SideBody, plan: StairPlan, swings: Swing[], delays: readonly number[], dip: StairPath['dip']): StairPath {
   const first = swings[0]!, last = swings.at(-1)!, duration = last.end + END_S;
   // Standing still, the centre of mass sits this far ahead of and above the ankle.
   const standing = sub(centreOf(body, pointsOf(body, STANDING)), body.ankle);
@@ -253,10 +256,11 @@ function pathWith(body: SideBody, plan: StairPlan, swings: Swing[], delays: read
   const endX = ankleOn(body, plan, plan.stair.rises)[0] + standing[0];
   knots.push([duration - END_S / 2, 0, 0, 1], [duration, endX, 0, 0]);
   const comX = pendulum(knots, Math.sqrt(G / (standing[1] + body.ankle[1])), knots[0]![1], endX);
-  // Still in height as each swinging foot lands: going up over the step the other foot stood on, going down over the one
-  // the foot lands on.
+  // Still in height as the first foot lifts, as low as the leg it stands on needs to carry the body forward over its
+  // foot, and as each swinging foot lands: going up over the step the other foot stood on, going down over the one the
+  // foot lands on.
   const height = (step: number, below: number) => ankleOn(body, plan, step)[1] + standing[1] - below;
-  const heights: [number, number][] = [[0, height(0, 0)], ...swings.map(s => [s.end, height(plan.way === 'up' ? placeAt((1 - s.leg) as Leg, s.start) : s.to, dip)] as [number, number]), [duration, height(plan.stair.rises, 0)]];
+  const heights: [number, number][] = [[0, height(0, 0)], [first.start, height(0, dip.start)], ...swings.map(s => [s.end, height(plan.way === 'up' ? placeAt((1 - s.leg) as Leg, s.start) : s.to, dip.stair)] as [number, number]), [duration, height(plan.stair.rises, 0)]];
   const comZ = (t: number) => through(heights, t);
   const lean = (t: number) => through([[0, 0], [first.start, LEAN[plan.way]], [last.end, LEAN[plan.way]], [duration, 0]], t);
   // The hips follow that path less where the centre of mass sits from them standing, leaning as the trunk does: the legs
@@ -293,7 +297,7 @@ function pathWith(body: SideBody, plan: StairPlan, swings: Swing[], delays: read
     const back = Math.max(step === 0 ? -Infinity : (step - 1) * going, heelX + (ballX - heelX) * jerk(pitch / ON_BALL));
     return [back, Math.min(step === rises ? Infinity : step * going, ballX + toe - ball)];
   };
-  return { duration, tilts, seat: () => 0, ankle: t => feetAt(t)[0]!.ankle, share, held, dip, swings, delays, plan };
+  return { duration, tilts, seat: () => 0, ankle: t => feetAt(t)[0]!.ankle, share, held, hip: hipAt, feet: feetAt, dip, swings, delays, plan };
 }
 
 /** The least bend of either knee at each hundredth of a second over a stretch of time. */
@@ -303,17 +307,31 @@ const leastKnee = (path: StairPath, from: number, to: number) => {
   return least;
 };
 
-/** A way up or down the stair: each swing's least delay that clears the stair, then the least dip below standing, to the
- * millimetre, that keeps both knees bent at least KNEE_MIN from the first foot's lift to the last one's landing (a lower
- * centre bends the knees more, so halving the range finds it). */
+/** The least of a stretch of halving a range [low, high] to within `to` for which `holds` does, it holding at `high`
+ * and holding at every value past one where it does. */
+function least(holds: (x: number) => boolean, low: number, high: number, to: number, fails: string): number {
+  if (!holds(high)) throw Error(fails);
+  if (holds(low)) return low;
+  while (high - low > to) { const mid = (low + high) / 2; if (holds(mid)) high = mid; else low = mid; }
+  return high;
+}
+
+/** A way up or down the stair: each swing's least delay that clears the stair; then the least dip below standing as the
+ * first foot lifts, to half a millimetre, that keeps each leg 1 mm short of straight as the body moves over the foot it
+ * will stand on; then the least dip as each foot lands, to the millimetre, that keeps both knees bent at least KNEE_MIN
+ * from the first foot's landing on the stair to the last one's. A lower centre brings the hips nearer the feet and bends
+ * the knees more, so halving each range finds it. */
 export function stairPath(body: SideBody, plan: StairPlan): StairPath {
-  const swings = swingsOf(plan), delays = swings.map(s => delayOf(body, plan, s));
-  const bent = (dip: number) => leastKnee(pathWith(body, plan, swings, delays, dip), swings[0]!.start, swings.at(-1)!.end) >= KNEE_MIN;
-  let low = 0, high = 0.4;
-  if (!bent(high)) throw Error('No dip lets each leg reach its foot on this stair.');
-  if (bent(low)) return pathWith(body, plan, swings, delays, low);
-  while (high - low > 0.001) { const mid = (low + high) / 2; if (bent(mid)) high = mid; else low = mid; }
-  return pathWith(body, plan, swings, delays, high);
+  const swings = swingsOf(plan), delays = swings.map(s => delayOf(body, plan, s)), first = swings[0]!;
+  const longest = body.segments.shank.length + body.segments.thigh.length - 0.001;
+  const reaches = (start: number) => {
+    const path = pathWith(body, plan, swings, delays, { start, stair: start });
+    for (let t = 0; t <= first.start + 1e-9; t += 0.01) { const hip = path.hip(t); if (path.feet(t).some(f => Math.hypot(...sub(hip, f.ankle)) > longest)) return false; }
+    return true;
+  };
+  const start = least(reaches, 0, 0.05, 0.0005, 'No dip lets each leg reach its foot as the first foot lifts.');
+  const bent = (stair: number) => leastKnee(pathWith(body, plan, swings, delays, { start, stair }), first.end, swings.at(-1)!.end) >= KNEE_MIN;
+  return pathWith(body, plan, swings, delays, { start, stair: least(bent, 0, 0.4, 0.001, 'No dip lets each leg reach its foot on this stair.') });
 }
 
 /** Going up or down the stair, worked. */
