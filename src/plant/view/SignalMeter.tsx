@@ -1,17 +1,13 @@
 /* One wear signal: a meter from a fresh machine's value to its limit, with the warning level and the limit marked by
  * name and number, and its recent trend. The fill says the zone it is in, in words as well as colour. */
 import type { SignalDef } from '../sim';
+import { zoneOf, ZONE_WORDS } from './levels';
 
 interface Props {
   signal: SignalDef;
   value: number;
   trend: Array<[number, number]>;
 }
-
-const zoneOf = (signal: SignalDef, value: number): 'normal' | 'warning' | 'limit' =>
-  value >= signal.limit ? 'limit' : value >= signal.warn ? 'warning' : 'normal';
-
-const ZONE_WORDS = { normal: 'Normal', warning: 'Past its warning level', limit: 'At its limit' } as const;
 
 export function SignalMeter({ signal, value, trend }: Props) {
   const zone = zoneOf(signal, value);
