@@ -8,6 +8,7 @@
  * 12 and 24 (left) and 06 (right) at the default standing height of 1750 mm, the upper arm the standard proportions'
  * 18.6% of it, 325.5 mm. */
 import { readFileSync } from 'node:fs';
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_ARMS } from '../../measure/sample/arms';
 import { BODY, GROUP_NAMES, parseBodySkin } from './body';
@@ -115,24 +116,36 @@ describe('the body posed', () => {
       expectNear(frame.towardThumb, [0, -out, 0], 1e-6);
     });
 
-    it(`hangs arm ${id}'s hand thumb forward, and turns its skin with the forearm: all the way at the hand, in step along the forearm`, () => {
-      const hanging = skinOf(skin, poseAtJoints(body, withArm(side, {}))), turned = skinOf(skin, poseAtJoints(body, withArm(side, { forearmDeg: 90 })));
-      const { elbow } = joints({});
-      // The skin nearest the mesh's knuckle of the index finger, and of the little finger.
+    it(`hangs arm ${id}'s hand thumb forward, and turns it with the forearm`, () => {
+      const hanging = poseAtJoints(body, withArm(side, {})), turned = poseAtJoints(body, withArm(side, { forearmDeg: 90 }));
+      const mesh = BODY.arms[side === 'left' ? 'L' : 'R'], hand = groupOf('hand', side);
+      // The mesh's line from the little finger's knuckle to the index finger's, which is the thumb's side of the hand, as
+      // the hand's frame turns it: forward with no part of it sideways when the arm hangs, so the palm faces the thigh;
+      // after a quarter of pronation as far toward the body's middle as it was forward, so the palm faces back.
+      const knuckles = new Vector3(mesh.indexKnuckle[0] - mesh.littleKnuckle[0], mesh.indexKnuckle[1] - mesh.littleKnuckle[1], mesh.indexKnuckle[2] - mesh.littleKnuckle[2]);
+      const forward = knuckles.clone().transformDirection(hanging.frames[hand]!), inward = knuckles.clone().transformDirection(turned.frames[hand]!);
+      expect(forward.x).toBeGreaterThan(0.9);
+      expect(forward.y).toBeCloseTo(0, 9);
+      expect(inward.x).toBeCloseTo(0, 9);
+      expect(-out * inward.y).toBeCloseTo(forward.x, 9);
+      // The skin goes with the frame: the skin nearest each of those knuckles.
       const nearest = (to: Vec) => {
         let best = 0, least = Infinity;
         for (let i = 0; i < skin.positions.length / 3; i++) { const d = distance(vertex(skin.positions, i), to); if (d < least) { least = d; best = i; } }
         return best;
       };
-      const mesh = BODY.arms[side === 'left' ? 'L' : 'R'], index = nearest(mesh.indexKnuckle), little = nearest(mesh.littleKnuckle);
+      const index = nearest(mesh.indexKnuckle), little = nearest(mesh.littleKnuckle);
       const across = (flat: Float32Array): Vec => { const a = vertex(flat, index), b = vertex(flat, little); return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; };
-      // Hanging, the index finger is ahead of the little finger and neither is nearer the body: the palm faces the thigh.
-      // A quarter of pronation turns the thumb's side toward the body's middle: the palm faces back.
-      const breadth = Math.hypot(...across(hanging));
-      expect(across(hanging)[0] / breadth).toBeGreaterThan(0.95);
-      expect(-out * across(turned)[1] / breadth).toBeGreaterThan(0.95);
-      // A point of the forearm's own skin goes round the hanging forearm by its share of the quarter, the same way.
-      const forearm = groupOf('forearm', side);
+      const skinHanging = across(skinOf(skin, hanging)), skinTurned = across(skinOf(skin, turned)), breadth = Math.hypot(...skinHanging);
+      expect(skinHanging[0] / breadth).toBeGreaterThan(0.95);
+      expect(-out * skinTurned[1] / breadth).toBeGreaterThan(0.95);
+    });
+
+    it(`turns arm ${id}'s forearm skin with the forearm, in step along it`, () => {
+      const hanging = skinOf(skin, poseAtJoints(body, withArm(side, {}))), turned = skinOf(skin, poseAtJoints(body, withArm(side, { forearmDeg: 90 })));
+      const { elbow } = joints({}), forearm = groupOf('forearm', side);
+      // A point of the forearm's own skin goes round the hanging forearm by its share of the quarter: nothing at the
+      // elbow, all of it at the wrist.
       let checked = 0;
       for (let i = 0; i < skin.positions.length / 3; i++) {
         if (skin.groups[i * 4] !== forearm || skin.weights[i * 4] !== 255) continue;
