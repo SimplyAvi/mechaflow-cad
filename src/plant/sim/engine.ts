@@ -272,6 +272,13 @@ function nextId(sim: Simulation, counter: string): number {
 
 const serial = (n: number): string => String(n).padStart(4, '0');
 
+/** A name as it reads inside a sentence: its first letter lowered and the rest left as written, so a tag or an
+ * abbreviation keeps its capitals ("the P-361 filler feed pump", "UV lamp", "pH electrode ageing"). */
+export const inSentence = (name: string): string => {
+  const first = name.split(/\s/, 1)[0];
+  return /\d/.test(first) || /[A-Z].*[A-Z]/.test(first) || /^[a-z]/.test(first) ? name : name[0].toLowerCase() + name.slice(1);
+};
+
 export function log(sim: Simulation, entry: Omit<LogEntry, 'at'>): void {
   sim.log.push({ at: sim.now, ...entry });
 }

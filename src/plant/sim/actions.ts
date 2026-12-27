@@ -2,7 +2,7 @@
  * order now. A refusal says why in words and what comes first, and is logged, because a refused restart is as much a
  * part of the record as an approved one. `pendingSteps` lists what every open situation needs next and who may do it;
  * the screen shows a person their own, and the simulated crew (crew.ts) takes the rest. */
-import { clearAlarm, equipmentDef, fail, freeze, log, modeDef, openWorkOrder, raiseAlarm, refreshAll, resume, schedule, stationDef, unload } from './engine';
+import { clearAlarm, equipmentDef, fail, freeze, inSentence, log, modeDef, openWorkOrder, raiseAlarm, refreshAll, resume, schedule, stationDef, unload } from './engine';
 import type { PersonDef, RoleId, Seconds } from './model';
 import { anyOf, can, rolesFor, type ActionId } from './roles';
 import type { Simulation, StationRun, WorkOrder, WorkOrderState } from './state';
@@ -209,7 +209,7 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     if (open) return refuse(sim, person, target, `${open.id} is already open for that.`);
     const order = openWorkOrder(sim, { kind: 'predictive', station: target.station, equipment: equipment.id, mode: mode.id, text: `Called by ${person.name}: ${reason}` });
     order.history[0].person = person.id;
-    return done(sim, person, target, `called maintenance to ${equipment.name} at ${name(sim, target.station)} (${order.id}): ${reason}`);
+    return done(sim, person, target, `called maintenance to ${inSentence(equipment.name)} at ${name(sim, target.station)} (${order.id}): ${reason}`);
   },
 
   'hold-work'(sim, person, run, target) {
@@ -315,7 +315,7 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     order.state = 'in-repair';
     order.history.push({ at: sim.now, text: `Repair started: ${inOneSentence(mode.repair.steps)}.`, person: person.id });
     schedule(sim, { at: run.repair.endsAt, kind: 'repair-end', station: order.station, workOrder: order.id });
-    return done(sim, person, target, `started repairing ${equipmentDef(sim, order.station, order.equipment).name} (${minutes} min).`);
+    return done(sim, person, target, `started repairing ${inSentence(equipmentDef(sim, order.station, order.equipment).name)} (${minutes} min).`);
   },
 
   'clear-jam'(sim, person, run, target) {
@@ -656,7 +656,7 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
         if (stage === 'try-start') steps.push({ action: 'try-start', target, roles: ['maintenance'], person: technician, text: `Verify zero energy at ${station}`, after: 60 });
         else if (stage === 'find-cause') steps.push({ action: 'find-cause', target, roles: ['maintenance'], person: technician, text: `Find the cause at ${station}`, after: 300 });
         // A repair that waits for a spare part has no step until the part is on the shelf.
-        else if (!run.repair && !partMissing(sim, order)) steps.push({ action: 'repair', target, roles: ['maintenance'], person: technician, text: `${order.kind === 'planned' ? 'Do the planned work on' : 'Repair'} ${equipmentDef(sim, order.station, order.equipment).name}`, after: 10 });
+        else if (!run.repair && !partMissing(sim, order)) steps.push({ action: 'repair', target, roles: ['maintenance'], person: technician, text: `${order.kind === 'planned' ? 'Do the planned work on' : 'Repair'} ${inSentence(equipmentDef(sim, order.station, order.equipment).name)}`, after: 10 });
         break;
       }
       case 'repaired':

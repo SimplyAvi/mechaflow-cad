@@ -3,7 +3,7 @@
 export * from './model';
 export type { Alarm, BatchPhase, BatchRecord, BufferRun, Defect, LogEntry, Simulation, StationRun, StationStatus, Unit, WorkOrder, WorkOrderEntry, WorkOrderState, RepairStage, JamStage } from './state';
 export { DOWN, STOPPED } from './state';
-export { amountIn, checkDefinition, createSimulation, equipmentDef, level, modeDef, past, stationDef, statusNames, statusOf, type SimulationOptions } from './engine';
+export { amountIn, checkDefinition, createSimulation, equipmentDef, inSentence, level, modeDef, past, stationDef, statusNames, statusOf, type SimulationOptions } from './engine';
 export { act, inOneSentence, jobOf, pendingSteps, personOf, repairStage, stepKey, waitsForPerson, type Outcome, type PendingStep, type Target } from './actions';
 export { alarmFigures, alarmList, alarmState, alarmStateNames, annunciated, flooding, PRIORITIES, type AlarmFigures, type AlarmState } from './alarms';
 export { arrivalOf, causeNames, causeOf, MINOR_STOP_SECONDS, partMissing, spareDef, taskCounters, workOf, type DowntimeCause, type TaskCounter } from './upkeep';

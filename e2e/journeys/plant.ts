@@ -325,7 +325,7 @@ export const plant: Journey = {
         await runUntilShown(page, others(page).getByRole('listitem').filter({ hasText: /^Lock out Underbody cell/ }));
         await takeAs(context, /^Lock out Underbody cell: a job for Sam Ortiz/, 'Sam Ortiz', 'Lock out Underbody cell');
         await expect(station(page, 'Underbody cell')).toHaveAccessibleName('Underbody cell: locked out, alarm priority 2, high');
-        await nextStep(page).getByRole('button', { name: /^Repair Underbody fixture/ }).click();
+        await nextStep(page).getByRole('button', { name: /^Repair underbody fixture/ }).click();
         await expect(station(page, 'Underbody cell')).toHaveAccessibleName('Underbody cell: in repair, alarm priority 2, high');
         const unlock = nextStep(page).getByRole('button', { name: 'Take the lock off Underbody cell' });
         await runUntilShown(page, unlock);

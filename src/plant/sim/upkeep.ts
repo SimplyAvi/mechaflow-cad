@@ -1,7 +1,7 @@
 /* What keeps a plant's machines running besides repairs: planned tasks that fall due by running hours or cycles, the
  * spare parts a repair takes from the store, disturbances from outside that trip several stations at once, and the
  * reason each station is not working, which the downtime figures add up. */
-import { equipmentDef, freeze, log, openWorkOrder, planOf, raiseAlarm, schedule, short, stationDef } from './engine';
+import { equipmentDef, freeze, inSentence, log, openWorkOrder, planOf, raiseAlarm, schedule, short, stationDef } from './engine';
 import type { EquipmentDef, PlannedTaskDef, Seconds, SpareDef, StationDef, TaskKind } from './model';
 import type { SimEvent, Simulation, StationRun, StationStatus, WorkOrder } from './state';
 
@@ -227,8 +227,7 @@ export const arrivalOf = (sim: Simulation, part: string): Seconds | null =>
   sim.onOrder.filter(order => order.part === part).reduce<Seconds | null>((soonest, order) => (soonest === null || order.arrivesAt < soonest ? order.arrivesAt : soonest), null);
 
 /** A spare part's name inside a sentence; an initialism such as UV keeps its capitals. */
-export const partName = (spare: SpareDef): string =>
-  /^[A-Z]{2}/.test(spare.name) ? spare.name : spare.name[0].toLowerCase() + spare.name.slice(1);
+export const partName = (spare: SpareDef): string => inSentence(spare.name);
 
 /** A count of a spare part: 1 seal kit, 4 suction cup sets. */
 export const partCount = (quantity: number, spare: SpareDef): string =>

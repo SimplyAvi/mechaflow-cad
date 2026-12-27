@@ -247,6 +247,17 @@ describe('a repair with people in the loop', () => {
     expect(partName(part('UV lamp'))).toBe('UV lamp');
   });
 
+  // Intent: requirement 5, a repair's step and its log entry name the machine part as it reads inside a sentence.
+  it('names the part under repair in lower case inside the step and the log entry', () => {
+    const sim = upkeepShift([]);
+    advance(sim, 100);
+    expect(stuck(sim).ok).toBe(true);
+    const target = { station: 'filler', workOrder: orderFor(sim, 'stuck').id };
+    toDiagnosed(sim, target);
+    expect(pendingSteps(sim).find(step => step.action === 'repair')?.text).toBe('Repair filling valve');
+    expect(perform(sim, 'cal', 'repair', target)).toEqual({ ok: true, text: 'Cal Reyes started repairing filling valve (20 min).' });
+  });
+
   // Intent: requirement 5, the operator calls maintenance and holds a batch; each role does only its own part.
   it('lets an operator call maintenance to a machine and hold its work, each with a reason, and nobody else', () => {
     const sim = upkeepShift([]);

@@ -2,7 +2,7 @@
  * which waiting steps are the person's own. Plain functions of the simulation, so anything that describes the plant can
  * use them, not only the screen. */
 import {
-  arrivalOf, DOWN, equipmentDef, measureUnits, modeDef, partMissing, pendingSteps, personOf, sees, spareDef, statusNames, waitsForPerson, workOf,
+  arrivalOf, DOWN, equipmentDef, inSentence, measureUnits, modeDef, partMissing, pendingSteps, personOf, sees, spareDef, statusNames, waitsForPerson, workOf,
   type BufferDef, type PendingStep, type PersonDef, type PlantDefinition, type Simulation, type SpareDef, type StationStatus, type WorkOrder, type WorkOrderState,
 } from '../sim';
 
@@ -27,12 +27,7 @@ export function span(seconds: number): string {
 
 export const percent = (value: number): string => `${Math.round(value * 100)}%`;
 
-/** A name as it reads inside a sentence: its first letter lowered and the rest left as written, so a tag or an
- * abbreviation keeps its capitals ("the P-361 filler feed pump", "UV lamp", "pH electrode ageing"). */
-export const inSentence = (name: string): string => {
-  const first = name.split(/\s/, 1)[0];
-  return /\d/.test(first) || /[A-Z].*[A-Z]/.test(first) || /^[a-z]/.test(first) ? name : name[0].toLowerCase() + name.slice(1);
-};
+export { inSentence };
 
 /** What a buffer holds of what it can: 3 of 6 for a queue, 9,960 of 20,700 kg for a tank. */
 export const heldOf = (buffer: BufferDef, value: number): string =>
