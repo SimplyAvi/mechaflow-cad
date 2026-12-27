@@ -33,7 +33,7 @@ npx playwright install chromium
 npm run gate
 ```
 
-It uses ports 4788 and 4789 (`GATE_API_PORT`, `GATE_WEB_PORT`) and takes a few minutes. `GATE_JOURNEY=arm-make npm run gate -- e2e/design-acceptance.gate.ts` runs one journey, as CI does (ids: `arm`, `arm-wire`, `arm-make`, `hand`, `car`, `car-lab`, `forearm`, `forearm-sample`, `body-start`, `hand-standard`, `hand-standard-large`, `hand-standard-right`, `arm-standard`, `arm-standard-large`, `plant`, `hips-standard`). Each thing a required step waits for may take ten seconds. `GATE_DEBUG=1` prints why each pending step still fails. On failure, `test-results/` holds a screenshot of the failed step and a trace (`npx playwright show-trace <trace.zip>`); CI uploads both.
+Each run takes two free ports, one for the backend and one for the app, so runs from two working copies can go at the same time; `GATE_API_PORT` and `GATE_WEB_PORT` set them by hand. Two runs in one working copy still share `dist-gate/` and `test-results/`, so run those one at a time. A run takes a few minutes. `GATE_JOURNEY=arm-make npm run gate -- e2e/design-acceptance.gate.ts` runs one journey, as CI does (ids: `arm`, `arm-wire`, `arm-make`, `hand`, `car`, `car-lab`, `forearm`, `forearm-sample`, `body-start`, `hand-standard`, `hand-standard-large`, `hand-standard-right`, `arm-standard`, `arm-standard-large`, `plant`, `hips-standard`). Each thing a required step waits for may take ten seconds. `GATE_DEBUG=1` prints why each pending step still fails. On failure, `test-results/` holds a screenshot of the failed step and a trace (`npx playwright show-trace <trace.zip>`); CI uploads both.
 
 ## Time limits
 
