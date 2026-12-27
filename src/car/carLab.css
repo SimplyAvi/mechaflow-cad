@@ -230,8 +230,16 @@
   .car-lab-sheet { grid-template-columns: minmax(0, 1fr); }
   .car-lab-timing { grid-template-columns: minmax(0, 1fr); }
   .car-lab-table table { min-width: 720px; }
-  /* Four columns of sentences are too narrow to read here, so each row of this table becomes a block: the row's name,
-     then each cell under its column's name. The header row stays, out of sight, for screen readers. */
+}
+
+/* Four columns of sentences need about 570 px, and leave the narrowest text column under 140 px until the table has
+   about 740 px, so with less than 736 px each row of a stacked table becomes a block: the row's name, then each cell
+   under its column's name. A window narrower than 761 px, with the step rail above the page, gives the table at most
+   734 px, so all of those stack, as do windows up to about 1,020 px with the rail beside the page. The header row
+   stays, out of sight, for screen readers. */
+.car-lab-table.is-stacked { container: car-lab-stacked / inline-size; }
+
+@container car-lab-stacked (max-width: 735px) {
   .car-lab-table.is-stacked :is(table, tbody) { display: block; min-width: 0; }
   .car-lab-table.is-stacked thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .car-lab-table.is-stacked tbody tr { display: grid; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e6ebf0; }

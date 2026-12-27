@@ -418,7 +418,7 @@ function DriveStep({ design }: { design: CarDesign }) {
     <ControlList label="Driver controls" parts={design.parts.filter(part => part.control === 'driver')} design={design} />
     <h3>Warning lights</h3>
     <p className="car-lab-quiet">Red means stop safely now, amber means have it checked soon, white is a reminder.</p>
-    {/* A narrow window lays each row out as a block (carLab.css), and some browsers stop exposing a table as one once
+    {/* With little room each row is laid out as a block (carLab.css), and some browsers stop exposing a table as one once
         CSS changes its parts' display, so every part names its role. Each cell's own label is for the eye alone: a
         screen reader hears the column's name from the header row. */}
     <div className="car-lab-table is-stacked">

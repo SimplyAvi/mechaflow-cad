@@ -21,7 +21,7 @@ Start a combustion car with **New design**, then choose **Analyze**, **Car lab**
 
    The spoiler and the 6th gear each have a slider, and each card has its figures as a table. The second card waits for the engine's simulation and shows its progress until then. Done when 6th is regeared and its top speed read.
 4. **Fuel on drive cycles**: not built yet; it shows the fuel, tank, engine and mass the simulation will start from.
-5. **Drive it**: for now, the driver controls and each warning light with what it means, what the driver does and the parts that turn it on. In a window narrower than 761 px, such as a phone's, each light is a block of its own with each of those under its column's name, so nothing scrolls sideways.
+5. **Drive it**: for now, the driver controls and each warning light with what it means, what the driver does and the parts that turn it on. Wherever the table has less than 736 px, in a phone's window, an iPad's held upright or any window up to about 1,020 px wide, each light is a block of its own with each of those under its column's name, so nothing scrolls sideways; wider windows show the four columns.
 6. **Service**: for now, the service points.
 
 Its code is in `src/car/`: `design.ts` reads the file and works out what follows from it, `partsFile.ts` writes the downloads, `engineSim.ts` simulates the engine, `engineStore.ts` runs that simulation in short slices so the page keeps answering, `EngineViews.tsx` draws the Cycle and Curves views, `roadSim.ts` builds up the drag and takes the car down the road, `RoadViews.tsx` draws the Drag and top speed step, `charts.tsx` holds what the charts of both share and `CarLab.tsx` is the page.
