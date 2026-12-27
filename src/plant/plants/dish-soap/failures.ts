@@ -8,7 +8,7 @@ import type {
   AlarmPriority, AlarmRules, Basis, DataSheet, DisturbanceDef, EquipmentDef, FailureModeDef, PlannedTaskDef, RepairChecks,
   SheetFailureMode, SheetTask, SignalDef, SpareDef, StationDef, TaskKind,
 } from '../../sim';
-import { cite, citeEstimate, estimate } from './sources';
+import { citeEstimate, estimate } from './sources';
 
 /** A kind of failure: how the modes whose names match it happen and are put right. The first kind that matches wins. */
 interface Kind {
@@ -373,4 +373,3 @@ export const alarmRules: AlarmRules = {
 /** Lockout is proved before anyone reaches in (OSHA 29 CFR 1910.147(d)(6)), the cause is found before the part is
  * changed, and the operator who runs the machine takes it back. */
 export const repairChecks: RepairChecks = { zeroEnergy: true, findCause: true, signOff: true };
-export const repairChecksBasis: Basis = cite('osha147', 'OSHA 29 CFR 1910.147(d)(6): before starting work on a locked-out machine, verify that it is isolated and de-energised.');
