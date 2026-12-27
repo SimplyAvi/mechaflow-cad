@@ -81,6 +81,26 @@ export interface EngineSpec {
   targets: { torqueNm: number; torqueRpm: number; powerKw: number; powerRpm: number; brakeEfficiency: number };
 }
 
+/** The zones of the body the drag rating method reads, from the nose back, then the two it adds for the whole surface and
+ * for the air let through the car. */
+export const bodyZones = ['frontPlan', 'frontElevation', 'scuttle', 'windscreenPlan', 'windscreenPeak', 'roofPlan', 'rearEnd', 'rearQuarters',
+  'underbody', 'surface', 'coolingAir'] as const;
+export type BodyZoneId = typeof bodyZones[number];
+
+/** How the body is shaped where the air meets it, in the terms of the drag rating method docs/car-figures.md names. */
+export interface AeroSpec {
+  /** The form the body has in each zone, and the rating the method gives that form: a higher rating is more drag. */
+  zones: Record<BodyZoneId, { form: string; rating: number }>;
+  /** How the body covers a wheel, and the constant the method gives that cover. */
+  wheels: { form: string; constant: number };
+  liftCoefficient: number;
+  /** How far the roof spoiler's trailing edge is tilted up from the line of the roof. */
+  spoilerPitchDeg: number;
+}
+
+/** The roof spoiler angles the study behind its drag covers with figures it states in words. */
+export const spoilerPitch = { leastDeg: 0, mostDeg: 15 };
+
 export interface CarSpec {
   bodyStyle: string;
   seats: number;
@@ -89,14 +109,18 @@ export interface CarSpec {
   widthMm: number;
   heightMm: number;
   wheelbaseMm: number;
+  /** From the front of the car to the front wheels' center; the rear overhang is what the length leaves. */
+  frontOverhangMm: number;
   frontTrackMm: number;
   rearTrackMm: number;
   groundClearanceMm: number;
   frontalAreaM2: number;
   dragCoefficientTarget: number;
+  aero: AeroSpec;
   massBudgetKg: number;
   /** Share of the curb mass on the front wheels. */
   frontAxleShare: number;
+  centerOfGravityHeightMm: number;
   fuelTankL: number;
   tire: { size: string; rollingRadiusMm: number; rollingResistance: number };
   brakes: { frontDiscMm: number; frontDiscThicknessMm: number; rearDiscMm: number; rearDiscThicknessMm: number };
@@ -196,17 +220,46 @@ function parseEngine(value: unknown): EngineSpec {
   };
 }
 
+/** A tire size as its sidewall gives it, "205/55 R16": the tread's width, and the diameter the rim and two sidewalls make. */
+export function tireSize(size: string): { widthMm: number; diameterMm: number } {
+  const read = /^(\d{3})\/(\d{2}) R(\d{2})\b/.exec(size);
+  if (!read) return fail(`tire size ${size} must read like 205/55 R16.`);
+  const widthMm = Number(read[1]);
+  return { widthMm, diameterMm: Number(read[3]) * 25.4 + 2 * widthMm * Number(read[2]) / 100 };
+}
+
+function parseAero(value: unknown): AeroSpec {
+  const spec = record(value, 'car aero', ['zones', 'wheels', 'liftCoefficient', 'spoilerPitchDeg']);
+  const zones = record(spec.zones, 'car aero zones', [...bodyZones]);
+  for (const zone of bodyZones) {
+    const { rating } = record(zones[zone], `car aero zones ${zone}`, ['form', 'rating']);
+    text((zones[zone] as Json).form, `car aero zones ${zone} form`);
+    if (!Number.isInteger(rating) || (rating as number) < 0 || (rating as number) > 9) fail(`car aero zones ${zone} rating must be a whole number from 0 to 9.`);
+  }
+  return {
+    zones: zones as AeroSpec['zones'],
+    wheels: figures(spec.wheels, 'car aero wheels', ['constant'], ['form']),
+    liftCoefficient: typeof spec.liftCoefficient === 'number' && Number.isFinite(spec.liftCoefficient) ? spec.liftCoefficient : fail('car aero liftCoefficient must be a number.'),
+    spoilerPitchDeg: typeof spec.spoilerPitchDeg === 'number' && spec.spoilerPitchDeg >= spoilerPitch.leastDeg && spec.spoilerPitchDeg <= spoilerPitch.mostDeg
+      ? spec.spoilerPitchDeg : fail(`car aero spoilerPitchDeg must be a number from ${spoilerPitch.leastDeg} to ${spoilerPitch.mostDeg}.`),
+  };
+}
+
 function parseCar(value: unknown): CarSpec {
-  const numbers = ['seats', 'lengthMm', 'widthMm', 'heightMm', 'wheelbaseMm', 'frontTrackMm', 'rearTrackMm', 'groundClearanceMm',
-    'frontalAreaM2', 'dragCoefficientTarget', 'massBudgetKg', 'frontAxleShare', 'fuelTankL'];
-  const spec = record(value, 'car', [...numbers, 'bodyStyle', 'layout', 'tire', 'brakes']);
+  const numbers = ['seats', 'lengthMm', 'widthMm', 'heightMm', 'wheelbaseMm', 'frontOverhangMm', 'frontTrackMm', 'rearTrackMm', 'groundClearanceMm',
+    'frontalAreaM2', 'dragCoefficientTarget', 'massBudgetKg', 'frontAxleShare', 'centerOfGravityHeightMm', 'fuelTankL'];
+  const spec = record(value, 'car', [...numbers, 'bodyStyle', 'layout', 'aero', 'tire', 'brakes']);
   numbers.forEach(key => positive(spec[key], `car ${key}`));
   text(spec.bodyStyle, 'car bodyStyle');
   text(spec.layout, 'car layout');
   if ((spec.frontAxleShare as number) >= 1) fail('car frontAxleShare must be a share under 1.');
+  if ((spec.frontOverhangMm as number) + (spec.wheelbaseMm as number) >= (spec.lengthMm as number)) fail('car frontOverhangMm and wheelbaseMm must leave a rear overhang within lengthMm.');
+  const tire = figures<CarSpec['tire']>(spec.tire, 'car tire', ['rollingRadiusMm', 'rollingResistance'], ['size']);
+  tireSize(tire.size);
   return {
     ...(spec as unknown as CarSpec),
-    tire: figures(spec.tire, 'car tire', ['rollingRadiusMm', 'rollingResistance'], ['size']),
+    aero: parseAero(spec.aero),
+    tire,
     brakes: figures(spec.brakes, 'car brakes', ['frontDiscMm', 'frontDiscThicknessMm', 'rearDiscMm', 'rearDiscThicknessMm']),
   };
 }

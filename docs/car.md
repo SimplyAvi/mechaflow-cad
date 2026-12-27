@@ -15,21 +15,26 @@ Start a combustion car with **New design**, then choose **Analyze**, **Car lab**
    - **Curves and efficiency map**: torque and power with the throttle wide open from idle to the redline, with the peaks beside their targets, and the fuel used for each kWh at every speed and torque, with an operating point to drag.
 
    Every chart can be read with a slider as well as the pointer, has its figures as text or a table beside it, and says its figures are simulated. Done when the operating point is brought into the best-efficiency island of the map.
-3. **Drag and top speed**: not built yet; it shows the figures the simulation will start from, such as the drag area, rolling resistance and gearing.
+3. **Drag and top speed**: two cards.
+   - **Drag build-up**: the drag coefficient built up from the body's shape, a bar for each of nine features adding up to the car's, beside the car from the side, to scale. Pointing at a bar lights its part of the car and pointing at the car lights its bar. The tip of the roof spoiler can be dragged up to tilt it, which changes the rear end's share, the drag coefficient, and the top speed in the card below. Under its slider the card says the spoiler's effect is an estimate and names the study it comes from. Beside it are the drag area, the air's drag at 120 km/h and the power it takes, and the built-up coefficient beside its target.
+   - **Power in each gear**: the power at the wheels in each of the six gears against road speed, with the power the road takes. Where a gear's curve crosses the road's the car goes no faster in that gear; a gear that reaches the redline first stops there. The peak of the 6th gear's curve can be dragged along the chart to regear it. Beside it are the top speed and its gear, the 6th gear's own top speed, the engine speed at 100 and 120 km/h in 6th and the time from rest to 100 km/h. In US units those read at 60 and 75 mph and to 60 mph, each worked out for that speed. Under them the card names what the figures stand on: the driver and the car's mass, the share of the engine's power that reaches the road, the air, the final drive and the driven wheels, and the tires' rolling radius and rolling resistance.
+
+   The spoiler and the 6th gear each have a slider, and each card has its figures as a table. The second card waits for the engine's simulation and shows its progress until then. Done when 6th is regeared and its top speed read.
 4. **Fuel on drive cycles**: not built yet; it shows the fuel, tank, engine and mass the simulation will start from.
 5. **Drive it**: for now, the driver controls and each warning light with what it means, what the driver does and the parts that turn it on. In a window narrower than 761 px, such as a phone's, each light is a block of its own with each of those under its column's name, so nothing scrolls sideways.
 6. **Service**: for now, the service points.
 
-Its code is in `src/car/`: `design.ts` reads the file and works out what follows from it, `partsFile.ts` writes the downloads, `engineSim.ts` simulates the engine, `engineStore.ts` runs that simulation in short slices so the page keeps answering, `EngineViews.tsx` draws the Cycle and Curves views and `CarLab.tsx` is the page.
+Its code is in `src/car/`: `design.ts` reads the file and works out what follows from it, `partsFile.ts` writes the downloads, `engineSim.ts` simulates the engine, `engineStore.ts` runs that simulation in short slices so the page keeps answering, `EngineViews.tsx` draws the Cycle and Curves views, `roadSim.ts` builds up the drag and takes the car down the road, `RoadViews.tsx` draws the Drag and top speed step, `charts.tsx` holds what the charts of both share and `CarLab.tsx` is the page.
 
 ## The car
 
 | | |
 | --- | --- |
 | Body | Five-door hatchback, five seats, welded steel shell with press-hardened boron steel pillars and sills |
-| Size | 4300 mm long, 1790 mm wide, 1450 mm high, 2640 mm wheelbase |
-| Drag | Target drag coefficient 0.29 on a frontal area of 2.21 m², a drag area of 0.64 m² |
-| Mass | 1171 kg curb mass with a full tank, against a 1250 kg budget, 61 percent on the front wheels |
+| Size | 4300 mm long, 1790 mm wide, 1450 mm high, 2640 mm wheelbase, 880 mm from the nose to the front wheels' center |
+| Drag | Drag coefficient 0.304 built up from the body's shape, against a target of 0.29, on a frontal area of 2.21 m²: a drag area of 0.67 m² |
+| Roof spoiler | In line with the roof, where a study of a simplified hatchback found the least drag |
+| Mass | 1171 kg curb mass with a full tank, against a 1250 kg budget, 61 percent on the front wheels, its center taken to be 550 mm above the road |
 | Tires | 205/55 R16 91V, rolling resistance 0.007 (class B on the EU label), 310 mm rolling radius, and a sealant kit instead of a spare |
 | Brakes | Ventilated 280 mm front discs, solid 272 mm rear discs, ABS and stability control, electric parking brake |
 | Gearbox | Six-speed manual transaxle: 3.77, 2.05, 1.37, 1.04, 0.84, 0.69, reverse 3.70, final drive 4.06 |
@@ -56,7 +61,7 @@ No figure in the file says what the engine delivers. Power, torque and efficienc
 
 ## The engine, simulated
 
-`simulateCycle` in `src/car/engineSim.ts` follows one cylinder through its four strokes a degree of crank at a time, cycle after cycle until one repeats the one before, and reads torque, power, fuel flow and efficiency from that cycle. The cylinder is one well-mixed zone. Gas flows through the valves as through an orifice, the air in each intake runner has mass and keeps coming after the piston turns, the charge burns along a Wiebe curve, heat goes to the walls by Woschni's correlation, friction follows the Chen-Flynn form, and the spark is held back from its best timing until the end gas no longer ignites by itself before the pressure peaks. Each constant and its source is under [engine model coefficients](car-figures.md#engine-model-coefficients).
+`simulateCycle` in `src/car/engineSim.ts` follows one cylinder through its four strokes a degree of crank at a time, cycle after cycle until one repeats the one before, and reads torque, power, fuel flow and efficiency from that cycle. The cylinder is one well-mixed zone. Gas flows through the valves as through an orifice, the air in each intake runner has mass and keeps coming after the piston turns, the charge burns along a Wiebe curve, heat goes to the walls by Woschni's correlation, friction follows the Chen-Flynn form, and the spark is held back from its best timing until the end gas no longer ignites by itself before the burn's pressure peaks. Each constant and its source is under [engine model coefficients](car-figures.md#engine-model-coefficients).
 
 **These are simulated figures. No engine was run.**
 
@@ -77,6 +82,7 @@ Where the first figures and the preview of this step turned out wrong:
 - **The best efficiency is on the full-load line, at 2000 to 3500 rpm, not at mid load near 3000 rpm.** The mixture is never enriched, so nothing costs fuel at full throttle, and friction and pumping are the smallest share of the work there. It is 35.1 %, not the 36 % aimed at.
 - **The knock limit holds the spark back at full throttle at every speed**, not only at low speed: by 4° to 10° from 2000 rpm up, and by more below, so far that under 1250 rpm the spark comes after top dead center. At part load the spark is at its best timing.
 - **The phasers follow engine speed alone.** The intake camshaft is advanced 20° from 1500 to 3500 rpm and the exhaust camshaft retarded 5° to 10°. Simulated, from 1000 rpm up, turning either phaser 10° further either way adds less than half a percent of torque.
+- **The knock count did not fall steadily with a later spark at idle speed with the throttle wide open.** The count is the share of the end gas's ignition delay used up when the pressure peaks, and it was read at the highest pressure since the spark. With a spark 9° to 13° after top dead center there, the burn's own peak stays under the pressure at the spark, so the count stopped at the spark with the whole charge unburned and read 0.65, between sparks that read above 1. It is now read where the burn's own pressure peaks, and falls steadily from best timing on. The map's 144 points come out the same to the last digit, because the search for the knock limit landed in that gap at none of them. It did land there with the throttle closed to 95 % and with 10° of exhaust retard, the two cases this page had said make 7 to 15 % more torque than a wide-open throttle: they make 4 % more and 3 % less.
 
 ### What the simulation leaves out
 
@@ -85,9 +91,73 @@ Where the first figures and the preview of this step turned out wrong:
 - **One burn duration, 60° of crank, at every speed and load.** A real burn is slower at light load and with more burned gas kept in the cylinder.
 - **One phaser schedule at every load**: from 1000 rpm up the one that gives the most full-load torque, and at idle speed both camshafts at rest. A real controller opens more overlap at part load to cut pumping.
 - **Always just enough air to burn the fuel.** No enrichment at full throttle, no fuel cut on the overrun, no cold start.
-- **A knock model fitted on one other engine.** The ignition delay is a published correlation, lengthened 7 % as one thesis found on a 2.0 liter engine. The spark figures at full throttle, and with them the last percent or two of torque, rest on that. Idle speed with the throttle wide open is the least certain point of the curve: the spark there comes 18° after top dead center, and a slightly closed throttle or 10° of exhaust retard lets it come 9° earlier, for 7 to 15 % more torque.
+- **A knock model fitted on one other engine.** The ignition delay is a published correlation, lengthened 7 % as one thesis found on a 2.0 liter engine. The spark figures at full throttle, and with them the last percent or two of torque, rest on that. Idle speed with the throttle wide open is the least certain point of the curve: there the squeeze of the piston alone, with no spark at all, uses up 87 % of the end gas's ignition delay, so the spark has to wait until 18° after top dead center, and an ignition delay 13 % shorter would leave no spark that does not knock. Closing the throttle to 95 % of the test air's pressure lets the spark come 7° earlier, for 4 % more torque.
+- **A knock count read at whole degrees of crank.** The count stops at the step where the pressure peaks, so as the spark moves it changes in steps of up to 0.05. The spark at the knock limit is good to about a degree, not to the quarter of a degree its search stops at.
 - **A warm engine at a steady speed.** Wall temperature, friction and the catalyst do not change with load or time, and nothing here is a transient.
 - **A test-bench atmosphere**: 99 kPa of dry air at 25 °C, the standard for a net power figure.
+
+## The car on the road, simulated
+
+`src/car/roadSim.ts` builds the drag coefficient up from the body's shape and takes the car down a level road in still air on the simulated engine's full-load curve. Each constant and its source, or the word assumption, is under [the car on the road](car-figures.md#the-car-on-the-road) in MF-1 car figures.
+
+**These are simulated figures. No car was built, driven or put in a wind tunnel.**
+
+| | Simulated | Beside it |
+| --- | --- | --- |
+| Drag coefficient | 0.304 | Target 0.29 |
+| Drag area | 0.672 m² | 0.641 m² at the target |
+| Air drag at 120 km/h | 432 N, which takes 14.4 kW | The tires take 86 N more: 17.2 kW in all |
+| Top speed | 211 km/h in 5th at 6163 rpm, where the road takes all 83.5 kW at the wheels | 215 km/h at the target drag coefficient |
+| Top speed in 1st to 4th | 50, 91, 137 and 180 km/h, each at the 6500 rpm redline | |
+| Top speed in 6th | 201 km/h at 4813 rpm, where the road takes all the power | |
+| Engine speed in 6th | 2397 rpm at 100 km/h, 2876 rpm at 120 km/h | |
+| 0 to 100 km/h | 11.2 s through 1st, 2nd and 3rd | 0 to 60 mph in 10.6 s |
+| Roof spoiler tilted up 15° | Drag coefficient 0.341, top speed 203 km/h | |
+| 6th regeared from 0.69 to 0.60 | 2501 rpm at 120 km/h, and 6th tops out at 184 km/h | |
+
+### Where the drag comes from
+
+`dragBuildUp` follows the drag rating method. Each of eleven zones of the body has a form picked from a published list, each form has a rating, and every point of rating adds 0.0095 to the drag coefficient. The wheels in their arches and the drag that comes with lift are added by formulas from the same source. The roof spoiler changes the rear end's share by what a study of a simplified hatchback body found: in line with the roof it lowered that body's drag by 3 %, tilted up 5° it changed nothing, and tilted up 15° it raised it by 11 %. The forms picked for the MF-1 are in the file's `car.aero`.
+
+| Feature | What is rated, with the MF-1's form and its rating | Drag coefficient |
+| --- | --- | --- |
+| Front end | From above, well-rounded (2); from the side, medium height, rounded, sloping up (3) | 0.0475 |
+| Cowl and windscreen | Cowl and fenders flush, with well-rounded sides (1); windscreen bowed (3), its top edge rounded (1) | 0.0475 |
+| Roof | Tapering to the rear (1) | 0.0095 |
+| Rear end | Hatchback, 40° to 90° (4); lower rear corners tapering to the rear (1); the roof spoiler in line with the roof takes off 0.0080 | 0.0396 |
+| Underbody | Flush floor (1) | 0.0095 |
+| Surface and mirrors | Perfectly smooth body, with mirrors (4) | 0.0380 |
+| Cooling air | Very good design (2) | 0.0190 |
+| Wheels and arches | Fenders that do not cover the wheels' sides, 205/55 R16 tires, both axles | 0.0897 |
+| Lift | Lift coefficient 0.32, typical of a production car | 0.0036 |
+| **MF-1** | | **0.3039** |
+
+### How the car is taken down the road
+
+The car is the parts list's 1171 kg with a 75 kg driver aboard: 1246 kg. The air's drag is half the air's density times the drag area times the speed squared, in the air the engine is simulated in, 1.158 kg/m³. The tires take 0.007 of the car's weight at every speed. 93 % of the engine's power reaches the road.
+
+A gear's top speed (`topSpeedInGear`) is the redline's road speed if the car still has power to spare there, and otherwise the highest speed at which the power at the wheels equals the power the road takes. The car's top speed is the fastest of its gears.
+
+From rest (`sprint`) the throttle is wide open. The clutch slips with the engine held at 4750 rpm, where its torque peaks, until the car has caught up with it. Each gear is held to the redline, and a gear change leaves the car without drive for half a second. The front tires never push harder than 0.9 times the load on them, and that load falls as the car speeds up, because speeding up moves weight to the rear: the limit is 5650 N, and it holds the car back for as long as the clutch slips, the first 2.3 s, up to 36 km/h. What the engine, flywheel, wheels and shafts add to the mass that has to be sped up follows a textbook rule of thumb.
+
+Where the first figures and the preview of this step turned out wrong:
+
+- **The drag coefficient built up from the body is 0.304, not the 0.29 it was aimed at**, 4.8 % over. The method tells drag coefficients apart to about 7 %, so it cannot say the target is missed, but the road figures use the built-up coefficient and show the target beside it. The drag area is 0.672 m², not 0.64.
+- **The top speed comes in 5th, not 6th.** 6th is an overdrive: at its own top speed, 201 km/h, the engine turns 4813 rpm, well under the 6250 rpm of its peak power.
+- **6th can be set from 0.60 to 0.83, not from 0.5 to 0.9.** Shorter than 0.83 it would pass 5th's 0.84 and the gears would no longer fall in order; taller than 0.60 its peak would leave the chart, which ends at 300 km/h.
+- **The roof spoiler's effect is a study's of a simplified body, not of a car**, and it runs from 0° to 15°, the angles the study gives a figure for in words. The MF-1 is taken to gain or lose the same drag coefficient as that body did, which is an assumption.
+
+### What the road simulation leaves out
+
+- **A wind tunnel, and a surface to put in one.** The forms are picked from short lists by the design's description, not read from a modeled body, and the outline in the car lab is a sketch between the design's length, height and wheelbase. The method's paper gives it about ±7 % on nine zones; the wheels, lift, cooling and surface terms added since have no stated accuracy.
+- **What the spoiler does to lift**, and with it to the load on the tires.
+- **Rolling resistance that grows with speed.** One coefficient, measured at 80 km/h, holds at every speed. A published speed term would add about 20 N at top speed and take about 1 km/h off it.
+- **Wind, slopes and weather.** A level road in still, dry air at 99 kPa and 25 °C. In the denser air the WLTP corrects to, 1.189 kg/m³, the top speed is 209 km/h.
+- **Losses that change with the gear, the speed, the load and the oil's temperature.** One share of the engine's power, 93 %, reaches the road in every gear. At 97 % the top speed is 215 km/h and 0 to 100 km/h takes 10.8 s.
+- **A launch with wheelspin, or a clutch that heats.** One grip figure for a dry road, and the engine held at one speed while the clutch slips. With grip 0.8 instead of 0.9, 0 to 100 km/h takes 11.4 s.
+- **A measured gear change.** Half a second is an assumption. Changes that take no time give 10.1 s, changes of a second 12.3 s.
+- **A measured turning mass.** The rule of thumb makes the car 1.63 times as heavy to speed up in 1st gear, where another textbook gives 1.3 to 1.4, so the run from rest is on the slow side.
+- **A car to hold it against.** The nearest published cars are a Golf VIII 1.0 TSI, with 81 kW, a drag area of 0.61 m² and 1264 kg, which its maker gives 202 km/h and 10.2 s, and a Mazda3 2.0 with 90 kW and 1349 kg, given 197 km/h and 10.4 s. Scaled from the Golf by power and drag area the MF-1 would reach about 202 km/h, so the simulated 211 km/h is about 4 % above what that car suggests. The thinner test air, tires that roll as easily at top speed as at 80 km/h and one loss figure for the whole driveline all push that way.
 
 ## Why it is this way
 
@@ -102,7 +172,7 @@ Each design call is in the file's `decisions`, with what else was weighed and wh
 - **A six-speed manual**, the most efficient gearbox and the simplest to simulate gear by gear.
 - **Drive-by-wire with two pedal sensors and brake override**, so a failed pedal limits power instead of running away, and the brake always closes the throttle: the driver can always take control.
 - **Electric power steering and an electric parking brake**, with no pump driven by the engine and no lever or cable.
-- **Curb mass with a full tank and every fluid and no one aboard**, so the parts list adds up to it.
+- **Curb mass with a full tank and every fluid and no one aboard**, so the parts list adds up to it. The road figures add a 75 kg driver.
 
 ## The parts list
 
@@ -114,12 +184,12 @@ Sixteen warning lights are listed with their color, what each means and what the
 
 ## The file
 
-`data/cars/mf1.json` is read strictly by `parseCarDesign` in `src/car/design.ts`: an unknown field, a part that names a system, assembly, material, process or warning the file does not list, a part filed under another system's assembly, two parts with one id or number, a quantity that is not a whole number above zero or a mass that is not positive all stop it from loading, as does a group or warning nothing uses.
+`data/cars/mf1.json` is read strictly by `parseCarDesign` in `src/car/design.ts`: an unknown field, a part that names a system, assembly, material, process or warning the file does not list, a part filed under another system's assembly, two parts with one id or number, a quantity that is not a whole number above zero or a mass that is not positive all stop it from loading, as does a group or warning nothing uses. So do a body zone left out or rated with anything but a whole number from 0 to 9, a roof spoiler pitched outside 0° to 15°, a tire size that does not read like 205/55 R16, and a front overhang and wheelbase that leave no rear overhang within the length.
 
 | Field | What it holds |
 | --- | --- |
 | `id`, `name`, `title`, `version` | Which design and which revision of it. A change to a part raises `version`. |
-| `car`, `engine`, `drivetrain` | The design figures in the tables above. Lengths in mm, masses in kg, angles in degrees, speeds in rpm. `engine.targets` is what the engine was laid out to reach: peak torque and power with their speeds, and a best brake efficiency as a share of one. |
+| `car`, `engine`, `drivetrain` | The design figures in the tables above. Lengths in mm, masses in kg, angles in degrees, speeds in rpm. `engine.targets` is what the engine was laid out to reach: peak torque and power with their speeds, and a best brake efficiency as a share of one. `car.aero` is what the drag is built up from: the `form` and `rating` of each body zone in `zones`, the `wheels`' fender form with its constant, the `liftCoefficient` and the roof spoiler's `spoilerPitchDeg`, 0 in line with the roof. `car.dragCoefficientTarget` is a target, shown beside the built-up coefficient. |
 | `decisions` | `topic`, `choice`, `alternatives` and `why` of each design call. |
 | `systems` | Each system's `id`, three-letter `number` and `role`, in the order the list is read. |
 | `assemblies` | Each assembly's `id`, the `system` it belongs to and its `name`. |

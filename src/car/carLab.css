@@ -182,6 +182,31 @@
 .car-lab-energy-bar { display: flex; gap: 2px; height: 28px; margin-top: 12px; }
 .car-lab-energy-bar > span { flex-basis: 0; min-width: 0; padding-left: 6px; border-radius: 4px; font-size: 12px; font-weight: 600; line-height: 28px; white-space: nowrap; }
 .car-lab-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 2px; }
+/* The Drag and top speed step. A bar and the part of the car it stands for share the series blue when picked; the 6th
+   gear a person regears is the orange of every point that moves. */
+.car-lab-bars { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.car-lab .car-lab-bars button, .car-lab-bars .is-total { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr) 4em; align-items: center; gap: 10px; width: 100%; min-height: 26px; padding: 2px 8px; border: 1px solid transparent; border-radius: 4px; background: none; text-align: left; }
+.car-lab-bars :is(button, .is-total) > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.car-lab .car-lab-bars button[aria-pressed="true"] { border-color: #b9cde3; background: #dce8f4; font-weight: 600; }
+.car-lab-bar-track { height: 10px; border-radius: 2px; background: #f3f5f8; }
+.car-lab-bar-track > span { display: block; height: 100%; border-radius: 2px; background: #6aabf1; }
+.car-lab-bars button[aria-pressed="true"] .car-lab-bar-track > span { background: #225f9f; }
+.car-lab-bars .is-total { border-top: 1px solid #d4dce4; border-radius: 0; font-weight: 600; }
+.car-lab-road { stroke: #7a8a9b; stroke-width: 1; }
+.car-lab-body-shape { fill: #e6ebf0; stroke: #7a8a9b; stroke-width: 1.5; stroke-linejoin: round; }
+.car-lab-glass { fill: white; stroke: #7a8a9b; stroke-width: 1; stroke-linejoin: round; }
+.car-lab-arch { fill: white; }
+.car-lab-tire { fill: #263444; }
+.car-lab-rim { fill: #d4dce4; }
+.car-lab-zone { fill: none; stroke: transparent; stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; cursor: pointer; pointer-events: stroke; }
+.car-lab-zone circle { pointer-events: all; }
+.car-lab-zone.is-picked { stroke: #225f9f; stroke-width: 4; }
+.car-lab-zone.is-picked circle { stroke-width: 3; }
+.car-lab-spoiler { stroke: #263444; stroke-width: 4; stroke-linecap: round; }
+.car-lab-hit.is-tilt { cursor: ns-resize; }
+.car-lab-line.is-moved { stroke: #f47230; stroke-width: 2.5; }
+.car-lab-scale li > .is-line.is-series { background: #225f9f; }
+
 /* A few short columns fit a phone's width, so these tables wrap where the parts table scrolls. */
 .car-lab-table.is-short table { min-width: 0; }
 .car-lab-table.is-short tbody th { min-width: 0; white-space: nowrap; }
