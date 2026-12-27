@@ -3,9 +3,9 @@ import { Check } from 'lucide-react';
 import { saveFile } from '../print/saveFile';
 import { useUnits } from '../units/UnitsContext';
 import type { Units } from '../units/units';
-import { display, percent, rpmText } from './charts';
+import { display, fixed, percent, rpmText } from './charts';
 import {
-  byAssembly, bySystem, engineGeometry, lineMassKg, massKg, pieces, raisedBy, valveEvents,
+  byAssembly, bySystem, engineGeometry, lineMassKg, massKg, pieces, raisedBy, spoilerPitch, valveEvents,
   type CarDesign, type CarPart, type CarWarning, type EngineSpec,
 } from './design';
 import { CurvesView, CycleView, energyShares } from './EngineViews';
@@ -13,6 +13,8 @@ import { bestPoint, fullLoadCurve, peak, phasing, readMap, type EngineMap } from
 import { cycleFor, useEngineMap, type MapProgress } from './engineStore';
 import { Figure } from './Figure';
 import { partsCsv, partsFileName, partsJson } from './partsFile';
+import { DragView, SIXTH, dragCoefficientText, dragSummary, pitchText, topSpeedText } from './RoadViews';
+import { KMH } from './roadSim';
 import './carLab.css';
 
 type StepId = 'car' | 'engine' | 'drag' | 'cycles' | 'drive' | 'service';
@@ -27,8 +29,7 @@ const steps: readonly { id: StepId; name: string; purpose: string; later?: strin
   { id: 'engine', name: 'Engine',
     purpose: 'See how the MF16 engine is laid out, how one cylinder makes its work, and how much torque, power and fuel use follow at every speed and load.' },
   { id: 'drag', name: 'Drag and top speed',
-    purpose: 'See what holds the car back at speed, and how fast it can go in each gear.',
-    later: 'Not built yet. A later version builds up the drag from the body’s shape and works out the top speed in each gear, starting from the figures below.' },
+    purpose: 'See what holds the car back at speed, and how fast it can go in each gear.' },
   { id: 'cycles', name: 'Fuel on drive cycles',
     purpose: 'See how much fuel the car uses over standard test drives, and the carbon dioxide and range that follow.',
     later: 'Not built yet. A later version drives the car over the WLTC class 3b, EPA city and EPA highway cycles, starting from the figures below.' },
@@ -97,6 +98,27 @@ function engineGuide(design: CarDesign, units: Units, view: EngineView, map: Eng
   };
 }
 
+/** What the Drag and top speed step says, with the figures its simulation gives for the car as designed. Top speed
+ * waits for the engine's map. */
+function dragGuide(design: CarDesign, units: Units, map: EngineMap | null): Guide {
+  const { shown, build, total, largest, largestCd, tiltedCd, top, tiltedTop, cruise, cruiseRpm, tallRpm, tallTop } = dragSummary(design, map, units);
+  const coefficient = `Cd ${dragCoefficientText(build.cd)}`;
+  const tilt = `Tilt the roof spoiler up to ${pitchText(spoilerPitch.mostDeg)}: the drag coefficient goes from ${dragCoefficientText(build.cd)} to ${dragCoefficientText(tiltedCd)}`;
+  return {
+    hint: top ? `${coefficient}, ${shown.speed.text(top.speedMs * KMH)}` : coefficient,
+    going: 'the drag coefficient is built up from the form of each part of the body, and each gear’s power at the wheels is set against the power the road takes. Every figure here comes from the simulation.',
+    tryThis: [
+      `Point at ${largest.name} in the drag build-up: the largest share, ${fixed(largestCd, 4)} of ${fixed(total, 4)}.`,
+      top ? `${tilt}, and the top speed from ${shown.speed.text(top.speedMs * KMH)} to ${shown.speed.text(tiltedTop.speedMs * KMH)}.` : `${tilt}.`,
+      ...top ? [
+        `Read the top speed: ${topSpeedText(shown, top)}, where that gear’s curve crosses the road’s.`,
+        `Slide the 6th gear ratio to ${fixed(SIXTH.tallest, 2)}: at ${shown.speed.text(cruise)} the engine turns ${rpmText(tallRpm)}, down from ${rpmText(cruiseRpm)}, and 6th tops out at ${tallTop ? shown.speed.text(tallTop.speedMs * KMH) : 'no speed at all'}.`,
+      ] : [],
+    ],
+    doneWhen: 'you have regeared 6th and read what it does to its top speed.',
+  };
+}
+
 /** What the rail, the "What is going on" line and the "Try this" list say for each step, with the figures the design gives. */
 function guides(design: CarDesign, units: Units, engineView: EngineView, map: EngineMap | null): Record<StepId, Guide> {
   const { car, engine } = design;
@@ -123,7 +145,7 @@ function guides(design: CarDesign, units: Units, engineView: EngineView, map: En
       ...engineGuide(design, units, engineView, map),
       doneWhen: 'you have found the best-efficiency island on the efficiency map.',
     },
-    drag: { hint: 'Not built yet', tryThis: [] },
+    drag: dragGuide(design, units, map),
     cycles: { hint: 'Not built yet', tryThis: [] },
     drive: {
       hint: 'Controls and warning lights',
@@ -362,21 +384,6 @@ function EngineSheet({ design }: { design: CarDesign }) {
   </>;
 }
 
-function DragStep({ design }: { design: CarDesign }) {
-  const units = useUnits();
-  const { car, drivetrain } = design;
-  return <dl className="car-lab-figures" aria-label="Figures the drag and top speed start from">
-    <Figure label="Drag coefficient" value={`${car.dragCoefficientTarget} target`} />
-    <Figure label="Frontal area" value={squareMeters(units, car.frontalAreaM2)} />
-    <Figure label="Drag area" value={squareMeters(units, car.dragCoefficientTarget * car.frontalAreaM2)} note="drag coefficient times frontal area, worked out" />
-    <Figure label="Curb mass" value={units.text('mass', massKg(design.parts), { digits: 4 })} note="from the parts list" />
-    <Figure label="Rolling resistance" value={String(car.tire.rollingResistance)} note={car.tire.size} />
-    <Figure label="Tire rolling radius" value={units.text('length', car.tire.rollingRadiusMm)} />
-    <Figure label="Gear ratios" value={drivetrain.gearRatios.join(', ')} note={`reverse ${drivetrain.reverseRatio}`} />
-    <Figure label="Final drive" value={String(drivetrain.finalDrive)} note={`${drivetrain.drivenWheels.toLowerCase()} wheels driven`} />
-  </dl>;
-}
-
 function CyclesStep({ design }: { design: CarDesign }) {
   const units = useUnits();
   const { car, engine } = design;
@@ -448,7 +455,7 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   const [engineView, setEngineView] = useState<EngineView>('sheet');
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   // The engine is simulated from the moment its step is first opened, so its curves are usually there when they are asked for.
-  const progress = useEngineMap(design.engine, step === 'engine');
+  const progress = useEngineMap(design.engine, step === 'engine' || step === 'drag');
   const [done, setDone] = useState<ReadonlySet<StepId>>(new Set());
   const [status, setStatus] = useState('');
   const [problem, setProblem] = useState('');
@@ -491,7 +498,7 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
     engine: <div role="tabpanel" id={`${ids}-view`} aria-labelledby={`${ids}-view-${engineView}`}>
       <EngineStep design={design} view={engineView} progress={progress} onFound={() => finish('engine')} />
     </div>,
-    drag: <DragStep design={design} />,
+    drag: <DragView design={design} progress={progress} onRegeared={() => finish('drag')} />,
     cycles: <CyclesStep design={design} />,
     drive: <DriveStep design={design} />,
     service: <ServiceStep design={design} />,

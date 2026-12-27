@@ -24,9 +24,9 @@ export interface Shown {
   model: (shown: number) => number;
 }
 
-export interface Display { torque: Shown; pressure: Shown; volume: Shown; fuel: Shown; power: Shown; temperature: (kelvin: number) => string }
+export interface Display { torque: Shown; pressure: Shown; volume: Shown; fuel: Shown; power: Shown; speed: Shown; force: Shown; temperature: (kelvin: number) => string }
 
-/** How this unit system shows what the engine model works out. */
+/** How this unit system shows what the car's models work out. Road speed is taken in km/h. */
 export function display(units: Units): Display {
   const us = units.system === 'us';
   // `perModel` is how many of the unit the project stores the quantity in make one of the model's.
@@ -37,7 +37,11 @@ export function display(units: Units): Display {
     number: value => fromStored(quantity, value * perModel, unit),
     model: shown => toStored(quantity, shown, unit) / perModel,
   });
+  // Road speed is a distance each hour; in US customary that reads mph.
+  const speed = of('distance', us ? 'mi' : 'km', 1, '/h');
   return {
+    speed: us ? { ...speed, unit: 'mph', text: (value, digits) => `${speed.figure(value, digits)} mph` } : speed,
+    force: of('force', us ? 'lbf' : 'N', 1),
     torque: of('torque', us ? 'lbf·ft' : 'N·m', 1),
     // The model works in bar, a tenth of the megapascal stress is stored in.
     pressure: of('stress', us ? 'psi' : 'bar', 0.1),
