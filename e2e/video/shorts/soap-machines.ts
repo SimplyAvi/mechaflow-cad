@@ -29,7 +29,9 @@ export const soapMachines: Actions = {
       await page.getByRole('navigation', { name: 'Plants' }).getByRole('link', { name: 'Dish soap plant' }).click();
       await expect(flow(page)).toBeVisible();
       await sentence(page, 2);
-      await page.getByRole('banner').getByText(/^Makes dish soap in/).hover();
+      const blurb = page.getByRole('banner').getByText(/^Makes dish soap in/);
+      // Under the line's first word the pointer hides none of the figures the words read out.
+      await blurb.hover({ position: { x: 2, y: (await blurb.boundingBox())!.height - 1 } });
       await sentence(page, 3);
       await page.getByRole('banner').getByText('Simulation only', { exact: true }).hover();
     },
@@ -130,6 +132,8 @@ export const soapMachines: Actions = {
       await point(machine(page, HOLDING));
       await beat(page, 900);
       await machine(page, 'QC-371 Quality lab').click();
+      // A click lands in the middle of the machine's box, over the tag the words are naming.
+      await point(machine(page, 'QC-371 Quality lab'));
       await sentence(page, 3);
       await panel(page).getByText(/^Checks raw materials, batches, packaging and water/).hover();
       await sentence(page, 4);

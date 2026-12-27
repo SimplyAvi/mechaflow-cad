@@ -65,19 +65,22 @@ export async function bring(page: Page, target: Locator, rest: (target: Locator)
   await rest(target);
 }
 
-/** Rests the pointer on a machine at the top left of the ring round its shape: at the centre it hid the tag under a
- * small shape, the name the words say, and the stack light sits at the top right. The ring also lights up on hover.
- * Where a conveyor is drawn over that corner, the pointer goes halfway down the ring's left side instead. */
+/** Rests the pointer on a machine at the top left of the ring round its shape, and the ring lights up. The drawn pointer
+ * reaches 28 px below its tip, so a tip lower down hid the tag under a small pump, the name the words say, and the stack
+ * light sits at the top right. The mouse goes straight there: a locator hover first glides to the centre of the box,
+ * where film taken in that pause shows the tag hidden. Where a conveyor is drawn over the corner, the pointer goes to the
+ * middle of the top edge, or else halfway down the left side. */
 export async function point(machine: Locator): Promise<void> {
   const ring = machine.locator('.plant-flowsymbol-ring');
   await ring.scrollIntoViewIfNeeded();
-  const position = await ring.evaluate((shape) => {
+  const spot = await ring.evaluate((shape) => {
     const box = shape.getBoundingClientRect();
     const owner = shape.closest('[role="button"]');
-    const spots = [{ x: 4, y: 4 }, { x: 4, y: box.height / 2 }];
-    return spots.find(({ x, y }) => owner?.contains(document.elementFromPoint(box.left + x, box.top + y))) ?? spots[1]!;
+    const spots = [{ x: 4, y: 2 }, { x: box.width / 2, y: 2 }, { x: 4, y: box.height / 2 }].map(({ x, y }) => ({ x: box.left + x, y: box.top + y }));
+    return spots.find(({ x, y }) => owner?.contains(document.elementFromPoint(x, y))) ?? spots[2]!;
   });
-  await ring.hover({ position });
+  await machine.page().mouse.move(spot.x, spot.y);
+  await beat(machine.page(), 420);
 }
 
 /** The steps up to the end of video 02's work order, unfilmed: the pump's warning acknowledged and its work order taken. */
