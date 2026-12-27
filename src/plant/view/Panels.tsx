@@ -2,10 +2,11 @@
  * to restart, the people on shift and what each role may do, held work, and drills. Each shows only to the roles
  * that see it (roles.ts). */
 import { useState } from 'react';
-import { BellRing, Siren } from 'lucide-react';
 import {
   can, jobOf, personOf, ROLES, roleDuties, roleNames, rolesFor, stationDef, type ActionId, type Alarm, type Simulation, type Target,
 } from '../sim';
+import { PRIORITIES, PRIORITY_LOOK } from './look';
+import { PriorityMark } from './PriorityMark';
 import { clockAt, orderProgress, stagesOf } from './words';
 
 interface ActProps {
@@ -14,20 +15,31 @@ interface ActProps {
   onAct: (action: ActionId, target: Target) => void;
 }
 
-const PRIORITY_WORDS: Readonly<Record<Alarm['priority'], string>> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
-const RANK: Readonly<Record<Alarm['priority'], number>> = { critical: 0, high: 1, medium: 2, low: 3 };
+/** The span the alarm rate is read over: EEMUA 191 and ISA-18.2 set their targets per operator per 10 minutes. */
+const RATE_SECONDS = 10 * 60;
 
 export function AlarmList({ sim, person, onAct }: ActProps) {
   const me = personOf(sim, person);
   const alarms = sim.alarms
     .filter(alarm => alarm.active || !alarm.acknowledged)
-    .sort((a, b) => Number(Boolean(a.acknowledged)) - Number(Boolean(b.acknowledged)) || RANK[a.priority] - RANK[b.priority] || b.at - a.at);
+    .sort((a, b) => Number(Boolean(a.acknowledged)) - Number(Boolean(b.acknowledged))
+      || PRIORITY_LOOK[a.priority].number - PRIORITY_LOOK[b.priority].number || b.at - a.at);
   const cleared = sim.alarms.filter(alarm => !alarm.active && alarm.acknowledged).length;
-  return <section className="plant-panel" aria-labelledby="plant-alarms-title">
-    <h2 id="plant-alarms-title">Alarms</h2>
+  const recent = sim.alarms.filter(alarm => alarm.at > sim.now - RATE_SECONDS).length;
+  const count = (priority: Alarm['priority']) => alarms.filter(alarm => alarm.priority === priority).length;
+  return <section className="plant-panel" aria-label="Alarms">
+    <div className="plant-panel-head">
+      <h2>Alarms <span className="plant-muted">by priority</span></h2>
+      <div className="plant-alarm-counts">
+        <span>{recent} in the last 10 min</span>
+        <ul aria-label="Open by priority">{PRIORITIES.map(priority => <li key={priority} className="plant-alarm-count" aria-label={`${PRIORITY_LOOK[priority].label}: ${count(priority)} open`}>
+          <PriorityMark priority={priority} /><span aria-hidden="true">{count(priority)}</span>
+        </li>)}</ul>
+      </div>
+    </div>
     {alarms.length === 0 ? <p className="plant-muted">No open alarms.{cleared ? ` ${cleared} cleared this shift.` : ''}</p>
       : <ul className="plant-alarms">{alarms.map(alarm => <li key={alarm.id} className={`priority-${alarm.priority}${alarm.acknowledged ? ' is-acknowledged' : ''}`}>
-        <span className="plant-priority">{alarm.priority === 'low' ? <BellRing size={14} aria-hidden="true" /> : <Siren size={14} aria-hidden="true" />} {PRIORITY_WORDS[alarm.priority]}</span>
+        <span className="plant-priority"><PriorityMark priority={alarm.priority} /> {PRIORITY_LOOK[alarm.priority].label}</span>
         <div>
           <p><strong>{alarm.id}</strong> · {clockAt(sim, alarm.at)} · {stationDef(sim, alarm.station).name}</p>
           <p>{alarm.text}</p>

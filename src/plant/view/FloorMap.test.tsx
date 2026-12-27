@@ -3,7 +3,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
-import { advance, createSimulation, perform } from '../sim';
+import { advance, createSimulation, perform, runUntil } from '../sim';
 import { FloorMap } from './FloorMap';
 
 const atFramingFault = () => {
@@ -13,18 +13,62 @@ const atFramingFault = () => {
 };
 
 describe('the floor map', () => {
+  /** Each station's alarm marker as drawn: its station, the number in it and the priority it is drawn for. */
+  const markers = (sim: ReturnType<typeof createSimulation>, role: 'operator' | 'admin') => {
+    const { container, unmount } = render(<FloorMap sim={sim} role={role} selected={null} onSelect={() => undefined} />);
+    const shown = [...container.querySelectorAll('.plant-station-alarm')].map(marker => ({
+      station: marker.closest('.plant-station')!.getAttribute('aria-label'),
+      number: marker.textContent,
+      priority: [...marker.classList].find(name => name.startsWith('priority-')),
+    }));
+    unmount();
+    return shown;
+  };
+
   // Intent: each role sees only what it may (standing direction on roles); an administrator sees no alarms. Review
   // finding: the map showed the administrator each station's alarm count.
-  it('shows a station its alarm count for an operator and none for the administrator', () => {
+  it('marks the faulted station for an operator and nothing for the administrator', () => {
     const sim = atFramingFault();
-    const badges = (role: 'operator' | 'admin') => {
-      const { container, unmount } = render(<FloorMap sim={sim} role={role} selected={null} onSelect={() => undefined} />);
-      const shown = [...container.querySelectorAll('.plant-station-alarm')].map(badge => badge.textContent);
-      unmount();
-      return shown;
-    };
-    expect(badges('operator')).toEqual(['1']);
-    expect(badges('admin')).toEqual([]);
+    expect(markers(sim, 'operator')).toEqual([
+      { station: 'Framing station: stopped by a fault, alarm priority 2, high', number: '2', priority: 'priority-high' },
+    ]);
+    expect(markers(sim, 'admin')).toEqual([]);
+  });
+
+  // Intent: after ISA-101, only an abnormal station takes a mark, and the mark
+  // is its most urgent alarm's priority number, 1 the most urgent, in that priority's own shape. The press bearing
+  // failure is critical, the framing clamp high and the measuring sensor's calibration medium; a wear warning is low.
+  it('marks each station with its most urgent open alarm\'s priority number', () => {
+    const at = 10 * 60;
+    const sim = createSimulation({ ...carPlant, scenario: [
+      { at, station: 'press-outer', equipment: 'presses', mode: 'bearing' },
+      { at, station: 'framing', equipment: 'gate', mode: 'clamp-cylinder' },
+      { at, station: 'inspection', equipment: 'gauging', mode: 'calibration' },
+    ] }, { seed: 7, simulated: [] });
+    advance(sim, at + 1);
+    expect(markers(sim, 'operator').map(({ number, priority }) => [number, priority])).toEqual([
+      ['1', 'priority-critical'], ['2', 'priority-high'], ['3', 'priority-medium'],
+    ]);
+    expect(markers(sim, 'operator').map(marker => marker.station)).toEqual([
+      'Press line A: stopped by a fault, alarm priority 1, critical',
+      'Framing station: stopped by a fault, alarm priority 2, high',
+      'Inline measuring: stopped by a fault, alarm priority 3, medium',
+    ]);
+
+    const warned = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+    expect(runUntil(warned, current => current.alarms.some(alarm => alarm.priority === 'low' && alarm.active), 4 * 3600)).toBe(true);
+    const low = warned.alarms.find(alarm => alarm.priority === 'low' && alarm.active)!;
+    expect(markers(warned, 'operator').find(marker => marker.priority === 'priority-low')).toMatchObject({ number: '4' });
+    expect(markers(warned, 'operator').find(marker => marker.priority === 'priority-low')!.station)
+      .toMatch(new RegExp(`^${carPlant.stations.find(station => station.id === low.station)!.name}: .*, alarm priority 4, low$`));
+
+    // The respot line's wear warning stays open when a weld gun servo fault, high, stops it: the high one is shown.
+    expect(low.station).toBe('respot');
+    expect(perform(warned, 'ken', 'inject-fault', { station: 'respot', equipment: 'welders', mode: 'gun-servo' }).ok).toBe(true);
+    expect(low.active).toBe(true);
+    expect(markers(warned, 'operator').filter(marker => marker.station!.startsWith('Respot line:'))).toEqual([
+      { station: 'Respot line: stopped by a fault, alarm priority 2, high', number: '2', priority: 'priority-high' },
+    ]);
   });
 });
 

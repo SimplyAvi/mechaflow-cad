@@ -227,6 +227,7 @@ export function createSimulation(def: PlantDefinition, options: SimulationOption
     def, seed, random: seeded(seed), now: 0, seq: 0, queue: [], buffers: {}, stations: {}, alarms: [], workOrders: [],
     log: [], trends: {}, finished: [], counters: {}, numbering: numberingOf(def), simulated: new Set(options.simulated ?? ROLES),
     crewTimes: { ...DEFAULT_CREW, ...def.crew }, planned: new Set(), lineDown: { seconds: 0, since: null },
+    areaDown: Object.fromEntries(def.areas.map(area => [area.id, { seconds: 0, since: null }])),
   };
   for (const buffer of def.buffers) sim.buffers[buffer.id] = { id: buffer.id, units: [] };
   for (const buffer of def.buffers) if (buffer.initial) fill(sim, buffer.id, buffer.initial, unitNameFor(def, buffer.id));
@@ -266,6 +267,33 @@ export function statusOf(run: StationRun): StationStatus {
 /** The stations whose output leaves the plant: the end of the line, where the plant's figures are read. */
 export const endStations = (sim: Simulation): StationDef[] => sim.def.stations.filter(station => sim.def.sinks.includes(station.output.buffer));
 
+/** The stations a shop's work leaves it from: those whose product leaves the plant, goes to a station in another shop,
+ * or goes to no station at all. */
+export function areaExits(def: PlantDefinition, area: string): StationDef[] {
+  return def.stations.filter(station => {
+    if (station.area !== area) return false;
+    const takers = def.stations.filter(taker => taker.inputs.some(input => input.buffer === station.output.buffer));
+    return def.sinks.includes(station.output.buffer) || takers.length === 0 || takers.some(taker => taker.area !== area);
+  });
+}
+
+const exits = new WeakMap<PlantDefinition, Map<string, StationDef[]>>();
+/** A plant's shop exits, worked out once per plant, since the status refresh runs on every event. */
+function exitsOf(sim: Simulation, area: string): StationDef[] {
+  let known = exits.get(sim.def);
+  if (!known) exits.set(sim.def, known = new Map(sim.def.areas.map(item => [item.id, areaExits(sim.def, item.id)])));
+  return known.get(area)!;
+}
+
+/** Adds to a down-time tally when it starts or stops being down. */
+function tally(down: boolean, time: { seconds: Seconds; since: Seconds | null }, now: Seconds): void {
+  if (down && time.since === null) time.since = now;
+  if (!down && time.since !== null) {
+    time.seconds += now - time.since;
+    time.since = null;
+  }
+}
+
 export function refreshAll(sim: Simulation): void {
   let anyDown = false;
   for (const run of Object.values(sim.stations)) {
@@ -282,11 +310,13 @@ export function refreshAll(sim: Simulation): void {
   // The line is down while some station is stopped and no station at the end of the line is working. Which stop holds
   // the end up is not traced, so a stop the buffers ride through still counts whenever the end of the line waits, even
   // for its usual gap between units. The end of the line waiting with nothing stopped is lost speed instead.
-  const down = anyDown && endStations(sim).every(station => sim.stations[station.id].status !== 'working');
-  if (down && sim.lineDown.since === null) sim.lineDown.since = sim.now;
-  if (!down && sim.lineDown.since !== null) {
-    sim.lineDown.seconds += sim.now - sim.lineDown.since;
-    sim.lineDown.since = null;
+  const notWorking = (stations: StationDef[]): boolean => stations.every(station => sim.stations[station.id].status !== 'working');
+  tally(anyDown && notWorking(endStations(sim)), sim.lineDown, sim.now);
+  // A shop is down by the same rule, on its own stations and the ones its work leaves it from. A shop that waits on
+  // another shop's stop is starved or blocked, not down, so the stop counts against the shop it is in.
+  for (const area of sim.def.areas) {
+    const stopped = sim.def.stations.some(station => station.area === area.id && DOWN.has(sim.stations[station.id].status));
+    tally(stopped && notWorking(exitsOf(sim, area.id)), sim.areaDown[area.id], sim.now);
   }
 }
 

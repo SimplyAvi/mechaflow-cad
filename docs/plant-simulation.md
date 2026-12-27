@@ -13,42 +13,44 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
 
 ## The screen
 
-- **Header.** Pick who you act as. Each person has one [role](#roles), and the screen shows only that role's panels and controls.
+The screen has an overview strip across the top, the floor map on the left, and the alarms and figures a role watches beside it.
+
+- **Header.** It names the plant, says it is a simulation, and picks who you act as. Each person has one [role](#roles), and the screen shows only that role's panels and controls.
 - **Shift toolbar.**
   - Play or pause the clock.
   - Choose a speed: real time, 10 times, 1 minute a second or 5 minutes a second.
   - Turn the simulated crew on or off.
   - Restart the shift.
   - The clock shows the time of day and how far into the 8-hour shift it is.
-- **How this works.** Three numbered steps on what to do next. Its close button hides them.
-- **Floor map.**
+- **Overview strip.** Three parts across the top, in view while the map scrolls:
+  - **What this view is for**: what the screen shows and how to start.
+  - **What is going on**: the time, one headline sentence on the state of the plant, then the details as sentences.
+  - **Your next step**: the steps your role may take now, with **Run until something needs you**, which plays the shift until a new step appears. A dispatch step offers one button per technician.
+- **Floor map.** Its heading names the shops, and its key shows how each station state looks and, for a role that sees alarms, each alarm priority.
   - Each shop is a labelled area, and material flows left to right.
   - A plant too wide for the screen runs on in bands. Each shop is a block, and a line longer than a band continues in the band below.
   - Each station is a box. It names its state in words with an icon, as well as by colour, and shows its count of good and bad units.
-  - A station with an active alarm carries a red diamond.
+  - A station with an active alarm carries its most urgent alarm's priority: 1 critical in a square, 2 high in a triangle, 3 medium in a diamond, 4 low in a circle.
   - The chip on each flow shows how full the buffer between two stations is.
   - A buffer no line carries on, because the station taking from it is in another shop or band, shows its level once, in a chip under the station that fills it.
   - What reaches a station from elsewhere, a supplier's delivery or a buffer filled far away, comes in as a chip beside or above it. Several share one chip, such as **5 feeds**, that names each when pointed at.
   - Click or press Enter on a station to open its faceplate.
-- **Shift figures.**
-  - OEE in large type.
-  - Availability, performance, quality, units made against plan, units per hour and the mean repair time.
-  - Where the time went, as ranked bars.
-- **What is going on.** One headline sentence on the state of the plant, then the details as sentences.
-- **Your next step.**
-  - The steps your role may take now. A dispatch step offers one button per technician.
-  - **Run until something needs you** plays the shift until a new step appears.
-- **Waiting for someone else.**
+- **Waiting for someone else**, beside the map.
   - Steps that wait for another role or person, with who may take each.
   - An **Act as** button switches to that person. With the simulated crew on, the crew takes these steps after a realistic delay.
-- **Panels.** Tabs your role may see:
+- **Alarms**, beside the map: the alarms raised in the last 10 minutes, the open count at each priority, then each alarm with its priority mark and word, its acknowledgement and the response it asks for. EEMUA 191 and ISA-18.2 set their alarm rate targets per 10 minutes.
+- **Shift so far**, beside the map:
+  - OEE in large type, with availability, performance and quality.
+  - Units made against plan, units per hour and the mean repair time.
+  - Each shop's availability, with how many of its stations are stopped or waiting written under it.
+  - Where the time went, as ranked bars.
+- **Panels**, under the alarms and figures. Picking a station brings them into view. Tabs your role may see:
   - **Station**: the faceplate. It shows:
     - what the station does, the part it makes, its process, and how many robots it has or, with none, the people or machines that run it;
     - the parts of the product it makes and fits, with how each is made or joined;
     - its counts and the controls at its cell;
     - its safety cell and quality check;
     - each machine's make and model, linked to its data sheet, with its signals and failure modes.
-  - **Alarms**: priority by shape and word, acknowledgement and the response each alarm asks for.
   - **Work orders**: each repair's stages, from reported to restart approved, with its history.
   - **Quality**: held stations, with test and release, and the latest rejects.
   - **People**: who is on the shift, and who may do what.
@@ -103,10 +105,11 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
 
 **Figures** (`src/plant/sim/figures.ts`):
 
-- **Availability.** The share of the shift in which the line was not down. The line is down while some station is stopped, by a fault, repair, lockout, safety stop, hold, pause or planned stop, and no station at the end of the line is working. The simulation does not trace which stop holds the end up.
+- **Availability.** The share of the shift in which the line was not down. The line is down while some station is stopped, by a fault, repair, lockout, safety stop, hold, pause or planned stop, and no station at the end of the line is working. The simulation does not trace which stop holds the end up. Before any time has passed it reads 100%.
 - **Performance.** Units made times the ideal cycle, divided by the time the line could run.
 - **Quality.** The share of finished units made right the first time, with no defect and no rework.
 - **OEE.** Availability times performance times quality.
+- **Shop availability.** The same rule for each shop on its own. A shop is down while one of its stations is stopped and none of its exits is working. An exit is a station whose output leaves the shop or the plant. A shop whose stations only wait on another shop is not down. A shop gets availability only, not performance or quality, because its exits make different parts.
 
 ### Adding a plant
 
@@ -202,17 +205,19 @@ When the simulated crew is on, it plays every role except the one you act as. Wh
   - the repair loop and role limits;
   - safety cells;
   - quality, and what each inspection can see;
+  - each shop's availability;
   - a plant measured in litres.
 
-  `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan. `src/plant/view/*.test.ts*` cover the floor map's layout, the overview's words and the station panel.
+  `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan. `src/plant/view/*.test.ts*` cover the floor map's layout and alarm priority marks, the overview's words and the station panel.
 
   Run them with `npx vitest run src/plant`.
 - The `plant` journey of the [design acceptance gate](design-acceptance-gate.md) (`e2e/journeys/plant.ts`) runs a shift in the browser. It covers:
-  - the framing fault answered with the crew, while the cells before it block and the line after it starves;
+  - the overview strip, the map's key, and the alarm, OEE and output staying in view while the map scrolls, with the rest of the figures scrolling in their own column, and the screen keeping to a window 1,000 px wide with the next step whole;
+  - the framing fault answered with the crew, while the cells before it block and the line after it starves, with its priority on the map and its shop's stopped station written under the shop's bar;
   - a welding robot's wear warning, with its alarm, planned work order and signal;
   - a station from every shop on the floor map;
   - a station's faceplate naming the parts it makes and fits, its process, and its robots with their makes and models;
   - a drilled repair played in every role;
   - a robot cell's guard;
-  - the quality inspector's rejects and the shift figures;
+  - the quality inspector's rejects and the shift figures, with each shop's availability;
   - what an administrator may not do.

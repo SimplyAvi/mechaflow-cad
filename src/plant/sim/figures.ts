@@ -4,10 +4,22 @@
  * and no station at the end of the line is working, without tracing which stop holds the end up. Performance is how
  * close to its ideal cycle the line made units the rest of the time, and passes 100% only while stock built up before
  * the shift lets it outrun its slowest station. Quality is the share of finished units made right the first time, with
- * no defect and no rework. The plan, takt, is a separate figure: target. */
+ * no defect and no rework. The plan, takt, is a separate figure: target.
+ * A shop's availability follows the line's rule on its own stations and exits. A shop gets no performance, quality or
+ * count against plan: its exits make different parts at different rates, so no one count of a shop is set by takt. */
 import { stationDef } from './engine';
 import type { Seconds } from './model';
 import { DOWN, STOPPED, type Simulation, type StationStatus } from './state';
+
+export interface ShopFigures {
+  area: string;
+  name: string;
+  availability: number;
+  downSeconds: Seconds;
+  /** Its stations stopped now, and those waiting on their neighbours. */
+  stopped: number;
+  waiting: number;
+}
 
 export interface Downtime {
   station: string;
@@ -55,7 +67,7 @@ export function plantFigures(sim: Simulation): PlantFigures {
   const good = sim.finished.filter(item => item.good).length;
   const downSeconds = sim.lineDown.seconds + (sim.lineDown.since === null ? 0 : elapsed - sim.lineDown.since);
   const running = elapsed - downSeconds;
-  const availability = elapsed > 0 ? running / elapsed : 0;
+  const availability = elapsed > 0 ? running / elapsed : 1;
   const performance = running > 0 ? (finished * sim.def.idealCycleSeconds) / running : 0;
   const firstPass = sim.finished.filter(item => item.good && item.unit.reworked === 0).length;
   const quality = finished > 0 ? firstPass / finished : 0;
@@ -88,6 +100,23 @@ export function plantFigures(sim: Simulation): PlantFigures {
     openAlarms: sim.alarms.filter(alarm => alarm.active || !alarm.acknowledged).length,
     openWorkOrders: sim.workOrders.filter(order => order.state !== 'closed').length,
   };
+}
+
+/** Each shop's availability so far and how many of its stations are stopped or waiting now, in the plant's order. */
+export function shopFigures(sim: Simulation): ShopFigures[] {
+  return sim.def.areas.map(area => {
+    const tally = sim.areaDown[area.id];
+    const downSeconds = tally.seconds + (tally.since === null ? 0 : sim.now - tally.since);
+    const runs = sim.def.stations.filter(station => station.area === area.id).map(station => sim.stations[station.id]);
+    return {
+      area: area.id,
+      name: area.name,
+      availability: sim.now > 0 ? (sim.now - downSeconds) / sim.now : 1,
+      downSeconds,
+      stopped: runs.filter(run => DOWN.has(run.status)).length,
+      waiting: runs.filter(run => run.status === 'starved' || run.status === 'blocked').length,
+    };
+  });
 }
 
 export interface StationFigures {

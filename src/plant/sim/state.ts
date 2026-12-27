@@ -234,4 +234,6 @@ export interface Simulation {
   planned: Set<string>;
   /** Time during which at least one station was down, and since when it has been, for the line's availability. */
   lineDown: { seconds: Seconds; since: Seconds | null };
+  /** The same for each shop or area, by its id, for each shop's availability. */
+  areaDown: Record<string, { seconds: Seconds; since: Seconds | null }>;
 }
