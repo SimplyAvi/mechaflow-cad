@@ -3,7 +3,7 @@
  * sits in the lane of the person who took it; a step to come sits in the lane of the role that usually takes it. */
 import {
   anyOf, inOneSentence, modeDef, pendingSteps, personOf, ROLES, rolesFor, type JamStage, type PendingStep, type PersonDef, type RepairStage,
-  type RoleId, type Simulation, type WorkOrder, type ActionId,
+  type RoleId, type Simulation, type WorkOrder, type WorkOrderState, type ActionId,
 } from '../sim';
 import { orderProgress, stagesOf, type Stage } from './words';
 
@@ -35,6 +35,9 @@ export interface RelayStep {
   owner: string;
   /** The open step that waits for a person, for the step under way. */
   pending?: PendingStep;
+  /** The step under way waits on something besides its owner: nobody is offered it and nobody is at work on it, as
+   * when another technician's lock is still on the cell. */
+  held: boolean;
   what: string;
 }
 
@@ -54,6 +57,10 @@ export function repairOrderAt(sim: Simulation, station: string): WorkOrder | und
   return here.find(order => order.id === stopping) ?? here.find(order => order.state !== 'closed') ?? here[here.length - 1];
 }
 
+/** The states in which someone is at work on the step under way with no button to press: walking to the station,
+ * repairing, clearing a jam. */
+const AT_WORK: ReadonlySet<WorkOrderState> = new Set(['assigned', 'in-repair']);
+
 export function relayOf(sim: Simulation, order: WorkOrder): Relay {
   const ids = order.kind === 'jam' ? JAM_STEPS : REPAIR_STEPS;
   const pending = pendingSteps(sim).find(step => step.target.workOrder === order.id && step.action !== 'acknowledge');
@@ -65,16 +72,17 @@ export function relayOf(sim: Simulation, order: WorkOrder): Relay {
       const entry = [...order.history].reverse().find(candidate => candidate.stage === id);
       const by = entry?.person ? personOf(sim, entry.person) : undefined;
       const lane = by?.role ?? OWNER[id];
-      return { id, label: stage.label, state: 'done', lane, by, at: entry?.at, owner: by?.name ?? (lane === 'plant' ? 'The station' : 'Not needed'), what };
+      return { id, label: stage.label, state: 'done', lane, by, at: entry?.at, owner: by?.name ?? (lane === 'plant' ? 'The station' : 'Not needed'), held: false, what };
     }
     const usual = OWNER[id];
     if (stage.state === 'current' && pending) {
       const person = pending.person ? personOf(sim, pending.person) : undefined;
       const lane = person?.role ?? (usual !== 'plant' && pending.roles.includes(usual) ? usual : pending.roles[0]);
-      return { id, label: stage.label, state: 'current', lane, owner: person?.name ?? anyOf(pending.roles), pending, what };
+      return { id, label: stage.label, state: 'current', lane, owner: person?.name ?? anyOf(pending.roles), pending, held: false, what };
     }
     const named = usual === 'maintenance' && technician;
-    return { id, label: stage.label, state: stage.state, lane: usual, owner: named ? technician.name : ownerWords(id, usual), what };
+    const held = stage.state === 'current' && !AT_WORK.has(order.state);
+    return { id, label: stage.label, state: stage.state, lane: usual, owner: named ? technician.name : ownerWords(id, usual), held, what };
   });
   const used = new Set(steps.map(step => step.lane));
   return { order, steps, lanes: (['plant', ...ROLES] as const).filter(lane => used.has(lane)), progress: orderProgress(sim, order) };

@@ -48,9 +48,10 @@ export function RepairLevel({ sim, order, person, onAct }: Props) {
   </section>;
 }
 
-/** What a step's box in the relay says under its name: who took it and when, that it is under way, or nothing yet. */
+/** What a step's box in the relay says under its name: who took it and when, that it is under way or waiting, or
+ * nothing yet. */
 function boxWords(sim: Simulation, step: RelayStep): string {
-  if (step.state === 'current') return 'now';
+  if (step.state === 'current') return step.held ? 'waiting' : 'now';
   if (step.state === 'next') return '';
   const at = step.at === undefined ? '' : clockAt(sim, step.at);
   return step.by ? `${step.by.name.split(' ')[0]} ${at}` : step.owner === 'Not needed' ? 'not needed' : at;
@@ -109,7 +110,7 @@ function RelayLanes({ sim, relay }: { sim: Simulation; relay: Relay }) {
             {steps.map((step, index) => <li key={step.id} className={`plant-relay-step is-${step.state}`} style={{ gridRow: row(step) + 1, gridColumn: index + 1 }}
               aria-current={step.state === 'current' ? 'step' : undefined} ref={step.state === 'current' ? lit : undefined}>
               <strong>{step.label}</strong>
-              <span className="plant-visually-hidden">: {laneName(step.lane)}, {step.state === 'done' ? `done by ${step.owner}` : step.state === 'current' ? 'under way' : 'to come'}</span>
+              <span className="plant-visually-hidden">: {laneName(step.lane)}, {step.state === 'done' ? `done by ${step.owner}` : step.state === 'current' ? (step.held ? 'waiting' : 'under way') : 'to come'}</span>
               <span aria-hidden="true">{boxWords(sim, step)}</span>
             </li>)}
           </ol>
@@ -124,7 +125,8 @@ function StepList({ sim, relay, person, onAct }: { sim: Simulation; relay: Relay
   const mine = stepsFor(sim, person).mine.find(step => step.target.workOrder === relay.order.id);
   const taken = (step: RelayStep): string => {
     if (step.state === 'done') return step.at === undefined ? step.owner : `${step.owner}, ${clockAt(sim, step.at)}`;
-    return step.state === 'current' ? `Now: ${step.owner}` : step.owner;
+    if (step.state === 'current') return step.held ? `Waiting, then ${step.owner}` : `Now: ${step.owner}`;
+    return step.owner;
   };
   return <section className="plant-panel plant-repair-steps" aria-label="Steps">
     <h2>Steps <span className="plant-muted">one owner each</span></h2>
