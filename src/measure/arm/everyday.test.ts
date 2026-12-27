@@ -277,6 +277,10 @@ describe('on the simulated arms', () => {
     const lowerJoints = all.filter(finding => finding.check === 'joints' && finding.against !== 'at the shoulder');
     expect(new Set(lowerJoints.map(finding => finding.against))).toEqual(new Set(['at the elbow', 'at the forearm']));
     expect(lowerJoints.filter(finding => finding.fails).map(finding => `${finding.activity} ${finding.against} ${finding.mm}`)).toEqual([]);
+    // Sitting back in a chair, eating or reaching at a table, nothing reaches into the chair's seat or its backrest, which
+    // comes up to the shoulder blades: the back frame takes hold of the back plate along its top edge, above it.
+    const chair = all.filter(finding => finding.check === 'chair' && finding.fails);
+    expect(chair.map(finding => `${finding.activity} ${finding.partId} ${finding.against} ${finding.mm}`)).toEqual([]);
     // Sitting at a table, the table top is under the forearm, within the 28 to 34 in an accessible one may be (ADA 902.3).
     const table = everyday.readings.find(reading => reading.activity.id === 'mouth')!.surroundings.slabs.find(item => item.id === 'table')!;
     expect(table.high[2]).toBeGreaterThanOrEqual(28 * 25.4);

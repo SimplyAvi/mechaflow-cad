@@ -306,8 +306,9 @@ function handAssistShapes(hand: NonNullable<ArmDesign['hand']>, armFrame: Matrix
   return { shapes, top: onPiece(handPiece.lengthMm / 2, 90, shellOut) };
 }
 
-/** Where the back frame and the cables take hold of the back plate. */
-interface PlateHold { edge: (share: number) => Vec; controllerAt: Vec; batteryAt: Vec }
+/** Where the back frame and the cables take hold of the back plate: `top` is a place along its top edge, `across` of the
+ * way from the spine (0) to its edge on the designed side (1), `mm` behind its face. */
+interface PlateHold { top: (across: number, mm: number) => Vec; controllerAt: Vec; batteryAt: Vec }
 
 /** The harness and the back plate with what rides on it. They hang on the trunk alone, so they are there whatever the
  * layout holds. `carried` is what the plate carries and the stop button; `harness` the straps. */
@@ -343,7 +344,7 @@ function trunkParts(surface: BodySurface, side: BodySide): { carried: WornPart[]
       shapes: [{ color: COLORS.controller, mesh: block(controllerAt, axes, [controllerSize[0], controllerSize[1], controllerSize[2]]) }],
       label: { at: plus(controllerAt, times(rest.back, controllerSize[2] / 2)), facing: rest.back },
     });
-    plate = { edge: share => behind(face + WORN.frameTubeMm / 2, rest.heightMm * (share - 0.5), rest.halfWidthMm), controllerAt, batteryAt };
+    plate = { top: (across, mm) => behind(face + mm, rest.heightMm / 2 - WORN.frameTubeMm / 2, rest.halfWidthMm * across), controllerAt, batteryAt };
   }
   const straps = (['left', 'right'] as const).map(which => ({ which, strap: shoulderStrap(surface, trunk, which, plateTopZ, strapEndZ) }));
   // The designed side's strap first: its label is the one kept when the two would overlap. Each is named on the
@@ -401,11 +402,12 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
   const outerOf = (linkId: string, fallback: number) => { const link = standInOf(layout, linkId); return (link && isLink(link) ? link.shape.hollow?.outerMm : undefined) ?? fallback; };
 
   // The back frame: a mast between the two drums, an arm from it to each pulley and to the shoulder's pivot, and two
-  // struts to the back plate, which carries it.
+  // struts to the back plate, which carries it. Both struts leave the plate along its top edge, from its corner and from
+  // over the spine: lower down, a chair's backrest (body/surroundings.ts) would meet them.
   const mast = [elbowDrum, shoulderDrum] as const;
   const frame: WornMesh[] = [tube(filled([...mast], 20), WORN.frameTubeMm / 2)];
   for (const point of [hinge, guide, shoulder]) frame.push(tube(filled([nearestOn(mast[0], mast[1], point), point], 20), WORN.frameTubeMm / 2));
-  const struts = plate ? [0.85, 0.2].map(share => { const from = plate.edge(share); return [from, nearestOn(mast[0], mast[1], [mast[0][0], mast[0][1], from[2]])] as const; }) : [];
+  const struts = plate ? [1, 0].map(across => { const from = plate.top(across, WORN.frameTubeMm / 2); return [from, nearestOn(mast[0], mast[1], [mast[0][0], mast[0][1], from[2]])] as const; }) : [];
   for (const strut of struts) frame.push(tube(filled([...strut], 20), WORN.frameTubeMm / 2));
 
   const motorParts: WornPart[] = [], drumParts: WornPart[] = [], cableParts: WornPart[] = [], powerRuns: Vec[][] = [];
@@ -544,14 +546,15 @@ export function wornArm({ machine, ids, design, wearer, surface }: WornInput): W
 
   const power: WornPart[] = [];
   if (plate && powerRuns.length) {
-    // From the battery to the controller, out along the upper strut to the mast, and along the mast to each motor.
+    // From the battery to the controller, up the plate's face to its top corner, out along the strut from there to the
+    // mast, and along the mast to each motor.
     const strut = struts[0]!, behind = (point: Vec): Vec => plus(point, [-(WORN.frameTubeMm / 2 + 3), 0, 0]);
-    const trunkRun = [plate.batteryAt, plate.controllerAt, behind(strut[0]), behind(strut[1])];
+    const trunkRun = [plate.batteryAt, plate.controllerAt, plate.top(1, 3), behind(strut[0]), behind(strut[1])];
     const lines = [trunkRun, ...powerRuns.map(([onMast, motor]) => [behind(strut[1]), behind(onMast!), motor!])];
     power.push({
       id: 'power-cable', name: 'Power cable', on: 'body', paddingMm: 0, path: [...trunkRun, ...lines[1]!.slice(1)],
       shapes: lines.map(line => ({ color: COLORS.power, mesh: tube(filled(line, 12), 2.5, 6) })),
-      label: { at: between(trunkRun[2]!, trunkRun[3]!, 0.5), facing: backward },
+      label: { at: between(trunkRun[3]!, trunkRun[4]!, 0.5), facing: backward },
     });
   }
   const framePart: WornPart = {

@@ -34,7 +34,7 @@ With the **Layout** panel open the layout's lines, points and names are drawn ov
 | Stop button: a 22 mm latching emergency stop (Maple Systems PBS113), and its cable | This drawing, from the parts library | On the front of the waist belt, 45 mm from the body's middle toward the free arm, where that hand reaches it ([decision 1](#design-decisions)); its cable runs along the belt round the free arm's side to the middle of the back and up to the controller |
 | Shoulder drum, elbow drum, hinge pulley, guide pulley | The standard's layout | At the layout's own forward and upward places behind the shoulder, each as wide as the layout has it |
 | Shoulder motor, elbow motor | The standard's layout | One for each motor the layout mounts, at the drum of the cable it winds |
-| Back frame | This drawing | A mast between the two drums, an arm to each pulley and to the shoulder's pivot, and two struts to the back plate that carries it |
+| Back frame | This drawing | A mast between the two drums, an arm to each pulley and to the shoulder's pivot, and two struts from the top edge of the back plate that carries it, one from its corner and one from over the spine, above a chair's backrest |
 | Shoulder pulley, elbow pulley, elbow hinge, cable anchor | The standard's layout | At the layout's shoulder, elbow and anchor points |
 | Upper arm bar, forearm bar | The standard's layout | Along the layout's links, as thick as the standard's tubes |
 | Upper arm cuff, forearm cuff | The standard's cuffs | At the standard's place along the arm, with its length, 2.4 mm wall and 3 mm liner gap |
@@ -42,7 +42,7 @@ With the **Layout** panel open the layout's lines, points and names are drawn ov
 | Hand assist | The [hand assist standard](hand-assist-standard.md) | On the back of the hand and fingers, its forearm piece on the back of the forearm; with the powered grip as the hand end, the space the grip is given at the end of the forearm bar instead |
 | Palm hook | The standard's layout | Left where it is (below) |
 | Elbow cable, shoulder cable | The standard's layout | From each drum over its pulleys to its anchor, along the layout's own route |
-| Power cable | This drawing | From the battery to the controller, along the upper strut and the mast to each motor |
+| Power cable | This drawing | From the battery to the controller, up the back plate to its top corner, along the strut from there and the mast to each motor |
 
 The rows marked "this drawing" are this drawing's choices, not the standard's: the standard sizes the arm, and says nothing yet about how the back unit is carried. The harness's and the back plate's sizes are for a person 1750 mm tall and scale with standing height.
 
@@ -180,6 +180,8 @@ Each decision below changed the design one way, and the checks above decided it:
 1. **The stop button is on the front of the waist belt, 45 mm from the body's middle toward the free arm.** On the worn arm's shoulder strap, 80 mm below the shoulders, the worn arm pressed it 25 to 45 mm into the upper arm reaching across the body and washing under the other arm. On the belt the free hand still reaches it, and the worn arm crossing the chest passes above it. At 90 mm from the middle the thigh, sitting down, came 1.3 mm up into its block; at 45 mm nothing presses it in any activity on any of the six simulated arms.
 
 2. **The forearm bar holds the forearm cuff through a ring bearing, so the cuff turns with the forearm and the bar does not.** The bar was fixed to the cuff, and the cuff turns about the forearm's length with the hand, palm down as the design is drawn and thumb up or palm up in most activities. The bar's end at the elbow went round with it, 128 to 171 mm from the hinge it hangs from. With two races on the cuff's outer side, at a quarter and three quarters of its length, the hinge's halves stay within 1.0 mm and the races within 0.1 mm of the cuff's middle line in every activity on the six arms, inside the 3 mm liner. The races are only on the outer side, from 30° toward the palm to 80° toward the back of the forearm: drawn right round the cuff's band, they reached 5.8 mm into the hips with the arm hanging and 7.4 mm into the chest washing under the other arm. Turning the palm up from palm down only takes the cuff's opening further from them, so they stay on its band. Their 12 to 15 g in the cuff's PETG is held in the mass budget at the cable anchor.
+
+3. **The back frame takes hold of the back plate along its top edge, above a chair's backrest.** Its two struts left the plate's edge on the worn side at 85% and 20% of its height, and sitting back, eating or reaching at a table they came 10 to 19 mm into the backrest, which reaches the shoulder blades (30% of standing height above the seat). Now both leave the plate's top edge, one from its corner and one from over the spine, and meet the mast at that height; the power cable runs up the plate's face to the corner first. Nothing comes within 24 mm of the backrest, the power cable within 4 mm, on any of the six arms. Reaching behind the back, the upper arm now meets the struts where it met the lower one before: the back frame presses into it 12 to 42 mm, against 19 to 44 mm before. Where the back unit stands is a decision of its own.
 
 ### Sources
 
