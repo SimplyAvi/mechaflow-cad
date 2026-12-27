@@ -22,7 +22,7 @@
   /* One column the window's width: an auto column would grow to the header's one-line width, so below about 1,080 px
      the header, toolbar and strip would run past the window's right edge and cut off the next step. */
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
   background: var(--plant-canvas);
   color: var(--plant-ink);
   font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -251,3 +251,99 @@
 .plant-lost-bar { width: 100%; height: 10px; }
 .plant-lost-bar rect { fill: #7b8b9b; }
 .plant-lost-value { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* The levels under the plant, as tabs between the shift's toolbar and the strip: the open one underlined. */
+.plant-levels { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 0 16px; background: var(--plant-surface); border-bottom: 1px solid var(--plant-line); }
+.plant-levels ol { display: flex; flex-wrap: wrap; gap: 2px; }
+.plant-app .plant-levels button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-weight: 600; color: var(--plant-muted); }
+.plant-app .plant-levels button[aria-current="page"] { color: var(--plant-ink); border-bottom-color: var(--plant-blue); }
+.plant-level-number { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 999px; background: #e3e8ee; color: var(--plant-ink); font-size: 11px; }
+[aria-current="page"] > .plant-level-number { background: var(--plant-blue); color: white; }
+.plant-levels p { font-size: 12px; }
+
+/* Only the plant's and a shop's own map keep their heading and key in view; under a cell the line scrolls whole. */
+:is(.plant-cell, .plant-shop.is-compact) .plant-floor-head { position: static; }
+.plant-shop-does { padding: 8px 12px 0; }
+.plant-spread { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px 12px; border-top: 1px solid var(--plant-line); }
+.plant-spread li { padding: 1px 0; }
+
+/* The cell: its drawing and the trend under it on the left, its readings and the alarm response on the right, one
+   column when the map's side is too narrow for both. */
+.plant-cell-neighbours { display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 8px 12px 0; }
+.plant-cell-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(250px, 1fr); gap: 12px; padding: 12px; align-items: start; }
+.plant-cell-main, .plant-cell-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@media (max-width: 1240px) { .plant-cell-grid { grid-template-columns: minmax(0, 1fr); } }
+.plant-cell-drawing { display: flex; flex-direction: column; gap: 6px; }
+.plant-cell-drawing svg, .plant-trend svg { display: block; }
+.plant-cell-label { fill: var(--plant-muted); font-size: 11.5px; }
+.plant-cell-conveyor { fill: #eef1f4; stroke: #b5c1cd; }
+.plant-cell-slat { stroke: #dde3e9; }
+.plant-cell-fence path { fill: none; stroke: var(--plant-ink); stroke-width: 1.6; }
+.plant-cell-fence path.is-fence { stroke-dasharray: 7 4; }
+.plant-cell-curtain line { stroke: var(--plant-blue); stroke-width: 3; stroke-dasharray: 2 3; }
+.plant-cell-scanned { fill: none; stroke: var(--plant-blue); stroke-dasharray: 2 4; }
+.plant-cell-door line { stroke: var(--plant-ink); stroke-width: 4; stroke-linecap: round; }
+.plant-cell-door.is-open line { stroke: var(--plant-amber); }
+.plant-cell-door.is-open text { fill: var(--plant-amber); font-weight: 600; }
+.plant-cell-machine rect { fill: #f6f8fa; stroke: #7b8b9b; stroke-width: 1.5; }
+.plant-cell-unit rect { fill: white; stroke: var(--plant-ink); stroke-width: 1.5; }
+.plant-cell-unit text { fill: var(--plant-ink); font-size: 12px; font-weight: 600; }
+.plant-cell-unit.is-empty rect { stroke-dasharray: 4 3; stroke: #9aa8b6; }
+.plant-cell-unit.is-empty text { fill: var(--plant-muted); font-weight: 400; }
+.plant-cell-arm { stroke: #4b5d70; stroke-width: 5; stroke-linecap: round; }
+.plant-cell-tool { fill: white; stroke: #4b5d70; stroke-width: 2; }
+.plant-cell-base { fill: #e3e8ee; stroke: #4b5d70; stroke-width: 1.5; }
+:is(.plant-cell-robot, .plant-cell-machine).is-failed :is(rect, .plant-cell-base) { fill: var(--plant-red-dim); stroke: var(--plant-red); stroke-width: 2.5; }
+.plant-cell-robot.is-failed .plant-cell-arm { stroke: var(--plant-red); }
+:is(.plant-cell-robot, .plant-cell-machine).is-failed text { fill: var(--plant-red); font-weight: 700; }
+:is(.plant-cell-robot, .plant-cell-machine).is-worn :is(rect, .plant-cell-base) { fill: var(--plant-amber-dim); stroke: var(--plant-amber); stroke-width: 2; }
+:is(.plant-cell-robot, .plant-cell-machine).is-worn text { fill: var(--plant-amber); font-weight: 600; }
+.plant-cell-callout { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 11.5px; line-height: 1.3; color: var(--plant-muted); }
+.plant-cell-callout.is-failed { color: var(--plant-red); }
+.plant-cell-callout.is-safety { color: var(--plant-amber); font-weight: 600; }
+.plant-cell-key { display: flex; flex-direction: column; gap: 3px; }
+.plant-cell-key li { display: flex; gap: 8px; align-items: baseline; }
+.plant-cell-letter { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; background: #e3e8ee; font-weight: 700; font-size: 12px; }
+.plant-cell-key li.is-failed { color: var(--plant-red); }
+.plant-cell-key li.is-failed .plant-cell-letter { background: var(--plant-red); color: white; }
+.plant-cell-key li.is-worn .plant-cell-letter { background: var(--plant-amber-dim); color: var(--plant-amber); }
+
+.plant-readings ul { display: flex; flex-direction: column; }
+.plant-reading { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid var(--plant-line); }
+.plant-reading-head { display: flex; justify-content: space-between; gap: 8px; }
+.plant-reading-head strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plant-reading p.plant-muted { font-size: 11.5px; }
+.plant-band-normal { fill: #dfe5eb; }
+.plant-band-warning { fill: var(--plant-amber-dim); }
+.plant-band-limit { fill: var(--plant-red-dim); }
+.plant-band-warn-mark { stroke: var(--plant-amber); stroke-width: 2; }
+.plant-band-limit-mark { stroke: var(--plant-red); stroke-width: 2; }
+.plant-band-now { fill: var(--plant-ink); stroke: white; stroke-width: 2; }
+.zone-warning .plant-band-now { fill: var(--plant-amber); }
+.zone-limit .plant-band-now { fill: var(--plant-red); }
+.zone-warning .plant-reading-zone { color: var(--plant-amber); font-weight: 600; }
+.zone-limit .plant-reading-zone { color: var(--plant-red); font-weight: 600; }
+
+:is(.plant-trend, .plant-readings) h3 span { margin-left: 6px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+.plant-trend-band { fill: #eef1f4; }
+.plant-trend-grid { stroke: #e3e8ee; }
+.plant-trend-warn { stroke: var(--plant-amber); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.plant-trend-limit { stroke: var(--plant-red); stroke-width: 1.5; }
+.plant-trend-warn-label { fill: var(--plant-amber); font-size: 11.5px; }
+.plant-trend-limit-label { fill: var(--plant-red); font-size: 11.5px; }
+.plant-trend-line { fill: none; stroke: var(--plant-ink); stroke-width: 2; stroke-linejoin: round; }
+.plant-trend-crossed circle { fill: white; stroke: var(--plant-amber); stroke-width: 2; }
+.plant-trend-crossed text { fill: var(--plant-amber); font-size: 11.5px; }
+.plant-trend-now { stroke: var(--plant-blue); stroke-width: 2; }
+.plant-trend-now-label { fill: var(--plant-blue); font-size: 11px; font-weight: 600; }
+.plant-trend-pointer line { stroke: #9aa8b6; }
+.plant-trend-pointer circle { fill: var(--plant-ink); stroke: white; stroke-width: 2; }
+.plant-trend-pointer text { fill: var(--plant-ink); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 3px; }
+.plant-trend-hit { fill: transparent; }
+
+.plant-response dl { display: flex; flex-direction: column; gap: 6px; }
+.plant-response dt { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--plant-muted); }
+.plant-response dd { margin: 0; }
+.plant-response-alarm { display: flex; gap: 6px; align-items: flex-start; }
+.plant-response-steps { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--plant-line); }
+.plant-response.priority-critical, .plant-response.priority-high { box-shadow: inset 4px 0 0 var(--plant-red); }
