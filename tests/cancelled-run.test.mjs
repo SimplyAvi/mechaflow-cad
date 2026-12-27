@@ -3,7 +3,7 @@
 // (task "Stopping a heavy run leaves its Playwright servers running": a cancelled gate run left its Vite preview
 // holding the port, so the next run could not start). A runner that cancels a run signals the run's own process
 // group: a termination signal, then a kill if the group is still there 5 seconds later. These tests cancel the same
-// way, with the real Playwright, the project's own configs and the real vite preview.
+// way, with the real Playwright, the project's own configs, the real vite preview and the real smoke script.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -122,4 +122,22 @@ describe('cancelling a Playwright run', () => {
       await expect(assertPortAvailable(webPort)).resolves.toBeUndefined();
     }, 90_000);
   }
+});
+
+describe('cancelling the smoke test', () => {
+  it('stops the mock backend it started, so its port is free for the next run', async () => {
+    const [backendPort, frontendPort] = await getFreePorts(2);
+    // From here the smoke runs tsc before it builds anything, so a cancel now writes nothing to dist.
+    const entry = await startUntil('npm', ['run', 'smoke'], {
+      BACKEND_PORT: String(backendPort),
+      FRONTEND_PORT: String(frontendPort),
+    }, '[stage] frontend smoke: production build');
+
+    const left = await cancel(entry);
+
+    expect(entry.below.filter((program) => program.pgid !== entry.run.pid).map((program) => program.command))
+      .toEqual(expect.arrayContaining([expect.stringContaining('scripts/mock-backend.mjs')]));
+    expect(left).toEqual([]);
+    await expect(assertPortAvailable(backendPort)).resolves.toBeUndefined();
+  }, 90_000);
 });
