@@ -50,6 +50,32 @@ describe('a shop level', () => {
       'After it, Respot line, Closures cell and Inline measuring still work through what is already past it.',
     ]);
   });
+
+  // Intent: every stopped station is named. The paint repair booth only sands out what the paint scan rejects, so its
+  // stop holds up the rejects alone: they queue in its 4-body buffer, and only once that is full does the scan block.
+  it('names a stopped repair booth and what its stop holds up', () => {
+    const sim = drilled('paint-repair', 'polishers', 'pad');
+    expect(spreadWords(sim, 'paint')).toEqual([
+      'Paint repair booth is stopped by a fault.',
+      'Rejects wait for it in Bodies for paint repair, and the rest of the line runs on until that is full; then Paint scan blocks.',
+    ]);
+  });
+
+  // Intent: a station waiting for another reason is still said, even before or after a stop. Five minutes after the
+  // framing fault, with nobody acting, the paint shop's pretreatment has run out of bodies from the body shop; a
+  // stuck colour valve then stops the paint booth after it. The repair booth feeds the booth's queue, so it sits
+  // before the stop, while the oven and the scan after it work on.
+  it('names a station before a stop that another shop starves', () => {
+    const sim = createSimulation(carPlant, { seed: 7, simulated: [] });
+    expect(runUntil(sim, now => now.stations.pretreat.status === 'starved', carPlant.shiftSeconds)).toBe(true);
+    expect(perform(sim, 'ken', 'inject-fault', { station: 'topcoat', equipment: 'exterior', mode: 'colour-valve' }).ok).toBe(true);
+    expect(spreadWords(sim, 'paint')).toEqual([
+      'Paint booth is stopped by a fault.',
+      'Before it, Sealing line and Paint repair booth still work while the buffers between fill up.',
+      'After it, Paint oven and Paint scan still work through what is already past it.',
+      'Pretreatment and electrocoat is starved, waiting on another shop.',
+    ]);
+  });
 });
 
 describe('a cell level', () => {

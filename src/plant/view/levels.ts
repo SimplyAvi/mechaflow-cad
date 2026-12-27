@@ -25,34 +25,51 @@ const be = (names: readonly unknown[]): string => names.length === 1 ? 'is' : 'a
 const reworks = (def: PlantDefinition, station: StationDef): boolean =>
   station.inputs.every(input => def.stations.some(other => other.reject === input.buffer));
 
+/** The stations each station sends its good units to. Rejects are left out: they loop back through rework, which
+ * would put every station between a check and the place its reworked units return both before and after the other. */
+const flowOf = (def: PlantDefinition): Map<string, string[]> => new Map(def.stations.map(station => [station.id,
+  def.stations.filter(taker => taker.inputs.some(input => input.buffer === station.output.buffer)).map(taker => taker.id)]));
+
 /** How the stops in a shop spread along its line, in sentences: each stopped station, the stations before it that
  * are blocked or still filling the buffers between, and the ones after it that are starved or still working through
- * what is already past it; then the stations that wait on another shop. */
+ * what is already past it; then the stations blocked or starved for another reason, such as another shop. A station
+ * that only puts right rejects is starved whenever nothing is rejected, so it is never called starved. */
 export function spreadWords(sim: Simulation, area: string): string[] {
   const def = sim.def;
   const shop = def.areas.find(item => item.id === area)!;
-  const line = def.stations.filter(station => station.area === area && !reworks(def, station));
+  const line = def.stations.filter(station => station.area === area);
+  const flow = flowOf(def);
   const status = (station: StationDef) => sim.stations[station.id].status;
+  const starvedHere = (station: StationDef) => status(station) === 'starved' && !reworks(def, station);
   const stopped = line.filter(station => STOPPED.has(status(station)));
   const named = (stations: StationDef[]) => listWords(stations.map(station => station.name));
+  // Only the stations a sentence names are explained, so one blocked or starved for another reason is still said.
   const explained = new Set<string>();
   const words: string[] = [];
   for (const stop of stopped) {
-    explained.add(stop.id);
-    const before = line.filter(station => station !== stop && reaches(def, station.id, stop.id) && !reaches(def, stop.id, station.id));
-    const after = line.filter(station => station !== stop && reaches(def, stop.id, station.id) && !reaches(def, station.id, stop.id));
-    for (const station of [...before, ...after]) explained.add(station.id);
+    // A station that puts right rejects sits beside the line, not on it: while it stands its rejects queue for it, and
+    // only once that queue is full do the checks that send them block (engine.ts unload).
+    if (reworks(def, stop)) {
+      const queue = def.buffers.find(buffer => buffer.id === stop.inputs[0].buffer)!;
+      const checks = def.stations.filter(station => station.reject === queue.id);
+      words.push(`${stop.name} is ${statusNames[status(stop)]}.`);
+      words.push(`Rejects wait for it in ${queue.name}, and the rest of the line runs on until that is full; then ${named(checks)} ${checks.length === 1 ? 'blocks' : 'block'}.`);
+      continue;
+    }
+    const before = line.filter(station => station !== stop && reaches(def, station.id, stop.id, flow));
+    const after = line.filter(station => station !== stop && reaches(def, stop.id, station.id, flow));
     words.push(`${stop.name} is ${statusNames[status(stop)]}.`);
     const blocked = before.filter(station => status(station) === 'blocked');
     const filling = before.filter(station => status(station) === 'working');
     if (blocked.length) words.push(`Before it, ${named(blocked)} ${be(blocked)} blocked: full, with nowhere to send.`);
     if (filling.length) words.push(`Before it, ${named(filling)} still ${filling.length === 1 ? 'works' : 'work'} while the buffers between fill up.`);
-    const starved = after.filter(station => status(station) === 'starved');
+    const starved = after.filter(starvedHere);
     const draining = after.filter(station => status(station) === 'working');
+    for (const station of [...blocked, ...starved]) explained.add(station.id);
     if (starved.length) words.push(`After it, ${named(starved)} ${be(starved)} starved: nothing arrives.`);
     if (draining.length) words.push(`After it, ${named(draining)} still ${draining.length === 1 ? 'works' : 'work'} through what is already past it.`);
   }
-  const starved = line.filter(station => !explained.has(station.id) && status(station) === 'starved');
+  const starved = line.filter(station => !explained.has(station.id) && starvedHere(station));
   const blocked = line.filter(station => !explained.has(station.id) && status(station) === 'blocked');
   if (starved.length) words.push(`${named(starved)} ${be(starved)} starved, waiting on another shop.`);
   if (blocked.length) words.push(`${named(blocked)} ${be(blocked)} blocked: the next shop takes nothing.`);
