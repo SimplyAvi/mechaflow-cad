@@ -204,6 +204,24 @@ export const shortestSixth = (design: CarDesign): number => Math.round((design.d
 
 interface GearChartProps { car: RoadCar; map: EngineMap; tops: readonly (GearTop | null)[]; width: number; shown: Display; onPeak: (speedKmh: number) => void }
 
+/** The moved gear's point, and the room in px a gear's number keeps from the things it stands beside: from the top
+ * speed's line, half a digit and its halo; from the middle of the moved gear's point, that and the point's radius; and
+ * to the right of the line, where the road's curve leans as it climbs past the peaks, the reach of that curve as well. */
+const POINT_RADIUS = 7, NUMBER_ROOM = 9, POINT_ROOM = POINT_RADIUS + 7, ROAD_ROOM = 20;
+
+/**
+ * Where a gear's number stands along the chart, in px. It stands over its peak, but 5th peaks a few km/h past the top
+ * speed and a 6th made nearly as short does too, which would put both numbers on the dashed line, on the road's curve
+ * and on each other. So near the line a fixed gear's number steps to its left, clear of the moved gear's point as well,
+ * and the moved gear's steps to its right, past the road's curve.
+ */
+export function gearNumberX(peakX: number, moved: boolean, topX: number, movedX: number): number {
+  const nearLine = (at: number): boolean => at > topX - NUMBER_ROOM && at < topX + ROAD_ROOM;
+  if (moved) return nearLine(peakX) ? topX + ROAD_ROOM : peakX;
+  const besideMoved = Math.min(peakX, movedX - POINT_ROOM);
+  return nearLine(besideMoved) ? topX - NUMBER_ROOM : besideMoved;
+}
+
 function GearChart({ car, map, tops, width, shown, onPeak }: GearChartProps) {
   const clip = useId().replace(/:/g, '');
   const dragging = useRef(false);
@@ -216,6 +234,8 @@ function GearChart({ car, map, tops, width, shown, onPeak }: GearChartProps) {
   const top = fastest(tops);
   const road = Array.from({ length: 61 }, (_item, i) => i * CHART_KMH / 60).map(kmh => `${x(kmh).toFixed(1)} ${y(roadPowerKw(car, kmh / KMH)).toFixed(1)}`);
   const speedStep = roundStep(shown.speed.number(CHART_KMH), width < 420 ? 4 : 8);
+  const peaks = curves.map(curve => curve.reduce((best, point) => (point.wheelKw > best.wheelKw ? point : best)));
+  const topX = x(top.speedMs * KMH), movedX = x(peaks[peaks.length - 1]!.speedMs * KMH);
   const pick = (event: PointerEvent<SVGRectElement>): void => {
     const at = event.clientX - event.currentTarget.ownerSVGElement!.getBoundingClientRect().left;
     onPeak((at - left) / (width - right - left) * CHART_KMH);
@@ -233,17 +253,16 @@ function GearChart({ car, map, tops, width, shown, onPeak }: GearChartProps) {
       {curves.map((curve, index) => <path key={index} className={`car-lab-line${index === curves.length - 1 ? ' is-moved' : ''}`}
         d={curve.map((point, i) => `${i ? 'L' : 'M'} ${x(point.speedMs * KMH).toFixed(1)} ${y(point.wheelKw).toFixed(1)}`).join(' ')} />)}
     </g>
-    <line className="car-lab-reference" x1={x(top.speedMs * KMH)} x2={x(top.speedMs * KMH)} y1={upper - 16} y2={lower} />
-    {curves.map((curve, index) => {
-      const peak = curve.reduce((best, point) => (point.wheelKw > best.wheelKw ? point : best));
-      const last = index === curves.length - 1;
+    <line className="car-lab-reference" x1={topX} x2={topX} y1={upper - 16} y2={lower} />
+    {peaks.map((peak, index) => {
+      const last = index === peaks.length - 1;
       return <g key={index}>
-        {last && <circle className="car-lab-point" cx={x(peak.speedMs * KMH)} cy={y(peak.wheelKw)} r={7} />}
-        <text className="car-lab-direct is-haloed" x={x(peak.speedMs * KMH)} y={y(peak.wheelKw) - (last ? 12 : 7)} textAnchor="middle">{index + 1}</text>
+        {last && <circle className="car-lab-point" cx={movedX} cy={y(peak.wheelKw)} r={POINT_RADIUS} />}
+        <text className="car-lab-direct is-haloed" x={gearNumberX(x(peak.speedMs * KMH), last, topX, movedX)} y={y(peak.wheelKw) - (last ? 12 : 7)} textAnchor="middle">{index + 1}</text>
       </g>;
     })}
-    <text className="car-lab-direct" x={x(top.speedMs * KMH) - 6} y={upper - 20} textAnchor="end">top speed {topSpeedText(shown, top)}</text>
-    <circle className="car-lab-best" cx={x(top.speedMs * KMH)} cy={y(roadPowerKw(car, top.speedMs))} r={4} />
+    <text className="car-lab-direct" x={topX - 6} y={upper - 20} textAnchor="end">top speed {topSpeedText(shown, top)}</text>
+    <circle className="car-lab-best" cx={topX} cy={y(roadPowerKw(car, top.speedMs))} r={4} />
     <rect className="car-lab-hit is-drag" x={left} y={upper} width={width - left - right} height={lower - upper}
       onPointerDown={event => { dragging.current = true; event.currentTarget.setPointerCapture(event.pointerId); pick(event); }}
       onPointerMove={event => { if (dragging.current) pick(event); }}
