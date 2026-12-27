@@ -89,10 +89,21 @@
 .plant-going.tone-stopped { box-shadow: inset 4px 0 0 var(--plant-red); }
 .plant-app .plant-headline { font-size: 14px; line-height: 1.35; text-transform: none; letter-spacing: 0; color: var(--plant-ink); }
 .plant-strip .plant-next { background: var(--plant-blue-dim); }
-/* Only the list of steps scrolls, so the heading and the run button stay in view however many steps wait. */
+/* Only the list of steps scrolls, so the heading and the run button stay in view however many steps wait.
+   A step cut at the list's edge showed as a few pixels of blue against the heading or the run button, which read as a
+   stray line. The list reaches 8 px under the heading and 10 px under the run button; the mask hides those strips and
+   fades in over the 6 px beside them, so a cut step fades away and the heading's count says how many wait. The padding
+   and scroll padding keep a step and its focus ring clear of the fades, at either end and when focus scrolls to it.
+   The mask makes the list a stacking context, which paints over in-flow siblings, so the run button is lifted above it
+   to keep its clicks. */
 .plant-strip .plant-next { overflow: hidden; }
 .plant-next > * { flex: none; }
-.plant-next > .plant-steps { flex: 0 1 auto; min-height: 0; overflow: auto; padding: 2px; margin: -2px; }
+.plant-next > .plant-steps {
+  flex: 0 1 auto; min-height: 0; overflow: auto;
+  padding: 10px 2px 18px; margin: -8px -2px -10px; scroll-padding: 10px 0 18px;
+  mask-image: linear-gradient(to bottom, transparent 4px, #000 10px, #000 calc(100% - 16px), transparent calc(100% - 10px));
+}
+.plant-next > .plant-steps + * { position: relative; z-index: 1; }
 .plant-badge { margin-left: 8px; padding: 1px 8px; border: 1px solid var(--plant-line); border-radius: 999px; font-size: 11.5px; font-weight: 400; color: var(--plant-muted); }
 /* Below 900 px the page scrolls as one column, so the parts stack with no cap. */
 @media (max-width: 900px) {
