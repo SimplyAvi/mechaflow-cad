@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { advance, createSimulation, perform, ROLES, type ActionId, type RoleId, type Simulation, type Target } from '../sim';
 import { dishSoapPlant } from '../plants/dish-soap';
 import { QualityPanel, SafetyPanel } from './Assurance';
+import { Drills } from './Panels';
 import { StationPanel } from './StationPanel';
 import PlantView from './PlantView';
 
@@ -69,12 +70,12 @@ describe('the quality panel', () => {
     const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: [...ROLES] });
     advance(sim, 12 * 3600);
     quality(sim, 'hana');
-    await user.type(screen.getByLabelText('Code on the bottle'), 'L0002 2027-01-04 BB 2030-01-04');
+    await user.type(screen.getByLabelText('Code on the bottle'), 'L0003 2027-01-04 BB 2030-01-04');
     await user.click(screen.getByRole('button', { name: 'Trace' }));
     const trace = screen.getByRole('status');
-    expect(trace).toHaveTextContent('comes from Batch 0002');
+    expect(trace).toHaveTextContent('comes from Batch 0003');
     expect(trace).toHaveTextContent('Tested and released');
-    expect(trace).toHaveTextContent('SLES 70% paste 0001 (1200 kg)');
+    expect(trace).toHaveTextContent(/SLES 70% paste \d+ \(1200 kg\)/);
     await user.clear(screen.getByLabelText('Code on the bottle'));
     await user.type(screen.getByLabelText('Code on the bottle'), 'L9999');
     await user.click(screen.getByRole('button', { name: 'Trace' }));
@@ -87,8 +88,8 @@ describe('the quality panel', () => {
     advance(sim, 3600);
     quality(sim, 'hana');
     const chart = screen.getByRole('img', { name: /^Fill weight/ });
-    expect(chart).toBeInTheDocument();
-    expect(screen.getByText(/^Last subgroup/)).toBeInTheDocument();
+    expect(within(chart as unknown as HTMLElement).getByText('520 g')).toBeInTheDocument();
+    expect(screen.getByText(/^Last subgroup/)).toHaveTextContent('No rule broken.');
   });
 });
 
@@ -113,20 +114,65 @@ describe('the safety panel', () => {
     expect(screen.getByRole('listitem', { name: 'Palletising cell PZ-413' })).toHaveTextContent('Ask an operator, team leader or maintenance technician.');
   });
 
-  // Intent: "interlock bypass approved by a supervisor": only the supervisor gets the form.
-  it('gives only the supervisor the bypass form', async () => {
+  // Intent: "interlock bypass approved by a supervisor": an operator asks with a reason, the permit names the reason, and
+  // only the supervisor sees Sign; Close ends the bypass.
+  it('lets an operator ask for a bypass, a supervisor sign it and close it, with the reason shown', async () => {
     const user = userEvent.setup();
     const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: everyoneBut('operator', 'supervisor') });
     advance(sim, 3000);
     const view = safety(sim, 'kofi');
-    expect(screen.queryByRole('button', { name: 'Approve the bypass' })).toBeNull();
-    expect(screen.getByText(/Ask a shift supervisor\./)).toBeInTheDocument();
-    view.unmount();
-    safety(sim, 'owen');
     await user.selectOptions(screen.getByLabelText('Cell'), screen.getByRole('option', { name: /filler/i }));
     await user.type(screen.getByLabelText('Reason'), 'clear a label jam');
-    await user.click(screen.getByRole('button', { name: 'Approve the bypass' }));
-    expect(sim.stations.filler.bypass).toMatchObject({ permit: 'P-001' });
+    await user.click(screen.getByRole('button', { name: 'Ask for the bypass' }));
+    const permit = () => screen.getByRole('listitem', { name: 'P-001' });
+    expect(permit()).toHaveTextContent('Interlock bypass');
+    expect(permit()).toHaveTextContent('Why: clear a label jam, for 10 minutes once signed.');
+    expect(within(permit()).queryByRole('button', { name: 'Sign P-001' })).toBeNull();
+    expect(sim.stations.filler.bypass).toBeNull();
+    view.unmount();
+    safety(sim, 'owen');
+    expect(screen.queryByRole('button', { name: 'Ask for the bypass' })).toBeNull();
+    await user.click(within(permit()).getByRole('button', { name: 'Sign P-001' }));
+    expect(sim.stations.filler.bypass).toMatchObject({ permit: 'P-001', by: 'owen' });
+    expect(permit()).toHaveTextContent('signed by Owen Clarke');
+    await user.click(within(permit()).getByRole('button', { name: 'Close P-001' }));
+    expect(sim.stations.filler.bypass).toBeNull();
+    expect(screen.queryByRole('listitem', { name: 'P-001' })).toBeNull();
+  });
+
+  // Intent: "chemical hazards ... high-high trips": a tripped reactor shows its reading at the limit and says it
+  // waits for a restart.
+  it('shows a reading that tripped, and that its station waits for a restart', () => {
+    const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: everyoneBut('operator', 'engineer') });
+    advance(sim, 900);
+    perform(sim, 'lucia', 'inject-fault', { station: 'reactor', reading: 'tt-311b' });
+    while (sim.stations.reactor.status !== 'tripped' && sim.now < 4 * 3600) advance(sim, sim.now + 30);
+    safety(sim, 'ines');
+    const readings = screen.getByRole('region', { name: 'Readings with a trip' });
+    expect(readings).toHaveTextContent(/R-311 temperature at R-311 premix reactor: 40\.\d °C · at its trip limit · high 35, trips at 40 · tripped: waits for a restart/);
+  });
+
+  // Intent: "permits (confined space, hot work)": the supervisor signs a permit maintenance asked for, and it closes.
+  it('lists a confined space permit, lets the supervisor sign it, and keeps it open while the repair is not finished', async () => {
+    const user = userEvent.setup();
+    const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: everyoneBut('operator', 'engineer', 'supervisor', 'maintenance') });
+    advance(sim, 1000);
+    perform(sim, 'lucia', 'inject-fault', { station: 'reactor', equipment: 'a-311', mode: 'agitator-motor-overload' });
+    perform(sim, 'owen', 'dispatch', { station: 'reactor', workOrder: 'WO-0001', technician: 'marta' });
+    advance(sim, sim.now + 1800);
+    perform(sim, 'marta', 'wear-ppe', { station: 'reactor' });
+    perform(sim, 'marta', 'request-permit', { station: 'reactor', workOrder: 'WO-0001' });
+    const view = safety(sim, 'ines');
+    expect(screen.getByRole('listitem', { name: 'P-001' })).toHaveTextContent('waiting for a signature');
+    expect(within(screen.getByRole('listitem', { name: 'P-001' })).queryByRole('button')).toBeNull();
+    view.unmount();
+    safety(sim, 'owen');
+    await user.click(screen.getByRole('button', { name: 'Sign P-001' }));
+    expect(screen.getByRole('listitem', { name: 'P-001' })).toHaveTextContent('signed by Owen Clarke');
+    expect(sim.safety.permits[0].issuedBy).toBe('owen');
+    await user.click(screen.getByRole('button', { name: 'Close P-001' }));
+    expect(screen.getByRole('listitem', { name: 'P-001' })).toBeInTheDocument();
+    expect(sim.safety.permits[0].closedAt).toBeNull();
   });
 
   // Intent: "spill response" with protective equipment: the spill shows, and cleaning it needs the equipment first.
@@ -147,6 +193,48 @@ describe('the safety panel', () => {
     await user.click(screen.getByRole('button', { name: 'Clean up SP-01' }));
     expect(screen.queryByRole('region', { name: 'Spills' })).toBeNull();
     panel.unmount();
+  });
+});
+
+describe('stops and drills on the plant screen', () => {
+  // Intent: "emergency stops": any station of a zone has the button, through its zone; a station of no zone has none.
+  it('puts the emergency stop on a station panel of its zone, and none on the reactor', async () => {
+    const user = userEvent.setup();
+    const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: everyoneBut('operator') });
+    advance(sim, 3000);
+    const open = (station: string) => render(<Live sim={sim} person="kofi">{onAct => <StationPanel sim={sim} station={station} person="kofi" onAct={onAct} onClose={() => undefined} />}</Live>);
+    const first = open('labeller');
+    await user.click(screen.getByRole('button', { name: 'Emergency stop: Packaging line L-401' }));
+    expect(sim.safety.pressed['line-l401']).toMatchObject({ by: 'kofi' });
+    expect(screen.queryByRole('button', { name: /^Emergency stop/ })).toBeNull();
+    first.unmount();
+    open('reactor');
+    expect(screen.queryByRole('button', { name: /^Emergency stop/ })).toBeNull();
+  });
+
+  // Intent: "high-high trips" and "spill response" are practised from Drills: a reading upset and a spill are on offer.
+  it('offers a reading upset and a spill as drills, and starts them', async () => {
+    const user = userEvent.setup();
+    const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: everyoneBut('engineer') });
+    advance(sim, 1000);
+    render(<Live sim={sim} person="lucia">{onAct => <Drills sim={sim} onAct={onAct} />}</Live>);
+    await user.selectOptions(screen.getByLabelText('Safety drill'), screen.getByRole('option', { name: /loss of cooling while the acid is dosed/i }));
+    await user.click(screen.getByRole('button', { name: 'Start the safety drill' }));
+    expect(sim.safety.upsets['reactor/tt-311b']).toBeDefined();
+    await user.selectOptions(screen.getByLabelText('Safety drill'), screen.getByRole('option', { name: /a spill from TK-113/ }));
+    await user.click(screen.getByRole('button', { name: 'Start the safety drill' }));
+    expect(sim.safety.spills).toMatchObject([{ tank: 'tk-113', cleanedAt: null }]);
+  });
+
+  // Intent: work held at a station that keeps no batch record stays listed on the Quality tab beside the batches, with
+  // the latest rejects.
+  it('lists held work at other stations on the Quality tab beside the batches', () => {
+    const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: [...ROLES] });
+    advance(sim, 10600);
+    expect(perform(sim, 'hana', 'hold-work', { station: 'transfer', reason: 'check the filter' }).ok).toBe(true);
+    quality(sim, 'hana');
+    expect(screen.getByRole('button', { name: 'Test and release' }).closest('li')).toHaveTextContent(/^P-322 transfer to holding holds its last soap in holding until the laboratory checks its viscosity, pH, active matter, colour and fragrance\./);
+    expect(screen.getByRole('heading', { name: 'Latest rejects' })).toBeInTheDocument();
   });
 });
 

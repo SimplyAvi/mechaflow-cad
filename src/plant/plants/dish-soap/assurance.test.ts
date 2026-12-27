@@ -120,7 +120,7 @@ describe('a batch waiting for its tests', () => {
     const sim = heldAt(contaminated, IN_SPEC);
     const kilograms = sim.stations.transfer.out.find(item => !item.side)!.unit.quantity;
     tested(sim);
-    expect(perform(sim, 'hana', 'rework-batch', { station: 'transfer' })).toEqual({ ok: false, reason: 'Microbial count cannot be corrected: reject the batch.' });
+    expect(perform(sim, 'hana', 'rework-batch', { station: 'transfer' })).toEqual({ ok: false, reason: 'Microbial count read 140 CFU/g, which no correction here mends: reject the batch.' });
     expect(perform(sim, 'hana', 'reject-batch', { station: 'transfer', reason: '140 CFU/g, over the 100 limit.' }).ok).toBe(true);
     expect(level(sim, 'off-spec')).toBeCloseTo(kilograms, 6);
     expect(sim.quality.batches['Batch 0001'].decided).toMatchObject({ action: 'reject', by: 'hana' });
@@ -150,6 +150,89 @@ describe('a batch waiting for its tests', () => {
     expect(first.status).toBe('released');
     const mine = sim.log.filter(entry => entry.person === 'hana').map(entry => entry.text);
     for (const words of ['drew sample', 'entered the results', 'sent Batch 0001 for rework', 'released Batch 0001']) expect(mine.some(text => text.includes(words)), words).toBe(true);
+  });
+});
+
+describe('a batch that needs a correction', () => {
+  const only = (id: string, mean: number): PlantDefinition => withBatchChecks(sound, check => (check.id === id ? { mean, sd: 0 } : { sd: 0 }));
+
+  // Intent: each test mends only in the direction its correction works: viscosity above its limit takes water, not
+  // brine, and the correction's own lot goes on the batch's record so a trace reaches it.
+  it('takes water for a viscosity that is too high, and records the water\'s lot on the batch', () => {
+    const sim = heldAt(only('viscosity', 1400), IN_SPEC);
+    const brine = level(sim, 'tk-131');
+    const water = level(sim, 'tk-205');
+    tested(sim);
+    expect(perform(sim, 'hana', 'rework-batch', { station: 'transfer', reason: 'Viscosity high.' }).ok).toBe(true);
+    expect(level(sim, 'tk-205')).toBeLessThan(water);
+    expect(level(sim, 'tk-131')).toBe(brine);
+    const record = sim.batches.find(candidate => candidate.made === 'Batch 0001')!;
+    expect(Object.keys(record.lots).some(lot => lot.startsWith('Purified water'))).toBe(true);
+  });
+
+  // Intent: a colour that is too weak is mended with dye, not brine.
+  it('takes 5 kg of dye solution for a weak colour, and nothing else', () => {
+    const sim = heldAt(only('colour', 6), IN_SPEC);
+    const dye = level(sim, 'tk-122');
+    const brine = level(sim, 'tk-131');
+    tested(sim);
+    const result = perform(sim, 'hana', 'rework-batch', { station: 'transfer' });
+    expect(result).toEqual({ ok: true, text: expect.stringContaining('5 kg of 1% dye solution stirred in') });
+    expect(dye - level(sim, 'tk-122')).toBeCloseTo(5, 6);
+    expect(level(sim, 'tk-131')).toBe(brine);
+  });
+
+  // Intent: a failure no listed correction mends, here a pH below its limit when only acid is kept, is rejected, and the
+  // reason says so.
+  it('is rejected, not reworked, for a pH that is too low', () => {
+    const sim = heldAt(only('ph', 5.5), IN_SPEC);
+    tested(sim);
+    expect(perform(sim, 'hana', 'rework-batch', { station: 'transfer' })).toEqual({ ok: false, reason: 'pH, neat read 5.5, which no correction here mends: reject the batch.' });
+    const rejected = perform(sim, 'hana', 'reject-batch', { station: 'transfer' });
+    expect(rejected).toEqual({ ok: true, text: expect.stringMatching(/ go to Rejected batches, to disposal\. It failed pH, neat\.$/) });
+  });
+
+  // Intent: a hold with no reason sent gets the failed results as its reason, not an empty colon.
+  it('gives a rework that names no reason the failed results as its reason', () => {
+    const sim = heldAt(only('viscosity', 700), IN_SPEC);
+    tested(sim);
+    const result = perform(sim, 'hana', 'rework-batch', { station: 'transfer' });
+    expect(result).toEqual({ ok: true, text: 'Hana Sato sent Batch 0001 for rework: 40 kg of 25% brine stirred in; it is sampled again. It failed viscosity.' });
+  });
+
+  // Intent: work held at the batch station before a batch has come out of the mixer is held like any held work, and
+  // its release is an ordinary release, not "nothing is held here".
+  it('releases work held in the middle of a cycle as ordinary held work', () => {
+    const sim = createSimulation(sound, { seed: IN_SPEC, simulated: everyoneBut('quality') });
+    advance(sim, HELD_AT - 600);
+    expect(heldBatch(sim, 'transfer')).toBeUndefined();
+    expect(perform(sim, 'hana', 'hold-work', { station: 'transfer', reason: 'check the filter' }).ok).toBe(true);
+    expect(sim.stations.transfer.held).toBe(true);
+    expect(perform(sim, 'hana', 'release-hold', { station: 'transfer' })).toEqual({ ok: true, text: 'Hana Sato tested and released the held work at P-322 transfer to holding.' });
+    expect(sim.stations.transfer.held).toBe(false);
+  });
+});
+
+describe('a definition with a broken reference', () => {
+  // Intent: a plant that names a station, buffer or correction it does not have is refused with what is wrong,
+  // not run until a screen shows a blank.
+  it('is refused for a test that names a correction the batch does not list, a buffer, a station and a hazard that are missing', () => {
+    const a = dishSoapPlant.assurance!;
+    const broken: PlantDefinition = {
+      ...dishSoapPlant,
+      assurance: {
+        ...a,
+        batch: { ...a.batch!, reject: 'nowhere', checks: a.batch!.checks.map(check => (check.id === 'viscosity' ? { ...check, fix: { below: 'glue' } } : check)) },
+        estops: [{ id: 'z', name: 'Zone', stations: ['no-such-station'] }],
+        spills: a.spills!.map((spill, index) => (index === 0 ? { ...spill, hazard: 'no-such-hazard' } : spill)),
+      },
+    };
+    expect(checkDefinition(broken)).toEqual([
+      'Batch quality\'s reject names buffer "nowhere", which the plant does not have.',
+      'Test viscosity is mended by correction "glue", which the batch does not list.',
+      'Emergency stop z names station "no-such-station", which the plant does not have.',
+      'The spill from tk-113 names hazard "no-such-hazard", which unload-caustic does not have.',
+    ]);
   });
 });
 
@@ -205,8 +288,8 @@ describe('traceability from a bottle', () => {
   // Intent: a code printed on a bottle names its lot and dates, and from it quality can trace the batch, the tests it
   // passed, the deliveries that went in, and the pallets that hold its bottles.
   it('leads from the code on a bottle to its batch, the tests it passed, its raw material deliveries and its pallets', () => {
-    const trace = traceCode(day, 'L0002 2027-01-04 BB 2030-01-04')!;
-    expect(trace.lot).toBe('Batch 0002');
+    const trace = traceCode(day, 'L0003 2027-01-04 BB 2030-01-04')!;
+    expect(trace.lot).toBe('Batch 0003');
     expect(trace.qc).toMatchObject({ status: 'released', decided: { action: 'release' } });
     expect(trace.bottles).toBeGreaterThan(1000);
     const raw = new Map<string, number>();

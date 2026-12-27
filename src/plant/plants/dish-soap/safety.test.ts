@@ -41,6 +41,26 @@ describe('an emergency stop', () => {
   });
 });
 
+describe('a zone restart', () => {
+  // Intent: restart is each station's and nothing starts by itself: a restart of one station leaves the zone's
+  // stations that are broken, locked or open, and a repaired station's alarm and order do not outlive its restart.
+  it('restarts only the stations that wait for it, and leaves a jammed one as it was', () => {
+    const labeller = dishSoapPlant.stations.find(station => station.id === 'labeller')!;
+    const withJams: PlantDefinition = { ...sound, stations: sound.stations.map(station => (station.id === 'labeller' ? labeller : station)) };
+    const sim = createSimulation(withJams, { seed: 1, simulated: everyoneBut('operator', 'engineer') });
+    while (!sim.workOrders.some(order => order.station === 'labeller' && order.state !== 'closed') && sim.now < 12 * 3600) advance(sim, sim.now + 60);
+    const jam = sim.workOrders.find(order => order.station === 'labeller' && order.state !== 'closed')!;
+    expect(jam.kind).toBe('jam');
+    expect(perform(sim, 'kofi', 'emergency-stop', { station: 'filler' }).ok).toBe(true);
+    expect(perform(sim, 'kofi', 'reset', { station: 'filler' }).ok).toBe(true);
+    expect(perform(sim, 'kofi', 'restart', { station: 'filler' }).ok).toBe(true);
+    expect(sim.stations.filler.safetyLatched).toBe(false);
+    expect(sim.stations.filler.estop).toBeNull();
+    expect(sim.stations.labeller.status).not.toBe('working');
+    expect(jam.state).not.toBe('closed');
+  });
+});
+
 describe('a spill and protective equipment', () => {
   // Intent: "chemical hazards with protective equipment" and "spill response": a person at the screen dresses for the
   // chemical first, and what is cleaned up out of the bund goes to wastewater, so the balance still closes.
@@ -78,17 +98,24 @@ describe('a high-high trip', () => {
     expect(sim.safety.trips).toBe(1);
   });
 
-  // Intent: "high-high trips for ... the neutralization temperature", restart approved by a supervisor.
-  it('stops the reactor at a temperature of 40 °C and lets only a shift supervisor restart it', () => {
+  // Intent: "high-high trips for ... the neutralization temperature", restart approved by a supervisor: the supervisor
+  // approves, then an operator restarts; nobody else approves and an operator cannot restart before the approval.
+  it('stops the reactor at a temperature of 40 °C, and a supervisor approves the restart that an operator then makes', () => {
     const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'engineer', 'supervisor') });
     advance(sim, 900);
     expect(perform(sim, 'lucia', 'inject-fault', { station: 'reactor', reading: 'tt-311b' }).ok).toBe(true);
     untilTripped(sim, 'reactor');
     expect(sim.alarms.some(alarm => alarm.priority === 'critical' && alarm.text.startsWith('R-311 temperature reached its high-high limit'))).toBe(true);
-    expect(perform(sim, 'ines', 'restart', { station: 'reactor' })).toEqual({ ok: false, reason: 'R-311 temperature is still 40.5 °C, above its high level of 35: wait for it to come down.' });
+    expect(perform(sim, 'owen', 'approve-restart', { station: 'reactor' })).toEqual({ ok: false, reason: 'R-311 temperature is still 40.5 °C, above its high level of 35: wait for it to come down.' });
     advance(sim, sim.now + 1800);
-    expect(perform(sim, 'ines', 'restart', { station: 'reactor' })).toEqual({ ok: false, reason: 'R-311 temperature tripped this station: a shift supervisor approves the restart.' });
-    expect(perform(sim, 'owen', 'restart', { station: 'reactor' })).toEqual({ ok: true, text: 'Owen Clarke restarted R-311 premix reactor.' });
+    expect(perform(sim, 'ines', 'restart', { station: 'reactor' })).toEqual({ ok: false, reason: 'R-311 premix reactor tripped: a shift supervisor approves the restart first.' });
+    expect(perform(sim, 'ines', 'approve-restart', { station: 'reactor' })).toEqual({ ok: false, reason: 'an operator may not approve a restart after a repair; ask a team leader or shift supervisor.' });
+    expect(perform(sim, 'owen', 'approve-restart', { station: 'reactor' })).toEqual({
+      ok: true, text: 'Owen Clarke approved the restart of R-311 premix reactor after its trip; an operator restarts it.',
+    });
+    expect(sim.stations.reactor.status).toBe('tripped');
+    expect(perform(sim, 'ines', 'restart', { station: 'reactor' })).toEqual({ ok: true, text: 'Inés Duarte restarted R-311 premix reactor.' });
+    expect(sim.stations.reactor.status).not.toBe('tripped');
   });
 });
 
@@ -115,6 +142,7 @@ describe('a repair inside a vessel', () => {
     expect(perform(sim, 'marta', 'lock', { station: 'reactor', workOrder: order }).ok).toBe(true);
     expect(perform(sim, 'marta', 'try-start', { station: 'reactor', workOrder: order }).ok).toBe(true);
     expect(perform(sim, 'marta', 'find-cause', { station: 'reactor', workOrder: order }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'close-permit', { station: 'reactor', permit: 'P-001' })).toEqual({ ok: false, reason: 'WO-0001 is not finished: close P-001 once the work is done and everyone is out.' });
     advance(sim, sim.now + 600);
     expect(perform(sim, 'marta', 'repair', { station: 'reactor', workOrder: order }).ok).toBe(true);
     advance(sim, sim.now + 3600);
@@ -127,21 +155,66 @@ describe('a repair inside a vessel', () => {
   });
 });
 
+describe('a permit that lapsed', () => {
+  // Intent: a permit that ran out before the lockout is no permit: the lock is refused and a new one can be asked for,
+  // so the repair is never stuck behind a permit nobody may close or replace.
+  it('is replaced by a new request, and the lock waits for the new signature', () => {
+    const sim = createSimulation(dishSoapPlant, { seed: 1, simulated: everyoneBut('operator', 'engineer', 'supervisor', 'maintenance') });
+    advance(sim, 1000);
+    expect(perform(sim, 'lucia', 'inject-fault', { station: 'reactor', equipment: 'a-311', mode: 'agitator-motor-overload' }).ok).toBe(true);
+    expect(perform(sim, 'owen', 'dispatch', { station: 'reactor', workOrder: 'WO-0001', technician: 'marta' }).ok).toBe(true);
+    advance(sim, sim.now + 1800);
+    expect(perform(sim, 'marta', 'wear-ppe', { station: 'reactor' }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'request-permit', { station: 'reactor', workOrder: 'WO-0001' }).ok).toBe(true);
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'reactor', permit: 'P-001' }).ok).toBe(true);
+    advance(sim, sim.now + 121 * 60);
+    expect(perform(sim, 'marta', 'lock', { station: 'reactor', workOrder: 'WO-0001' })).toEqual({
+      ok: false, reason: 'this is confined space entry: ask for a permit and have the shift supervisor sign it before the lockout.',
+    });
+    expect(perform(sim, 'marta', 'request-permit', { station: 'reactor', workOrder: 'WO-0001' }).ok).toBe(true);
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'reactor', permit: 'P-002' }).ok).toBe(true);
+    expect(perform(sim, 'marta', 'lock', { station: 'reactor', workOrder: 'WO-0001' }).ok).toBe(true);
+  });
+});
+
 describe('an interlock bypass', () => {
-  // Intent: "interlock bypass approved by a supervisor": with a reason, for at most 30 minutes; the machine keeps
-  // running with the guard open, and stops when the bypass ends with the guard still open.
-  it('is approved only by a supervisor, with a reason and a limit, and stops the machine when it ends with the guard open', () => {
-    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'supervisor') });
+  // Intent: "interlock bypass approved by a supervisor": an operator asks with a reason through a permit, the
+  // supervisor signs it, the machine keeps running with the guard open while an alarm stays up, and the stop comes
+  // back when the permit is closed or its time ends with the guard still open.
+  it('is asked for by an operator, signed by a supervisor, shown by an alarm, and ended by Close or by its time', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'supervisor', 'maintenance') });
     advance(sim, 3000);
-    expect(perform(sim, 'kofi', 'bypass-interlock', { station: 'filler', reason: 'clear a label jam', minutes: 10 })).toEqual({ ok: false, reason: 'an operator may not bypass an interlock; ask a shift supervisor.' });
-    expect(perform(sim, 'owen', 'bypass-interlock', { station: 'filler', minutes: 10 })).toEqual({ ok: false, reason: 'say why: a bypass is signed with its reason.' });
-    expect(perform(sim, 'owen', 'bypass-interlock', { station: 'filler', reason: 'clear a label jam', minutes: 45 })).toEqual({ ok: false, reason: 'a bypass lasts 30 minutes at most.' });
-    expect(perform(sim, 'owen', 'bypass-interlock', { station: 'filler', reason: 'clear a label jam', minutes: 10 }).ok).toBe(true);
+    expect(perform(sim, 'noor', 'bypass-interlock', { station: 'filler', reason: 'x', minutes: 5 })).toEqual({ ok: false, reason: 'an administrator may not bypass an interlock; ask an operator, team leader or maintenance technician.' });
+    expect(perform(sim, 'kofi', 'bypass-interlock', { station: 'filler', minutes: 10 })).toEqual({ ok: false, reason: 'say why: a bypass is signed with its reason.' });
+    expect(perform(sim, 'kofi', 'bypass-interlock', { station: 'filler', reason: 'clear a label jam', minutes: 45 })).toEqual({ ok: false, reason: 'a bypass lasts 30 minutes at most.' });
+    expect(perform(sim, 'kofi', 'bypass-interlock', { station: 'filler', reason: 'clear a label jam', minutes: 10 })).toEqual({
+      ok: true, text: 'Kofi Mensah asked a shift supervisor for a bypass of the interlocks at FL-403 filler and CP-404 capper for 10 minutes (P-001): clear a label jam',
+    });
+    expect(sim.stations.filler.bypass).toBeNull();
+    expect(perform(sim, 'kofi', 'issue-permit', { station: 'filler', permit: 'P-001' })).toEqual({ ok: false, reason: 'an operator may not sign a work permit; ask a shift supervisor.' });
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'filler', permit: 'P-001' }).ok).toBe(true);
+    expect(sim.safety.permits[0]).toMatchObject({ id: 'P-001', def: 'interlock-bypass', requestedBy: 'kofi', issuedBy: 'owen', reason: 'clear a label jam', closedAt: null });
+    expect(sim.alarms.filter(alarm => alarm.active && alarm.text.startsWith('The interlocks of FL-403')).length).toBe(1);
     expect(perform(sim, 'kofi', 'open-guard', { station: 'filler' }).ok).toBe(true);
     advance(sim, sim.now + 300);
     expect(sim.stations.filler.status).toBe('working');
-    advance(sim, sim.now + 400);
+    expect(perform(sim, 'owen', 'close-permit', { station: 'filler', permit: 'P-001' }).ok).toBe(true);
     expect(sim.stations.filler.status).toBe('safety-stop');
+    expect(sim.alarms.some(alarm => alarm.active && alarm.text.startsWith('The interlocks of FL-403'))).toBe(false);
+  });
+
+  // Intent: a bypass is bounded: with the guard open at the end of its time the machine stops by itself.
+  it('ends by itself after its minutes, and a guard still open then stops the machine', () => {
+    const sim = createSimulation(sound, { seed: 1, simulated: everyoneBut('operator', 'supervisor') });
+    advance(sim, 3000);
+    expect(perform(sim, 'kofi', 'bypass-interlock', { station: 'filler', reason: 'clear a label jam', minutes: 10 }).ok).toBe(true);
+    expect(perform(sim, 'owen', 'issue-permit', { station: 'filler', permit: 'P-001' }).ok).toBe(true);
+    expect(perform(sim, 'kofi', 'open-guard', { station: 'filler' }).ok).toBe(true);
+    advance(sim, sim.now + 400);
+    expect(sim.stations.filler.status).toBe('working');
+    advance(sim, sim.now + 300);
+    expect(sim.stations.filler.status).toBe('safety-stop');
+    expect(sim.safety.permits[0].closedAt).not.toBeNull();
   });
 });
 
@@ -153,7 +226,7 @@ describe('roles', () => {
     expect(perform(sim, 'noor', 'emergency-stop', { station: 'filler' }).ok).toBe(false);
     expect(perform(sim, 'ines', 'sample', { station: 'transfer' })).toEqual({ ok: false, reason: 'an operator may not draw a batch sample; ask a quality inspector.' });
     expect(perform(sim, 'ines', 'reject-batch', { station: 'transfer' })).toEqual({ ok: false, reason: 'an operator may not reject a batch; ask a quality inspector.' });
-    expect(perform(sim, 'ines', 'bypass-interlock', { station: 'filler', reason: 'x', minutes: 5 })).toEqual({ ok: false, reason: 'an operator may not bypass an interlock; ask a shift supervisor.' });
+    expect(perform(sim, 'hana', 'bypass-interlock', { station: 'filler', reason: 'x', minutes: 5 })).toEqual({ ok: false, reason: 'a quality inspector may not bypass an interlock; ask an operator, team leader or maintenance technician.' });
     expect(perform(sim, 'hana', 'adjust-process', { station: 'filler' })).toEqual({ ok: false, reason: 'a quality inspector may not adjust the process; ask an operator or team leader.' });
     expect(perform(sim, 'ines', 'request-permit', { station: 'reactor' })).toEqual({ ok: false, reason: 'an operator may not ask for a work permit; ask a maintenance technician.' });
   });
