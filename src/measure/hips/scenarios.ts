@@ -5,7 +5,7 @@
  * Everything here is simulated. */
 import { LOUNGE, type HipsDesign } from './design';
 import { loungePath, riseTilts, risePath, sitPath, work, type MoveSample, type Path, type Tilts } from './rise';
-import { simulate } from './sim';
+import { simulate, type Frame } from './sim';
 import { cordsAtStart, type Alert, type CordState, type CordsNow, type Event, type Pair } from './suit';
 
 export type ScenarioId = 'stand-up' | 'sit-down' | 'hook-on' | 'knee-gives' | 'knee-gives-rise' | 'knee-gives-bare' | `drill-${string}`;
@@ -31,8 +31,8 @@ export interface Shown {
   t: number; sample: MoveSample;
   /** Each cord's pull, N, and state. */
   tension: Pair; state: [CordState, CordState];
-  /** The share of the knee's and the hip's own strength the wearer uses, or null where it was not worked. */
-  effort: { knee: number; hip: number } | null;
+  /** The share of each knee's and each hip's own strength the wearer uses, left then right, or null where it was not worked. */
+  effort: { knee: Pair; hip: Pair } | null;
   alerts: Alert[];
 }
 export interface Played { scenario: Scenario; frames: Shown[]; duration: number; presses: Press[] }
@@ -48,7 +48,8 @@ const LOUNGE_MOVE_S = 1.5, LOUNGE_HOLD_S = 1.5;
 
 const held = (path: Path, before: number, after: number): Path => {
   const at = (t: number) => Math.min(path.duration, Math.max(0, t - before));
-  return { duration: before + path.duration + after, tilts: t => path.tilts(at(t)), seat: t => path.seat(at(t)), ...path.feet && { feet: (t: number) => path.feet!(at(t)) } };
+  const { ankle, share } = path;
+  return { duration: before + path.duration + after, tilts: t => path.tilts(at(t)), seat: t => path.seat(at(t)), ...ankle && { ankle: (t: number) => ankle(at(t)) }, ...share && { share: (t: number) => share(at(t)) } };
 };
 
 /** The knee's bend in a give-way laid onto the standing body: the shank and the thigh each turn by half of it. */
@@ -59,10 +60,14 @@ function buckled(standing: Tilts, frames: HipsDesign['buckle']['steady']['frames
     const a = frames[i - 1]!, b = frames[i]!;
     return a.knee + (b.knee - a.knee) * (t - a.t) / (b.t - a.t);
   };
-  return { duration: frames.at(-1)!.t, tilts: t => { const q = bend(t); return { ...standing, shank: standing.shank + q / 2, thigh: standing.thigh - q / 2 }; }, seat: () => 0 };
+  const bent = (leg: Tilts['legs'][number], q: number) => ({ shank: leg.shank + q / 2, thigh: leg.thigh - q / 2 });
+  return { duration: frames.at(-1)!.t, tilts: t => { const q = bend(t); return { ...standing, legs: [bent(standing.legs[0], q), bent(standing.legs[1], q)] }; }, seat: () => 0 };
 }
 
-const tipped = (path: Path): Path => ({ ...path, tilts: t => { const a = path.tilts(t); const c = (x: number) => Math.max(-FLOOR_TIP, Math.min(FLOOR_TIP, x)); return { shank: c(a.shank), thigh: c(a.thigh), pelvis: c(a.pelvis), trunk: c(a.trunk) }; } });
+const tipped = (path: Path): Path => ({ ...path, tilts: t => {
+  const a = path.tilts(t), c = (x: number) => Math.max(-FLOOR_TIP, Math.min(FLOOR_TIP, x)), leg = (l: Tilts['legs'][number]) => ({ shank: c(l.shank), thigh: c(l.thigh) });
+  return { legs: [leg(a.legs[0]), leg(a.legs[1])], pelvis: c(a.pelvis), trunk: c(a.trunk) };
+} });
 
 const DRILL_GROUP: Readonly<Record<string, Scenario['group']>> = { 'fall-back': 'safety', 'fall-forward': 'safety', 'let-go': 'safety', 'breakaway': 'safety' };
 
@@ -78,7 +83,7 @@ export function scenariosOf(design: HipsDesign): Scenario[] {
   ];
 }
 
-const shownOf = (f: { t: number; sample: MoveSample; tension: Pair; state: [CordState, CordState]; effort: { knee: number; hip: number }; alerts: Alert[] }): Shown =>
+const shownOf = (f: Frame): Shown =>
   ({ t: f.t, sample: f.sample, tension: f.tension, state: f.state, effort: { knee: f.effort.knee, hip: f.effort.hip }, alerts: f.alerts });
 
 /** A scenario played with the presses so far: worked again from the start with each, the same way every time. */

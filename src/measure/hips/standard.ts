@@ -48,6 +48,8 @@ const text = (value: string): Value => ({ text: value });
 const mm = (value: number): Value => ({ mm: value });
 const n = (value: number) => `${Math.round(value)} N`;
 const nm = (value: number) => `${value.toFixed(1)} N·m`;
+/** A joint's strength at both legs: one figure when the legs are alike, each leg's when they are not. */
+const legsNm = ([left, right]: readonly [number, number], joint: string) => nm(left) === nm(right) ? `${nm(left)} at each ${joint}` : `${nm(left)} at the left ${joint} and ${nm(right)} at the right`;
 const pct = (value: number) => `${Math.round(value * 100)}%`;
 const deg = (value: number) => `${Math.round(value * DEG)}°`;
 const kg = (value: number) => `${value.toFixed(2)} kg`;
@@ -148,7 +150,7 @@ function madeFor(id: StepId, d: HipsDesign): Made {
     case 'body': return {
       decided: [
         { label: 'Wearer', value: text(`${wearer.heightMm} mm, ${wearer.massKg} kg: a simulated person, not a real one`) },
-        { label: 'Leg strength', value: text(`${pct(wearer.strength)} of a healthy older adult’s: ${nm(d.strength.knee)} at each knee, ${nm(d.strength.hip)} at each hip`) },
+        { label: 'Leg strength', value: text(`${pct(wearer.strength)} of a healthy older adult’s: ${legsNm(d.strength.knee, 'knee')}, ${legsNm(d.strength.hip, 'hip')}`) },
         { label: 'Suit size', value: text(d.size ?? 'None fits') },
         { label: 'Seat', value: mm(d.plan.seat * 1000) },
       ],

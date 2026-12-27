@@ -53,7 +53,7 @@ describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))
   it('draws each cord lengthening seated by what the standard reckons: its levers times the joints’ bends', () => {
     const drawn = (sample: typeof seated) => length(line(wornAt(design, sample, [0, 0], ['loose', 'loose'], { chair: false, suit: true }, METRIC), 'cord-L').points);
     const { lumbar, hip, knee } = design.levers;
-    const expected = (lumbar * seated.lumbar + hip * seated.hip + knee * seated.knee) * 1000;
+    const expected = (lumbar * seated.lumbar + hip * seated.legs[0].hip + knee * seated.legs[0].knee) * 1000;
     expect(Math.abs(drawn(seated) - drawn(standing) - expected)).toBeLessThan(0.01 * expected);
   });
 });

@@ -1,13 +1,16 @@
 /* Standing up from a chair and sitting back down, on the lifelike body: how each joint moves and the moment each joint has
  * to make for it. The body is cut into five segments in the side view (the feet on the floor, the shanks, the thighs, the
  * pelvis, and the trunk with the head and arms), each with the length, mass, centre of mass and radius of gyration the
- * lifelike body gives it at the person's size (src/body/lifelike/body.ts). Both legs move together.
+ * lifelike body gives it at the person's size (src/body/lifelike/body.ts). Each leg is its own foot, shank and thigh, half
+ * the pair's mass: the lifelike body's two sides differ by under half a percent. In standing up and sitting down the legs move together; on
+ * the stairs (stairs.ts) each goes its own way.
  *
  * The movement follows the four phases of a sit-to-stand (Schenkman et al. 1990): the trunk and pelvis tip forward while
  * the hips stay on the seat; the hips leave the seat at the deepest lean; the hips and knees straighten; the person stands.
  * Each angle moves by minimum-jerk curves between those moments, the smoothest a hand or limb makes (Flash and Hogan 1985).
- * The joint moments are worked from the movement by Newton-Euler, top down, with the seat carrying the trunk, the pelvis
- * and half the thighs while seated and giving that up smoothly until the hips leave it.
+ * The joint moments are worked from the movement by Newton-Euler: top down through the trunk and the pelvis to the hips,
+ * with the seat carrying the trunk, the pelvis and half the thighs while seated and giving that up smoothly until the hips
+ * leave it; then each leg bottom up, from its own share of the floor's push through its own foot, shank and thigh.
  *
  * Nothing here is random and nothing reads the clock. See docs/hips-assist-standard.md. */
 import { bodyFrames, massOf, type BodySkeleton, type BodyPose, type GroupName, type Vec3 } from '../../body/lifelike/body';
@@ -120,9 +123,9 @@ export function standardPlan(body: SideBody): RisePlan {
 }
 
 /** Minimum-jerk from 0 to 1 as s goes from 0 to 1. */
-const jerk = (s: number) => { const x = Math.min(1, Math.max(0, s)); return x * x * x * (10 - 15 * x + 6 * x * x); };
+export const jerk = (s: number) => { const x = Math.min(1, Math.max(0, s)); return x * x * x * (10 - 15 * x + 6 * x * x); };
 /** A value through keys [time, value], minimum-jerk between each pair, still at each key. */
-const through = (keys: [number, number][], t: number) => {
+export const through = (keys: [number, number][], t: number) => {
   if (t <= keys[0]![0]) return keys[0]![1];
   for (let k = 1; k < keys.length; k++) {
     const [t0, v0] = keys[k - 1]!, [t1, v1] = keys[k]!;
@@ -131,8 +134,15 @@ const through = (keys: [number, number][], t: number) => {
   return keys.at(-1)![1];
 };
 
-/** Each segment's tilt past standing at a moment of the rise, forward positive. */
-export interface Tilts { shank: number; thigh: number; pelvis: number; trunk: number }
+/** A leg's shank and thigh tilts past standing, forward positive. */
+export interface LegTilts { shank: number; thigh: number }
+/** Each segment's tilt past standing at a moment of a movement, forward positive: each leg's, the left first, then the
+ * pelvis's and the trunk's. */
+export interface Tilts { legs: readonly [LegTilts, LegTilts]; pelvis: number; trunk: number }
+/** Both legs the same. */
+export const even = (leg: LegTilts): [LegTilts, LegTilts] => [leg, leg];
+export const LEGS = [0, 1] as const;
+export type Leg = typeof LEGS[number];
 
 /** Where the hips are seated: on the seat, with the shanks at the plan's tilt. */
 function seatedHip(body: SideBody, plan: RisePlan): P2 {
@@ -142,12 +152,13 @@ function seatedHip(body: SideBody, plan: RisePlan): P2 {
   return [knee[0] - Math.sqrt(Math.max(0, thigh.length ** 2 - (z - knee[1]) ** 2)), z];
 }
 
-/** The shank's and the thigh's tilts that put the hip at a point with the feet on the floor, the knee forward. */
-function legsTo(body: SideBody, hip: P2): { shank: number; thigh: number } {
-  const { shank, thigh } = body.segments, d = sub(hip, body.ankle), reach = Math.hypot(...d);
+/** The shank's and the thigh's tilts that put the hip at a point with the ankle where it is, the knee forward. A hip out of
+ * the leg's reach leaves it straight, pointing at the hip. */
+export function legsTo(body: SideBody, hip: P2, ankle: P2 = body.ankle): LegTilts {
+  const { shank, thigh } = body.segments, d = sub(hip, ankle), reach = Math.hypot(...d);
   const opening = Math.acos(Math.max(-1, Math.min(1, (shank.length ** 2 + reach ** 2 - thigh.length ** 2) / (2 * shank.length * reach))));
   const shankAngle = Math.atan2(d[0], d[1]) + opening;
-  const knee = add(body.ankle, mul(up(shankAngle), shank.length)), k = sub(hip, knee);
+  const knee = add(ankle, mul(up(shankAngle), shank.length)), k = sub(hip, knee);
   return { shank: shankAngle - shank.restAngle, thigh: Math.atan2(k[0], k[1]) - thigh.restAngle };
 }
 
@@ -158,16 +169,18 @@ function tiltsAt(body: SideBody, plan: RisePlan, t: number): Tilts {
   const T = plan.duration, off = plan.seatOff * T;
   const from = seatedHip(body, plan), to = standingHip(body);
   const hip: P2 = [through([[off, from[0]], [T, to[0]]], t), through([[off, from[1]], [T, to[1]]], t)];
-  const legs = legsTo(body, hip), pelvis = through([[0, plan.pelvisSeated], [off, plan.pelvisLean], [T, 0]], t);
-  if (t <= off) return { ...legs, pelvis, trunk: through([[0, 0], [off, plan.lean], [T, 0]], t) };
+  const legs = even(legsTo(body, hip)), pelvis = through([[0, plan.pelvisSeated], [off, plan.pelvisLean], [T, 0]], t);
+  if (t <= off) return { legs, pelvis, trunk: through([[0, 0], [off, plan.lean], [T, 0]], t) };
   const centreX = (tilts: Tilts) => centreOf(body, pointsOf(body, tilts))[0];
-  const seatOff = tiltsAt(body, plan, off), standing: Tilts = { shank: 0, thigh: 0, pelvis: 0, trunk: 0 };
-  const target = through([[off, centreX(seatOff)], [T, centreX(standing)]], t);
+  const target = through([[off, centreX(tiltsAt(body, plan, off))], [T, centreX(STANDING)]], t);
   // The centre of mass moves forward as the trunk tips forward: halve the range until the lean puts it on the path.
   let low = -0.5, high = 1.5;
-  for (let k = 0; k < 50; k++) { const mid = (low + high) / 2; if (centreX({ ...legs, pelvis, trunk: mid }) < target) low = mid; else high = mid; }
-  return { ...legs, pelvis, trunk: (low + high) / 2 };
+  for (let k = 0; k < 50; k++) { const mid = (low + high) / 2; if (centreX({ legs, pelvis, trunk: mid }) < target) low = mid; else high = mid; }
+  return { legs, pelvis, trunk: (low + high) / 2 };
 }
+
+/** Standing upright, every segment at rest. */
+export const STANDING: Tilts = { legs: even({ shank: 0, thigh: 0 }), pelvis: 0, trunk: 0 };
 
 /** Where the hips are standing. */
 const standingHip = (body: SideBody): P2 => {
@@ -175,39 +188,56 @@ const standingHip = (body: SideBody): P2 => {
   return add(add(body.ankle, mul(up(shank.restAngle), shank.length)), mul(up(thigh.restAngle), thigh.length));
 };
 
-interface Points { ankle: P2; knee: P2; hip: P2; lumbar: P2; shoulder: P2; centres: Record<SegmentName, P2> }
-function pointsOf(body: SideBody, tilts: Tilts, feet = 0): Points {
-  const s = body.segments, angle = (name: SegmentName) => s[name].restAngle + tilts[name];
-  const centre = (name: SegmentName, lower: P2) => add(lower, add(mul(up(angle(name)), s[name].along), mul(forward(angle(name)), s[name].across)));
-  const ankle: P2 = [body.ankle[0] + feet, body.ankle[1]], knee = add(ankle, mul(up(angle('shank')), s.shank.length));
-  const hip = add(knee, mul(up(angle('thigh')), s.thigh.length)), lumbar = add(hip, mul(up(angle('pelvis')), s.pelvis.length));
-  const shoulder = add(lumbar, mul(up(angle('trunk')), s.trunk.length));
-  return { ankle, knee, hip, lumbar, shoulder, centres: { shank: centre('shank', ankle), thigh: centre('thigh', knee), pelvis: centre('pelvis', hip), trunk: centre('trunk', lumbar) } };
-}
+/** Each leg's ankle and knee and the centres of its foot, shank and thigh. */
+export interface LegPoints { ankle: P2; knee: P2; centres: { foot: P2; shank: P2; thigh: P2 } }
+export interface Points { legs: [LegPoints, LegPoints]; hip: P2; lumbar: P2; shoulder: P2; centres: { pelvis: P2; trunk: P2 } }
 
-/** The feet's centre of mass, with them where the ankles are. */
-const footCentre = (body: SideBody, points: Points): P2 => [body.foot.centre[0] + points.ankle[0] - body.ankle[0], body.foot.centre[1]];
+/** Where every joint and centre is, the left ankle where it is: up the left leg to the hips, the trunk above them, and down
+ * the right leg from them. */
+export function pointsOf(body: SideBody, tilts: Tilts, ankle: P2 = body.ankle): Points {
+  const s = body.segments;
+  const at = (name: SegmentName, tilt: number) => s[name].restAngle + tilt;
+  const centre = (name: SegmentName, tilt: number, lower: P2) => add(lower, add(mul(up(at(name, tilt)), s[name].along), mul(forward(at(name, tilt)), s[name].across)));
+  const [left, right] = tilts.legs;
+  const leftKnee = add(ankle, mul(up(at('shank', left.shank)), s.shank.length));
+  const hip = add(leftKnee, mul(up(at('thigh', left.thigh)), s.thigh.length));
+  const rightKnee = sub(hip, mul(up(at('thigh', right.thigh)), s.thigh.length));
+  const rightAnkle = sub(rightKnee, mul(up(at('shank', right.shank)), s.shank.length));
+  const leg = (a: P2, knee: P2, l: LegTilts): LegPoints => ({ ankle: a, knee, centres: { foot: add(a, sub(body.foot.centre, body.ankle)), shank: centre('shank', l.shank, a), thigh: centre('thigh', l.thigh, knee) } });
+  const lumbar = add(hip, mul(up(at('pelvis', tilts.pelvis)), s.pelvis.length)), shoulder = add(lumbar, mul(up(at('trunk', tilts.trunk)), s.trunk.length));
+  return { legs: [leg(ankle, leftKnee, left), leg(rightAnkle, rightKnee, right)], hip, lumbar, shoulder, centres: { pelvis: centre('pelvis', tilts.pelvis, hip), trunk: centre('trunk', tilts.trunk, lumbar) } };
+}
 
 /** The whole body's centre of mass, feet included. */
-function centreOf(body: SideBody, points: Points): P2 {
-  const s = body.segments, names: SegmentName[] = ['shank', 'thigh', 'pelvis', 'trunk'];
-  const total = names.reduce((sum, name) => sum + s[name].massKg, body.foot.massKg);
-  return mul(names.reduce((sum, name) => add(sum, mul(points.centres[name], s[name].massKg)), mul(footCentre(body, points), body.foot.massKg)), 1 / total);
+export function centreOf(body: SideBody, points: Points): P2 {
+  const s = body.segments, half = (name: 'shank' | 'thigh') => s[name].massKg / 2, foot = body.foot.massKg / 2;
+  const total = body.foot.massKg + s.shank.massKg + s.thigh.massKg + s.pelvis.massKg + s.trunk.massKg;
+  const legs = points.legs.reduce((sum, l) => add(sum, add(add(mul(l.centres.foot, foot), mul(l.centres.shank, half('shank'))), mul(l.centres.thigh, half('thigh')))), [0, 0] as P2);
+  return mul(add(legs, add(mul(points.centres.pelvis, s.pelvis.massKg), mul(points.centres.trunk, s.trunk.massKg))), 1 / total);
 }
 
-/** A moment of a rise or a sit, with the joints' bends and the moments the joints make for it. Moments are for one leg,
- * extension positive (plantar flexion at the ankle); the low back's is the whole trunk's. */
+/** One leg at a moment of a movement: its bends, their rates and the moments it makes, extension positive (plantar flexion
+ * at the ankle), and what the floor carries under its foot. */
+export interface LegSample {
+  /** Knee and hip flexion and the ankle's dorsiflexion past standing, rad; the knee's and the hip's rates, rad/s. */
+  knee: number; hip: number; ankle: number; kneeRate: number; hipRate: number;
+  /** The knee and hip extension moments and the ankle's plantar flexion moment, N·m. */
+  kneeMoment: number; hipMoment: number; ankleMoment: number;
+  /** What the floor carries under the foot, N, and where its push is, m along the floor; whether the foot is on the floor. */
+  floor: number; pressure: number; grounded: boolean;
+}
+
+/** A moment of a movement: each leg's bends and moments, the low back's and the trunk's, what the seat and the floor carry,
+ * and where everything is. */
 export interface MoveSample {
   t: number;
-  /** Bends past standing: knee and hip flexion, the low back's flexion, the ankle's dorsiflexion; and the trunk's tilt from
-   * upright, which the chest unit reads. Radians. */
-  knee: number; hip: number; lumbar: number; ankle: number; trunk: number;
-  /** Their rates, rad/s; the trunk's is the chest unit's turn rate. */
-  kneeRate: number; hipRate: number; lumbarRate: number; trunkRate: number;
-  /** One leg's knee and hip extension moments and ankle plantar flexion moment, and the low back's extension moment, N·m. */
-  kneeMoment: number; hipMoment: number; ankleMoment: number; lumbarMoment: number;
-  /** What the seat carries and what the floor carries, N; where the floor's push is, m along the floor. */
-  seat: number; floor: number; pressure: number;
+  /** The left leg's and the right's. */
+  legs: [LegSample, LegSample];
+  /** The low back's flexion past standing, and the trunk's tilt from upright, which the chest unit reads, rad; their rates,
+   * rad/s, the trunk's being the chest unit's turn rate; and the low back's extension moment, N·m. */
+  lumbar: number; trunk: number; lumbarRate: number; trunkRate: number; lumbarMoment: number;
+  /** What the seat carries and what the floor carries under both feet, N. */
+  seat: number; floor: number;
   /** Whether the hips are on the seat. */
   seated: boolean;
   points: Points;
@@ -224,8 +254,11 @@ export interface Path {
   tilts: (t: number) => Tilts;
   /** What the seat carries, N; zero once the hips are off it. */
   seat: (t: number) => number;
-  /** How far the feet have slid forward along the floor, m; where it is missing, they stay where they stand. */
-  feet?: (t: number) => number;
+  /** Where the left ankle is, m; where it is missing, it stays where it stands. The right ankle is where the legs put it. */
+  ankle?: (t: number) => P2;
+  /** The left foot's share of the floor's push, the right's being the rest, and none for a foot in the air; where it is
+   * missing, half each. */
+  share?: (t: number) => number;
 }
 
 /** What the seat carries while seated: the trunk, the pelvis and half the thighs. */
@@ -250,7 +283,7 @@ export const SIT_SLOW = 1.97 / 1.91;
 export function sitPath(body: SideBody, plan: RisePlan): Path {
   const standing = risePath(body, plan), back = (t: number) => plan.duration - (t - SIT_LEAN_S) / SIT_SLOW;
   const tilts = (t: number): Tilts => {
-    if (t < SIT_LEAN_S) { const lean = SIT_LEAN * jerk(t / SIT_LEAN_S); return { shank: 0, thigh: 0, pelvis: lean / 3, trunk: lean }; }
+    if (t < SIT_LEAN_S) { const lean = SIT_LEAN * jerk(t / SIT_LEAN_S); return { ...STANDING, pelvis: lean / 3, trunk: lean }; }
     const fade = 1 - jerk((t - SIT_LEAN_S) / SIT_FADE_S), down = standing.tilts(back(t));
     return { ...down, pelvis: down.pelvis + fade * SIT_LEAN / 3, trunk: down.trunk + fade * SIT_LEAN };
   };
@@ -261,9 +294,10 @@ export function sitPath(body: SideBody, plan: RisePlan): Path {
  * seat taking the load back over the last fifth. */
 export function blendPath(body: SideBody, from: Tilts, to: Tilts, duration: number, seats: boolean): Path {
   const mix = (t: number, a: number, b: number) => a + (b - a) * jerk(t / duration);
+  const leg = (t: number, i: Leg): LegTilts => ({ shank: mix(t, from.legs[i].shank, to.legs[i].shank), thigh: mix(t, from.legs[i].thigh, to.legs[i].thigh) });
   return {
     duration,
-    tilts: t => ({ shank: mix(t, from.shank, to.shank), thigh: mix(t, from.thigh, to.thigh), pelvis: mix(t, from.pelvis, to.pelvis), trunk: mix(t, from.trunk, to.trunk) }),
+    tilts: t => ({ legs: [leg(t, 0), leg(t, 1)], pelvis: mix(t, from.pelvis, to.pelvis), trunk: mix(t, from.trunk, to.trunk) }),
     seat: t => seats ? seatedLoad(body) * jerk((t - 0.8 * duration) / (0.2 * duration)) : 0,
   };
 }
@@ -284,11 +318,11 @@ export function stopPath(body: SideBody, plan: RisePlan, at: number, turn = 0.4)
  * a fall, for what the monitor sees when one starts. Only the readings matter here, not the joints' moments. */
 export function fallPath(still: number, direction: 1 | -1, duration = 1): Path {
   const tip = (t: number) => t <= still ? 0 : direction * 3 * (t - still) ** 2;
-  return { duration: still + duration, tilts: t => { const a = tip(t); return { shank: a, thigh: a, pelvis: a, trunk: a }; }, seat: () => 0 };
+  return { duration: still + duration, tilts: t => { const a = tip(t); return { legs: even({ shank: a, thigh: a }), pelvis: a, trunk: a }; }, seat: () => 0 };
 }
 
 /** Standing still for a time. */
-export const standPath = (duration: number): Path => ({ duration, tilts: () => ({ shank: 0, thigh: 0, pelvis: 0, trunk: 0 }), seat: () => 0 });
+export const standPath = (duration: number): Path => ({ duration, tilts: () => STANDING, seat: () => 0 });
 
 /** Seated, leaning forward as to stand, and sitting back without the hips leaving the seat: a stretch, not a rise. */
 export function stretchPath(body: SideBody, plan: RisePlan, lean = 35 * DEG): Path {
@@ -303,19 +337,20 @@ export function stretchPath(body: SideBody, plan: RisePlan, lean = 35 * DEG): Pa
  * back the same way. */
 export function loungePath(body: SideBody, plan: RisePlan, lounge: { hip: number; knee: number }, move = 1.5, hold = 1.5): Path {
   const seated = tiltsAt(body, plan, 0), hip = seatedHip(body, plan), { shank, thigh } = body.segments;
+  const sat = seated.legs[0];
   const pose = (k: number) => {
     const mix = (a: number, b: number) => a + (b - a) * k;
-    const knee = mix(seated.shank - seated.thigh, lounge.knee), hipBend = mix(seated.pelvis - seated.thigh, lounge.hip), lumbar = (1 - k) * (seated.trunk - seated.pelvis);
+    const knee = mix(sat.shank - sat.thigh, lounge.knee), hipBend = mix(seated.pelvis - sat.thigh, lounge.hip), lumbar = (1 - k) * (seated.trunk - seated.pelvis);
     // The hip's height rises as the thigh turns up from lying back, over every bend here: halve the range to find it.
     const heightAt = (t: number) => body.ankle[1] + shank.length * Math.cos(shank.restAngle + t + knee) + thigh.length * Math.cos(thigh.restAngle + t);
     let low = -110 * DEG, high = -20 * DEG;
     for (let i = 0; i < 50; i++) { const mid = (low + high) / 2; if (heightAt(mid) < hip[1]) low = mid; else high = mid; }
-    const t = (low + high) / 2, tilts = { shank: t + knee, thigh: t, pelvis: t + hipBend, trunk: t + hipBend + lumbar };
-    const reach = shank.length * Math.sin(shank.restAngle + tilts.shank) + thigh.length * Math.sin(thigh.restAngle + t);
-    return { tilts, feet: hip[0] - body.ankle[0] - reach };
+    const t = (low + high) / 2, tilts: Tilts = { legs: even({ shank: t + knee, thigh: t }), pelvis: t + hipBend, trunk: t + hipBend + lumbar };
+    const reach = shank.length * Math.sin(shank.restAngle + t + knee) + thigh.length * Math.sin(thigh.restAngle + t);
+    return { tilts, ankle: [hip[0] - reach, body.ankle[1]] as P2 };
   };
-  const share = (t: number) => t < move ? jerk(t / move) : t < move + hold ? 1 : 1 - jerk((t - move - hold) / move);
-  return { duration: 2 * move + hold, tilts: t => pose(share(t)).tilts, seat: () => seatedLoad(body), feet: t => pose(share(t)).feet };
+  const out = (t: number) => t < move ? jerk(t / move) : t < move + hold ? 1 : 1 - jerk((t - move - hold) / move);
+  return { duration: 2 * move + hold, tilts: t => pose(out(t)).tilts, seat: () => seatedLoad(body), ankle: t => pose(out(t)).ankle };
 }
 
 /** The segments' tilts at a moment of the plan's rise: seated at 0, standing at its end. */
@@ -329,42 +364,66 @@ export function work(body: SideBody, path: Path, seatHeight: number, kind: strin
 
 /** A movement at a moment, its rates and its moments. Before its start and after its end it holds still. */
 function sampleAt(body: SideBody, path: Path, seatHeight: number, t: number): MoveSample {
-  const h = 1e-3;
-  const tilt = (time: number) => path.tilts(Math.min(path.duration, Math.max(0, time)));
-  const at = (time: number) => pointsOf(body, tilt(time), path.feet?.(Math.min(path.duration, Math.max(0, time))) ?? 0);
+  const h = 1e-3, clamp = (time: number) => Math.min(path.duration, Math.max(0, time));
+  const tilt = (time: number) => path.tilts(clamp(time));
+  const at = (time: number) => pointsOf(body, tilt(time), path.ankle?.(clamp(time)) ?? body.ankle);
   const now = at(t), before = at(t - h), after = at(t + h);
   const tNow = tilt(t), tBefore = tilt(t - h), tAfter = tilt(t + h);
   const accel = (pick: (p: Points) => P2): P2 => mul(add(sub(pick(after), mul(pick(now), 2)), pick(before)), 1 / (h * h));
-  const angular = (name: SegmentName) => (tAfter[name] - 2 * tNow[name] + tBefore[name]) / (h * h);
-  const rate = (f: (x: Tilts) => number) => (f(tAfter) - f(tBefore)) / (2 * h);
+  const second = (pick: (x: Tilts) => number) => (pick(tAfter) - 2 * pick(tNow) + pick(tBefore)) / (h * h);
+  const rate = (pick: (x: Tilts) => number) => (pick(tAfter) - pick(tBefore)) / (2 * h);
   const s = body.segments, g: P2 = [0, -G];
   const seat = path.seat(t), seated = seat > 0;
 
-  // Top down: each segment's lower joint carries what its own motion and weight need, and what the segment above puts on it.
+  // Top down to the hips: each segment's lower joint carries what its own motion and weight need, and what the segment
+  // above puts on it. hipForce and hipOnPelvis are what both legs together put on the pelvis.
   const trunkForce = mul(sub(accel(p => p.centres.trunk), g), s.trunk.massKg);
-  const lumbarOnTrunk = s.trunk.inertia * angular('trunk') - cross(sub(now.lumbar, now.centres.trunk), trunkForce);
+  const lumbarOnTrunk = s.trunk.inertia * second(x => x.trunk) - cross(sub(now.lumbar, now.centres.trunk), trunkForce);
   const seatForce: P2 = [0, seat];
   const seatPoint: P2 = [now.hip[0], seatHeight];
   const hipForce = sub(add(mul(sub(accel(p => p.centres.pelvis), g), s.pelvis.massKg), trunkForce), seatForce);
-  const hipOnPelvis = s.pelvis.inertia * angular('pelvis') + lumbarOnTrunk
+  const hipOnPelvis = s.pelvis.inertia * second(x => x.pelvis) + lumbarOnTrunk
     - cross(sub(now.lumbar, now.centres.pelvis), mul(trunkForce, -1)) - cross(sub(seatPoint, now.centres.pelvis), seatForce) - cross(sub(now.hip, now.centres.pelvis), hipForce);
-  const kneeForce = add(mul(sub(accel(p => p.centres.thigh), g), s.thigh.massKg), hipForce);
-  const kneeOnThigh = s.thigh.inertia * angular('thigh') + hipOnPelvis - cross(sub(now.hip, now.centres.thigh), mul(hipForce, -1)) - cross(sub(now.knee, now.centres.thigh), kneeForce);
-  const ankleForce = add(mul(sub(accel(p => p.centres.shank), g), s.shank.massKg), kneeForce);
-  const ankleOnShank = s.shank.inertia * angular('shank') + kneeOnThigh - cross(sub(now.knee, now.centres.shank), mul(kneeForce, -1)) - cross(sub(now.ankle, now.centres.shank), ankleForce);
-  // The feet stand still: the floor carries what the ankles push down, and its push sits where it balances the ankles' moment.
-  const floor = sub(ankleForce, mul(g, body.foot.massKg));
-  const footWeight = cross(sub(footCentre(body, now), now.ankle), mul(g, body.foot.massKg));
-  const pressure = now.ankle[0] + (-now.ankle[1] * floor[0] - ankleOnShank + footWeight) / floor[1];
+
+  // Each leg is half the pair. What its own foot, shank and thigh need to move as they do, with their weight, and what the
+  // pelvis takes from both, is what the floor pushes under the feet; each foot carries its share of that push.
+  const mass = { foot: body.foot.massKg / 2, shank: s.shank.massKg / 2, thigh: s.thigh.massKg / 2 };
+  const needs = (i: Leg, part: 'foot' | 'shank' | 'thigh') => mul(sub(accel(p => p.legs[i].centres[part]), g), mass[part]);
+  const legNeeds = (i: Leg) => add(add(needs(i, 'foot'), needs(i, 'shank')), needs(i, 'thigh'));
+  const floorPush = add(hipForce, add(legNeeds(0), legNeeds(1)));
+  const left = path.share?.(clamp(t)) ?? 0.5, shares = [left, 1 - left] as const;
+  // Bottom up each leg, its foot level on the floor (feet do not turn), its push first taken under its ankle.
+  const legOf = (i: Leg) => {
+    const p = now.legs[i], c = p.centres, push = mul(floorPush, shares[i]);
+    const under: P2 = [p.ankle[0], p.ankle[1] - body.ankle[1]];
+    const ankleForce = sub(push, needs(i, 'foot'));
+    const ankleOnShank = cross(sub(under, c.foot), push) - cross(sub(p.ankle, c.foot), ankleForce);
+    const kneeForce = sub(ankleForce, needs(i, 'shank'));
+    const kneeOnThigh = ankleOnShank + cross(sub(p.ankle, c.shank), ankleForce) - cross(sub(p.knee, c.shank), kneeForce) - s.shank.inertia / 2 * second(x => x.legs[i].shank);
+    const onPelvis = sub(kneeForce, needs(i, 'thigh'));
+    const hipOn = kneeOnThigh + cross(sub(p.knee, c.thigh), kneeForce) - cross(sub(now.hip, c.thigh), onPelvis) - s.thigh.inertia / 2 * second(x => x.legs[i].thigh);
+    return { push, ankleOnShank, kneeOnThigh, hipOn };
+  };
+  const legs = LEGS.map(legOf);
+  // Where the pushes sit: each the same way along its own foot, as far as makes both legs together give the pelvis what it
+  // takes from them. Moving a push forward along the floor by x turns every joint above it by -x times its upward part.
+  const along = (legs[0]!.hipOn + legs[1]!.hipOn - hipOnPelvis) / floorPush[1];
 
   const com = centreOf(body, now);
+  const legSample = (i: Leg): LegSample => {
+    const l = legs[i]!, shift = -along * l.push[1];
+    return {
+      knee: tNow.legs[i].shank - tNow.legs[i].thigh, hip: tNow.pelvis - tNow.legs[i].thigh, ankle: tNow.legs[i].shank,
+      kneeRate: rate(x => x.legs[i].shank - x.legs[i].thigh), hipRate: rate(x => x.pelvis - x.legs[i].thigh),
+      // The signs turn each into extension positive.
+      kneeMoment: l.kneeOnThigh + shift, hipMoment: -(l.hipOn + shift), ankleMoment: -(l.ankleOnShank + shift),
+      floor: l.push[1], pressure: now.legs[i].ankle[0] + along, grounded: shares[i] > 0,
+    };
+  };
   return {
-    t, knee: tNow.shank - tNow.thigh, hip: tNow.pelvis - tNow.thigh, lumbar: tNow.trunk - tNow.pelvis, ankle: tNow.shank,
-    trunk: s.trunk.restAngle + tNow.trunk,
-    kneeRate: rate(x => x.shank - x.thigh), hipRate: rate(x => x.pelvis - x.thigh), lumbarRate: rate(x => x.trunk - x.pelvis), trunkRate: rate(x => x.trunk),
-    // Both legs share the moment equally; the signs turn each into extension positive.
-    kneeMoment: kneeOnThigh / 2, hipMoment: -hipOnPelvis / 2, ankleMoment: -ankleOnShank / 2, lumbarMoment: -lumbarOnTrunk,
-    seat, floor: floor[1], pressure, seated, points: now, com, tilts: tNow,
+    t, legs: [legSample(0), legSample(1)],
+    lumbar: tNow.trunk - tNow.pelvis, trunk: s.trunk.restAngle + tNow.trunk, lumbarRate: rate(x => x.trunk - x.pelvis), trunkRate: rate(x => x.trunk),
+    lumbarMoment: -lumbarOnTrunk, seat, floor: floorPush[1], seated, points: now, com, tilts: tNow,
   };
 }
 
@@ -378,7 +437,7 @@ export const sit = (body: SideBody, plan: RisePlan = standardPlan(body)): Move =
 export function poseAt(body: SideBody, sample: MoveSample): BodyPose {
   const { tilts } = sample, rest = body.skeleton.pivots['thigh.L'];
   const hip = sample.points.hip, bend = tilts.trunk - tilts.pelvis;
-  const legs = (s: 'L' | 'R') => ({ [`thigh.${s}`]: [0, tilts.thigh - tilts.pelvis, 0], [`shank.${s}`]: [0, tilts.shank - tilts.thigh, 0], [`foot.${s}`]: [0, -tilts.shank, 0] });
+  const legs = (s: 'L' | 'R', i: Leg) => { const l = tilts.legs[i]; return { [`thigh.${s}`]: [0, l.thigh - tilts.pelvis, 0], [`shank.${s}`]: [0, l.shank - l.thigh, 0], [`foot.${s}`]: [0, -l.shank, 0] }; };
   // The mesh stands with its arms 40° out from its sides; turned in to 12° and a little forward, they hang as arms do.
   const arms = (s: 'L' | 'R', sign: number) => ({ [`upperarm.${s}`]: [-sign * 0.48, -0.25 - 0.4 * Math.max(0, tilts.trunk) , 0], [`forearm.${s}`]: [0, -0.5, 0] });
   return {
@@ -386,7 +445,7 @@ export function poseAt(body: SideBody, sample: MoveSample): BodyPose {
     turns: {
       pelvis: [0, tilts.pelvis, 0],
       spine04: [0, 0.4 * bend, 0], spine03: [0, 0.35 * bend, 0], spine02: [0, 0.25 * bend, 0],
-      ...legs('L'), ...legs('R'), ...arms('L', 1), ...arms('R', -1),
+      ...legs('L', 0), ...legs('R', 1), ...arms('L', 1), ...arms('R', -1),
     } as BodyPose['turns'],
   };
 }

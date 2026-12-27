@@ -4,32 +4,36 @@
  * depends on the cords' pull.
  *
  * Every scenario here is simulated. Nothing is random and nothing reads the clock. See docs/hips-assist-standard.md. */
-import { G, riseTilts, type Move, type MoveSample, type RisePlan, type SideBody } from './rise';
+import { G, LEGS, riseTilts, type Leg, type Move, type MoveSample, type RisePlan, type SideBody } from './rise';
 import { SIDES, cordsAtStart, cordsStep, lengthening, secondPull, watchAtStart, watchStep, type Alert, type Cords, type CordsNow, type CordState, type Event, type Pair } from './suit';
 
 const DEG = Math.PI / 180;
 export const STEP_S = 0.01;
 
-/** The wearer's own strength: what each joint can give, N·m a leg. The low back's is what standing up the usual way asks
- * of it without the suit, so its effort reads as the share of that load left to the back's own muscles. */
-export interface Strength { knee: number; hip: number; back: number }
+/** The wearer's own strength: what each knee and each hip can give, N·m, the left first. The low back's is what standing up
+ * the usual way asks of it without the suit, so its effort reads as the share of that load left to the back's own muscles. */
+export interface Strength { knee: Pair; hip: Pair; back: number }
+/** Each knee's and each hip's, the left first, and the low back's. */
+export interface Joints { knee: Pair; hip: Pair; back: number }
 
 export interface Frame {
   t: number;
   sample: MoveSample;
   tension: Pair; state: [CordState, CordState];
-  /** The moment the cords give each joint, N·m a leg (the low back's from both), and the share of each joint's own
-   * strength the wearer still uses. */
-  assist: { knee: number; hip: number; back: number };
-  effort: { knee: number; hip: number; back: number };
+  /** The moment each cord gives its own leg's knee and hip, N·m, and both give the low back; and the share of each joint's
+   * own strength the wearer still uses. */
+  assist: Joints;
+  effort: Joints;
   alerts: Alert[];
 }
 
 export interface Run { frames: Frame[]; alerts: Alert[]; cords: CordsNow }
 
-/** The bends a sample makes, from standing. The knee and the low back bending backward past straight leave the path as it is
- * standing: the cord lies straight over them. */
-export const bendsOf = (sample: Pick<MoveSample, 'lumbar' | 'hip' | 'knee'>) => ({ lumbar: Math.max(0, sample.lumbar), hip: sample.hip, knee: Math.max(0, sample.knee) });
+/** The bends one leg's cord runs over at a sample, from standing: the low back's, and that leg's hip and knee. The knee and
+ * the low back bending backward past straight leave the path as it is standing: the cord lies straight over them. */
+export const bendsOf = (sample: MoveSample, leg: Leg) => ({ lumbar: Math.max(0, sample.lumbar), hip: sample.legs[leg].hip, knee: Math.max(0, sample.legs[leg].knee) });
+/** Each cord's path lengthening at a sample, m: the left's over the left leg, the right's over the right. */
+export const lengthsOf = (levers: Cords['levers'], sample: MoveSample): Pair => [lengthening(levers, bendsOf(sample, 0)), lengthening(levers, bendsOf(sample, 1))];
 
 /** What a cord should pull at a path's lengthening as it was fitted, with its slide where it is, N: in Rise its long band
  * and any second band, in Steady its short band. */
@@ -43,32 +47,39 @@ export function simulate(move: Move, cords: Cords, strength: Strength, events: r
   const frames: Frame[] = [];
   let battery = 0.8, link = true;
   for (const sample of move.samples) {
-    const t = sample.t, length = lengthening(cords.levers, bendsOf(sample));
-    now = cordsStep(now, cords, [length, length], t, events);
+    const t = sample.t, length = lengthsOf(cords.levers, sample);
+    now = cordsStep(now, cords, length, t, events);
     for (const e of events) if (Math.abs(e.at - t) <= 0.005) {
       if (e.kind === 'monitor-battery-low') battery = 0.05;
       if (e.kind === 'link-lost') link = false;
       if (e.kind === 'repaired') { battery = 0.8; link = true; }
     }
-    const pull = Math.min(now.tension[0], now.tension[1]), both = now.tension[0] + now.tension[1];
-    // One leg's moments are taken with the less of the two pulls, as the weaker side is the one that limits standing up.
-    const assist = { knee: pull * cords.levers.knee, hip: pull * cords.levers.hip, back: both * cords.levers.lumbar };
+    // Each cord pulls on its own leg's hip and knee, and both on the low back.
+    const pair = (f: (i: Leg) => number): Pair => [f(0), f(1)];
+    const assist: Joints = { knee: pair(i => now.tension[i] * cords.levers.knee), hip: pair(i => now.tension[i] * cords.levers.hip), back: (now.tension[0] + now.tension[1]) * cords.levers.lumbar };
     const released: [boolean, boolean] = [now.state[0] === 'released', now.state[1] === 'released'];
     const open: [boolean, boolean] = [now.state[0] === 'open', now.state[1] === 'open'];
-    const expected = SIDES.map(i => released[i] || open[i] ? 0 : fittedPull(cords, length, now.steady[i])) as Pair;
-    watch = watchStep(watch, { t, trunk: sample.trunk, trunkRate: sample.trunkRate, knee: sample.knee, kneeRate: sample.kneeRate, hipsOnSeat: sample.seated,
+    const expected = SIDES.map(i => released[i] || open[i] ? 0 : fittedPull(cords, length[i], now.steady[i])) as Pair;
+    const legs = sample.legs;
+    watch = watchStep(watch, { t, trunk: sample.trunk, trunkRate: sample.trunkRate, knee: pair(i => legs[i].knee), kneeRate: pair(i => legs[i].kneeRate), feet: [legs[0].grounded, legs[1].grounded], hipsOnSeat: sample.seated,
       tension: now.tension, expected, late: now.slip, released, open, battery, link, repaired: events.some(e => e.kind === 'repaired' && Math.abs(e.at - t) <= 0.005) });
     frames.push({
       t, sample, tension: now.tension, state: now.state, assist,
-      effort: { knee: (sample.kneeMoment - assist.knee) / strength.knee, hip: (sample.hipMoment - assist.hip) / strength.hip, back: (sample.lumbarMoment - assist.back) / strength.back },
+      effort: {
+        knee: pair(i => (legs[i].kneeMoment - assist.knee[i]) / strength.knee[i]), hip: pair(i => (legs[i].hipMoment - assist.hip[i]) / strength.hip[i]),
+        back: (sample.lumbarMoment - assist.back) / strength.back,
+      },
       alerts: watch.alerts,
     });
   }
   return { frames, alerts: watch.alerts, cords: now };
 }
 
-/** The most of a joint's own strength the wearer uses at any moment of a run. */
-export const peakEffort = (run: Run, joint: 'knee' | 'hip' | 'back'): number => Math.max(...run.frames.map(f => f.effort[joint]));
+/** The most of a joint's own strength the wearer uses at any moment of a run: at either leg's knee or hip, or at one leg's. */
+export const peakEffort = (run: Run, joint: 'knee' | 'hip' | 'back', leg?: Leg): number => Math.max(...run.frames.map(f => {
+  const e = f.effort[joint];
+  return typeof e === 'number' ? e : leg === undefined ? Math.max(...e) : e[leg];
+}));
 /** The most a cord pulls in a run, N. */
 export const peakPull = (run: Run): number => Math.max(...run.frames.map(f => Math.max(f.tension[0], f.tension[1])));
 
@@ -96,7 +107,7 @@ export interface Buckle {
  * shank and the thigh turning by half the knee's bend each, the trunk upright; its motion is worked forward from the forces
  * on it (Lagrange's equation for the one bend, by fourth-order Runge-Kutta at 1 kHz). */
 export function giveWay(body: SideBody, plan: RisePlan, cords: Cords | null, steady: boolean, strength: Strength): Buckle {
-  const s = body.segments, standing = riseTilts(body, plan, plan.duration);
+  const s = body.segments, standing = riseTilts(body, plan, plan.duration).legs[0];
   const up = (a: number): [number, number] => [Math.sin(a), Math.cos(a)];
   // Heights and their slopes along the bend, for the potential energy and the mass the bend moves.
   const shape = (q: number) => {
@@ -118,12 +129,12 @@ export function giveWay(body: SideBody, plan: RisePlan, cords: Cords | null, ste
   // Gravity's push to bend further, N·m on the bend; what the knee extensors hold standing keeps the bend still at none.
   const gravity = (q: number) => -(potential(q + 1e-5) - potential(q - 1e-5)) / 2e-5;
   const holding = Math.max(0, gravity(0) / 2);
-  // Standing, the knee holds what it must; then it gives nothing for the give-way; then the wearer pushes with all the
-  // strength they have, coming back over the recovery time.
-  const kneeMuscle = (t: number, q: number, rate: number) => {
-    if (t < GIVE_FROM_S) return Math.min(strength.knee, Math.max(0, holding + HOLD_K * q + HOLD_B * rate));
-    return t < GIVE_FROM_S + GIVE_WAY_S ? 0 : strength.knee * Math.min(1, (t - GIVE_FROM_S - GIVE_WAY_S) / RECOVER_S);
-  };
+  // Standing, each knee holds half of what they must; then both give nothing for the give-way; then the wearer pushes with
+  // all the strength each knee has, coming back over the recovery time.
+  const kneeMuscle = (t: number, q: number, rate: number) => LEGS.reduce((sum: number, i) => {
+    if (t < GIVE_FROM_S) return sum + Math.min(strength.knee[i], Math.max(0, holding + HOLD_K * q + HOLD_B * rate));
+    return sum + (t < GIVE_FROM_S + GIVE_WAY_S ? 0 : strength.knee[i] * Math.min(1, (t - GIVE_FROM_S - GIVE_WAY_S) / RECOVER_S));
+  }, 0);
   const levers = cords?.levers ?? { lumbar: 0, hip: 0, knee: 0 };
   // The bend lengthens each cord by its knee lever and half its hip lever: the hip bends by half the knee's. Shortening,
   // the band pulls by its return share (suit.ts); past its limit the breakaway link opens and it pulls no more.
@@ -136,7 +147,7 @@ export function giveWay(body: SideBody, plan: RisePlan, cords: Cords | null, ste
   const frames: Buckle['frames'] = [];
   const accel = (t: number, qq: number, vv: number) => {
     const pull = pullAt(qq, vv);
-    const torque = gravity(qq) - 2 * kneeMuscle(t, qq, vv) - 2 * pull * levers.knee - pull * levers.hip
+    const torque = gravity(qq) - kneeMuscle(t, qq, vv) - 2 * pull * levers.knee - pull * levers.hip
       // The hips and the ankles are held near standing by the wearer; each turns by half the bend.
       - (HOLD_K * qq / 2 + HOLD_B * vv / 2);
     const h = 1e-4;

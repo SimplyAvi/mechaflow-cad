@@ -10,16 +10,18 @@ import './hips.css';
 import { REPAIRS, ROLES } from './standard';
 import { refusedHook, type Played, type Press, type Scenario, type ScenarioId, type Shown } from './scenarios';
 import type { HipsBody } from './HipsLayer';
-import { CORD_WORDS, HOOKED_ON_CLOSES, type Alert } from './suit';
+import { CORD_WORDS, HOOKED_ON_CLOSES, type Alert, type Pair } from './suit';
 
 const GROUPS: readonly [Scenario['group'], string][] = [['moves', 'Moves'], ['safety', 'Safety'], ['drills', 'Fault drills']];
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 /** A joint whose moment the model finds below zero bends the other way: seated, the seat and floor carry the cords' pull to
  * straighten the legs, and standing straight the knee rests on its ligaments. Neither is the wearer's strength. */
 const joint = (name: string, share: number) => `${name} ${percent(Math.max(0, share))}`;
+/** A joint at both legs: one share when the legs work alike, each leg's when they do not. */
+const joints = (name: string, [left, right]: Pair) => joint(name, left) === joint(name, right) ? joint(name, left) : `left ${joint(name, left)}, right ${joint(name, right)}`;
 const strengthWords = ({ effort, sample }: Shown) => !effort ? 'not worked in this scenario'
-  : sample.seated && effort.knee <= 0 && effort.hip <= 0 ? 'none: the seat and floor carry the cords’ pull'
-    : `${joint('knee', effort.knee)}, ${joint('hip', effort.hip)}`;
+  : sample.seated && [...effort.knee, ...effort.hip].every(share => share <= 0) ? 'none: the seat and floor carry the cords’ pull'
+    : `${joints('knee', effort.knee)}, ${joints('hip', effort.hip)}`;
 
 export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, body, units, reducedMotion, seeThrough, onSeeThrough, onChoose, onPlay, onSeek, onPress, onClose }: {
   scenarios: readonly Scenario[]; played: Played; shown: Shown; seconds: number; playing: boolean; open: readonly Alert[];
