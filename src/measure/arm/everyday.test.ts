@@ -18,7 +18,7 @@ import type { Slab, Surroundings } from '../../body/surroundings';
 import type { WornPart } from '../../body/wornShapes';
 import { newAssembly } from '../../precision/documents';
 import { SAMPLE_ARMS } from '../sample/arms';
-import { bentTo, cuffsAtFullBend, everydayChecks, everydayPose, findingsAt, poseOf, prepareEveryday, sleeveAt, SLEEVE_EASE_MM, type EverydayInput, type Finding } from './everyday';
+import { bentTo, carrierOf, cuffsAtFullBend, everydayChecks, everydayPose, findingsAt, poseOf, prepareEveryday, sleeveAt, SLEEVE_EASE_MM, type EverydayInput, type Finding } from './everyday';
 import { drawArm, inputsOf, savedOf, withSimulatedArm } from './progress';
 import { armDesign } from './standard';
 import { wearerOf } from './wearer';
@@ -277,6 +277,10 @@ describe('on the simulated arms', () => {
     const lowerJoints = all.filter(finding => finding.check === 'joints' && finding.against !== 'at the shoulder');
     expect(new Set(lowerJoints.map(finding => finding.against))).toEqual(new Set(['at the elbow', 'at the forearm']));
     expect(lowerJoints.filter(finding => finding.fails).map(finding => `${finding.activity} ${finding.against} ${finding.mm}`)).toEqual([]);
+    // Reaching behind the back to a pocket, the arm meets nothing the back carries: the elbow's drum and motor stand above
+    // the shoulder blade beside the shoulder's, not below it where the elbow and forearm go.
+    const behind = all.filter(finding => finding.check === 'presses' && finding.activity === 'behind' && carrierOf(finding.partId!) === 'trunk');
+    expect(behind.map(finding => `${finding.partId} ${finding.against} ${finding.mm}`)).toEqual([]);
     // Sitting back in a chair, eating or reaching at a table, nothing reaches into the chair's seat or its backrest, which
     // comes up to the shoulder blades: the back frame takes hold of the back plate along its top edge, above it.
     const chair = all.filter(finding => finding.check === 'chair' && finding.fails);
