@@ -22,7 +22,7 @@ The screen has an overview strip across the top, the floor map on the left, and 
   - Turn the simulated crew on or off.
   - Restart the shift.
   - The clock shows the time of day and how far into the 8-hour shift it is.
-- **Plant levels.** A bar under the toolbar names the level on screen. Picking a station on the map adds its shop and the station itself, which open its line and its cell when clicked. The open level is marked, and **Plant** goes back to the whole floor.
+- **Plant levels.** A bar under the toolbar names the level on screen. Picking a station on the map adds its shop and the station itself, which open its line and its cell when clicked, and, for a role that sees work orders, the station's work order. The open level is marked, and **Plant** goes back to the whole floor.
   - **Shop**: only that shop's stations, drawn no larger than full size, with the shop's availability for a role that sees figures. Under the line, a list says in words how a stop spreads:
     - which stations before it are blocked or still filling the buffers between;
     - which after it are starved or still working through what is already past it;
@@ -34,6 +34,11 @@ The screen has an overview strip across the top, the floor map on the left, and 
     - The drawing shows the conveyor, the robots and people around the line, the machines on it, the unit inside, and the fence or enclosure, interlocked door, light curtain or area scanner. A lettered key names what has failed, a conveyor's drive included, and what is wearing.
     - **Readings**, for a role that sees signals: each wear reading against its normal band, warning level and limit, the most urgent first, with the most urgent one drawn over the shift so far and the time it first passed its warning level.
     - **Alarm response**, for a role that sees alarms: the station's most urgent open alarm, its likely cause, what happens if nobody acts, the response it asks for, and any step of yours there.
+  - **Repair** (or **Jam** for a jam), for a team leader, maintenance technician, shift supervisor or plant engineer: the work order that stopped the station, else its oldest open one, else its latest, with the cell under it.
+    - **Who takes each step**: the steps from report to restart left to right, each in the lane of the role that took it or usually takes it, the one under way lit, with who took each and when. A team leader sends the technician and approves the restart; the technician arrives, locks out, repairs, takes the lock off and tests. A jam is the operator's: guard open, cleared, guard shut, reset and restarted.
+    - **Steps**: each step in order with what it means and who took it, and the button for the person whose step it is.
+    - **Before restart**: what the restart checks, each ticked once true: the repair done, every lock off, the slow-speed test run, the guard closed and no other repair there untested.
+    - **Locks on the cell**, whose they are and since when; **Cost of this stop**, the time the station has stood and the cycles that time would have run; and **Record**, every entry on the work order with its time and who made it.
 - **Overview strip.** Three parts across the top, in view while the map scrolls:
   - **What this view is for**: what the open level shows and how to start.
   - **What is going on**: the time, one headline sentence on the state of the plant, then the details as sentences.
@@ -220,7 +225,7 @@ When the simulated crew is on, it plays every role except the one you act as. Wh
   - each shop's availability;
   - a plant measured in litres.
 
-  `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan. `src/plant/view/*.test.ts*` cover the floor map's layout and alarm priority marks, one shop's line drawn on its own, the overview's words and the station panel. `src/plant/view/levels.test.ts` covers the shop and cell levels: how a stop spreads along a line, a cell's groups with the failed or wearing one, its readings the most urgent first, and what an alarm there means, with what a stop costs each hour.
+  `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan. `src/plant/view/*.test.ts*` cover the floor map's layout and alarm priority marks, one shop's line drawn on its own, the overview's words and the station panel. `src/plant/view/levels.test.ts` covers the shop and cell levels: how a stop spreads along a line, a cell's groups with the failed or wearing one, its readings the most urgent first, and what an alarm there means, with what a stop costs each hour. `src/plant/view/relay.test.ts` covers the repair level: each step in the lane of whoever took it, the sign-offs before a restart, the time a stop cost, and a jam given to the operator.
 
   Run them with `npx vitest run src/plant`.
 - The `plant` journey of the [design acceptance gate](design-acceptance-gate.md) (`e2e/journeys/plant.ts`) runs a shift in the browser. It covers:
@@ -231,6 +236,7 @@ When the simulated crew is on, it plays every role except the one you act as. Wh
   - the body shop's line and the framing cell opened from the map, with the spread words, the cell drawing, its readings and the alarm response, as the operator, the plant engineer and the administrator, who sees no readings, alarm, step or availability;
   - a station's faceplate naming the parts it makes and fits, its process, and its robots with their makes and models;
   - a drilled repair played in every role;
+  - a drilled repair taken step by step from its repair level by each person in turn, with each step lit in its taker's lane, the sign-offs and the record, and no repair level for the operator or the administrator;
   - a robot cell's guard;
   - the quality inspector's rejects and the shift figures, with each shop's availability;
   - what an administrator may not do.
