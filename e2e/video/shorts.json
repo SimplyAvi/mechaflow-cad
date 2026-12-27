@@ -664,7 +664,7 @@
       {
         "id": "soap-roles",
         "title": "Each role sees its own panels",
-        "narration": "It's twenty five to eleven, after the repair, the quality hold and the guard stop. Each person sees the panels their role needs. Operators get the alarm list at the top. Below the shift figures, their panels include quality and safety. Technicians get the work orders and maintenance, but not quality. The supervisor and the plant engineer also get a third drawing, the overview.",
+        "narration": "It's twenty five to eleven, after the repair, the quality hold, the guard stop and the bypass. Each person sees the panels their role needs. Operators get the alarm list at the top. Below the shift figures, their panels include quality and safety. Technicians get the work orders and maintenance, but not quality. The supervisor and the plant engineer also get a third drawing, the overview.",
         "expected": "At 10:35 Inés Duarte is offered Alarms, Quality and Safety, Marta Lindqvist also Work orders and Maintenance, and Owen Clarke an Overview drawing beside Process flow and Station map."
       },
       {

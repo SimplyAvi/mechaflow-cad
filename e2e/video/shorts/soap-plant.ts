@@ -146,3 +146,20 @@ export async function throughTheGuardStop({ page, expect }: StepContext): Promis
   await take(page, `Restart ${CAPPER}`);
   await expect(machine(page, FILLER)).not.toHaveAttribute('data-lamp', 'red');
 }
+
+/** Video 03's bypass, unfilmed: asked for by Kofi, signed by Owen and closed at once, so that video 04's shift log holds
+ * it as video 03 ended. Owen then acknowledges the alarm the bypass raised, the next step video 03 leaves him. */
+export async function throughTheBypass({ page, expect }: StepContext): Promise<void> {
+  const asked = panel(page).getByRole('region', { name: 'Interlock bypass' });
+  const permit = panel(page).getByRole('region', { name: 'Permits' }).getByRole('listitem').filter({ hasText: 'Interlock bypass' });
+  await tab(page, 'Safety').click();
+  await asked.getByLabel('Cell').selectOption({ label: CAPPER });
+  await asked.getByLabel('Reason').fill(JAM);
+  await asked.getByRole('button', { name: 'Ask for the bypass' }).click();
+  await actAs(page, OWEN);
+  await take(page, SIGN);
+  await tab(page, 'Safety').click();
+  await permit.getByRole('button', { name: /^Close P-\d{3}$/ }).click();
+  await expect(permit).toHaveCount(0);
+  await take(page, /^Acknowledge A-0007 at /);
+}

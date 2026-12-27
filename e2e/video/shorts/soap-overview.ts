@@ -1,11 +1,12 @@
 /* Video 04 of the soap-plant series, The overview and the shift handover. It opens at 10:35, after video 03's repair,
- * quality hold and guard stop (set up out of the film), shows what each role is offered, then reads the supervisor's
+ * quality hold, guard stop and bypass (set up out of the film), shows what each role is offered, then reads the supervisor's
  * overview card by card, hands the shift over with a note and opens the whole shift log. */
 import type { Page } from '@playwright/test';
 import { beat, cut, sentence, type, type Actions } from '../film';
 import {
   CAPPER, INES, MARTA, OWEN, PUMP,
-  actAs, alarms, bring, card, clock, fact, overview, panel, tab, throughTheGuardStop, throughTheQualityHold, throughTheRepair, toTheWorkOrder,
+  actAs, alarms, bring, card, clock, fact, overview, panel, tab, throughTheBypass, throughTheGuardStop, throughTheQualityHold, throughTheRepair,
+  toTheWorkOrder,
 } from './soap-plant';
 
 /** What a role is offered beside the drawing: the alarm list where it stands there, then its tabs. */
@@ -28,6 +29,7 @@ export const soapOverview: Actions = {
         await throughTheGuardStop(context);
         // The guard stop leaves the filler's station open, which hides the alarm list above the panels.
         await panel(page).getByRole('button', { name: `Close ${CAPPER}`, exact: true }).click();
+        await throughTheBypass(context);
       });
       await sentence(page, 0, 0);
       await clock(page).hover();
