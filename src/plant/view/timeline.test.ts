@@ -16,9 +16,9 @@ const THREE_HOURS = 3 * 3600;
 const shop = (role: RoleId, area: string, sim = shiftAt(THREE_HOURS)) => timelineOf(sim, role).shops.find(lane => lane.area === area)!;
 
 describe('the shift timeline', () => {
-  // Intent: the plant screen's timeline (the shift swimlanes of plant design C, MEC-90) marks each stop in its shop's
-  // lane from the status it stopped in to the one it ran again from, naming each status it went through once. The
-  // framing station also dressed its weld tips for 25 s at 06:09, a routine that is part of running and no stop.
+  // Intent: the plant screen's shift timeline marks each stop in its shop's lane from the status it stopped in to the
+  // one it ran again from, naming each status it went through once. The framing station also dressed its weld tips
+  // for 25 s at 06:09, a routine that is part of running and no stop.
   it("marks each stop in its shop's lane from when it stopped to when it ran again", () => {
     expect(shop('team-leader', 'body').stops).toEqual([
       {

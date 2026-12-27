@@ -1,6 +1,6 @@
-/* The shift so far laid out against its hours, after the other design's shift swimlanes: a lane per shop marking each
- * stop of one of its stations and each time the whole shop waited on its neighbours, then, for the roles that see
- * them, a lane of work orders from report to close in the steps they took, and a lane of alarms at their times. */
+/* The shift so far laid out against its hours, as swimlanes: a lane per shop marking each stop of one of its stations
+ * and each time the whole shop waited on its neighbours, then, for the roles that see them, a lane of work orders from
+ * report to close in the steps they took, and a lane of alarms at their times. */
 import { sees, STOPPED, stationDef, statusNames, type Alarm, type RoleId, type Simulation, type StationStatus } from '../sim';
 import { listWords } from './levels';
 import { relayOf, type Lane } from './relay';
