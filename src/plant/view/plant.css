@@ -408,3 +408,50 @@
 .plant-repair-signoffs li.is-open { color: var(--plant-muted); }
 .plant-repair-record li { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 8px; padding: 4px 0; border-top: 1px solid var(--plant-line); font-size: 12.5px; }
 .plant-repair-record time { font-variant-numeric: tabular-nums; color: var(--plant-muted); }
+
+/* The shift timeline under every level: a lane per shop, then repairs and alarms, against the shift's hours. The part
+ * of the shift gone by is shaded and the blue line is now; marks sit at their times as percentages of the track. */
+.plant-timeline { flex: none; background: var(--plant-surface); border: 1px solid var(--plant-line); border-radius: 8px; padding: 8px 12px 10px; }
+.plant-timeline-head h2 { font-size: 14px; font-weight: 600; line-height: 1.35; }
+.plant-timeline-head h2 span { margin-left: 6px; font-size: 12.5px; font-weight: 400; }
+.plant-timeline-body { --plant-timeline-names: 11rem; margin-top: 8px; display: grid; grid-template-columns: var(--plant-timeline-names) minmax(0, 1fr); }
+.plant-timeline-lane, .plant-timeline-axis { display: contents; }
+.plant-timeline-name { padding-right: 8px; font-size: 12px; line-height: 1.2; text-align: right; color: var(--plant-ink); align-self: center; }
+.plant-timeline-track {
+  --plant-row-height: 16px;
+  position: relative; min-height: calc(var(--plant-rows, 1) * var(--plant-row-height) + 6px); border-top: 1px solid var(--plant-line);
+  background:
+    linear-gradient(to right, transparent calc(var(--plant-now) - 1px), var(--plant-blue) calc(var(--plant-now) - 1px), var(--plant-blue) calc(var(--plant-now) + 1px), transparent calc(var(--plant-now) + 1px)),
+    repeating-linear-gradient(to right, var(--plant-line) 0 1px, transparent 1px calc(100% / var(--plant-hours))),
+    linear-gradient(to right, #e6edf4 var(--plant-now), transparent var(--plant-now));
+}
+.plant-timeline-lane.is-repairs > * { margin-top: 6px; }
+.plant-timeline-lane.is-repairs .plant-timeline-track { border-top-color: #8b9aab; }
+.plant-timeline-axis ol { border-top: 1px solid var(--plant-line); }
+.plant-timeline-lane.is-repairs .plant-timeline-name, .plant-timeline-lane.is-alarms .plant-timeline-name { font-weight: 600; }
+.plant-timeline-mark, .plant-timeline-wait, .plant-timeline-point { position: absolute; }
+.plant-timeline-mark { top: calc(3px + var(--plant-row, 0) * var(--plant-row-height)); height: calc(var(--plant-row-height) - 3px); min-width: 5px; }
+.plant-timeline-wait { top: 3px; bottom: 3px; min-width: 5px; border: 1.5px dashed #8b9aab; border-radius: 3px; }
+.plant-app .plant-timeline-mark button { display: block; width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 3px; }
+.plant-app .plant-timeline-stop { border: 1.5px solid #8b9aab; background: #eef0f3; }
+.plant-app .plant-timeline-stop.tone-fault { border-color: var(--plant-red); background: var(--plant-red-dim); }
+.plant-app .plant-timeline-stop.tone-safety { border-color: var(--plant-amber); background: var(--plant-amber-dim); }
+.plant-app .plant-timeline-stop:is(.tone-maintenance, .tone-approval) { border-color: var(--plant-blue); background: var(--plant-blue-dim); }
+.plant-app .plant-timeline-stop.tone-quality { border-color: var(--plant-violet); background: var(--plant-violet-dim); }
+.plant-app .plant-timeline-repair { position: relative; overflow: hidden; border: 1px solid #7d8fa1; background: white; }
+.plant-timeline-repair span, .plant-timeline-key span { position: absolute; top: 0; bottom: 0; }
+.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-team-leader,
+.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-supervisor { background: #596a7c; }
+.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-maintenance { background: repeating-linear-gradient(135deg, var(--plant-blue) 0 2px, var(--plant-blue-dim) 2px 5px); }
+.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-operator { background: #c9a227; }
+.plant-timeline :is(.plant-timeline-repair, .plant-timeline-key) .is-current { box-shadow: inset 0 0 0 2px var(--plant-blue); background-color: white; }
+.plant-app .plant-timeline-mark button.is-selected, .plant-app .plant-timeline-point button.is-selected { outline: 2px solid var(--plant-blue); outline-offset: 1px; }
+.plant-timeline-point { top: calc(var(--plant-row, 0) * var(--plant-row-height) + 1px); transform: translateX(-50%); }
+.plant-app .plant-timeline-point button { display: grid; place-items: center; width: 18px; height: 16px; min-height: 0; padding: 0; border: 0; background: none; }
+.plant-timeline-axis ol { position: relative; height: 17px; }
+.plant-timeline-axis li { position: absolute; top: 2px; transform: translateX(-50%); font-size: 11px; color: var(--plant-muted); font-variant-numeric: tabular-nums; }
+.plant-timeline-axis li:first-child { transform: none; }
+.plant-timeline-axis li:last-child { transform: translateX(-100%); }
+.plant-timeline-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; margin-left: 11rem; font-size: 12px; color: var(--plant-muted); }
+.plant-timeline-key li { display: flex; align-items: center; gap: 6px; }
+.plant-timeline-key span { position: relative; display: inline-block; width: 18px; height: 10px; border: 1px solid #7d8fa1; border-radius: 2px; }

@@ -1,12 +1,13 @@
 /* The plant simulation screen: a shift in one plant, run by the person at the screen in one role while the simulated crew plays the rest. A strip across the top says what the view is for,
  * what is going on and the next step; the floor map with its key fills the left; beside it, the steps waiting for
  * someone else, the alarms, the shift so far and the panels the role may see. A picked station opens levels under the
- * plant: its shop's line, its cell and, for a role that sees work orders, the work order at it. */
+ * plant: its shop's line, its cell and, for a role that sees work orders, the work order at it. Under every level the
+ * shift timeline lays the shift so far out against its hours. */
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, Users } from 'lucide-react';
 import { workspaceHref, plantIdOf } from '../../precision/route';
 import { plantById, plants } from '../plants';
-import { personOf, roleNames, sees, type PanelId } from '../sim';
+import { personOf, roleNames, sees, type PanelId, type WorkOrder } from '../sim';
 import { FloorMap } from './FloorMap';
 import { Figures } from './Figures';
 import { Legend } from './Legend';
@@ -18,6 +19,7 @@ import { RepairLevel, repairLevelName } from './RepairLevel';
 import { ShopLevel } from './ShopLevel';
 import { StationPanel } from './StationPanel';
 import { Strip, Waiting } from './Strip';
+import { ShiftTimeline } from './ShiftTimeline';
 import { SPEEDS, usePlant, type Speed } from './usePlant';
 import { clockAt, span } from './words';
 import './plant.css';
@@ -37,6 +39,7 @@ export default function PlantView({ search = window.location.search }: { search?
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('quality');
   const [level, setLevel] = useState<Level>('plant');
+  const [orderPick, setOrderPick] = useState<string | null>(null);
   const panels = useRef<HTMLDivElement>(null);
   const floorArea = useRef<HTMLDivElement>(null);
   const [reveals, setReveals] = useState(0);
@@ -49,19 +52,29 @@ export default function PlantView({ search = window.location.search }: { search?
   };
   const pickOnMap = (station: string) => {
     select(station);
+    setOrderPick(null);
     setReveals(count => count + 1);
   };
   // The shop, the cell and the work order are those of the picked station, so with none picked only the plant is open;
-  // the work order's level shows only to a role that sees work orders, at a station that has had one this shift.
+  // the work order's level shows only to a role that sees work orders, at a station that has had one this shift. It is
+  // the station's latest order, or an earlier one picked on the timeline.
   const picked = selected ? def.stations.find(station => station.id === selected) : undefined;
-  const repairOrder = picked && sees(me.role, 'work-orders') ? repairOrderAt(sim, picked.id) : undefined;
+  const pickedOrder = sim.workOrders.find(order => order.id === orderPick && order.station === picked?.id);
+  const repairOrder = picked && sees(me.role, 'work-orders') ? pickedOrder ?? repairOrderAt(sim, picked.id) : undefined;
   const open: Level = !picked ? 'plant' : level === 'repair' && !repairOrder ? 'cell' : level;
   const openCell = (station: string) => {
     select(station);
+    setOrderPick(null);
     setLevel('cell');
+  };
+  const openOrder = (order: WorkOrder) => {
+    select(order.station);
+    setOrderPick(order.id);
+    setLevel('repair');
   };
   const unpick = () => {
     setSelected(null);
+    setOrderPick(null);
     setLevel('plant');
   };
   // A level opens at its top, wherever the one before it was scrolled to.
@@ -133,6 +146,7 @@ export default function PlantView({ search = window.location.search }: { search?
         {open === 'repair' && repairOrder && <RepairLevel sim={sim} order={repairOrder} person={plant.person} onAct={plant.act} />}
         {(open === 'cell' || open === 'repair') && picked && <CellLevel sim={sim} station={picked.id} person={plant.person} onAct={plant.act} />}
         {(open === 'shop' || open === 'cell') && picked && <ShopLevel sim={sim} role={me.role} area={picked.area} selected={selected} onSelect={openCell} compact={open === 'cell'} />}
+        <ShiftTimeline sim={sim} role={me.role} selected={selected} onStation={pickOnMap} onOrder={openOrder} />
       </div>
       <div className="plant-side">
         <Waiting sim={sim} person={plant.person} onActAs={actAs} />
