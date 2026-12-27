@@ -32,7 +32,7 @@ interface Props {
 }
 
 const SHORT: Readonly<Record<StepId, string>> = {
-  body: 'Body', fitting: 'Fitting', cords: 'Cords', technique: 'Stand', stability: 'Steady', training: 'Learn', controls: 'Safety', donning: 'Put on', summary: 'Result',
+  body: 'Body', fitting: 'Fitting', cords: 'Cords', technique: 'Stand', stability: 'Steady', training: 'Learn', stairs: 'Stairs', controls: 'Safety', donning: 'Put on', summary: 'Result',
 };
 /** The scenario that shows each step on the wearer. */
 const SHOWS: Readonly<Record<StepId, { id: ScenarioId; label: string } | null>> = {
@@ -42,6 +42,7 @@ const SHOWS: Readonly<Record<StepId, { id: ScenarioId; label: string } | null>> 
   technique: { id: 'stand-up', label: 'Show the technique' },
   stability: { id: 'knee-gives', label: 'Show a knee giving way in Steady' },
   training: { id: 'stand-up', label: 'Show standing up' },
+  stairs: { id: 'stairs-up', label: 'Show going up the stairs' },
   controls: { id: 'drill-cord-off', label: 'Show a fault drill' },
   donning: { id: 'hook-on', label: 'Show hooking the cords on' },
   summary: null,

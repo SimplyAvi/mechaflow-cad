@@ -6,17 +6,18 @@ import { digest } from '../../precision/exports';
 import type { Decided, Table, Value } from '../hand/standard';
 import {
   ALL_DAY_KPA, ARMREST_GAP_MM, CABLE_FACTOR, CATCH_BEND, MASS_LIMIT_KG, PRESSURE_KPA, PULL_CAP_N, RISE_TARGET, SEAT_CLEARANCE_MM,
-  SUIT_SIZES, TABLE_KNEE_MM, TRAINING_GAIN, WALK, hipsDesign, type HipsDesign, type Wearer,
+  STAIR_MOMENTS, SUIT_SIZES, TABLE_KNEE_MM, TRAINING_GAIN, WALK, WEAK_KNEE, hipsDesign, type HipsDesign, type Wearer,
 } from './design';
-import { SIT_LEAN } from './rise';
-import { GIVE_WAY_S } from './sim';
+import { LEGS, SIT_LEAN, type Leg, type Move } from './rise';
+import { GIVE_WAY_S, peakEffort, peakPull, type Run } from './sim';
+import { PACE, STAIR, type Way } from './stairs';
 import type { Press } from './scenarios';
 import { HOOK_ROOM_M, type Alert, type AlertId } from './suit';
 
 export type { Value, Decided, Table };
 export const HIPS_STANDARD = { id: 'HU-2', name: 'Hip assist standard', prefix: 'HU2' } as const;
 
-export type StepId = 'body' | 'fitting' | 'cords' | 'technique' | 'stability' | 'training' | 'controls' | 'donning' | 'summary';
+export type StepId = 'body' | 'fitting' | 'cords' | 'technique' | 'stability' | 'training' | 'stairs' | 'controls' | 'donning' | 'summary';
 export interface StepInfo { id: StepId; title: string; aim: string }
 export const STEPS: readonly StepInfo[] = [
   { id: 'body', title: 'Body and strength', aim: 'The wearer as a lifelike simulated body at their height and weight, their strength, and the suit size that fits.' },
@@ -25,6 +26,7 @@ export const STEPS: readonly StepInfo[] = [
   { id: 'technique', title: 'Standing up the natural way', aim: 'The technique the wearer is trained to, chosen from how the joints load, and what standing up and sitting down then ask of them.' },
   { id: 'stability', title: 'Steadying the legs and falls', aim: 'Steady for standing still, a knee giving way, going back to the seat part way up, and falls.' },
   { id: 'training', title: 'Training and weaning', aim: 'What training adds, and the lighter bands the wearer steps down through until they need none.' },
+  { id: 'stairs', title: 'Stairs, and one knee weaker', aim: 'Up and down a stair a foot to each step, each leg worked on its own; and the same wearer with one knee weaker than the other.' },
   { id: 'controls', title: 'Controls, alerts and repairs', aim: 'Who sees and does what, each fault drilled through the monitor, and how each is put right.' },
   { id: 'donning', title: 'Putting it on', aim: 'Putting the suit on and taking it off seated, and the self-check before each use.' },
   { id: 'summary', title: 'Pass or fail and design code', aim: 'Every check in one list, what would make each failure pass, and the design code.' },
@@ -139,6 +141,33 @@ export function phasesOf(d: HipsDesign) {
   const loose = frames.find(f => f.t > most.t && pull(f) <= d.cords.tidyN + 1e-9) ?? frames.at(-1)!;
   return { seatOffS: off, offN: pull(atOff), mostN: pull(most), mostS: most.t, looseS: loose.t };
 }
+
+/** What the stairs ask of each leg and what the cords do there. */
+export function stairsOf(d: HipsDesign) {
+  const kg = d.wearer.massKg;
+  /** Each leg's most extension moment at a joint in a movement, N·m a kilogram of the wearer. */
+  const mostOf = (move: Move, joint: 'kneeMoment' | 'hipMoment' | 'ankleMoment') => LEGS.map(i => Math.max(...move.samples.map(s => s.legs[i][joint])) / kg) as [number, number];
+  const ways = (['up', 'down'] as const).map(way => {
+    const { run, bare } = d.stairs[way];
+    const frames = run.frames;
+    // With its foot down a cord helps its leg straighten; with it in the air it holds back the swinging leg's hip and knee.
+    const most = (down: boolean, of: (f: Run['frames'][number], i: Leg) => number) => Math.max(0, ...frames.flatMap(f => LEGS.filter(i => f.sample.legs[i].grounded === down).map(i => of(f, i))));
+    return {
+      way, bare: { knee: mostOf(bare, 'kneeMoment'), hip: mostOf(bare, 'hipMoment'), ankle: mostOf(bare, 'ankleMoment') }, measured: STAIR_MOMENTS[way],
+      down: { pull: most(true, (f, i) => f.tension[i]), knee: most(true, (f, i) => f.assist.knee[i]) },
+      air: { pull: most(false, (f, i) => f.tension[i]), hip: most(false, (f, i) => f.assist.hip[i]) },
+    };
+  });
+  // Each joint's model moment over older adults', at its most of either leg.
+  const ratios = ways.flatMap(w => (['knee', 'hip', 'ankle'] as const).map(j => Math.max(...w.bare[j]) / w.measured[j]));
+  return { ways, ratios: { least: Math.min(...ratios), most: Math.max(...ratios) } };
+}
+
+/** Every run on the stairs, and which they are. */
+const stairRuns = (d: HipsDesign): [string, Run][] => [
+  ['going up', d.stairs.up.run], ['going down', d.stairs.down.run],
+  ['going up with the left knee weaker', d.weak.stairs.up.run], ['going down with the left knee weaker', d.weak.stairs.down.run],
+];
 
 type Made = Pick<StepDesign, 'decided' | 'tables' | 'why'>;
 
@@ -323,6 +352,63 @@ function madeFor(id: StepId, d: HipsDesign): Made {
         `A healthy older adult uses ${pct(RISE_TARGET.knee)} of their knee strength and ${pct(RISE_TARGET.hip)} of their hip strength to stand up (Samuel et al. 2013). The clinician steps the wearer down to a lighter band while they stay within it.`,
       ],
     };
+    case 'stairs': {
+      const st = stairsOf(d), [up, down] = st.ways, weak = d.weak, kg = wearer.massKg;
+      const perKg = (value: number) => value.toFixed(2);
+      const side = (i: Leg) => i === 0 ? 'left' : 'right';
+      const shares = (run: Run) => [peakEffort(run, 'knee', 0), peakEffort(run, 'knee', 1), peakEffort(run, 'hip', 0), peakEffort(run, 'hip', 1)].map(x => text(pct(x)));
+      const muscles = (run: Run) => (['knee', 'hip'] as const).flatMap(j => LEGS.map(i => text(perKg(Math.max(...run.frames.map(f => f.sample.legs[i][`${j}Moment`] - f.assist[j][i])) / kg))));
+      const shifted = { knee: peakEffort(weak.shifted, 'knee', 0), right: peakEffort(weak.shifted, 'knee', 1) };
+      const hardest = Math.max(peakEffort(weak.shifted, 'knee'), peakEffort(weak.shifted, 'hip'));
+      const knee = d.strength.knee[0] / kg;
+      return {
+        decided: [
+          { label: 'The stair', value: text(`${STAIR.rises} rises of ${Math.round(STAIR.rise * 1000)} mm, ${Math.round(STAIR.going * 1000)} mm deep, no handrail: the stair Hood (2012) measured older adults on`) },
+          { label: 'The pace', value: text(`A stride every ${PACE.up.cycle} s going up and ${PACE.down.cycle} s going down, as those older adults went`) },
+          { label: 'The cords on the stairs', value: text(`At most ${n(Math.max(up!.down.pull, down!.down.pull))} with the foot down, and ${n(Math.max(up!.air.pull, down!.air.pull))} with it in the air`) },
+          { label: 'The left knee weaker, standing up', value: text(`${pct(shifted.knee)} of the left knee’s strength and ${pct(shifted.right)} of the right’s, with ${pct(weak.share)} of the weight on the left foot`) },
+        ],
+        tables: [
+          {
+            caption: 'Each leg’s most moment on the stairs without the suit, N·m a kilogram, beside older adults’ on the same stair (Hood 2012)',
+            columns: ['Knee', 'Hip', 'Ankle'],
+            rows: st.ways.flatMap(w => [
+              ...LEGS.map(i => ({ label: `Going ${w.way}, the ${side(i)} leg`, cells: [text(perKg(w.bare.knee[i])), text(perKg(w.bare.hip[i])), text(perKg(w.bare.ankle[i]))] })),
+              { label: `Going ${w.way}, older adults`, cells: [text(perKg(w.measured.knee)), text(perKg(w.measured.hip)), text(perKg(w.measured.ankle))] },
+            ]),
+          },
+          {
+            caption: 'Each cord on the stairs: helping its leg with the foot down, holding it back with the foot in the air',
+            columns: ['Foot down, most pull', 'Help at the knee', 'Foot in the air, most pull', 'Holding back the hip'],
+            rows: st.ways.map(w => ({ label: `Going ${w.way}`, cells: [text(n(w.down.pull)), text(nm(w.down.knee)), text(n(w.air.pull)), text(nm(w.air.hip))] })),
+          },
+          {
+            caption: `With the left knee at ${pct(WEAK_KNEE.strength)} of the right’s strength: the most of each joint’s strength used standing up with the suit`,
+            columns: ['Left knee', 'Right knee', 'Left hip', 'Right hip'],
+            rows: [
+              { label: 'The weight even on both feet', cells: shares(weak.even) },
+              { label: `${pct(weak.share)} of the weight on the left foot`, cells: shares(weak.shifted) },
+            ],
+          },
+          {
+            caption: 'With the left knee weaker, both feet to each step: each leg’s most moment of its own muscles with the suit, N·m a kilogram',
+            columns: ['Left knee', 'Right knee', 'Left hip', 'Right hip'],
+            rows: (['up', 'down'] as Way[]).map(way => ({ label: `Going ${way}, the ${side(weak.stairs[way].lead)} leg first`, cells: muscles(weak.stairs[way].run) })),
+          },
+        ],
+        why: [
+          'Each leg is worked on its own, from its own share of the floor’s push through its own foot, shank and thigh. On the stairs the leg that stands carries the body while the other swings, so the two legs’ moments differ at each moment.',
+          `The model’s moments run ${st.ratios.least.toFixed(1)} to ${st.ratios.most.toFixed(1)} times older adults’ on the same stair. Its body is lower than a person’s as each foot lands, so the knee that takes the weight bends further. The stairs are shown by each leg’s moments, not judged by the share of strength they use.`,
+          `Older adults make ${perKg(STAIR_MOMENTS.up.knee)} N·m a kilogram at the knee going up this stair (Hood 2012), more than the ${perKg(knee)} this wearer’s knees have.`,
+          `The cords are loose for walking, and a step bends the legs only a little past it. They pull most on the swinging leg, whose hip and knee bend furthest: up to ${n(Math.max(up!.air.pull, down!.air.pull))}, holding back its hip by ${nm(Math.max(up!.air.hip, down!.air.hip))}. With the foot down they help the knee at most ${nm(Math.max(up!.down.knee, down!.down.knee))}.`,
+          `A wearer whose left knee has ${pct(WEAK_KNEE.strength)} of the right’s strength puts less weight on the left foot standing up, as people do a month after a knee replacement (Christiansen et al. 2013). That lowers the left knee’s share of its strength from ${pct(peakEffort(weak.even, 'knee', 0))} to ${pct(shifted.knee)} and raises the right’s.`,
+          hardest > 1
+            ? `Even so, the joint that works hardest needs ${pct(hardest)} of its strength: this fitting does not let such a wearer stand up by themselves.`
+            : `With that, every joint stays within its strength: ${pct(hardest)} at the hardest-working.`,
+          'On the stairs the wearer goes both feet to each step, up with the stronger leg first and down with the weaker first, so the stronger leg lifts and lowers the body (Merck Manual Professional Version).',
+        ],
+      };
+    }
     case 'controls': return {
       decided: [{ label: 'The wearer’s controls', value: text('A Rise–Steady slide and a pull-tab beside each hip; nothing else to press') }],
       tables: [
@@ -421,6 +507,14 @@ function checksOf(d: HipsDesign): HipsCheck[] {
   add('training', 'weaned', 'After training, standing up without the suit', efforts.weaned.knee <= 1 && efforts.weaned.hip <= 1,
     `${pct(efforts.weaned.knee)} at the knee and ${pct(efforts.weaned.hip)} at the hip, with the technique and no suit.`,
     'Within the strength they have after training, so the wearer can get up by themselves.', 'Longer training.');
+
+  const quietRuns = [...stairRuns(d), ['standing up with the left knee weaker', d.weak.shifted] as [string, Run]].filter(([, run]) => run.alerts.length > 0);
+  add('stairs', 'stairs-quiet', 'The stairs raise no alert', quietRuns.length === 0,
+    quietRuns.length ? quietRuns.map(([name, run]) => `${name[0]!.toUpperCase()}${name.slice(1)} raised ${run.alerts.map(x => x.id).join(', ')}.`).join(' ') : 'The monitor stays quiet going up and down, and with the left knee weaker standing up and on the stairs.',
+    'A knee bends fast at every step. An overseer called for nothing learns to stop coming.', 'Change the monitor’s give-way rule.');
+  const stairPull = Math.max(...stairRuns(d).map(([, run]) => peakPull(run)));
+  add('stairs', 'stairs-links', 'The links stay closed on the stairs', stairPull < cords.breakN,
+    `${n(stairPull)} at most, under the harness link’s ${n(cords.breakN)}.`, 'A link that opened on a step would leave its cord loose for the rest of the stair.', 'More slack, or a softer band.');
 
   for (const x of d.drills) add('controls', `drill-${x.id}`, x.label, x.pass,
     `${x.injected} ${x.raisedS !== null ? `The monitor raised it at ${x.raisedS.toFixed(2)} s.` : 'The monitor raised nothing.'}`, x.expected, 'Change the monitor or the cords until the drill gives what is expected.');
