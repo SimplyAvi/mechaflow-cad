@@ -146,7 +146,7 @@ const massRollUp: Step = {
   title: 'The mass of a modeled part counts against the budget as soon as it is placed',
   run: async (context) => {
     const { page, expect } = context;
-    // 2000 × 1000 × 300 mm of aluminum at 2700 kg/m³ is 1620 kg.
+    // 2000 × 1000 × 300 mm of aluminum at 2700 kg/m³ is 1620 kg: a slab heavy enough to break the budget on its own.
     const slab = 'Chassis billet';
     await shared.openWorkspace(context);
     await shared.modelLink(context, { name: slab, size: [2000, 1000, 300] });
@@ -221,7 +221,7 @@ const report: Step = {
   },
 };
 
-/* What the plan still has to build before a car's parts can be taken further. */
+/* Taking a car's parts further: solving them, choosing how to make them and who can. */
 
 const solverResult: Step = {
   id: 'car.solver-result',
@@ -319,6 +319,9 @@ const openEngineView = async (context: StepContext, view: EngineView): Promise<L
   await context.expect(engineView(lab, view)).toHaveAttribute('aria-selected', 'true');
   return lab;
 };
+/** How long a card that needs the engine's map is waited for, in ms. The map is seconds of the page's own work, and how
+ * many depends on the machine, where any other wait is given 10 s. */
+const MAP_WAIT_MS = 30_000;
 const simulated = async ({ expect }: StepContext, card: Locator): Promise<void> => {
   await expect(card.getByText('simulated', { exact: true })).toBeVisible();
 };
@@ -578,7 +581,7 @@ const engineSimulation: Step = {
     const curves = lab.getByRole('region', { name: 'Full-load torque and power', exact: true });
     const map = lab.getByRole('region', { name: 'Efficiency map', exact: true });
     // The engine is simulated when the step opens; the cards take the progress bar's place once every speed is in.
-    await expect(map).toBeVisible({ timeout: 30_000 });
+    await expect(map).toBeVisible({ timeout: MAP_WAIT_MS });
     await simulated(context, curves);
     await simulated(context, map);
 
@@ -632,6 +635,7 @@ const engineSimulation: Step = {
     expect(rowOf(await fromKeyboard(750)).rpm).toBe(750);
     const chart = (await torqueChart.boundingBox())!;
     await torqueChart.hover({ position: { x: chart.width / 2, y: chart.height / 2 } });
+    await expect(speedToRead).not.toHaveAttribute('aria-valuetext', '750 rpm');
     const pointedMiddle = await read();
     // Halfway across the chart is halfway between idle and the redline.
     expect(rowOf(pointedMiddle).rpm).toBeGreaterThan(3000);
@@ -639,6 +643,7 @@ const engineSimulation: Step = {
     expect(await fromKeyboard(rowOf(pointedMiddle).rpm)).toEqual(pointedMiddle);
     // The right-hand edge of the chart is the redline, and neither the pointer nor the keyboard reads past it.
     await torqueChart.hover({ position: { x: chart.width - 16, y: chart.height / 2 } });
+    await expect(speedToRead).toHaveAttribute('aria-valuetext', '6,500 rpm');
     const pointedRedline = await read();
     expect(rowOf(pointedRedline).rpm).toBe(6500);
     expect(await fromKeyboard(6500)).toEqual(pointedRedline);
@@ -910,6 +915,7 @@ const dragBuildUp: Step = {
     await page.mouse.move(tip.x, tip.y);
     await page.mouse.down();
     await page.mouse.move(tip.x, tip.y - 10, { steps: 3 });
+    await expect(spoiler).toHaveAttribute('aria-valuetext', /^tilted up \d+° from the line of the roof$/);
     const partWay = numberIn((await car())['Drag coefficient']);
     expect(partWay).toBeGreaterThan(0.304);
     expect(partWay).toBeLessThan(0.341);
@@ -936,20 +942,22 @@ const topSpeed: Step = {
     const reading = (lab: Locator): Promise<Record<string, string>> => figuresIn(gearCard(lab).locator('dl[aria-label="Top speed and 6th gear"]'));
 
     // In US customary first, on a page that has simulated nothing yet: the drag build-up needs no engine and is there at
-    // once, while each gear's power waits for the engine's simulation and says how far it has come.
+    // once, while each gear's power waits for the engine's simulation and says how far it has come. Nothing is simulated
+    // before the step is first opened, so the progress is on the page from that press until the map is in.
     await startCar(context);
     const system = page.getByRole('combobox', { name: 'Unit system' });
     await system.selectOption({ label: 'US customary' });
     const inUs = await openDragStep(context);
     await expect(dragCard(inUs)).toBeVisible();
     await expect(inUs.getByRole('progressbar', { name: 'Engine speeds simulated' })).toBeVisible();
-    await expect(gearCard(inUs)).toBeVisible({ timeout: 30_000 });
+    await expect(gearCard(inUs)).toBeVisible({ timeout: MAP_WAIT_MS });
     const us = await reading(inUs);
     expect(Object.keys(us)).toEqual(['Top speed', '6th gear ratio', 'Top speed in 6th', 'Engine speed at 60 mph in 6th', 'Engine speed at 75 mph in 6th', '0 to 60 mph']);
     expect(us['Top speed']).toMatch(/^\d+ mph in 5th$/);
     // 60 mph is 26.82 m/s: × 0.69 × 4.06 over the tire's 0.31 m is 242.4 rad/s, 2,315 rpm.
     expect(Math.abs(numberIn(us['Engine speed at 60 mph in 6th']) - 2314.7)).toBeLessThanOrEqual(1);
-    expect(us['0 to 60 mph']).toMatch(/^\d+\.\d s$/);
+    // 60 mph is 3.44 km/h short of 100 km/h, which 3rd takes 0.6 s over: 10.6 s where 100 km/h takes 11.2 s.
+    expect(us['0 to 60 mph']).toBe('10.6 s');
     await inUs.getByRole('button', { name: 'Close car lab' }).click();
     await system.selectOption({ label: 'Metric' });
     await expect(system).toHaveValue('metric');
@@ -1000,10 +1008,10 @@ const topSpeed: Step = {
     expect(Math.abs(numberIn(start['Top speed in 6th']) - table[5].top)).toBeLessThanOrEqual(0.55);
     expect(start['Engine speed at 100 km/h in 6th']).toBe('2,397 rpm');
     expect(Math.abs(numberIn(start['Engine speed at 120 km/h in 6th']) - 2876.5)).toBeLessThanOrEqual(1);
-    // From rest, 2nd runs out at 91 km/h, so 100 km/h comes in 3rd; 60 mph is 96.6 km/h and comes sooner.
-    expect(start['0 to 100 km/h']).toMatch(/^\d+\.\d s$/);
+    // From rest, 2nd runs out at 91 km/h, so 100 km/h comes in 3rd: 2.36 s slipping the clutch at the grip limit, 1.15 s
+    // more in 1st, 5.07 s in 2nd, 1.60 s in 3rd and two half-second gear changes come to 11.2 s.
+    expect(start['0 to 100 km/h']).toBe('11.2 s');
     await expect(gears.locator('dl[aria-label="Top speed and 6th gear"]')).toContainText('through 1st, 2nd and 3rd');
-    expect(numberIn(us['0 to 60 mph'])).toBeLessThan(numberIn(start['0 to 100 km/h']));
 
     // Regearing 6th from the keyboard, between the tallest the chart holds and a step under 5th's 0.84. A taller 6th
     // turns the engine slower at the same speed, in proportion: 2,876.5 × 0.60 / 0.69 = 2,501 rpm at 120 km/h.
@@ -1046,7 +1054,6 @@ const topSpeed: Step = {
     await page.mouse.up();
     expect(await reading(lab)).toEqual(short);
 
-    // The step leads on to the next one.
     await lab.getByRole('button', { name: 'Next: Fuel on drive cycles' }).click();
     await expect(carLabStep(lab, 'Fuel on drive cycles')).toHaveAttribute('aria-current', 'step');
     await lab.getByRole('button', { name: 'Close car lab' }).click();
