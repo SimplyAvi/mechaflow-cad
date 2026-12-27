@@ -28,6 +28,14 @@ export interface BodyManifest {
   groups: { name: GroupName; parent: GroupName | null; pivot: Vec3; tip: Vec3; massShare: number; centre: Vec3; gyrationMm: number }[];
   sections: Record<'chest' | 'belt' | 'thigh' | 'shank', SkinSection>;
   behindHipMm: number; besideHipMm: number; frontOfKneeMm: number; besideKneeMm: number; belowHipMm: number;
+  /** Each arm of the mesh: a tape measure round the upper arm half way down it and round the forearm where it is biggest;
+   * the hand's length from the wrist joint to `fingertip`, the far end of the middle finger's skin, and its breadth across
+   * the four fingers' knuckles; and the index and little fingers' knuckles, which say where the thumb's side of the hand
+   * faces. */
+  arms: Record<Side, { upperArmGirthMm: number; forearmGirthMm: number; handLengthMm: number; handBreadthMm: number; fingertip: Vec3; indexKnuckle: Vec3; littleKnuckle: Vec3 }>;
+  /** The top of the head, and the lowest point of each sole. */
+  crown: Vec3;
+  soles: Record<Side, Vec3>;
   skin: { vertexCount: number; indexCount: number; layout: Record<'positions' | 'groups' | 'weights' | 'indices', Layout> };
 }
 export const BODY = manifestJson as unknown as BodyManifest;
