@@ -13,36 +13,15 @@ import type { SceneEvents } from './SceneController';
 import { SavedDocuments } from './savedDocuments';
 
 const spies = vi.hoisted(() => ({ events: null as unknown, setJoint: vi.fn(), setSelected: vi.fn(), setCenterOfMass: vi.fn(), setGraspPoint: vi.fn(), setPoses: vi.fn(), setGlyphs: vi.fn(), setRelations: vi.fn() }));
-vi.mock('./SceneController', () => ({ SceneController: class {
-  constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
-  setSelected = spies.setSelected;
-  setJoint = spies.setJoint;
-  setCenterOfMass = spies.setCenterOfMass;
-  setGraspPoint = spies.setGraspPoint;
-  setResult() {}
-  setStudyMarks() {}
-  setPoses = spies.setPoses;
-  setGhosts() {}
-  setWiring() {}
-  setParts() {}
-  setPicking() {}
-  setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} setHips() {} aimClient() { return null; }
-  setPinning() {} setPin() {}
-  setView() {}
-  setDimensions() {}
-  setSketch() {}
-  setSketchLabels() {}
-  setRevolve() {}
-  setGlyphs = spies.setGlyphs;
-  setRelations = spies.setRelations;
-  setFilter() {}
-  setExploded() {}
-  fit() {}
-  reveal() {}
-  uncover() {}
-  pin() { return () => {}; }
-  dispose() {}
-} }));
+vi.mock('./SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({
+  setSelected: spies.setSelected,
+  setJoint: spies.setJoint,
+  setCenterOfMass: spies.setCenterOfMass,
+  setGraspPoint: spies.setGraspPoint,
+  setPoses: spies.setPoses,
+  setGlyphs: spies.setGlyphs,
+  setRelations: spies.setRelations,
+}, events => { spies.events = events; }) }));
 
 const events = () => spies.events as Required<SceneEvents>;
 const commands = () => within(screen.getByRole('toolbar', { name: 'CAD commands' }));

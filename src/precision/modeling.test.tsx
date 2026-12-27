@@ -14,36 +14,21 @@ const spies = vi.hoisted(() => ({
   events: null as unknown,
   setParts: vi.fn(), setView: vi.fn(), setSelected: vi.fn(), setDimensions: vi.fn(), setSketch: vi.fn(), setSketchLabels: vi.fn(), setRevolve: vi.fn(), setGlyphs: vi.fn(), setRelations: vi.fn(), setPicking: vi.fn(), reveal: vi.fn(),
 }));
-vi.mock('./SceneController', () => ({ SceneController: class {
-  constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
-  setGhosts() {}
-  setWiring() {}
-  setParts = spies.setParts;
-  setView = spies.setView;
-  setSelected = spies.setSelected;
-  setDimensions = spies.setDimensions;
-  setSketch = spies.setSketch;
-  setFilter() {}
-  setSketchLabels = spies.setSketchLabels;
-    setRevolve = spies.setRevolve;
-  setGlyphs = spies.setGlyphs;
-  setRelations = spies.setRelations;
-  setPicking = spies.setPicking;
-  fit() {}
-  reveal = spies.reveal;
-  setExploded() {}
-  setPoses() {}
-  setJoint() {}
-  setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} setHips() {} aimClient() { return null; }
-  setPinning() {} setPin() {}
-  setCenterOfMass() {} setGraspPoint() {}
-  setResult() {}
-  setStudyMarks() {}
-  pin() { return () => {}; }
+vi.mock('./SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({
+  setParts: spies.setParts,
+  setView: spies.setView,
+  setSelected: spies.setSelected,
+  setDimensions: spies.setDimensions,
+  setSketch: spies.setSketch,
+  setSketchLabels: spies.setSketchLabels,
+  setRevolve: spies.setRevolve,
+  setGlyphs: spies.setGlyphs,
+  setRelations: spies.setRelations,
+  setPicking: spies.setPicking,
+  reveal: spies.reveal,
   /** Seen from the side, with Z up the screen at ten pixels to the millimetre. */
-  project([x, , z]: [number, number, number]) { return { x: x * 10, y: -z * 10 }; }
-  dispose() {}
-} }));
+  project: ([x, , z]: [number, number, number]) => ({ x: x * 10, y: -z * 10 }),
+}, events => { spies.events = events; }) }));
 
 const events = () => spies.events as Required<SceneEvents>;
 const sketchShown = () => spies.setSketch.mock.lastCall![0] as SketchPresentation;

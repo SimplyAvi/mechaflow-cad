@@ -13,12 +13,7 @@ import { newAssembly, referenceTo } from './documents';
 import PrecisionWorkspace from './PrecisionWorkspace';
 import { SavedDocuments } from './savedDocuments';
 
-vi.mock('./SceneController', () => ({ SceneController: class {
-  setFit() {} frameRegion() {} setSelected() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setGhosts() {} setWiring() {} setParts() {} setPicking() {}
-  setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} setHips() {} aimClient() { return null; } setPinning() {} setPin() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {} setFilter() {} setExploded() {}
-  fit() {} reveal() {} uncover() {} dispose() {}
-  pin() { return () => {}; }
-} }));
+vi.mock('./SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({}) }));
 
 const commands = () => within(screen.getByRole('toolbar', { name: 'CAD commands' }));
 const command = (name: string) => fireEvent.click(commands().getByRole('button', { name: new RegExp(`^${name}\\b`) }));

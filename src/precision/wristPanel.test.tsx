@@ -13,15 +13,11 @@ import { SavedDocuments } from './savedDocuments';
 import { dropOnto, type Target } from './snap';
 
 const spies = vi.hoisted(() => ({ events: null as unknown, setSelected: vi.fn(), drawn: vi.fn() }));
-vi.mock('./SceneController', () => ({ SceneController: class {
-  constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
-  setSelected = spies.setSelected;
-  setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses = spies.drawn;
-  setGhosts() {} setWiring() {} setParts = spies.drawn; setPicking() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {}
-  floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} setHips() {} aimClient() { return null; } setPinning() {} setPin() {}
-  setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {}
-  setFilter() {} setExploded() {} fit() {} reveal() {} uncover() {} pin() { return () => {}; } dispose() {}
-} }));
+vi.mock('./SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({
+  setSelected: spies.setSelected,
+  setPoses: spies.drawn,
+  setParts: spies.drawn,
+}, events => { spies.events = events; }) }));
 
 const commands = () => within(screen.getByRole('toolbar', { name: 'CAD commands' }));
 const open = () => fireEvent.click(commands().getByRole('button', { name: 'Wrist control' }));

@@ -15,14 +15,10 @@ import PrecisionWorkspace from './PrecisionWorkspace';
 import { SavedDocuments } from './savedDocuments';
 
 const spies = vi.hoisted(() => ({ setFit: vi.fn(), frameRegion: vi.fn(), saved: vi.fn() }));
-vi.mock('./SceneController', () => ({ SceneController: class {
-  setFit = spies.setFit;
-  frameRegion = spies.frameRegion;
-  setSelected() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setGhosts() {} setWiring() {} setParts() {} setPicking() {}
-  setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} setHips() {} aimClient() { return null; } setPinning() {} setPin() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {} setFilter() {} setExploded() {}
-  fit() {} reveal() {} uncover() {} dispose() {}
-  pin() { return () => {}; }
-} }));
+vi.mock('./SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({
+  setFit: spies.setFit,
+  frameRegion: spies.frameRegion,
+}) }));
 vi.mock('../print/saveFile', () => ({
   saveFile: async (name: string, bytes: Uint8Array) => { spies.saved(name, new TextDecoder().decode(bytes.slice(0, 40))); return `Downloaded ${name}`; },
 }));

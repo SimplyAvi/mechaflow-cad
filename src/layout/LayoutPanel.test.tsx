@@ -19,11 +19,10 @@ import type { LayoutSession } from './useLayout';
 
 const camera = vi.hoisted(() => ({ setView: vi.fn() }));
 const scene = vi.hoisted(() => ({ events: null as unknown, setLayout: vi.fn() }));
-vi.mock('../precision/SceneController', () => ({ SceneController: class {
-  setView = camera.setView;
-  setLayout = scene.setLayout; setMeasure() {} setHand() {} setHips() {}
-  constructor(_canvas: HTMLCanvasElement, events: unknown) { scene.events = events; return new Proxy(this, { get: (target, name) => name in target ? Reflect.get(target, name) : () => undefined }); }
-} }));
+vi.mock('../precision/SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({
+  setView: camera.setView,
+  setLayout: scene.setLayout,
+}, events => { scene.events = events; }) }));
 
 const panel = () => screen.getByRole('complementary', { name: 'Layout' });
 const press = (name: string | RegExp, scope: HTMLElement = panel()) => fireEvent.click(within(scope).getByRole('button', { name }));

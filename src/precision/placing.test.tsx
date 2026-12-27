@@ -13,13 +13,15 @@ import type { LayoutMode, SceneEvents } from './SceneController';
 import { fitTargets, type Target } from './snap';
 
 const spies = vi.hoisted(() => ({ events: null as unknown, fail: false, setParts: vi.fn(), setPoses: vi.fn(), setPlacing: vi.fn(), setLayout: vi.fn(), setFloorPlacing: vi.fn(), setMatePicking: vi.fn(), aimClient: vi.fn() }));
-vi.mock('./SceneController', () => ({ SceneController: class {
-  constructor(_canvas: HTMLCanvasElement, events: unknown) { if (spies.fail) throw Error('WebGL'); spies.events = events; }
-  setParts = spies.setParts; setPoses = spies.setPoses; setPlacing = spies.setPlacing; setLayout = spies.setLayout; setFloorPlacing = spies.setFloorPlacing; setMeasure() {} setHand() {} setHips() {} aimClient = spies.aimClient;
-  setSelected() {} setGhosts() {} setMatePicking = spies.setMatePicking; setPinning() {} setPin() {} setJoint() {} setCenterOfMass() {} setGraspPoint() {} setResult() {}
-  setStudyMarks() {} setWiring() {} setPicking() {} setView() {} setDimensions() {} setSketch() {} setSketchLabels() {} setRevolve() {} setGlyphs() {} setRelations() {}
-  setFilter() {} setExploded() {} fit() {} showArea() {} reveal() {} uncover() {} dispose() {}
-} }));
+vi.mock('./SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({
+  setParts: spies.setParts,
+  setPoses: spies.setPoses,
+  setPlacing: spies.setPlacing,
+  setLayout: spies.setLayout,
+  setFloorPlacing: spies.setFloorPlacing,
+  aimClient: spies.aimClient,
+  setMatePicking: spies.setMatePicking,
+}, events => { if (spies.fail) throw Error('WebGL'); spies.events = events; }) }));
 
 const events = () => spies.events as Required<SceneEvents>;
 const commands = () => within(screen.getByRole('toolbar', { name: 'CAD commands' }));

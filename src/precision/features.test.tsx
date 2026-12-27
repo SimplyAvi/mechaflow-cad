@@ -14,34 +14,13 @@ import { holesOf } from '../library/fasteners';
 import { addPoint, fill } from '../test/workspaceSteps';
 
 const spies = vi.hoisted(() => ({ events: null as unknown, setParts: vi.fn(), setPicking: vi.fn(), fit: vi.fn() }));
-vi.mock('./SceneController', () => ({ SceneController: class {
-  constructor(_canvas: HTMLCanvasElement, events: unknown) { spies.events = events; }
-  setGhosts() {}
-  setWiring() {}
-  setParts = spies.setParts;
-  setPicking = spies.setPicking;
-  setPoses() {}
-  setJoint() {}
-  setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} setHips() {} aimClient() { return null; }
-  setPinning() {} setPin() {}
-  setCenterOfMass() {} setGraspPoint() {}
-  setResult() {}
-  setStudyMarks() {}
-  reveal() {}
-  setView() {}
-  setSelected() {}
-  setDimensions() {}
-  setSketch() {}
-  setSketchLabels() {}
-  setRevolve() {} setGlyphs() {} setRelations() {}
-  setFilter() {}
-  fit = spies.fit;
-  setExploded() {}
-  pin() { return () => {}; }
+vi.mock('./SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({
+  setParts: spies.setParts,
+  setPicking: spies.setPicking,
+  fit: spies.fit,
   /** Looking straight down on the plate's top face, a pixel to the millimetre. */
-  onPlane({ x, y }: { x: number; y: number }) { return [x, y, 10]; }
-  dispose() {}
-} }));
+  onPlane: ({ x, y }: { x: number; y: number }) => [x, y, 10],
+}, events => { spies.events = events; }) }));
 
 const events = () => spies.events as Required<SceneEvents>;
 const commands = () => within(screen.getByRole('toolbar', { name: 'CAD commands' }));

@@ -14,12 +14,9 @@ import type { MeasureView } from './view';
 import { WORN_NOTE } from './worn';
 
 const scene = vi.hoisted(() => ({ view: null as unknown }));
-vi.mock('../precision/SceneController', () => ({ SceneController: class {
-  setParts() {} setView() {} setSelected() {} setDimensions() {} setSketch() {} setFilter() {} setSketchLabels() {} setGlyphs() {}
-  setPicking() {} setPoses() {} setGhosts() {} setJoint() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} showArea() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {}
-  setResult() {} setStudyMarks() {} setWiring() {} setRelations() {} setRevolve() {} reveal() {} setExploded() {} fit() {} dispose() {}
-  setMeasure(view: unknown) { scene.view = view; } setHand() {} setHips() {}
-} }));
+vi.mock('../precision/SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({
+  setMeasure: (view: unknown) => { scene.view = view; },
+}) }));
 
 const drawn = () => scene.view as MeasureView | null;
 const slicer: SlicerApi = {

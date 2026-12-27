@@ -20,11 +20,7 @@ import { insertComponent } from './placeSources';
 import { addPoint } from '../test/workspaceSteps';
 import { extruded } from '../test/drawingParts';
 
-vi.mock('./SceneController', () => ({ SceneController: class {
-  setSelected() {} setJoint() {} setMatePicking() {} setPlacing() {} setFloorPlacing() {} floorAt() { return null; } setLayout() {} setMeasure() {} setHand() {} setHips() {} aimClient() { return null; } setPinning() {} setPin() {} setCenterOfMass() {} setGraspPoint() {} setResult() {} setStudyMarks() {} setPoses() {} setParts() {} setPicking() {} setView() {}
-  setDimensions() {} setSketch() {} setSketchLabels() {} setFilter() {} setRevolve() {} setGlyphs() {} setRelations() {} setGhosts() {} setWiring() {} setExploded() {} fit() {} reveal() {} uncover() {} dispose() {}
-  pin() { return () => {}; }
-} }));
+vi.mock('./SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({}) }));
 
 const design = (): AssemblyDocument => {
   const brief = buildBrief({ statement: 'A robot gripper', domain: { id: 'hand', chosen: true }, kind: { id: 'robot', chosen: true }, entries: {} });
