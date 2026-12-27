@@ -46,6 +46,8 @@ TEST_FAILED = (
     re.compile(r"^\s*(FAIL|×)\s+\S"),
 )
 RUNNER_LOST = re.compile(r"lost communication with the server|received a shutdown signal|not acquired by Runner")
+# GitHub never gave the job a runner: it cancels a queued job it could not place after about 15 minutes.
+NOT_ACQUIRED = "not acquired by Runner"
 # Steps that fetch things and run none of the repository's code.
 SETUP_STEP = re.compile(r"^(Set up|Install|Check out|Post )")
 NETWORK_FAULT = re.compile(
@@ -179,7 +181,8 @@ def retry_reason(headline: str, stopped: Step | None, lines: list[str], messages
     return None
 
 
-def explain(job: dict, annotations: list[str], log: str) -> Verdict:
+def explain(job: dict, annotations: list[str], log: str, notices: list[str] | None = None) -> Verdict:
+    """`annotations` are GitHub's failure messages for the job; `notices` its notices, read only when it got no runner."""
     steps = read_steps(job)
     name, conclusion = job["name"], job.get("conclusion") or "unfinished"
     verdict = Verdict(name, conclusion, "Passed.", steps=steps, url=job.get("html_url", ""))
@@ -202,6 +205,15 @@ def explain(job: dict, annotations: list[str], log: str) -> Verdict:
     if SUPERSEDED in messages:
         verdict.headline = f"Replaced by a newer push, not a failure. It was stopped in {where}."
         verdict.detail.append("`cancel-in-progress` ends a run when the same branch gets a new commit. Read the newer run.")
+        return verdict
+    if NOT_ACQUIRED in messages and not any(step.started_at for step in steps):
+        label = " or ".join(job.get("labels") or []) or "suitable"
+        waited = ""
+        if job.get("created_at") and job.get("completed_at"):
+            waited = f" after {duration(int((parse_time(job['completed_at']) - parse_time(job['created_at'])).total_seconds()))}"
+        verdict.headline = f"GitHub gave it no {label} runner and cancelled it{waited} in the queue. Nothing in it ran."
+        verdict.detail.extend([*annotations, *(notices or []), "Nothing in the repository failed. Re-run it later."])
+        verdict.retry_reason = f"GitHub had no {label} runner free."
         return verdict
     if job_timeout:
         verdict.headline = f"Hit the job's {job_timeout['limit']} time limit while running {where}."
@@ -377,12 +389,14 @@ def explain_attempt(attempt: int) -> list[Verdict]:
     verdicts = []
     for job in finished_jobs(attempt):
         annotations: list[str] = []
+        notices: list[str] = []
         log = ""
         if job.get("conclusion") not in ("success", "skipped"):
-            raw = try_github(f"/check-runs/{job['id']}/annotations", b"[]")
-            annotations = [item["message"] for item in json.loads(raw) if item["annotation_level"] == "failure"]
+            raw = json.loads(try_github(f"/check-runs/{job['id']}/annotations", b"[]"))
+            annotations = [item["message"] for item in raw if item["annotation_level"] == "failure"]
+            notices = [item["message"] for item in raw if item["annotation_level"] == "notice"]
             log = try_github(f"/actions/jobs/{job['id']}/logs", b"").decode("utf-8", errors="replace")
-        verdicts.append(explain(job, annotations, log))
+        verdicts.append(explain(job, annotations, log, notices))
     return verdicts
 
 
