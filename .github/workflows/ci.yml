@@ -505,8 +505,35 @@ jobs:
   # build its .dmg nor run it. A break in the electron-builder settings or in the list of shipped files shows only in
   # the built app, so this is where it fails. Nothing here uses a certificate, a keychain or a secret: the app is
   # ad-hoc signed (scripts/ad-hoc-sign.cjs).
+  #
+  # GitHub's hosted Apple Silicon Macs run short at busy times, and GitHub cancels a job it could not give one after
+  # about 15 minutes. So a pull request runs the job only when it changes something the job checks; every push to main
+  # runs it. scripts/ci/mac_app_needed.py decides.
+  mac-app-needed:
+    name: Mac app, whether this change needs it
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.decide.outputs.needed }}
+
+    steps:
+      - name: Check out repository
+        timeout-minutes: 3
+        uses: actions/checkout@v4
+        with:
+          # A pull request's run checks out GitHub's merge of it into its base; the merge's first parent is the base.
+          fetch-depth: 2
+
+      - name: Compare the changed files with what the Mac app job checks
+        id: decide
+        timeout-minutes: 1
+        run: python3 scripts/ci/mac_app_needed.py
+
   mac-app:
     name: Mac app, packaged and installer smokes
+    needs: mac-app-needed
+    # Only an explicit `false` skips it, so a missing answer builds the app.
+    if: needs.mac-app-needed.outputs.needed != 'false'
     # Apple Silicon. An Intel build is not checked.
     runs-on: macos-latest
     timeout-minutes: 25
@@ -569,7 +596,7 @@ jobs:
 
   explain:
     name: Why the run passed or failed
-    needs: [python-validation, frontend-tests, frontend-smoke, frontend-validation, design-gate-journey, design-acceptance, video-check, mac-app]
+    needs: [python-validation, frontend-tests, frontend-smoke, frontend-validation, design-gate-journey, design-acceptance, video-check, mac-app-needed, mac-app]
     # Also after a failure, a time limit or a newer push.
     if: always()
     runs-on: ubuntu-latest

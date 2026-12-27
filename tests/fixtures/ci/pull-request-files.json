@@ -1,0 +1,25 @@
+{
+  "source": "The files each pull request changed, as GitHub's API listed them (GET /repos/{owner}/{repo}/pulls/{number}/files).",
+  "pullRequests": {
+    "204": {
+      "what": "Added the Mac app job",
+      "files": [".github/workflows/ci.yml", "desktop/main.cjs", "desktop/smoke.cjs", "docs/ci.md", "docs/desktop.md", "docs/validation.md", "package.json"]
+    },
+    "211": {
+      "what": "Cleared two npm audit advisories with package overrides",
+      "files": ["docs/desktop.md", "package-lock.json", "package.json"]
+    },
+    "218": {
+      "what": "Car drag simulation, with a renamed gate journey in the workflow",
+      "files": [".github/workflows/ci.yml", "README.md", "data/cars/mf1.json", "docs/car-figures.md", "docs/car.md", "docs/design-acceptance-gate.md", "e2e/gate/budget.ts", "e2e/journeys/vehicle.ts", "e2e/required-steps.json", "src/car/CarLab.tsx", "src/car/EngineViews.tsx", "src/car/RoadViews.test.ts", "src/car/RoadViews.tsx", "src/car/carLab.css", "src/car/charts.tsx", "src/car/design.test.ts", "src/car/design.ts", "src/car/engineSim.test.ts", "src/car/engineSim.ts", "src/car/roadSim.test.ts", "src/car/roadSim.ts"]
+    },
+    "221": {
+      "what": "Hip assist view, held by a Mac app job that got no runner",
+      "files": ["docs/design-acceptance-gate.md", "docs/hips-assist-standard.md", "e2e/journeys/hips-standard.ts", "e2e/required-steps.json", "src/precision/PrecisionWorkspace.tsx", "src/precision/SceneController.ts"]
+    },
+    "222": {
+      "what": "Hand assist figures, held by a Mac app job that got no runner",
+      "files": ["docs/design-acceptance-gate.md", "docs/sample-arms.md", "e2e/journeys/forearm.ts", "e2e/required-steps.json", "src/measure/hand/HandAssistSection.tsx"]
+    }
+  }
+}
