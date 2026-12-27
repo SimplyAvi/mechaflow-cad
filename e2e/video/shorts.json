@@ -268,14 +268,14 @@
       {
         "id": "hips-strength",
         "title": "Within their own strength",
-        "narration": "The tablet on the left shows how much of their own strength the wearer uses. This wearer has seventy percent of a healthy older adult's leg strength. Without the suit, standing up would take more than their hips have. With it, and the way they're taught to stand, they use under nine tenths.",
-        "expected": "Step 4 of the standard: the row for standing up without the suit is over 100% at the hip, and with it under 90% at the knee and the hip; the check that the wearer stands up by themselves passes."
+        "narration": "The tablet on the left shows how much of their own strength the wearer uses. This wearer has seventy percent of a healthy older adult's leg strength. Without the suit, standing up would take more than their hips have. With it, and the way they're taught to stand, they use about nine tenths, within their strength.",
+        "expected": "Step 4 of the standard: the row for standing up without the suit is over 100% at the hip, and with it about 90% at the knee and the hip; the check that the wearer stands up by themselves passes."
       },
       {
         "id": "hips-out-of-way",
         "title": "Out of the way",
-        "narration": "Every part is placed to stay out of the way. Nothing sits on the front of the thighs or the knees, where the hands push to stand. Nothing goes under the seat, and the hip arcs clear it by about fifteen millimetres. The frames fit between a chair's arms and under a table. The whole suit weighs one point six kilograms.",
-        "expected": "Step 2 of the standard: Nothing under the seat, Fits under a table, Fits between a chair's arms and Light all pass, with the hip arc clearing the seat by 15 mm and the suit 1.6 kg."
+        "narration": "Every part is placed to stay out of the way. Nothing sits on the front of the thighs or the knees, where the hands push to stand. Nothing goes under the seat, and the hip arcs clear it by about fifteen millimetres. The frames fit between a chair's arms and under a table. The whole suit weighs one point six kilograms. Sitting upright hooked on, no strap presses harder than a waistband worn all day, so the wearer can sit a while.",
+        "expected": "Step 2 of the standard: Nothing under the seat, Fits under a table, Fits between a chair's arms and Light all pass, with the hip arc clearing the seat by 15 mm and the suit 1.6 kg; then the thigh cuffs' check sitting hooked on passes, within the 4.2 kPa worn all day."
       },
       {
         "id": "hips-walk",
@@ -292,7 +292,7 @@
       {
         "id": "hips-controls",
         "title": "Controls by hand",
-        "narration": "Every control works by hand, with nothing powered. Pulling the tabs lets both cords go, to sit for a long while. A cord hooks back on only with the wearer sitting back and the legs out, where its path is short.",
+        "narration": "Every control works by hand, with nothing powered. Pulling the tabs lets both cords go at once, to take the suit off or free a cord that's doing harm. A cord hooks back on only with the wearer sitting back and the legs out, where its path is short.",
         "expected": "Seated, Pull the tabs leaves both cords Let go at 0 N; the hook-on scenario then ends with both cords pulling, hooked on."
       },
       {
@@ -317,7 +317,7 @@
         "id": "hips-training",
         "title": "Training, and who checks it",
         "narration": "With training, standing up takes less of their own strength. The clinician steps the bands down until the wearer stands without the suit. Everything you've seen is simulated. A clinician must fit it and check the technique before anyone wears it.",
-        "expected": "Step 6 shows standing up after training without the suit passing; step 9 reads All 44 checks pass and the clinician tick is checked."
+        "expected": "Step 6 shows standing up after training without the suit passing; step 9 reads All 45 checks pass and the clinician tick is checked."
       }
     ]
   }

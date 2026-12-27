@@ -4,7 +4,9 @@
  * the hip and bending the knee lengthen its path; past its slack the band stretches and pulls, which straightens all three
  * together, as the back's, the buttock's and the thigh's own muscles do in standing up. The slack is longer than walking
  * ever lengthens the path, so walking leaves the cord loose; sitting upright with the feet drawn back stretches it a little,
- * and leaning forward to stand stretches it most.
+ * and leaning forward to stand stretches it most. Where one band would pull so much seated upright that the straps press
+ * past what is worn all day, a second band beside it takes up only once the path is longer than seated upright, so the
+ * cord pulls little sitting and as much as before at the deepest lean.
  *
  * What a person does with it is mechanical: a slide on the belt beside each hip moves its cord from Rise to Steady, where a
  * short stiff band clamped at the belt takes over for standing still; a pull-tab beside each hip lets its cord go at once;
@@ -26,7 +28,8 @@ export const lengthening = (levers: Levers, bends: { lumbar: number; hip: number
 
 export interface Cords {
   levers: Levers;
-  /** The long band's stiffness, N/m of stretch, as fitted; and the short stiff band's, which carries the cord in Steady. */
+  /** The first band's stiffness, N/m of stretch, as fitted: the long band that pulls from the slack in Rise; and the short
+   * stiff band's, which carries the cord in Steady. */
   stiffness: number; steadyStiffness: number;
   /** The path's lengthening from standing before the band starts to stretch, m: in Rise, for walking, standing up and
    * sitting down; in Steady, for standing still. */
@@ -38,7 +41,14 @@ export interface Cords {
   breakN: number; steadyBreakN: number;
   /** The light take-up band that keeps a loose cord tidy pulls this much, N. */
   tidyN: number;
+  /** A second band beside the first, in Rise only, on a tether as long as the path seated upright: its slack, m, and
+   * its stiffness, N/m. Seated upright the cord pulls only the first band's share; leaning to stand, both pull. */
+  second?: { slack: number; stiffness: number };
 }
+
+/** What a cord's second band pulls at a path's lengthening, with its strap slipped this far, N: nothing without one. */
+export const secondPull = (cords: Cords, length: number, slip = 0): number =>
+  cords.second ? cords.second.stiffness * Math.max(0, length - cords.second.slack - slip) : 0;
 
 /* ---- What the wearer, the overseer and a technician do, and what goes wrong ---- */
 
@@ -46,9 +56,9 @@ export interface Cords {
 export type Event =
   | { at: number; kind: 'steady-on' | 'steady-off' | 'release' | 'rehook'; side: Side | null }
   | { at: number; kind: 'cord-snaps'; side: Side }
-  /** A cord's band, or both, has lost this share of its stiffness, as rubber does with use and age, or as a torn tube
-   * takes away its share. */
-  | { at: number; kind: 'cord-worn'; side: Side | null; share: number }
+  /** A cord's bands, or both cords', have lost this share of their stiffness, as rubber does with use and age; or one
+   * band has, as a torn tube takes away its share of that band. */
+  | { at: number; kind: 'cord-worn'; side: Side | null; share: number; band?: 'first' | 'second' }
   /** A strap has slipped this far down the limb, so the cord is this much longer before it pulls, m. */
   | { at: number; kind: 'strap-slip'; side: Side; by: number }
   | { at: number; kind: 'monitor-battery-low' | 'link-lost' }
@@ -69,12 +79,12 @@ export interface CordsNow {
   /** The band's stretch, m. */
   stretch: Pair;
   steady: [boolean, boolean];
-  /** What a technician must put right before the cords are as fitted again: the share of each band's stiffness lost, and
-   * how far each strap has slipped, m. */
-  worn: Pair; slip: Pair;
+  /** What a technician must put right before the cords are as fitted again: the share of stiffness each cord's first band,
+   * second band and Steady band has lost, and how far each strap has slipped, m. */
+  worn: Pair; secondWorn: Pair; steadyWorn: Pair; slip: Pair;
 }
 
-export const cordsAtStart = (): CordsNow => ({ state: ['loose', 'loose'], tension: [0, 0], stretch: [0, 0], steady: [false, false], worn: [0, 0], slip: [0, 0] });
+export const cordsAtStart = (): CordsNow => ({ state: ['loose', 'loose'], tension: [0, 0], stretch: [0, 0], steady: [false, false], worn: [0, 0], secondWorn: [0, 0], steadyWorn: [0, 0], slip: [0, 0] });
 
 /** How far past its slack a cord's path may be and still be hooked back on by hand, m. */
 export const HOOK_ROOM_M = 0.005;
@@ -82,7 +92,7 @@ const slackOf = (cords: Cords, s: Pick<CordsNow, 'steady' | 'slip'>, i: Side) =>
 
 /** The cords at a moment: what the body's bends and what has been done to them make of each. Pure: each step from the last. */
 export function cordsStep(before: CordsNow, cords: Cords, length: Pair, t: number, events: readonly Event[]): CordsNow {
-  const s: CordsNow = { state: [...before.state], tension: [0, 0], stretch: [0, 0], steady: [...before.steady], worn: [...before.worn], slip: [...before.slip] };
+  const s: CordsNow = { state: [...before.state], tension: [0, 0], stretch: [0, 0], steady: [...before.steady], worn: [...before.worn], secondWorn: [...before.secondWorn], steadyWorn: [...before.steadyWorn], slip: [...before.slip] };
   for (const e of events) {
     if (Math.abs(e.at - t) > 0.005) continue;
     const sides = 'side' in e && e.side !== null ? [e.side] : SIDES;
@@ -93,19 +103,26 @@ export function cordsStep(before: CordsNow, cords: Cords, length: Pair, t: numbe
     // can give, which is why it is done with the legs stretched out.
     if (e.kind === 'rehook') for (const i of sides) if ((s.state[i] === 'released' || s.state[i] === 'open') && length[i] <= slackOf(cords, s, i) + HOOK_ROOM_M) s.state[i] = 'loose';
     if (e.kind === 'cord-snaps') s.state[e.side] = 'snapped';
-    if (e.kind === 'cord-worn') for (const i of sides) s.worn[i] = e.share;
+    // Age wears every band of the cord; a torn tube weakens only the band it is in.
+    if (e.kind === 'cord-worn') for (const i of sides) {
+      if (e.band !== 'second') s.worn[i] = e.share;
+      if (e.band !== 'first') s.secondWorn[i] = e.share;
+      if (e.band === undefined) s.steadyWorn[i] = e.share;
+    }
     if (e.kind === 'strap-slip') s.slip[e.side] = e.by;
-    if (e.kind === 'repaired') { s.worn = [0, 0]; s.slip = [0, 0]; s.state = s.state.map(x => x === 'snapped' ? 'loose' : x) as CordsNow['state']; }
+    if (e.kind === 'repaired') { s.worn = [0, 0]; s.secondWorn = [0, 0]; s.steadyWorn = [0, 0]; s.slip = [0, 0]; s.state = s.state.map(x => x === 'snapped' ? 'loose' : x) as CordsNow['state']; }
   }
   for (const i of SIDES) {
     if (s.state[i] === 'released' || s.state[i] === 'open' || s.state[i] === 'snapped') continue;
-    const stiffness = (s.steady[i] ? cords.steadyStiffness : cords.stiffness) * (1 - s.worn[i]);
+    const stiffness = s.steady[i] ? cords.steadyStiffness * (1 - s.steadyWorn[i]) : cords.stiffness * (1 - s.worn[i]);
     const slack = slackOf(cords, s, i);
     const stretch = Math.max(0, length[i] - slack);
     // Shortening, the band pulls by its return share of what it pulled stretching at the same stretch: the two branches
     // of rubber's hysteresis loop, the area between them lost as heat.
     const shortening = stretch < before.stretch[i] - 1e-9;
-    const pull = stiffness * stretch * (shortening ? cords.returnShare : 1);
+    // In Steady the slide clamps the rope at the belt, so neither band of Rise pulls.
+    const second = s.steady[i] ? 0 : secondPull(cords, length[i], s.slip[i]) * (1 - s.secondWorn[i]);
+    const pull = (stiffness * stretch + second) * (shortening ? cords.returnShare : 1);
     s.stretch[i] = stretch;
     if (pull > (s.steady[i] ? cords.steadyBreakN : Math.min(cords.breakN, cords.steadyBreakN))) { s.state[i] = 'open'; s.stretch[i] = 0; continue; }
     s.tension[i] = Math.max(cords.tidyN, pull);

@@ -5,7 +5,7 @@
  *
  * Every scenario here is simulated. Nothing is random and nothing reads the clock. See docs/hips-assist-standard.md. */
 import { G, riseTilts, type Move, type MoveSample, type RisePlan, type SideBody } from './rise';
-import { SIDES, cordsAtStart, cordsStep, lengthening, watchAtStart, watchStep, type Alert, type Cords, type CordsNow, type CordState, type Event, type Pair } from './suit';
+import { SIDES, cordsAtStart, cordsStep, lengthening, secondPull, watchAtStart, watchStep, type Alert, type Cords, type CordsNow, type CordState, type Event, type Pair } from './suit';
 
 const DEG = Math.PI / 180;
 export const STEP_S = 0.01;
@@ -31,9 +31,11 @@ export interface Run { frames: Frame[]; alerts: Alert[]; cords: CordsNow }
  * standing: the cord lies straight over them. */
 export const bendsOf = (sample: Pick<MoveSample, 'lumbar' | 'hip' | 'knee'>) => ({ lumbar: Math.max(0, sample.lumbar), hip: sample.hip, knee: Math.max(0, sample.knee) });
 
-/** What a cord should pull at a path's lengthening as it was fitted, with its slide where it is, N. */
-export const fittedPull = (cords: Cords, length: number, steady: boolean): number =>
-  Math.max(cords.tidyN, (steady ? cords.steadyStiffness : cords.stiffness) * Math.max(0, length - (steady ? cords.steadySlack : cords.slack)));
+/** What a cord should pull at a path's lengthening as it was fitted, with its slide where it is, N: in Rise its long band
+ * and any second band, in Steady its short band. */
+export const fittedPull = (cords: Cords, length: number, steady: boolean): number => Math.max(cords.tidyN, steady
+  ? cords.steadyStiffness * Math.max(0, length - cords.steadySlack)
+  : cords.stiffness * Math.max(0, length - cords.slack) + secondPull(cords, length));
 
 /** A movement with the suit on: the cords at each step, the moments they give and what is left to the wearer. */
 export function simulate(move: Move, cords: Cords, strength: Strength, events: readonly Event[] = [], from?: CordsNow): Run {
@@ -127,7 +129,9 @@ export function giveWay(body: SideBody, plan: RisePlan, cords: Cords | null, ste
   // the band pulls by its return share (suit.ts); past its limit the breakaway link opens and it pulls no more.
   const stiffness = cords ? steady ? cords.steadyStiffness : cords.stiffness : 0;
   const stretchAt = (q: number) => cords ? Math.max(0, levers.knee * q + levers.hip * q / 2 - (steady ? cords.steadySlack : cords.slack)) : 0;
-  const pullAt = (q: number, rate: number) => !cords || opened ? 0 : stretchAt(q) > 0 ? stiffness * stretchAt(q) * (rate < 0 ? cords.returnShare : 1) : cords.tidyN;
+  // In Rise a second band, if the cord has one, adds its pull once the path is longer than its tether.
+  const bandsAt = (q: number) => !cords ? 0 : stiffness * stretchAt(q) + (steady ? 0 : secondPull(cords, levers.knee * q + levers.hip * q / 2));
+  const pullAt = (q: number, rate: number) => !cords || opened ? 0 : stretchAt(q) > 0 ? bandsAt(q) * (rate < 0 ? cords.returnShare : 1) : cords.tidyN;
   let q = 0, v = 0, deepest = 0, dropped = false, opened = false;
   const frames: Buckle['frames'] = [];
   const accel = (t: number, qq: number, vv: number) => {
@@ -140,7 +144,7 @@ export function giveWay(body: SideBody, plan: RisePlan, cords: Cords | null, ste
   };
   for (let k = 0; k <= 2000; k++) {
     const t = k / 1000;
-    if (cords && stiffness * stretchAt(q) > (steady ? cords.steadyBreakN : Math.min(cords.breakN, cords.steadyBreakN))) opened = true;
+    if (cords && bandsAt(q) > (steady ? cords.steadyBreakN : Math.min(cords.breakN, cords.steadyBreakN))) opened = true;
     if (k % 10 === 0) frames.push({ t, knee: q, tension: pullAt(q, v) });
     const dt = 1e-3;
     const k1v = accel(t, q, v), k1q = v;

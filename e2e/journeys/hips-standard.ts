@@ -3,10 +3,12 @@ import type { Journey, Step, StepContext } from '../gate/types';
 import { newDesign, openWorkspace } from './shared';
 
 /** Every check of the hip assist standard, from the wearer's body to putting the suit on. */
-const CHECKS = 44;
+const CHECKS = 45;
 const CODE = /^HU2-[0-9A-F]{4}-[0-9A-F]{4}$/;
 /** The most a cord pulls, N, and the longest a scenario of standing up is played, s. */
 const PULL_CAP_N = 160;
+/** A band round the waist is tolerated all day at this, kPa (Lee et al. 2020): no strap presses more seated upright. */
+const ALL_DAY_KPA = 4.2;
 
 /** The person's hips and legs picked on the body outline, at a standing height, and the hip assist standard opened on the
  * simulated wearer nearest it. A pick without the hip offers no standard. */
@@ -54,7 +56,7 @@ async function toEnd(tablet: Locator): Promise<void> {
 
 const middling: Step = {
   id: 'hips-standard.middling',
-  title: 'The middling simulated wearer taken through the hip assist standard: the elastic suit worn on the lifelike body seated, out of the way of the seat, table and armrests, loose for walking, standing up by the natural technique within their strength under 160 N a cord, a knee caught in Steady, the tabs, Steady slide and hooking on from the overseer’s tablet, a cord breaking until its repair is signed off, a fall, putting it on seated, and every check passing',
+  title: 'The middling simulated wearer taken through the hip assist standard: the elastic suit worn on the lifelike body seated, out of the way of the seat, table and armrests, every strap under 4.2 kPa sitting upright hooked on, loose for walking, standing up by the natural technique within their strength under 160 N a cord, a knee caught in Steady, the tabs, Steady slide and hooking on from the overseer’s tablet, a cord breaking until its repair is signed off, a fall, putting it on seated, and every check passing',
   run: async (context) => {
     const { page, expect, memory } = context;
     const { panel, tablet } = await startWearer(context, 175);
@@ -71,12 +73,24 @@ const middling: Step = {
     const fitting = 'Checks of the fitting, out of the way';
     for (const label of ['Nothing under the seat', 'Fits under a table', 'Fits between a chair’s arms', 'Light']) await expect(check(panel, fitting, label)).toContainText('Pass');
     await expect(panel).toContainText('Where each piece sits, out of the way');
+    // Sitting upright with the cords hooked on, every strap presses under what is worn all day, so the wearer sits a while
+    // hooked on with no tab to pull.
+    for (const label of ['Hip belt: sitting hooked on', 'Thigh cuffs: sitting hooked on', 'Shank cuffs: sitting hooked on']) {
+      await expect(check(panel, fitting, label)).toContainText('Pass');
+      await expect(check(panel, fitting, label)).toContainText(`within the ${ALL_DAY_KPA} kPa worn all day`);
+    }
+    await expect(panel.getByRole('definition').filter({ hasText: `As long as the wearer likes: no strap presses over ${ALL_DAY_KPA} kPa seated upright` })).toBeVisible();
     await page.screenshot({ path: context.outputPath('hips-fitting.png') });
 
     // Walking leaves the cords loose.
     await step(panel, 3).click();
     await expect(check(panel, 'Checks of cords and bands', 'Walking leaves the cords loose')).toContainText('Pass');
     await expect(panel.getByRole('row', { name: /^Walking, the deepest step/ })).toContainText('5 N');
+    // Seated upright only the first band pulls, what the tablet read seated; the second band's tether is just taut there,
+    // and both together pull their most at the deepest lean.
+    await expect(panel.getByRole('definition').filter({ hasText: /^\d+ latex tubes, \d+ mm at rest, \d+ N\/m, taut from \d+\.\d cm: seated upright$/ })).toBeVisible();
+    expect(newtons((await panel.getByRole('row', { name: /^Sitting upright, the feet drawn back/ }).textContent())!)).toBe(newtons(seated.left));
+    await expect(panel.getByRole('row', { name: /^The deepest lean standing up or sitting down/ })).toContainText(`${PULL_CAP_N} N`);
 
     // The natural technique, chosen from the techniques tried, with the phases and the muscles that lead each.
     await step(panel, 4).click();

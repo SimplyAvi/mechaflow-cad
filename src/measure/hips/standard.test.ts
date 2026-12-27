@@ -1,10 +1,11 @@
 /* The hip assist standard on its simulated wearers. The captain asked for a suit that helps a person stand up by lifting
  * the chest, engaging the core, hips and legs, keeps the legs stable, and lets a person see, stop and repair a fault; then
  * asked that it use no motors, low cable tension and light parts, stay out of the way, and follow how people stand up, so
- * that with some training the wearer gets up by themselves. */
+ * that with some training the wearer gets up by themselves; then asked for cords that press under 4.2 kPa seated upright
+ * while still giving the rise its help. */
 import { describe, expect, it } from 'vitest';
 import { itemById } from '../../library/catalog';
-import { gramsPerMetre, WEARERS } from './design';
+import { gramsPerMetre, PULL_CAP_N, WEARERS } from './design';
 import { hipsStandard } from './standard';
 
 const standards = WEARERS.map(wearer => hipsStandard(wearer));
@@ -23,7 +24,7 @@ describe('the hip assist standard', () => {
     const ids = standards[1]!.checks.map(check => check.id);
     expect(ids).toEqual(expect.arrayContaining([
       'stands', 'sits', 'weaned', 'core', 'no-false-alerts', 'low-pull', 'mass', 'seat', 'table', 'armrests', 'walking', 'hook-on', 'catch',
-      'drill-cord-off', 'drill-tube-tears', 'drill-breakaway', 'drill-let-go', 'drill-fall-back', 'drill-fall-forward', 'drill-tries',
+      'drill-cord-off', 'drill-tube-tears', 'drill-second-tube-tears', 'drill-breakaway', 'drill-let-go', 'drill-fall-back', 'drill-fall-forward', 'drill-tries',
     ]));
   });
 
@@ -54,7 +55,7 @@ describe('the suit’s rope', () => {
 
 describe('sitting hooked on', () => {
   // Sitting upright with the cords hooked on lasts as long as the wearer sits, and a band round the waist is tolerated all
-  // day at only 4.2 kPa (Lee et al. 2020), so the straps' seated pressure is checked.
+  // day at only 4.2 kPa (Lee et al. 2020), so the cords are fitted to keep every strap under it seated upright.
   const standard = standards[1]!;
   const shank = standard.design.fitting.find(piece => piece.id === 'shank-cuff')!;
 
@@ -68,9 +69,14 @@ describe('sitting hooked on', () => {
     expect(shank.seatedKPa).toBeCloseTo(standard.design.pulls.seated / ((shank.girthMm! / 2) * shank.widthMm!) * 1000, 9);
   });
 
-  it('has the wearer pull the tabs to sit a while, as the straps press over the all-day figure', () => {
-    expect(shank.seatedKPa).toBeGreaterThan(4.2);
+  it('keeps every strap under 4.2 kPa seated upright for each wearer while the cords still pull their most to stand', () => {
+    // The ask: cords that press under 4.2 kPa seated upright while still giving the rise its help, so the wearer sits a
+    // while hooked on instead of pulling the tabs.
+    for (const { design } of standards) {
+      for (const piece of design.fitting.filter(item => item.seatedKPa !== null)) expect(piece.seatedKPa, `${design.wearer.heightMm} mm wearer, ${piece.id}`).toBeLessThan(4.2);
+      expect(design.pulls.peak).toBeCloseTo(PULL_CAP_N, 6);
+    }
     const fitting = standard.steps.find(step => step.id === 'fitting')!;
-    expect(fitting.decided).toContainEqual({ label: 'Sitting hooked on', value: { text: 'Only to stand up, or just after sitting down; to sit a while, the wearer pulls the tabs' } });
+    expect(fitting.decided).toContainEqual({ label: 'Sitting hooked on', value: { text: 'As long as the wearer likes: no strap presses over 4.2 kPa seated upright' } });
   });
 });

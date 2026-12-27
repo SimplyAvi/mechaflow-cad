@@ -9,6 +9,8 @@
  * and in front of the knee on a hinged knee frame, to a breakaway link on the shank cuff. A latex band in each cord on the
  * back panel stretches as the wearer leans forward and bends, and gives the stretch back as they lift the chest and
  * straighten: the low back, the hips and the knees together, as the Rakunie suit's bands do (Lindemann et al. 2023).
+ * Where that band alone would pull so much seated upright that the straps press past what is worn all day, it is softer,
+ * and a second band beside it, on a tether as long as the path seated upright, takes up only as the wearer leans to stand.
  * Everything here is simulated. See docs/hips-assist-standard.md. */
 import { fits, reachOf, sectionOf, skeletonOf, type BodySize, type BodySkeleton } from '../../body/lifelike/body';
 import { items, type LibraryItem } from '../../library/catalog';
@@ -51,8 +53,8 @@ export const BREAK_N = Math.floor(Math.min(COMFORT_N.shoulders / 2, COMFORT_N.sh
 export const PULL_CAP_N = Math.floor(0.9 * BREAK_N / 10) * 10;
 /** The pressure on the skin at which discomfort starts, kPa: the low end of what Kermavnar et al. (2018) collect. */
 export const PRESSURE_KPA = 16;
-/** A band round the waist worn all day is tolerated at only this, kPa (Lee et al. 2020). Seated upright with the cords hooked
- * on, the straps press more than this, so the wearer lets the cords go to sit a while. */
+/** A band round the waist worn all day is tolerated at only this, kPa (Lee et al. 2020). The cords are fitted so that seated
+ * upright with them hooked on no strap presses more, and the wearer can sit hooked on as long as they like. */
 export const ALL_DAY_KPA = 4.2;
 /** The hip arc must clear the seat by this, mm. */
 export const SEAT_CLEARANCE_MM = 15;
@@ -167,9 +169,25 @@ export interface Piece {
 
 /** The widest a cuff may be: a share of its segment's length, so it leaves room for the knee frame and the shoe. */
 const CUFF_ROOM = 0.45;
-/** A strap pressing with a force over half its girth: the width, in 10 mm steps, that keeps it under the limit. */
-const widthFor = (forceN: number, girthMm: number) => Math.ceil(forceN / (PRESSURE_KPA * 1e3 * girthMm / 2e3) * 1e3 / 10 - 1e-9) * 10;
+/** A strap pressing with a force over half its girth: the width, in 10 mm steps, that keeps it under the limit, and no
+ * narrower than 40 mm. */
+const widthFor = (forceN: number, girthMm: number) => Math.max(40, Math.ceil(forceN / (PRESSURE_KPA * 1e3 * girthMm / 2e3) * 1e3 / 10 - 1e-9) * 10);
 const pressureOf = (forceN: number, girthMm: number, widthMm: number) => forceN / ((girthMm / 2e3) * (widthMm / 1e3)) / 1e3;
+/** A cord turning by an angle round an arc presses on it with twice its pull by the sine of half the angle, N. */
+const wrapAt = (pull: number, angle: number) => 2 * pull * Math.sin(angle / 2);
+
+/** The most a cord may pull seated upright with no strap pressing past the all-day figure, N, in whole newtons down: the
+ * thigh cuff takes the knee arc's press, the belt both hip arcs', the shank cuff the cord's end. Each strap is taken as
+ * wide as the harness link's pull at the deepest bends makes it; the fitting makes the shank cuff and the belt at least
+ * that wide, for the Steady band's link, so this errs low. */
+function seatedMostN(girthMm: { thigh: number; shank: number; belt: number }, seated: { hip: number; knee: number }, deepest: { hip: number; knee: number }): number {
+  const most = (girth: number, atBreakN: number, perN: number) => ALL_DAY_KPA * 1e3 * (girth / 2e3) * (widthFor(atBreakN, girth) / 1e3) / perN;
+  return Math.floor(Math.min(
+    most(girthMm.thigh, wrapAt(BREAK_N, deepest.knee), wrapAt(1, seated.knee)),
+    most(girthMm.shank, BREAK_N, 1),
+    most(girthMm.belt, 2 * wrapAt(BREAK_N, deepest.hip), 2 * wrapAt(1, seated.hip)),
+  ));
+}
 
 export type PartId = 'harness' | 'panel' | 'belt' | 'hip-frames' | 'knee-frames' | 'thigh-cuffs' | 'shank-cuffs' | 'ropes' | 'bands';
 export interface Part { id: PartId; name: string; grams: number; basis: string; on: 'pelvis' | 'trunk' | 'thigh' | 'shank' }
@@ -226,8 +244,9 @@ export interface HipsDesign {
   /** The longest the hip arc may be, m. */
   hipLeverLimit: number;
   cords: Cords;
-  /** Each cord's long band and its Steady band: latex tubes side by side, and each one's length at rest, mm. */
-  band: { tubes: number; steadyTubes: number; restMm: number; steadyRestMm: number; grams: number };
+  /** Each cord's bands: its first band, its second band if it has one, and its Steady band, each latex tubes side by side,
+   * and each one's length at rest, mm. */
+  band: { tubes: number; restMm: number; second: { tubes: number; restMm: number } | null; steadyTubes: number; steadyRestMm: number; grams: number };
   rope: { item: LibraryItem; factor: number; lengthMm: number; grams: number };
   strength: Strength;
   trained: Strength;
@@ -300,16 +319,29 @@ export function gramsPerMetre(item: LibraryItem): number {
 }
 
 /** The cords for a technique: loose through walking, pulling at most the cap at the deepest bend of standing up or sitting
- * down, and the Steady band as given. */
-function cordsFor(levers: Levers, moves: readonly Move[], steadyStiffness = 0): Cords {
+ * down, and seated upright, its path this long, at most what keeps every strap at the all-day figure. One band from
+ * walking's slack does both if it can. Otherwise the first band is as soft as pulls just that seated, and a second band, on
+ * a tether as long as the seated path, makes up the cap at the deepest lean. The Steady band is fitted after. */
+function cordsFor(levers: Levers, moves: readonly Move[], seated: { length: number; mostN: number }): Cords {
   const slack = lengthening(levers, WALK) + WALK_MARGIN_M;
   const deepest = Math.max(...moves.flatMap(m => m.samples.map(s => lengthOf(levers, s))));
+  const one = PULL_CAP_N / (deepest - slack);
+  // One band does when it already pulls little enough seated upright, or when no second band could take up past seated
+  // upright: the path never lengthens past it, or no pull at all is light enough there. The seated strap check then says so.
+  const alone = seated.length <= slack || seated.length >= deepest || seated.mostN <= 0 || one * (seated.length - slack) <= seated.mostN;
+  const stiffness = alone ? one : seated.mostN / (seated.length - slack);
   return {
-    levers, slack, stiffness: PULL_CAP_N / (deepest - slack),
-    steadySlack: levers.knee * STEADY_FREE + levers.hip * STEADY_FREE / 2, steadyStiffness,
+    levers, slack, stiffness,
+    ...(alone ? {} : { second: { slack: seated.length, stiffness: (PULL_CAP_N - stiffness * (deepest - slack)) / (deepest - seated.length) } }),
+    steadySlack: levers.knee * STEADY_FREE + levers.hip * STEADY_FREE / 2, steadyStiffness: 0,
     returnShare: TUBE.returnShare, breakN: BREAK_N, steadyBreakN: STEADY_BREAK_MAX_N, tidyN: TIDY_N,
   };
 }
+
+/** The cords with every band of Rise at a share of its stiffness: a lighter band grade. */
+const graded = (cords: Cords, share: number): Cords => ({
+  ...cords, stiffness: cords.stiffness * share, ...(cords.second ? { second: { ...cords.second, stiffness: cords.second.stiffness * share } } : {}),
+});
 
 /** A movement and then another, the second's time running on from the first's end. */
 function joined(a: Move, b: Move): Move {
@@ -323,7 +355,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   const size = SUIT_SIZES.find(s => wearer.heightMm >= s.heightMm[0] && wearer.heightMm <= s.heightMm[1])?.name ?? null;
 
   // The levers: behind the low back on the back panel, behind the hip as far as clears the seat, and in front of the knee.
-  const belt = sectionOf(skeleton, 'belt'), chest = sectionOf(skeleton, 'chest');
+  const belt = sectionOf(skeleton, 'belt'), chest = sectionOf(skeleton, 'chest'), thigh = sectionOf(skeleton, 'thigh'), shank = sectionOf(skeleton, 'shank');
   const hipLeverLimit = body.seatedHipAbove - SEAT_CLEARANCE_MM / 1000;
   const levers: Levers = {
     lumbar: (belt.depthMm / 2 + skeleton.pivots.spine04[0] + PANEL_STANDOFF_MM) / 1000,
@@ -349,17 +381,33 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   // sets only its length.
   const tubesFor = (limitN: number) => Math.ceil(limitN / TUBE.maxStrain / (TUBE.modulusMPa * Math.PI * (TUBE.outerMm ** 2 - TUBE.boreMm ** 2) / 4) - 1e-9);
   const tubes = tubesFor(BREAK_N);
-  const cordParts = (restMm: number, steadyRestMm: number, steadyTubes = tubes): Part[] => [
+  const restOf = (k: number, limit: number) => limit / k / TUBE.maxStrain * 1000;
+  type Bands = Pick<HipsDesign['band'], 'tubes' | 'restMm' | 'second'>;
+  // Each band of Rise stretches its own length at what it carries when the harness link opens. With two, the link's pull
+  // splits between them by their stiffness and stretch then.
+  const bandsOf = (c: Cords): Bands => {
+    const lead = c.second ? c.second.slack - c.slack : 0, k2 = c.second?.stiffness ?? 0;
+    const firstN = c.stiffness * (c.breakN + k2 * lead) / (c.stiffness + k2), secondN = c.breakN - firstN;
+    return { tubes: tubesFor(firstN), restMm: restOf(c.stiffness, firstN), second: c.second ? { tubes: tubesFor(secondN), restMm: restOf(c.second.stiffness, secondN) } : null };
+  };
+  const cordParts = (b: Bands, steadyRestMm: number, steadyTubes = tubes): Part[] => [
     { id: 'ropes', name: `Two ropes, ${rope.designation}`, grams: Math.round(2 * ropeMm / 1000 * gramsPerMetre(rope)), on: 'trunk', basis: 'The maker’s mass a metre, over each rope’s run from the harness to the shank cuff.' },
-    { id: 'bands', name: 'Four latex bands', grams: Math.round(2 * (tubes * restMm + steadyTubes * steadyRestMm) / 1000 * TUBE.gPerM), on: 'trunk', basis: 'The tubing’s mass a metre (Perry and Rathod 2019) over each band’s tubes and length.' },
+    { id: 'bands', name: `${b.second ? 'Six' : 'Four'} latex bands`, grams: Math.round(2 * (b.tubes * b.restMm + (b.second ? b.second.tubes * b.second.restMm : 0) + steadyTubes * steadyRestMm) / 1000 * TUBE.gPerM), on: 'trunk', basis: 'The tubing’s mass a metre (Perry and Rathod 2019) over each band’s tubes and length.' },
   ];
   // A first guess of the bands' lengths for the worn body's mass; they are worked out below and the body worn again.
-  let parts = [...FRAME_PARTS, ...cordParts(200, 40)];
+  let parts = [...FRAME_PARTS, ...cordParts({ tubes, restMm: 200, second: null }, 40)];
   let worn = wearing(body, parts, reachOf(skeleton, 'behindHipMm') / 1000);
 
   // The study: each technique on the worn body, the cords fitted to it, and what it asks of the wearer with and without.
+  // Seated upright is how the technique's rise starts.
+  const girthMm = { thigh: thigh.girthMm, shank: shank.girthMm, belt: belt.girthMm };
+  const seatedOf = (up: Move, down: Move) => {
+    const start = up.samples[0]!, both = [...up.samples, ...down.samples];
+    const deepest = { hip: Math.max(...both.map(x => x.hip)), knee: Math.max(...both.map(x => x.knee)) };
+    return { length: lengthOf(levers, start), mostN: seatedMostN(girthMm, start, deepest) };
+  };
   const tryTechnique = (t: Technique, on: SideBody) => {
-    const plan = planOf(usual, t), up = rise(on, plan), down = sit(on, plan), cords = cordsFor(levers, [up, down]);
+    const plan = planOf(usual, t), up = rise(on, plan), down = sit(on, plan), cords = cordsFor(levers, [up, down], seatedOf(up, down));
     const run = simulate(up, cords, strength), bareUp = rise(body, plan);
     return {
       plan, up, down, cords, run,
@@ -395,9 +443,8 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
     return { ...cords, steadyStiffness: high, steadyBreakN: Math.max(BREAK_N, Math.min(STEADY_BREAK_MAX_N, Math.ceil(STEADY_LINK_SHARE * catchN / 10) * 10)) };
   };
   const first = steadyFor(chosen.cords, worn, chosen.plan);
-  const restOf = (k: number, limit: number) => limit / k / TUBE.maxStrain * 1000;
   // Worked again with the bands' and the rope's own mass.
-  parts = [...FRAME_PARTS, ...cordParts(restOf(first.stiffness, first.breakN), restOf(first.steadyStiffness, first.steadyBreakN), tubesFor(first.steadyBreakN))];
+  parts = [...FRAME_PARTS, ...cordParts(bandsOf(first), restOf(first.steadyStiffness, first.steadyBreakN), tubesFor(first.steadyBreakN))];
   worn = wearing(body, parts, reachOf(skeleton, 'behindHipMm') / 1000);
   const best = tryTechnique(chosen.tried.technique, worn);
   const cords = steadyFor(best.cords, worn, best.plan);
@@ -438,7 +485,7 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
 
   // The band grades, after training.
   const grades = GRADES.map(share => {
-    const e = trainedOf(effortOf(simulate(moves.rise, { ...cords, stiffness: cords.stiffness * share }, strength)));
+    const e = trainedOf(effortOf(simulate(moves.rise, graded(cords, share), strength)));
     return { share, ...e, within: e.knee <= RISE_TARGET.knee && e.hip <= RISE_TARGET.hip };
   });
 
@@ -450,13 +497,10 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
   const backPeak = runs.rise.frames.reduce((a, f) => f.sample.lumbarMoment > a.sample.lumbarMoment ? f : a);
 
   // The fitting: what each piece carries with the cords at their breakaway pull, and the width that keeps it comfortable.
-  const thigh = sectionOf(skeleton, 'thigh'), shank = sectionOf(skeleton, 'shank');
   const bendMax = (key: 'hip' | 'knee') => Math.max(...[...moves.rise.samples, ...moves.sit.samples].map(s => s[key]));
-  // A cord turning by an angle round an arc presses on it with twice its pull by the sine of half the angle.
-  const wrapAt = (pull: number, angle: number) => 2 * pull * Math.sin(angle / 2);
   const wrap = (angle: number) => wrapAt(BREAK_N, angle);
   const piece = (p: Omit<Piece, 'widthMm' | 'pressureKPa' | 'seatedKPa'>, fixedWidth?: number): Piece => {
-    const widthMm = p.girthMm && p.forceN !== null && !fixedWidth ? Math.max(40, widthFor(p.forceN, p.girthMm)) : fixedWidth ?? null;
+    const widthMm = p.girthMm && p.forceN !== null && !fixedWidth ? widthFor(p.forceN, p.girthMm) : fixedWidth ?? null;
     const sized = Boolean(p.girthMm && widthMm && !fixedWidth);
     return {
       ...p, widthMm,
@@ -477,12 +521,13 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
     piece({ id: 'shank-cuff', name: 'Shank cuffs', role: 'Hold the cord’s end below the knee on a breakaway link.', where: 'High on the shank, above the shoe.', girthMm: shank.girthMm, forceN: cords.steadyBreakN, comfortN: COMFORT_N.shank, roomMm: CUFF_ROOM * s.shank.length * 1000, seatedN: seatedPull }),
   ];
 
-  const drills = drillsFor(worn, plan, drilled, cords, tubes, strength, runs.rise);
+  const bands = bandsOf(cords);
+  const drills = drillsFor(worn, plan, drilled, cords, bands, strength, runs.rise);
   const ropeGrams = 2 * ropeMm / 1000 * gramsPerMetre(rope);
   const bandGrams = partOf(parts, 'bands').grams;
   return {
     wearer, skeleton, body, worn, size, usual, study: tried.map(x => x.tried), technique, plan, levers, hipLeverLimit, cords,
-    band: { tubes, steadyTubes: tubesFor(cords.steadyBreakN), restMm: restOf(cords.stiffness, cords.breakN), steadyRestMm: restOf(cords.steadyStiffness, cords.steadyBreakN), grams: bandGrams },
+    band: { ...bands, steadyTubes: tubesFor(cords.steadyBreakN), steadyRestMm: restOf(cords.steadyStiffness, cords.steadyBreakN), grams: bandGrams },
     rope: { item: rope, factor: rope.ratings[0]!.limit / BREAK_N, lengthMm: ropeMm, grams: ropeGrams },
     strength, trained, bare, moves,
     runs: { ...runs, letGo, keptOn, reach, fallBack: simulate(drilled.fallBack.move, cords, strength), fallForward: simulate(drilled.fallForward.move, cords, strength) },
@@ -521,7 +566,7 @@ function watchBuckle(buckle: Buckle): Alert[] {
 interface DrilledMoves { rise: { path: Path; move: Move }; reach: { path: Path; move: Move }; fallBack: { path: Path; move: Move }; fallForward: { path: Path; move: Move } }
 
 /** What the monitor and the suit do when each thing goes wrong or is done, drilled on the wearer's own movements. */
-function drillsFor(worn: SideBody, plan: RisePlan, drilled: DrilledMoves, cords: Cords, tubes: number, strength: Strength, normal: Run): Drill[] {
+function drillsFor(worn: SideBody, plan: RisePlan, drilled: DrilledMoves, cords: Cords, bands: Pick<HipsDesign['band'], 'tubes' | 'second'>, strength: Strength, normal: Run): Drill[] {
   const off = plan.seatOff * plan.duration;
   const tryOnce = work(worn, stopPath(worn, plan, off + 0.15), plan.seat, 'try');
   const tries = { path: null, move: joined(tryOnce, tryOnce) };
@@ -530,9 +575,13 @@ function drillsFor(worn: SideBody, plan: RisePlan, drilled: DrilledMoves, cords:
   const plans: Plan[] = [
     { id: 'cord-off', label: 'A cord breaks', injected: 'The left cord breaks before the wearer stands up.', expected: 'The monitor names the cord while the wearer is still seated.', alert: 'cord-off', on: rise, events: [{ at: 0, kind: 'cord-snaps', side: 0 }], within: off,
       also: run => run.frames.find(f => f.alerts.some(a => a.id === 'cord-off'))!.sample.seated },
-    { id: 'cord-worn', label: 'The bands wear', injected: 'Both bands have lost three tenths of their stiffness.', expected: 'The monitor asks for new bands.', alert: 'cord-worn', on: rise, events: [{ at: 0, kind: 'cord-worn', side: null, share: 0.3 }], within: plan.duration },
-    { id: 'tube-tears', label: 'A band’s tube tears', injected: `One of the left band’s ${tubes} tubes tears before the wearer stands up.`, expected: 'The monitor names the left cord and asks for a new band.', alert: 'cord-worn', on: rise, events: [{ at: 0, kind: 'cord-worn', side: 0, share: 1 / tubes }], within: plan.duration,
+    { id: 'cord-worn', label: 'The bands wear', injected: 'Both cords’ bands have lost three tenths of their stiffness.', expected: 'The monitor asks for new bands.', alert: 'cord-worn', on: rise, events: [{ at: 0, kind: 'cord-worn', side: null, share: 0.3 }], within: plan.duration },
+    // A tube of the first band, which pulls from the slack, so in every rise and seated.
+    { id: 'tube-tears', label: 'A band’s tube tears', injected: `One of the ${bands.tubes} tubes of the left cord’s ${bands.second ? 'first band' : 'band'} tears before the wearer stands up.`, expected: 'The monitor names the left cord and asks for a new band.', alert: 'cord-worn', on: rise, events: [{ at: 0, kind: 'cord-worn', side: 0, share: 1 / bands.tubes, band: 'first' }], within: plan.duration,
       also: run => run.alerts.some(a => a.id === 'cord-worn' && a.text.startsWith('The left cord')) },
+    // A tube of the second band, which pulls only past seated upright, so only as the wearer leans to stand.
+    ...(bands.second ? [{ id: 'second-tube-tears', label: 'A second band’s tube tears', injected: `One of the ${bands.second.tubes} tubes of the left cord’s second band tears before the wearer stands up.`, expected: 'The monitor names the left cord and asks for a new band.', alert: 'cord-worn' as const, on: rise, events: [{ at: 0, kind: 'cord-worn' as const, side: 0 as const, share: 1 / bands.second.tubes, band: 'second' as const }], within: plan.duration,
+      also: (run: Run) => run.alerts.some(a => a.id === 'cord-worn' && a.text.startsWith('The left cord')) }] : []),
     { id: 'strap-slip', label: 'A strap slips', injected: 'The left shank cuff has slipped 30 mm down the shank.', expected: 'The monitor asks for the strap to be refitted.', alert: 'strap-slip', on: rise, events: [{ at: 0, kind: 'strap-slip', side: 0, by: 0.03 }], within: 0.05 },
     { id: 'breakaway', label: 'Reaching to the floor', injected: 'Seated, the wearer leans 70° forward to reach the floor.', expected: 'The links open before either cord pulls past their limit; the monitor says so.', alert: 'breakaway', on: reach, events: [], within: reach.move.duration,
       also: run => Math.max(...run.frames.map(f => Math.max(...f.tension))) <= cords.breakN },
