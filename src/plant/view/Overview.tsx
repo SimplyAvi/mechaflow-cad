@@ -48,14 +48,14 @@ export function Overview({ sim, onStation, onPanel, panels }: Props) {
     overview.alarmCount > 0 ? `${plural(overview.alarmCount, 'alarm', 'alarms')} on the list, ${alarms.unacknowledged} not acknowledged` : null,
     orders.open > 0 ? `${plural(orders.open, 'work order', 'work orders')} open${orders.waitingForPart ? `, ${orders.waitingForPart} waiting for a part` : ''}` : null,
     low.length > 0 ? `${plural(low.length, 'spare part', 'spare parts')} at or under the reorder level` : null,
-    handover.length > 0 ? `${plural(handover.length, 'lock, hold or permit', 'locks, holds or permits')} still open` : null,
+    handover.length > 0 ? `${plural(handover.length, 'thing', 'things')} left open for the next shift (a lock, bypass, hold, permit, pressed emergency stop or spill)` : null,
   ].filter((item): item is string => item !== null);
 
   return <section className="plant-overview" aria-labelledby="plant-overview-title">
     <header className="plant-overview-head">
       <h2 id="plant-overview-title">Plant overview</h2>
       <p className="plant-muted">The shift on one page at {clockAt(sim)}, {span(sim.now)} in: what the plant made against its plan, where the time went, and what is still open. Read it from the top at handover.</p>
-      <p className="plant-overview-needs" role="status">{needs.length ? `Needs attention: ${needs.join('; ')}.` : 'Nothing is waiting: no alarm, work order, low spare part, lock, hold or permit is open.'}</p>
+      <p className="plant-overview-needs" role="status">{needs.length ? `Needs attention: ${needs.join('; ')}.` : 'Nothing is waiting: no alarm, work order or low spare part, and nothing is left open for the next shift.'}</p>
     </header>
 
     <div className="plant-overview-grid">

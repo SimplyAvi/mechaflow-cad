@@ -45,6 +45,17 @@ describe('the plant overview on screen', () => {
     expect(card('Output against plan')).toHaveTextContent('11 drums behind the plan.');
   });
 
+  // Intent: the shift log and what is handed over. Whatever is left open is counted at the top for what it is: a
+  // hold and a pressed emergency stop are neither locks nor permits.
+  it('counts work held for quality among the things left open for the next shift', () => {
+    const sim = upkeepShift([]);
+    advance(sim, 200);
+    expect(perform(sim, 'ana', 'hold-work', { station: 'mixer', reason: 'Looks cloudy' }).ok).toBe(true);
+    render(<Overview sim={sim} onStation={() => undefined} onPanel={() => undefined} panels={[]} />);
+    expect(screen.getByRole('status')).toHaveTextContent('1 thing left open for the next shift (a lock, bypass, hold, permit, pressed emergency stop or spill).');
+    expect(within(card('Handover')).getByRole('list', { name: 'Left open' })).toHaveTextContent('holds its work for quality.');
+  });
+
   // Intent: the next step is shown clearly: each card leads to the list it sums up, and a machine's name to the
   // machine. A list the role does not have gets no button.
   it('opens the list or the station a card names, and offers no list the role lacks', async () => {

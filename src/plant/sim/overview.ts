@@ -66,7 +66,7 @@ export interface Overview {
   batches: { started: number; held: number; released: number; reworked: number; rejected: number } | null;
   machines: MachineDowntime[];
   alarms: AlarmFigures;
-  /** The alarms on the list now, the highest priority first, as the alarm list orders them. */
+  /** How many alarms the alarm list shows now. */
   alarmCount: number;
   orders: { open: number; unassigned: number; waitingForPart: number; planned: number; list: WorkOrder[] };
   spares: SpareLevel[];
