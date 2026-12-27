@@ -454,7 +454,8 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   const [step, setStep] = useState<StepId>('car');
   const [engineView, setEngineView] = useState<EngineView>('sheet');
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  // The engine is simulated from the moment its step is first opened, so its curves are usually there when they are asked for.
+  // The Engine step and the Drag and top speed step both read the engine's map, so whichever is opened first starts its
+  // simulation, and the curves are usually there by the time they are asked for.
   const progress = useEngineMap(design.engine, step === 'engine' || step === 'drag');
   const [done, setDone] = useState<ReadonlySet<StepId>>(new Set());
   const [status, setStatus] = useState('');
