@@ -22,8 +22,14 @@ The screen has an overview strip across the top, the floor map on the left, and 
   - Turn the simulated crew on or off.
   - Restart the shift.
   - The clock shows the time of day and how far into the 8-hour shift it is.
+- **Plant levels.** A bar under the toolbar names the level on screen. Picking a station adds its shop and the station itself, the open level is marked, and **Plant** goes back to the whole floor.
+  - **Shop**: only that shop's stations, drawn no larger than on the plant map, with the shop's availability. Under the line, a list says in words how a stop spreads: which stations before it are blocked or still filling the buffers between, and which after it are starved or still working through what is already past it. Clicking a station opens its cell.
+  - **Cell**: the station drawn from above, with the shop's line under it.
+    - The drawing shows the conveyor, the robots and people around the line, the machines on it, the unit inside, and the fence or enclosure, interlocked door, light curtain or area scanner, with a lettered key naming what has failed and what is wearing.
+    - **Readings**, for a role that sees signals: each wear reading against its normal band, warning level and limit, the most urgent first, with the most urgent one drawn over the shift so far and the time it first passed its warning level.
+    - **Alarm response**, for a role that sees alarms: the station's most urgent open alarm, its likely cause, what happens if nobody acts, the response it asks for, and any step of yours there.
 - **Overview strip.** Three parts across the top, in view while the map scrolls:
-  - **What this view is for**: what the screen shows and how to start.
+  - **What this view is for**: what the open level shows and how to start.
   - **What is going on**: the time, one headline sentence on the state of the plant, then the details as sentences.
   - **Your next step**: the steps your role may take now, with **Run until something needs you**, which plays the shift until a new step appears. A dispatch step offers one button per technician.
 - **Floor map.** Its heading names the shops, and its key shows how each station state looks and, for a role that sees alarms, each alarm priority.
