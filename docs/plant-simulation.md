@@ -212,8 +212,8 @@ When the simulated crew is on, it plays every role except the one you act as. Wh
 
   Run them with `npx vitest run src/plant`.
 - The `plant` journey of the [design acceptance gate](design-acceptance-gate.md) (`e2e/journeys/plant.ts`) runs a shift in the browser. It covers:
-  - the overview strip, the map's key, and the alarm, OEE and output staying in view while the map scrolls, with the rest of the figures scrolling in their own column;
-  - the framing fault answered with the crew, while the cells before it block and the line after it starves, with its priority on the map;
+  - the overview strip, the map's key, and the alarm, OEE and output staying in view while the map scrolls, with the rest of the figures scrolling in their own column, and the screen keeping to a window 1,000 px wide with the next step whole;
+  - the framing fault answered with the crew, while the cells before it block and the line after it starves, with its priority on the map and its shop's stopped station written under the shop's bar;
   - a welding robot's wear warning, with its alarm, planned work order and signal;
   - a station from every shop on the floor map;
   - a station's faceplate naming the parts it makes and fits, its process, and its robots with their makes and models;
