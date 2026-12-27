@@ -50,6 +50,8 @@ describe('a repair as a relay between roles', () => {
     expect(closed.lanes).toEqual(['plant', 'team-leader', 'maintenance', 'supervisor']);
     expect(closed.steps.at(-1)).toMatchObject({ id: 'approved', state: 'done', lane: 'supervisor', owner: 'Dana Brooks' });
     expect(closed.steps.every(step => step.state === 'done')).toBe(true);
+    // Sent the moment Priya sent Sam, 12 min 1 s in; approved 4 min of walking and the 25 min repair later.
+    expect(closed.steps.filter(step => step.id === 'sent' || step.id === 'approved').map(step => [step.id, step.at])).toEqual([['sent', 721], ['approved', 2461]]);
   });
 
   // Intent: the repair level says what must be true before the restart, as the restart approval checks it.
@@ -102,11 +104,13 @@ describe('a repair as a relay between roles', () => {
     expect(stopOf(sim, caps)).toEqual({ seconds: 110, cycles: 2 });
   });
 
-  // Intent: a jam is the operator's relay: guard open, cleared, guard shut, reset and restarted at the cell.
-  it('gives a press line jam to the operator, starting with the guard', () => {
+  // Intent: a jam is the operator's relay: guard open, cleared, guard shut, reset and restarted at the cell, each step
+  // done shown with who took it and when, in the lane of whoever took it.
+  it('gives a press line jam to the operator, from the guard to the restart', () => {
     const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
     expect(runUntil(sim, current => current.workOrders.some(order => order.kind === 'jam'), 8 * 3600)).toBe(true);
     const jam = sim.workOrders.find(order => order.kind === 'jam')!;
+    const at = { station: jam.station };
     const relay = relayOf(sim, jam);
     expect(relay.lanes).toEqual(['plant', 'operator']);
     expect(relay.steps.map(step => [step.label, step.state])).toEqual([
@@ -114,12 +118,37 @@ describe('a repair as a relay between roles', () => {
     ]);
     expect(relay.steps[1].pending?.action).toBe('open-guard');
     expect(signOffsOf(sim, jam).map(signOff => [signOff.label, signOff.met])).toEqual([['Jam cleared', false], ['Guard shut', true], ['Safety stop reset', true]]);
+
+    expect(perform(sim, 'luis', 'open-guard', at).ok).toBe(true);
+    expect(perform(sim, 'luis', 'clear-jam', at).ok).toBe(true);
+    expect(runUntil(sim, () => jam.state === 'repaired', sim.now + 3600)).toBe(true);
+    expect(perform(sim, 'priya', 'close-guard', at).ok).toBe(true);
+    expect(perform(sim, 'luis', 'reset', at).ok).toBe(true);
+    expect(perform(sim, 'luis', 'restart', at).ok).toBe(true);
+    // Clearing the press line's misfeed takes 4 min (press.ts); every other step is taken at once.
+    const stopped = jam.createdAt;
+    const cleared = stopped + 4 * 60;
+    const done = relayOf(sim, jam);
+    expect(done.lanes).toEqual(['plant', 'operator', 'team-leader']);
+    expect(done.steps.map(step => [step.id, step.state, step.lane, step.owner, step.at])).toEqual([
+      ['stopped', 'done', 'plant', 'The station', stopped],
+      ['guard-open', 'done', 'operator', 'Luis Romero', stopped],
+      ['cleared', 'done', 'operator', 'Luis Romero', cleared],
+      ['guard-shut', 'done', 'team-leader', 'Priya Nair', cleared],
+      ['reset', 'done', 'operator', 'Luis Romero', cleared],
+      ['restarted', 'done', 'operator', 'Luis Romero', cleared],
+    ]);
   });
 
-  // Intent: a station's repair level shows the work order that stopped it, and no repair level where none was asked for.
-  it('shows the work order at a station that stopped it, and none where nothing was asked for', () => {
-    const sim = atFramingFault();
-    expect(repairOrderAt(sim, 'framing')).toBe(framingOrder(sim));
+  // Intent: a station's repair level shows the work order that stopped it, before an older one still open there, and no
+  // repair level where none was asked for.
+  it('shows the work order that stopped a station, and none where nothing was asked for', () => {
+    const sim = createSimulation({ ...carPlant, scenario: [] }, { seed: 7, simulated: [] });
+    expect(runUntil(sim, current => current.workOrders.some(order => order.mode === 'cap-wear'), 4 * 3600)).toBe(true);
+    expect(perform(sim, 'ken', 'inject-fault', { station: 'respot', equipment: 'welders', mode: 'gun-servo' }).ok).toBe(true);
+    expect(sim.workOrders.filter(order => order.station === 'respot').map(order => [order.mode, order.state]))
+      .toEqual([['cap-wear', 'requested'], ['gun-servo', 'requested']]);
+    expect(repairOrderAt(sim, 'respot')?.mode).toBe('gun-servo');
     expect(repairOrderAt(sim, 'sides')).toBeUndefined();
   });
 });
