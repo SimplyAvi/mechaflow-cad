@@ -188,6 +188,7 @@
 .car-lab-table.is-short thead th { white-space: normal; }
 /* A long name beside a few figures fits a phone's width once the name wraps, so this table takes neither minimum width. */
 .car-lab-table.is-tally table, .car-lab-table.is-tally tbody th { min-width: 0; }
+.car-lab-cell-label { display: none; }
 
 @media (max-width: 1100px) {
   .car-lab-sim.is-cycle { grid-template-columns: minmax(0, 1fr); }
@@ -204,4 +205,12 @@
   .car-lab-sheet { grid-template-columns: minmax(0, 1fr); }
   .car-lab-timing { grid-template-columns: minmax(0, 1fr); }
   .car-lab-table table { min-width: 720px; }
+  /* Four columns of sentences are too narrow to read here, so each row of this table becomes a block: the row's name,
+     then each cell under its column's name. The header row stays, out of sight, for screen readers. */
+  .car-lab-table.is-stacked :is(table, tbody) { display: block; min-width: 0; }
+  .car-lab-table.is-stacked thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .car-lab-table.is-stacked tbody tr { display: grid; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e6ebf0; }
+  .car-lab-table.is-stacked tbody :is(th, td) { min-width: 0; padding: 0; border: 0; }
+  .car-lab-table.is-stacked tbody th { font-size: 13px; }
+  .car-lab-table.is-stacked .car-lab-cell-label { display: block; color: #596a7c; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 }

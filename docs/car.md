@@ -17,7 +17,7 @@ Start a combustion car with **New design**, then choose **Analyze**, **Car lab**
    Every chart can be read with a slider as well as the pointer, has its figures as text or a table beside it, and says its figures are simulated. Done when the operating point is brought into the best-efficiency island of the map.
 3. **Drag and top speed**: not built yet; it shows the figures the simulation will start from, such as the drag area, rolling resistance and gearing.
 4. **Fuel on drive cycles**: not built yet; it shows the fuel, tank, engine and mass the simulation will start from.
-5. **Drive it**: for now, the driver controls and each warning light with what it means, what the driver does and the parts that turn it on.
+5. **Drive it**: for now, the driver controls and each warning light with what it means, what the driver does and the parts that turn it on. In a window narrower than 761 px, such as a phone's, each light is a block of its own with each of those under its column's name, so nothing scrolls sideways.
 6. **Service**: for now, the service points.
 
 Its code is in `src/car/`: `design.ts` reads the file and works out what follows from it, `partsFile.ts` writes the downloads, `engineSim.ts` simulates the engine, `engineStore.ts` runs that simulation in short slices so the page keeps answering, `EngineViews.tsx` draws the Cycle and Curves views and `CarLab.tsx` is the page.

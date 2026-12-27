@@ -502,41 +502,69 @@ const engineSheet: Step = {
   },
 };
 
+/** A new car's car lab at one of its steps in a window 390 by 844, a phone's; the window gets its size back after. */
+const inPhoneWindow = async (context: StepContext, step: CarLabStep, run: (lab: Locator) => Promise<void>): Promise<void> => {
+  const { page } = context;
+  const full = page.viewportSize()!;
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await startCar(context);
+    const lab = await openCarLab(context);
+    await goToStep(context, lab, step);
+    await run(lab);
+    await lab.getByRole('button', { name: 'Close car lab' }).click();
+  } finally {
+    await page.setViewportSize(full);
+  }
+};
+
+/** Each of these rows of a four-column table shows all four of its cells whole inside the window, and neither the
+ * table's frame nor anything around it, up to the page, holds more than its own width, so nothing hides sideways. */
+const expectWholeInWindow = async ({ expect }: StepContext, table: Locator, rows: Locator): Promise<void> => {
+  // Whole inside the window counts what the table's frame cuts off, so a column that runs past the frame fails here.
+  for (const row of await rows.all()) {
+    // Centered, because a row brought only to the page's edge can lose a fraction of a pixel of its height there.
+    await row.evaluate((found) => found.scrollIntoView({ block: 'center' }));
+    const cells = await row.getByRole('columnheader').or(row.getByRole('rowheader')).or(row.getByRole('cell')).all();
+    expect(cells).toHaveLength(4);
+    for (const cell of cells) await expect(cell).toBeInViewport({ ratio: 1 });
+  }
+  expect(await table.evaluate((found) => {
+    const scrolling: string[] = [];
+    for (let box = found.parentElement; box; box = box.parentElement) {
+      if (box.scrollWidth > box.clientWidth) scrolling.push(`${box.tagName.toLowerCase()} holds ${box.scrollWidth} px in ${box.clientWidth} px`);
+    }
+    return scrolling;
+  })).toEqual([]);
+};
+
 const engineSheetNarrow: Step = {
   id: 'car.engine-sheet-narrow',
   title: 'In a window 390 px wide, the engine step’s assemblies table shows the lines, pieces and mass beside every assembly, with nothing to scroll sideways',
-  run: async (context) => {
-    const { page, expect } = context;
-    const full = page.viewportSize()!;
-    try {
-      // 390 by 844 is a phone's window.
-      await page.setViewportSize({ width: 390, height: 844 });
-      await startCar(context);
-      const lab = await openCarLab(context);
-      await goToStep(context, lab, 'Engine');
-      const assemblies = lab.getByRole('table', { name: 'Engine assemblies' });
-      await expect(assemblies.getByRole('columnheader')).toHaveText(['Assembly', 'Lines', 'Pieces', /^Mass/]);
-      // Whole inside the window counts what the table's frame cuts off, so a column that runs past the frame fails here.
-      for (const row of await assemblies.getByRole('row').all()) {
-        // Centered, because a row brought only to the page's edge can lose a fraction of a pixel of its height there.
-        await row.evaluate((found) => found.scrollIntoView({ block: 'center' }));
-        const cells = await row.getByRole('columnheader').or(row.getByRole('rowheader')).or(row.getByRole('cell')).all();
-        expect(cells).toHaveLength(4);
-        for (const cell of cells) await expect(cell).toBeInViewport({ ratio: 1 });
-      }
-      // Neither the table's frame nor anything around it, up to the page, holds more than its own width.
-      expect(await assemblies.evaluate((table) => {
-        const scrolling: string[] = [];
-        for (let box = table.parentElement; box; box = box.parentElement) {
-          if (box.scrollWidth > box.clientWidth) scrolling.push(`${box.tagName.toLowerCase()} holds ${box.scrollWidth} px in ${box.clientWidth} px`);
-        }
-        return scrolling;
-      })).toEqual([]);
-      await lab.getByRole('button', { name: 'Close car lab' }).click();
-    } finally {
-      await page.setViewportSize(full);
+  run: (context) => inPhoneWindow(context, 'Engine', async (lab) => {
+    const assemblies = lab.getByRole('table', { name: 'Engine assemblies' });
+    await context.expect(assemblies.getByRole('columnheader')).toHaveText(['Assembly', 'Lines', 'Pieces', /^Mass/]);
+    await expectWholeInWindow(context, assemblies, assemblies.getByRole('row'));
+  }),
+};
+
+const warningLightsNarrow: Step = {
+  id: 'car.warning-lights-narrow',
+  title: 'In a window 390 px wide, the Drive step’s warning lights each show what they mean, what the driver does and the parts that turn them on, each under its column’s name, with nothing to scroll sideways',
+  run: (context) => inPhoneWindow(context, 'Drive it', async (lab) => {
+    const { expect } = context;
+    const columns = ['What it means', 'What the driver does', 'Turned on by'];
+    const lights = lab.getByRole('table', { name: 'Warning lights' });
+    await expect(lights.getByRole('columnheader')).toHaveText(['Light', ...columns]);
+    // The header row is out of sight at this width: each light's cells carry their column's name instead.
+    const rows = lights.getByRole('row').filter({ has: lab.page().getByRole('rowheader') });
+    await expect(rows).not.toHaveCount(0);
+    await expectWholeInWindow(context, lights, rows);
+    // Each cell's first line is its column's name, which the stylesheet sets in capitals.
+    for (const row of await rows.all()) {
+      await expect(row.getByRole('cell')).toHaveText(columns.map(column => new RegExp(`^${column}\\n\\S`, 'i')), { useInnerText: true });
     }
-  },
+  }),
 };
 
 interface CurveRow { rpm: number; torqueNm: number; powerKw: number }
@@ -810,5 +838,5 @@ export const vehicle: Journey = {
 export const carLab: Journey = {
   id: 'car-lab',
   title: 'MF-1 car in the car lab: parts list, download and engine',
-  steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, engineSimulation, engineCycle],
+  steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, warningLightsNarrow, engineSimulation, engineCycle],
 };
