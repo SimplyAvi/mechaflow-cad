@@ -669,6 +669,8 @@ const engineSimulation: Step = {
     const mapSpeed = map.getByRole('slider', { name: /^Engine speed/ });
     const mapTorque = map.getByRole('slider', { name: /^Torque/ });
     const onTheLine = async (speed: string, row: CurveRow): Promise<Record<string, string>> => {
+      await expect(mapSpeed).toHaveAttribute('aria-valuetext', speed);
+      await expect(mapTorque).toHaveAttribute('aria-valuetext', /, full load$/);
       const shown = await point();
       expect(shown['Engine speed']).toBe(speed);
       expect(shown.Load).toBe('100 %');
@@ -694,6 +696,7 @@ const engineSimulation: Step = {
     const drag = async (toX: number): Promise<void> => {
       await page.mouse.move(area.x + area.width / 2, area.y + area.height - 50);
       await page.mouse.down();
+      await expect(mapTorque).not.toHaveAttribute('aria-valuetext', /, full load$/);
       expect((await point()).Load).not.toBe('100 %');
       await page.mouse.move(toX, area.y + 4);
       await page.mouse.up();
@@ -788,6 +791,7 @@ const engineCycle: Step = {
     // Pointing at the right-hand end of the chart reads the last degrees of the exhaust stroke.
     const chart = (await pressure.getByRole('img', { name: /^Cylinder pressure/ }).boundingBox())!;
     await pressure.getByRole('img', { name: /^Cylinder pressure/ }).hover({ position: { x: chart.width - 14, y: chart.height / 3 } });
+    await expect(angle).toHaveAttribute('aria-valuetext', /^35\d° after firing top dead center$/);
     expect((await instant())['Crank angle']).toMatch(/^35\d° after firing top dead center$/);
 
     // Idle speed at the lightest load: the cycle still closes, and the throttle makes pumping a larger share than before.
@@ -1050,11 +1054,13 @@ const topSpeed: Step = {
     await expect(sixth).toHaveAttribute('aria-valuetext', '0.72 to 1');
     await page.mouse.move(plot.x + plot.width + 40, plot.y + plot.height / 2, { steps: 4 });
     await page.mouse.up();
+    await expect(sixth).toHaveAttribute('aria-valuetext', '0.60 to 1');
     expect(await reading(lab)).toEqual(tall);
     await page.mouse.move(await at(250), plot.y + plot.height / 2);
     await page.mouse.down();
     await page.mouse.move(await at(150), plot.y + plot.height / 2, { steps: 4 });
     await page.mouse.up();
+    await expect(sixth).toHaveAttribute('aria-valuetext', '0.83 to 1');
     expect(await reading(lab)).toEqual(short);
 
     await lab.getByRole('button', { name: 'Next: Fuel on drive cycles' }).click();
