@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { advance, createSimulation, perform, ROLES, type ActionId, type RoleId, type Simulation, type Target } from '../sim';
+import { advance, createSimulation, perform, ROLES, runUntil, type ActionId, type RoleId, type Simulation, type Target } from '../sim';
 import { dishSoapPlant } from '../plants/dish-soap';
 import { QualityPanel, SafetyPanel } from './Assurance';
 import { Drills } from './Panels';
@@ -90,6 +90,18 @@ describe('the quality panel', () => {
     const chart = screen.getByRole('img', { name: /^Fill weight/ });
     expect(within(chart as unknown as HTMLElement).getByText('520 g')).toBeInTheDocument();
     expect(screen.getByText(/^Last subgroup/)).toHaveTextContent('No rule broken.');
+  });
+
+  // Intent: THIS STEP, a chart a newcomer can read. A fill that drifts 6 g an hour soon breaks a run rule, and the
+  // panel names the rule in words, not by the program's name for it.
+  it('names a broken run rule in words', () => {
+    const drifting = { ...dishSoapPlant, assurance: { ...dishSoapPlant.assurance!, chart: { ...dishSoapPlant.assurance!.chart!, driftPerHour: 6 } } };
+    const sim = createSimulation(drifting, { seed: 1, simulated: [...ROLES] });
+    expect(runUntil(sim, current => (current.quality.chart.at(-1)?.broke.length ?? 0) > 0, 6 * 3600)).toBe(true);
+    quality(sim, 'hana');
+    const said = screen.getByText(/^Last subgroup/).textContent!;
+    expect(said).toMatch(/Broke the rule of (one mean|two of three|four of five|eight means)/);
+    expect(said).not.toMatch(/beyond-3|two-of-three|four-of-five|eight-one-side/);
   });
 });
 

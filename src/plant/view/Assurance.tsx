@@ -3,10 +3,10 @@
  * role that may press it (roles.ts); a role that may not sees whom to ask instead. */
 import { useState } from 'react';
 import {
-  advice, amountIn, anyOf, measureUnits, reworkPlan, can, personOf, readingNow, rolesFor, standardError, stationDef, traceCode, deliveries, within,
+  advice, amountIn, anyOf, measureUnits, reworkPlan, can, personOf, readingNow, rolesFor, RULES, standardError, stationDef, traceCode, deliveries, within,
   type ActionId, type BatchQc, type Simulation, type Target,
 } from '../sim';
-import { clockAt, span } from './words';
+import { clockAt, inSentence, span } from './words';
 import { HeldList } from './Panels';
 
 interface ActProps {
@@ -37,17 +37,18 @@ function Chart({ sim }: { sim: Simulation }) {
     <text x="292" y={y(value) + 3} fontSize="9">{label}</text>
   </g>;
   const last = points[points.length - 1];
+  const broke = (ids: string[]): string[] => ids.map(id => inSentence(RULES.find(rule => rule.id === id)?.name ?? id));
   return <section className="plant-subsection" aria-label={chart.name}>
     <h3>{chart.name}</h3>
     <p className="plant-muted">Mean of {chart.subgroup} {sim.def.assurance!.words.items} every {span(chart.everySeconds)}, against {chart.target} {chart.unit} with limits at three standard errors.</p>
-    <svg viewBox="0 0 330 120" width="100%" role="img" aria-label={`${chart.name}: ${points.length} subgroups${last?.broke.length ? `, last broke ${last.broke.join(' and ')}` : ''}`}>
+    <svg viewBox="0 0 330 120" width="100%" role="img" aria-label={`${chart.name}: ${points.length} subgroups${last?.broke.length ? `, the last broke the rule of ${broke(last.broke).join(' and ')}` : ''}`}>
       {line(chart.target + 3 * error, `UCL ${(chart.target + 3 * error).toFixed(1)}`, '4 3')}
       {line(chart.target, `${chart.target} ${chart.unit}`)}
       {line(chart.target - 3 * error, `LCL ${(chart.target - 3 * error).toFixed(1)}`, '4 3')}
       <polyline fill="none" stroke="var(--accent, #3b82f6)" strokeWidth="1.5" points={points.map((point, index) => `${x(index)},${y(point.mean)}`).join(' ')} />
       {points.map((point, index) => <circle key={point.at} cx={x(index)} cy={y(point.mean)} r={point.broke.length ? 3.5 : 2} fill={point.broke.length ? 'var(--danger, #dc2626)' : 'var(--accent, #3b82f6)'} />)}
     </svg>
-    {last ? <p>Last subgroup {clockAt(sim, last.at)}: {last.mean.toFixed(1)} {chart.unit}. {last.broke.length ? `Broke: ${last.broke.join('; ')}.` : 'No rule broken.'}</p>
+    {last ? <p>Last subgroup {clockAt(sim, last.at)}: {last.mean.toFixed(1)} {chart.unit}. {last.broke.length ? `Broke the rule of ${broke(last.broke).join('; and of ')}.` : 'No rule broken.'}</p>
       : <p className="plant-muted">No subgroup has been weighed yet.</p>}
   </section>;
 }
