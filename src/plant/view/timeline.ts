@@ -92,10 +92,7 @@ export function stopsOf(sim: Simulation, station: string): StopMark[] {
     stops.push({ station, from: open!.from, to, statuses: open!.statuses, words: `${name} ${how}, ${between(sim, open!.from, to)}` });
     open = null;
   };
-  statuses.forEach(({ status, at }, index) => {
-    const next = statuses[index + 1];
-    // Several changes in one instant leave only the last standing.
-    if (next && next.at <= at) return;
+  statuses.forEach(({ status, at }) => {
     if (isStop(status)) {
       open ??= { from: at, statuses: [] };
       if (!open.statuses.includes(status)) open.statuses.push(status);
@@ -121,10 +118,8 @@ export function waitsOf(sim: Simulation, area: string): WaitMark[] {
     }
     open = null;
   };
-  changes.forEach((change, index) => {
+  changes.forEach(change => {
     current.set(change.station, change.status);
-    // Every change at one instant is applied before the shop is judged.
-    if (changes[index + 1]?.at === change.at) return;
     const all = [...current.values()];
     if (current.size === stations.length && all.every(isWaiting)) {
       open ??= { from: change.at, starved: false, blocked: false };

@@ -3,8 +3,8 @@
  * block machining line's tools changed from 08:34, and the waits they caused in the shops either side. */
 import { describe, expect, it } from 'vitest';
 import { carPlant } from '../plants/car';
-import { advance, createSimulation, type RoleId } from '../sim';
-import { timelineOf } from './timeline';
+import { advance, createSimulation, perform, type RoleId } from '../sim';
+import { stopsOf, timelineOf } from './timeline';
 
 /** The seeded shift this many seconds in. */
 const shiftAt = (seconds: number) => {
@@ -30,6 +30,28 @@ describe('the shift timeline', () => {
         words: 'Respot line stopped for planned maintenance, then locked out, in repair and waiting for restart approval, 07:10 to 07:27, 17 min',
       },
     ]);
+  });
+
+  // Intent: a stop names every status it went through, one that lasted no time included. With the clock paused, a
+  // person at the screen locks the cell out and starts the repair in one instant, and later takes the lock off, tests
+  // and has the restart approved in another: the lockout and the wait for approval are still named.
+  it('names each status a stop went through, one that lasted no time included', () => {
+    const sim = createSimulation(carPlant, { seed: 7, simulated: [] });
+    const framing = { station: 'framing' };
+    advance(sim, 12 * 60 + 1);
+    expect(perform(sim, 'priya', 'dispatch', { ...framing, technician: 'sam' }).ok).toBe(true);
+    advance(sim, sim.now + 240);
+    expect(perform(sim, 'sam', 'lock', framing).ok).toBe(true);
+    expect(perform(sim, 'sam', 'repair', framing).ok).toBe(true);
+    advance(sim, sim.now + 25 * 60);
+    expect(perform(sim, 'sam', 'unlock', framing).ok).toBe(true);
+    expect(perform(sim, 'sam', 'verify', framing).ok).toBe(true);
+    expect(perform(sim, 'dana', 'approve-restart', framing).ok).toBe(true);
+    // Stopped at 720 s; sent at 721 s, on site 4 min later and repairing for 25 min: running again at 2461 s.
+    expect(stopsOf(sim, 'framing')).toEqual([{
+      station: 'framing', from: 720, to: 2461, statuses: ['faulted', 'locked-out', 'in-repair', 'awaiting-restart'],
+      words: 'Framing station stopped by a fault, then locked out, in repair and waiting for restart approval, 06:12 to 06:41, 29 min',
+    }]);
   });
 
   // Intent: a stop still going on, and its work order, run to now on the timeline.
