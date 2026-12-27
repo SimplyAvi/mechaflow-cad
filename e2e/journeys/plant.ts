@@ -108,6 +108,8 @@ export const plant: Journey = {
         const open = alarms(page).getByRole('list', { name: 'Open by priority' });
         await expect(open.getByRole('listitem', { name: 'High: 1 open' })).toBeVisible();
         await expect(open.getByRole('listitem', { name: 'Critical: 0 open' })).toBeVisible();
+        // A shop's stop is written under its bar as well as shown by its colour.
+        await expect(figures(page).getByRole('listitem', { name: /^Body shop:/ }).getByText(/^1 stopped(, \d+ waiting)?$/)).toBeVisible();
         await expect(page.getByRole('toolbar', { name: 'Shift' })).toContainText('06:12');
       },
     },
