@@ -170,6 +170,7 @@ import { nearestWearer, savedOf as hipsSavedOf, wearerOf as hipsWearerOf, withCl
 import { scenariosOf } from '../measure/hips/scenarios';
 import { useHipsRun, useHipsStandard } from '../measure/hips/useHipsRun';
 import { wornAt } from '../measure/hips/worn';
+import { STAIR } from '../measure/hips/stairs';
 import type { ArmDesign } from '../measure/arm/standard';
 import { BODY_FOREARM_KEPT_MM, wearerOf } from '../measure/arm/wearer';
 import { wornArm } from '../measure/arm/worn';
@@ -1300,12 +1301,16 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   }, [hipsView]);
   // A wearer shown for the first time, or another wearer, is looked at from in front and to their left, chair and all. The
   // box holds the chair's back and arms behind and beside them, and the head leaning forward to stand, for the middling
-  // wearer, scaled by height.
-  const hipsFramed = hipsDesign && `${hipsDesign.wearer.heightMm} ${hipsDesign.wearer.massKg}`;
+  // wearer, scaled by height. On the stairs it holds the whole stair and the wearer standing at its top, looked at from
+  // their left side, so they climb across the view.
+  const hipsStairs = hipsRun.played?.scenario.stairs ?? null;
+  const hipsFramed = hipsDesign && `${hipsDesign.wearer.heightMm} ${hipsDesign.wearer.massKg} ${hipsStairs ?? 'chair'}`;
   const frameHips = useEffectEvent(() => {
     if (!hipsDesign) return;
     const k = hipsDesign.wearer.heightMm / 1700;
-    scene.current?.frameBox({ min: [-620 * k, -330 * k, 0], max: [420 * k, 330 * k, hipsDesign.wearer.heightMm] }, [0.78, 0.55, 0.3]);
+    const { rises, rise, going } = STAIR;
+    if (hipsStairs) scene.current?.frameBox({ min: [-700, -500, 0], max: [(rises - 1) * going * 1000 + 700, 500, rises * rise * 1000 + hipsDesign.wearer.heightMm] }, [0.35, 1, 0.25]);
+    else scene.current?.frameBox({ min: [-620 * k, -330 * k, 0], max: [420 * k, 330 * k, hipsDesign.wearer.heightMm] }, [0.78, 0.55, 0.3]);
   });
   useEffect(() => {
     if (hipsFramed) frameHips();

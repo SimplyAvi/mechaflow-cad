@@ -19,6 +19,11 @@ const percent = (share: number) => `${Math.round(share * 100)}%`;
 const joint = (name: string, share: number) => `${name} ${percent(Math.max(0, share))}`;
 /** A joint at both legs: one share when the legs work alike, each leg's when they do not. */
 const joints = (name: string, [left, right]: Pair) => joint(name, left) === joint(name, right) ? joint(name, left) : `left ${joint(name, left)}, right ${joint(name, right)}`;
+/** A joint's own muscles' moment at both legs, N·m a kilogram: one figure when the legs work alike, each leg's when they do
+ * not. A joint whose muscles bend it, as a swinging leg's hamstrings slow the shank, reads none: these are the moments that
+ * straighten, which the stairs step sets beside older adults'. */
+const perKg = (value: number) => `${Math.max(0, value).toFixed(1)}`;
+const moments = (name: string, [left, right]: Pair) => perKg(left) === perKg(right) ? `${name} ${perKg(left)}` : `${name} left ${perKg(left)}, right ${perKg(right)}`;
 const strengthWords = ({ effort, sample }: Shown) => !effort ? 'not worked in this scenario'
   : sample.seated && [...effort.knee, ...effort.hip].every(share => share <= 0) ? 'none: the seat and floor carry the cords’ pull'
     : `${joints('knee', effort.knee)}, ${joints('hip', effort.hip)}`;
@@ -70,10 +75,13 @@ export function HipsSimBar({ scenarios, played, shown, seconds, playing, open, b
         <dt>The suit</dt>
         <dd>Not worn in this scenario</dd>
       </div>}
-      <div>
+      {shown.muscles ? <div>
+        <dt>Their own muscles</dt>
+        <dd>{moments('knee', shown.muscles.knee)}, {moments('hip', shown.muscles.hip)} N·m/kg</dd>
+      </div> : <div>
         <dt>Their own strength</dt>
         <dd>{strengthWords(shown)}</dd>
-      </div>
+      </div>}
     </dl>
 
     <label className="hips-bar-choose" htmlFor={`${id}-role`}>Pressed by</label>

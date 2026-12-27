@@ -50,6 +50,21 @@ describe.each(WEARERS.map(wearer => [wearer.name, hipsDesign(wearer)] as const))
     expect(ids.filter(id => !id.startsWith('chair-'))).toEqual([]);
   });
 
+  // The stair is drawn where the wearer walks it: a foot standing on a step stands on the step drawn under it.
+  it('draws the stair under each foot standing on it, going up and going down', () => {
+    for (const way of ['up', 'down'] as const) {
+      for (const sample of design.stairs[way].move.samples.filter((_, i) => i % 10 === 0)) {
+        const stair = wornAt(design, sample, [0, 0], ['loose', 'loose'], { chair: false, suit: true, stairs: way }, METRIC).boxes.filter(box => box.kind === 'stair');
+        sample.legs.forEach((leg, i) => {
+          if (!leg.grounded) return;
+          const [x, z] = sample.points.legs[i].sole.ball.map(v => v * 1000) as [number, number];
+          const under = stair.find(box => Math.abs(x - box.at[0]) <= box.sizeMm[0] / 2);
+          expect(Math.abs(z - (under ? under.at[2] + under.sizeMm[2] / 2 : 0))).toBeLessThan(1);
+        });
+      }
+    }
+  });
+
   it('draws each cord lengthening seated by what the standard reckons: its levers times the joints’ bends', () => {
     const drawn = (sample: typeof seated) => length(line(wornAt(design, sample, [0, 0], ['loose', 'loose'], { chair: false, suit: true }, METRIC), 'cord-L').points);
     const { lumbar, hip, knee } = design.levers;
