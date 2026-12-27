@@ -92,6 +92,9 @@ const ownerWords = (id: StepId, lane: Lane): string => {
   return anyOf(action ? rolesFor(action) : [lane]);
 };
 
+/** A repair step's first letter in lower case to follow a semicolon, unless the word is an abbreviation such as PLC. */
+const lowerFirst = (text: string): string => (/^[A-Z][a-z]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text);
+
 function whatOf(sim: Simulation, order: WorkOrder, id: StepId): string {
   const mode = modeDef(sim, order.station, order.equipment, order.mode);
   switch (id) {
@@ -103,7 +106,7 @@ function whatOf(sim: Simulation, order: WorkOrder, id: StepId): string {
     case 'locked-out': return mode.repair.lockout === false
       ? 'This repair needs no lockout; the technician may lock out anyway.'
       : 'The technician puts their own lock and tag on the cell\'s energy and tries to start it, to prove nothing can move.';
-    case 'repaired': return `${mode.repair.steps.join('; ')} (${mode.repair.minutes} min).`;
+    case 'repaired': return `${mode.repair.steps.map((step, index) => (index ? lowerFirst(step) : step)).join('; ')} (${mode.repair.minutes} min).`;
     case 'lock-off': return 'Each person takes their own lock off, once tools are out and everyone is clear.';
     case 'tested': return 'A test cycle at slow speed, under power, shows it works.';
     case 'approved': return 'A team leader or supervisor checks every sign-off and approves the restart.';
