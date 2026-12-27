@@ -26,8 +26,14 @@ const faultless = (plant: PlantDefinition): PlantDefinition => ({
   stations: plant.stations.map(station => (station.quality?.defectRate ? { ...station, quality: { ...station.quality, defectRate: 0 } } : station)),
 });
 
+/** The plant whose batches always test in spec, so the shift keeps the throughput the recipe's plan is written for. */
+const inSpec = (plant: PlantDefinition): PlantDefinition => ({
+  ...plant,
+  assurance: { ...plant.assurance!, batch: { ...plant.assurance!.batch!, checks: plant.assurance!.batch!.checks.map(check => ({ ...check, sd: 0 })) } },
+});
+
 /** The plant with machines that neither wear nor break, which is the plant the recipe's plan is written for. */
-const sound = (plant: PlantDefinition): PlantDefinition => ({
+const sound = (plant: PlantDefinition): PlantDefinition => inSpec({
   ...plant,
   disturbances: [],
   stations: plant.stations.map(station => ({
@@ -159,7 +165,7 @@ describe('a twelve-hour shift', () => {
 describe('a twelve-hour shift with its failures', () => {
   let day: Simulation;
   beforeAll(() => {
-    day = createSimulation(dishSoapPlant, { seed: 1 });
+    day = createSimulation(inSpec(dishSoapPlant), { seed: 1 });
     advance(day, SHIFT);
   }, 30_000);
 
@@ -173,7 +179,7 @@ describe('a twelve-hour shift with its failures', () => {
   });
 
   it('replays exactly from the same seed', () => {
-    const again = createSimulation(dishSoapPlant, { seed: 1 });
+    const again = createSimulation(inSpec(dishSoapPlant), { seed: 1 });
     advance(again, SHIFT);
     expect(again.log).toEqual(day.log);
     expect(again.alarms).toEqual(day.alarms);
