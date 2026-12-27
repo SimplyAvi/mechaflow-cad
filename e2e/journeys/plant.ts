@@ -170,13 +170,16 @@ export const plant: Journey = {
           'After it, Respot line, Closures cell and Inline measuring still work through what is already past it.',
         ]);
 
-        // Where the page scrolls as one column, the faceplate sits below the floor: the cell this click opens stays in view.
+        // Where the page scrolls as one column, the faceplate sits below the floor: a station picked on the shop's line
+        // opens its cell in view.
         const size = page.viewportSize()!;
         await page.setViewportSize({ width: 900, height: 800 });
+        await line.getByRole('button', { name: /^Respot line:/ }).click();
+        await expect(page.getByRole('region', { name: 'Cell: Respot line' }).getByRole('heading', { level: 2 })).toBeInViewport();
+        await page.setViewportSize(size);
+        // Under a cell its shop's line stays, to pick the next one.
         await line.getByRole('button', { name: /^Framing station:/ }).click();
         const cell = page.getByRole('region', { name: 'Cell: Framing station' });
-        await expect(cell.getByRole('heading', { level: 2 })).toBeInViewport();
-        await page.setViewportSize(size);
         await expect(levels(page).getByRole('button', { name: 'Framing station' })).toHaveAttribute('aria-current', 'page');
         await expect(purpose(page)).toContainText('See one cell from above');
         await expect(cell.getByRole('img', { name: /^Framing station from above\./ })).toHaveAccessibleName(
