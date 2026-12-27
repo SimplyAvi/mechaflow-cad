@@ -260,12 +260,12 @@ Seventeen people are on the car plant's shift: an operator for each shop or pair
 
 | Role | Does | Sees |
 | --- | --- | --- |
-| Operator | Answers and shelves alarms, clears jams, pauses, resets and restarts stations, calls maintenance, holds work, signs a repaired machine off, presses an emergency stop, puts on protective equipment, cleans up a spill, adjusts the process when the chart says so | Floor, alarms, quality, safety, figures |
-| Team leader | As an operator, and sends a technician and approves a restart after a repair | Floor, alarms, work orders, quality, safety, figures |
-| Maintenance technician | Takes work orders, locks out, proves zero energy, finds the cause, repairs, tests, takes their own lock off and resets, asks for a work permit and closes it, presses an emergency stop, puts on protective equipment | Floor, alarms, signals, work orders, maintenance, safety |
-| Quality inspector | Holds work, draws a sample, enters the laboratory's results, and releases, reworks or rejects a held batch | Floor, alarms, quality, safety, figures |
-| Shift supervisor | Answers and shelves alarms, sends technicians, approves restarts, signs work permits and closes them, approves an interlock bypass | Every panel except drills |
-| Plant engineer | Sets up drills | Every panel except people |
+| Operator | Answers and shelves alarms, clears jams, pauses, resets and restarts stations (after a supervisor's approval where a trip needs one), calls maintenance, holds work, signs a repaired machine off, presses an emergency stop, puts on protective equipment, cleans up a spill, asks for an interlock bypass, adjusts the process when the chart says so | Floor, alarms, quality, safety, figures |
+| Team leader | As an operator, and sends a technician and approves a restart after a repair or a trip | Floor, alarms, work orders, quality, safety, figures |
+| Maintenance technician | Takes work orders, locks out, proves zero energy, finds the cause, repairs, tests, takes their own lock off and resets, asks for a work permit or an interlock bypass and closes the permit, presses an emergency stop, puts on protective equipment | Floor, alarms, signals, work orders, maintenance, safety |
+| Quality inspector | Holds work, draws a sample, enters the laboratory's results, and releases, reworks or rejects a held batch, presses an emergency stop, puts on protective equipment | Floor, alarms, quality, safety, figures |
+| Shift supervisor | Answers and shelves alarms, sends technicians, approves restarts, including the restart after a trip, signs work permits and interlock bypasses and closes them, presses an emergency stop, puts on protective equipment | Every panel except drills |
+| Plant engineer | Sets up drills, presses an emergency stop, puts on protective equipment | Every panel except people |
 | Administrator | Manages people and settings, and runs no machine | Floor and people |
 
 Anyone on the floor may open or close a guard, since anyone can open a door. The guard stops the cell.
