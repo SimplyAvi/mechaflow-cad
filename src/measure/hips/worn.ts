@@ -1,8 +1,9 @@
 /* The hip assist as the 3D view draws it, worn on the posed lifelike body: the chest harness and its shoulder straps, the
  * back panel with a cord in each channel, the hip belt with its slides and pull-tabs, the frames beside each hip and knee
  * with their arcs, the cuffs, each cord from the harness round the hip arc and the knee arc to its breakaway link, and the
- * chair or the stair. Every point is a point of the standing body carried by the group of the skin it sits on, so the suit moves as the
- * body does. Millimetres in the body's frame: x forward, y to the wearer's left, z up. See docs/hips-assist-standard.md. */
+ * chair or the stair. Every point is a point of the standing body carried by the group of the skin it sits on, so the suit
+ * moves as the body does. Millimetres in the body's frame: x forward, y to the wearer's left, z up. See
+ * docs/hips-assist-standard.md. */
 import type { Matrix4 } from 'three';
 import { bodyFrames, carried, reachOf, sectionOf, type BodyPose, type GroupName, type Vec3 } from '../../body/lifelike/body';
 import type { Units } from '../../units/units';
