@@ -25,6 +25,8 @@ import { HandLayer, type HandView } from '../measure/hand/HandLayer';
 import { HipsLayer, type HipsBody, type HipsView } from '../measure/hips/HipsLayer';
 import { BodyLayer, type BodyView } from '../body/BodyLayer';
 import { WornLayer, type WornView } from '../body/WornLayer';
+import { SurroundingsLayer } from '../body/SurroundingsLayer';
+import type { Slab } from '../body/surroundings';
 import type { MeasureView } from '../measure/view';
 import { motorPose } from '../layout/mounts';
 import { animationProgress, createGeometry, displayPosition, type SolidPart, type Vec3 } from './model';
@@ -267,6 +269,7 @@ export class SceneController {
   private hips: HipsLayer;
   private body: BodyLayer;
   private worn: WornLayer;
+  private surroundings: SurroundingsLayer;
   private wornView: WornView | null = null;
   private layoutMode: LayoutMode = { editable: false, drawing: false, through: null };
   private drag: ({ pointerId: number; id: string; start: Point; active: boolean; mounts?: string[] } & (
@@ -400,6 +403,8 @@ export class SceneController {
     // Parts drawn after a pose settles only take the old ones' place, so the view stays where the person put it.
     this.worn = new WornLayer(canvas, () => this.invalidate());
     this.scene.add(this.worn.group);
+    this.surroundings = new SurroundingsLayer(canvas);
+    this.scene.add(this.surroundings.group);
     this.resizeObserver = new ResizeObserver(this.resize);
     this.resizeObserver.observe(canvas);
     this.resize();
@@ -1149,6 +1154,12 @@ export class SceneController {
   setWorn(view: WornView | null): void {
     this.wornView = view;
     this.drawWorn();
+    this.invalidate();
+  }
+
+  /** The chair, table, doorway or bed round a person going through an everyday activity, or none. */
+  setSurroundings(slabs: readonly Slab[] | null): void {
+    this.surroundings.set(slabs);
     this.invalidate();
   }
 
@@ -1995,6 +2006,7 @@ export class SceneController {
     this.hips.dispose();
     this.body.dispose();
     this.worn.dispose();
+    this.surroundings.dispose();
     this.controls.dispose();
     this.endDrag(false);
     this.endStroke(false);

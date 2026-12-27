@@ -14,7 +14,14 @@ export interface WornView {
   named: boolean;
   /** Where to look from when the parts first appear, as a direction from the person to the eye. */
   from?: readonly [number, number, number];
+  /** Drawn at each change, without waiting for the pose to settle: the parts of an activity playing, worked out already. */
+  follow?: boolean;
+  /** A part drawn in the mark's colour and always named, with a note after its name: the part nearest the skin. */
+  marked?: { id: string; note: string } | null;
 }
+
+/** The marked part's colour. */
+export const MARKED = '#f08c00';
 
 /** How long a new pose is waited on before the parts are worked out for it, ms: longer than the gap between two moves
  * of a drag, short enough to read as following it. */
@@ -28,7 +35,7 @@ const GAP = 6;
 /** A box over the view, in its pixels. */
 interface ScreenBox { x: number; y: number; width: number; height: number }
 
-const DATA = ['wornShown', 'wornParts', 'wornPlaces', 'wornLeft', 'wornNamed', 'wornSeen'] as const;
+const DATA = ['wornShown', 'wornParts', 'wornPlaces', 'wornLeft', 'wornNamed', 'wornSeen', 'wornMarked'] as const;
 const tidy = (value: number) => Math.round(value * 10) / 10;
 
 export class WornLayer {
@@ -65,7 +72,7 @@ export class WornLayer {
     this.timer = null;
     if (!view || !skin) { this.draw([]); this.builtFrom = null; return; }
     if (view.parts === this.builtFrom && skin === this.builtOn) return;
-    if (!this.builtFrom) { this.build(); return; }
+    if (!this.builtFrom || view.follow) { this.build(); return; }
     this.timer = setTimeout(() => {
       this.timer = null;
       if (this.disposed) return;
@@ -110,8 +117,9 @@ export class WornLayer {
     this.bounds.makeEmpty();
     for (const name of DATA) delete this.canvas.dataset[name];
     // One mesh a colour, whatever number of parts share it.
-    const byColor = new Map<string, { positions: number[]; indices: number[] }>();
-    for (const part of parts) for (const { color, mesh } of part.shapes) {
+    const byColor = new Map<string, { positions: number[]; indices: number[] }>(), marked = this.view?.marked ?? null;
+    for (const part of parts) for (const { color: own, mesh } of part.shapes) {
+      const color = part.id === marked?.id ? MARKED : own;
       if (!mesh.positions.every(Number.isFinite)) continue;
       const held = byColor.get(color) ?? { positions: [], indices: [] }, first = held.positions.length / 3;
       byColor.set(color, held);
@@ -133,8 +141,9 @@ export class WornLayer {
     }
     this.root.replaceChildren(...parts.map(part => {
       const element = document.createElement('div');
-      element.className = part.leftAsIs ? 'measure-label is-worn is-left' : 'measure-label is-worn';
-      element.textContent = part.leftAsIs ? `${part.name} · left where it is` : part.name;
+      const isMarked = part.id === marked?.id;
+      element.className = isMarked ? 'measure-label is-worn is-marked' : part.leftAsIs ? 'measure-label is-worn is-left' : 'measure-label is-worn';
+      element.textContent = isMarked ? `${part.name} · ${marked!.note}` : part.leftAsIs ? `${part.name} · left where it is` : part.name;
       element.hidden = true;
       return element;
     }));
@@ -143,6 +152,7 @@ export class WornLayer {
     this.canvas.dataset.wornParts = parts.map(part => part.id).join(' ');
     this.canvas.dataset.wornPlaces = JSON.stringify(Object.fromEntries(parts.flatMap(part => part.at ? [[part.id, part.at.map(tidy)]] : [])));
     this.canvas.dataset.wornLeft = parts.filter(part => part.leftAsIs).map(part => part.id).join(' ');
+    if (marked && parts.some(part => part.id === marked.id)) this.canvas.dataset.wornMarked = marked.id;
   }
 
   resize(width: number, height: number): void {
@@ -155,14 +165,16 @@ export class WornLayer {
    * view is drawn. */
   place(camera: Camera, taken: readonly ScreenBox[] = []): void {
     if (!this.parts.length) return;
-    const looking = camera.getWorldDirection(new Vector3()), named = this.view?.named ?? false;
+    const looking = camera.getWorldDirection(new Vector3()), named = this.view?.named ?? false, marked = this.view?.marked?.id;
     // The view is drawn without perspective, so every part is seen from the same direction.
     const toEye = [-looking.x, -looking.y, -looking.z] as const;
     const placed: ScreenBox[] = [...taken], shown: string[] = [];
-    this.parts.forEach((part, i) => {
-      const element = this.root.children[i] as HTMLElement;
+    // The marked part is named first, so no other name takes its room, and named from whichever side it is seen.
+    const order = this.parts.map((part, i) => i).sort((a, b) => Number(this.parts[b]!.id === marked) - Number(this.parts[a]!.id === marked));
+    for (const i of order) {
+      const part = this.parts[i]!, element = this.root.children[i] as HTMLElement, isMarked = part.id === marked;
       const at = new Vector3(...part.label.at).project(camera);
-      if (!named || at.z > 1 || Math.abs(at.x) > 1 || Math.abs(at.y) > 1 || !facesEye(part.label, toEye)) { element.hidden = true; return; }
+      if ((!named && !isMarked) || at.z > 1 || Math.abs(at.x) > 1 || Math.abs(at.y) > 1 || (!isMarked && !facesEye(part.label, toEye))) { element.hidden = true; continue; }
       const x = (at.x + 1) * this.width / 2, y = (1 - at.y) * this.height / 2;
       element.hidden = false;
       const width = element.offsetWidth, height = element.offsetHeight;
@@ -170,12 +182,12 @@ export class WornLayer {
       const box = [y - height - GAP, y + GAP].map(top => ({ x: x - width / 2, y: top, width, height }))
         .find(room => !placed.some(other => room.x < other.x + other.width && room.x + width > other.x && room.y < other.y + other.height && room.y + height > other.y));
       element.hidden = !box;
-      if (!box) return;
+      if (!box) continue;
       placed.push(box);
       shown.push(part.id);
       element.style.left = `${x}px`;
       element.style.top = `${box.y + height}px`;
-    });
+    }
     const names = shown.join(' '), seen = looking.x < -HEAD_ON ? 'front' : looking.x > HEAD_ON ? 'back' : 'side';
     if (this.canvas.dataset.wornNamed !== names) this.canvas.dataset.wornNamed = names;
     if (this.canvas.dataset.wornSeen !== seen) this.canvas.dataset.wornSeen = seen;

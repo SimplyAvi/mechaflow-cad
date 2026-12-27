@@ -127,6 +127,7 @@
 /* What the person wears, named in the view, and the way to turn them: under the view cube, with the other ways to look. */
 .measure-label.is-worn { border-color: #5b6673; background: #f4f6f8f2; color: #1f2933; font-weight: 600; }
 .measure-label.is-worn.is-left { border-style: dashed; font-weight: 500; }
+.measure-label.is-worn.is-marked { border-color: #b86200; background: #fff1dcf2; color: #4f2a00; }
 .worn-turn { position: absolute; z-index: 1; top: 132px; right: 12px; box-sizing: border-box; display: grid; gap: 1px; width: 112px; padding: 4px; border: 1px solid var(--pw-line); border-radius: 8px; background: var(--pw-surface); }
 .worn-turn > span { padding: 2px 4px 3px; color: var(--pw-muted); font-size: 11px; font-weight: 600; }
 .precision-app .worn-turn button { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 6px; font-size: 12px; text-align: left; }
