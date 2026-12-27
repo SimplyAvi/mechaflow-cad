@@ -35,7 +35,7 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
 - **Batches.** Under the drawing, one card for each vessel the plant follows: the phase it has reached of how many, how far the batch is, and what it waits for. Between batches the card says why the vessel stands and which batch it made last.
 - **Floor map.**
   - Each shop is a labelled area, and material flows left to right.
-  - The map is at most six stations wide. A plant with more areas than fit sets them out in bands, one under another. A line longer than a band runs on in the next band, named as continued, with a line drawn from the end of one to the start of the other. An area whose stations do not feed one another, such as a tank farm, is set out in rows of four.
+  - The map is at most six stations wide. Each area or shop is a block, and a plant with more than fit sets them out in bands, one under another. A line longer than a band runs on in the next band, named as continued, with a line drawn from the end of one to the start of the other. An area whose stations do not feed one another, such as a tank farm, is set out in rows of four.
   - Each station is a box. It names its state in words with an icon, as well as by colour, and shows its count of good and bad units.
   - A station with an active alarm carries a red diamond.
   - The chip on each flow shows how full the buffer between two stations is. An amount too long for the gap sits above its line. A full queue is marked amber; a tank or a store standing full is not, since that is how it should stand.
@@ -56,7 +56,7 @@ Open it from the 3D workspace header with **Plant simulation**, or go to `/?work
   - An **Act as** button switches to that person. With the simulated crew on, the crew takes these steps after a realistic delay.
 - **Panels.** Tabs your role may see:
   - **Machine**: the data sheet of the machine picked on the process flow. It has a drawing of the machine, its light, state and level now, the stations that run it, each with a button that opens it, and the sheet's nine parts, each fact with its source or the word estimate. A sheet that covers several machines opens as the one it was picked from.
-  - **Station**: the faceplate. It shows what the station does, the part it makes, its process, and how many robots it has or, with none, the people or machines that run it, its counts and the controls at its cell, its safety cell and quality check, and each machine's signals and failure modes. A signal's meter marks its warning, alarm and limit levels, names them in words, says when the reading falls toward trouble, and draws its last readings as a trend. **Ask for help** lets a role that may do so call maintenance to a machine with what they saw, or hold the station's work for quality with a reason.
+  - **Station**: the faceplate. It shows what the station does, the part it makes, its process, and how many robots it has or, with none, the people or machines that run it, the parts of the product it makes and fits with how each is made or joined, its counts and the controls at its cell, its safety cell and quality check, and each machine's make and model, linked to its data sheet, with its signals and failure modes. A signal's meter marks its warning, alarm and limit levels, names them in words, says when the reading falls toward trouble, and draws its last readings as a trend. **Ask for help** lets a role that may do so call maintenance to a machine with what they saw, or hold the station's work for quality with a reason.
   - **Alarms**: highest priority first, each with its state in words (unacknowledged, acknowledged, returned to normal and not acknowledged, shelved) and the response it asks for. An alarm is acknowledged here, or shelved with a reason and a number of minutes; shelved alarms are listed apart with who shelved them and until when. In a flood the panel says so and folds away the alarms it holds back. The tab counts the unacknowledged alarms on the list.
   - **Work orders**: each order's kind, or who called for it, its spare part and whether it is in the store, its stages from reported to restart approved, and its history with who and when.
   - **Maintenance**: the condition readings past a level, with their trend; the planned tasks with what each has run since it was last done, against its interval; and the spare parts store with stock, reorder level and what is on order.
@@ -82,6 +82,7 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
   - A station may send set amounts down other routes each cycle (`also`), such as a sample to the laboratory or rinse water to a drain.
   - A station may pass material on without making anything new of it (`output.moves`), so what it pumped keeps its name and its lot.
 - **Units.** A unit is counted, such as a car body, or measured in litres, kilograms or kilowatt-hours. A piece cut from a measured unit keeps its name, so what is made from it names that batch as its lot. A buffer measured in kilograms may give its material's density, so its litres can be shown.
+  - A counted unit a station makes one for one from another, such as a car from its painted body, keeps that unit's number. Units that become one another this way, from a floor panel to a finished car, are numbered in one sequence, together with those standing on the line when the shift begins, so no two units share a name.
 - **Batches in phases.** A station may make its batch in phases in the ISA-88 sense (`phases`): charge, dose, transfer, react, mix, heat, cool, hold, sample, rinse or wash.
   - Each phase has its time and takes its own material when it starts, in equal steps where it doses.
   - A phase whose material is not there waits, taking nothing, with the batch in the vessel, and goes on when it arrives.
@@ -129,8 +130,8 @@ The simulation is a discrete-event model in `src/plant/sim/`. It is seeded: one 
   - A reset never restarts.
 - **Quality.**
   - A station makes a share of bad units even when healthy, and more once a wear failure sets in.
-  - An inspection finds a bad unit with the probability its definition gives, and sends it to a reject buffer. It may name the defects it can find (`finds`), so a checkweigher finds a light bottle and not a crooked label.
-  - A rework station takes the defects off. In the car plant, the reworked body is measured again.
+  - An inspection finds a bad unit with the probability its definition gives, and sends it to a reject buffer. It may name the defects it can find (`finds`), so a checkweigher finds a light bottle and not a crooked label; it then sees only those.
+  - A rework station takes off the defects the check that rejected the unit found, and the unit goes back to be checked again. A paint repair sands out dirt but leaves a weak weld in the body.
   - A station can hold every unit until a quality inspector tests and releases it, such as a batch waiting on a lab test.
 - **Alarms.** Alarms follow ISA-18.2: priority, acknowledgement, and clearing when the cause is gone.
   - An alarm is unacknowledged, acknowledged, returned to normal and not yet acknowledged, or shelved (`alarmState`). One that is acknowledged and has returned to normal leaves the list.
@@ -288,12 +289,12 @@ The crew takes a step only while it is still open and still the crew's. If you s
   - the crew's planning of urgent and waiting work;
   - safety cells;
   - quality, and what each inspection can see;
-  - each shop's availability;
   - a plant measured in litres;
   - batches made in phases, a quality hold, utilities and the material balance;
   - unloading into a tank and material passed on with its name;
   - machine data sheets;
   - a process flow drawing: what the check refuses, and the stack light, level, moving line and batch readings on a lemonade plant (`src/test/lemonadePlant.ts`).
+- `src/plant/plants/car/plant.test.ts` checks that every MF-1 part has a route and that a seeded shift through all nine shops makes cars near the plan.
 - `src/plant/plants/dish-soap/*.test.ts` run the dish soap plant: its mass balance over a shift, the same seed giving the same run, a batch through its phases, bottles, cases and pallets counted, cleaning and utilities, every machine's data sheet, its failures, readings, planned work, spare parts and downtime by cause (`failures.test.ts`), its process flow drawing against the plant, and the plant screen as a person sees and uses it (`screen.test.tsx`).
 - `src/plant/view/*.test.ts(x)` place both plants on the floor map, read what the map draws and what a station's panel says its inputs hold, and read the process flow drawing, a machine's data sheet, the batches and the list of plants on the lemonade plant, the seed field, the alarm list, work orders, maintenance panel, shift log, downtime by cause and ask-for-help forms on the lemonade plant with upkeep (`Upkeep.test.tsx`), and the car plant's screen, which has no process flow, with the tabs each role sees.
 
