@@ -215,6 +215,8 @@ A refusal names who to ask, such as "an operator may not approve a restart; ask 
 
 When the simulated crew is on, it plays every role except the one you act as. When it is off, nothing happens until someone at the screen takes the step.
 
+The crew takes a step only while it is still open. If you take a step the crew had planned, for example after switching to a role that may take it, the crew drops it when it comes due, and the shift's log, which keeps every action and refusal, gets no refusal for it.
+
 ## Checks
 
 - Unit tests in `src/plant/sim/*.test.ts` cover the following:
