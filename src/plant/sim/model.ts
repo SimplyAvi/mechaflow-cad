@@ -526,7 +526,7 @@ export interface PlantDefinition {
   /** `piece` names the unit people buy when the plant ships it packed, such as a bottle on a pallet: the station
    * whose output is one piece. Every packed unit then carries how many pieces it holds; `perUnit` is how many a
    * finished unit holds, which turns the plan into pieces. */
-  product: { name: string; unit: string; units: string; measure: Measure; piece?: { station: string; unit: string; units: string; perUnit?: number } };
+  product: { name: string; unit: string; units: string; measure: Measure; piece?: { station: string; unit: string; units: string; perUnit: number } };
   /** The measure the plant's material is balanced in. When set, a counted unit carries how much of that material it
    * was made from (a bottle its fill), so the balance follows material through counted units to the end of the line. */
   balance?: 'litre' | 'kilogram';

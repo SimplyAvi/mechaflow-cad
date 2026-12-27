@@ -189,7 +189,7 @@ describe('a plant that counts pieces', () => {
       return sim;
     };
     const base = lemonadeUpkeep();
-    const byPiece = jamTheLabeller({ ...base, product: { ...base.product, piece: { station: 'filler', unit: 'drum', units: 'drums' } } });
+    const byPiece = jamTheLabeller({ ...base, product: { ...base.product, piece: { station: 'filler', unit: 'drum', units: 'drums', perUnit: 1 } } });
     expect(byPiece.stations.filler.status).toBe('working');
     expect(byPiece.lineDown.since).toBeNull();
 

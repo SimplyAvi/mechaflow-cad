@@ -41,7 +41,7 @@ export function Overview({ sim, onStation, onPanel, panels }: Props) {
   const store = [...spares].sort((a, b) => Number(b.low) - Number(a.low) || a.stock - a.reorderAt - (b.stock - b.reorderAt));
   const latest = sim.log.filter(entry => entry.kind !== 'status' && entry.kind !== 'finished').slice(-8).reverse();
   const made = pieces ? pieces.made : figures.finished;
-  const planned = pieces?.planned ?? figures.target;
+  const planned = pieces ? pieces.planned : figures.target;
   const units = pieces ? pieces.units : product.units;
   const behind = planned - made;
   const needs = [

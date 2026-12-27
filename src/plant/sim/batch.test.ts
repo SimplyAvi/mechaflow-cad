@@ -34,7 +34,7 @@ const drinksPlant: PlantDefinition = {
   id: 'drinks-batch-sample',
   name: 'Lemonade blending and filling',
   summary: 'Blends lemonade in batches and fills it into half-kilogram bottles, 24 to a case.',
-  product: { name: 'Case of lemonade', unit: 'case', units: 'cases', measure: 'count', piece: { station: 'filler', unit: 'bottle', units: 'bottles' } },
+  product: { name: 'Case of lemonade', unit: 'case', units: 'cases', measure: 'count', piece: { station: 'filler', unit: 'bottle', units: 'bottles', perUnit: BOTTLES_PER_CASE } },
   balance: 'kilogram',
   taktSeconds: 12,
   idealCycleSeconds: 12,

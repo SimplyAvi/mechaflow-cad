@@ -17,8 +17,8 @@ export interface PieceOutput {
   made: number;
   /** Pieces that have left the plant in finished units. */
   shipped: number;
-  /** Pieces the plan asked for by now; null when the plant does not say how many a finished unit holds. */
-  planned: number | null;
+  /** Pieces the plan asked for by now: the finished units planned, times the pieces each holds. */
+  planned: number;
 }
 
 export interface MachineDowntime {
@@ -166,7 +166,7 @@ export function plantOverview(sim: Simulation): Overview {
       units: piece.units,
       made: sim.stations[piece.station].made,
       shipped: sim.finished.reduce((sum, item) => sum + (item.unit.pieces ?? 0), 0),
-      planned: piece.perUnit ? Math.floor((sim.now / sim.def.taktSeconds) * piece.perUnit) : null,
+      planned: Math.floor((sim.now / sim.def.taktSeconds) * piece.perUnit),
     } : null,
     batches: sim.def.assurance?.batch ? {
       started: qc.length,
