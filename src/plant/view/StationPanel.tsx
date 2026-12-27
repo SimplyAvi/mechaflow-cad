@@ -1,8 +1,12 @@
-/* One station up close: what it does, its state and counts, the controls at its cell that the person's role may
- * use, each machine with its wear signals and the ways it fails, its safety cell and its quality checks. */
+/* One station up close: what it does, its state and counts, the parts of the product it makes and fits, the controls
+ * at its cell that the person's role may use, each machine with its make and model, its wear signals and the ways it
+ * fails, its safety cell and its quality checks. */
 import { useState } from 'react';
 import { DoorClosed, DoorOpen, Pause, Play, Power, RotateCcw } from 'lucide-react';
-import { can, hazardsOf, kitFor, level, personOf, sees, spareDef, statusNames, type ActionId, type EquipmentDef, type FailureModeDef, type Simulation, type Target } from '../sim';
+import {
+  can, hazardsOf, kitFor, level, partsAt, personOf, sees, spareDef, statusNames, type ActionId, type Basis, type EquipmentDef, type FailureModeDef,
+  type PartRoute, type Simulation, type Target,
+} from '../sim';
 import { STATUS_LOOK } from './look';
 import { SignalMeter } from './SignalMeter';
 import { StepButtons } from './StepButton';
@@ -75,6 +79,24 @@ function AskFor({ sim, station, person, onAct }: Omit<Props, 'onClose'>) {
   </section>;
 }
 
+const words = (id: string): string => id.replace(/-/g, ' ');
+
+/** Where a figure comes from, linked when it has a page. */
+function Source({ basis }: { basis: Basis }) {
+  return basis.url ? <a href={basis.url} target="_blank" rel="noreferrer">{basis.text}</a> : <>{basis.text}</>;
+}
+
+/** Parts of the product with what happens to each here; a long list starts folded so the panel stays short. */
+function PartList({ title, routes, says }: { title: string; routes: PartRoute[]; says: (route: PartRoute) => string }) {
+  if (!routes.length) return null;
+  return <details className="plant-parts" open={routes.length <= 6}>
+    <summary>{title} ({routes.length})</summary>
+    <ul>{routes.map(route => <li key={route.part}>
+      <strong>{route.name}{route.quantity > 1 ? ` × ${route.quantity}` : ''}</strong>: {says(route)}
+    </li>)}</ul>
+  </details>;
+}
+
 export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
   const def = sim.def.stations.find(candidate => candidate.id === station)!;
   const run = sim.stations[station];
@@ -100,6 +122,12 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
   const robots = counted('robot');
   const people = counted('person');
   const runBy = robots ? null : people ? `${people} ${people === 1 ? 'person' : 'people'}` : def.equipment.length ? 'Machines' : null;
+  const parts = partsAt(sim.def, station);
+  const stationName = (id: string): string => sim.def.stations.find(candidate => candidate.id === id)?.name ?? id;
+  const madeHere = (route: PartRoute): string => {
+    const here = route.steps.filter(step => step.station === station).map(step => words(step.process)).join(', ');
+    return route.fittedAt === station ? here : `${here}; fitted at ${stationName(route.fittedAt)}`;
+  };
 
   return <section className="plant-panel plant-station-panel" aria-labelledby={`station-${station}-title`}>
     <header className="plant-panel-head">
@@ -149,6 +177,11 @@ export function StationPanel({ sim, station, person, onAct, onClose }: Props) {
       </button>)}
     </div>}
 
+    {(parts.made.length > 0 || parts.fitted.length > 0) && <section className="plant-subsection" aria-label="Parts">
+      <h3>Parts</h3>
+      <PartList title="Made here" routes={parts.made} says={madeHere} />
+      <PartList title="Fitted here" routes={parts.fitted} says={route => `${words(route.join)}${route.source === 'buy' ? ', bought in' : ''}`} />
+    </section>}
     <AskFor sim={sim} station={station} person={person} onAct={onAct} />
 
     {def.cell && <section className="plant-subsection" aria-label="Safety cell">

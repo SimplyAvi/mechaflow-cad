@@ -9,6 +9,7 @@ import { bypassEnd, readingsEvent, scheduleReadings } from './safety';
 import { chartEvent, openBatchQc, scheduleChart } from './quality';
 import { checkFlowsheet } from './flowsheet';
 import { measureUnits, type BufferDef, type EquipmentDef, type FailureModeDef, type Measure, type PhaseDef, type PlantDefinition, type RoleId, type Seconds, type SignalDef, type SourceDef, type StationDef, type StationInput } from './model';
+import { checkParts } from './parts';
 import { seeded } from './random';
 import { checkAssurance } from './assurance-check';
 import { ROLES } from './roles';
@@ -54,7 +55,7 @@ export function checkDefinition(def: PlantDefinition): string[] {
     for (const station of disturbance.stations) if (!stations.has(station)) problems.push(`Disturbance ${disturbance.id} names station "${station}", which the plant does not have.`);
     if (!(disturbance.everyHours > 0)) problems.push(`Disturbance ${disturbance.id} needs a mean time between two of them.`);
   }
-  problems.push(...checkBalance(def), ...checkMachines(def), ...checkFlowsheet(def), ...checkAssurance(def));
+  problems.push(...checkBalance(def), ...checkMachines(def), ...checkParts(def), ...checkFlowsheet(def), ...checkAssurance(def));
   return problems;
 }
 
@@ -391,7 +392,7 @@ export function createSimulation(def: PlantDefinition, options: SimulationOption
   const seed = options.seed ?? 1;
   const sim: Simulation = {
     def, seed, random: seeded(seed), now: 0, seq: 0, queue: [], buffers: {}, stations: {}, alarms: [], workOrders: [],
-    log: [], trends: {}, finished: [], batches: [], supplied: {}, shipped: 0, counters: {},
+    log: [], trends: {}, finished: [], batches: [], supplied: {}, shipped: 0, counters: {}, numbering: numberingOf(def),
     simulated: new Set(options.simulated ?? ROLES),
     crewTimes: { ...DEFAULT_CREW, ...def.crew }, planned: new Set(), lineDown: { seconds: 0, since: null },
     stock: Object.fromEntries((def.spares ?? []).map(spare => [spare.id, spare.stock])), onOrder: [],
@@ -873,7 +874,8 @@ function cycleEnd(sim: Simulation, id: string): void {
     }
     let to = def.output.buffer;
     const inspects = def.quality?.inspects;
-    if (inspects && unit.defects.some(defect => (!inspects.finds || inspects.finds.includes(defect.name)) && sim.random.chance(inspects.detection))) {
+    const visible = inspects ? unit.defects.filter(defect => !inspects.finds || inspects.finds.includes(defect.name)) : [];
+    if (inspects && visible.some(() => sim.random.chance(inspects.detection))) {
       to = def.reject!;
       run.rejected += 1;
       log(sim, { kind: 'reject', station: id, text: `${def.name} rejected ${unit.name}: ${visible.map(defect => defect.name).join(', ')}.` });

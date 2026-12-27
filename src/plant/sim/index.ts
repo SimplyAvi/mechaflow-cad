@@ -17,3 +17,4 @@ export { seeded, type Random } from './random';
 export type { AssuranceDef, BatchCheckDef, BatchQc, BatchQualityDef, BatchStatus, ChartDef, ChartPoint, CodingDef, EstopZoneDef, HazardDef, Permit, PermitDef, QualityState, ReadingDef, ReadingOf, Result, SafetyState, SpillDef } from './assurance';
 export { advice, brokenRules, checkOf, deliveries, failedChecks, genealogy, heldBatch, reworkPlan, RULES, spreadOf, standardError, traceCode, within, type Genealogy, type Trace } from './quality';
 export { hazardsOf, kitFor, permitDefFor, permitFor, openPermit, readingNow, readingKey, tripApproval, zoneOf } from './safety';
+export { partsAt, reaches } from './parts';
