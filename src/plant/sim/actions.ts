@@ -714,7 +714,7 @@ export function pendingSteps(sim: Simulation): PendingStep[] {
   }
   const chart = sim.def.assurance?.chart;
   if (chart && sim.alarms.some(alarm => alarm.station === chart.station && alarm.kind === 'warning' && alarm.active && alarm.text.startsWith(chart.name))) {
-    steps.push({ action: 'adjust-process', target: { station: chart.station }, roles: rolesFor('adjust-process'), text: `Adjust the fill at ${name(sim, chart.station)}`, after: 300 });
+    steps.push({ action: 'adjust-process', target: { station: chart.station }, roles: rolesFor('adjust-process'), text: `Adjust ${sim.def.assurance!.words.adjusted} at ${name(sim, chart.station)}`, after: 300 });
   }
   return steps;
 }

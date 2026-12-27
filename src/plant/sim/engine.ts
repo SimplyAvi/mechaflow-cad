@@ -254,6 +254,10 @@ const measureOf = (sim: Simulation, buffer: string): Measure => indexOf(sim.def)
 const isSink = (sim: Simulation, buffer: string): boolean => indexOf(sim.def).sinks.has(buffer);
 
 /** How much a buffer holds. A counted unit is always one, so a conveyor of thousands of bottles is read by its length. */
+/** A quantity of what a buffer holds, in the unit that buffer is measured in. */
+export const amountIn = (sim: Simulation, buffer: string, quantity: number): string =>
+  `${quantity.toLocaleString('en-US')} ${measureUnits[sim.def.buffers.find(item => item.id === buffer)!.measure]}`.trim();
+
 export const level = (sim: Simulation, buffer: string): number =>
   measureOf(sim, buffer) === 'count' ? sim.buffers[buffer].units.length : sim.buffers[buffer].units.reduce((sum, unit) => sum + unit.quantity, 0);
 

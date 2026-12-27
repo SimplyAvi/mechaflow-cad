@@ -4,7 +4,7 @@
  * the cases. */
 import { describe, expect, it } from 'vitest';
 import {
-  advance, checkDefinition, consumption, createSimulation, level, litresIn, materialBalance, perform, type PlantDefinition, type StationDef,
+  advance, amountIn, checkDefinition, consumption, createSimulation, level, litresIn, materialBalance, perform, type PlantDefinition, type StationDef,
 } from './index';
 
 const FILL_KG = 0.5;
@@ -307,5 +307,14 @@ describe('what a plant uses', () => {
     const sim = createSimulation(drinksPlant, { seed: 3 });
     expect(litresIn(sim, 'syrup')).toEqual({ litres: 3000 / 1.3, capacityLitres: 3000 / 1.3 });
     expect(litresIn(sim, 'water')).toBeNull();
+  });
+
+  // Intent: a line the layer writes about a tank's contents carries the unit that tank is measured in, not one
+  // fixed unit: kilograms for the syrup, kilowatt-hours for the glycol store, and a bare number for counted bottles.
+  it('says a quantity in the unit its buffer is measured in', () => {
+    const sim = createSimulation(drinksPlant, { seed: 3 });
+    expect(amountIn(sim, 'syrup', 1200)).toBe('1,200 kg');
+    expect(amountIn(sim, 'glycol', 5)).toBe('5 kWh');
+    expect(amountIn(sim, 'empties', 40)).toBe('40');
   });
 });

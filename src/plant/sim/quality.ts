@@ -3,7 +3,7 @@
  * deliveries it was made from. The draws that give a batch its true values and the laboratory's error come from a
  * source of their own, seeded from the run's seed and the batch's number, so they never move the failures and
  * defects the main source draws, and a batch is always the same batch for a seed. */
-import { clearAlarm, level, log, raiseAlarm, schedule, stationDef, takeFromBuffer, unload } from './engine';
+import { amountIn, clearAlarm, level, log, raiseAlarm, schedule, stationDef, takeFromBuffer, unload } from './engine';
 import type { BatchCheckDef, BatchQc, BatchTrimDef, ChartDef, Result } from './assurance';
 import type { PersonDef } from './model';
 import { seeded, type Random } from './random';
@@ -147,7 +147,7 @@ export function reworkBatch(sim: Simulation, person: PersonDef, station: string,
     return no(`${check.name} read ${fix.unfixable.value}${check.unit ? ` ${check.unit}` : ''}, which no correction here mends: reject the batch.`);
   }
   if (qc.rounds >= quality.maxRounds) return no(`${qc.batch} was reworked ${qc.rounds} times already: reject it.`);
-  if (fix.short) return no(`there is not ${fix.short.quantity} kg of ${fix.short.what} to correct it with.`);
+  if (fix.short) return no(`there is not ${amountIn(sim, fix.short.buffer, fix.short.quantity)} of ${fix.short.what} to correct it with.`);
   const unit = sim.stations[station].out.find(item => !item.side)!.unit;
   const record = sim.batches.find(candidate => candidate.made === unit.name);
   for (const trim of fix.trims) {
@@ -163,7 +163,7 @@ export function reworkBatch(sim: Simulation, person: PersonDef, station: string,
   qc.sample = null;
   qc.results = null;
   qc.decided = null;
-  const added = fix.trims.map(trim => `${trim.quantity} kg of ${trim.what}`).join(' and ');
+  const added = fix.trims.map(trim => `${amountIn(sim, trim.buffer, trim.quantity)} of ${trim.what}`).join(' and ');
   return { ok: true, text: `sent ${qc.batch} for rework: ${added} stirred in; it is sampled again. ${reason || `It failed ${failedNames}.`}` };
 }
 
@@ -184,7 +184,7 @@ export function rejectBatch(sim: Simulation, person: PersonDef, station: string,
   for (const alarm of heldAlarms(sim, station)) clearAlarm(sim, alarm);
   unload(sim, station);
   const why = reason || `It failed ${failedChecks(sim, qc).map(check => inSentence(check.name)).join(' and ')}.`;
-  return { ok: true, text: `rejected ${qc.batch}: ${unit.quantity.toLocaleString('en-US')} kg go to ${stationName(sim, quality.reject)}. ${why}` };
+  return { ok: true, text: `rejected ${qc.batch}: ${amountIn(sim, quality.reject, unit.quantity)} go to ${stationName(sim, quality.reject)}. ${why}` };
 }
 
 const stationName = (sim: Simulation, buffer: string): string => sim.def.buffers.find(item => item.id === buffer)?.name ?? buffer;
@@ -192,7 +192,7 @@ const stationName = (sim: Simulation, buffer: string): string => sim.def.buffers
 /** The test the batch has not passed, for a refusal or a line on a screen. */
 export const failedChecks = (sim: Simulation, qc: BatchQc): BatchCheckDef[] => failing(sim, qc).map(result => checkOf(sim, result.check));
 
-// ---- the fill weight chart ----
+// ---- the control chart ----
 
 export const RULES = [
   { id: 'beyond-3', name: 'One mean beyond three standard errors' },
@@ -269,7 +269,7 @@ export function adjustProcess(sim: Simulation): Outcome {
   for (const alarm of alarms) clearAlarm(sim, alarm);
   // A rule that breaks on a mean that is on target is a false signal, which the chart gives about once a shift.
   if (on) return { ok: true, text: `checked ${sim.def.assurance!.words.adjusts} at ${stationDef(sim, chart.station).name}: the mean is on target, so the signal was a false one and nothing needed adjusting.` };
-  return { ok: true, text: `adjusted the fill at ${stationDef(sim, chart.station).name}: the mean was ${was >= 0 ? '+' : ''}${was.toFixed(2)} ${chart.unit} off and is on target again.` };
+  return { ok: true, text: `adjusted ${sim.def.assurance!.words.adjusted} at ${stationDef(sim, chart.station).name}: the mean was ${was >= 0 ? '+' : ''}${was.toFixed(2)} ${chart.unit} off and is on target again.` };
 }
 
 // ---- traceability ----
@@ -300,19 +300,20 @@ export const deliveries = (tree: Genealogy): Array<{ lot: string; quantity: numb
 export interface Trace {
   code: string;
   lot: string;
-  bottles: number;
+  /** How many coded items carry the code. */
+  count: number;
   tree: Genealogy;
   qc?: BatchQc;
-  /** The finished pallets that hold bottles of this lot. */
-  pallets: Array<{ name: string; bottles: number }>;
+  /** The finished units that hold items of this lot, and how many each holds. */
+  finished: Array<{ name: string; count: number }>;
 }
 
-/** From the code printed on a bottle to its batch, the tests it passed and the raw material lots in it. */
+/** From the code printed on an item to its batch, the tests it passed and the raw material lots in it. */
 export function traceCode(sim: Simulation, code: string): Trace | null {
   const found = sim.quality.codes[code.trim()];
   if (!found) return null;
   return {
-    code: code.trim(), lot: found.lot, bottles: found.count, tree: genealogy(sim, found.lot), qc: sim.quality.batches[found.lot],
-    pallets: sim.finished.filter(item => (item.unit.lots?.[found.lot] ?? 0) > 0).map(item => ({ name: item.unit.name, bottles: Math.round(item.unit.lots![found.lot]) })),
+    code: code.trim(), lot: found.lot, count: found.count, tree: genealogy(sim, found.lot), qc: sim.quality.batches[found.lot],
+    finished: sim.finished.filter(item => (item.unit.lots?.[found.lot] ?? 0) > 0).map(item => ({ name: item.unit.name, count: Math.round(item.unit.lots![found.lot]) })),
   };
 }

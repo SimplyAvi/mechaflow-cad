@@ -291,7 +291,7 @@ describe('traceability from a bottle', () => {
     const trace = traceCode(day, 'L0003 2027-01-04 BB 2030-01-04')!;
     expect(trace.lot).toBe('Batch 0003');
     expect(trace.qc).toMatchObject({ status: 'released', decided: { action: 'release' } });
-    expect(trace.bottles).toBeGreaterThan(1000);
+    expect(trace.count).toBeGreaterThan(1000);
     const raw = new Map<string, number>();
     for (const item of deliveries(trace.tree)) raw.set(item.lot.replace(/ \d+$/, ''), (raw.get(item.lot.replace(/ \d+$/, '')) ?? 0) + item.quantity);
     // The design's recipe: 1,200 kg of SLES paste and 500 kg of CAPB in the mixer, 1,200 kg of LABSA in the premix
@@ -300,8 +300,8 @@ describe('traceability from a bottle', () => {
     expect(raw.get('SLES 70% paste')).toBeCloseTo(1200, 6);
     expect(raw.get('CAPB 30%')).toBeCloseTo(500, 6);
     expect(raw.get('LABSA 96%')).toBeCloseTo(1200, 6);
-    expect(trace.pallets.length).toBeGreaterThan(0);
-    expect(trace.pallets.reduce((sum, pallet) => sum + pallet.bottles, 0)).toBeLessThanOrEqual(trace.bottles);
+    expect(trace.finished.length).toBeGreaterThan(0);
+    expect(trace.finished.reduce((sum, pallet) => sum + pallet.count, 0)).toBeLessThanOrEqual(trace.count);
   });
 
   // Intent: the stock the shift started with is lot 0000, made the day before, and a trace of it stops there; a code

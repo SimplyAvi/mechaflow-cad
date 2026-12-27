@@ -1,9 +1,9 @@
-/* The quality and safety panels: a batch's sample, results and decision, the fill weight chart and where a code on a
- * bottle came from; the emergency stops, readings and trips, permits, bypasses and spills. Each button shows to the
+/* The quality and safety panels: a batch's sample, results and decision, the control chart and where a code on an
+ * item came from; the emergency stops, readings and trips, permits, bypasses and spills. Each button shows to the
  * role that may press it (roles.ts); a role that may not sees whom to ask instead. */
 import { useState } from 'react';
 import {
-  advice, anyOf, reworkPlan, can, personOf, readingNow, rolesFor, standardError, stationDef, traceCode, deliveries, within,
+  advice, amountIn, anyOf, measureUnits, reworkPlan, can, personOf, readingNow, rolesFor, standardError, stationDef, traceCode, deliveries, within,
   type ActionId, type BatchQc, type Simulation, type Target,
 } from '../sim';
 import { clockAt, span } from './words';
@@ -81,7 +81,7 @@ function Batch({ sim, person, qc, onAct }: ActProps & { qc: BatchQc }) {
       {qc.status === 'quarantined' && button('sample', 'Draw a sample')}
       {qc.status === 'in-lab' && button('enter-results', 'Enter the results')}
       {qc.status === 'results' && <>
-        {advised && mine && <p className="plant-muted">The results call for: {advised === 'release' ? 'release' : advised === 'rework' ? `rework (${reworkPlan(sim, qc).trims.map(trim => `${trim.quantity} kg of ${trim.what}`).join(' and ')})` : 'rejection'}.</p>}
+        {advised && mine && <p className="plant-muted">The results call for: {advised === 'release' ? 'release' : advised === 'rework' ? `rework (${reworkPlan(sim, qc).trims.map(trim => `${amountIn(sim, trim.buffer, trim.quantity)} of ${trim.what}`).join(' and ')})` : 'rejection'}.</p>}
         {button('release-hold', 'Release the batch')}{button('rework-batch', 'Send for rework')}{button('reject-batch', 'Reject the batch')}
       </>}
       {!mine && <p className="plant-muted">Only quality tests and decides a batch. {askWho('sample')}</p>}
@@ -105,13 +105,13 @@ function Trace({ sim }: { sim: Simulation }) {
     </form>
     {asked && !trace && <p role="status">No {sim.def.assurance!.words.item} carries {asked}.</p>}
     {trace && <div role="status">
-      <p><strong>{trace.code}</strong> comes from {trace.lot}; {trace.bottles.toLocaleString('en')} {sim.def.assurance!.words.items} carry it.</p>
+      <p><strong>{trace.code}</strong> comes from {trace.lot}; {trace.count.toLocaleString('en')} {sim.def.assurance!.words.items} carry it.</p>
       {trace.qc ? <p>{trace.qc.status === 'released' ? 'Tested and released' : STATUS_WORDS[trace.qc.status]}{trace.qc.sample ? `, sample ${trace.qc.sample.id}` : ''}.</p>
         : <p className="plant-muted">Made before the shift started: it has no test record here.</p>}
       <p>Raw material deliveries: {deliveries(trace.tree).length
-        ? [...deliveries(trace.tree).reduce((all, item) => all.set(item.lot, (all.get(item.lot) ?? 0) + item.quantity), new Map<string, number>())].map(([lot, kg]) => `${lot} (${Math.round(kg)} kg)`).join(', ')
+        ? [...deliveries(trace.tree).reduce((all, item) => all.set(item.lot, (all.get(item.lot) ?? 0) + item.quantity), new Map<string, number>())].map(([lot, quantity]) => `${lot} (${`${Math.round(quantity)} ${sim.def.balance ? measureUnits[sim.def.balance] : ''}`.trim()})`).join(', ')
         : 'none recorded: the stock was already there'}.</p>
-      <p>{trace.pallets.length ? `On ${trace.pallets.map(pallet => `${pallet.name} (${pallet.bottles})`).join(', ')}.` : 'Not yet on a finished pallet.'}</p>
+      <p>{trace.finished.length ? `On ${trace.finished.map(unit => `${unit.name} (${unit.count})`).join(', ')}.` : `Not yet on a finished ${sim.def.product.unit}.`}</p>
     </div>}
   </section>;
 }
@@ -200,7 +200,7 @@ export function SafetyPanel({ sim, person, onAct }: ActProps) {
     {spills.length > 0 && <section className="plant-subsection" aria-label="Spills">
       <h3>Spills</h3>
       <ul>{spills.map(spill => <li key={spill.id}>
-        <strong>{spill.id}</strong> · {spill.quantity} kg from {spill.tank} into its bund at {stationDef(sim, spill.station).name}, {clockAt(sim, spill.at)}
+        <strong>{spill.id}</strong> · {amountIn(sim, spill.tank, spill.quantity)} from {spill.tank} into its bund at {stationDef(sim, spill.station).name}, {clockAt(sim, spill.at)}
         {can(me.role, 'clean-spill') ? <button type="button" onClick={() => onAct('clean-spill', { station: spill.station })}>Clean up {spill.id}</button> : <span className="plant-muted"> {askWho('clean-spill')}</span>}
       </li>)}</ul>
     </section>}
