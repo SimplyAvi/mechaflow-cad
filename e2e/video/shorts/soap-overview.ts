@@ -4,7 +4,7 @@
 import type { Page } from '@playwright/test';
 import { beat, cut, scrollAlong, sentence, type, type Actions } from '../film';
 import {
-  INES, MARTA, OWEN, PUMP,
+  CAPPER, INES, MARTA, OWEN, PUMP,
   actAs, alarms, bring, card, clock, fact, overview, panel, tab, throughTheGuardStop, throughTheQualityHold, throughTheRepair, toTheWorkOrder,
 } from './soap-plant';
 
@@ -26,16 +26,19 @@ export const soapOverview: Actions = {
         await throughTheRepair(context);
         await throughTheQualityHold(context);
         await throughTheGuardStop(context);
+        // The guard stop leaves the filler's station open, which hides the alarm list above the panels.
+        await panel(page).getByRole('button', { name: `Close ${CAPPER}`, exact: true }).click();
       });
       await sentence(page, 0, 0);
       await clock(page).hover();
       await sentence(page, 1);
       await actAs(page, INES);
       await sentence(page, 2);
-      await page.getByRole('tablist').hover();
+      await bring(page, alarms(page).getByRole('heading', { name: /^Alarms/ }));
+      await bring(page, page.getByRole('tablist', { name: 'Panels' }));
       await sentence(page, 3);
       await actAs(page, MARTA);
-      await page.getByRole('tablist').hover();
+      await bring(page, page.getByRole('tablist', { name: 'Panels' }));
       await sentence(page, 4);
       await actAs(page, OWEN);
       await page.getByRole('radio', { name: 'Overview' }).hover();
@@ -98,6 +101,7 @@ export const soapOverview: Actions = {
       await expect(oee).toContainText('47%, 2 h 26 min with the line down');
       await expect(oee).toContainText('92% against a 648 s ideal cycle for one pallet');
       await expect(oee).toContainText('100%, 14,256 of 14,256 bottles right first time');
+      await expect(card(page, 'Output against plan')).toContainText('11 of 16 planned, holding 14,256 bottles');
     },
   },
 

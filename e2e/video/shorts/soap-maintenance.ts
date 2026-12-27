@@ -174,12 +174,13 @@ export const soapMaintenance: Actions = {
       await bring(page, ask.getByRole('heading', { name: 'Ask for help' }));
       await sentence(page, 2);
       await ask.getByLabel('What looks wrong').selectOption({ label: 'A-321 agitator: agitator gearbox bearing and gear wear' });
-      await type(ask.getByLabel('What you saw'), 'A knocking noise from the gearbox');
       await sentence(page, 3);
+      await type(ask.getByLabel('What you saw'), 'A knocking noise from the gearbox');
+      await sentence(page, 4);
       await ask.getByRole('button', { name: 'Call maintenance' }).click();
       await expect(outcome(page, CALL)).toBeVisible();
       await nextStep(page).getByRole('status').hover();
-      await sentence(page, 4);
+      await sentence(page, 5);
       await actAs(page, MARTA);
       await tab(page, 'Work orders').click();
       await bring(page, panel(page).getByText(/^WO-\d{4} · Called by Inés Duarte/));

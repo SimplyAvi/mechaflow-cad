@@ -182,10 +182,14 @@ export const soapPeople: Actions = {
       await sentence(page, 4);
       await take(page, `Restart ${CAPPER}`);
       await outcome(page, `Kofi Mensah restarted ${CAPPER}.`).hover();
+      await sentence(page, 5);
+      await point(machine(page, FILLER));
+      await panel(page).getByText('Starved', { exact: true }).hover();
     },
     check: async ({ page, expect }) => {
       await expect(outcome(page, `Kofi Mensah restarted ${CAPPER}.`)).toBeVisible();
-      await expect(machine(page, FILLER)).not.toHaveAttribute('data-lamp', 'red');
+      await expect(machine(page, FILLER)).toHaveAttribute('data-lamp', 'amber');
+      await expect(panel(page).getByText('Starved', { exact: true })).toBeVisible();
       await expect(headline(page)).toHaveText(/^The plant is running/);
     },
   },
@@ -207,6 +211,7 @@ export const soapPeople: Actions = {
       await expect(permit).toContainText('waiting for a signature');
       await sentence(page, 3);
       await actAs(page, OWEN);
+      await bring(page, step(page, /^Sign bypass P-\d{3} at FL-403 filler and CP-404 capper$/));
       await take(page, /^Sign bypass P-\d{3} at FL-403 filler and CP-404 capper$/);
       await tab(page, 'Safety').click();
       await bring(page, permit);

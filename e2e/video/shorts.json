@@ -594,7 +594,7 @@
       {
         "id": "soap-called",
         "title": "A sign a person notices",
-        "narration": "Not every sign comes from a sensor. Back as the operator, open the mixer's station and ask for help. Pick what looks wrong, and say what you saw, here a knocking noise from the gearbox. Call maintenance, and it becomes a work order. Marta sees it on her list, called by the operator.",
+        "narration": "Not every sign comes from a sensor. Back as the operator, open the mixer's station and ask for help. Pick what looks wrong, and say what you saw. Here, it's a knocking noise from the gearbox. Call maintenance, and it becomes a work order. Marta sees it on her list, called by the operator.",
         "expected": "Inés Duarte called maintenance to A-321 agitator at M-321 main mixer with A knocking noise from the gearbox, and Marta Lindqvist's Work orders tab lists it as Called by Inés Duarte."
       }
     ]
@@ -641,7 +641,7 @@
       {
         "id": "soap-guard",
         "title": "A guard opened on the filler",
-        "narration": "Kofi, another operator, opens the guard on the filler. The filler and capper stop at once, with a red lamp and an alarm. He acknowledges the alarm and closes the guard, but that doesn't start them. Resetting the safety stop doesn't either. They only run again when Kofi restarts them, and the screen says he did.",
+        "narration": "Kofi, another operator, opens the guard on the filler. The filler and capper stop at once, with a red lamp and an alarm. He acknowledges the alarm and closes the guard, but that doesn't start them. Resetting the safety stop doesn't either. They only start again when Kofi restarts them, and the screen says he did. The filler is amber for now, starved until soap reaches its bowl.",
         "expected": "Kofi Mensah opened the guard at FL-403 filler and CP-404 capper and it went into a safety stop with a red lamp; after he closed the guard and reset it the lamp stayed red, and after his restart it is no longer red."
       },
       {
@@ -664,7 +664,7 @@
       {
         "id": "soap-roles",
         "title": "Each role sees its own panels",
-        "narration": "It's twenty five to eleven, after the repair, the quality hold and the guard stop. Each person sees the panels their role needs. Operators get alarms, quality and safety. Technicians get the work orders and maintenance as well. The supervisor and the plant engineer also get a third drawing, the overview.",
+        "narration": "It's twenty five to eleven, after the repair, the quality hold and the guard stop. Each person sees the panels their role needs. Operators get alarms, quality and safety. Technicians get the work orders and maintenance, but not quality. The supervisor and the plant engineer also get a third drawing, the overview.",
         "expected": "At 10:35 Inés Duarte is offered Alarms, Quality and Safety, Marta Lindqvist also Work orders and Maintenance, and Owen Clarke an Overview drawing beside Process flow and Station map."
       },
       {
@@ -682,7 +682,7 @@
       {
         "id": "soap-oee",
         "title": "OEE and its three parts",
-        "narration": "Overall equipment effectiveness is forty three percent. Availability is the weak part, at forty seven percent, with the line down for almost two and a half hours. Performance is ninety two percent of the ideal cycle. Quality is a hundred percent, every bottle right first time.",
+        "narration": "Overall equipment effectiveness is forty three percent. Availability is the weak part, at forty seven percent, with the line down for almost two and a half hours. Performance is ninety two percent of the ideal cycle. Quality is a hundred percent, every bottle in the shipped pallets right first time.",
         "expected": "The OEE card reads 43% OEE, availability 47%, 2 h 26 min with the line down, performance 92% against a 648 s ideal cycle, and quality 100%."
       },
       {
