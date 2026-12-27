@@ -6,10 +6,15 @@ import { FOLDER_ARRIVAL } from './useWorkspace';
 
 vi.mock('../precision/SceneController', async () => ({ SceneController: (await import('../test/sceneStandIn')).sceneStandIn({}) }));
 
-const trigger = () => screen.getByRole('button', { name: /^Switch project/ });
+// Looked up in the page's header, not the whole page: a role query works out the name of every button it
+// looks at, about 0.1 s across the workspace's 200-odd, and waitFor repeats it on each change while a project's page mounts.
+// The page's header comes first; testing-library counts the <header> of a panel, such as Proposals, as a banner too.
+const header = () => within(screen.getAllByRole('banner')[0]);
+const trigger = () => header().getByRole('button', { name: /^Switch project/ });
 const current = (name: string) => waitFor(() => {
-  expect(trigger()).toHaveAccessibleName(`Switch project, ${name}`);
-  expect(trigger()).not.toHaveAttribute('aria-disabled');
+  const button = trigger();
+  expect(button).toHaveAccessibleName(`Switch project, ${name}`);
+  expect(button).not.toHaveAttribute('aria-disabled');
 });
 const openMenu = () => { fireEvent.click(trigger()); return within(screen.getByRole('menu', { name: 'Projects' })); };
 const pick = (name: string | RegExp) => fireEvent.click(openMenu().getByRole('menuitem', { name }));
@@ -45,6 +50,7 @@ async function workspace() {
   return { memory, view, openWorkspace };
 }
 
+// What these hold: docs/workspace.md (projects, Rename and delete, Autosave) and docs/units.md (a project's unit system).
 describe('several projects in the 3D workspace', () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
@@ -265,6 +271,7 @@ describe('several projects in the 3D workspace', () => {
   });
 });
 
+// What these hold: docs/workspace.md#desktop-workspace-folder.
 describe('the desktop workspace folder', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
@@ -333,6 +340,7 @@ describe('the desktop workspace folder', () => {
   });
 });
 
+// What these hold: the project charter (F28), docs/workspace.md#project-charter.
 describe('what a project is for', () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
@@ -345,7 +353,7 @@ describe('what a project is for', () => {
   const purpose = 'An industrial pick-and-place arm, 2 kg payload';
   const queue = () => within(screen.getByRole('region', { name: 'Project charter' }));
   const card = (name: string) => within(queue().getByRole('article', { name }));
-  const chip = () => screen.getByRole('button', { name: /^(Project purpose|Add a purpose)/ });
+  const chip = () => header().getByRole('button', { name: /^(Project purpose|Add a purpose)/ });
 
   it('stays with its project through a rename and a delete, without blocking undo', async () => {
     await workspace();
