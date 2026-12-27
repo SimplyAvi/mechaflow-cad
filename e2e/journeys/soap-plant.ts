@@ -4,7 +4,12 @@ import type { Journey } from '../gate/types';
 import { actAs, guidance, nextStep, panel, runUntilNeeded } from './plant';
 
 /*
- * A shift in the dish soap plant, as its quality inspector runs it: open the plant by its address on its process flow
+ * Two journeys through the dish soap plant. `soap-plant`, at the end of this file, is the whole workflow walked once
+ * from the app's start screen, one step for each thing a person does there. `soap-plant-shift`, first, looks closer at
+ * each part with a shift restarted between them. They are two journeys because a CI job's clock has no room for both
+ * (`e2e/gate/budget.ts`).
+ *
+ * `soap-plant-shift` is a shift in the dish soap plant, as its quality inspector runs it: open the plant by its address on its process flow
  * drawing, play the shift and watch the mixer and the reactor work, run until the first batch is held for the
  * inspector's test, release it into the holding tanks, and run on to the next batch while the screen counts the
  * bottles filled, the cases packed and the pallets made. Then read a machine's data sheet and start the shift again
@@ -84,8 +89,8 @@ async function restartShift(page: Page): Promise<void> {
 /** What each page reported as an error since its journey opened it. */
 const errors = new WeakMap<Page, string[]>();
 
-export const soapPlant: Journey = {
-  id: 'soap-plant',
+export const soapPlantShift: Journey = {
+  id: 'soap-plant-shift',
   title: 'A shift in the dish soap plant on its process flow: machines at work, a batch held, tested, reworked and released, counts, a data sheet, a seed, a warning shelved, a jam cleared, a repair in every step, a call and a hold, an alarm flood, downtime by cause and the way in',
   steps: [
     {
@@ -664,6 +669,308 @@ export const soapPlant: Journey = {
         await expect(page.getByRole('banner')).toContainText('Car plant');
         await expect(page.getByRole('group', { name: 'Car plant floor map' })).toBeVisible();
         await expect(page.getByRole('group', { name: /process flow drawing$/ })).toHaveCount(0);
+        expect(errors.get(page)).toEqual([]);
+      },
+    },
+  ],
+};
+
+/*
+ * The whole workflow as one person after another walks it, in one shift from the default seed and never restarted:
+ * from the app's start screen into the plant, a look at the machines, the shift played, a pump that wears until it
+ * warns and alarms, the acknowledgement, the repair under lockout and the return to service, a batch held, tested,
+ * reworked and released, a guard interlock tripped and reset, the roles and what each may see, and the overview the
+ * supervisor reads at the end.
+ *
+ * The need it stands for: a person who has never seen the plant can open it and run a shift through everything it
+ * does, each step telling them what happened and what comes next.
+ *
+ * Its step ids are permanent and carry the `plant.` prefix the car plant's journey uses. The batch step is
+ * `plant.soap-quality` because `plant.quality` is the car plant's inspection step, and one id names one step.
+ */
+const PUMP = 'P-361 feed to the filler';
+const CAPPER = 'FL-403 filler and CP-404 capper';
+const overview = (page: Page): Locator => page.getByRole('region', { name: 'Plant overview' });
+const card = (page: Page, name: string): Locator => overview(page).getByRole('region', { name });
+const drawings = (page: Page): Locator => page.getByRole('radiogroup', { name: 'Drawing' }).getByRole('radio');
+/** A card's table rows on the overview, each as its cells joined by a bar. */
+const cardRows = (page: Page, name: string): Promise<string[]> => card(page, name).getByRole('row')
+  .evaluateAll(list => list.map(row => [...row.querySelectorAll('th,td')].map(cell => cell.textContent).join(' | ')));
+const tabs = (page: Page): Promise<string[]> => page.getByRole('tab').evaluateAll(list => list.map(item => (item.textContent ?? '').replace(/ \(\d+\)$/, '')));
+
+export const soapPlant: Journey = {
+  id: 'soap-plant',
+  title: 'The dish soap plant from the start screen to the overview: the machines, a shift run, a pump that warns and alarms, its repair under lockout, a batch held and released, a guard interlock, the roles and the overview',
+  steps: [
+    {
+      id: 'plant.machines',
+      title: 'From the start screen a person opens the dish soap plant, reads what the screen is for, and inspects a machine: its data sheet, then its station with what it makes, its cycle and its tank',
+      run: async ({ page, expect }) => {
+        const reported: string[] = [];
+        errors.set(page, reported);
+        page.on('pageerror', error => reported.push(error.message));
+        page.on('console', message => { if (message.type() === 'error') reported.push(message.text()); });
+
+        await page.goto(workspacePath);
+        await page.getByRole('link', { name: 'Plant simulation' }).click();
+        await page.getByRole('navigation', { name: 'Plants' }).getByRole('link', { name: 'Dish soap plant' }).click();
+        await expect(page).toHaveURL(/[?&]workspace=plant&plant=dish-soap$/);
+        await expect(page.getByRole('banner')).toContainText('Makes dish soap in 10,000 kg batches and fills 500 mL bottles, 12 to a case, 108 cases to a pallet.');
+        await expect(page.getByRole('complementary', { name: 'How this works' }))
+          .toContainText('This screen runs one simulated shift in the plant, so you can watch it work, fail and be put right. Nothing here moves a real machine.');
+        await expect(clock(page)).toHaveText('06:00');
+        await expect(page.getByRole('combobox', { name: 'Acting as' }).locator('option:checked')).toHaveText('Inés Duarte, operator');
+        await expect(flow(page).getByRole('button')).toHaveCount(63);
+        await expect(machine(page, MIXER)).toHaveAccessibleName(`${MIXER}: working, 0% full`);
+
+        await machine(page, FEED).click();
+        await expect(panel(page).getByRole('heading', { name: 'P-101 to P-502 Transfer pumps' })).toBeVisible();
+        await panel(page).getByRole('button', { name: `Open ${PUMP}`, exact: true }).click();
+        await expect(fact(page, 'Makes')).toHaveText('Soap at the filler');
+        await expect(fact(page, 'Process')).toHaveText('Feed pump');
+        await expect(fact(page, 'Cycle')).toHaveText('58 s');
+        await expect(fact(page, 'TK-361 and TK-362 holding tanks')).toHaveText('7,900 of 31,050 kg');
+        await expect(panel(page).getByRole('button', { name: 'Call maintenance' })).toBeVisible();
+
+        // The operator works the floor and is not offered the overview.
+        await expect(drawings(page)).toHaveCount(2);
+        await page.getByRole('radio', { name: 'Station map' }).click();
+        await expect(floor(page).getByRole('button')).toHaveCount(34);
+        await page.getByRole('radio', { name: 'Process flow' }).click();
+        await expect(flow(page)).toBeVisible();
+      },
+    },
+    {
+      id: 'plant.runs',
+      title: 'Play moves the clock, the mixer charges its first batch and names its phase, soap moves in the line to the filler, and Pause stops the clock',
+      run: async ({ page, expect }) => {
+        await shift(page).getByRole('button', { name: 'Play' }).click();
+        await expect(clock(page)).not.toHaveText('06:00', { timeout: 20_000 });
+        await shift(page).getByRole('button', { name: 'Pause' }).click();
+        const stopped = await clock(page).textContent();
+        await expect(line(page, 'feed-fl-403')).toHaveClass(/is-moving/);
+        await expect(batches(page).filter({ hasText: 'M-321 main mixer' })).toContainText(/Batch 1, phase \d+ of 10/);
+        await expect(heading(page)).toHaveText(/^The plant is running/);
+        await expect(shift(page).getByRole('button', { name: 'Play' })).toBeVisible();
+        await expect(clock(page)).toHaveText(stopped ?? '');
+      },
+    },
+    {
+      id: 'plant.signals',
+      title: 'Run on and the filler feed pump\'s bearing wears past its warning: the shift stops for the operator, the pump\'s light turns amber, the alarm names the reading and its limits, and the operator acknowledges it',
+      run: async ({ page, expect }) => {
+        await runUntilNeeded(page);
+        await expect(clock(page)).toHaveText('06:19');
+        await expect(nextStep(page).getByRole('button', { name: `Acknowledge A-0001 at ${PUMP}` })).toBeVisible();
+        await expect(machine(page, FEED)).toHaveAccessibleName(`${FEED}: working, with a maintenance warning`);
+        await expect(machine(page, FEED)).toHaveAttribute('data-lamp', 'amber');
+        await expect(tab(page, 'Alarms')).toHaveText('Alarms (1)');
+
+        await tab(page, 'Alarms').click();
+        const alarm = panel(page).getByRole('list', { name: 'Alarm list' }).getByRole('listitem').filter({ hasText: 'A-0001' });
+        await expect(alarm).toContainText('Maintenance due soon: P-361 filler feed pump, bearing housing vibration 4.54 mm/s RMS (warning at 4.5, limit 8.9)');
+        await alarm.getByRole('button', { name: 'Acknowledge' }).click();
+        await expect(said(page, 'Inés Duarte acknowledged A-0001')).toBeVisible();
+        await expect(alarm).toContainText('Acknowledged by Inés Duarte at 06:19.');
+        // Acknowledged is not repaired: the pump still warns until its bearing is changed.
+        await expect(machine(page, FEED)).toHaveAttribute('data-lamp', 'amber');
+        await expect(nextStep(page).getByRole('button', { name: `Acknowledge A-0001 at ${PUMP}` })).toHaveCount(0);
+      },
+    },
+    {
+      id: 'plant.repair',
+      title: 'A technician takes the pump\'s work order and locks it out, and the operator cannot start it; the technician proves zero energy, finds the cause, repairs, takes the lock off and tests, the operator signs off and the supervisor approves the restart',
+      run: async ({ page, expect }) => {
+        await actAs(page, 'Marta Lindqvist, maintenance technician');
+        await take(page, `Take WO-0001 at ${PUMP} yourself`);
+        await expect(said(page, `Marta Lindqvist took WO-0001 at ${PUMP}.`)).toBeVisible();
+        await runUntilNeeded(page);
+        await take(page, `Lock out ${PUMP}`);
+        await expect(heading(page)).toHaveText(`${PUMP} is locked out.`);
+        await expect(machine(page, FEED)).toHaveAttribute('data-lamp', 'red');
+
+        // Only the person whose lock is on may take it off, and nobody starts a locked machine.
+        await actAs(page, 'Inés Duarte, operator');
+        await machine(page, FEED).click();
+        await panel(page).getByRole('button', { name: `Open ${PUMP}`, exact: true }).click();
+        await expect(panel(page)).toContainText('Locked out');
+        await expect(panel(page).getByRole('button', { name: /^Restart/ })).toHaveCount(0);
+        await expect(nextStep(page).getByRole('button', { name: /lock/i })).toHaveCount(0);
+
+        await actAs(page, 'Marta Lindqvist, maintenance technician');
+        await take(page, `Verify zero energy at ${PUMP}`);
+        await expect(said(page, `Marta Lindqvist verified zero energy at ${PUMP}: it does not start, and nothing stored is left.`)).toBeVisible();
+        await take(page, `Find the cause at ${PUMP}`);
+        await expect(said(page, 'The bearing has play and its grease is dark.')).toBeVisible();
+        await take(page, 'Repair P-361 filler feed pump');
+        await expect(said(page, 'Marta Lindqvist started repairing P-361 filler feed pump (120 min).')).toBeVisible();
+        await expect(machine(page, FEED)).toHaveAccessibleName(`${FEED}: in repair`);
+        const started = await clock(page).textContent() ?? '';
+        await runUntilNeeded(page);
+        // The data sheet's bearing change takes 120 minutes.
+        await expect(clock(page)).toHaveText(started.replace(/^06/, '08'));
+
+        await take(page, `Take the lock off ${PUMP}`);
+        await expect(machine(page, FEED)).toHaveAccessibleName(`${FEED}: waiting for restart approval`);
+        await expect(machine(page, FEED)).toHaveAttribute('data-lamp', 'blue');
+        await take(page, `Test ${PUMP} after the repair`);
+        await expect(said(page, `Marta Lindqvist tested ${PUMP} after the repair; it works.`)).toBeVisible();
+        // A passed test does not start it: the operator takes it back and the supervisor approves.
+        await expect(machine(page, FEED)).toHaveAccessibleName(`${FEED}: waiting for restart approval`);
+
+        await actAs(page, 'Inés Duarte, operator');
+        await take(page, `Sign off ${PUMP} after WO-0001`);
+        await expect(machine(page, FEED)).toHaveAccessibleName(`${FEED}: waiting for restart approval`);
+        await actAs(page, 'Owen Clarke, shift supervisor');
+        await take(page, `Approve the restart of ${PUMP}`);
+        await expect(said(page, `Owen Clarke approved the restart of ${PUMP}.`)).toBeVisible();
+        await expect(machine(page, FEED)).toHaveAccessibleName(`${FEED}: working`);
+        await expect(machine(page, FEED)).toHaveAttribute('data-lamp', 'green');
+        await tab(page, 'Work orders').click();
+        await expect(panel(page).getByRole('listitem', { name: `WO-0001, ${PUMP}` })).toContainText(/Closed at 08:\d\d\./);
+      },
+    },
+    {
+      id: 'plant.soap-quality',
+      title: 'The first batch is held in quarantine; the inspector samples it, the laboratory fails its colour, the batch is reworked with dye, sampled again, passes and is released to the holding tanks',
+      run: async ({ page, expect }) => {
+        await actAs(page, 'Hana Sato, quality inspector');
+        await runUntilNeeded(page);
+        await expect(clock(page)).toHaveText('09:05');
+        await expect(heading(page)).toHaveText('P-322 transfer to holding is held for quality.');
+        await expect(machine(page, TRANSFER)).toHaveAttribute('data-lamp', 'blue');
+
+        await sample(page).click();
+        await expect(said(page, 'Hana Sato drew sample S-001 of Batch 0001 and sent it to the laboratory (results in 45 min).')).toBeVisible();
+        // Nothing to decide until the laboratory answers, and the batch stays where it is.
+        await expect(release(page)).toHaveCount(0);
+        await runUntilNeeded(page);
+        await expect(clock(page)).toHaveText('09:50');
+        await results(page).click();
+        await expect(said(page, 'colour and fragrance against the standard outside the limits')).toBeVisible();
+        await expect(release(page)).toHaveCount(0);
+        await take(page, 'Send Batch 0001 for rework');
+        await expect(said(page, 'Hana Sato sent Batch 0001 for rework: 5 kg of 1% dye solution stirred in; it is sampled again.')).toBeVisible();
+
+        await sample(page).click();
+        await runUntilNeeded(page);
+        await expect(clock(page)).toHaveText('10:35');
+        await results(page).click();
+        await expect(said(page, 'Hana Sato entered the results for Batch 0001: every test is inside its limits.')).toBeVisible();
+        await release(page).click();
+        await expect(said(page, 'Hana Sato released Batch 0001 to the holding tanks: every test is inside its limits.')).toBeVisible();
+        await expect(heading(page)).toHaveText(/^The plant is running/);
+
+        await tab(page, 'Quality').click();
+        await expect(panel(page)).toContainText('Batch 0001 · Released · reworked 1 time');
+        await expect(panel(page)).toContainText('Released by Hana Sato 10:35: every test is inside its limits.');
+        await expect(panel(page).getByRole('table', { name: 'Results of S-002' }).getByRole('row').filter({ hasText: 'Colour and fragrance against the standard' })).toHaveText(/9\.\d+ of 10\s*at least 8\s*Pass$/);
+      },
+    },
+    {
+      id: 'plant.safety',
+      title: 'An operator opens the filler\'s guard and it stops with an alarm; closing the guard does not start it and neither does the reset, and it runs again only when the operator restarts it',
+      run: async ({ page, expect }) => {
+        await actAs(page, 'Kofi Mensah, operator');
+        await machine(page, FILLER).click();
+        await panel(page).getByRole('button', { name: `Open ${CAPPER}`, exact: true }).click();
+        await expect(panel(page)).toContainText('Guard closed');
+        await panel(page).getByRole('button', { name: 'Open the guard' }).click();
+        await expect(said(page, `Kofi Mensah opened the guard at ${CAPPER}; its machines stopped.`)).toBeVisible();
+        await expect(heading(page)).toHaveText(`${CAPPER} is in a safety stop.`);
+        await expect(machine(page, FILLER)).toHaveAccessibleName(`${FILLER}: in a safety stop`);
+        await expect(machine(page, FILLER)).toHaveAttribute('data-lamp', 'red');
+        await expect(panel(page)).toContainText('Guard open · safety stop latched until reset');
+        // With the guard open there is nothing to reset yet.
+        await expect(nextStep(page).getByRole('button', { name: /^Reset/ })).toHaveCount(0);
+
+        await take(page, `Acknowledge A-0006 at ${CAPPER}`);
+        await take(page, `Close the guard at ${CAPPER}`);
+        await expect(panel(page)).toContainText('Guard closed · safety stop latched until reset');
+        await expect(machine(page, FILLER)).toHaveAttribute('data-lamp', 'red');
+        await take(page, `Reset the safety stop at ${CAPPER}`);
+        await expect(said(page, `Kofi Mensah reset the safety stop at ${CAPPER}; it waits for a restart and does not start by itself.`)).toBeVisible();
+        await expect(machine(page, FILLER)).toHaveAttribute('data-lamp', 'red');
+        await take(page, `Restart ${CAPPER}`);
+        await expect(said(page, `Kofi Mensah restarted ${CAPPER}.`)).toBeVisible();
+        await expect(machine(page, FILLER)).not.toHaveAttribute('data-lamp', 'red');
+        await expect(heading(page)).toHaveText(/^The plant is running/);
+      },
+    },
+    {
+      id: 'plant.roles',
+      title: 'Each person is offered what their role needs and no more: operators and the inspector the alarms, quality and safety; technicians the work orders and the store; the supervisor the people and the log; the engineer the drills; the administrator only the people; and the overview only the supervisor and the engineer',
+      run: async ({ page, expect }) => {
+        const offered: Record<string, [string[], number]> = {
+          'Inés Duarte, operator': [['Alarms', 'Quality', 'Safety'], 2],
+          'Marta Lindqvist, maintenance technician': [['Alarms', 'Work orders', 'Maintenance', 'Safety'], 2],
+          'Hana Sato, quality inspector': [['Alarms', 'Quality', 'Safety'], 2],
+          'Owen Clarke, shift supervisor': [['Alarms', 'Work orders', 'Maintenance', 'Quality', 'Safety', 'People', 'Shift log'], 3],
+          'Lucía Ferrer, plant engineer': [['Alarms', 'Work orders', 'Maintenance', 'Quality', 'Safety', 'Drills', 'Shift log'], 3],
+          'Noor Haddad, administrator': [['People'], 2],
+        };
+        for (const [person, [panels, views]] of Object.entries(offered)) {
+          await actAs(page, person);
+          // The machine and the station opened in the step before stay open beside each role's own panels.
+          expect((await tabs(page)).filter(name => name !== 'Machine' && name !== 'Station'), person).toEqual(panels);
+          await expect(drawings(page), person).toHaveCount(views);
+          await expect(page.getByRole('radio', { name: 'Overview' }), person).toHaveCount(views === 3 ? 1 : 0);
+        }
+        // A step is offered to the role that may take it: the inspector may open a guard no more than the administrator may.
+        await actAs(page, 'Noor Haddad, administrator');
+        await expect(nextStep(page).getByRole('button')).toHaveText(['Run until something needs you']);
+      },
+    },
+    {
+      id: 'plant.overview',
+      title: 'The supervisor opens the overview and reads the shift on one page: bottles against plan, OEE with its three parts, lost time by cause and machine, alarms, work orders, the store, energy and water, and what is left open, with a way from each to its panel',
+      run: async ({ page, expect }) => {
+        await actAs(page, 'Owen Clarke, shift supervisor');
+        await page.getByRole('radio', { name: 'Overview' }).click();
+        await expect(overview(page)).toContainText('The shift on one page at 10:35, 4 h 35 min in: what the plant made against its plan, where the time went, and what is still open. Read it from the top at handover.');
+        await expect(overview(page).getByRole('status')).toHaveText('Needs attention: 1 spare part at or under the reorder level.');
+        await expect(flow(page)).toHaveCount(0);
+
+        // 21,914 bottles is 4 h 35 min at one pallet of 1,296 every 976 s.
+        await expect(card(page, 'Output against plan')).toContainText('15,307 bottles made of 21,914 planned by now');
+        await expect(card(page, 'Output against plan')).toContainText('6,607 bottles behind the plan.');
+        await expect(card(page, 'Output against plan')).toContainText('11 of 16 planned, holding 14,256 bottles');
+        await expect(card(page, 'Output against plan')).toContainText('1 tested or waiting: 1 released, 0 held, 1 reworked, 0 rejected');
+        await expect(card(page, 'OEE')).toContainText('43% OEE');
+        await expect(card(page, 'OEE')).toContainText('47%, 2 h 26 min with the line down');
+        await expect(card(page, 'OEE')).toContainText('92% against a 648 s ideal cycle for one pallet');
+        await expect(card(page, 'OEE')).toContainText('100%, 11 of 11 pallets right first time');
+        // The walk's own stops, each under its reason: the pump's bearing change and the batch's hold and rework.
+        await expect(card(page, 'Downtime by cause')).toContainText(/Planned maintenance\s*2 h/);
+        await expect(card(page, 'Downtime by cause')).toContainText(/Quality hold\s*1 h 30 min/);
+        expect((await cardRows(page, 'Downtime by machine')).slice(1, 3)).toEqual([
+          'P-361 feed to the filler | 2 h | planned maintenance 2 h',
+          'P-322 transfer to holding | 1 h 30 min | quality hold 1 h 30 min',
+        ]);
+        await expect(card(page, 'Open alarms')).toContainText('Raised this shift');
+        await expect(card(page, 'Open work orders')).toContainText('0 open');
+        await expect(card(page, 'Spare parts')).toContainText('1 part is at or under the reorder level');
+        expect(await cardRows(page, 'Spare parts'))
+          .toContain('Bearing and seal set | 1 | 1 | 2, here after this shift');
+        expect(await cardRows(page, 'Energy and water')).toEqual([
+          'Meter | Used this shift | Per tonne shipped',
+          'Electricity | 353 kWh | 48 kWh',
+          'Mains water | 22,000 kg | 2,968 kg',
+          'Water to the sewer | 12,575 kg | 1,696 kg',
+          'Natural gas | 222 kWh | 30 kWh',
+        ]);
+        await expect(card(page, 'Handover')).toContainText('Nothing is left open: no lock, bypass, hold, permit, pressed emergency stop or spill.');
+        await expect(card(page, 'Handover').getByRole('list', { name: 'Latest log entries' }).getByRole('listitem').first()).toContainText(`Kofi Mensah restarted ${CAPPER}.`);
+
+        await card(page, 'Downtime by machine').getByRole('button', { name: 'P-361 feed to the filler' }).click();
+        await expect(page.getByRole('tab', { name: 'Station' })).toHaveAttribute('aria-selected', 'true');
+        await expect(fact(page, 'Process')).toHaveText('Feed pump');
+        await card(page, 'Handover').getByRole('button', { name: 'Open the whole shift log' }).click();
+        await expect(tab(page, 'Shift log')).toHaveAttribute('aria-selected', 'true');
+        await expect(panel(page)).toContainText('Owen Clarke approved the restart of P-361 feed to the filler.');
+
+        await page.getByRole('radio', { name: 'Process flow' }).click();
+        await expect(flow(page).getByRole('button')).toHaveCount(63);
         expect(errors.get(page)).toEqual([]);
       },
     },
