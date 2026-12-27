@@ -44,10 +44,12 @@ test('Save keeps working when another write lands between taking a project file 
     await page.goto(workspacePath);
     await page.getByRole('button', { name: 'New part' }).first().click();
     const title = page.getByRole('textbox', { name: 'Document name' });
-    // The first save makes the saved index; the second reads it back, with the revision before.
+    // Every project file is reached through the workspace index, which says where the project's folder is. The first
+    // save makes the saved index; the second reads it back, with the revision before.
+    const reached = [/\/workspace\.mfworkspace\.json$/, /\/project\.mfproject\.json$/, /\/versions\/\w{64}\/\w{64}\.mfpart\.json$/];
     const saves = [
-      { name: 'Elbow', revision: 1, files: [/\/project\.mfproject\.json$/, /\/versions\/\w{64}\/\w{64}\.mfpart\.json$/] },
-      { name: 'Elbow B', revision: 2, files: [/\/project\.mfproject\.json$/, /\/documents\/index\.json$/, /\/versions\/\w{64}\/\w{64}\.mfpart\.json$/] },
+      { name: 'Elbow', revision: 1, files: reached },
+      { name: 'Elbow B', revision: 2, files: [...reached, /\/documents\/index\.json$/] },
     ];
     for (const { name, revision, files } of saves) {
       await title.fill(name);
