@@ -548,6 +548,25 @@ const engineSheetNarrow: Step = {
   }),
 };
 
+const warningLightsNarrow: Step = {
+  id: 'car.warning-lights-narrow',
+  title: 'In a window 390 px wide, the Drive step’s warning lights each show what they mean, what the driver does and the parts that turn them on, each under its column’s name, with nothing to scroll sideways',
+  run: (context) => inPhoneWindow(context, 'Drive it', async (lab) => {
+    const { expect } = context;
+    const columns = ['What it means', 'What the driver does', 'Turned on by'];
+    const lights = lab.getByRole('table', { name: 'Warning lights' });
+    await expect(lights.getByRole('columnheader')).toHaveText(['Light', ...columns]);
+    // The header row is out of sight at this width: each light's cells carry their column's name instead.
+    const rows = lights.getByRole('row').filter({ has: lab.page().getByRole('rowheader') });
+    await expect(rows).not.toHaveCount(0);
+    await expectWholeInWindow(context, lights, rows);
+    // Each cell's first line is its column's name, which the stylesheet sets in capitals.
+    for (const row of await rows.all()) {
+      await expect(row.getByRole('cell')).toHaveText(columns.map(column => new RegExp(`^${column}\\n\\S`, 'i')), { useInnerText: true });
+    }
+  }),
+};
+
 interface CurveRow { rpm: number; torqueNm: number; powerKw: number }
 
 const engineSimulation: Step = {
@@ -819,5 +838,5 @@ export const vehicle: Journey = {
 export const carLab: Journey = {
   id: 'car-lab',
   title: 'MF-1 car in the car lab: parts list, download and engine',
-  steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, engineSimulation, engineCycle],
+  steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, warningLightsNarrow, engineSimulation, engineCycle],
 };

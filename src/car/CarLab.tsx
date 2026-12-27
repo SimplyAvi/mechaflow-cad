@@ -5,7 +5,7 @@ import { useUnits } from '../units/UnitsContext';
 import type { Units } from '../units/units';
 import {
   byAssembly, bySystem, engineGeometry, lineMassKg, massKg, pieces, raisedBy, valveEvents,
-  type CarDesign, type CarPart, type EngineSpec,
+  type CarDesign, type CarPart, type CarWarning, type EngineSpec,
 } from './design';
 import { CurvesView, CycleView, display, energyShares, percent, rpmText } from './EngineViews';
 import { bestPoint, fullLoadCurve, peak, phasing, readMap, type EngineMap } from './engineSim';
@@ -397,21 +397,34 @@ function ControlList({ label, parts, design }: { label: string; parts: CarPart[]
   </ul>;
 }
 
+/** The Warning lights table's columns after the light itself, each with what it shows of a light. */
+const lightColumns: readonly (readonly [string, (design: CarDesign, warning: CarWarning) => string])[] = [
+  ['What it means', (_, warning) => warning.meaning],
+  ['What the driver does', (_, warning) => warning.driverAction],
+  ['Turned on by', (design, warning) => raisedBy(design, warning.id).map(part => part.name).join(', ')],
+];
+
 function DriveStep({ design }: { design: CarDesign }) {
   return <>
     <h3>Driver controls</h3>
     <ControlList label="Driver controls" parts={design.parts.filter(part => part.control === 'driver')} design={design} />
     <h3>Warning lights</h3>
     <p className="car-lab-quiet">Red means stop safely now, amber means have it checked soon, white is a reminder.</p>
-    <div className="car-lab-table">
-      <table aria-label="Warning lights">
-        <thead><tr><th scope="col">Light</th><th scope="col">What it means</th><th scope="col">What the driver does</th><th scope="col">Turned on by</th></tr></thead>
-        <tbody>
-          {design.warnings.map(warning => <tr key={warning.id}>
-            <th scope="row"><span className={`car-lab-light is-${warning.color}`} aria-hidden="true" />{warning.name}<span>{warning.color[0].toUpperCase() + warning.color.slice(1)}</span></th>
-            <td>{warning.meaning}</td>
-            <td>{warning.driverAction}</td>
-            <td>{raisedBy(design, warning.id).map(part => part.name).join(', ')}</td>
+    {/* A narrow window lays each row out as a block (carLab.css), and some browsers stop exposing a table as one once
+        CSS changes its parts' display, so every part names its role. Each cell's own label is for the eye alone: a
+        screen reader hears the column's name from the header row. */}
+    <div className="car-lab-table is-stacked">
+      <table role="table" aria-label="Warning lights">
+        <thead role="rowgroup"><tr role="row">
+          <th role="columnheader" scope="col">Light</th>
+          {lightColumns.map(([column]) => <th key={column} role="columnheader" scope="col">{column}</th>)}
+        </tr></thead>
+        <tbody role="rowgroup">
+          {design.warnings.map(warning => <tr key={warning.id} role="row">
+            <th role="rowheader" scope="row"><span className={`car-lab-light is-${warning.color}`} aria-hidden="true" />{warning.name}<span>{warning.color[0].toUpperCase() + warning.color.slice(1)}</span></th>
+            {lightColumns.map(([column, shown]) => <td key={column} role="cell">
+              <span className="car-lab-cell-label" aria-hidden="true">{column}</span>{shown(design, warning)}
+            </td>)}
           </tr>)}
         </tbody>
       </table>
