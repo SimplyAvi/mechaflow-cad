@@ -505,12 +505,17 @@ const engineSheet: Step = {
   },
 };
 
-/** A new car's car lab at one of its steps in a window 390 by 844, a phone's; the window gets its size back after. */
-const inPhoneWindow = async (context: StepContext, step: CarLabStep, run: (lab: Locator) => Promise<void>): Promise<void> => {
+interface WindowSize { width: number; height: number }
+const phone: WindowSize = { width: 390, height: 844 };
+/** A 10.9-inch iPad's window held upright. */
+const tablet: WindowSize = { width: 820, height: 1180 };
+
+/** A new car's car lab at one of its steps in a window of this size; the window gets its size back after. */
+const inWindow = async (context: StepContext, size: WindowSize, step: CarLabStep, run: (lab: Locator) => Promise<void>): Promise<void> => {
   const { page } = context;
   const full = page.viewportSize()!;
   try {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize(size);
     await startCar(context);
     const lab = await openCarLab(context);
     await goToStep(context, lab, step);
@@ -532,40 +537,64 @@ const expectWholeInWindow = async ({ expect }: StepContext, table: Locator, rows
     expect(cells).toHaveLength(4);
     for (const cell of cells) await expect(cell).toBeInViewport({ ratio: 1 });
   }
-  expect(await table.evaluate((found) => {
-    const scrolling: string[] = [];
-    for (let box = found.parentElement; box; box = box.parentElement) {
-      if (box.scrollWidth > box.clientWidth) scrolling.push(`${box.tagName.toLowerCase()} holds ${box.scrollWidth} px in ${box.clientWidth} px`);
-    }
-    return scrolling;
-  })).toEqual([]);
+  expect(await sidewaysScroll(table)).toEqual([]);
 };
+
+/** Each box from the table's frame up to the page that holds more than its own width, so part of it hides sideways. */
+const sidewaysScroll = (table: Locator): Promise<string[]> => table.evaluate((found) => {
+  const scrolling: string[] = [];
+  for (let box = found.parentElement; box; box = box.parentElement) {
+    if (box.scrollWidth > box.clientWidth) scrolling.push(`${box.tagName.toLowerCase()} holds ${box.scrollWidth} px in ${box.clientWidth} px`);
+  }
+  return scrolling;
+});
 
 const engineSheetNarrow: Step = {
   id: 'car.engine-sheet-narrow',
   title: 'In a window 390 px wide, the engine step’s assemblies table shows the lines, pieces and mass beside every assembly, with nothing to scroll sideways',
-  run: (context) => inPhoneWindow(context, 'Engine', async (lab) => {
+  run: (context) => inWindow(context, phone, 'Engine', async (lab) => {
     const assemblies = lab.getByRole('table', { name: 'Engine assemblies' });
     await context.expect(assemblies.getByRole('columnheader')).toHaveText(['Assembly', 'Lines', 'Pieces', /^Mass/]);
     await expectWholeInWindow(context, assemblies, assemblies.getByRole('row'));
   }),
 };
 
+const lightColumns = ['What it means', 'What the driver does', 'Turned on by'];
+const warningLights = (lab: Locator): Locator => lab.getByRole('table', { name: 'Warning lights' });
+/** The Warning lights table keeps its four column headers for screen readers, while on screen each light shows its four
+ * cells whole in the window and each text cell under its column's name, the header row being out of sight. */
+const expectLightsStacked = async (context: StepContext, lab: Locator): Promise<void> => {
+  const { expect } = context;
+  const lights = warningLights(lab);
+  await expect(lights.getByRole('columnheader')).toHaveText(['Light', ...lightColumns]);
+  const rows = lights.getByRole('row').filter({ has: lab.page().getByRole('rowheader') });
+  await expect(rows).not.toHaveCount(0);
+  await expectWholeInWindow(context, lights, rows);
+  // Each cell's first line is its column's name, which the stylesheet sets in capitals.
+  for (const row of await rows.all()) {
+    await expect(row.getByRole('cell')).toHaveText(lightColumns.map(column => new RegExp(`^${column}\\n\\S`, 'i')), { useInnerText: true });
+  }
+};
+
 const warningLightsNarrow: Step = {
   id: 'car.warning-lights-narrow',
   title: 'In a window 390 px wide, the Drive step’s warning lights each show what they mean, what the driver does and the parts that turn them on, each under its column’s name, with nothing to scroll sideways',
-  run: (context) => inPhoneWindow(context, 'Drive it', async (lab) => {
-    const { expect } = context;
-    const columns = ['What it means', 'What the driver does', 'Turned on by'];
-    const lights = lab.getByRole('table', { name: 'Warning lights' });
-    await expect(lights.getByRole('columnheader')).toHaveText(['Light', ...columns]);
-    // The header row is out of sight at this width: each light's cells carry their column's name instead.
-    const rows = lights.getByRole('row').filter({ has: lab.page().getByRole('rowheader') });
-    await expect(rows).not.toHaveCount(0);
-    await expectWholeInWindow(context, lights, rows);
-    // Each cell's first line is its column's name, which the stylesheet sets in capitals.
-    for (const row of await rows.all()) {
-      await expect(row.getByRole('cell')).toHaveText(columns.map(column => new RegExp(`^${column}\\n\\S`, 'i')), { useInnerText: true });
+  run: (context) => inWindow(context, phone, 'Drive it', lab => expectLightsStacked(context, lab)),
+};
+
+const warningLightsTablet: Step = {
+  id: 'car.warning-lights-tablet',
+  title: 'Beside the step rail, in an iPad’s window held upright, 820 px wide, each warning light on the Drive step shows what it means, what the driver does and the parts that turn it on, each under its column’s name, and no window from 761 px up, 800 px and an 11-inch iPad Pro’s 834 px among them, hides a column behind a sideways scroll',
+  run: (context) => inWindow(context, tablet, 'Drive it', async (lab) => {
+    const { page, expect } = context;
+    await expectLightsStacked(context, lab);
+    // 761 px is the narrowest window with the step rail beside the page. From 1,464 px the page is as wide as its
+    // 1,180 px column, so a wider window gives the table no more room.
+    const widths = [800, 834];
+    for (let width = 761; width <= 1464; width += 20) widths.push(width);
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await sidewaysScroll(warningLights(lab)), `a window ${width} px wide`).toEqual([]);
     }
   }),
 };
@@ -1110,5 +1139,5 @@ export const vehicle: Journey = {
 export const carLab: Journey = {
   id: 'car-lab',
   title: 'MF-1 car in the car lab: parts list, download, engine, drag and top speed',
-  steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, warningLightsNarrow, engineSimulation, engineCycle, dragBuildUp, topSpeed],
+  steps: [partsList, partsDownload, engineSheet, engineSheetNarrow, warningLightsNarrow, warningLightsTablet, engineSimulation, engineCycle, dragBuildUp, topSpeed],
 };
