@@ -339,6 +339,10 @@ jobs:
             name: arm assist out of the wearer's way on simulated arms
             limit_minutes: 4
             step_minutes: 6
+          - journey: arm-everyday-right
+            name: arm assist out of the wearer's way on small and large right arms
+            limit_minutes: 3
+            step_minutes: 5
           - journey: plant
             name: car plant shift, repair, safety cell and roles
             limit_minutes: 3

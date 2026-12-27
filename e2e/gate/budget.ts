@@ -95,6 +95,9 @@ export const SLOW_STEP_SECONDS: Record<string, number> = {
   // the arm assist, fifteen of them in real time in the first step: 46.5 s, 13.8 s and 8.2 s on a laptop, 23 s a step.
   // Times 1.8, that is 42 s.
   'arm-everyday': 42,
+  // The small and the large right arms' out-of-the-way checks worked out in the browser, each with the doorway and the
+  // bed shown: 15.4 s on a laptop. Times 1.8, that is 28 s.
+  'arm-everyday-right': 28,
 };
 
 /**
