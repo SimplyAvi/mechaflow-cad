@@ -219,16 +219,16 @@ export const soapPeople: Actions = {
       await expect(permit).toContainText('waiting for a signature');
       await sentence(page, 4);
       await actAs(page, OWEN);
-      await step(page, SIGN).hover();
       await take(page, SIGN);
       await sentence(page, 5);
       await tab(page, 'Safety').click();
       await bring(page, permit);
       await expect(permit).toContainText('signed by Owen Clarke');
       await sentence(page, 6);
-      await bring(page, permit.getByRole('button', { name: /^Close P-\d{3}$/ }));
       await permit.getByRole('button', { name: /^Close P-\d{3}$/ }).click();
       await expect(permit).toHaveCount(0);
+      await sentence(page, 7);
+      await panel(page).getByRole('region', { name: 'Permits' }).getByText('No permit is open.').hover();
     },
     check: async ({ page, expect }) => {
       await expect(panel(page).getByRole('region', { name: 'Permits' })).toContainText('No permit is open.');

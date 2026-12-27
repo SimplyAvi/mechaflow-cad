@@ -647,7 +647,7 @@
       {
         "id": "soap-bypass",
         "title": "A bypass needs the supervisor",
-        "narration": "On the Safety tab, each zone has its emergency stop, and after a reset nothing starts by itself. Kofi can ask to bypass an interlock, for a short time and with a reason. Here, it's to clear a cap jam. He asks, and it waits as a permit that only the shift supervisor signs. Owen has it as his next step, and signs it. The permit on the Safety tab now reads signed by him. It's open for ten minutes, but he closes it again straight away.",
+        "narration": "On the Safety tab, each zone has its emergency stop, and after a reset nothing starts by itself. Kofi can ask to bypass an interlock, for a short time and with a reason. Here, it's to clear a cap jam. He asks, and it waits as a permit that only the shift supervisor signs. Owen has it as his next step, and signs it. The permit on the Safety tab now reads signed by him. It's open for ten minutes, but he closes it again straight away. Now the Safety tab says no permit is open.",
         "expected": "Kofi Mensah asked for an interlock bypass on the filler with a reason; the permit waited for a signature, Owen Clarke signed it from his next step, for 10 minutes once signed, and closed it."
       },
       {
