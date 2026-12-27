@@ -11,6 +11,7 @@ import {
 
 const SAMPLE = 'Draw a sample of Batch 0001 at P-322 transfer to holding';
 const RESULTS = "Enter the laboratory's results for Batch 0001";
+const SIGN = /^Sign bypass P-\d{3} at FL-403 filler and CP-404 capper$/;
 const station = (page: Parameters<typeof panel>[0], name: string) => panel(page).getByRole('button', { name: `Open ${name}`, exact: true });
 
 export const soapPeople: Actions = {
@@ -204,19 +205,21 @@ export const soapPeople: Actions = {
       await sentence(page, 1);
       await bring(page, asked.getByLabel('Cell'));
       await asked.getByLabel('Cell').selectOption({ label: CAPPER });
-      await type(asked.getByLabel('Reason'), 'clear a label jam');
-      await asked.getByRole('button', { name: 'Ask for the bypass' }).click();
       await sentence(page, 2);
+      await type(asked.getByLabel('Reason'), 'clear a label jam');
+      await sentence(page, 3);
+      await asked.getByRole('button', { name: 'Ask for the bypass' }).click();
       await bring(page, permit);
       await expect(permit).toContainText('waiting for a signature');
-      await sentence(page, 3);
+      await sentence(page, 4);
       await actAs(page, OWEN);
-      await bring(page, step(page, /^Sign bypass P-\d{3} at FL-403 filler and CP-404 capper$/));
-      await take(page, /^Sign bypass P-\d{3} at FL-403 filler and CP-404 capper$/);
+      await step(page, SIGN).hover();
+      await take(page, SIGN);
+      await sentence(page, 5);
       await tab(page, 'Safety').click();
       await bring(page, permit);
       await expect(permit).toContainText('signed by Owen Clarke');
-      await sentence(page, 4);
+      await sentence(page, 6);
       await bring(page, permit.getByRole('button', { name: /^Close P-\d{3}$/ }));
       await permit.getByRole('button', { name: /^Close P-\d{3}$/ }).click();
       await expect(permit).toHaveCount(0);

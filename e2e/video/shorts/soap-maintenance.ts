@@ -184,6 +184,8 @@ export const soapMaintenance: Actions = {
       await actAs(page, MARTA);
       await tab(page, 'Work orders').click();
       await bring(page, panel(page).getByText(/^WO-\d{4} · Called by Inés Duarte/));
+      await sentence(page, 6);
+      await panel(page).getByRole('listitem', { name: /^WO-\d{4}, M-321 main mixer$/ }).getByText(/A-321 agitator: agitator gearbox/).first().hover();
     },
     check: async ({ page, expect }) => {
       const called = panel(page).getByRole('listitem', { name: /^WO-\d{4}, M-321 main mixer$/ });
