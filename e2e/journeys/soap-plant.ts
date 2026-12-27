@@ -390,7 +390,7 @@ export const soapPlantShift: Journey = {
         await take(page, 'Restart LB-405 labeller');
         await expect(machine(page, LABELLER)).toHaveAccessibleName(`${LABELLER}: working`);
         await expect(machine(page, LABELLER)).toHaveAttribute('data-lamp', 'green');
-        await expect(panel(page)).toContainText('No open alarms. 1 cleared this shift.');
+        await expect(alarms(page)).toContainText('No open alarms. 1 cleared this shift.');
       },
     },
     {
