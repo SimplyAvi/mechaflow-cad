@@ -116,6 +116,9 @@ export interface CycleResult {
   /** The spark that would give the most work, were knock no limit. */
   bestSparkDeg: number;
   knockLimited: boolean;
+  /** Share of the end gas's ignition delay used up by the time the burn's pressure peaked. At 1 or more the end gas
+   * autoignites before the flame reaches it, which is knock. */
+  knockCount: number;
   energy: EnergyShares;
   /** How far the cycle is from balancing its energy, as a share of the fuel's: heat released against work, wall heat and exhaust. */
   energyResidual: number;
@@ -188,9 +191,10 @@ interface Tally {
   peakPa: number;
   peakDeg: number;
   peakK: number;
-  /** Share of the end gas's ignition delay used up so far, and how much of it was used up when the pressure peaked after the spark. */
+  /** Share of the end gas's ignition delay used up so far, the pressure a step earlier once the spark has fired, and
+   * how much of the delay was used up when the burn's pressure peaked. */
   delayUsed: number;
-  firedPeakPa: number;
+  firedPa: number;
   knock: number;
   freshTrapped: number;
   massTrapped: number;
@@ -269,7 +273,7 @@ export function simulateCycle(engine: EngineSpec, point: OperatingPoint, model: 
   let freshTrapped = 0, massTrapped = 0, fuelTrapped = 0, motoredPa = 0, endGasK = 0, flameTerm = 0;
   let trace: CycleTrace | null = null;
 
-  const newTally = (): Tally => ({ work: 0, grossWork: 0, wallHeat: 0, exhaustEnthalpy: 0, exhaustMass: 0, freshIn: 0, peakPa: 0, peakDeg: 0, peakK: 0, delayUsed: 0, firedPeakPa: 0, knock: 0, freshTrapped: 0, massTrapped: 0 });
+  const newTally = (): Tally => ({ work: 0, grossWork: 0, wallHeat: 0, exhaustEnthalpy: 0, exhaustMass: 0, freshIn: 0, peakPa: 0, peakDeg: 0, peakK: 0, delayUsed: 0, firedPa: 0, knock: 0, freshTrapped: 0, massTrapped: 0 });
 
   /** One step of crank angle. */
   const advance = (i: number, tally: Tally): void => {
@@ -349,8 +353,14 @@ export function simulateCycle(engine: EngineSpec, point: OperatingPoint, model: 
       const before = wiebe((deg - spark) / model.burnDurationDeg), after = wiebe((deg + step - spark) / model.burnDurationDeg);
       released = model.combustionEfficiency * fuelTrapped * heating * (after - before);
       burned = freshTrapped * (after - before);
-      // Autoignition after the pressure has peaked finds too little end gas left to knock, so the count stops there.
-      if (deg >= spark && p > tally.firedPeakPa) { tally.firedPeakPa = p; tally.knock = tally.delayUsed; }
+      // Autoignition after the burn's own pressure peak finds too little end gas left to knock, so the count stops at
+      // the last step the pressure was still rising after the spark. The highest pressure since the spark would not do:
+      // with a spark after top center the burn's peak can stay under the pressure at the spark, and the count would
+      // stop at the spark with the whole charge still unburned.
+      if (deg >= spark) {
+        if (tally.firedPa === 0 || p > tally.firedPa) tally.knock = tally.delayUsed;
+        tally.firedPa = p;
+      }
       tally.delayUsed += seconds / (delayScale * (p / ATMOSPHERE_PA) ** -1.7 * Math.exp(3800 / endGasK));
     }
     let gasSpeed = (burning ? 2.28 : 6.18) * pistonSpeed;
@@ -472,7 +482,7 @@ export function simulateCycle(engine: EngineSpec, point: OperatingPoint, model: 
     residualShare: tally.massTrapped > 0 ? 1 - tally.freshTrapped / tally.massTrapped : 0,
     peakPressureBar: tally.peakPa / 1e5, peakPressureDeg: tally.peakDeg, peakTemperatureK: tally.peakK, exhaustTemperatureK: exhaustK,
     fuelKgS, bsfcGKwh: powerKw > 0 ? fuelKgS * 3.6e6 / powerKw : Infinity, brakeEfficiency: powerKw * 1000 / (fuelKgS * heating),
-    sparkDeg: spark, bestSparkDeg: bestSpark, knockLimited: spark - bestSpark > 0.5,
+    sparkDeg: spark, bestSparkDeg: bestSpark, knockLimited: spark - bestSpark > 0.5, knockCount: tally.knock,
     energy: energyShares,
     energyResidual: (model.combustionEfficiency * fuelJ / cylinders - tally.work - tally.wallHeat - enthalpyOut) / (fuelJ / cylinders),
     cycles, trace,

@@ -90,6 +90,26 @@ describe('the spark is held back only where the end gas would autoignite', () =>
     expect(slowFuel.knockLimited).toBe(false);
     expect(slowFuel.torqueNm).toBeGreaterThan(fullLoad.torqueNm);
   });
+
+  // Carried over from the engine step's own report: at idle speed with the throttle wide open the knock count did not
+  // fall steadily with a later spark, which left the spark found there, and the torque at that point, uncertain.
+  describe('at idle speed with the throttle wide open, where the spark comes after top center', () => {
+    const idle = simulateCycle(engine, { rpm: 750 });
+    const countAt = (sparkDeg: number): number => simulateCycle(engine, { rpm: 750, sparkDeg }).knockCount;
+
+    it('counts less knock the later the spark, from best timing to the spark it settles on', () => {
+      expect(idle.bestSparkDeg).toBeLessThan(-10);
+      expect(idle.sparkDeg).toBeGreaterThan(15);
+      const counts: number[] = [];
+      for (let spark = -14; spark <= 22; spark += 2) counts.push(countAt(spark));
+      for (let i = 1; i < counts.length; i++) expect(counts[i], `spark ${-14 + 2 * i}°`).toBeLessThan(counts[i - 1]!);
+    });
+
+    it('settles on the earliest spark that does not knock: every earlier one back to best timing does', () => {
+      expect(idle.knockCount).toBeLessThan(1);
+      for (let spark = Math.ceil(idle.bestSparkDeg); spark <= idle.sparkDeg - 1; spark++) expect(countAt(spark), `spark ${spark}°`).toBeGreaterThanOrEqual(1);
+    });
+  });
 });
 
 describe('MF16 comes out near the figures docs/car-figures.md aims it at', () => {
