@@ -188,6 +188,23 @@ describe('the device’s joints following the arm’s', () => {
   });
 });
 
+describe('the powered grip on the forearm bar', () => {
+  it('stays at the bar’s end as the hand turns, and does not go round with the hand', () => {
+    // A design with the powered grip in the hand assist’s place: its block hangs at the forearm bar’s end, which stays
+    // with the elbow's hinge behind the ring bearing while the forearm turns palm up to wash under the other arm.
+    const { drawn, design, wearer: armWearer } = designFor('arm-12', 'left');
+    const gripped = { ...design, hand: null };
+    const parts = wornArm({ machine: drawn, ids: savedOf(drawn).made!.ids, design: gripped, wearer: armWearer, surface: bodySurface(skin, armWearer.posed) }).parts;
+    const prep = prepareEveryday({ skin, wearer: armWearer, parts, linerMm: LINER_MM });
+    const barEnd = (list: WornPart[]) => list.find(part => part.id === 'forearm-bar')!.path!.at(-1)!;
+    const grip = (list: WornPart[]) => list.find(part => part.id === 'powered-grip')!.at!;
+    const gap = (list: WornPart[]) => Math.hypot(...[0, 1, 2].map(k => grip(list)[k]! - barEnd(list)[k]!));
+    const wash = everydayPose(prep, activity('wash'), 0.5);
+    expect(gap(parts)).toBeCloseTo(0, 6);
+    expect(gap(wash.parts)).toBeCloseTo(0, 3);
+  });
+});
+
 describe('the device against what is round the person', () => {
   const FAR: Vec = [-600, 0, 900];
   const slab = (id: string, name: string, kind: Slab['kind']): Slab => ({ id, name, kind, low: [FAR[0] - 40, FAR[1] - 100, FAR[2] - 100], high: [FAR[0], FAR[1] + 100, FAR[2] + 100] });

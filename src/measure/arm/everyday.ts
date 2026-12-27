@@ -22,12 +22,12 @@ import type { ArmCheck } from './standard';
 import type { Wearer } from './wearer';
 
 /** The piece of the person a part is strapped to, or the device's link it rides on: `elbow` is the forearm bent at the
- * elbow and not turned about its length, as the forearm's bar is behind its ring bearing; `fore` the forearm turned as
- * the hand is. */
+ * elbow and not turned about its length, as the forearm's bar is behind its ring bearing, with what hangs on the bar's
+ * end; `fore` the forearm turned as the hand is. */
 export type Carrier = 'trunk' | 'upper' | 'elbow' | 'fore';
 const ON_UPPER = new Set(['upper-cuff', 'upper-bar', 'elbow-hinge', 'elbow-pulley']);
-const ON_ELBOW = new Set(['forearm-bar', 'cable-anchor', 'forearm-ring']);
-const ON_FORE = new Set(['forearm-cuff', 'hand-assist', 'powered-grip', 'palm-hook']);
+const ON_ELBOW = new Set(['forearm-bar', 'cable-anchor', 'forearm-ring', 'powered-grip']);
+const ON_FORE = new Set(['forearm-cuff', 'hand-assist', 'palm-hook']);
 export const carrierOf = (id: string): Carrier => (ON_UPPER.has(id) ? 'upper' : ON_ELBOW.has(id) ? 'elbow' : ON_FORE.has(id) ? 'fore' : 'trunk');
 /** The cables that are pulled tight, re-run straight between their fittings in each pose. */
 const CABLES = ['elbow-cable', 'shoulder-cable'] as const;
