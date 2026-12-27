@@ -321,7 +321,7 @@ function logText(line: LogLine, car: DriveCar, w: Words): { action: string; reas
     }
     case 'take-over': return { action: 'Driver took over', reason: `${takenBy[line.by]} ${whole(line.cycleS)} s into the WLTC, at ${w.speed(line.speedMs)}` };
     case 'fault-on': return { action: `Fault set off: ${fault(line.fault).name}`, reason: fault(line.fault).cause };
-    case 'fault-off': return { action: `Fault repaired: ${fault(line.fault).name}`, reason: 'stored codes stay until a scan tool clears them' };
+    case 'fault-off': return { action: `Fault repaired: ${fault(line.fault).name}`, reason: 'stored codes stay until Stop and reset starts a new drive' };
     case 'hot-limit': return { action: `Fan on full, torque limited to ${percent(HOT_TORQUE_SHARE, 0)}`,
       reason: `coolant ${w.temperature(line.coolantC)}, over the ${w.temperature(HOT_LIMIT_C)} limit; code ${fault('overheating').code} stored` };
     case 'hot-red': return { action: 'Engine temperature light on', reason: `coolant ${w.temperature(line.coolantC)}: stop safely and switch the engine off` };
@@ -465,7 +465,7 @@ export function DriveView({ design, progress, session, onSession, onDone }: Driv
           {state.codes.map(code => <li key={code.code}>
             <span className="car-lab-code">{code.code}</span>{faults.find(item => item.code === code.code)?.codeTitle}<span className="car-lab-quiet">, stored at {clock(code.t)}</span>
           </li>)}
-        </ul> : <p className="car-lab-quiet">None. The Service step reads them with a scan tool.</p>}
+        </ul> : <p className="car-lab-quiet">None yet.</p>}
       </Card>
     </div>
   </div></div>;
