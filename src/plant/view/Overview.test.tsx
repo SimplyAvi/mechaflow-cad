@@ -1,0 +1,101 @@
+/* What the plant overview says and where its buttons lead, on the lemonade plant with upkeep, and who is offered it
+ * on the plant screen. The shift starts at 06:00. */
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { upkeepShift } from '../../test/lemonadeUpkeep';
+import { advance, perform } from '../sim';
+import { Overview } from './Overview';
+import PlantView from './PlantView';
+
+const card = (name: string): HTMLElement => screen.getByRole('region', { name });
+const rows = (name: string): string[][] => within(card(name)).getAllByRole('row').slice(1).map(row => [...row.querySelectorAll('th, td')].map(cell => cell.textContent!));
+
+describe('the plant overview on screen', () => {
+  // Intent: requirement 8, the overview, and the app explains itself: the page says what it is for and, in one
+  // line, what needs attention. At 06:00 nothing has happened but the store opens with its one valve seal kit at the
+  // reorder level.
+  it('says what the page is for and what needs attention before anything has happened', () => {
+    render(<Overview sim={upkeepShift([])} onStation={() => undefined} onPanel={() => undefined} panels={['alarms', 'work-orders', 'maintenance', 'log']} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Plant overview' })).toBeInTheDocument();
+    expect(screen.getByText(/^The shift on one page at 06:00, 0 s in: what the plant made against its plan, where the time went, and what is still open\./)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Needs attention: 1 spare part at or under the reorder level.');
+    expect(card('Output against plan')).toHaveTextContent('0 drums made of 0 planned by now');
+    expect(card('Output against plan')).toHaveTextContent('The shift has not started.');
+    expect(card('Downtime by machine')).toHaveTextContent('No station has stopped yet.');
+    expect(card('Handover')).toHaveTextContent('Nothing is left open: no lock, bypass, hold, permit, pressed emergency stop or spill.');
+    expect(rows('Spare parts')).toEqual([['Valve seal kit', '1', '1', 'None'], ['Pump bearing kit', '1', '0', 'None']]);
+  });
+
+  // Intent: requirement 8, open alarms and work orders and downtime by cause and machine. A voltage dip at 06:01
+  // trips the filler and the labeller; ten minutes on, with nobody answering, the overview counts the two alarms,
+  // names both machines with their ten minutes, and says the plant is behind its plan of a drum a minute.
+  it('counts the alarms and the lost time ten minutes after a voltage dip nobody answered', () => {
+    const sim = upkeepShift([]);
+    advance(sim, 100);
+    perform(sim, 'eli', 'inject-fault', { station: 'filler', disturbance: 'dip' });
+    advance(sim, 700);
+    render(<Overview sim={sim} onStation={() => undefined} onPanel={() => undefined} panels={['alarms']} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Needs attention: 2 alarms on the list, 2 not acknowledged; 1 spare part at or under the reorder level.');
+    expect(card('Open alarms')).toHaveTextContent('2 on the list 2 not acknowledged');
+    expect(card('Open alarms')).toHaveTextContent('By priority0 critical, 0 high, 0 medium, 2 low');
+    expect(rows('Downtime by machine')).toEqual([['Drum filler', '10 min', 'minor stops 10 min'], ['Drum labeller', '10 min', 'minor stops 10 min']]);
+    expect(within(card('Downtime by cause')).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Minor stops20 min']);
+    expect(card('Output against plan')).toHaveTextContent('0 drums made of 11 planned by now');
+    expect(card('Output against plan')).toHaveTextContent('11 drums behind the plan.');
+  });
+
+  // Intent: the next step is shown clearly: each card leads to the list it sums up, and a machine's name to the
+  // machine. A list the role does not have gets no button.
+  it('opens the list or the station a card names, and offers no list the role lacks', async () => {
+    const user = userEvent.setup();
+    const sim = upkeepShift([]);
+    advance(sim, 100);
+    perform(sim, 'eli', 'inject-fault', { station: 'filler', disturbance: 'dip' });
+    advance(sim, 700);
+    const onPanel = vi.fn();
+    const onStation = vi.fn();
+    render(<Overview sim={sim} onStation={onStation} onPanel={onPanel} panels={['alarms', 'log']} />);
+    await user.click(screen.getByRole('button', { name: 'Open the alarm list' }));
+    await user.click(screen.getByRole('button', { name: 'Open the whole shift log' }));
+    expect(onPanel.mock.calls).toEqual([['alarms'], ['log']]);
+    await user.click(within(card('Downtime by machine')).getByRole('button', { name: 'Drum labeller' }));
+    expect(onStation).toHaveBeenCalledWith('labeller');
+    expect(screen.queryByRole('button', { name: 'Open the work orders' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open the store and planned maintenance' })).toBeNull();
+  });
+});
+
+describe('the overview on the plant screen', () => {
+  // Intent: requirement 5, each role sees only its own part, and requirement 8, the supervisor sees the overview.
+  // In the dish soap plant the supervisor has the overview beside the two drawings and the operator does not; a
+  // person who switches from the supervisor to the operator while reading it is back on the process flow.
+  it('offers the overview to the supervisor and not to the operator, who falls back to the process flow', async () => {
+    const user = userEvent.setup();
+    render(<PlantView search="?workspace=plant&plant=dish-soap" />);
+    const drawings = (): Array<string | null> => within(screen.getByRole('radiogroup', { name: 'Drawing' })).getAllByRole('radio').map(radio => radio.textContent);
+    expect(drawings()).toEqual(['Process flow', 'Station map']);
+    await user.selectOptions(screen.getByLabelText('Acting as'), 'Owen Clarke, shift supervisor');
+    expect(drawings()).toEqual(['Process flow', 'Station map', 'Overview']);
+    await user.click(screen.getByRole('radio', { name: 'Overview' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Plant overview' })).toBeInTheDocument();
+    expect(card('Energy and water')).toHaveTextContent('Mains water');
+    expect(screen.queryByRole('heading', { name: 'Shift figures' })).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Acting as'), 'Inés Duarte, operator');
+    expect(screen.queryByRole('heading', { level: 2, name: 'Plant overview' })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Process flow' })).toBeChecked();
+  });
+
+  // Intent: the shared layer serves every plant: the car plant's supervisor gets the same overview beside the
+  // station map, with no energy and water card, since that plant sets up no meters and no drive ratings.
+  it('gives the car plant\'s supervisor the overview beside the station map', async () => {
+    const user = userEvent.setup();
+    render(<PlantView search="?workspace=plant&plant=car" />);
+    await user.selectOptions(screen.getByLabelText('Acting as'), 'Dana Brooks, shift supervisor');
+    await user.click(screen.getByRole('radio', { name: 'Overview' }));
+    expect(card('Output against plan')).toHaveTextContent('0 cars made of 0 planned by now');
+    expect(screen.queryByRole('region', { name: 'Energy and water' })).toBeNull();
+    await user.click(screen.getByRole('radio', { name: 'Station map' }));
+    expect(screen.getByRole('group', { name: 'Car plant floor map' })).toBeInTheDocument();
+  });
+});
