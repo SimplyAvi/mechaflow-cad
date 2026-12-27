@@ -2,7 +2,8 @@
  * stand up with, chosen from how the body's joints load in standing up; the fitting around the body and where each part
  * sits so it is out of the way; each cord's levers, slack and band; what standing up and sitting down then ask of the
  * wearer's own strength, today and after training; how the cords steady a knee that gives way; and every scenario the
- * standard checks, each worked on the lifelike body.
+ * standard checks, each worked on the lifelike body; then the stairs, up and down, and the same wearer with one knee weaker
+ * than the other, each leg worked on its own.
  *
  * The suit: a chest harness with shoulder straps carries the top of each leg's cord. The cord runs down a flexible back
  * panel, round an arc beside and behind the hip on a hinged hip frame, down the outside of the thigh, round an arc beside
@@ -15,8 +16,9 @@
 import { fits, reachOf, sectionOf, skeletonOf, type BodySize, type BodySkeleton } from '../../body/lifelike/body';
 import { items, type LibraryItem } from '../../library/catalog';
 import { ropeKgPerMetre } from '../arm/machine';
-import { LEGS, blendPath, fallPath, rise, risePath, riseTilts, sideBody, sit, standardPlan, stopPath, stretchPath, work, type Move, type MoveSample, type Path, type RisePlan, type SideBody } from './rise';
+import { LEGS, blendPath, fallPath, rise, risePath, riseTilts, sideBody, sit, standardPlan, stopPath, stretchPath, work, type Leg, type Move, type MoveSample, type Path, type RisePlan, type SideBody } from './rise';
 import { fittedPull, giveWay, lengthsOf, peakEffort, peakPull, simulate, type Buckle, type Run, type Strength } from './sim';
+import { STAIR, stairs, type Pattern, type StairPath, type Way } from './stairs';
 import { lengthening, watchAtStart, watchStep, type Alert, type AlertId, type Cords, type Event, type Levers } from './suit';
 
 const DEG = Math.PI / 180;
@@ -109,6 +111,19 @@ export const TRAINING_GAIN = { knee: 0.33, hip: 0.29 } as const;
 /** The band grades a clinician steps the wearer down through as they grow stronger: the band as fitted, two thirds of its
  * stiffness, a third. */
 export const GRADES = [1, 2 / 3, 1 / 3] as const;
+/** The most each joint's extension moment reaches in older adults on the stair stairs.ts walks, a foot to each step and
+ * without the handrail, N·m a kilogram of body mass: the mean of Hood's (2012, Tables 4.11 and 4.21) 84 older adults. */
+export const STAIR_MOMENTS: Readonly<Record<Way, { knee: number; hip: number; ankle: number }>> = { up: { knee: 1.14, hip: 0.85, ankle: 1.21 }, down: { knee: 1.18, hip: 0.44, ankle: 1.06 } };
+/** One knee weaker than the other, as a month after a knee replacement (Christiansen et al. 2013): the weaker knee's
+ * extensors at 0.49 of the other's strength, and standing up, the weaker leg's foot pushing 0.69 of what the other's
+ * does. The study takes the left knee as the weaker. */
+export const WEAK_KNEE = { strength: 0.49, push: 0.69 } as const;
+/** The left foot's share of the weight standing up in that study. */
+export const WEAK_SHARE = WEAK_KNEE.push / (1 + WEAK_KNEE.push);
+/** On the stairs a wearer with one weak leg is taught both feet to each step, leading up with the stronger leg and down
+ * with the weaker, so the stronger leg lifts and lowers the body (Merck Manual Professional Version, "Physical Therapy"). */
+export const WEAK_STAIRS: Readonly<Record<Way, { pattern: Pattern; lead: Leg }>> = { up: { pattern: 'to', lead: 1 }, down: { pattern: 'to', lead: 0 } };
+
 /** The suit comes in three sizes of frame, each with a telescoping hip-to-knee bar, by the wearer's height, mm. */
 export const SUIT_SIZES = [
   { name: 'S', heightMm: [1450, 1650] },
@@ -285,6 +300,12 @@ export interface HipsDesign {
   /** The whole body's centre of mass standing with the suit on, against the heel and the toes, m along the floor. */
   standing: { com: number; heel: number; toe: number };
   drills: Drill[];
+  /** Up and down the stair a foot to each step, the left leading: with the suit on, and without it, whose moments are set
+   * beside older adults' on the same stair. */
+  stairs: Record<Way, { move: Move & { path: StairPath }; run: Run; bare: Move }>;
+  /** The same wearer with the left knee weaker: their strength; standing up with the weight even on both feet and with
+   * the left foot's share of the weight people with such a knee use; and the stairs both feet to each step. */
+  weak: { strength: Strength; share: number; even: Run; shifted: Run; stairs: Record<Way, { lead: Leg; move: Move; run: Run }> };
 }
 
 /** The side view with the suit's parts added to the segments that carry them. */
@@ -542,6 +563,19 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
 
   const bands = bandsOf(cords);
   const drills = drillsFor(worn, plan, drilled, cords, bands, strength, runs.rise);
+
+  // The stairs, with the suit and without it.
+  const stairWay = (way: Way) => {
+    const move = stairs(worn, { way, pattern: 'over', lead: 0, stair: STAIR });
+    return { move, run: simulate(move, cords, strength), bare: stairs(body, { way, pattern: 'over', lead: 0, stair: STAIR }) };
+  };
+  // The left knee weaker: standing up with the weight even and with less on the left foot, and the stairs as taught.
+  const weakStrength: Strength = { ...strength, knee: [strength.knee[1] * WEAK_KNEE.strength, strength.knee[1]] };
+  const riseWith = (share: number) => simulate(work(worn, { ...risePath(worn, plan), share: () => share }, plan.seat, 'rise'), cords, weakStrength);
+  const weakWay = (way: Way) => {
+    const move = stairs(worn, { way, ...WEAK_STAIRS[way], stair: STAIR });
+    return { lead: WEAK_STAIRS[way].lead, move, run: simulate(move, cords, weakStrength) };
+  };
   const ropeGrams = 2 * ropeMm / 1000 * gramsPerMetre(rope);
   const bandGrams = partOf(parts, 'bands').grams;
   return {
@@ -568,6 +602,8 @@ export function hipsDesign(wearer: Wearer): HipsDesign {
     fitting, parts, massKg: parts.reduce((sum, p) => sum + p.grams, 0) / 1000,
     standing: { com: moves.rise.samples.at(-1)!.com[0], heel: body.foot.heel, toe: body.foot.toe },
     drills,
+    stairs: { up: stairWay('up'), down: stairWay('down') },
+    weak: { strength: weakStrength, share: WEAK_SHARE, even: riseWith(0.5), shifted: riseWith(WEAK_SHARE), stairs: { up: weakWay('up'), down: weakWay('down') } },
   };
 }
 
