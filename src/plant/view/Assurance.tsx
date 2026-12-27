@@ -3,7 +3,7 @@
  * role that may press it (roles.ts); a role that may not sees whom to ask instead. */
 import { useState } from 'react';
 import {
-  advice, amountIn, anyOf, measureUnits, reworkPlan, can, personOf, readingNow, rolesFor, RULES, standardError, stationDef, traceCode, deliveries, within,
+  advice, amountIn, anyOf, measureUnits, reported, reworkPlan, can, personOf, readingNow, rolesFor, RULES, standardError, stationDef, traceCode, deliveries, within,
   type ActionId, type BatchQc, type Simulation, type Target,
 } from '../sim';
 import { clockAt, inSentence, span } from './words';
@@ -71,7 +71,7 @@ function Batch({ sim, person, qc, onAct }: ActProps & { qc: BatchQc }) {
       <tbody>{qc.results.map(result => {
         const check = def.checks.find(item => item.id === result.check)!;
         return <tr key={result.check}>
-          <th scope="row">{check.name}</th><td>{result.value} {check.unit}</td>
+          <th scope="row">{check.name}</th><td>{reported(check, result.value)} {check.unit}</td>
           <td>{check.low !== undefined && check.high !== undefined ? `${check.low} to ${check.high}` : check.low !== undefined ? `at least ${check.low}` : `at most ${check.high}`}</td>
           <td>{within(check, result.value) ? 'Pass' : 'Fail'}</td>
         </tr>;

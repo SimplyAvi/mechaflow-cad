@@ -16,6 +16,9 @@ const inSentence = (text: string): string => text[0].toLowerCase() + text.slice(
 
 const plan = (sim: Simulation) => sim.def.assurance?.batch;
 
+/** A result as the laboratory writes it, to its test's places: a pH of 7 reads 7.0. */
+export const reported = (check: BatchCheckDef, value: number): string => value.toFixed(check.decimals ?? 3);
+
 /** A value kept inside the ends of its test's scale. */
 const onScale = (check: BatchCheckDef, value: number): number => Math.min(check.most ?? Infinity, Math.max(check.least ?? -Infinity, value));
 
@@ -152,7 +155,7 @@ export function reworkBatch(sim: Simulation, person: PersonDef, station: string,
   const fix = reworkPlan(sim, qc);
   if (fix.unfixable) {
     const check = checkOf(sim, fix.unfixable.check);
-    return no(`${check.name} read ${fix.unfixable.value}${check.unit ? ` ${check.unit}` : ''}, which no correction here mends: reject the batch.`);
+    return no(`${check.name} read ${reported(check, fix.unfixable.value)}${check.unit ? ` ${check.unit}` : ''}, which no correction here mends: reject the batch.`);
   }
   if (qc.rounds >= quality.maxRounds) return no(`${qc.batch} was reworked ${qc.rounds} times already: reject it.`);
   if (fix.short) return no(`there is not ${amountIn(sim, fix.short.buffer, fix.short.quantity)} of ${fix.short.what} to correct it with.`);

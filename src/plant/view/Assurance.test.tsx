@@ -54,6 +54,24 @@ describe('the quality panel', () => {
     expect(batch()).toHaveTextContent(/Released by Hana Sato/);
   });
 
+  // Intent: THIS STEP, results as a laboratory writes them: each to its test's places, so a pH of exactly 7 reads 7.0
+  // and a salt content of 1.2 % reads 1.20 %.
+  it('writes each result to its test\'s places, a trailing nought included', async () => {
+    const user = userEvent.setup();
+    const exact: Record<string, number> = { viscosity: 1000, ph: 7, active: 21, salt: 1.2, colour: 9, microbes: 20 };
+    const batchPlan = dishSoapPlant.assurance!.batch!;
+    const plant = { ...dishSoapPlant, assurance: { ...dishSoapPlant.assurance!, batch: { ...batchPlan, checks: batchPlan.checks.map(check => ({ ...check, mean: exact[check.id], sd: 0 })) } } };
+    const sim = createSimulation(plant, { seed: 1, simulated: everyoneBut('quality') });
+    advance(sim, 11200);
+    quality(sim, 'hana');
+    const batch = () => screen.getByRole('listitem', { name: 'Batch 0001' });
+    await user.click(within(batch()).getByRole('button', { name: 'Draw a sample' }));
+    advance(sim, sim.now + 45 * 60);
+    await user.click(within(batch()).getByRole('button', { name: 'Enter the results' }));
+    const results = within(batch()).getAllByRole('row').slice(1).map(row => row.querySelectorAll('td')[0].textContent!.trim());
+    expect(results).toEqual(['1000 mPa·s', '7.0', '21.0 %', '1.20 %', '9.0 of 10', '20 CFU/g']);
+  });
+
   // Intent: requirement "each role sees and does only its own part": an operator sees the held batch and is told whom
   // to ask, and has no button to decide it.
   it('shows an operator the batch and whom to ask, with no button to test or decide it', () => {
