@@ -25,10 +25,16 @@ Start a combustion car with **New design**, then choose **Analyze**, **Car lab**
    - **Where the cycle runs the engine**: the efficiency map of the Engine step with a dot for each second the engine drives the wheels, and the second being read lit among them. Pointing at a dot reads its second, a dot beside the dashed line too: a press there moves the line only once it drags. The dashed line is the engine speed the car shifts up from; dragging it, or moving its slider, from the least the rule allows up to 3,000 rpm drives every cycle again, and the dots move to higher engine speeds. Under it are how long the engine pulls, how long the fuel is cut off, the share of the fuel burned idling and the engine's efficiency over the cycle, with the time and fuel in each gear as a table.
 
    Under the cards the three cycles are side by side with the EPA's combined figure, and the WLTC's phases each have their own figures. The cycle's fuel figures and both tables are marked simulated, as the cards are. Wherever a table has less than 736 px, in a phone's window, an iPad's held upright or any window up to about 1,020 px wide, each of its rows is a block of its own with each figure under its column's name, so nothing scrolls sideways; wider windows show the columns. The speed traces are there at once; the fuel waits for the engine's simulation and shows its progress until then. Done when all three cycles are driven.
-5. **Drive it**: for now, the driver controls and each warning light with what it means, what the driver does and the parts that turn it on. Wherever the table has less than 736 px, in a phone's window, an iPad's held upright or any window up to about 1,020 px wide, each light is a block of its own with each of those under its column's name, so nothing scrolls sideways; wider windows show the four columns.
+5. **Drive it**: the driver's seat. The drive starts at 100 km/h in 6th with cruise control holding it, and the clock runs in real time.
+   - **Instrument cluster**: a rev counter and a speedometer, and between them the speed, cruise control's set speed, the gear, the engine speed, the fuel used now, the coolant's temperature and the fuel left. Under them is one message at a time, the most urgent, and the warning lights the drive can turn on, each saying whether it is on, flashing or off, with Cruise.
+   - **Controls**: the clutch, brake and accelerator pedals and the gear lever in its gate, each dragged with the pointer or moved with the arrow keys; a pedal stays where it is left. Beside them are **Start engine**, the cruise control buttons **CRUISE**, **SET −**, **RES +** and **CANCEL**, **Run WLTC automatically**, **Stop and reset**, and the clock: Paused, Real time, 10× or 60×. A control the car does not take says why under them, such as the lever refusing a gear with the clutch up.
+   - **Inject a fault**: overheating (P0217), low oil pressure (P0524), a misfire in cylinder 3 (P0303) or a failed accelerator pedal sensor (P2138). Pressed again, it repairs the fault.
+   - **What the engine controller did**: the newest ten things the controller did, by the drive's clock, each with why, and the trouble codes it stored.
+
+   Under the cards are the driver controls and each warning light with what it means, what the driver does and the parts that turn it on. Wherever the table has less than 736 px, in a phone's window, an iPad's held upright or any window up to about 1,020 px wide, each light is a block of its own with each of those under its column's name, so nothing scrolls sideways; wider windows show the four columns. The cluster waits for the engine's simulation and shows its progress until then. Done when the driver has taken over once and seen a warning light.
 6. **Service**: for now, the service points.
 
-Its code is in `src/car/`: `design.ts` reads the file and works out what follows from it, `partsFile.ts` writes the downloads, `engineSim.ts` simulates the engine, `engineStore.ts` runs that simulation in short slices so the page keeps answering, `EngineViews.tsx` draws the Cycle and Curves views, `roadSim.ts` builds up the drag and takes the car down the road, `RoadViews.tsx` draws the Drag and top speed step, `cycleSim.ts` drives the car over the drive cycles in [`data/cars/drive-cycles.json`](../data/cars/drive-cycles.json), `CycleViews.tsx` draws the Fuel on drive cycles step, `MapField.tsx` draws the efficiency map both the Engine step and the fuel step stand on, `charts.tsx` holds what the charts share and `CarLab.tsx` is the page.
+Its code is in `src/car/`: `design.ts` reads the file and works out what follows from it, `partsFile.ts` writes the downloads, `engineSim.ts` simulates the engine, `engineStore.ts` runs that simulation in short slices so the page keeps answering, `EngineViews.tsx` draws the Cycle and Curves views, `roadSim.ts` builds up the drag and takes the car down the road, `RoadViews.tsx` draws the Drag and top speed step, `cycleSim.ts` drives the car over the drive cycles in [`data/cars/drive-cycles.json`](../data/cars/drive-cycles.json), `CycleViews.tsx` draws the Fuel on drive cycles step, `driveSim.ts` drives the car from the driver's seat, `DriveViews.tsx` draws the Drive it step, `MapField.tsx` draws the efficiency map both the Engine step and the fuel step stand on, `charts.tsx` holds what the charts share and `CarLab.tsx` is the page.
 
 ## The car
 
@@ -207,6 +213,61 @@ Where the preview of this step turned out wrong:
 - **The fuel cut's speed.** Cutting the fuel above 1000 rpm on the overrun is an assumption; a real controller also waits a moment and brings the fuel back above idle speed.
 - **The test's own settings.** The car is driven at its parts list's mass with a 75 kg driver, not at a test mass, and on the road model's own drag and rolling, not on road load coefficients from a coast-down.
 - **The EPA label.** The window sticker lowers the test results by a formula to stand for real driving; these are the test results, unadjusted.
+
+## The car driven, simulated
+
+`src/car/driveSim.ts` drives the car from the driver's seat a hundredth of a second at a time, on the simulated engine's map and the road model above. Each constant and its source, or the word assumption, is under [driving the car](car-figures.md#driving-the-car) in MF-1 car figures.
+
+**These are simulated figures. No car was driven.**
+
+### The engine, the clutch and the road
+
+The engine gives the torque between none at all and full load that the accelerator's share asks for, at its speed, and burns the fuel the map gives there. With no fuel it brakes the car with the torque each speed's lightest throttles carry on to, as in the fuel step. Under idle speed the engine controller adds 0.5 N·m for each rpm the engine has lost, up to full load, so the engine idles at 750 rpm whatever loads it; under 400 rpm it stalls, and with it the oil pressure and charging lights come on. Start works only with the clutch pressed past 90 %. At 6700 rpm the fuel is cut.
+
+The clutch carries up to 1.4 times the engine's peak torque, 216 N·m. It carries nothing pressed past 85 % of its travel and all of that under 20 %, biting in a straight line between. While it slips, the engine and the car each speed up by what passes; once their speeds meet they turn together, until more would pass than it carries. The lever takes a gear only with the clutch pressed past 90 %, reverse only under 0.5 m/s, and no gear that would turn the engine past its fuel cut.
+
+The road is the drag step's: the air's drag, the tires' rolling, the driveline's 93 % and the turning parts, the engine's 0.30 kg·m² among them. The front tires push with at most their grip, 0.9, on the weight they carry, which moves back as the car speeds up: 5.65 kN. The brake pressed all the way stops the car with the grip of all four tires.
+
+### Cruise control and the brake
+
+**CRUISE** switches cruise control on. **SET −** at 30 km/h or more holds the speed the car is going at; while holding, it steps the set speed down by one unit of the speedometer, 1 km/h or 1 mph, to no less than 30 km/h. **RES +** goes back to the set speed and, while holding, steps it up. The brake, the clutch pressed past 10 %, **CANCEL**, neutral or a stall let go of the car and keep the set speed for **RES +**; **CRUISE** again forgets it. Holding, it asks the engine for what the road takes and what closing the gap to the set speed over 3 s takes, at most 0.8 m/s² up and 0.5 m/s² down beside the engine's braking, plus a correction for what its own model misses, which grows by 150 N for each m/s off the set speed each second, to no more than 2000 N. It holds 100 km/h in 6th at 2397 rpm on 45.9 N·m. The accelerator pressed past what cruise control asks for drives the car faster, and let go, the car slows back to the set speed.
+
+With the brake and the accelerator held together for 1 s, the controller cuts the engine's torque until one is let go: the brake wins.
+
+### The automatic run
+
+**Run WLTC automatically** stands the car in neutral with the engine idling, then drives the WLTC class 3b in the gear the fuel step chose for each second. A gear change holds the clutch down for 0.3 s of its 0.5 s, moves the lever halfway through and lets the clutch out over the rest; pulling away, the clutch slips while the engine gives what the speed wanted takes. It closes a gap to the cycle's speed over 1 s, at no more than 3 m/s². Standing, it holds the brake 30 % down. Any pedal, the lever, a cruise control button or Start hands the car to the driver, and the controller's log says how far into the cycle and at what speed.
+
+Driven to its end, the run falls at most 3 km/h behind the cycle, never stalls and takes 5.56 L/100 km: 3.1 % more than the fuel step's 5.39. The fuel step drives each second exactly, with no clutch slip pulling away, no time on gear changes and no lag behind the cycle's speed.
+
+### The faults
+
+Each fault is set off and repaired from **Inject a fault**. The controller stores a code when it finds one. The code stays stored after a repair, and the check engine light stays on with it, until **Stop and reset** starts a new drive.
+
+| Fault | What breaks | What the controller finds and does |
+| --- | --- | --- |
+| Overheating, P0217 | The thermostat sticks shut, so no coolant reaches the radiator. | The coolant warms with the heat the map's cycles send through the cylinder walls and into friction. At 112 °C it stores P0217, lights the check engine light, runs the fan and limits torque to 50 % of full load until the coolant is back under 105 °C. At 120 °C the red engine temperature light comes on and the message says to stop. |
+| Low oil pressure, P0524 | The oil pump is worn and gives a tenth of its pressure. | Oil pressure rises from 1.4 bar at idle in a straight line with engine speed to 4.5 bar. Under 0.5 bar the switch lights the red oil pressure light; after 2 s of it with the engine running the controller stores P0524. At 100 km/h in 6th a worn pump gives 0.447 bar. |
+| Misfire, cylinder 3, P0303 | The ignition coil of cylinder 3 fails, so that cylinder does not fire. | The cylinder gives none of its share of the work but still gets its fuel. After 200 revolutions of misfire the controller stores P0303 and flashes the check engine light; after 200 more it cuts that cylinder's fuel and the light stays on. |
+| Failed pedal sensor, P2138 | The accelerator pedal's second sensor reads half what it should. | Its two sensors disagree once the pedal is pressed past 12.5 %. The controller stores P2138, lights the reduced engine power and check engine lights, believes the lower sensor, limits torque to 25 % and turns cruise control off, refusing it until the sensor is repaired. |
+
+The radiator is sized to shed 30 % of the fuel's energy at the top speed with the throttle wide open, and sheds less with less air through it. Standing, the fan blows the air of 40 km/h through it; it comes on at 100 °C and goes off at 95 °C. A warm drive starts with the coolant at 90 °C. The low fuel light comes on under 6 L.
+
+### What the driven car leaves out
+
+- **The road's variety.** The road is flat, straight and dry, with no wind, other traffic or steering, in still air at 25 °C, the air the engine is simulated in.
+- **An idle controller's limits.** The simulated one may open the throttle as far as full load. In 1st with the clutch up the car creeps on at about 5 km/h against a brake pressed up to 30 %; a real engine would stall sooner. Half the brake stops the car and stalls it.
+- **Wheelspin and locked wheels.** The tires push and brake with at most their grip and never slide, so the antilock brakes and stability control have nothing to do.
+- **A transient engine.** Every moment is read from the map of steady running, warm, with no lag in the air path, the fuel film or the spark.
+- **The rules for the check engine light.** A real controller first keeps a pending code and lights the check engine light only if the fault is seen again on the next drive, and turns it off after three drives without it. Here a code is stored and its light comes on as soon as the fault is found.
+- **The coolant's own layers.** The coolant, the block and the head are one temperature, with no hot spots and no boiling.
+- **Accessories.** Nothing but the engine runs from the engine: no alternator load, no air conditioning.
+
+Where the preview of this step turned out wrong:
+
+- **It said cruise control holds 100 km/h in 6th at about 2,300 rpm.** 6th turns the engine at 2397 rpm at 100 km/h, so the step says about 2,400 rpm.
+- **It gave the air as 20 °C.** The drive uses the engine simulation's 25 °C, so the coolant, the engine and the road all stand in the same air.
+- **It showed a brake light on the cluster.** No fault the drive can set off turns the brake warning light on, so the cluster shows the six lights the drive can turn on, and Cruise.
 
 ## Why it is this way
 
