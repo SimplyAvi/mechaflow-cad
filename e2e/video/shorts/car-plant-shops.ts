@@ -3,7 +3,7 @@
  * station in each so its panel says what it does; it opens one shop's line on its own, and plays the shift at speed. */
 import type { Page } from '@playwright/test';
 import { beat, said, sentence, type Actions } from '../film';
-import { bring, clock, fact, figures, floor, going, level, nextStep, openPlant, panel, pick, purpose, say, shift, station } from './car-plant';
+import { bring, clock, fact, figures, floor, going, level, machine, nextStep, openPlant, panel, pick, purpose, say, shift, station } from './car-plant';
 
 /** The picked station's panel, by the name at its top. */
 const picked = (page: Page, name: string) => panel(page).getByRole('heading', { level: 2, name, exact: true });
@@ -153,12 +153,18 @@ export const carPlantShops: Actions = {
   },
 
   'car-shops-engine': {
-    actions: async ({ page }) => {
+    actions: async ({ page, expect }) => {
       await sentence(page, 0, 0);
       await bring(page, station(page, 'Engine assembly line'));
       await say(page, 1);
       await pick(page, 'Engine assembly line');
+      await fact(page, 'Robots').hover();
+      await expect(fact(page, 'Robots')).toHaveText('12');
+      await say(page, 2);
+      await bring(page, machine(page, '8 assemblers'));
       await say(page, 3);
+      await bring(page, machine(page, '10 nutrunners'));
+      await say(page, 4);
       await pick(page, 'Engine cold test');
     },
     check: async ({ page, expect }) => {
@@ -175,7 +181,9 @@ export const carPlantShops: Actions = {
       await pick(page, 'Chassis welding cell');
       await say(page, 2);
       await station(page, 'Bumper moulding cell').hover();
-      await said(page, 0.6);
+      await said(page, 0.51);
+      await station(page, 'Bumper paint line').hover();
+      await said(page, 0.58);
       await pick(page, 'Cockpit line');
       await say(page, 3);
       await pick(page, 'Powertrain module line');

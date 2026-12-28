@@ -163,8 +163,6 @@ export const carPlantCells: Actions = {
       await key(page, 'Paint booth').nth(1).hover();
       await say(page, 2);
       await bring(page, section(page, 'Quality'));
-      await say(page, 3);
-      await bring(page, machine(page, '4 interior painting robots'));
     },
     check: async ({ page, expect }) => {
       await expect(fact(page, 'Robots')).toHaveText('12');
