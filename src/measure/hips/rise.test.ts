@@ -2,7 +2,7 @@
  * helps a person stand up, shown on a lifelike simulated body moving as people do. */
 import { describe, expect, it } from 'vitest';
 import { reachOf, skeletonOf } from '../../body/lifelike/body';
-import { rise, sideBody, sit, standardPlan, stopPath, work } from './rise';
+import { G, pointsOf, rise, riseTilts, sideBody, sit, spread, standardPlan, stopPath, work, type Path } from './rise';
 
 const DEG = Math.PI / 180;
 const person = { heightMm: 1700, massKg: 72 };
@@ -52,5 +52,56 @@ describe('sitting down and stopping part way up', () => {
     expect(rate(at)).toBeLessThan(0);
     expect(rate(at + 0.05)).toBeLessThan(0);
     expect(Math.abs(rate(at + 0.2))).toBeLessThan(Math.abs(rate(at)) / 2);
+  });
+});
+
+// The captain asked that the hip assist work each leg's moments on its own, not shared equally between the legs.
+describe('each leg worked on its own', () => {
+  // Held still part way up, nothing accelerates, so what the legs carry is only the body's weight.
+  const pose = riseTilts(body, plan, plan.seatOff * plan.duration + 0.3), still = (share: number): Path => ({ duration: 0.2, tilts: () => pose, seat: () => 0, share: () => share });
+  const at = (share: number) => work(body, still(share), plan.seat, 'still').samples[10]!;
+  const s = body.segments, weighs = G * (body.foot.massKg + s.shank.massKg + s.thigh.massKg + s.pelvis.massKg + s.trunk.massKg);
+  // The pelvis and the trunk sit on the hips: their weights about the hip joint, forward of it extending.
+  const points = pointsOf(body, pose), hip = points.hip[0];
+  const upper = G * (s.pelvis.massKg * (points.centres.pelvis[0] - hip) + s.trunk.massKg * (points.centres.trunk[0] - hip));
+
+  it('puts on each foot its own share of the body\'s weight', () => {
+    // 0.408 is the weaker-knee wearer's left share standing up (Christiansen et al. 2013).
+    const shifted = at(0.408);
+    expect(shifted.legs[0].floor).toBeCloseTo(0.408 * weighs, 6);
+    expect(shifted.legs[1].floor).toBeCloseTo(0.592 * weighs, 6);
+  });
+
+  it('has both hips together hold up the trunk and pelvis, however the weight is shared', () => {
+    expect(upper).toBeGreaterThan(10);
+    for (const share of [0.5, 0.408]) {
+      const legs = at(share).legs;
+      expect(legs[0].hipMoment + legs[1].hipMoment).toBeCloseTo(upper, 6);
+    }
+    const even = at(0.5).legs;
+    expect(even[0].hipMoment).toBeCloseTo(upper / 2, 6);
+    expect(even[1].hipMoment).toBeCloseTo(upper / 2, 6);
+  });
+
+  it('gives both legs the same moments standing up with the weight shared evenly', () => {
+    for (const { legs } of up.samples) {
+      expect(legs[1].kneeMoment).toBeCloseTo(legs[0].kneeMoment, 6);
+      expect(legs[1].hipMoment).toBeCloseTo(legs[0].hipMoment, 6);
+      expect(legs[1].ankleMoment).toBeCloseTo(legs[0].ankleMoment, 6);
+    }
+  });
+
+  it('moves each foot\'s push within its own foot, and past it only on the foot that carries more', () => {
+    const feet = [[-0.05, 0.03], [-0.05, 0.2]] as const;
+    expect(spread(0.02, [0.5, 0.5], feet)).toEqual([0.02, 0.02]);
+    // The left foot stops at its toes, 0.03; the right moves twice the rest so the two still move 0.06 on average.
+    const [left, right] = spread(0.06, [0.5, 0.5], feet);
+    expect(left).toBeCloseTo(0.03, 9);
+    expect(right).toBeCloseTo(0.09, 9);
+    // Both at their toes move 0.7 × 0.03 + 0.3 × 0.1 = 0.051 of 0.2 asked: the left, carrying 0.7, takes the 0.149 left
+    // over, 0.149 / 0.7 = 0.2128571 past its toes.
+    const [over, held] = spread(0.2, [0.7, 0.3], [[-0.05, 0.03], [-0.05, 0.1]]);
+    expect(over).toBeCloseTo(0.2428571, 6);
+    expect(held).toBeCloseTo(0.1, 9);
   });
 });
