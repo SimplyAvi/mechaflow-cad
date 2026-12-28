@@ -1,4 +1,4 @@
-import { memo, useRef, useState, type PointerEvent } from 'react';
+import { memo, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useUnits } from '../units/UnitsContext';
 import { convert, type Units } from '../units/units';
 import { Card, Reading, clamp, fixed, midSentence, percent, roundStep, rpmText, ticks, useWidth, whole } from './charts';
@@ -8,6 +8,7 @@ import { ClockButtons, Simulating, clock, gearWord, useDriveSession, words, type
 import { HOT_LIMIT_C, OIL_SWITCH_BAR, clearCodes, faultOfCode, lightsOf, misfireCount, pedalVolts, repairFault, type ClearedCodes, type DriveState } from './driveSim';
 import type { MapProgress } from './engineStore';
 import { dueKm, visitsFrom } from './maintenance';
+import { useTick } from './tryThis';
 
 /* The Service step: what a scan tool on the diagnostic connector reads from the engine controller during the drive of
  * the Drive it step, the part to replace for each stored code, and the maintenance schedule by the odometer. */
@@ -169,6 +170,8 @@ const Schedule = memo(function Schedule({ design, units }: { design: CarDesign; 
   // Kept as dragged, in km. What is read is rounded to the unit's step, so its figures stay round in either unit system.
   const [odometerKm, setOdometerKm] = useState(0);
   const shownOdometer = clamp(Math.round(odometerKm / kmOf(step, units)) * step, 0, most);
+  const tick = useTick();
+  useEffect(() => { if (shownOdometer === TRY_ODOMETER[units.system]) tick('service-odometer'); }, [shownOdometer, units.system, tick]);
   const atKm = kmOf(shownOdometer, units);
   const [box, width] = useWidth<HTMLDivElement>();
   const narrow = width < 560;

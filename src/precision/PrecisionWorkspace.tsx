@@ -105,7 +105,7 @@ import { DrawingView } from '../drawing/DrawingView';
 import { withExport } from './exports';
 import { acceptedFacts, ReportView } from '../report/ReportView';
 import { AnalysisPanel } from '../analysis/AnalysisPanel';
-import { CarLab } from '../car/CarLab';
+import { CarLab, type CarLabHandle } from '../car/CarLab';
 import { mf1 } from '../car/design';
 import { ProposeForm } from './ProposeForm';
 import { addsGeometry, pendingProposals, previewDocument } from './proposals';
@@ -421,9 +421,16 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   const analyzed = side === 'analyses' && activeDocument?.kind === 'assembly' ? activeDocument : null;
   /** The full-screen view over the workspace: the rationale report, sourcing, the fabrication
    * lookup, the car lab, or a part's drawing by its id. */
-  const [overlay, setOverlay] = useState<'report' | 'sourcing' | 'fabrication' | 'car-lab' | { drawing: string } | null>(null);
+  const [overlay, setOverlay] = useState<'report' | 'sourcing' | 'fabrication' | { drawing: string } | null>(null);
   const drawn = overlay !== null && typeof overlay === 'object' && modeling.part?.id === overlay.drawing ? modeling.part : null;
-  const covered = overlay === 'report' || overlay === 'sourcing' || overlay === 'fabrication' || overlay === 'car-lab' || drawn !== null;
+  const covered = overlay === 'report' || overlay === 'sourcing' || overlay === 'fabrication' || drawn !== null;
+  /** The car lab, open in a document tab of its own: whether its tab is the one shown, whether its steps are, and how
+   * many times it was restarted, which starts it afresh. */
+  const [lab, setLab] = useState<{ shown: boolean; rail: boolean; run: number } | null>(null);
+  const labShown = lab?.shown ?? false;
+  const labHandle = useRef<CarLabHandle>(null);
+  // Where the status line's words go while the lab is shown; the lab writes them itself, as they change with each frame of its drive.
+  const [labStatus, setLabStatus] = useState<HTMLElement | null>(null);
   /** Where focus was, so closing the view puts it back. */
   const overlayOpener = useRef<HTMLElement | null>(null);
   const setQueueOpen = (open: boolean) => setSide(current => open ? 'proposals' : current === 'proposals' ? null : current);
@@ -1421,7 +1428,7 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   };
   /** The keys of a part in hand, taken before anything else would read them. */
   const onPlacingKey = useEffectEvent((event: KeyboardEvent) => {
-    if (covered || window.document.querySelector('dialog[open]')) return;
+    if (covered || labShown || window.document.querySelector('dialog[open]')) return;
     if (drawing.carried?.via === 'add') { onStarterKey(event, drawing.carried.atMm); return; }
     if (carried?.via !== 'insert') return;
     const target = event.target as HTMLElement;
@@ -1991,7 +1998,14 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       if (!analyzed && !roomForTree()) setTreeOpen(false);
     },
     onSourcing: () => openOverlay('sourcing'),
-    onCarLab: () => openOverlay('car-lab'),
+    onCarLab: () => setLab(now => ({ shown: true, rail: now?.rail ?? true, run: now?.run ?? 0 })),
+    carLab: lab && labShown ? {
+      rail: lab.rail,
+      onRail: () => setLab(now => now && { ...now, rail: !now.rail }),
+      onRestart: () => setLab(now => now && { ...now, run: now.run + 1 }),
+      onDownload: extension => void labHandle.current?.download(extension),
+      onDecisions: () => labHandle.current?.decisions(),
+    } : null,
     onToggleParts: () => partsOpen ? closeParts() : openParts(), onProposeFasteners: proposeFasteners, onSizeFasteners: sizeFasteners,
     onToggleWiring: () => {
       setSide(wiringOpen ? null : 'wiring');
@@ -2048,6 +2062,11 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || window.document.querySelector('dialog[open]')) return;
+    // The car lab's tab has no keys of the design's; Escape still leaves a field being typed in.
+    if (labShown && !covered) {
+      if (event.key === 'Escape' && isTextEntry(event.target as HTMLElement)) (event.target as HTMLElement).blur();
+      return;
+    }
     // A view over the workspace has its own keys.
     if (covered) {
       const typing = isTextEntry(event.target as HTMLElement);
@@ -2147,16 +2166,21 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       </nav>
     </header>
 
-    <Ribbon {...bar} modeling={modeling} />
+    <Ribbon {...bar} modeling={modeling} lab={labShown} />
 
     {/* One row of the page. The question sits in the flow, under the tabs, so it never covers the model or its controls. */}
     <div className="precision-tabs-area">
-      <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} />
+      <DocumentTabs documents={documents} locked={sketching} onClose={closeDocument} lab={lab && {
+        shown: labShown,
+        onShow: () => setLab(now => now && { ...now, shown: true }),
+        onHide: () => setLab(now => now && { ...now, shown: false }),
+        onClose: () => setLab(null),
+      }} />
       {documents.recovery && <RecoveryNotice {...documents.recovery} onRestore={documents.restoreRecovery} onDiscard={documents.discardRecovery} />}
       {activeDocument && isWorn(activeDocument) && <p className="worn-strip" role="note" aria-label="Before anyone wears this">{WORN_NOTE}</p>}
     </div>
 
-    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen || layoutOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}${wristOpen ? ' has-queue' : ''}${personOpen ? ' has-queue has-person' : ''}${measureOpen ? ' has-queue has-measure' : ''}${standardOpen || armOpen || hipsOpen ? ' has-queue has-standard' : ''}`} aria-label="3D workspace">
+    <main className={`precision-stage${treeOpen ? ' has-dock' : ''}${queueOpen || studyOpen || decisionsOpen || useOpen || analyzed || setupPart || exported || checksOpen || fitOpen || layoutOpen ? ' has-queue' : ''}${referencesOpen ? ' has-references' : ''}${partsOpen ? ' has-parts' : ''}${wiringOpen ? ' has-queue has-wiring' : ''}${wristOpen ? ' has-queue' : ''}${personOpen ? ' has-queue has-person' : ''}${measureOpen ? ' has-queue has-measure' : ''}${standardOpen || armOpen || hipsOpen ? ' has-queue has-standard' : ''}${labShown ? ' is-behind-lab' : ''}`} aria-label="3D workspace">
       {treeOpen && <aside className="precision-dock" aria-label="Model">
         {!sketching && <div className="dock-views" role="group" aria-label="Browse">
           <button type="button" aria-pressed={dock === 'model'} onClick={() => setDock('model')}>Model</button>
@@ -2439,12 +2463,18 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
         locked={sketching} onReport={() => openOverlay('report')} onClose={() => { setSide(null); focusViewport(); }} />}
     </main>
 
+    {lab && <CarLab key={lab.run} ref={labHandle} design={mf1} shown={labShown} rail={lab.rail} statusLine={labStatus} />}
+
     <footer className="precision-status">
-      <span id="viewport-instructions" title={instructions}>{instructions}</span>
+      {labShown ? <span ref={setLabStatus} className="car-lab-status-slot" /> : <span id="viewport-instructions" title={instructions}>{instructions}</span>}
       <span className="status-document">
-        <span role="status">{documents.notice}</span>
-        <AutosaveStatus autosave={documents.autosave} storage={storage} />
-        <span>{storage === 'unavailable' ? projects.folder ? 'Not saving' : 'Not saving in this browser' : active ? saveState(active) : ''}</span>
+        {/* The line speaks for the tab shown: the design's notices and save state are its own, and the lab's progress is
+            not saved, so they wait for the design's tab, which leaves the lab's line the room to say where it is. */}
+        {!labShown && <>
+          <span role="status">{documents.notice}</span>
+          <AutosaveStatus autosave={documents.autosave} storage={storage} />
+          <span>{storage === 'unavailable' ? projects.folder ? 'Not saving' : 'Not saving in this browser' : active ? saveState(active) : ''}</span>
+        </>}
         <UnitSelects modeling={modeling} system={system} onSystem={chooseSystem} />
       </span>
     </footer>
@@ -2492,7 +2522,6 @@ function ProjectWorkspace({ projects, sessions, switched, createKernel, createSo
       project: projects.active?.name ?? 'Unsaved project', purpose: charter?.purpose ?? '', ...acceptedFacts(charter), library: library.view,
       documents: projectWide(), date: new Date().toISOString().slice(0, 10), units: unitsFor(system),
     }} />}
-    {overlay === 'car-lab' && <CarLab design={mf1} onClose={closeOverlay} />}
     {overlay === 'sourcing' && <SourcingView
       documents={projectDocuments(documents.savedDocuments.map(item => item.file.document), documents.tabs.map(tab => tab.file.document))}
       activeId={activeDocument?.id ?? null} openProject={openProject} shared={sharedDirectory} library={library.view} rebuilt={assembling.rebuilt}

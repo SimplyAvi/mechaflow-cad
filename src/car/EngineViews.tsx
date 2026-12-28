@@ -6,6 +6,7 @@ import { bestPoint, fullLoadCurve, fullLoadTorque, peak, percentShares, readMap,
 import { MapField, MapScale, fuelClasses, useMapFrame } from './MapField';
 import { cycleFor, type MapProgress } from './engineStore';
 import { Figure } from './Figure';
+import { useTick } from './tryThis';
 
 /** Spark timing in words. The model counts degrees after top dead center, so a spark before it is negative there. */
 const sparkText = (deg: number): string => {
@@ -111,8 +112,12 @@ function MapChart({ engine, map, width, classes, best, point, onPoint, shown }: 
   </MapField>;
 }
 
+/** Where the efficiency map's point starts: steady cruising, which the Try this list asks to come back to. */
+export const CRUISING = { rpm: 2000, torqueNm: 50 };
+
 function CurvesAndMap({ engine, map, onFound }: { engine: EngineSpec; map: EngineMap; onFound: () => void }) {
   const units = useUnits();
+  const tick = useTick();
   const shown = display(units);
   const curve = useMemo(() => fullLoadCurve(map), [map]);
   const best = useMemo(() => bestPoint(engine, map), [engine, map]);
@@ -120,7 +125,7 @@ function CurvesAndMap({ engine, map, onFound }: { engine: EngineSpec; map: Engin
   const [curvesBox, curvesWidth] = useWidth<HTMLDivElement>();
   const [mapBox, mapWidth] = useWidth<HTMLDivElement>();
   const [read, setRead] = useState(() => Math.max(0, curve.findIndex(item => item.rpm >= 2000)));
-  const [point, setPoint] = useState({ rpm: 2000, torqueNm: 50 });
+  const [point, setPoint] = useState(CRUISING);
 
   const speeds = curve.map(item => item.rpm);
   const most = { torque: peak(curve, item => item.torqueNm), power: peak(curve, item => item.powerKw) };
@@ -139,7 +144,12 @@ function CurvesAndMap({ engine, map, onFound }: { engine: EngineSpec; map: Engin
     // full-load torque with a fraction under one half could never be held.
     const torque = torqueNm > full - 0.5 ? full : Math.max(torqueNm, LIGHTEST_NM);
     setPoint({ rpm: speed, torqueNm: torque });
-    if (readMap(engine, map, speed, torque)!.bsfcGKwh <= classes[0]!) onFound();
+    if (readMap(engine, map, speed, torque)!.bsfcGKwh <= classes[0]!) { onFound(); tick('curves-best'); }
+    if (speed === CRUISING.rpm && torque === CRUISING.torqueNm) tick('curves-cruise');
+  };
+  const readAt = (index: number): void => {
+    setRead(index);
+    if (curve[index] === most.torque) tick('curves-peak');
   };
   const reading = readMap(engine, map, point.rpm, point.torqueNm)!;
   const onLine = reading.loadShare > 0.9995;
@@ -149,13 +159,13 @@ function CurvesAndMap({ engine, map, onFound }: { engine: EngineSpec; map: Engin
       <div ref={curvesBox}>
         <LineChart name={`Torque at full load from ${rpmText(first)} to ${rpmText(last)}: it peaks at ${torqueText(most.torque.torqueNm)} at ${rpmText(most.torque.rpm)}.`}
           title={`Torque at full load, ${shown.torque.unit}`} width={curvesWidth} xs={speeds} ys={curve.map(item => shown.torque.number(item.torqueNm))} xTicks={null}
-          peak={{ index: curve.indexOf(most.torque), label: `${torqueText(most.torque.torqueNm)} at ${rpmText(most.torque.rpm)}` }} cursor={read} onCursor={setRead} />
+          peak={{ index: curve.indexOf(most.torque), label: `${torqueText(most.torque.torqueNm)} at ${rpmText(most.torque.rpm)}` }} cursor={read} onCursor={readAt} />
         <LineChart name={`Power at full load from ${rpmText(first)} to ${rpmText(last)}: it peaks at ${powerText(most.power.powerKw)} at ${rpmText(most.power.rpm)}.`}
           title={`Power at full load, ${shown.power.unit}, against engine speed, rpm`} width={curvesWidth} xs={speeds} ys={curve.map(item => shown.power.number(item.powerKw))} xTicks={speedTicks}
-          peak={{ index: curve.indexOf(most.power), label: `${powerText(most.power.powerKw)} at ${rpmText(most.power.rpm)}` }} cursor={read} onCursor={setRead} />
+          peak={{ index: curve.indexOf(most.power), label: `${powerText(most.power.powerKw)} at ${rpmText(most.power.rpm)}` }} cursor={read} onCursor={readAt} />
       </div>
       <label className="car-lab-slider">Engine speed to read, {rpmText(at.rpm)}
-        <input type="range" min={0} max={curve.length - 1} step={1} value={read} aria-valuetext={rpmText(at.rpm)} onChange={event => setRead(Number(event.target.value))} />
+        <input type="range" min={0} max={curve.length - 1} step={1} value={read} aria-valuetext={rpmText(at.rpm)} onChange={event => readAt(Number(event.target.value))} />
       </label>
       <Reading label="The curves at one speed" items={[
         ['Engine speed', rpmText(at.rpm)],
@@ -350,12 +360,23 @@ function EnergyShares({ cycle, cylinders }: { cycle: CycleResult; cylinders: num
   </>;
 }
 
+/** Where the Cycle view's sliders start, and the two settings its Try this list asks for: idle at the lightest load,
+ * and full load at a middling speed. Loads are percentages of full-load torque. */
+export const CYCLE_SETTINGS = { start: { rpm: 2000, load: 30 }, idleLoad: 10, full: { rpm: 2500, load: 100 } } as const;
+
 /** One cylinder through its four strokes at a chosen speed and load: its pressure, what it leaves at the crankshaft and where the rest goes. */
 export function CycleView({ engine }: { engine: EngineSpec }) {
   const units = useUnits();
   const shown = display(units);
-  const [rpm, setRpm] = useState(2000);
-  const [load, setLoad] = useState(30);
+  const tick = useTick();
+  const [rpm, setRpm] = useState<number>(CYCLE_SETTINGS.start.rpm);
+  const [load, setLoad] = useState<number>(CYCLE_SETTINGS.start.load);
+  const set = (nextRpm: number, nextLoad: number): void => {
+    setRpm(nextRpm);
+    setLoad(nextLoad);
+    if (nextRpm === engine.idleRpm && nextLoad === CYCLE_SETTINGS.idleLoad) tick('cycle-idle');
+    if (nextRpm === CYCLE_SETTINGS.full.rpm && nextLoad === CYCLE_SETTINGS.full.load) tick('cycle-full');
+  };
   const [angle, setAngle] = useState<number | null>(null);
   // The sliders move at once; the cycle they ask for follows when it has been simulated.
   const shownRpm = useDeferredValue(rpm), shownLoad = useDeferredValue(load);
@@ -370,10 +391,10 @@ export function CycleView({ engine }: { engine: EngineSpec }) {
   return <div className="car-lab-cycle" aria-busy={shownRpm !== rpm || shownLoad !== load}>
     <div className="car-lab-sliders">
       <label className="car-lab-slider">Engine speed, {rpmText(rpm)}
-        <input type="range" min={engine.idleRpm} max={engine.redlineRpm} step={250} value={rpm} aria-valuetext={rpmText(rpm)} onChange={event => setRpm(Number(event.target.value))} />
+        <input type="range" min={engine.idleRpm} max={engine.redlineRpm} step={250} value={rpm} aria-valuetext={rpmText(rpm)} onChange={event => set(Number(event.target.value), load)} />
       </label>
       <label className="car-lab-slider">Load, {load} % of full-load torque
-        <input type="range" min={10} max={100} step={5} value={load} aria-valuetext={`${load} % of full-load torque`} onChange={event => setLoad(Number(event.target.value))} />
+        <input type="range" min={10} max={100} step={5} value={load} aria-valuetext={`${load} % of full-load torque`} onChange={event => set(rpm, Number(event.target.value))} />
       </label>
     </div>
     <div className="car-lab-sim is-cycle">

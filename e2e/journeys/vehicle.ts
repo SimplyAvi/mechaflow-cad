@@ -292,6 +292,9 @@ const goToStep = async ({ expect }: StepContext, lab: Locator, step: CarLabStep)
   await expect(carLabStep(lab, step)).toHaveAttribute('aria-current', 'step');
 };
 
+/** Closes the car lab with its tab's close button. */
+const closeCarLab = (lab: Locator): Promise<void> => lab.page().getByRole('navigation', { name: 'Open documents' }).getByRole('button', { name: 'Close Car lab' }).click();
+
 /** The car lab opens at its first step. */
 const openCarLab = async ({ page, expect }: StepContext): Promise<Locator> => {
   await shared.ribbonTab(page, 'Analyze');
@@ -404,7 +407,7 @@ const partsList: Step = {
     for (const row of (await lights.all()).slice(1)) expect((await row.getByRole('cell').last().innerText()).trim()).not.toBe('');
     await goToStep(context, lab, 'Service');
     await expect(lab.getByRole('list', { name: 'Service points' }).getByRole('heading', { name: 'On-board diagnostics connector, SAE J1962' })).toBeVisible();
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
     await expect(lab).toBeHidden();
     await expect(page.getByRole('main', { name: '3D workspace' })).toBeVisible();
   },
@@ -459,7 +462,7 @@ const partsDownload: Step = {
     expect(Math.round(json.totals.massKg)).toBe(kilograms(totals['Curb mass']));
     // The step asks for a system opened and a part picked, which a download is neither of.
     await expect(carLabStep(lab, 'The car and its parts')).not.toHaveAccessibleName(/, done/);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -533,7 +536,7 @@ const partsViews: Step = {
     await header.getByRole('button').click();
     await expect(header).not.toHaveAttribute('aria-sort');
     expect((await flattenedLines(lab)).map(line => line.number)).toEqual(shown.map(line => line.number));
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -616,7 +619,7 @@ const partsSearch: Step = {
     await tableView(lab, 'Structured').click();
     await expect(systemRows(lab)).toHaveCount(carSystems.length);
     await expect(lab.getByRole('list', { name: 'Systems' }).getByRole('button', { expanded: true })).toHaveText([/^Engine/]);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -745,7 +748,7 @@ const partsModel: Step = {
     expect([body.system, body.elsewhere]).toEqual(['body', 0]);
     expect(body.lit).toBeGreaterThan(0);
     expect(body.lit).toBe(body.faces);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -805,7 +808,7 @@ const engineSheet: Step = {
     await expect(carLabStep(lab, 'The car and its parts')).toHaveAttribute('aria-current', 'step');
     const engineLines = (await screenLines(lab)).filter(line => line.system === 'Engine');
     expect(inAssemblies).toBe(engineLines.length);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -824,7 +827,7 @@ const inWindow = async (context: StepContext, size: WindowSize, step: CarLabStep
     const lab = await openCarLab(context);
     await goToStep(context, lab, step);
     await run(lab);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   } finally {
     await page.setViewportSize(full);
   }
@@ -1132,7 +1135,7 @@ const engineSimulation: Step = {
       await mapTorque.press('End');
       await onTheLine(`${row.rpm.toLocaleString('en-US')} rpm`, row);
     }
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -1209,7 +1212,7 @@ const engineCycle: Step = {
     expect(idle.pumping).toBeGreaterThan(light.pumping);
     expect(numberIn(idle.gives.Torque)).toBeLessThan(numberIn(light.gives.Torque));
     await expect(lab.getByRole('tabpanel')).not.toContainText(/measured/i);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -1339,7 +1342,7 @@ const dragBuildUp: Step = {
     await expect(spoiler).toHaveAttribute('aria-valuetext', 'in line with the roof');
     expect(await car()).toEqual(start);
     expect(await shares()).toEqual(designed);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -1369,7 +1372,7 @@ const topSpeed: Step = {
     expect(us['0 to 60 mph']).toBe('10.6 s');
     // 1.1575 kg/m³ of air is 1.1575 × 0.3048³ m³ in a cubic foot ÷ 0.4536 kg in a pound = 0.0723 lb/ft³.
     await expect(gearCard(inUs)).toContainText('the air is the engine’s test air, 0.0723 lb/ft³.');
-    await inUs.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(inUs);
     await system.selectOption({ label: 'Metric' });
     await expect(system).toHaveValue('metric');
 
@@ -1472,7 +1475,7 @@ const topSpeed: Step = {
 
     await lab.getByRole('button', { name: 'Next: Fuel on drive cycles' }).click();
     await expect(carLabStep(lab, 'Fuel on drive cycles')).toHaveAttribute('aria-current', 'step');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -1549,7 +1552,7 @@ const fuelCycles: Step = {
     // 23,266 m is 14.46 miles, and the 50 L tank 13.2 gallons.
     await expect(inUs).toContainText('WLTC class 3b: 1,800 s over 14.46 mi');
     expect(usNotes['Range on a full tank']).toBe('on 13.2 gal');
-    await inUs.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(inUs);
     await system.selectOption({ label: 'Metric' });
     await expect(system).toHaveValue('metric');
 
@@ -1569,7 +1572,7 @@ const fuelCycles: Step = {
     expect(Math.abs(numberIn(us['Fuel for the cycle']) - numberIn(wltc['Fuel for the cycle']) / GALLON_L)).toBeLessThanOrEqual(0.005 / GALLON_L + 0.0005);
     await expect(carLabStep(lab, 'Fuel on drive cycles')).toContainText(`${wltc['Fuel use']} on the WLTC`);
     const tryThis = lab.getByRole('complementary', { name: 'Try this' });
-    await expect(tryThis).toContainText(`Read the WLTC: ${wltc['Fuel use']}, ${wltc['Carbon dioxide']} of carbon dioxide and ${wltc['Range on a full tank']} on a full tank.`);
+    await expect(tryThis).toContainText(`The WLTC takes ${wltc['Fuel use']}, ${wltc['Carbon dioxide']} of carbon dioxide and ${wltc['Range on a full tank']} on a full tank.`);
 
     // The WLTC's phases as table A1/12 publishes them: 589, 433, 455 and 323 s over 3,095, 4,756, 7,162 and 8,254 m, up
     // to 56.5, 76.6, 97.4 and 131.3 km/h. Their fuel, each over its own length, comes to the whole cycle's.
@@ -1618,7 +1621,7 @@ const fuelCycles: Step = {
 
     await lab.getByRole('button', { name: 'Next: Drive it' }).click();
     await expect(carLabStep(lab, 'Drive it')).toHaveAttribute('aria-current', 'step');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
 
     // The EPA cycles in US customary, over the miles the EPA publishes, each in the mpg its metric figures gave as a note.
     await system.selectOption({ label: 'US customary' });
@@ -1636,7 +1639,7 @@ const fuelCycles: Step = {
       expect(figures['Carbon dioxide']).toMatch(/^\d+ g\/mi$/);
       expect(figures['Range on a full tank']).toMatch(/^\d+ mi$/);
     }
-    await epaInUs.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(epaInUs);
     // The project keeps its unit system for the steps after this one, once the footer says it is written.
     await system.selectOption({ label: 'Metric' });
     await expect(page.getByRole('contentinfo')).toContainText('Showing metric units.');
@@ -1838,7 +1841,7 @@ const fuelMap: Step = {
     await dragLine(area.x - 40);
     await expect(shiftUp).toHaveAttribute('aria-valuetext', '1,438 rpm, the rule’s least');
     expect(await fuelUse()).toBe(asDesigned.fuel);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -1945,7 +1948,7 @@ const driveCruise: Step = {
     await cruiseButton(inUs, 'SET −').click();
     await cruiseButton(inUs, 'SET −').click();
     await expect.poll(() => reading(inUs, 'Cruise control')).toBe('Cruise 61');
-    await inUs.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(inUs);
     await system.selectOption({ label: 'Metric' });
     await expect(page.getByRole('contentinfo')).toContainText('Showing metric units.');
 
@@ -2018,7 +2021,7 @@ const driveCruise: Step = {
     await cruiseButton(lab, 'SET −').click();
     await expect(controlsNotice(lab)).toHaveText('Cruise control holds no speed under 30 km/h.');
     expect(await reading(lab, 'Cruise control')).toBe('Cruise 30');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -2063,7 +2066,7 @@ const driveTakeover: Step = {
 
     await lab.getByRole('button', { name: 'Next: Service' }).click();
     await expect(carLabStep(lab, 'Service')).toHaveAttribute('aria-current', 'step');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -2135,7 +2138,7 @@ const driveFaults: Step = {
     await expect(controlsNotice(lab)).toHaveText('Cruise control is off while the accelerator pedal’s sensors disagree (P2138).');
     expect(await codes()).toEqual(['P2138']);
     await litByPart(context, lab, 'Accelerator pedal with two position sensors');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -2210,7 +2213,7 @@ const driveManual: Step = {
     await clockButton(lab, 'Real time').click();
     await page.waitForTimeout(1500);
     expect(await speedOf(lab)).toBeLessThanOrEqual(6);
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -2356,7 +2359,7 @@ const serviceCodes: Step = {
     expect(await litLights(lab)).not.toContainEqual(expect.stringMatching(/^Check engine/));
     await expect(controllerLog(lab).filter({ hasText: 'Trouble codes cleared: P0303' }).first()).toContainText('Clear codes pressed in Service: the check engine light goes off and each monitor starts again');
     await expect(controllerLog(lab).filter({ hasText: 'Fault repaired: Misfire, cylinder 3' })).toContainText('its code stays stored until Clear codes in Service, or Stop and reset, erases it');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -2455,7 +2458,7 @@ const serviceLiveData: Step = {
     const cut = await time();
     await expect.poll(time, { timeout: DRIVE_WAIT_MS }).toBeGreaterThanOrEqual(cut + 30);
     expect(await live(lab, 'Cylinder 3 misfires')).toBe('200');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
   },
 };
 
@@ -2484,7 +2487,9 @@ const serviceSchedule: Step = {
     expect(await visitLines(lab, 'Replace at 15,000 km')).toEqual(['Engine oil and filter']);
     expect(await visitLines(lab, 'Inspect at 15,000 km')).toEqual(['Air filter', 'Brake and clutch fluid', EVERY_VISIT]);
 
-    // Dragged along the chart to 40,000 km, a sixth of its 240,000 km.
+    // Dragged along the chart to 40,000 km, a sixth of its 240,000 km. The lab shows under the ribbon, where the chart
+    // starts below the window.
+    await schedule(lab).locator('.car-lab-schedule-drag').scrollIntoViewIfNeeded();
     const area = (await schedule(lab).locator('.car-lab-schedule-drag').boundingBox())!;
     const xAt = (km: number): number => area.x + area.width * km / 240_000;
     await page.mouse.move(xAt(10_000), area.y + 40);
@@ -2530,7 +2535,7 @@ const serviceSchedule: Step = {
     await expect(odometer(lab)).toHaveAttribute('aria-valuetext', '0 km');
     expect(Math.abs(await lineAt() - chartAt(0))).toBeLessThanOrEqual(2);
     expect((await nextVisit(lab))['Next visit']).toBe('15,000 km — in 15,000 km');
-    await lab.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(lab);
 
     // In US units, in miles: 15,000 km is 9,321 mi, and 25,000 mi is 40,234 km, so the next visit is 45,000 km, 27,962 mi.
     const system = page.getByRole('combobox', { name: 'Unit system' });
@@ -2542,7 +2547,7 @@ const serviceSchedule: Step = {
     await odometer(inUs).fill('25000');
     await expect(odometer(inUs)).toHaveAttribute('aria-valuetext', '25,000 mi');
     expect(await nextVisit(inUs)).toEqual({ 'Next visit': '27,962 mi — in 2,962 mi', 'The visit after': '37,282 mi' });
-    await inUs.getByRole('button', { name: 'Close car lab' }).click();
+    await closeCarLab(inUs);
     await system.selectOption({ label: 'Metric' });
     await expect(page.getByRole('contentinfo')).toContainText('Showing metric units.');
   },

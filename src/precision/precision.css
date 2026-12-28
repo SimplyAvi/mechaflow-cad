@@ -23,8 +23,10 @@
   font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-font-smoothing: auto;
 }
+/* The workspace's own controls. The car lab, shown in the stage in a tab of its own, keeps its own look, so these leave
+   it out without adding to what they weigh against the workspace's other rules. */
 .precision-app h1, .precision-app h2, .precision-app p, .precision-app dl { margin: 0; }
-.precision-app button, .precision-app select {
+.precision-app button:where(:not(.car-lab *)), .precision-app select:where(:not(.car-lab *)) {
   min-height: 34px;
   padding: 5px 11px;
   border: 1px solid transparent;
@@ -33,13 +35,13 @@
   color: inherit;
   font: inherit;
 }
-.precision-app button { cursor: pointer; transition: background-color 90ms ease-out; }
-.precision-app button:hover:not(:disabled, [aria-disabled="true"]) { background: #e7edf3; }
-.precision-app button:active:not(:disabled, [aria-disabled="true"]) { background: #dbe5ef; }
-.precision-app button[aria-pressed="true"] { background: #dce8f4; color: #174f8a; }
-.precision-app button:disabled, .precision-app select:disabled, .precision-app button[aria-disabled="true"] { cursor: not-allowed; opacity: 0.45; }
+.precision-app button:where(:not(.car-lab *)) { cursor: pointer; transition: background-color 90ms ease-out; }
+.precision-app button:where(:not(.car-lab *)):hover:not(:disabled, [aria-disabled="true"]) { background: #e7edf3; }
+.precision-app button:where(:not(.car-lab *)):active:not(:disabled, [aria-disabled="true"]) { background: #dbe5ef; }
+.precision-app button:where(:not(.car-lab *))[aria-pressed="true"] { background: #dce8f4; color: #174f8a; }
+.precision-app :is(button:disabled, select:disabled, button[aria-disabled="true"]):where(:not(.car-lab *)) { cursor: not-allowed; opacity: 0.45; }
 .precision-app a { color: var(--pw-blue); }
-.precision-app :focus-visible { outline: 2px solid var(--pw-blue); outline-offset: 2px; }
+.precision-app :focus-visible:where(:not(.car-lab *)) { outline: 2px solid var(--pw-blue); outline-offset: 2px; }
 
 .precision-header, .precision-status {
   display: flex;
@@ -142,11 +144,17 @@
 .dirty-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--pw-amber); }
 /* A part is one solid block; an assembly is two. */
 .kind-glyph { width: 10px; height: 10px; flex: none; border: 1.5px solid currentColor; border-radius: 2px; }
+.lab-glyph { flex: none; }
 .kind-assembly { width: 7px; height: 7px; margin: 0 3px 3px 0; box-shadow: 3px 3px 0 -1.5px var(--pw-surface), 3px 3px 0 0 currentColor; }
 
 /* Clip, not hidden: a hidden box still scrolls when focus or scrollIntoView reaches inside it,
  * and nothing on screen could scroll the workspace back. */
 .precision-stage { position: relative; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: clip; }
+/* The car lab's tab takes the stage's place. The stage stays laid out behind it, so the 3D view keeps its size and its
+   camera, and is out of sight, reach and the tab order. Both are placed in the row, as one placed by order would move
+   the status line down a row. */
+.precision-stage, .precision-app > .car-lab { grid-row: 4; grid-column: 1; }
+.precision-stage.is-behind-lab { visibility: hidden; }
 .precision-stage.has-dock { grid-template-columns: 248px minmax(0, 1fr); }
 .precision-stage.has-queue { grid-template-columns: minmax(0, 1fr) 320px; }
 .precision-stage.has-dock.has-queue { grid-template-columns: 248px minmax(0, 1fr) 320px; }
@@ -523,7 +531,7 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
 
 .precision-status { min-height: 30px; padding: 4px 16px; border-top: 1px solid var(--pw-line); color: var(--pw-muted); font-size: 11px; }
 /* One line, cut short when there is no room, so what the bar says never changes how tall it is. */
-.precision-status #viewport-instructions { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.precision-status #viewport-instructions, .precision-status .car-lab-status-slot { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-document { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 14px; margin-left: auto; min-width: 0; }
 .status-document span:empty { display: none; }
 .status-units { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -1212,6 +1220,9 @@ canvas[data-relation-parts] ~ .motion-glyphs { opacity: 0.35; }
   /* Below the view cube, which has no room beside it here. */
   .motion-bar { top: 100px; width: calc(100% - 16px); min-width: 0; }
   .precision-status #viewport-instructions { display: none; }
+  /* The car lab's line keeps a row of its own above the units, which leave it no room beside them. */
+  .precision-status:has(.car-lab-status-slot) { flex-wrap: wrap; row-gap: 2px; }
+  .precision-status .car-lab-status-slot { flex-basis: 100%; white-space: normal; }
   .edge-list { max-height: 104px; }
   .profile-list { max-height: 140px; }
 }

@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react';
+import { memo, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type ReactNode, type Ref, type RefObject, type SetStateAction } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { Check } from 'lucide-react';
 import { saveFile } from '../print/saveFile';
 import { useUnits } from '../units/UnitsContext';
@@ -8,7 +9,7 @@ import {
   byAssembly, engineGeometry, massKg, pieces, raisedBy, spoilerPitch, valveEvents,
   type CarDesign, type CarPart, type CarWarning, type EngineSpec,
 } from './design';
-import { CurvesView, CycleView, energyShares } from './EngineViews';
+import { CRUISING, CYCLE_SETTINGS, CurvesView, CycleView, energyShares } from './EngineViews';
 import { bestPoint, fullLoadCurve, peak, phasing, readMap, type EngineMap } from './engineSim';
 import { cycleFor, useEngineMap, type MapProgress } from './engineStore';
 import { Figure } from './Figure';
@@ -18,11 +19,12 @@ import { PartsViews, startingPartsList, type PartsList } from './PartsViews';
 import { partLines, search } from './partsView';
 import { CyclesView, LATER_SHIFT_RPM, cycleText, cyclesSummary } from './CycleViews';
 import { HOT_LIMIT_C, HOT_TORQUE_SHARE, MISFIRE_WINDOW_REVS, RED_HOT_C, fault } from './driveSim';
-import { DriveView, driveGoing, gearWord, type DriveSession } from './DriveViews';
+import { DriveHeld, DriveView, driveGoing, gearWord, type DriveSession } from './DriveViews';
 import { TRY_ODOMETER, ServiceView, andList, kmOf, serviceGoing } from './ServiceViews';
 import { visitsFrom } from './maintenance';
 import { DragView, SIXTH, dragCoefficientText, dragSummary, pitchText, topSpeedText } from './RoadViews';
 import { KMH, dragBuildUp, engineRpmAt, roadCar } from './roadSim';
+import { TickContext, driveDone, serviceDone, useTick, type TryId, type TryItem } from './tryThis';
 import './carLab.css';
 
 type StepId = 'car' | 'engine' | 'drag' | 'cycles' | 'drive' | 'service';
@@ -53,7 +55,7 @@ const liters = (units: Units, value: number): string => units.text('volume', val
 // A drag area under a square meter would otherwise drop to mm², a unit no one reads a car's frontal area in.
 const squareMeters = (units: Units, value: number): string => units.text('area', value * 1e6, { unit: units.system === 'us' ? 'ft²' : 'm²' });
 
-interface Guide { hint: string; going?: string; tryThis: string[]; doneWhen?: string }
+interface Guide { hint: string; going?: string; tryThis: TryItem[]; doneWhen?: string }
 
 /** The word the first step suggests searching for: it is in part names and in materials. */
 const TRY_SEARCH = 'aluminum';
@@ -64,14 +66,14 @@ function engineGuide(design: CarDesign, units: Units, view: EngineView, map: Eng
   const { engine } = design;
   const shown = display(units);
   if (view === 'cycle') {
-    const light = cycleFor(engine, 2000, 30), idle = cycleFor(engine, engine.idleRpm, 10), full = cycleFor(engine, 2500, 100);
+    const { start, idleLoad, full: fullAt } = CYCLE_SETTINGS;
+    const light = cycleFor(engine, start.rpm, start.load), idle = cycleFor(engine, engine.idleRpm, idleLoad), full = cycleFor(engine, fullAt.rpm, fullAt.load);
     const of = (cycle: typeof light, name: string): string => `${energyShares(cycle).find(part => part.name === name)!.share.toFixed(1)} %`;
     return {
-      going: 'one cylinder is followed through its four strokes at the speed and load you set. Every figure here comes from the simulation.',
+      going: `one cylinder is followed through its four strokes at the speed and load you set. Every figure here comes from the simulation. At ${rpmText(start.rpm)} and ${start.load} % load the pressure peaks at ${shown.pressure.text(light.peakPressureBar)}, ${Math.round(light.peakPressureDeg)}° after top dead center.`,
       tryThis: [
-        `Read the peak pressure at ${rpmText(2000)} and 30 % load: ${shown.pressure.text(light.peakPressureBar)}, ${Math.round(light.peakPressureDeg)}° after top dead center.`,
-        `Slide to ${rpmText(engine.idleRpm)} and 10 % load: pumping takes ${of(idle, 'Pumping')} of the fuel’s energy and the crankshaft gets ${of(idle, 'Crankshaft')}.`,
-        `Slide to ${rpmText(2500)} and 100 % load: the crankshaft’s share rises to ${of(full, 'Crankshaft')}.`,
+        { id: 'cycle-idle', text: `Slide to ${rpmText(engine.idleRpm)} and ${idleLoad} % load: pumping takes ${of(idle, 'Pumping')} of the fuel’s energy and the crankshaft gets ${of(idle, 'Crankshaft')}.` },
+        { id: 'cycle-full', text: `Slide to ${rpmText(fullAt.rpm)} and ${fullAt.load} % load: the crankshaft’s share rises to ${of(full, 'Crankshaft')}.` },
       ],
     };
   }
@@ -82,20 +84,20 @@ function engineGuide(design: CarDesign, units: Units, view: EngineView, map: Eng
     return {
       going,
       tryThis: [
-        `Read the torque curve at ${rpmText(most.rpm)}: its peak, ${shown.torque.text(most.torqueNm)}.`,
-        `Move the point up to the full-load line at ${rpmText(best.rpm)}: ${percent(best.brakeEfficiency)} efficiency, in the darkest band.`,
-        `Move it to ${rpmText(2000)} and ${shown.torque.text(50)}, like steady cruising: efficiency falls to ${percent(readMap(engine, map, 2000, 50)!.brakeEfficiency)}.`,
+        { id: 'curves-peak', text: `Move the reading to ${rpmText(most.rpm)} on the torque curve: its peak, ${shown.torque.text(most.torqueNm)}.` },
+        { id: 'curves-best', text: `Move the point up to the full-load line at ${rpmText(best.rpm)}: ${percent(best.brakeEfficiency)} efficiency, in the darkest band.` },
+        { id: 'curves-cruise', text: `Move it to ${rpmText(CRUISING.rpm)} and ${shown.torque.text(CRUISING.torqueNm)}, like steady cruising: efficiency falls to ${percent(readMap(engine, map, CRUISING.rpm, CRUISING.torqueNm)!.brakeEfficiency)}.` },
       ],
     };
   }
   const geometry = engineGeometry(engine);
-  const widest = valveEvents(engine, engine.camPhasingDeg.intakeAdvance, engine.camPhasingDeg.exhaustRetard);
+  const { intakeAdvance, exhaustRetard } = engine.camPhasingDeg;
+  const advanced = valveEvents(engine, intakeAdvance, 0), widest = valveEvents(engine, intakeAdvance, exhaustRetard);
   return {
-    going: 'the figures marked worked out follow from the design figures, so they cannot disagree with them.',
+    going: `the figures marked worked out follow from the design figures, so they cannot disagree with them: ${engine.cylinders} cylinders of ${units.text('length', engine.boreMm)} bore and ${units.text('length', engine.strokeMm)} stroke make ${units.text('volume', geometry.displacementCc * 1000, { digits: 4 })}, and the Engine assemblies below hold the same ${design.parts.filter(part => part.system === 'engine').length} lines as the Engine system in step 1.`,
     tryThis: [
-      `Check the displacement: ${engine.cylinders} cylinders of ${units.text('length', engine.boreMm)} bore and ${units.text('length', engine.strokeMm)} stroke make ${units.text('volume', geometry.displacementCc * 1000, { digits: 4 })}.`,
-      `Slide the intake cam advance to ${engine.camPhasingDeg.intakeAdvance}° and the exhaust cam retard to ${engine.camPhasingDeg.exhaustRetard}°: the overlap grows from ${geometry.overlapDeg}° to ${widest.overlapDeg}°.`,
-      `Compare the Engine assemblies total, ${design.parts.filter(part => part.system === 'engine').length} lines, with the Engine system in step 1.`,
+      { id: 'sheet-intake', text: `Slide the intake cam advance to ${intakeAdvance}°: the overlap grows from ${geometry.overlapDeg}° to ${advanced.overlapDeg}°.` },
+      { id: 'sheet-exhaust', text: `Slide the exhaust cam retard to ${exhaustRetard}° as well: with both camshafts turned their furthest the overlap is ${widest.overlapDeg}°.` },
     ],
   };
 }
@@ -110,12 +112,10 @@ function dragGuide(design: CarDesign, units: Units, map: EngineMap | null): Guid
     hint: top ? `${coefficient}, ${shown.speed.text(top.speedMs * KMH)}` : coefficient,
     going: 'the drag coefficient is built up from the form of each part of the body, and each gear’s power at the wheels is set against the power the road takes. Every figure here comes from the simulation.',
     tryThis: [
-      `Point at ${largest.name} in the drag build-up: the largest share, ${fixed(largestCd, 4)} of ${fixed(total, 4)}.`,
-      top ? `${tilt}, and the top speed from ${shown.speed.text(top.speedMs * KMH)} to ${shown.speed.text(tiltedTop.speedMs * KMH)}.` : `${tilt}.`,
-      ...top ? [
-        `Read the top speed: ${topSpeedText(shown, top)}, where that gear’s curve crosses the road’s.`,
-        `Slide the 6th gear ratio to ${fixed(SIXTH.tallest, 2)}: at ${shown.speed.text(cruise)} the engine turns ${rpmText(tallRpm)}, down from ${rpmText(cruiseRpm)}, and 6th tops out at ${tallTop ? shown.speed.text(tallTop.speedMs * KMH) : 'no speed at all'}.`,
-      ] : [],
+      { id: 'drag-largest', text: `Point at ${largest.name} in the drag build-up: the largest share, ${fixed(largestCd, 4)} of ${fixed(total, 4)}.` },
+      { id: 'drag-spoiler', text: top ? `${tilt}, and the top speed from ${shown.speed.text(top.speedMs * KMH)} to ${shown.speed.text(tiltedTop.speedMs * KMH)}.` : `${tilt}.` },
+      ...top ? [{ id: 'drag-sixth' as const,
+        text: `The top speed is ${topSpeedText(shown, top)}, where that gear’s curve crosses the road’s. Slide the 6th gear ratio to ${fixed(SIXTH.tallest, 2)}: at ${shown.speed.text(cruise)} the engine turns ${rpmText(tallRpm)}, down from ${rpmText(cruiseRpm)}, and 6th tops out at ${tallTop ? shown.speed.text(tallTop.speedMs * KMH) : 'no speed at all'}.` }] : [],
     ],
     doneWhen: 'you have regeared 6th and read what it does to its top speed.',
   };
@@ -133,10 +133,9 @@ function cyclesGuide(design: CarDesign, units: Units, map: EngineMap | null): Gu
     hint: `${text.economy(wltc.lPer100Km)} on the WLTC`,
     going,
     tryThis: [
-      `Read the WLTC: ${text.economy(wltc.lPer100Km)}, ${text.co2(wltc.co2GKm)} of carbon dioxide and ${text.range(wltc.rangeKm)} on a full tank.`,
-      `Read the second the WLTC peaks, at ${whole(top.t)} s: ${shown.speed.text(top.speedKmh)} in ${topGear} at ${rpmText(top.rpm)}, burning ${shown.fuel.text(top.fuelKgS * 3600 / density)}.`,
-      `Choose EPA city, then EPA highway: ${text.economy(city.lPer100Km)} and ${text.economy(highway.lPer100Km)}, ${text.economy(combined)} combined.`,
-      `Drag the dashed shift-up line on the map to ${rpmText(LATER_SHIFT_RPM)}: the dots move right, and the WLTC takes ${text.economy(later.lPer100Km)}.`,
+      { id: 'cycles-read', text: `The reading starts where the WLTC peaks, at ${whole(top.t)} s: ${shown.speed.text(top.speedKmh)} in ${topGear} at ${rpmText(top.rpm)}, burning ${shown.fuel.text(top.fuelKgS * 3600 / density)}. Drag along the speed chart, or move its slider, to read another second.` },
+      { id: 'cycles-epa', text: `The WLTC takes ${text.economy(wltc.lPer100Km)}, ${text.co2(wltc.co2GKm)} of carbon dioxide and ${text.range(wltc.rangeKm)} on a full tank. Choose EPA city, then EPA highway: ${text.economy(city.lPer100Km)} and ${text.economy(highway.lPer100Km)}, ${text.economy(combined)} combined.` },
+      { id: 'cycles-shift', text: `Drag the dashed shift-up line on the map to ${rpmText(LATER_SHIFT_RPM)}: the dots move right, and the WLTC takes ${text.economy(later.lPer100Km)}.` },
     ],
     doneWhen,
   };
@@ -156,10 +155,9 @@ function driveGuide(design: CarDesign, units: Units): Guide {
     hint: 'Cruise control, take over, faults',
     going: `cruise control is holding ${cruising}. Press the brake or clutch to cancel it; press RES + to resume.`,
     tryThis: [
-      `Read the cluster: cruise control holds ${cruising}.`,
-      'Press the brake: cruise cancels and the car slows. Let the brake go and press RES + to speed back up.',
-      'Run WLTC automatically, then take over with the accelerator.',
-      `Inject Overheating and watch the coolant: at ${celsius(HOT_LIMIT_C)} the controller limits torque to ${percent(HOT_TORQUE_SHARE, 0)}, and at ${celsius(RED_HOT_C)} the red ${hot.name} light comes on.`,
+      { id: 'drive-resume', text: 'Press the brake: cruise cancels and the car slows. Let the brake go and press RES + to speed back up.' },
+      { id: 'drive-take-over', text: 'Run WLTC automatically, then take over with the accelerator.' },
+      { id: 'drive-red-hot', text: `Inject Overheating and watch the coolant: at ${celsius(HOT_LIMIT_C)} the controller limits torque to ${percent(HOT_TORQUE_SHARE, 0)}, and at ${celsius(RED_HOT_C)} the red ${hot.name} light comes on.` },
     ],
     doneWhen: 'you have taken over once and seen one warning.',
   };
@@ -178,10 +176,10 @@ function serviceGuide(design: CarDesign, units: Units): Guide {
     hint: 'Codes, live data, schedule',
     going: 'the scan tool waits for the drive of the Drive it step, which starts once the engine is simulated.',
     tryThis: [
-      `In Drive it, inject ${misfire.name}, then come back: the scan tool reads ${misfire.code} and the freeze frame stored with it.`,
-      `Press Clear codes before you repair it: the light goes off, and after ${whole(MISFIRE_WINDOW_REVS)} revolutions the misfire monitor stores ${misfire.code} again.`,
-      `Press Install a new ${midSentence(coil.name)}, then Clear codes: this time the code stays cleared.`,
-      `Drag the odometer to ${distance(odometer)}: the next visit, at ${distance(next!.km)}, replaces ${andList(replaced)}.`,
+      { id: 'service-read', text: `In Drive it, inject ${misfire.name}, then come back: the scan tool reads ${misfire.code} and the freeze frame stored with it.` },
+      { id: 'service-clear-early', text: `Press Clear codes before you repair it: the light goes off, and after ${whole(MISFIRE_WINDOW_REVS)} revolutions the misfire monitor stores ${misfire.code} again.` },
+      { id: 'service-repair', text: `Press Install a new ${midSentence(coil.name)}, then Clear codes: this time the code stays cleared.` },
+      { id: 'service-odometer', text: `Drag the odometer to ${distance(odometer)}: the next visit, at ${distance(next!.km)}, replaces ${andList(replaced)}.` },
     ],
     doneWhen: 'you have replaced a broken part and cleared its trouble code.',
   };
@@ -200,14 +198,13 @@ function guides(design: CarDesign, units: Units, engineView: EngineView, map: En
   return {
     car: {
       hint: `${design.parts.length} lines, ${mass}`,
-      going: `the parts list adds up ${design.parts.length} lines, ${pieces(design.parts)} pieces, to a ${mass} curb mass: every fluid and a full tank, no one aboard.`,
+      going: `the parts list adds up ${design.parts.length} lines, ${pieces(design.parts)} pieces, to a ${mass} curb mass: every fluid and a full tank, no one aboard, ${spare >= 0 ? `${units.text('mass', spare)} under` : `${units.text('mass', -spare)} over`} the ${units.text('mass', car.massBudgetKg, { digits: 4 })} budget.`,
       tryThis: [
-        `Read the curb mass: ${mass}, ${spare >= 0 ? `${units.text('mass', spare)} under` : `${units.text('mass', -spare)} over`} the ${units.text('mass', car.massBudgetKg, { digits: 4 })} budget.`,
-        'Open a design decision to read why it was made and what else was weighed.',
-        `Open ${engineSystem.name} in the parts list and press one of its ${lines.filter(line => line.system.id === engineSystem.id).length} lines: the model under the steps lights where the engine sits.`,
-        `Switch to Flattened and press ${units.label('Line', 'mass')}: the heaviest line, ${midSentence(heaviest.part.name)} at ${units.text('mass', heaviest.lineKg)}, comes first.`,
-        `Type ${TRY_SEARCH} in Find a part, number or material: ${search(lines, TRY_SEARCH).length} lines are left.`,
-        `Download the list as CSV or JSON: ${design.parts.length} rows, the same as the screen.`,
+        { id: 'car-decision', text: 'Open a design decision to read why it was made and what else was weighed.' },
+        { id: 'car-engine-line', text: `Open ${engineSystem.name} in the parts list and press one of its ${lines.filter(line => line.system.id === engineSystem.id).length} lines: the model under the steps lights where the engine sits.` },
+        { id: 'car-heaviest', text: `Switch to Flattened and press ${units.label('Line', 'mass')}: the heaviest line, ${midSentence(heaviest.part.name)} at ${units.text('mass', heaviest.lineKg)}, comes first.` },
+        { id: 'car-search', text: `Type ${TRY_SEARCH} in Find a part, number or material: ${search(lines, TRY_SEARCH).length} lines are left.` },
+        { id: 'car-download', text: `Download the list as CSV or JSON: ${design.parts.length} rows, the same as the screen.` },
       ],
       doneWhen: 'you have opened a system and picked a part.',
     },
@@ -223,10 +220,12 @@ function guides(design: CarDesign, units: Units, engineView: EngineView, map: En
   };
 }
 
-function CarStep({ design, list, onList, onDownload }: {
+function CarStep({ design, list, onList, onDownload, decisions }: {
   design: CarDesign; list: PartsList; onList: Dispatch<SetStateAction<PartsList>>; onDownload: (extension: 'csv' | 'json') => void;
+  decisions: RefObject<HTMLOListElement | null>;
 }) {
   const units = useUnits();
+  const tick = useTick();
   const { car, drivetrain, engine } = design;
   const geometry = engineGeometry(engine);
   return <>
@@ -245,9 +244,9 @@ function CarStep({ design, list, onList, onDownload }: {
     </dl>
 
     <h3>Why it is built this way</h3>
-    <ol className="car-lab-decisions" aria-label="Design decisions">
+    <ol ref={decisions} className="car-lab-decisions" aria-label="Design decisions">
       {design.decisions.map(decision => <li key={decision.id}>
-        <details>
+        <details onToggle={event => { if (event.currentTarget.open) tick('car-decision'); }}>
           <summary><span><span className="car-lab-topic">{decision.topic}</span>{decision.choice}</span></summary>
           <p>{decision.why}</p>
           <p className="car-lab-quiet">Also weighed: {decision.alternatives.join('; ')}.</p>
@@ -272,8 +271,16 @@ const arc = (radius: number, from: number, to: number): string => {
 
 function ValveTimingFigure({ engine }: { engine: EngineSpec }) {
   const ids = useId();
+  const tick = useTick();
   const [advance, setAdvance] = useState(0);
   const [retard, setRetard] = useState(0);
+  const most = engine.camPhasingDeg;
+  const phase = (intake: number, exhaust: number): void => {
+    setAdvance(intake);
+    setRetard(exhaust);
+    if (intake === most.intakeAdvance) tick('sheet-intake');
+    if (intake === most.intakeAdvance && exhaust === most.exhaustRetard) tick('sheet-exhaust');
+  };
   const events = valveEvents(engine, advance, retard);
   const geometry = engineGeometry(engine);
   const midSpeed = 2500;
@@ -296,11 +303,11 @@ function ValveTimingFigure({ engine }: { engine: EngineSpec }) {
       <p><span className="car-lab-key is-overlap" />Both open round top dead center: <strong aria-live="polite">{events.overlapDeg}°</strong></p>
       <label>Intake cam advance, {advance}°
         <input type="range" min={0} max={engine.camPhasingDeg.intakeAdvance} step={1} value={advance}
-          onChange={event => setAdvance(Number(event.target.value))} />
+          onChange={event => phase(Number(event.target.value), retard)} />
       </label>
       <label>Exhaust cam retard, {retard}°
         <input type="range" min={0} max={engine.camPhasingDeg.exhaustRetard} step={1} value={retard}
-          onChange={event => setRetard(Number(event.target.value))} />
+          onChange={event => phase(advance, Number(event.target.value))} />
       </label>
       <p className="car-lab-quiet">The phasers turn each camshaft against its sprocket with oil pressure. The engine controller sets them by engine speed, and the simulation follows it: at {rpmText(midSpeed)} the intake camshaft is advanced {scheduled.intakeAdvanceDeg}° and the exhaust camshaft retarded {scheduled.exhaustRetardDeg}°, {valveEvents(engine, scheduled.intakeAdvanceDeg, scheduled.exhaustRetardDeg).overlapDeg}° of overlap, which keeps some burned gas in the cylinder; at idle they rest at {geometry.overlapDeg}°.</p>
     </figcaption>
@@ -438,13 +445,33 @@ const ServiceStep = memo(function ServiceStep({ design }: { design: CarDesign })
   return <ControlList label="Service points" parts={design.parts.filter(part => part.control === 'service')} design={design} />;
 });
 
-/** The MF-1 car as a guided lab over the workspace: six numbered steps down the left, one open at a time. */
-export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => void }) {
+/** What the workspace's Car lab ribbon tab asks of the lab. */
+export interface CarLabHandle {
+  /** Downloads the parts list, as its own buttons in step 1 do. */
+  download: (extension: 'csv' | 'json') => Promise<void>;
+  /** Opens step 1 at its design decisions. */
+  decisions: () => void;
+}
+
+interface CarLabProps {
+  design: CarDesign;
+  /** Its document tab is the one shown. Hidden, the lab keeps where it was and what was done, and its drive waits. */
+  shown: boolean;
+  /** The steps and the model beside them are shown, as the ribbon's Steps sets. */
+  rail: boolean;
+  /** Where in the workspace's status line the lab says where it is. */
+  statusLine: HTMLElement | null;
+  ref?: Ref<CarLabHandle>;
+}
+
+/** The MF-1 car as a guided lab in its own document tab: six numbered steps down the left, one open at a time. */
+export function CarLab({ design, shown, rail, statusLine, ref }: CarLabProps) {
   const ids = useId();
   const units = useUnits();
   const view = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const decisions = useRef<HTMLOListElement>(null);
   const [step, setStep] = useState<StepId>('car');
   const [engineView, setEngineView] = useState<EngineView>('sheet');
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -457,9 +484,22 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   const [list, setList] = useState<PartsList>(startingPartsList);
   const picked = useMemo(() => design.parts.find(part => part.id === list.picked) ?? null, [design, list.picked]);
   const [finished, setFinished] = useState<ReadonlySet<StepId>>(new Set());
+  const [ticked, setTicked] = useState<ReadonlySet<TryId>>(new Set());
   const [status, setStatus] = useState('');
   const [problem, setProblem] = useState('');
-  useEffect(() => { view.current?.focus({ preventScroll: true }); }, []);
+  // Shown again, the lab takes the focus its tab had, so the keys go on where the eye is.
+  useEffect(() => { if (shown) view.current?.focus({ preventScroll: true }); }, [shown]);
+
+  const tick = useCallback((id: TryId) => setTicked(now => now.has(id) ? now : new Set(now).add(id)), []);
+  // What the parts list and the drive show done is ticked as soon as it shows: a line picked in the Engine system, the
+  // Flattened view sorted heaviest line first, the suggested search typed, and what the drive's log and codes hold.
+  const shows: TryId[] = [
+    ...picked?.system === 'engine' ? ['car-engine-line' as const] : [],
+    ...list.view === 'flattened' && list.sort?.key === 'line' && list.sort.descending ? ['car-heaviest' as const] : [],
+    ...list.query.trim().toLowerCase() === TRY_SEARCH ? ['car-search' as const] : [],
+    ...drive ? [...driveDone(drive.state), ...serviceDone(drive.state, fault('misfire').code, step === 'service')] : [],
+  ];
+  if (shows.some(id => !ticked.has(id))) setTicked(new Set([...ticked, ...shows]));
 
   // A drive under way redraws the lab every frame, and the guides work out top speeds and drive cycles.
   const guide = useMemo(() => guides(design, units, step === 'engine' ? engineView : 'sheet', progress.map), [design, units, step, engineView, progress.map]);
@@ -492,13 +532,23 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
       const text = extension === 'csv' ? partsCsv(design) : partsJson(design);
       const saved = await saveFile(partsFileName(design, extension), new TextEncoder().encode(text), extension === 'csv' ? 'text/csv' : 'application/json');
       setStatus(saved ?? '');
+      if (saved) tick('car-download');
     } catch (cause) {
       setProblem(cause instanceof Error ? cause.message : String(cause));
     }
   };
+  useImperativeHandle(ref, () => ({
+    download,
+    // The decisions are in step 1, which is drawn before they are scrolled to.
+    decisions: () => {
+      flushSync(() => setStep('car'));
+      decisions.current?.scrollIntoView({ block: 'start' });
+      decisions.current?.querySelector('summary')?.focus({ preventScroll: true });
+    },
+  }));
 
   const bodies: Record<StepId, ReactNode> = {
-    car: <CarStep design={design} list={list} onList={setList} onDownload={extension => void download(extension)} />,
+    car: <CarStep design={design} list={list} onList={setList} onDownload={extension => void download(extension)} decisions={decisions} />,
     engine: <div role="tabpanel" id={`${ids}-view`} aria-labelledby={`${ids}-view-${engineView}`}>
       <EngineStep design={design} view={engineView} progress={progress} onFound={() => finish('engine')} />
     </div>,
@@ -515,6 +565,7 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
     </>,
   };
   const { tryThis, doneWhen } = guide[step];
+  const tickedHere = tryThis.filter(item => ticked.has(item.id)).length;
   const going = !drive ? guide[step].going : step === 'drive' ? driveGoing(drive, units) : step === 'service' ? serviceGoing(drive, units) : guide[step].going;
   const previous = steps[index - 1];
   const next = steps[index + 1];
@@ -523,63 +574,73 @@ export function CarLab({ design, onClose }: { design: CarDesign; onClose: () => 
   const viewBefore = engineViews[viewAt - 1], viewAfter = viewAt < 0 ? undefined : engineViews[viewAt + 1];
   const enter = (to: StepId): EngineView | undefined => to !== 'engine' ? undefined : to === previous?.id ? 'curves' : 'sheet';
 
-  return <div ref={view} className="car-lab" role="region" aria-labelledby={`${ids}-title`} tabIndex={-1}>
-    <header className="car-lab-bar">
-      <h2 id={`${ids}-title`}>Car lab</h2>
-      <span className="car-lab-quiet">{design.title}, version {design.version}</span>
-      <button type="button" className="car-lab-close" onClick={onClose}>Close car lab</button>
-    </header>
-    <div className="car-lab-body">
-      <div className={`car-lab-rail${step === 'car' ? ' is-linked' : ''}`}>
-        <nav aria-label="Car lab steps">
-          <p className="car-lab-kicker">{steps.length} steps</p>
-          <ol>
-            {steps.map((item, position) => <li key={item.id}>
-              <button type="button" aria-current={item.id === step ? 'step' : undefined} className={done.has(item.id) ? 'is-done' : undefined}
-                onClick={() => go(item.id)}>
-                <span className="car-lab-step-number" aria-hidden="true">{done.has(item.id) ? <Check size={14} strokeWidth={3} /> : position + 1}</span>
-                <span className="car-lab-step-name">{item.name}{done.has(item.id) && <span className="sr-only">, done</span>}</span>
-                <span className="car-lab-step-hint">{guide[item.id].hint}</span>
-              </button>
-            </li>)}
-          </ol>
-        </nav>
-        <ModelView design={design} picked={picked} />
-      </div>
-      <div ref={page} className="car-lab-page">
-        <p className="car-lab-note">A simulated design. Nothing here has been made, bought or tested, and every figure is a design figure or an estimate.</p>
-        <p className="car-lab-status" role="status">{status}</p>
-        {problem && <p className="car-lab-problem" role="alert">{problem}</p>}
-        <section className="car-lab-step" aria-labelledby={`${ids}-step`}>
-          <div className="car-lab-step-head">
-            <div>
-              <p className="car-lab-kicker">Step {index + 1} of {steps.length}</p>
-              <h3 id={`${ids}-step`} ref={heading} tabIndex={-1}>{current.name}</h3>
-              <p className="car-lab-purpose">{current.purpose}</p>
-              {step === 'engine' && <div className="car-lab-views" role="tablist" aria-label="Engine views">
-                {engineViews.map((item, position) => <button key={item.id} type="button" role="tab" id={`${ids}-view-${item.id}`} ref={element => { tabs.current[position] = element; }}
-                  aria-selected={item.id === engineView} aria-controls={`${ids}-view`} tabIndex={item.id === engineView ? 0 : -1}
-                  onClick={() => setEngineView(item.id)} onKeyDown={event => viewKey(event, position)}>
-                  <span aria-hidden="true">{'abc'[position]}</span>{item.name}
-                </button>)}
-              </div>}
-              {going && <p className="car-lab-going"><strong>What is going on:</strong> {going}</p>}
+  return <TickContext value={tick}><DriveHeld value={!shown}>
+    <div ref={view} className="car-lab" role="region" aria-labelledby={`${ids}-title`} tabIndex={-1} hidden={!shown}>
+      <h2 id={`${ids}-title`} className="sr-only">Car lab</h2>
+      <div className={`car-lab-body${rail ? '' : ' is-railless'}`}>
+        {rail && <div className={`car-lab-rail${step === 'car' ? ' is-linked' : ''}`}>
+          <nav aria-label="Car lab steps">
+            <p className="car-lab-kicker">Car lab · {steps.length} steps</p>
+            <ol>
+              {steps.map((item, position) => <li key={item.id}>
+                <button type="button" aria-current={item.id === step ? 'step' : undefined} className={done.has(item.id) ? 'is-done' : undefined}
+                  onClick={() => go(item.id)}>
+                  <span className="car-lab-step-number" aria-hidden="true">{done.has(item.id) ? <Check size={14} strokeWidth={3} /> : position + 1}</span>
+                  <span className="car-lab-step-name">{item.name}{done.has(item.id) && <span className="sr-only">, done</span>}</span>
+                  <span className="car-lab-step-hint">{guide[item.id].hint}</span>
+                </button>
+              </li>)}
+            </ol>
+          </nav>
+          <ModelView design={design} picked={picked} />
+        </div>}
+        <div ref={page} className="car-lab-page">
+          <p className="car-lab-note">A simulated design. Nothing here has been made, bought or tested, and every figure is a design figure or an estimate.</p>
+          <p className="car-lab-status" role="status">{status}</p>
+          {problem && <p className="car-lab-problem" role="alert">{problem}</p>}
+          <section className="car-lab-step" aria-labelledby={`${ids}-step`}>
+            <div className="car-lab-step-head">
+              <div>
+                <p className="car-lab-kicker">Step {index + 1} of {steps.length}</p>
+                <h3 id={`${ids}-step`} ref={heading} tabIndex={-1}>{current.name}</h3>
+                <p className="car-lab-purpose">{current.purpose}</p>
+                {step === 'engine' && <div className="car-lab-views" role="tablist" aria-label="Engine views">
+                  {engineViews.map((item, position) => <button key={item.id} type="button" role="tab" id={`${ids}-view-${item.id}`} ref={element => { tabs.current[position] = element; }}
+                    aria-selected={item.id === engineView} aria-controls={`${ids}-view`} tabIndex={item.id === engineView ? 0 : -1}
+                    onClick={() => setEngineView(item.id)} onKeyDown={event => viewKey(event, position)}>
+                    <span aria-hidden="true">{'abc'[position]}</span>{item.name}
+                  </button>)}
+                </div>}
+                {going && <p className="car-lab-going"><strong>What is going on:</strong> {going}</p>}
+              </div>
+              {tryThis.length > 0 && <aside className="car-lab-try" aria-labelledby={`${ids}-try`}>
+                <h4 id={`${ids}-try`}>Try this</h4>
+                <p className="car-lab-quiet">{tickedHere} of {tryThis.length} done</p>
+                <ol>{tryThis.map((item, position) => <li key={item.id} className={ticked.has(item.id) ? 'is-done' : undefined}>
+                  <span className="car-lab-try-mark" aria-hidden="true">{ticked.has(item.id) ? <Check size={12} strokeWidth={3} /> : position + 1}</span>
+                  <span>{item.text}{ticked.has(item.id) && <span className="sr-only"> Done.</span>}</span>
+                </li>)}</ol>
+              </aside>}
             </div>
-            {tryThis.length > 0 && <aside className="car-lab-try" aria-label="Try this">
-              <h4>Try this</h4>
-              <ol>{tryThis.map(item => <li key={item}>{item}</li>)}</ol>
-            </aside>}
-          </div>
-          {bodies[step]}
-          <footer className="car-lab-step-foot">
-            {viewBefore ? <button type="button" onClick={() => go(step, true, viewBefore.id)}>Back</button>
-              : previous && <button type="button" onClick={() => go(previous.id, true, enter(previous.id))}>Back</button>}
-            <p>{doneWhen && <><strong>Done when:</strong> {doneWhen}</>}</p>
-            {viewAfter ? <button type="button" className="primary" onClick={() => go(step, true, viewAfter.id)}>Next: {viewAfter.name}</button>
-              : next && <button type="button" className="primary" onClick={() => go(next.id, true, enter(next.id))}>Next: {next.name}</button>}
-          </footer>
-        </section>
+            {bodies[step]}
+            <footer className="car-lab-step-foot">
+              {viewBefore ? <button type="button" onClick={() => go(step, true, viewBefore.id)}>Back</button>
+                : previous && <button type="button" onClick={() => go(previous.id, true, enter(previous.id))}>Back</button>}
+              <p>{doneWhen && <><strong>Done when:</strong> {doneWhen}</>}</p>
+              {viewAfter ? <button type="button" className="primary" onClick={() => go(step, true, viewAfter.id)}>Next: {viewAfter.name}</button>
+                : next && <button type="button" className="primary" onClick={() => go(next.id, true, enter(next.id))}>Next: {next.name}</button>}
+            </footer>
+          </section>
+        </div>
       </div>
     </div>
-  </div>;
+    {shown && statusLine && createPortal(<span className="car-lab-status-line">
+      <span className="is-where">Car lab · step {index + 1} of {steps.length}: {current.name}</span>
+      <span>{done.size} of {steps.length} steps done</span>
+      {tryThis.length > 0 && <span className="is-try">Try this: {tickedHere} of {tryThis.length} done</span>}
+      {step !== 'car' && !progress.map && <span>Simulating the engine: {progress.done} of {progress.of} speeds</span>}
+      <span>All figures simulated</span>
+      <span>{design.title}, version {design.version}</span>
+    </span>, statusLine)}
+  </DriveHeld></TickContext>;
 }

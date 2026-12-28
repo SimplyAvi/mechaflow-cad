@@ -12,6 +12,7 @@ import type { MapProgress } from './engineStore';
 import { Figure } from './Figure';
 import { MapField, MapScale, fuelClasses, useMapFrame, type MapFrame } from './MapField';
 import { dragBuildUp, roadCar } from './roadSim';
+import { useTick } from './tryThis';
 
 /* Figures as they read on screen. Fuel for a distance reads in liters for each 100 km in metric units and in miles for
  * each US gallon in US units, with the other beside it, since the cycles come from Europe and from the US. */
@@ -335,6 +336,7 @@ interface CyclesViewProps { design: CarDesign; progress: MapProgress; onDriven: 
 /** The three drive cycles: each one's speed against time, where it runs the engine on the map, and the fuel it takes. */
 export function CyclesView({ design, progress, onDriven }: CyclesViewProps) {
   const units = useUnits();
+  const tick = useTick();
   const shown = display(units);
   const text = cycleText(units);
   const { engine } = design;
@@ -359,10 +361,18 @@ export function CyclesView({ design, progress, onDriven }: CyclesViewProps) {
     const now = new Set([...seen, id, next]);
     setSeen(now);
     if (now.size === cycleIds.length) onDriven();
+    if (now.has('udds') && now.has('hwfet')) tick('cycles-epa');
   };
   const slide = (rpm: number): void => {
     const most = Math.max(least, SHIFT_MOST);
-    setShiftUp(clamp(least + Math.round((rpm - least) / SHIFT_STEP) * SHIFT_STEP, least, most));
+    const next = clamp(least + Math.round((rpm - least) / SHIFT_STEP) * SHIFT_STEP, least, most);
+    setShiftUp(next);
+    if (next === LATER_SHIFT_RPM) tick('cycles-shift');
+  };
+  // The reading starts at the second the cycle peaks; any other second is one read.
+  const readAt = (second: number): void => {
+    setT(second);
+    if (second !== topSecond(cycle)) tick('cycles-read');
   };
   const last = cycle.speedsKmh.length - 1;
   const second = run?.seconds[t];
@@ -397,9 +407,9 @@ export function CyclesView({ design, progress, onDriven }: CyclesViewProps) {
 
     <div className="car-lab-sim">
       <Card name="Speed and fuel over the cycle" hint="Drag along the chart, or move the slider, to read any second of the cycle.">
-        <div ref={traceBox}><CycleTrace cycle={cycle} run={run} engine={engine} width={traceWidth} t={t} onTime={setT} shown={shown} /></div>
+        <div ref={traceBox}><CycleTrace cycle={cycle} run={run} engine={engine} width={traceWidth} t={t} onTime={readAt} shown={shown} /></div>
         <label className="car-lab-slider">Time to read, {whole(t)} s
-          <input type="range" min={0} max={last - 1} step={1} value={t} aria-valuetext={`${whole(t)} s${phase ? `, ${phase} phase` : ''}`} onChange={event => setT(Number(event.target.value))} />
+          <input type="range" min={0} max={last - 1} step={1} value={t} aria-valuetext={`${whole(t)} s${phase ? `, ${phase} phase` : ''}`} onChange={event => readAt(Number(event.target.value))} />
         </label>
         <Reading label="The second being read" items={[
           ['Time', `${whole(t)} s`, phase ? `${phase} phase` : undefined],
@@ -416,7 +426,7 @@ export function CyclesView({ design, progress, onDriven }: CyclesViewProps) {
 
       {run && map && result && <Card name="Where the cycle runs the engine" hint="Each dot is one second the engine drives the wheels. Point at a dot to read that second, and drag the dashed line, or move the slider, to shift up later.">
         <p className="car-lab-chart-title">The {cycle.name} on the efficiency map: torque, {shown.torque.unit}, against engine speed, rpm</p>
-        <CycleMap engine={engine} map={map} run={run} t={t} onTime={setT} shown={shown} shiftUpRpm={shiftUpRpm} onShiftUp={slide} />
+        <CycleMap engine={engine} map={map} run={run} t={t} onTime={readAt} shown={shown} shiftUpRpm={shiftUpRpm} onShiftUp={slide} />
         <MapScale classes={fuelClasses(bestPoint(engine, map))}>
           <li><span className="is-second" />a second of the cycle</li>
           <li><span className="is-point" />the second being read</li>
