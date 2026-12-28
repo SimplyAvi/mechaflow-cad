@@ -38,7 +38,7 @@ const recorded: shared.Recorded[] = [
 ];
 const industrial = /industrial/i;
 
-/** The first part of the arm: stating it, modeling and joining its parts, the library and the checks on them, and the study. */
+/** The first of four journeys for the arm: stating it, modeling and joining its parts, and the study. Its electronics and checks are in `arm-check`. */
 export const robotArm: Journey = {
   id: 'arm',
   title: 'Industrial pick-and-place arm: model, join and check',
@@ -83,21 +83,6 @@ export const robotArm: Journey = {
     shared.starterLayout('arm'),
     shared.placeTreeNodes('arm', 'A two-finger robot gripper', /robot hand or gripper/i,
       { name: 'Gripper body', size: [60, 40, 30] }, { name: 'Finger 1 link', size: [50, 10, 8] }, 'Slider'),
-    shared.electronicsPlate('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
-    shared.standardParts('arm'),
-    shared.partPictures('arm'),
-    shared.electricalRatings('arm'),
-    shared.electronicsLibrary('arm'),
-    shared.selectionCheck('arm'),
-    shared.checksPanel('arm'),
-    shared.standardFasteners('arm'),
-    shared.screwHoles('arm'),
-    shared.screwHoleMismatch('arm'),
-    shared.jointSizing('arm'),
-    shared.motorCheck('arm', sentence, industrial),
-    shared.boltCheck('arm', sentence, industrial),
-    shared.decisionEvidence('arm', sentence, industrial),
-    shared.partRollup('arm', sentence, industrial),
     shared.standardNode('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial, 'Shoulder motor'),
     shared.joinParts('arm', joints),
     shared.wire('arm', 'Shoulder motor', 'Controller'),
@@ -119,7 +104,35 @@ export const robotArm: Journey = {
 };
 
 /**
- * The second part of the arm, which CI runs as a job of its own: its electronics wired and checked, then the
+ * The electronics and the checks on the arm's parts, each step starting its own design or the library, so the job runs
+ * on its own clock: the electronics plan and its plate, the standard parts, the screw holes and the joint sizing, the
+ * motor, bolt and decision checks, and the part roll-up. `arm` keeps the standard node step before its joints, since
+ * the joints work in the design that step opens.
+ */
+export const robotArmCheck: Journey = {
+  id: 'arm-check',
+  title: 'Industrial pick-and-place arm: electronics plan, standard parts and checks',
+  steps: [
+    shared.electronicsPlate('arm', 'A robot arm, 5 lb payload, 0.5 m reach', industrial),
+    shared.standardParts('arm'),
+    shared.partPictures('arm'),
+    shared.electricalRatings('arm'),
+    shared.electronicsLibrary('arm'),
+    shared.selectionCheck('arm'),
+    shared.checksPanel('arm'),
+    shared.standardFasteners('arm'),
+    shared.screwHoles('arm'),
+    shared.screwHoleMismatch('arm'),
+    shared.jointSizing('arm'),
+    shared.motorCheck('arm', sentence, industrial),
+    shared.boltCheck('arm', sentence, industrial),
+    shared.decisionEvidence('arm', sentence, industrial),
+    shared.partRollup('arm', sentence, industrial),
+  ],
+};
+
+/**
+ * The third journey for the arm, which CI runs as a job of its own: its electronics wired and checked, then the
  * printed parts. Every step here starts its own design, so none needs what another journey left behind.
  */
 export const robotArmWire: Journey = {
@@ -143,8 +156,8 @@ export const robotArmWire: Journey = {
 };
 
 /**
- * The last part of the arm, also a job of its own: the gripper in the hand and its wrist control, then labels, drawings,
- * where to buy, the report and the project charter. It needs nothing from the other two; the grip check and the wrist
+ * The last of four journeys for the arm, also a job of its own: the gripper in the hand and its wrist control, then labels, drawings,
+ * where to buy, the report and the project charter. It needs nothing from the other three; the grip check and the wrist
  * control read the gripper built before them.
  */
 export const robotArmMake: Journey = {
