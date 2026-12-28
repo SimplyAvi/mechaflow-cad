@@ -200,8 +200,11 @@ export type WorkOrderState =
   | 'signed-off'
   | 'closed';
 
-/** The step of a repair a history entry finishes, in the order a repair takes them. */
-export type RepairStage = 'reported' | 'sent' | 'on-site' | 'locked-out' | 'repaired' | 'lock-off' | 'tested' | 'approved';
+/** The step of a repair a history entry finishes, in the order a repair takes them. A plant with repair checks
+ * (`repairChecks`) adds proving zero energy and finding the cause after the lockout, and the operator's sign-off
+ * before the approval. */
+export type RepairStage = 'reported' | 'sent' | 'on-site' | 'locked-out' | 'zero-energy' | 'diagnosed' | 'repaired' | 'lock-off' | 'tested'
+  | 'signed-off' | 'approved';
 /** The step of a jam a history entry finishes, in the order an operator takes them. */
 export type JamStage = 'stopped' | 'guard-open' | 'cleared' | 'guard-shut' | 'reset' | 'restarted';
 

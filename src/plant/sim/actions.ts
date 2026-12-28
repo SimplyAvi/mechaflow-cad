@@ -296,7 +296,7 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     const lapsedTry = permitLapsed(sim, order);
     if (lapsedTry) return refuse(sim, person, target, lapsedTry);
     order.state = 'zero-energy';
-    order.history.push({ at: sim.now, text: 'Zero energy verified: tried to start it and nothing moved; pressure, heat and stored motion released.', person: person.id });
+    order.history.push({ at: sim.now, text: 'Zero energy verified: tried to start it and nothing moved; pressure, heat and stored motion released.', person: person.id, stage: 'zero-energy' });
     return done(sim, person, target, `verified zero energy at ${name(sim, target.station)}: it does not start, and nothing stored is left.`);
   },
 
@@ -312,7 +312,7 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     order.state = 'diagnosed';
     const part = work.part ? spareDef(sim, work.part) : undefined;
     order.history.push({
-      at: sim.now, person: person.id,
+      at: sim.now, person: person.id, stage: 'diagnosed',
       text: `Cause found: ${work.finding ?? inSentence(work.name)}${part ? ` It needs ${partCount(1, part)}; ${sim.stock[part.id] ?? 0} in the store.` : ''}`,
     });
     return done(sim, person, target, `found the cause at ${name(sim, target.station)}: ${work.finding ?? inSentence(work.name)}`);
@@ -392,7 +392,7 @@ const handlers: Readonly<Record<Exclude<ActionId, 'hand-over'>, Handler>> = {
     if (order.state === 'signed-off') return refuse(sim, person, target, `${order.id} is already signed off.`);
     if (order.state !== 'verified') return refuse(sim, person, target, `${order.id} has not passed its test run yet.`);
     order.state = 'signed-off';
-    order.history.push({ at: sim.now, text: 'Signed off by the operator: the machine is clean, clear and ready to run.', person: person.id });
+    order.history.push({ at: sim.now, text: 'Signed off by the operator: the machine is clean, clear and ready to run.', person: person.id, stage: 'signed-off' });
     return done(sim, person, target, `signed off ${name(sim, target.station)} after ${order.id}.`);
   },
 

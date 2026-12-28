@@ -3,7 +3,7 @@
  * use them, not only the screen. */
 import {
   arrivalOf, DOWN, equipmentDef, inSentence, jobOf, measureUnits, modeDef, partMissing, pendingSteps, personOf, sees, spareDef, statusNames, waitsForPerson, workOf,
-  type BufferDef, type PendingStep, type PersonDef, type PlantDefinition, type Simulation, type SpareDef, type StationStatus, type WorkOrder, type WorkOrderState,
+  type BufferDef, type JamStage, type PendingStep, type PersonDef, type PlantDefinition, type RepairStage, type Simulation, type SpareDef, type StationStatus, type WorkOrder, type WorkOrderState,
 } from '../sim';
 
 const pad = (value: number): string => String(value).padStart(2, '0');
@@ -220,33 +220,42 @@ export function stepsFor(sim: Simulation, personId: string): StepsForPerson {
   };
 }
 
-export interface Stage { label: string; state: 'done' | 'current' | 'next' }
+export interface Stage { id: RepairStage | JamStage; label: string; state: 'done' | 'current' | 'next' }
 
-/** The same loop for a plant that asks for the lockout to be proved, the cause found and the operator's sign-off. */
-const CHECKED_STAGES = ['Reported', 'Technician sent', 'On site', 'Locked out', 'Zero energy proved', 'Cause found', 'Repaired', 'Lock off', 'Tested', 'Operator signed off', 'Restart approved'] as const;
-const JAM_STAGES = ['Stopped', 'Guard open', 'Cleared', 'Guard shut', 'Reset', 'Restarted'] as const;
-/** The stage each state has finished, by its label; the stage after it is the one under way. */
-const REPAIR_DONE: Readonly<Record<WorkOrderState, string>> = {
-  requested: 'Reported', assigned: 'Technician sent', 'on-site': 'On site', 'locked-out': 'Locked out', 'zero-energy': 'Zero energy proved',
-  diagnosed: 'Cause found', 'in-repair': 'Cause found', repaired: 'Lock off', verified: 'Tested', 'signed-off': 'Operator signed off', closed: 'Restart approved',
+/** A repair's steps in order. Proving zero energy, finding the cause and the operator's sign-off are only for a plant
+ * whose repairs ask for them (`repairChecks`). */
+const REPAIR_STAGES: ReadonlyArray<{ id: RepairStage; label: string }> = [
+  { id: 'reported', label: 'Reported' }, { id: 'sent', label: 'Technician sent' }, { id: 'on-site', label: 'On site' },
+  { id: 'locked-out', label: 'Locked out' }, { id: 'zero-energy', label: 'Zero energy proved' }, { id: 'diagnosed', label: 'Cause found' },
+  { id: 'repaired', label: 'Repaired' }, { id: 'lock-off', label: 'Lock off' }, { id: 'tested', label: 'Tested' },
+  { id: 'signed-off', label: 'Operator signed off' }, { id: 'approved', label: 'Restart approved' },
+];
+const JAM_STAGES: ReadonlyArray<{ id: JamStage; label: string }> = [
+  { id: 'stopped', label: 'Stopped' }, { id: 'guard-open', label: 'Guard open' }, { id: 'cleared', label: 'Cleared' },
+  { id: 'guard-shut', label: 'Guard shut' }, { id: 'reset', label: 'Reset' }, { id: 'restarted', label: 'Restarted' },
+];
+/** The stage each state has finished; the stage after it is the one under way. */
+const REPAIR_DONE: Readonly<Record<WorkOrderState, RepairStage>> = {
+  requested: 'reported', assigned: 'sent', 'on-site': 'on-site', 'locked-out': 'locked-out', 'zero-energy': 'zero-energy',
+  diagnosed: 'diagnosed', 'in-repair': 'diagnosed', repaired: 'lock-off', verified: 'tested', 'signed-off': 'signed-off', closed: 'approved',
 };
 
-const staged = (labels: readonly string[], reached: number): Stage[] =>
-  labels.map((label, index) => ({ label, state: index < reached ? 'done' : index === reached ? 'current' : 'next' }));
+const staged = (stages: ReadonlyArray<{ id: RepairStage | JamStage; label: string }>, reached: number): Stage[] =>
+  stages.map((stage, index) => ({ ...stage, state: index < reached ? 'done' : index === reached ? 'current' : 'next' }));
 
 /** A work order's steps from report to restart, each done, under way or still to come. */
 export function stagesOf(sim: Simulation, order: WorkOrder): Stage[] {
   const run = sim.stations[order.station];
   if (order.kind !== 'jam') {
     const checks = sim.def.repairChecks;
-    const labels = CHECKED_STAGES.filter(label => (label !== 'Zero energy proved' || checks?.zeroEnergy) && (label !== 'Cause found' || checks?.findCause)
-      && (label !== 'Operator signed off' || checks?.signOff));
+    const stages = REPAIR_STAGES.filter(({ id }) => (id !== 'zero-energy' || checks?.zeroEnergy) && (id !== 'diagnosed' || checks?.findCause)
+      && (id !== 'signed-off' || checks?.signOff));
     // A repaired order stays at Lock off only while its own technician's lock is on: another repair's lock there holds
     // back its test, which is then the step it waits at.
-    const done = order.state === 'repaired' && ownLockOn(sim, order) ? 'Repaired' : REPAIR_DONE[order.state];
+    const done = order.state === 'repaired' && ownLockOn(sim, order) ? 'repaired' : REPAIR_DONE[order.state];
     // A state whose own stage this plant leaves out has done every stage before it.
-    const at = CHECKED_STAGES.indexOf(done as typeof CHECKED_STAGES[number]);
-    return staged(labels, labels.filter(label => CHECKED_STAGES.indexOf(label) <= at).length);
+    const at = REPAIR_STAGES.findIndex(({ id }) => id === done);
+    return staged(stages, stages.filter(({ id }) => REPAIR_STAGES.findIndex(stage => stage.id === id) <= at).length);
   }
   if (order.state === 'closed') return staged(JAM_STAGES, JAM_STAGES.length);
   if (order.state === 'requested') return staged(JAM_STAGES, run.guardOpen ? 2 : 1);
